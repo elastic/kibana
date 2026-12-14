@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ReactNode } from 'react';
+import type { FC, ReactNode } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import type { ContentListItem } from '@kbn/content-list-provider';
-import type { SkeletonOutput } from '@kbn/content-list-assembly';
+import type { SkeletonOutput } from '../skeleton/descriptor';
 import { table } from '../assembly';
 import type { ColumnBuilderContext } from './types';
 import type { NameColumnProps } from './name/name_builder';
@@ -32,8 +32,6 @@ export interface ColumnProps extends ColumnLayoutProps {
   id: string;
   /** Display name for the column header. */
   name: ReactNode;
-  /** Whether the column is sortable. */
-  sortable?: boolean;
   /**
    * Optional field name to use for sorting and/or value lookup.
    *
@@ -92,8 +90,18 @@ export interface ColumnPresets {
 export const column = table.definePart<
   ColumnPresets,
   EuiBasicTableColumn<ContentListItem>,
-  ColumnBuilderContext
+  ColumnBuilderContext,
+  SkeletonOutput
 >({ name: 'column' });
+
+/** A table header toggles between ascending and descending, so it requires both directions. */
+export const isColumnSortable = (
+  field: string,
+  { isSortAllowed }: ColumnBuilderContext
+): boolean => {
+  if (!isSortAllowed) return false;
+  return isSortAllowed({ field, direction: 'asc' }) && isSortAllowed({ field, direction: 'desc' });
+};
 
 /**
  * Build an `EuiBasicTableColumn` from a custom (non-preset) column.
@@ -109,20 +117,18 @@ const resolveCustomColumn = (
     minWidth,
     maxWidth,
     truncateText,
-    sortable,
     field,
     render,
     'data-test-subj': dataTestSubj,
   }: ColumnProps,
-  { supports }: ColumnBuilderContext
+  context: ColumnBuilderContext
 ): EuiBasicTableColumn<ContentListItem> => {
   const fieldId = field ?? id;
-  const supportsSorting = supports?.sorting ?? true;
 
   return {
     name,
     field: fieldId,
-    sortable: supportsSorting ? sortable : false,
+    sortable: isColumnSortable(fieldId, context),
     ...getColumnLayoutProps({ width, minWidth, maxWidth, truncateText }),
     render: (_value: unknown, record: ContentListItem) => render(record),
     'data-test-subj': dataTestSubj ?? `content-list-table-column-${id}`,
@@ -169,3 +175,41 @@ export const Column = column.createComponent<ColumnProps>({
   resolve: resolveCustomColumn,
   skeleton: resolveCustomColumnSkeleton,
 });
+
+/**
+ * Builds a reusable custom-column component from a fixed {@link ColumnProps}
+ * config — the column-side analogue of `createFilterControl`. Lets a consuming
+ * package expose a ready-to-place column (header, layout, render and skeleton
+ * all encapsulated) instead of re-specifying a base `<Column>` at every call
+ * site.
+ *
+ * The returned component takes `Partial<ColumnProps>` overrides that win over
+ * the baked-in config (e.g. a narrower `width` at one call site). Returns a
+ * fresh component each call, so define it at module scope for a stable
+ * identity — mirrors `createFilterControl`.
+ *
+ * @example
+ * ```tsx
+ * const TypeColumn = createColumn({
+ *   id: 'typeTitle',
+ *   name: 'Type',
+ *   width: '11em',
+ *   truncateText: true,
+ *   render: (item) => <TypeCell item={item} />,
+ * });
+ *
+ * <ContentListTable>
+ *   <Column.Name />
+ *   <TypeColumn />
+ *   <Column.UpdatedAt />
+ * </ContentListTable>
+ * ```
+ */
+export const createColumn = (base: ColumnProps): FC<Partial<ColumnProps>> =>
+  column.createComponent<Partial<ColumnProps>>({
+    // `base` supplies the required fields; `attributes` are partial overrides.
+    resolve: (attributes, context) =>
+      resolveCustomColumn({ ...base, ...attributes } as ColumnProps, context),
+    skeleton: (attributes, context) =>
+      resolveCustomColumnSkeleton({ ...base, ...attributes } as ColumnProps, context),
+  });

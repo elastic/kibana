@@ -14,6 +14,7 @@ import {
   API_VERSIONS,
   ACTIONS_INDEX,
   ACTION_RESPONSES_DATA_STREAM_INDEX,
+  MAX_FILTER_PARAM_LENGTH,
   OSQUERY_INTEGRATION_NAME,
 } from '../../../common/constants';
 import type { OsqueryAppContext } from '../../lib/osquery_app_context_services';
@@ -26,6 +27,7 @@ import type {
 import { buildLiveActionsQuery } from './query_live_actions_dsl';
 import { buildScheduledResponsesQuery } from './query_scheduled_responses_dsl';
 import { hasConnectedRemoteClusters, prefixIndexPatternsWithCcs } from '../../utils/ccs_utils';
+import { getReadEsClient } from '../../utils/get_read_es_client';
 import { mergeRows } from './merge_rows';
 import { decodeCursor, encodeCursor, computePaginationCursors } from './cursor_utils';
 import { processLiveHistory } from './process_live_history';
@@ -39,7 +41,7 @@ import type { LiveActionHit } from './map_live_hit_to_row';
 
 import { unifiedHistoryResponseSchema } from './response_schemas';
 
-const VALID_SOURCE_FILTERS = new Set(['live', 'rule', 'scheduled']);
+const VALID_SOURCE_FILTERS = new Set(['live', 'rule', 'scheduled', 'workflow']);
 
 export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryAppContext) => {
   const logger: Logger = osqueryContext.logFactory.get('unifiedHistory');
@@ -60,25 +62,26 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
           request: {
             query: schema.object({
               pageSize: schema.number({ defaultValue: 20, min: 1, max: 100 }),
-              nextPage: schema.maybe(schema.string()),
-              kuery: schema.maybe(schema.string()),
-              userIds: schema.maybe(schema.string()),
+              nextPage: schema.maybe(schema.string({ maxLength: 4096 })),
+              kuery: schema.maybe(schema.searchFilter({ maxLength: MAX_FILTER_PARAM_LENGTH })),
+              userIds: schema.maybe(schema.string({ maxLength: MAX_FILTER_PARAM_LENGTH })),
               sourceFilters: schema.maybe(
                 schema.string({
+                  maxLength: 64,
                   validate: (value) => {
                     const tokens = value.split(',').filter(Boolean);
                     const invalid = tokens.filter((t) => !VALID_SOURCE_FILTERS.has(t));
                     if (invalid.length) {
                       return `invalid sourceFilter values: ${invalid.join(
                         ', '
-                      )}. Allowed: live, rule, scheduled`;
+                      )}. Allowed: live, rule, scheduled, workflow`;
                     }
                   },
                 })
               ),
-              startDate: schema.maybe(schema.string()),
-              endDate: schema.maybe(schema.string()),
-              tags: schema.maybe(schema.string()),
+              startDate: schema.maybe(schema.string({ maxLength: 64 })),
+              endDate: schema.maybe(schema.string({ maxLength: 64 })),
+              tags: schema.maybe(schema.string({ maxLength: MAX_FILTER_PARAM_LENGTH })),
               sortDirection: schema.oneOf([schema.literal('asc'), schema.literal('desc')], {
                 defaultValue: 'desc',
               }),
@@ -92,10 +95,18 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
         },
       },
       async (context, request, response) => {
+        // Hoisted above the `try` so the error paths below can report which read routing was in
+        // effect; the catch block is what surfaces an authorization failure on a fanned-out read.
+        let cpsActive = false;
+
         try {
-          const coreContext = await context.core;
-          const esClient = coreContext.elasticsearch.client.asInternalUser;
-          const ccsEnabled = await hasConnectedRemoteClusters(esClient);
+          cpsActive = await osqueryContext.isCpsActive(request);
+          const [coreStart] = await osqueryContext.getStartServices();
+          const clusterClient = coreStart.elasticsearch.client;
+          const internalEsClient = clusterClient.asInternalUser;
+          const readEsClient = getReadEsClient(clusterClient, request, cpsActive);
+          // A fanned-out CPS read does not also add CCS `*:` remote expressions.
+          const ccsEnabled = !cpsActive && (await hasConnectedRemoteClusters(internalEsClient));
 
           const spaceId = osqueryContext?.service?.getActiveSpace
             ? (await osqueryContext.service.getActiveSpace(request))?.id || DEFAULT_SPACE_ID
@@ -131,7 +142,10 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
           const hasUserFilter = userIds && userIds.length > 0;
           const hasTagsFilter = tags && tags.length > 0;
           const includeLive =
-            !activeFilters || activeFilters.has('live') || activeFilters.has('rule');
+            !activeFilters ||
+            activeFilters.has('live') ||
+            activeFilters.has('rule') ||
+            activeFilters.has('workflow');
           // Scheduled queries are excluded when user or tags filters are active because
           // scheduled execution docs don't carry user_id or tags fields.
           const includeScheduled =
@@ -202,6 +216,7 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
                 startDate,
                 endDate,
                 sortDirection,
+                cpsActive,
               })
             : undefined;
 
@@ -209,7 +224,7 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
 
           const [actionsResult, scheduledResult] = await Promise.all([
             actionsQuery
-              ? esClient.search(
+              ? readEsClient.search(
                   {
                     index: prefixIndexPatternsWithCcs(`${ACTIONS_INDEX}*`, ccsEnabled),
                     ...actionsQuery,
@@ -218,7 +233,7 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
                 )
               : Promise.resolve({ hits: { hits: [] } }),
             scheduledQuery
-              ? esClient
+              ? readEsClient
                   .search(
                     {
                       index: prefixIndexPatternsWithCcs(
@@ -230,12 +245,19 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
                     { ignore: [404] }
                   )
                   .catch((err) => {
-                    // Graceful degradation: if the osquery integration has not been
-                    // upgraded yet, `planned_schedule_time` may be mapped as `keyword`
-                    // instead of `date`, which makes the `max` aggregation fail.
-                    // Return empty scheduled results until the integration is updated.`````
+                    // Graceful degradation is only intended for one case: if the osquery
+                    // integration has not been upgraded yet, `planned_schedule_time` may be
+                    // mapped as `keyword` instead of `date`, which makes the `max`
+                    // aggregation fail with a 400. Anything else — notably a 403 when the
+                    // caller cannot read the fanned-out indices — has to surface, because
+                    // returning empty here is indistinguishable from "no scheduled history".
+                    const statusCode = (err as { statusCode?: number }).statusCode;
+                    if (statusCode !== 400) {
+                      throw err;
+                    }
+
                     logger.warn(
-                      `Scheduled query aggregation failed (likely outdated integration mappings): ${err.message}`
+                      `Scheduled query aggregation failed, likely outdated integration mappings (spaceId: ${spaceId}, cpsActive: ${cpsActive}): ${err.message}`
                     );
 
                     return emptyScheduledResult;
@@ -248,9 +270,10 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
           const { liveRows: filteredLiveRows, sortValuesMap } = await processLiveHistory({
             liveHits,
             osqueryContext,
-            spaceId,
+            request,
             integrationNamespaces,
             ccsEnabled,
+            cpsActive,
             logger,
           });
 
@@ -297,12 +320,14 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
 
           return response.ok({ body });
         } catch (err) {
-          const error = err as Error;
-          logger.error(`Failed to fetch unified history: ${error.message}`);
+          const error = err as Error & { statusCode?: number };
+          logger.error(
+            `Failed to fetch unified history (cpsActive: ${cpsActive}, indices: ${ACTIONS_INDEX}* and ${ACTION_RESPONSES_DATA_STREAM_INDEX}-*): ${error.message}`
+          );
 
           return response.customError({
-            statusCode: 500,
-            body: { message: 'Failed to fetch query history' },
+            statusCode: error.statusCode ?? 500,
+            body: { message: error.message || 'Failed to fetch query history' },
           });
         }
       }

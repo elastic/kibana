@@ -9,9 +9,16 @@
     "server": true,
     "browser": true,
     "configPath": ["xpack", "agentBuilderWorkflows"],
-    "requiredPlugins": ["agentBuilder", "workflowsManagement", "agentContextLayer"],
+    "requiredPlugins": [
+      "actions",
+      "agentBuilder",
+      "workflowsManagement",
+      "workflowsExtensions",
+      "triggersActionsUi",
+      "agentBuilderSml"
+    ],
     "requiredBundles": ["kibanaReact"],
-    "optionalPlugins": [],
+    "optionalPlugins": ["security"],
     "extraPublicDirs": []
   }
 }

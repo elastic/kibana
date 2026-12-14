@@ -16,7 +16,7 @@ import {
   BUTTON_NEXT_TEST_SUBJ,
   COUNTER_TEST_SUBJ,
   HIGHLIGHT_CLASS_NAME,
-} from '@kbn/data-grid-in-table-search';
+} from '@kbn/data-grid-in-table-search/constants';
 import type {
   WebElementWrapper,
   CustomCheerioStatic,
@@ -435,30 +435,6 @@ export class DataGridService extends FtrService {
     selector: string = 'docTable'
   ): Promise<WebElementWrapper[]> {
     return (await this.getBodyRows(options, selector))[options.rowIndex || 0];
-  }
-
-  public async clickQualityIssueLeadingControl(rowIndex: number) {
-    const buttons = await this.testSubjects.findAll('docTableDegradedDocExist');
-    const selectedButton = rowIndex < buttons.length ? buttons[rowIndex] : undefined;
-
-    if (selectedButton) {
-      await selectedButton.moveMouseTo();
-      await selectedButton.click();
-    } else {
-      throw new Error(`Unable to find quality issue leading control for row index ${rowIndex}`);
-    }
-  }
-
-  public async clickStacktraceLeadingControl(rowIndex: number) {
-    const buttons = await this.testSubjects.findAll('docTableStacktraceExist');
-    const selectedButton = rowIndex < buttons.length ? buttons[rowIndex] : undefined;
-
-    if (selectedButton) {
-      await selectedButton.moveMouseTo();
-      await selectedButton.click();
-    } else {
-      throw new Error(`Unable to find stacktrace leading control for row index ${rowIndex}`);
-    }
   }
 
   public async clickRowToggle(
@@ -972,8 +948,8 @@ export class DataGridService extends FtrService {
           decoration: decoration.includes('underline')
             ? 'added'
             : decoration.includes('line-through')
-            ? 'removed'
-            : undefined,
+              ? 'removed'
+              : undefined,
           value: await segment.getVisibleText(),
         };
       })

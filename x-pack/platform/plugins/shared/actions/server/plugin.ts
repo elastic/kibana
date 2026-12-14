@@ -4,8 +4,8 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import type { Subscription } from 'rxjs';
 import { i18n } from '@kbn/i18n';
-import { extractApiKeyIdFromAuthzHeader } from '@kbn/core-security-server';
 import type { PublicMethodsOf, Writable } from '@kbn/utility-types';
 import type { UsageCollectionSetup, UsageCounter } from '@kbn/usage-collection-plugin/server';
 import type {
@@ -21,7 +21,9 @@ import type {
   SavedObjectsBulkGetObject,
   ISavedObjectsRepository,
 } from '@kbn/core/server';
+import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import { SECURITY_EXTENSION_ID } from '@kbn/core-saved-objects-server';
+import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
 import type {
   EncryptedSavedObjectsClient,
   EncryptedSavedObjectsPluginSetup,
@@ -46,6 +48,8 @@ import type { ServerlessPluginSetup, ServerlessPluginStart } from '@kbn/serverle
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { AxiosInstance } from 'axios';
 import type { UsageApiSetup } from '@kbn/usage-api-plugin/server';
+import type { ConnectorSigningKey, CredentialAccessor } from '@kbn/connector-specs';
+import type { SpaceId } from '@kbn/core-spaces-common';
 import { type ActionsConfig, type EnabledConnectorTypes } from './config';
 import { AllowedHosts, getValidatedConfig } from './config';
 import { resolveCustomHosts } from './lib/custom_host_settings';
@@ -56,7 +60,13 @@ import { AuthTypeRegistry, registerAuthTypes } from './auth_types';
 import { createBulkExecutionEnqueuerFunction } from './create_execute_function';
 import { registerActionsUsageCollector } from './usage';
 import type { ILicenseState } from './lib';
-import { ActionExecutor, TaskRunnerFactory, LicenseState, spaceIdToNamespace } from './lib';
+import {
+  ActionExecutor,
+  TaskRunnerFactory,
+  LicenseState,
+  spaceIdToNamespace,
+  LeasePool,
+} from './lib';
 import type {
   Services,
   ActionType,
@@ -73,6 +83,9 @@ import type { ActionsConfigurationUtilities } from './actions_config';
 import { getActionsConfigurationUtilities } from './actions_config';
 
 import { defineRoutes } from './routes';
+import { setupInboundEvents, type ConnectorEventEmitter } from './inbound';
+import { registerConnectorEventTopics } from './inbound/register_connector_event_topics';
+import { setConnectorEventPublisher } from './inbound/publish_connector_event';
 import { initializeActionsTelemetry, scheduleActionsTelemetry } from './usage/task';
 import {
   initializeOAuthStateCleanupTask,
@@ -83,12 +96,15 @@ import {
   scheduleUserConnectorTokenCleanupTask,
 } from './lib/user_connector_token_cleanup_task';
 import {
+  CONNECTOR_INGRESS_CREDENTIAL_SAVED_OBJECT_TYPE,
+  CONNECTOR_SIGNING_KEY_SAVED_OBJECT_TYPE,
   ACTION_SAVED_OBJECT_TYPE,
   ACTION_TASK_PARAMS_SAVED_OBJECT_TYPE,
   ALERT_SAVED_OBJECT_TYPE,
   CONNECTOR_TOKEN_SAVED_OBJECT_TYPE,
   USER_CONNECTOR_TOKEN_SAVED_OBJECT_TYPE,
 } from './constants/saved_objects';
+import { createConnectorJwtSigner } from './lib/connector_signing_keys';
 import { setupSavedObjects } from './saved_objects';
 import { ACTIONS_FEATURE } from './feature';
 import { ActionsAuthorization } from './authorization/actions_authorization';
@@ -97,9 +113,14 @@ import { getCurrentUserProfileIdFromRequest } from './lib/get_current_user_profi
 import { renderMustacheObject } from './lib/mustache_renderer';
 import { getAlertHistoryEsIndex } from './preconfigured_connectors/alert_history_es_index/alert_history_es_index';
 import { createAlertHistoryIndexTemplate } from './preconfigured_connectors/alert_history_es_index/create_alert_history_index_template';
-import { ACTIONS_FEATURE_ID, AlertHistoryEsIndexConnectorId } from '../common';
+import {
+  ACTIONS_CONNECTOR_CATALOG_ENABLED_FLAG,
+  ACTIONS_FEATURE_ID,
+  AlertHistoryEsIndexConnectorId,
+} from '../common';
 import { EVENT_LOG_ACTIONS, EVENT_LOG_PROVIDER } from './constants/event_log';
 import { ConnectorTokenClient } from './lib/connector_token_client';
+import { UserConnectorTokenClient } from './lib/user_connector_token_client';
 import { InMemoryMetrics, registerClusterCollector, registerNodeCollector } from './monitoring';
 import type { ConnectorWithOptionalDeprecation } from './application/connector/lib';
 import { isConnectorDeprecated } from './application/connector/lib';
@@ -118,27 +139,49 @@ import { createSystemConnectors } from './create_system_actions';
 import { ConnectorUsageReportingTask } from './usage/connector_usage_reporting_task';
 import { ConnectorRateLimiter } from './lib/connector_rate_limiter';
 import { OAuthRateLimiter } from './lib/oauth_rate_limiter';
-import type { GetAxiosInstanceWithAuthFnOpts } from './lib/get_axios_instance';
-import { getAxiosInstanceWithAuth } from './lib/get_axios_instance';
+import type { GetAxiosInstanceWithAuthFnOpts, GetCredentialFnOpts } from './lib/get_axios_instance';
+import { getAxiosInstanceWithAuth, getCredentialWithAuth } from './lib/get_axios_instance';
+import { RelayClient, type RelayClientContract } from './lib/relay';
+import {
+  buildTypeFromStoredSpec,
+  CATALOG_REQUEST_WAIT_MS,
+  createConnectorCatalogStorage,
+  startConnectorCatalog,
+  type ConnectorCatalogHandle,
+} from './lib/connector_catalog';
 
 export interface PluginSetupContract {
   registerType<
     Config extends ActionTypeConfig = ActionTypeConfig,
     Secrets extends ActionTypeSecrets = ActionTypeSecrets,
     Params extends ActionTypeParams = ActionTypeParams,
-    ExecutorResultData = void
+    ExecutorResultData = void,
   >(
     actionType: ActionType<Config, Secrets, Params, ExecutorResultData>
   ): void;
 
   registerSubActionConnectorType<
     Config extends ActionTypeConfig = ActionTypeConfig,
-    Secrets extends ActionTypeSecrets = ActionTypeSecrets
+    Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   >(
     connector: SubActionConnectorType<Config, Secrets>
   ): void;
 
   getAxiosInstanceWithAuth(opts: GetAxiosInstanceWithAuthFnOpts): Promise<AxiosInstance>;
+
+  getCredential(opts: GetCredentialFnOpts): CredentialAccessor;
+
+  /** Signs claims with the Kibana-managed key of a connector whose spec publishes keys. */
+  getConnectorJwtSigner(
+    connectorId: string,
+    signingKey: ConnectorSigningKey
+  ): (claims: Record<string, unknown>) => Promise<string>;
+
+  /**
+   * Process-wide pool for reusable, long-lived connector clients. Empty until a client
+   * type is registered.
+   */
+  getClientLeasePool(): LeasePool<unknown>;
 
   isPreconfiguredConnector(connectorId: string): boolean;
 
@@ -151,11 +194,18 @@ export interface PluginSetupContract {
   >;
   getActionsHealth: () => { hasPermanentEncryptionKey: boolean };
   getActionsConfigurationUtilities: () => ActionsConfigurationUtilities;
+  getRelayClient: () => RelayClientContract | undefined;
   setEnabledConnectorTypes: (connectorTypes: EnabledConnectorTypes) => void;
 
   isActionTypeEnabled(id: string, options?: { notifyUsage: boolean }): boolean;
 
   registerConnectorLifecycleListener(listener: ConnectorLifecycleListener): void;
+
+  /**
+   * Registers the single consumer that receives connector events from the public inbound hub.
+   * Throws if an emitter is already registered (exactly one emitter is supported).
+   */
+  registerConnectorEventEmitter(emitter: ConnectorEventEmitter): void;
 }
 
 export interface PluginStartContract {
@@ -182,7 +232,7 @@ export interface PluginStartContract {
    */
   getActionsClientWithRequestInSpace(
     request: KibanaRequest,
-    spaceId: string
+    spaceId: SpaceId
   ): Promise<PublicMethodsOf<ActionsClient>>;
 
   getActionsAuthorizationWithRequest(request: KibanaRequest): PublicMethodsOf<ActionsAuthorization>;
@@ -211,10 +261,25 @@ export interface PluginStartContract {
    * Remove a previously registered dynamic InMemoryConnector from the inMemoryConnectors list.
    * Only connectors flagged as dynamic (via registerDynamicConnector) can be removed this way;
    * preconfigured or system connectors are left untouched.
+   * Triggers client-pool eviction (fire-and-forget); cache keys are dropped before return so a
+   * re-register of the same id cannot reuse a stale pooled client.
    * @param connectorId id of the dynamic connector to remove
    * @returns boolean indicating whether the connector was removed or not
    */
   unregisterDynamicConnector: (connectorId: string) => boolean;
+  getRelayClient: () => RelayClientContract | undefined;
+
+  /**
+   * Returns the subset of `connectorIds` for which the current user holds a usable OAuth token:
+   * unexpired, or refreshable with an unexpired refresh token.
+   */
+  getUsableUserOAuthConnectorIds: (
+    request: KibanaRequest,
+    connectorIds: string[]
+  ) => Promise<Set<string>>;
+
+  /** Resolves when the first connector catalog load is done, failed, or timed out. Never rejects. */
+  whenCatalogReady(): Promise<void>;
 }
 
 export interface ActionsPluginsSetup {
@@ -244,16 +309,21 @@ export interface ActionsPluginsStart {
 
 const includedHiddenTypes = [
   ACTION_SAVED_OBJECT_TYPE,
+  CONNECTOR_INGRESS_CREDENTIAL_SAVED_OBJECT_TYPE,
+  CONNECTOR_SIGNING_KEY_SAVED_OBJECT_TYPE,
   ACTION_TASK_PARAMS_SAVED_OBJECT_TYPE,
   ALERT_SAVED_OBJECT_TYPE,
   CONNECTOR_TOKEN_SAVED_OBJECT_TYPE,
 ];
 
-export class ActionsPlugin
-  implements
-    Plugin<PluginSetupContract, PluginStartContract, ActionsPluginsSetup, ActionsPluginsStart>
-{
+export class ActionsPlugin implements Plugin<
+  PluginSetupContract,
+  PluginStartContract,
+  ActionsPluginsSetup,
+  ActionsPluginsStart
+> {
   private readonly logger: Logger;
+  private readonly kibanaVersion: string;
   private readonly actionsConfig: ActionsConfig;
   private taskRunnerFactory?: TaskRunnerFactory;
   private actionTypeRegistry?: ActionTypeRegistry;
@@ -261,6 +331,7 @@ export class ActionsPlugin
   private actionExecutor?: ActionExecutor;
   private licenseState: ILicenseState | null = null;
   private security?: SecurityPluginSetup;
+  private securityStart?: SecurityPluginStart;
   private spaces?: SpacesPluginSetup;
   private eventLogService?: IEventLogService;
   private eventLogger?: IEventLogger;
@@ -271,10 +342,28 @@ export class ActionsPlugin
   private inMemoryMetrics: InMemoryMetrics;
   private connectorUsageReportingTask: ConnectorUsageReportingTask | undefined;
   private connectorLifecycleListeners: ConnectorLifecycleListener[] = [];
+  private connectorEventEmitter?: ConnectorEventEmitter;
+  /** Topics registered in setup when inbound events are enabled. `start` installs the publisher only when this is set. */
+  private connectorEventTopicsByEventId?: ReturnType<typeof registerConnectorEventTopics>;
   private skippedPreconfiguredConnectorIds: Set<string> = new Set();
+  // Process-wide: a warm client must outlive a single action, and the per-action context is
+  // discarded when the action returns, so the plugin instance owns the pool.
+  private readonly clientLeasePool: LeasePool<unknown>;
+  private relayClient?: RelayClientContract;
+  private setupContract?: PluginSetupContract;
+  private isCatalogFeatureFlagEnabled = false;
+  private connectorCatalogFeatureFlagSubscription?: Subscription;
+  private connectorCatalog?: ConnectorCatalogHandle;
+  private catalogReady: Promise<void> = Promise.resolve();
+  // Request paths wait on this instead of catalogReady. It resolves at ready or after CATALOG_REQUEST_WAIT_MS.
+  private catalogRequestWait: Promise<void> = Promise.resolve();
+  private catalogRequestWaitTimer?: ReturnType<typeof setTimeout>;
+  private isStopping = false;
 
   constructor(initContext: PluginInitializerContext) {
     this.logger = initContext.logger.get();
+    this.kibanaVersion = initContext.env.packageInfo.version;
+    this.clientLeasePool = new LeasePool<unknown>(this.logger);
     this.actionsConfig = getValidatedConfig(
       this.logger,
       resolveCustomHosts(this.logger, initContext.config.get<ActionsConfig>())
@@ -313,6 +402,15 @@ export class ActionsPlugin
     // get executions count
     const taskRunnerFactory = new TaskRunnerFactory(actionExecutor, this.inMemoryMetrics);
     const actionsConfigUtils = getActionsConfigurationUtilities(this.actionsConfig);
+    this.relayClient = this.actionsConfig.relay
+      ? new RelayClient({
+          baseUrl: this.actionsConfig.relay.url,
+          configurationUtilities: actionsConfigUtils,
+          logger: this.logger.get('relay-client'),
+          useSystemIdentity: this.actionsConfig.relay.uiam?.enabled ?? false,
+          getSystemIdentity: () => this.securityStart?.authc.systemIdentity,
+        })
+      : undefined;
 
     if (this.actionsConfig.preconfiguredAlertHistoryEsIndex) {
       this.inMemoryConnectors.push(getAlertHistoryEsIndex());
@@ -448,22 +546,38 @@ export class ActionsPlugin
     });
 
     // Routes
+    const router = core.http.createRouter<ActionsRequestHandlerContext>();
+    const inboundEvents = setupInboundEvents({
+      actionsConfigUtils,
+      http: core.http,
+      getStartServices: core.getStartServices,
+      logger: this.logger,
+      inMemoryConnectors: this.inMemoryConnectors,
+      getConnectorEventEmitter: () => this.connectorEventEmitter,
+    });
+    if (actionsConfigUtils.isInboundEventsEnabled()) {
+      this.connectorEventTopicsByEventId = registerConnectorEventTopics((topic) => {
+        core.pubsub.registerTopic(topic);
+      });
+    }
     defineRoutes({
-      router: core.http.createRouter<ActionsRequestHandlerContext>(),
+      getSpaceId: (request) => request.spaceId,
+      router,
       licenseState: this.licenseState,
       actionsConfigUtils,
       usageCounter: this.usageCounter,
       logger: this.logger,
       core,
       oauthRateLimiter,
+      inboundEvents,
     });
 
-    return {
+    const setupContract: PluginSetupContract = {
       registerType: <
         Config extends ActionTypeConfig = ActionTypeConfig,
         Secrets extends ActionTypeSecrets = ActionTypeSecrets,
         Params extends ActionTypeParams = ActionTypeParams,
-        ExecutorResultData = void
+        ExecutorResultData = void,
       >(
         actionType: ActionType<Config, Secrets, Params, ExecutorResultData>
       ) => {
@@ -472,7 +586,7 @@ export class ActionsPlugin
       },
       registerSubActionConnectorType: <
         Config extends ActionTypeConfig = ActionTypeConfig,
-        Secrets extends ActionTypeSecrets = ActionTypeSecrets
+        Secrets extends ActionTypeSecrets = ActionTypeSecrets,
       >(
         connector: SubActionConnectorType<Config, Secrets>
       ) => {
@@ -482,6 +596,23 @@ export class ActionsPlugin
         actionsConfigUtils,
         plugins.cloud
       ),
+      getCredential: this.getCredentialHelper(actionsConfigUtils),
+      getConnectorJwtSigner: (connectorId: string, { jwtType }: ConnectorSigningKey) =>
+        createConnectorJwtSigner({
+          getEncryptedSavedObjectsClient: async () => {
+            const [, { encryptedSavedObjects }] = await core.getStartServices();
+            return encryptedSavedObjects.getClient({
+              includedHiddenTypes: [CONNECTOR_SIGNING_KEY_SAVED_OBJECT_TYPE],
+            });
+          },
+          getSavedObjectsRepository: async () => {
+            const [coreStart] = await core.getStartServices();
+            return coreStart.savedObjects.createInternalRepository([ACTION_SAVED_OBJECT_TYPE]);
+          },
+          connectorId,
+          jwtType,
+        }),
+      getClientLeasePool: () => this.clientLeasePool,
       isPreconfiguredConnector: (connectorId: string): boolean => {
         return !!this.inMemoryConnectors.find(
           (inMemoryConnector) =>
@@ -496,6 +627,7 @@ export class ActionsPlugin
         };
       },
       getActionsConfigurationUtilities: () => actionsConfigUtils,
+      getRelayClient: () => this.relayClient,
       setEnabledConnectorTypes: (connectorTypes) => {
         if (
           !!plugins.serverless &&
@@ -516,10 +648,43 @@ export class ActionsPlugin
       registerConnectorLifecycleListener: (listener: ConnectorLifecycleListener) => {
         this.connectorLifecycleListeners.push(listener);
       },
+      registerConnectorEventEmitter: (emitter: ConnectorEventEmitter) => {
+        if (this.connectorEventEmitter !== undefined) {
+          throw new Error(
+            'A connector event emitter is already registered; only one emitter is supported.'
+          );
+        }
+        this.connectorEventEmitter = emitter;
+      },
     };
+    // Kept for start(): catalog types are built with the same setup helpers that stack_connectors uses.
+    this.setupContract = setupContract;
+    return setupContract;
   }
 
   public start(core: CoreStart, plugins: ActionsPluginsStart): PluginStartContract {
+    const connectorEventTopicsByEventId = this.connectorEventTopicsByEventId;
+    if (connectorEventTopicsByEventId) {
+      setConnectorEventPublisher({
+        pubsub: core.pubsub,
+        logger: this.logger,
+        topics: connectorEventTopicsByEventId,
+      });
+    }
+    this.securityStart = plugins.security;
+    if (this.actionsConfig.relay?.uiam?.enabled && !plugins.security?.authc.systemIdentity) {
+      this.logger.warn(
+        '`xpack.actions.relay.uiam.enabled` is set but this Kibana has no UIAM system identity. Relay requests will fail until `xpack.security.uiam` is configured with a client certificate (`ssl.certificate` and `ssl.key`).'
+      );
+    }
+
+    const connectorCatalog = this.startConnectorCatalog(core);
+    this.connectorCatalogFeatureFlagSubscription = core.featureFlags
+      .getBooleanValue$(ACTIONS_CONNECTOR_CATALOG_ENABLED_FLAG, false)
+      .subscribe((isCatalogEnabled: boolean) => {
+        this.isCatalogFeatureFlagEnabled = isCatalogEnabled;
+      });
+
     const {
       logger,
       licenseState,
@@ -561,9 +726,12 @@ export class ActionsPlugin
     }: {
       request: KibanaRequest;
       unsecuredSavedObjectsClient: SavedObjectsClientContract;
-      spaceId?: string;
+      spaceId?: SpaceId;
     }) => {
+      await this.catalogRequestWait;
       return new ActionsClient({
+        publicBaseUrl: core.http.basePath.publicBaseUrl,
+        connectorSigningKeysEnabled: this.actionsConfig.connectorSigningKeys.enabled,
         logger,
         unsecuredSavedObjectsClient,
         actionTypeRegistry: actionTypeRegistry!,
@@ -589,6 +757,7 @@ export class ActionsPlugin
           unsecuredSavedObjectsClient,
           encryptedSavedObjectsClient,
           logger,
+          configurationUtilities: actionsConfigUtils,
         }),
         async getEventLogClient() {
           return plugins.eventLog.getClient(request);
@@ -599,6 +768,10 @@ export class ActionsPlugin
         encryptedSavedObjectsClient,
         connectorLifecycleListeners: this.connectorLifecycleListeners,
         getCurrentUserProfileId,
+        evictClientPool: async (connectorId: string) => {
+          await this.clientLeasePool.evict(connectorId);
+        },
+        securityService: core.security,
       });
     };
 
@@ -620,7 +793,7 @@ export class ActionsPlugin
       return await createActionsClient({ request, unsecuredSavedObjectsClient });
     };
 
-    const getActionsClientWithRequestInSpace = async (request: KibanaRequest, spaceId: string) => {
+    const getActionsClientWithRequestInSpace = async (request: KibanaRequest, spaceId: SpaceId) => {
       throwIfCannotEncrypt();
 
       const unsecuredSavedObjectsClient = getUnsecuredSavedObjectsClient(
@@ -651,6 +824,7 @@ export class ActionsPlugin
         kibanaIndices: core.savedObjects.getAllIndices(),
         logger: this.logger,
         connectorTypeRegistry: actionTypeRegistry!,
+        waitForCatalog: () => this.catalogRequestWait,
       });
     };
 
@@ -682,36 +856,23 @@ export class ActionsPlugin
     /**
      * Resolves profile UID from the `Authorization` API-key header for callers that run under a
      * `FakeRequest` (action executor / background execution), where there is no browser session
-     * and `userProfiles.getCurrent` cannot run. For real `KibanaRequest` traffic, use
-     * `getCurrentUserProfileIdFromRequest` instead.
+     * and `userProfiles.getCurrent` cannot run. Core resolves an Elasticsearch key by looking it up,
+     * and a UIAM key, which Elasticsearch can't look up, from the creator UIAM reports. For real
+     * `KibanaRequest` traffic, use `getCurrentUserProfileIdFromRequest` instead.
      */
     async function getCurrentUserProfileIdFromAPIKey(
       request: KibanaRequest
     ): Promise<string | undefined> {
+      // Sessions and Basic credentials fall back to the executor's current user; resolving them
+      // here would read the session or activate the profile on every run.
+      if (HTTPAuthorizationHeader.parseFromRequest(request)?.scheme.toLowerCase() !== 'apikey') {
+        return undefined;
+      }
       try {
-        const id = extractApiKeyIdFromAuthzHeader(request.headers.authorization);
-        if (!id) {
-          logger.debug(`Failed to decode API key ID from Authorization header.`);
-          return undefined;
-        }
-
-        const response = await core.elasticsearch.client
-          .asScoped(request)
-          .asCurrentUser.security.getApiKey({
-            with_profile_uid: true,
-            id,
-          });
-
-        if (response.api_keys && response.api_keys.length > 0) {
-          return response.api_keys[0].profile_uid;
-        }
-
-        logger.debug(
-          `No API keys were returned from query, cannot retrieve associated profile id.`
-        );
+        return (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
       } catch (error) {
         logger.debug(
-          `Failed to retrieve API key for user profile retrieval: ${
+          `Failed to resolve the profile ID of the API key: ${
             error instanceof Error ? error.message : String(error)
           }`
         );
@@ -731,13 +892,15 @@ export class ActionsPlugin
         getScopedSavedObjectsClientWithoutAccessToActions,
         core.elasticsearch,
         encryptedSavedObjectsClient,
-        (request: KibanaRequest) => this.getUnsecuredSavedObjectsClient(core.savedObjects, request)
+        (request: KibanaRequest) => this.getUnsecuredSavedObjectsClient(core.savedObjects, request),
+        actionsConfigUtils
       ),
       getUnsecuredServices: this.getUnsecuredServicesFactory(
         getInternalSavedObjectsRepositoryWithoutAccessToActions,
         core.elasticsearch,
         encryptedSavedObjectsClient,
-        () => this.getUnsecuredSavedObjectsClientWithFakeRequest(core.savedObjects)
+        () => this.getUnsecuredSavedObjectsClientWithFakeRequest(core.savedObjects),
+        actionsConfigUtils
       ),
       encryptedSavedObjectsClient,
       actionTypeRegistry: actionTypeRegistry!,
@@ -747,6 +910,7 @@ export class ActionsPlugin
       },
       analyticsService: core.analytics,
       getCurrentUserProfileIdFromAPIKey,
+      kibanaVersion: this.kibanaVersion,
     });
 
     taskRunnerFactory!.initialize({
@@ -774,7 +938,7 @@ export class ActionsPlugin
       }).catch(() => {});
     }
 
-    this.validateEnabledConnectorTypes(plugins);
+    this.validateEnabledConnectorTypes(plugins, connectorCatalog.ready);
 
     this.connectorUsageReportingTask?.start(plugins.taskManager).catch(() => {});
 
@@ -812,6 +976,21 @@ export class ActionsPlugin
         this.registerDynamicConnector(connector),
       unregisterDynamicConnector: (connectorId: string) =>
         this.unregisterDynamicConnector(connectorId),
+      getRelayClient: () => this.relayClient,
+      whenCatalogReady: () => this.catalogReady,
+      getUsableUserOAuthConnectorIds: async (request: KibanaRequest, connectorIds: string[]) => {
+        throwIfCannotEncrypt();
+        const profileUid = await getCurrentUserProfileId(request);
+        if (!profileUid) {
+          return new Set<string>();
+        }
+        return new UserConnectorTokenClient({
+          unsecuredSavedObjectsClient: getUnsecuredSavedObjectsClient(core.savedObjects, request),
+          encryptedSavedObjectsClient,
+          logger,
+          configurationUtilities: actionsConfigUtils,
+        }).getUsableOAuthConnectorIds({ profileUid, connectorIds });
+      },
     };
   }
 
@@ -828,14 +1007,7 @@ export class ActionsPlugin
   private getUnsecuredSavedObjectsClientWithFakeRequest = (
     savedObjects: CoreStart['savedObjects']
   ) => {
-    const fakeRequest = {
-      headers: {},
-      getBasePath: () => '',
-      path: '/',
-      route: { settings: {} },
-      url: { href: {} },
-      raw: { req: { url: '/' } },
-    } as unknown as KibanaRequest;
+    const fakeRequest = kibanaRequestFactory({ headers: {}, path: '/' });
     return savedObjects.getScopedClient(fakeRequest, {
       excludedExtensions: [SECURITY_EXTENSION_ID],
       includedHiddenTypes,
@@ -853,7 +1025,8 @@ export class ActionsPlugin
     getScopedClient: (request: KibanaRequest) => SavedObjectsClientContract,
     elasticsearch: ElasticsearchServiceStart,
     encryptedSavedObjectsClient: EncryptedSavedObjectsClient,
-    unsecuredSavedObjectsClient: (request: KibanaRequest) => SavedObjectsClientContract
+    unsecuredSavedObjectsClient: (request: KibanaRequest) => SavedObjectsClientContract,
+    configurationUtilities: ActionsConfigurationUtilities
   ): (request: KibanaRequest) => Services {
     return (request) => {
       return {
@@ -863,6 +1036,7 @@ export class ActionsPlugin
           unsecuredSavedObjectsClient: unsecuredSavedObjectsClient(request),
           encryptedSavedObjectsClient,
           logger: this.logger,
+          configurationUtilities,
         }),
       };
     };
@@ -872,7 +1046,8 @@ export class ActionsPlugin
     getSavedObjectRepository: () => ISavedObjectsRepository,
     elasticsearch: ElasticsearchServiceStart,
     encryptedSavedObjectsClient: EncryptedSavedObjectsClient,
-    unsecuredSavedObjectsRepository: () => SavedObjectsClientContract
+    unsecuredSavedObjectsRepository: () => SavedObjectsClientContract,
+    configurationUtilities: ActionsConfigurationUtilities
   ): () => UnsecuredServices {
     return () => {
       return {
@@ -882,6 +1057,7 @@ export class ActionsPlugin
           unsecuredSavedObjectsClient: unsecuredSavedObjectsRepository(),
           encryptedSavedObjectsClient,
           logger: this.logger,
+          configurationUtilities,
         }),
       };
     };
@@ -971,11 +1147,19 @@ export class ActionsPlugin
       getAxiosInstanceWithAuthHelper,
       spaces,
       connectorLifecycleListeners,
+      actionsConfig,
     } = this;
     const getSkippedPreconfiguredIds = () => this.skippedPreconfiguredConnectorIds;
+    const isCatalogFeatureFlagEnabled = () => this.isCatalogFeatureFlagEnabled;
+    const evictClientPool = async (connectorId: string): Promise<void> => {
+      await this.clientLeasePool.evict(connectorId);
+    };
+    const waitForCatalog = () => this.catalogRequestWait;
 
     return async function actionsRouteHandlerContext(context, request) {
       const [coreStart, pluginsStart] = await core.getStartServices();
+      // Requests that arrive before the first catalog load ends wait for it, up to a cap.
+      await waitForCatalog();
       const { taskManager, encryptedSavedObjects, eventLog } = pluginsStart;
       const { savedObjects } = coreStart;
 
@@ -998,6 +1182,8 @@ export class ActionsPlugin
           });
 
           return new ActionsClient({
+            publicBaseUrl: coreStart.http.basePath.publicBaseUrl,
+            connectorSigningKeysEnabled: actionsConfig.connectorSigningKeys.enabled,
             logger,
             unsecuredSavedObjectsClient,
             actionTypeRegistry: actionTypeRegistry!,
@@ -1022,6 +1208,7 @@ export class ActionsPlugin
               unsecuredSavedObjectsClient,
               encryptedSavedObjectsClient,
               logger,
+              configurationUtilities: actionsConfigUtils,
             }),
             async getEventLogClient() {
               return eventLog.getClient(request);
@@ -1033,26 +1220,111 @@ export class ActionsPlugin
             connectorLifecycleListeners,
             getCurrentUserProfileId: (requestWithAuth: KibanaRequest) =>
               getCurrentUserProfileIdFromRequest(requestWithAuth, pluginsStart.security, logger),
+            evictClientPool,
+            securityService: coreStart.security,
           });
         },
         listTypes: (featureId?: string) => {
           return actionTypeRegistry!.list({ featureId });
         },
         getSkippedPreconfiguredConnectorIds: getSkippedPreconfiguredIds,
+        isCatalogFeatureFlagEnabled,
       };
     };
   };
 
-  private validateEnabledConnectorTypes = (plugins: ActionsPluginsStart) => {
+  private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
+    const { setupContract, actionTypeRegistry, logger } = this;
+    const isEnabled = this.actionsConfig.catalog.enabled;
+    const handle = startConnectorCatalog({
+      isEnabled,
+      storage: createConnectorCatalogStorage({
+        esClient: core.elasticsearch.client.asInternalUser,
+        logger,
+      }),
+      actionTypeRegistry: actionTypeRegistry!,
+      buildType: (definition) => {
+        if (!setupContract) {
+          throw new Error('The actions plugin setup contract is not available.');
+        }
+        return buildTypeFromStoredSpec(definition, setupContract);
+      },
+      logger,
+    });
+    this.connectorCatalog = handle;
+    this.catalogReady = handle.ready;
+    this.catalogRequestWait = this.createCatalogRequestWait(isEnabled, handle.ready);
+    return handle;
+  }
+
+  private createCatalogRequestWait(isEnabled: boolean, ready: Promise<void>): Promise<void> {
+    if (!isEnabled) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      this.catalogRequestWaitTimer = setTimeout(resolve, CATALOG_REQUEST_WAIT_MS);
+      void ready.then(() => {
+        this.clearCatalogRequestWaitTimer();
+        resolve();
+      });
+    });
+  }
+
+  private clearCatalogRequestWaitTimer(): void {
+    clearTimeout(this.catalogRequestWaitTimer);
+    this.catalogRequestWaitTimer = undefined;
+  }
+
+  /** Checks the serverless connector type allowlist; catalog types are checked again after the catalog load. */
+  private validateEnabledConnectorTypes = (
+    plugins: ActionsPluginsStart,
+    catalogReady: Promise<void>
+  ): void => {
+    const { enabledActionTypes } = this.actionsConfig;
     if (
-      !!plugins.serverless &&
-      this.actionsConfig.enabledActionTypes.length > 0 &&
-      this.actionsConfig.enabledActionTypes[0] !== AllowedHosts.Any
+      !plugins.serverless ||
+      enabledActionTypes.length === 0 ||
+      enabledActionTypes[0] === AllowedHosts.Any
     ) {
-      this.actionsConfig.enabledActionTypes.forEach((connectorType) => {
+      return;
+    }
+
+    if (!this.actionsConfig.catalog.enabled) {
+      enabledActionTypes.forEach((connectorType) => {
         // Throws error if action type doesn't exist
         this.actionTypeRegistry?.get(connectorType);
       });
+      return;
+    }
+
+    const pendingTypes = enabledActionTypes.filter(
+      (connectorType) => !this.actionTypeRegistry?.has(connectorType)
+    );
+    if (pendingTypes.length === 0) {
+      return;
+    }
+
+    void this.warnAboutUnregisteredConnectorTypes(pendingTypes, catalogReady);
+  };
+
+  private warnAboutUnregisteredConnectorTypes = async (
+    pendingTypes: string[],
+    catalogReady: Promise<void>
+  ): Promise<void> => {
+    // Catalog types register after start(), so check again once the load has ended.
+    await catalogReady;
+    if (this.isStopping) {
+      return;
+    }
+    const unavailableTypes = pendingTypes.filter(
+      (connectorType) => !this.actionTypeRegistry?.has(connectorType)
+    );
+    if (unavailableTypes.length > 0) {
+      this.logger.warn(
+        `Connector types [${unavailableTypes.join(
+          ', '
+        )}] in xpack.actions.enabledActionTypes are not registered.`
+      );
     }
   };
 
@@ -1072,12 +1344,24 @@ export class ActionsPlugin
     };
   };
 
+  private getCredentialHelper = (actionsConfigUtils: ActionsConfigurationUtilities) => {
+    return getCredentialWithAuth({
+      authTypeRegistry: this.authTypeRegistry!,
+      configurationUtilities: actionsConfigUtils,
+      logger: this.logger,
+    });
+  };
+
   private registerDynamicConnector = (connector: InMemoryConnector): boolean => {
     if (!this.inMemoryConnectors.find((c) => c.id === connector.id)) {
+      const { isInboundEventsEnabled: requestedEventsEnabled, ...withoutEventsFlag } = connector;
       this.inMemoryConnectors.push({
-        ...connector,
+        ...withoutEventsFlag,
         isDynamic: true,
         isPreconfigured: true,
+        ...(this.actionsConfig.inboundEvents.enabled && requestedEventsEnabled === true
+          ? { isInboundEventsEnabled: true }
+          : {}),
       });
       this.logger.info(`Registered dynamic connector with id ${connector.id}`);
       return true;
@@ -1093,14 +1377,25 @@ export class ActionsPlugin
       return false;
     }
     this.inMemoryConnectors.splice(index, 1);
+    // Fire-and-forget: LeasePool.evict deletes cache keys synchronously before its first await,
+    // so a same-id re-register cannot hit a stale entry. Remote terminate may still be in flight.
+    void this.clientLeasePool.evict(connectorId);
     this.logger.info(`Unregistered dynamic connector with id ${connectorId}`);
     return true;
   };
 
   public stop() {
+    setConnectorEventPublisher(undefined);
+    this.connectorCatalogFeatureFlagSubscription?.unsubscribe();
+    this.connectorCatalogFeatureFlagSubscription = undefined;
+    this.isCatalogFeatureFlagEnabled = false;
+    this.isStopping = true;
+    this.connectorCatalog?.stop();
+    this.clearCatalogRequestWaitTimer();
     if (this.licenseState) {
       this.licenseState.clean();
     }
+    this.clientLeasePool.stop();
   }
 }
 

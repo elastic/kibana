@@ -5,10 +5,17 @@
  * 2.0.
  */
 
+import { withSpan } from '@kbn/apm-utils';
 import type { UnmuteAlertParams } from '../application/rule/methods/unmute_alert/types';
 import type { RuleTagsParams } from '../application/rule/methods/tags';
 import { getRuleTags } from '../application/rule/methods/tags';
 import type { MuteAlertQuery, MuteAlertParams } from '../application/rule/methods/mute_alert/types';
+import { snoozeAlertInstance } from '../application/rule/methods/snooze_alert_instance/snooze_instance';
+import type {
+  SnoozeAlertInstanceParams,
+  SnoozeAlertInstanceQuery,
+  SnoozeAlertInstanceBody,
+} from '../application/rule/methods/snooze_alert_instance/types';
 import type { RuleTypeParams } from '../types';
 import { parseDuration } from '../../common/parse_duration';
 import type { RulesClientContext } from './types';
@@ -48,6 +55,8 @@ import type {
 import { getGlobalExecutionKpiWithAuth, getRuleExecutionKPI } from './methods/get_execution_kpi';
 import type { FindRulesParams } from '../application/rule/methods/find';
 import { findRules } from '../application/rule/methods/find';
+import type { FindMutedAlertsParams } from '../application/rule/methods/find_muted_alerts';
+import { findMutedAlerts } from '../application/rule/methods/find_muted_alerts';
 import type { AggregateParams } from '../application/rule/methods/aggregate/types';
 import { aggregateRules } from '../application/rule/methods/aggregate';
 import type { DeleteRuleParams } from '../application/rule/methods/delete';
@@ -64,6 +73,8 @@ import type { BulkEnableRulesParams } from '../application/rule/methods/bulk_ena
 import { bulkEnableRules } from '../application/rule/methods/bulk_enable';
 import type { BulkCreateRulesParams } from '../application/rule/methods/bulk_create';
 import { bulkCreateRules } from '../application/rule/methods/bulk_create';
+import type { BulkUpdateRulesParams } from '../application/rule/methods/bulk_update';
+import { bulkUpdateRules } from '../application/rule/methods/bulk_update';
 import { enableRule } from '../application/rule/methods/enable_rule/enable_rule';
 import { updateRuleApiKey } from '../application/rule/methods/update_api_key/update_rule_api_key';
 import { disableRule } from '../application/rule/methods/disable/disable_rule';
@@ -71,10 +82,13 @@ import { muteInstance } from '../application/rule/methods/mute_alert/mute_instan
 import { unmuteAll } from '../application/rule/methods/unmute_all';
 import { muteAll } from '../application/rule/methods/mute_all';
 import { unmuteInstance } from '../application/rule/methods/unmute_alert/unmute_instance';
+import { unsnoozeAlertInstance } from '../application/rule/methods/unsnooze_alert/unsnooze_instance';
+import type { UnsnoozeAlertParams } from '../application/rule/methods/unsnooze_alert/types';
 import { bulkMuteUnmuteInstances } from '../application/rule/methods/bulk_mute_unmute_alerts/bulk_mute_unmute_instances';
 import type { BulkMuteUnmuteAlertsParams } from '../application/rule/types';
 import type { RunSoonParams } from '../application/rule/methods/run_soon';
 import { runSoon } from '../application/rule/methods/run_soon';
+import type { ListRuleTypesOptions } from '../application/rule/methods/rule_types/rule_types';
 import { listRuleTypes } from '../application/rule/methods/rule_types/rule_types';
 import { getScheduleFrequency } from '../application/rule/methods/get_schedule_frequency/get_schedule_frequency';
 import type { BulkUntrackBody } from '../application/rule/methods/bulk_untrack/bulk_untrack_alerts';
@@ -143,6 +157,7 @@ export const fieldsToExcludeFromRevisionUpdates: ReadonlySet<keyof RuleTypeParam
   'revision',
   'running',
   'snoozeSchedule',
+  'snoozedInstances',
   'systemActions',
   'updatedBy',
   'updatedAt',
@@ -167,6 +182,8 @@ export class RulesClient {
   public delete = (params: DeleteRuleParams) => deleteRule(this.context, params);
   public find = <Params extends RuleTypeParams = never>(params?: FindRulesParams) =>
     findRules<Params>(this.context, params);
+  public findMutedAlerts = (params?: FindMutedAlertsParams) =>
+    findMutedAlerts(this.context, params);
   public get = <Params extends RuleTypeParams = never>(params: GetRuleParams) =>
     getRule<Params>(this.context, params);
   public resolve = <Params extends RuleTypeParams = never>(params: ResolveParams) =>
@@ -194,21 +211,44 @@ export class RulesClient {
   public getHistory = (params: GetRuleHistoryParams) => getRuleHistory(this.context, params);
 
   public bulkGetRules = <Params extends RuleTypeParams = never>(params: BulkGetRulesParams) =>
-    bulkGetRules<Params>(this.context, params);
+    withSpan({ name: 'RulesClient.bulkGetRules', type: 'rules' }, () =>
+      bulkGetRules<Params>(this.context, params)
+    );
   public bulkCreateRules = <Params extends RuleTypeParams = never>(
     params: BulkCreateRulesParams<Params>
-  ) => bulkCreateRules<Params>(this.context, params);
+  ) =>
+    withSpan({ name: 'RulesClient.bulkCreateRules', type: 'rules' }, () =>
+      bulkCreateRules<Params>(this.context, params)
+    );
+  public bulkUpdateRules = <Params extends RuleTypeParams = never>(
+    params: BulkUpdateRulesParams<Params>
+  ) =>
+    withSpan({ name: 'RulesClient.bulkUpdateRules', type: 'rules' }, () =>
+      bulkUpdateRules<Params>(this.context, params)
+    );
   public bulkDeleteRules = (options: BulkDeleteRulesParams) =>
-    bulkDeleteRules(this.context, options);
+    withSpan({ name: 'RulesClient.bulkDeleteRules', type: 'rules' }, () =>
+      bulkDeleteRules(this.context, options)
+    );
   public bulkEdit = <Params extends RuleTypeParams>(options: BulkEditOptions<Params>) =>
-    bulkEditRules<Params>(this.context, options);
+    withSpan({ name: 'RulesClient.bulkEditRules', type: 'rules' }, () =>
+      bulkEditRules<Params>(this.context, options)
+    );
 
   public bulkEditRuleParamsWithReadAuth = <Params extends RuleTypeParams>(
     options: BulkEditRuleParamsOptions<Params>
-  ) => bulkEditRuleParamsWithReadAuth<Params>(this.context, options);
-  public bulkEnableRules = (params: BulkEnableRulesParams) => bulkEnableRules(this.context, params);
+  ) =>
+    withSpan({ name: 'RulesClient.bulkEditRuleParamsWithReadAuth', type: 'rules' }, () =>
+      bulkEditRuleParamsWithReadAuth<Params>(this.context, options)
+    );
+  public bulkEnableRules = (params: BulkEnableRulesParams) =>
+    withSpan({ name: 'RulesClient.bulkEnableRules', type: 'rules' }, () =>
+      bulkEnableRules(this.context, params)
+    );
   public bulkDisableRules = (options: BulkDisableRulesRequestBody) =>
-    bulkDisableRules(this.context, options);
+    withSpan({ name: 'RulesClient.bulkDisableRules', type: 'rules' }, () =>
+      bulkDisableRules(this.context, options)
+    );
 
   public updateRuleApiKey = (params: { id: string }) => updateRuleApiKey(this.context, params);
   public disableRule = (params: DisableRuleParams) => disableRule(this.context, params);
@@ -221,17 +261,24 @@ export class RulesClient {
   public unmuteAll = (options: { id: string }) => unmuteAll(this.context, options);
   public muteInstance = (options: { params: MuteAlertParams; query: MuteAlertQuery }) =>
     muteInstance(this.context, options);
+  public snoozeAlertInstance = (options: {
+    params: SnoozeAlertInstanceParams;
+    query: SnoozeAlertInstanceQuery;
+    body: SnoozeAlertInstanceBody;
+  }) => snoozeAlertInstance(this.context, options);
   public bulkMuteInstances = (options: BulkMuteUnmuteAlertsParams) =>
     bulkMuteUnmuteInstances(this.context, { params: options, mute: true });
   public bulkUnmuteInstances = (options: BulkMuteUnmuteAlertsParams) =>
     bulkMuteUnmuteInstances(this.context, { params: options, mute: false });
   public unmuteInstance = (options: UnmuteAlertParams) => unmuteInstance(this.context, options);
+  public unsnoozeAlertInstance = (options: UnsnoozeAlertParams) =>
+    unsnoozeAlertInstance(this.context, options);
 
   public bulkUntrackAlerts = (options: BulkUntrackBody) => bulkUntrackAlerts(this.context, options);
 
   public runSoon = (options: RunSoonParams) => runSoon(this.context, options);
 
-  public listRuleTypes = () => listRuleTypes(this.context);
+  public listRuleTypes = (options?: ListRuleTypesOptions) => listRuleTypes(this.context, options);
 
   public scheduleBackfill = (params: ScheduleBackfillParams) =>
     scheduleBackfill(this.context, params);

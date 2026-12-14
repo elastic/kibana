@@ -7,7 +7,7 @@
 
 const actualOperations = jest.requireActual('../operations');
 const actualHelpers = jest.requireActual('../layer_helpers');
-const actualTimeScaleUtils = jest.requireActual('../time_scale_utils');
+const actualTimeScaleUtils = jest.requireActual('@kbn/lens-common');
 const actualMocks = jest.requireActual('../mocks');
 
 jest.spyOn(actualOperations.operationDefinitionMap.date_histogram, 'paramEditor');
@@ -23,7 +23,6 @@ jest.spyOn(actualHelpers, 'getColumnOrder');
 export const {
   getAvailableOperationsByMetadata,
   memoizedGetAvailableOperationsByMetadata,
-  getOperations,
   getOperationDisplay,
   getOperationTypesForField,
   getOperationResultType,
@@ -40,7 +39,6 @@ export const {
   getColumnOrder,
   deleteColumn,
   updateColumnParam,
-  sortByField,
   hasField,
   updateLayerIndexPattern,
   mergeLayer,

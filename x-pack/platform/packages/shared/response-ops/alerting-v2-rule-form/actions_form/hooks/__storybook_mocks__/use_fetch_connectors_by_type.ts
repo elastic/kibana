@@ -25,11 +25,11 @@ const MOCK_CONNECTORS_BY_TYPE: Record<string, SingleStepConnector[]> = {
       isDeprecated: false,
     },
   ],
-  '.slack': [
+  '.slack2': [
     {
-      id: 'slack-alerts',
-      name: '#alerts channel',
-      connectorTypeId: '.slack',
+      id: 'slack2-alerts',
+      name: 'slack2 Connector',
+      connectorTypeId: '.slack2',
       isMissingSecrets: false,
       isDeprecated: false,
     },
@@ -43,6 +43,6 @@ export const useFetchConnectorsByType = ({
   isEnabled?: boolean;
 }) =>
   ({
-    data: connectorTypeId ? MOCK_CONNECTORS_BY_TYPE[connectorTypeId] ?? [] : [],
+    data: connectorTypeId ? (MOCK_CONNECTORS_BY_TYPE[connectorTypeId] ?? []) : [],
     isLoading: false,
-  } as UseQueryResult<SingleStepConnector[], Error>);
+  }) as UseQueryResult<SingleStepConnector[], Error>;

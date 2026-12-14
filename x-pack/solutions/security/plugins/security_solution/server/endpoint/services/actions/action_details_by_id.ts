@@ -5,8 +5,14 @@
  * 2.0.
  */
 
-import type { EndpointAppContextService } from '../../endpoint_app_context_services';
-import { fetchActionRequestById } from './utils/fetch_action_request_by_id';
+import type {
+  EndpointAppContextService,
+  ScopedEndpointServices,
+} from '../../endpoint_app_context_services';
+import {
+  buildActionNotFoundMessage,
+  fetchActionRequestById,
+} from './utils/fetch_action_request_by_id';
 import type { FetchActionResponsesResult } from './utils/fetch_action_responses';
 import { fetchActionResponses } from './utils/fetch_action_responses';
 import {
@@ -30,12 +36,15 @@ export const getActionDetailsById = async <T extends ActionDetails = ActionDetai
   actionId: string,
   {
     bypassSpaceValidation = false,
+    scoped,
   }: Partial<{
     /**
      * if `true`, then no space validations will be done on the action retrieved. Default is `false`.
      * USE IT CAREFULLY!
      */
     bypassSpaceValidation: boolean;
+    /** Required for these reads to fan out under CPS; without it they are origin-only */
+    scoped: ScopedEndpointServices;
   }> = {}
 ): Promise<T> => {
   let normalizedActionRequest: ReturnType<typeof mapToNormalizedActionRequest> | undefined;
@@ -45,11 +54,16 @@ export const getActionDetailsById = async <T extends ActionDetails = ActionDetai
     // Get both the Action Request(s) and action Response(s)
     const [actionRequestEsDoc, actionResponseResult] = await Promise.all([
       // Get the action request(s)
-      fetchActionRequestById(endpointService, spaceId, actionId, { bypassSpaceValidation }),
+      fetchActionRequestById(endpointService, spaceId, actionId, {
+        bypassSpaceValidation,
+        scoped,
+      }),
 
       // Get all responses
       fetchActionResponses({
         esClient: endpointService.getInternalEsClient(),
+        endpointService,
+        scoped,
         actionIds: [actionId],
       }),
     ]);
@@ -66,7 +80,7 @@ export const getActionDetailsById = async <T extends ActionDetails = ActionDetai
 
   // If action id was not found, error out
   if (!normalizedActionRequest) {
-    throw new NotFoundError(`Action with id '${actionId}' not found.`);
+    throw new NotFoundError(buildActionNotFoundMessage(actionId));
   }
 
   // get host metadata info with queried agents
@@ -76,6 +90,7 @@ export const getActionDetailsById = async <T extends ActionDetails = ActionDetai
           endpointService,
           spaceId,
           agentIds: normalizedActionRequest.agents,
+          scoped,
         })
       : {};
 

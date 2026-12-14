@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/presentation-util-plugin",
   "owner": [
-    "@elastic/kibana-presentation"
+    "@elastic/kibana-dashboards"
   ],
   "group": "platform",
   "visibility": "shared",
@@ -10,19 +10,15 @@
   "plugin": {
     "id": "presentationUtil",
     "browser": true,
-    "server": true,
+    "server": false,
     "requiredPlugins": [
-      "kibanaReact",
-      "embeddable",
-      "expressions",
       "dataViews",
       "uiActions"
     ],
     "requiredBundles": [
+      "embeddable",
+      "expressions",
       "savedObjects"
-    ],
-    "extraPublicDirs": [
-      "common"
     ]
   }
 }

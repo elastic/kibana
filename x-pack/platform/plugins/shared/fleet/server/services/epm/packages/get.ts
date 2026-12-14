@@ -7,15 +7,14 @@
 
 import { parse } from 'yaml';
 import pMap from 'p-map';
-import type { MMRegExp } from 'minimatch';
-import { minimatch } from 'minimatch';
+import { Minimatch } from 'minimatch';
 import type {
   ElasticsearchClient,
   SavedObject,
   SavedObjectsClientContract,
   SavedObjectsFindOptions,
 } from '@kbn/core/server';
-import { isSavedObjectErrorResult } from '@kbn/core/server';
+import { isSavedObjectErrorResult, SavedObjectsErrorHelpers } from '@kbn/core/server';
 import semverGte from 'semver/functions/gte';
 import type { Logger } from '@kbn/core/server';
 import { withSpan } from '@kbn/apm-utils';
@@ -71,10 +70,11 @@ import { appContextService } from '../..';
 import { dataStreamService } from '../../data_streams';
 import * as Registry from '../registry';
 import type { PackageAsset } from '../archive/storage';
-import { getEsPackage } from '../archive/storage';
+import { getEsPackage, packageAssetToArchiveEntry } from '../archive/storage';
 import { normalizeKuery } from '../../saved_object';
 import { getPackagePolicySavedObjectType } from '../../package_policy';
 import { auditLoggingService } from '../../audit_logging';
+import { brandInstallationSpaceId } from './brand_installation_space_id';
 
 import { getFilteredSearchPackages } from '../filtered_packages';
 import { filterAssetPathForParseAndVerifyArchive } from '../archive/parse';
@@ -349,6 +349,7 @@ export async function getPackageSavedObjects(
   });
 
   for (const savedObject of result.saved_objects) {
+    savedObject.attributes = brandInstallationSpaceId(savedObject.attributes);
     auditLoggingService.writeCustomSoAuditLog({
       action: 'find',
       id: savedObject.id,
@@ -413,6 +414,7 @@ export async function getInstalledPackageSavedObjects(
   });
 
   for (const savedObject of result.saved_objects) {
+    savedObject.attributes = brandInstallationSpaceId(savedObject.attributes);
     auditLoggingService.writeCustomSoAuditLog({
       action: 'find',
       id: savedObject.id,
@@ -443,7 +445,8 @@ export async function getInstalledPackageManifests(
 
   const parsedManifests = result.saved_objects.reduce<Map<string, PackageSpecManifest>>(
     (acc, asset) => {
-      acc.set(asset.attributes.asset_path, parse(asset.attributes.data_utf8));
+      const { buffer } = packageAssetToArchiveEntry(asset.attributes);
+      acc.set(asset.attributes.asset_path, parse(buffer?.toString('utf8') ?? ''));
       return acc;
     },
     new Map()
@@ -482,14 +485,12 @@ function getInstalledPackageSavedObjectDataStreams(
       }
 
       if (filterActiveDatastreamsName) {
-        const patternRegex = new minimatch.Minimatch(stream.name, {
+        const matcher = new Minimatch(stream.name, {
           noglobstar: true,
           nonegate: true,
-        }).makeRe() as MMRegExp;
+        });
 
-        return filterActiveDatastreamsName.some((dataStreamName) =>
-          dataStreamName.match(patternRegex)
-        );
+        return filterActiveDatastreamsName.some((dataStreamName) => matcher.match(dataStreamName));
       }
 
       return true;
@@ -531,7 +532,7 @@ export async function getPackageInfo({
   const resolvedPkgVersion =
     pkgVersion !== ''
       ? pkgVersion
-      : savedObject?.attributes.install_version ?? latestPackage!.version;
+      : (savedObject?.attributes.install_version ?? latestPackage!.version);
 
   // If same version is available in registry and skipArchive is true, use the info from the registry (faster),
   // otherwise build it from the archive
@@ -805,11 +806,20 @@ export async function getInstallationObject(options: {
   savedObjectsClient: SavedObjectsClientContract;
   pkgName: string;
   logger?: Logger;
+  failOnUnexpectedError?: boolean;
 }) {
-  const { savedObjectsClient, pkgName, logger } = options;
+  const { savedObjectsClient, pkgName, logger, failOnUnexpectedError } = options;
   const installation = await savedObjectsClient
     .get<Installation>(PACKAGES_SAVED_OBJECT_TYPE, pkgName)
     .catch((e) => {
+      // Not being installed is an expected condition (e.g. fetching input schema for a package
+      // that hasn't been installed yet), not a real error — avoid polluting logs at error level.
+      if (SavedObjectsErrorHelpers.isNotFoundError(e)) {
+        return undefined;
+      }
+      if (failOnUnexpectedError) {
+        throw e;
+      }
       logger?.error(e);
       return undefined;
     });
@@ -817,6 +827,8 @@ export async function getInstallationObject(options: {
   if (!installation) {
     return;
   }
+
+  installation.attributes = brandInstallationSpaceId(installation.attributes);
 
   auditLoggingService.writeCustomSoAuditLog({
     action: 'find',
@@ -842,6 +854,7 @@ async function getInstallationObjects(options: {
   );
 
   for (const installation of installations) {
+    installation.attributes = brandInstallationSpaceId(installation.attributes);
     auditLoggingService.writeCustomSoAuditLog({
       action: 'find',
       id: installation.id,
@@ -1027,16 +1040,12 @@ export async function getAgentTemplateAssetsMap({
 export async function getPackageKnowledgeBase(options: {
   esClient: ElasticsearchClient;
   pkgName: string;
-  abortController?: AbortController;
+  signal?: AbortSignal;
 }): Promise<PackageKnowledgeBase | undefined> {
-  const { esClient, pkgName, abortController } = options;
+  const { esClient, pkgName, signal } = options;
 
   try {
-    const knowledgeBaseItems = await getPackageKnowledgeBaseFromIndex(
-      esClient,
-      pkgName,
-      abortController
-    );
+    const knowledgeBaseItems = await getPackageKnowledgeBaseFromIndex(esClient, pkgName, signal);
 
     if (knowledgeBaseItems.length === 0) {
       return undefined;

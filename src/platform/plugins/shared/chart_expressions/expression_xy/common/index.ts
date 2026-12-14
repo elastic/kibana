@@ -16,6 +16,8 @@ export {
   FillStyles,
   FittingFunctions,
   PointVisibilityOptions,
+  AreaFillOptions,
+  XY_OVERLAYS_VARIABLE,
 } from './constants';
 
 export type {
@@ -36,6 +38,10 @@ export type {
   XYLayerArgs,
   XYCurveType,
   XYChartProps,
+  XYOverlay,
+  XYOverlayAccessor,
+  XYOverlayDatum,
+  XYPointsOverlay,
   LegendConfig,
   IconPosition,
   DataLayerArgs,
@@ -80,4 +86,5 @@ export type {
   EventAnnotationResultFn,
   LayeredXyVisFn,
   PointVisibility,
+  AreaFillOption,
 } from './types';

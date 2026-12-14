@@ -8,7 +8,6 @@
  */
 
 import type { Client } from '@elastic/elasticsearch';
-import AggregateError from 'aggregate-error';
 import { Writable } from 'stream';
 import { v4 as uuidv4 } from 'uuid';
 import type { Stats } from '../stats';
@@ -44,7 +43,7 @@ export function createIndexDocRecordsStream(
             const op = doc.data_stream ? BulkOperation.Create : operation;
             const index = doc.data_stream || doc.index;
             // generate id for valid targets if it doesn't exist yet
-            const id = targetsWithoutIdGeneration.includes(index) ? doc.id : doc.id ?? uuidv4();
+            const id = targetsWithoutIdGeneration.includes(index) ? doc.id : (doc.id ?? uuidv4());
             ops.set(body, {
               [op]: {
                 _index: index,
@@ -68,7 +67,7 @@ export function createIndexDocRecordsStream(
     );
 
     if (errors.length) {
-      throw new AggregateError(errors);
+      throw new AggregateError(errors, errors.join('\n'));
     }
 
     for (const doc of docs) {

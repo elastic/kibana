@@ -36,8 +36,9 @@ import type {
 } from '@kbn/data-plugin/public';
 import { syncGlobalQueryStateWithUrl } from '@kbn/data-plugin/public';
 import { css } from '@emotion/react';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import { createKbnUrlStateStorage, withNotifyOnErrors } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { createKbnUrlStateStorage, withNotifyOnErrors } from '@kbn/kibana-utils-browser';
+import { AppHeader, type AppHeaderBadge } from '@kbn/app-header';
 import { getManagedContentBadge } from '@kbn/managed-content-badge';
 import {
   getData,
@@ -53,7 +54,7 @@ import { initializeProjectRoutingManager } from '../../project_routing_manager';
 import { AppStateManager, startAppStateSyncing } from '../url_state';
 import { MapContainer } from '../../../connected_components/map_container';
 import { getIndexPatternsFromIds } from '../../../index_pattern_util';
-import { getTopNavConfig } from '../top_nav_config';
+import { getMapsAppHeaderBack, getMapsAppHeaderMenu } from '../top_nav_config';
 import {
   getEditPath,
   getFullPath,
@@ -61,6 +62,7 @@ import {
   MAP_EMBEDDABLE_NAME,
 } from '../../../../common/constants';
 import type { SavedMap } from '../saved_map';
+import { mapsLibraryClient } from '../../../library';
 import {
   getInitialQuery,
   getInitialRefreshConfig,
@@ -117,7 +119,6 @@ export interface Props {
   timeFilters: TimeRange;
   isSaveDisabled: boolean;
   query: Query | undefined;
-  setHeaderActionMenu: AppMountParameters['setHeaderActionMenu'];
   history: ScopedHistory;
   setExecutionContext: (executionContext: KibanaExecutionContext) => void;
 }
@@ -128,6 +129,7 @@ export interface State {
   savedQuery?: SavedQuery;
   isRefreshPaused: boolean;
   refreshInterval: number;
+  hasSavedMaps: boolean;
 }
 
 export class MapApp extends React.Component<Props, State> {
@@ -149,6 +151,7 @@ export class MapApp extends React.Component<Props, State> {
       initialized: false,
       isRefreshPaused: true,
       refreshInterval: 0,
+      hasSavedMaps: false,
     };
     this._kbnUrlStateStorage = createKbnUrlStateStorage({
       useHash: false,
@@ -458,15 +461,15 @@ export class MapApp extends React.Component<Props, State> {
       return;
     }
 
-    const sharingSavedObjectProps = this.props.savedMap.getSharingSavedObjectProps();
+    const resolve = this.props.savedMap.getResolve();
     const spaces = getSpacesApi();
-    if (spaces && sharingSavedObjectProps?.outcome === 'aliasMatch') {
+    if (spaces && resolve?.outcome === 'aliasMatch') {
       // We found this object by a legacy URL alias from its old ID; redirect the user to the page with its new ID, preserving any URL hash
-      const newObjectId = sharingSavedObjectProps.aliasTargetId!; // This is always defined if outcome === 'aliasMatch'
+      const newObjectId = resolve.aliasTargetId!; // This is always defined if outcome === 'aliasMatch'
       const newPath = `${getEditPath(newObjectId)}${this.props.history.location.hash}`;
       await spaces.ui.redirectLegacyUrl({
         path: newPath,
-        aliasPurpose: sharingSavedObjectProps.aliasPurpose,
+        aliasPurpose: resolve.aliasPurpose,
         objectNoun: MAP_EMBEDDABLE_NAME,
       });
       return;
@@ -485,41 +488,81 @@ export class MapApp extends React.Component<Props, State> {
 
     this._initMapAndLayerSettings(this.props.savedMap.getAttributes());
 
-    this.setState({ initialized: true });
+    const hasSavedObject = Boolean(this.props.savedMap.getSavedObjectId());
+    this.setState({ initialized: true, hasSavedMaps: hasSavedObject });
+
+    if (hasSavedObject || this.props.savedMap.hasSaveAndReturnConfig()) {
+      return;
+    }
+
+    try {
+      const results = await mapsLibraryClient.search({ per_page: 1 });
+      if (this._isMounted) {
+        this.setState({ hasSavedMaps: results.data.length > 0 });
+      }
+    } catch {
+      // Keep hasSavedMaps false so create-without-library does not render a looping back button.
+    }
   }
 
-  _renderTopNav() {
+  _getManagedBadge(): AppHeaderBadge[] | undefined {
+    if (!this.props.savedMap.isManaged()) {
+      return undefined;
+    }
+
+    const tooltip = i18n.translate('xpack.maps.mapController.managedMapDescriptionTooltip', {
+      defaultMessage: 'Elastic manages this map. Save any changes to a new map.',
+    });
+    const managedBadge = getManagedContentBadge(tooltip);
+
+    return [
+      {
+        label: managedBadge.badgeText,
+        color: 'primary',
+        tooltip,
+        'data-test-subj': managedBadge['data-test-subj'],
+      },
+    ];
+  }
+
+  _renderAppHeader() {
     if (this.props.isFullScreen) {
       return null;
     }
 
-    const topNavConfig = getTopNavConfig({
-      savedMap: this.props.savedMap,
-      isOpenSettingsDisabled: this.props.isOpenSettingsDisabled,
-      isSaveDisabled: this.props.isSaveDisabled,
-      enableFullScreen: this.props.enableFullScreen,
-      openMapSettings: this.props.openMapSettings,
-      inspectorAdapters: this.props.inspectorAdapters,
-      history: this.props.history,
-    });
+    return (
+      <AppHeader
+        title={this.props.savedMap.getPageTitle()}
+        back={getMapsAppHeaderBack({
+          savedMap: this.props.savedMap,
+          history: this.props.history,
+          hasSavedMaps: this.state.hasSavedMaps,
+        })}
+        badges={this._getManagedBadge()}
+        menu={getMapsAppHeaderMenu({
+          savedMap: this.props.savedMap,
+          isOpenSettingsDisabled: this.props.isOpenSettingsDisabled,
+          isSaveDisabled: this.props.isSaveDisabled,
+          enableFullScreen: this.props.enableFullScreen,
+          openMapSettings: this.props.openMapSettings,
+          inspectorAdapters: this.props.inspectorAdapters,
+          history: this.props.history,
+        })}
+        spacing="compact"
+      />
+    );
+  }
+
+  _renderSearchBar() {
+    if (this.props.isFullScreen) {
+      return null;
+    }
 
     const { TopNavMenu } = getNavigation().ui;
     return (
       <TopNavMenu
-        setMenuMountPoint={this.props.setHeaderActionMenu}
         appName={APP_ID}
-        badges={
-          this.props.savedMap.isManaged()
-            ? [
-                getManagedContentBadge(
-                  i18n.translate('xpack.maps.mapController.managedMapDescriptionTooltip', {
-                    defaultMessage: 'Elastic manages this map. Save any changes to a new map.',
-                  })
-                ),
-              ]
-            : undefined
-        }
-        config={topNavConfig}
+        config={[]}
         indexPatterns={this.state.indexPatterns}
         filters={this.props.filters}
         query={this.props.query}
@@ -580,14 +623,14 @@ export class MapApp extends React.Component<Props, State> {
   };
 
   _renderLegacyUrlConflict() {
-    const sharingSavedObjectProps = this.props.savedMap.getSharingSavedObjectProps();
+    const resolve = this.props.savedMap.getResolve();
     const spaces = getSpacesApi();
-    return spaces && sharingSavedObjectProps?.outcome === 'conflict'
+    return spaces && resolve?.outcome === 'conflict'
       ? spaces.ui.components.getLegacyUrlConflict({
           objectNoun: MAP_EMBEDDABLE_NAME,
           currentObjectId: this.props.savedMap.getSavedObjectId()!,
-          otherObjectId: sharingSavedObjectProps.aliasTargetId!,
-          otherObjectPath: `${getEditPath(sharingSavedObjectProps.aliasTargetId!)}${
+          otherObjectId: resolve.aliasTargetId!,
+          otherObjectPath: `${getEditPath(resolve.aliasTargetId!)}${
             this.props.history.location.hash
           }`,
         })
@@ -601,16 +644,13 @@ export class MapApp extends React.Component<Props, State> {
 
     return (
       <div id="maps-plugin" css={[styles.wrapper, this.props.isFullScreen && styles.fullScreen]}>
-        {this._renderTopNav()}
-        <h1 className="euiScreenReaderOnly">{`screenTitle placeholder`}</h1>
+        {this._renderAppHeader()}
+        {this._renderSearchBar()}
         <div id="react-maps-root" css={styles.reactMapsRoot}>
           {this._renderLegacyUrlConflict()}
           <MapContainer
             addFilters={this._addFilter}
-            title={this.props.savedMap.getAttributes().title}
-            description={this.props.savedMap.getAttributes().description}
             waitUntilTimeLayersLoad$={waitUntilTimeLayersLoad$(this.props.savedMap.getStore())}
-            isSharable
           />
         </div>
       </div>

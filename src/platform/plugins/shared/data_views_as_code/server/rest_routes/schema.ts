@@ -7,18 +7,49 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { savedDataViewSpecSchema } from '@kbn/as-code-data-views-schema';
-import { schema } from '@kbn/config-schema';
-import { asCodeMetaSchema } from '@kbn/as-code-shared-schemas';
+import { z, lazySchema } from '@kbn/zod';
+import {
+  savedDataViewSpecSchema,
+  savedDataViewSpecWithScriptedFieldsSchema,
+} from '@kbn/as-code-data-views-schema';
+import {
+  asCodeMetaSchema,
+  asCodePaginationResponseMetaSchema,
+  asCodeSpacesSchema,
+  PAGINATION_MAX_SIZE,
+} from '@kbn/as-code-shared-schemas';
 
-export const asCodeResponseSchema = schema.object({
-  id: schema.string({ maxLength: 1000 }),
-  data: savedDataViewSpecSchema,
-  meta: asCodeMetaSchema.extends({
-    namespaces: schema.maybe(schema.arrayOf(schema.string({ maxLength: 1000 }), { maxSize: 100 })),
+const dataViewsMetaSchema = asCodeMetaSchema.extend({
+  spaces: asCodeSpacesSchema
+    .optional()
+    .meta({ description: 'The IDs of the spaces where the data view is available.' }),
+});
+
+export const asCodeResponseSchema = lazySchema(() =>
+  z
+    .object({
+      id: z.string().max(1000).meta({ description: 'The ID of the data view.' }),
+      data: savedDataViewSpecWithScriptedFieldsSchema.meta({
+        description: 'The data view definition.',
+      }),
+      meta: dataViewsMetaSchema.meta({ description: 'Metadata about the data view.' }),
+    })
+    .strict()
+);
+
+export const asCodeMinimalResponseSchema = z.object({
+  id: z.string().max(1000).meta({ description: 'The ID of the data view.' }),
+  data: savedDataViewSpecSchema.pick({
+    name: true,
+    index_pattern: true,
+    time_field: true,
   }),
+  meta: dataViewsMetaSchema,
 });
 
-export const savedDataViewSpecSchemaWithoutId = savedDataViewSpecSchema.extends({
-  id: schema.never(),
+export const asCodePaginatedResponseSchema = z.object({
+  data: z.array(asCodeMinimalResponseSchema).max(PAGINATION_MAX_SIZE),
+  meta: asCodePaginationResponseMetaSchema,
 });
+
+export const savedDataViewSpecSchemaWithoutId = savedDataViewSpecSchema.omit({ id: true });

@@ -72,7 +72,10 @@ export class OtelTelemetryService {
   private configuration: OtelTelemetryConfiguration = DEFAULT_OTEL_TELEMETRY_CONFIGURATION;
   private configSubscription?: Subscription;
 
-  constructor(logger: Logger, private readonly configurationService: ConfigurationService) {
+  constructor(
+    logger: Logger,
+    private readonly configurationService: ConfigurationService
+  ) {
     this.logger = logger.get(OtelTelemetryService.name);
   }
 
@@ -125,16 +128,16 @@ export class OtelTelemetryService {
 
         createTaskRunner: ({
           taskInstance,
-          abortController,
+          signal,
         }: {
           taskInstance: ConcreteTaskInstance;
-          abortController: AbortController;
+          signal: AbortSignal;
         }) => ({
           async run() {
             const { state } = taskInstance;
 
             if (service.telemetryConfigProvider.getIsOptedIn()) {
-              await service.publishOtelPerServiceStats(abortController.signal);
+              await service.publishOtelPerServiceStats(signal);
             } else {
               service.logger.debug('Telemetry opted out, skipping OTel per-service task run');
             }

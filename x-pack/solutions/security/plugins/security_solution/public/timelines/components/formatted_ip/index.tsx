@@ -6,24 +6,15 @@
  */
 
 import { isArray, isEmpty, isString, uniq } from 'lodash/fp';
-import React, { useCallback, useContext, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import deepEqual from 'fast-deep-equal';
 import type { EuiButtonEmpty, EuiButtonIcon } from '@elastic/eui';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import { useHistory } from 'react-router-dom';
-import { useStore } from 'react-redux';
-import { StatefulEventContext } from '../../../common/components/events_viewer/stateful_event_context';
 import { FlowTargetSourceDest } from '../../../../common/search_strategy/security_solution/network';
 import { getOrEmptyTagFromValue } from '../../../common/components/empty_value';
-import { useIsExperimentalFeatureEnabled } from '../../../common/hooks/use_experimental_features';
-import { useKibana } from '../../../common/lib/kibana';
 import { NetworkDetailsLink } from '../../../common/components/links';
-import { NetworkPanelKey } from '../../../flyout/network_details';
-import { FlyoutLink } from '../../../flyout/shared/components/flyout_link';
 import { OpenFlyoutLink } from '../../../flyout_v2/shared/components/open_flyout_link';
-import { Network } from '../../../flyout_v2/network/main';
-import { flyoutProviders } from '../../../flyout_v2/shared/components/flyout_provider';
-import { useDefaultDocumentFlyoutProperties } from '../../../flyout_v2/shared/hooks/use_default_flyout_properties';
+import { useFlyoutApi } from '../../../flyout_v2/use_flyout_api';
+import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry';
 
 const tryStringify = (value: string | object | null | undefined): string => {
   try {
@@ -61,15 +52,7 @@ const AddressLinksItemComponent: React.FC<AddressLinksItemProps> = ({
   onClick,
   title,
 }) => {
-  const { openFlyout } = useExpandableFlyoutApi();
-  const { services } = useKibana();
-  const { overlays } = services;
-  const store = useStore();
-  const history = useHistory();
-  const newFlyoutSystemEnabled = useIsExperimentalFeatureEnabled('newFlyoutSystemEnabled');
-  const defaultDocumentFlyoutProperties = useDefaultDocumentFlyoutProperties();
-
-  const eventContext = useContext(StatefulEventContext);
+  const { openNetworkFlyout } = useFlyoutApi();
 
   const openNetworkDetailsSidePanel = useCallback(
     (ip: string) => {
@@ -81,44 +64,11 @@ const AddressLinksItemComponent: React.FC<AddressLinksItemProps> = ({
         ? FlowTargetSourceDest.destination
         : FlowTargetSourceDest.source;
 
-      if (newFlyoutSystemEnabled) {
-        overlays.openSystemFlyout(
-          flyoutProviders({
-            services,
-            store,
-            history,
-            children: <Network ip={ip} flowTarget={flowTarget} />,
-          }),
-          {
-            ...defaultDocumentFlyoutProperties,
-            session: 'start',
-          }
-        );
-      } else if (eventContext) {
-        openFlyout({
-          right: {
-            id: NetworkPanelKey,
-            params: {
-              ip,
-              scopeId: eventContext.timelineID,
-              flowTarget,
-            },
-          },
-        });
-      }
+      // This callback is only used when `Component` is provided, i.e. from the alerts/timeline
+      // table's `EuiDataGrid` cell (see the `content` memo below) — not from inside a flyout.
+      openNetworkFlyout({ ip, flowTarget, origin: FLYOUT_ORIGIN.TABLE_FIELD_LINK });
     },
-    [
-      onClick,
-      eventContext,
-      fieldName,
-      openFlyout,
-      newFlyoutSystemEnabled,
-      defaultDocumentFlyoutProperties,
-      overlays,
-      services,
-      store,
-      history,
-    ]
+    [onClick, fieldName, openNetworkFlyout]
   );
 
   // The below is explicitly defined this way as the onClick takes precedence when it and the href are both defined
@@ -133,32 +83,15 @@ const AddressLinksItemComponent: React.FC<AddressLinksItemProps> = ({
           onClick={openNetworkDetailsSidePanel}
           title={title}
         />
-      ) : newFlyoutSystemEnabled ? (
+      ) : (
         <OpenFlyoutLink
           field={fieldName}
           value={address}
           asParent
           data-test-subj="network-details"
         />
-      ) : (
-        <FlyoutLink
-          field={fieldName}
-          value={address}
-          identityFields={{ [fieldName]: address }}
-          scopeId={eventContext?.timelineID ?? ''}
-          data-test-subj="network-details"
-        />
       ),
-    [
-      Component,
-      address,
-      isButton,
-      openNetworkDetailsSidePanel,
-      title,
-      eventContext?.timelineID,
-      fieldName,
-      newFlyoutSystemEnabled,
-    ]
+    [Component, address, isButton, openNetworkDetailsSidePanel, title, fieldName]
   );
 
   return content;

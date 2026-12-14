@@ -63,23 +63,44 @@ function normalizeBands(
     correctMax = min + rangeMax * ((max - min) / 100);
   }
 
+  // When firstRanges/lastRanges introduce the rangeMin/rangeMax boundary, a stop
+  // sitting exactly on that boundary would create a duplicate (zero-width) band.
+  // Track the effective bounds so such stops are excluded from the stop list.
+  let hasLowerBound = false;
+  let hasUpperBound = false;
+
   if (correctMin > min && isFinite(correctMin)) {
     firstRanges = [min, correctMin];
+    hasLowerBound = true;
   }
 
   if (correctMax < max && isFinite(correctMax)) {
     lastRanges = [correctMax, max];
+    hasUpperBound = true;
   }
 
   if (range === 'percent') {
-    const filteredStops = stops.filter((stop) => stop > 0 && stop < 100);
+    // rangeMin/rangeMax are percentages here, so compare stops directly against them.
+    const filteredStops = stops.filter(
+      (stop) =>
+        stop > 0 &&
+        stop < 100 &&
+        !(hasLowerBound && stop === rangeMin) &&
+        !(hasUpperBound && stop === rangeMax)
+    );
     return [
       ...firstRanges,
       ...filteredStops.map((step) => min + step * ((max - min) / 100)),
       ...lastRanges,
     ];
   }
-  const orderedStops = stops.filter((stop, i) => stop < max && stop > min);
+  const orderedStops = stops.filter(
+    (stop) =>
+      stop < max &&
+      stop > min &&
+      !(hasLowerBound && stop === correctMin) &&
+      !(hasUpperBound && stop === correctMax)
+  );
   return [...firstRanges, ...orderedStops, ...lastRanges];
 }
 
@@ -192,7 +213,9 @@ export const GaugeComponent: FC<GaugeRenderProps> = ({
       bands: number[],
       percentageMode?: boolean
     ) => {
-      const stops = percentageMode ? bands.map((v) => v * 100) : paletteConfig.params?.stops ?? [];
+      const stops = percentageMode
+        ? bands.map((v) => v * 100)
+        : (paletteConfig.params?.stops ?? []);
 
       return paletteService
         .get(paletteConfig?.name ?? 'custom')
@@ -334,7 +357,7 @@ export const GaugeComponent: FC<GaugeRenderProps> = ({
 
     const overridedColor = overrideColor(
       value,
-      args.percentageMode ? bands : args.palette?.params?.stops ?? [],
+      args.percentageMode ? bands : (args.palette?.params?.stops ?? []),
       args.percentageMode ? tickFormatter : undefined
     );
 
@@ -343,7 +366,7 @@ export const GaugeComponent: FC<GaugeRenderProps> = ({
     }
 
     return args.palette
-      ? getColor(value, args.palette, bands, args.percentageMode) ?? TRANSPARENT
+      ? (getColor(value, args.palette, bands, args.percentageMode) ?? TRANSPARENT)
       : TRANSPARENT;
   };
   const getColorConfig = (): BulletProps['colorBands'] => {

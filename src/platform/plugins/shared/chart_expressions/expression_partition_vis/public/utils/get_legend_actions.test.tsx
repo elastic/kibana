@@ -67,7 +67,11 @@ const esqlVisDataWithComputedColumn: Datatable = {
           isComputedColumn: true,
           meta: {
             ...col.meta,
-            sourceParams: { ...col.meta.sourceParams, sourceField: col.name },
+            sourceParams: {
+              ...col.meta.sourceParams,
+              sourceField: col.name,
+              isSourceFieldFilterable: false,
+            },
           },
         }
       : col
@@ -75,9 +79,9 @@ const esqlVisDataWithComputedColumn: Datatable = {
 };
 
 /**
- * ES|QL vis data where col-0-2 is a computed column produced by RENAME — the column
- * name differs from the source field name, so the underlying index field is still
- * addressable and filtering should be allowed (no warning, no disabled actions).
+ * ES|QL vis data where col-0-2 is a computed column produced by RENAME — isSourceFieldFilterable
+ * is true because the underlying index field is still addressable, so filtering should be
+ * allowed (no warning, no disabled actions).
  */
 const esqlVisDataWithRenamedComputedColumn: Datatable = {
   ...visData,
@@ -89,8 +93,36 @@ const esqlVisDataWithRenamedComputedColumn: Datatable = {
           isComputedColumn: true,
           meta: {
             ...col.meta,
-            // sourceField ('Carrier') differs from col.name ('Carrier: Descending') → filterable
-            sourceParams: { ...col.meta.sourceParams, sourceField: 'Carrier' },
+            sourceParams: {
+              ...col.meta.sourceParams,
+              sourceField: 'Carrier',
+              isSourceFieldFilterable: true,
+            },
+          },
+        }
+      : col
+  ),
+};
+
+/**
+ * ES|QL vis data where col-0-2 is a computed date column.
+ */
+const esqlVisDataWithComputedDateColumn: Datatable = {
+  ...visData,
+  meta: { type: ESQL_TABLE_TYPE },
+  columns: visData.columns.map((col) =>
+    col.id === 'col-0-2'
+      ? {
+          ...col,
+          isComputedColumn: true,
+          meta: {
+            ...col.meta,
+            type: 'date',
+            sourceParams: {
+              ...col.meta.sourceParams,
+              sourceField: col.name,
+              isSourceFieldFilterable: false,
+            },
           },
         }
       : col
@@ -141,52 +173,52 @@ describe('getLegendActions', () => {
   });
 
   describe('ES|QL computed column', () => {
-    it('renders the action button when the column is computed', () => {
-      const Component = getLegendActions(
-        undefined,
-        makeGetFilterEventData(esqlVisDataWithComputedColumn),
+    const getComputedColumnLegendActions = (data: Datatable) =>
+      getLegendActions(
+        jest.fn().mockResolvedValue(true),
+        makeGetFilterEventData(data),
         jest.fn(),
         [],
         visParams,
-        esqlVisDataWithComputedColumn,
+        data,
         fieldFormatsMock as unknown as FieldFormatsStart
       );
+
+    it('renders the action button when the column is computed', () => {
+      const Component = getComputedColumnLegendActions(esqlVisDataWithComputedColumn);
       renderWithKibanaRenderContext(<Component {...seriesProps} />);
       expect(screen.getByRole('button', { name: /legend actions/i })).toBeInTheDocument();
     });
 
-    it('shows disabled Filter for and Filter out actions when the column is computed and cannot be filtered', async () => {
+    it('enables Filter for and Filter out when the column is computed, as it is filtered with an ES|QL filter', async () => {
+      const Component = getComputedColumnLegendActions(esqlVisDataWithComputedColumn);
+      await renderAndOpen(Component);
+      await waitFor(() => {
+        expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
+        expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeEnabled();
+      });
+    });
+
+    it('does not show a message about the column, as there is nothing that cannot be done', async () => {
+      const Component = getComputedColumnLegendActions(esqlVisDataWithComputedColumn);
+      await renderAndOpen(Component);
+      await screen.findByRole('menuitem', { name: 'Filter for' });
+    });
+
+    it('enables the filter actions for a computed date column, as for the other computed columns', async () => {
       const Component = getLegendActions(
-        undefined,
-        makeGetFilterEventData(esqlVisDataWithComputedColumn),
+        jest.fn().mockResolvedValue(true),
+        makeGetFilterEventData(esqlVisDataWithComputedDateColumn),
         jest.fn(),
         [],
         visParams,
-        esqlVisDataWithComputedColumn,
+        esqlVisDataWithComputedDateColumn,
         fieldFormatsMock as unknown as FieldFormatsStart
       );
       await renderAndOpen(Component);
       await waitFor(() => {
-        expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeDisabled();
-        expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeDisabled();
+        expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
       });
-    });
-
-    it('shows a warning message when the column is computed and cannot be filtered', async () => {
-      const Component = getLegendActions(
-        undefined,
-        makeGetFilterEventData(esqlVisDataWithComputedColumn),
-        jest.fn(),
-        [],
-        visParams,
-        esqlVisDataWithComputedColumn,
-        fieldFormatsMock as unknown as FieldFormatsStart
-      );
-      await renderAndOpen(Component);
-      const warning = await screen.findByTestId('legendFilterFooterMessage');
-      expect(warning).toHaveTextContent(
-        `You can't apply a filter or drill down from this value because it relies on a field created at query time.`
-      );
     });
 
     it('does not disable filter actions or show a warning for a renamed computed column', async () => {
@@ -206,7 +238,6 @@ describe('getLegendActions', () => {
         expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
         expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeEnabled();
       });
-      expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
     });
   });
 
@@ -222,7 +253,6 @@ describe('getLegendActions', () => {
         fieldFormatsMock as unknown as FieldFormatsStart
       );
       await renderAndOpen(Component);
-      expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
     });
   });
 
@@ -244,7 +274,6 @@ describe('getLegendActions', () => {
         fieldFormatsMock as unknown as FieldFormatsStart
       );
       await renderAndOpen(Component);
-      expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
     });
   });
 });

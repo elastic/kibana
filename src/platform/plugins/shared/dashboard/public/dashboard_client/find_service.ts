@@ -8,7 +8,7 @@
  */
 
 import { asyncMap } from '@kbn/std';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { dashboardClient } from './dashboard_client';
 import type { FindDashboardsByIdResponse } from './types';
 
@@ -31,7 +31,7 @@ export const findService = {
     });
   },
   findByTitle: async (title: string) => {
-    const { dashboards } = await dashboardClient.search({
+    const { data: dashboards } = await dashboardClient.search({
       query: title,
       per_page: 10,
     });

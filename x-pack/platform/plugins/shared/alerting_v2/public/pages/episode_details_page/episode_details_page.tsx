@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   EuiButton,
   EuiButtonGroup,
@@ -19,86 +19,180 @@ import {
   EuiTitle,
   logicalCSS,
   useEuiMinBreakpoint,
-  useEuiMaxBreakpoint,
   useEuiTheme,
 } from '@elastic/eui';
+import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { useQueryClient } from '@kbn/react-query';
+import { PluginStart } from '@kbn/core-di';
+import { CoreStart, useService } from '@kbn/core-di-browser';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
 import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
+import { parseEpisodeDataJson } from '@kbn/alerting-v2-utils';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useFetchEpisodeQuery } from '@kbn/alerting-v2-episodes-ui/hooks/use_fetch_episode_query';
+import type { AlertEpisode } from '@kbn/alerting-v2-episodes-ui/queries/episodes_query';
+import { useFetchEpisodeActions } from '@kbn/alerting-v2-episodes-ui/hooks/use_fetch_episode_actions';
+import {
+  getGroupAction,
+  useFetchGroupActions,
+} from '@kbn/alerting-v2-episodes-ui/hooks/use_fetch_group_actions';
 import { useFetchRule } from '@kbn/alerting-v2-episodes-ui/hooks/use_fetch_rule';
+import { useEpisodeFlapping } from '@kbn/alerting-v2-episodes-ui/hooks/use_episode_flapping';
+import {
+  isEpisodeActionStateLoaded,
+  withEpisodeActionState,
+} from '@kbn/alerting-v2-episodes-ui/utils/with_episode_action_state';
 import { isRuleLoaded } from '@kbn/alerting-v2-episodes-ui/types/rule_state';
 import { useInvalidateEpisodeQueries } from '@kbn/alerting-v2-episodes-ui/hooks/use_invalidate_episode_queries';
 import { createEpisodeActions, type EpisodeAction } from '@kbn/alerting-v2-episodes-ui/actions';
-import { EpisodeActionsBar } from '@kbn/alerting-v2-episodes-ui/components/episode_actions_bar';
-import { AlertEpisodeDetailsHeaderSection } from '@kbn/alerting-v2-episodes-ui/components/details/details_header_section';
 import { AlertEpisodeOverviewListSection } from '@kbn/alerting-v2-episodes-ui/components/details/overview_list_section';
 import { AlertEpisodeRuleOverviewPanelSection } from '@kbn/alerting-v2-episodes-ui/components/details/rule_overview_panel_section';
-import { AlertEpisodeLifecycleHeatmapSection } from '@kbn/alerting-v2-episodes-ui/components/details/lifecycle_heatmap_section';
-import { AlertEpisodeSeverityHeatmapSection } from '@kbn/alerting-v2-episodes-ui/components/details/severity_heatmap_section';
+import { AlertEpisodeTrendChartSection } from '@kbn/alerting-v2-episodes-ui/components/details/trend_chart_section';
+import { AlertEpisodeTimelineHeatmapsSection } from '@kbn/alerting-v2-episodes-ui/components/details/timeline_heatmaps_section';
 import { AlertEpisodesRelatedSection } from '@kbn/alerting-v2-episodes-ui/components/details/related_section';
 import { AlertEpisodeMetadataSection } from '@kbn/alerting-v2-episodes-ui/components/details/metadata_section';
+import { DOC_VIEWER_FLEX_HEIGHT_SENTINEL } from '@kbn/alerting-v2-episodes-ui/components/details/metadata_layout';
 import { AlertEpisodeRunbookSection } from '@kbn/alerting-v2-episodes-ui/components/details/runbook_section';
 import { css } from '@emotion/react';
-import { useHistory, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
+import { AlertEpisodeTimelineSection } from '@kbn/alerting-v2-episodes-ui/components/details/timeline_section';
+import { useAlertAutoAttach } from '@kbn/alerting-v2-browser-shared';
+import {
+  canOpenDiscover,
+  getDiscoverHrefForAlertEventsHistory,
+  getDiscoverHrefForRuleAndAlertTimestamp,
+} from '@kbn/alerting-v2-episodes-ui/utils/discover_href_for_alert';
 import { CenterJustifiedSpinner } from '../../components/center_justified_spinner';
-import type { AlertEpisodesKibanaServices } from '../../episodes_kibana_services';
+import { useAlertingLocators } from '../../application/locator_context';
+import type { AlertsKibanaServices } from '../../alerts_kibana_services';
 import { useBreadcrumbs } from '../../hooks/use_breadcrumbs';
-import { getDiscoverHrefForRuleAndEpisodeTimestamp } from '../../utils/discover_href_for_episode';
+import { UserCapabilities } from '../../services/user_capabilities';
+import { getEpisodeHeaderBadges } from './utils/get_episode_header_badges';
+import { getEpisodeHeaderMenu } from './utils/get_episode_header_menu';
+import {
+  getEpisodeHeaderTabs,
+  type EpisodeDetailsMainPanel,
+} from './utils/get_episode_header_tabs';
+import { EpisodeActionPolicyHistoryTab } from './components/episode_action_policy_history_tab';
 import * as i18n from './translations';
 
 interface EpisodeRouteParams {
   episodeId: string;
 }
 
+export interface EpisodeDetailsPageProps {
+  /** A stable host hook supplying additional declarative header items for the current episode. */
+  useAdditionalEpisodeDetailsHeaderMenuItems?: (
+    episode: AlertEpisode | undefined
+  ) => NonNullable<AppHeaderMenu['items']>;
+}
+
+const useEmptyHeaderMenuItems = (): NonNullable<AppHeaderMenu['items']> => [];
+
 type EpisodeDetailsSidebarPanel = 'episode_details' | 'runbook';
 
-type EpisodeDetailsMainPanel = 'overview' | 'metadata';
-
-export function EpisodeDetailsPage() {
+export function EpisodeDetailsPage({
+  useAdditionalEpisodeDetailsHeaderMenuItems = useEmptyHeaderMenuItems,
+}: EpisodeDetailsPageProps = {}) {
   const { euiTheme } = useEuiTheme();
   const { episodeId } = useParams<EpisodeRouteParams>();
   const [sidebarPanel, setSidebarPanel] = useState<EpisodeDetailsSidebarPanel>('episode_details');
   const [mainPanel, setMainPanel] = useState<EpisodeDetailsMainPanel>('overview');
 
-  const { services } = useKibana<AlertEpisodesKibanaServices>();
+  const { services } = useKibana<AlertsKibanaServices>();
+  const { episodesLocators, rulesLocators } = useAlertingLocators();
   const queryClient = useQueryClient();
+  const canWriteAlerts = useService(UserCapabilities).canWrite('alerts');
   const { data, http, spaces } = services;
-  const history = useHistory();
 
-  const smallMediaQuery = useEuiMaxBreakpoint('s');
   const largeMediaQuery = useEuiMinBreakpoint('m');
 
   const invalidateEpisodeQueries = useInvalidateEpisodeQueries();
 
+  const canReadExecutionHistory = useService(UserCapabilities).canRead('executionHistory');
+
   const {
-    data: episode,
+    data: episodeEvents,
     isLoading: isLoadingEpisode,
     isError: isEpisodeError,
+    isDataLoading: isLoadingEpisodeData,
   } = useFetchEpisodeQuery({
     episodeId,
     services: { data, spaces },
   });
 
-  const ruleId = episode?.['rule.id'];
-  const groupHash = episode?.group_hash;
+  const ruleId = episodeEvents?.['rule.id'];
+  const groupHash = episodeEvents?.group_hash;
 
   const { ruleState } = useFetchRule({ id: ruleId, http });
+
+  const episodeActionsQuery = useFetchEpisodeActions({
+    episodeIds: episodeId ? [episodeId] : [],
+    services: { expressions: services.expressions, spaces: services.spaces },
+  });
+  const { data: episodeActionsMap } = episodeActionsQuery;
+
+  const groupActionsQuery = useFetchGroupActions({
+    groupHashes: groupHash ? [groupHash] : [],
+    services: { expressions: services.expressions, spaces: services.spaces },
+  });
+  const { data: groupActionsMap } = groupActionsQuery;
+  // The actions depend on the action state, so they wait for it to load.
+  const isActionStateLoaded =
+    isEpisodeActionStateLoaded(episodeActionsQuery) &&
+    (!groupHash || isEpisodeActionStateLoaded(groupActionsQuery));
+
+  const { isFlapping } = useEpisodeFlapping({
+    episodeId,
+    services: { data, spaces },
+  });
+
+  const episodeAction = episodeId ? episodeActionsMap?.get(episodeId) : undefined;
+  const groupAction = groupHash ? getGroupAction(groupActionsMap, ruleId, groupHash) : undefined;
+  const episode = useMemo(
+    () => withEpisodeActionState(episodeEvents, episodeAction, groupAction),
+    [episodeEvents, episodeAction, groupAction]
+  );
+
   const showRuleDependentUi = isRuleLoaded(ruleState);
 
-  const episodeBreadcrumbTitle =
-    showRuleDependentUi && ruleState.rule.metadata.name
-      ? ruleState.rule.metadata.name
-      : i18n.EPISODE_DETAILS_BREADCRUMB_FALLBACK;
+  const episodeData = parseEpisodeDataJson(episode?.episode_data);
+  const episodeDataRuleName =
+    typeof episodeData.rule_name === 'string' ? episodeData.rule_name : undefined;
+  const loadedRuleName = showRuleDependentUi ? ruleState.rule.metadata.name : undefined;
+  const episodeRuleName = loadedRuleName ?? episodeDataRuleName;
+  const episodeBreadcrumbTitle = episodeRuleName ?? i18n.EPISODE_DETAILS_BREADCRUMB_FALLBACK;
+  const groupingFields = showRuleDependentUi ? ruleState.rule.grouping?.fields : undefined;
+
+  // The attachment is added once per alert and doesn't update, so it waits for
+  // the action state and the data.
+  useAlertAutoAttach(
+    isActionStateLoaded && !isLoadingEpisodeData ? episode : undefined,
+    {
+      ruleName: episodeRuleName,
+      groupingFields,
+    },
+    {
+      chrome: useService(CoreStart('chrome')),
+      agentBuilder: useService(PluginStart('agentBuilder'), { optional: true }) as
+        | AgentBuilderPluginStart
+        | undefined,
+    }
+  );
 
   useBreadcrumbs('episode_details', { ruleName: episodeBreadcrumbTitle });
 
   const actualMainPanel: EpisodeDetailsMainPanel =
-    mainPanel === 'metadata' && !showRuleDependentUi ? 'overview' : mainPanel;
+    mainPanel === 'action_policy_history' && !canReadExecutionHistory ? 'overview' : mainPanel;
 
   const actualSidebarPanel: EpisodeDetailsSidebarPanel =
     sidebarPanel === 'runbook' && !showRuleDependentUi ? 'episode_details' : sidebarPanel;
+
+  // The overview tab is the only one showing the sidebar, and there the two
+  // columns share a single scroll container so they scroll together. The other
+  // tabs scroll inside their own panel.
+  const isOverviewPanel = actualMainPanel === 'overview';
 
   const detailsServices = useMemo(
     () => ({
@@ -108,6 +202,7 @@ export function EpisodeDetailsPage() {
       userProfile: services.userProfile,
       spaces: services.spaces,
       uiSettings: services.uiSettings,
+      dataViews: services.dataViews,
     }),
     [
       services.data,
@@ -116,6 +211,7 @@ export function EpisodeDetailsPage() {
       services.userProfile,
       services.spaces,
       services.uiSettings,
+      services.dataViews,
     ]
   );
 
@@ -123,9 +219,8 @@ export function EpisodeDetailsPage() {
     () => ({
       ...detailsServices,
       unifiedDocViewer: services.unifiedDocViewer,
-      dataViews: services.dataViews,
     }),
-    [detailsServices, services.unifiedDocViewer, services.dataViews]
+    [detailsServices, services.unifiedDocViewer]
   );
 
   const episodeActions: EpisodeAction[] = useMemo(
@@ -141,24 +236,87 @@ export function EpisodeDetailsPage() {
         expressions: services.expressions,
         spaces: services.spaces,
         queryClient,
+        canWriteNativeEpisodes: canWriteAlerts,
+        isRuleAvailable: (selectedRuleId) =>
+          isRuleLoaded(ruleState) && ruleState.rule.id === selectedRuleId,
         getDiscoverHref: ({ episodeIsoTimestamp: ts }) =>
-          getDiscoverHrefForRuleAndEpisodeTimestamp({
+          getDiscoverHrefForRuleAndAlertTimestamp({
             share: services.share,
             capabilities: services.application.capabilities,
             uiSettings: services.uiSettings,
             ruleEsql: showRuleDependentUi ? getBreachEsqlQuery(ruleState.rule.query) : undefined,
-            episodeIsoTimestamp: ts,
+            alertIsoTimestamp: ts,
+          }),
+        getAlertEventsHistoryHref: ({ episodeId: selectedEpisodeId, episodeStart, spaceId }) =>
+          getDiscoverHrefForAlertEventsHistory({
+            share: services.share,
+            capabilities: services.application.capabilities,
+            uiSettings: services.uiSettings,
+            episodeId: selectedEpisodeId,
+            episodeStart,
+            spaceId,
+          }),
+        isAlertEventsHistoryAvailable: () =>
+          canOpenDiscover({
+            share: services.share,
+            capabilities: services.application.capabilities,
+            uiSettings: services.uiSettings,
           }),
       }),
-    [services, queryClient, showRuleDependentUi, ruleState]
+    [services, queryClient, showRuleDependentUi, ruleState, canWriteAlerts]
   );
 
-  const applicableActions = useMemo(
+  const applicableActions = useMemo(() => {
+    if (!episode || !isActionStateLoaded) {
+      return [];
+    }
+    const episodes = [episode];
+    return episodeActions.filter(
+      (action) =>
+        action.isCompatible({ episodes }) || Boolean(action.showWhenDisabled?.({ episodes }))
+    );
+  }, [episodeActions, episode, isActionStateLoaded]);
+
+  const headerTabs = useMemo(
     () =>
-      episode
-        ? episodeActions.filter((action) => action.isCompatible({ episodes: [episode] }))
-        : [],
-    [episodeActions, episode]
+      getEpisodeHeaderTabs({
+        actualMainPanel,
+        showActionPolicyHistory: canReadExecutionHistory,
+        onSelect: setMainPanel,
+      }),
+    [actualMainPanel, canReadExecutionHistory]
+  );
+
+  const headerBadges = useMemo(
+    () =>
+      getEpisodeHeaderBadges({
+        status: episode?.['episode.status'],
+        severity: episode?.severity,
+        episodeAction,
+        groupAction,
+        isFlapping,
+      }),
+    [episode, episodeAction, groupAction, isFlapping]
+  );
+
+  const additionalHeaderMenuItems = useAdditionalEpisodeDetailsHeaderMenuItems(episode);
+  const headerMenu = useMemo(() => {
+    const menu = getEpisodeHeaderMenu({
+      actions: applicableActions,
+      episode,
+      onSuccess: invalidateEpisodeQueries,
+    });
+    return { ...menu, items: [...additionalHeaderMenuItems, ...(menu.items ?? [])] };
+  }, [applicableActions, episode, invalidateEpisodeQueries, additionalHeaderMenuItems]);
+
+  const episodesListHref = episodesLocators.useUrl({});
+  const getRuleDetailsHref = useCallback(
+    (id: string) => rulesLocators.getRedirectUrl({ ruleId: id }),
+    [rulesLocators]
+  );
+  const getEpisodeDetailsHref = useCallback(
+    (id: string) => episodesLocators.getRedirectUrl({ episodeId: id }),
+    [episodesLocators]
   );
 
   const isLoading = isLoadingEpisode;
@@ -175,7 +333,7 @@ export function EpisodeDetailsPage() {
           <EuiButton
             color="primary"
             fill
-            onClick={() => history.push('/')}
+            href={episodesListHref}
             data-test-subj="episodeDetailsErrorBackButton"
           >
             {i18n.BACK_TO_ALERT_EPISODES}
@@ -200,9 +358,6 @@ export function EpisodeDetailsPage() {
         gutterSize="s"
         css={css`
           flex-grow: 0;
-          ${largeMediaQuery} {
-            padding: ${euiTheme.size.l};
-          }
         `}
       >
         <EuiFlexItem grow={false}>
@@ -234,27 +389,8 @@ export function EpisodeDetailsPage() {
           </EuiFlexItem>
         ) : null}
       </EuiFlexGroup>
-      <EuiHorizontalRule
-        css={css`
-          ${largeMediaQuery} {
-            margin-block: 0;
-            margin-inline: ${euiTheme.size.l};
-          }
-          inline-size: unset;
-        `}
-      />
-      <div
-        css={css`
-          min-height: 0;
-
-          ${largeMediaQuery} {
-            flex: 1;
-            overflow-y: auto;
-            padding: ${euiTheme.size.l};
-          }
-        `}
-        data-test-subj="alertingV2EpisodeDetailsSidebarBody"
-      >
+      <EuiHorizontalRule />
+      <div data-test-subj="alertingV2EpisodeDetailsSidebarBody">
         {actualSidebarPanel === 'runbook' ? (
           <AlertEpisodeRunbookSection episodeId={episodeId} services={detailsServices} />
         ) : (
@@ -268,6 +404,7 @@ export function EpisodeDetailsPage() {
             <AlertEpisodeRuleOverviewPanelSection
               episodeId={episodeId}
               services={detailsServices}
+              getRuleDetailsHref={getRuleDetailsHref}
             />
           </>
         )}
@@ -278,15 +415,12 @@ export function EpisodeDetailsPage() {
   const sidebarPanelInner = (
     <EuiSplitPanel.Inner
       grow={false}
-      paddingSize="none"
+      paddingSize="l"
       css={css`
         display: flex;
         flex-direction: column;
-        min-height: 0;
-        ${logicalCSS('padding-top', euiTheme.size.l)}
 
         ${largeMediaQuery} {
-          ${logicalCSS('padding-top', '0')}
           flex-shrink: 0;
           flex-basis: 400px;
           min-width: 40px;
@@ -304,7 +438,7 @@ export function EpisodeDetailsPage() {
     <KibanaPageTemplate
       paddingSize="none"
       bottomBorder={false}
-      data-test-subj="alertingV2EpisodeDetailsPage"
+      data-test-subj="alertingV2AlertDetailsPage"
       minHeight={0}
       grow={false}
       css={css`
@@ -312,44 +446,19 @@ export function EpisodeDetailsPage() {
           block-size: calc(var(--kbn-application--content-height, 100vh) - ${euiTheme.size.l} * 2);
         }
       `}
-      pageHeader={{
-        pageTitle: (
-          <AlertEpisodeDetailsHeaderSection episodeId={episodeId} services={detailsServices} />
-        ),
-        bottomBorder: true,
-        restrictWidth: false,
-        paddingSize: 'none',
-        rightSideItems: [
-          <EpisodeActionsBar
-            key="alertingV2EpisodeHeaderActions"
-            actions={applicableActions}
-            episodes={episode ? [episode] : []}
-            onSuccess={invalidateEpisodeQueries}
-          />,
-        ],
-        rightSideGroupProps: { gutterSize: 's' },
-        tabs: [
-          {
-            id: 'overview',
-            'data-test-subj': 'alertingV2EpisodeDetailsMainTabOverview',
-            label: i18n.OVERVIEW_TAB_TITLE,
-            isSelected: actualMainPanel === 'overview',
-            onClick: () => setMainPanel('overview'),
-          },
-          ...(showRuleDependentUi
-            ? [
-                {
-                  id: 'metadata',
-                  'data-test-subj': 'alertingV2EpisodeDetailsMainTabMetadata',
-                  label: i18n.METADATA_TAB_TITLE,
-                  isSelected: actualMainPanel === 'metadata',
-                  onClick: () => setMainPanel('metadata'),
-                },
-              ]
-            : []),
-        ],
-      }}
     >
+      <AppHeader
+        title={episodeBreadcrumbTitle}
+        back={{
+          href: episodesListHref,
+          label: i18n.EPISODES_LIST_BACK_LABEL,
+        }}
+        badges={headerBadges}
+        menu={headerMenu}
+        tabs={headerTabs}
+        spacing="bleed"
+        docLink={services.docLinks.links.alerting.investigateAlertEpisodes}
+      />
       {isLoading ? (
         <KibanaPageTemplate.Section grow>
           <CenterJustifiedSpinner />
@@ -361,6 +470,10 @@ export function EpisodeDetailsPage() {
           restrictWidth={false}
           css={css`
             min-height: 0;
+            // The app header pulls itself up by its border width so following
+            // content can overlap its bottom border. Nothing here needs that
+            // overlap, so give the pixel back.
+            margin-block-start: ${euiTheme.border.width.thin};
           `}
           contentProps={{
             css: css`
@@ -374,8 +487,10 @@ export function EpisodeDetailsPage() {
             hasBorder={false}
             hasShadow={false}
             css={css`
+              ${logicalCSS('margin-horizontal', `-${euiTheme.size.base}`)}
+
               ${largeMediaQuery} {
-                height: 100%;
+                ${isOverviewPanel ? 'overflow-y: auto; min-height: 100%' : 'height: 100%;'}
               }
             `}
           >
@@ -383,61 +498,61 @@ export function EpisodeDetailsPage() {
               grow
               paddingSize="none"
               css={css`
-                ${smallMediaQuery} {
-                  [class*='InternalDocViewerTable'] {
-                    display: block;
-                    height: unset;
-                  }
-                }
-
-                ${largeMediaQuery} {
-                  // The doc-viewer table uses a fixed height by default; set
-                  // it to 100% so it fills the available flex height instead
-                  // of measuring against \`window.innerHeight\`.
-                  [class*='InternalDocViewerTable'] {
-                    height: 100%;
-
-                    & > :nth-child(2),
-                    & > :nth-child(4) {
-                      padding-right: ${euiTheme.size.s};
-                    }
-                  }
-                }
+                min-width: 0;
+                min-block-size: 0;
               `}
             >
-              {actualMainPanel === 'metadata' ? (
-                <AlertEpisodeMetadataSection episodeId={episodeId} services={metadataServices} />
-              ) : (
+              {actualMainPanel === 'timeline' ? (
+                <EuiPanel hasBorder={false} hasShadow={false} paddingSize="l">
+                  <AlertEpisodeTimelineSection
+                    episodeId={episodeId}
+                    seriesId={episode ? (episode.series_id ?? null) : undefined}
+                    groupHash={groupHash}
+                    services={{ data, spaces, userProfile: services.userProfile }}
+                  />
+                </EuiPanel>
+              ) : actualMainPanel === 'action_policy_history' ? (
+                <EpisodeActionPolicyHistoryTab
+                  episodeId={episodeId}
+                  episodeStart={episode?.first_timestamp}
+                />
+              ) : actualMainPanel === 'metadata' ? (
                 <EuiPanel
                   hasBorder={false}
                   hasShadow={false}
                   paddingSize="l"
                   css={css`
-                    ${smallMediaQuery} {
-                      ${logicalCSS('padding-horizontal', '0')}
-                    }
-                    ${largeMediaQuery} {
-                      height: 100%;
-                      overflow-y: auto;
-                      ${logicalCSS('padding-left', '0')}
-                    }
+                    block-size: 100%;
+                    min-block-size: 0;
                   `}
                 >
-                  <AlertEpisodeLifecycleHeatmapSection
+                  <AlertEpisodeMetadataSection
                     episodeId={episodeId}
-                    services={detailsServices}
+                    services={metadataServices}
+                    decreaseAvailableHeightBy={DOC_VIEWER_FLEX_HEIGHT_SENTINEL}
                   />
-                  <EuiSpacer size="l" />
-                  <AlertEpisodeSeverityHeatmapSection
-                    episodeId={episodeId}
-                    services={detailsServices}
-                  />
-                  <EuiSpacer size="l" />
-                  <AlertEpisodesRelatedSection episodeId={episodeId} services={detailsServices} />
+                </EuiPanel>
+              ) : (
+                <EuiPanel hasBorder={false} hasShadow={false} paddingSize="l">
+                  <EuiFlexGroup direction="column" gutterSize="l" responsive={false}>
+                    <AlertEpisodeTrendChartSection
+                      episodeId={episodeId}
+                      services={detailsServices}
+                    />
+                    <AlertEpisodeTimelineHeatmapsSection
+                      episodeId={episodeId}
+                      services={detailsServices}
+                    />
+                    <AlertEpisodesRelatedSection
+                      episodeId={episodeId}
+                      services={detailsServices}
+                      getEpisodeDetailsHref={getEpisodeDetailsHref}
+                    />
+                  </EuiFlexGroup>
                 </EuiPanel>
               )}
             </EuiSplitPanel.Inner>
-            {sidebarPanelInner}
+            {isOverviewPanel ? sidebarPanelInner : null}
           </EuiSplitPanel.Outer>
         </KibanaPageTemplate.Section>
       )}

@@ -14,7 +14,13 @@ import type {
   SavedObjectsServiceStart,
 } from '@kbn/core/server';
 import { isAllowedBuiltinAgent } from '@kbn/agent-builder-server/allow_lists';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
+import type {
+  AgentAvailabilityConfig,
+  AgentTypeRegistry,
+  AiIndexResolver,
+} from '@kbn/agent-builder-server/agents';
+import { chatAgentTypeId } from '@kbn/agent-builder-common';
+import { createConfigurationResolver } from './resolve_configuration';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import type {
   AgentsServiceSetup,
@@ -25,6 +31,8 @@ import type {
 } from './types';
 import type { AgentsUsingSkillsResult, AgentsUsingToolsResult } from './persisted/types';
 import type { ToolsServiceStart } from '../tools';
+import { AvailabilityCache } from '../common/availability_cache';
+import type { PrincipalKeyResolver } from '../common/principal_key';
 import {
   createBuiltinAgentRegistry,
   createBuiltinProviderFn,
@@ -32,7 +40,8 @@ import {
 } from './builtin';
 import { createPersistedProviderFn } from './persisted';
 import { createAgentRegistry } from './agent_registry';
-import { createClient } from './persisted/client';
+import { createAgentTypeRegistry } from './types/registry';
+import { createClient, createSystemClient } from './persisted/client';
 
 export interface AgentsServiceSetupDeps {
   logger: Logger;
@@ -40,24 +49,34 @@ export interface AgentsServiceSetupDeps {
 
 export interface AgentsServiceStartDeps {
   security: SecurityServiceStart;
-  spaces?: SpacesPluginStart;
   elasticsearch: ElasticsearchServiceStart;
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
   toolsService: ToolsServiceStart;
+  /** Identifies the caller for availability results cached per principal. */
+  getPrincipalKey: PrincipalKeyResolver;
 }
 
 export class AgentsService {
   private builtinRegistry: BuiltinAgentRegistry;
+  private typeRegistry: AgentTypeRegistry;
+  /** In-memory availability for persisted agents, keyed by agent id. Filled by `ensure`. */
+  private readonly availabilityByAgentId = new Map<string, AgentAvailabilityConfig>();
+  /** In-memory UI visibility overrides for persisted agents, keyed by agent id. Filled by `ensure`. */
+  private readonly hiddenByAgentId = new Map<string, boolean>();
+  private aiIndexResolver?: AiIndexResolver;
 
   private setupDeps?: AgentsServiceSetupDeps;
 
   constructor() {
     this.builtinRegistry = createBuiltinAgentRegistry();
+    this.typeRegistry = createAgentTypeRegistry();
   }
 
   setup(setupDeps: AgentsServiceSetupDeps): AgentsServiceSetup {
     this.setupDeps = setupDeps;
+
+    this.typeRegistry.register({ id: chatAgentTypeId, baseConfiguration: {} });
 
     return {
       register: (agent) => {
@@ -67,7 +86,26 @@ export class AgentsService {
         }
         this.builtinRegistry.register(agent);
       },
+      registerType: (type) => {
+        this.typeRegistry.register(type);
+      },
+      registerAiIndexResolver: (resolver) => {
+        if (this.aiIndexResolver) {
+          throw new Error('An AI index resolver is already registered');
+        }
+        this.aiIndexResolver = resolver;
+      },
     };
+  }
+
+  private validateAgentTypes() {
+    for (const agent of this.builtinRegistry.list()) {
+      if (agent.type !== undefined && !this.typeRegistry.has(agent.type)) {
+        throw new Error(
+          `Built-in agent with id "${agent.id}" references unknown agent type "${agent.type}". Register the type via agents.registerType().`
+        );
+      }
+    }
   }
 
   start(startDeps: AgentsServiceStartDeps): AgentsServiceStart {
@@ -76,18 +114,36 @@ export class AgentsService {
     }
 
     const { logger } = this.setupDeps;
-    const { security, elasticsearch, spaces, toolsService, uiSettings, savedObjects } = startDeps;
+    const { security, elasticsearch, toolsService, uiSettings, savedObjects, getPrincipalKey } =
+      startDeps;
 
-    const builtinProviderFn = createBuiltinProviderFn({ registry: this.builtinRegistry });
+    this.validateAgentTypes();
+
+    const configurationResolver = createConfigurationResolver({
+      typeRegistry: this.typeRegistry,
+      logger,
+    });
+
+    // Created once per service start, so that availability results are reused across requests.
+    // Both providers share it: `ensure` rejects a persisted agent that uses a built-in agent's id.
+    const availabilityCache = new AvailabilityCache({ getPrincipalKey });
+
+    const builtinProviderFn = createBuiltinProviderFn({
+      registry: this.builtinRegistry,
+      availabilityCache,
+    });
     const persistedProviderFn = createPersistedProviderFn({
       elasticsearch,
       security,
       toolsService,
       logger,
+      availabilityByAgentId: this.availabilityByAgentId,
+      hiddenByAgentId: this.hiddenByAgentId,
+      availabilityCache,
     });
 
     const getAgentClient = async ({ request }: { request: KibanaRequest }) => {
-      const space = getCurrentSpaceId({ request, spaces });
+      const space = getCurrentSpaceId({ request });
       return createClient({
         elasticsearch,
         logger,
@@ -99,15 +155,62 @@ export class AgentsService {
     };
 
     const getRegistry = async ({ request }: { request: KibanaRequest }) => {
-      const space = getCurrentSpaceId({ request, spaces });
+      const space = getCurrentSpaceId({ request });
       return createAgentRegistry({
         request,
         spaceId: space,
         uiSettings,
         savedObjects,
+        typeRegistry: this.typeRegistry,
         builtinProvider: await builtinProviderFn({ request, space }),
         persistedProvider: await persistedProviderFn({ request, space }),
       });
+    };
+
+    const ensure: AgentsServiceStart['ensure'] = async ({
+      spaceId,
+      agent,
+      availability,
+      hidden,
+    }) => {
+      if (this.builtinRegistry.has(agent.id)) {
+        throw new Error(
+          `Cannot ensure persisted agent "${agent.id}": a built-in agent uses this id`
+        );
+      }
+      if (agent.type !== undefined && !this.typeRegistry.has(agent.type)) {
+        throw new Error(`Cannot ensure agent "${agent.id}": unknown agent type "${agent.type}"`);
+      }
+
+      if (availability) {
+        this.availabilityByAgentId.set(agent.id, availability);
+      }
+      if (hidden !== undefined) {
+        this.hiddenByAgentId.set(agent.id, hidden);
+      }
+
+      const systemClient = createSystemClient({ space: spaceId, elasticsearch, logger });
+      await systemClient.ensureAgent(agent);
+    };
+
+    const resolveAgentConfiguration: AgentsServiceStart['resolveAgentConfiguration'] = ({
+      agent,
+      request,
+    }) => {
+      const spaceId = getCurrentSpaceId({ request });
+      return configurationResolver.resolveConfig({
+        agentType: agent.type,
+        configuration: agent.configuration,
+        ctx: { request, spaceId },
+      });
+    };
+
+    const resolveAgentBaseConfiguration: AgentsServiceStart['resolveAgentBaseConfiguration'] = ({
+      agentType,
+      request,
+    }) => {
+      const spaceId = getCurrentSpaceId({ request });
+      return configurationResolver.resolveBase(agentType, { request, spaceId });
     };
 
     const removeToolRefsFromAgents = async ({
@@ -160,12 +263,16 @@ export class AgentsService {
 
     return {
       getRegistry,
+      ensure,
+      resolveAgentConfiguration,
+      resolveAgentBaseConfiguration,
       removeToolRefsFromAgents,
       getAgentsUsingTools,
       removePluginRefsFromAgents,
       getAgentsUsingPlugins,
       removeSkillRefsFromAgents,
       getAgentsUsingSkills,
+      getAiIndexResolver: () => this.aiIndexResolver,
     };
   }
 }

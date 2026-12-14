@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { TimelineItem } from '@kbn/timelines-plugin/common';
+import type { TimelineItem } from '@kbn/securitysolution-timeline-common';
 import { act, fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import { TestProviders } from '../../../mock';
@@ -55,6 +55,20 @@ const mockAlertsWithAssignees = [
   },
 ];
 
+const mockAlertsWithMixedAssignees = [
+  mockAlertsWithAssignees[0],
+  {
+    _id: 'test-id-2',
+    data: [
+      {
+        field: ALERT_WORKFLOW_ASSIGNEE_IDS,
+        value: ['user-id-1'],
+      },
+    ],
+    ecs: { _id: 'test-id-2' },
+  },
+];
+
 (useGetCurrentUserProfile as jest.Mock).mockReturnValue({
   isLoading: false,
   data: mockUserProfiles[0],
@@ -89,6 +103,10 @@ const renderAssigneesMenu = (
 describe('BulkAlertAssigneesPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (useBulkGetUserProfiles as jest.Mock).mockReturnValue({
+      isLoading: false,
+      data: mockUserProfiles,
+    });
   });
 
   test('it renders', () => {
@@ -130,27 +148,143 @@ describe('BulkAlertAssigneesPanel', () => {
     expect(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID)).toBeDisabled();
   });
 
+  test('it shows partial assignees as mixed and preserves them when adding another user', () => {
+    const onSubmit = jest.fn();
+    const wrapper = renderAssigneesMenu(mockAlertsWithMixedAssignees, jest.fn(), onSubmit);
+
+    expect(wrapper.getByText('user2').closest('li')).toHaveAttribute('aria-checked', 'mixed');
+    expect(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID)).toBeDisabled();
+
+    fireEvent.click(wrapper.getByText('user3'));
+    fireEvent.click(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      { add: ['user-id-3'], remove: [] },
+      ['test-id', 'test-id-2'],
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
+  test('it preserves a partial assignee whose profile cannot be fetched', () => {
+    (useBulkGetUserProfiles as jest.Mock).mockReturnValue({
+      isLoading: false,
+      data: [mockUserProfiles[0]],
+    });
+    const onSubmit = jest.fn();
+    const wrapper = renderAssigneesMenu(mockAlertsWithMixedAssignees, jest.fn(), onSubmit);
+
+    fireEvent.click(wrapper.getByText('user3'));
+    fireEvent.click(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      { add: ['user-id-3'], remove: [] },
+      ['test-id', 'test-id-2'],
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
+  test('it removes unresolved assignees when all users are cleared explicitly', () => {
+    (useBulkGetUserProfiles as jest.Mock).mockReturnValue({
+      isLoading: false,
+      data: [mockUserProfiles[0]],
+    });
+    const onSubmit = jest.fn();
+    const wrapper = renderAssigneesMenu(mockAlertsWithMixedAssignees, jest.fn(), onSubmit);
+
+    fireEvent.click(wrapper.getByText('Clear filters'));
+    fireEvent.click(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      { add: [], remove: ['user-id-1', 'user-id-2'] },
+      ['test-id', 'test-id-2'],
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
+  test('it keeps unresolved assignees cleared when a replacement user is selected', () => {
+    (useBulkGetUserProfiles as jest.Mock).mockReturnValue({
+      isLoading: false,
+      data: [mockUserProfiles[0]],
+    });
+    const onSubmit = jest.fn();
+    const wrapper = renderAssigneesMenu(mockAlertsWithMixedAssignees, jest.fn(), onSubmit);
+
+    fireEvent.click(wrapper.getByText('Clear filters'));
+    fireEvent.click(wrapper.getByText('user3'));
+    fireEvent.click(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      { add: ['user-id-3'], remove: ['user-id-1', 'user-id-2'] },
+      ['test-id', 'test-id-2'],
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
+  test('it adds a mixed assignee to every alert when selected', () => {
+    const onSubmit = jest.fn();
+    const wrapper = renderAssigneesMenu(mockAlertsWithMixedAssignees, jest.fn(), onSubmit);
+
+    fireEvent.click(wrapper.getByText('user2'));
+    expect(wrapper.getByText('user2').closest('li')).toBeChecked();
+    fireEvent.click(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      { add: ['user-id-2'], remove: [] },
+      ['test-id', 'test-id-2'],
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
+  test('it removes a mixed assignee from every alert after selecting and deselecting them', () => {
+    const onSubmit = jest.fn();
+    const wrapper = renderAssigneesMenu(mockAlertsWithMixedAssignees, jest.fn(), onSubmit);
+
+    fireEvent.click(wrapper.getByText('user2'));
+    fireEvent.click(wrapper.getByText('user2'));
+    fireEvent.click(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      { add: [], remove: ['user-id-2'] },
+      ['test-id', 'test-id-2'],
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
   test('it updates state correctly', () => {
     const wrapper = renderAssigneesMenu(mockAlertsWithAssignees);
 
     const deselectUser = (userName: string, index: number) => {
-      expect(wrapper.getAllByRole('option')[index]).toHaveAttribute('title', userName);
-      expect(wrapper.getAllByRole('option')[index]).toBeChecked();
+      const option = wrapper.getByText(userName).closest('li');
+
+      expect(option).toBeInTheDocument();
+      expect(option).toBeChecked();
+
       act(() => {
         fireEvent.click(wrapper.getByText(userName));
       });
-      expect(wrapper.getAllByRole('option')[index]).toHaveAttribute('title', userName);
-      expect(wrapper.getAllByRole('option')[index]).not.toBeChecked();
+
+      expect(option).toBeInTheDocument();
+      expect(option).not.toBeChecked();
     };
 
     const selectUser = (userName: string, index = 0) => {
-      expect(wrapper.getAllByRole('option')[index]).toHaveAttribute('title', userName);
-      expect(wrapper.getAllByRole('option')[index]).not.toBeChecked();
+      const option = wrapper.getByText(userName).closest('li');
+
+      expect(option).toBeInTheDocument();
+      expect(option).not.toBeChecked();
+
       act(() => {
         fireEvent.click(wrapper.getByText(userName));
       });
-      expect(wrapper.getAllByRole('option')[index]).toHaveAttribute('title', userName);
-      expect(wrapper.getAllByRole('option')[index]).toBeChecked();
+
+      expect(option).toBeInTheDocument();
+      expect(option).toBeChecked();
     };
 
     deselectUser('user1', 0);

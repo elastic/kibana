@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { configSchema, CLAIM_STRATEGY_UPDATE_BY_QUERY, CLAIM_STRATEGY_MGET } from './config';
+import { configSchema, CLAIM_STRATEGY_MGET, MAX_PAUSED_TASK_IDS } from './config';
 
 describe('config validation', () => {
   test('task manager defaults', () => {
@@ -15,6 +15,9 @@ describe('config validation', () => {
         "allow_reading_invalid_state": true,
         "api_key_type": "es",
         "auto_calculate_default_ech_capacity": false,
+        "claim_nudge": Object {
+          "enabled": true,
+        },
         "claim_strategy": "mget",
         "discovery": Object {
           "active_nodes_lookback": "30s",
@@ -23,6 +26,10 @@ describe('config validation', () => {
         "event_loop_delay": Object {
           "monitor": true,
           "warn_threshold": 5000,
+        },
+        "execution_control": Object {
+          "paused_task_ids": Array [],
+          "poll_interval": 5000,
         },
         "grant_uiam_api_keys": false,
         "invalidate_api_key_task": Object {
@@ -38,7 +45,7 @@ describe('config validation', () => {
           "level": "debug",
           "warn_delayed_task_start_in_seconds": 60,
         },
-        "monitored_stats_required_freshness": 4000,
+        "monitored_stats_required_freshness": 1500,
         "monitored_stats_running_average_window": 50,
         "monitored_task_execution_thresholds": Object {
           "custom": Object {},
@@ -79,6 +86,9 @@ describe('config validation', () => {
         "allow_reading_invalid_state": true,
         "api_key_type": "es",
         "auto_calculate_default_ech_capacity": false,
+        "claim_nudge": Object {
+          "enabled": true,
+        },
         "claim_strategy": "mget",
         "discovery": Object {
           "active_nodes_lookback": "30s",
@@ -87,6 +97,10 @@ describe('config validation', () => {
         "event_loop_delay": Object {
           "monitor": true,
           "warn_threshold": 5000,
+        },
+        "execution_control": Object {
+          "paused_task_ids": Array [],
+          "poll_interval": 5000,
         },
         "grant_uiam_api_keys": false,
         "invalidate_api_key_task": Object {
@@ -102,7 +116,7 @@ describe('config validation', () => {
           "level": "debug",
           "warn_delayed_task_start_in_seconds": 60,
         },
-        "monitored_stats_required_freshness": 4000,
+        "monitored_stats_required_freshness": 1500,
         "monitored_stats_running_average_window": 50,
         "monitored_task_execution_thresholds": Object {
           "custom": Object {},
@@ -141,6 +155,9 @@ describe('config validation', () => {
         "allow_reading_invalid_state": true,
         "api_key_type": "es",
         "auto_calculate_default_ech_capacity": false,
+        "claim_nudge": Object {
+          "enabled": true,
+        },
         "claim_strategy": "mget",
         "discovery": Object {
           "active_nodes_lookback": "30s",
@@ -149,6 +166,10 @@ describe('config validation', () => {
         "event_loop_delay": Object {
           "monitor": true,
           "warn_threshold": 5000,
+        },
+        "execution_control": Object {
+          "paused_task_ids": Array [],
+          "poll_interval": 5000,
         },
         "grant_uiam_api_keys": false,
         "invalidate_api_key_task": Object {
@@ -164,7 +185,7 @@ describe('config validation', () => {
           "level": "debug",
           "warn_delayed_task_start_in_seconds": 60,
         },
-        "monitored_stats_required_freshness": 4000,
+        "monitored_stats_required_freshness": 1500,
         "monitored_stats_running_average_window": 50,
         "monitored_task_execution_thresholds": Object {
           "custom": Object {
@@ -219,7 +240,7 @@ describe('config validation', () => {
     };
     expect(() => {
       configSchema.validate(config);
-    }).not.toThrowError();
+    }).not.toThrow();
   });
 
   test('the monitored_task_execution_thresholds ensures that the warn_threshold is lte error_threshold on custom thresholds', () => {
@@ -257,16 +278,12 @@ describe('config validation', () => {
     };
     expect(() => {
       configSchema.validate(config);
-    }).not.toThrowError();
+    }).not.toThrow();
   });
 
-  test('any claim strategy is valid', () => {
-    configSchema.validate({ claim_strategy: 'anything!' });
-  });
-
-  test('default claim strategy defaults poll interval to 3000ms', () => {
-    const result = configSchema.validate({ claim_strategy: CLAIM_STRATEGY_UPDATE_BY_QUERY });
-    expect(result.poll_interval).toEqual(3000);
+  test('any claim strategy is valid and poll interval uses default value', () => {
+    const result = configSchema.validate({ claim_strategy: 'anything!' });
+    expect(result.poll_interval).toEqual(500);
   });
 
   test('mget claim strategy defaults poll interval to 500ms', () => {
@@ -297,6 +314,45 @@ describe('config validation', () => {
       configSchema.validate(config);
     }).toThrowErrorMatchingInlineSnapshot(
       `"[discovery.active_nodes_lookback]: active node lookback duration cannot exceed five minutes"`
+    );
+  });
+
+  test('claim_nudge.enabled defaults to true', () => {
+    const result = configSchema.validate({});
+    expect(result.claim_nudge.enabled).toEqual(true);
+  });
+
+  test('claim_nudge.enabled can be disabled', () => {
+    const result = configSchema.validate({ claim_nudge: { enabled: false } });
+    expect(result.claim_nudge.enabled).toEqual(false);
+  });
+
+  test('execution_control.paused_task_ids defaults to an empty list', () => {
+    const result = configSchema.validate({});
+    expect(result.execution_control.paused_task_ids).toEqual([]);
+  });
+
+  test('execution_control.paused_task_ids accepts task ids', () => {
+    const result = configSchema.validate({
+      execution_control: { paused_task_ids: ['task-1', 'task-2'] },
+    });
+    expect(result.execution_control.paused_task_ids).toEqual(['task-1', 'task-2']);
+  });
+
+  test('execution_control.paused_task_ids rejects empty ids and more than 100 ids', () => {
+    expect(() =>
+      configSchema.validate({ execution_control: { paused_task_ids: [''] } })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[execution_control.paused_task_ids.0]: value has length [0] but it must have a minimum length of [1]."`
+    );
+    expect(() =>
+      configSchema.validate({
+        execution_control: {
+          paused_task_ids: Array.from({ length: MAX_PAUSED_TASK_IDS + 1 }, (_, i) => `task-${i}`),
+        },
+      })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[execution_control.paused_task_ids]: array size is [101], but cannot be greater than [100]"`
     );
   });
 

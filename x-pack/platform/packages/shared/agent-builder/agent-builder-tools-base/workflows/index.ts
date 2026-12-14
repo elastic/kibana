@@ -18,3 +18,13 @@ export {
   type ExecuteInlineWorkflowParams,
 } from './execute_workflow';
 export type { WorkflowExecutionResult } from './execute_workflow_types';
+export {
+  hasWorkflowReadPrivilege,
+  hasWorkflowReadManagedPrivilege,
+  hasWorkflowExecutionReadPrivilege,
+  hasWorkflowExecutionReadManagedPrivilege,
+  hasWorkflowExecutePrivilege,
+  hasWorkflowCreatePrivilege,
+  hasWorkflowUpdatePrivilege,
+  type CheckWorkflowPrivilegeParams,
+} from './check_privileges';

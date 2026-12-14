@@ -5,11 +5,13 @@
  * 2.0.
  */
 
-import { MapAttachmentPayloadSchema } from '../../../common/types/domain_zod/attachment/map/v2';
+import { MapAttachmentPayloadSchema } from '../../../common/types/domain/attachment/map/v2';
 import type { UnifiedAttachmentTypeSetup } from '../types';
 import { MAP_ATTACHMENT_TYPE } from '../../../common/constants/attachments';
 
 export const mapAttachmentType: UnifiedAttachmentTypeSetup = {
   id: MAP_ATTACHMENT_TYPE,
   schema: MapAttachmentPayloadSchema,
+  // Exclude pesistable data from the workflow schema
+  workflowSchema: MapAttachmentPayloadSchema.omit({ data: true }),
 };

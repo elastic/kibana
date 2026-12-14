@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, map } from 'rxjs';
 import type {
   AppMountParameters,
   AppUpdater,
@@ -29,7 +29,13 @@ import { ADD_PANEL_TRIGGER, ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/co
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
 import { ProjectRoutingAccess } from '@kbn/cps-utils';
 import type { DiscoverSessionAttributes } from '@kbn/saved-search-plugin/server';
-import { DISCOVER_APP_LOCATOR, PLUGIN_ID, type DiscoverAppLocator } from '../common';
+import type { TimeRange } from '@kbn/es-query';
+import {
+  CHANGE_POINT_GRID_EMBEDDABLE_TYPE,
+  DISCOVER_APP_LOCATOR,
+  PLUGIN_ID,
+  type DiscoverAppLocator,
+} from '../common';
 import {
   DISCOVER_CONTEXT_APP_LOCATOR,
   type DiscoverContextAppLocator,
@@ -44,6 +50,7 @@ import { initializeKbnUrlTracking } from './utils/initialize_kbn_url_tracking';
 import { defaultCustomizationContext } from './customizations/defaults';
 import {
   ACTION_ADD_DISCOVER_SESSION_PANEL,
+  ACTION_OPEN_IN_DISCOVER,
   ACTION_VIEW_SAVED_SEARCH,
   LEGACY_LOG_STREAM_EMBEDDABLE,
 } from './embeddable/constants';
@@ -64,15 +71,20 @@ import { registerDiscoverEBTManagerAnalytics } from './ebt_manager/discover_ebt_
 import type { ProfileProviderSharedServices, ProfilesManager } from './context_awareness';
 import { forwardLegacyUrls } from './plugin_imports/forward_legacy_urls';
 import { registerEsqlResultsAttachmentUi } from './agent_builder/register_esql_results_ui';
+import { registerDiscoverSessionAttachmentUi } from './agent_builder/register_discover_session_ui';
 import { getProfilesInspectorView } from './context_awareness/inspector/get_profiles_inspector_view';
+import { getDiscoverRecentlyAccessedService } from './services/discover_recently_accessed_service';
 
 /**
  * Contains Discover, one of the oldest parts of Kibana
  * Discover provides embeddables for Dashboards
  */
-export class DiscoverPlugin
-  implements Plugin<DiscoverSetup, DiscoverStart, DiscoverSetupPlugins, DiscoverStartPlugins>
-{
+export class DiscoverPlugin implements Plugin<
+  DiscoverSetup,
+  DiscoverStart,
+  DiscoverSetupPlugins,
+  DiscoverStartPlugins
+> {
   private readonly discoverEbtContext$ = new BehaviorSubject<DiscoverEBTContextProps>({
     discoverProfiles: [],
   });
@@ -102,14 +114,31 @@ export class DiscoverPlugin
   ): DiscoverSetup {
     const baseUrl = core.http.basePath.prepend('/app/discover');
 
+    // Lazy-load via @kbn/change-history-ui/telemetry to avoid pulling React UI into the page-load bundle.
+    void import('@kbn/change-history-ui/telemetry')
+      .then(({ registerChangeHistoryTelemetryEvents }) => {
+        registerChangeHistoryTelemetryEvents(core.analytics);
+      })
+      .catch(() => {
+        // Telemetry registration must not break plugin setup.
+      });
+
     if (plugins.share) {
       const useHash = core.uiSettings.get('state:storeInSessionStorage');
 
       this.locator = plugins.share.url.locators.create({
         id: DISCOVER_APP_LOCATOR,
+        getTimeRange: (params) => params.timeRange,
+        setTimeRange: (params, timeRange?: TimeRange) => ({
+          ...params,
+          timeRange,
+        }),
         getLocation: async (params) => {
-          const { appLocatorGetLocation } = await getLocators();
-          return appLocatorGetLocation({ useHash }, params);
+          const [{ appLocatorGetLocation }, profileStateRegistry] = await Promise.all([
+            getLocators(),
+            getProfileStateRegistry(),
+          ]);
+          return appLocatorGetLocation({ useHash, profileStateRegistry }, params);
         },
       });
 
@@ -178,7 +207,9 @@ export class DiscoverPlugin
 
     core.application.register({
       id: PLUGIN_ID,
-      title: 'Discover',
+      title: i18n.translate('discover.discoverTitle', {
+        defaultMessage: 'Discover',
+      }),
       updater$: this.appStateUpdater,
       order: 1000,
       euiIconType: 'logoKibana',
@@ -246,9 +277,41 @@ export class DiscoverPlugin
   }
 
   start(core: CoreStart, plugins: DiscoverStartPlugins): DiscoverStart {
-    if (plugins.agentBuilder) {
-      registerEsqlResultsAttachmentUi(plugins.agentBuilder);
+    const agentBuilder = plugins.agentBuilder;
+    if (agentBuilder) {
+      registerEsqlResultsAttachmentUi(agentBuilder);
+      registerDiscoverSessionAttachmentUi({
+        agentBuilder,
+        unifiedSearch: plugins.unifiedSearch,
+        locator: this.locator,
+        embeddable: plugins.embeddable,
+        application: core.application,
+      });
     }
+
+    plugins.navigation.registerNavigationLinks({
+      id: 'discoverLinks',
+      target: 'discover',
+      lists: [
+        {
+          id: 'recentlyViewed',
+          title: i18n.translate('discover.navigation.recentlyViewedTitle', {
+            defaultMessage: 'Recently viewed',
+          }),
+          items$: getDiscoverRecentlyAccessedService(core.http)
+            .get$()
+            .pipe(
+              map((items) =>
+                items.map((item) => ({
+                  id: item.id,
+                  href: core.http.basePath.prepend(item.link),
+                  label: item.label,
+                }))
+              )
+            ),
+        },
+      ],
+    });
 
     plugins.cps?.cpsManager?.registerAppAccess('discover', () => ProjectRoutingAccess.EDITABLE);
 
@@ -258,6 +321,15 @@ export class DiscoverPlugin
       async () => {
         const { ViewSavedSearchAction } = await getEmbeddableServices();
         return new ViewSavedSearchAction(core.application, this.locator!);
+      }
+    );
+
+    plugins.uiActions.addTriggerActionAsync(
+      ON_OPEN_PANEL_MENU,
+      ACTION_OPEN_IN_DISCOVER,
+      async () => {
+        const { OpenInDiscoverAction } = await getEmbeddableServices();
+        return new OpenInDiscoverAction(core.application, this.locator!);
       }
     );
 
@@ -398,9 +470,10 @@ export class DiscoverPlugin
     scopedHistory?: ScopedHistory;
     setHeaderActionMenu?: AppMountParameters['setHeaderActionMenu'];
   }) => {
-    const [{ buildServices }, historyService] = await Promise.all([
+    const [{ buildServices }, historyService, profileStateRegistry] = await Promise.all([
       getSharedServices(),
       getHistoryService(),
+      getProfileStateRegistry(),
     ]);
     return buildServices({
       core,
@@ -413,6 +486,7 @@ export class DiscoverPlugin
       scopedHistory,
       urlTracker: this.urlTracker!,
       profilesManager,
+      profileStateRegistry,
       ebtManager,
       setHeaderActionMenu,
     });
@@ -448,8 +522,20 @@ export class DiscoverPlugin
       savedObjectName: i18n.translate('discover.savedSearch.savedObjectName', {
         defaultMessage: 'Discover session',
       }),
-      getIconForSavedObject: () => 'discoverApp',
+      getIconForSavedObject: () => 'productDiscover',
     });
+
+    plugins.embeddable.registerEmbeddablePublicDefinition(
+      CHANGE_POINT_GRID_EMBEDDABLE_TYPE,
+      async () => {
+        const [discoverServices, { getChangePointGridEmbeddableFactory }] = await Promise.all([
+          getDiscoverServicesForEmbeddable(),
+          getEmbeddableServices(),
+        ]);
+
+        return getChangePointGridEmbeddableFactory({ discoverServices });
+      }
+    );
 
     plugins.embeddable.registerEmbeddablePublicDefinition(SEARCH_EMBEDDABLE_TYPE, async () => {
       const [startServices, discoverServices, { getSearchEmbeddableFactory }] = await Promise.all([
@@ -485,11 +571,8 @@ export class DiscoverPlugin
     plugins.embeddable.registerLegacyURLTransform(
       SEARCH_EMBEDDABLE_TYPE,
       async (transformDrilldownsOut: DrilldownTransforms['transformOut']) => {
-        const discoverServices = await getDiscoverServicesForEmbeddable();
         const { getTransformOut } = await getEmbeddableServices();
-        return getTransformOut(transformDrilldownsOut, () =>
-          discoverServices.discoverFeatureFlags.getEmbeddableTransformsEnabled()
-        );
+        return getTransformOut(transformDrilldownsOut);
       }
     );
   }
@@ -509,4 +592,9 @@ const getHistoryService = once(async () => {
 const getEmptyEbtManager = once(async () => {
   const { DiscoverEBTManager } = await getSharedServices();
   return new DiscoverEBTManager(); // It is not initialized outside of Discover
+});
+
+const getProfileStateRegistry = once(async () => {
+  const { createProfileStateRegistry } = await getSharedServices();
+  return createProfileStateRegistry();
 });

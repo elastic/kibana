@@ -8,47 +8,38 @@
 import type {
   CoreSetup,
   CoreStart,
-  FeatureFlagsStart,
   KibanaRequest,
   Logger,
   Plugin,
   PluginInitializerContext,
 } from '@kbn/core/server';
-import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
+import { DEFAULT_APP_CATEGORIES, SPACES_EXTENSION_ID } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import { OBSERVABILITY_STREAMS_ENABLE_WIRED_STREAM_VIEWS } from '@kbn/management-settings-ids';
-import { STREAMS_RULE_TYPE_IDS } from '@kbn/rule-data-utils';
 import { registerRoutes } from '@kbn/server-route-repository';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { RulesClient, RulesClientCreateOptions } from '@kbn/alerting-plugin/server';
-import { LOGS_ECS_STREAM_NAME, ROOT_STREAM_NAMES, Streams } from '@kbn/streams-schema';
+import { ROOT_STREAM_NAMES, Streams } from '@kbn/streams-schema';
 import { isNotFoundError } from '@kbn/es-errors';
-import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
-import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
-import { distinctUntilChanged, filter, skip } from 'rxjs';
 import type { Subscription } from 'rxjs';
-import { isSignificantEventsMemoryEnabled } from './lib/memory/is_significant_events_memory_enabled';
+import type { StreamsClient } from './lib/streams/client';
 import type { StreamsConfig } from '../common/config';
-import { installWorkflows } from './lib/workflows/setup/install_workflows';
 import {
   STREAMS_API_PRIVILEGES,
-  STREAMS_CONSUMER,
+  STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
   STREAMS_FEATURE_ID,
   STREAMS_SETTINGS_DOCUMENT_ID,
   STREAMS_TIERED_FEATURES,
   STREAMS_UI_PRIVILEGES,
+  STREAMS_UI_METADATA_SAVED_OBJECT_TYPE,
+  STREAMS_V2_API_PRIVILEGES,
+  STREAMS_V2_FEATURE_ID,
+  STREAMS_V2_UI_PRIVILEGES,
 } from '../common/constants';
 import { registerFeatureFlags } from './feature_flags';
 import { ContentService } from './lib/content/content_service';
-import { registerRules } from './lib/sig_events/rules/register_rules';
-import { getSigEventsTuningConfig } from './lib/sig_events/helpers/get_sig_events_tuning_config';
 import { AttachmentService } from './lib/streams/attachments/attachment_service';
-import {
-  isSignificantEventsAlertingV2Active,
-  logAlertingV2PluginUnavailable,
-  readSignificantEventsAlertingV2UiEnabled,
-} from './lib/sig_events/significant_events_alerting_v2';
 import { StreamsService } from './lib/streams/service';
+import { UnitStatsService } from './lib/unit_stats/service';
 import { EbtTelemetryService, StatsTelemetryService } from './lib/telemetry';
 import { streamsRouteRepository } from './routes';
 import type { GetScopedClients, RouteHandlerScopedClients } from './routes/types';
@@ -59,54 +50,51 @@ import type {
 } from './types';
 import { createStreamsGlobalSearchResultProvider } from './lib/streams/create_streams_global_search_result_provider';
 import { backfillWiredStreamViews } from './lib/streams/esql_views/backfill_wired_stream_views';
-import { KnowledgeIndicatorService, initializeKnowledgeIndicatorsTemplate } from './lib/streams/ki';
 import { ProcessorSuggestionsService } from './lib/streams/ingest_pipelines/processor_suggestions_service';
-import { registerStreamsSavedObjects } from './lib/saved_objects/register_saved_objects';
-import { TaskService } from './lib/tasks/task_service';
-import {
-  createSignificantEventsClients,
-  createSignificantEventsServices,
-  initializeSignificantEventsTemplates,
-} from './lib/sig_events/significant_events_clients';
-import { baseFields } from './lib/streams/component_templates/logs_layer';
-import { ecsBaseFields } from './lib/streams/component_templates/logs_ecs_layer';
-import { createMemoryToolsOptions, registerStreamsAgentBuilder } from './agent_builder/register';
-import { registerAgentBuilderSmlTypes } from './agent_builder/sml/register_sml_types';
-import { registerStreamsMemoryAgentBuilder } from './agent_builder/skills/register_memory_skills';
-import { registerSignificantEventsInferenceFeatures } from './register_significant_events_inference_features';
-import { registerSuggestionsInferenceFeatures } from './register_suggestions_inference_features';
+import { getDefaultRootFields } from './lib/streams/root_stream_definition';
+import { registerStreamsAgentBuilder } from './agent_builder/register';
 import { PatternExtractionService } from './lib/pattern_extraction/pattern_extraction_service';
 import { registerFieldsMetadataExtractors } from './register_fields_metadata_extractors';
 import { createStreamsSettingsStorageClient } from './lib/streams/storage/streams_settings_storage_client';
+import { registerSuggestionsInferenceFeatures } from './register_suggestions_inference_features';
+import type { AttachmentClient } from './lib/streams/attachments/attachment_client';
+import { registerStreamsSavedObjects } from './lib/saved_objects/register_saved_objects';
+import { createConfigDistributorClient } from './lib/unit_config/config_distributor_client';
+import { createComponentCatalogueService } from './lib/component_catalogue/component_catalogue_service';
+import { createPreviewServiceClient } from './lib/unit_preview/preview_service_client';
+import { createEncryptionKeyStore } from './lib/unit_config/encryption_key_store';
+import { createCredentialPreparer } from './lib/unit_config/seal_credentials';
+import type { UnitConfigHooks } from './lib/unit_config/types';
+import { createRemoteDestinationProbe } from './lib/unit_config/remote_destination_probe';
 import {
-  createContinuousKiOnboardingWorkflowService,
-  type ContinuousKiOnboardingWorkflowService,
-} from './lib/workflows/continuous_onboarding_workflow';
-import { createWorkflowClients } from './lib/workflows/create_workflow_clients';
-import { installMemoryWorkflows } from './lib/memory/install_managed_workflows';
-import { isInvestigationEnabled } from './lib/investigations/is_investigation_enabled';
-import { installInvestigationWorkflow } from './lib/investigations/install_investigation_workflow';
-import {
-  STREAMS_INVESTIGATION_ENABLED_FLAG,
-  STREAMS_SIGNIFICANT_EVENTS_MEMORY_ENABLED_FLAG,
-} from '../common/feature_flags';
+  registerRepublishUnitsTask,
+  removeRepublishUnitsTask,
+  scheduleRepublishUnitsTask,
+} from './lib/unit_config/republish_units_task';
+import { StreamsUnitService } from './lib/saved_objects/streams_unit_service';
 
 const STREAMS_MANAGED_WORKFLOW_OWNER = 'streams';
+const STREAMS_ALLOWED_PROJECT_TYPES = ['observability', 'security'];
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
-export interface StreamsPluginSetup {}
+export interface StreamsPluginSetup {
+  getAttachmentClient(params: {
+    request: KibanaRequest;
+    rulesClientOptions?: RulesClientCreateOptions;
+  }): Promise<AttachmentClient>;
+  getStreamsClient(params: {
+    request: KibanaRequest;
+    rulesClientOptions?: RulesClientCreateOptions;
+  }): Promise<StreamsClient>;
+}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface StreamsPluginStart {}
 
-export class StreamsPlugin
-  implements
-    Plugin<
-      StreamsPluginSetup,
-      StreamsPluginStart,
-      StreamsPluginSetupDependencies,
-      StreamsPluginStartDependencies
-    >
-{
+export class StreamsPlugin implements Plugin<
+  StreamsPluginSetup,
+  StreamsPluginStart,
+  StreamsPluginSetupDependencies,
+  StreamsPluginStartDependencies
+> {
   public config: StreamsConfig;
   public logger: Logger;
   public server?: StreamsServer;
@@ -115,14 +103,23 @@ export class StreamsPlugin
   private statsTelemetryService = new StatsTelemetryService();
   private processorSuggestionsService: ProcessorSuggestionsService;
   private patternExtractionService?: PatternExtractionService;
+  private republishUnitsEnabled = false;
+  private readonly republishLogger: Logger;
+  private readonly stopController = new AbortController();
+  private attachmentService?: AttachmentService;
+  private streamsService?: StreamsService;
   private streamsGetScopedClients?: GetScopedClients;
   private subscriptions: Subscription[] = [];
+  private canEncrypt = false;
+  private readonly isServerless: boolean;
 
   constructor(context: PluginInitializerContext<StreamsConfig>) {
     this.isDev = context.env.mode.dev;
     this.config = context.config.get();
     this.logger = context.logger.get();
+    this.republishLogger = this.logger.get('republish-units');
     this.processorSuggestionsService = new ProcessorSuggestionsService();
+    this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
   }
 
   public setup(
@@ -134,14 +131,17 @@ export class StreamsPlugin
       logger: this.logger,
       workflowsManagement: plugins.workflowsManagement,
     } as StreamsServer;
-    // workflowsManagement is only available as a setup dependency; capture its
-    // presence here so significant events availability checks can read it.
-    this.server.workflowsManagement = plugins.workflowsManagement;
 
     this.patternExtractionService = new PatternExtractionService(
       this.config.workers.patternExtraction,
       this.logger.get('patternExtraction')
     );
+
+    registerStreamsSavedObjects(core.savedObjects, {
+      isStreamsCanvasEnabled: this.config.canvas.enabled,
+      encryptedSavedObjects: plugins.encryptedSavedObjects,
+    });
+    this.canEncrypt = plugins.encryptedSavedObjects.canEncrypt;
 
     this.ebtTelemetryService.setup(core.analytics);
     this.statsTelemetryService.setup(
@@ -150,28 +150,18 @@ export class StreamsPlugin
       plugins.usageCollection
     );
 
-    const alertingFeatures = STREAMS_RULE_TYPE_IDS.map((ruleTypeId) => ({
-      ruleTypeId,
-      consumers: [STREAMS_CONSUMER],
-    }));
-
-    registerRules({ plugins, logger: this.logger.get('rules') });
-    registerStreamsSavedObjects(core.savedObjects);
-    registerSignificantEventsInferenceFeatures(
-      plugins.searchInferenceEndpoints,
-      this.logger.get('inference-features')
-    );
     registerSuggestionsInferenceFeatures(
       plugins.searchInferenceEndpoints,
       this.logger.get('inference-features')
     );
 
-    const significantEventsServices = createSignificantEventsServices();
     const attachmentService = new AttachmentService(core, this.logger);
+    this.attachmentService = attachmentService;
     const streamsService = new StreamsService(core, this.logger, this.isDev);
-    const knowledgeIndicatorService = new KnowledgeIndicatorService(core, this.logger);
+    this.streamsService = streamsService;
+    const unitStatsService = new UnitStatsService(this.logger);
     const contentService = new ContentService(core, this.logger);
-    const taskService = new TaskService(plugins.taskManager);
+
     this.streamsGetScopedClients = async ({
       request,
       rulesClientOptions,
@@ -182,6 +172,19 @@ export class StreamsPlugin
       const [coreStart, pluginsStart] = await core.getStartServices();
 
       const scopedSoClient = coreStart.savedObjects.getScopedClient(request);
+      // Units are cluster-wide: routes authorize with the V2 feature privilege, so their
+      // saved objects skip space-scoped saved object authorization.
+      const unitSoClient = coreStart.savedObjects.getUnsafeInternalClient({
+        includedHiddenTypes: this.config.canvas.enabled
+          ? [STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE, STREAMS_UI_METADATA_SAVED_OBJECT_TYPE]
+          : [],
+        excludedExtensions: [SPACES_EXTENSION_ID],
+      });
+      const encryptedSavedObjectsClient = pluginsStart.encryptedSavedObjects.getClient({
+        includedHiddenTypes: this.config.canvas.enabled
+          ? [STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE]
+          : [],
+      });
       const uiSettingsClient = coreStart.uiSettings.asScopedToClient(scopedSoClient);
       const globalUiSettingsClient = coreStart.uiSettings.globalAsScopedToClient(scopedSoClient);
 
@@ -190,97 +193,19 @@ export class StreamsPlugin
       const inferenceClient = pluginsStart.inference.getClient({ request });
       const licensing = pluginsStart.licensing;
       const fieldsMetadataClient = await pluginsStart.fieldsMetadata.getClient(request);
-      const taskClient = await taskService.getClient(
-        coreStart,
-        pluginsStart.taskManager,
-        this.logger
-      );
-
-      const [attachmentClient, contentClient, tuningConfig] = await Promise.all([
+      const [attachmentClient, contentClient] = await Promise.all([
         attachmentService.getClient({
           soClient,
           rulesClient: await pluginsStart.alerting.getRulesClientWithRequest(request),
         }),
         contentService.getClient(),
-        getSigEventsTuningConfig(globalUiSettingsClient, this.logger),
       ]);
-
-      const space = pluginsStart.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
-
-      const significantEventsClients = createSignificantEventsClients({
-        services: significantEventsServices,
-        esClient: scopedClusterClient.asCurrentUser,
-        space,
-      });
-
-      let significantEventsAlertingV2StatePromise:
-        | Promise<{
-            alertingV2UiEnabled: boolean;
-            alertingV2Active: boolean;
-            alertingV2RulesClient?: RulesClientApi;
-          }>
-        | undefined;
-
-      const getSignificantEventsAlertingV2State = () => {
-        significantEventsAlertingV2StatePromise ??= (async () => {
-          const alertingV2UiEnabled = await readSignificantEventsAlertingV2UiEnabled(
-            uiSettingsClient,
-            this.logger
-          );
-          const alertingV2RulesClient = pluginsStart.alertingVTwo
-            ? await pluginsStart.alertingVTwo.getRulesClientWithRequestInSpace(
-                request,
-                DEFAULT_SPACE_ID
-              )
-            : undefined;
-
-          if (alertingV2UiEnabled && !alertingV2RulesClient) {
-            logAlertingV2PluginUnavailable(this.logger);
-          }
-
-          return {
-            alertingV2UiEnabled,
-            alertingV2Active: isSignificantEventsAlertingV2Active(
-              alertingV2UiEnabled,
-              alertingV2RulesClient
-            ),
-            alertingV2RulesClient,
-          };
-        })();
-        return significantEventsAlertingV2StatePromise;
-      };
-
-      let kiClientPromise: ReturnType<typeof knowledgeIndicatorService.getClient> | undefined;
-      const getKnowledgeIndicatorClient = () => {
-        kiClientPromise ??= (async () => {
-          const { alertingV2RulesClient } = await getSignificantEventsAlertingV2State();
-          const rulesClient = await pluginsStart.alerting.getRulesClientWithRequestInSpace(
-            request,
-            DEFAULT_SPACE_ID,
-            rulesClientOptions
-          );
-          return knowledgeIndicatorService.getClient({
-            esClient: scopedClusterClient.asInternalUser,
-            soClient,
-            alertingRulesClient: rulesClient,
-            alertingV2RulesClient,
-            config: tuningConfig,
-          });
-        })();
-        return kiClientPromise;
-      };
-
-      const getAlertingV2RulesClient = async (): Promise<RulesClientApi | undefined> => {
-        const { alertingV2RulesClient } = await getSignificantEventsAlertingV2State();
-        return alertingV2RulesClient;
-      };
 
       const license = await licensing.getLicense();
       const isSecurityEnabled = license.getFeature('security').isEnabled;
 
       const streamsClient = await streamsService.getClient({
         attachmentClient,
-        getKnowledgeIndicatorClient,
         esClient: scopedClusterClient.asCurrentUser,
         esClientAsInternalUser: coreStart.elasticsearch.client.asInternalUser,
         uiSettingsClient,
@@ -295,52 +220,43 @@ export class StreamsPlugin
       return {
         scopedClusterClient,
         soClient,
+        unitSoClient,
+        encryptedSavedObjectsClient,
+        canEncrypt: this.canEncrypt,
+        invalidateApiKeysAsInternalUser: (ids) =>
+          coreStart.security.authc.apiKeys.invalidateAsInternalUser({ ids }),
         attachmentClient,
         streamsClient,
-        getKnowledgeIndicatorClient,
-        ...significantEventsClients,
+        unitStatsClient: unitStatsService.getClient({
+          esClient: scopedClusterClient.asCurrentUser,
+        }),
         inferenceClient,
         contentClient,
-        getAlertingV2RulesClient,
         fieldsMetadataClient,
         licensing,
         uiSettingsClient,
         globalUiSettingsClient,
-        taskClient,
         streamsSettingsStorageClient,
         isSecurityEnabled,
-        tuningConfig,
       };
     };
 
     const telemetryClient = this.ebtTelemetryService.getClient();
 
-    // Build workflow clients once and reuse the shared onboarding client instance
-    // everywhere, rather than constructing a second one from the same management API.
-    const workflowClients = createWorkflowClients(
-      plugins.workflowsManagement?.management,
-      telemetryClient
-    );
-    const streamsKIsOnboardingClient = workflowClients.streamsKIsOnboardingClient;
+    const serverlessProjectType = this.isServerless
+      ? plugins.cloud?.serverless.projectType
+      : undefined;
 
-    // Register SML types synchronously during setup so agent_context_layer can schedule
-    // their crawler tasks during its start phase. Must happen in setup() — scheduling
-    // snapshots the registry at start() and types registered later are never crawled.
-    // Matches the contract followed by alerting_v2 and agent_builder_dashboards.
-    if (plugins.agentContextLayer && this.streamsGetScopedClients) {
-      registerAgentBuilderSmlTypes({
-        agentContextLayer: plugins.agentContextLayer,
-        getScopedClients: this.streamsGetScopedClients,
-      });
-    }
+    const isStreamsAgentBuilderAllowed =
+      !this.isServerless ||
+      (!!serverlessProjectType && STREAMS_ALLOWED_PROJECT_TYPES.includes(serverlessProjectType));
 
-    if (plugins.agentBuilder) {
+    if (plugins.agentBuilder && isStreamsAgentBuilderAllowed) {
       void core
         .getStartServices()
-        .then(async ([coreStart]) => {
+        .then(async ([]) => {
           const { streamsGetScopedClients, server } = this;
           if (!streamsGetScopedClients || !server) return;
-          const investigationEnabled = await isInvestigationEnabled(coreStart.featureFlags);
 
           await registerStreamsAgentBuilder({
             agentBuilder: plugins.agentBuilder!,
@@ -348,8 +264,7 @@ export class StreamsPlugin
             server,
             logger: this.logger,
             telemetry: telemetryClient,
-            streamsKIsOnboardingClient,
-            investigationEnabled,
+            core,
           });
         })
         .catch((err) => {
@@ -357,32 +272,7 @@ export class StreamsPlugin
         });
     }
 
-    let continuousKiOnboardingWorkflowService: ContinuousKiOnboardingWorkflowService | undefined;
-
-    if (plugins.workflowsManagement && streamsKIsOnboardingClient) {
-      continuousKiOnboardingWorkflowService = createContinuousKiOnboardingWorkflowService({
-        logger: this.logger,
-        managementApi: plugins.workflowsManagement.management,
-        streamsKIsOnboardingClient,
-      });
-    }
-
     plugins.workflowsExtensions?.registerManagedWorkflowOwner(STREAMS_MANAGED_WORKFLOW_OWNER);
-
-    taskService.registerTasks({
-      getScopedClients: this.streamsGetScopedClients,
-      logger: this.logger,
-      telemetry: telemetryClient,
-      getInternalEsClient: () => this.server!.core.elasticsearch.client.asInternalUser,
-      getConversationsClient: async (request) => {
-        const [, startPlugins] = await core.getStartServices();
-        if (!startPlugins.agentBuilder) {
-          return undefined;
-        }
-        return startPlugins.agentBuilder.conversations.getScopedClient({ request });
-      },
-      server: this.server,
-    });
 
     plugins.features.registerKibanaFeature({
       id: STREAMS_FEATURE_ID,
@@ -392,24 +282,12 @@ export class StreamsPlugin
       order: 600,
       category: DEFAULT_APP_CATEGORIES.management,
       app: [STREAMS_FEATURE_ID],
-      alerting: alertingFeatures,
       privileges: {
         all: {
           app: [STREAMS_FEATURE_ID],
           savedObject: {
             all: [],
             read: [],
-          },
-          alerting: {
-            rule: {
-              all: alertingFeatures,
-              enable: alertingFeatures,
-              manual_run: alertingFeatures,
-              manage_rule_settings: alertingFeatures,
-            },
-            alert: {
-              all: alertingFeatures,
-            },
           },
           api: [STREAMS_API_PRIVILEGES.read, STREAMS_API_PRIVILEGES.manage],
           ui: [STREAMS_UI_PRIVILEGES.show, STREAMS_UI_PRIVILEGES.manage],
@@ -420,21 +298,106 @@ export class StreamsPlugin
             all: [],
             read: [],
           },
-          alerting: {
-            rule: {
-              read: alertingFeatures,
-            },
-            alert: {
-              read: alertingFeatures,
-            },
-          },
           api: [STREAMS_API_PRIVILEGES.read],
           ui: [STREAMS_UI_PRIVILEGES.show],
         },
       },
     });
 
+    if (this.config.canvas.enabled) {
+      plugins.features.registerKibanaFeature({
+        id: STREAMS_V2_FEATURE_ID,
+        name: i18n.translate('xpack.streams.featureRegistry.streamsV2FeatureName', {
+          defaultMessage: 'Streams V2',
+        }),
+        order: 610,
+        category: DEFAULT_APP_CATEGORIES.management,
+        app: [STREAMS_FEATURE_ID],
+        privileges: {
+          all: {
+            app: [STREAMS_FEATURE_ID],
+            savedObject: {
+              all: [],
+              read: [],
+            },
+            api: [STREAMS_V2_API_PRIVILEGES.read, STREAMS_V2_API_PRIVILEGES.manage],
+            ui: [STREAMS_V2_UI_PRIVILEGES.show, STREAMS_V2_UI_PRIVILEGES.manage],
+          },
+          read: {
+            app: [STREAMS_FEATURE_ID],
+            savedObject: {
+              all: [],
+              read: [],
+            },
+            api: [STREAMS_V2_API_PRIVILEGES.read],
+            ui: [STREAMS_V2_UI_PRIVILEGES.show],
+          },
+        },
+      });
+    }
+
+    registerFeatureFlags(core);
     core.pricing.registerProductFeatures(STREAMS_TIERED_FEATURES);
+
+    const { path: encryptionKeyPath } = this.config.encryptionKey;
+    const distributorClient = createConfigDistributorClient({
+      config: this.config.distributor,
+      logger: this.logger.get('config-distributor'),
+      fallbackTargetId: plugins.cloud?.serverless.projectId,
+    });
+    const unitConfigHooks: UnitConfigHooks = {
+      validate: distributorClient.validate,
+      publish: distributorClient.publish,
+      prepareCredentials: encryptionKeyPath
+        ? createCredentialPreparer({
+            store: createEncryptionKeyStore({ path: encryptionKeyPath }),
+            resolveTargetId: distributorClient.resolveTargetId,
+            logger: this.logger.get('credential-sealer'),
+          })
+        : undefined,
+      probeRemoteDestination: createRemoteDestinationProbe(),
+    };
+    const componentCatalogue = createComponentCatalogueService({
+      fetchComponentCatalogue: distributorClient.fetchComponentCatalogue,
+      validateComponent: distributorClient.validateComponent,
+      logger: this.logger.get('component-catalogue'),
+    });
+    // The preview service takes the certificate Kibana presents to the distributor. An unset URL
+    // is not warned about: the preview routes answer 503 and name the setting.
+    const unitPreview = createPreviewServiceClient({
+      config: { url: this.config.preview.url, ssl: this.config.distributor.ssl },
+      logger: this.logger.get('pipeline-preview'),
+    });
+
+    if (this.config.canvas.enabled && !this.config.distributor.url) {
+      this.logger.warn(
+        'xpack.streams.distributor.url is not configured; unit publish and validation and the component catalogue are unavailable.'
+      );
+    }
+    this.republishUnitsEnabled = this.config.canvas.enabled && Boolean(this.config.distributor.url);
+    registerRepublishUnitsTask({
+      taskManager: plugins.taskManager,
+      logger: this.republishLogger,
+      enabled: this.republishUnitsEnabled,
+      stopSignal: this.stopController.signal,
+      getRepublisher: async () => {
+        const [coreStart, pluginsStart] = await core.getStartServices();
+        return new StreamsUnitService({
+          soClient: coreStart.savedObjects.getUnsafeInternalClient({
+            includedHiddenTypes: [STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE],
+            excludedExtensions: [SPACES_EXTENSION_ID],
+          }),
+          logger: this.republishLogger,
+          validateUnit: unitConfigHooks.validate,
+          publishUnit: unitConfigHooks.publish,
+          prepareCredentials: unitConfigHooks.prepareCredentials,
+          encryptedSavedObjectsClient: pluginsStart.encryptedSavedObjects.getClient({
+            includedHiddenTypes: [STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE],
+          }),
+          canEncrypt: this.canEncrypt,
+        });
+      },
+    });
 
     const routeRegistrationOptions = {
       dependencies: {
@@ -443,12 +406,10 @@ export class StreamsPlugin
         processorSuggestions: this.processorSuggestionsService,
         patternExtractionService: this.patternExtractionService,
         getScopedClients: this.streamsGetScopedClients,
-        continuousKiOnboardingWorkflowService,
-        workflowClients,
-        getSpaceId: async (request: KibanaRequest) => {
-          const [, pluginsStart] = await core.getStartServices();
-          return pluginsStart.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
-        },
+        unitConfigHooks,
+        componentCatalogue,
+        unitPreview,
+        getSpaceId: async (request: KibanaRequest) => request.spaceId,
       },
       core,
       logger: this.logger,
@@ -457,13 +418,9 @@ export class StreamsPlugin
 
     registerRoutes({ repository: streamsRouteRepository, ...routeRegistrationOptions });
 
-    registerFeatureFlags(core, this.logger, {
-      isAlertingV2PluginAvailable: 'alertingVTwo' in plugins,
-    });
-
     if (plugins.globalSearch) {
       plugins.globalSearch.registerResultProvider(
-        createStreamsGlobalSearchResultProvider(core, this.logger, async () => {
+        createStreamsGlobalSearchResultProvider(this.logger, async () => {
           const [, pluginsStart] = await core.getStartServices();
           const license = await pluginsStart.licensing.getLicense();
           return license.getFeature('security').isEnabled;
@@ -539,7 +496,7 @@ export class StreamsPlugin
                             ...definition.stream.ingest,
                             wired: {
                               ...definition.stream.ingest.wired,
-                              fields: name === LOGS_ECS_STREAM_NAME ? ecsBaseFields : baseFields,
+                              fields: getDefaultRootFields(name),
                             },
                           },
                         },
@@ -585,7 +542,34 @@ export class StreamsPlugin
       logger: this.logger,
     });
 
-    return {};
+    return {
+      getAttachmentClient: async ({ request }) => {
+        const [coreStart, pluginsStart] = await core.getStartServices();
+        const soClient = coreStart.savedObjects.getScopedClient(request);
+        return this.attachmentService!.getClient({
+          soClient,
+          rulesClient: await pluginsStart.alerting.getRulesClientWithRequest(request),
+        });
+      },
+      getStreamsClient: async ({ request, rulesClientOptions }) => {
+        const [coreStart, pluginsStart] = await core.getStartServices();
+        const soClient = coreStart.savedObjects.getScopedClient(request);
+        const scopedClusterClient = coreStart.elasticsearch.client.asScoped(request);
+        const uiSettingsClient = coreStart.uiSettings.asScopedToClient(soClient);
+        const attachmentClient = await this.attachmentService!.getClient({
+          soClient,
+          rulesClient: await pluginsStart.alerting.getRulesClientWithRequest(request),
+        });
+        const license = await pluginsStart.licensing.getLicense();
+        return this.streamsService!.getClient({
+          attachmentClient,
+          esClient: scopedClusterClient.asCurrentUser,
+          esClientAsInternalUser: coreStart.elasticsearch.client.asInternalUser,
+          uiSettingsClient,
+          isSecurityEnabled: license.getFeature('security').isEnabled,
+        });
+      },
+    };
   }
 
   public start(core: CoreStart, plugins: StreamsPluginStartDependencies): StreamsPluginStart {
@@ -597,196 +581,27 @@ export class StreamsPlugin
       this.server.encryptedSavedObjects = plugins.encryptedSavedObjects;
       this.server.inference = plugins.inference;
       this.server.licensing = plugins.licensing;
-      this.server.taskManager = plugins.taskManager;
       this.server.searchInferenceEndpoints = plugins.searchInferenceEndpoints;
       this.server.spaces = plugins.spaces;
       this.server.workflowsExtensions = plugins.workflowsExtensions;
       this.server.agentBuilder = plugins.agentBuilder;
     }
 
-    initializeSignificantEventsTemplates({
-      esClient: core.elasticsearch.client.asInternalUser,
-      logger: this.logger,
-    }).catch((error) => {
-      this.logger.error(
-        `Failed to initialize significant events templates: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-    });
-
-    // Emits once when the memory feature flag transitions to enabled at runtime.
-    // The initial flag state is handled by the startup install/registration below,
-    // hence `skip(1)`.
-    const memoryEnabled$ = core.featureFlags
-      .getBooleanValue$(STREAMS_SIGNIFICANT_EVENTS_MEMORY_ENABLED_FLAG, false)
-      .pipe(
-        distinctUntilChanged(),
-        skip(1),
-        filter((enabled) => enabled)
-      );
-
-    const investigationEnabled$ = core.featureFlags
-      .getBooleanValue$(STREAMS_INVESTIGATION_ENABLED_FLAG, false)
-      .pipe(
-        distinctUntilChanged(),
-        skip(1),
-        filter((enabled) => enabled)
-      );
-
-    initializeKnowledgeIndicatorsTemplate({
-      esClient: core.elasticsearch.client.asInternalUser,
-      logger: this.logger,
-    }).catch((error) => {
-      this.logger.error(
-        `Failed to initialize knowledge indicators template: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-    });
-
-    if (plugins.workflowsExtensions) {
-      const { workflowsExtensions } = plugins;
-
-      void this.installManagedWorkflows(workflowsExtensions, core.featureFlags).catch(
-        (error: unknown) => {
-          this.logger.error(
-            `streams: Failed to install managed workflows: ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
-        }
-      );
-
-      this.subscriptions.push(
-        memoryEnabled$.subscribe(() => {
-          void this.installMemoryWorkflowsIfEnabled(workflowsExtensions, core.featureFlags).catch(
-            (error: unknown) => {
-              this.logger.error(
-                `streams: Failed to install memory managed workflows after feature flag change: ${
-                  error instanceof Error ? error.message : String(error)
-                }`
-              );
-            }
-          );
-        })
-      );
-
-      this.subscriptions.push(
-        investigationEnabled$.subscribe(() => {
-          void this.installInvestigationWorkflowIfEnabled(
-            workflowsExtensions,
-            core.featureFlags
-          ).catch((error: unknown) => {
-            this.logger.error(
-              `streams: Failed to install investigation managed workflow after feature flag change: ${
-                error instanceof Error ? error.message : String(error)
-              }`
-            );
-          });
-        })
-      );
-    }
-
-    if (plugins.agentBuilder && this.server && this.streamsGetScopedClients) {
-      const isMemoryEnabled = () => isSignificantEventsMemoryEnabled(core.featureFlags);
-
-      const memoryToolsOptions = createMemoryToolsOptions({
-        getScopedClients: this.streamsGetScopedClients,
-        server: this.server,
-        logger: this.logger,
-      });
-
-      registerStreamsMemoryAgentBuilder({
-        agentBuilder: plugins.agentBuilder,
-        memoryToolsOptions,
-        logger: this.logger,
-        isMemoryEnabled,
-      })
-        .then(({ onMemoryEnabled }) => {
-          memoryEnabled$.subscribe(() => {
-            void onMemoryEnabled();
-          });
-        })
-        .catch((err) => {
-          this.logger.error(`Failed to register streams memory skills: ${err.message}`);
-        });
-    }
-
     this.processorSuggestionsService.setConsoleStart(plugins.console);
+
+    const republishTaskDeps = { taskManager: plugins.taskManager, logger: this.republishLogger };
+    if (this.republishUnitsEnabled) {
+      void scheduleRepublishUnitsTask(republishTaskDeps);
+    } else {
+      // Assumes every node has the same config, so a disabled node never removes a task another node needs.
+      void removeRepublishUnitsTask(republishTaskDeps);
+    }
 
     return {};
   }
 
-  private async installMemoryWorkflowsIfEnabled(
-    workflowsExtensions: WorkflowsExtensionsServerPluginStart,
-    featureFlags: FeatureFlagsStart
-  ): Promise<void> {
-    if (!(await isSignificantEventsMemoryEnabled(featureFlags))) {
-      this.logger.debug('streams: memory is disabled, skipping memory workflow installation');
-      return;
-    }
-
-    const client = await workflowsExtensions.initManagedWorkflowsClient(
-      STREAMS_MANAGED_WORKFLOW_OWNER
-    );
-    await installMemoryWorkflows({ client });
-    await client.ready();
-  }
-
-  private async installInvestigationWorkflowIfEnabled(
-    workflowsExtensions: WorkflowsExtensionsServerPluginStart,
-    featureFlags: FeatureFlagsStart
-  ): Promise<void> {
-    if (!(await isInvestigationEnabled(featureFlags))) {
-      this.logger.debug(
-        'streams: investigation is disabled, skipping investigation workflow installation'
-      );
-      return;
-    }
-
-    const client = await workflowsExtensions.initManagedWorkflowsClient(
-      STREAMS_MANAGED_WORKFLOW_OWNER
-    );
-    await installInvestigationWorkflow({ client });
-    await client.ready();
-  }
-
-  private async installManagedWorkflows(
-    workflowsExtensions: WorkflowsExtensionsServerPluginStart,
-    featureFlags: FeatureFlagsStart
-  ): Promise<void> {
-    try {
-      const client = await workflowsExtensions.initManagedWorkflowsClient(
-        STREAMS_MANAGED_WORKFLOW_OWNER
-      );
-
-      await installWorkflows({
-        client,
-        isSignificantEventsMemoryEnabled: await isSignificantEventsMemoryEnabled(featureFlags),
-      });
-
-      if (await isInvestigationEnabled(featureFlags)) {
-        await installInvestigationWorkflow({ client });
-      } else {
-        this.logger.debug(
-          'streams: investigation is disabled, skipping investigation workflow installation'
-        );
-      }
-
-      this.logger.info('Streams managed workflows installed');
-
-      await client.ready();
-    } catch (error) {
-      this.logger.warn(
-        `Failed to install streams managed workflows: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-    }
-  }
-
   public async stop() {
+    this.stopController.abort();
     this.subscriptions.forEach((s) => s.unsubscribe());
     await this.patternExtractionService?.stop();
   }

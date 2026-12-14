@@ -58,6 +58,15 @@ describe('Fleet proxies service', () => {
     soClientMock.delete.mockReset();
     mockedFleetServerHostService.update.mockReset();
     mockedFleetServerHostService.listAllForProxyId.mockReset();
+    // Related objects still reference the proxy when re-read before detaching.
+    mockedOutputService.get.mockReset();
+    mockedOutputService.get.mockImplementation(
+      async (id) => ({ id, proxy_id: PROXY_IDS.RELATED_PRECONFIGURED }) as any
+    );
+    mockedFleetServerHostService.get.mockReset();
+    mockedFleetServerHostService.get.mockImplementation(
+      async (id) => ({ id, proxy_id: PROXY_IDS.RELATED_PRECONFIGURED }) as any
+    );
     mockedDownloadSourceService.listAllForProxyId.mockImplementation(async () => ({
       items: [],
       total: 0,
@@ -150,7 +159,7 @@ describe('Fleet proxies service', () => {
     it('should return empty array without calling soClient when given no proxies', async () => {
       const result = await bulkCreateFleetProxies(soClientMock, []);
       expect(result).toEqual([]);
-      expect(soClientMock.bulkCreate).not.toBeCalled();
+      expect(soClientMock.bulkCreate).not.toHaveBeenCalled();
     });
 
     it('should throw if any item in the bulk response has an error', async () => {
@@ -190,7 +199,7 @@ describe('Fleet proxies service', () => {
     it('should not allow to delete preconfigured proxy', async () => {
       await expect(() =>
         deleteFleetProxy(soClientMock, esClientMock, PROXY_IDS.PRECONFIGURED)
-      ).rejects.toThrowError(/Cannot delete test-preconfigured preconfigured proxy/);
+      ).rejects.toThrow(/Cannot delete test-preconfigured preconfigured proxy/);
     });
 
     it('should allow to delete preconfigured proxy with option fromPreconfiguration:true', async () => {
@@ -198,13 +207,13 @@ describe('Fleet proxies service', () => {
         fromPreconfiguration: true,
       });
 
-      expect(soClientMock.delete).toBeCalled();
+      expect(soClientMock.delete).toHaveBeenCalled();
     });
 
     it('should not allow to delete proxy with related preconfigured saved object', async () => {
       await expect(() =>
         deleteFleetProxy(soClientMock, esClientMock, PROXY_IDS.RELATED_PRECONFIGURED)
-      ).rejects.toThrowError(
+      ).rejects.toThrow(
         /Cannot delete a proxy used in a preconfigured fleet server hosts or output./
       );
     });
@@ -213,9 +222,21 @@ describe('Fleet proxies service', () => {
       await deleteFleetProxy(soClientMock, esClientMock, PROXY_IDS.RELATED_PRECONFIGURED, {
         fromPreconfiguration: true,
       });
-      expect(mockedOutputService.update).toBeCalled();
-      expect(mockedFleetServerHostService.update).toBeCalled();
-      expect(soClientMock.delete).toBeCalled();
+      expect(mockedOutputService.update).toHaveBeenCalled();
+      expect(mockedFleetServerHostService.update).toHaveBeenCalled();
+      expect(soClientMock.delete).toHaveBeenCalled();
+    });
+
+    it('should not detach an object reassigned to another proxy after it was listed', async () => {
+      mockedOutputService.get.mockResolvedValue({ id: 'test', proxy_id: 'other-proxy' } as any);
+
+      await deleteFleetProxy(soClientMock, esClientMock, PROXY_IDS.RELATED_PRECONFIGURED, {
+        fromPreconfiguration: true,
+      });
+
+      expect(mockedOutputService.update).not.toHaveBeenCalled();
+      expect(mockedFleetServerHostService.update).toHaveBeenCalled();
+      expect(soClientMock.delete).toHaveBeenCalled();
     });
   });
 });

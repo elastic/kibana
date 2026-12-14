@@ -13,16 +13,32 @@ export {
 } from './src/data_views/constants';
 export { AS_CODE_ESQL_DATA_SOURCE_TYPE } from './src/constants';
 export {
+  RUNTIME_FIELD_COMPOSITE_TYPE,
+  PRIMITIVE_RUNTIME_FIELD_TYPES,
+  RUNTIME_FIELD_TYPES,
+} from './src/runtime_fields/common';
+export type {
+  RuntimeFieldCompositeType,
+  PrimitiveRuntimeFieldTypes,
+} from './src/runtime_fields/common';
+export {
   dataViewReferenceSchema,
   dataViewSchema,
   dataViewSpecSchema,
 } from './src/data_views/schema_embedded_data_view';
-export { savedDataViewSpecSchema } from './src/data_views/schema_saved_data_view';
+export {
+  savedDataViewSpecSchema,
+  savedDataViewSpecWithScriptedFieldsSchema,
+} from './src/data_views/schema_saved_data_view';
 export { esqlDataSourceSchema } from './src/schema_esql_data_source';
 export type {
   AsCodeCompositeRuntimeField,
   AsCodeRuntimeBaseField,
   AsCodeFieldSettings,
+  AsCodeFieldFormat,
+  AsCodeDurationFormat,
+  AsCodeHistogramFormat,
+  AsCodeColorFormat,
   AsCodeDataView,
   AsCodeDataViewReference,
   AsCodeDataViewSpec,
@@ -32,5 +48,10 @@ export type {
   AsCodeSavedPrimitiveRuntimeField,
   AsCodeSavedRuntimeField,
   AsCodeSavedDataView,
+  AsCodeSavedDataViewWithScriptedFields,
+  AsCodeSavedScriptedField,
   AsCodeSavedFieldSettings,
 } from './src/types';
+
+// Schemas that are needed individually
+export { formatSchema } from './src/field_settings/formats/format_schema';

@@ -5,9 +5,10 @@
  * 2.0.
  */
 import React, { lazy, Suspense } from 'react';
+import type { ComponentProps } from 'react';
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 import type {
   CspClientPluginStartDeps,
@@ -17,8 +18,6 @@ import type {
   FindingsVulnerabilityFlyoutContentProps,
   FindingsVulnerabilityFlyoutFooterProps,
   FindingsVulnerabilityFlyoutHeaderProps,
-  FindingsMisconfigurationPanelExpandableFlyoutProps,
-  FindingsVulnerabilityPanelExpandableFlyoutProps,
 } from '@kbn/cloud-security-posture';
 import { uiMetricService } from '@kbn/cloud-security-posture-common/utils/ui_metrics';
 import { NoDataCardKibanaProvider } from '@kbn/shared-ux-card-no-data';
@@ -33,6 +32,13 @@ import {
   parseExperimentalConfigValue,
 } from '../common/experimental_features';
 import { ExperimentalFeaturesService } from './common/experimental_features_service';
+
+type MisconfigurationFlyoutComponentProps = ComponentProps<
+  ReturnType<CspClientPluginStart['getCloudSecurityPostureMisconfigurationFlyout']>['Component']
+>;
+type VulnerabilityFlyoutComponentProps = ComponentProps<
+  ReturnType<CspClientPluginStart['getCloudSecurityPostureVulnerabilityFlyout']>['Component']
+>;
 
 const LazyCspPolicyTemplateForm = lazy(
   () => import('./components/fleet_extensions/policy_template_form')
@@ -63,21 +69,21 @@ export const LazyCspFindingsVulnerabilityFlyout = lazy(
 );
 export const LazyCspFindingsVulnerabilityFlyoutHeader = lazy(
   () =>
-    import(
-      './pages/vulnerabilities/vulnerabilities_finding_flyout/vulnerability_finding_right/header'
-    )
+    import('./pages/vulnerabilities/vulnerabilities_finding_flyout/vulnerability_finding_right/header')
 );
 export const LazyCspFindingsVulnerabilityFlyoutBody = lazy(
   () =>
-    import(
-      './pages/vulnerabilities/vulnerabilities_finding_flyout/vulnerability_finding_right/content'
-    )
+    import('./pages/vulnerabilities/vulnerabilities_finding_flyout/vulnerability_finding_right/content')
 );
 export const LazyCspFindingsVulnerabilityFlyoutFooter = lazy(
   () =>
-    import(
-      './pages/vulnerabilities/vulnerabilities_finding_flyout/vulnerability_finding_right/footer'
-    )
+    import('./pages/vulnerabilities/vulnerabilities_finding_flyout/vulnerability_finding_right/footer')
+);
+
+// Shared "take action" control (create detection rule) without the flyout footer chrome, so
+// consumers (e.g. the security solution system flyout) can place it in their own footer layout.
+export const LazyCspTakeAction = lazy(() =>
+  import('./components/take_action').then((module) => ({ default: module.TakeAction }))
 );
 
 const CspRouterLazy = lazy(() => import('./application/csp_router'));
@@ -87,15 +93,12 @@ const CspRouter = (props: CspRouterProps) => (
   </Suspense>
 );
 
-export class CspPlugin
-  implements
-    Plugin<
-      CspClientPluginSetup,
-      CspClientPluginStart,
-      CspClientPluginSetupDeps,
-      CspClientPluginStartDeps
-    >
-{
+export class CspPlugin implements Plugin<
+  CspClientPluginSetup,
+  CspClientPluginStart,
+  CspClientPluginSetupDeps,
+  CspClientPluginStartDeps
+> {
   private isCloudEnabled?: boolean;
   private config: CSPUIConfigType;
   private experimentalFeatures: ExperimentalFeatures;
@@ -154,7 +157,7 @@ export class CspPlugin
       getCloudSecurityPostureRouter: () => App,
       getCloudSecurityPostureMisconfigurationFlyout: () => {
         return {
-          Component: (props: FindingsMisconfigurationPanelExpandableFlyoutProps['params']) => (
+          Component: (props: MisconfigurationFlyoutComponentProps) => (
             <Suspense fallback={<CspLoadingState />}>
               <LazyCspFindingsMisconfigurationFlyout {...props}>
                 {props.children}
@@ -176,11 +179,16 @@ export class CspPlugin
               <LazyCspFindingsMisconfigurationFlyoutFooter {...props} />
             </Suspense>
           ),
+          TakeAction: (props: FindingMisconfigurationFlyoutFooterProps) => (
+            <Suspense fallback={<CspLoadingState />}>
+              <LazyCspTakeAction {...props} />
+            </Suspense>
+          ),
         };
       },
       getCloudSecurityPostureVulnerabilityFlyout: () => {
         return {
-          Component: (props: FindingsVulnerabilityPanelExpandableFlyoutProps['params']) => (
+          Component: (props: VulnerabilityFlyoutComponentProps) => (
             <Suspense fallback={<CspLoadingState />}>
               <LazyCspFindingsVulnerabilityFlyout {...props}>
                 {props.children}
@@ -200,6 +208,11 @@ export class CspPlugin
           Footer: (props: FindingsVulnerabilityFlyoutFooterProps) => (
             <Suspense fallback={<CspLoadingState />}>
               <LazyCspFindingsVulnerabilityFlyoutFooter {...props} />
+            </Suspense>
+          ),
+          TakeAction: (props: FindingsVulnerabilityFlyoutFooterProps) => (
+            <Suspense fallback={<CspLoadingState />}>
+              <LazyCspTakeAction {...props} />
             </Suspense>
           ),
         };

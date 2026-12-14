@@ -8,18 +8,19 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import type { RawBucket } from '@kbn/grouping';
-import { createGroupPanelRenderer, createGroupStatsRenderer } from './entity_group_renderer';
+import {
+  createGroupPanelRenderer,
+  createGroupStatsRenderer,
+  createGroupToggleAriaLabelGetter,
+} from './entity_group_renderer';
 import type { EntitiesGroupingAggregation, TargetMetadataMap } from './use_fetch_grouped_data';
 import { EntityType } from '../../../../../../common/entity_analytics/types';
 import { ENTITY_GROUPING_OPTIONS, TEST_SUBJ_RESOLUTION_GROUP_OPEN_FLYOUT } from '../constants';
 import { TestProviders } from '../../../../../common/mock';
 
-const mockOpenRightPanel = jest.fn();
-
-jest.mock('@kbn/expandable-flyout', () => ({
-  useExpandableFlyoutApi: () => ({
-    openRightPanel: mockOpenRightPanel,
-    closeFlyout: jest.fn(),
+jest.mock('../../../../../flyout_v2/use_flyout_api', () => ({
+  useFlyoutApi: () => ({
+    openEntityFlyout: jest.fn(),
   }),
 }));
 
@@ -30,7 +31,7 @@ const createMockBucket = (
     key: 'user',
     doc_count: 10,
     ...overrides,
-  } as RawBucket<EntitiesGroupingAggregation>);
+  }) as RawBucket<EntitiesGroupingAggregation>;
 
 const emptyMetadata: TargetMetadataMap = new Map();
 
@@ -202,6 +203,26 @@ describe('createGroupPanelRenderer', () => {
     });
   });
 
+  it('gives the flyout button an accessible name that includes the entity name', () => {
+    const metadata: TargetMetadataMap = new Map([
+      [
+        'target-id',
+        { name: 'james-hue', type: EntityType.user, riskScore: null, individualRiskScore: null },
+      ],
+    ]);
+    const renderer = createGroupPanelRenderer(metadata);
+    render(
+      <TestProviders>
+        {renderer(ENTITY_GROUPING_OPTIONS.RESOLUTION, createMockBucket({ key: 'target-id' }))}
+      </TestProviders>
+    );
+
+    expect(screen.getByTestId(TEST_SUBJ_RESOLUTION_GROUP_OPEN_FLYOUT)).toHaveAttribute(
+      'aria-label',
+      'View details for james-hue'
+    );
+  });
+
   it('returns undefined for unknown group types', () => {
     const bucket = createMockBucket();
     const renderer = createGroupPanelRenderer(emptyMetadata);
@@ -220,7 +241,7 @@ describe('createGroupStatsRenderer', () => {
 
       expect(stats).toHaveLength(1);
       expect(stats[0].title).toBe('Entities:');
-      expect(stats[0].badge).toEqual({ value: 42, width: 50 });
+      expect(stats[0].badge).toEqual({ value: 42 });
     });
 
     it('returns empty array when doc_count is 0', () => {
@@ -345,6 +366,23 @@ describe('createGroupStatsRenderer', () => {
       expect(screen.getByText('42.50')).toBeInTheDocument();
     });
 
+    it('solo entity falls back to individual risk score when group score is zero', () => {
+      const metadata: TargetMetadataMap = new Map([
+        [
+          'solo-id',
+          { name: 'solo', type: EntityType.user, riskScore: 0, individualRiskScore: 42.5 },
+        ],
+      ]);
+      const bucket = createMockBucket({ key: 'solo-id', doc_count: 1 });
+      const renderer = createGroupStatsRenderer(metadata);
+      const stats = renderer(ENTITY_GROUPING_OPTIONS.RESOLUTION, bucket);
+
+      render(<TestProviders>{stats[1].component}</TestProviders>);
+
+      expect(screen.getByText('42.50')).toBeInTheDocument();
+      expect(screen.queryByText('0.00')).not.toBeInTheDocument();
+    });
+
     it('solo entity with no group or individual score shows N/A', () => {
       const metadata: TargetMetadataMap = new Map([
         [
@@ -378,6 +416,23 @@ describe('createGroupStatsRenderer', () => {
       expect(screen.queryByText('42.50')).not.toBeInTheDocument();
     });
 
+    it('multi-entity group retains a zero group score instead of using an individual score', () => {
+      const metadata: TargetMetadataMap = new Map([
+        [
+          'target-id',
+          { name: 'target', type: EntityType.user, riskScore: 0, individualRiskScore: 42.5 },
+        ],
+      ]);
+      const bucket = createMockBucket({ key: 'target-id', doc_count: 3 });
+      const renderer = createGroupStatsRenderer(metadata);
+      const stats = renderer(ENTITY_GROUPING_OPTIONS.RESOLUTION, bucket);
+
+      render(<TestProviders>{stats[1].component}</TestProviders>);
+
+      expect(screen.getByText('0.00')).toBeInTheDocument();
+      expect(screen.queryByText('42.50')).not.toBeInTheDocument();
+    });
+
     it('group score wins when both group and individual scores are present', () => {
       const metadata: TargetMetadataMap = new Map([
         [
@@ -405,5 +460,41 @@ describe('createGroupStatsRenderer', () => {
       expect(stats).toHaveLength(1);
       expect(stats[0].title).toBe('Entities:');
     });
+  });
+});
+
+describe('createGroupToggleAriaLabelGetter', () => {
+  const metadata: TargetMetadataMap = new Map([
+    [
+      'target-id',
+      { name: 'james-hue', type: EntityType.user, riskScore: null, individualRiskScore: null },
+    ],
+  ]);
+
+  it('returns a toggle label distinct from the flyout label for resolution groups', () => {
+    const getLabel = createGroupToggleAriaLabelGetter(metadata);
+
+    expect(
+      getLabel(ENTITY_GROUPING_OPTIONS.RESOLUTION, createMockBucket({ key: 'target-id' }))
+    ).toBe('Expand entity row for james-hue');
+  });
+
+  it('falls back to the entity id when metadata is missing', () => {
+    const getLabel = createGroupToggleAriaLabelGetter(emptyMetadata);
+
+    expect(
+      getLabel(ENTITY_GROUPING_OPTIONS.RESOLUTION, createMockBucket({ key: 'unknown-id' }))
+    ).toBe('Expand entity row for unknown-id');
+  });
+
+  it('names entity type and custom-field group toggles by the group value', () => {
+    const getLabel = createGroupToggleAriaLabelGetter(metadata);
+
+    expect(getLabel(ENTITY_GROUPING_OPTIONS.ENTITY_TYPE, createMockBucket({ key: 'host' }))).toBe(
+      'Expand group host'
+    );
+    expect(
+      getLabel('some.custom.field', createMockBucket({ key: 'k', key_as_string: 'value-1' }))
+    ).toBe('Expand group value-1');
   });
 });

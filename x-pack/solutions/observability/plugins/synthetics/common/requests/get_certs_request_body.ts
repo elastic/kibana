@@ -8,10 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import DateMath from '@kbn/datemath';
 import { isNonLocalIndexName } from '@kbn/es-query';
-
-// Inlined: the constant lives in a non-public sub-path of `@kbn/spaces-plugin`
-// that the public bundle optimizer rejects. Stable saved-objects contract.
-const ALL_SPACES_ID = '*';
+import { ALL_SPACES_ID } from '@kbn/core-spaces-common';
 import {
   EXCLUDE_RUN_ONCE_FILTER,
   FINAL_SUMMARY_FILTER,
@@ -25,10 +22,10 @@ import { createEsQuery } from '../utils/es_search';
 import { asMutableArray } from '../utils/as_mutable_array';
 
 enum SortFields {
-  'issuer' = 'tls.server.x509.issuer.common_name',
-  'not_after' = 'tls.server.x509.not_after',
-  'not_before' = 'tls.server.x509.not_before',
-  'common_name' = 'tls.server.x509.subject.common_name',
+  issuer = 'tls.server.x509.issuer.common_name',
+  not_after = 'tls.server.x509.not_after',
+  not_before = 'tls.server.x509.not_before',
+  common_name = 'tls.server.x509.subject.common_name',
 }
 
 export const DEFAULT_SORT = 'not_after';
@@ -180,7 +177,7 @@ export const getCertsRequestBody = (
     filters,
     monitorTypes,
     browserResourceTypes,
-    party,
+    certOrigin,
     tags,
     issuers,
     includeBrowserCerts = false,
@@ -207,14 +204,14 @@ export const getCertsRequestBody = (
   // maps the indexed `http.response.mime_type` onto the shared mime categories
   // (the browser engine's own `synthetics.payload.type` is stored unindexed, so
   // it is not queryable — see common/constants/mime_types.ts).
-  const wantsFirstParty = party?.includes(FIRST_PARTY);
-  const wantsThirdParty = party?.includes(THIRD_PARTY);
+  const wantsFirstParty = certOrigin?.includes(FIRST_PARTY);
+  const wantsThirdParty = certOrigin?.includes(THIRD_PARTY);
   const partyFilter =
     wantsFirstParty && !wantsThirdParty
       ? [partyQuery(FIRST_PARTY)]
       : wantsThirdParty && !wantsFirstParty
-      ? [partyQuery(THIRD_PARTY)]
-      : [];
+        ? [partyQuery(THIRD_PARTY)]
+        : [];
   const hasResourceTypeFilter = Boolean(browserResourceTypes && browserResourceTypes.length > 0);
 
   const browserBranchFilter = [
@@ -240,18 +237,18 @@ export const getCertsRequestBody = (
   const certTypeFilter = !includeBrowserCerts
     ? lightweightBranchFilter
     : browserOnlyFilterActive
-    ? browserBranchFilter
-    : [
-        {
-          bool: {
-            minimum_should_match: 1,
-            should: [
-              { bool: { filter: lightweightBranchFilter } },
-              { bool: { filter: browserBranchFilter } },
-            ],
+      ? browserBranchFilter
+      : [
+          {
+            bool: {
+              minimum_should_match: 1,
+              should: [
+                { bool: { filter: lightweightBranchFilter } },
+                { bool: { filter: browserBranchFilter } },
+              ],
+            },
           },
-        },
-      ];
+        ];
 
   return createEsQuery({
     from: (pageIndex ?? 0) * size,

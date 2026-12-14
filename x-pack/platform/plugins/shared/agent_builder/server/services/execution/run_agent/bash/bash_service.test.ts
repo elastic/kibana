@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { z } from '@kbn/zod/v4';
 import { BashService } from './bash_service';
+import type { RunToolReturn, ToolScope } from '@kbn/agent-builder-server/runner';
 import { FilesystemService } from '../../filesystem/filesystem_service';
 import { WorkspaceVolume } from '../../filesystem/workspace_volume';
 import { MemoryVolume } from '../../runner/store/memory_volume';
@@ -31,18 +33,29 @@ const makeFixture = async (opts?: { workspaceId?: string; generateId?: () => str
   return { fsService, workspaceVolume, workspaceClient };
 };
 
+type ExecToolFn = (toolId: string, toolParams: Record<string, unknown>) => Promise<RunToolReturn>;
+
 const makeBash = (
   fsService: FilesystemService,
   workspaceVolume: WorkspaceVolume,
-  extra?: Partial<ConstructorParameters<typeof BashService>[0]>
-) =>
-  new BashService({
+  extra?: { execToolFn?: ExecToolFn; timeoutMs?: number }
+) => {
+  const service = new BashService({
     filesystemService: fsService,
     workspaceVolume,
-    execToolFn: jest.fn(),
-    resolveToolId: (id) => id,
-    ...extra,
+    timeoutMs: extra?.timeoutMs,
   });
+  const execToolFn = extra?.execToolFn ?? jest.fn();
+  const toolScope: ToolScope = {
+    resolveToolId: (id) => id,
+    getSchema: async () => z.object({}),
+    execute: ({ toolId, toolParams }) => execToolFn(toolId, toolParams),
+  };
+  return {
+    exec: (command: string) => service.exec(command, { toolScope }),
+    getOrCreateWorkspaceId: () => service.getOrCreateWorkspaceId(),
+  };
+};
 
 describe('BashService', () => {
   it('exec runs a script in the unified FS, cwd is /tmp', async () => {
@@ -91,8 +104,8 @@ describe('BashService', () => {
 
   it('returns exit_code 124 on wall-clock timeout', async () => {
     const { fsService, workspaceVolume } = await makeFixture();
-    const execToolFn = jest.fn(
-      () => new Promise((resolve) => setTimeout(() => resolve({ ok: true }), 500))
+    const execToolFn: ExecToolFn = jest.fn(
+      () => new Promise((resolve) => setTimeout(() => resolve({ results: [] }), 500))
     );
     const bash = makeBash(fsService, workspaceVolume, { timeoutMs: 50, execToolFn });
     const result = await bash.exec('exec_tool slow.tool');
@@ -102,12 +115,25 @@ describe('BashService', () => {
 
   it('exec_tool inside the script invokes the supplied callback', async () => {
     const { fsService, workspaceVolume } = await makeFixture();
-    const execToolFn = jest.fn().mockResolvedValue({ ok: true });
+    const execToolFn = jest.fn().mockResolvedValue({
+      results: [{ tool_result_id: 'r1', type: 'other', data: { ok: true } }],
+    });
     const bash = makeBash(fsService, workspaceVolume, { execToolFn });
     const result = await bash.exec('exec_tool platform.foo --args=\'{"a":1}\' | cat');
     expect(result.exit_code).toBe(0);
     expect(execToolFn).toHaveBeenCalledWith('platform.foo', { a: 1 });
     expect(result.stdout).toContain('"ok":true');
+  });
+
+  it('yq returns a parse error instead of hanging on a malformed TOML document', async () => {
+    // Regression test for GHSA-7w5x-hrqm-74c2: just-bash < 3.4.0 inlines a smol-toml
+    // version that loops forever on a comment with no trailing newline inside an
+    // unclosed array. The loop is synchronous, so the wall-clock timeout can't catch it.
+    const { fsService, workspaceVolume } = await makeFixture();
+    const bash = makeBash(fsService, workspaceVolume);
+    const result = await bash.exec("printf 'a = [1 #c' > bad.toml && yq -p toml . bad.toml");
+    expect(result.exit_code).not.toBe(0);
+    expect(result.stderr).toContain('parse error');
   });
 
   describe('getOrCreateWorkspaceId', () => {

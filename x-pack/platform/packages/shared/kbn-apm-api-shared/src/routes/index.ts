@@ -35,10 +35,10 @@ import { mobileRouteDefinitions } from './mobile';
 import { mobileErrorsRouteDefinitions } from './mobile_errors';
 import { mobileCrashesRouteDefinitions } from './mobile_crashes';
 import { fleetRouteDefinitions } from './fleet';
-import { debugTelemetryRouteDefinitions } from './debug_telemetry';
 import { storageExplorerRouteDefinitions } from './storage_explorer';
 import { sourceMapsRouteDefinitions } from './source_maps';
 import { agentConfigurationRouteDefinitions } from './agent_configuration';
+import { tailSamplingRouteDefinitions } from './tail_sampling';
 import type { BuildGroupedRepository } from './types';
 
 export const routeDefinitions = {
@@ -73,10 +73,10 @@ export const routeDefinitions = {
   mobileErrors: mobileErrorsRouteDefinitions,
   mobileCrashes: mobileCrashesRouteDefinitions,
   fleet: fleetRouteDefinitions,
-  debugTelemetry: debugTelemetryRouteDefinitions,
   storageExplorer: storageExplorerRouteDefinitions,
   sourceMaps: sourceMapsRouteDefinitions,
   agentConfiguration: agentConfigurationRouteDefinitions,
+  tailSampling: tailSamplingRouteDefinitions,
 };
 
 export type SharedAPMRouteRepository = BuildGroupedRepository<typeof routeDefinitions>;

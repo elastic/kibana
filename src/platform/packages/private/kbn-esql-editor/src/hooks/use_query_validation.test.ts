@@ -12,7 +12,12 @@ import type { ESQLCallbacks } from '@kbn/esql-types';
 import type { monaco } from '@kbn/code-editor';
 import type { UseQueryValidationParams } from './use_query_validation';
 import { useQueryValidation, VALIDATION_DEBOUNCE_MS } from './use_query_validation';
-import type { MapCache } from 'lodash';
+import { clearESQLSourceInfoCache } from '@kbn/esql-utils';
+
+jest.mock('@kbn/esql-utils', () => ({
+  ...jest.requireActual('@kbn/esql-utils'),
+  clearESQLSourceInfoCache: jest.fn(),
+}));
 
 const mockValidate = jest.fn().mockResolvedValue({ errors: [], warnings: [] });
 const mockSetModelMarkers = jest.fn();
@@ -55,11 +60,12 @@ const createMockEditorRef = () => {
   return ref as React.MutableRefObject<monaco.editor.IStandaloneCodeEditor | undefined>;
 };
 
-const createMockCache = () => {
-  return {
-    clear: jest.fn(),
-  } as unknown as MapCache;
-};
+// Memoized functions carry their own cache in `.cache`.
+const createMockCaches = () =>
+  ({
+    sources: Object.assign(jest.fn(), { cache: { clear: jest.fn() } }),
+    fields: Object.assign(jest.fn(), { cache: { clear: jest.fn() } }),
+  }) as unknown as UseQueryValidationParams['caches'];
 
 const defaultParams = (
   overrides: Partial<UseQueryValidationParams> = {}
@@ -75,8 +81,7 @@ const defaultParams = (
   dataErrorsControl: undefined,
   isLoading: false,
   isQueryLoading: false,
-  dataSourcesCache: createMockCache(),
-  esqlFieldsCache: createMockCache(),
+  caches: createMockCaches(),
   getJoinIndicesCallback: jest.fn(),
   onQueryUpdate: jest.fn(),
   pickerProjectRouting: undefined,
@@ -206,5 +211,25 @@ describe('useQueryValidation debounced validation', () => {
 
     await waitFor(() => expect(pendingValidations).toHaveLength(2));
     expect(firstToken?.isCancellationRequested).toBe(true);
+  });
+});
+
+describe('useQueryValidation onNewFieldsAddedToLookupIndex', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockValidate.mockResolvedValue({ errors: [], warnings: [] });
+    window.performance.mark = jest.fn();
+  });
+
+  it('clears the editor fields cache and the shared source info cache', async () => {
+    const params = defaultParams();
+    const { result } = renderHook(() => useQueryValidation(params));
+
+    await act(async () => {
+      await result.current.onNewFieldsAddedToLookupIndex();
+    });
+
+    expect(params.caches.fields.cache.clear).toHaveBeenCalled();
+    expect(clearESQLSourceInfoCache).toHaveBeenCalled();
   });
 });

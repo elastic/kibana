@@ -11,9 +11,9 @@ import { screen, render, fireEvent, waitFor } from '@testing-library/react';
 import { TestProviders, createMockStore } from '../../../../common/mock';
 import { hostsModel } from '../../store';
 import { HostsTableType } from '../../store/model';
+import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 import { HostsTable } from '.';
 import { mockData } from './mock';
-import { HostPanelKey } from '../../../../flyout/entity_details/shared/constants';
 
 jest.mock('../../../../common/lib/kibana');
 
@@ -45,9 +45,14 @@ jest.mock('../../../../helper_hooks', () => ({
   useHasSecurityCapability: () => mockUseHasSecurityCapability(),
 }));
 
-const mockOpenFlyout = jest.fn();
-jest.mock('@kbn/expandable-flyout', () => ({
-  useExpandableFlyoutApi: jest.fn(() => ({ openFlyout: mockOpenFlyout })),
+const mockOpenHostFlyout = jest.fn();
+jest.mock('../../../../flyout_v2/use_flyout_api', () => ({
+  useFlyoutApi: () => ({
+    openHostFlyout: mockOpenHostFlyout,
+    openUserFlyout: jest.fn(),
+    openServiceFlyout: jest.fn(),
+    openGenericEntityFlyout: jest.fn(),
+  }),
 }));
 
 const mockUseUiSetting = jest.fn().mockReturnValue([false]);
@@ -65,7 +70,7 @@ describe('Hosts Table', () => {
   const store = createMockStore();
 
   beforeEach(() => {
-    mockOpenFlyout.mockClear();
+    mockOpenHostFlyout.mockClear();
   });
 
   describe('rendering', () => {
@@ -88,6 +93,37 @@ describe('Hosts Table', () => {
       );
 
       expect(screen.getByTestId('table-allHosts-loading-false')).toBeInTheDocument();
+    });
+
+    test('it renders keyboard-focusable info tooltips in the column headers', () => {
+      render(
+        <TestProviders store={store}>
+          <HostsTable
+            data={mockData}
+            id="hostsQuery"
+            isInspect={false}
+            fakeTotalCount={-1}
+            loading={false}
+            loadPage={loadPage}
+            setQuerySkip={jest.fn()}
+            showMorePagesIndicator={false}
+            totalCount={0}
+            type={hostsModel.HostsType.page}
+          />
+        </TestProviders>
+      );
+
+      // "Last seen" is sortable, so EUI wraps the whole header in the tooltip
+      // and the natively focusable sort button is the tooltip anchor.
+      expect(
+        screen.getByTestId('tableHeaderCell_node.lastSeen_1').querySelector('button')
+      ).toBeInTheDocument();
+
+      // "OS" is not sortable, so EUI renders a focusable icon as the anchor.
+      // The EUI test environment renders `EuiIcon` as a stub that outputs its
+      // `aria-label` as text content instead of as an attribute.
+      const osTooltip = screen.getByText('More information about the operating system column');
+      expect(osTooltip).toHaveAttribute('tabindex', '0');
     });
 
     test('it renders "Host Risk level" column when "isPlatinumOrTrialLicense" is truthy and user has risk-entity capability', () => {
@@ -220,17 +256,12 @@ describe('Hosts Table', () => {
 
       fireEvent.click(screen.getByTestId('host-details-button'));
 
-      expect(mockOpenFlyout).toHaveBeenCalledWith({
-        right: {
-          id: HostPanelKey,
-          params: {
-            hostName,
-            entityId,
-            contextID: 'allHosts',
-            scopeId: 'allHosts',
-            isPreviewMode: false,
-          },
-        },
+      expect(mockOpenHostFlyout).toHaveBeenCalledWith({
+        hostName,
+        entityId,
+        contextID: 'allHosts',
+        scopeId: 'allHosts',
+        origin: FLYOUT_ORIGIN.HOSTS_TABLE,
       });
     });
 
@@ -254,7 +285,7 @@ describe('Hosts Table', () => {
 
       fireEvent.click(screen.getByTestId('host-details-button'));
 
-      expect(mockOpenFlyout).not.toHaveBeenCalled();
+      expect(mockOpenHostFlyout).not.toHaveBeenCalled();
     });
 
     describe('Sorting on Table', () => {

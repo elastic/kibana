@@ -12,16 +12,16 @@ import type {
   OriginalRule,
   RuleMigrationRule,
 } from '../../../../../../../../common/siem_migrations/model/rule_migration.gen';
-import type { MigrationResources } from '../../../../../common/task/retrievers/resource_retriever';
+import type { EnrichedMigrationResources } from '../../../../../common/task/util/enrich_lookup_resources';
 import type { RuleMigrationIntegration } from '../../../../types';
 import type { TranslateRuleValidationErrors } from './types';
 
 export const translateRuleState = Annotation.Root({
   original_rule: Annotation<OriginalRule>(),
-  resources: Annotation<MigrationResources>(),
+  resources: Annotation<EnrichedMigrationResources>(),
   integration: Annotation<RuleMigrationIntegration>({
     reducer: (current, value) => value ?? current,
-    default: () => ({} as RuleMigrationIntegration),
+    default: () => ({}) as RuleMigrationIntegration,
   }),
   includes_ecs_mapping: Annotation<boolean>({
     reducer: (current, value) => value ?? current,
@@ -37,7 +37,7 @@ export const translateRuleState = Annotation.Root({
   }),
   elastic_rule: Annotation<ElasticRulePartial>({
     reducer: (state, action) => ({ ...state, ...action }),
-    default: () => ({} as ElasticRulePartial),
+    default: () => ({}) as ElasticRulePartial,
   }),
   validation_errors: Annotation<TranslateRuleValidationErrors>({
     reducer: (current, value) => value ?? current,

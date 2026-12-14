@@ -12,9 +12,11 @@
     "common/**/*"
   ],
   "kbn_references": [
+    "@kbn/core-spaces-common",
     "@kbn/core",
     "@kbn/spaces-plugin",
     "@kbn/es-query",
+    "@kbn/field-types",
     "@kbn/config-schema",
     "@kbn/i18n",
     "@kbn/utility-types",

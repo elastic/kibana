@@ -27,24 +27,27 @@ import type { ExternalUrlConfig } from './external_url';
 import type { InternalStaticAssets } from './static_assets';
 import type { RateLimiterConfig } from './rate_limiter';
 import type { HttpConfig } from './http_config';
+import type {
+  SelfClientOwnClientAuthenticationCheck,
+  SelfClientUiamAttestationGetter,
+} from './self_client';
 
 /** @internal */
-export interface InternalHttpServicePreboot
-  extends Pick<
-    InternalHttpServiceSetup,
-    | 'auth'
-    | 'csp'
-    | 'staticAssets'
-    | 'basePath'
-    | 'externalUrl'
-    | 'registerStaticDir'
-    | 'registerRouteHandlerContext'
-    | 'server'
-    | 'getServerInfo'
-    | 'prototypeHardening'
-  > {
+export interface InternalHttpServicePreboot extends Pick<
+  InternalHttpServiceSetup,
+  | 'auth'
+  | 'csp'
+  | 'staticAssets'
+  | 'basePath'
+  | 'externalUrl'
+  | 'registerStaticDir'
+  | 'registerRouteHandlerContext'
+  | 'server'
+  | 'getServerInfo'
+  | 'prototypeHardening'
+> {
   registerRoutes<
-    DefaultRequestHandlerType extends RequestHandlerContextBase = RequestHandlerContextBase
+    DefaultRequestHandlerType extends RequestHandlerContextBase = RequestHandlerContextBase,
   >(
     path: string,
     callback: (router: IRouter<DefaultRequestHandlerType>) => void
@@ -52,8 +55,10 @@ export interface InternalHttpServicePreboot
 }
 
 /** @internal */
-export interface InternalHttpServiceSetup
-  extends Omit<HttpServiceSetup, 'createRouter' | 'registerRouteHandlerContext' | 'staticAssets'> {
+export interface InternalHttpServiceSetup extends Omit<
+  HttpServiceSetup,
+  'createRouter' | 'registerRouteHandlerContext' | 'staticAssets'
+> {
   auth: HttpServerSetup['auth'];
   server: HttpServerSetup['server'];
   staticAssets: InternalStaticAssets;
@@ -69,11 +74,11 @@ export interface InternalHttpServiceSetup
     cb: (req: CoreKibanaRequest, metadata: PostValidationMetadata) => void
   ): void;
   registerRouterAfterListening: (router: IRouter) => void;
-  registerStaticDir: (path: string, dirPath: string) => void;
+  registerStaticDir: HttpServerSetup['registerStaticDir'];
   authRequestHeaders: IAuthHeadersStorage;
   registerRouteHandlerContext: <
     Context extends RequestHandlerContextBase,
-    ContextName extends keyof Omit<Context, 'resolve'>
+    ContextName extends keyof Omit<Context, 'resolve'>,
   >(
     pluginOpaqueId: PluginOpaqueId,
     contextName: ContextName,
@@ -90,6 +95,10 @@ export interface InternalHttpServiceStart extends Omit<HttpServiceStart, 'static
   isListening: () => boolean;
   setRedactedSessionIdGetter: (
     getter: (request: KibanaRequest) => Promise<string | undefined>
+  ) => void;
+  setSelfClientUiamAttestationGetter: (getter: SelfClientUiamAttestationGetter) => void;
+  setSelfClientOwnClientAuthenticationCheck: (
+    check: SelfClientOwnClientAuthenticationCheck
   ) => void;
 }
 

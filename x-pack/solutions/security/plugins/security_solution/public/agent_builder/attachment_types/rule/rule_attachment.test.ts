@@ -8,15 +8,12 @@
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { AttachmentServiceStartContract } from '@kbn/agent-builder-browser/attachments';
-import { ActionButtonType } from '@kbn/agent-builder-browser/attachments';
 import { ENABLE_ESQL } from '@kbn/esql-utils';
 import { RULES_FEATURE_LATEST } from '@kbn/security-solution-features/constants';
 import { AiRuleCreationService } from '../../../detection_engine/common/ai_rule_creation_store';
-import {
-  createRuleAttachmentDefinition,
-  isOnRuleFormPage,
-  registerRuleAttachment,
-} from './rule_attachment';
+import type { RuleResponse } from '../../../../common/api/detection_engine/model/rule_schema';
+import { createRuleAttachmentDefinition, registerRuleAttachment } from './rule_attachment';
+import { buildPendingChangeButtons, buildRuleActionButtons } from './rule_action_buttons';
 import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 
 const validRule = {
@@ -25,14 +22,6 @@ const validRule = {
   description: 'A test rule',
   severity: 'high',
   risk_score: 73,
-};
-
-const validEsqlRule = {
-  name: 'ES|QL Test Rule',
-  type: 'esql',
-  description: 'An ES|QL test rule',
-  severity: 'medium',
-  risk_score: 50,
 };
 
 const makeAttachment = (ruleJson: string, label?: string) => ({
@@ -45,13 +34,13 @@ const mockAttachments: AttachmentServiceStartContract = {
   addAttachmentType: mockAddAttachmentType,
 } as unknown as AttachmentServiceStartContract;
 
-const makeApplication = (canEdit: boolean) =>
+const makeApplication = (canEdit: boolean, canRead = canEdit) =>
   ({
     capabilities: {
-      [RULES_FEATURE_LATEST]: { edit_rules: canEdit },
+      [RULES_FEATURE_LATEST]: { edit_rules: canEdit, read_rules: canRead },
     },
     navigateToApp: jest.fn(),
-  } as unknown as ApplicationStart);
+  }) as unknown as ApplicationStart;
 
 const makeUiSettings = (esqlEnabled = true) =>
   ({
@@ -59,51 +48,73 @@ const makeUiSettings = (esqlEnabled = true) =>
       if (key === ENABLE_ESQL) return esqlEnabled;
       return undefined;
     }),
-  } as unknown as IUiSettingsClient);
-
-const makeActionButtonsParams = (ruleJson: string) => ({
-  attachment: makeAttachment(ruleJson),
-  isSidebar: false,
-  isCanvas: false,
-  updateOrigin: jest.fn(),
-  openSidebarConversation: jest.fn(),
-});
-
-describe('isOnRuleFormPage', () => {
-  it('returns true for rule creation path', () => {
-    expect(isOnRuleFormPage('/app/security/rules/create')).toBe(true);
-  });
-
-  it('returns true for rule edit path', () => {
-    expect(isOnRuleFormPage('/app/security/rules/id/edit')).toBe(true);
-  });
-
-  it('returns false for rules listing page', () => {
-    expect(isOnRuleFormPage('/app/security/rules')).toBe(false);
-  });
-
-  it('returns false for unrelated paths', () => {
-    expect(isOnRuleFormPage('/app/security/dashboards')).toBe(false);
-  });
-
-  it('returns false for paths containing create but not rules', () => {
-    expect(isOnRuleFormPage('/app/security/other/create')).toBe(false);
-  });
-});
+  }) as unknown as IUiSettingsClient;
 
 describe('createRuleAttachmentDefinition', () => {
   let aiRuleCreation: AiRuleCreationService;
-  const originalLocation = window.location;
 
   beforeEach(() => {
     aiRuleCreation = new AiRuleCreationService();
+    jest.spyOn(aiRuleCreation, 'requestSaveRule');
     jest.spyOn(aiRuleCreation, 'setAiCreatedRule');
-    delete (window as { location?: Location }).location;
-    (window as { location: unknown }).location = { pathname: '/' };
   });
 
-  afterAll(() => {
-    (window as { location: unknown }).location = originalLocation;
+  describe('definition shape', () => {
+    it('exposes getActionButtons for the buttons that do not depend on the saved rule', () => {
+      const application = makeApplication(true);
+      const definition = createRuleAttachmentDefinition({
+        application,
+        aiRuleCreation,
+        uiSettings: makeUiSettings(),
+      });
+      expect(definition.getActionButtons).toEqual(expect.any(Function));
+    });
+  });
+
+  describe('getActionButtons (intent wiring)', () => {
+    const buildButtons = (
+      attachmentData: Record<string, unknown>,
+      { canEdit = true, origin }: { canEdit?: boolean; origin?: string } = {}
+    ) => {
+      const definition = createRuleAttachmentDefinition({
+        application: makeApplication(canEdit),
+        aiRuleCreation,
+        uiSettings: makeUiSettings(),
+      });
+      return definition.getActionButtons!({
+        attachment: {
+          id: 'a',
+          type: SecurityAgentBuilderAttachments.rule,
+          data: attachmentData,
+          ...(origin ? { origin } : {}),
+        },
+        isSidebar: false,
+        isCanvas: false,
+        updateOrigin: jest.fn(),
+      } as never);
+    };
+    const primaryLabel = (buttons: ReturnType<typeof buildButtons>) =>
+      buttons.find((b) => b.type === 'primary')?.label;
+
+    beforeEach(() => {
+      window.history.pushState({}, '', '/');
+    });
+
+    it('labels an unsaved attachment "Create rule" (no ruleId, no origin)', () => {
+      expect(primaryLabel(buildButtons({ text: JSON.stringify(validRule) }))).toBe('Create rule');
+    });
+
+    it('gives an attachment with `origin` set only "View rule"', () => {
+      // `origin` links the card to a saved rule. "Update rule" depends on the saved rule, so
+      // the card body registers it. The static buttons only offer "View rule".
+      expect(
+        buildButtons({ text: JSON.stringify(validRule) }, { origin: 'rule-1' }).map((b) => b.label)
+      ).toEqual(['View rule']);
+    });
+
+    it('returns no buttons when the user cannot edit rules', () => {
+      expect(buildButtons({ text: JSON.stringify(validRule) }, { canEdit: false })).toEqual([]);
+    });
   });
 
   describe('registerRuleAttachment', () => {
@@ -165,220 +176,6 @@ describe('createRuleAttachmentDefinition', () => {
     });
   });
 
-  describe('getActionButtons', () => {
-    it('returns empty array when attachment data is not parseable JSON', () => {
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const buttons = definition.getActionButtons!(makeActionButtonsParams('not-json') as never);
-      expect(buttons).toEqual([]);
-    });
-
-    it('returns action buttons for rule without name', () => {
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const buttons = definition.getActionButtons!(
-        makeActionButtonsParams(JSON.stringify({ type: 'query' })) as never
-      );
-      expect(buttons).toHaveLength(1);
-    });
-
-    it('returns empty array when user lacks edit capabilities', () => {
-      const application = makeApplication(false);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const buttons = definition.getActionButtons!(
-        makeActionButtonsParams(JSON.stringify(validRule)) as never
-      );
-      expect(buttons).toEqual([]);
-    });
-
-    it('returns empty array for esql rule when enableESQL setting is disabled', () => {
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(false),
-      });
-      const buttons = definition.getActionButtons!(
-        makeActionButtonsParams(JSON.stringify(validEsqlRule)) as never
-      );
-      expect(buttons).toEqual([]);
-    });
-
-    it('returns buttons for esql rule when enableESQL setting is enabled', () => {
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(true),
-      });
-      const buttons = definition.getActionButtons!(
-        makeActionButtonsParams(JSON.stringify(validEsqlRule)) as never
-      );
-      expect(buttons).toHaveLength(1);
-    });
-
-    it('returns buttons for non-esql rule even when enableESQL setting is disabled', () => {
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(false),
-      });
-      const buttons = definition.getActionButtons!(
-        makeActionButtonsParams(JSON.stringify(validRule)) as never
-      );
-      expect(buttons).toHaveLength(1);
-    });
-
-    it('returns "Apply to creation" button when not on a rule form page', () => {
-      (window as { location: unknown }).location = { pathname: '/app/security/overview' };
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const buttons = definition.getActionButtons!(
-        makeActionButtonsParams(JSON.stringify(validRule)) as never
-      );
-      expect(buttons).toHaveLength(1);
-      expect(buttons[0].label).toBe('Apply to creation');
-      expect(buttons[0].type).toBe(ActionButtonType.PRIMARY);
-    });
-
-    it('returns "Update rule" button when on a rule creation page', () => {
-      (window as { location: unknown }).location = {
-        pathname: '/app/security/rules/create',
-      };
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const buttons = definition.getActionButtons!(
-        makeActionButtonsParams(JSON.stringify(validRule)) as never
-      );
-      expect(buttons).toHaveLength(1);
-      expect(buttons[0].label).toBe('Update rule');
-    });
-
-    it('returns "Update rule" button when on a rule edit page', () => {
-      (window as { location: unknown }).location = {
-        pathname: '/app/security/rules/abc123/edit',
-      };
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const buttons = definition.getActionButtons!(
-        makeActionButtonsParams(JSON.stringify(validRule)) as never
-      );
-      expect(buttons).toHaveLength(1);
-      expect(buttons[0].label).toBe('Update rule');
-    });
-
-    it('handler calls setAiCreatedRule with the parsed rule', () => {
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const buttons = definition.getActionButtons!(
-        makeActionButtonsParams(JSON.stringify(validRule)) as never
-      );
-
-      buttons[0].handler();
-
-      expect(aiRuleCreation.setAiCreatedRule).toHaveBeenCalledWith(validRule);
-    });
-
-    it('handler navigates to rule creation when not on a rule form page', () => {
-      (window as { location: unknown }).location = { pathname: '/app/security/overview' };
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const params = makeActionButtonsParams(JSON.stringify(validRule));
-      const buttons = definition.getActionButtons!(params as never);
-
-      buttons[0].handler();
-
-      expect(application.navigateToApp).toHaveBeenCalledWith('securitySolutionUI', {
-        path: '/rules/create',
-      });
-    });
-
-    it('handler opens sidebar conversation when navigating to rule creation', () => {
-      (window as { location: unknown }).location = { pathname: '/app/security/overview' };
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const params = makeActionButtonsParams(JSON.stringify(validRule));
-      const buttons = definition.getActionButtons!(params as never);
-
-      buttons[0].handler();
-
-      expect(params.openSidebarConversation).toHaveBeenCalled();
-    });
-
-    it('handler does not navigate when already on a rule form page', () => {
-      (window as { location: unknown }).location = {
-        pathname: '/app/security/rules/create',
-      };
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const params = makeActionButtonsParams(JSON.stringify(validRule));
-      const buttons = definition.getActionButtons!(params as never);
-
-      buttons[0].handler();
-
-      expect(application.navigateToApp).not.toHaveBeenCalled();
-    });
-
-    it('handler does not open sidebar conversation when already on a rule form page', () => {
-      (window as { location: unknown }).location = {
-        pathname: '/app/security/rules/create',
-      };
-      const application = makeApplication(true);
-      const definition = createRuleAttachmentDefinition({
-        application,
-        aiRuleCreation,
-        uiSettings: makeUiSettings(),
-      });
-      const params = makeActionButtonsParams(JSON.stringify(validRule));
-      const buttons = definition.getActionButtons!(params as never);
-
-      buttons[0].handler();
-
-      expect(params.openSidebarConversation).not.toHaveBeenCalled();
-    });
-  });
-
   describe('getLabel', () => {
     it('returns attachmentLabel when provided', () => {
       const application = makeApplication(true);
@@ -414,5 +211,233 @@ describe('createRuleAttachmentDefinition', () => {
       const label = definition.getLabel(makeAttachment('invalid') as never);
       expect(label).toBe('Security Rule');
     });
+  });
+});
+
+describe('buildRuleActionButtons', () => {
+  let aiRuleCreation: AiRuleCreationService;
+  let baseProps: Parameters<typeof buildRuleActionButtons>[0];
+
+  const primaryButton = (buttons: ReturnType<typeof buildRuleActionButtons>) =>
+    buttons.find((b) => b.type === 'primary');
+  const labels = (buttons: ReturnType<typeof buildRuleActionButtons>) =>
+    buttons.map((b) => b.label);
+
+  beforeEach(() => {
+    aiRuleCreation = new AiRuleCreationService();
+    jest.spyOn(aiRuleCreation, 'requestSaveRule');
+    jest.spyOn(aiRuleCreation, 'setAiCreatedRule');
+    window.history.pushState({}, '', '/');
+    baseProps = {
+      rule: { name: 'Test Rule', type: 'query' } as unknown as RuleResponse,
+      aiRuleCreation,
+      application: makeApplication(true),
+      uiSettings: makeUiSettings(),
+      intent: 'create',
+      ruleId: undefined,
+      attachmentId: 'air:testcard',
+      updateOrigin: jest.fn().mockResolvedValue(undefined),
+    };
+  });
+
+  afterEach(() => jest.clearAllMocks());
+
+  it('returns no buttons when the user lacks RULES_UI_EDIT_PRIVILEGE', () => {
+    expect(buildRuleActionButtons({ ...baseProps, application: makeApplication(false) })).toEqual(
+      []
+    );
+  });
+
+  it('returns no buttons for an ES|QL rule when ENABLE_ESQL is disabled', () => {
+    expect(
+      buildRuleActionButtons({
+        ...baseProps,
+        rule: { ...baseProps.rule!, type: 'esql' } as unknown as RuleResponse,
+        uiSettings: makeUiSettings(false),
+      })
+    ).toEqual([]);
+  });
+
+  it('returns a "Create rule" primary action for a create-intent attachment', () => {
+    const buttons = buildRuleActionButtons(baseProps);
+    expect(primaryButton(buttons)?.label).toBe('Create rule');
+    expect(primaryButton(buttons)?.icon).toBe('plusCircle');
+  });
+
+  it('requests a save with the attachmentId for a create-intent attachment', () => {
+    const buttons = buildRuleActionButtons({ ...baseProps });
+    primaryButton(buttons)!.handler();
+    expect(aiRuleCreation.requestSaveRule).toHaveBeenCalledWith(
+      expect.not.objectContaining({ id: expect.anything() }),
+      expect.objectContaining({ attachmentId: 'air:testcard' })
+    );
+  });
+
+  it('"Apply to rule form" calls setAiCreatedRule with the rule and attachmentId', () => {
+    const buttons = buildRuleActionButtons(baseProps);
+    buttons.find((b) => b.label === 'Apply to rule form')!.handler();
+    expect(aiRuleCreation.setAiCreatedRule).toHaveBeenCalledWith(baseProps.rule, 'air:testcard');
+  });
+
+  it('guards against a double-submit while a save is already in flight', () => {
+    aiRuleCreation.requestSaveRule({ name: 'in flight' } as unknown as RuleResponse, {
+      attachmentId: 'air:testcard',
+    });
+    (aiRuleCreation.requestSaveRule as jest.Mock).mockClear();
+    expect(aiRuleCreation.getIsSaving()).toBe(true);
+
+    primaryButton(buildRuleActionButtons(baseProps))!.handler();
+    expect(aiRuleCreation.requestSaveRule).not.toHaveBeenCalled();
+  });
+
+  it('omits View rule from action buttons for create intent even when a ruleId is present', () => {
+    expect(labels(buildRuleActionButtons({ ...baseProps, ruleId: 'rule-123' }))).not.toContain(
+      'View rule'
+    );
+  });
+
+  it('navigates to create path for create intent even when a ruleId is present', () => {
+    const application = makeApplication(true);
+    const buttons = buildRuleActionButtons({
+      ...baseProps,
+      application,
+      ruleId: 'rule-123',
+    });
+    buttons.find((b) => b.label === 'Apply to rule form')!.handler();
+    expect(application.navigateToApp).toHaveBeenCalledWith('securitySolutionUI', {
+      path: expect.stringContaining('/create'),
+    });
+  });
+
+  it('labels the apply button "Apply to rule form" regardless of the current page', () => {
+    expect(labels(buildRuleActionButtons(baseProps))).toContain('Apply to rule form');
+  });
+
+  describe('update intent', () => {
+    const updateProps = () => ({ ...baseProps, intent: 'update' as const, ruleId: 'rule-123' });
+
+    it('returns only View rule', () => {
+      expect(labels(buildRuleActionButtons(updateProps()))).toEqual(['View rule']);
+    });
+
+    it('returns View rule for a user who can read but not edit rules', () => {
+      expect(
+        labels(
+          buildRuleActionButtons({ ...updateProps(), application: makeApplication(false, true) })
+        )
+      ).toEqual(['View rule']);
+    });
+
+    it('returns no buttons for a user who cannot read rules', () => {
+      expect(
+        buildRuleActionButtons({ ...updateProps(), application: makeApplication(false, false) })
+      ).toEqual([]);
+    });
+
+    it('returns no buttons when there is no saved rule id', () => {
+      expect(buildRuleActionButtons({ ...updateProps(), ruleId: undefined })).toEqual([]);
+    });
+
+    it('returns View rule for an ES|QL rule when ENABLE_ESQL is disabled', () => {
+      expect(
+        labels(
+          buildRuleActionButtons({
+            ...updateProps(),
+            rule: { ...baseProps.rule!, type: 'esql' } as unknown as RuleResponse,
+            uiSettings: makeUiSettings(false),
+          })
+        )
+      ).toEqual(['View rule']);
+    });
+
+    it('"View rule" opens the rule details page of the saved rule', () => {
+      const application = makeApplication(true);
+      buildRuleActionButtons({ ...updateProps(), application })[0].handler();
+      expect(application.navigateToApp).toHaveBeenCalledWith('securitySolutionUI', {
+        path: expect.stringContaining('/id/rule-123'),
+      });
+    });
+  });
+});
+
+describe('buildPendingChangeButtons', () => {
+  let aiRuleCreation: AiRuleCreationService;
+  let baseProps: Parameters<typeof buildPendingChangeButtons>[0];
+
+  const byLabel = (buttons: ReturnType<typeof buildPendingChangeButtons>, label: string) =>
+    buttons.find((b) => b.label === label);
+
+  beforeEach(() => {
+    aiRuleCreation = new AiRuleCreationService();
+    jest.spyOn(aiRuleCreation, 'requestSaveRule');
+    jest.spyOn(aiRuleCreation, 'setAiCreatedRule');
+    baseProps = {
+      rule: { name: 'Test Rule', type: 'esql' } as unknown as RuleResponse,
+      aiRuleCreation,
+      application: makeApplication(true),
+      uiSettings: makeUiSettings(),
+      attachmentId: 'air:testcard',
+      ruleId: 'rule-123',
+    };
+  });
+
+  afterEach(() => jest.clearAllMocks());
+
+  it('makes an enabled "Update rule" the primary action for an ES|QL rule', () => {
+    const buttons = buildPendingChangeButtons(baseProps);
+    expect(buttons.map((b) => [b.label, b.type, Boolean(b.disabled)])).toEqual([
+      ['Update rule', 'primary', false],
+      ['Apply to rule form', 'secondary', false],
+    ]);
+  });
+
+  it('makes "Apply to rule form" the primary action and disables "Update rule" for a non-ES|QL rule', () => {
+    const buttons = buildPendingChangeButtons({
+      ...baseProps,
+      rule: { ...baseProps.rule, type: 'query' } as unknown as RuleResponse,
+    });
+    expect(buttons.map((b) => [b.label, b.type, Boolean(b.disabled)])).toEqual([
+      ['Apply to rule form', 'primary', false],
+      ['Update rule', 'secondary', true],
+    ]);
+    expect(byLabel(buttons, 'Update rule')?.disabledReason).toEqual(expect.any(String));
+  });
+
+  it('"Update rule" requests a save of the saved rule id with the attachmentId', () => {
+    byLabel(buildPendingChangeButtons(baseProps), 'Update rule')!.handler();
+    expect(aiRuleCreation.requestSaveRule).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'rule-123' }),
+      expect.objectContaining({ attachmentId: 'air:testcard' })
+    );
+  });
+
+  it('"Update rule" guards against a double-submit while a save is in flight', () => {
+    aiRuleCreation.requestSaveRule({ name: 'in flight' } as unknown as RuleResponse, {
+      attachmentId: 'air:testcard',
+    });
+    (aiRuleCreation.requestSaveRule as jest.Mock).mockClear();
+
+    byLabel(buildPendingChangeButtons(baseProps), 'Update rule')!.handler();
+    expect(aiRuleCreation.requestSaveRule).not.toHaveBeenCalled();
+  });
+
+  it('"Apply to rule form" applies the rule and opens the edit page of the saved rule', () => {
+    byLabel(buildPendingChangeButtons(baseProps), 'Apply to rule form')!.handler();
+    expect(aiRuleCreation.setAiCreatedRule).toHaveBeenCalledWith(baseProps.rule, 'air:testcard');
+    expect(baseProps.application.navigateToApp).toHaveBeenCalledWith('securitySolutionUI', {
+      path: expect.stringContaining('/id/rule-123/edit'),
+    });
+  });
+
+  it('returns no buttons when the user lacks RULES_UI_EDIT_PRIVILEGE', () => {
+    expect(
+      buildPendingChangeButtons({ ...baseProps, application: makeApplication(false, true) })
+    ).toEqual([]);
+  });
+
+  it('returns no buttons for an ES|QL rule when ENABLE_ESQL is disabled', () => {
+    expect(buildPendingChangeButtons({ ...baseProps, uiSettings: makeUiSettings(false) })).toEqual(
+      []
+    );
   });
 });

@@ -18,18 +18,20 @@ import { useControlColumn } from '../hooks/use_control_column';
  * Button to expand a given row
  */
 export const ExpandButton = (props: EuiDataGridCellValueElementProps) => {
-  const { record, rowIndex } = useControlColumn(props);
+  const { record } = useControlColumn(props);
 
   const toolTipRef = useRef<EuiToolTipRef>(null);
   const [pressed, setPressed] = useState<boolean>(false);
-  const { expanded, setExpanded, componentsTourSteps } = useContext(UnifiedDataTableContext);
-
-  const tourStep = componentsTourSteps ? componentsTourSteps.expandButton : undefined;
+  const { expanded, setExpanded } = useContext(UnifiedDataTableContext);
 
   const isCurrentRowExpanded = record === expanded;
-  const buttonLabel = i18n.translate('unifiedDataTable.grid.viewDoc', {
-    defaultMessage: 'Toggle dialog with details',
-  });
+  const buttonLabel = isCurrentRowExpanded
+    ? i18n.translate('unifiedDataTable.grid.closeDocDetails', {
+        defaultMessage: 'Close details',
+      })
+    : i18n.translate('unifiedDataTable.grid.viewDocDetails', {
+        defaultMessage: 'View details',
+      });
 
   const testSubj = record?.isAnchor
     ? 'docTableExpandToggleColumnAnchor'
@@ -56,7 +58,6 @@ export const ExpandButton = (props: EuiDataGridCellValueElementProps) => {
       disableScreenReaderOutput
     >
       <EuiButtonIcon
-        id={rowIndex === 0 ? tourStep : undefined}
         size="xs"
         iconSize="s"
         aria-label={buttonLabel}
@@ -68,7 +69,7 @@ export const ExpandButton = (props: EuiDataGridCellValueElementProps) => {
           setExpanded?.(nextHit);
         }}
         color={isCurrentRowExpanded ? 'primary' : 'text'}
-        iconType={isCurrentRowExpanded ? 'minimize' : 'expand'}
+        iconType={isCurrentRowExpanded ? 'minimize' : 'maximize'}
         isSelected={isCurrentRowExpanded}
       />
     </EuiToolTip>

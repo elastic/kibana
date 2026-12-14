@@ -9,64 +9,30 @@
 
 import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import type { CoreStart } from '@kbn/core/public';
-import type { TimeRange } from '@kbn/es-query';
-import type { ESQLCallbacks, ESQLControlVariable, ESQLRegistrySolutionId } from '@kbn/esql-types';
+import type { ESQLCallbacks, ESQLRegistrySolutionId } from '@kbn/esql-types';
 import { KQL_TYPE_TO_KIND_MAP } from '@kbn/esql-types';
-import type { ISearchGeneric } from '@kbn/search-types';
-import type { ILicense } from '@kbn/licensing-types';
-import type { MapCache } from 'lodash';
 import type { FavoritesClient } from '@kbn/content-management-favorites-public';
 import {
-  getESQLAdHocDataview,
   getEditorExtensions,
   getEsqlPolicies,
   getInferenceEndpoints,
-  getTimeseriesIndices,
   getViews,
   getDatasets,
+  getSourceCommandQueryFromESQLQuery,
 } from '@kbn/esql-utils';
-import type { getEsqlColumns, getESQLSources } from '@kbn/esql-utils';
-import type { ESQLSourceResult } from '@kbn/esql-types';
-import { clearCacheWhenOld } from '../helpers';
+import { EsqlSource, registerEsqlSourceInDataViewsCache } from '@kbn/data-source';
 import { getHistoryItems } from '../history_local_storage';
 import type { ESQLEditorDeps } from '../types';
 import type { StarredQueryMetadata } from '../editor_footer/esql_starred_queries_service';
 import { useCanCreateLookupIndex } from '../lookup_join';
 import { useCanSuggestResourceBrowser } from '../resource_browser/use_can_suggest_resource_browser';
-import { DATA_SOURCES_CACHE_KEY, HISTORY_STARRED_ITEMS_CACHE_KEY } from '../helpers';
-
-type MemoizedFn<TArgs extends unknown[], TResult> = (...args: TArgs) => {
-  timestamp: number;
-  result: TResult;
-};
-
-type MemoizedFieldsFromESQL = MemoizedFn<
-  [
-    {
-      esqlQuery: string;
-      search: ISearchGeneric;
-      timeRange: TimeRange;
-      signal?: AbortSignal;
-      dropNullColumns?: boolean;
-      variables?: ESQLControlVariable[];
-    }
-  ],
-  ReturnType<typeof getEsqlColumns>
->;
-
-type MemoizedSources = MemoizedFn<
-  [
-    CoreStart,
-    (() => Promise<ILicense | undefined>) | undefined,
-    ((sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>) | undefined
-  ],
-  ReturnType<typeof getESQLSources>
->;
-
-type MemoizedHistoryStarredItems = MemoizedFn<
-  [typeof getHistoryItems, FavoritesClient<StarredQueryMetadata>],
-  Promise<string[]>
->;
+import {
+  DATA_SOURCES_CACHE_KEY,
+  HISTORY_STARRED_ITEMS_CACHE_KEY,
+  TIMESERIES_INDICES_CACHE_KEY,
+  clearCacheWhenOld,
+  type MemoizedCaches,
+} from './use_memoized_caches';
 
 interface UseEsqlCallbacksParams {
   core: CoreStart;
@@ -77,15 +43,11 @@ interface UseEsqlCallbacksParams {
   histogramBarTarget: number;
   activeSolutionId?: ESQLRegistrySolutionId;
   minimalQueryRef: MutableRefObject<string>;
-  dataSourcesCache: MapCache;
-  memoizedSources: MemoizedSources;
-  esqlFieldsCache: MapCache;
-  memoizedFieldsFromESQL: MemoizedFieldsFromESQL;
-  historyStarredItemsCache: MapCache;
-  memoizedHistoryStarredItems: MemoizedHistoryStarredItems;
+  caches: MemoizedCaches;
   favoritesClient: FavoritesClient<StarredQueryMetadata>;
   getJoinIndicesCallback: Required<ESQLCallbacks>['getJoinIndices'];
   enableResourceBrowser: boolean;
+  projectRouting?: string;
 }
 
 export const useEsqlCallbacks = ({
@@ -97,26 +59,35 @@ export const useEsqlCallbacks = ({
   histogramBarTarget,
   activeSolutionId,
   minimalQueryRef,
-  dataSourcesCache,
-  memoizedSources,
-  esqlFieldsCache,
-  memoizedFieldsFromESQL,
-  historyStarredItemsCache,
-  memoizedHistoryStarredItems,
+  caches,
   favoritesClient,
   getJoinIndicesCallback,
   enableResourceBrowser,
+  projectRouting,
 }: UseEsqlCallbacksParams): ESQLCallbacks => {
+  const {
+    fields: memoizedFields,
+    sources: memoizedSources,
+    timeseriesIndices: memoizedTimeseriesIndices,
+    historyStarredItems: memoizedHistoryStarredItems,
+  } = caches;
   const columnsAbortControllerRef = useRef<AbortController | undefined>(undefined);
   const previousColumnsQueryRef = useRef<string | undefined>(undefined);
+  const lifecycleAbortControllerRef = useRef(new AbortController());
+  const sourcesAbortControllerRef = useRef(new AbortController());
 
   const getSources = useCallback(async () => {
-    clearCacheWhenOld(dataSourcesCache, DATA_SOURCES_CACHE_KEY);
+    clearCacheWhenOld(memoizedSources.cache, DATA_SOURCES_CACHE_KEY);
     const getLicense = esqlService?.getLicense;
     const enrichSources = esqlService?.enrichSources;
-    const sources = await memoizedSources(core, getLicense, enrichSources).result;
+    const sources = await memoizedSources(
+      core,
+      getLicense,
+      enrichSources,
+      sourcesAbortControllerRef.current.signal
+    ).result;
     return sources;
-  }, [dataSourcesCache, memoizedSources, core, esqlService]);
+  }, [memoizedSources, core, esqlService]);
 
   const getColumnsFor = useCallback(
     async ({ query: queryToExecute }: { query?: string } | undefined = {}) => {
@@ -130,7 +101,7 @@ export const useEsqlCallbacks = ({
         ) {
           columnsAbortControllerRef.current.abort();
           if (previousColumnsQueryRef.current) {
-            esqlFieldsCache.delete(previousColumnsQueryRef.current);
+            memoizedFields.cache.delete(previousColumnsQueryRef.current);
           }
         }
 
@@ -148,15 +119,13 @@ export const useEsqlCallbacks = ({
         // replaced it on the ref during the async gap.
         const currentController = columnsAbortControllerRef.current;
 
-        clearCacheWhenOld(esqlFieldsCache, queryToExecute);
+        clearCacheWhenOld(memoizedFields.cache, queryToExecute);
         const timeRange = data.query.timefilter.timefilter.getTime();
-        const result = await memoizedFieldsFromESQL({
+        const result = await memoizedFields({
           esqlQuery: queryToExecute,
-          search: data.search.search,
           timeRange,
           signal: currentController.signal,
           variables: esqlService?.variablesService?.esqlVariables,
-          dropNullColumns: true,
         }).result;
 
         // Bail out without touching the cache — cache cleanup for the aborted query
@@ -172,27 +141,37 @@ export const useEsqlCallbacks = ({
       }
       return [];
     },
-    [
-      data.query.timefilter.timefilter,
-      data.search.search,
-      esqlFieldsCache,
-      memoizedFieldsFromESQL,
-      esqlService,
-    ]
+    [data.query.timefilter.timefilter, memoizedFields, esqlService]
   );
 
-  // Abort any in-flight getColumnsFor request when the editor unmounts. Without this, navigating away
-  // from a long-running query leaves it polling in the browser and running on ES.
+  // Abort any in-flight requests when the editor unmounts.
   useEffect(() => {
+    const lifecycleController = lifecycleAbortControllerRef.current;
+    const sourcesController = sourcesAbortControllerRef.current;
+    return () => {
+      lifecycleController.abort();
+      sourcesController.abort();
+    };
+  }, []);
+
+  // The fields cache is also replaced when the project routing changes: drop its in-flight request
+  // and start the next one with a fresh controller.
+  useEffect(() => {
+    const fieldsCache = memoizedFields.cache;
     return () => {
       columnsAbortControllerRef.current?.abort();
       if (previousColumnsQueryRef.current) {
-        esqlFieldsCache.delete(previousColumnsQueryRef.current);
+        fieldsCache.delete(previousColumnsQueryRef.current);
       }
+      columnsAbortControllerRef.current = undefined;
+      previousColumnsQueryRef.current = undefined;
     };
-  }, [esqlFieldsCache]);
+  }, [memoizedFields]);
 
-  const getPolicies = useCallback(async () => getEsqlPolicies(core.http), [core.http]);
+  const getPolicies = useCallback(
+    async () => getEsqlPolicies(core.http, lifecycleAbortControllerRef.current.signal),
+    [core.http]
+  );
 
   const getPreferences = useCallback(
     async () => ({
@@ -214,11 +193,15 @@ export const useEsqlCallbacks = ({
   );
 
   const getTimeseriesIndicesCallback = useCallback(async () => {
-    return (await getTimeseriesIndices(core.http)) || [];
-  }, [core.http]);
+    clearCacheWhenOld(memoizedTimeseriesIndices.cache, TIMESERIES_INDICES_CACHE_KEY);
+    return (
+      (await memoizedTimeseriesIndices(core.http, lifecycleAbortControllerRef.current.signal)
+        .result) || { indices: [] }
+    );
+  }, [core.http, memoizedTimeseriesIndices]);
 
   const getViewsCallback = useCallback(async () => {
-    const views = await getViews(core.http);
+    const views = await getViews(core.http, lifecycleAbortControllerRef.current.signal);
     const enrichViews = esqlService?.enrichViews;
     if (!enrichViews) {
       return views;
@@ -227,7 +210,7 @@ export const useEsqlCallbacks = ({
   }, [core.http, esqlService]);
 
   const getDatasetsCallback = useCallback(async () => {
-    return await getDatasets(core.http);
+    return await getDatasets(core.http, lifecycleAbortControllerRef.current.signal);
   }, [core.http]);
 
   const getEditorExtensionsCallback = useCallback(
@@ -235,7 +218,12 @@ export const useEsqlCallbacks = ({
       // Only fetch recommendations if there's an active solutionId and a non-empty query
       // Otherwise the route will return an error
       if (activeSolutionId && queryString.trim() !== '') {
-        return await getEditorExtensions(core.http, queryString, activeSolutionId);
+        return await getEditorExtensions(
+          core.http,
+          queryString,
+          activeSolutionId,
+          lifecycleAbortControllerRef.current.signal
+        );
       }
       return {
         recommendedQueries: [],
@@ -247,7 +235,13 @@ export const useEsqlCallbacks = ({
 
   const getInferenceEndpointsCallback = useCallback(
     async (taskType: string) => {
-      return (await getInferenceEndpoints(core.http, taskType)) || [];
+      return (
+        (await getInferenceEndpoints(
+          core.http,
+          taskType,
+          lifecycleAbortControllerRef.current.signal
+        )) || []
+      );
     },
     [core.http]
   );
@@ -268,9 +262,9 @@ export const useEsqlCallbacks = ({
   const getActiveProduct = useCallback(() => core.pricing.getActiveProduct(), [core.pricing]);
 
   const getHistoryStarredItems = useCallback(async () => {
-    clearCacheWhenOld(historyStarredItemsCache, HISTORY_STARRED_ITEMS_CACHE_KEY);
+    clearCacheWhenOld(memoizedHistoryStarredItems.cache, HISTORY_STARRED_ITEMS_CACHE_KEY);
     return await memoizedHistoryStarredItems(getHistoryItems, favoritesClient).result;
-  }, [historyStarredItemsCache, memoizedHistoryStarredItems, favoritesClient]);
+  }, [memoizedHistoryStarredItems, favoritesClient]);
 
   const isServerless = Boolean(esqlService?.isServerless);
 
@@ -283,10 +277,18 @@ export const useEsqlCallbacks = ({
       if (!hasQuerySuggestions) {
         return undefined;
       }
-      const dataView = await getESQLAdHocDataview({
-        dataViewsService: data.dataViews,
-        query: minimalQueryRef.current,
+      const sourceQuery = getSourceCommandQueryFromESQLQuery(minimalQueryRef.current);
+      if (!sourceQuery) {
+        return undefined;
+      }
+      const source = await EsqlSource.create({
+        query: sourceQuery,
+        http: core.http,
+        projectRouting,
+        // Only the fields are needed for KQL suggestions: skip the time field request.
+        resolveTimeField: false,
       });
+      const dataView = await registerEsqlSourceInDataViewsCache(data.dataViews, source, core.http);
       const suggestions = await kql?.autocomplete.getQuerySuggestions({
         language: 'kuery',
         query: kqlQuery,
@@ -306,7 +308,7 @@ export const useEsqlCallbacks = ({
         }) ?? []
       );
     },
-    [data.dataViews, kql?.autocomplete, minimalQueryRef]
+    [core.http, data.dataViews, kql?.autocomplete, minimalQueryRef, projectRouting]
   );
 
   return useMemo<ESQLCallbacks>(

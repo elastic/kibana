@@ -16,15 +16,12 @@ import type {
   ServerlessPluginStartDependencies,
 } from './types';
 
-export class ServerlessPlugin
-  implements
-    Plugin<
-      ServerlessPluginSetup,
-      ServerlessPluginStart,
-      ServerlessPluginSetupDependencies,
-      ServerlessPluginStartDependencies
-    >
-{
+export class ServerlessPlugin implements Plugin<
+  ServerlessPluginSetup,
+  ServerlessPluginStart,
+  ServerlessPluginSetupDependencies,
+  ServerlessPluginStartDependencies
+> {
   constructor() {}
 
   public setup(
@@ -64,9 +61,6 @@ export class ServerlessPlugin
     });
 
     return {
-      initNavigation: (id, navigationTree$) => {
-        project.initNavigation(id, navigationTree$);
-      },
       setBreadcrumbs: (breadcrumbs, params) => project.setBreadcrumbs(breadcrumbs, params),
       getNavigationCards$: (roleManagementEnabled, extendCardNavDefinitions) => {
         return privilegedUrls$.pipe(

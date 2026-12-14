@@ -10,7 +10,7 @@
 import { first } from 'rxjs';
 import { addSpanLabels } from '@kbn/apm-utils';
 import { schema } from '@kbn/config-schema';
-import { reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { reportServerError } from '@kbn/kibana-utils-server';
 import type { IncomingMessage } from 'http';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type { Logger } from '@kbn/logging';
@@ -60,6 +60,13 @@ export function registerSearchRoute(
                 stream: schema.maybe(schema.boolean()),
                 requestHash: schema.maybe(schema.string()),
                 projectRouting: schema.maybe(schema.string()),
+                approximation: schema.maybe(schema.boolean()),
+                pollLength: schema.maybe(
+                  schema.duration({
+                    // real values are a generally a few characters (e.g. `30s`); the max length is an arbitrary cap on the input size
+                    maxLength: 30,
+                  })
+                ),
               },
               { unknowns: 'allow' }
             ),
@@ -76,8 +83,11 @@ export function registerSearchRoute(
           stream,
           requestHash,
           projectRouting,
+          approximation,
+          pollLength,
           ...searchRequest
         } = request.body;
+
         const { strategy, id } = request.params;
         const abortSignal = getRequestAbortedSignal(request.events.aborted$);
 
@@ -111,6 +121,8 @@ export function registerSearchRoute(
                   stream,
                   requestHash,
                   projectRouting,
+                  approximation,
+                  pollLength: pollLength ? `${pollLength.asMilliseconds()}ms` : undefined,
                 }
               )
               .pipe(first())

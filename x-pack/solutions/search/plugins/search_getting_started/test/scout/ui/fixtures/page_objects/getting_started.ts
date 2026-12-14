@@ -11,8 +11,9 @@ export class GettingStarted {
   constructor(private readonly page: ScoutPage) {}
 
   async goto() {
-    await this.page.gotoApp('elasticsearch/getting_started');
-    await this.page.testSubj.waitForSelector('search-getting-started');
+    await this.page.gotoApp('elasticsearch/getting_started', {
+      readyWhen: this.page.testSubj.locator('search-getting-started'),
+    });
   }
 
   async getHeader() {
@@ -115,18 +116,6 @@ export class GettingStarted {
     const card = this.page.testSubj.locator(`console_tutorials_${tutorialId}`);
     await card.scrollIntoViewIfNeeded();
     await card.click();
-  }
-
-  async getEmbeddedConsoleControlBar() {
-    return this.page.testSubj.locator('consoleEmbeddedControlBar');
-  }
-
-  async clickEmbeddedConsoleControlBar() {
-    await this.page.testSubj.locator('consoleEmbeddedControlBar').click();
-  }
-
-  async getEmbeddedConsole() {
-    return this.page.testSubj.locator('consoleEmbeddedBody');
   }
 
   async getNoApiKeysAccessMessage() {

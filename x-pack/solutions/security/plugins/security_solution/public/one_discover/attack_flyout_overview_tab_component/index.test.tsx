@@ -8,7 +8,7 @@
 import type { DataTableRecord } from '@kbn/discover-utils';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import { createStore } from 'redux';
+import { createStore } from 'redux-v4';
 import { AttackFlyoutOverviewTab } from '.';
 import type { StartServices } from '../../types';
 
@@ -21,16 +21,32 @@ jest.mock('../../flyout_v2/shared/components/flyout_provider', () => ({
 }));
 
 jest.mock('../../flyout_v2/attack/main/tabs/overview_tab', () => ({
-  OverviewTab: ({ hit }: { hit: DataTableRecord }) => (
-    <div data-test-subj="attackOverviewTabMock" data-hit-id={String((hit as DataTableRecord).id)}>
-      {'overview'}
+  OverviewTab: () => (
+    <div data-test-subj="attackOverviewTabMock">
+      <div data-test-subj="mock-ai-summary-section" />
+      <div data-test-subj="mock-visualizations-section" />
+      <div data-test-subj="mock-insights-section" />
     </div>
   ),
+}));
+
+jest.mock('../../common/hooks/is_in_security_app', () => ({
+  useIsInSecurityApp: () => false,
+}));
+
+jest.mock('../alert_flyout_overview_tab_component/data_view_manager_bootstrap', () => ({
+  DataViewManagerBootstrap: () => null,
+}));
+
+const mockFlyoutV2DocViewerStateSync = jest.fn((_: unknown) => null);
+jest.mock('../flyout_v2_doc_viewer_state_sync', () => ({
+  FlyoutV2DocViewerStateSync: (props: unknown) => mockFlyoutV2DocViewerStateSync(props),
 }));
 
 describe('AttackFlyoutOverviewTab', () => {
   beforeEach(() => {
     mockFlyoutProviders.mockClear();
+    mockFlyoutV2DocViewerStateSync.mockClear();
   });
 
   const servicesMock = {
@@ -40,18 +56,24 @@ describe('AttackFlyoutOverviewTab', () => {
     },
   } as unknown as StartServices;
 
-  const hit = {
-    id: '1',
-    raw: { _id: 'attack-1', _index: 'test-index' },
-    flattened: { _id: 'attack-1', _index: 'test-index' },
-  } as unknown as DataTableRecord;
+  const buildHit = (workflowStatus: string = 'open'): DataTableRecord =>
+    ({
+      id: '1',
+      raw: {
+        _id: 'attack-1',
+        _index: 'test-index',
+        _source: { 'kibana.alert.workflow_status': workflowStatus },
+      },
+      flattened: { _id: 'attack-1', _index: 'test-index' },
+    }) as unknown as DataTableRecord;
 
   it('does not render before promises resolve', () => {
     render(
       <AttackFlyoutOverviewTab
-        hit={hit}
+        hit={buildHit()}
         servicesPromise={new Promise<StartServices>(() => undefined)}
         storePromise={new Promise<ReturnType<typeof createStore>>(() => undefined) as never}
+        onAttackUpdated={jest.fn()}
       />
     );
 
@@ -63,9 +85,10 @@ describe('AttackFlyoutOverviewTab', () => {
 
     render(
       <AttackFlyoutOverviewTab
-        hit={hit}
+        hit={buildHit()}
         servicesPromise={Promise.resolve(servicesMock)}
         storePromise={Promise.resolve(store as never)}
+        onAttackUpdated={jest.fn()}
       />
     );
 
@@ -79,43 +102,52 @@ describe('AttackFlyoutOverviewTab', () => {
     });
 
     expect(screen.getByTestId('attackOverviewTabMock')).toBeInTheDocument();
-    expect(screen.getByTestId('attackOverviewTabMock')).toHaveAttribute('data-hit-id', '1');
   });
 
-  it('forwards the latest hit to OverviewTab when Discover rerenders', async () => {
-    const updatedHit = {
-      id: '2',
-      raw: {
-        _id: 'attack-2',
-        _index: 'test-index',
-        _source: { 'kibana.alert.workflow_status': 'closed' },
-      },
-      flattened: { _id: 'attack-2', _index: 'test-index' },
-    } as unknown as DataTableRecord;
+  it('renders all three body sections: summary, visualizations, and insights', async () => {
     const store = createStore(() => ({}));
 
-    const { rerender } = render(
+    render(
       <AttackFlyoutOverviewTab
-        hit={hit}
+        hit={buildHit()}
         servicesPromise={Promise.resolve(servicesMock)}
         storePromise={Promise.resolve(store as never)}
+        onAttackUpdated={jest.fn()}
       />
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('attackOverviewTabMock')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-ai-summary-section')).toBeInTheDocument();
     });
 
-    expect(screen.getByTestId('attackOverviewTabMock')).toHaveAttribute('data-hit-id', '1');
+    expect(screen.getByTestId('mock-visualizations-section')).toBeInTheDocument();
+    expect(screen.getByTestId('mock-insights-section')).toBeInTheDocument();
+  });
 
-    rerender(
+  it('syncs the flyouts it opens with the doc view state', async () => {
+    const store = createStore(() => ({}));
+    const hit = buildHit();
+    const onInitialStateChange = jest.fn();
+    const initialState = { flyoutV2: [{ kind: 'host' as const, hostName: 'web-01' }] };
+
+    render(
       <AttackFlyoutOverviewTab
-        hit={updatedHit}
+        hit={hit}
         servicesPromise={Promise.resolve(servicesMock)}
         storePromise={Promise.resolve(store as never)}
+        onAttackUpdated={jest.fn()}
+        initialState={initialState}
+        onInitialStateChange={onInitialStateChange}
       />
     );
-    expect(screen.getByTestId('attackOverviewTabMock')).toHaveAttribute('data-hit-id', '2');
+
+    await waitFor(() => {
+      expect(mockFlyoutV2DocViewerStateSync).toHaveBeenCalledWith({
+        hit,
+        initialState,
+        onInitialStateChange,
+      });
+    });
   });
 
   it('does not render when resolving dependencies fails', async () => {
@@ -123,9 +155,10 @@ describe('AttackFlyoutOverviewTab', () => {
 
     render(
       <AttackFlyoutOverviewTab
-        hit={hit}
+        hit={buildHit()}
         servicesPromise={Promise.reject(new Error('services failed'))}
         storePromise={Promise.resolve(store as never)}
+        onAttackUpdated={jest.fn()}
       />
     );
 

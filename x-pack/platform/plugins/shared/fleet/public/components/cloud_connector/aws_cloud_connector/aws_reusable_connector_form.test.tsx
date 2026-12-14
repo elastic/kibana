@@ -18,6 +18,10 @@ import { AWSReusableConnectorForm } from './aws_reusable_connector_form';
 
 // Mock the useGetCloudConnectors hook
 jest.mock('../hooks/use_get_cloud_connectors');
+// A selected identity the list leaves out is read by id; these tests select listed ones.
+jest.mock('../hooks/use_get_cloud_connector', () => ({
+  useGetCloudConnector: () => ({ data: undefined }),
+}));
 
 interface UseGetCloudConnectorsReturn {
   data:
@@ -169,6 +173,7 @@ describe('AWSReusableConnectorForm', () => {
 
       // Verify setCredentials was called with correct values
       expect(mockSetCredentials).toHaveBeenCalledWith({
+        name: 'AWS Connector 1',
         roleArn: 'arn:aws:iam::123456789012:role/Role1',
         externalId: 'external-id-123',
         cloudConnectorId: 'connector-1',
@@ -190,6 +195,7 @@ describe('AWSReusableConnectorForm', () => {
 
       // Verify setCredentials was called with correct values
       expect(mockSetCredentials).toHaveBeenCalledWith({
+        name: 'AWS Connector 2',
         roleArn: 'arn:aws:iam::123456789012:role/Role2',
         externalId: 'external-id-456',
         cloudConnectorId: 'connector-2',
@@ -206,7 +212,6 @@ describe('AWSReusableConnectorForm', () => {
         cloudProvider: 'aws',
         accountType: undefined,
         packageName: undefined,
-        policyTemplate: undefined,
       });
     });
 
@@ -217,7 +222,6 @@ describe('AWSReusableConnectorForm', () => {
         cloudProvider: 'aws',
         accountType: 'single-account',
         packageName: undefined,
-        policyTemplate: undefined,
       });
     });
 
@@ -230,7 +234,6 @@ describe('AWSReusableConnectorForm', () => {
         cloudProvider: 'aws',
         accountType: 'organization-account',
         packageName: undefined,
-        policyTemplate: undefined,
       });
     });
 

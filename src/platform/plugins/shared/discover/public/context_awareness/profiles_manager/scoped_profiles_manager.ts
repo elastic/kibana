@@ -11,7 +11,7 @@ import { BehaviorSubject, combineLatest, map, skip } from 'rxjs';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { isEqual } from 'lodash';
 import { isOfAggregateQueryType } from '@kbn/es-query';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import type { ContextWithProfileId } from '../profile_service';
 import type {
   DataSourceContext,
@@ -65,6 +65,26 @@ export interface ResolveDataSourceProfileResult {
   isFirstResolution: boolean;
 }
 
+const profileLabels = (context: { profileId: string; telemetryLabels?: string[] }) =>
+  context.telemetryLabels ?? [context.profileId];
+
+const dedupeProfiles = (profiles: string[]) => [...new Set(profiles)];
+
+const serializeDataSourceProfileParams = (
+  params: Omit<DataSourceProfileProviderParams, 'rootContext'>
+): SerializedDataSourceProfileParams => {
+  return {
+    dataViewId: isDataSourceType(params.dataSource, DataSourceType.DataView)
+      ? params.dataSource.dataViewId
+      : undefined,
+    esqlQuery:
+      isDataSourceType(params.dataSource, DataSourceType.Esql) &&
+      isOfAggregateQueryType(params.query)
+        ? params.query.esql
+        : undefined,
+  };
+};
+
 export class ScopedProfilesManager {
   private readonly dataSourceContext$: BehaviorSubject<ContextWithProfileId<DataSourceContext>>;
   private cachedRootContext: ContextWithProfileId<RootContext>;
@@ -99,6 +119,13 @@ export class ScopedProfilesManager {
   }
 
   /**
+   * Whether this manager has completed at least one data source profile resolution
+   */
+  public hasResolvedDataSourceProfile() {
+    return this.prevDataSourceProfileParams !== undefined;
+  }
+
+  /**
    * Resolves the data source context profile
    * @param params The data source profile provider parameters
    * @param onBeforeChange An optional callback to be invoked before changing the context
@@ -108,7 +135,7 @@ export class ScopedProfilesManager {
     onBeforeChange?: () => void
   ): Promise<ResolveDataSourceProfileResult> {
     const serializedParams = serializeDataSourceProfileParams(params);
-    const isFirstResolution = this.prevDataSourceProfileParams === undefined;
+    const isFirstResolution = !this.hasResolvedDataSourceProfile();
 
     if (isEqual(this.prevDataSourceProfileParams, serializedParams)) {
       return { didProfileChange: false, isFirstResolution };
@@ -137,7 +164,7 @@ export class ScopedProfilesManager {
       isFirstResolution || this.dataSourceContext$.getValue().profileId !== context.profileId;
 
     onBeforeChange?.();
-    this.trackActiveProfiles(this.rootContext$.getValue().profileId, context.profileId);
+    this.trackActiveProfiles(this.rootContext$.getValue(), context);
     this.dataSourceContext$.next(context);
     this.prevDataSourceProfileParams = serializedParams;
 
@@ -234,33 +261,24 @@ export class ScopedProfilesManager {
   /**
    * Tracks the active profiles in the EBT context
    */
-  private trackActiveProfiles(rootContextProfileId: string, dataSourceContextProfileId: string) {
-    const dscProfiles = [rootContextProfileId, dataSourceContextProfileId];
+  private trackActiveProfiles(
+    rootContext: ContextWithProfileId<RootContext>,
+    dataSourceContext: ContextWithProfileId<DataSourceContext>
+  ) {
+    const dscProfiles = dedupeProfiles([
+      ...profileLabels(rootContext),
+      ...profileLabels(dataSourceContext),
+    ]);
 
     this.scopedEbtManager.trackContextualProfileResolvedEvent({
       contextLevel: ContextualProfileLevel.rootLevel,
-      profileId: rootContextProfileId,
+      profileId: rootContext.profileId,
     });
     this.scopedEbtManager.trackContextualProfileResolvedEvent({
       contextLevel: ContextualProfileLevel.dataSourceLevel,
-      profileId: dataSourceContextProfileId,
+      profileId: dataSourceContext.profileId,
     });
 
     this.scopedEbtManager.updateProfilesContextWith(dscProfiles);
   }
 }
-
-const serializeDataSourceProfileParams = (
-  params: Omit<DataSourceProfileProviderParams, 'rootContext'>
-): SerializedDataSourceProfileParams => {
-  return {
-    dataViewId: isDataSourceType(params.dataSource, DataSourceType.DataView)
-      ? params.dataSource.dataViewId
-      : undefined,
-    esqlQuery:
-      isDataSourceType(params.dataSource, DataSourceType.Esql) &&
-      isOfAggregateQueryType(params.query)
-        ? params.query.esql
-        : undefined,
-  };
-};

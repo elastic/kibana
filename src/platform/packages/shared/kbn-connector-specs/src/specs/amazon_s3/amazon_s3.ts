@@ -30,16 +30,32 @@ import type {
  */
 const MAX_DOWNLOAD_FILE_SIZE_BYTES = 128 * 1024;
 
+// S3 limits: bucket names are 3-63 characters, object keys up to 1024 bytes.
+const BUCKET_NAME_MAX_LENGTH = 63;
+const OBJECT_KEY_MAX_BYTES = 1024;
+const REGION_MAX_LENGTH = 64;
+const CONTINUATION_TOKEN_MAX_LENGTH = 2048;
+// ListObjectsV2 returns at most 1,000 keys per page: https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html
+const LIST_OBJECTS_MAX_KEYS = 1000;
+
+const objectKeyField = () =>
+  z
+    .string()
+    .max(OBJECT_KEY_MAX_BYTES)
+    .refine((key) => Buffer.byteLength(key, 'utf8') <= OBJECT_KEY_MAX_BYTES, {
+      message: `Must not exceed the ${OBJECT_KEY_MAX_BYTES}-byte (UTF-8) S3 object key limit.`,
+    });
+
 export const AmazonS3: ConnectorSpec = {
   metadata: {
     id: '.amazon_s3',
     displayName: 'Amazon S3',
-    description: i18n.translate('core.kibanaConnectorSpecs.amazonS3.metadata.description', {
+    description: i18n.translate('connectorSpecs.amazonS3.metadata.description', {
       defaultMessage: 'List buckets and download files from Amazon S3',
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    supportedFeatureIds: ['workflows', 'agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder', 'contextEngine'],
   },
   auth: {
     types: ['aws_credentials'],
@@ -52,10 +68,10 @@ export const AmazonS3: ConnectorSpec = {
         .describe('AWS region')
         .meta({
           widget: 'text',
-          label: i18n.translate('core.kibanaConnectorSpecs.amazonS3.config.region.label', {
+          label: i18n.translate('connectorSpecs.amazonS3.config.region.label', {
             defaultMessage: 'AWS Region',
           }),
-          helpText: i18n.translate('core.kibanaConnectorSpecs.amazonS3.config.region.helpText', {
+          helpText: i18n.translate('connectorSpecs.amazonS3.config.region.helpText', {
             defaultMessage:
               'The AWS Region where your S3 buckets are located (for example, us-east-1)',
           }),
@@ -65,18 +81,21 @@ export const AmazonS3: ConnectorSpec = {
   actions: {
     listBuckets: {
       isTool: true,
+      scope: 'read',
       description:
         'List available Amazon S3 buckets. Use this to discover which buckets exist before listing objects or downloading files.',
       input: lazySchema(() =>
         z.object({
           region: z
             .string()
+            .max(REGION_MAX_LENGTH)
             .optional()
             .describe(
               'The AWS region to list buckets from. If not specified, buckets from the default region in the authorization credentials will be listed. Example: "us-east-1".'
             ),
           prefix: z
             .string()
+            .max(BUCKET_NAME_MAX_LENGTH)
             .optional()
             .describe(
               'An optional prefix to filter bucket names. Only buckets whose names start with this prefix will be returned. Example: "my-app-" to find "my-app-logs" and "my-app-data".'
@@ -110,6 +129,7 @@ export const AmazonS3: ConnectorSpec = {
 
     listBucketObjects: {
       isTool: true,
+      scope: 'read',
       description:
         'List objects (files and folders) in an Amazon S3 bucket. Supports filtering by prefix and pagination via continuation tokens.',
       input: lazySchema(() =>
@@ -117,21 +137,23 @@ export const AmazonS3: ConnectorSpec = {
           bucket: z
             .string()
             .min(1)
+            .max(BUCKET_NAME_MAX_LENGTH)
             .describe('The name of the S3 bucket to list objects from. Example: "my-app-data".'),
           region: z
             .string()
+            .max(REGION_MAX_LENGTH)
             .optional()
             .describe(
               'The region of the S3 bucket. If not specified, will attempt to auto-detect. Example: "us-west-2".'
             ),
-          prefix: z
-            .string()
+          prefix: objectKeyField()
             .optional()
             .describe(
               'An optional prefix to filter object keys (file paths) in the bucket. Use this to list objects under a specific folder path. Example: "logs/2024/" to list only objects in that path.'
             ),
           continuationToken: z
             .string()
+            .max(CONTINUATION_TOKEN_MAX_LENGTH)
             .optional()
             .describe(
               'The continuation token for retrieving the next page of results. Obtain this from the "nextContinuationToken" field of a previous response when "isTruncated" is true. Omit on the first request.'
@@ -140,11 +162,12 @@ export const AmazonS3: ConnectorSpec = {
             .number()
             .int()
             .positive()
+            .max(LIST_OBJECTS_MAX_KEYS)
             .optional()
             .describe(
-              'Maximum number of object keys to return in a single page. Defaults to 1000. Maximum allowed is 1000.'
+              `Maximum number of object keys to return in a single page. Defaults to ${LIST_OBJECTS_MAX_KEYS}. Maximum allowed is ${LIST_OBJECTS_MAX_KEYS}.`
             )
-            .default(1000),
+            .default(LIST_OBJECTS_MAX_KEYS),
         })
       ),
       handler: async (ctx, input: ActionListBucketObjectsInput) => {
@@ -161,6 +184,7 @@ export const AmazonS3: ConnectorSpec = {
 
     downloadFile: {
       isTool: true,
+      scope: 'read',
       description:
         'Download a file from an Amazon S3 bucket. If the file content is small enough, returns the file content directly. If the file exceeds the size limit, returns a pre-signed URL for direct download from S3 instead.',
       input: lazySchema(() =>
@@ -168,11 +192,11 @@ export const AmazonS3: ConnectorSpec = {
           bucket: z
             .string()
             .min(1)
+            .max(BUCKET_NAME_MAX_LENGTH)
             .describe(
               'The name of the S3 bucket containing the file to download. Example: "my-app-data".'
             ),
-          key: z
-            .string()
+          key: objectKeyField()
             .min(1)
             .describe(
               'The key (full path) of the file to download from the S3 bucket. Example: "reports/2024/summary.pdf".'
@@ -229,31 +253,14 @@ export const AmazonS3: ConnectorSpec = {
   ].join('\n'),
 
   test: {
-    description: i18n.translate('core.kibanaConnectorSpecs.amazonS3.test.description', {
+    description: i18n.translate('connectorSpecs.amazonS3.test.description', {
       defaultMessage: 'Verifies AWS S3 connection by listing buckets',
     }),
     handler: async (ctx) => {
       ctx.log.debug('Amazon S3 test handler');
-
-      try {
-        const response = await listAmazonS3Buckets(ctx);
-
-        if (!response.buckets) {
-          return { ok: false, message: 'Failed to connect to Amazon S3' };
-        }
-
-        return {
-          ok: true,
-          message: `Successfully connected to Amazon S3. Found ${response.buckets.length} bucket(s)`,
-        };
-      } catch (error) {
-        return {
-          ok: false,
-          message: `Failed to connect to Amazon S3: ${
-            error instanceof Error ? error.message : 'Unknown error'
-          }`,
-        };
-      }
+      await listAmazonS3Buckets(ctx);
+      return {};
     },
+    enabled: true,
   },
 };

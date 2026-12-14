@@ -74,13 +74,16 @@ import { InspectIlmPolicyFlyout } from '@kbn/data-lifecycle-phases';
   policy={serializedPolicy}
   onBack={() => {}}
   onEditPolicy={(name) => navigateToIlmEditor(name)}
-  onSelectAndApply={(name) => applyPolicy(name)}
+  primaryAction={{
+    label: 'Select policy and apply',
+    onClick: (name) => applyPolicy(name),
+  }}
 />
 ```
 
-### `RetentionSelector`
+### `RetentionSelector` and `RetentionSelectorSearch`
 
-A searchable selector for retention options, with optional inspect affordances (e.g. “Inspect ILM policy”).
+A searchable selector for retention options, with optional inspect affordances (e.g. “Inspect ILM policy”). Use `RetentionSelectorSearch` when the search input needs to be rendered outside the selector body, such as in a flyout header.
 
 ```typescript
 import type { RetentionOption } from '@kbn/data-lifecycle-phases';
@@ -132,7 +135,7 @@ import { EditDataLifecycleFlyoutBody } from '@kbn/data-lifecycle-phases';
 
 ### `FlyoutFooterWithRetentionWarning` and `useRetentionWarning`
 
-A shared flyout footer with **Cancel / Apply** actions and an optional warning callout. The `useRetentionWarning` hook helps determine whether to show the warning based on the selected ILM policy (e.g. when downsampling steps cannot be applied).
+A shared flyout footer with **Cancel / Apply** actions and an optional warning callout. The `useRetentionWarning` hook helps determine whether to show the warning based on the selected ILM policy (e.g. when downsampling steps cannot be applied). Use `warningType="import_stream"` for imported lifecycle sources and `warningType="ilm_policy"` for selected ILM policies.
 
 ```typescript
 import { FlyoutFooterWithRetentionWarning, useRetentionWarning } from '@kbn/data-lifecycle-phases';
@@ -149,8 +152,10 @@ const showWarning = useRetentionWarning({
   onApply={applyChanges}
   isApplyDisabled={!isValid}
   showWarning={showWarning}
+  warningType="ilm_policy"
 />
 ```
+
 ### `EnterpriseGatingModal`
 
 A stateless modal for gating Enterprise-only data lifecycle actions (for example, enabling the frozen data phase). Consumers control visibility via `isOpen` and should hide/unmount the modal when `onCancel` is called.
@@ -191,6 +196,38 @@ import { FrozenDefaultRepositoryRequiredCallout } from '@kbn/data-lifecycle-phas
 />
 ```
 
+### `LifecycleTimeline`
+
+A presentational timeline of age-based periods. Each period is plain data: id, label, color, `maxAge` (leave it out for the last one), optional size, tooltip content, popover content (a node, or a function that gets `closePopover`), popover panel settings, click callback and `isHighlighted` (outlines the bar, for example while the period is being edited). Each period starts where the one before it ends, bar widths follow the age ranges, and periods with an empty range are left out. The end of the timeline shows `retention`, or `∞` when it is left out. In narrow containers periods share the width equally, then the timeline scrolls sideways.
+
+```typescript
+import { LifecycleTimeline } from '@kbn/data-lifecycle-phases';
+
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+<LifecycleTimeline
+  aria-label="Periods by age of data"
+  periods={[
+    {
+      id: 'recent',
+      label: 'Recent',
+      color,
+      maxAge: { label: '7d', valueInMs: 7 * DAY_IN_MS },
+      tooltipContent: 'Details for recent data',
+    },
+    { id: 'oldest', label: 'Oldest', color: otherColor, size: '285.9 GB' },
+  ]}
+/>
+```
+
+`LifecycleTimeline` is built from three layers that consumers with their own layout (for example, Streams with downsampling steps) can compose directly:
+
+- `LifecycleTimelineContainer`: scrolls its rows sideways when they don't fit; rows with a `narrow` grid respond to its width.
+- `LifecycleTimelineTrack`: the list of period bars, on the grid passed in. Each item can set its `gridColumn`.
+- `LifecycleTimelineTicks`: the boundary labels and the end label, on their own grid, so they can have more columns than the track. A tick with `isInvalid` is shown in the danger color. An end label with `isInfinite` is centered on the last line; others sit inside the end. Without an end label, the end has no label and no line.
+
+Extra rows go between the track and the ticks. Periods (`testSubjects`, for the bar, name and size), ticks and the end label (`data-test-subj`) accept test subjects that replace the default ones, so existing tests keep their selectors. `getLifecycleTimelineLayout` is what `LifecycleTimeline` uses to turn periods into items, ticks and a grid.
+
 ## Development
 
 ### Storybook
@@ -198,5 +235,5 @@ import { FrozenDefaultRepositoryRequiredCallout } from '@kbn/data-lifecycle-phas
 View and develop the components in Storybook:
 
 ```bash
-yarn storybook data_lifecycle_phases
+pnpm storybook data_lifecycle_phases
 ```

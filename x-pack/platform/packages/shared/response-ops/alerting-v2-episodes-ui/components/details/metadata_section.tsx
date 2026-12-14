@@ -6,7 +6,7 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { EuiLoadingSpinner, EuiText } from '@elastic/eui';
+import { EuiPanel, EuiSkeletonRectangle, EuiSkeletonText, EuiSpacer, EuiText } from '@elastic/eui';
 import { buildDataTableRecord } from '@kbn/discover-utils';
 import { getRootEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { useFetchEpisodeQuery } from '../../hooks/use_fetch_episode_query';
@@ -15,9 +15,17 @@ import { useFetchRule } from '../../hooks/use_fetch_rule';
 import { isRuleLoaded, isRuleLoading } from '../../types/rule_state';
 import { useAlertingEpisodeSourceDataView } from '../../hooks/use_alerting_episode_source_data_view';
 import { AlertEpisodeMetadataTable } from './metadata_table';
+import { createDataContainerDataView } from './prefix_data_view_fields';
 import type { AlertEpisodeMetadataTableProps } from './metadata_table';
 import type { AlertEpisodeDetailsServices } from './types';
 import * as i18n from './translations';
+
+/**
+ * ES metadata fields that a data view always declares in `metaFields`, but that this section's
+ * synthetic hit (built from the episode's stored `data`, not a real search hit) never has a real
+ * value for.
+ */
+const HIDDEN_METADATA_FIELDS = new Set(['_id', '_index', '_score', '_ignored']);
 
 export interface AlertEpisodeMetadataSectionProps {
   episodeId: string;
@@ -34,12 +42,16 @@ export interface AlertEpisodeMetadataSectionProps {
    * `DEFAULT_MARGIN_BOTTOM` (16px).
    */
   decreaseAvailableHeightBy?: number;
+  calloutMarginSize?: AlertEpisodeMetadataTableProps['calloutMarginSize'];
+  controlsPaddingSize?: AlertEpisodeMetadataTableProps['controlsPaddingSize'];
 }
 
 export const AlertEpisodeMetadataSection = ({
   episodeId,
   services,
   decreaseAvailableHeightBy,
+  calloutMarginSize,
+  controlsPaddingSize,
 }: AlertEpisodeMetadataSectionProps) => {
   const { data: episode, isLoading: isLoadingEpisode } = useFetchEpisodeQuery({
     episodeId,
@@ -58,11 +70,25 @@ export const AlertEpisodeMetadataSection = ({
     services,
   });
 
-  const { value: dataView, loading: isDataViewLoading } = useAlertingEpisodeSourceDataView({
-    query: isRuleLoaded(ruleState) ? getRootEsqlQuery(ruleState.rule.query) : undefined,
-    dataViews: services.dataViews,
-    http: services.http,
-  });
+  const { value: sourceDataView, loading: isSourceDataViewLoading } =
+    useAlertingEpisodeSourceDataView({
+      query: isRuleLoaded(ruleState) ? getRootEsqlQuery(ruleState.rule.query) : undefined,
+      dataViews: services.dataViews,
+      http: services.http,
+    });
+  // Without a rule (or when its data view can't be built) the field types are guessed from
+  // the `data` values.
+  const dataView = useMemo(
+    () =>
+      eventData
+        ? createDataContainerDataView({
+            sourceDataView,
+            data: eventData.data,
+            fieldFormats: services.data.fieldFormats,
+          })
+        : undefined,
+    [eventData, services.data.fieldFormats, sourceDataView]
+  );
 
   const tableDocView = useMemo(
     () => services.unifiedDocViewer.registry.getAll().find((dv) => dv.id === 'doc_view_table'),
@@ -71,7 +97,17 @@ export const AlertEpisodeMetadataSection = ({
 
   const hit = useMemo(() => {
     if (!eventData || !dataView) return undefined;
-    return buildDataTableRecord({ _source: eventData.data }, dataView);
+    const record = buildDataTableRecord({ _source: { data: eventData.data } }, dataView);
+    // The record is synthesized from the episode's stored `data`, not a real search hit, so it
+    // has no real ES metadata. The data view's `metaFields` (`_id`, `_index`, `_score`, `_ignored`)
+    // still get merged into `flattened` as `undefined`, rendering as empty rows in the metadata
+    // table — strip them out since they can never have a meaningful value here.
+    return {
+      ...record,
+      flattened: Object.fromEntries(
+        Object.entries(record.flattened).filter(([field]) => !HIDDEN_METADATA_FIELDS.has(field))
+      ),
+    };
   }, [eventData, dataView]);
 
   const renderTable = useCallback<AlertEpisodeMetadataTableProps['renderTable']>(
@@ -92,13 +128,22 @@ export const AlertEpisodeMetadataSection = ({
     isLoadingEpisode ||
     isEventDataLoading ||
     (ruleId && isRuleLoading(ruleState)) ||
-    isDataViewLoading
+    isSourceDataViewLoading
   ) {
-    return <EuiLoadingSpinner size="m" data-test-subj="alertingV2EpisodeMetadataSectionLoading" />;
-  }
-
-  if (!isRuleLoaded(ruleState)) {
-    return null;
+    // Shaped like the doc-viewer table: a search input row, then field rows. The panel
+    // provides padding because this section renders edge-to-edge in the flyout.
+    return (
+      <EuiPanel
+        hasShadow={false}
+        color="transparent"
+        paddingSize="m"
+        data-test-subj="alertingV2EpisodeMetadataSectionLoading"
+      >
+        <EuiSkeletonRectangle width="100%" height={32} />
+        <EuiSpacer size="m" />
+        <EuiSkeletonText lines={8} size="s" />
+      </EuiPanel>
+    );
   }
 
   if (!hit || !dataView || !eventData) {
@@ -117,6 +162,8 @@ export const AlertEpisodeMetadataSection = ({
       isStale={Boolean(eventData.isStale)}
       dataTimestamp={eventData.dataTimestamp}
       dateFormat={services.uiSettings.get('dateFormat') ?? undefined}
+      calloutMarginSize={calloutMarginSize}
+      controlsPaddingSize={controlsPaddingSize}
     />
   );
 };

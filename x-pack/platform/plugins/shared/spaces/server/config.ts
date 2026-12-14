@@ -15,7 +15,7 @@ import type { SolutionId } from '@kbn/core-chrome-browser';
 const solutions = ['es', 'oblt', 'security'] as const;
 
 const solutionSchemaLiterals = [...solutions].map((s) => schema.literal(s)) as [
-  ReturnType<typeof schema.literal<Exclude<SolutionId, 'workplaceai' | 'vectordb'>>>
+  ReturnType<typeof schema.literal<Exclude<SolutionId, 'vectordb'>>>,
 ];
 
 export const ConfigSchema = schema.object({
@@ -61,12 +61,34 @@ export const ConfigSchema = schema.object({
       defaultValue: true,
     }),
   }),
+  initialSolutionSetup: offeringBasedSchema({
+    serverless: schema.object({
+      enabled: schema.boolean({
+        defaultValue: false,
+        validate: (rawValue) => {
+          if (rawValue) {
+            return 'Initial solution setup is unavailable on serverless';
+          }
+        },
+      }),
+    }),
+    traditional: schema.object({
+      enabled: schema.conditional(
+        schema.contextRef('dev'),
+        true,
+        schema.boolean(),
+        schema.literal(false),
+        { defaultValue: schema.contextRef('dev') }
+      ),
+    }),
+  }),
   defaultSolution: schema.maybe(schema.oneOf(solutionSchemaLiterals)),
 });
 
 export function createConfig$(context: PluginInitializerContext) {
   return context.config.create<TypeOf<typeof ConfigSchema>>();
 }
-export type ConfigType = ReturnType<typeof createConfig$> extends Observable<infer P>
-  ? P
-  : ReturnType<typeof createConfig$>;
+export type ConfigType =
+  ReturnType<typeof createConfig$> extends Observable<infer P>
+    ? P
+    : ReturnType<typeof createConfig$>;

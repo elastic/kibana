@@ -17,45 +17,31 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import get from 'lodash/get';
-import { getOr } from 'lodash/fp';
 import { i18n } from '@kbn/i18n';
 import {
   MISCONFIGURATION_INSIGHT_HOST_ENTITY_OVERVIEW,
   VULNERABILITIES_INSIGHT_HOST_ENTITY_OVERVIEW,
 } from '@kbn/cloud-security-posture-common/utils/ui_metrics';
-import { useHasMisconfigurations } from '@kbn/cloud-security-posture/src/hooks/use_has_misconfigurations';
-import { useHasVulnerabilities } from '@kbn/cloud-security-posture/src/hooks/use_has_vulnerabilities';
-import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
-import { useUiSetting } from '@kbn/kibana-react-plugin/public';
-import { buildEuidCspPreviewOptions } from '../../../../cloud_security_posture/utils/build_euid_csp_preview_options';
-import { useNonClosedAlerts } from '../../../../cloud_security_posture/hooks/use_non_closed_alerts';
-import { useNavigateToHostDetails } from '../../../../flyout/entity_details/host_right/hooks/use_navigate_to_host_details';
 import type { RiskSeverity } from '../../../../../common/search_strategy';
 import { buildHostNamesFilter } from '../../../../../common/search_strategy';
 import type { HostEntity } from '../../../../../common/api/entity_analytics';
-import { HOST_NAME_FIELD_NAME } from '../../../../timelines/components/timeline/body/renderers/constants';
 import { useRiskScore } from '../../../../entity_analytics/api/hooks/use_risk_score';
-import { getRiskFromEntityRecord } from '../../../../flyout/entity_details/shared/entity_store_risk_utils';
+import { getRiskFromEntityRecord } from '../../../shared/utils/entity_store_risk_utils';
 import { PreferenceFormattedDateFromPrimitive } from '../../../../common/components/formatted_date';
 import type { DescriptionList } from '../../../../../common/utility_types';
-import {
-  FirstLastSeen,
-  FirstLastSeenType,
-} from '../../../../common/components/first_last_seen/first_last_seen';
 import { EntityType } from '../../../../../common/entity_analytics/types';
 import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { DescriptionListStyled } from '../../../../common/components/page';
 import { OverviewDescriptionList } from '../../../../common/components/overview_description_list';
 import { RiskScoreLevel } from '../../../../entity_analytics/components/severity/common';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
-import { useHostDetails } from '../../../../explore/hosts/containers/hosts/details';
-import type { IdentityFields } from '../../../../flyout/document_details/shared/utils';
+import type { IdentityFields } from '../../../shared/utils/document_utils';
 import {
   getField,
   isRiskSeverity,
   mergeLegacyIdentityWhenStoreEntityMissing,
   normalizeRiskLevel,
-} from '../../../../flyout/document_details/shared/utils';
+} from '../../../shared/utils/document_utils';
 import {
   noopCellActionRenderer,
   type CellActionRenderer,
@@ -80,16 +66,10 @@ import { RiskScoreDocTooltip } from '../../../../overview/components/common';
 import { MisconfigurationsInsight } from './misconfiguration_insight';
 import { VulnerabilitiesInsight } from './vulnerabilities_insight';
 import { AlertCountInsight } from './alert_count_insight';
-import { PreviewLink } from '../../../../flyout/shared/components/preview_link';
 import { DETECTION_RESPONSE_ALERTS_BY_STATUS_ID } from '../../../../overview/components/detection_response/alerts_by_status/types';
-import { useSelectedPatterns } from '../../../../data_view_manager/hooks/use_selected_patterns';
 
 const HOST_ICON = 'storage';
 const HOST_ENTITY_OVERVIEW_ID = 'host-entity-overview';
-const CSP_INSIGHTS_TAB_ID = 'csp_insights';
-const MISCONFIGURATIONS_TAB_ID = 'misconfigurationTabId';
-const VULNERABILITIES_TAB_ID = 'vulnerabilitiesTabId';
-const ALERTS_TAB_ID = 'alertsTabId';
 
 export interface HostEntityOverviewProps {
   /**
@@ -113,21 +93,7 @@ export interface HostEntityOverviewProps {
    * Renderer for cell actions on field values. Falls back to a no-op when not provided.
    */
   renderCellActions?: CellActionRenderer;
-  /**
-   * When true, renders the host name as a preview link and the alert/misconfig/vuln chips
-   * as clickable counts. Set by the legacy expandable flyout host. Flyout v2 and Discover
-   * leave this off so everything renders as plain text.
-   */
-  enableEntityLinks?: boolean;
 }
-
-export const HOST_PREVIEW_BANNER = {
-  title: i18n.translate('xpack.securitySolution.flyout.document.host.hostPreviewTitle', {
-    defaultMessage: 'Preview host details',
-  }),
-  backgroundColor: 'warning',
-  textColor: 'warning',
-};
 
 /**
  * Host preview content for the entities preview in right flyout. It contains ip addresses and risk level
@@ -138,12 +104,8 @@ export const HostEntityOverview: React.FC<HostEntityOverviewProps> = ({
   entityRecord,
   scopeId = '',
   renderCellActions = noopCellActionRenderer,
-  enableEntityLinks = false,
 }) => {
   const { from, to } = useGlobalTime();
-  const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2);
-  const euidApi = useEntityStoreEuidApi();
-  const selectedPatterns = useSelectedPatterns();
 
   const timerange = useMemo(
     () => ({
@@ -161,41 +123,24 @@ export const HostEntityOverview: React.FC<HostEntityOverviewProps> = ({
   const hostIdentityFields = useMemo(() => {
     const legacyFields =
       hostName != null && hostName !== '' ? { 'host.name': hostName } : ({} as IdentityFields);
-    if (!entityStoreV2Enabled) {
-      return legacyFields;
-    }
     return mergeLegacyIdentityWhenStoreEntityMissing(identityFields ?? {}, legacyFields);
-  }, [entityStoreV2Enabled, hostName, identityFields]);
-
-  const storeHostEntityId = hostIdentityFields['entity.id'];
+  }, [hostName, identityFields]);
 
   const riskFromEntityRecord = useMemo(
     () => (entityRecord != null ? getRiskFromEntityRecord(entityRecord) : null),
     [entityRecord]
   );
 
-  const {
-    data: hostRisk,
-    isAuthorized: isRiskScoreAuthorized,
-    loading: isRiskScoreLoading,
-  } = useRiskScore({
+  const { data: hostRisk, loading: isRiskScoreLoading } = useRiskScore({
     filterQuery,
     riskEntity: EntityType.host,
-    skip: (entityStoreV2Enabled && riskFromEntityRecord != null) || hostName == null,
+    skip: riskFromEntityRecord != null || hostName == null,
     timerange,
   });
   const hostRiskFromSearch = hostRisk && hostRisk.length > 0 ? hostRisk[0] : undefined;
 
-  const [isHostDetailsLoading, { hostDetails }] = useHostDetails({
-    hostName,
-    entityId: entityStoreV2Enabled ? storeHostEntityId : undefined,
-    indexNames: selectedPatterns,
-    startDate: from,
-    endDate: to,
-  });
-
   const hostRiskData = useMemo(() => {
-    if (entityStoreV2Enabled && entityRecord) {
+    if (entityRecord) {
       const riskFromRecord = getRiskFromEntityRecord(entityRecord);
       if (riskFromRecord != null) {
         return {
@@ -211,70 +156,35 @@ export const HostEntityOverview: React.FC<HostEntityOverviewProps> = ({
       }
     }
     return hostRiskFromSearch;
-  }, [entityStoreV2Enabled, entityRecord, hostName, hostRiskFromSearch]);
+  }, [entityRecord, hostName, hostRiskFromSearch]);
 
-  const isRiskScoreExist = !!hostRiskData?.host?.risk;
-  const isAuthorized = entityStoreV2Enabled ? true : isRiskScoreAuthorized;
-
-  const { hasNonClosedAlerts } = useNonClosedAlerts({
-    identityFields: hostIdentityFields,
-    entityType: EntityType.host,
-    to,
-    from,
-    queryId: HOST_ENTITY_OVERVIEW_ID,
-  });
-  const hostCspIdentityDoc = entityRecord ?? hostIdentityFields;
-  const { hasMisconfigurationFindings } = useHasMisconfigurations(
-    buildEuidCspPreviewOptions('host', hostCspIdentityDoc, euidApi, {
-      entityStoreV2Enabled,
-      legacyIdentityFields: hostIdentityFields,
-    })
-  );
-  const { hasVulnerabilitiesFindings } = useHasVulnerabilities(
-    buildEuidCspPreviewOptions('host', hostCspIdentityDoc, euidApi, {
-      entityStoreV2Enabled,
-      legacyIdentityFields: hostIdentityFields,
-    })
-  );
-
-  const openDetailsPanel = useNavigateToHostDetails({
-    hostName,
-    entityId: entityRecord?.entity?.id,
-    scopeId,
-    isRiskScoreExist,
-    hasMisconfigurationFindings,
-    hasVulnerabilitiesFindings,
-    hasNonClosedAlerts,
-    isPreviewMode: true, // setting to true to always open a new host flyout
-    contextID: 'HostEntityOverview',
-  });
-  type HostDetailsPath = Parameters<typeof openDetailsPanel>[0];
+  const isAuthorized = true;
 
   const hostOSFamilyValue = useMemo(() => {
-    if (entityStoreV2Enabled && entityRecord != null) {
+    if (entityRecord != null) {
       return getField(get(entityRecord, 'host.os.family'));
     }
-    if (entityStoreV2Enabled) {
-      return null;
-    }
-    return getField(getOr([], 'host.os.family', hostDetails));
-  }, [entityRecord, entityStoreV2Enabled, hostDetails]);
+    return null;
+  }, [entityRecord]);
   const hostOSFamily: DescriptionList[] = useMemo(
     () => [
       {
         title: FAMILY,
         description: hostOSFamilyValue
-          ? renderCellActions({
+          ? (renderCellActions({
               field: 'host.os.family',
               value: hostOSFamilyValue,
               scopeId,
               children: <>{hostOSFamilyValue}</>,
-            }) ?? getEmptyTagValue()
+            }) ?? getEmptyTagValue())
           : getEmptyTagValue(),
       },
     ],
     [hostOSFamilyValue, renderCellActions, scopeId]
   );
+
+  const lastSeenValue =
+    entityRecord?.entity?.lifecycle?.last_seen ?? entityRecord?.entity?.lifecycle?.last_activity;
 
   const hostLastSeen: DescriptionList[] = useMemo(
     () => [
@@ -282,17 +192,8 @@ export const HostEntityOverview: React.FC<HostEntityOverviewProps> = ({
         title: LAST_SEEN,
         description:
           hostName != null && hostName !== '' ? (
-            entityStoreV2Enabled && entityRecord?.entity?.lifecycle?.last_activity ? (
-              <PreferenceFormattedDateFromPrimitive
-                value={entityRecord.entity.lifecycle.last_activity}
-              />
-            ) : !entityStoreV2Enabled ? (
-              <FirstLastSeen
-                indexPatterns={selectedPatterns}
-                field={HOST_NAME_FIELD_NAME}
-                value={hostName}
-                type={FirstLastSeenType.LAST_SEEN}
-              />
+            lastSeenValue ? (
+              <PreferenceFormattedDateFromPrimitive value={lastSeenValue} />
             ) : (
               getEmptyTagValue()
             )
@@ -301,24 +202,17 @@ export const HostEntityOverview: React.FC<HostEntityOverviewProps> = ({
           ),
       },
     ],
-    [
-      hostName,
-      selectedPatterns,
-      entityStoreV2Enabled,
-      entityRecord?.entity?.lifecycle?.last_activity,
-    ]
+    [hostName, lastSeenValue]
   );
 
   const { euiTheme } = useEuiTheme();
   const xsFontSize = useEuiFontSize('xs').fontSize;
 
-  const isLoading = entityStoreV2Enabled
-    ? riskFromEntityRecord == null && isRiskScoreLoading
-    : isRiskScoreLoading || isHostDetailsLoading;
+  const isLoading = riskFromEntityRecord == null && isRiskScoreLoading;
 
   const [hostRiskLevel] = useMemo(() => {
     const level = hostRiskData?.host?.risk?.calculated_level;
-    const severity = level != null ? normalizeRiskLevel(level) ?? (level as RiskSeverity) : null;
+    const severity = level != null ? (normalizeRiskLevel(level) ?? (level as RiskSeverity)) : null;
     return [
       {
         title: (
@@ -357,34 +251,15 @@ export const HostEntityOverview: React.FC<HostEntityOverviewProps> = ({
             <EuiIcon type={HOST_ICON} aria-hidden={true} />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            {enableEntityLinks ? (
-              <PreviewLink
-                field="host.name"
-                value={hostName}
-                entityId={entityRecord?.entity?.id}
-                scopeId={scopeId}
-                data-test-subj={ENTITIES_HOST_OVERVIEW_LINK_TEST_ID}
-              >
-                <EuiText
-                  css={css`
-                    font-size: ${xsFontSize};
-                    font-weight: ${euiTheme.font.weight.bold};
-                  `}
-                >
-                  {hostName}
-                </EuiText>
-              </PreviewLink>
-            ) : (
-              <EuiText
-                data-test-subj={ENTITIES_HOST_OVERVIEW_LINK_TEST_ID}
-                css={css`
-                  font-size: ${xsFontSize};
-                  font-weight: ${euiTheme.font.weight.bold};
-                `}
-              >
-                {hostName}
-              </EuiText>
-            )}
+            <EuiText
+              data-test-subj={ENTITIES_HOST_OVERVIEW_LINK_TEST_ID}
+              css={css`
+                font-size: ${xsFontSize};
+                font-weight: ${euiTheme.font.weight.bold};
+              `}
+            >
+              {hostName}
+            </EuiText>
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlexItem>
@@ -426,42 +301,15 @@ export const HostEntityOverview: React.FC<HostEntityOverviewProps> = ({
         identityFields={hostIdentityFields}
         entityType={EntityType.host}
         queryId={`${DETECTION_RESPONSE_ALERTS_BY_STATUS_ID}-${HOST_ENTITY_OVERVIEW_ID}`}
-        onShowAlertCountDetails={
-          enableEntityLinks
-            ? () =>
-                openDetailsPanel({
-                  tab: CSP_INSIGHTS_TAB_ID,
-                  subTab: ALERTS_TAB_ID,
-                } as HostDetailsPath)
-            : undefined
-        }
         data-test-subj={ENTITIES_HOST_OVERVIEW_ALERT_COUNT_TEST_ID}
       />
       <MisconfigurationsInsight
         identityFields={hostIdentityFields}
-        onShowMisconfigurationsDetails={
-          enableEntityLinks
-            ? () =>
-                openDetailsPanel({
-                  tab: CSP_INSIGHTS_TAB_ID,
-                  subTab: MISCONFIGURATIONS_TAB_ID,
-                } as HostDetailsPath)
-            : undefined
-        }
         data-test-subj={ENTITIES_HOST_OVERVIEW_MISCONFIGURATIONS_TEST_ID}
         telemetryKey={MISCONFIGURATION_INSIGHT_HOST_ENTITY_OVERVIEW}
       />
       <VulnerabilitiesInsight
         identityFields={hostIdentityFields}
-        onShowVulnerabilitiesDetails={
-          enableEntityLinks
-            ? () =>
-                openDetailsPanel({
-                  tab: CSP_INSIGHTS_TAB_ID,
-                  subTab: VULNERABILITIES_TAB_ID,
-                } as HostDetailsPath)
-            : undefined
-        }
         data-test-subj={ENTITIES_HOST_OVERVIEW_VULNERABILITIES_TEST_ID}
         telemetryKey={VULNERABILITIES_INSIGHT_HOST_ENTITY_OVERVIEW}
       />

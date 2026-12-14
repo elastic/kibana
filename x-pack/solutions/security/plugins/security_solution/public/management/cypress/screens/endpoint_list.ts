@@ -10,9 +10,6 @@ import type { EndpointManagementPageMap } from './page_reference';
 import { getEndpointManagementPageMap } from './page_reference';
 import type { UserAuthzAccessLevel } from './types';
 import { getNoPrivilegesPage } from './common';
-import { loadPage } from '../tasks/common';
-import { APP_PATH } from '../../../../common';
-import { getEndpointDetailsPath } from '../../common/routing';
 
 interface ListRowOptions {
   endpointId?: string;
@@ -82,19 +79,4 @@ export const openRowActionMenu = (options?: ListRowOptions): Cypress.Chainable =
 
 export const openConsoleFromEndpointList = (options?: ListRowOptions): Cypress.Chainable => {
   return openRowActionMenu(options).findByTestSubj('console').click();
-};
-
-export const getUnIsolateActionMenuItem = (): Cypress.Chainable => {
-  return cy.getByTestSubj('tableRowActionsMenuPanel').findByTestSubj('unIsolateLink');
-};
-
-export const getConsoleActionMenuItem = (): Cypress.Chainable => {
-  return cy.getByTestSubj('tableRowActionsMenuPanel').findByTestSubj('console');
-};
-
-export const navigateToEndpointPolicyResponse = (endpointAgentId: string): void => {
-  loadPage(
-    APP_PATH +
-      getEndpointDetailsPath({ name: 'endpointPolicyResponse', selected_endpoint: endpointAgentId })
-  );
 };

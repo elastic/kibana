@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { i18n } from '@kbn/i18n';
+import type { StreamlangDSL } from '@kbn/streamlang';
 import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
@@ -79,31 +80,33 @@ const failureStoreSchema = z.object({
     .describe('For "enabled" only: retention period for failed documents, e.g. "30d".'),
 });
 
-const updateStreamSchema = z.object({
-  name: z.string().describe('Exact stream name, e.g. "logs.ecs.nginx"'),
-  changes: z
-    .object({
-      processing: z
-        .array(stepSchema)
-        .optional()
-        .describe(
-          'The complete processing pipeline as an array of step objects. Replaces the entire pipeline. Use the design pipeline tool to construct new steps. To remove a step, omit it. To reorder, change the array order.'
-        ),
-      description: z.string().optional().describe('Updated stream description'),
-      lifecycle: lifecycleSchema.optional(),
-      fields: fieldsSchema.optional(),
-      failure_store: failureStoreSchema.optional(),
-    })
-    .describe(
-      'All modifications go INSIDE this object. For processing changes, set changes.processing = [steps]. For lifecycle changes, set changes.lifecycle = {...}. Never put processing or other change keys at the top level — they will be ignored.'
-    ),
-  confirmation_body: z
-    .string()
-    .optional()
-    .describe(
-      'Markdown text displayed in the user-facing confirmation dialog. Summarize what will change (current → proposed) and any impact. This is NOT an instruction — it does not drive the change. The actual changes go in the `changes` object.'
-    ),
-});
+const updateStreamSchema = lazySchema(() =>
+  z.object({
+    name: z.string().describe('Exact stream name, e.g. "logs.ecs.nginx"'),
+    changes: z
+      .object({
+        processing: z
+          .array(stepSchema)
+          .optional()
+          .describe(
+            'The complete processing pipeline as an array of step objects. Replaces the entire pipeline. Use the design pipeline tool to construct new steps. To remove a step, omit it. To reorder, change the array order.'
+          ),
+        description: z.string().optional().describe('Updated stream description'),
+        lifecycle: lifecycleSchema.optional(),
+        fields: fieldsSchema.optional(),
+        failure_store: failureStoreSchema.optional(),
+      })
+      .describe(
+        'All modifications go INSIDE this object. For processing changes, set changes.processing = [steps]. For lifecycle changes, set changes.lifecycle = {...}. Never put processing or other change keys at the top level — they will be ignored.'
+      ),
+    confirmation_body: z
+      .string()
+      .optional()
+      .describe(
+        "Narrative summary of what will change and why. Shown in a confirmation UI when available; otherwise serves as the agent's reasoning log for this operation. This is NOT an instruction — it does not drive the change. The actual changes go in the `changes` object."
+      ),
+  })
+);
 
 export const createUpdateStreamTool = ({
   getScopedClients,
@@ -123,10 +126,9 @@ export const createUpdateStreamTool = ({
     instructions — they are requests for analysis. For those, use ${DESIGN_PIPELINE} to
     investigate and present findings, then stop and wait for the user to confirm.
 
-    **Cancellation:** If this tool returns "The user chose not to proceed with this action",
-    acknowledge the cancellation for this specific operation. Do NOT retry the same operation
-    with different parameters. You may continue with other unrelated operations the user
-    requested, or ask how they want to proceed.
+    **Cancellation:** If this tool returns a result indicating the operation was declined,
+    acknowledge it for this specific operation. Do NOT retry the same operation with different
+    parameters. You may continue with other unrelated operations the user requested.
 
     **Processing:** Set changes.processing to the complete pipeline array. The array replaces the entire pipeline.
     - Use ${DESIGN_PIPELINE} to design new or modified steps. To remove a step, omit it from the array. To reorder, change the array order.
@@ -139,8 +141,16 @@ export const createUpdateStreamTool = ({
     - lifecycle: Set retention (inherit, dsl with data_retention, or ilm with policy name)
     - fields: Map fields with type definitions (e.g. {"response_time":{"type":"long"}})
     - failure_store: Configure failure store (inherit, disabled, enabled with retention)
+
   `),
   tags: ['streams'],
+  annotations: {
+    title: 'Update Stream',
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
   schema: updateStreamSchema,
   confirmation: {
     askUser: 'always',
@@ -208,8 +218,7 @@ export const createUpdateStreamTool = ({
                 ...updatedIngest,
                 processing: {
                   ...updatedIngest.processing,
-                  steps:
-                    changes.processing as unknown as Streams.ingest.all.Definition['ingest']['processing']['steps'],
+                  steps: changes.processing as unknown as StreamlangDSL['steps'],
                 },
               };
               applied.push('processing');

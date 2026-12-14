@@ -24,11 +24,12 @@ import {
 import type { ExperimentalFeatures } from '../../../../common';
 import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import { ENTITY_ANALYTICS_AI_TOOL_USAGE_EVENT } from '../../../lib/telemetry/event_based/events';
+import { buildRenderAttachmentTag } from './attachment_utils';
 import {
   buildListEntityAttachmentId,
-  buildRenderAttachmentTag,
   buildSingleEntityAttachmentId,
 } from './entity_attachment_utils';
+import { fetchRiskScoreGrounding } from './risk_score_grounding';
 import { searchEntitiesTool, SECURITY_SEARCH_ENTITIES_TOOL_ID } from './search_entities_tool';
 
 jest.mock('../../utils/get_agent_builder_resource_availability', () => ({
@@ -39,14 +40,23 @@ jest.mock('@kbn/agent-builder-genai-utils', () => ({
   executeEsql: jest.fn(),
 }));
 
+jest.mock('./risk_score_grounding', () => {
+  const actual = jest.requireActual('./risk_score_grounding');
+  return {
+    ...actual,
+    fetchRiskScoreGrounding: jest.fn().mockResolvedValue(undefined),
+  };
+});
+
 const mockGetAgentBuilderResourceAvailability = getAgentBuilderResourceAvailability as jest.Mock;
+const mockFetchRiskScoreGrounding = fetchRiskScoreGrounding as jest.Mock;
 
 const mockExperimentalFeatures = {
   entityAnalyticsEntityStoreV2: true,
 } as ExperimentalFeatures;
 
 const EXPECTED_KEEP_CLAUSE =
-  'KEEP @timestamp, entity.id, entity.name, entity.EngineMetadata.Type, entity.risk.calculated_score_norm, entity.risk.calculated_level, asset.criticality, entity.source, entity.lifecycle.first_seen, entity.lifecycle.last_activity, entity.attributes.watchlists, entity.attributes.managed, entity.attributes.mfa_enabled, entity.attributes.asset, entity.behaviors.rule_names, entity.behaviors.anomaly_job_ids';
+  'KEEP @timestamp, entity.id, entity.name, entity.EngineMetadata.Type, entity.risk.calculated_score_norm, entity.risk.calculated_level, asset.criticality, entity.source, entity.lifecycle.first_seen, entity.lifecycle.last_seen, entity.lifecycle.last_activity, entity.attributes.watchlists, entity.attributes.managed, entity.attributes.mfa_enabled, entity.attributes.asset, entity.behaviors.rule_names, entity.behaviors.anomaly_job_ids';
 
 const EXPECTED_SORT_CLAUSE = 'SORT entity.risk.calculated_score_norm DESC';
 
@@ -67,6 +77,7 @@ describe('searchEntitiesTool', () => {
     mockGetAgentBuilderResourceAvailability.mockResolvedValue({
       status: 'available',
     });
+    mockFetchRiskScoreGrounding.mockResolvedValue(null);
   });
 
   describe('schema', () => {
@@ -463,8 +474,12 @@ describe('searchEntitiesTool', () => {
       );
 
       const { query } = (executeEsql as jest.Mock).mock.calls[0][0];
-      expect(query).not.toContain('entity.lifecycle.last_activity >=');
-      expect(query).not.toContain('entity.lifecycle.last_activity <=');
+      expect(query).not.toContain(
+        'COALESCE(entity.lifecycle.last_seen, entity.lifecycle.last_activity) >='
+      );
+      expect(query).not.toContain(
+        'COALESCE(entity.lifecycle.last_seen, entity.lifecycle.last_activity) <='
+      );
     });
 
     it('still emits both lifecycle bounds when the firstSeen values differ (regression)', async () => {
@@ -567,8 +582,12 @@ describe('searchEntitiesTool', () => {
       );
 
       const { query } = (executeEsql as jest.Mock).mock.calls[0][0];
-      expect(query).not.toContain('entity.lifecycle.last_activity >=');
-      expect(query).not.toContain('entity.lifecycle.last_activity <=');
+      expect(query).not.toContain(
+        'COALESCE(entity.lifecycle.last_seen, entity.lifecycle.last_activity) >='
+      );
+      expect(query).not.toContain(
+        'COALESCE(entity.lifecycle.last_seen, entity.lifecycle.last_activity) <='
+      );
     });
 
     it('keeps the genuine half when only one bound is a sentinel', async () => {
@@ -774,8 +793,12 @@ describe('searchEntitiesTool', () => {
         expect(query).not.toContain('entity.risk.calculated_score_norm <=');
         expect(query).not.toContain('entity.lifecycle.first_seen >=');
         expect(query).not.toContain('entity.lifecycle.first_seen <=');
-        expect(query).not.toContain('entity.lifecycle.last_activity >=');
-        expect(query).not.toContain('entity.lifecycle.last_activity <=');
+        expect(query).not.toContain(
+          'COALESCE(entity.lifecycle.last_seen, entity.lifecycle.last_activity) >='
+        );
+        expect(query).not.toContain(
+          'COALESCE(entity.lifecycle.last_seen, entity.lifecycle.last_activity) <='
+        );
         expect(query).toContain('WHERE entity.EngineMetadata.Type IN ("user")');
         expect(query).toContain('LIMIT 5');
       });
@@ -1002,8 +1025,12 @@ describe('searchEntitiesTool', () => {
       const { query } = (executeEsql as jest.Mock).mock.calls[0][0];
       expect(query).toContain('WHERE entity.lifecycle.first_seen >= "2024-01-01T00:00:00Z"');
       expect(query).toContain('WHERE entity.lifecycle.first_seen <= "2024-06-30T23:59:59Z"');
-      expect(query).toContain('WHERE entity.lifecycle.last_activity >= "2024-03-01T00:00:00Z"');
-      expect(query).toContain('WHERE entity.lifecycle.last_activity <= "2024-12-31T23:59:59Z"');
+      expect(query).toContain(
+        'WHERE COALESCE(entity.lifecycle.last_seen, entity.lifecycle.last_activity) >= "2024-03-01T00:00:00Z"'
+      );
+      expect(query).toContain(
+        'WHERE COALESCE(entity.lifecycle.last_seen, entity.lifecycle.last_activity) <= "2024-12-31T23:59:59Z"'
+      );
     });
 
     it('uses custom maxResults in LIMIT clause', async () => {
@@ -1094,7 +1121,7 @@ describe('searchEntitiesTool', () => {
     });
 
     describe('telemetry', () => {
-      it('reports success=true and entitiesReturned=N when entities are found', async () => {
+      it('reports success=true and resultCount=N when entities are found', async () => {
         (executeEsql as jest.Mock).mockResolvedValueOnce({
           columns: [{ name: 'entity.id', type: 'keyword' }],
           values: [['host:server1'], ['user:alice'], ['host:server2']],
@@ -1109,16 +1136,18 @@ describe('searchEntitiesTool', () => {
           ENTITY_ANALYTICS_AI_TOOL_USAGE_EVENT.eventType,
           {
             toolId: SECURITY_SEARCH_ENTITIES_TOOL_ID,
+            actionType: 'read',
             entityTypes: ['host', 'user'],
             spaceId: 'default',
             success: true,
-            entitiesReturned: 3,
+            resultCount: 3,
             errorMessage: undefined,
+            userConfirmationOutcome: undefined,
           }
         );
       });
 
-      it('reports success=true and entitiesReturned=0 when no entities are found', async () => {
+      it('reports success=true and resultCount=0 when no entities are found', async () => {
         (executeEsql as jest.Mock).mockResolvedValueOnce({
           columns: [{ name: 'entity.id', type: 'keyword' }],
           values: [],
@@ -1133,11 +1162,13 @@ describe('searchEntitiesTool', () => {
           ENTITY_ANALYTICS_AI_TOOL_USAGE_EVENT.eventType,
           {
             toolId: SECURITY_SEARCH_ENTITIES_TOOL_ID,
+            actionType: 'read',
             entityTypes: ['host'],
             spaceId: 'default',
             success: true,
-            entitiesReturned: 0,
+            resultCount: 0,
             errorMessage: undefined,
+            userConfirmationOutcome: undefined,
           }
         );
       });
@@ -1154,11 +1185,13 @@ describe('searchEntitiesTool', () => {
           ENTITY_ANALYTICS_AI_TOOL_USAGE_EVENT.eventType,
           {
             toolId: SECURITY_SEARCH_ENTITIES_TOOL_ID,
+            actionType: 'read',
             entityTypes: ['user'],
             spaceId: 'default',
             success: false,
-            entitiesReturned: 0,
+            resultCount: 0,
             errorMessage: 'ES|QL failure',
+            userConfirmationOutcome: undefined,
           }
         );
       });
@@ -1187,7 +1220,7 @@ describe('searchEntitiesTool', () => {
 
       // FROM includes both entity index and snapshot index
       expect(query).toContain('entities-latest-default');
-      expect(query).toContain('.entities.v2.history.security_default*');
+      expect(query).toContain('.entities.v2.history.default.*');
 
       // Risk score IS NOT NULL and timestamp range filters
       expect(query).toContain('WHERE entity.risk.calculated_score_norm IS NOT NULL');
@@ -1223,7 +1256,7 @@ describe('searchEntitiesTool', () => {
 
       const { query } = (executeEsql as jest.Mock).mock.calls[0][0];
       expect(query).toContain('FROM entities-latest-default');
-      expect(query).not.toContain('.entities.v2.history.security_default');
+      expect(query).not.toContain('.entities.v2.history.default');
     });
 
     it('uses start-of-day truncation for the timestamp filter', async () => {
@@ -1271,10 +1304,51 @@ describe('searchEntitiesTool', () => {
       expect(query).toContain('WHERE entity.attributes.managed == true');
       expect(query).toContain('WHERE entity.attributes.mfa_enabled == true');
       expect(query).toContain('WHERE entity.attributes.asset == true');
-      expect(query).toContain('WHERE entity.lifecycle.last_activity >= "2024-01-01T00:00:00Z"');
+      expect(query).toContain(
+        'WHERE COALESCE(entity.lifecycle.last_seen, entity.lifecycle.last_activity) >= "2024-01-01T00:00:00Z"'
+      );
       expect(query).toContain(EXPECTED_KEEP_CLAUSE);
       expect(query).toContain(EXPECTED_SORT_CLAUSE);
       expect(query).toContain('LIMIT 5');
+    });
+  });
+
+  describe('risk score grounding', () => {
+    const groundingOtherResult: OtherResult = {
+      tool_result_id: 'grounding-result-id',
+      type: ToolResultType.other,
+      data: {
+        riskScoreGrounding: { status: 'stopped', lastScoreTimeAgo: '2 days ago' },
+      },
+    };
+
+    it('omits the grounding result when the lookup fails', async () => {
+      mockFetchRiskScoreGrounding.mockResolvedValueOnce(undefined);
+      mockSingleEntityResponse();
+
+      const result = (await tool.handler(
+        {},
+        createToolHandlerContext(mockRequest, mockEsClient, mockLogger)
+      )) as ToolHandlerStandardReturn;
+
+      expect(result.results.some((r) => r.type === ToolResultType.other)).toBe(false);
+      expect(result.results.some((r) => r.type === ToolResultType.esqlResults)).toBe(true);
+    });
+
+    it('still appends grounding when the entity search returns no rows so the agent can explain why', async () => {
+      mockFetchRiskScoreGrounding.mockResolvedValueOnce(groundingOtherResult);
+      (executeEsql as jest.Mock).mockResolvedValueOnce({ columns: [], values: [] });
+
+      const result = (await tool.handler(
+        {},
+        createToolHandlerContext(mockRequest, mockEsClient, mockLogger)
+      )) as ToolHandlerStandardReturn;
+
+      const errorResult = result.results.find(
+        (r): r is ErrorResult => r.type === ToolResultType.error
+      );
+      expect(errorResult).toBeDefined();
+      expect(result.results).toContainEqual(groundingOtherResult);
     });
   });
 

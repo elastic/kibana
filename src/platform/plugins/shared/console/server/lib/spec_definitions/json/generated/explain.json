@@ -21,12 +21,18 @@
       "stored_fields": [],
       "q": ""
     },
+    "data_autocomplete_rules": {
+      "query": {
+        "__scope_link": "GLOBAL.query"
+      }
+    },
     "methods": [
       "GET",
       "POST"
     ],
     "patterns": [
-      "{index}/_explain/{id}"
+      "{index}/_explain/{id}",
+      "{index}/{_slice}/_explain/{id}"
     ],
     "documentation": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-explain",
     "documentation_serverless": "https://www.elastic.co/docs/api/doc/elasticsearch-serverless/operation/operation-explain",

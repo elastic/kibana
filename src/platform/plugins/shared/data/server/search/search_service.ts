@@ -29,13 +29,17 @@ import type {
   IEsSearchRequest,
   IEsSearchResponse,
   ISearchGeneric,
+  IDslPaginatedSearchOptions,
+  IDslPaginatedSearchParams,
+  ISearchMethods,
 } from '@kbn/search-types';
 import type { ExpressionsServerSetup } from '@kbn/expressions-plugin/server';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import type { AsScopedOptions } from '@kbn/core-elasticsearch-server';
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type {
   DataRequestHandlerContext,
   IScopedSearchClient,
@@ -88,6 +92,7 @@ import {
   ESQL_ASYNC_SEARCH_STRATEGY,
   SearchMethodsService,
 } from '../../common/search';
+import { getEsQueryConfigAsync } from '../../common/es_query';
 import { getEsaggs, getEsdsl, getEssql, getEql, getEsql } from './expressions';
 import {
   getShardDelayBucketAgg,
@@ -119,6 +124,7 @@ export interface SearchServiceSetupDependencies {
 export interface SearchServiceStartDependencies {
   fieldFormats: FieldFormatsStart;
   indexPatterns: DataViewsServerPluginStart;
+  licensing?: LicensingPluginStart;
 }
 
 /** @internal */
@@ -273,7 +279,7 @@ export class SearchService {
 
   public start(
     core: CoreStart,
-    { fieldFormats, indexPatterns }: SearchServiceStartDependencies
+    { fieldFormats, indexPatterns, licensing }: SearchServiceStartDependencies
   ): ISearchStart {
     const { elasticsearch, savedObjects, uiSettings } = core;
 
@@ -285,7 +291,7 @@ export class SearchService {
       indexPatterns,
     });
 
-    this.asScoped = this.asScopedProvider(core, this.rollupsEnabled);
+    this.asScoped = this.asScopedProvider(core, this.rollupsEnabled, licensing);
     return {
       aggs,
       searchAsInternalUser: this.searchAsInternalUser,
@@ -334,7 +340,7 @@ export class SearchService {
 
   private registerSearchStrategy = <
     SearchStrategyRequest extends IKibanaSearchRequest = IEsSearchRequest,
-    SearchStrategyResponse extends IKibanaSearchResponse<any> = IEsSearchResponse
+    SearchStrategyResponse extends IKibanaSearchResponse<any> = IEsSearchResponse,
   >(
     name: string | symbol,
     strategy: ISearchStrategy<SearchStrategyRequest, SearchStrategyResponse>
@@ -345,7 +351,7 @@ export class SearchService {
 
   private getSearchStrategy = <
     SearchStrategyRequest extends IKibanaSearchRequest = IEsSearchRequest,
-    SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse
+    SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse,
   >(
     name: string | symbol = ENHANCED_ES_SEARCH_STRATEGY
   ): ISearchStrategy<SearchStrategyRequest, SearchStrategyResponse> => {
@@ -359,7 +365,7 @@ export class SearchService {
 
   private search = <
     SearchStrategyRequest extends IKibanaSearchRequest,
-    SearchStrategyResponse extends IKibanaSearchResponse
+    SearchStrategyResponse extends IKibanaSearchResponse,
   >(
     deps: SearchStrategyDependencies,
     request: SearchStrategyRequest,
@@ -550,7 +556,11 @@ export class SearchService {
     return deps.searchSessionsClient.extend(sessionId, expires);
   };
 
-  private asScopedProvider = (core: CoreStart, rollupsEnabled: boolean = false) => {
+  private asScopedProvider = (
+    core: CoreStart,
+    rollupsEnabled: boolean = false,
+    licensing?: LicensingPluginStart
+  ) => {
     const { elasticsearch, savedObjects, uiSettings } = core;
     const getSessionAsScoped = this.sessionService.asScopedProvider(core);
     return (request: KibanaRequest, opts?: AsScopedOptions): IScopedSearchClient => {
@@ -564,21 +574,25 @@ export class SearchService {
 
         request,
         rollupsEnabled,
+        licensing,
       };
       const search = <
         SearchStrategyRequest extends IKibanaSearchRequest = IEsSearchRequest,
-        SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse
+        SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse,
       >(
         searchRequest: SearchStrategyRequest,
         options: ISearchOptions = {}
       ) => this.search<SearchStrategyRequest, SearchStrategyResponse>(deps, searchRequest, options);
 
-      const searchMethodsService = new SearchMethodsService(search as ISearchGeneric);
+      const searchMethodsService = new SearchMethodsService(search as ISearchGeneric, {
+        getEsQueryConfig: () => getEsQueryConfigAsync(deps.uiSettingsClient),
+      });
 
       return {
         search,
         dsl: (params, options) => searchMethodsService.dsl(params, options),
-        dslPaginated: (params, options) => searchMethodsService.dslPaginated(params, options),
+        dslPaginated: ((params: IDslPaginatedSearchParams, options?: IDslPaginatedSearchOptions) =>
+          searchMethodsService.dslPaginated(params, options)) as ISearchMethods['dslPaginated'],
         esql: (params, options) => searchMethodsService.esql(params, options),
         eql: (params, options) => searchMethodsService.eql(params, options),
         sql: (params, options) => searchMethodsService.sql(params, options),

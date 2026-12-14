@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/vis-type-gauge-plugin",
   "owner": [
-    "@elastic/kibana-visualizations"
+    "@elastic/kibana-dashboards"
   ],
   "group": "platform",
   "visibility": "private",
@@ -24,7 +24,6 @@
     "requiredBundles": [
       "visDefaultEditor",
       "expressionGauge",
-      "kibanaUtils"
     ],
     "extraPublicDirs": [
       "common"

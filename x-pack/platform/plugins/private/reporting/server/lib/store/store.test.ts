@@ -170,6 +170,8 @@ describe('ReportingStore', () => {
         migration_version: 'X.0.0',
         created_at: 'some time',
         created_by: 'some security person',
+        created_by_id: ['u_profile_0', 'realm:["native","default_native","some security person"]'],
+        created_by_api_key_id: 'key1',
         jobtype: 'csv_searchsource',
         status: JOB_STATUS.PENDING,
         meta: { testMeta: 'meta' } as any,
@@ -205,6 +207,11 @@ describe('ReportingStore', () => {
         "completed_at": undefined,
         "created_at": "some time",
         "created_by": "some security person",
+        "created_by_api_key_id": "key1",
+        "created_by_id": Array [
+          "u_profile_0",
+          "realm:[\\"native\\",\\"default_native\\",\\"some security person\\"]",
+        ],
         "error": undefined,
         "execution_time_ms": undefined,
         "jobtype": "csv_searchsource",
@@ -474,7 +481,7 @@ describe('ReportingStore', () => {
           },
         }
       `);
-      expect(createIlmPolicySpy).toBeCalled();
+      expect(createIlmPolicySpy).toHaveBeenCalled();
     });
 
     it('does not create an ILM policy for managing reporting indices if one already exists', async () => {
@@ -486,7 +493,7 @@ describe('ReportingStore', () => {
 
       expect(mockEsClient.ilm.getLifecycle).toHaveBeenCalledWith({ name: 'kibana-reporting' });
       expect(mockEsClient.ilm.putLifecycle).not.toHaveBeenCalled();
-      expect(createIlmPolicySpy).toBeCalled();
+      expect(createIlmPolicySpy).toHaveBeenCalled();
     });
 
     it('does not call ILM APIs in serverless', async () => {
@@ -499,7 +506,7 @@ describe('ReportingStore', () => {
       const createIlmPolicySpy = jest.spyOn(store, 'createIlmPolicy');
       await store.start();
 
-      expect(createIlmPolicySpy).not.toBeCalled();
+      expect(createIlmPolicySpy).not.toHaveBeenCalled();
     });
   });
 });

@@ -22,6 +22,12 @@ import type { ConnectorSpec } from '../../connector_spec';
 
 const DEFAULT_COUNT = 10;
 const DEFAULT_OFFSET = 0;
+// Brave Search API limit: offset counts pages of `count` results, at most 9.
+const MAX_OFFSET = 9;
+// Brave Search API limit: queries are at most 400 characters and 50 words.
+const QUERY_MAX_LENGTH = 400;
+const QUERY_MAX_WORDS = 50;
+const MAX_COUNT = 20;
 
 export const BraveSearchConnector: ConnectorSpec = {
   metadata: {
@@ -32,7 +38,7 @@ export const BraveSearchConnector: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    supportedFeatureIds: ['workflows', 'agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder', 'contextEngine'],
   },
 
   auth: {
@@ -42,26 +48,41 @@ export const BraveSearchConnector: ConnectorSpec = {
   actions: {
     webSearch: {
       isTool: true,
+      scope: 'read',
       description:
         'Search the web using Brave Search. Returns a list of results with titles, URLs, and descriptions for a given query. Supports pagination via count and offset parameters.',
       input: lazySchema(() =>
         z.object({
-          q: z.string().describe('Search query'),
+          q: z
+            .string()
+            .max(QUERY_MAX_LENGTH)
+            .refine(
+              (value) => value.trim().split(/\s+/).filter(Boolean).length <= QUERY_MAX_WORDS,
+              {
+                message: `Search query must be at most ${QUERY_MAX_WORDS} words`,
+              }
+            )
+            .describe(
+              `Search query (max ${QUERY_MAX_LENGTH} characters and ${QUERY_MAX_WORDS} words)`
+            ),
           count: z
             .number()
             .int()
             .min(1)
-            .max(20)
+            .max(MAX_COUNT)
             .optional()
             .default(DEFAULT_COUNT)
-            .describe('Number of results to return (max 20)'),
+            .describe(`Number of results to return (max ${MAX_COUNT})`),
           offset: z
             .number()
             .int()
             .min(0)
+            .max(MAX_OFFSET)
             .optional()
             .default(DEFAULT_OFFSET)
-            .describe('Result offset for pagination'),
+            .describe(
+              `Zero-based page of results to return, in pages of count results (max ${MAX_OFFSET})`
+            ),
         })
       ),
       output: lazySchema(() =>
@@ -103,32 +124,21 @@ export const BraveSearchConnector: ConnectorSpec = {
 
   test: {
     handler: async (ctx) => {
-      try {
-        // Perform a simple test search
-        await ctx.client.get('https://api.search.brave.com/res/v1/web/search', {
-          params: {
-            q: 'test',
-            count: 1,
-          },
-          headers: {
-            Accept: 'application/json',
-            'Accept-Encoding': 'gzip',
-          },
-        });
-        return {
-          ok: true,
-          message: 'Successfully connected to Brave Search API',
-        };
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        return {
-          ok: false,
-          message: `Failed to connect to Brave Search API: ${errorMessage}`,
-        };
-      }
+      await ctx.client.get('https://api.search.brave.com/res/v1/web/search', {
+        params: {
+          q: 'test',
+          count: 1,
+        },
+        headers: {
+          Accept: 'application/json',
+          'Accept-Encoding': 'gzip',
+        },
+      });
+      return {};
     },
     description: i18n.translate('connectorSpecs.braveSearch.test.description', {
       defaultMessage: 'Verifies Brave Search API key and connection',
     }),
+    enabled: true,
   },
 };

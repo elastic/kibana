@@ -7,12 +7,11 @@
 
 import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
-import type { PresentationUtilPluginStart } from '@kbn/presentation-util-plugin/public';
 import type { EmbeddableStart } from '@kbn/embeddable-plugin/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { Start as InspectorStart } from '@kbn/inspector-plugin/public';
 import type { EmbeddableStateWithType } from '@kbn/embeddable-plugin/server';
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/server';
 import type { CanvasSetup } from '../public';
 
 import { functions } from './functions/browser';
@@ -29,7 +28,6 @@ export interface StartDeps {
   uiActions: UiActionsStart;
   inspector: InspectorStart;
   charts: ChartsPluginStart;
-  presentationUtil: PresentationUtilPluginStart;
 }
 
 export type SetupInitializer<T> = (core: CoreSetup<StartDeps>, plugins: SetupDeps) => T;
@@ -50,7 +48,7 @@ export class CanvasSrcPlugin implements Plugin<void, void, SetupDeps, StartDeps>
             state,
             references: [],
           }),
-          inject: (state: EmbeddableStateWithType, references: Reference[]) => state,
+          inject: (state: EmbeddableStateWithType, references: SavedObjectReference[]) => state,
           getAllMigrations: () => ({}),
         },
       });

@@ -8,7 +8,8 @@
     ]
   },
   "include": [
-    "**/*.ts"
+    "**/*.ts",
+    "src/**/*.json"
   ],
   "exclude": [
     "target/**/*"
@@ -16,7 +17,8 @@
   "kbn_references": [
     "@kbn/tooling-log",
     "@kbn/repo-info",
-    "@kbn/product-doc-common"
+    "@kbn/product-doc-common",
+    "@kbn/inference-common"
   ]
 }
 

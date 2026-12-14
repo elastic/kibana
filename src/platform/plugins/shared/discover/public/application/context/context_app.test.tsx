@@ -22,7 +22,7 @@ import { LoadingStatus } from './services/context_query_state';
 import { useContextAppFetch } from './hooks/use_context_app_fetch';
 import { useContextAppState } from './hooks/use_context_app_state';
 import type { AppState, GetStateReturn, GlobalState } from './services/context_state';
-import { createStateContainer } from '@kbn/kibana-utils-plugin/public';
+import { createStateContainer } from '@kbn/kibana-utils-browser';
 import { buildDataTableRecord } from '@kbn/discover-utils';
 import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
 
@@ -166,11 +166,11 @@ describe('ContextApp test', () => {
 
     expect(await screen.findByTestId('discoverDocTable')).toBeVisible();
     expect(screen.getByTestId('discoverContextAppTitle')).toBeVisible();
-    expect(screen.getByTestId('contextDocumentSurroundingHeader')).toBeVisible();
+    expect(screen.getByTestId('appHeaderTitle')).toBeVisible();
     expect(screen.getByTestId('discoverContextAppTitle')).toHaveTextContent(
       'Documents surrounding #mocked_anchor_id'
     );
-    expect(screen.getByTestId('contextDocumentSurroundingHeader')).toHaveTextContent(
+    expect(screen.getByTestId('appHeaderTitle')).toHaveTextContent(
       'Documents surrounding #mocked_anchor_id'
     );
   });

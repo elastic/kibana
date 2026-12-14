@@ -42,6 +42,12 @@ describe('TavilyConnector', () => {
     });
   });
 
+  it('supports Context Engine alongside workflows and Agent Builder', () => {
+    expect(TavilyConnector.metadata.supportedFeatureIds).toContain('workflows');
+    expect(TavilyConnector.metadata.supportedFeatureIds).toContain('agentBuilder');
+    expect(TavilyConnector.metadata.supportedFeatureIds).toContain('contextEngine');
+  });
+
   describe('tavilySearch action', () => {
     it('applies defaults when only query is provided', async () => {
       const input = parse('tavilySearch', { query: 'elastic search' });
@@ -196,6 +202,41 @@ describe('TavilyConnector', () => {
     });
   });
 
+  describe('numeric input bounds', () => {
+    const { actions } = TavilyConnector;
+
+    it.each([
+      [1, true],
+      [20, true],
+      [21, false],
+      [0, false],
+      [1.5, false],
+    ])('tavilySearch max_results %d valid=%s', (maxResults, expected) => {
+      expect(
+        actions.tavilySearch.input.safeParse({ query: 'kibana', max_results: maxResults }).success
+      ).toBe(expected);
+    });
+
+    describe.each(['tavilyCrawl', 'tavilyMap'] as const)('%s', (action) => {
+      it.each([
+        ['max_depth', 1, true],
+        ['max_depth', 5, true],
+        ['max_depth', 6, false],
+        ['max_depth', 0, false],
+        ['max_depth', 1.5, false],
+        ['max_breadth', 1, true],
+        ['max_breadth', 500, true],
+        ['max_breadth', 501, false],
+        ['max_breadth', 0, false],
+        ['max_breadth', 1.5, false],
+      ])('%s %d valid=%s', (field, value, expected) => {
+        expect(
+          actions[action].input.safeParse({ url: 'https://example.com', [field]: value }).success
+        ).toBe(expected);
+      });
+    });
+  });
+
   describe('listTools action', () => {
     it('returns the list of available tools', async () => {
       const result = await TavilyConnector.actions.listTools.handler(mockContext, {});
@@ -230,28 +271,20 @@ describe('TavilyConnector', () => {
   });
 
   describe('test handler', () => {
-    it('returns ok with tool count on successful connection', async () => {
-      if (!TavilyConnector.test) {
-        throw new Error('test handler not defined');
-      }
-      const result = await TavilyConnector.test.handler(mockContext);
+    const testSpec = TavilyConnector.test;
+
+    it('returns empty object on successful connection', async () => {
+      const result = await testSpec.handler(mockContext);
 
       expect(mockListTools).toHaveBeenCalled();
-      expect(result).toEqual({
-        ok: true,
-        message: 'Connected to Tavily MCP server. 2 tools available.',
-      });
+      expect(result).toEqual({});
     });
 
     it('propagates errors thrown by withMcpClient', async () => {
       const { withMcpClient } = jest.requireMock('../../lib/mcp/with_mcp_client');
       withMcpClient.mockRejectedValueOnce(new Error('connection refused'));
 
-      if (!TavilyConnector.test) {
-        throw new Error('test handler not defined');
-      }
-
-      await expect(TavilyConnector.test.handler(mockContext)).rejects.toThrow('connection refused');
+      await expect(testSpec.handler(mockContext)).rejects.toThrow('connection refused');
     });
   });
 });

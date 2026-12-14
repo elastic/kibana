@@ -20,8 +20,8 @@ import { i18n } from '@kbn/i18n';
 import { isEmpty } from 'lodash';
 import React, { useState } from 'react';
 import { Timestamp } from '@kbn/apm-ui-shared';
+import type { APIReturnType } from '@kbn/apm-api-shared';
 import { useApmRouter } from '../../../../../hooks/use_apm_router';
-import type { APIReturnType } from '../../../../../services/rest/create_call_apm_api';
 import { getOptionLabel } from '../../../../../../common/agent_configuration/all_option';
 import { useApmPluginContext } from '../../../../../context/apm_plugin/use_apm_plugin_context';
 import { FETCH_STATUS } from '../../../../../hooks/use_fetcher';
@@ -124,12 +124,12 @@ export function AgentConfigurationList({ status, configurations, refetch }: Prop
                   values: { error },
                 })
               : appliedByAgent
-              ? i18n.translate('xpack.apm.agentConfig.configTable.appliedTooltipMessage', {
-                  defaultMessage: 'Applied by at least one agent',
-                })
-              : i18n.translate('xpack.apm.agentConfig.configTable.notAppliedTooltipMessage', {
-                  defaultMessage: 'Not yet applied by any agents',
-                })
+                ? i18n.translate('xpack.apm.agentConfig.configTable.appliedTooltipMessage', {
+                    defaultMessage: 'Applied by at least one agent',
+                  })
+                : i18n.translate('xpack.apm.agentConfig.configTable.notAppliedTooltipMessage', {
+                    defaultMessage: 'Not yet applied by any agents',
+                  })
           }
         >
           {error ? (

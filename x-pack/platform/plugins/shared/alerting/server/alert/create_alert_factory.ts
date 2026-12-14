@@ -12,11 +12,12 @@ import type { PublicAlert } from './alert';
 import { Alert } from './alert';
 import { processAlerts } from '../lib';
 import { ALLOWED_MAX_ALERTS, getMaxAlertLimit } from '../../common';
+import type { RawRuleSnoozedInstance } from '../saved_objects/schemas/raw_rule';
 
 export interface AlertFactory<
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
-  ActionGroupIds extends string
+  ActionGroupIds extends string,
 > {
   create: (id: string) => PublicAlert<State, Context, ActionGroupIds>;
   get: (id: string) => PublicAlert<State, Context, ActionGroupIds> | null;
@@ -32,7 +33,7 @@ export interface AlertFactory<
 export type PublicAlertFactory<
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
-  ActionGroupIds extends string
+  ActionGroupIds extends string,
 > = Pick<AlertFactory<State, Context, ActionGroupIds>, 'create' | 'done'> & {
   alertLimit: Pick<
     AlertFactory<State, Context, ActionGroupIds>['alertLimit'],
@@ -43,32 +44,34 @@ export type PublicAlertFactory<
 export interface AlertFactoryDoneUtils<
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
-  ActionGroupIds extends string
+  ActionGroupIds extends string,
 > {
   getRecoveredAlerts: () => Array<Alert<State, Context, ActionGroupIds>>;
 }
 
 export interface CreateAlertFactoryOpts<
   State extends AlertInstanceState,
-  Context extends AlertInstanceContext
+  Context extends AlertInstanceContext,
 > {
   alerts: Record<string, Alert<State, Context>>;
   logger: Logger;
   configuredMaxAlerts: number;
   autoRecoverAlerts: boolean;
   canSetRecoveryContext?: boolean;
+  snoozedInstancesMap?: Map<string, RawRuleSnoozedInstance>;
 }
 
 export function createAlertFactory<
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
-  ActionGroupIds extends string
+  ActionGroupIds extends string,
 >({
   alerts,
   logger,
   configuredMaxAlerts,
   autoRecoverAlerts,
   canSetRecoveryContext = false,
+  snoozedInstancesMap,
 }: CreateAlertFactoryOpts<State, Context>): AlertFactory<State, Context, ActionGroupIds> {
   // Keep track of which alerts we started with so we can determine which have recovered
   const originalAlerts = cloneDeep(alerts);
@@ -106,6 +109,10 @@ export function createAlertFactory<
 
       if (!alerts[id]) {
         alerts[id] = new Alert<State, Context>(id);
+        const snoozeConfig = snoozedInstancesMap?.get(id);
+        if (snoozeConfig) {
+          alerts[id].setSnoozeConfig(snoozeConfig);
+        }
       }
 
       return alerts[id];
@@ -171,7 +178,7 @@ export function createAlertFactory<
 export function getPublicAlertFactory<
   State extends AlertInstanceState = AlertInstanceState,
   Context extends AlertInstanceContext = AlertInstanceContext,
-  ActionGroupIds extends string = string
+  ActionGroupIds extends string = string,
 >(
   alertFactory: AlertFactory<State, Context, ActionGroupIds>
 ): PublicAlertFactory<State, Context, ActionGroupIds> {

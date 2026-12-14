@@ -22,7 +22,7 @@ import {
   type Observable,
 } from 'rxjs';
 
-import type { Filter } from '@kbn/es-query';
+import type { Filter, TimeRange } from '@kbn/es-query';
 import {
   apiPublishesESQLVariables,
   type ESQLControlVariable,
@@ -41,12 +41,15 @@ import { apiPublishesPauseFetch } from './publishes_pause_fetch';
 import { apiPublishesReload } from './publishes_reload';
 import { apiPublishesSearchSession, type PublishesSearchSession } from './publishes_search_session';
 import {
+  apiPublishesResolvedTimeRange,
   apiPublishesTimeRange,
   apiPublishesUnifiedSearch,
+  type PublishesResolvedTimeRange,
   type PublishesTimeRange,
   type PublishesUnifiedSearch,
 } from './publishes_unified_search';
 import { apiPublishesProjectRouting } from './publishes_project_routing';
+import { apiPublishesApproximation } from './publishes_approximation';
 import { apiHasSections } from '../containers/presentation_container';
 
 function filterByMetaData<FilterType extends ESQLControlVariable | Filter>(
@@ -62,21 +65,36 @@ function filterByMetaData<FilterType extends ESQLControlVariable | Filter>(
   );
 }
 
-function hasLocalTimeRange(api: unknown) {
-  return apiPublishesTimeRange(api) ? typeof api.timeRange$.value === 'object' : false;
+function selectTimeRange({
+  local,
+  parent,
+  resolvedParent,
+  resolveTimeRange,
+}: {
+  local: TimeRange | undefined;
+  parent: TimeRange | undefined;
+  resolvedParent: TimeRange | undefined;
+  resolveTimeRange?: (timeRange: TimeRange) => TimeRange;
+}): TimeRange | undefined {
+  // the resolved range is the absolute range of a replayed (cached) load,
+  // requests need it to hit the response cache
+  if (!local) return resolvedParent ?? parent;
+  // keep the panel's own relative range on the parent's session reference time
+  return resolvedParent && resolveTimeRange ? resolveTimeRange(local) : local;
 }
 
 function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload'>> {
   const observables: {
-    [key in keyof Omit<FetchContext, 'isReload'>]: Observable<FetchContext[key]>;
+    [key in keyof Omit<FetchContext, 'isReload' | 'timeRange' | 'timeslice'>]: Observable<
+      FetchContext[key]
+    >;
   } = {
     filters: of(undefined),
     query: of(undefined),
     searchSessionId: of(undefined),
-    timeRange: of(undefined),
-    timeslice: of(undefined),
     esqlVariables: of(undefined),
     projectRouting: of(undefined),
+    isApproximate: of(false),
   };
 
   const sectionId$ =
@@ -95,25 +113,30 @@ function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload
     observables.projectRouting = api.parentApi.projectRouting$;
   }
 
-  observables.timeRange = combineLatest({
+  const parentTimeRange =
+    apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi) ? api.parentApi : undefined;
+  const parentResolvedTimeRange =
+    apiHasParentApi(api) && apiPublishesResolvedTimeRange(api.parentApi)
+      ? api.parentApi
+      : undefined;
+  // Derived together, so setting or clearing a panel's own time range changes both in one context:
+  // a panel with its own time range ignores the dashboard's slice.
+  const time$ = combineLatest({
     local: apiPublishesTimeRange(api) ? api.timeRange$ : of(undefined),
-    parent:
-      apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi)
-        ? api.parentApi.timeRange$
-        : of(undefined),
+    parent: parentTimeRange?.timeRange$ ?? of(undefined),
+    resolvedParent: parentResolvedTimeRange?.resolvedTimeRange$ ?? of(undefined),
+    timeslice: parentTimeRange?.timeslice$ ?? of(undefined),
   }).pipe(
-    map(({ local, parent }) => {
-      return local ?? parent;
-    })
+    map(({ local, parent, resolvedParent, timeslice }) => ({
+      timeRange: selectTimeRange({
+        local,
+        parent,
+        resolvedParent,
+        resolveTimeRange: parentResolvedTimeRange?.resolveTimeRange,
+      }),
+      timeslice: local ? undefined : timeslice,
+    }))
   );
-
-  if (apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi) && api.parentApi.timeslice$) {
-    observables.timeslice = api.parentApi.timeslice$.pipe(
-      map((timeslice) => {
-        return hasLocalTimeRange(api) ? undefined : timeslice;
-      })
-    );
-  }
 
   if (apiHasParentApi(api) && apiPublishesESQLVariables(api.parentApi)) {
     observables.esqlVariables = combineLatest([api.parentApi.esqlVariables$, sectionId$]).pipe(
@@ -121,7 +144,13 @@ function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload
     );
   }
 
-  return combineLatest(observables);
+  if (apiHasParentApi(api) && apiPublishesApproximation(api.parentApi)) {
+    observables.isApproximate = api.parentApi.isApproximate$;
+  }
+
+  return combineLatest({ ...observables, time: time$ }).pipe(
+    map(({ time, ...context }) => ({ ...context, ...time }))
+  );
 }
 
 export function fetch$(api: unknown): Observable<FetchContext> {
@@ -177,7 +206,12 @@ export const useFetchContext = (api: unknown): FetchContext => {
     const typeApi = api as Partial<
       PublishesTimeRange &
         HasParentApi<
-          Partial<PublishesUnifiedSearch & PublishesSearchSession & PublishesESQLVariables>
+          Partial<
+            PublishesUnifiedSearch &
+              PublishesResolvedTimeRange &
+              PublishesSearchSession &
+              PublishesESQLVariables
+          >
         >
     >;
     return new BehaviorSubject<FetchContext>({
@@ -185,10 +219,16 @@ export const useFetchContext = (api: unknown): FetchContext => {
       query: typeApi?.parentApi?.query$?.value,
       esqlVariables: typeApi.parentApi?.esqlVariables$?.value,
       searchSessionId: typeApi?.parentApi?.searchSessionId$?.value,
-      timeRange: typeApi?.timeRange$?.value ?? typeApi?.parentApi?.timeRange$?.value,
+      timeRange: selectTimeRange({
+        local: typeApi?.timeRange$?.value,
+        parent: typeApi?.parentApi?.timeRange$?.value,
+        resolvedParent: typeApi?.parentApi?.resolvedTimeRange$?.value,
+        resolveTimeRange: typeApi?.parentApi?.resolveTimeRange,
+      }),
       timeslice: typeApi?.timeRange$?.value ? undefined : typeApi?.parentApi?.timeslice$?.value,
       isReload: false,
       projectRouting: undefined,
+      isApproximate: false,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

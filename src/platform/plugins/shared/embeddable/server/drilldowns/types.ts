@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ObjectType, Type } from '@kbn/config-schema';
-import type { Reference } from '@kbn/content-management-utils';
+import type { ZodObjectType } from '@kbn/zod';
+import type { SavedObjectReference } from '@kbn/core/types';
+import type { getDrilldownRegistry } from './registry';
 
 export type DrilldownState = { label: string; trigger: string; type: string };
 
@@ -18,12 +19,12 @@ export type SerializedDrilldowns = {
 
 export type DrilldownSetup<
   StoredState extends DrilldownState = DrilldownState,
-  State extends DrilldownState = DrilldownState
+  State extends DrilldownState = DrilldownState,
 > = {
   /**
    * Schema defining distinct state for the drilldown type
    */
-  schema: ObjectType;
+  schema: ZodObjectType;
   /**
    * List of triggers supported by this drilldown type
    * Used to
@@ -34,16 +35,14 @@ export type DrilldownSetup<
   /**
    * Called on REST read routes to inject references and convert Stored State into API State
    */
-  transformOut?: (storedState: StoredState, references?: Reference[]) => State;
+  transformOut?: (storedState: StoredState, references?: SavedObjectReference[]) => State;
   /**
    * Called on REST write routes to convert API State into Stored State and extracts references
    */
   transformIn?: (state: State) => {
     state: StoredState;
-    references?: Reference[];
+    references?: SavedObjectReference[];
   };
 };
 
-export type GetDrilldownsSchemaFnType = (embeddableSupportedTriggers: string[]) => ObjectType<{
-  drilldowns: Type<DrilldownState[] | undefined>;
-}>;
+export type GetDrilldownsSchemaFnType = ReturnType<typeof getDrilldownRegistry>['getSchema'];

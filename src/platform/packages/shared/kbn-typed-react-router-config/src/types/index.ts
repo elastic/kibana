@@ -9,9 +9,25 @@
 
 import type { Location } from 'history';
 import type * as t from 'io-ts';
+import type { z } from '@kbn/zod/v4';
 import type { ReactElement } from 'react';
 import type { RequiredKeys, ValuesType, UnionToIntersection } from 'utility-types';
 import type { NormalizePath } from './utils';
+
+/**
+ * A route's `params` codec. io-ts (`t.Type`) is the original; `z.ZodType` is
+ * additive for the io-ts -> zod migration (elastic/kibana#243355). The helpers
+ * below derive param types from either, so io-ts inference is unchanged.
+ */
+export type RouteParamsRT = t.Type<any> | z.ZodType;
+
+// Decoded (post-parse) type — io-ts `TypeOf` / zod `output`. Used by getParams.
+export type TypeOfRouteParams<T> =
+  T extends t.Type<any> ? t.TypeOf<T> : T extends z.ZodType ? z.output<T> : {};
+
+// Encoded (pre-parse) type — io-ts `OutputOf` / zod `input`. Used by link args.
+export type OutputOfRouteParams<T> =
+  T extends t.Type<any> ? t.OutputOf<T> : T extends z.ZodType ? z.input<T> : {};
 
 export type PathsOf<TRouteMap extends RouteMap> = string &
   ValuesType<{
@@ -27,7 +43,7 @@ export type RouteMap = Record<string, Route>;
 export interface Route {
   element: ReactElement;
   children?: RouteMap;
-  params?: t.Type<any>;
+  params?: RouteParamsRT;
   defaults?: Record<string, Record<string, string>>;
   pre?: ReactElement;
 }
@@ -43,9 +59,9 @@ export interface RouteMatch<TRoute extends Route = Route> {
     path: string;
     url: string;
     params: TRoute extends {
-      params: t.Type<any>;
+      params: RouteParamsRT;
     }
-      ? t.TypeOf<TRoute['params']>
+      ? TypeOfRouteParams<TRoute['params']>
       : {};
   };
 }
@@ -53,10 +69,10 @@ export interface RouteMatch<TRoute extends Route = Route> {
 type ToRouteMatch<TRoutes extends Route[]> = TRoutes extends [Route]
   ? [RouteMatch<TRoutes[0]>]
   : TRoutes extends [Route, ...infer TNextRoutes]
-  ? [RouteMatch<TRoutes[0]>, ...(TNextRoutes extends Route[] ? ToRouteMatch<TNextRoutes> : [])]
-  : TRoutes extends []
-  ? []
-  : never;
+    ? [RouteMatch<TRoutes[0]>, ...(TNextRoutes extends Route[] ? ToRouteMatch<TNextRoutes> : [])]
+    : TRoutes extends []
+      ? []
+      : never;
 
 export type Match<TRoutes extends RouteMap, TPath extends string> = MapRoutes<TRoutes>[TPath];
 
@@ -66,16 +82,16 @@ export interface DefaultOutput {
 }
 
 type OutputOfRoute<TRoute extends Route> = TRoute extends {
-  params: t.Type<any>;
+  params: RouteParamsRT;
 }
-  ? t.OutputOf<TRoute['params']>
+  ? OutputOfRouteParams<TRoute['params']>
   : {};
 
 type OutputOfRoutes<TRoutes extends Route[]> = TRoutes extends [Route]
   ? OutputOfRoute<TRoutes[0]>
   : TRoutes extends [Route, ...infer TNextRoutes]
-  ? OutputOfRoute<TRoutes[0]> & (TNextRoutes extends Route[] ? OutputOfRoutes<TNextRoutes> : {})
-  : {};
+    ? OutputOfRoute<TRoutes[0]> & (TNextRoutes extends Route[] ? OutputOfRoutes<TNextRoutes> : {})
+    : {};
 
 export type OutputOf<TRoutes extends RouteMap, TPath extends PathsOf<TRoutes>> = OutputOfRoutes<
   Match<TRoutes, TPath>
@@ -83,34 +99,34 @@ export type OutputOf<TRoutes extends RouteMap, TPath extends PathsOf<TRoutes>> =
   DefaultOutput;
 
 type TypeOfRoute<TRoute extends Route> = TRoute extends {
-  params: t.Type<any>;
+  params: RouteParamsRT;
 }
-  ? t.TypeOf<TRoute['params']>
+  ? TypeOfRouteParams<TRoute['params']>
   : {};
 
 type TypeOfRoutes<TRoutes extends Route[]> = TRoutes extends [Route]
   ? TypeOfRoute<TRoutes[0]>
   : TRoutes extends [Route, ...infer TNextRoutes]
-  ? TypeOfRoute<TRoutes[0]> & (TNextRoutes extends Route[] ? TypeOfRoutes<TNextRoutes> : {})
-  : {};
+    ? TypeOfRoute<TRoutes[0]> & (TNextRoutes extends Route[] ? TypeOfRoutes<TNextRoutes> : {})
+    : {};
 
 export type TypeOf<
   TRoutes extends RouteMap,
   TPath extends PathsOf<TRoutes>,
-  TWithDefaultOutput extends boolean = true
+  TWithDefaultOutput extends boolean = true,
 > = TypeOfRoutes<Match<TRoutes, TPath>> & (TWithDefaultOutput extends true ? DefaultOutput : {});
 
 export type TypeAsArgs<TObject> = keyof TObject extends never
   ? []
   : RequiredKeys<TObject> extends never
-  ? [TObject] | []
-  : [TObject];
+    ? [TObject] | []
+    : [TObject];
 
 export type TypeAsParams<TObject> = keyof TObject extends never
   ? {}
   : RequiredKeys<TObject> extends never
-  ? never
-  : { params: TObject };
+    ? never
+    : { params: TObject };
 
 export type FlattenRoutesOf<TRoutes extends RouteMap> = Array<
   ValuesType<{
@@ -144,11 +160,6 @@ export interface Router<TRoutes extends RouteMap> {
     path3: T3,
     location: Location
   ): TypeOf<TRoutes, T1> | TypeOf<TRoutes, T2> | TypeOf<TRoutes, T3>;
-  getParams<TPath extends PathsOf<TRoutes>, TOptional extends boolean>(
-    path: TPath,
-    location: Location,
-    optional: TOptional
-  ): TOptional extends true ? TypeOf<TRoutes, TPath> | undefined : TypeOf<TRoutes, TPath>;
   link<TPath extends PathsOf<TRoutes>>(
     path: TPath,
     ...args: TypeAsArgs<TypeOf<TRoutes, TPath, false>>
@@ -159,7 +170,7 @@ export interface Router<TRoutes extends RouteMap> {
 
 type AppendPath<
   TPrefix extends string,
-  TPath extends string
+  TPath extends string,
 > = NormalizePath<`${TPrefix}${NormalizePath<`/${TPath}`>}`>;
 
 type MaybeUnion<T extends Record<string, any>, U extends Record<string, any>> = Omit<T, keyof U> & {
@@ -184,16 +195,14 @@ type MapRoute<TRoute extends RouteWithPath, TParents extends RouteWithPath[] = [
 
 type FromRouteMap<
   TRouteMap extends RouteMap,
-  TParents extends RouteWithPath[] = []
+  TParents extends RouteWithPath[] = [],
 > = UnionToIntersection<
   ValuesType<{
     [key in keyof TRouteMap]: MapRoute<TRouteMap[key] & { path: key & string }, TParents>;
   }>
 >;
 
-type MapRoutes<TRouteMap extends RouteMap, TParents extends RouteWithPath[] = []> = FromRouteMap<
-  TRouteMap,
-  TParents
-> extends Record<string, Route[]>
-  ? FromRouteMap<TRouteMap, TParents>
-  : never;
+type MapRoutes<TRouteMap extends RouteMap, TParents extends RouteWithPath[] = []> =
+  FromRouteMap<TRouteMap, TParents> extends Record<string, Route[]>
+    ? FromRouteMap<TRouteMap, TParents>
+    : never;

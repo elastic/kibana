@@ -70,13 +70,14 @@ The Zod types in `@kbn/inbox-common` are generated from the OpenAPI `.schema.yam
 
 ```bash
 cd x-pack/platform/packages/shared/kbn-inbox-common
-yarn openapi:generate
+pnpm openapi:generate
 ```
 
-After regenerating, run eslint over the generated files to clean up any unused imports:
+After regenerating, run oxlint and oxfmt over the generated files to clean up any unused imports:
 
 ```bash
-node scripts/eslint --fix x-pack/platform/packages/shared/kbn-inbox-common/impl/schemas/**/*.gen.ts
+node scripts/lint --fix x-pack/platform/packages/shared/kbn-inbox-common/impl/schemas
+node scripts/oxfmt x-pack/platform/packages/shared/kbn-inbox-common/impl/schemas
 ```
 
 ## RBAC
@@ -90,8 +91,8 @@ introducing a new one so existing grants continue to work.
 
 ```bash
 # Plugin unit tests
-yarn test:jest --config=x-pack/platform/plugins/shared/inbox/jest.config.js
+pnpm test:jest --config=x-pack/platform/plugins/shared/inbox/jest.config.js
 
 # Shared package tests
-yarn test:jest --config=x-pack/platform/packages/shared/kbn-inbox-common/jest.config.js
+pnpm test:jest --config=x-pack/platform/packages/shared/kbn-inbox-common/jest.config.js
 ```

@@ -18,6 +18,7 @@ import type {
   RuleTypeParams,
   SanitizedRule,
 } from '../../types';
+import type { RawRuleSnoozedInstance } from '../../saved_objects/schemas/raw_rule';
 import { DEFAULT_FLAPPING_SETTINGS } from '../../types';
 import type { RuleTaskInstance, RuleTypeRunnerContext } from '../../task_runner/types';
 
@@ -32,7 +33,9 @@ export type RuleData<Params extends RuleTypeParams> = Pick<
   | 'params'
   | 'muteAll'
   | 'mutedInstanceIds'
->;
+> & {
+  snoozedInstances?: RawRuleSnoozedInstance[];
+};
 
 interface InitializeAlertsClientOpts<Params extends RuleTypeParams> {
   alertsService: AlertsService | null;
@@ -43,6 +46,7 @@ interface InitializeAlertsClientOpts<Params extends RuleTypeParams> {
   rule: RuleData<Params>;
   ruleType: UntypedNormalizedRuleType;
   runTimestamp?: Date;
+  shouldUntrackOrphanedAlerts?: boolean;
   startedAt: Date | null;
   taskInstance: RuleTaskInstance;
 }
@@ -53,7 +57,7 @@ export const initializeAlertsClient = async <
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
+  RecoveryActionGroupId extends string,
 >({
   alertsService,
   context,
@@ -63,6 +67,7 @@ export const initializeAlertsClient = async <
   rule,
   ruleType,
   runTimestamp,
+  shouldUntrackOrphanedAlerts,
   startedAt,
   taskInstance,
 }: InitializeAlertsClientOpts<Params>) => {
@@ -112,6 +117,7 @@ export const initializeAlertsClient = async <
           alertDelay: rule.alertDelay?.active ?? 0,
           muteAll: rule.muteAll,
           mutedInstanceIds: rule.mutedInstanceIds,
+          snoozedInstances: rule.snoozedInstances,
         },
       })) ?? null;
 
@@ -138,6 +144,8 @@ export const initializeAlertsClient = async <
     runTimestamp,
     activeAlertsFromState: alertRawInstances,
     recoveredAlertsFromState: alertRecoveredRawInstances,
+    snoozedInstances: rule.snoozedInstances,
+    shouldUntrackOrphanedAlerts,
   });
 
   return alertsClient;

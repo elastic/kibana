@@ -11,7 +11,7 @@ import { BehaviorSubject, Subject } from 'rxjs';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import type { DashboardApi } from '@kbn/dashboard-plugin/public';
 import { DashboardRenderer } from '@kbn/dashboard-plugin/public';
-import type { ActionButton } from '@kbn/agent-builder-browser/attachments';
+import { ActionButtonType, type ActionButton } from '@kbn/agent-builder-browser/attachments';
 import type { DashboardAttachment } from '@kbn/agent-builder-dashboards-common/types';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
@@ -38,20 +38,26 @@ describe('DashboardCanvasAttachment', () => {
   const createMockDashboardApi = (
     overrides: Partial<Pick<DashboardApi, 'isManaged' | 'isEditableByUser'>> = {}
   ): DashboardApi & {
-    dataViews$: BehaviorSubject<any[]>;
+    children$: BehaviorSubject<Record<string, unknown>>;
+    dataSources$: BehaviorSubject<any[]>;
+    isApproximate$: BehaviorSubject<boolean>;
   } => {
-    const dataViews$ = new BehaviorSubject<any[]>([]);
+    const children$ = new BehaviorSubject<Record<string, unknown>>({});
+    const dataSources$ = new BehaviorSubject<any[]>([]);
     const filters$ = new BehaviorSubject<Filter[]>([]);
+    const isApproximate$ = new BehaviorSubject(false);
     const query$ = new BehaviorSubject<Query | undefined>(undefined);
     const timeRange$ = new BehaviorSubject({ from: 'now-15m', to: 'now' });
 
     return {
+      children$,
       locator: {
         navigate: jest.fn().mockResolvedValue(undefined),
       },
-      dataViews$,
+      dataSources$,
       filters$,
       forceRefresh: jest.fn(),
+      isApproximate$,
       query$,
       isEditableByUser: true,
       isManaged: false,
@@ -59,6 +65,7 @@ describe('DashboardCanvasAttachment', () => {
       runInteractiveSave: jest.fn().mockResolvedValue({ id: 'new-dashboard-id' }),
       savedObjectId$: new BehaviorSubject<string | undefined>(undefined),
       setFilters: jest.fn((nextFilters?: Filter[]) => filters$.next(nextFilters ?? [])),
+      setEsqlApproximation: jest.fn((isApproximate: boolean) => isApproximate$.next(isApproximate)),
       setQuery: jest.fn((nextQuery?: Query) => query$.next(nextQuery)),
       setViewMode: jest.fn(),
       setTimeRange: jest.fn((nextTimeRange?: { from: string; to: string }) => {
@@ -69,7 +76,9 @@ describe('DashboardCanvasAttachment', () => {
       timeRange$,
       ...overrides,
     } as unknown as DashboardApi & {
-      dataViews$: BehaviorSubject<any[]>;
+      children$: BehaviorSubject<Record<string, unknown>>;
+      dataSources$: BehaviorSubject<any[]>;
+      isApproximate$: BehaviorSubject<boolean>;
     };
   };
 
@@ -230,10 +239,19 @@ describe('DashboardCanvasAttachment', () => {
 
     expect(registerActionButtons).toHaveBeenCalledWith(
       expect.arrayContaining([
-        expect.objectContaining({ label: 'Edit in Dashboards' }),
+        expect.objectContaining({ label: 'Edit in Dashboard' }),
         expect.objectContaining({ label: 'Save' }),
       ])
     );
+  });
+
+  it('registers Edit in Dashboard as the primary action and Save as a secondary action', async () => {
+    const { registerActionButtons } = await renderDashboardCanvasAttachment();
+
+    expect(registerActionButtons).toHaveBeenCalledWith([
+      expect.objectContaining({ label: 'Edit in Dashboard', type: ActionButtonType.PRIMARY }),
+      expect.objectContaining({ label: 'Save', type: ActionButtonType.SECONDARY }),
+    ]);
   });
 
   it('registers disabled action buttons with an explanation when dashboard write access is unavailable', async () => {
@@ -245,7 +263,7 @@ describe('DashboardCanvasAttachment', () => {
     expect(registerActionButtons).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
-          label: 'Edit in Dashboards',
+          label: 'Edit in Dashboard',
           disabled: true,
           disabledReason: 'You need dashboard write permissions to edit or save dashboards.',
         }),
@@ -275,7 +293,7 @@ describe('DashboardCanvasAttachment', () => {
     expect(registerActionButtons).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
-          label: 'Edit in Dashboards',
+          label: 'Edit in Dashboard',
           disabled: true,
           disabledReason: 'Managed dashboards are read-only.',
         }),
@@ -305,7 +323,7 @@ describe('DashboardCanvasAttachment', () => {
     expect(registerActionButtons).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
-          label: 'Edit in Dashboards',
+          label: 'Edit in Dashboard',
           disabled: true,
           disabledReason: 'You do not have permission to edit this dashboard.',
         }),
@@ -318,7 +336,7 @@ describe('DashboardCanvasAttachment', () => {
     );
   });
 
-  describe('Edit in Dashboards disabled states', () => {
+  describe('Edit in Dashboard disabled states', () => {
     it('should not navigate for managed dashboards', async () => {
       const attachmentWithOrigin: DashboardAttachment = {
         ...mockAttachment,
@@ -334,7 +352,7 @@ describe('DashboardCanvasAttachment', () => {
         );
 
       const buttons: ActionButton[] = registerActionButtons.mock.calls.at(-1)?.[0] ?? [];
-      const editButton = buttons.find((b) => b.label === 'Edit in Dashboards');
+      const editButton = buttons.find((b) => b.label === 'Edit in Dashboard');
 
       await act(async () => {
         await editButton?.handler();
@@ -360,7 +378,7 @@ describe('DashboardCanvasAttachment', () => {
         );
 
       const buttons: ActionButton[] = registerActionButtons.mock.calls.at(-1)?.[0] ?? [];
-      const editButton = buttons.find((b) => b.label === 'Edit in Dashboards');
+      const editButton = buttons.find((b) => b.label === 'Edit in Dashboard');
 
       await act(async () => {
         await editButton?.handler();
@@ -376,7 +394,7 @@ describe('DashboardCanvasAttachment', () => {
         await renderDashboardCanvasAttachment({}, { canWriteDashboards: false });
 
       const buttons: ActionButton[] = registerActionButtons.mock.calls.at(-1)?.[0] ?? [];
-      const editButton = buttons.find((b) => b.label === 'Edit in Dashboards');
+      const editButton = buttons.find((b) => b.label === 'Edit in Dashboard');
 
       await act(async () => {
         await editButton?.handler();
@@ -399,6 +417,41 @@ describe('DashboardCanvasAttachment', () => {
         showQueryMenu: false,
         useDefaultBehaviors: false,
       })
+    );
+  });
+
+  it('configures Fast mode for the dashboard preview', async () => {
+    const { mockApi } = await renderDashboardCanvasAttachment();
+
+    expect(getLatestSearchBarProps()?.esqlApproximation).toEqual(
+      expect.objectContaining({
+        isApproximate: false,
+        disabled: true,
+      })
+    );
+
+    act(() => {
+      mockApi.children$.next({
+        'esql-panel': {
+          esql$: new BehaviorSubject([{ esql: 'FROM logs | LIMIT 10' }]),
+          approximationApplied$: new BehaviorSubject<boolean | undefined>(undefined),
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(getLatestSearchBarProps()?.esqlApproximation).toEqual(
+        expect.objectContaining({ disabled: false })
+      );
+    });
+
+    act(() => {
+      getLatestSearchBarProps()?.esqlApproximation.onChange(true);
+    });
+
+    expect(mockApi.setEsqlApproximation).toHaveBeenCalledWith(true);
+    expect(getLatestSearchBarProps()?.esqlApproximation).toEqual(
+      expect.objectContaining({ isApproximate: true })
     );
   });
 
@@ -477,7 +530,7 @@ describe('DashboardCanvasAttachment', () => {
     );
 
     act(() => {
-      mockApi.dataViews$.next(nextDataViews as any);
+      mockApi.dataSources$.next(nextDataViews as any);
     });
 
     expect(getLatestSearchBarProps()).toEqual(
@@ -535,13 +588,13 @@ describe('DashboardCanvasAttachment', () => {
     expect(mockApi.forceRefresh).toHaveBeenCalled();
   });
 
-  describe('Edit in Dashboards button', () => {
+  describe('Edit in Dashboard button', () => {
     it('should call closeCanvas and openSidebarConversation', async () => {
       const { registerActionButtons, closeCanvas, openSidebarConversation, mockApi } =
         await renderDashboardCanvasAttachment();
 
       const buttons: ActionButton[] = registerActionButtons.mock.calls.at(-1)?.[0] ?? [];
-      const editButton = buttons.find((b) => b.label === 'Edit in Dashboards');
+      const editButton = buttons.find((b) => b.label === 'Edit in Dashboard');
 
       await act(async () => {
         await editButton?.handler();
@@ -556,7 +609,7 @@ describe('DashboardCanvasAttachment', () => {
       const { registerActionButtons, mockApi } = await renderDashboardCanvasAttachment();
 
       const buttons: ActionButton[] = registerActionButtons.mock.calls.at(-1)?.[0] ?? [];
-      const editButton = buttons.find((b) => b.label === 'Edit in Dashboards');
+      const editButton = buttons.find((b) => b.label === 'Edit in Dashboard');
 
       await act(async () => {
         await editButton?.handler();
@@ -567,6 +620,7 @@ describe('DashboardCanvasAttachment', () => {
           viewMode: 'edit',
           title: 'Test Dashboard',
           description: 'Test Description',
+          changedBy: ['agent'],
         })
       );
     });
@@ -584,7 +638,7 @@ describe('DashboardCanvasAttachment', () => {
       });
 
       const buttons: ActionButton[] = registerActionButtons.mock.calls.at(-1)?.[0] ?? [];
-      const editButton = buttons.find((b) => b.label === 'Edit in Dashboards');
+      const editButton = buttons.find((b) => b.label === 'Edit in Dashboard');
 
       await act(async () => {
         await editButton?.handler();
@@ -613,7 +667,7 @@ describe('DashboardCanvasAttachment', () => {
 
       expect(checkSavedDashboardExist).toHaveBeenCalledWith('existing-dashboard-id');
       const buttons: ActionButton[] = registerActionButtons.mock.calls.at(-1)?.[0] ?? [];
-      const editButton = buttons.find((b) => b.label === 'Edit in Dashboards');
+      const editButton = buttons.find((b) => b.label === 'Edit in Dashboard');
 
       await act(async () => {
         await editButton?.handler();
@@ -640,7 +694,7 @@ describe('DashboardCanvasAttachment', () => {
 
       expect(checkSavedDashboardExist).toHaveBeenCalledWith('deleted-dashboard-id');
       const buttons: ActionButton[] = registerActionButtons.mock.calls.at(-1)?.[0] ?? [];
-      const editButton = buttons.find((b) => b.label === 'Edit in Dashboards');
+      const editButton = buttons.find((b) => b.label === 'Edit in Dashboard');
 
       await act(async () => {
         await editButton?.handler();
@@ -834,6 +888,13 @@ describe('DashboardCanvasAttachment', () => {
         }),
         {}
       );
+    });
+
+    it('labels the rendered dashboard state as an agent change', async () => {
+      await renderDashboardCanvasAttachment();
+
+      const { getCreationOptions } = (DashboardRenderer as jest.Mock).mock.calls[0][0];
+      await expect(getCreationOptions()).resolves.toMatchObject({ changedBy: ['agent'] });
     });
 
     it('renders a fallback callout when the dashboard renderer throws', async () => {

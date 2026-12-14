@@ -9,6 +9,16 @@
 import { getFileDataIndexName, getFileMetadataIndexName } from '@kbn/fleet-plugin/common';
 import { EndpointSortableField } from './types';
 
+export const ENDPOINT_POLICY_PRESET = {
+  EDR_COMPLETE: 'EDRComplete',
+  NGAV: 'NGAV',
+  EDR_ESSENTIAL: 'EDREssential',
+  DATA_COLLECTION: 'DataCollection',
+} as const;
+
+export type EndpointPolicyPreset =
+  (typeof ENDPOINT_POLICY_PRESET)[keyof typeof ENDPOINT_POLICY_PRESET];
+
 /** for index patterns `.logs-endpoint.actions-* and .logs-endpoint.action.responses-*`*/
 export const ENDPOINT_ACTIONS_DS = '.logs-endpoint.actions';
 export const ENDPOINT_ACTIONS_INDEX = `${ENDPOINT_ACTIONS_DS}-default`;
@@ -102,6 +112,7 @@ export const RUN_SCRIPT_ROUTE = `${BASE_ENDPOINT_ACTION_ROUTE}/run_script`;
 export const MEMORY_DUMP_ROUTE = `${BASE_ENDPOINT_ACTION_ROUTE}/memory_dump`;
 export const CANCEL_ROUTE = `${BASE_ENDPOINT_ACTION_ROUTE}/cancel`;
 export const CUSTOM_SCRIPTS_ROUTE = `${BASE_INTERNAL_ENDPOINT_ACTION_ROUTE}/custom_scripts`;
+export const EXPORT_PROVIDERS_ROUTE = `${BASE_INTERNAL_ENDPOINT_ACTION_ROUTE}/export_providers`;
 
 /** Endpoint Actions Routes */
 export const ACTION_STATUS_ROUTE = `${BASE_ENDPOINT_ROUTE}/action_status`;
@@ -137,6 +148,9 @@ export const ENDPOINT_SEARCH_STRATEGY = 'endpointSearchStrategy';
 
 /** Endpoint Exceptions routes */
 export const ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE = `${BASE_INTERNAL_ENDPOINT_ROUTE}/endpoint_exceptions_per_policy_opt_in`;
+
+/** Custom YARA signatures */
+export const CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE = `${BASE_INTERNAL_ENDPOINT_ROUTE}/custom_yara_signatures/_validate`;
 
 /** Search strategy keys */
 export const ENDPOINT_PACKAGE_POLICIES_STATS_STRATEGY = 'endpointPackagePoliciesStatsStrategy';

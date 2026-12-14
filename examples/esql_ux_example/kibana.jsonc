@@ -1,7 +1,7 @@
 {
   "type": "plugin",
   "id": "@kbn/esql-ux-example-plugin",
-  "owner": "@elastic/kibana-esql",
+  "owner": "@elastic/kibana-discover",
   "group": "platform",
   "visibility": "private",
   "plugin": {
@@ -17,7 +17,6 @@
       "developerExamples",
       "esql",
       "kibanaReact",
-      "kibanaUtils",
       "uiActions"
     ]
   }

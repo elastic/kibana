@@ -5,11 +5,18 @@
  * 2.0.
  */
 
+import { HISTOGRAM_OTHER_BREAKDOWN } from '../constants';
 import {
+  clampBucketInterval,
   computeBucketInterval,
+  countEpisodesByBreakdown,
+  limitBreakdownSeries,
+  mergeBucketCounts,
+  sumBreakdownTotals,
   generateTimeBuckets,
   computeOverlapCounts,
   formatHistogramDatatable,
+  intervalToMs,
   type HistogramEpisodeRow,
   type TimeBucket,
 } from './histogram_utils';
@@ -36,6 +43,20 @@ describe('computeBucketInterval', () => {
   });
   it('returns 1w for ranges > 30 days', () => {
     expect(computeBucketInterval(0, 31 * DAY)).toBe('1w');
+  });
+});
+
+describe('intervalToMs', () => {
+  it('converts numeric-prefixed intervals', () => {
+    expect(intervalToMs('1m')).toBe(MIN);
+    expect(intervalToMs('1h')).toBe(HOUR);
+    expect(intervalToMs('6h')).toBe(6 * HOUR);
+    expect(intervalToMs('1d')).toBe(DAY);
+  });
+
+  it('converts bare single-letter intervals', () => {
+    expect(intervalToMs('h')).toBe(HOUR);
+    expect(intervalToMs('d')).toBe(DAY);
   });
 });
 
@@ -128,29 +149,13 @@ describe('computeOverlapCounts', () => {
     expect(counts[1].count).toBe(1);
   });
 
-  it('treats a manually deactivated episode (episode.status=active, effective_status=inactive) as still ongoing up to now', () => {
-    // episode.status is 'active' in the events index — no recovery event was fired.
-    // The episode is capped at nowMs so it appears in buckets up to the current time,
-    // letting breakdown-by-effective_status show it as 'inactive' near the right edge.
-    const deactivated: HistogramEpisodeRow = {
+  it('uses episode.status as the breakdown label for the status breakdown', () => {
+    const inactiveEpisode: HistogramEpisodeRow = {
       first_timestamp: new Date(t0).toISOString(),
       last_timestamp: new Date(t0 + HOUR).toISOString(),
-      'episode.status': 'active',
-      effective_status: 'inactive',
+      'episode.status': 'inactive',
     };
-    const counts = computeOverlapCounts([deactivated], [BUCKET_1, BUCKET_2]);
-    expect(counts[0].count).toBe(1);
-    expect(counts[1].count).toBe(1); // still present — will appear as inactive via effective_status
-  });
-
-  it('uses effective_status as the breakdown label for manually deactivated episodes', () => {
-    const deactivated: HistogramEpisodeRow = {
-      first_timestamp: new Date(t0).toISOString(),
-      last_timestamp: new Date(t0 + HOUR).toISOString(),
-      'episode.status': 'active',
-      effective_status: 'inactive',
-    };
-    const counts = computeOverlapCounts([deactivated], [BUCKET_1], 'effective_status');
+    const counts = computeOverlapCounts([inactiveEpisode], [BUCKET_1], 'episode.status');
     expect(counts.find((c) => c.breakdown === 'inactive')?.count).toBe(1);
     expect(counts.find((c) => c.breakdown === 'active')).toBeUndefined();
   });
@@ -166,8 +171,8 @@ describe('computeOverlapCounts', () => {
   it('emits no row for a bucket with no overlapping episodes when a breakdown is active', () => {
     // Episode falls entirely outside BUCKET_1 — the bucket is absent from the result.
     // Gap-filling (zero-count rows for the full time range) is handled in useEpisodesHistogramQuery.
-    const ep = { ...inactive(t0 + HOUR + MIN, t0 + 2 * HOUR), effective_status: 'active' };
-    const counts = computeOverlapCounts([ep], [BUCKET_1], 'effective_status');
+    const ep = inactive(t0 + HOUR + MIN, t0 + 2 * HOUR);
+    const counts = computeOverlapCounts([ep], [BUCKET_1], 'episode.status');
     expect(counts).toHaveLength(0);
   });
 });
@@ -203,5 +208,142 @@ describe('formatHistogramDatatable', () => {
       'episode.status'
     );
     expect(table.rows[0]['episode.status']).toBeNull();
+  });
+});
+
+describe('clampBucketInterval', () => {
+  it('returns the interval unchanged when the bucket count fits', () => {
+    expect(clampBucketInterval(0, 16 * HOUR, '1m')).toBe('1m');
+    expect(clampBucketInterval(0, DAY, '1m')).toBe('2m');
+    expect(clampBucketInterval(0, 1000 * MIN, 'm')).toBe('m');
+  });
+
+  it('scales the interval by the smallest factor that fits within the cap', () => {
+    expect(clampBucketInterval(0, 1001 * MIN, 'm')).toBe('2m');
+    expect(clampBucketInterval(0, 30 * DAY, '1m')).toBe('44m');
+    expect(clampBucketInterval(0, 30 * DAY, '1m', 100)).toBe('432m');
+  });
+
+  it('keeps multi-unit prefixes when scaling', () => {
+    expect(clampBucketInterval(0, 3000 * 5 * MIN, '5m')).toBe('15m');
+  });
+
+  it('counts the extra bucket created by aligning an unaligned start', () => {
+    const startMs = 30_000;
+    const endMs = startMs + 1000 * MIN;
+
+    expect(generateTimeBuckets(startMs, endMs, '1m')).toHaveLength(1001);
+    const interval = clampBucketInterval(startMs, endMs, '1m');
+    expect(interval).toBe('2m');
+    expect(generateTimeBuckets(startMs, endMs, interval).length).toBeLessThanOrEqual(1000);
+  });
+
+  it('returns unknown formats unchanged', () => {
+    expect(clampBucketInterval(0, 365 * DAY, 'auto')).toBe('auto');
+  });
+});
+
+describe('mergeBucketCounts', () => {
+  it('sums counts for the same bucket and breakdown across sources in first-seen order', () => {
+    expect(
+      mergeBucketCounts(
+        [
+          { bucketStart: 0, count: 2, breakdown: 'active' },
+          { bucketStart: HOUR, count: 1, breakdown: 'active' },
+        ],
+        [
+          { bucketStart: 0, count: 3, breakdown: 'active' },
+          { bucketStart: 0, count: 4, breakdown: 'inactive' },
+        ]
+      )
+    ).toEqual([
+      { bucketStart: 0, count: 5, breakdown: 'active' },
+      { bucketStart: HOUR, count: 1, breakdown: 'active' },
+      { bucketStart: 0, count: 4, breakdown: 'inactive' },
+    ]);
+  });
+
+  it('sums counts without a breakdown', () => {
+    expect(
+      mergeBucketCounts([{ bucketStart: 0, count: 1 }], [{ bucketStart: 0, count: 2 }])
+    ).toEqual([{ bucketStart: 0, count: 3 }]);
+  });
+});
+
+describe('countEpisodesByBreakdown', () => {
+  it('counts episodes per breakdown value, using unknown for missing values', () => {
+    const row = (ruleId: string | null): HistogramEpisodeRow => ({
+      first_timestamp: '2024-01-01T00:00:00.000Z',
+      last_timestamp: '2024-01-01T01:00:00.000Z',
+      'episode.status': 'inactive',
+      'rule.id': ruleId,
+    });
+
+    expect(countEpisodesByBreakdown([row('a'), row('a'), row('b'), row(null)], 'rule.id')).toEqual({
+      a: 2,
+      b: 1,
+      unknown: 1,
+    });
+  });
+});
+
+describe('sumBreakdownTotals', () => {
+  it('sums totals for the same breakdown value across sources', () => {
+    expect(sumBreakdownTotals({ a: 1, b: 2 }, { b: 3, c: 4 })).toEqual({ a: 1, b: 5, c: 4 });
+  });
+});
+
+describe('limitBreakdownSeries', () => {
+  const OTHER = HISTOGRAM_OTHER_BREAKDOWN;
+
+  it('keeps the top values and folds the rest, including pre-folded counts, into one series', () => {
+    const counts = [
+      { bucketStart: 0, count: 5, breakdown: 'a' },
+      { bucketStart: 0, count: 3, breakdown: 'b' },
+      { bucketStart: 0, count: 2, breakdown: 'c' },
+      { bucketStart: HOUR, count: 1, breakdown: 'c' },
+      { bucketStart: 0, count: 4, breakdown: OTHER },
+    ];
+
+    expect(limitBreakdownSeries(counts, { a: 9, b: 6, c: 2, [OTHER]: 100 }, 2)).toEqual([
+      { bucketStart: 0, count: 5, breakdown: 'a' },
+      { bucketStart: 0, count: 3, breakdown: 'b' },
+      { bucketStart: 0, count: 6, breakdown: OTHER },
+      { bucketStart: HOUR, count: 1, breakdown: OTHER },
+    ]);
+  });
+
+  it('breaks total ties by value in ascending order', () => {
+    const counts = [
+      { bucketStart: 0, count: 1, breakdown: 'b' },
+      { bucketStart: 0, count: 1, breakdown: 'a' },
+    ];
+
+    expect(limitBreakdownSeries(counts, { b: 1, a: 1 }, 1)).toEqual([
+      { bucketStart: 0, count: 1, breakdown: 'a' },
+      { bucketStart: 0, count: 1, breakdown: OTHER },
+    ]);
+  });
+
+  it('orders series by rank with Other last', () => {
+    const counts = [
+      { bucketStart: 0, count: 1, breakdown: 'low' },
+      { bucketStart: 0, count: 2, breakdown: OTHER },
+      { bucketStart: 0, count: 3, breakdown: 'high' },
+      { bucketStart: HOUR, count: 4, breakdown: 'high' },
+    ];
+
+    expect(
+      limitBreakdownSeries(counts, { low: 1, high: 7 }).map(({ breakdown }) => breakdown)
+    ).toEqual(['high', 'high', 'low', OTHER]);
+  });
+
+  it('leaves counts unchanged when there are no more values than the limit', () => {
+    const counts = [
+      { bucketStart: 0, count: 2, breakdown: 'active' },
+      { bucketStart: 0, count: 1, breakdown: 'inactive' },
+    ];
+
+    expect(limitBreakdownSeries(counts, { active: 2, inactive: 1 })).toEqual(counts);
   });
 });

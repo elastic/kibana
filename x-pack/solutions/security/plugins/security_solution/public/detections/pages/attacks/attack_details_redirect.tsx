@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { useSelector } from 'react-redux';
+import { useSelector } from 'react-redux-v7';
 import { Redirect, useLocation, useParams } from 'react-router-dom';
 
 import moment from 'moment';
@@ -14,7 +14,8 @@ import { encode } from '@kbn/rison';
 import { ATTACKS_PATH, DEFAULT_ALERTS_INDEX } from '../../../../common/constants';
 import { URL_PARAM_KEY } from '../../../common/hooks/use_url_state';
 import { inputsSelectors } from '../../../common/store';
-import { resolveAttackFlyoutParams } from './utils';
+import { FLYOUT_V2_URL_PARAM } from '../../../flyout_v2/shared/url_state/flyout_v2_url_param';
+import { resolveAttackFlyoutV2Params } from './utils';
 
 export const AttackDetailsRedirect = () => {
   const { attackId } = useParams<{ attackId: string }>();
@@ -56,12 +57,12 @@ export const AttackDetailsRedirect = () => {
 
   const kqlAppQuery = encode({ language: 'kuery', query: `_id: ${attackId}` });
 
-  const currentFlyoutParams = searchParams.get(URL_PARAM_KEY.flyout);
+  const currentFlyoutV2Params = searchParams.get(FLYOUT_V2_URL_PARAM);
 
   const urlParams = new URLSearchParams({
     [URL_PARAM_KEY.appQuery]: kqlAppQuery,
     [URL_PARAM_KEY.timerange]: timerange,
-    [URL_PARAM_KEY.flyout]: resolveAttackFlyoutParams({ index, attackId }, currentFlyoutParams),
+    [FLYOUT_V2_URL_PARAM]: resolveAttackFlyoutV2Params({ index, attackId }, currentFlyoutV2Params),
   });
 
   const url = `${ATTACKS_PATH}?${urlParams.toString()}`;

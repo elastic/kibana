@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { z } from '@kbn/zod';
 import fs from 'fs';
 import path from 'path';
 import type { CoreSetup, IRouter, Logger } from '@kbn/core/server';
@@ -15,9 +15,12 @@ import { getIndexPatternSettings } from './lib/get_index_pattern_settings';
 import { initMVTRoutes } from './mvt/mvt_routes';
 import { initIndexingRoutes } from './data_indexing/indexing_routes';
 import type { StartDeps } from './types';
+import { registerRoutes } from './api';
 
 export function initRoutes(coreSetup: CoreSetup<StartDeps>, logger: Logger) {
   const router: IRouter<DataRequestHandlerContext> = coreSetup.http.createRouter();
+
+  registerRoutes(coreSetup.http, logger);
 
   router.versioned
     .get({
@@ -36,10 +39,12 @@ export function initRoutes(coreSetup: CoreSetup<StartDeps>, logger: Logger) {
         version: '1',
         validate: {
           request: {
-            params: schema.object({
-              fontstack: schema.string(),
-              range: schema.string(),
-            }),
+            params: z
+              .object({
+                fontstack: z.string(),
+                range: z.string(),
+              })
+              .strict(),
           },
         },
       },
@@ -82,9 +87,11 @@ export function initRoutes(coreSetup: CoreSetup<StartDeps>, logger: Logger) {
         version: '1',
         validate: {
           request: {
-            query: schema.object({
-              indexPatternTitle: schema.string(),
-            }),
+            query: z
+              .object({
+                indexPatternTitle: z.string(),
+              })
+              .strict(),
           },
         },
       },

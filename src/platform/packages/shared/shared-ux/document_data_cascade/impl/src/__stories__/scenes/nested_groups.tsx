@@ -45,19 +45,22 @@ export const CascadeNestedGridImplementation: StoryObj<
 
     const generateGroupFieldRecord = useCallback(
       (nodePath?: string[], nodePathMap?: Record<string, string>) => {
-        return groupByFields.reduce<Record<string, string>>((acc, field) => {
-          return {
-            ...acc,
-            [field]:
-              nodePathMap && nodePath?.indexOf(field) !== -1
-                ? nodePathMap[field]
-                : /purchase_date/.test(field)
-                ? faker.date.past({ years: 2 }).toLocaleDateString()
-                : /order_value/.test(field)
-                ? faker.commerce.price({ min: 100, max: 10000, symbol: '$' })
-                : faker.person.fullName(),
-          };
-        }, {} as Record<string, string>);
+        return groupByFields.reduce<Record<string, string>>(
+          (acc, field) => {
+            return {
+              ...acc,
+              [field]:
+                nodePathMap && nodePath?.indexOf(field) !== -1
+                  ? nodePathMap[field]
+                  : /purchase_date/.test(field)
+                    ? faker.date.past({ years: 2 }).toLocaleDateString()
+                    : /order_value/.test(field)
+                      ? faker.commerce.price({ min: 100, max: 10000, symbol: '$' })
+                      : faker.person.fullName(),
+            };
+          },
+          {} as Record<string, string>
+        );
       },
       [groupByFields]
     );
@@ -164,7 +167,7 @@ export const CascadeNestedGridImplementation: StoryObj<
     >(
       () => [
         {
-          iconType: 'arrowDown',
+          iconType: 'chevronSingleDown',
           iconSide: 'right',
           onClick: () => {
             /** Noop click handler */

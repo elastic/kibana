@@ -6,12 +6,14 @@
  */
 
 import type { Logger } from '@kbn/logging';
-import type { DashboardPluginStart, DashboardState } from '@kbn/dashboard-plugin/server';
+import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
+import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import type { DashboardAttachmentData } from '@kbn/agent-builder-dashboards-common';
 import {
   DASHBOARD_ATTACHMENT_TYPE,
   attachmentDataToDashboardState,
 } from '@kbn/agent-builder-dashboards-common';
+import { DASHBOARD_KI_TYPE } from '@kbn/agent-builder-elastic-ai-index-ki-types';
 import { createDashboardSmlType } from './dashboard';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 
@@ -93,16 +95,26 @@ const createDashboardClient = ({
         version: 'v1',
       },
     }),
-  } as jest.Mocked<DashboardPluginStart['client']>);
+    create: jest.fn(),
+    update: jest.fn(),
+  }) as jest.Mocked<DashboardPluginStart['client']>;
 
 const createLogger = (): Logger =>
   ({
     warn: jest.fn(),
-  } as unknown as Logger);
+  }) as unknown as Logger;
 
-const createSavedObjectsClient = () => ({} as never);
+const createSavedObjectsClient = () => ({}) as never;
 
 describe('dashboardSmlType', () => {
+  it('equals DASHBOARD_KI_TYPE', () => {
+    const dashboardSmlType = createDashboardSmlType({
+      getDashboardClient: async () => createDashboardClient(),
+    });
+
+    expect(dashboardSmlType.id).toBe(DASHBOARD_KI_TYPE);
+  });
+
   it('lists dashboards across all spaces', async () => {
     const finder = {
       find: jest.fn().mockReturnValue(
@@ -161,30 +173,25 @@ describe('dashboardSmlType', () => {
       getDashboardClient: async () => dashboardClient,
     });
 
-    const result = await dashboardSmlType.getSmlData('dashboard-1', {
+    const result = await dashboardSmlType.getSmlEntry('dashboard-1', {
       esClient: {} as never,
       logger: createLogger(),
       savedObjectsClient,
     } as never);
 
-    expect(result).toEqual({
-      chunks: [
-        expect.objectContaining({
-          type: 'dashboard',
-          title: 'System Overview',
-          permissions: {
-            kibana: { privileges: [{ name: 'saved_object:dashboard/get' }] },
-            elasticsearch: { indices: [] },
-          },
-        }),
-      ],
-    });
-    expect(result?.chunks[0].content).toContain('System Overview');
-    expect(result?.chunks[0].content).toContain('Main dashboard for key metrics');
-    expect(result?.chunks[0].content).toContain('CPU Usage');
-    expect(result?.chunks[0].content).toContain('Operations');
-    expect(result?.chunks[0].content).toContain('2 panels');
-    expect(result?.chunks[0].content).toContain('1 sections');
+    expect(result).toEqual(
+      expect.objectContaining({
+        type: 'dashboard',
+        title: 'System Overview',
+      })
+    );
+    expect(result).not.toHaveProperty('permissions');
+    expect(result?.content).toContain('System Overview');
+    expect(result?.content).toContain('Main dashboard for key metrics');
+    expect(result?.content).toContain('CPU Usage');
+    expect(result?.content).toContain('Operations');
+    expect(result?.content).toContain('2 panels');
+    expect(result?.content).toContain('1 sections');
   });
 
   it('converts saved dashboards into dashboard attachments with origin', async () => {
@@ -196,20 +203,24 @@ describe('dashboardSmlType', () => {
 
     const result = await dashboardSmlType.toAttachment(
       {
-        id: 'chunk-1',
         type: 'dashboard',
         title: 'System Overview',
-        origin_id: 'dashboard-1',
-        origin: { uri: 'dashboard://dashboard-1' },
         content: '...',
-        created_at: '2025-01-01T00:00:00.000Z',
+        id: 'chunk-1',
+        '@timestamp': '2025-01-01T00:00:00.000Z',
         updated_at: '2025-01-01T00:00:00.000Z',
-        spaces: ['default'],
-        permissions: {
-          kibana: { privileges: [{ name: 'saved_object:dashboard/get' }] },
-          elasticsearch: { indices: [] },
+        references: [{ uri: 'dashboard://dashboard-1', relation: 'derived_from' }],
+        governance: {
+          provenance: {
+            created_by: { uri: 'crawler://sml', metadata: { ingestion_method: 'crawled' } },
+            updated_by: { uri: 'crawler://sml', metadata: { ingestion_method: 'crawled' } },
+          },
         },
-        ingestion_method: 'crawled',
+        permissions: {
+          kibana: {
+            privileges: [{ space: 'default', name: ['ai_index:dashboard/read'], count: 1 }],
+          },
+        },
       },
       {
         request: {} as never,
@@ -258,20 +269,24 @@ describe('dashboardSmlType', () => {
 
     const result = await dashboardSmlType.toAttachment(
       {
-        id: 'chunk-2',
         type: 'dashboard',
         title: 'API Lens Dashboard',
-        origin_id: 'dashboard-2',
-        origin: { uri: 'dashboard://dashboard-2' },
         content: '...',
-        created_at: '2025-01-01T00:00:00.000Z',
+        id: 'chunk-2',
+        '@timestamp': '2025-01-01T00:00:00.000Z',
         updated_at: '2025-01-01T00:00:00.000Z',
-        spaces: ['default'],
-        permissions: {
-          kibana: { privileges: [{ name: 'saved_object:dashboard/get' }] },
-          elasticsearch: { indices: [] },
+        references: [{ uri: 'dashboard://dashboard-2', relation: 'derived_from' }],
+        governance: {
+          provenance: {
+            created_by: { uri: 'crawler://sml', metadata: { ingestion_method: 'crawled' } },
+            updated_by: { uri: 'crawler://sml', metadata: { ingestion_method: 'crawled' } },
+          },
         },
-        ingestion_method: 'crawled',
+        permissions: {
+          kibana: {
+            privileges: [{ space: 'default', name: ['ai_index:dashboard/read'], count: 1 }],
+          },
+        },
       },
       {
         request: {} as never,
@@ -302,6 +317,22 @@ describe('dashboardSmlType', () => {
     ]);
   });
 
+  it('getPermissions returns the ai_index:dashboard/read action', () => {
+    const dashboardSmlType = createDashboardSmlType({
+      getDashboardClient: async () => createDashboardClient(),
+    });
+
+    const permissions = dashboardSmlType.getPermissions!('dashboard-1', {
+      esClient: {} as never,
+      logger: createLogger(),
+      savedObjectsClient: createSavedObjectsClient(),
+    } as never);
+
+    expect(permissions).toEqual({
+      kibana: { privileges: { name: ['ai_index:dashboard/read'] } },
+    });
+  });
+
   it('creates requestHandlerContext from savedObjectsClient for SML reads', async () => {
     const dashboardClient = createDashboardClient();
     const savedObjectsClient = createSavedObjectsClient();
@@ -309,16 +340,50 @@ describe('dashboardSmlType', () => {
       getDashboardClient: async () => dashboardClient,
     });
 
-    const result = await dashboardSmlType.getSmlData('dashboard-1', {
+    const result = await dashboardSmlType.getSmlEntry('dashboard-1', {
       esClient: {} as never,
       logger: createLogger(),
       savedObjectsClient,
     } as never);
 
     expect(result).toEqual(
-      expect.objectContaining({
-        chunks: [expect.objectContaining({ type: 'dashboard', title: 'System Overview' })],
-      })
+      expect.objectContaining({ type: 'dashboard', title: 'System Overview' })
     );
+  });
+
+  describe('searchByTitle', () => {
+    const search = async (title: string) => {
+      const find = jest.fn().mockResolvedValue({
+        saved_objects: [
+          { id: 'dash-1', attributes: { title: 'Sales overview' } },
+          { id: 'dash-2', attributes: {} },
+        ],
+      });
+      const dashboardSmlType = createDashboardSmlType({
+        getDashboardClient: async () => createDashboardClient(),
+      });
+      const results = await dashboardSmlType.searchByTitle!({ title, size: 5 }, {
+        savedObjectsClient: { find },
+      } as never);
+      return { find, results };
+    };
+
+    it('searches the title by prefix and maps the results', async () => {
+      const { find, results } = await search('sal');
+
+      expect(find).toHaveBeenCalledWith({
+        type: 'dashboard',
+        fields: ['title'],
+        perPage: 5,
+        sort: [{ field: 'updated_at', order: 'desc' }],
+        search: 'sal*',
+        searchFields: ['title'],
+        defaultSearchOperator: 'AND',
+      });
+      expect(results).toEqual([
+        { originId: 'dash-1', title: 'Sales overview' },
+        { originId: 'dash-2', title: 'dash-2' },
+      ]);
+    });
   });
 });

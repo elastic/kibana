@@ -7,38 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
-import type { EuiContextMenuPanelDescriptor, UseEuiTheme } from '@elastic/eui';
+import type { EuiContextMenuPanelDescriptor } from '@elastic/eui';
 import { EuiIcon, EuiPopover, EuiContextMenu } from '@elastic/eui';
 import { useLegendAction } from '@elastic/charts';
-import { css } from '@emotion/react';
-import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { FILTER_CELL_ACTION_TYPE } from '@kbn/cell-actions/constants';
 import type { CellValueAction } from '../types';
 
 const hasFilterCellAction = (actions: CellValueAction[]) =>
   actions.some(({ type }) => type === FILTER_CELL_ACTION_TYPE);
-
-const footerMessageStyles = {
-  root: ({ euiTheme }: UseEuiTheme) =>
-    css`
-      padding: ${euiTheme.size.m};
-      color: ${euiTheme.colors.textSubdued};
-      border-block-start: ${euiTheme.border.thin};
-      margin-block: ${euiTheme.size.s} -${euiTheme.size.s};
-      margin-inline: -${euiTheme.size.s};
-    `,
-};
-
-const PopoverFooterMessage = ({ message }: { message: string }) => {
-  const styles = useMemoCss(footerMessageStyles);
-  return (
-    <div css={styles.root} data-test-subj="legendFilterFooterMessage">
-      {message}
-    </div>
-  );
-};
 
 export type LegendCellValueActions = Array<
   Omit<CellValueAction, 'execute'> & { execute: () => void; disabled?: boolean }
@@ -51,19 +29,17 @@ export const LegendActionPopover: React.FunctionComponent<{
   onFilter: (param?: { negate?: boolean }) => void;
   /** Compatible actions to be added to the popover actions. */
   legendCellValueActions?: LegendCellValueActions;
-  /** When true, built-in Filter for / Filter out items are shown as disabled. */
-  showDisabledFilterActions?: boolean;
-  /** Warning message rendered below the disabled filter actions. */
-  footerMessage?: string;
-}> = ({
-  label,
-  onFilter,
-  legendCellValueActions = [],
-  showDisabledFilterActions = false,
-  footerMessage,
-}) => {
+}> = ({ label, onFilter, legendCellValueActions = [] }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [ref, onClose] = useLegendAction<HTMLDivElement>();
+  // `useLegendAction` returns a new `onClose` each render; keep the latest so `closePopover` stays stable
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  // `onClose` refocuses `ref`, which by then points to the plain trigger button rendered while closed
+  const closePopover = useCallback(() => {
+    setPopoverOpen(false);
+    onCloseRef.current();
+  }, []);
 
   const panels: EuiContextMenuPanelDescriptor[] = useMemo(() => {
     const defaultFilterActions: LegendCellValueActions = [
@@ -92,41 +68,28 @@ export const LegendActionPopover: React.FunctionComponent<{
       disabled: action.disabled ?? false,
       onClick: () => {
         action.execute();
-        setPopoverOpen(false);
+        closePopover();
       },
     });
 
-    // Always show the built-in filter actions when filtering is disabled, so the user
-    // can see they exist but are disabled
-    const showDefaultFilterActions =
-      !hasFilterCellAction(legendCellValueActions) || showDisabledFilterActions;
-
     const filterPanelItems = (
-      showDefaultFilterActions
-        ? showDisabledFilterActions
-          ? defaultFilterActions.map((action) => ({ ...action, disabled: true, execute: () => {} }))
-          : defaultFilterActions
-        : []
+      !hasFilterCellAction(legendCellValueActions) ? defaultFilterActions : []
     ).map(toMenuItem);
 
     const cellValuePanelItems = legendCellValueActions.map(toMenuItem);
-
-    const footerMessageItem = footerMessage
-      ? [
-          {
-            renderItem: () => <PopoverFooterMessage message={footerMessage} />,
-          },
-        ]
-      : [];
 
     return [
       {
         id: 'main',
         title: label,
-        items: [...filterPanelItems, ...footerMessageItem, ...cellValuePanelItems],
+        items: [...filterPanelItems, ...cellValuePanelItems],
       },
     ];
-  }, [label, legendCellValueActions, onFilter, showDisabledFilterActions, footerMessage]);
+  }, [label, legendCellValueActions, onFilter, closePopover]);
+
+  if (!panels[0]?.items?.length) {
+    return null;
+  }
 
   const Button = (
     <div
@@ -152,6 +115,12 @@ export const LegendActionPopover: React.FunctionComponent<{
       <EuiIcon size="s" type="boxesVertical" aria-hidden={true} />
     </div>
   );
+
+  // A legend can have thousands of items, so only mount the popover while it is open
+  if (!popoverOpen) {
+    return Button;
+  }
+
   return (
     <EuiPopover
       aria-label={i18n.translate('expressionXY.legend.filterOptionsLegend', {
@@ -160,10 +129,7 @@ export const LegendActionPopover: React.FunctionComponent<{
       })}
       button={Button}
       isOpen={popoverOpen}
-      closePopover={() => {
-        setPopoverOpen(false);
-        onClose();
-      }}
+      closePopover={closePopover}
       panelPaddingSize="none"
       anchorPosition="upLeft"
       title={i18n.translate('expressionXY.legend.filterOptionsLegend', {

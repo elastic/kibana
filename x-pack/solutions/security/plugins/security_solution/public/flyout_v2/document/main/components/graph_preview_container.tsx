@@ -13,21 +13,25 @@ import {
   GraphPreviewPanel,
   type GraphPreviewPanelProps,
 } from '../../../shared/components/graph_preview_panel';
+import { getGraphEntryPoint } from '../../../shared/utils/get_graph_entry_point';
 import { useGraphPreview } from '../hooks/use_graph_preview';
 import { EventKind } from '../constants/event_kinds';
 
-export interface GraphPreviewContainerProps
-  extends Pick<GraphPreviewPanelProps, 'onShowGraph' | 'showIcon' | 'disableNavigation'> {
+export interface GraphPreviewContainerProps extends Pick<
+  GraphPreviewPanelProps,
+  'onShowGraph' | 'showIcon'
+> {
   hit: DataTableRecord;
 }
 
 export const GraphPreviewContainer = memo(
-  ({ hit, onShowGraph, showIcon, disableNavigation }: GraphPreviewContainerProps) => {
+  ({ hit, onShowGraph, showIcon }: GraphPreviewContainerProps) => {
     const { eventIds, timestamp, shouldShowGraph } = useGraphPreview({ hit });
     const isAlert = useMemo(
       () => (getFieldValue(hit, EVENT_KIND) as string) === EventKind.signal,
       [hit]
     );
+    const entryPoint = getGraphEntryPoint({ mode: 'event', isAlert });
     const anchor = useMemo(() => timestamp ?? new Date().toISOString(), [timestamp]);
 
     const { isLoading, isError, data } = useFetchGraphData({
@@ -46,9 +50,9 @@ export const GraphPreviewContainer = memo(
 
     return (
       <GraphPreviewPanel
+        entryPoint={entryPoint}
         onShowGraph={onShowGraph}
         showIcon={showIcon}
-        disableNavigation={disableNavigation}
         shouldShowGraph={shouldShowGraph}
         isLoading={isLoading}
         isError={isError}

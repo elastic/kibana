@@ -22,7 +22,6 @@ import {
   isInProgressStatus,
   isInternalConnector,
   isKibanaStep,
-  isMergeStep,
   isParallelStep,
   isSwitchStep,
   isTerminalStatus,
@@ -31,7 +30,7 @@ import {
   isWhileStep,
   transformWorkflowYamlJsontoEsWorkflow,
 } from './utils';
-import { ExecutionStatus } from './v1';
+import { ConcurrencySlotOccupyingExecutionStatuses, ExecutionStatus } from './v1';
 import type { ConnectorContractUnion, WorkflowStepExecutionDto } from './v1';
 import type { Step, WorkflowYaml } from '../spec/schema';
 
@@ -94,6 +93,7 @@ describe('types/utils', () => {
       const inProgress = new Set([
         ExecutionStatus.RUNNING,
         ExecutionStatus.PENDING,
+        ExecutionStatus.QUEUED,
         ExecutionStatus.WAITING,
         ExecutionStatus.WAITING_FOR_INPUT,
         ExecutionStatus.WAITING_FOR_CHILD,
@@ -109,6 +109,18 @@ describe('types/utils', () => {
 
       it.each(allStatuses)('returns %s for status "%s"', (status) => {
         expect(isDangerousStatus(status)).toBe(dangerous.has(status));
+      });
+    });
+
+    describe('ConcurrencySlotOccupyingExecutionStatuses', () => {
+      it('includes idle non-terminal waits that still own the execution, but not queued backlog', () => {
+        expect(ConcurrencySlotOccupyingExecutionStatuses).toEqual(
+          expect.arrayContaining([
+            ExecutionStatus.WAITING_FOR_INPUT,
+            ExecutionStatus.WAITING_FOR_CHILD,
+          ])
+        );
+        expect(ConcurrencySlotOccupyingExecutionStatuses).not.toContain(ExecutionStatus.QUEUED);
       });
     });
 
@@ -158,7 +170,7 @@ describe('types/utils', () => {
   describe('step type guards', () => {
     // Step is a discriminated union — guards only inspect `type`, so we construct
     // a minimal BaseStep-shaped object. The cast is needed because guards accept Step.
-    const makeStep = (type: string) => ({ name: 'test-step', type } as unknown as Step);
+    const makeStep = (type: string) => ({ name: 'test-step', type }) as unknown as Step;
 
     it.each([
       ['isWaitStep', isWaitStep, 'wait', 'elasticsearch'],
@@ -168,8 +180,7 @@ describe('types/utils', () => {
       ['isWhileStep', isWhileStep, 'while', 'foreach'],
       ['isIfStep', isIfStep, 'if', 'foreach'],
       ['isSwitchStep', isSwitchStep, 'switch', 'if'],
-      ['isParallelStep', isParallelStep, 'parallel', 'merge'],
-      ['isMergeStep', isMergeStep, 'merge', 'parallel'],
+      ['isParallelStep', isParallelStep, 'parallel', 'switch'],
     ] as const)(
       '%s returns true for "%s" and false for "%s"',
       (_name, guard, matchType, nonMatchType) => {
@@ -185,14 +196,14 @@ describe('types/utils', () => {
 
   describe('string type guards', () => {
     describe('isBuiltInStepType', () => {
-      it.each(['if', 'foreach', 'wait', 'while', 'parallel', 'switch', 'merge'])(
+      it.each(['if', 'foreach', 'wait', 'while', 'parallel', 'switch'])(
         'returns true for "%s"',
         (type) => {
           expect(isBuiltInStepType(type)).toBe(true);
         }
       );
 
-      it.each(['custom.step', '', 'IF'])('returns false for "%s"', (type) => {
+      it.each(['custom.step', '', 'IF', 'merge'])('returns false for "%s"', (type) => {
         expect(isBuiltInStepType(type)).toBe(false);
       });
     });

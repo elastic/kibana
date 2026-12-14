@@ -25,6 +25,9 @@ interface ESQLDataGridAccordionProps {
   dataGridAttrs: ESQLDataGridAttrs;
   query: AggregateQuery;
   isTableView: boolean;
+  isApproximate: boolean;
+  /** Set when rendered inside a padded panel, which already provides the horizontal inset. */
+  isEmbedded?: boolean;
   setIsAccordionOpen: (flag: boolean) => void;
   onAccordionToggleCb: (status: boolean) => void;
 }
@@ -34,6 +37,8 @@ export const ESQLDataGridAccordion = ({
   dataGridAttrs,
   query,
   isTableView,
+  isApproximate,
+  isEmbedded = false,
   setIsAccordionOpen,
   onAccordionToggleCb,
 }: ESQLDataGridAccordionProps) => {
@@ -53,7 +58,7 @@ export const ESQLDataGridAccordion = ({
         .euiAccordion__childWrapper {
           flex: ${isAccordionOpen ? 1 : 'none'};
         }
-        padding: 0 ${euiTheme.size.base};
+        padding: ${isEmbedded ? 0 : `0 ${euiTheme.size.base}`};
         border-bottom: ${euiTheme.border.thin};
       `}
     >
@@ -64,6 +69,12 @@ export const ESQLDataGridAccordion = ({
             display: flex;
             flex-direction: column;
             height: 100%;
+          }
+          .euiDataGrid__virtualized {
+            /* Prevents the horizontal scrollbar from toggling on/off as the accordion's
+             * height-animating ancestor resizes, which otherwise feeds back into EUI's
+             * column-width/ResizeObserver calculation and can hang the tab. */
+            overflow-x: scroll !important;
           }
         `}
         buttonContent={
@@ -82,7 +93,7 @@ export const ESQLDataGridAccordion = ({
           </EuiTitle>
         }
         buttonProps={{
-          paddingSize: 'm',
+          paddingSize: isEmbedded ? 's' : 'm',
         }}
         initialIsOpen={isAccordionOpen}
         forceState={isAccordionOpen ? 'open' : 'closed'}
@@ -102,6 +113,7 @@ export const ESQLDataGridAccordion = ({
               query={query}
               flyoutType="overlay"
               isTableView={isTableView}
+              isApproximate={isApproximate}
               initialRowHeight={0}
               controlColumnIds={['openDetails']}
             />

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { partition, sum } from 'lodash';
+import { noop, partition, sum } from 'lodash';
 import agent from 'elastic-apm-node';
 
 import type { estypes } from '@elastic/elasticsearch';
@@ -30,6 +30,7 @@ import { runExecutionValidation } from './validation';
 import { DEFAULT_MAX_SIGNALS, DEFAULT_SEARCH_AFTER_PAGE_SIZE } from '../../../../common/constants';
 import type { CreateSecurityRuleTypeWrapper } from './types';
 import { getListClient } from './utils/get_list_client';
+import { checkErrorDetails } from './utils/check_error_details';
 // eslint-disable-next-line no-restricted-imports
 import { getNotificationResultsLink } from '../rule_actions_legacy';
 // eslint-disable-next-line no-restricted-imports
@@ -44,6 +45,7 @@ import { buildTimestampRuntimeMapping } from './utils/build_timestamp_runtime_ma
 import { alertsFieldMap, rulesFieldMap } from '../../../../common/field_maps';
 import { sendAlertSuppressionTelemetryEvent } from './utils/telemetry/send_alert_suppression_telemetry_event';
 import { sendGapDetectedTelemetryEvent } from './utils/telemetry/send_gap_detected_telemetry_event';
+import { createSecurityRuleParamsAuthorizer } from './utils/authorize_rule_response_actions';
 import type { RuleParams } from '../rule_schema';
 import {
   SECURITY_FROM,
@@ -111,9 +113,13 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
     scheduleNotificationResponseActionsService,
     endpointAppContextService,
     getEntityStore,
+    getRulesAuthz,
+    getOsqueryResponseActionsAuthzChecker,
   }) =>
   (type) => {
     const { alertIgnoreFields: ignoreFields, alertMergeStrategy: mergeStrategy } = config;
+    // Rule preview must stay non-operational, similar to regular actions
+    const responseActionsService = isPreview ? noop : scheduleNotificationResponseActionsService;
     const persistenceRuleType = createPersistenceRuleTypeWrapper({
       ruleDataClient,
       logger,
@@ -122,6 +128,15 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
 
     return persistenceRuleType({
       ...type,
+      // Authorize privileged params on every rule write path, including the generic
+      // Alerting APIs.
+      authorize: {
+        params: createSecurityRuleParamsAuthorizer({
+          endpointAppContextService,
+          getRulesAuthz,
+          getOsqueryResponseActionsAuthzChecker,
+        }),
+      },
       cancelAlertsOnRuleTimeout: false,
       useSavedObjectReferences: {
         extractReferences: (params) => extractReferences({ logger, params }),
@@ -281,18 +296,23 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
           // as `index`
           agent.setCustomContext({ [SECURITY_INPUT_INDEX]: [...inputIndex] });
 
-          const { skipExecution, warnings, frozenIndicesQueriedCount } =
-            await runExecutionValidation({
-              params,
-              inputIndex,
-              ruleName: rule.name,
-              scopedClusterClient: services.scopedClusterClient,
-              runtimeMappings,
-              primaryTimestamp,
-              secondaryTimestamp,
-              ruleExecutionLogger,
-              isServerless: isServerless ?? false,
-            });
+          const {
+            skipExecution,
+            warnings,
+            frozenIndicesQueriedCount,
+            dateNanosTimestampFields,
+            mixedTimestampFields,
+          } = await runExecutionValidation({
+            params,
+            inputIndex,
+            ruleName: rule.name,
+            scopedClusterClient: services.scopedClusterClient,
+            runtimeMappings,
+            primaryTimestamp,
+            secondaryTimestamp,
+            ruleExecutionLogger,
+            isServerless: isServerless ?? false,
+          });
 
           warnings.forEach((warningMessage) => ruleExecutionLogger.warn(warningMessage));
 
@@ -327,7 +347,10 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
 
           if (remainingGap.asMilliseconds() > 0) {
             const gapDuration = `${remainingGap.humanize()} (${remainingGap.asMilliseconds()}ms)`;
-            const gapErrorMessage = `${gapDuration} were not queried between this rule execution and the last execution, so signals may have been missed. Consider increasing your look behind time or adding more Kibana instances`;
+            // The run itself completes, saves its state and advances the catch-up anchor, and the
+            // uncovered period is already recorded as a gap by the alerting framework, so this is
+            // a warning (partial failure) rather than a failed execution.
+            const gapWarningMessage = `${gapDuration} were not queried between this rule execution and the last execution, so signals may have been missed. Consider increasing your look behind time or adding more Kibana instances`;
             if (analytics) {
               try {
                 sendGapDetectedTelemetryEvent({
@@ -346,7 +369,7 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
                 logger.info(`Failed to send gap detected telemetry event: ${error}`);
               }
             }
-            ruleExecutionLogger.error(gapErrorMessage, { userError: true });
+            ruleExecutionLogger.warn(gapWarningMessage);
           }
 
           try {
@@ -401,6 +424,8 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
                   state: runState,
                   sharedParams: {
                     completeRule,
+                    // Only pass analytics for real runs so preview executions report no telemetry.
+                    analytics: isPreview ? undefined : analytics,
                     inputIndex,
                     exceptionFilter,
                     unprocessedExceptions,
@@ -415,6 +440,8 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
                     mergeStrategy,
                     primaryTimestamp,
                     secondaryTimestamp,
+                    dateNanosTimestampFields,
+                    mixedTimestampFields,
                     ruleExecutionLogger,
                     aggregatableTimestampField,
                     alertTimestampOverride,
@@ -428,7 +455,8 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
                     ignoreFieldsRegexes,
                     eventsTelemetry,
                     licensing,
-                    scheduleNotificationResponseActionsService,
+                    scheduleNotificationResponseActionsService: responseActionsService,
+                    cpsData: options.cpsData,
                   },
                 });
 
@@ -518,7 +546,9 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
               ruleExecutionLogger.warn(disabledActionsWarning);
             }
           } catch (error) {
-            ruleExecutionLogger.error(error.message ?? '(no error message given)');
+            ruleExecutionLogger.error(error.message ?? '(no error message given)', {
+              userError: checkErrorDetails(error).isUserError,
+            });
           } finally {
             await ruleExecutionLogger.close();
           }

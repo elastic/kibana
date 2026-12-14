@@ -16,14 +16,14 @@ import {
 } from '@elastic/eui';
 import { FormattedRelative } from '@kbn/i18n-react';
 import React, { useCallback, useMemo } from 'react';
-import styled from 'styled-components';
-import { useDispatch } from 'react-redux';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
+import styled from '@emotion/styled';
+import { useDispatch } from 'react-redux-v7';
 import { userSelectedNotesForDeletion } from '../../../../notes';
 import { PageScope } from '../../../../data_view_manager/constants';
 import { useSelectedPatterns } from '../../../../data_view_manager/hooks/use_selected_patterns';
+import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
 import { useKibana } from '../../../../common/lib/kibana';
-import { DocumentDetailsRightPanelKey } from '../../../../flyout/document_details/shared/constants/panel_keys';
+import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import type { TimelineResultNote } from '../types';
 import { defaultToEmptyTag, getEmptyValue } from '../../../../common/components/empty_value';
 import { MarkdownRenderer } from '../../../../common/components/markdown_editor';
@@ -34,11 +34,11 @@ import { TimelineId } from '../../../../../common/types/timeline';
 import { useDeepEqualSelector } from '../../../../common/hooks/use_selector';
 import { useDeleteNote } from './hooks/use_delete_note';
 import { getTimelineNoteSelector } from '../../timeline/tabs/notes/selectors';
-import { DocumentEventTypes } from '../../../../common/lib/telemetry';
+import { DocumentEventTypes, FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 
 export const NotePreviewsContainer = styled.section`
-  padding-top: ${({ theme }) => `${theme.eui.euiSizeS}`};
+  padding-top: ${({ theme }) => `${theme.euiTheme.size.s}`};
 `;
 
 NotePreviewsContainer.displayName = 'NotePreviewsContainer';
@@ -52,27 +52,24 @@ const ToggleEventDetailsButtonComponent: React.FC<ToggleEventDetailsButtonProps>
   eventId,
   timelineId,
 }) => {
-  const selectedPatterns = useSelectedPatterns(PageScope.timeline);
+  const { dataView } = useDataView(PageScope.timeline);
+  const selectedPatterns = useSelectedPatterns(dataView);
 
   const { telemetry } = useKibana().services;
-  const { openFlyout } = useExpandableFlyoutApi();
+  const { openDocumentFlyoutFromPattern } = useFlyoutApi();
 
   const handleClick = useCallback(() => {
-    openFlyout({
-      right: {
-        id: DocumentDetailsRightPanelKey,
-        params: {
-          id: eventId,
-          indexName: selectedPatterns.join(','),
-          scopeId: timelineId,
-        },
-      },
+    const indexName = selectedPatterns.join(',');
+    openDocumentFlyoutFromPattern({
+      documentId: eventId,
+      indexName,
+      origin: FLYOUT_ORIGIN.NOTE_PREVIEW,
     });
     telemetry.reportEvent(DocumentEventTypes.DetailsFlyoutOpened, {
       location: timelineId,
       panel: 'right',
     });
-  }, [eventId, openFlyout, selectedPatterns, telemetry, timelineId]);
+  }, [eventId, selectedPatterns, telemetry, timelineId, openDocumentFlyoutFromPattern]);
 
   return (
     <EuiToolTip content={i18n.TOGGLE_EXPAND_EVENT_DETAILS} disableScreenReaderOutput>
@@ -227,7 +224,7 @@ export const NotePreviews = React.memo<NotePreviewsProps>(
                   (acc, [id, noteIds]) => (noteIds.includes(note.noteId ?? '') ? id : acc),
                   null
                 )
-              : note.eventId ?? null;
+              : (note.eventId ?? null);
           return {
             'data-test-subj': `note-preview-${note.savedObjectId}`,
             username: defaultToEmptyTag(note.updatedBy),

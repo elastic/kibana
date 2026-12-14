@@ -41,14 +41,13 @@ export const useGroupStats = ({ getAttack }: UseGroupStatsProps) => {
       const attack = getAttack(selectedGroup, bucket);
       const totalAlerts = attack
         ? attack.alertIds.length
-        : bucket.attackRelatedAlerts?.doc_count ?? 0;
+        : (bucket.attackRelatedAlerts?.doc_count ?? 0);
 
       return [
         {
           title: STATS_GROUP_ALERTS,
           badge: {
             value: totalAlerts,
-            width: 50,
             color: euiTheme.colors.danger,
           },
         },

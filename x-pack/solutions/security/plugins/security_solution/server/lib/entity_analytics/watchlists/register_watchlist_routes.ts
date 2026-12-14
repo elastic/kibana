@@ -33,9 +33,9 @@ export const registerWatchlistRoutes = ({
   deleteWatchlistRoute(router, logger, getStartServices, hasEncryptionKey);
   getWatchlistRoute(router, logger);
   watchlistsPrivilegesRoute(router, logger, getStartServices);
-  listWatchlistsRoute(router, logger);
+  listWatchlistsRoute(router, logger, getStartServices, hasEncryptionKey);
   searchWatchlistIndicesRoute(router, logger);
-  updateWatchlistRoute(router, logger, telemetrySender);
+  updateWatchlistRoute(router, logger, telemetrySender, getStartServices, hasEncryptionKey);
   registerEntitySourceRoutes(router, logger, getStartServices, hasEncryptionKey);
   syncWatchlistRoute(router, logger, getStartServices, hasEncryptionKey);
   csvUploadRoute({ router, logger, getStartServices });

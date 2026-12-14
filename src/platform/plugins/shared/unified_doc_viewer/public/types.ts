@@ -16,10 +16,11 @@ import type { AnalyticsServiceStart } from '@kbn/core-analytics-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { FieldsMetadataPublicStart } from '@kbn/fields-metadata-plugin/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { IToasts } from '@kbn/core/public';
+import type { ApmSharedPluginStart } from '@kbn/apm-shared/public';
 import type { UnifiedDocViewerStart } from './plugin';
 
 export interface UnifiedDocViewerServices {
@@ -34,4 +35,5 @@ export interface UnifiedDocViewerServices {
   share: SharePluginStart;
   core: CoreStart;
   discoverShared: DiscoverSharedPublicStart;
+  apmShared: ApmSharedPluginStart;
 }

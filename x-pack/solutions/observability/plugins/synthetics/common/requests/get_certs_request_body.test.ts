@@ -130,7 +130,7 @@ describe('getCertsRequestBody', () => {
       const withParty = getCertsRequestBody({
         ...ruleParams,
         includeBrowserCerts: true,
-        party: [FIRST_PARTY],
+        certOrigin: [FIRST_PARTY],
       }) as estypes.SearchRequest;
       expect(withParty.runtime_mappings).toEqual(PARTY_RUNTIME_MAPPINGS);
     });
@@ -333,7 +333,7 @@ describe('processCertsResult', () => {
           },
         },
       },
-    } as unknown as CertificatesResults['hits']['hits'][number]);
+    }) as unknown as CertificatesResults['hits']['hits'][number];
 
   it('omits remote on local certs and local cert monitors', () => {
     const result = processCertsResult({

@@ -81,7 +81,7 @@ const cssOverride = ({ euiTheme }: UseEuiTheme) =>
         },
       },
     },
-  } as const);
+  }) as const;
 
 export const DataGridTitle: FC<{ title: string }> = ({ title }) => (
   <EuiTitle size="xs">
@@ -257,6 +257,7 @@ export const DataGrid: FC<Props> = memo(
                 <EuiCopy
                   beforeMessage={props.copyToClipboardDescription}
                   textToCopy={props.copyToClipboard}
+                  tooltipProps={{ disableScreenReaderOutput: true }}
                 >
                   {(copy: () => void) => (
                     <EuiButtonIcon

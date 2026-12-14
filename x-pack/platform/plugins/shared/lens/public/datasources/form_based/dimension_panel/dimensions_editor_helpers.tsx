@@ -28,17 +28,15 @@ import type {
   PercentileRanksIndexPatternColumn,
   TermsIndexPatternColumn,
 } from '@kbn/lens-common';
+import { isColumnOfType } from '@kbn/lens-common';
 import { nonNullable } from '../../../utils';
 import { operationDefinitionMap } from '../operations';
-import { isColumnOfType } from '../operations/definitions/helpers';
 import { MAX_TERMS_OTHER_ENABLED } from '../operations/definitions/terms/constants';
 
 export const formulaOperationName = 'formula';
 export const staticValueOperationName = 'static_value';
 export const quickFunctionsName = 'quickFunctions';
-export const termsOperationName = 'terms';
-export const optionallySortableOperationNames = ['percentile', 'percentile_ranks'];
-export const nonQuickFunctions = new Set([formulaOperationName, staticValueOperationName]);
+const nonQuickFunctions = new Set([formulaOperationName, staticValueOperationName]);
 
 export type TemporaryState = typeof quickFunctionsName | typeof staticValueOperationName | 'none';
 

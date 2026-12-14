@@ -14,7 +14,11 @@
     "@kbn/inference-common",
     "@kbn/inference-prompt-utils",
     "@kbn/zod",
-    "@kbn/security-evals-alerts-snapshot"
+    "@kbn/security-evals-alerts-snapshot",
+    "@kbn/core",
+    "@kbn/discoveries",
+    "@kbn/kbn-client",
+    "@kbn/security-mitre-attack-server"
   ]
 }
 

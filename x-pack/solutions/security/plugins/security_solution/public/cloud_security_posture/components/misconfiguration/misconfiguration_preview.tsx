@@ -19,11 +19,11 @@ import {
   uiMetricService,
 } from '@kbn/cloud-security-posture-common/utils/ui_metrics';
 import { ExpandablePanel } from '../../../flyout_v2/shared/components/expandable_panel';
-import type { EntityDetailsPath } from '../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+import type { EntityDetailsPath } from '../../../flyout_v2/shared/components/left_panel_header';
 import {
   CspInsightLeftPanelSubTab,
   EntityDetailsLeftPanelTab,
-} from '../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../../flyout_v2/shared/components/left_panel_header';
 
 interface MisconfigurationPreviewDistributionBarProps {
   key: string;
@@ -107,11 +107,13 @@ export const MisconfigurationsPreview = ({
   openDetailsPanel,
   passedFindings,
   failedFindings,
+  hideHeaderIcons,
 }: {
   isPreviewMode: boolean;
   passedFindings: number;
   failedFindings: number;
   openDetailsPanel: (path: EntityDetailsPath) => void;
+  hideHeaderIcons?: boolean;
 }) => {
   const findingsStats = useGetFindingsStats(passedFindings, failedFindings);
 
@@ -144,7 +146,7 @@ export const MisconfigurationsPreview = ({
   return (
     <ExpandablePanel
       header={{
-        iconType: !isPreviewMode ? 'chevronLimitLeft' : '',
+        iconType: !isPreviewMode && !hideHeaderIcons ? 'chevronLimitLeft' : '',
         title: (
           <EuiTitle
             css={css`

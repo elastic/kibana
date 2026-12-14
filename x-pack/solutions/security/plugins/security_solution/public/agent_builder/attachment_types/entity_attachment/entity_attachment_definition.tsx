@@ -53,7 +53,7 @@ const OPEN_IN_ENTITY_ANALYTICS_LABEL = i18n.translate(
 
 /**
  * Preferred width for the entity flyout canvas. The rendered content is the Security
- * expandable-flyout overview (`HostPanelContent` / `UserPanelContent` / `ServicePanelContent`)
+ * entity flyout overview (`HostPanelContent` / `UserPanelContent` / `ServicePanelContent`)
  * which is designed for a narrow rail; at the default `50vw` the entity summary grid and
  * highlights look over-stretched on wide monitors. Narrowing the canvas keeps parity with
  * the in-app flyout look.
@@ -74,7 +74,7 @@ const LazyEntityAttachmentInlineContent = React.lazy(() =>
 
 /**
  * Lazy-loaded canvas renderer — pulls `SecurityReduxEmbeddedProvider`,
- * `EntityCardFlyoutOverviewCanvas`, and the full Security expandable-flyout overview into a
+ * `EntityCardFlyoutOverviewCanvas`, and the full Security entity flyout overview into a
  * separate chunk. This chunk only downloads when the user clicks the `Preview` action button,
  * keeping the page-load bundle lean for users who never open an entity canvas.
  */
@@ -145,13 +145,14 @@ export const createEntityAttachmentDefinition = ({
   return {
     ...baseDefinition,
     canvasWidth: ENTITY_CANVAS_WIDTH,
-    renderCanvasContent: (props: AttachmentRenderProps<EntityAttachment>) => (
+    renderCanvasContent: (props: AttachmentRenderProps<EntityAttachment>, { closeCanvas }) => (
       <EntityAnalyticsAgentNavigationProvider
         application={resolvedApplication}
         agentBuilder={agentBuilder}
         chrome={chrome}
         openSidebarConversation={props.openSidebarConversation}
         searchSession={searchSession}
+        closeCanvas={closeCanvas}
       >
         <React.Suspense
           fallback={
@@ -165,16 +166,18 @@ export const createEntityAttachmentDefinition = ({
           <LazyEntityAttachmentCanvasContent
             {...props}
             experimentalFeatures={experimentalFeatures}
-            application={resolvedApplication}
-            agentBuilder={agentBuilder}
-            chrome={chrome}
             resolveSecurityCanvasContext={resolvedResolveCanvasContext}
-            searchSession={searchSession}
           />
         </React.Suspense>
       </EntityAnalyticsAgentNavigationProvider>
     ),
-    getActionButtons: ({ attachment, isCanvas, openCanvas, openSidebarConversation }) => {
+    getActionButtons: ({
+      attachment,
+      isCanvas,
+      openCanvas,
+      openSidebarConversation,
+      closeCanvas,
+    }) => {
       const parsed = normaliseEntityAttachment(attachment);
       if (!parsed || !parsed.isSingle) {
         return [];
@@ -187,9 +190,10 @@ export const createEntityAttachmentDefinition = ({
         return [
           {
             label: OPEN_IN_ENTITY_ANALYTICS_LABEL,
-            icon: 'popout',
+            icon: 'external',
             type: ActionButtonType.SECONDARY,
             handler: () => {
+              closeCanvas?.();
               const rightPanel = buildEntityRightPanel(identifier);
               if (rightPanel) {
                 navigateToEntityAnalyticsWithFlyoutInApp({

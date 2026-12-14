@@ -79,8 +79,8 @@ async function unsnoozeWithOCC(context: RulesClientContext, { id, scheduleIds }:
   context.ruleTypeRegistry.ensureRuleTypeEnabled(attributes.alertTypeId);
   const newAttrs = getUnsnoozeAttributes(attributes, scheduleIds);
   const username = await context.getUserName();
+  const profileUid = await context.getProfileUid();
 
-  const unsnoozeRuleTimestamp = Date.now();
   const updatedRuleRaw = await updateRuleSo({
     savedObjectsClient: context.unsecuredSavedObjectsClient,
     savedObjectsUpdateOptions: { version },
@@ -88,6 +88,7 @@ async function unsnoozeWithOCC(context: RulesClientContext, { id, scheduleIds }:
     updateRuleAttributes: updateMetaAttributes(context, {
       ...newAttrs,
       updatedBy: username,
+      updatedByProfileUid: profileUid,
       updatedAt: new Date().toISOString(),
     }),
   });
@@ -123,7 +124,6 @@ async function unsnoozeWithOCC(context: RulesClientContext, { id, scheduleIds }:
     rulesClientContext: context,
     changesContext: {
       action: RuleChangeTrackingAction.ruleUnsnooze,
-      timestamp: unsnoozeRuleTimestamp,
     },
   });
 }

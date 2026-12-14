@@ -17,9 +17,9 @@ xpack.observability.unsafe.alertDetails.uptime.enabled: true
 
 By default, Kibana will run with X-Pack installed as mentioned in the [contributing guide](../CONTRIBUTING.md).
 
-Elasticsearch will run with a basic license. To run with a trial license, including security, you can specifying that with the `yarn es` command.
+Elasticsearch will run with a basic license. To run with a trial license, including security, you can specifying that with the `pnpm es` command.
 
-Example: `yarn es snapshot --license trial --password changeme`
+Example: `pnpm es snapshot --license trial --password changeme`
 
 By default, this will also set the password for native realm accounts to the password provided (`changeme` by default). This includes that of the `kibana_system` user which `elasticsearch.username` defaults to in development. If you wish to specify a password for a given native realm account, you can do that like so: `--password.kibana_system=notsecure`
 
@@ -29,7 +29,7 @@ For information on testing, see [the Elastic functional test development guide](
 
 #### Running functional tests
 
-The functional UI tests, the API integration tests, and the SAML API integration tests are all run against a live browser, Kibana, and Elasticsearch install. Each set of tests is specified with a unique config that describes how to start the Elasticsearch server, the Kibana server, and what tests to run against them. The sets of tests that exist today are _functional UI tests_ ([specified by this config](test/functional/config.base.js)), _API integration tests_ ([specified by this config](test/api_integration/config.ts)), and _SAML API integration tests_ ([specified by this config](test/security_api_integration/saml.config.ts)).
+The functional UI tests and the API integration tests are run against a live browser, Kibana, and Elasticsearch install. Each set of tests is specified with a unique config that describes how to start the Elasticsearch server, the Kibana server, and what tests to run against them. The sets of tests that exist today are _functional UI tests_ ([specified by this config](test/functional/config.base.js)) and _API integration tests_ ([specified by this config](test/api_integration/config.ts)). The SAML API integration tests run on Scout instead, see [Running SAML API integration tests](#running-saml-api-integration-tests).
 
 The script runs all sets of tests sequentially like so:
 
@@ -38,7 +38,7 @@ The script runs all sets of tests sequentially like so:
 - starts up the Kibana server with X-Pack
 - runs the functional UI tests against those servers
 - tears down the servers
-- repeats the same process for the API and SAML API integration test configs.
+- repeats the same process for the API integration test config.
 
 To do all of this in a single command run:
 
@@ -80,18 +80,22 @@ node scripts/functional_tests --config test/api_integration/config
 
 #### Running SAML API integration tests
 
-We also have SAML API integration tests which set up Elasticsearch and Kibana with SAML support. Run _only_ API integration tests with SAML enabled like so:
+We also have SAML API integration tests which set up Elasticsearch and Kibana with SAML support. They run on Scout, not on the functional test runner. Run the SAML tests that can share a server in parallel like so:
 
 ```sh
-node scripts/functional_tests --config test/security_api_integration/saml.config
+node scripts/scout run-tests --arch stateful --domain classic --config x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel.playwright.config.ts
 ```
+
+The tests that delete token documents or read the audit log run on their own, with `x-pack/platform/plugins/shared/security/test/scout_saml/api/playwright.config.ts`.
+
+Kibana supports plain HTTP as well as TLS, and the cookie attributes follow the protocol. The configs above start Kibana with TLS and HTTP/2. The same specs run over plain HTTP with the two configs in `x-pack/platform/plugins/shared/security/test/scout_saml_http/api`, which use the `saml_http` server set. Both folders share the specs in `scout_saml`.
 
 #### Running Jest integration tests
 
 Jest integration tests can be used to test behavior with Elasticsearch and the Kibana server.
 
 ```sh
-yarn test:jest_integration
+pnpm test:jest_integration
 ```
 
 #### Running Reporting functional tests

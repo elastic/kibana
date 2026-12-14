@@ -10,6 +10,7 @@ export {
   serializeAsESLifecycle,
   deserializeESLifecycle,
   resolveLogisticsLifecycle,
+  serializeComponentTemplateLifecycle,
   HOT_ONLY_INFINITE_DATA_RETENTION,
 } from './data_stream_utils';
 
@@ -22,7 +23,7 @@ export {
   serializeLegacyTemplate,
 } from './template_serialization';
 
-export { getTemplateParameter } from './utils';
+export { getTemplateParameter, isRecord } from './utils';
 
 export {
   deserializeComponentTemplate,

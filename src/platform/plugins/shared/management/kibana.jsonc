@@ -16,14 +16,14 @@
     "optionalPlugins": [
       "home",
       "serverless",
-      "cloud"
+      "cloud",
+      "cps"
     ],
     "runtimePluginDependencies": [
       "fleet"
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils"
     ]
   }
 }

@@ -68,21 +68,34 @@ describe('maybeAddCloudLinks', () => {
         label: 'Profile',
         order: 100,
         setAsProfile: true,
+        isExternal: true,
+        dataTestSubj: 'userMenuLink__profile',
       },
       {
         href: 'billing-url',
-        iconType: 'chartGauge',
-        label: 'Billing',
+        iconType: 'money',
+        label: 'Billing and subscription',
         order: 200,
+        isExternal: true,
+        dataTestSubj: 'userMenuLink__billing',
       },
       {
         href: 'organization-url',
-        iconType: 'gear',
+        iconType: 'users',
         label: 'Organization',
         order: 300,
+        isExternal: true,
+        dataTestSubj: 'userMenuLink__organization',
       },
       expect.any(Object),
       expect.any(Object),
+      {
+        content: expect.any(Function),
+        href: '',
+        iconType: '',
+        label: '',
+        order: 600,
+      },
     ]);
 
     expect(chrome.setHelpMenuLinks).toHaveBeenCalledTimes(1);
@@ -148,21 +161,34 @@ describe('maybeAddCloudLinks', () => {
         label: 'Profile',
         order: 100,
         setAsProfile: true,
+        isExternal: true,
+        dataTestSubj: 'userMenuLink__profile',
       },
       {
         href: 'billing-url',
-        iconType: 'chartGauge',
-        label: 'Billing',
+        iconType: 'money',
+        label: 'Billing and subscription',
         order: 200,
+        isExternal: true,
+        dataTestSubj: 'userMenuLink__billing',
       },
       {
         href: 'organization-url',
-        iconType: 'gear',
+        iconType: 'users',
         label: 'Organization',
         order: 300,
+        isExternal: true,
+        dataTestSubj: 'userMenuLink__organization',
       },
       expect.any(Object),
       expect.any(Object),
+      {
+        content: expect.any(Function),
+        href: '',
+        iconType: '',
+        label: '',
+        order: 600,
+      },
     ]);
     expect(chrome.setHelpMenuLinks).toHaveBeenCalledTimes(1);
     expect(chrome.setHelpMenuLinks.mock.calls[0]).toMatchInlineSnapshot(`
@@ -209,5 +235,47 @@ describe('maybeAddCloudLinks', () => {
     expect(chrome.setCustomNavLink).not.toHaveBeenCalled();
     expect(security.navControlService.addUserMenuLinks).not.toHaveBeenCalled();
     expect(chrome.setHelpMenuLinks).not.toHaveBeenCalledTimes(1);
+  });
+
+  describe('profile and organization links', () => {
+    const getUserMenuTestSubjects = async (isEce: boolean | undefined) => {
+      const security = securityMock.createStart();
+      security.authc.getCurrentUser.mockResolvedValue(
+        securityMock.createMockAuthenticatedUser({ elastic_cloud_user: true })
+      );
+      const core = coreMock.createStart();
+      const cloud = {
+        ...cloudMock.createStart(),
+        isCloudEnabled: true,
+        isEce,
+        profileUrl: 'profile-url',
+        organizationUrl: 'organization-url',
+        getPrivilegedUrls: jest.fn().mockResolvedValue({ billingUrl: 'billing-url' }),
+      };
+      maybeAddCloudLinks({
+        security,
+        core,
+        share: sharePluginMock.createStartContract(),
+        cloud,
+        isServerless: false,
+      });
+      await new Promise((resolve) => process.nextTick(resolve));
+      const links = security.navControlService.addUserMenuLinks.mock.calls[0][0];
+      return links.map(({ dataTestSubj }) => dataTestSubj);
+    };
+
+    it('does not add them when running on ECE', async () => {
+      const testSubjects = await getUserMenuTestSubjects(true);
+      expect(testSubjects).not.toContain('userMenuLink__profile');
+      expect(testSubjects).not.toContain('userMenuLink__organization');
+      expect(testSubjects).toContain('userMenuLink__billing');
+    });
+
+    it.each([false, undefined])('adds them when isEce is %s', async (isEce) => {
+      const testSubjects = await getUserMenuTestSubjects(isEce);
+      expect(testSubjects).toContain('userMenuLink__profile');
+      expect(testSubjects).toContain('userMenuLink__organization');
+      expect(testSubjects).toContain('userMenuLink__billing');
+    });
   });
 });

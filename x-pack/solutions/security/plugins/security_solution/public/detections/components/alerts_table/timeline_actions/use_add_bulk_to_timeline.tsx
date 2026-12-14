@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux-v7';
 import type { Filter } from '@kbn/es-query';
 import { getEsQueryConfig } from '@kbn/data-plugin/public';
 import type { BulkActionsConfig } from '@kbn/response-ops-alerts-table/types';
@@ -16,7 +16,7 @@ import {
   tableDefaults,
   TableId,
 } from '@kbn/securitysolution-data-table';
-import type { RunTimeMappings } from '@kbn/timelines-plugin/common/search_strategy';
+import type { RunTimeMappings } from '@kbn/securitysolution-timeline-search-strategy';
 import type { PageScope } from '../../../../data_view_manager/constants';
 import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
 import { useSelectedPatterns } from '../../../../data_view_manager/hooks/use_selected_patterns';
@@ -33,6 +33,7 @@ import type { Direction } from '../../../../../common/search_strategy';
 import { globalFiltersQuerySelector } from '../../../../common/store/inputs/selectors';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { useSendBulkToTimeline } from './use_send_bulk_to_timeline';
+import { BULK_INVESTIGATE_IN_TIMELINE_ACTION_ID } from '../../../../common/constants/action_ids';
 
 const { setEventsLoading } = dataTableActions;
 
@@ -71,8 +72,8 @@ export const useAddBulkToTimelineAction = ({
   } = useUserPrivileges();
 
   const { dataView } = useDataView(scopeId);
-  const browserFields = useBrowserFields(scopeId);
-  const selectedPatterns = useSelectedPatterns(scopeId);
+  const browserFields = useBrowserFields(dataView);
+  const selectedPatterns = useSelectedPatterns(dataView);
   const runtimeMappings = useMemo(
     () => dataView.getRuntimeMappings() as RunTimeMappings,
     [dataView]
@@ -208,10 +209,12 @@ export const useAddBulkToTimelineAction = ({
         ? [
             {
               label: investigateInTimelineTitle,
-              key: 'add-bulk-to-timeline',
+              key: BULK_INVESTIGATE_IN_TIMELINE_ACTION_ID,
               'data-test-subj': 'investigate-bulk-in-timeline',
               disableOnQuery: disableActionOnSelectAll,
               onClick: onActionClick,
+              icon: 'timeline' as const,
+              groupId: 'timeline' as const,
             },
           ]
         : [],

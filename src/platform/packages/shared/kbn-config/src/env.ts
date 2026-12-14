@@ -29,7 +29,7 @@ export interface CliArgs {
   watch: boolean;
   basePath: boolean;
   oss: boolean;
-  /** @deprecated use disableOptimizer to know if the @kbn/optimizer is disabled in development */
+  /** @deprecated use disableOptimizer to know if the @kbn/rspack-optimizer is disabled in development */
   optimize?: boolean;
   runExamples: boolean;
   disableOptimizer: boolean;
@@ -100,7 +100,11 @@ export class Env {
   /**
    * @internal
    */
-  constructor(public readonly homeDir: string, pkg: RawPackageInfo, options: EnvOptions) {
+  constructor(
+    public readonly homeDir: string,
+    pkg: RawPackageInfo,
+    options: EnvOptions
+  ) {
     this.configDir = resolve(this.homeDir, 'config');
     this.binDir = resolve(this.homeDir, 'bin');
     this.logDir = resolve(this.homeDir, 'log');

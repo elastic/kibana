@@ -10,6 +10,7 @@
 import React, { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { css } from '@emotion/react';
+import { i18n } from '@kbn/i18n';
 import { EuiBasicTable, useEuiTheme } from '@elastic/eui';
 import type { EuiBreakpointSize, EuiThemeComputed } from '@elastic/eui';
 import { cssFavoriteHoverWithinEuiTableRow } from '@kbn/content-management-favorites-public';
@@ -32,7 +33,7 @@ import {
 import { Action as BaseAction, EditAction, DeleteAction, ContentEditorAction } from './action';
 import { useColumns, useSorting, useSelection } from './hooks';
 import { TableSkeleton } from './skeleton/table_skeleton';
-import { WIDE_VIEWPORT_NAME_BREAKPOINT_PX } from './breakpoints';
+import { WIDE_VIEWPORT_NAME_BREAKPOINT_PX, WIDE_VIEWPORT_NAME_WIDTH_VAR } from './breakpoints';
 
 /**
  * Props for ContentListTable component.
@@ -63,8 +64,9 @@ export interface ContentListTableProps {
   responsiveBreakpoint?: EuiBreakpointSize | boolean;
   /**
    * Custom message to display when a search or filter returns zero results.
-   * When omitted, `EuiBasicTable` renders its built-in empty row. Has no
-   * effect when the whole list is empty; `<ContentList>` owns that state.
+   * When omitted, renders a default "No items found" with
+   * `data-test-subj="contentListNoResults"` (matches {@link ContentListWrapper}).
+   * Has no effect when the whole list is empty; `<ContentList>` owns that state.
    */
   noItemsMessage?: ReactNode;
   /**
@@ -201,47 +203,12 @@ const cssTrailingSpacer = (euiTheme: EuiThemeComputed) => css`
 const WIDE_VIEWPORT_NAME_WIDTH = '90em';
 
 /**
- * Widen `Column.Name` on viewports ≥ {@link WIDE_VIEWPORT_NAME_BREAKPOINT_PX}.
- *
- * EUI applies `width` / `max-width` as inline styles on every `<th>` and
- * `<td>` (via `resolveWidthPropsAsStyle` in `@elastic/eui`), so the only
- * way to override them from CSS is with `!important`. That trade is worth
- * it here because the alternative — driving the bump from JS via
- * `matchMedia` + `useState` + `useEffect` and either swapping the column's
- * `width` or appending a layout-only column — adds either re-render churn
- * on resize or a phantom DOM cell that screen readers see as a real column
- * (no amount of imperative `aria-hidden`/`role="presentation"` hides it
- * cleanly from the table grid).
- *
- * The trailing pseudo-cell from {@link cssTrailingSpacer} still absorbs
- * leftover horizontal slack at every viewport size, so this rule only
- * shifts the `Column.Name` / spacer ratio on wide pages — populated
- * sibling columns (UpdatedAt, CreatedBy, Actions, etc.) keep their
- * defaults.
- *
- * Selectors:
- * - **Body** — `td[data-test-subj='content-list-table-column-name']`. The
- *   column object's `data-test-subj` is forwarded by `EuiBasicTable`'s
- *   `renderItemCell` via the spread `rest` props.
- * - **Header** — `th[data-test-subj^='tableHeaderCell_title_']`. EUI's
- *   `renderTableHead` always emits
- *   `data-test-subj="tableHeaderCell_${field}_${index}"`, and
- *   `Column.Name`'s `field` is `'title'`. The `^=` prefix match keeps the
- *   selector stable regardless of the column index.
- *
- * Applies regardless of consumer-supplied `width` / `maxWidth` overrides
- * — the wide-viewport bump is a cross-cutting layout decision rather than
- * a per-instance default. Consumers who need the column to stay locked at
- * their value can scope a more-specific CSS rule against the rendered
- * table.
+ * Set the wide viewport width consumed by the Name column's `width` and
+ * `maxWidth` props. EUI applies both props to the header and body cells.
  */
 const cssWideViewportNameWidth = css`
   @media (min-width: ${WIDE_VIEWPORT_NAME_BREAKPOINT_PX}px) {
-    th[data-test-subj^='tableHeaderCell_title_'],
-    td[data-test-subj='content-list-table-column-name'] {
-      width: ${WIDE_VIEWPORT_NAME_WIDTH} !important;
-      max-width: ${WIDE_VIEWPORT_NAME_WIDTH} !important;
-    }
+    ${WIDE_VIEWPORT_NAME_WIDTH_VAR}: ${WIDE_VIEWPORT_NAME_WIDTH};
   }
 `;
 
@@ -328,13 +295,21 @@ const cssActionsCellNoWrap = css`
  * </ContentListProvider>
  * ```
  */
+const DEFAULT_NO_ITEMS_MESSAGE = (
+  <span data-test-subj="contentListNoResults">
+    {i18n.translate('contentManagement.contentList.table.noItemsMessage', {
+      defaultMessage: 'No items found',
+    })}
+  </span>
+);
+
 const ContentListTableComponent = ({
   title,
   tableLayout = 'auto',
   compressed = false,
   scrollableInline = true,
   responsiveBreakpoint = false,
-  noItemsMessage,
+  noItemsMessage = DEFAULT_NO_ITEMS_MESSAGE,
   children,
   filter,
   'data-test-subj': dataTestSubj = CONTENT_LIST_TEST_SUBJECTS.table,
@@ -406,6 +381,7 @@ const ContentListTableComponent = ({
         responsiveBreakpoint={responsiveBreakpoint}
         tableLayout={tableLayout}
         data-test-subj={dataTestSubj}
+        aria-busy={isFetching}
       />
       {deleteModal}
     </>

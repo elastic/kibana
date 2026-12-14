@@ -1,0 +1,28 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types"
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+  ],
+  "exclude": [
+    "target/**/*",
+  ],
+  "kbn_references": [
+    "@kbn/core",
+    "@kbn/security-plugin",
+    "@kbn/task-manager-plugin",
+    "@kbn/config-schema",
+    "@kbn/security-plugin-types-server",
+    "@kbn/core-http-server",
+    "@kbn/core-http-server-utils",
+    "@kbn/core-security-server",
+    "@kbn/mock-idp-utils",
+    "@kbn/actions-plugin",
+    "@kbn/alerting-plugin",
+    "@kbn/features-plugin",
+    "@kbn/zod",
+  ]
+}

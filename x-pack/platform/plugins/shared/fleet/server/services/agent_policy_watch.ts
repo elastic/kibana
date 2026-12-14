@@ -6,7 +6,7 @@
  */
 
 import type { Subscription } from 'rxjs';
-import type { Logger, SavedObjectsUpdateResponse } from '@kbn/core/server';
+import type { Logger, SavedObjectErrorResult, SavedObjectsUpdateResponse } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { ILicense } from '@kbn/licensing-types';
 import type { SavedObjectError } from '@kbn/core-saved-objects-common';
@@ -33,18 +33,25 @@ export class PolicyWatcher {
     this.subscription = licenseService
       .getLicenseInformation$()
       ?.subscribe(async (license: ILicense) => {
-        await pRetry(this.watch.bind(this, license), {
-          retries: 3,
-          minTimeout: 1000,
-          maxTimeout: 5000,
-          onFailedAttempt: (error) => {
-            this.logger.warn(
-              `Failed to process agent policy license compliance (attempt ${error.attemptNumber}/${
-                error.retriesLeft + error.attemptNumber
-              }): ${error.message}`
-            );
-          },
-        });
+        try {
+          await pRetry(this.watch.bind(this, license), {
+            retries: 3,
+            minTimeout: 1000,
+            maxTimeout: 5000,
+            onFailedAttempt: (error) => {
+              this.logger.warn(
+                `Failed to process agent policy license compliance (attempt ${error.attemptNumber}/${
+                  error.retriesLeft + error.attemptNumber
+                }): ${error.message}`
+              );
+            },
+          });
+        } catch (error) {
+          // Retries are exhausted, log instead of leaving an unhandled rejection in the subscriber
+          this.logger.error(
+            `Unable to process agent policy license compliance after retries: ${error.message}`
+          );
+        }
       });
   }
 
@@ -65,7 +72,9 @@ export class PolicyWatcher {
 
     log.info('Checking agent policies for compliance with the current license.');
 
-    const updatedAgentPolicies: Array<SavedObjectsUpdateResponse<AgentPolicySOAttributes>> = [];
+    const updatedAgentPolicies: Array<
+      SavedObjectsUpdateResponse<AgentPolicySOAttributes> | SavedObjectErrorResult
+    > = [];
 
     try {
       for await (const agentPolicyPageResults of agentPolicyFetcher) {

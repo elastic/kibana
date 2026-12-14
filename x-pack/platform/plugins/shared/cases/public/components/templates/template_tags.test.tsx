@@ -12,7 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithTestingProviders } from '../../common/mock';
 import { FormTestComponent } from '../../common/test_utils';
 import { TemplateTags } from './template_tags';
-import { showEuiComboBoxOptions } from '@elastic/eui/lib/test/rtl';
+import { showEuiComboBoxOptions } from '@elastic/eui/es/test/rtl';
 
 describe('TemplateTags', () => {
   const onSubmit = jest.fn();
@@ -91,7 +91,7 @@ describe('TemplateTags', () => {
     await userEvent.click(screen.getByText('Submit'));
 
     await waitFor(() => {
-      expect(onSubmit).toBeCalledWith(
+      expect(onSubmit).toHaveBeenCalledWith(
         {
           templateTags: ['test', 'template'],
         },
@@ -117,7 +117,7 @@ describe('TemplateTags', () => {
     await userEvent.click(screen.getByText('Submit'));
 
     await waitFor(() => {
-      expect(onSubmit).toBeCalledWith(
+      expect(onSubmit).toHaveBeenCalledWith(
         {
           templateTags: ['foo', 'bar', 'test'],
         },

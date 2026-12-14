@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { of } from 'rxjs';
 import { addTransactionLabels } from '@kbn/apm-utils';
 import type { CoreSetup, LoggerFactory } from '@kbn/core/server';
 import {
@@ -17,6 +18,8 @@ import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { SLOConfig, SLOPluginStartDependencies } from '../../../types';
+import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
+import { baseTaskConfig } from '../utils/task_fixtures.mock';
 import {
   CompositeSloSummaryTask,
   getCompositeSloSummaryTaskId,
@@ -71,12 +74,7 @@ describe('CompositeSloSummaryTask', () => {
   let task: CompositeSloSummaryTask;
 
   const baseConfig = {
-    sloOrphanSummaryCleanUpTaskEnabled: true,
-    tempSummaryCleanupTaskEnabled: true,
-    healthScanTaskEnabled: true,
-    staleInstancesCleanupTaskEnabled: false,
-    compositeSloSummaryTaskEnabled: true,
-    enabled: true,
+    ...baseTaskConfig,
     experimental: {
       ruleFormV2: { enabled: false },
     },
@@ -95,7 +93,7 @@ describe('CompositeSloSummaryTask', () => {
           createInternalRepository: jest.fn().mockReturnValue(savedObjectsRepositoryMock.create()),
         },
         featureFlags: {
-          getBooleanValue: jest.fn().mockResolvedValue(options?.compositeSloEnabled ?? true),
+          getBooleanValue$: jest.fn().mockReturnValue(of(options?.compositeSloEnabled ?? true)),
         },
       } as never,
       {} as never,
@@ -121,7 +119,7 @@ describe('CompositeSloSummaryTask', () => {
       await task.runTask(
         createConcreteTaskInstanceStub(getCompositeSloSummaryTaskId()),
         coreSetup as CoreSetup,
-        new AbortController()
+        new AbortController().signal
       );
 
       expect(addTransactionLabelsMock).toHaveBeenCalledWith({
@@ -138,7 +136,7 @@ describe('CompositeSloSummaryTask', () => {
       await task.runTask(
         createConcreteTaskInstanceStub('stale-task-instance-id'),
         coreSetup as CoreSetup,
-        new AbortController()
+        new AbortController().signal
       );
 
       expect(addTransactionLabelsMock).toHaveBeenCalledWith({
@@ -156,10 +154,13 @@ describe('CompositeSloSummaryTask', () => {
       await task.runTask(
         createConcreteTaskInstanceStub(getCompositeSloSummaryTaskId()),
         coreSetup as CoreSetup,
-        new AbortController()
+        new AbortController().signal
       );
 
       expect(mockPersist).toHaveBeenCalledTimes(1);
+      expect(mockPersist).toHaveBeenCalledWith(
+        expect.objectContaining({ sloRepository: expect.any(DefaultSLODefinitionRepository) })
+      );
     });
 
     it('skips computeAndPersistCompositeSummaries when composite SLO feature flag is disabled', async () => {
@@ -169,7 +170,7 @@ describe('CompositeSloSummaryTask', () => {
       await task.runTask(
         createConcreteTaskInstanceStub(getCompositeSloSummaryTaskId()),
         coreSetup as CoreSetup,
-        new AbortController()
+        new AbortController().signal
       );
 
       expect(mockPersist).not.toHaveBeenCalled();

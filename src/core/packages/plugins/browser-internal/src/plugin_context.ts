@@ -64,7 +64,7 @@ export function createPluginSetupContext<
   TSetup,
   TStart,
   TPluginsSetup extends object,
-  TPluginsStart extends object
+  TPluginsStart extends object,
 >({
   deps,
   plugin,
@@ -129,7 +129,7 @@ export function createPluginStartContext<
   TSetup,
   TStart,
   TPluginsSetup extends object,
-  TPluginsStart extends object
+  TPluginsStart extends object,
 >({
   deps,
   plugin,
@@ -177,6 +177,7 @@ export function createPluginStartContext<
     theme: deps.theme,
     security: {
       authc: deps.security.authc,
+      serviceAccounts: deps.security.serviceAccounts,
     },
     userProfile: deps.userProfile,
     userStorage: deps.userStorage,

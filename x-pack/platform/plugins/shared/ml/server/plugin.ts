@@ -73,14 +73,18 @@ import { SavedObjectsSyncService } from './saved_objects/sync_task';
 import { registerCasesPersistableState } from './lib/register_cases';
 import { registerSampleDataSetLinks } from './lib/register_sample_data_set_links';
 import { inferenceModelRoutes } from './routes/inference_models';
+import { registerAnomalyDetectionAgentBuilder } from './agent_builder/register_anomaly_detection';
 import { registerEmbeddables } from './lib/register_embeddables';
 
 export type MlPluginSetup = SharedServices;
 export type MlPluginStart = void;
 
-export class MlServerPlugin
-  implements Plugin<MlPluginSetup, MlPluginStart, PluginsSetup, PluginsStart>
-{
+export class MlServerPlugin implements Plugin<
+  MlPluginSetup,
+  MlPluginStart,
+  PluginsSetup,
+  PluginsStart
+> {
   private log: Logger;
   private mlLicense: MlLicense;
   private capabilities: CapabilitiesStart | null = null;
@@ -104,7 +108,6 @@ export class MlServerPlugin
   };
   private compatibleModuleType: CompatibleModule | null = null;
   private serverless: ServerlessInfo;
-
   constructor(ctx: PluginInitializerContext<ConfigSchema>) {
     this.log = ctx.logger.get();
     this.mlLicense = new MlLicense();
@@ -128,7 +131,7 @@ export class MlServerPlugin
     this.home = plugins.home;
     this.cases = plugins.cases;
     this.serverless.cpsEnabled = plugins.cps?.getCpsEnabled() ?? false;
-    const { admin, user, apmUser } = getPluginPrivileges();
+    const { admin, reservedAdmin, manageKibanaSavedObjects, user, apmUser } = getPluginPrivileges();
 
     plugins.features.registerKibanaFeature({
       id: PLUGIN_ID,
@@ -141,16 +144,49 @@ export class MlServerPlugin
       catalogue: [PLUGIN_ID, `${PLUGIN_ID}_file_data_visualizer`],
       privilegesTooltip: i18n.translate('xpack.ml.featureRegistry.privilegesTooltip', {
         defaultMessage:
-          'Granting All or Read feature privilege for Machine Learning will also grant the equivalent feature privileges to certain types of Kibana saved objects, namely index patterns, dashboards, saved Discover sessions and visualizations as well as machine learning job, trained model and module saved objects.',
+          'Granting All or Read feature privilege for Machine Learning will also grant the equivalent feature privileges to machine learning job, trained model and module saved objects, and read access to data views, dashboards, saved Discover sessions and visualizations. Write access to data views, dashboards, saved Discover sessions and visualizations is granted by the Kibana saved objects sub-feature, which is included in All.',
       }),
       management: {
-        insightsAndAlerting: ['jobsListLink', 'triggersActions'],
+        insightsAndAlerting: ['jobsListLink', 'triggersActionsRules', 'triggersActionsAlerts'],
       },
       alerting: alertingFeatures,
       privileges: {
         all: admin,
         read: user,
       },
+      subFeatures: [
+        {
+          name: i18n.translate('xpack.ml.featureRegistry.kibanaSavedObjectsSubFeatureName', {
+            defaultMessage: 'Kibana saved objects',
+          }),
+          description: i18n.translate(
+            'xpack.ml.featureRegistry.kibanaSavedObjectsSubFeatureDescription',
+            {
+              defaultMessage:
+                'Create and change data views, dashboards, saved Discover sessions and visualizations, for example when creating data frame analytics jobs, or anomaly detection jobs from supplied configurations.',
+            }
+          ),
+          privilegeGroups: [
+            {
+              groupType: 'independent',
+              privileges: [
+                {
+                  id: 'manage_kibana_saved_objects',
+                  name: i18n.translate(
+                    'xpack.ml.featureRegistry.manageKibanaSavedObjectsPrivilegeName',
+                    {
+                      defaultMessage:
+                        'Manage data views, dashboards, saved Discover sessions and visualizations',
+                    }
+                  ),
+                  includeIn: 'all',
+                  ...manageKibanaSavedObjects,
+                },
+              ],
+            },
+          ],
+        },
+      ],
       reserved: {
         description: i18n.translate('xpack.ml.feature.reserved.description', {
           defaultMessage:
@@ -163,7 +199,7 @@ export class MlServerPlugin
           },
           {
             id: 'ml_admin',
-            privilege: admin,
+            privilege: reservedAdmin,
           },
           {
             id: 'ml_apm_user',
@@ -285,7 +321,6 @@ export class MlServerPlugin
       getSpaces,
       cloud: plugins.cloud,
       resolveMlCapabilities,
-      serverless: this.serverless,
     });
     notificationsRoutes(routeInit);
     alertingRoutes(routeInit, sharedServicesProviders);
@@ -314,6 +349,27 @@ export class MlServerPlugin
           .getStartServices()
           .then(([coreStart]) => coreStart.savedObjects.getIndexForType(type));
       registerCollector(plugins.usageCollection, getIndexForType);
+    }
+
+    if (plugins.agentBuilder && this.enabledFeatures.ad) {
+      registerAnomalyDetectionAgentBuilder({
+        agentBuilder: plugins.agentBuilder,
+        resolveMlCapabilities,
+        authorization: plugins.security?.authz,
+        mlLicense: this.mlLicense,
+        enabledFeatures: this.enabledFeatures,
+        mlClientFactoryDeps: {
+          getInternalSavedObjectsClient,
+          getAuditService: () => this.auditService,
+          spacesEnabled: this.spacesPlugin !== undefined,
+          authorization: plugins.security?.authz,
+          mlLicense: this.mlLicense,
+          serverless: this.serverless,
+          isMlReady: () => this.isMlReady,
+          getDataViews,
+          compatibleModuleType: this.compatibleModuleType,
+        },
+      });
     }
 
     return { ...sharedServicesProviders };

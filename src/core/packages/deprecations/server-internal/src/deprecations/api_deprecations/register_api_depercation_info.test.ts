@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import moment from 'moment-timezone';
 import type { DeepPartial } from '@kbn/utility-types';
 import { mockDeprecationsRegistry, mockDeprecationsFactory } from '../../mocks';
 import {
@@ -45,19 +46,22 @@ describe('#registerApiDeprecationsInfo', () => {
 
   beforeAll(() => {
     jest.useFakeTimers().setSystemTime(new Date('2024-10-17T12:06:41.224Z'));
+    // The expected messages are New York times.
+    moment.tz.setDefault('America/New_York');
   });
 
   afterAll(() => {
     jest.useRealTimers();
+    moment.tz.setDefault();
   });
 
   it('registers api deprecations', async () => {
     deprecationsFactory.getRegistry.mockReturnValue(deprecationsRegistry);
     registerApiDeprecationsInfo({ deprecationsFactory, coreUsageData, http, docLinks });
 
-    expect(deprecationsFactory.getRegistry).toBeCalledWith('core.api_deprecations');
-    expect(deprecationsRegistry.registerDeprecations).toBeCalledTimes(1);
-    expect(deprecationsRegistry.registerDeprecations).toBeCalledWith({
+    expect(deprecationsFactory.getRegistry).toHaveBeenCalledWith('core.api_deprecations');
+    expect(deprecationsRegistry.registerDeprecations).toHaveBeenCalledTimes(1);
+    expect(deprecationsRegistry.registerDeprecations).toHaveBeenCalledWith({
       getDeprecations: expect.any(Function),
     });
   });

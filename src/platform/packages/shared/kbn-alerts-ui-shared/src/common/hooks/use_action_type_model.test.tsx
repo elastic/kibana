@@ -11,6 +11,7 @@ import React from 'react';
 import type { FC, PropsWithChildren } from 'react';
 import { waitFor, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { docLinksServiceMock, httpServiceMock } from '@kbn/core/public/mocks';
 import { connectorsSpecs } from '@kbn/connector-specs';
 import { serializeConnectorSpec } from '@kbn/connector-specs/src/lib/serialize_connector_spec';
 import { actionTypeRegistryMock } from '../test_utils/action_type_registry.mock';
@@ -18,6 +19,8 @@ import type { ActionTypeModel } from '../types';
 import { useActionTypeModel } from './use_action_type_model';
 
 const WORKFLOWS_CONNECTOR_FEATURE_ID = 'workflows';
+
+const mockDocLinks = docLinksServiceMock.createStartContract();
 
 describe('useActionTypeModel', () => {
   let actionTypeRegistry: ReturnType<typeof actionTypeRegistryMock.create>;
@@ -79,6 +82,7 @@ describe('useActionTypeModel', () => {
           actionTypeRegistry,
           actionTypeId: undefined,
           http: mockHttp as any,
+          docLinks: mockDocLinks,
           uiSettings: mockUiSettings as any,
         }),
       { wrapper: createWrapper() }
@@ -102,6 +106,7 @@ describe('useActionTypeModel', () => {
           actionTypeRegistry,
           actionTypeId: 'test-connector',
           http: mockHttp as any,
+          docLinks: mockDocLinks,
           uiSettings: mockUiSettings as any,
         }),
       { wrapper: createWrapper() }
@@ -116,6 +121,49 @@ describe('useActionTypeModel', () => {
     expect(mockHttp.get).not.toHaveBeenCalled();
   });
 
+  it('keeps versioned and legacy specs in separate cache entries', async () => {
+    const http = httpServiceMock.createStartContract();
+    actionTypeRegistry.has.mockReturnValue(false);
+    http.get
+      .mockResolvedValueOnce({
+        ...mockSpecResponse,
+        metadata: { ...mockSpecResponse.metadata, spec_version: '1.3' },
+      })
+      .mockResolvedValueOnce(mockSpecResponse);
+    const initialProps: { specVersion?: string } = { specVersion: '1' };
+    const { result, rerender } = renderHook(
+      ({ specVersion }: { specVersion?: string }) =>
+        useActionTypeModel({
+          actionTypeRegistry,
+          actionTypeId: 'spec-connector',
+          http,
+          docLinks: mockDocLinks,
+          specVersion,
+        }),
+      { wrapper: createWrapper(), initialProps }
+    );
+    await waitFor(() => expect(result.current.actionTypeModel?.specVersion).toBe('1.3'));
+    expect(http.get).toHaveBeenLastCalledWith(
+      '/internal/actions/connector_types/spec-connector/spec',
+      {
+        signal: expect.any(AbortSignal),
+        query: { version: '1' },
+      }
+    );
+    rerender({ specVersion: undefined });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(http.get).toHaveBeenLastCalledWith(
+      '/internal/actions/connector_types/spec-connector/spec',
+      {
+        signal: expect.any(AbortSignal),
+      }
+    );
+    expect(result.current.actionTypeModel?.specVersion).toBeUndefined();
+    rerender({ specVersion: '1' });
+    await waitFor(() => expect(result.current.actionTypeModel?.specVersion).toBe('1.3'));
+    expect(http.get).toHaveBeenCalledTimes(2);
+  });
+
   it('fetches spec from API for spec-based connectors not in registry', async () => {
     actionTypeRegistry.has.mockReturnValue(false);
     mockHttp.get.mockResolvedValue(mockSpecResponse);
@@ -126,6 +174,7 @@ describe('useActionTypeModel', () => {
           actionTypeRegistry,
           actionTypeId: 'spec-connector',
           http: mockHttp as any,
+          docLinks: mockDocLinks,
           uiSettings: mockUiSettings as any,
         }),
       { wrapper: createWrapper() }
@@ -166,6 +215,7 @@ describe('useActionTypeModel', () => {
           actionTypeRegistry,
           actionTypeId: 'spec-connector',
           http: mockHttp as any,
+          docLinks: mockDocLinks,
           uiSettings: mockUiSettings as any,
         }),
       { wrapper: createWrapper() }
@@ -193,6 +243,7 @@ describe('useActionTypeModel', () => {
           actionTypeRegistry,
           actionTypeId: 'spec-connector',
           http: mockHttp as any,
+          docLinks: mockDocLinks,
           uiSettings: mockUiSettings as any,
         }),
       { wrapper: createWrapper() }
@@ -216,6 +267,7 @@ describe('useActionTypeModel', () => {
           actionTypeRegistry,
           actionTypeId: 'spec-connector',
           http: mockHttp as any,
+          docLinks: mockDocLinks,
           uiSettings: mockUiSettings as any,
         }),
       { wrapper: createWrapper() }
@@ -257,6 +309,7 @@ describe('useActionTypeModel', () => {
           actionTypeRegistry,
           actionTypeId: 'workflows-spec-connector',
           http: mockHttp as any,
+          docLinks: mockDocLinks,
           uiSettings: { get: uiSettingsGet } as any,
         }),
       { wrapper: createWrapper() }

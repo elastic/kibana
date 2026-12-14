@@ -8,7 +8,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { ExperimentalFeatures } from '../../../../common/experimental_features';
 import type { EntityAttachment } from './types';
 import type { SecurityCanvasEmbeddedBundle } from '../../components/security_redux_embedded_provider';
@@ -37,9 +36,7 @@ jest.mock('../../components/security_redux_embedded_provider', () => ({
 
 jest.mock('../../components/entity_card_flyout_overview_canvas', () => ({
   EntityCardFlyoutOverviewCanvas: (props: Record<string, unknown>) => (
-    <div data-test-subj="entityCardFlyoutOverviewCanvasMock">
-      {JSON.stringify(props.identifier)}
-    </div>
+    <div data-test-subj="entityCardFlyoutOverviewCanvasMock">{JSON.stringify(props)}</div>
   ),
 }));
 
@@ -51,16 +48,14 @@ jest.mock('./entity_card/entity_card', () => ({
 
 const experimentalFeatures = {
   entityAnalyticsWatchlistEnabled: false,
-  enableRiskScorePrivmonModifier: false,
 } as unknown as ExperimentalFeatures;
 
-const applicationStub = { navigateToApp: jest.fn() } as unknown as ApplicationStart;
 const resolveSecurityCanvasContext = jest.fn(
-  async () => ({} as unknown as SecurityCanvasEmbeddedBundle)
+  async () => ({}) as unknown as SecurityCanvasEmbeddedBundle
 );
 
 const attachmentOf = (data: unknown): EntityAttachment =>
-  ({ id: 'a', type: 'security.entity', data } as unknown as EntityAttachment);
+  ({ id: 'a', type: 'security.entity', data }) as unknown as EntityAttachment;
 
 const renderCanvas = (data: unknown) =>
   render(
@@ -69,7 +64,6 @@ const renderCanvas = (data: unknown) =>
         attachment={attachmentOf(data)}
         isSidebar={false}
         experimentalFeatures={experimentalFeatures}
-        application={applicationStub}
         resolveSecurityCanvasContext={resolveSecurityCanvasContext}
       />
     </I18nProvider>
@@ -88,6 +82,14 @@ describe('EntityAttachmentCanvasContent', () => {
       'host-1'
     );
     expect(screen.queryByTestId('entityCardMock')).not.toBeInTheDocument();
+  });
+
+  it('hides section-header arrows', () => {
+    renderCanvas({ identifierType: 'host', identifier: 'host-1' });
+
+    expect(screen.getByTestId('entityCardFlyoutOverviewCanvasMock')).toHaveTextContent(
+      '"hideHeaderIcons":true'
+    );
   });
 
   it('renders the flyout canvas inside SecurityReduxEmbeddedProvider for single user / service entities', () => {

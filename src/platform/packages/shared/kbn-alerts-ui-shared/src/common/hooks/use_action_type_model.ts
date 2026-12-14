@@ -9,7 +9,7 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@kbn/react-query';
-import type { HttpSetup, IUiSettingsClient } from '@kbn/core/public';
+import type { DocLinksStart, HttpSetup, IUiSettingsClient } from '@kbn/core/public';
 import { fromConnectorSpecSchema } from '@kbn/connector-specs/src/lib/deserialize_connector_spec';
 import type { ActionTypeModel, ActionTypeRegistryContract } from '../types';
 import {
@@ -44,12 +44,16 @@ export function useActionTypeModel({
   actionTypeRegistry,
   actionTypeId,
   http,
+  docLinks,
   uiSettings,
+  specVersion,
 }: {
   actionTypeRegistry: ActionTypeRegistryContract;
   actionTypeId: string | undefined;
   http: HttpSetup;
+  docLinks: DocLinksStart;
   uiSettings?: IUiSettingsClient;
+  specVersion?: string;
 }): UseActionTypeModelResult {
   const registeredModel = useMemo(() => {
     if (!actionTypeId) {
@@ -72,9 +76,9 @@ export function useActionTypeModel({
     error,
     refetch,
   } = useQuery<ConnectorSpecResponse, Error>({
-    queryKey: [CONNECTOR_SPEC_QUERY_KEY, actionTypeId],
+    queryKey: [CONNECTOR_SPEC_QUERY_KEY, actionTypeId, specVersion],
     queryFn: async ({ signal }) => {
-      const spec = await fetchConnectorSpec(http, actionTypeId!, signal);
+      const spec = await fetchConnectorSpec(http, actionTypeId!, signal, specVersion);
       // Validate eagerly — fail fast before caching. The schema is re-parsed
       // lazily inside actionConnectorFields when the form component mounts.
       if (!fromConnectorSpecSchema(spec.schema)) {
@@ -92,8 +96,8 @@ export function useActionTypeModel({
   // renders, preventing infinite re-render loops in React Query (which re-runs select when its
   // function reference changes).
   const specBasedModel = useMemo(
-    () => (data ? transformSpecToActionTypeModel(data, uiSettings) : null),
-    [data, uiSettings]
+    () => (data ? transformSpecToActionTypeModel(data, docLinks, uiSettings) : null),
+    [data, docLinks, uiSettings]
   );
 
   return {

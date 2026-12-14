@@ -7,32 +7,20 @@
 
 import { isEmpty } from 'lodash/fp';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ConnectedProps } from 'react-redux';
-import { connect, useDispatch } from 'react-redux';
+import type { ConnectedProps } from 'react-redux-v7';
+import { connect, useDispatch } from 'react-redux-v7';
 import deepEqual from 'fast-deep-equal';
-import { type EuiDataGridControlColumn } from '@elastic/eui';
 import { getEsQueryConfig } from '@kbn/data-plugin/common';
 import { DataLoadingState } from '@kbn/unified-data-table';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import type { RunTimeMappings } from '@kbn/timelines-plugin/common/search_strategy';
+import type { RunTimeMappings } from '@kbn/securitysolution-timeline-search-strategy';
 import type { DataTableRecord } from '@kbn/discover-utils';
-import type { TimelineItem } from '@kbn/timelines-plugin/common';
+import type { TimelineItem } from '@kbn/securitysolution-timeline-common';
 import { PageScope } from '../../../../../data_view_manager/constants';
 import { useDataView } from '../../../../../data_view_manager/hooks/use_data_view';
 import { useSelectedPatterns } from '../../../../../data_view_manager/hooks/use_selected_patterns';
 import { useBrowserFields } from '../../../../../data_view_manager/hooks/use_browser_fields';
 import { useFetchNotes } from '../../../../../notes/hooks/use_fetch_notes';
-import {
-  DocumentDetailsLeftPanelKey,
-  DocumentDetailsRightPanelKey,
-} from '../../../../../flyout/document_details/shared/constants/panel_keys';
-import { LeftPanelNotesTab } from '../../../../../flyout/document_details/left';
-import {
-  AttackDetailsLeftPanelKey,
-  AttackDetailsRightPanelKey,
-} from '../../../../../flyout/attack_details/constants/panel_keys';
-import { NOTES_TAB_ID } from '../../../../../flyout/attack_details/constants/left_panel_paths';
-import { isAttackDiscoveryRow } from '../../unified_components/data_table/is_attack_discovery_row';
+import { useFlyoutApi } from '../../../../../flyout_v2/use_flyout_api';
 import { useDeepEqualSelector } from '../../../../../common/hooks/use_selector';
 import { useTimelineDataFilters } from '../../../../containers/use_timeline_data_filters';
 import { InputsModelId } from '../../../../../common/store/inputs/constants';
@@ -56,7 +44,11 @@ import { isTimerangeSame } from '../shared/utils';
 import type { TimelineTabCommonProps } from '../shared/types';
 import { useTimelineColumns } from '../shared/use_timeline_columns';
 import { useTimelineControlColumn } from '../shared/use_timeline_control_columns';
-import { DocumentEventTypes, NotesEventTypes } from '../../../../../common/lib/telemetry';
+import {
+  DocumentEventTypes,
+  FLYOUT_ORIGIN,
+  NotesEventTypes,
+} from '../../../../../common/lib/telemetry';
 
 const compareQueryProps = (prevProps: Props, nextProps: Props) =>
   prevProps.kqlMode === nextProps.kqlMode &&
@@ -89,8 +81,8 @@ export const QueryTabContentComponent: React.FC<Props> = ({
   const dispatch = useDispatch();
 
   const { dataView, status: dataViewStatus } = useDataView(PageScope.timeline);
-  const browserFields = useBrowserFields(PageScope.timeline);
-  const selectedPatterns = useSelectedPatterns(PageScope.timeline);
+  const browserFields = useBrowserFields(dataView);
+  const selectedPatterns = useSelectedPatterns(dataView);
   const dataViewLoading = useMemo(() => dataViewStatus !== 'ready', [dataViewStatus]);
   const dataViewId = useMemo(() => dataView.id ?? '', [dataView.id]);
 
@@ -106,6 +98,8 @@ export const QueryTabContentComponent: React.FC<Props> = ({
   const {
     query: { filterManager: timelineFilterManager },
   } = timelineDataService;
+
+  const { openNotes } = useFlyoutApi();
 
   const getManageTimeline = useMemo(() => timelineSelectors.getTimelineByIdSelector(), []);
 
@@ -220,61 +214,13 @@ export const QueryTabContentComponent: React.FC<Props> = ({
    */
   const onUpdatePageIndex = useCallback((newPageIndex: number) => setPageIndex(newPageIndex), []);
 
-  const { openFlyout } = useExpandableFlyoutApi();
-
   const onToggleShowNotes = useCallback(
     (eventId?: string, eventData?: DataTableRecord & TimelineItem) => {
-      if (!eventId) {
+      if (!eventId || !eventData) {
         return;
       }
 
-      const isAttackRow = eventData != null && isAttackDiscoveryRow(eventData);
-      const indexName =
-        (isAttackRow ? eventData.ecs._index : undefined) ?? selectedPatterns.join(',');
-
-      if (isAttackRow) {
-        openFlyout({
-          right: {
-            id: AttackDetailsRightPanelKey,
-            params: {
-              attackId: eventId,
-              indexName,
-            },
-          },
-          left: {
-            id: AttackDetailsLeftPanelKey,
-            path: {
-              tab: NOTES_TAB_ID,
-            },
-            params: {
-              attackId: eventId,
-              indexName,
-            },
-          },
-        });
-      } else {
-        openFlyout({
-          right: {
-            id: DocumentDetailsRightPanelKey,
-            params: {
-              id: eventId,
-              indexName,
-              scopeId: timelineId,
-            },
-          },
-          left: {
-            id: DocumentDetailsLeftPanelKey,
-            path: {
-              tab: LeftPanelNotesTab,
-            },
-            params: {
-              id: eventId,
-              indexName,
-              scopeId: timelineId,
-            },
-          },
-        });
-      }
+      openNotes({ hit: eventData, origin: FLYOUT_ORIGIN.TIMELINE });
       telemetry.reportEvent(NotesEventTypes.OpenNoteInExpandableFlyoutClicked, {
         location: timelineId,
       });
@@ -283,10 +229,10 @@ export const QueryTabContentComponent: React.FC<Props> = ({
         panel: 'left',
       });
     },
-    [openFlyout, selectedPatterns, telemetry, timelineId]
+    [openNotes, telemetry, timelineId]
   );
 
-  const leadingControlColumns = useTimelineControlColumn({
+  const rowAdditionalLeadingControls = useTimelineControlColumn({
     timelineId,
     refetch,
     events,
@@ -369,7 +315,7 @@ export const QueryTabContentComponent: React.FC<Props> = ({
         refetch={refetch}
         dataLoadingState={dataLoadingState}
         totalCount={isBlankTimeline ? 0 : totalCount}
-        leadingControlColumns={leadingControlColumns as EuiDataGridControlColumn[]}
+        rowAdditionalLeadingControls={rowAdditionalLeadingControls}
         onFetchMoreRecords={loadNextBatch}
         activeTab={activeTab}
         updatedAt={refreshedAt}
@@ -412,12 +358,12 @@ const makeMapStateToProps = () => {
       isEmpty(kqlQueryTimeline?.expression ?? '') &&
       timelineType === 'template'
         ? ' '
-        : kqlQueryTimeline?.expression ?? '';
+        : (kqlQueryTimeline?.expression ?? '');
 
     const kqlQueryLanguage =
       isEmpty(dataProviders) && timelineType === 'template'
         ? 'kuery'
-        : kqlQueryTimeline?.kind ?? 'kuery';
+        : (kqlQueryTimeline?.kind ?? 'kuery');
 
     return {
       activeTab,
@@ -443,7 +389,8 @@ const makeMapStateToProps = () => {
   return mapStateToProps;
 };
 
-const connector = connect(makeMapStateToProps);
+type StateProps = ReturnType<ReturnType<typeof makeMapStateToProps>>;
+const connector = connect<StateProps, {}, TimelineTabCommonProps, State>(makeMapStateToProps);
 
 type PropsFromRedux = ConnectedProps<typeof connector>;
 

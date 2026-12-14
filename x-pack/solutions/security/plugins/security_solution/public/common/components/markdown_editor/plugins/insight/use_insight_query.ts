@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react';
 import type { Filter } from '@kbn/es-query';
 import { getEsQueryConfig } from '@kbn/data-plugin/common';
-import type { DataProvider } from '@kbn/timelines-plugin/common';
+import type { DataProvider } from '@kbn/securitysolution-timeline-common';
 import { DataLoadingState } from '@kbn/unified-data-table';
 import { PageScope } from '../../../../../data_view_manager/constants';
 import { TimelineId } from '../../../../../../common/types/timeline';
@@ -44,8 +44,8 @@ export const useInsightQuery = ({
   const { uiSettings } = useKibana().services;
   const esQueryConfig = useMemo(() => getEsQueryConfig(uiSettings), [uiSettings]);
   const { dataView } = useDataView(PageScope.timeline);
-  const selectedPatterns = useSelectedPatterns(PageScope.timeline);
-  const browserFields = useBrowserFields(PageScope.timeline);
+  const selectedPatterns = useSelectedPatterns(dataView);
+  const browserFields = useBrowserFields(dataView);
 
   const [hasError, setHasError] = useState(false);
   const combinedQueries = useMemo(() => {

@@ -9,12 +9,8 @@
 
 import React from 'react';
 import type { LegendAction, XYChartSeriesIdentifier } from '@elastic/charts';
-import {
-  getAccessorByDimension,
-  getComputedColumnWarningForColumns,
-} from '@kbn/chart-expressions-common';
+import { getAccessorByDimension } from '@kbn/chart-expressions-common';
 import type { CellValueContext } from '@kbn/embeddable-plugin/public';
-import { ESQL_TABLE_TYPE } from '@kbn/data-plugin/common';
 import type { LayerCellValueActions, FilterEvent } from '../types';
 import type { CommonXYDataLayerConfig } from '../../common';
 import type { LegendCellValueActions } from './legend_action_popover';
@@ -56,7 +52,6 @@ export const getLegendAction = (
     }
 
     const { table } = layer;
-    const isEsqlMode = table?.meta?.type === ESQL_TABLE_TYPE;
 
     const filterActionData: FilterEvent['data']['data'] = [];
     const cellValueActionData: CellValueContext['data'] = [];
@@ -86,16 +81,8 @@ export const getLegendAction = (
       return null;
     }
 
-    const warningMessage = isEsqlMode
-      ? getComputedColumnWarningForColumns(
-          filterActionData.map((data) => data.table.columns[data.column])
-        )
-      : undefined;
-
     const filterHandler = ({ negate }: { negate?: boolean } = {}) => {
-      if (!warningMessage) {
-        onFilter({ data: filterActionData, negate });
-      }
+      onFilter({ data: filterActionData, negate });
     };
 
     const legendCellValueActions: LegendCellValueActions =
@@ -124,8 +111,6 @@ export const getLegendAction = (
         label={label}
         onFilter={filterHandler}
         legendCellValueActions={legendCellValueActions}
-        showDisabledFilterActions={!!warningMessage}
-        footerMessage={warningMessage}
       />
     );
   });

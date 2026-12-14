@@ -11,7 +11,7 @@ import type { IClusterClient } from '@kbn/core-elasticsearch-server';
 import type { FakeRawRequest, KibanaRequest } from '@kbn/core-http-server';
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import type { HTTPAuthorizationHeader } from '@kbn/core-security-server';
-import { asSpaceId, type SpaceId } from '@kbn/core-spaces-common';
+import { brandSpaceId, type SpaceId } from '@kbn/core-spaces-common';
 import type { Logger } from '@kbn/logging';
 import type { SpacesServiceStart } from '@kbn/spaces-plugin/server';
 
@@ -47,7 +47,10 @@ export class AnonymousAccessService {
    */
   private httpAuthorizationHeader: HTTPAuthorizationHeader | null = null;
 
-  constructor(private readonly logger: Logger, private readonly getConfig: () => ConfigType) {}
+  constructor(
+    private readonly logger: Logger,
+    private readonly getConfig: () => ConfigType
+  ) {}
 
   setup() {
     const config = this.getConfig();
@@ -105,10 +108,10 @@ export class AnonymousAccessService {
 
         // We should use credentials of the anonymous service account instead of credentials of the
         // current user to get capabilities relevant to the anonymous access itself.
-        const spaceId = spaces?.getSpaceId(request);
+        const spaceId = request.spaceId;
         const fakeAnonymousRequest = this.createFakeAnonymousRequest({
           authenticateRequest: !useDefaultCapabilities,
-          spaceId: spaceId ? asSpaceId(spaceId) : undefined,
+          spaceId: spaceId ? brandSpaceId(spaceId) : undefined,
         });
 
         try {

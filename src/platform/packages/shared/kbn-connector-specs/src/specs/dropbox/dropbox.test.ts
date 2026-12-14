@@ -63,9 +63,10 @@ describe('Dropbox', () => {
       expect(Dropbox.metadata.minimumLicense).toBe('enterprise');
     });
 
-    it('should support both workflows and agentBuilder feature IDs', () => {
+    it('should support workflows, agentBuilder, and contextEngine feature IDs', () => {
       expect(Dropbox.metadata.supportedFeatureIds).toContain('workflows');
       expect(Dropbox.metadata.supportedFeatureIds).toContain('agentBuilder');
+      expect(Dropbox.metadata.supportedFeatureIds).toContain('contextEngine');
     });
 
     it('should be marked as technical preview', () => {
@@ -123,6 +124,20 @@ describe('Dropbox', () => {
   describe('validateUrls', () => {
     it('validates the serverUrl field', () => {
       expect(Dropbox.validateUrls?.fields).toContain('serverUrl');
+    });
+  });
+
+  describe('namespace-relative paths', () => {
+    it.each(['ns:1522576049', 'ns:1522576049/cupcake.png', 'ns:1522576049/folder/file.txt'])(
+      'accepts %s',
+      (path) => {
+        expect(() => parse('getFileMetadata', { path })).not.toThrow();
+        expect(() => parse('listFolder', { path })).not.toThrow();
+      }
+    );
+
+    it.each(['ns:', 'ns:abc/file.txt', 'ns:123file.txt'])('rejects %s', (path) => {
+      expect(() => parse('getFileMetadata', { path })).toThrow();
     });
   });
 
@@ -275,23 +290,23 @@ describe('Dropbox', () => {
       expect(mockCallTool).toHaveBeenCalledWith({
         name: 'create_shared_link',
         arguments: {
-          path: '/Documents/report.pdf',
-          visibility: 'team_only',
+          path_or_file_id: '/Documents/report.pdf',
+          audience: 'team',
         },
       });
     });
 
-    it('passes custom visibility', async () => {
+    it('maps public visibility onto the public link audience', async () => {
       await Dropbox.actions.createSharedLink.handler(mockContext, {
         path: '/Confidential/budget.xlsx',
-        visibility: 'team_only',
+        visibility: 'public',
       });
 
       expect(mockCallTool).toHaveBeenCalledWith({
         name: 'create_shared_link',
         arguments: {
-          path: '/Confidential/budget.xlsx',
-          visibility: 'team_only',
+          path_or_file_id: '/Confidential/budget.xlsx',
+          audience: 'public',
         },
       });
     });
@@ -367,28 +382,20 @@ describe('Dropbox', () => {
   });
 
   describe('test handler', () => {
-    it('returns ok with tool count on successful connection', async () => {
-      if (!Dropbox.test) {
-        throw new Error('test handler not defined');
-      }
-      const result = await Dropbox.test.handler(mockContext);
+    const testSpec = Dropbox.test;
+
+    it('returns empty object on successful connection', async () => {
+      const result = await testSpec.handler(mockContext);
 
       expect(mockListTools).toHaveBeenCalled();
-      expect(result).toEqual({
-        ok: true,
-        message: 'Connected to Dropbox MCP server. 2 tools available.',
-      });
+      expect(result).toEqual({});
     });
 
     it('propagates errors thrown by withMcpClient', async () => {
       const { withMcpClient } = jest.requireMock('../../lib/mcp/with_mcp_client');
       withMcpClient.mockRejectedValueOnce(new Error('connection refused'));
 
-      if (!Dropbox.test) {
-        throw new Error('test handler not defined');
-      }
-
-      await expect(Dropbox.test.handler(mockContext)).rejects.toThrow('connection refused');
+      await expect(testSpec.handler(mockContext)).rejects.toThrow('connection refused');
     });
   });
 

@@ -10,6 +10,7 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 
 import type { GrantAPIKeyResult, InvalidateAPIKeyResult } from '../api_keys';
+import type { HTTPAuthorizationHeader } from '../../http_authentication';
 
 /**
  * Interface for managing UIAM-specific API key operations.
@@ -25,6 +26,28 @@ export interface UiamAPIKeysType {
    * @throws {Error} If the request does not contain an authorization header or if the credential is not a UIAM credential.
    */
   grant(request: KibanaRequest, params: GrantUiamAPIKeyParams): Promise<GrantAPIKeyResult | null>;
+
+  /**
+   * Grants a new internal UIAM API key from the request's credential (a session or an access token),
+   * like `grant`. When the credential is itself a UIAM API key, internal or user-created, it clones
+   * that key instead, so the new key keeps the source key's creator and expiration, and actions it
+   * performs can be traced back to the user who created the source key.
+   *
+   * A clone that UIAM answers with a 401, 403 or 404 throws a server error (500). That usually
+   * points at the project's UIAM configuration (a client certificate UIAM does not accept, or no
+   * clone endpoint), but a 403 can also mean that the source key has no access to the project: the
+   * error message carries UIAM's own code to tell them apart. Any other failure, such as a revoked
+   * source key (UIAM's 400), is thrown as UIAM's own error.
+   *
+   * @param request The Kibana request instance containing the credential to grant or clone from.
+   * @param params The parameters for creating the API key (name).
+   * @returns A promise that resolves to a GrantAPIKeyResult object containing the API key details, or null if the license is not enabled.
+   * @throws {Error} If the request does not contain an authorization header or if the credential is not a UIAM credential.
+   */
+  grantOrClone(
+    request: KibanaRequest,
+    params: GrantOrCloneUiamAPIKeyParams
+  ): Promise<GrantAPIKeyResult | null>;
 
   /**
    * Invalidates an API key via the UIAM service.
@@ -46,6 +69,29 @@ export interface UiamAPIKeysType {
    * @returns A promise that resolves to a response containing per-key success/failure results, or null if the license is not enabled.
    */
   convert(keys: string[]): Promise<ConvertUiamAPIKeysResponse | null>;
+
+  /**
+   * Returns the header(s) a trusted in-process consumer stamps on a real loopback HTTP request that
+   * carries an internal UIAM (`essu_`) API key, so that Kibana re-attaches the UIAM shared secret on
+   * that request's behalf when it calls Elasticsearch. The value proves the request is internal
+   * without ever exposing the shared secret to the consumer, and cannot be forged without it.
+   *
+   * Spread the result into the outbound headers (last, so a caller-supplied value cannot win). Read
+   * it right before the loopback call, do not persist it.
+   *
+   * @param credential The credential the request will carry. The result only authorizes that one
+   * credential, so it cannot be reused for another and is worthless once the credential expires.
+   */
+  getInternalCallerAttestationHeaders(credential: HTTPAuthorizationHeader): Record<string, string>;
+
+  /** True if `value` equals Kibana's UIAM shared secret. */
+  isOwnClientAuthentication(value: string): boolean;
+
+  /**
+   * True if the request carries a user-created (external) UIAM API key, either as its authenticated
+   * credential or, for a fake request, as marked by `markExternalUiamCredential`.
+   */
+  isExternalApiKey(request: KibanaRequest): boolean;
 }
 
 /**
@@ -61,6 +107,16 @@ export interface GrantUiamAPIKeyParams {
    * Optional expiration time for the API key
    */
   expiration?: string;
+}
+
+/**
+ * Parameters for granting or cloning a UIAM API key.
+ */
+export interface GrantOrCloneUiamAPIKeyParams {
+  /**
+   * Name for the new API key
+   */
+  name: string;
 }
 
 /**

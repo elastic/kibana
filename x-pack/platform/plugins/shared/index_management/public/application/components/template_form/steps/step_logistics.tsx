@@ -13,6 +13,7 @@ import {
   EuiIcon,
   EuiTitle,
   EuiButtonEmpty,
+  EuiCallOut,
   EuiSpacer,
   EuiLink,
   EuiCode,
@@ -20,9 +21,14 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
-import { SUBSCRIPTION_FEATURES_URL } from '@kbn/data-lifecycle-phases';
+import {
+  CLOUD_SUBSCRIPTION_FEATURES_URL,
+  CONTACT_US_URL,
+  SUBSCRIPTION_FEATURES_URL,
+} from '@kbn/data-lifecycle-phases';
 
 import { DlmPhasesSelector } from '../../data_lifecycle';
+import { LookupLifecycleWarningCallout } from '../../shared';
 import type { DlmPhasesSelectorProps, SerializedDlmPhases } from '../../data_lifecycle';
 import { resolveLogisticsLifecycle } from '../../../../../common/lib';
 import { buildDataRetentionFromSerializedDlmPhases } from '../../data_lifecycle/dlm_phases_selector/utils/build_data_retention';
@@ -50,6 +56,7 @@ import {
   TIME_SERIES_MODE,
   LOGSDB_INDEX_MODE,
   LOOKUP_INDEX_MODE,
+  VECTOR_DB_INDEX_MODE,
 } from '../../../../../common/constants';
 import { indexModeLabels, indexModeDescriptions } from '../../../lib/index_mode_labels';
 
@@ -110,7 +117,12 @@ const useDlmEnterpriseConfig = (): DlmPhasesSelectorProps['enterprise'] => {
     isCloudEnabled: Boolean(cloud?.isCloudEnabled),
     canManageLicense: Boolean(application?.capabilities?.management?.stack?.license_management),
     trialDaysLeft: cloud?.trialDaysLeft?.(),
-    subscriptionFeaturesUrl: SUBSCRIPTION_FEATURES_URL,
+    subscriptionFeaturesUrl: cloud?.isCloudEnabled
+      ? CLOUD_SUBSCRIPTION_FEATURES_URL
+      : SUBSCRIPTION_FEATURES_URL,
+    onUpgrade: cloud?.isCloudEnabled
+      ? undefined
+      : () => window.open(CONTACT_US_URL, '_blank', 'noopener'),
   };
 };
 
@@ -128,6 +140,7 @@ const StatefulDlmPhasesSelector = ({ defaultValue, onChange }: DlmPhasesSelector
       hasEnterpriseLicense={isAtLeastEnterprise()}
       hasDefaultSnapshotRepository={Boolean(snapshotRepositories?.hasDefaultRepository)}
       canCreateDefaultSnapshotRepository={Boolean(snapshotRepositories?.canCreateRepository)}
+      hasExistingRepositories={Boolean(snapshotRepositories?.hasRepositories)}
       defaultSnapshotRepository={snapshotRepositories?.defaultRepository}
       manageRepositoriesUrl={manageRepositoriesUrl}
       createDefaultRepositoryUrl={createDefaultRepositoryUrl}
@@ -248,12 +261,25 @@ function getFieldsMeta(esDocsBase: string) {
         {
           value: LOOKUP_INDEX_MODE,
           inputDisplay: indexModeLabels[LOOKUP_INDEX_MODE],
-          'data-test-subj': 'index_mode_logsdb',
+          'data-test-subj': 'index_mode_lookup',
           dropdownDisplay: (
             <Fragment>
               <strong>{indexModeLabels[LOOKUP_INDEX_MODE]}</strong>
               <EuiText size="s" color="subdued">
                 <p>{indexModeDescriptions[LOOKUP_INDEX_MODE]}</p>
+              </EuiText>
+            </Fragment>
+          ),
+        },
+        {
+          value: VECTOR_DB_INDEX_MODE,
+          inputDisplay: indexModeLabels[VECTOR_DB_INDEX_MODE],
+          'data-test-subj': 'index_mode_vectordb_document',
+          dropdownDisplay: (
+            <Fragment>
+              <strong>{indexModeLabels[VECTOR_DB_INDEX_MODE]}</strong>
+              <EuiText size="s" color="subdued">
+                <p>{indexModeDescriptions[VECTOR_DB_INDEX_MODE]}</p>
               </EuiText>
             </Fragment>
           ),
@@ -323,6 +349,7 @@ interface Props {
   onChange: (content: Forms.Content) => void;
   isEditing?: boolean;
   isLegacy?: boolean;
+  hasDataStreamOptions?: boolean;
 }
 
 function formDeserializer(formData: LogisticsForm): LogisticsFormInternal {
@@ -343,14 +370,23 @@ function getformSerializer(initialTemplateData: LogisticsForm = {}) {
       indexMode: indexModeValue,
       ...rest
     } = formData;
-    const dataStream = doCreateDataStream ? initialTemplateData.dataStream ?? {} : undefined;
+    const dataStream = doCreateDataStream ? (initialTemplateData.dataStream ?? {}) : undefined;
     const indexMode = setIndexMode ? indexModeValue : undefined;
     return { ...rest, dataStream, indexMode };
   };
 }
 
 export const StepLogistics: React.FunctionComponent<Props> = React.memo(
-  ({ defaultValue, isEditing = false, onChange, isLegacy = false }) => {
+  ({
+    defaultValue,
+    isEditing = false,
+    onChange,
+    isLegacy = false,
+    hasDataStreamOptions = false,
+  }) => {
+    const {
+      config: { enableIndexMode },
+    } = useAppContext();
     const { form } = useForm({
       schema: schemas.logistics,
       defaultValue,
@@ -369,17 +405,24 @@ export const StepLogistics: React.FunctionComponent<Props> = React.memo(
       updateFieldValues,
     } = form;
 
-    const [{ addMeta, doCreateDataStream, indexPatterns: indexPatternsField, setIndexMode }] =
-      useFormData<{
-        addMeta: boolean;
-        doCreateDataStream: boolean;
-        indexPatterns: string[];
-        indexMode: string;
-        setIndexMode: boolean;
-      }>({
-        form,
-        watch: ['addMeta', 'doCreateDataStream', 'indexPatterns', 'indexMode', 'setIndexMode'],
-      });
+    const [
+      {
+        addMeta,
+        doCreateDataStream,
+        indexPatterns: indexPatternsField,
+        indexMode: indexModeValue,
+        setIndexMode,
+      },
+    ] = useFormData<{
+      addMeta: boolean;
+      doCreateDataStream: boolean;
+      indexPatterns: string[];
+      indexMode: string;
+      setIndexMode: boolean;
+    }>({
+      form,
+      watch: ['addMeta', 'doCreateDataStream', 'indexPatterns', 'indexMode', 'setIndexMode'],
+    });
 
     const {
       config: { isServerless: isDlmPhasesSelectorServerless },
@@ -409,6 +452,12 @@ export const StepLogistics: React.FunctionComponent<Props> = React.memo(
     }, [lifecycle]);
 
     const isStepValid = isFormValid && (!doCreateDataStream || isDlmValid);
+
+    // Data stream templates always serialize a data lifecycle (see `resolveLogisticsLifecycle`),
+    // which ES ignores for lookup index mode, so warn without blocking.
+    const showLookupLifecycleWarning = Boolean(
+      setIndexMode && indexModeValue === LOOKUP_INDEX_MODE && doCreateDataStream
+    );
 
     const getData = useCallback(() => {
       const data = getFormData();
@@ -533,10 +582,34 @@ export const StepLogistics: React.FunctionComponent<Props> = React.memo(
           {/* Create data stream */}
           {isLegacy !== true && (
             <FormRow title={createDataStream.title} description={createDataStream.description}>
-              <UseField
-                path="doCreateDataStream"
-                componentProps={{ 'data-test-subj': createDataStream.testSubject }}
-              />
+              <>
+                <UseField
+                  path="doCreateDataStream"
+                  componentProps={{ 'data-test-subj': createDataStream.testSubject }}
+                />
+                {/* Data stream options are only valid for data stream templates */}
+                {hasDataStreamOptions && !doCreateDataStream && (
+                  <>
+                    <EuiSpacer size="m" />
+                    <EuiCallOut
+                      announceOnMount
+                      color="warning"
+                      iconType="warning"
+                      size="s"
+                      title={i18n.translate(
+                        'xpack.idxMgmt.templateForm.stepLogistics.dataStreamOptionsLostTitle',
+                        { defaultMessage: 'Data stream options will be lost' }
+                      )}
+                      data-test-subj="dataStreamOptionsLostCallout"
+                    >
+                      <FormattedMessage
+                        id="xpack.idxMgmt.templateForm.stepLogistics.dataStreamOptionsLostDescription"
+                        defaultMessage="Create data stream is turned off, so any data stream options in this template will be removed when you save."
+                      />
+                    </EuiCallOut>
+                  </>
+                )}
+              </>
             </FormRow>
           )}
 
@@ -587,6 +660,19 @@ export const StepLogistics: React.FunctionComponent<Props> = React.memo(
                 'data-test-subj': 'dataLifecyclePhasesSelector',
               }}
             >
+              {showLookupLifecycleWarning && (
+                <>
+                  <LookupLifecycleWarningCallout
+                    description={
+                      <FormattedMessage
+                        id="xpack.idxMgmt.templateForm.stepLogistics.lookupLifecycleWarningDescription"
+                        defaultMessage="Elasticsearch skips indices with the lookup index mode when running the data stream lifecycle. The data lifecycle configured here is not applied to the data of data streams created from this template."
+                      />
+                    }
+                  />
+                  <EuiSpacer size="m" />
+                </>
+              )}
               {isDlmPhasesSelectorServerless ? (
                 <ServerlessDlmPhasesSelector
                   defaultValue={dlmDefaultValue}
@@ -602,42 +688,44 @@ export const StepLogistics: React.FunctionComponent<Props> = React.memo(
           )}
 
           {/* Index mode */}
-          <FormRow
-            title={indexMode.title}
-            description={
-              <>
-                {indexMode.description}
-                <EuiSpacer size="m" />
+          {enableIndexMode && (
+            <FormRow
+              title={indexMode.title}
+              description={
+                <>
+                  {indexMode.description}
+                  <EuiSpacer size="m" />
+                  <UseField
+                    path="setIndexMode"
+                    component={ToggleField}
+                    componentProps={{
+                      'data-test-subj': 'toggleIndexMode',
+                      euiFieldProps: {
+                        label: i18n.translate(
+                          'xpack.idxMgmt.templateForm.stepLogistics.toggleIndexModeLabel',
+                          {
+                            defaultMessage: 'Set index mode',
+                          }
+                        ),
+                      },
+                    }}
+                  />
+                </>
+              }
+            >
+              {setIndexMode && (
                 <UseField
-                  path="setIndexMode"
-                  component={ToggleField}
+                  path="indexMode"
                   componentProps={{
-                    'data-test-subj': 'toggleIndexMode',
                     euiFieldProps: {
-                      label: i18n.translate(
-                        'xpack.idxMgmt.templateForm.stepLogistics.toggleIndexModeLabel',
-                        {
-                          defaultMessage: 'Set index mode',
-                        }
-                      ),
+                      'data-test-subj': indexMode.testSubject,
+                      options: indexMode.options,
                     },
                   }}
                 />
-              </>
-            }
-          >
-            {setIndexMode && (
-              <UseField
-                path="indexMode"
-                componentProps={{
-                  euiFieldProps: {
-                    'data-test-subj': indexMode.testSubject,
-                    options: indexMode.options,
-                  },
-                }}
-              />
-            )}
-          </FormRow>
+              )}
+            </FormRow>
+          )}
 
           {/* Order */}
           {isLegacy && (

@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/discover-enhanced-plugin",
   "owner": [
-    "@elastic/kibana-data-discovery"
+    "@elastic/kibana-discover"
   ],
   "group": "platform",
   "visibility": "private",
@@ -16,14 +16,15 @@
     ],
     "requiredPlugins": [
       "uiActions",
-      "discover"
+      "discover",
+      "data",
+      "fieldFormats",
+      "fileUpload",
+      "kql"
     ],
     "optionalPlugins": [
       "share",
       "usageCollection"
-    ],
-    "requiredBundles": [
-      "kibanaUtils"
     ]
   }
 }

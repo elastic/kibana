@@ -14,10 +14,6 @@ jest.mock('../../../flyout_v2/shared/components/flyout_provider', () => ({
   flyoutProviders: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-jest.mock('../../../flyout', () => ({
-  SecuritySolutionFlyout: () => null,
-}));
-
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
   useDarkMode: () => false,
 }));
@@ -30,7 +26,7 @@ jest.mock('../../../data_view_manager/hooks/use_init_data_view_manager', () => (
   useInitDataViewManager: () => jest.fn(),
 }));
 
-jest.mock('react-redux', () => ({
+jest.mock('react-redux-v7', () => ({
   useSelector: jest.fn(),
   useDispatch: jest.fn(() => jest.fn()),
 }));

@@ -21,7 +21,8 @@ export class DashboardAddPanelService extends FtrService {
   private readonly appMenu = this.ctx.getPageObject('appMenu');
 
   private async dismissToastsAndClick(element: WebElementWrapper) {
-    await this.toasts.dismissAll();
+    // The default find timeout waits 10s when no toast is showing; a toast that appears later is handled by the click-intercepted retry below.
+    await this.toasts.dismissAll({ timeout: 500 });
     try {
       await element.click();
     } catch (err) {
@@ -51,10 +52,10 @@ export class DashboardAddPanelService extends FtrService {
     await this.openAddPanelFlyout();
     await this.clickAddNewPanelFromUIActionLink('Vega');
   }
-  async clickAddMarkdownPanel() {
-    this.log.debug('DashboardAddPanel.clickAddMarkdownPanel');
+
+  async clickAddTsvb() {
     await this.openAddPanelFlyout();
-    await this.clickAddNewPanelFromUIActionLink('Markdown text');
+    await this.clickAddNewPanelFromUIActionLink('TSVB');
   }
 
   async clickAddMapPanel() {
@@ -66,7 +67,7 @@ export class DashboardAddPanelService extends FtrService {
   async clickAddLensPanel() {
     this.log.debug('DashboardAddPanel.clickAddLensPanel');
     await this.openAddPanelFlyout();
-    await this.clickAddNewPanelFromUIActionLink('Visualization');
+    await this.clickAddNewPanelFromUIActionLink('Create visualization');
     await this.header.waitUntilLoadingHasFinished();
     await this.testSubjects.existOrFail('lnsApp', {
       timeout: 5000,
@@ -88,7 +89,7 @@ export class DashboardAddPanelService extends FtrService {
   async clickAddEsqlPanel() {
     this.log.debug('DashboardAddPanel.clickAddEsqlPanel');
     await this.openAddPanelFlyout();
-    await this.clickAddNewPanelFromUIActionLink('Visualization (query)');
+    await this.clickAddNewPanelFromUIActionLink('Create visualization (query)');
   }
 
   async clickAddDiscoverPanel() {
@@ -186,7 +187,7 @@ export class DashboardAddPanelService extends FtrService {
 
   async isAddPanelOpen() {
     this.log.debug('DashboardAddPanel.isAddPanelOpen');
-    return await this.testSubjects.exists('dashboardAddPanel', { timeout: 500 });
+    return await this.testSubjects.exists('dashboardAddPanel');
   }
 
   async ensureAddPanelIsShowing() {

@@ -8,6 +8,8 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+import type { DeprecatedConfigDetails } from '@kbn/config';
+import { configDeprecationFactory } from '@kbn/config';
 import { config, HttpConfig } from './http_config';
 import { cspConfig } from './csp';
 import { permissionsPolicyConfig } from './permissions_policy';
@@ -245,6 +247,117 @@ describe('publicBaseUrl', () => {
   });
 });
 
+describe('selfHttp', () => {
+  test('defaults to automatic targeting', () => {
+    expect(config.schema.validate({}).selfHttp).toEqual({
+      target: 'auto',
+      maxRedirects: 0,
+      ssl: { verificationMode: 'full' },
+    });
+  });
+
+  test('accepts local target', () => {
+    expect(config.schema.validate({ selfHttp: { target: 'local' } }).selfHttp.target).toBe('local');
+  });
+
+  test('accepts outbound certificate authorities for an automatic HTTPS public target', () => {
+    expect(
+      config.schema.validate({
+        publicBaseUrl: 'https://kibana.example.com',
+        selfHttp: {
+          ssl: { certificateAuthorities: ['/path/to/ca.pem'] },
+        },
+      }).selfHttp
+    ).toEqual({
+      target: 'auto',
+      maxRedirects: 0,
+      ssl: { verificationMode: 'full', certificateAuthorities: ['/path/to/ca.pem'] },
+    });
+  });
+
+  test.each([
+    {
+      name: 'local target',
+      value: {
+        publicBaseUrl: 'https://kibana.example.com',
+        selfHttp: {
+          target: 'local' as const,
+          ssl: { certificateAuthorities: '/path/to/ca.pem' },
+        },
+      },
+    },
+    {
+      name: 'missing public base URL',
+      value: {
+        selfHttp: { ssl: { certificateAuthorities: '/path/to/ca.pem' } },
+      },
+    },
+    {
+      name: 'HTTP public target',
+      value: {
+        publicBaseUrl: 'http://kibana.example.com',
+        selfHttp: { ssl: { certificateAuthorities: '/path/to/ca.pem' } },
+      },
+    },
+  ])('rejects outbound certificate authorities with $name', ({ value }) => {
+    expect(() => config.schema.validate(value)).toThrow(
+      '[selfHttp.ssl.certificateAuthorities] can only be used when [selfHttp.target] is [auto] and [publicBaseUrl] uses HTTPS'
+    );
+  });
+
+  test('rejects unsupported targets', () => {
+    expect(() => config.schema.validate({ selfHttp: { target: 'inject' } })).toThrow(
+      '[selfHttp.target]'
+    );
+  });
+
+  test.each(['none', 'certificate', 'full'] as const)(
+    'accepts outbound verification mode %s',
+    (verificationMode) => {
+      expect(
+        config.schema.validate({ selfHttp: { ssl: { verificationMode } } }).selfHttp.ssl
+          .verificationMode
+      ).toBe(verificationMode);
+    }
+  );
+
+  test('accepts maxRedirects in range', () => {
+    expect(config.schema.validate({ selfHttp: { maxRedirects: 5 } }).selfHttp.maxRedirects).toBe(5);
+  });
+
+  test.each([-1, 21, 1.5])('rejects invalid maxRedirects %s', (maxRedirects) => {
+    expect(() => config.schema.validate({ selfHttp: { maxRedirects } })).toThrow(
+      '[selfHttp.maxRedirects]'
+    );
+  });
+
+  test('rejects unsupported verification modes', () => {
+    expect(() =>
+      config.schema.validate({ selfHttp: { ssl: { verificationMode: 'partial' } } })
+    ).toThrow('[selfHttp.ssl.verificationMode]');
+  });
+
+  test.each([
+    {
+      name: 'local target',
+      value: { selfHttp: { target: 'local' as const, ssl: { verificationMode: 'none' as const } } },
+    },
+    {
+      name: 'missing public base URL',
+      value: { selfHttp: { ssl: { verificationMode: 'none' as const } } },
+    },
+    {
+      name: 'HTTPS public target',
+      value: {
+        publicBaseUrl: 'https://kibana.example.com',
+        selfHttp: { ssl: { verificationMode: 'none' as const } },
+      },
+    },
+  ])('accepts an outbound verification mode with $name', ({ value }) => {
+    expect(() => config.schema.validate(value)).not.toThrow();
+  });
+});
+
 test('accepts only valid uuids for server.uuid', () => {
   const httpSchema = config.schema;
   expect(() => httpSchema.validate({ uuid: uuidv4() })).not.toThrow();
@@ -278,6 +391,41 @@ test('throws if xsrf.allowlist element does not start with a slash', () => {
   expect(() => httpSchema.validate(obj)).toThrowErrorMatchingInlineSnapshot(
     `"[xsrf.allowlist.1]: must start with a slash"`
   );
+});
+
+describe('xsrf.allowedSchemes', () => {
+  it('rejects schemes outside the apikey/bearer safe set', () => {
+    const httpSchema = config.schema;
+    expect(() => httpSchema.validate({ xsrf: { allowedSchemes: ['basic'] } })).toThrow(
+      /xsrf\.allowedSchemes/
+    );
+    expect(() => httpSchema.validate({ xsrf: { allowedSchemes: ['foo'] } })).toThrow(
+      /xsrf\.allowedSchemes/
+    );
+  });
+
+  it('accepts the canonical apikey and bearer literals unchanged and an empty list', () => {
+    const httpSchema = config.schema;
+    expect(
+      httpSchema.validate({ xsrf: { allowedSchemes: ['apikey', 'bearer'] } }).xsrf.allowedSchemes
+    ).toEqual(['apikey', 'bearer']);
+    expect(
+      httpSchema.validate({ xsrf: { allowedSchemes: ['bearer'] } }).xsrf.allowedSchemes
+    ).toEqual(['bearer']);
+    expect(
+      httpSchema.validate({ xsrf: { allowedSchemes: [] } }, { serverless: true }).xsrf
+        .allowedSchemes
+    ).toEqual([]);
+  });
+
+  it('defaults to apikey and bearer on serverless and empty on traditional', () => {
+    const httpSchema = config.schema;
+    expect(httpSchema.validate({}, { serverless: true }).xsrf.allowedSchemes).toEqual([
+      'apikey',
+      'bearer',
+    ]);
+    expect(httpSchema.validate({}, { traditional: true }).xsrf.allowedSchemes).toEqual([]);
+  });
 });
 
 test('accepts any type of objects for custom headers', () => {
@@ -814,5 +962,259 @@ describe('HttpConfig', () => {
       rawPermissionsPolicyConfig
     );
     expect(httpConfig.restrictInternalApis).toBe(true);
+  });
+
+  it('builds the self HTTP runtime config', () => {
+    const rawConfig = config.schema.validate({ selfHttp: { target: 'local' } }, {});
+    const rawCspConfig = cspConfig.schema.validate({});
+    const rawPermissionsPolicyConfig = permissionsPolicyConfig.schema.validate({});
+    const httpConfig = new HttpConfig(
+      rawConfig,
+      rawCspConfig,
+      ExternalUrlConfig.DEFAULT,
+      rawPermissionsPolicyConfig
+    );
+
+    expect(httpConfig.selfHttp).toEqual({
+      target: 'local',
+      maxRedirects: 0,
+      ssl: { verificationMode: 'full', certificateAuthorities: undefined },
+    });
+  });
+
+  describe('csp by build flavor', () => {
+    const build = (
+      csp: Record<string, unknown> = {},
+      {
+        serverless = false,
+        http = {},
+      }: { serverless?: boolean; http?: Record<string, unknown> } = {}
+    ) =>
+      new HttpConfig(
+        config.schema.validate(http, { serverless }),
+        cspConfig.schema.validate(csp, { serverless }),
+        ExternalUrlConfig.DEFAULT,
+        permissionsPolicyConfig.schema.validate({})
+      );
+
+    it('enforces img-src, font-src and media-src on traditional', () => {
+      const { csp } = build();
+      expect(csp.header).toContain(`font-src 'self' data:`);
+      expect(csp.header).toContain(`img-src 'self' data: blob: https: http:`);
+      expect(csp.header).toContain(`media-src 'self' kibana.estccdn.com`);
+    });
+
+    it('keeps a configured csp.img_src as the only img-src allowlist on traditional', () => {
+      const { csp } = build({ img_src: ['logos.example.test'] });
+
+      expect(csp.header).toContain(`img-src 'self' logos.example.test;`);
+      expect(csp.header).not.toContain('https: http:');
+    });
+
+    it('uses the csp.default_src sources for img-src on traditional when csp.img_src is not configured', () => {
+      const { csp } = build({ default_src: ['assets.example.test'] });
+
+      expect(csp.header).toContain(`default-src 'self' assets.example.test`);
+      expect(csp.header).toContain(`img-src 'self' assets.example.test;`);
+      expect(csp.header).not.toContain('https: http:');
+    });
+
+    it('keeps the csp.default_src sources for img-src alongside a configured CDN', () => {
+      const { csp } = build(
+        { default_src: ['assets.example.test'] },
+        { http: { cdn: { url: 'https://cdn.example.test' } } }
+      );
+
+      expect(csp.header).toContain(`img-src 'self' assets.example.test cdn.example.test`);
+    });
+
+    const directive = (header: string, name: string) =>
+      header.split('; ').find((value) => value.startsWith(`${name} `));
+
+    it('uses a configured csp.font_src instead of the font-src defaults', () => {
+      const { csp } = build({ font_src: ['fonts.example.test'] });
+
+      expect(directive(csp.header, 'font-src')).toBe(`font-src 'self' fonts.example.test`);
+      expect(directive(csp.header, 'img-src')).toBe(`img-src 'self' data: blob: https: http:`);
+      expect(directive(csp.header, 'media-src')).toBe(`media-src 'self' kibana.estccdn.com`);
+    });
+
+    it('uses a configured csp.media_src instead of the media-src defaults', () => {
+      const { csp } = build({ media_src: ['media.example.test'] });
+
+      expect(directive(csp.header, 'media-src')).toBe(`media-src 'self' media.example.test`);
+      expect(directive(csp.header, 'font-src')).toBe(`font-src 'self' data:`);
+    });
+
+    it.each(['img_src', 'font_src', 'media_src'])(
+      'does not send the directive when csp.%s is an empty list',
+      (key) => {
+        const { csp } = build({ [key]: [] });
+        const emptied = key.replace('_', '-');
+
+        for (const name of ['img-src', 'font-src', 'media-src']) {
+          if (name === emptied) {
+            expect(directive(csp.header, name)).toBeUndefined();
+          } else {
+            expect(directive(csp.header, name)).toBeDefined();
+          }
+        }
+      }
+    );
+
+    it('lets images fall back to csp.default_src when csp.img_src is an empty list', () => {
+      const { csp } = build({ default_src: ['assets.example.test'], img_src: [] });
+
+      expect(directive(csp.header, 'default-src')).toBe(`default-src 'self' assets.example.test`);
+      expect(directive(csp.header, 'img-src')).toBeUndefined();
+    });
+
+    it('sends only the CDN in img-src when csp.img_src is an empty list and a CDN is configured', () => {
+      const { csp } = build(
+        { default_src: ['assets.example.test'], img_src: [] },
+        { http: { cdn: { url: 'https://cdn.example.test' } } }
+      );
+
+      expect(directive(csp.header, 'img-src')).toBe(`img-src 'self' cdn.example.test`);
+    });
+
+    it('does not enforce them on serverless', () => {
+      const { csp } = build({}, { serverless: true });
+      expect(csp.header).not.toContain('img-src');
+      expect(csp.header).not.toContain('font-src');
+      expect(csp.header).not.toContain('media-src');
+    });
+  });
+});
+
+describe('config deprecations', () => {
+  const collect = (
+    server: Record<string, unknown>,
+    permissionsPolicy?: Record<string, unknown>
+  ) => {
+    const deprecations = config.deprecations!(configDeprecationFactory);
+    const collected: DeprecatedConfigDetails[] = [];
+    for (const deprecation of deprecations) {
+      deprecation({ server, permissionsPolicy }, 'server', (details) => collected.push(details), {
+        branch: 'main',
+        version: '9.6.0',
+        // The TLS deprecation reads `docLinks.server.protocol`, so an empty object throws.
+        docLinks: {
+          server: {
+            protocol: 'https://example.com/protocol',
+            permissionsPolicy: 'https://example.com/permissions-policy',
+          },
+        } as never,
+      });
+    }
+    return collected;
+  };
+
+  const permissionsPolicyDeprecations = (
+    server: Record<string, unknown>,
+    permissionsPolicy?: Record<string, unknown>
+  ) =>
+    collect(server, permissionsPolicy).filter(({ configPath }) =>
+      configPath?.includes('permissionsPolicy')
+    );
+
+  it('emits only the TLS warning for the default configuration', () => {
+    // `config_deprecation.test.ts` asserts a single warning on a default install, so a new
+    // deprecation that fires when its setting is absent would break it.
+    const collected = collect({});
+    expect(collected).toHaveLength(1);
+    expect(collected[0].configPath).toEqual('server.protocol,server.ssl.enabled');
+  });
+
+  it('warns when the wholesale permissions policy is set', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: { permissionsPolicy: 'camera=()' },
+    });
+    expect(deprecation.level).toEqual('warning');
+    expect(deprecation.configPath).toEqual('server.securityResponseHeaders.permissionsPolicy');
+    expect(deprecation.documentationUrl).toEqual('https://example.com/permissions-policy');
+    expect(deprecation.message).toContain("replaces Kibana's entire permissions policy");
+    expect(deprecation.message).toContain('will be removed in 10.0.0');
+  });
+
+  // The log shows only the message, so the lines to copy must be in it, not only in the steps.
+  it('puts the settings to copy in the message for a policy string', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: {
+        permissionsPolicy: 'camera=(self "https://meet.example.com"), fullscreen=(self), usb=()',
+      },
+    });
+    expect(deprecation.message).toContain(
+      `\npermissionsPolicy.camera: ['self', 'https://meet.example.com']`
+    );
+    expect(deprecation.message).toContain(
+      `"fullscreen" will also allow "https://play.vidyard.com"`
+    );
+    expect(deprecation.message).toContain(`"usb" is not supported`);
+    expect(deprecation.correctiveActions?.manualSteps).toContain(
+      `Add "permissionsPolicy.camera: ['self', 'https://meet.example.com']" to kibana.yml.`
+    );
+  });
+
+  it('compares the reports with the configured permissionsPolicy.report_to', () => {
+    const [deprecation] = permissionsPolicyDeprecations(
+      { securityResponseHeaders: { permissionsPolicy: 'camera=();report-to=a' } },
+      { report_to: ['violations'] }
+    );
+    expect(deprecation.message).toContain(`Reports sent to "a" will go to "violations" instead`);
+  });
+
+  it('falls back to general guidance when the policy cannot be read', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: { permissionsPolicy: 'camera=(self' },
+    });
+    // The built-in policy is a baseline the new settings can only add to, so a stricter legacy
+    // policy has no replacement, and administrators must be told before they remove it.
+    expect(deprecation.message).toContain(
+      'a policy stricter than the built-in policy is not supported after this setting is removed'
+    );
+    expect(deprecation.message).toContain('Kibana could not read this policy');
+    expect(deprecation.correctiveActions?.manualSteps?.join(' ')).toContain(
+      'cannot remove its sources'
+    );
+  });
+
+  it('points an administrator who disabled the header at permissionsPolicy.enabled', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: { permissionsPolicy: null },
+    });
+    expect(deprecation.configPath).toEqual('server.securityResponseHeaders.permissionsPolicy');
+    expect(deprecation.message).toContain('Use "permissionsPolicy.enabled: false" instead');
+    const steps = deprecation.correctiveActions?.manualSteps?.join(' ');
+    expect(steps).toContain('"permissionsPolicy.enabled: false"');
+    // Steering a `null` user to the per-directive settings would switch the header back on.
+    expect(steps).not.toContain("permissionsPolicy.camera: ['self']");
+  });
+
+  it('warns when the wholesale report-only policy is set', () => {
+    const [deprecation] = permissionsPolicyDeprecations(
+      { securityResponseHeaders: { permissionsPolicyReportOnly: 'camera=()' } },
+      { report_to: ['violations'] }
+    );
+    expect(deprecation.level).toEqual('warning');
+    expect(deprecation.configPath).toEqual(
+      'server.securityResponseHeaders.permissionsPolicyReportOnly'
+    );
+    expect(deprecation.documentationUrl).toEqual('https://example.com/permissions-policy');
+    expect(deprecation.message).toContain('will be removed in 10.0.0');
+    expect(deprecation.message).toContain('\npermissionsPolicy.report_only.camera: []');
+  });
+
+  it('tells an administrator who disabled the report-only header that removing it is enough', () => {
+    const [deprecation] = permissionsPolicyDeprecations({
+      securityResponseHeaders: { permissionsPolicyReportOnly: null },
+    });
+    const steps = deprecation.correctiveActions?.manualSteps ?? [];
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toContain('is not sent unless');
+  });
+
+  it('emits no permissions policy warning when neither setting is present', () => {
+    expect(permissionsPolicyDeprecations({ securityResponseHeaders: {} })).toEqual([]);
   });
 });

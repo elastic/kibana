@@ -19,7 +19,7 @@ This file maps Security Solution feature areas to their test directories, file n
   - [AI Assistant / GenAI](#ai-assistant--genai-attack-discovery-conversations-knowledge-base)
   - [AI4DSOC / Security AI Features](#ai4dsoc--security-ai-features)
   - [SIEM Migrations](#siem-migrations)
-  - [Flyout / Expandable Flyout](#flyout--expandable-flyout)
+  - [Flyout](#flyout)
   - [Asset Inventory](#asset-inventory)
   - [Cloud Security Posture](#cloud-security-posture-cspm--kspm--cdr)
   - [Endpoint Security / EDR Workflows](#endpoint-security--edr-workflows)
@@ -27,6 +27,9 @@ This file maps Security Solution feature areas to their test directories, file n
   - [Investigations](#investigations-cross-feature-dashboards-data-view-threat-intelligence)
   - [Notes](#notes)
   - [Onboarding / Sourcerer / Common](#onboarding--sourcerer--common)
+  - [Agent Builder](#agent-builder)
+  - [Reports (AI Value Report)](#reports-ai-value-report)
+  - [Workflows](#workflows)
 - [File naming conventions](#file-naming-conventions)
 - [Notes for test coverage catalog](#notes-for-test-coverage-catalog)
 
@@ -48,13 +51,13 @@ These skills describe test file conventions, runner commands, authentication pat
 
 | Type | File pattern | Runner |
 |---|---|---|
-| Unit | `*.test.ts` (co-located with source) | `yarn test:jest` |
-| Integration (Jest) | `*.test.ts` under `__tests__/` or adjacent; `jest.integration.config.js` | `yarn test:jest_integration` |
-| API integration (FTR) | `x-pack/solutions/security/test/security_solution_api_integration/` | `node scripts/functional_tests` |
+| Unit | `*.test.ts` (co-located with source) | `pnpm test:jest` |
+| Integration (Jest) | `*.test.ts` under `__tests__/` or adjacent; `jest.integration.config.js` | `pnpm test:jest_integration` |
+| API integration (FTR) | `x-pack/solutions/security/test_suites/test-suites-security-solution-apis/` | `node scripts/functional_tests` |
 | Functional / E2E (FTR) | `x-pack/solutions/security/test/functional/` | `node scripts/functional_tests` |
 | Cypress E2E | `x-pack/solutions/security/test/security_solution_cypress/cypress/e2e/**/*.cy.ts` | Cypress runner |
-| Scout API | `<plugin>/test/scout*/api/**/*.spec.ts` | `node scripts/scout.js run-tests` |
-| Scout UI | `<plugin>/test/scout*/ui/**/*.spec.ts` | `node scripts/scout.js run-tests` |
+| Scout API | `<plugin>/test/scout*/api/**/*.spec.ts` | `node scripts/scout run-tests` |
+| Scout UI | `<plugin>/test/scout*/ui/**/*.spec.ts` | `node scripts/scout run-tests` |
 
 ---
 
@@ -68,8 +71,8 @@ These skills describe test file conventions, runner commands, authentication pat
 | Unit | `plugins/security_solution/public/detections/**/*.test.ts` |
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/detection_response/detection_engine/` |
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/detection_response/rule_management/` |
-| API integration | `test/security_solution_api_integration/test_suites/detections_response/detection_engine/` |
-| API integration | `test/security_solution_api_integration/test_suites/detections_response/rules_management/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/detections_response/detection_engine/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/detections_response/rules_management/` |
 
 ### Alerts
 
@@ -86,7 +89,8 @@ These skills describe test file conventions, runner commands, authentication pat
 | Unit | `plugins/security_solution/public/timelines/**/*.test.ts` |
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/investigations/timelines/` |
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/investigations/timeline_templates/` |
-| API integration | `test/security_solution_api_integration/test_suites/investigation/timeline/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/investigation/timeline/` |
+| Scout UI | `plugins/security_solution/test/scout/timelines/ui/` |
 
 ### Cases
 
@@ -103,10 +107,12 @@ These skills describe test file conventions, runner commands, authentication pat
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/entity_analytics/` |
 | Cypress E2E (dashboards) | `test/security_solution_cypress/cypress/e2e/entity_analytics/dashboards/` |
 | Cypress E2E (hosts/watchlists) | `test/security_solution_cypress/cypress/e2e/entity_analytics/hosts/`, `watchlists/` |
-| API integration | `test/security_solution_api_integration/test_suites/entity_analytics/entity_details/` |
-| API integration | `test/security_solution_api_integration/test_suites/entity_analytics/entity_store/` |
-| API integration | `test/security_solution_api_integration/test_suites/entity_analytics/risk_engine/` |
-| Scout API | `plugins/entity_store/test/scout/api/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/entity_analytics/entity_details/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/entity_analytics/entity_store/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/entity_analytics/risk_engine/` |
+| Scout UI | `plugins/security_solution/test/scout/entity_analytics/ui/` |
+| Scout API | `plugins/security_solution/test/scout/entity_analytics/api/` |
+| Scout API (entity_store pkg) | `plugins/entity_store/test/scout/{lifecycle,crud_and_resolution,query_translation,logs_extraction}/api/` |
 
 ### Explore (Hosts, Network, Users, Overview)
 
@@ -114,19 +120,20 @@ These skills describe test file conventions, runner commands, authentication pat
 |---|---|
 | Unit | `plugins/security_solution/public/explore/**/*.test.ts` |
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/explore/` |
-| API integration | `test/security_solution_api_integration/test_suites/explore/hosts/` |
-| API integration | `test/security_solution_api_integration/test_suites/explore/network/` |
-| API integration | `test/security_solution_api_integration/test_suites/explore/overview/` |
-| API integration | `test/security_solution_api_integration/test_suites/explore/users/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/explore/hosts/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/explore/network/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/explore/overview/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/explore/users/` |
 
 ### Exceptions & Value Lists
 
 | Test type | Directory |
 |---|---|
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/detection_response/rule_management/` |
-| API integration | `test/security_solution_api_integration/test_suites/lists_and_exception_lists/exception_lists_items/` |
-| API integration | `test/security_solution_api_integration/test_suites/lists_and_exception_lists/lists_items/` |
-| API integration | `test/security_solution_api_integration/test_suites/lists_and_exception_lists/authorization/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/lists_and_exception_lists/exception_lists_items/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/lists_and_exception_lists/lists_items/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/lists_and_exception_lists/authorization/` |
+| Scout UI | `plugins/security_solution/test/scout/exceptions/ui/` |
 
 ### AI Assistant / GenAI (Attack Discovery, Conversations, Knowledge Base)
 
@@ -135,32 +142,32 @@ These skills describe test file conventions, runner commands, authentication pat
 | Unit | `plugins/security_solution/public/assistant/**/*.test.ts` |
 | Unit | `plugins/security_solution/public/attack_discovery/**/*.test.ts` |
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/ai_assistant/` |
-| API integration | `test/security_solution_api_integration/test_suites/genai/attack_discovery/` |
-| API integration | `test/security_solution_api_integration/test_suites/genai/conversations/` |
-| API integration | `test/security_solution_api_integration/test_suites/genai/knowledge_base/` |
-| API integration | `test/security_solution_api_integration/test_suites/genai/evaluations/` |
-| API integration | `test/security_solution_api_integration/test_suites/genai/startup/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/genai/attack_discovery/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/genai/conversations/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/genai/knowledge_base/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/genai/evaluations/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/genai/startup/` |
 
 ### AI4DSOC / Security AI Features
 
 | Test type | Directory |
 |---|---|
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/ai4dsoc/` |
-| API integration | `test/security_solution_api_integration/test_suites/ai4dsoc/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/ai4dsoc/` |
 
 ### SIEM Migrations
 
 | Test type | Directory |
 |---|---|
 | Cypress E2E | `test/security_solution_cypress/cypress/e2e/investigations/siem_migrations/` |
-| API integration | `test/security_solution_api_integration/test_suites/siem_migrations/rules/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/siem_migrations/rules/` |
 
-### Flyout / Expandable Flyout
+### Flyout
 
 | Test type | Directory |
 |---|---|
-| Unit | `plugins/security_solution/public/flyout/**/*.test.ts` |
-| Unit (package) | `packages/expandable-flyout/src/**/*.test.ts` |
+| Unit | `plugins/security_solution/public/flyout_v2/**/*.test.ts` |
+| Scout UI | `plugins/security_solution/test/scout/flyout/ui/` |
 
 ### Asset Inventory
 
@@ -184,14 +191,14 @@ These skills describe test file conventions, runner commands, authentication pat
 |---|---|
 | Functional (FTR) | `test/security_solution_endpoint/` |
 | Cypress E2E | `test/defend_workflows_cypress/` |
-| API integration | `test/security_solution_api_integration/test_suites/edr_workflows/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/edr_workflows/` |
 
 ### Telemetry
 
 | Test type | Directory |
 |---|---|
-| API integration | `test/security_solution_api_integration/test_suites/telemetry/` |
-| API integration | `test/security_solution_api_integration/test_suites/detections_response/telemetry/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/telemetry/` |
+| API integration | `test_suites/test-suites-security-solution-apis/test_suites/detections_response/telemetry/` |
 
 ### Investigations (Cross-feature: dashboards, data view, threat intelligence)
 
@@ -215,6 +222,26 @@ These skills describe test file conventions, runner commands, authentication pat
 | Unit | `plugins/security_solution/public/sourcerer/**/*.test.ts` |
 | Unit | `plugins/security_solution/public/common/**/*.test.ts` |
 
+### Agent Builder
+
+| Test type | Directory |
+|---|---|
+| Scout UI | `plugins/security_solution/test/scout/agent_builder/ui/` |
+
+### Reports (AI Value Report)
+
+| Test type | Directory |
+|---|---|
+| Scout UI | `plugins/security_solution/test/scout/reports/ui/` |
+
+> Note: there is also a separate `test/scout_ai_value_report/` directory (a sibling of `test/scout/`, outside the namespace structure) owned by the same team. That path uses an older naming convention and is distinct from the `reports` namespace above.
+
+### Workflows
+
+| Test type | Directory |
+|---|---|
+| Scout UI | `plugins/security_solution/test/scout/workflows/ui/` |
+
 ---
 
 ## File naming conventions
@@ -224,8 +251,8 @@ These skills describe test file conventions, runner commands, authentication pat
 | Unit test | Co-located with source file | `alerts_table.tsx` → `alerts_table.test.ts` |
 | Jest integration test | Adjacent or in `__tests__/` | `my_hook.test.ts` with `jest.integration.config.js` |
 | Cypress spec | `*.cy.ts` inside `cypress/e2e/` | `rule_creation.cy.ts` |
-| Scout UI spec | `*.spec.ts` inside `test/scout*/ui/` | `alerts_page.spec.ts` |
-| Scout API spec | `*.spec.ts` inside `test/scout*/api/` | `rules_api.spec.ts` |
+| Scout UI spec | `*.spec.ts` inside `test/scout/<namespace>/ui/` | `alerts_page.spec.ts` |
+| Scout API spec | `*.spec.ts` inside `test/scout/<namespace>/api/` | `rules_api.spec.ts` |
 | FTR API integration test | `*.ts` inside `test_suites/` | `create_rules.ts` |
 
 ---
@@ -235,5 +262,6 @@ These skills describe test file conventions, runner commands, authentication pat
 - When reading PR diffs, look for changed files matching any of the paths above to find associated tests.
 - Unit tests are always the first coverage signal — check for `*.test.ts` files adjacent to any modified source file before assuming there is no coverage.
 - Cypress tests are the legacy E2E layer. Scout is the current standard — new E2E and API tests should use Scout.
-- FTR API integration tests under `security_solution_api_integration/` remain the primary API test layer for Security Solution until Scout coverage reaches parity.
-- The `entity_store` plugin has its own Scout API scaffold at `plugins/entity_store/test/scout/api/`.
+- FTR API integration tests under `test_suites/test-suites-security-solution-apis/` remain the primary API test layer for Security Solution until Scout coverage reaches parity.
+- The `entity_store` plugin has its own Scout API scaffold, split into 4 namespaces at
+  `plugins/entity_store/test/scout/{lifecycle,crud_and_resolution,query_translation,logs_extraction}/api/`.

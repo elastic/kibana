@@ -59,6 +59,7 @@ export {
   fromCombinedFilter,
   isOfQueryType,
   isOfAggregateQueryType,
+  isEmptyEsqlQuery,
   getAggregateQueryMode,
   getLanguageDisplayName,
 } from './src/es_query';
@@ -94,6 +95,7 @@ export {
   isExistsFilter,
   isFilter,
   isFilterDisabled,
+  isEsqlFilter,
   isFilterPinned,
   isFilters,
   isMatchAllFilter,
@@ -116,6 +118,7 @@ export {
   extractTimeFilter,
   extractTimeRange,
   convertRangeFilterToTimeRange,
+  convertRangeFilterToTimeRangeString,
   BooleanRelation,
 } from './src/filters';
 

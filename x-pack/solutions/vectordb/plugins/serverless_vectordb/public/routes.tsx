@@ -5,51 +5,70 @@
  * 2.0.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Redirect } from 'react-router-dom';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { Route, Routes } from '@kbn/shared-ux-router';
 import {
   hasSeenOnboarding,
   IngestStep,
+  GETTING_STARTED_PATH,
   OnboardingLandingPage,
   SearchStep,
-  TutorialsPage,
 } from '@kbn/vectordb-onboarding';
-import { HomePage } from './home/home_page';
-import type { ServerlessVectordbServices } from './types';
+import { HomePage, IntegratedHomeApp } from './home_page';
+import { useKibana } from './hooks/use_kibana';
 
-const OnboardingRoutes = () => {
-  const {
-    services: { chrome },
-  } = useKibana<ServerlessVectordbServices>();
+interface AppRoutesProps {
+  onOnboardingExit: () => void;
+}
 
-  // Capture before child components can call markOnboardingSeen()
-  const [showChrome] = useState(() => hasSeenOnboarding());
-
-  useEffect(() => {
-    chrome.setIsVisible(showChrome);
-    return () => chrome.setIsVisible(true);
-  }, [chrome, showChrome]);
+const OnboardingRoutes = ({ onOnboardingExit }: AppRoutesProps) => {
+  useEffect(() => onOnboardingExit, [onOnboardingExit]);
 
   return (
     <Routes>
-      <Route exact path="/onboarding" component={OnboardingLandingPage} />
-      <Route exact path="/onboarding/ingest" component={IngestStep} />
-      <Route exact path="/onboarding/search" component={SearchStep} />
+      <Route exact path={GETTING_STARTED_PATH} component={OnboardingLandingPage} />
+      <Route exact path={`${GETTING_STARTED_PATH}/ingest`} component={IngestStep} />
+      <Route exact path={`${GETTING_STARTED_PATH}/search`} component={SearchStep} />
+      <Route render={() => <Redirect to={GETTING_STARTED_PATH} />} />
     </Routes>
   );
 };
 
-export const AppRoutes = () => (
+const Home = ({ onOnboardingExit }: AppRoutesProps) => {
+  useEffect(() => onOnboardingExit(), [onOnboardingExit]);
+
+  return <HomePage />;
+};
+
+const HomeAndGettingStartedRoutes = ({ onOnboardingExit }: AppRoutesProps) => (
   <Routes>
     <Route
       exact
       path="/"
-      render={() => (hasSeenOnboarding() ? <HomePage /> : <Redirect to="/onboarding" />)}
+      render={() =>
+        hasSeenOnboarding() ? (
+          <Home onOnboardingExit={onOnboardingExit} />
+        ) : (
+          <Redirect to={GETTING_STARTED_PATH} />
+        )
+      }
     />
-    <Route path="/onboarding" component={OnboardingRoutes} />
-    <Route exact path="/tutorials" component={TutorialsPage} />
+    <Route path={GETTING_STARTED_PATH}>
+      <OnboardingRoutes onOnboardingExit={onOnboardingExit} />
+    </Route>
     <Route render={() => <Redirect to="/" />} />
   </Routes>
 );
+
+export const AppRoutes = ({ onOnboardingExit }: AppRoutesProps) => {
+  const {
+    services: { elasticsearchHome },
+  } = useKibana();
+
+  if (elasticsearchHome.useIntegratedOnboardingEnabled()) {
+    return <IntegratedHomeApp />;
+  }
+
+  return <HomeAndGettingStartedRoutes onOnboardingExit={onOnboardingExit} />;
+};

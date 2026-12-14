@@ -289,6 +289,13 @@ export const AUTHENTICATION_OAUTH2 = i18n.translate(
   }
 );
 
+export const AUTHENTICATION_OAUTH2_PASSWORD = i18n.translate(
+  'xpack.stackConnectors.components.auth.authenticationMethodOAuth2PasswordLabel',
+  {
+    defaultMessage: 'OAuth 2.0 Password',
+  }
+);
+
 export const INVALID_JSON = i18n.translate(
   'xpack.stackConnectors.components.additionalFieldsFormatErrorMessage',
   {
@@ -323,6 +330,25 @@ export const ADDITIONAL_FIELDS_HELP_WEBHOOK_TEXT = i18n.translate(
   {
     defaultMessage:
       'Additional fields in JSON format. Your token provider may require more that just the default fields.',
+  }
+);
+
+export const TOKEN_TYPE = i18n.translate('xpack.stackConnectors.components.auth.tokenTypeLabel', {
+  defaultMessage: 'Token type',
+});
+
+export const TOKEN_TYPE_HELP_TEXT = i18n.translate(
+  'xpack.stackConnectors.components.auth.tokenTypeHelpText',
+  {
+    defaultMessage:
+      "Authorization scheme to send with the access token, for example 'Bearer'. Leave empty to use the token type returned by the token endpoint.",
+  }
+);
+
+export const INVALID_TOKEN_TYPE = i18n.translate(
+  'xpack.stackConnectors.components.auth.invalidTokenTypeErrorMessage',
+  {
+    defaultMessage: "Enter a single authorization scheme without spaces, for example 'Bearer'.",
   }
 );
 

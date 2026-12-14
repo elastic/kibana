@@ -20,6 +20,7 @@ import type { PackagePolicy } from '../../types';
 import type { AgentPrivilegeLevelChangeUserInfo } from '../../../common/types';
 
 import { createAgentAction } from './actions';
+import { throwIfAgentInAgentlessPolicy } from './hosted_agent';
 import type { GetAgentsOptions } from './crud';
 import { getAgentById, getAgents, getAgentsByKuery, openPointInTime } from './crud';
 import {
@@ -37,6 +38,12 @@ export async function changeAgentPrivilegeLevel(
 ) {
   const agent = await getAgentById(esClient, soClient, agentId);
 
+  await throwIfAgentInAgentlessPolicy(
+    soClient,
+    agent,
+    `Cannot remove root privilege for managed agent ${agentId}`
+  );
+
   // Return fast if agent is already unprivileged.
   if (agent.local_metadata?.elastic?.agent?.unprivileged === true) {
     return { message: `Agent ${agentId} is already unprivileged` };
@@ -50,8 +57,9 @@ export async function changeAgentPrivilegeLevel(
   }
 
   // Fail fast if agent contains an integration that requires root privilege.
+  // Use policy_base_id — always the base policy id, matching the key used by findAllForAgentPolicy.
   const packagePolicies =
-    (await packagePolicyService.findAllForAgentPolicy(soClient, agent.policy_id || '')) || [];
+    (await packagePolicyService.findAllForAgentPolicy(soClient, agent.policy_base_id ?? '')) || [];
   const packagesWithRootPrivilege = getPackagesWithRootPrivilege(packagePolicies);
   if (packagesWithRootPrivilege.length > 0) {
     throw new FleetUnauthorizedError(
@@ -88,11 +96,16 @@ export async function bulkChangeAgentsPrivilegeLevel(
     actionId?: string;
     total?: number;
     user_info?: AgentPrivilegeLevelChangeUserInfo;
+    dryRun?: boolean;
   }
-): Promise<{ actionId: string }> {
+): Promise<{ actionId: string } | { count: number }> {
   const currentSpaceId = getCurrentNamespace(soClient);
 
   if ('agentIds' in options) {
+    if (options.dryRun) {
+      const agents = await getAgents(esClient, soClient, options);
+      return { count: agents.length };
+    }
     const givenAgents = await getAgents(esClient, soClient, options);
     return await bulkChangePrivilegeAgentsBatch(esClient, soClient, givenAgents, {
       ...options,
@@ -110,6 +123,9 @@ export async function bulkChangeAgentsPrivilegeLevel(
     page: 1,
     perPage: 0,
   });
+  if (options.dryRun) {
+    return { count: total };
+  }
   if (total <= batchSize) {
     const res = await getAgentsByKuery(esClient, soClient, {
       kuery: options.kuery,

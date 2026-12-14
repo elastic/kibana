@@ -448,6 +448,17 @@ export const useIlmLifecycleSummary = ({
   const handleFlyoutSave = async (nextPhases: IlmPolicyPhases) => {
     if (!isIlm) return;
 
+    // Applying with no configuration changes must not prompt the "save as new policy"
+    // confirmation modal — just close the flyout. `editFlyoutCanonicalInitialPhases` is the
+    // form round-tripped baseline, so it is directly comparable to the flyout's `onSave` output.
+    if (
+      uiState.editFlyoutCanonicalInitialPhases &&
+      isEqual(nextPhases, uiState.editFlyoutCanonicalInitialPhases)
+    ) {
+      closeEditFlyout();
+      return;
+    }
+
     try {
       await fetchPolicies();
       if (!currentPolicy.current) {
@@ -516,6 +527,7 @@ export const useIlmLifecycleSummary = ({
     <>
       {uiState.activeModal === 'delete' && uiState.deleteContext && (
         <EditPolicyModal
+          policyName={policyName}
           affectedResources={affectedResources}
           isManaged={uiState.deleteContext?.isManaged}
           isProcessing={uiState.isProcessing}
@@ -527,6 +539,7 @@ export const useIlmLifecycleSummary = ({
 
       {uiState.activeModal === 'edit' && uiState.editContext && (
         <EditPolicyModal
+          policyName={policyName}
           affectedResources={affectedResources}
           isManaged={uiState.editContext.isManaged}
           isProcessing={uiState.isProcessing}
@@ -586,7 +599,7 @@ export const useIlmLifecycleSummary = ({
   return {
     phases,
     loading: isIlm && ilmLoading,
-    policyMissing: isIlm ? ilmStatsValue?.policy_missing ?? false : false,
+    policyMissing: isIlm ? (ilmStatsValue?.policy_missing ?? false) : false,
     onRemovePhase: isIlm ? handleRemovePhase : undefined,
     onRemoveDownsampleStep: isIlm ? handleRemoveIlmDownsampleStep : undefined,
     onEditPhase: isIlm ? (phaseName) => openEditFlyout({ phaseName }) : undefined,

@@ -88,6 +88,7 @@ export default function ({ getService }: FtrProviderContext) {
         'cases_manage_templates',
       ],
       observabilityAIAssistant: ['all', 'read', 'minimal_all', 'minimal_read'],
+      observabilityAlerts: ['all', 'read', 'minimal_all', 'minimal_read'],
       agentBuilder: [
         'all',
         'read',
@@ -96,11 +97,12 @@ export default function ({ getService }: FtrProviderContext) {
         'manage_agents',
         'manage_tools',
         'manage_skills',
+        'invoke_bound_agents',
       ],
-      agentContextLayer: ['all', 'read', 'minimal_all', 'minimal_read'],
+      agentBuilderSml: ['all', 'read', 'minimal_all', 'minimal_read'],
+      contextEngine: ['all', 'read', 'minimal_all', 'minimal_read', 'manage_memory'],
       automatic_import: ['all', 'read', 'minimal_all', 'minimal_read'],
       slo: ['all', 'read', 'minimal_all', 'minimal_read'],
-      searchPlayground: ['all', 'read', 'minimal_all', 'minimal_read'],
       searchSynonyms: ['all', 'read', 'minimal_all', 'minimal_read'],
       searchQueryRules: ['all', 'read', 'minimal_all', 'minimal_read'],
       workflowsManagement: [
@@ -137,7 +139,8 @@ export default function ({ getService }: FtrProviderContext) {
       actions: ['all', 'read', 'minimal_all', 'minimal_read', 'endpoint_security_execute'],
       anonymization: ['all', 'read', 'minimal_all', 'minimal_read'],
       stackAlerts: ['all', 'read', 'minimal_all', 'minimal_read'],
-      ml: ['all', 'read', 'minimal_all', 'minimal_read'],
+      stackAlertsOnly: ['all', 'read', 'minimal_all', 'minimal_read'],
+      ml: ['all', 'read', 'minimal_all', 'minimal_read', 'manage_kibana_saved_objects'],
       siem: [
         'all',
         'read',
@@ -286,6 +289,8 @@ export default function ({ getService }: FtrProviderContext) {
         'event_filters_read',
         'endpoint_exceptions_all',
         'endpoint_exceptions_read',
+        'custom_yara_signatures_all',
+        'custom_yara_signatures_read',
         'policy_management_all',
         'policy_management_read',
         'scripts_management_all',
@@ -303,9 +308,12 @@ export default function ({ getService }: FtrProviderContext) {
         'read',
         'minimal_all',
         'minimal_read',
+        'can_run_test_manually',
         'elastic_managed_locations_enabled',
         'can_manage_private_locations',
+        'can_manage_secret_connections',
         'can_read_param_values',
+        'can_manage_rules',
       ],
       securitySolutionAssistant: [
         'all',
@@ -410,6 +418,15 @@ export default function ({ getService }: FtrProviderContext) {
       dataQuality: ['all', 'read', 'minimal_all', 'minimal_read', 'manage_rules', 'manage_alerts'],
       manageReporting: ['all', 'read', 'minimal_all', 'minimal_read'],
       apm: ['all', 'read', 'minimal_all', 'minimal_read', 'settings_save'],
+      digital_experience: [
+        'all',
+        'read',
+        'minimal_all',
+        'minimal_read',
+        'manage_sessions',
+        'url_create',
+        'manage_remote_clusters',
+      ],
       discover: [
         'all',
         'read',
@@ -486,6 +503,22 @@ export default function ({ getService }: FtrProviderContext) {
       maintenanceWindow: ['all', 'read', 'minimal_all', 'minimal_read'],
       queryActivity: ['all', 'read', 'minimal_all', 'minimal_read'],
       streams: ['all', 'read', 'minimal_all', 'minimal_read'],
+      nightshift: ['all', 'read', 'minimal_all', 'minimal_read', 'manage-engines'],
+      proposals: ['all', 'read', 'minimal_all', 'minimal_read'],
+      agenticInvestigations: [
+        'all',
+        'read',
+        'minimal_all',
+        'minimal_read',
+        'investigations_all',
+        'escalations_all',
+        'escalations_read',
+      ],
+      alertzero: ['all', 'read', 'minimal_all', 'minimal_read'],
+      alerting_v2_rules: ['all', 'read', 'minimal_all', 'minimal_read'],
+      alerting_v2_alerts: ['all', 'read', 'minimal_all', 'minimal_read'],
+      alerting_v2_action_policies: ['all', 'read', 'minimal_all', 'minimal_read'],
+      alerting_v2_execution_history: ['all', 'read', 'minimal_all', 'minimal_read'],
     },
     reserved: ['fleet-setup', 'ml_user', 'ml_admin', 'ml_apm_user', 'monitoring', 'reporting_user'],
   };
@@ -608,6 +641,21 @@ export default function ({ getService }: FtrProviderContext) {
               });
             });
           });
+      });
+
+      it('grants the Context Engine manage memory API privilege only through its sub-feature', async () => {
+        const manageMemoryAction = 'api:contextEngine:manage_memory';
+
+        const { body } = await supertest
+          .get('/api/security/privileges?includeActions=true')
+          .set('kbn-xsrf', 'xxx')
+          .send()
+          .expect(200);
+        const { contextEngine } = (body as RawKibanaPrivileges).features;
+
+        expect(contextEngine.manage_memory).to.contain(manageMemoryAction);
+        expect(contextEngine.all).not.to.contain(manageMemoryAction);
+        expect(contextEngine.read).not.to.contain(manageMemoryAction);
       });
     });
 

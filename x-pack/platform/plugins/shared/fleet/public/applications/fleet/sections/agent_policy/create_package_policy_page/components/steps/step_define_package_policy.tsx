@@ -18,7 +18,6 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
-  EuiCallOut,
   EuiSpacer,
   EuiSelect,
   type EuiComboBoxOptionOption,
@@ -27,6 +26,7 @@ import {
   EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 
 import styled from 'styled-components';
 
@@ -39,11 +39,13 @@ import type {
   NewPackagePolicy,
   RegistryVarsEntry,
   AgentPolicy,
+  CloudProvider,
 } from '../../../../../types';
 
 import { Loading } from '../../../../../components';
 import {
   useGetEpmDatastreams,
+  useGetIlmPoliciesQuery,
   useStartServices,
   useVarGroupCloudConnector,
 } from '../../../../../hooks';
@@ -51,16 +53,18 @@ import {
 import { isAdvancedVar, shouldShowVar, isVarRequiredByVarGroup } from '../../services';
 import type { PackagePolicyValidationResults } from '../../services';
 
-import { ExperimentalFeaturesService } from '../../../../../services';
 import { OTEL_COLLECTOR_INPUT_TYPE } from '../../../../../../../../common/constants/epm';
 
 import {
   PackagePolicyConditionField,
   PackagePolicyInputVarField,
   VarGroupSelector,
-  useVarGroupSelections,
 } from './components';
-import { useOutputs } from './components/hooks';
+import { useOutputs, type PackagePolicyVarGroupsState } from './components/hooks';
+import type { AwsIdentityFederationSetupProps } from '../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
+
+import { PackagePolicyAwsIdentityFederationSetup } from './components/package_policy_aws_identity_federation_setup';
+import { PackagePolicyOutputSelect } from './components/package_policy_output_select';
 import { useNamespaceCustomization } from './use_namespace_customization';
 
 // on smaller screens, fields should be displayed in one column
@@ -84,7 +88,26 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
   isAgentlessSelected?: boolean;
   agentPolicies?: AgentPolicy[];
   onNamespaceCustomizationEnabledChange?: (enabled: boolean, isInit?: boolean) => void;
+  onIlmPolicyChange?: (ilmPolicy: string | undefined, isInit?: boolean) => void;
   packagePolicyId?: string;
+  deploymentSelector?: React.ReactNode;
+  packageVarGroups: PackagePolicyVarGroupsState;
+  identityFederation?: {
+    provider: CloudProvider;
+    onReadyChange: (isReady: boolean) => void;
+    onIacTemplateRecorded?: AwsIdentityFederationSetupProps['onIacTemplateRecorded'];
+    onCallbackWaitingChange?: AwsIdentityFederationSetupProps['onCallbackWaitingChange'];
+    /** True while a launched stack is being created; locks the credential choice. */
+    isCallbackWaiting?: boolean;
+    /** True when no input is enabled: Save is blocked and a callout says why. */
+    hasNoEnabledInputs?: boolean;
+    newIdentityLaunch?: AwsIdentityFederationSetupProps['newIdentityLaunch'];
+    onNewIdentityLaunchChange?: AwsIdentityFederationSetupProps['onNewIdentityLaunchChange'];
+    /** Edit page: Save is not held on the check for this selection, so a failed check is a notice. */
+    isIacUpdateOptional?: boolean;
+    newIdentityDraft?: AwsIdentityFederationSetupProps['newIdentityDraft'];
+    onNewIdentityDraftChange?: AwsIdentityFederationSetupProps['onNewIdentityDraftChange'];
+  };
 }> = memo(
   ({
     namespacePlaceholder,
@@ -98,13 +121,14 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     isAgentlessSelected = false,
     agentPolicies,
     onNamespaceCustomizationEnabledChange,
+    onIlmPolicyChange,
     packagePolicyId,
+    deploymentSelector,
+    packageVarGroups,
+    identityFederation,
   }) => {
     const { docLinks, cloud } = useStartServices();
-    const { enableVarGroups } = ExperimentalFeaturesService.get();
-
-    const varGroups =
-      enableVarGroups && packageInfo.var_groups ? packageInfo.var_groups : undefined;
+    const varGroups = packageInfo.var_groups;
 
     const isAgentless =
       (isEditPage || isAgentlessSelected) && Boolean(packagePolicy.supports_agentless);
@@ -115,14 +139,11 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     // Form show/hide states
     const [isShowingAdvanced, setIsShowingAdvanced] = useState<boolean>(noAdvancedToggle);
 
-    const { selections: varGroupSelections, handleSelectionChange: handleVarGroupSelectionChange } =
-      useVarGroupSelections({
-        varGroups,
-        savedSelections: packagePolicy.var_group_selections,
-        isAgentlessEnabled: isAgentlessSelected,
-        onSelectionsChange: updatePackagePolicy,
-        packagePolicy,
-      });
+    const {
+      selections: varGroupSelections,
+      handleSelectionChange: handleVarGroupSelectionChange,
+      effectiveHideInVarGroupOptions,
+    } = packageVarGroups;
 
     const {
       isSelected: isCloudConnectorSelected,
@@ -175,7 +196,8 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
       isLoading: isOutputsLoading,
       canUseOutputPerIntegration,
       allowedOutputs,
-    } = useOutputs(packagePolicy, packageInfo.name);
+      inheritedOutputName,
+    } = useOutputs(packagePolicy, packageInfo.name, agentPolicies);
 
     const { data: epmDatastreamsRes } = useGetEpmDatastreams();
 
@@ -242,11 +264,37 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
       packagePolicyId,
     });
 
+    // ILM policy picker — only relevant when namespace customization is available and not serverless
+    const isServerless = !!cloud?.isServerlessEnabled;
+    const showIlmPicker = showNamespaceCustomizationToggle && !isServerless;
+    const { data: ilmPoliciesData, isLoading: isIlmPoliciesLoading } = useGetIlmPoliciesQuery({
+      enabled: showIlmPicker,
+    });
+
+    const [selectedIlmPolicy, setSelectedIlmPolicy] = useState<string | undefined>(undefined);
+    // Track the namespace for which we last initialized selectedIlmPolicy to detect namespace changes
+    const [initializedForNamespace, setInitializedForNamespace] = useState<string | undefined>(
+      undefined
+    );
+
+    useEffect(() => {
+      if (!packagePolicy.namespace || !packageInfo) return;
+      const ns = packagePolicy.namespace.trim();
+      if (initializedForNamespace === ns) return;
+      const savedIlmPolicy =
+        'installationInfo' in packageInfo
+          ? packageInfo.installationInfo?.namespace_customization_settings?.[ns]?.ilm_policy
+          : undefined;
+      setSelectedIlmPolicy(savedIlmPolicy);
+      onIlmPolicyChange?.(savedIlmPolicy, true);
+      setInitializedForNamespace(ns);
+    }, [packagePolicy.namespace, packageInfo, initializedForNamespace, onIlmPolicyChange]);
+
     return validationResults ? (
       <>
         {isManaged && (
           <>
-            <EuiCallOut
+            <KbnInfoCallout
               announceOnMount
               title={
                 <FormattedMessage
@@ -254,7 +302,6 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                   defaultMessage="This is a managed package policy. You cannot modify it here."
                 />
               }
-              iconType="lock"
             />
             <EuiSpacer size="m" />
           </>
@@ -341,72 +388,42 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
               </EuiFormRow>
             </EuiFlexItem>
 
-            {/* Var Group Selectors */}
-            {varGroups?.map((varGroup) => (
-              <EuiFlexItem key={varGroup.name}>
-                <VarGroupSelector
-                  varGroup={varGroup}
-                  selectedOptionName={varGroupSelections[varGroup.name]}
-                  onSelectionChange={handleVarGroupSelectionChange}
-                  isAgentlessEnabled={isAgentlessSelected}
-                  disabled={isEditPage && isCloudConnectorSelected}
-                />
-              </EuiFlexItem>
-            ))}
+            {/* Required vars — only shown here when no varGroups; otherwise rendered after VarGroupSelectors */}
+            {!varGroups?.length &&
+              requiredVars.map((varDef) => {
+                const { name: varName, type: varType } = varDef;
+                if (!packagePolicy.vars || !packagePolicy.vars[varName]) return null;
+                const value = packagePolicy.vars[varName].value;
+                const requiredByVarGroup = isVarRequiredByVarGroup(
+                  varName,
+                  varGroups,
+                  varGroupSelections
+                );
 
-            {/* Cloud Connector Setup - shown when a cloud connector option is selected */}
-            {isCloudConnectorSelected && cloudProvider && (
-              <EuiFlexItem>
-                <CloudConnectorSetup
-                  newPolicy={packagePolicy}
-                  packageInfo={packageInfo}
-                  updatePolicy={handleCloudConnectorUpdate}
-                  isEditPage={isEditPage}
-                  hasInvalidRequiredVars={submitAttempted && !!validationResults?.vars}
-                  cloud={cloud}
-                  cloudProvider={cloudProvider}
-                  templateName={packageInfo.name}
-                  iacTemplateUrl={iacTemplateUrl}
-                  accountType={accountType}
-                />
-              </EuiFlexItem>
-            )}
-
-            {/* Required vars */}
-            {requiredVars.map((varDef) => {
-              const { name: varName, type: varType } = varDef;
-              if (!packagePolicy.vars || !packagePolicy.vars[varName]) return null;
-              const value = packagePolicy.vars[varName].value;
-              const requiredByVarGroup = isVarRequiredByVarGroup(
-                varName,
-                varGroups,
-                varGroupSelections
-              );
-
-              return (
-                <EuiFlexItem key={varName}>
-                  <PackagePolicyInputVarField
-                    varDef={varDef}
-                    value={value}
-                    onChange={(newValue: any) => {
-                      updatePackagePolicy({
-                        vars: {
-                          ...packagePolicy.vars,
-                          [varName]: {
-                            type: varType,
-                            value: newValue,
+                return (
+                  <EuiFlexItem key={varName}>
+                    <PackagePolicyInputVarField
+                      varDef={varDef}
+                      value={value}
+                      onChange={(newValue: any) => {
+                        updatePackagePolicy({
+                          vars: {
+                            ...packagePolicy.vars,
+                            [varName]: {
+                              type: varType,
+                              value: newValue,
+                            },
                           },
-                        },
-                      });
-                    }}
-                    errors={validationResults?.vars?.[varName] ?? []}
-                    forceShowErrors={submitAttempted}
-                    isEditPage={isEditPage}
-                    isRequiredByVarGroup={requiredByVarGroup}
-                  />
-                </EuiFlexItem>
-              );
-            })}
+                        });
+                      }}
+                      errors={validationResults?.vars?.[varName] ?? []}
+                      forceShowErrors={submitAttempted}
+                      isEditPage={isEditPage}
+                      isRequiredByVarGroup={requiredByVarGroup}
+                    />
+                  </EuiFlexItem>
+                );
+              })}
 
             {/* Advanced options toggle */}
             {!noAdvancedToggle && !isManaged && (
@@ -484,22 +501,22 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                                 }
                               )
                             : !isNamespacePrefixAllowed
-                            ? i18n.translate(
-                                'xpack.fleet.createPackagePolicy.namespaceCustomization.disabledPrefix',
-                                {
-                                  defaultMessage:
-                                    'This namespace does not match an allowed prefix for this space, so namespace index templates cannot be enabled.',
-                                }
-                              )
-                            : isManaged
-                            ? i18n.translate(
-                                'xpack.fleet.createPackagePolicy.namespaceCustomization.disabledManaged',
-                                {
-                                  defaultMessage:
-                                    'Namespace index templates cannot be enabled on a managed integration policy.',
-                                }
-                              )
-                            : undefined
+                              ? i18n.translate(
+                                  'xpack.fleet.createPackagePolicy.namespaceCustomization.disabledPrefix',
+                                  {
+                                    defaultMessage:
+                                      'This namespace does not match an allowed prefix for this space, so namespace index templates cannot be enabled.',
+                                  }
+                                )
+                              : isManaged
+                                ? i18n.translate(
+                                    'xpack.fleet.createPackagePolicy.namespaceCustomization.disabledManaged',
+                                    {
+                                      defaultMessage:
+                                        'Namespace index templates cannot be enabled on a managed integration policy.',
+                                    }
+                                  )
+                                : undefined
                         }
                       >
                         <EuiSwitch
@@ -510,9 +527,13 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                           )}
                           checked={namespaceCustomizationEnabled}
                           disabled={isNamespaceCustomizationInputDisabled}
-                          onChange={(e) =>
-                            handleNamespaceCustomizationToggleChange(e.target.checked)
-                          }
+                          onChange={(e) => {
+                            handleNamespaceCustomizationToggleChange(e.target.checked);
+                            if (!e.target.checked) {
+                              setSelectedIlmPolicy(undefined);
+                              onIlmPolicyChange?.(undefined);
+                            }
+                          }}
                         />
                       </EuiToolTip>
                       <EuiSpacer size="xs" />
@@ -539,10 +560,8 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                       {showOptInImpactWarning && (
                         <>
                           <EuiSpacer size="s" />
-                          <EuiCallOut
+                          <KbnWarningCallout
                             announceOnMount
-                            iconType="warning"
-                            color="warning"
                             size="s"
                             data-test-subj="packagePolicyNamespaceCustomizationOptInImpactWarning"
                             title={i18n.translate(
@@ -553,25 +572,24 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                                 values: { count: otherPoliciesCount },
                               }
                             )}
-                          >
-                            <FormattedMessage
-                              id="xpack.fleet.createPackagePolicy.namespaceCustomization.optInImpactDescription"
-                              defaultMessage="Namespace index templates are shared across all {packageTitle} integration policies targeting namespace {namespace}. Enabling them here will apply them to all of them."
-                              values={{
-                                packageTitle: packageInfo.title,
-                                namespace: <strong>{currentNamespace}</strong>,
-                              }}
-                            />
-                          </EuiCallOut>
+                            text={
+                              <FormattedMessage
+                                id="xpack.fleet.createPackagePolicy.namespaceCustomization.optInImpactDescription"
+                                defaultMessage="Namespace index templates are shared across all {packageTitle} integration policies targeting namespace {namespace}. Enabling them here will apply them to all of them."
+                                values={{
+                                  packageTitle: packageInfo.title,
+                                  namespace: <strong>{currentNamespace}</strong>,
+                                }}
+                              />
+                            }
+                          />
                         </>
                       )}
                       {showOptOutImpactWarning && (
                         <>
                           <EuiSpacer size="s" />
-                          <EuiCallOut
+                          <KbnWarningCallout
                             announceOnMount
-                            iconType="warning"
-                            color="warning"
                             size="s"
                             data-test-subj="packagePolicyNamespaceCustomizationOptOutImpactWarning"
                             title={i18n.translate(
@@ -582,16 +600,17 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                                 values: { count: otherPoliciesCount },
                               }
                             )}
-                          >
-                            <FormattedMessage
-                              id="xpack.fleet.createPackagePolicy.namespaceCustomization.optOutImpactDescription"
-                              defaultMessage="Namespace index templates are shared across all {packageTitle} integration policies targeting namespace {namespace}. Disabling them here will remove them from all of them."
-                              values={{
-                                packageTitle: packageInfo.title,
-                                namespace: <strong>{currentNamespace}</strong>,
-                              }}
-                            />
-                          </EuiCallOut>
+                            text={
+                              <FormattedMessage
+                                id="xpack.fleet.createPackagePolicy.namespaceCustomization.optOutImpactDescription"
+                                defaultMessage="Namespace index templates are shared across all {packageTitle} integration policies targeting namespace {namespace}. Disabling them here will remove them from all of them."
+                                values={{
+                                  packageTitle: packageInfo.title,
+                                  namespace: <strong>{currentNamespace}</strong>,
+                                }}
+                              />
+                            }
+                          />
                         </>
                       )}
                     </EuiFlexItem>
@@ -600,14 +619,44 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                   {/* Output */}
                   {canUseOutputPerIntegration && (
                     <EuiFlexItem>
-                      <EuiFormRow
-                        label={
-                          <>
-                            <FormattedMessage
-                              id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyOutputInputLabel"
-                              defaultMessage="Output"
-                            />
-                            {isOutputDisabled && (
+                      <PackagePolicyOutputSelect
+                        outputId={packagePolicy.output_id}
+                        onChange={(outputId) => updatePackagePolicy({ output_id: outputId })}
+                        allowedOutputs={allowedOutputs}
+                        inheritedOutputName={inheritedOutputName}
+                        isLoading={isOutputsLoading}
+                        isDisabled={isOutputDisabled}
+                      />
+                    </EuiFlexItem>
+                  )}
+
+                  {/* Data retention settings / ILM policy picker */}
+                  <EuiFlexItem>
+                    <EuiFormRow
+                      label={
+                        <>
+                          <FormattedMessage
+                            id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyDataRetentionLabel"
+                            defaultMessage="Data retention settings"
+                          />
+                          {showIlmPicker && !namespaceCustomizationEnabled && (
+                            <>
+                              {' '}
+                              <EuiIconTip
+                                type="question"
+                                color="subdued"
+                                content={
+                                  <FormattedMessage
+                                    id="xpack.fleet.createPackagePolicy.ilmPolicy.disabledNotOptedIn"
+                                    defaultMessage="Enable namespace index templates for this namespace to assign an ILM policy."
+                                  />
+                                }
+                              />
+                            </>
+                          )}
+                          {showIlmPicker &&
+                            namespaceCustomizationEnabled &&
+                            ilmPoliciesData?.has_manage_ilm === false && (
                               <>
                                 {' '}
                                 <EuiIconTip
@@ -615,74 +664,88 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                                   color="subdued"
                                   content={
                                     <FormattedMessage
-                                      id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyOutputDisabledTooltip"
-                                      defaultMessage="Output cannot be modified because this integration is used by a managed agent policy."
+                                      id="xpack.fleet.createPackagePolicy.ilmPolicy.disabledNoPrivilege"
+                                      defaultMessage="You need the manage_ilm cluster privilege to assign an ILM policy."
                                     />
                                   }
                                 />
                               </>
                             )}
-                          </>
-                        }
-                        helpText={
+                        </>
+                      }
+                      helpText={
+                        showIlmPicker ? (
                           <FormattedMessage
-                            id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyOutputHelpLabel"
-                            defaultMessage="Change the default output inherited from the parent agent policy. This setting changes where the integration's data is sent."
+                            id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyIlmPolicyText"
+                            defaultMessage="Select an ILM policy to apply to all data streams for this namespace. {learnMore}"
+                            values={{
+                              learnMore: (
+                                <EuiLink href={docLinks.links.fleet.datastreamsILM} target="_blank">
+                                  {i18n.translate(
+                                    'xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyDataRetentionLearnMoreLink',
+                                    { defaultMessage: 'Learn more' }
+                                  )}
+                                </EuiLink>
+                              ),
+                            }}
                           />
-                        }
-                      >
+                        ) : (
+                          <FormattedMessage
+                            id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyDataRetentionText"
+                            defaultMessage="By default all logs and metrics data are stored on the hot tier. {learnMore} about changing the data retention policy for this integration."
+                            values={{
+                              learnMore: (
+                                <EuiLink href={docLinks.links.fleet.datastreamsILM} target="_blank">
+                                  {i18n.translate(
+                                    'xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyDataRetentionLearnMoreLink',
+                                    { defaultMessage: 'Learn more' }
+                                  )}
+                                </EuiLink>
+                              ),
+                            }}
+                          />
+                        )
+                      }
+                    >
+                      {showIlmPicker ? (
                         <EuiSelect
-                          disabled={isOutputDisabled}
-                          data-test-subj="packagePolicyOutputInput"
-                          isLoading={isOutputsLoading}
+                          data-test-subj="packagePolicyIlmPolicySelect"
+                          isLoading={isIlmPoliciesLoading}
+                          disabled={
+                            !namespaceCustomizationEnabled ||
+                            !ilmPoliciesData?.has_manage_ilm ||
+                            isManaged === true
+                          }
                           options={[
                             {
                               value: '',
-                              text: '',
+                              text: i18n.translate(
+                                'xpack.fleet.createPackagePolicy.ilmPolicy.noneOption',
+                                { defaultMessage: 'None (use default)' }
+                              ),
                             },
-                            ...allowedOutputs.map((output) => ({
-                              value: output.id,
-                              text: output.name,
+                            // Keep the currently assigned policy selectable even if it's since
+                            // been deleted in ES or excluded from the fetched list, so the
+                            // control doesn't silently fall back to the first option.
+                            ...(selectedIlmPolicy &&
+                            !ilmPoliciesData?.items?.includes(selectedIlmPolicy)
+                              ? [{ value: selectedIlmPolicy, text: selectedIlmPolicy }]
+                              : []),
+                            ...(ilmPoliciesData?.items ?? []).map((policyName) => ({
+                              value: policyName,
+                              text: policyName,
                             })),
                           ]}
-                          value={packagePolicy.output_id || ''}
+                          value={selectedIlmPolicy ?? ''}
                           onChange={(e) => {
-                            updatePackagePolicy({
-                              output_id: e.target.value.trim() || null,
-                            });
+                            const val = e.target.value || undefined;
+                            setSelectedIlmPolicy(val);
+                            onIlmPolicyChange?.(val);
                           }}
                         />
-                      </EuiFormRow>
-                    </EuiFlexItem>
-                  )}
-
-                  {/* Data retention settings info */}
-                  <EuiFlexItem>
-                    <EuiFormRow
-                      label={
-                        <FormattedMessage
-                          id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyDataRetentionLabel"
-                          defaultMessage="Data retention settings"
-                        />
-                      }
-                      helpText={
-                        <FormattedMessage
-                          id="xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyDataRetentionText"
-                          defaultMessage="By default all logs and metrics data are stored on the hot tier. {learnMore} about changing the data retention policy for this integration."
-                          values={{
-                            learnMore: (
-                              <EuiLink href={docLinks.links.fleet.datastreamsILM} target="_blank">
-                                {i18n.translate(
-                                  'xpack.fleet.createPackagePolicy.stepConfigure.packagePolicyDataRetentionLearnMoreLink',
-                                  { defaultMessage: 'Learn more' }
-                                )}
-                              </EuiLink>
-                            ),
-                          }}
-                        />
-                      }
-                    >
-                      <div />
+                      ) : (
+                        <div />
+                      )}
                     </EuiFormRow>
                   </EuiFlexItem>
                   <EuiFlexItem>
@@ -794,6 +857,155 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
             ) : null}
           </EuiFlexGroup>
         </FormGroupResponsiveFields>
+
+        {deploymentSelector}
+
+        {varGroups && varGroups.length > 0 && (
+          <EuiFlexGroup direction="column" gutterSize="m">
+            {/* Var Group Selectors — each in its own FormGroupResponsiveFields to align with Integration settings and Deployment options.
+                Required vars, cloud connector, and credential fields are included inside the last group's right column. */}
+            {varGroups.map((varGroup, index) => {
+              const isLastGroup = index === varGroups.length - 1;
+              return (
+                <EuiFlexItem key={varGroup.name}>
+                  <FormGroupResponsiveFields
+                    fullWidth
+                    title={<h3>{varGroup.title}</h3>}
+                    description={varGroup.description ?? ''}
+                  >
+                    <EuiFlexGroup direction="column" gutterSize="m">
+                      <EuiFlexItem>
+                        <VarGroupSelector
+                          varGroup={varGroup}
+                          selectedOptionName={varGroupSelections[varGroup.name]}
+                          onSelectionChange={handleVarGroupSelectionChange}
+                          isAgentlessEnabled={isAgentlessSelected}
+                          disabled={
+                            (isEditPage && isCloudConnectorSelected) ||
+                            !!identityFederation?.isCallbackWaiting
+                          }
+                          hideTitle={true}
+                          hideInVarGroupOptions={effectiveHideInVarGroupOptions}
+                        />
+                      </EuiFlexItem>
+
+                      {/* Cloud connector and required credential vars follow in the same right column */}
+                      {isLastGroup && isCloudConnectorSelected && cloudProvider && (
+                        <EuiFlexItem>
+                          {cloudProvider === 'aws' &&
+                            identityFederation?.provider === cloudProvider &&
+                            identityFederation.hasNoEnabledInputs && (
+                              <>
+                                <KbnWarningCallout
+                                  data-test-subj="identityFederationNoInputsCallout"
+                                  size="s"
+                                  title={i18n.translate(
+                                    'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsTitle',
+                                    { defaultMessage: 'No inputs are enabled' }
+                                  )}
+                                  // On edit, saving with every input off pauses collection; on
+                                  // create there is nothing for a new identity to grant.
+                                  text={
+                                    isEditPage
+                                      ? i18n.translate(
+                                          'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsPausedText',
+                                          {
+                                            defaultMessage:
+                                              'Saving pauses collection. This identity keeps its permissions until its CloudFormation stack is updated or removed.',
+                                          }
+                                        )
+                                      : i18n.translate(
+                                          'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsText',
+                                          {
+                                            defaultMessage:
+                                              'Turn on at least one input to save. To stop collecting with this identity, remove its CloudFormation stack instead.',
+                                          }
+                                        )
+                                  }
+                                />
+                                <EuiSpacer size="m" />
+                              </>
+                            )}
+                          {cloudProvider === 'aws' &&
+                          identityFederation?.provider === cloudProvider ? (
+                            <PackagePolicyAwsIdentityFederationSetup
+                              packageInfo={packageInfo}
+                              packagePolicy={packagePolicy}
+                              updatePolicy={handleCloudConnectorUpdate}
+                              accountType={accountType}
+                              cloud={cloud}
+                              iacTemplateUrl={iacTemplateUrl}
+                              onReadyChange={identityFederation.onReadyChange}
+                              onIacTemplateRecorded={identityFederation.onIacTemplateRecorded}
+                              isEditPage={isEditPage}
+                              onCallbackWaitingChange={identityFederation.onCallbackWaitingChange}
+                              newIdentityLaunch={identityFederation.newIdentityLaunch}
+                              onNewIdentityLaunchChange={
+                                identityFederation.onNewIdentityLaunchChange
+                              }
+                              isIacUpdateOptional={identityFederation.isIacUpdateOptional}
+                              newIdentityDraft={identityFederation.newIdentityDraft}
+                              onNewIdentityDraftChange={identityFederation.onNewIdentityDraftChange}
+                            />
+                          ) : (
+                            <CloudConnectorSetup
+                              newPolicy={packagePolicy}
+                              packageInfo={packageInfo}
+                              updatePolicy={handleCloudConnectorUpdate}
+                              isEditPage={isEditPage}
+                              hasInvalidRequiredVars={submitAttempted && !!validationResults?.vars}
+                              cloud={cloud}
+                              cloudProvider={cloudProvider}
+                              templateName={packageInfo.name}
+                              iacTemplateUrl={iacTemplateUrl}
+                              accountType={accountType}
+                            />
+                          )}
+                        </EuiFlexItem>
+                      )}
+
+                      {isLastGroup &&
+                        requiredVars.map((varDef) => {
+                          const { name: varName, type: varType } = varDef;
+                          if (!packagePolicy.vars || !packagePolicy.vars[varName]) return null;
+                          const value = packagePolicy.vars[varName].value;
+                          const requiredByVarGroup = isVarRequiredByVarGroup(
+                            varName,
+                            varGroups,
+                            varGroupSelections
+                          );
+
+                          return (
+                            <EuiFlexItem key={varName}>
+                              <PackagePolicyInputVarField
+                                varDef={varDef}
+                                value={value}
+                                onChange={(newValue: any) => {
+                                  updatePackagePolicy({
+                                    vars: {
+                                      ...packagePolicy.vars,
+                                      [varName]: {
+                                        type: varType,
+                                        value: newValue,
+                                      },
+                                    },
+                                  });
+                                }}
+                                errors={validationResults?.vars?.[varName] ?? []}
+                                forceShowErrors={submitAttempted}
+                                isEditPage={isEditPage}
+                                isRequiredByVarGroup={requiredByVarGroup}
+                              />
+                            </EuiFlexItem>
+                          );
+                        })}
+                    </EuiFlexGroup>
+                  </FormGroupResponsiveFields>
+                </EuiFlexItem>
+              );
+            })}
+          </EuiFlexGroup>
+        )}
       </>
     ) : (
       <Loading />

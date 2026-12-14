@@ -6,25 +6,42 @@
  */
 
 import { useQuery } from '@kbn/react-query';
-import { getESQLResults, prettifyQuery } from '@kbn/esql-utils';
+import { prettifyQuery } from '@kbn/esql-utils';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import { i18n } from '@kbn/i18n';
 import { useMemo } from 'react';
-import { getLatestEntitiesIndexName } from '@kbn/entity-store/common';
-import { ML_ANOMALIES_INDEX } from '../../../../../common/constants';
+import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/common';
+import { ML_ANOMALIES_SHARED_INDEX } from '../../../../../common/constants';
 import type { ESBoolQuery } from '../../../../../common/typed_json';
-import { useEsqlTimeRangeFilter } from '../../../../common/hooks/esql/use_esql_global_filter';
 import { useGlobalFilterQuery } from '../../../../common/hooks/use_global_filter_query';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
 import { esqlResponseToRecords } from '../../../../common/utils/esql';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useErrorToast } from '../../../../common/hooks/use_error_toast';
+import { useInstalledSecurityJobsIds } from '../../../../common/components/ml/hooks/use_installed_security_jobs';
+import {
+  buildExecutionContext,
+  EA_EXECUTION_CONTEXT_NAMES,
+} from '../../../../common/utils/execution_context';
 import type { AnomalyBand } from '../anomaly_bands';
 import {
   useRecentAnomaliesDataEsqlSource,
   useRecentAnomaliesTopRowsEsqlSource,
   type ViewByMode,
 } from './recent_anomalies_esql_source_query_hooks';
+
+const ANOMALIES_ENTITY_FILTER_CONTEXT = buildExecutionContext(
+  EA_EXECUTION_CONTEXT_NAMES.HOME_PAGE,
+  'anomalies_entity_filter'
+);
+const ANOMALIES_TOP_ROWS_CONTEXT = buildExecutionContext(
+  EA_EXECUTION_CONTEXT_NAMES.HOME_PAGE,
+  'anomalies_top_rows'
+);
+const ANOMALIES_HEATMAP_CONTEXT = buildExecutionContext(
+  EA_EXECUTION_CONTEXT_NAMES.HOME_PAGE,
+  'anomalies_heatmap'
+);
 
 export interface EntityMetadata {
   entityId: string;
@@ -44,16 +61,25 @@ interface FixedTimeRange {
 const MAX_FILTERED_ENTITIES = 1000;
 
 /**
- * Time-range-only ES|QL filter for the ML anomalies source. The search bar on
+ * Time-range-only resolver for the ML anomalies source. The search bar on
  * the Entity Analytics home page targets the entity store data view, so its
  * field filters cannot be applied as a pre-filter on the ML anomalies index;
  * they are resolved separately via {@link useFilteredEntityIds}.
+ *
+ * The time range is applied inside the query text as ?_tstart/?_tend named
+ * params (via the esql search's `kibanaQueryContext.timeRange`) rather than the request-level
+ * `filter` DSL. A request-level filter that matches no data makes the FROM
+ * pattern resolve to zero indices, triggering an Elasticsearch bug in LOOKUP
+ * JOIN lookup-index resolution (elastic/kibana#277613).
  */
-const useRecentAnomaliesTimeFilter = (timeRange?: FixedTimeRange): ESBoolQuery => {
+const useRecentAnomaliesTimeRange = (timeRange?: FixedTimeRange): FixedTimeRange => {
   const { from: globalFrom, to: globalTo } = useGlobalTime();
-  const from = timeRange?.from ?? globalFrom;
-  const to = timeRange?.to ?? globalTo;
-  return useEsqlTimeRangeFilter(from, to);
+  const fixedFrom = timeRange?.from;
+  const fixedTo = timeRange?.to;
+  return useMemo(
+    () => ({ from: fixedFrom ?? globalFrom, to: fixedTo ?? globalTo }),
+    [fixedFrom, fixedTo, globalFrom, globalTo]
+  );
 };
 
 const hasActiveFilter = (query?: ESBoolQuery): boolean => {
@@ -80,14 +106,15 @@ interface FilteredEntityIds {
  * to the ML anomalies index, which lacks those fields.
  */
 const useFilteredEntityIds = (spaceId?: string): FilteredEntityIds => {
-  const search = useKibana().services.data.search.search;
+  const search = useKibana().services.data.search;
   // Entity-only filter (KQL + filter pills), without any time range.
   const { filterQuery } = useGlobalFilterQuery();
   const isFilterActive = hasActiveFilter(filterQuery);
 
   const esqlSource =
     isFilterActive && spaceId
-      ? `FROM ${getLatestEntitiesIndexName(
+      ? `FROM ${getEntitiesAlias(
+          ENTITY_LATEST,
           spaceId
         )} | WHERE entity.id IS NOT NULL | KEEP entity.id | SORT entity.id | LIMIT ${MAX_FILTERED_ENTITIES}`
       : undefined;
@@ -98,13 +125,11 @@ const useFilteredEntityIds = (spaceId?: string): FilteredEntityIds => {
       if (!esqlSource) {
         return [] as string[];
       }
-      const esqlResult = await getESQLResults({
-        esqlQuery: esqlSource,
-        search,
-        signal,
-        filter: filterQuery,
-      });
-      return esqlResponseToRecords<{ 'entity.id': string }>(esqlResult?.response)
+      const { rawResponse } = await search.esql(
+        { query: esqlSource, filter: filterQuery },
+        { abortSignal: signal, executionContext: ANOMALIES_ENTITY_FILTER_CONTEXT }
+      );
+      return esqlResponseToRecords<{ 'entity.id': string }>(rawResponse)
         .map((record) => record['entity.id'])
         .filter((id): id is string => Boolean(id));
     },
@@ -112,11 +137,51 @@ const useFilteredEntityIds = (spaceId?: string): FilteredEntityIds => {
   );
 
   return {
-    entityIds: isFilterActive ? data ?? [] : undefined,
+    entityIds: isFilterActive ? (data ?? []) : undefined,
     // Keep "loading" until the resolution finishes so the anomaly queries do
     // not run unconstrained (and then re-run) while IDs are still resolving.
     isLoading: isFilterActive && (isLoading || data === undefined),
   };
+};
+
+interface SecurityJobIds {
+  /** `undefined` while the installed security ML jobs are still loading. */
+  jobIds: string[] | undefined;
+  isLoading: boolean;
+}
+
+/**
+ * Resolves the security ML jobs actually installed in the current space,
+ * matching the space-aware job set the anomaly overview/summary APIs search
+ * (server/lib/entity_analytics/anomaly_summary) so this panel does not
+ * surface anomaly records from jobs installed in other spaces.
+ */
+const useSecurityJobIds = (): SecurityJobIds => {
+  const { jobIds, loading } = useInstalledSecurityJobsIds();
+  return { jobIds: loading ? undefined : jobIds, isLoading: loading };
+};
+
+interface MlAnomaliesIndexExists {
+  indexExists: boolean | undefined;
+  isLoading: boolean;
+}
+
+/**
+ * Checks whether the ML anomalies index actually exists. When no ML job has
+ * ever run, `ML_ANOMALIES_SHARED_INDEX` resolves to zero concrete indices, which
+ * makes the downstream `LOOKUP JOIN` against the entity store report a
+ * misleading "resolves to multiple indices" error instead of an empty
+ * result. Short-circuiting here avoids issuing that query at all.
+ */
+const useMlAnomaliesIndexExists = (): MlAnomaliesIndexExists => {
+  const { dataViews } = useKibana().services.data;
+
+  const { data, isLoading } = useQuery(['recent-anomalies-ml-index-exists'], async () => {
+    const existingIndices = await dataViews.getExistingIndices([ML_ANOMALIES_SHARED_INDEX]);
+    return existingIndices.length > 0;
+  });
+
+  return { indexExists: data, isLoading };
 };
 
 const useRecentAnomaliesTopRowsQuery = (params: {
@@ -130,34 +195,41 @@ const useRecentAnomaliesTopRowsQuery = (params: {
    */
   timeRange?: FixedTimeRange;
 }) => {
-  const search = useKibana().services.data.search.search;
-  const timeFilter = useRecentAnomaliesTimeFilter(params.timeRange);
+  const search = useKibana().services.data.search;
+  const timeRange = useRecentAnomaliesTimeRange(params.timeRange);
   const { entityIds, isLoading: isEntityIdsLoading } = useFilteredEntityIds(params.spaceId);
+  const { jobIds: securityJobIds, isLoading: isSecurityJobIdsLoading } = useSecurityJobIds();
+  const { indexExists: mlIndexExists, isLoading: isMlIndexLoading } = useMlAnomaliesIndexExists();
   const noFilterMatches = entityIds !== undefined && entityIds.length === 0;
+  const noSecurityJobs = securityJobIds !== undefined && securityJobIds.length === 0;
   const rowField = params.viewBy === 'jobId' ? 'job_id' : 'entity_id';
 
   const topRowsEsqlSource = useRecentAnomaliesTopRowsEsqlSource({
     ...params,
     rowsLimit: 5,
     entityIds,
+    jobIds: securityJobIds,
   });
 
   const { isLoading, data, isError } = useQuery(
-    [timeFilter, topRowsEsqlSource, entityIds],
+    [timeRange, topRowsEsqlSource, entityIds, securityJobIds, mlIndexExists],
     async ({ signal }) => {
-      if (!topRowsEsqlSource || noFilterMatches) return { records: [], rawResponse: undefined };
-      const esqlResult = await getESQLResults({
-        esqlQuery: topRowsEsqlSource,
-        search,
-        signal,
-        filter: timeFilter,
-      });
+      if (!topRowsEsqlSource || noFilterMatches || noSecurityJobs || !mlIndexExists) {
+        return { records: [], rawResponse: undefined };
+      }
+      const { rawResponse } = await search.esql(
+        { query: topRowsEsqlSource, kibanaQueryContext: { timeRange } },
+        { abortSignal: signal, executionContext: ANOMALIES_TOP_ROWS_CONTEXT }
+      );
       return {
-        records: esqlResponseToRecords<Record<string, string>>(esqlResult?.response),
-        rawResponse: esqlResult?.response,
+        records: esqlResponseToRecords<Record<string, string>>(rawResponse),
+        rawResponse,
       };
     },
-    { enabled: !!topRowsEsqlSource && !isEntityIdsLoading }
+    {
+      enabled:
+        !!topRowsEsqlSource && !isEntityIdsLoading && !isSecurityJobIdsLoading && !isMlIndexLoading,
+    }
   );
 
   const records = data?.records;
@@ -175,7 +247,7 @@ const useRecentAnomaliesTopRowsQuery = (params: {
   );
 
   return {
-    isLoading: isLoading || isEntityIdsLoading,
+    isLoading: isLoading || isEntityIdsLoading || isSecurityJobIdsLoading || isMlIndexLoading,
     rowLabels: records?.map((each) => each[rowField]),
     entityMetadata,
     isError,
@@ -195,10 +267,12 @@ export const useRecentAnomaliesQuery = (params: {
    */
   timeRange?: FixedTimeRange;
 }) => {
-  const search = useKibana().services.data.search.search;
-  const timeFilter = useRecentAnomaliesTimeFilter(params.timeRange);
+  const search = useKibana().services.data.search;
+  const timeRange = useRecentAnomaliesTimeRange(params.timeRange);
   const { entityIds, isLoading: isEntityIdsLoading } = useFilteredEntityIds(params.spaceId);
+  const { jobIds: securityJobIds, isLoading: isSecurityJobIdsLoading } = useSecurityJobIds();
   const noFilterMatches = entityIds !== undefined && entityIds.length === 0;
+  const noSecurityJobs = securityJobIds !== undefined && securityJobIds.length === 0;
 
   const {
     rowLabels,
@@ -213,6 +287,7 @@ export const useRecentAnomaliesQuery = (params: {
     ...params,
     rowLabels,
     entityIds,
+    jobIds: securityJobIds,
     timeRange: params.timeRange,
   });
 
@@ -229,19 +304,17 @@ export const useRecentAnomaliesQuery = (params: {
     rowLabels: string[];
     rawResponse?: ESQLSearchResponse;
   }>(
-    [timeFilter, anomalyDataEsqlSource, rowLabels, entityIds],
+    [timeRange, anomalyDataEsqlSource, rowLabels, entityIds, securityJobIds],
     async ({ signal }) => {
-      if (!anomalyDataEsqlSource || !hasAnomaliesData || noFilterMatches) {
+      if (!anomalyDataEsqlSource || !hasAnomaliesData || noFilterMatches || noSecurityJobs) {
         return { anomalyRecords: [], rowLabels: [] };
       }
-      const esqlResult = await getESQLResults({
-        esqlQuery: anomalyDataEsqlSource,
-        search,
-        signal,
-        filter: timeFilter,
-      });
+      const { rawResponse } = await search.esql(
+        { query: anomalyDataEsqlSource, kibanaQueryContext: { timeRange } },
+        { abortSignal: signal, executionContext: ANOMALIES_HEATMAP_CONTEXT }
+      );
       const anomalyRecords = esqlResponseToRecords<Record<string, string | number>>(
-        esqlResult.response
+        rawResponse
       ).map((eachRawRecord) => ({
         ...eachRawRecord,
         '@timestamp': new Date(eachRawRecord['@timestamp']).getTime(),
@@ -249,15 +322,15 @@ export const useRecentAnomaliesQuery = (params: {
       return {
         anomalyRecords: anomalyRecords ?? [],
         rowLabels: rowLabels ?? [],
-        rawResponse: esqlResult.response,
+        rawResponse,
       };
     },
     {
-      enabled: !!anomalyDataEsqlSource && !!rowLabels && !isEntityIdsLoading,
+      enabled:
+        !!anomalyDataEsqlSource && !!rowLabels && !isEntityIdsLoading && !isSecurityJobIdsLoading,
       keepPreviousData: true,
     }
   );
-
   const inspect = useMemo(() => {
     // when there are no anomalies, rowLabels comes back empty from the top-rows query,
     // so the main query never actually runs. In that case, we use the top-rows query's esql source and raw response.
@@ -267,7 +340,7 @@ export const useRecentAnomaliesQuery = (params: {
       dsl: [
         JSON.stringify(
           {
-            index: [ML_ANOMALIES_INDEX],
+            index: [ML_ANOMALIES_SHARED_INDEX],
             body: prettifyQuery(esqlSource ?? ''),
           },
           null,

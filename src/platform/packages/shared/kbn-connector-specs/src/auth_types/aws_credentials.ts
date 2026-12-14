@@ -8,10 +8,10 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
+import type { AxiosInstance } from 'axios';
 import type { AuthContext, AuthTypeSpec } from '../connector_spec';
 import * as i18n from './translations';
-import { parseAwsHost, signRequest } from './aws_credential_helpers';
+import { createAwsSigV4Interceptor } from './aws_sigv4_interceptor';
 
 // ============================================================================
 // Auth Type Definition
@@ -33,6 +33,8 @@ const authSchema = lazySchema(() =>
 );
 
 type AuthSchemaType = z.infer<typeof authSchema>;
+
+export type { AwsSigningRequestConfig } from './aws_sigv4_interceptor';
 
 /**
  * AWS Credentials Authentication (SigV4)
@@ -56,67 +58,7 @@ export const AwsCredentialsAuth: AuthTypeSpec<AuthSchemaType> = {
     const { accessKeyId, secretAccessKey } = secret;
 
     axiosInstance.interceptors.request.use(
-      async (config: InternalAxiosRequestConfig): Promise<InternalAxiosRequestConfig> => {
-        const requestUrl = config.url;
-        if (!requestUrl) {
-          return config;
-        }
-
-        // Resolve full URL (handles relative URLs with baseURL)
-        const fullUrl =
-          config.baseURL && !requestUrl.startsWith('http')
-            ? new URL(requestUrl, config.baseURL)
-            : new URL(requestUrl);
-
-        const awsInfo = parseAwsHost(fullUrl.hostname);
-        if (!awsInfo) {
-          return config;
-        }
-
-        const method = (config.method || 'GET').toUpperCase();
-        const path = fullUrl.pathname;
-        const queryParams: Record<string, string> = {};
-        fullUrl.searchParams.forEach((value, key) => {
-          queryParams[key] = value;
-        });
-
-        const body =
-          typeof config.data === 'string'
-            ? config.data
-            : config.data != null
-            ? JSON.stringify(config.data)
-            : undefined;
-
-        // Collect existing headers for signing
-        const existingHeaders: Record<string, string> = {};
-        if (config.headers) {
-          for (const [key, value] of Object.entries(config.headers.toJSON())) {
-            if (typeof value === 'string') {
-              existingHeaders[key] = value;
-            }
-          }
-        }
-
-        const sigV4Headers = await signRequest(
-          method,
-          fullUrl.hostname,
-          path,
-          queryParams,
-          accessKeyId,
-          secretAccessKey,
-          awsInfo.region,
-          awsInfo.service,
-          existingHeaders,
-          body
-        );
-
-        // Apply signed headers to the request
-        for (const [key, value] of Object.entries(sigV4Headers)) {
-          config.headers.set(key, value);
-        }
-
-        return config;
-      }
+      createAwsSigV4Interceptor(() => ({ accessKeyId, secretAccessKey }))
     );
 
     return axiosInstance;

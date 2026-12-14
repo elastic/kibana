@@ -6,7 +6,7 @@
  */
 
 import moment from 'moment';
-import { useSelector } from 'react-redux';
+import { useSelector } from 'react-redux-v7';
 import { selectDynamicSettings } from '../state/selectors';
 import { CERT_STATUS } from '../../../common/constants';
 
@@ -38,6 +38,6 @@ export const useCertStatus = (expiryDate?: string, issueDate?: string) => {
   return isExpiringSoon
     ? CERT_STATUS.EXPIRING_SOON
     : isTooOld
-    ? CERT_STATUS.TOO_OLD
-    : CERT_STATUS.OK;
+      ? CERT_STATUS.TOO_OLD
+      : CERT_STATUS.OK;
 };

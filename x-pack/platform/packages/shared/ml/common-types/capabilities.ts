@@ -48,7 +48,6 @@ export const userMlCapabilities = {
   canUseMlAlerts: false,
   // Trained models
   canGetTrainedModels: false,
-  canTestTrainedModels: false,
   canGetFieldInfo: false,
   canGetMlInfo: false,
   // AIOps
@@ -91,14 +90,24 @@ export const adminMlCapabilities = {
   canCreateTrainedModels: false,
   canDeleteTrainedModels: false,
   canStartStopTrainedModels: false,
+  canTestTrainedModels: false,
   // Inference models
   canCreateInferenceEndpoint: false,
+};
+
+// Granted by the "Kibana saved objects" sub-feature, rather than by the main ML privileges.
+export const kibanaSavedObjectsMlCapabilities = {
+  canManageKibanaSavedObjects: false,
 };
 
 export type FeatureMlCapabilities = typeof featureMlCapabilities;
 export type UserMlCapabilities = typeof userMlCapabilities;
 export type AdminMlCapabilities = typeof adminMlCapabilities;
-export type MlCapabilities = FeatureMlCapabilities & UserMlCapabilities & AdminMlCapabilities;
+export type KibanaSavedObjectsMlCapabilities = typeof kibanaSavedObjectsMlCapabilities;
+export type MlCapabilities = FeatureMlCapabilities &
+  UserMlCapabilities &
+  AdminMlCapabilities &
+  KibanaSavedObjectsMlCapabilities;
 export type MlCapabilitiesKey = keyof MlCapabilities;
 
 export const basicLicenseMlCapabilities: MlCapabilitiesKey[] = [
@@ -112,6 +121,7 @@ export function getDefaultMlCapabilities(): MlCapabilities {
     ...featureMlCapabilities,
     ...userMlCapabilities,
     ...adminMlCapabilities,
+    ...kibanaSavedObjectsMlCapabilities,
   };
 }
 
@@ -136,54 +146,79 @@ export function getPluginPrivileges() {
     ...userMlCapabilitiesKeys,
   ];
 
-  const savedObjects = [
-    'index-pattern',
-    'dashboard',
-    'search',
-    'visualization',
+  // Kibana saved object types ML reads, and writes only when the "Kibana saved objects" sub-feature is granted.
+  const kibanaSavedObjects = ['index-pattern', 'dashboard', 'search', 'visualization'];
+  const mlSavedObjects = [
     ML_JOB_SAVED_OBJECT_TYPE,
     ML_MODULE_SAVED_OBJECT_TYPE,
     ML_TRAINED_MODEL_SAVED_OBJECT_TYPE,
   ];
+  const savedObjects = [...kibanaSavedObjects, ...mlSavedObjects];
   const privilege = {
     app: [PLUGIN_ID, 'kibana'],
     excludeFromBasePrivileges: false,
     management: {
-      insightsAndAlerting: ['jobsListLink', 'triggersActions'],
+      insightsAndAlerting: ['jobsListLink', 'triggersActionsRules', 'triggersActionsAlerts'],
     },
     catalogue: [PLUGIN_ID],
   };
 
-  return {
-    admin: {
-      ...privilege,
-      api: ['fileUpload:analyzeFile', ...allMlCapabilitiesKeys.map((k) => `ml:${k}`)],
-      catalogue: [PLUGIN_ID, `${PLUGIN_ID}_file_data_visualizer`],
-      ui: allMlCapabilitiesKeys,
-      savedObject: {
-        all: savedObjects,
-        read: savedObjects,
+  const admin = {
+    ...privilege,
+    api: [
+      'fileUpload:analyzeFile',
+      'bulkGetUserProfiles',
+      ...allMlCapabilitiesKeys.map((k) => `ml:${k}`),
+    ],
+    catalogue: [PLUGIN_ID, `${PLUGIN_ID}_file_data_visualizer`],
+    ui: allMlCapabilitiesKeys,
+    savedObject: {
+      // ml-module objects are only installed by Fleet, so they must not be writable by ML users
+      all: mlSavedObjects.filter((type) => type !== ML_MODULE_SAVED_OBJECT_TYPE),
+      read: savedObjects,
+    },
+    alerting: {
+      rule: {
+        all: alertingFeatures,
+        enable: alertingFeatures,
+        manual_run: alertingFeatures,
+        manage_rule_settings: alertingFeatures,
       },
-      alerting: {
-        rule: {
-          all: alertingFeatures,
-          enable: alertingFeatures,
-          manual_run: alertingFeatures,
-          manage_rule_settings: alertingFeatures,
-        },
-        alert: {
-          all: alertingFeatures,
-        },
+      alert: {
+        all: alertingFeatures,
       },
     },
+  };
+
+  const manageKibanaSavedObjects = {
+    savedObject: {
+      all: kibanaSavedObjects,
+      read: kibanaSavedObjects,
+    },
+    ui: Object.keys(kibanaSavedObjectsMlCapabilities),
+  };
+
+  return {
+    admin,
+    // Reserved privileges don't include sub-features, so ml_admin keeps write access to Kibana saved objects.
+    reservedAdmin: {
+      ...admin,
+      savedObject: {
+        all: [...admin.savedObject.all, ...manageKibanaSavedObjects.savedObject.all],
+        read: admin.savedObject.read,
+      },
+      ui: [...admin.ui, ...manageKibanaSavedObjects.ui],
+    },
+    manageKibanaSavedObjects,
     user: {
       ...privilege,
       api: [
         'fileUpload:analyzeFile',
+        'bulkGetUserProfiles',
         ...[...featureMlCapabilitiesKeys, ...userMlCapabilitiesKeys].map((k) => `ml:${k}`),
       ],
       catalogue: [PLUGIN_ID],
-      management: { insightsAndAlerting: ['triggersActions'] },
+      management: { insightsAndAlerting: ['triggersActionsRules', 'triggersActionsAlerts'] },
       ui: [...featureMlCapabilitiesKeys, ...userMlCapabilitiesKeys],
       savedObject: {
         all: [],

@@ -7,7 +7,7 @@
 
 import React from 'react';
 import useResizeObserver from 'use-resize-observer/polyfilled';
-import type { Dispatch } from 'redux';
+import type { Dispatch } from 'redux-v4';
 import { render, screen } from '@testing-library/react';
 
 import { DefaultCellRenderer } from '../../cell_rendering/default_cell_renderer';
@@ -26,6 +26,10 @@ import type { ExperimentalFeatures } from '../../../../../../common';
 import { allowedExperimentalValues } from '../../../../../../common';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { createStartServicesMock } from '../../../../../common/lib/kibana/kibana_react.mock';
+import { useUserPrivileges } from '../../../../../common/components/user_privileges';
+import { initialUserPrivilegesState } from '../../../../../common/components/user_privileges/user_privileges_context';
+import { useFlyoutApi } from '../../../../../flyout_v2/use_flyout_api';
+import { createFlyoutApiMock } from '../../../../../flyout_v2/use_flyout_api.mock';
 
 jest.mock('../../../../containers', () => ({
   useTimelineEvents: jest.fn(),
@@ -36,6 +40,10 @@ jest.mock('../../../../containers/details', () => ({
 jest.mock('../../../fields_browser', () => ({
   useFieldBrowserOptions: jest.fn(),
 }));
+
+jest.mock('../../../../../common/components/user_privileges');
+
+jest.mock('../../../../../flyout_v2/use_flyout_api');
 
 jest.mock('../../../../../common/hooks/use_experimental_features');
 const useIsExperimentalFeatureEnabledMock = useIsExperimentalFeatureEnabled as jest.Mock;
@@ -80,14 +88,29 @@ describe('PinnedTabContent', () => {
   });
 
   beforeEach(() => {
+    jest.clearAllMocks();
+
+    HTMLElement.prototype.getBoundingClientRect = jest.fn(() => {
+      return {
+        width: 1000,
+        height: 1000,
+        x: 0,
+        y: 0,
+      } as DOMRect;
+    });
+
     (useTimelineEvents as jest.Mock).mockReturnValue([
       false,
       {
         events: mockTimelineData.slice(0, 1),
+        rawEvents: [],
         pageInfo: {
           activePage: 0,
           totalPages: 1,
         },
+        isPartial: false,
+        shardFailures: [],
+        timedOut: false,
       },
     ]);
     (useTimelineEventsDetails as jest.Mock).mockReturnValue([false, {}]);
@@ -97,6 +120,14 @@ describe('PinnedTabContent', () => {
         return allowedExperimentalValues[feature];
       }
     );
+
+    (useUserPrivileges as jest.Mock).mockReturnValue({
+      ...initialUserPrivilegesState(),
+      notesPrivileges: { read: true },
+      timelinePrivileges: { crud: true, read: true },
+    });
+
+    jest.mocked(useFlyoutApi).mockReturnValue(createFlyoutApiMock());
 
     useKibanaMock.mockReturnValue(kibanaMockResult);
 

@@ -10,7 +10,6 @@ import React, { useState } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
-  EuiCallOut,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyoutBody,
@@ -18,6 +17,7 @@ import {
   EuiSpacer,
   EuiTitle,
 } from '@elastic/eui';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 import { ReindexStatus } from '@kbn/upgrade-assistant-pkg-common';
@@ -93,10 +93,13 @@ export const WarningFlyoutStep: React.FunctionComponent<WarningFlyoutStepProps> 
   const { links } = docLinks;
 
   const [checkedIds, setCheckedIds] = useState<CheckedIds>(
-    warnings.reduce((initialCheckedIds, warning, index) => {
-      initialCheckedIds[idForWarning(index)] = false;
-      return initialCheckedIds;
-    }, {} as { [id: string]: boolean })
+    warnings.reduce(
+      (initialCheckedIds, warning, index) => {
+        initialCheckedIds[idForWarning(index)] = false;
+        return initialCheckedIds;
+      },
+      {} as { [id: string]: boolean }
+    )
   );
 
   const {
@@ -140,7 +143,7 @@ export const WarningFlyoutStep: React.FunctionComponent<WarningFlyoutStepProps> 
         {isMLAnomalyIndex && <MlAnomalyCallout />}
         {warnings.length > 0 && (
           <>
-            <EuiCallOut
+            <KbnWarningCallout
               announceOnMount={false}
               title={
                 <FormattedMessage
@@ -148,16 +151,15 @@ export const WarningFlyoutStep: React.FunctionComponent<WarningFlyoutStepProps> 
                   defaultMessage="This index requires destructive changes that cannot be reversed"
                 />
               }
-              color="warning"
-              iconType="warning"
-            >
-              <p>
-                <FormattedMessage
-                  id="xpack.upgradeAssistant.esDeprecations.indices.indexFlyout.warningsStep.reindex.calloutDetail"
-                  defaultMessage="Back up the index before continuing. To proceed with the reindex, accept each change."
-                />
-              </p>
-            </EuiCallOut>
+              text={
+                <p>
+                  <FormattedMessage
+                    id="xpack.upgradeAssistant.esDeprecations.indices.indexFlyout.warningsStep.reindex.calloutDetail"
+                    defaultMessage="Back up the index before continuing. To proceed with the reindex, accept each change."
+                  />
+                </p>
+              }
+            />
 
             <EuiSpacer />
 

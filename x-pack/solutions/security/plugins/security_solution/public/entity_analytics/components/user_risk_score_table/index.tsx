@@ -6,10 +6,10 @@
  */
 
 import React, { useMemo, useCallback } from 'react';
-import { useDispatch } from 'react-redux';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
+import { useDispatch } from 'react-redux-v7';
 import { EuiFilterGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
-import { UserPanelKey } from '../../../flyout/entity_details/shared/constants';
+import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry';
+import { useFlyoutApi } from '../../../flyout_v2/use_flyout_api';
 import type {
   Columns,
   Criteria,
@@ -68,7 +68,7 @@ export type UserRiskScoreColumns = [
   Columns<UserRiskScoreItem[RiskScoreFields.userName]>,
   Columns<UserRiskScoreItem[RiskScoreFields.timestamp]>,
   Columns<UserRiskScoreItem[RiskScoreFields.userRiskScore]>,
-  Columns<UserRiskScoreItem[RiskScoreFields.userRisk]>
+  Columns<UserRiskScoreItem[RiskScoreFields.userRisk]>,
 ];
 
 const UserRiskScoreTableComponent: React.FC<UserRiskScoreTableProps> = ({
@@ -83,7 +83,7 @@ const UserRiskScoreTableComponent: React.FC<UserRiskScoreTableProps> = ({
   type,
 }) => {
   const dispatch = useDispatch();
-  const { openFlyout } = useExpandableFlyoutApi();
+  const { openUserFlyout } = useFlyoutApi();
 
   const getUserRiskScoreSelector = useMemo(() => usersSelectors.userRiskScoreSelector(), []);
   const { activePage, limit, sort } = useDeepEqualSelector((state: State) =>
@@ -142,26 +142,21 @@ const UserRiskScoreTableComponent: React.FC<UserRiskScoreTableProps> = ({
     [dispatch]
   );
 
-  const openUserFlyout = useCallback(
+  const openUserDetails = useCallback(
     (userName: string) => {
-      openFlyout({
-        right: {
-          id: UserPanelKey,
-          params: {
-            userName,
-            contextID: tableType,
-            scopeId: tableType,
-            isPreviewMode: false,
-          },
-        },
+      openUserFlyout({
+        userName,
+        contextID: tableType,
+        scopeId: tableType,
+        origin: FLYOUT_ORIGIN.USER_RISK_TABLE,
       });
     },
-    [openFlyout]
+    [openUserFlyout]
   );
 
   const columns = useMemo(
-    () => getUserRiskScoreColumns({ dispatchSeverityUpdate, openUserFlyout }),
-    [dispatchSeverityUpdate, openUserFlyout]
+    () => getUserRiskScoreColumns({ dispatchSeverityUpdate, openUserFlyout: openUserDetails }),
+    [dispatchSeverityUpdate, openUserDetails]
   );
 
   const risk = (

@@ -10,10 +10,12 @@ import type {
   Logger,
   UiSettingsServiceStart,
   SavedObjectsServiceStart,
+  SecurityServiceStart,
 } from '@kbn/core/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { Runner } from '@kbn/agent-builder-server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import { isAllowedBuiltinTool } from '@kbn/agent-builder-server/allow_lists';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
@@ -30,6 +32,8 @@ import { createPersistedProviderFn } from './persisted';
 import { createToolRegistry } from './tool_registry';
 import { createToolHealthClient } from './health';
 import type { AgentBuilderConfig } from '../../config';
+import { AvailabilityCache } from '../common/availability_cache';
+import type { PrincipalKeyResolver } from '../common/principal_key';
 
 export interface ToolsServiceSetupDeps {
   logger: Logger;
@@ -44,6 +48,10 @@ export interface ToolsServiceStartDeps {
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
   actions: ActionsPluginStart;
+  security: SecurityServiceStart;
+  securityPlugin: SecurityPluginStart | undefined;
+  /** Identifies the caller for availability results cached per principal. */
+  getPrincipalKey: PrincipalKeyResolver;
 }
 
 export class ToolsService {
@@ -77,17 +85,23 @@ export class ToolsService {
     uiSettings,
     savedObjects,
     actions,
+    security,
+    securityPlugin,
+    getPrincipalKey,
   }: ToolsServiceStartDeps): ToolsServiceStart {
     const { logger, workflowsManagement, config } = this.setupDeps!;
 
     const toolTypes = getToolTypeDefinitions({
       workflowsManagement,
+      security: securityPlugin,
+      coreSecurity: security,
       actions,
       indexSearchDeps: {
         uiSettings,
         savedObjects,
         topSnippetsDefaults: config.topSnippets,
       },
+      logger,
     });
 
     // Compute the set of tool types that have health tracking enabled
@@ -98,9 +112,15 @@ export class ToolsService {
         .map((def) => def.toolType)
     );
 
+    // Created once per service start, so that availability results are reused across requests.
+    const availabilityCache = new AvailabilityCache({ getPrincipalKey });
+
     const builtinProviderFn = createBuiltinProviderFn({
       registry: this.builtinRegistry,
       toolTypes,
+      uiSettings,
+      savedObjects,
+      availabilityCache,
     });
     const persistedProviderFn = createPersistedProviderFn({
       logger,
@@ -109,7 +129,7 @@ export class ToolsService {
     });
 
     const getRegistry: ToolsServiceStart['getRegistry'] = async ({ request }) => {
-      const space = getCurrentSpaceId({ request, spaces });
+      const space = getCurrentSpaceId({ request });
       const builtinProvider = await builtinProviderFn({ request, space });
       const persistedProvider = await persistedProviderFn({ request, space });
       const healthClient = createToolHealthClient({
@@ -138,7 +158,7 @@ export class ToolsService {
     };
 
     const getHealthClient: ToolsServiceStart['getHealthClient'] = ({ request }) => {
-      const space = getCurrentSpaceId({ request, spaces });
+      const space = getCurrentSpaceId({ request });
       return createToolHealthClient({
         space,
         logger,

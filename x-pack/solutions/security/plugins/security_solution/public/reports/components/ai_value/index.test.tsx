@@ -19,6 +19,8 @@ import { AIValueReportLayout } from './ai_value_report_layout';
 import { SAMPLE_VALUE_METRICS, SAMPLE_VALUE_METRICS_COMPARE } from './sample_data';
 import type { StartServices } from '../../../types';
 import { useAIValueExportContext } from '../../providers/ai_value/export_provider';
+import { useIsExperimentalFeatureEnabled } from '../../../common/hooks/use_experimental_features';
+import { useSecuritySolutionLinkProps } from '../../../common/components/links';
 
 jest.mock('../../../common/lib/kibana', () => ({
   useKibana: jest.fn(),
@@ -50,6 +52,16 @@ jest.mock('../../../common/components/links', () => ({
     onClick: jest.fn(),
   })),
 }));
+
+jest.mock('../../../common/hooks/use_experimental_features', () => ({
+  useIsExperimentalFeatureEnabled: jest.fn(),
+}));
+
+const mockAlignmentEnabled = (enabled: boolean) => {
+  (useIsExperimentalFeatureEnabled as jest.Mock).mockImplementation(
+    (feature: string) => feature === 'enableAlertsAndAttacksAlignment' && enabled
+  );
+};
 
 const mockUseKibana = useKibana as jest.Mock;
 const mockUseValueMetrics = useValueMetrics as jest.MockedFunction<typeof useValueMetrics>;
@@ -106,7 +118,7 @@ describe('AIValueReport', () => {
         },
         ...overrides,
       },
-    } as Partial<StartServices>);
+    }) as Partial<StartServices>;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -115,6 +127,7 @@ describe('AIValueReport', () => {
     ));
     useAIValueExportContextMock.mockReturnValue(undefined);
     mockUseKibana.mockReturnValue(createMockKibanaServices());
+    mockAlignmentEnabled(false);
 
     mockUseValueMetrics.mockReturnValue({
       attackAlertIds: ['alert-1', 'alert-2'],
@@ -195,6 +208,30 @@ describe('AIValueReport', () => {
     expect(defaultProps.setHasReportData).toHaveBeenCalledWith(false);
     expect(defaultProps.setIsDatePickerDisabled).toHaveBeenCalledWith(true);
     expect(defaultProps.setIsSampleMode).toHaveBeenCalledWith(true);
+  });
+
+  it('renders the sample layout with Attacks link when alerts and attacks alignment is enabled', () => {
+    mockAlignmentEnabled(true);
+    mockUseValueMetrics.mockReturnValue({
+      attackAlertIds: [],
+      hasNoCurrentDiscoveries: true,
+      isLoading: false,
+      valueMetrics: {
+        ...mockValueMetrics,
+        attackDiscoveryCount: 0,
+      },
+      valueMetricsCompare: mockValueMetricsCompare,
+    });
+    mockuseHasEverUsedAttackDiscovery.mockReturnValue({
+      hasEverUsedAttackDiscovery: false,
+      isLoading: false,
+    });
+
+    render(<AIValueReport {...defaultProps} />);
+
+    expect(screen.getByTestId('aiValueSampleAttackDiscoveryBanner')).toBeInTheDocument();
+    expect(screen.getByText('Go to Attacks')).toBeInTheDocument();
+    expect(useSecuritySolutionLinkProps).toHaveBeenCalledWith({ deepLinkId: 'attacks' });
   });
 
   it('renders the empty state when the feature was used before but the window has no discoveries', () => {

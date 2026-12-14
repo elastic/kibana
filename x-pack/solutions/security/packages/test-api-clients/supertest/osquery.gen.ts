@@ -33,6 +33,7 @@ import type {
   OsqueryCreatePacksRequestBodyInput,
   OsqueryDeletePacksRequestParamsInput,
   OsqueryFindPacksRequestQueryInput,
+  OsqueryGetPacksDetailsRequestQueryInput,
   OsqueryGetPacksDetailsRequestParamsInput,
   OsqueryUpdatePacksRequestParamsInput,
   OsqueryUpdatePacksRequestBodyInput,
@@ -213,10 +214,6 @@ const securitySolutionApiServiceFactory = (supertest: SuperTest.Agent) => ({
   },
   /**
       * Export the results of a live query action as a downloadable file. The response is a streaming file attachment in the requested format.
-This endpoint is gated behind the `exportResults` experimental feature flag and must be enabled in `kibana.yml` before use:
-```yaml xpack.osquery.enableExperimental:
-  - exportResults
-```
 
       */
   osqueryExportLiveQueryResults(
@@ -238,10 +235,6 @@ This endpoint is gated behind the `exportResults` experimental feature flag and 
   },
   /**
       * Export all result rows for a specific scheduled query execution as a downloadable file. The response is a streaming file attachment in the requested format.
-This endpoint is gated behind the `exportResults` experimental feature flag and must be enabled in `kibana.yml` before use:
-```yaml xpack.osquery.enableExperimental:
-  - exportResults
-```
 
       */
   osqueryExportScheduledQueryResults(
@@ -342,7 +335,8 @@ This endpoint is gated behind the `exportResults` experimental feature flag and 
       .get(getRouteUrlForSpace(replaceParams('/api/osquery/packs/{id}', props.params), kibanaSpace))
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .query(props.query);
   },
   /**
    * Get the details of a saved query using the query ID.
@@ -558,6 +552,7 @@ export interface OsqueryGetLiveQueryResultsProps {
   params: OsqueryGetLiveQueryResultsRequestParamsInput;
 }
 export interface OsqueryGetPacksDetailsProps {
+  query: OsqueryGetPacksDetailsRequestQueryInput;
   params: OsqueryGetPacksDetailsRequestParamsInput;
 }
 export interface OsqueryGetSavedQueryDetailsProps {

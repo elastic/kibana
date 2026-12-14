@@ -13,7 +13,6 @@
     "@kbn/core",
     "@kbn/home-plugin",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/utility-types",
     "@kbn/share-plugin",
     "@kbn/i18n",
@@ -29,6 +28,10 @@
     "@kbn/react-kibana-context-render",
     "@kbn/core-chrome-browser",
     "@kbn/autoops-promotion-callout",
+    "@kbn/cps",
+    "@kbn/cps-utils",
+    "@kbn/core-application-browser-mocks",
+    "@kbn/kibana-utils-common",
   ],
   "exclude": [
     "target/**/*"

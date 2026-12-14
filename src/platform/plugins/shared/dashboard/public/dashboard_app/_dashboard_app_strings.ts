@@ -70,11 +70,6 @@ export const unsavedChangesBadgeStrings = {
     }),
 };
 
-export const getCreateVisualizationButtonTitle = () =>
-  i18n.translate('dashboard.solutionToolbar.addPanelButtonLabel', {
-    defaultMessage: 'Visualization',
-  });
-
 export const getQuickCreateButtonGroupLegend = () =>
   i18n.translate('dashboard.solutionToolbar.quickCreateButtonGroupLegend', {
     defaultMessage: 'Shortcuts to popular visualization types',
@@ -182,14 +177,6 @@ export const topNavStrings = {
       defaultMessage: 'Full Screen Mode',
     }),
   },
-  labs: {
-    label: i18n.translate('dashboard.topNav.labsButtonAriaLabel', {
-      defaultMessage: 'labs',
-    }),
-    description: i18n.translate('dashboard.topNav.labsConfigDescription', {
-      defaultMessage: 'Labs',
-    }),
-  },
   edit: {
     label: i18n.translate('dashboard.topNave.editButtonAriaLabel', {
       defaultMessage: 'edit',
@@ -211,6 +198,11 @@ export const topNavStrings = {
     }),
     description: i18n.translate('dashboard.topNave.saveConfigDescription', {
       defaultMessage: 'Quick save your dashboard without any prompts',
+    }),
+  },
+  resetChangesError: {
+    title: i18n.translate('dashboard.topNave.resetChangesErrorTitle', {
+      defaultMessage: 'Unable to reset dashboard changes',
     }),
   },
   editModeInteractiveSave: {
@@ -303,6 +295,9 @@ export const topNavStrings = {
     description: i18n.translate('dashboard.topNave.addConfigDescription', {
       defaultMessage: 'Add content to your dashboard',
     }),
+    awaitingRequiredFiltersTooltip: i18n.translate('dashboard.topNave.addRequiredFiltersTooltip', {
+      defaultMessage: 'Set the required controls before adding panels to this dashboard.',
+    }),
   },
   backgroundSearch: {
     label: i18n.translate('dashboard.topNave.backgroundSearchButtonAriaLabel', {
@@ -318,6 +313,11 @@ export const topNavStrings = {
     }),
     description: i18n.translate('dashboard.topNave.saveMenuDescription', {
       defaultMessage: 'Additional save options',
+    }),
+  },
+  history: {
+    label: i18n.translate('dashboard.topNav.historyLabel', {
+      defaultMessage: 'History',
     }),
   },
   unsavedChangesTooltip: i18n.translate('dashboard.topNav.unsavedChangesTooltip', {

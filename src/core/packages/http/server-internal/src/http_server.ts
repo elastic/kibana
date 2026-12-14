@@ -64,8 +64,9 @@ import { createCookieSessionStorageFactory } from './cookie_session_storage';
 import { AuthStateStorage } from './auth_state_storage';
 import { AuthHeadersStorage } from './auth_headers_storage';
 import { BasePath } from './base_path_service';
-import { getEcsResponseLog } from './logging';
+import { getEcsResponseLog, getSlimInfoResponseLog } from './logging';
 import { type InternalStaticAssets, StaticAssets } from './static_assets';
+import { createSelfCallPreHandler, createSelfCallPreResponseHandler } from './self_client_observer';
 
 /**
  * Adds ELU timings for the executed function to the current's context transaction
@@ -174,7 +175,10 @@ export interface HttpServerSetup {
    * Register a static directory to be served by the Kibana server
    * @note Static assets may be served over CDN
    */
-  registerStaticDir: (path: string, dirPath: string) => void;
+  registerStaticDir: (
+    path: string,
+    dirPath: string | ((request: Request) => string | Error)
+  ) => void;
   staticAssets: InternalStaticAssets;
   basePath: HttpServiceSetup['basePath'];
   csp: HttpServiceSetup['csp'];
@@ -192,13 +196,14 @@ export interface HttpServerSetup {
 }
 
 /** @internal */
-export type LifecycleRegistrar = Pick<
+export type CoreHandlerDependencies = Pick<
   HttpServerSetup,
   | 'registerOnPreRouting'
   | 'registerOnPreAuth'
   | 'registerAuth'
   | 'registerOnPostAuth'
   | 'registerOnPreResponse'
+  | 'auth'
 >;
 
 export interface HttpServerSetupOptions {
@@ -299,9 +304,8 @@ export class HttpServer {
     // only hot-reloading TLS config - don't need to subscribe if TLS is initially disabled,
     // given we can't hot-switch from/to enabled/disabled.
     if (config.ssl.enabled) {
-      const configSubscription = config$
-        .pipe(pairwise())
-        .subscribe(([{ ssl: prevSslConfig }, { ssl: newSslConfig }]) => {
+      const configSubscription = config$.pipe(pairwise()).subscribe({
+        next: ([{ ssl: prevSslConfig }, { ssl: newSslConfig }]) => {
           if (prevSslConfig.enabled !== newSslConfig.enabled) {
             this.log.warn(
               'Incompatible TLS config change detected - TLS cannot be toggled without a full server reboot.'
@@ -315,7 +319,15 @@ export class HttpServer {
             this.log.info('TLS configuration change detected - reloading TLS configuration.');
             setTlsConfig(this.server!, newSslConfig);
           }
-        });
+        },
+        // Without this the error terminates the subscription silently, and TLS stops hot-reloading
+        // for the rest of the process lifetime.
+        error: (error) => {
+          this.log.error(
+            `Reloaded configuration is invalid, so TLS configuration will no longer be reloaded: ${error.message}`
+          );
+        },
+      });
       this.subscriptions.push(configSubscription);
     }
 
@@ -323,6 +335,8 @@ export class HttpServer {
     // It's important to have setupRequestStateAssignment call the very first, otherwise context passing will be broken.
     // That's the only reason why context initialization exists in this method.
     this.setupRequestStateAssignment(config, basePathService, executionContext, userActivity);
+    this.server.ext('onPreHandler', createSelfCallPreHandler());
+    this.server.ext('onPreResponse', createSelfCallPreResponseHandler(this.log.get('self-client')));
     this.setupConditionalCompression(config);
     this.setupResponseLogging();
     this.setupGracefulShutdownHandlers();
@@ -544,9 +558,21 @@ export class HttpServer {
     const log = this.logger.get('http', 'server', 'response');
 
     this.handleServerResponseEvent = (request) => {
+      const routeOptions = (request.route?.settings as { app?: KibanaRouteOptions } | undefined)
+        ?.app;
+      const logAtInfo = routeOptions?.httpResponseLogLevel === 'info';
+
       if (log.isLevelEnabled('debug')) {
-        const { message, meta } = getEcsResponseLog(request, this.log);
+        const { message, meta } = routeOptions?.httpResponseLogRedact
+          ? getSlimInfoResponseLog(request)
+          : getEcsResponseLog(request, this.log);
         log.debug(message!, meta);
+        return;
+      }
+
+      if (logAtInfo && log.isLevelEnabled('info')) {
+        const { message, meta } = getSlimInfoResponseLog(request);
+        log.info(message, meta);
       }
     };
 
@@ -586,7 +612,9 @@ export class HttpServer {
   ) {
     this.server!.ext('onPreResponse', (request, responseToolkit) => {
       const app = request.app as KibanaRequestState;
-      app.httpSpan?.updateName(`${request.route.method.toUpperCase()} ${request.route.path}`);
+      if (app.httpSpan?.isRecording()) {
+        app.httpSpan.updateName(`${request.route.method.toUpperCase()} ${request.route.path}`);
+      }
 
       const stop = app.measureElu;
 
@@ -702,7 +730,7 @@ export class HttpServer {
         // directly here because this handler is async and would use its
         // own user-activity
         try {
-          const kibanaRequest = CoreKibanaRequest.from(request);
+          const kibanaRequest = CoreKibanaRequest.fromCached(request);
           const redactedSessionId = await this.redactedSessionIdGetter(kibanaRequest);
           (request.app as KibanaRequestState).redactedSessionId = redactedSessionId;
         } catch {
@@ -739,8 +767,10 @@ export class HttpServer {
               roles: user.roles ? [...user.roles] : undefined,
             }
           : undefined,
-        session: {
-          id: redactedSessionId,
+        kibana: {
+          session: {
+            id: redactedSessionId,
+          },
         },
         http: {
           request: {
@@ -954,7 +984,8 @@ export class HttpServer {
           }
 
           if (requestHeaders) {
-            this.authRequestHeaders.set(req, requestHeaders);
+            // Each raw request owns its header generation, even when a provider reuses its result.
+            this.authRequestHeaders.set(req, { ...requestHeaders });
             // we mutate headers only for the backward compatibility with the legacy platform.
             // where some plugin read directly from headers to identify whether a user is authenticated.
             Object.assign(req.headers, requestHeaders);
@@ -974,6 +1005,8 @@ export class HttpServer {
       const authResponseHeaders = this.authResponseHeaders.get(request);
       return t.next({ headers: authResponseHeaders });
     });
+
+    return { get: this.authRequestHeaders.get, set: this.authRequestHeaders.set };
   }
 
   public getRouters({ pluginId }: GetRoutersOptions = {}): {
@@ -1008,7 +1041,10 @@ export class HttpServer {
     return routers;
   }
 
-  private registerStaticDir(path: string, dirPath: string) {
+  private registerStaticDir(
+    path: string,
+    dirPath: string | ((request: Request) => string | Error)
+  ) {
     if (this.server === undefined) {
       throw new Error('Http server is not setup up yet');
     }
@@ -1068,7 +1104,14 @@ export class HttpServer {
       access: route.options.access ?? 'internal',
       deprecated,
       security: route.security,
-      ...omitBy({ excludeFromRateLimiter: route.options.excludeFromRateLimiter }, isNil),
+      ...omitBy(
+        {
+          excludeFromRateLimiter: route.options.excludeFromRateLimiter,
+          httpResponseLogLevel: route.options.httpResponseLogLevel,
+          httpResponseLogRedact: route.options.httpResponseLogRedact,
+        },
+        isNil
+      ),
     };
     // Log HTTP API target consumer.
     optionsLogger.debug(

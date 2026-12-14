@@ -17,7 +17,7 @@ export const FieldStatusBadge = ({
 }: {
   status: FieldStatus;
   uncommitted?: boolean;
-  streamType?: 'wired' | 'classic' | 'query' | 'unknown';
+  streamType?: 'wired' | 'classic' | 'unknown';
 }) => {
   // Determine the display status - for classic streams, show "dynamic" instead of "unmapped"
   const displayStatus = status === 'unmapped' && streamType === 'classic' ? 'dynamic' : status;
@@ -33,7 +33,7 @@ export const FieldStatusBadge = ({
         <EuiFlexGroup gutterSize="xs" responsive={false} alignItems="center" wrap={false}>
           {uncommitted && (
             <EuiFlexItem grow={false}>
-              <EuiIcon type="clockCounter" size="s" />
+              <EuiIcon type="clockCounter" size="s" aria-hidden={true} />
             </EuiFlexItem>
           )}
           <EuiFlexItem grow={false}>{FIELD_STATUS_MAP[displayStatus].label}</EuiFlexItem>

@@ -15,23 +15,20 @@ import type {
   SavedObject,
   SavedObjectsClientContract,
 } from '@kbn/core/server';
-import { escapeKuery } from '@kbn/es-query';
-import { ALL_VALUE, compositeSloDefinitionSchema, sloDefinitionSchema } from '@kbn/slo-schema';
-import { isLeft } from 'fp-ts/Either';
-import { chunk, merge } from 'lodash';
+import { ALL_VALUE, compositeSloDefinitionSchema } from '@kbn/slo-schema';
+import { chunk } from 'lodash';
 import { COMPOSITE_SUMMARY_INDEX_NAME } from '../../../../common/constants';
 import type {
   CompositeSLODefinition,
   SLODefinition,
   StoredCompositeSLODefinition,
-  StoredSLODefinition,
 } from '../../../domain/models';
-import { toRichRollingTimeWindow, type TimeWindow } from '../../../domain/models/time_window';
+import type { TimeWindow } from '../../../domain/models/time_window';
 import { SO_SLO_COMPOSITE_TYPE } from '../../../saved_objects/slo_composite';
-import { SO_SLO_TYPE } from '../../../saved_objects/slo';
 import { DefaultBurnRatesClient } from '../../burn_rates_client';
 import { buildCompositeSloSummaryDocId } from '../../composites/composite_slo_summary_index';
 import { buildCompositeSummaryDoc } from '../../composites/composite_summary_writer';
+import type { SLODefinitionRepository } from '../../slo_definition_repository';
 import { DefaultSummaryClient } from '../../summary_client';
 import {
   computeCompositeSummary,
@@ -54,8 +51,9 @@ interface RunStats {
 interface Dependencies {
   esClient: ElasticsearchClient;
   soClient: SavedObjectsClientContract;
+  sloRepository: SLODefinitionRepository;
   logger: Logger;
-  abortController: AbortController;
+  signal: AbortSignal;
 }
 
 const COMPOSITE_SLOS_PER_PAGE = 100;
@@ -67,8 +65,9 @@ const MEMBER_ID_CHUNK_SIZE = 500;
 export async function computeAndPersistCompositeSummaries({
   esClient,
   soClient,
+  sloRepository,
   logger,
-  abortController,
+  signal,
 }: Dependencies): Promise<void> {
   const burnRatesClient = new DefaultBurnRatesClient(esClient);
   const summaryClient = new DefaultSummaryClient(esClient, burnRatesClient);
@@ -92,7 +91,7 @@ export async function computeAndPersistCompositeSummaries({
     for await (const response of finder.find()) {
       pagesFetched++;
 
-      if (abortController.signal.aborted) {
+      if (signal.aborted) {
         logger.debug('Task aborted, stopping');
         runOutcome = 'aborted';
         break;
@@ -119,7 +118,7 @@ export async function computeAndPersistCompositeSummaries({
           name: COMPOSITE_SLO_SUMMARY_TASK_SPAN_NAMES.FETCH_MEMBER_DEFINITIONS,
           ...spanOpts,
         },
-        async () => fetchMemberDefinitions(bySpace, soClient, logger, stats)
+        async () => fetchMemberDefinitions(bySpace, sloRepository, logger, stats)
       );
 
       const summaryResultBySpace = await withSpan(
@@ -149,7 +148,7 @@ export async function computeAndPersistCompositeSummaries({
             // when that path is added.
             const bulkResponse = await esClient.bulk(
               { operations: bulkOps, refresh: false },
-              { signal: abortController.signal }
+              { signal }
             );
             if (bulkResponse.errors) {
               const failed = bulkResponse.items.filter((item) => item.index?.error);
@@ -224,7 +223,7 @@ function groupBySpace(
 
 async function fetchMemberDefinitions(
   bySpace: Map<string, SpaceItems>,
-  soClient: SavedObjectsClientContract,
+  sloRepository: SLODefinitionRepository,
   logger: Logger,
   stats: RunStats
 ): Promise<Map<string, MemberDefinitionMap>> {
@@ -236,7 +235,7 @@ async function fetchMemberDefinitions(
         ...new Set(items.flatMap(({ compositeSlo }) => compositeSlo.members.map((m) => m.sloId))),
       ];
       try {
-        const slos = await findMemberSLOs(allIds, spaceId, soClient, logger);
+        const slos = await findMemberSLOs(allIds, spaceId, sloRepository);
         memberMapBySpace.set(spaceId, new Map(slos.map((slo) => [slo.id, slo])));
       } catch (err) {
         stats.spaceErrors++;
@@ -271,14 +270,13 @@ async function fetchMemberSummaries(
         { slo: SLODefinition; instanceId: string; timeWindowOverride: TimeWindow }
       >();
       for (const { compositeSlo } of items) {
-        const richTimeWindow = toRichRollingTimeWindow(compositeSlo.timeWindow);
         for (const member of compositeSlo.members) {
           const slo = memberDefinitionMap.get(member.sloId);
           if (!slo) continue;
           const instanceId = member.instanceId ?? ALL_VALUE;
-          const key = buildMemberSummaryKey(member.sloId, instanceId, richTimeWindow);
+          const key = buildMemberSummaryKey(member.sloId, instanceId, compositeSlo.timeWindow);
           if (!seen.has(key)) {
-            seen.set(key, { slo, instanceId, timeWindowOverride: richTimeWindow });
+            seen.set(key, { slo, instanceId, timeWindowOverride: compositeSlo.timeWindow });
           }
         }
       }
@@ -323,13 +321,12 @@ function buildBulkOps(
 
     for (const { compositeSlo } of items) {
       try {
-        const richTimeWindow = toRichRollingTimeWindow(compositeSlo.timeWindow);
         const unresolvedMemberIds: string[] = [];
         const memberSummaries: MemberSummaryData[] = compositeSlo.members.flatMap((member) => {
           const key = buildMemberSummaryKey(
             member.sloId,
             member.instanceId ?? ALL_VALUE,
-            richTimeWindow
+            compositeSlo.timeWindow
           );
           const slo = memberDefinitionMap.get(member.sloId);
           const result = summaryResultMap.get(key);
@@ -361,20 +358,21 @@ function buildBulkOps(
           compositeSlo,
           memberSummaries
         );
-        bulkOps.push({
-          index: {
-            _index: COMPOSITE_SUMMARY_INDEX_NAME,
-            _id: buildCompositeSloSummaryDocId(spaceId, compositeSlo.id),
-          },
-        });
+        const summaryDoc = buildCompositeSummaryDoc(
+          compositeSlo,
+          compositeSummary,
+          members,
+          spaceId,
+          unresolvedMemberIds
+        );
         bulkOps.push(
-          buildCompositeSummaryDoc(
-            compositeSlo,
-            compositeSummary,
-            members,
-            spaceId,
-            unresolvedMemberIds
-          )
+          {
+            index: {
+              _index: COMPOSITE_SUMMARY_INDEX_NAME,
+              _id: buildCompositeSloSummaryDocId(spaceId, compositeSlo.id),
+            },
+          },
+          summaryDoc
         );
       } catch (err) {
         stats.computeErrors++;
@@ -406,8 +404,7 @@ function decodeCompositeSLO(
 async function findMemberSLOs(
   ids: string[],
   spaceId: string,
-  soClient: SavedObjectsClientContract,
-  logger: Logger
+  sloRepository: SLODefinitionRepository
 ): Promise<SLODefinition[]> {
   if (ids.length === 0) return [];
 
@@ -420,45 +417,8 @@ async function findMemberSLOs(
   // attributes.id — resolving them would require a find anyway.
   const chunks = chunk(ids, MEMBER_ID_CHUNK_SIZE);
   const responses = await Promise.all(
-    chunks.map((chunkIds) =>
-      soClient.find<StoredSLODefinition>({
-        type: SO_SLO_TYPE,
-        namespaces: [spaceId],
-        page: 1,
-        perPage: chunkIds.length,
-        filter: `${SO_SLO_TYPE}.attributes.id:(${chunkIds.map(escapeKuery).join(' or ')})`,
-      })
-    )
+    chunks.map((chunkIds) => sloRepository.findAllByIds(chunkIds, { namespace: spaceId }))
   );
 
-  return responses
-    .flatMap((r) => r.saved_objects)
-    .map((so) => decodeStoredSLO(so, logger))
-    .filter((slo): slo is SLODefinition => slo !== undefined);
-}
-
-function decodeStoredSLO(
-  so: SavedObject<StoredSLODefinition>,
-  logger: Logger
-): SLODefinition | undefined {
-  const stored = so.attributes;
-  const result = sloDefinitionSchema.decode({
-    ...stored,
-    groupBy: stored.groupBy ?? ALL_VALUE,
-    version: stored.version ?? 1,
-    settings: merge(
-      { preventInitialBackfill: false, syncDelay: '1m', frequency: '1m' },
-      stored.settings
-    ),
-    createdBy: stored.createdBy ?? so.created_by,
-    updatedBy: stored.updatedBy ?? so.updated_by,
-    artifacts: { dashboards: [] },
-  });
-
-  if (isLeft(result)) {
-    logger.warn(`Invalid stored SLO [${stored.id}], skipping`);
-    return undefined;
-  }
-
-  return result.right;
+  return responses.flat();
 }

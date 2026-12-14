@@ -7,7 +7,7 @@
 const path = require('path');
 const fs = require('fs');
 const util = require('util');
-const yaml = require('js-yaml');
+const { parse } = require('yaml');
 const { exec: execCb } = require('child_process');
 const { reduce } = require('lodash');
 
@@ -30,7 +30,9 @@ async function generate() {
     );
   }
 
-  const flatYaml = await yaml.load(await readFile(ecsYamlFilename));
+  // Coerce to string before parsing to match the behavior of js-yaml.load,
+  // which internally calls String(input). The yaml package requires a string.
+  const flatYaml = parse((await readFile(ecsYamlFilename)).toString());
 
   const fields = reduce(
     flatYaml,
@@ -68,7 +70,8 @@ do not manually edit
     { encoding: 'utf-8' }
   );
 
-  await exec(`node scripts/eslint --fix ${outputFieldMapFilename}`);
+  await exec(`node scripts/lint --fix ${outputFieldMapFilename}`);
+  await exec(`node scripts/oxfmt ${outputFieldMapFilename}`);
 }
 
 generate().catch((err) => {

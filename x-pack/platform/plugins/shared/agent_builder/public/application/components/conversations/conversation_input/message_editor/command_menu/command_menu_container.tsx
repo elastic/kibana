@@ -22,6 +22,8 @@ interface CommandMenuContainerProps {
   commandMatch: CommandMatchResult;
   editorRef: React.RefObject<HTMLDivElement>;
   onSelect: (selection: CommandBadgeData) => void;
+  onReplaceText?: (text: string) => void;
+  onContentChange: (hasVisibleContent: boolean, forQuery: string) => void;
   commandMenuRef: React.RefObject<CommandMenuHandle>;
   children: React.ReactNode;
   'data-test-subj'?: string;
@@ -31,6 +33,8 @@ export const CommandMenuContainer: React.FC<CommandMenuContainerProps> = ({
   commandMatch,
   editorRef,
   onSelect,
+  onReplaceText,
+  onContentChange,
   commandMenuRef,
   children,
   'data-test-subj': dataTestSubj,
@@ -49,6 +53,8 @@ export const CommandMenuContainer: React.FC<CommandMenuContainerProps> = ({
         commandMatch={commandMatch}
         anchorPosition={anchorPosition}
         onSelect={onSelect}
+        onReplaceText={onReplaceText}
+        onContentChange={onContentChange}
         commandMenuRef={commandMenuRef}
       />
     </div>

@@ -8,7 +8,6 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { SearchFilterConfig } from '@elastic/eui';
 import type { UserContentCommonSchema } from '@kbn/content-management-table-list-view-common';
 import type {
   ContentEditorFeatureConfig,
@@ -30,6 +29,8 @@ import {
   SENTINEL_KEYS,
   TAG_FILTER_ID,
   CREATED_BY_FILTER_ID,
+  contentListKeys,
+  contentListQueryClient,
 } from '@kbn/content-list-provider';
 import {
   SAVED_OBJECTS_PER_PAGE_ID,
@@ -56,7 +57,6 @@ import { ClientStrategyContext } from './client_strategy_context';
 import type { ClientStrategyContextValue } from './client_strategy_context';
 import { defineContentListFilter, type ContentListFilterMap } from './filters';
 import type { ResolvedContentListFilter } from './filters';
-import { CustomFilterRenderer } from './custom_filter_renderer';
 import type { ContentListSortFieldMap } from './sorting';
 import { resolveSortFieldMap, toSortField } from './sorting';
 
@@ -90,8 +90,8 @@ const resolveFilterDimensions = (
   const merged = !filters
     ? defaults
     : typeof filters === 'function'
-    ? filters(defaults)
-    : { ...defaults, ...filters };
+      ? filters(defaults)
+      : { ...defaults, ...filters };
 
   return Object.fromEntries(Object.values(merged).map((filter) => [filter.fieldName, filter]));
 };
@@ -173,6 +173,12 @@ export type ContentListClientProviderProps = ContentListCoreConfig & {
  * for `features.tags` that computes tag facets from the cached item set.
  * When `services.userProfiles` is provided, it constructs a
  * `FilterFacetConfig<UserProfileEntry>` for `features.userProfiles` the same way.
+ *
+ * Facet counts therefore describe the current cached snapshot rather than the
+ * whole collection: they are bounded by `savedObjects:listingLimit`, and —
+ * because tag filters are resolved server-side — narrowed by any active tag
+ * selection. With a tag selected, the other tags' counts show their overlap
+ * with it rather than their own totals.
  *
  * `core.uiSettings` is read once at mount to determine the default page size
  * from the `savedObjects:perPage` user setting. An explicit
@@ -481,6 +487,20 @@ const ContentListClientProviderInner = ({
   // Derive queryKeyScope the same way the base provider does.
   const queryKeyScope = rest.queryKeyScope ?? `${rest.id}-listing`;
 
+  // Facets are computed from the strategy's item snapshot, but each facet query
+  // key excludes its own filter — so selecting a tag changes the snapshot (the
+  // fetch is re-run server-side) without changing the key, leaving an open
+  // popover on stale counts. Invalidate on snapshot change so it refetches.
+  useEffect(
+    () =>
+      subscribe(() => {
+        contentListQueryClient.invalidateQueries({
+          queryKey: contentListKeys.allFilterFacets(queryKeyScope),
+        });
+      }),
+    [subscribe, queryKeyScope]
+  );
+
   // Clear the strategy cache before React Query invalidates — otherwise the
   // post-save refetch reuses stale items keyed by `searchQuery`.
   const contentEditorWithInvalidation = useMemo<ContentEditorConfig | undefined>(() => {
@@ -509,22 +529,19 @@ const ContentListClientProviderInner = ({
     entityName: rest.labels.entity,
     isReadOnly: rest.isReadOnly,
     queryKeyScope,
+    editRestriction: itemConfigProp?.actions?.edit?.restriction,
   });
 
   // Rewrite the client-flavored `contentEditor` config into the base
   // `{ open }` shape (or drop it). Every other field passes through unchanged.
+  // Custom filters are *registered* here (KQL field definitions + client-side
+  // filtering/facet counts via `filterDimensions`), but never auto-rendered in
+  // the toolbar. Consumers place a control explicitly with
+  // `createFilterControl` / `CustomFilterRenderer`, so registration and
+  // placement stay decoupled — see `RecentsFilterRenderer` for the same shape.
   const features: ContentListFeatures = useMemo(() => {
     const baseContentEditor: ContentEditorFeatureConfig | undefined = open ? { open } : undefined;
     const { filters: _filters, sorting: _sorting, ...baseFeatures } = featuresProp;
-    const toolbarFilters: Record<string, SearchFilterConfig> = Object.fromEntries(
-      Object.values(customFilters).map((filter) => [
-        filter.id,
-        {
-          type: 'custom_component' as const,
-          component: (props) => <CustomFilterRenderer {...props} filterDefinition={filter} />,
-        },
-      ])
-    );
     return {
       ...baseFeatures,
       sorting: sortingFeature,
@@ -532,7 +549,6 @@ const ContentListClientProviderInner = ({
         ...(featuresProp.fields ?? []),
         ...Object.values(customFilters).map((filter) => filter.toFieldDefinition()),
       ],
-      toolbarFilters,
       tags: tagsFeature,
       userProfiles: userProfilesFeature,
       contentEditor: baseContentEditor,

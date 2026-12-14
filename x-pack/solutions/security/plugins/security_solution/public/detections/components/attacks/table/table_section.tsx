@@ -6,8 +6,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { useStore } from 'react-redux';
-import { useHistory } from 'react-router-dom';
+import { css } from '@emotion/react';
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import type { Filter } from '@kbn/es-query';
 import { isNonLocalIndexName } from '@kbn/es-query';
@@ -15,8 +14,6 @@ import { TableId } from '@kbn/securitysolution-data-table';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { GroupingSort, ParsedGroupingAggregation, RawBucket } from '@kbn/grouping/src';
 import { isGroupingBucket } from '@kbn/grouping/src';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import { AttackDetailsRightPanelKey } from '../../../../flyout/attack_details/constants/panel_keys';
 import { ALERT_ATTACK_IDS } from '../../../../../common/field_maps/field_names';
 import { PageScope } from '../../../../data_view_manager/constants';
 import { useDataTableFilters } from '../../../../common/hooks/use_data_table_filters';
@@ -24,12 +21,8 @@ import { useDeepEqualSelector } from '../../../../common/hooks/use_selector';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
 import { inputsSelectors } from '../../../../common/store/inputs';
 import { useKibana } from '../../../../common/lib/kibana';
-import { AttacksEventTypes } from '../../../../common/lib/telemetry';
-import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
-import { useDefaultDocumentFlyoutProperties } from '../../../../flyout_v2/shared/hooks/use_default_flyout_properties';
-import { flyoutProviders } from '../../../../flyout_v2/shared/components/flyout_provider';
-import { AttackFlyoutWrapper } from '../../../../flyout_v2/attack/main/attack_flyout_wrapper';
-import { documentFlyoutHistoryKey } from '../../../../flyout_v2/shared/constants/flyout_history';
+import { AttacksEventTypes, FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
+import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { useUserData } from '../../user_info';
 import { useListsConfig } from '../../../containers/detection_engine/lists/use_lists_config';
 import {
@@ -63,6 +56,22 @@ import { useLocalStorage } from '../../../../common/components/local_storage';
 
 export const TABLE_SECTION_TEST_ID = 'attacks-page-table-section';
 export const ATTACKS_TABLE_SORT_STORAGE_KEY = 'securitySolution:attacksTableSort';
+
+/**
+ * Scoped override: EUI's accordion button applies `text-decoration: underline` to its
+ * entire content on hover/focus. We strip that off the button and re-apply it only to
+ * the attack title `<h5>` so the underline is limited to the attack name itself.
+ */
+const accordionTitleUnderlineCss = css`
+  .euiAccordion__button:hover,
+  .euiAccordion__button:focus {
+    text-decoration: none;
+  }
+  .euiAccordion__button:hover h5,
+  .euiAccordion__button:focus h5 {
+    text-decoration: underline;
+  }
+`;
 
 export interface TableSectionProps {
   /**
@@ -133,13 +142,8 @@ export const TableSection = React.memo(
 
     const { to, from } = useGlobalTime();
 
-    const { services } = useKibana();
-    const { telemetry, overlays } = services;
-
-    const newFlyoutSystemEnabled = useIsExperimentalFeatureEnabled('newFlyoutSystemEnabled');
-    const defaultFlyoutProperties = useDefaultDocumentFlyoutProperties();
-    const store = useStore();
-    const history = useHistory();
+    const { telemetry } = useKibana().services;
+    const { openAttackFlyout } = useFlyoutApi();
 
     const [{ loading: userInfoLoading }] = useUserData();
 
@@ -172,60 +176,23 @@ export const TableSection = React.memo(
     const [attackIds, setAttackIds] = useState<string[] | undefined>(undefined);
     const { getAttack, isLoading: isAttacksLoading } = useAttackGroupHandler({ attackIds });
 
-    const { openFlyout } = useExpandableFlyoutApi();
     const openAttackDetailsFlyout = useCallback(
       (selectedGroup: string, bucket: RawBucket<AlertsGroupingAggregation>) => {
         const attack = getAttack(selectedGroup, bucket);
         if (attack) {
-          if (newFlyoutSystemEnabled) {
-            overlays.openSystemFlyout(
-              flyoutProviders({
-                services,
-                store,
-                history,
-                children: (
-                  <AttackFlyoutWrapper
-                    attackId={attack.id}
-                    indexName={dataView.getIndexPattern()}
-                    onAttackUpdated={() => {}}
-                  />
-                ),
-              }),
-              {
-                ...defaultFlyoutProperties,
-                historyKey: documentFlyoutHistoryKey,
-                session: 'start',
-              }
-            );
-          } else {
-            openFlyout({
-              right: {
-                id: AttackDetailsRightPanelKey,
-                params: {
-                  attackId: attack.id,
-                  indexName: dataView.getIndexPattern(),
-                },
-              },
-            });
-          }
+          openAttackFlyout({
+            attackId: attack.id,
+            indexName: dataView.getIndexPattern(),
+            origin: FLYOUT_ORIGIN.ATTACKS_TABLE,
+            attackTitle: attack.title,
+          });
           telemetry.reportEvent(AttacksEventTypes.DetailsFlyoutOpened, {
             id: attack.id,
             source: 'attacks_page_table',
           });
         }
       },
-      [
-        dataView,
-        defaultFlyoutProperties,
-        getAttack,
-        history,
-        newFlyoutSystemEnabled,
-        openFlyout,
-        overlays,
-        services,
-        store,
-        telemetry,
-      ]
+      [dataView, getAttack, openAttackFlyout, telemetry]
     );
 
     const { defaultGroupTitleRenderers } = useGetDefaultGroupTitleRenderers({
@@ -361,7 +328,7 @@ export const TableSection = React.memo(
     const dslFilter = useMemo(() => dsl.isNotAttack(), []);
 
     return (
-      <div data-test-subj={TABLE_SECTION_TEST_ID}>
+      <div data-test-subj={TABLE_SECTION_TEST_ID} css={accordionTitleUnderlineCss}>
         <GroupedAlertsTable
           accordionButtonContent={defaultGroupTitleRenderers}
           accordionExtraActionGroupStats={accordionExtraActionGroupStats}

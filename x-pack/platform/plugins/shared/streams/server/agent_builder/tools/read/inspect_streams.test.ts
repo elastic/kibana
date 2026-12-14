@@ -57,14 +57,6 @@ const classicStreamDef = (
   },
 });
 
-const queryStreamDef = (name: string): Streams.QueryStream.Definition => ({
-  type: 'query',
-  name,
-  description: 'test',
-  updated_at: '2026-04-10T00:00:00.000Z',
-  query: { esql: 'FROM logs', view: '' },
-});
-
 const mockFieldCapsResponse = (
   fields: Record<string, Record<string, { type: string; metadata_field?: boolean }>>
 ) => ({
@@ -207,27 +199,20 @@ describe('createInspectStreamsTool handler', () => {
     expect(proc.own_step_count).toBe(1);
   });
 
-  it('omits processing for query streams', async () => {
-    const { tool, context, streamsClient } = setup();
-
-    streamsClient.getStream.mockResolvedValue(queryStreamDef('query.test'));
-
-    const result = await tool.handler({ names: ['query.test'], aspects: ['processing'] }, context);
-
-    const data = getData(result);
-    expect(data.streams['query.test'].processing).toBeUndefined();
-  });
-
   it('includes type_context per stream type', async () => {
     const { tool, context, streamsClient } = setup();
 
-    streamsClient.getStream.mockResolvedValue(queryStreamDef('query.test'));
+    streamsClient.getStream.mockResolvedValue(wiredStreamDef('logs.ecs.nginx'));
+    streamsClient.getAncestors.mockResolvedValue([]);
 
-    const result = await tool.handler({ names: ['query.test'], aspects: ['overview'] }, context);
+    const result = await tool.handler(
+      { names: ['logs.ecs.nginx'], aspects: ['overview'] },
+      context
+    );
 
     const data = getData(result);
-    expect(data.streams['query.test'].type).toBe('query');
-    expect(data.streams['query.test'].type_context).toContain('Read-only');
+    expect(data.streams['logs.ecs.nginx'].type).toBe('wired');
+    expect(data.streams['logs.ecs.nginx'].type_context).toContain('Fully managed');
   });
 
   it('handles errors for individual streams gracefully', async () => {

@@ -18,6 +18,8 @@
     "@kbn/tooling-log",
     "@kbn/repo-packages",
     "@kbn/projects-solutions-groups",
+    "@kbn/licensing-types",
+    "@kbn/oxfmt",
   ],
   "exclude": [
     "target/**/*",

@@ -553,6 +553,18 @@ export class JobCreator {
     }
   }
 
+  public set projectRouting(projectRouting: string | null) {
+    if (projectRouting !== null) {
+      this._datafeed_config.project_routing = projectRouting;
+    } else {
+      delete this._datafeed_config.project_routing;
+    }
+  }
+
+  public get projectRouting(): string | null {
+    return this._datafeed_config.project_routing ?? null;
+  }
+
   public get indices(): string[] {
     return this._datafeed_config.indices;
   }
@@ -823,7 +835,7 @@ export class JobCreator {
             counter: false,
             aggs: [],
             runtimeField,
-          } as Field)
+          }) as Field
       );
 
       const aggs = cloneDeep([...mlJobAggregations, ...mlJobAggregationsWithoutEsEquivalent]);
@@ -853,6 +865,7 @@ export class JobCreator {
       query: excludeFrozenData ? addExcludeFrozenToQuery(this.query) : this.query,
       runtimeMappings: this.datafeedConfig.runtime_mappings,
       indicesOptions: this.datafeedConfig.indices_options,
+      projectRouting: this.projectRouting ?? undefined,
     });
 
     this.setTimeRange(start, end);

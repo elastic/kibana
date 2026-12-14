@@ -18,6 +18,7 @@ import {
   EuiDataGrid,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiScreenReaderOnly,
   EuiToolTip,
   euiScreenReaderOnly,
   useEuiTheme,
@@ -33,12 +34,16 @@ import type {
   DocumentWithIgnoredFields,
 } from '@kbn/streams-schema/src/shared/record_types';
 import useAsync from 'react-use/lib/useAsync';
-import { recalcColumnWidths } from '../stream_detail_enrichment/utils';
+import { recalcColumnWidths } from './utils';
 import { useKibana } from '../../../../hooks/use_kibana';
-import type { SimulationContext } from '../stream_detail_enrichment/state_management/simulation_state_machine';
 import { PreviewTableCell, isDocumentWithIgnoredFields } from './preview_table_cell';
 
 export type PreviewTableMode = 'columns' | 'summary';
+
+export interface PreviewColumnsSorting {
+  fieldName?: string;
+  direction: 'asc' | 'desc';
+}
 
 export const SUMMARY_COLUMN_ID = i18n.translate(
   'xpack.streams.resultPanel.euiDataGrid.summaryColumnId',
@@ -81,7 +86,7 @@ function RowSelectionButton({ rowIndex }: { rowIndex: number }) {
             values: { rowIndex: rowIndex + 1 },
           }
         )}
-        iconType={selectedRowIndex === rowIndex ? 'minimize' : 'expand'}
+        iconType={selectedRowIndex === rowIndex ? 'minimize' : 'maximize'}
         color={selectedRowIndex === rowIndex ? 'primary' : 'text'}
       />
     </EuiToolTip>
@@ -149,8 +154,8 @@ export function PreviewTable({
   toolbarVisibility?: boolean;
   setVisibleColumns?: (visibleColumns: string[]) => void;
   columnOrderHint?: string[];
-  sorting?: SimulationContext['previewColumnsSorting'];
-  setSorting?: (sorting: SimulationContext['previewColumnsSorting']) => void;
+  sorting?: PreviewColumnsSorting;
+  setSorting?: (sorting: PreviewColumnsSorting) => void;
   showLeadingControlColumns?: boolean;
   cellActions?: EuiDataGridColumnCellAction[];
   mode?: PreviewTableMode;
@@ -331,7 +336,16 @@ export function PreviewTable({
       {
         id: 'selection',
         width: 36,
-        headerCellRender: () => null,
+        headerCellRender: () => (
+          <EuiScreenReaderOnly>
+            <span>
+              {i18n.translate(
+                'xpack.streams.resultPanel.euiDataGrid.preview.rowSelectionColumnHeader',
+                { defaultMessage: 'Row selection' }
+              )}
+            </span>
+          </EuiScreenReaderOnly>
+        ),
         rowCellRender: ({ rowIndex, setCellProps }) => (
           <RowSelectionCell
             rowIndex={rowIndex}
@@ -514,6 +528,7 @@ export function PreviewTable({
 
   return (
     <EuiDataGrid
+      data-test-subj="streamsAppPreviewDataGrid"
       aria-label={i18n.translate('xpack.streams.resultPanel.euiDataGrid.previewLabel', {
         defaultMessage: 'Preview',
       })}

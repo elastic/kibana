@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import type { Datatable } from '@kbn/expressions-plugin/common';
@@ -22,6 +22,21 @@ import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 import type { InvertedRawValueMap, LayerFieldFormats } from '../helpers';
 import type { RawValue } from '@kbn/data-plugin/common';
 import { ESQL_TABLE_TYPE } from '@kbn/data-plugin/common';
+
+// Captures the `closePopover` handed to the real EuiPopover, which EUI calls on Escape or outside click.
+// jsdom never activates the popover's focus trap, so those dismissals can't be triggered directly.
+let mockClosePopover: (() => void) | undefined;
+jest.mock('@elastic/eui', () => {
+  const actual = jest.requireActual('@elastic/eui');
+  const { createElement } = jest.requireActual('react');
+  return {
+    ...actual,
+    EuiPopover: (props: { closePopover: () => void }) => {
+      mockClosePopover = props.closePopover;
+      return createElement(actual.EuiPopover, props);
+    },
+  };
+});
 
 const legendCellValueActions: LegendCellValueActions = [
   { id: 'action_1', displayName: 'Action 1', iconType: 'testIcon1', execute: () => {} },
@@ -186,10 +201,13 @@ const invertedRawValueMap: InvertedRawValueMap = new Map(
 );
 
 /** Builds a getLegendAction component for the given layer. */
-const buildComponent = (layer: DataLayerConfig): React.ComponentType<LegendActionProps> =>
+const buildComponent = (
+  layer: DataLayerConfig,
+  onFilter: jest.Mock = jest.fn()
+): React.ComponentType<LegendActionProps> =>
   getLegendAction(
     [layer],
-    jest.fn(),
+    onFilter,
     [legendCellValueActions],
     {
       first: {
@@ -269,6 +287,63 @@ describe('getLegendAction', () => {
     expect(screen.getByTestId("legend-Women's Accessories - Label B")).toBeInTheDocument();
   });
 
+  it('mounts the popover only when opened, and unmounts it when closed', async () => {
+    const Component = buildComponent(sampleLayer);
+    renderWithKibanaRenderContext(<Component {...makeSeriesProps("Women's Accessories")} />);
+    expect(screen.queryByTitle(/filter options/)).not.toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /legend actions/i }));
+    expect(await screen.findByText('Action 1')).toBeInTheDocument();
+    expect(screen.getByTitle(/filter options/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /legend actions/i }));
+    await waitFor(() => expect(screen.queryByTitle(/filter options/)).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /legend actions/i })).toBeInTheDocument();
+  });
+
+  it('calls onFilter with the clicked value, and negated for Filter out', async () => {
+    const onFilter = jest.fn();
+    const Component = buildComponent(sampleLayer, onFilter);
+
+    const { user } = await renderAndOpen(Component, makeSeriesProps("Women's Accessories"));
+    await user.click(await screen.findByRole('menuitem', { name: 'Filter for' }));
+    expect(onFilter).toHaveBeenLastCalledWith({
+      data: [expect.objectContaining({ value: "Women's Accessories" })],
+      negate: undefined,
+    });
+
+    await user.click(screen.getByRole('button', { name: /legend actions/i }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Filter out' }));
+    expect(onFilter).toHaveBeenLastCalledWith({
+      data: [expect.objectContaining({ value: "Women's Accessories" })],
+      negate: true,
+    });
+  });
+
+  it('closes on Escape or outside click and returns focus to the trigger', async () => {
+    const Component = buildComponent(sampleLayer);
+    await renderAndOpen(Component, makeSeriesProps("Women's Accessories"));
+    expect(await screen.findByText('Action 1')).toBeInTheDocument();
+
+    act(() => mockClosePopover?.());
+    await waitFor(() => expect(screen.queryByTitle(/filter options/)).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /legend actions/i })).toHaveFocus()
+    );
+  });
+
+  it('closes when an action is selected and returns focus to the trigger', async () => {
+    const Component = buildComponent(sampleLayer);
+    const { user } = await renderAndOpen(Component, makeSeriesProps("Women's Accessories"));
+
+    await user.click(await screen.findByText('Action 1'));
+    await waitFor(() => expect(screen.queryByTitle(/filter options/)).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /legend actions/i })).toHaveFocus()
+    );
+  });
+
   it('shows cell value actions in the popover', async () => {
     const Component = buildComponent(sampleLayer);
     await renderAndOpen(Component, makeSeriesProps("Women's Accessories"));
@@ -276,7 +351,7 @@ describe('getLegendAction', () => {
     expect(screen.getByText('Action 2')).toBeInTheDocument();
   });
 
-  it('disables filter actions when the split column is a non-filterable computed column', async () => {
+  it('enables filter actions when the split column is computed, as it is filtered with an ES|QL filter', async () => {
     const tableWithComputedColumn: Datatable = {
       ...table,
       meta: { type: ESQL_TABLE_TYPE },
@@ -287,7 +362,11 @@ describe('getLegendAction', () => {
               isComputedColumn: true,
               meta: {
                 ...col.meta,
-                sourceParams: { ...col.meta.sourceParams, sourceField: col.name },
+                sourceParams: {
+                  ...col.meta.sourceParams,
+                  sourceField: col.name,
+                  isSourceFieldFilterable: false,
+                },
               },
             }
           : col
@@ -296,14 +375,43 @@ describe('getLegendAction', () => {
     const Component = buildComponent({ ...sampleLayer, table: tableWithComputedColumn });
     await renderAndOpen(Component, makeSeriesProps("Women's Accessories"));
     await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeDisabled();
-      expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeDisabled();
+      expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
+      expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeEnabled();
     });
-    expect(screen.getByTestId('legendFilterFooterMessage')).toBeInTheDocument();
+    // there is nothing to explain, as the column can be filtered
+  });
+
+  it('shows Filter for/out for a computed date column, as for the other computed columns', async () => {
+    const tableWithComputedDateColumn: Datatable = {
+      ...table,
+      meta: { type: ESQL_TABLE_TYPE },
+      columns: table.columns.map((col) =>
+        col.id === 'splitAccessorId'
+          ? {
+              ...col,
+              isComputedColumn: true,
+              meta: {
+                ...col.meta,
+                type: 'date',
+                sourceParams: {
+                  ...col.meta.sourceParams,
+                  sourceField: col.name,
+                  isSourceFieldFilterable: false,
+                },
+              },
+            }
+          : col
+      ),
+    };
+    const Component = buildComponent({ ...sampleLayer, table: tableWithComputedDateColumn });
+    await renderAndOpen(Component, makeSeriesProps("Women's Accessories"));
+    expect(await screen.findByText('Action 1')).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Filter for' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeInTheDocument();
   });
 
   it('does not disable filter actions for a renamed computed column', async () => {
-    // A RENAME column has isComputedColumn=true but a different sourceField, meaning the
+    // A RENAME column has isComputedColumn=true, but isSourceFieldFilterable=true means the
     // underlying index field is still addressable — filtering should work normally.
     const tableWithRenamedComputedColumn: Datatable = {
       ...table,
@@ -315,8 +423,12 @@ describe('getLegendAction', () => {
               isComputedColumn: true,
               meta: {
                 ...col.meta,
-                // sourceField ('category.keyword') differs from col.name
-                sourceParams: { ...col.meta.sourceParams, sourceField: 'category.keyword' },
+                sourceParams: {
+                  ...col.meta.sourceParams,
+                  // sourceField ('category.keyword') differs from col.name
+                  sourceField: 'category.keyword',
+                  isSourceFieldFilterable: true,
+                },
               },
             }
           : col
@@ -328,7 +440,6 @@ describe('getLegendAction', () => {
       expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
       expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeEnabled();
     });
-    expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
   });
 
   it('renders the action button when the split column has isComputedColumn set to false', () => {

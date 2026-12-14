@@ -9,12 +9,12 @@ import { renderHook } from '@testing-library/react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { useGraphPreview } from './use_graph_preview';
 import { useHasGraphVisualizationLicense } from '../../../../common/hooks/use_has_graph_visualization_license';
-import { useIsEntityStoreV2Available } from '../../../../flyout/shared/hooks/use_is_entity_store_v2_available';
+import { useIsEntityStoreV2Available } from '../../../shared/hooks/use_is_entity_store_v2_available';
 import { useEntityStoreStatus } from '../../../../entity_analytics/components/entity_store/hooks/use_entity_store';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 
 jest.mock('../../../../common/hooks/use_has_graph_visualization_license');
-jest.mock('../../../../flyout/shared/hooks/use_is_entity_store_v2_available');
+jest.mock('../../../shared/hooks/use_is_entity_store_v2_available');
 jest.mock('../../../../entity_analytics/components/entity_store/hooks/use_entity_store');
 jest.mock('@kbn/entity-store/public', () => {
   const actual = jest.requireActual('@kbn/entity-store/public');
@@ -41,20 +41,21 @@ const IDENTITY_FIELDS_BY_TYPE: Record<string, string[]> = {
 };
 const mockEuid = {
   getEntityIdentifiersFromDocument: (
-    entityType: string,
+    { type }: { type: string },
     doc: Record<string, unknown>
   ): Record<string, unknown> | undefined => {
-    const fields = IDENTITY_FIELDS_BY_TYPE[entityType] ?? [];
+    const fields = IDENTITY_FIELDS_BY_TYPE[type] ?? [];
     const matches: Record<string, unknown> = {};
     for (const field of fields) {
       if (doc[field] != null) matches[field] = doc[field];
     }
     return Object.keys(matches).length > 0 ? matches : undefined;
   },
-  getEuidSourceFields: (entityType: string) => ({
-    identitySourceFields: IDENTITY_FIELDS_BY_TYPE[entityType] ?? [],
+  getEuidSourceFields: ({ type }: { type: string }) => ({
+    identitySourceFields: IDENTITY_FIELDS_BY_TYPE[type] ?? [],
   }),
 };
+const mockGetBuiltInEntityDefinition = (type: string) => ({ type });
 
 const createMockHit = (flattened: DataTableRecord['flattened']): DataTableRecord =>
   ({
@@ -62,7 +63,7 @@ const createMockHit = (flattened: DataTableRecord['flattened']): DataTableRecord
     raw: { _id: '1', _index: 'test', _source: {} },
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const baseAlert = {
   '@timestamp': '2025-01-01T00:00:00.000Z',
@@ -79,7 +80,10 @@ describe('useGraphPreview', () => {
     mockUseHasGraphVisualizationLicense.mockReturnValue(true);
     mockUseIsEntityStoreV2Available.mockReturnValue({ data: { indexExists: true } });
     mockUseEntityStoreStatus.mockReturnValue({ data: { status: 'running' } });
-    mockUseEntityStoreEuidApi.mockReturnValue({ euid: mockEuid });
+    mockUseEntityStoreEuidApi.mockReturnValue({
+      euid: mockEuid,
+      getBuiltInEntityDefinition: mockGetBuiltInEntityDefinition,
+    });
   });
 
   it('returns hasGraphData=false for an empty hit', () => {
@@ -181,6 +185,7 @@ describe('useGraphPreview', () => {
         ...mockEuid,
         getEntityIdentifiersFromDocument: jest.fn(() => undefined),
       },
+      getBuiltInEntityDefinition: mockGetBuiltInEntityDefinition,
     });
 
     const { result } = renderHook(() =>
@@ -219,6 +224,32 @@ describe('useGraphPreview', () => {
     );
 
     expect(result.current.hasGraphData).toBe(true);
+  });
+
+  it('returns hasGraphData=true for supported runtime-mappings integrations without actor/target', () => {
+    const { result } = renderHook(() =>
+      useGraphPreview({
+        hit: createMockHit({
+          '@timestamp': '2025-01-01T00:00:00.000Z',
+          'event.dataset': 'aws_bedrock.invocation',
+        }),
+      })
+    );
+
+    expect(result.current.hasGraphData).toBe(true);
+  });
+
+  it('returns hasGraphData=false for unsupported datasets', () => {
+    const { result } = renderHook(() =>
+      useGraphPreview({
+        hit: createMockHit({
+          '@timestamp': '2025-01-01T00:00:00.000Z',
+          'event.dataset': 'google_cloud.audit',
+        }),
+      })
+    );
+
+    expect(result.current.hasGraphData).toBe(false);
   });
 
   it('returns shouldShowGraph=false when license is missing', () => {

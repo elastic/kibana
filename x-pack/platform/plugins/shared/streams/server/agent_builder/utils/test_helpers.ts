@@ -10,15 +10,11 @@ import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools/handler';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
-import { TaskStatus } from '@kbn/streams-schema';
 import type { ZodObject } from '@kbn/zod/v4';
 import type { z } from '@kbn/zod/v4';
 import type { StreamsClient } from '../../lib/streams/client';
-import type { KnowledgeIndicatorClient } from '../../lib/streams/ki';
 import type { AttachmentClient } from '../../lib/streams/attachments/attachment_client';
 import type { RouteHandlerScopedClients, GetScopedClients } from '../../routes/types';
-import type { TaskClient } from '../../lib/tasks/task_client';
-import type { StreamsTaskType } from '../../lib/tasks/task_definitions';
 
 /**
  * Subset of RouteHandlerScopedClients that tools actually use.
@@ -27,11 +23,7 @@ import type { StreamsTaskType } from '../../lib/tasks/task_definitions';
  */
 type ToolScopedClients = Pick<
   RouteHandlerScopedClients,
-  | 'streamsClient'
-  | 'scopedClusterClient'
-  | 'getKnowledgeIndicatorClient'
-  | 'attachmentClient'
-  | 'taskClient'
+  'streamsClient' | 'scopedClusterClient' | 'attachmentClient'
 >;
 
 /**
@@ -75,22 +67,8 @@ export const createMockGetScopedClients = () => {
     deleteStream: jest.fn().mockResolvedValue({ acknowledged: true, result: 'deleted' }),
   };
 
-  const kiClient: jest.Mocked<Pick<KnowledgeIndicatorClient, 'getStreamToQueryLinksMap'>> = {
-    getStreamToQueryLinksMap: jest.fn().mockResolvedValue({}),
-  };
-
-  const getKnowledgeIndicatorClient = jest.fn().mockResolvedValue(kiClient);
-
   const attachmentClient: jest.Mocked<Pick<AttachmentClient, 'getAttachments'>> = {
     getAttachments: jest.fn().mockResolvedValue([]),
-  };
-
-  const taskClient: jest.Mocked<
-    Pick<TaskClient<StreamsTaskType>, 'schedule' | 'getStatus' | 'cancel'>
-  > = {
-    schedule: jest.fn().mockResolvedValue(undefined),
-    getStatus: jest.fn().mockResolvedValue({ status: TaskStatus.NotStarted }),
-    cancel: jest.fn().mockResolvedValue(undefined),
   };
 
   // Satisfies ensures property names stay in sync with RouteHandlerScopedClients.
@@ -100,9 +78,7 @@ export const createMockGetScopedClients = () => {
   } = {
     streamsClient,
     scopedClusterClient,
-    getKnowledgeIndicatorClient,
     attachmentClient,
-    taskClient,
   };
 
   const getScopedClients = jest
@@ -114,9 +90,7 @@ export const createMockGetScopedClients = () => {
     streamsClient,
     esClient,
     scopedClusterClient,
-    getKnowledgeIndicatorClient,
     attachmentClient,
-    taskClient,
   };
 };
 

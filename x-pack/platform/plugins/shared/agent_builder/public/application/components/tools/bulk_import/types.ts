@@ -7,7 +7,7 @@
 
 export interface McpToolField {
   name: string;
-  description: string;
+  description?: string;
 }
 
 export interface BulkImportMcpToolsFormData {
@@ -15,4 +15,5 @@ export interface BulkImportMcpToolsFormData {
   tools: McpToolField[];
   namespace: string;
   labels: string[];
+  includeMetadata: boolean;
 }

@@ -33,7 +33,7 @@ const createMockHit = (
     raw: { _id: '1', _index: 'test-index', _source: {}, ...raw },
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const alertMockHit = createMockHit({
   'event.kind': 'signal',
@@ -50,20 +50,15 @@ const remoteAlertMockHit = createMockHit(
   { _index: 'remote-cluster:index-name' }
 );
 
-const renderResponseSectionContent = ({
-  hit = alertMockHit,
-  isRulePreview = false,
-}: {
-  hit?: DataTableRecord;
-  isRulePreview?: boolean;
-} = {}) =>
+const previewAlertMockHit = createMockHit(
+  { 'event.kind': 'signal' },
+  { _index: '.preview.alerts-security.alerts-default' }
+);
+
+const renderResponseSectionContent = ({ hit = alertMockHit }: { hit?: DataTableRecord } = {}) =>
   render(
     <IntlProvider locale="en">
-      <ResponseSectionContent
-        hit={hit}
-        isRulePreview={isRulePreview}
-        onShowResponseDetails={onShowResponseDetails}
-      />
+      <ResponseSectionContent hit={hit} onShowResponseDetails={onShowResponseDetails} />
     </IntlProvider>
   );
 
@@ -80,6 +75,14 @@ describe('<ResponseSectionContent />', () => {
 
     expect(getByTestId(RESPONSE_SECTION_HEADER_TEST_ID)).toHaveTextContent('Response');
     expect(getByTestId(RESPONSE_SECTION_CONTENT_TEST_ID)).toBeInTheDocument();
+  });
+
+  it('is collapsed by default when nothing is stored', () => {
+    renderResponseSectionContent();
+
+    expect(mockUseExpandSection).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: false })
+    );
   });
 
   it('should render the component collapsed if value is false in local storage', () => {
@@ -107,8 +110,8 @@ describe('<ResponseSectionContent />', () => {
     expect(onShowResponseDetails).toHaveBeenCalledTimes(1);
   });
 
-  it('should render preview message if flyout is in preview', () => {
-    const { getByTestId } = renderResponseSectionContent({ isRulePreview: true });
+  it('should render preview message for a rule preview document', () => {
+    const { getByTestId } = renderResponseSectionContent({ hit: previewAlertMockHit });
     expect(getByTestId(RESPONSE_SECTION_CONTENT_TEST_ID)).toHaveTextContent(PREVIEW_MESSAGE);
   });
 

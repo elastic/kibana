@@ -1,5 +1,8 @@
 {
-  "sha1": "6ba157dacb608b8a1cd13e6a2d144f3eb9fec4df",
+  "sha1": "8e4750356ea5ba62abb0b91bf054d4fde3d8d7a0",
+  "testChannels": [
+    "ci-on-commit"
+  ],
   "tests": [
     {
       "id": "81653fc077ca513-fbd174b45e37209",
@@ -11,8 +14,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/feature_controls.spec.ts",
-        "line": 13,
-        "column": 7
+        "line": 12,
+        "column": 14
       }
     },
     {
@@ -31,8 +34,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/home_and_list.spec.ts",
-        "line": 42,
-        "column": 7
+        "line": 45,
+        "column": 52
       }
     },
     {
@@ -52,7 +55,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/home_and_list.spec.ts",
         "line": 48,
-        "column": 7
+        "column": 45
       }
     },
     {
@@ -71,22 +74,68 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/home_and_list.spec.ts",
-        "line": 59,
-        "column": 7
+        "line": 55,
+        "column": 23
       }
     },
     {
-      "id": "a50f7d61466a71e-8c01f3e7c7d3f9c",
-      "title": "Ingest pipelines Manage Processors shows the empty list prompt",
+      "id": "00ccace4950a296-6f12c8f29407ac5",
+      "title": "Ingest pipelines home and list shows management actions in the list and details flyout",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/manage_processors.spec.ts",
-        "line": 67,
-        "column": 7
+        "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/home_and_list.spec.ts",
+        "line": 65,
+        "column": 12
+      }
+    },
+    {
+      "id": "00ccace4950a296-d480f1b55364f0c",
+      "title": "Ingest pipelines home and list offers to create a missing custom pipeline",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/home_and_list.spec.ts",
+        "line": 75,
+        "column": 11
+      }
+    },
+    {
+      "id": "00ccace4950a296-90bb6e4b315547d",
+      "title": "Ingest pipelines home and list shows the empty state when there are no pipelines",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/home_and_list.spec.ts",
+        "line": 77,
+        "column": 5
       }
     },
     {
@@ -99,8 +148,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/manage_processors.spec.ts",
-        "line": 79,
-        "column": 7
+        "line": 61,
+        "column": 23
       }
     },
     {
@@ -119,8 +168,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/pipeline_create.spec.ts",
-        "line": 30,
-        "column": 7
+        "line": 31,
+        "column": 5
       }
     },
     {
@@ -139,8 +188,28 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/pipeline_create.spec.ts",
-        "line": 41,
+        "line": 39,
         "column": 7
+      }
+    },
+    {
+      "id": "ae47b58f6467138-199243328df32b7",
+      "title": "Ingest pipelines create flows create form and add processor flyout have no a11y violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/pipeline_create.spec.ts",
+        "line": 48,
+        "column": 24
       }
     },
     {
@@ -153,8 +222,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/pipeline_tree.spec.ts",
-        "line": 35,
-        "column": 7
+        "line": 30,
+        "column": 41
       }
     },
     {
@@ -167,8 +236,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/pipeline_tree.spec.ts",
-        "line": 43,
-        "column": 7
+        "line": 31,
+        "column": 82
       }
     },
     {
@@ -181,8 +250,64 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/pipeline_tree.spec.ts",
-        "line": 53,
-        "column": 7
+        "line": 35,
+        "column": 8
+      }
+    },
+    {
+      "id": "4de7aaa6e4588b0-860420f36ad47b8",
+      "title": "Ingest pipelines read-only access user with only read_pipeline can view pipelines without management actions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/read_only.spec.ts",
+        "line": 26,
+        "column": 23
+      }
+    },
+    {
+      "id": "4de7aaa6e4588b0-7b18f2f24d95b03",
+      "title": "Ingest pipelines read-only access user with only read_pipeline is shown the list instead of the create form",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/read_only.spec.ts",
+        "line": 36,
+        "column": 13
+      }
+    },
+    {
+      "id": "4de7aaa6e4588b0-1666b6bf87eeaae",
+      "title": "Ingest pipelines read-only access user with only read_pipeline is not offered to create a missing custom pipeline",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/read_only.spec.ts",
+        "line": 48,
+        "column": 11
+      }
+    },
+    {
+      "id": "4de7aaa6e4588b0-594c0f6a4ce166f",
+      "title": "Ingest pipelines read-only access user with only read_pipeline sees the read-only empty state",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/read_only.spec.ts",
+        "line": 56,
+        "column": 8
       }
     },
     {
@@ -195,8 +320,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/stateful_create_form_navigation.spec.ts",
-        "line": 21,
-        "column": 9
+        "line": 16,
+        "column": 41
       }
     },
     {
@@ -209,8 +334,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/stateful_list_url_behavior.spec.ts",
-        "line": 30,
-        "column": 7
+        "line": 23,
+        "column": 23
       }
     },
     {
@@ -223,8 +348,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/stateful_list_url_behavior.spec.ts",
-        "line": 43,
-        "column": 7
+        "line": 27,
+        "column": 36
       }
     },
     {
@@ -237,8 +362,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/stateful_list_url_behavior.spec.ts",
-        "line": 53,
-        "column": 7
+        "line": 32,
+        "column": 5
       }
     },
     {
@@ -251,8 +376,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/stateful_list_url_behavior.spec.ts",
-        "line": 69,
-        "column": 7
+        "line": 43,
+        "column": 80
       }
     },
     {
@@ -265,8 +390,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/ingest_pipelines/test/scout/ui/tests/stateful_pipeline_delete.spec.ts",
-        "line": 31,
-        "column": 7
+        "line": 24,
+        "column": 23
       }
     }
   ]

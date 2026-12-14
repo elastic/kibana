@@ -5,16 +5,31 @@
  * 2.0.
  */
 
-import type { HttpSetup } from '@kbn/core-http-browser';
-import type { Conversation, ConversationWithoutRounds } from '@kbn/agent-builder-common';
+import { type HttpSetup, buildPath } from '@kbn/core-http-browser';
+import type { FeedbackChipId } from '@kbn/agent-builder-common';
 import type {
+  CreateConversationResponse,
+  CreateThreadRequest,
+  CreateThreadResponse,
+  AddConversationEventsRequestBody,
+  AddConversationEventsResponse,
+  GetConversationResponse,
   ListConversationsResponse,
+  ListThreadsResponse,
+  SearchConversationsResponse,
   DeleteConversationResponse,
+  MarkPinnedConversationResponse,
   MarkReadConversationResponse,
   RenameConversationResponse,
+  SteerConversationRequestBody,
+  SteerConversationResponse,
+  UpdateConversationAccessControlRequestBody,
+  UpdateConversationAccessControlResponse,
 } from '../../../common/http_api/conversations';
+import type { ReadWorkspaceFileResponse } from '../../../common/http_api/workspace_files';
 import type {
   ConversationListOptions,
+  ConversationSearchRequestOptions,
   ConversationGetOptions,
   ConversationDeleteOptions,
 } from '../../../common/conversations';
@@ -27,34 +42,116 @@ export class ConversationsService {
     this.http = http;
   }
 
-  async list({ agentId }: ConversationListOptions): Promise<ConversationWithoutRounds[]> {
-    const response = await this.http.get<ListConversationsResponse>(
-      `${publicApiPath}/conversations`,
+  async list({
+    agentId,
+    page,
+    perPage,
+    sortOrder,
+    pinned,
+  }: ConversationListOptions): Promise<ListConversationsResponse> {
+    return await this.http.get<ListConversationsResponse>(
+      buildPath(`${publicApiPath}/conversations`),
       {
         query: {
           agent_id: agentId,
+          page,
+          per_page: perPage,
+          sort_order: sortOrder,
+          pinned,
         },
       }
     );
-    return response.results;
+  }
+
+  async search({
+    query,
+    agentId,
+    page,
+    perPage,
+  }: ConversationSearchRequestOptions): Promise<SearchConversationsResponse> {
+    return await this.http.get<SearchConversationsResponse>(
+      buildPath(`${internalApiPath}/conversations/_search`),
+      {
+        query: {
+          query,
+          agent_id: agentId,
+          page,
+          per_page: perPage,
+        },
+      }
+    );
+  }
+
+  /** Creates an empty conversation so it exists before the first message is sent. */
+  async create({ agentId }: { agentId: string }) {
+    return await this.http.post<CreateConversationResponse>(`${publicApiPath}/conversations`, {
+      body: JSON.stringify({ agent_id: agentId }),
+    });
+  }
+
+  async createThread({
+    parentConversationId,
+    cutEventId,
+  }: {
+    parentConversationId: string;
+    cutEventId?: string;
+  }): Promise<CreateThreadResponse> {
+    const body: CreateThreadRequest = { cut_event_id: cutEventId };
+    return await this.http.post<CreateThreadResponse>(
+      buildPath(`${internalApiPath}/conversations/{parentConversationId}/threads`, {
+        parentConversationId,
+      }),
+      { body: JSON.stringify(body) }
+    );
+  }
+
+  /** Lists summaries of all threads started from a parent conversation. */
+  async listThreads({
+    parentConversationId,
+  }: {
+    parentConversationId: string;
+  }): Promise<ListThreadsResponse> {
+    return await this.http.get<ListThreadsResponse>(
+      buildPath(`${internalApiPath}/conversations/{parentConversationId}/threads`, {
+        parentConversationId,
+      })
+    );
   }
 
   async get({ conversationId }: ConversationGetOptions) {
-    return await this.http.get<Conversation>(`${publicApiPath}/conversations/${conversationId}`);
+    return await this.http.get<GetConversationResponse>(
+      buildPath(`${publicApiPath}/conversations/{conversationId}`, { conversationId })
+    );
   }
 
   async delete({ conversationId }: ConversationDeleteOptions) {
     return await this.http.delete<DeleteConversationResponse>(
-      `${publicApiPath}/conversations/${conversationId}`
+      buildPath(`${publicApiPath}/conversations/{conversationId}`, { conversationId })
     );
   }
 
   async rename({ conversationId, title }: { conversationId: string; title: string }) {
     return await this.http.post<RenameConversationResponse>(
-      `${internalApiPath}/conversations/${conversationId}/_rename`,
+      buildPath(`${internalApiPath}/conversations/{conversationId}/_rename`, { conversationId }),
       {
         body: JSON.stringify({ title }),
       }
+    );
+  }
+
+  async steer({
+    conversationId,
+    message,
+    eventId,
+  }: {
+    conversationId: string;
+    message: string;
+    eventId: string;
+  }) {
+    const body: SteerConversationRequestBody = { message, event_id: eventId };
+    return await this.http.post<SteerConversationResponse>(
+      buildPath(`${internalApiPath}/conversations/{conversationId}/_steer`, { conversationId }),
+      { body: JSON.stringify(body) }
     );
   }
 
@@ -66,8 +163,85 @@ export class ConversationsService {
     read: boolean;
   }): Promise<MarkReadConversationResponse> {
     return await this.http.post<MarkReadConversationResponse>(
-      `${internalApiPath}/conversations/${conversationId}/_mark_read`,
+      buildPath(`${internalApiPath}/conversations/{conversationId}/_mark_read`, { conversationId }),
       { body: JSON.stringify({ read }) }
+    );
+  }
+
+  async submitRoundFeedback({
+    conversationId,
+    executionId,
+    vote,
+    chips,
+    comment,
+  }: {
+    conversationId: string;
+    executionId: string;
+    vote: 'up' | 'down' | null;
+    chips?: FeedbackChipId[];
+    comment?: string;
+  }): Promise<void> {
+    await this.http.post(
+      buildPath(
+        `${internalApiPath}/conversations/{conversationId}/executions/{executionId}/_feedback`,
+        { conversationId, executionId }
+      ),
+      { body: JSON.stringify({ vote, chips, comment }) }
+    );
+  }
+
+  async updatePinnedStatus({
+    conversationId,
+    pinned,
+  }: {
+    conversationId: string;
+    pinned: boolean;
+  }): Promise<MarkPinnedConversationResponse> {
+    return await this.http.post<MarkPinnedConversationResponse>(
+      buildPath(`${internalApiPath}/conversations/{conversationId}/_set_pinned`, {
+        conversationId,
+      }),
+      { body: JSON.stringify({ pinned }) }
+    );
+  }
+
+  async updateAccessControl({
+    conversationId,
+    accessControl,
+  }: {
+    conversationId: string;
+    accessControl: UpdateConversationAccessControlRequestBody;
+  }): Promise<UpdateConversationAccessControlResponse> {
+    return await this.http.put<UpdateConversationAccessControlResponse>(
+      `${publicApiPath}/conversations/${conversationId}/access_control`,
+      {
+        body: JSON.stringify(accessControl),
+      }
+    );
+  }
+
+  async addEvents({
+    conversationId,
+    events,
+  }: AddConversationEventsRequestBody & {
+    conversationId: string;
+  }): Promise<AddConversationEventsResponse> {
+    return await this.http.post<AddConversationEventsResponse>(
+      buildPath(`${publicApiPath}/conversations/{conversationId}/_add_events`, { conversationId }),
+      { body: JSON.stringify({ events }) }
+    );
+  }
+
+  async readWorkspaceFile({
+    conversationId,
+    path,
+  }: {
+    conversationId: string;
+    path: string;
+  }): Promise<ReadWorkspaceFileResponse> {
+    return await this.http.get<ReadWorkspaceFileResponse>(
+      buildPath(`${internalApiPath}/conversations/{conversationId}/files`, { conversationId }),
+      { query: { path } }
     );
   }
 }

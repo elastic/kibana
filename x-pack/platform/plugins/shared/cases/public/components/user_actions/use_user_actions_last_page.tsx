@@ -22,8 +22,17 @@ export const useLastPageUserActions = ({
   caseId,
   lastPage,
 }: LastPageUserActions) => {
-  const { data: lastPageUserActionsData, isLoading: isLoadingLastPageUserActions } =
-    useFindCaseUserActions(caseId, { ...userActivityQueryParams, page: lastPage }, lastPage > 1);
+  const isLastPageQueryEnabled = lastPage > 1;
+  const { data: lastPageUserActionsData, isLoading: isLoadingLastPageUserActionsQuery } =
+    useFindCaseUserActions(
+      caseId,
+      { ...userActivityQueryParams, page: lastPage },
+      isLastPageQueryEnabled
+    );
+
+  // react-query v4 reports `isLoading: true` forever for a disabled query with no data.
+  // Only trust `isLoading` while the query is enabled.
+  const isLoadingLastPageUserActions = isLastPageQueryEnabled && isLoadingLastPageUserActionsQuery;
 
   const { userActions, latestAttachments } = useMemo<{
     userActions: UserActionUI[];

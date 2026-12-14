@@ -41,15 +41,18 @@ describe('SynchronizationTaskRunner', () => {
       owner: 'securitySolution',
       spaceId: 'default',
     },
-    state: CAISyncTypes.reduce((acc, syncType) => {
-      acc[syncType] = {
-        lastSyncSuccess,
-        lastSyncAttempt,
-        esReindexTaskId,
-        syncType,
-      };
-      return acc;
-    }, {} as Record<string, unknown>),
+    state: CAISyncTypes.reduce(
+      (acc, syncType) => {
+        acc[syncType] = {
+          lastSyncSuccess,
+          lastSyncAttempt,
+          esReindexTaskId,
+          syncType,
+        };
+        return acc;
+      },
+      {} as Record<string, unknown>
+    ),
   } as unknown as ConcreteTaskInstance;
 
   let taskRunner: SynchronizationTaskRunner;
@@ -64,16 +67,19 @@ describe('SynchronizationTaskRunner', () => {
     jest.clearAllMocks();
     jest.useFakeTimers().setSystemTime(newAttemptTime);
     esClient.indices.getMapping.mockResolvedValue({
-      ...(CAISyncTypes.reduce((acc, syncType) => {
-        acc[destinationIndexBySyncType(syncType, 'default', 'securitySolution')] = {
-          mappings: {
-            _meta: {
-              painless_script_id: painlessScriptId,
+      ...(CAISyncTypes.reduce(
+        (acc, syncType) => {
+          acc[destinationIndexBySyncType(syncType, 'default', 'securitySolution')] = {
+            mappings: {
+              _meta: {
+                painless_script_id: painlessScriptId,
+              },
             },
-          },
-        };
-        return acc;
-      }, {} as Record<string, unknown>) as IndicesGetMappingResponse),
+          };
+          return acc;
+        },
+        {} as Record<string, unknown>
+      ) as IndicesGetMappingResponse),
     });
 
     esClient.getScript.mockResolvedValue({
@@ -110,15 +116,15 @@ describe('SynchronizationTaskRunner', () => {
 
     const result = await taskRunner.run();
 
-    expect(esClient.tasks.get).toBeCalledWith({ task_id: esReindexTaskId });
-    expect(esClient.cluster.health).toBeCalledWith({
+    expect(esClient.tasks.get).toHaveBeenCalledWith({ task_id: esReindexTaskId });
+    expect(esClient.cluster.health).toHaveBeenCalledWith({
       index: destIndex,
       wait_for_status: 'green',
       timeout: '30s',
     });
-    expect(esClient.indices.getMapping).toBeCalledWith({ index: destIndex });
-    expect(esClient.getScript).toBeCalledWith({ id: painlessScriptId });
-    expect(esClient.reindex).toBeCalledWith({
+    expect(esClient.indices.getMapping).toHaveBeenCalledWith({ index: destIndex });
+    expect(esClient.getScript).toHaveBeenCalledWith({ id: painlessScriptId });
+    expect(esClient.reindex).toHaveBeenCalledWith({
       source: {
         index: '.kibana_alerting_cases',
         /*
@@ -210,7 +216,7 @@ describe('SynchronizationTaskRunner', () => {
 
     const result = await taskRunner.run();
 
-    expect(esClient.reindex).toBeCalledWith({
+    expect(esClient.reindex).toHaveBeenCalledWith({
       source: {
         index: '.kibana_alerting_cases',
         /*
@@ -297,7 +303,7 @@ describe('SynchronizationTaskRunner', () => {
 
     const result = await taskRunner.run();
 
-    expect(esClient.reindex).toBeCalledWith({
+    expect(esClient.reindex).toHaveBeenCalledWith({
       source: {
         index: '.kibana_alerting_cases',
         /*
@@ -385,7 +391,7 @@ describe('SynchronizationTaskRunner', () => {
 
     const result = await taskRunner.run();
 
-    expect(esClient.reindex).not.toBeCalled();
+    expect(esClient.reindex).not.toHaveBeenCalled();
     expect(result).toEqual({
       state: taskInstance.state,
     });
@@ -405,11 +411,11 @@ describe('SynchronizationTaskRunner', () => {
 
     await taskRunner.run();
 
-    expect(esClient.cluster.health).not.toBeCalled();
-    expect(esClient.reindex).not.toBeCalled();
+    expect(esClient.cluster.health).not.toHaveBeenCalled();
+    expect(esClient.reindex).not.toHaveBeenCalled();
 
-    expect(logger.error).not.toBeCalled();
-    expect(logger.debug).toBeCalledWith(
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledWith(
       '[.internal.cases.securitysolution-default] Destination index does not exist, skipping synchronization task.',
       { tags: ['cai-synchronization', '.internal.cases.securitysolution-default'] }
     );
@@ -434,7 +440,7 @@ describe('SynchronizationTaskRunner', () => {
         expect(isRetryableError(e)).toBe(true);
       }
 
-      expect(logger.error).toBeCalledWith(
+      expect(logger.error).toHaveBeenCalledWith(
         '[.internal.cases.securitysolution-default] Synchronization reindex failed. Error: My retryable error',
         {
           tags: [
@@ -464,7 +470,7 @@ describe('SynchronizationTaskRunner', () => {
         expect(isRetryableError(e)).toBe(null);
       }
 
-      expect(logger.error).toBeCalledWith(
+      expect(logger.error).toHaveBeenCalledWith(
         '[.internal.cases.securitysolution-default] Synchronization reindex failed. Error: My unrecoverable error',
         {
           tags: [
@@ -496,9 +502,9 @@ describe('SynchronizationTaskRunner', () => {
 
       await taskRunner.run();
 
-      expect(esClient.tasks.get).not.toBeCalled();
-      expect(esClient.cluster.health).not.toBeCalled();
-      expect(esClient.reindex).not.toBeCalled();
+      expect(esClient.tasks.get).not.toHaveBeenCalled();
+      expect(esClient.cluster.health).not.toHaveBeenCalled();
+      expect(esClient.reindex).not.toHaveBeenCalled();
     });
   });
 });

@@ -10,11 +10,11 @@ import { i18n } from '@kbn/i18n';
 import styled from '@emotion/styled';
 import React, { useMemo } from 'react';
 import { Timestamp } from '@kbn/apm-ui-shared';
+import type { APIReturnType } from '@kbn/apm-api-shared';
+import { truncate, unit } from '@kbn/apm-common';
 import { NOT_AVAILABLE_LABEL } from '../../../../../../common/i18n';
 import { asInteger } from '../../../../../../common/utils/formatters';
 import { useApmParams } from '../../../../../hooks/use_apm_params';
-import type { APIReturnType } from '../../../../../services/rest/create_call_apm_api';
-import { truncate, unit } from '../../../../../utils/style';
 import {
   ChartType,
   getTimeSeriesColor,
@@ -135,7 +135,7 @@ function MobileCrashGroupList({
         render: (_, item) => {
           return (
             <MessageAndCulpritCell>
-              <EuiToolTip id="error-message-tooltip" content={item.name || NOT_AVAILABLE_LABEL}>
+              <EuiToolTip content={item.name || NOT_AVAILABLE_LABEL} disableScreenReaderOutput>
                 <MessageLink serviceName={serviceName} groupId={item.groupId} query={query}>
                   {item.name || NOT_AVAILABLE_LABEL}
                 </MessageLink>

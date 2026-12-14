@@ -21,7 +21,7 @@ import type {
 } from '@kbn/core/server';
 import type { AuthenticatedUser } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core-saved-objects-server';
-import { defer } from '@kbn/kibana-utils-plugin/common';
+import { defer } from '@kbn/kibana-utils-common';
 import type { IKibanaSearchRequest, ISearchOptions } from '@kbn/search-types';
 import { debounce } from 'lodash';
 import { i18n } from '@kbn/i18n';
@@ -450,7 +450,8 @@ export class SearchSessionService implements ISearchSessionService {
       sessionIds.map((id) => ({ id, type: SEARCH_SESSION_TYPE }))
     );
     const filteredSessions = sessions.saved_objects.filter(
-      (session) => !isSavedObjectErrorResult(session)
+      (session): session is SavedObject<SearchSessionSavedObjectAttributes> =>
+        !isSavedObjectErrorResult(session)
     );
     filteredSessions.forEach((session) => this.throwOnUserConflict(user, session));
     return filteredSessions;

@@ -6,14 +6,15 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { EuiToolTip, EuiButtonIcon } from '@elastic/eui';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
+import { EuiButtonIcon, EuiToolTip } from '@elastic/eui';
 import { useCaseViewNavigation, useCaseViewParams } from '@kbn/cases-plugin/public';
 import { CASE_VIEW_PAGE_TABS } from '@kbn/cases-plugin/common';
-import { DocumentDetailsRightPanelKey } from '../../../../flyout/document_details/shared/constants/panel_keys';
+import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
+import { casesCellActionRenderer } from '../../../../flyout_v2/shared/components/cell_actions';
 import { TimelineId } from '../../../../../common/types/timeline';
-import { DocumentEventTypes } from '../../../../common/lib/telemetry';
+import { DocumentEventTypes, FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 import { useKibana } from '../../../../common/lib/kibana';
+import { EVENT_TITLE } from '../../../../flyout_v2/shared/constants/flyout_titles';
 import { SHOW_EVENT_TOOLTIP } from '../translations';
 
 export interface ShowEventButtonProps {
@@ -23,23 +24,20 @@ export interface ShowEventButtonProps {
 }
 
 const ShowEventButtonComponent = ({ id, eventId, index }: ShowEventButtonProps) => {
-  const { openFlyout } = useExpandableFlyoutApi();
   const { telemetry } = useKibana().services;
   const { navigateToCaseView } = useCaseViewNavigation();
   const { detailName } = useCaseViewParams();
+  const { openDocumentFlyoutFromIndex } = useFlyoutApi();
 
   const onClick = useCallback(() => {
     const hasValidIndex = index && String(index).trim();
     if (hasValidIndex) {
-      openFlyout({
-        right: {
-          id: DocumentDetailsRightPanelKey,
-          params: {
-            id: eventId,
-            indexName: index,
-            scopeId: TimelineId.casePage,
-          },
-        },
+      openDocumentFlyoutFromIndex({
+        documentId: eventId,
+        indexName: index,
+        renderCellActions: casesCellActionRenderer,
+        origin: FLYOUT_ORIGIN.CASE_ATTACHMENT,
+        title: EVENT_TITLE,
       });
       telemetry.reportEvent(DocumentEventTypes.DetailsFlyoutOpened, {
         location: TimelineId.casePage,
@@ -48,7 +46,7 @@ const ShowEventButtonComponent = ({ id, eventId, index }: ShowEventButtonProps) 
     } else {
       navigateToCaseView({ detailName, tabId: CASE_VIEW_PAGE_TABS.EVENTS });
     }
-  }, [eventId, index, openFlyout, telemetry, detailName, navigateToCaseView]);
+  }, [eventId, index, telemetry, detailName, navigateToCaseView, openDocumentFlyoutFromIndex]);
 
   return (
     <EuiToolTip position="top" content={<p>{SHOW_EVENT_TOOLTIP}</p>}>

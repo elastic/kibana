@@ -68,16 +68,24 @@ export const getMockedKibanaConfig = (permissionType: unknown) =>
           getCanSaveSync: jest.fn(),
           hasData: {
             hasESData: jest.fn(),
-            hasUserDataView: jest.fn(),
             hasDataView: jest.fn(),
           },
+        },
+      },
+      // Required plugins, read unconditionally by the unified results table.
+      uiActions: {
+        getTriggerCompatibleActions: jest.fn().mockResolvedValue([]),
+      },
+      unifiedSearch: {
+        ui: {
+          SearchBar: () => null,
         },
       },
       notifications: {
         toasts: jest.fn(),
       },
     },
-  } as unknown as ReturnType<typeof useKibana>);
+  }) as unknown as ReturnType<typeof useKibana>;
 
 export const mockCasesContext: FC<PropsWithChildren<unknown>> = (props) => (
   <>{props?.children ?? null}</>

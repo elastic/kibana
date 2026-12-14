@@ -37,6 +37,7 @@ import {
   sendGetAgentTagsForRq,
   useAgentlessResources,
   useGetInfoOutputsForPolicy,
+  useRestartAgentAction,
 } from '../../../hooks';
 import { WithHeaderLayout } from '../../../layouts';
 import { ExperimentalFeaturesService } from '../../../services';
@@ -58,6 +59,7 @@ export const AgentDetailsPage: React.FunctionComponent = () => {
   } = useRouteMatch<{ agentId: string; tabId?: string }>();
   const { getHref } = useLink();
   const { showAgentless } = useAgentlessResources();
+  const { isRestartAgentActionEnabled } = useRestartAgentAction();
   const {
     isLoading,
     isInitialRequest,
@@ -68,6 +70,7 @@ export const AgentDetailsPage: React.FunctionComponent = () => {
     pollIntervalMs: 5000,
     query: {
       withMetrics: true,
+      withPendingRestart: isRestartAgentActionEnabled,
     },
   });
   const {
@@ -241,22 +244,30 @@ export const AgentDetailsPage: React.FunctionComponent = () => {
         href: getHref('agent_details_logs', { agentId, tabId: 'logs' }),
         isSelected: tabId === 'logs',
       },
-      {
-        id: 'diagnostics',
-        name: i18n.translate('xpack.fleet.agentDetails.subTabs.diagnosticsTab', {
-          defaultMessage: 'Diagnostics',
-        }),
-        href: getHref('agent_details_diagnostics', { agentId, tabId: 'diagnostics' }),
-        isSelected: tabId === 'diagnostics',
-      },
-      {
-        id: 'settings',
-        name: i18n.translate('xpack.fleet.agentDetails.subTabs.settingsTab', {
-          defaultMessage: 'Settings',
-        }),
-        href: getHref('agent_details_settings', { agentId, tabId: 'settings' }),
-        isSelected: tabId === 'settings',
-      },
+      ...(!isCollector
+        ? [
+            {
+              id: 'diagnostics',
+              name: i18n.translate('xpack.fleet.agentDetails.subTabs.diagnosticsTab', {
+                defaultMessage: 'Diagnostics',
+              }),
+              href: getHref('agent_details_diagnostics', { agentId, tabId: 'diagnostics' }),
+              isSelected: tabId === 'diagnostics',
+            },
+          ]
+        : []),
+      ...(!isCollector
+        ? [
+            {
+              id: 'settings',
+              name: i18n.translate('xpack.fleet.agentDetails.subTabs.settingsTab', {
+                defaultMessage: 'Settings',
+              }),
+              href: getHref('agent_details_settings', { agentId, tabId: 'settings' }),
+              isSelected: tabId === 'settings',
+            },
+          ]
+        : []),
     ];
   }, [getHref, agentId, tabId, isCollector]);
 
@@ -355,18 +366,22 @@ const AgentDetailsPageContent: React.FunctionComponent<{
           return <AgentLogs agent={agent} agentPolicy={agentPolicy} />;
         }}
       />
-      <Route
-        path={FLEET_ROUTING_PATHS.agent_details_diagnostics}
-        render={() => {
-          return <AgentDiagnosticsTab agent={agent} />;
-        }}
-      />
-      <Route
-        path={FLEET_ROUTING_PATHS.agent_details_settings}
-        render={() => {
-          return <AgentSettings agent={agent} agentPolicy={agentPolicy} />;
-        }}
-      />
+      {!isCollector && (
+        <Route
+          path={FLEET_ROUTING_PATHS.agent_details_diagnostics}
+          render={() => {
+            return <AgentDiagnosticsTab agent={agent} agentPolicy={agentPolicy} />;
+          }}
+        />
+      )}
+      {!isCollector && (
+        <Route
+          path={FLEET_ROUTING_PATHS.agent_details_settings}
+          render={() => {
+            return <AgentSettings agent={agent} agentPolicy={agentPolicy} />;
+          }}
+        />
+      )}
       <Route
         path={FLEET_ROUTING_PATHS.agent_details}
         render={() => {

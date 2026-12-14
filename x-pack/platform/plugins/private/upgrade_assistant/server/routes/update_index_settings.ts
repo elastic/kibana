@@ -22,7 +22,7 @@ export function registerUpdateSettingsRoute({ router, current }: RouteDependenci
       },
       validate: {
         params: schema.object({
-          indexName: schema.string(),
+          indexName: schema.string({ maxLength: 1000 }),
         }),
         body: schema.object({
           settings: schema.arrayOf(schema.string({ maxLength: 1000 }), { maxSize: 1000 }),
@@ -37,10 +37,13 @@ export function registerUpdateSettingsRoute({ router, current }: RouteDependenci
         const { indexName } = request.params;
         const { settings } = request.body;
 
-        const settingsToDelete = settings.reduce((settingsBody, currentSetting) => {
-          settingsBody[currentSetting] = null;
-          return settingsBody;
-        }, {} as { [key: string]: null });
+        const settingsToDelete = settings.reduce(
+          (settingsBody, currentSetting) => {
+            settingsBody[currentSetting] = null;
+            return settingsBody;
+          },
+          {} as { [key: string]: null }
+        );
 
         const settingsResponse = await client.asCurrentUser.indices.putSettings({
           index: indexName,

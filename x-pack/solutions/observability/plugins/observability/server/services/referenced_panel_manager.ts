@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import type { DashboardPanel } from '@kbn/dashboard-plugin/server';
+import type { DashboardPanel } from '@kbn/as-code-dashboard-schema';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
+import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { Reference } from '@kbn/content-management-utils';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import type { ReferencedPanelAttributes, ReferencedPanelAttributesWithReferences } from './helpers';
@@ -36,7 +37,10 @@ export class ReferencedPanelManager {
   private panelUidToId = new Map<string, string>();
   private panelsTypeById = new Map<string, string>();
 
-  constructor(private logger: Logger, private soClient: SavedObjectsClientContract) {}
+  constructor(
+    private logger: Logger,
+    private soClient: SavedObjectsClientContract
+  ) {}
 
   async fetchReferencedPanels(): Promise<void> {
     if (this.panelsTypeById.size === 0) {
@@ -50,6 +54,9 @@ export class ReferencedPanelManager {
         await this.soClient.bulkGet<ReferencedPanelAttributes>(panelsToFetch);
 
       savedObjects.forEach((so) => {
+        if (isSavedObjectErrorResult(so)) {
+          return;
+        }
         this.panelsById.set(so.id, {
           ...so.attributes,
           references: so.references,

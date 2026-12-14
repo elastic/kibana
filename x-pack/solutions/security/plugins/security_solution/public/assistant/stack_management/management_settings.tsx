@@ -7,7 +7,7 @@
 
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { AssistantSettingsManagement } from '@kbn/elastic-assistant/impl/assistant/settings/assistant_settings_management';
-import { useSearchParams } from 'react-router-dom-v5-compat';
+import { useSearchParams } from '@kbn/shared-ux-router';
 import { i18n } from '@kbn/i18n';
 import { SECURITY_AI_SETTINGS } from '@kbn/elastic-assistant/impl/assistant/settings/translations';
 import { CONVERSATIONS_TAB } from '@kbn/elastic-assistant/impl/assistant/settings/const';
@@ -16,6 +16,7 @@ import type { ManagementSettingsTabs } from '@kbn/elastic-assistant/impl/assista
 import { AssistantSpaceIdProvider } from '@kbn/elastic-assistant/impl/assistant/use_space_aware_context';
 import { useKibana } from '../../common/lib/kibana';
 import { useSpaceId } from '../../common/hooks/use_space_id';
+import { useAddIntegrationsMenuItem } from '../../common/components/app_header/use_add_integrations_menu_item';
 
 export const ManagementSettings = React.memo(() => {
   const {
@@ -30,6 +31,11 @@ export const ManagementSettings = React.memo(() => {
     serverless,
   } = useKibana().services;
   const spaceId = useSpaceId();
+  const addIntegrationsMenuItem = useAddIntegrationsMenuItem();
+  const menu = useMemo(
+    () => (addIntegrationsMenuItem ? { items: [addIntegrationsMenuItem] } : undefined),
+    [addIntegrationsMenuItem]
+  );
 
   docTitle.change(SECURITY_AI_SETTINGS);
 
@@ -102,6 +108,7 @@ export const ManagementSettings = React.memo(() => {
         dataViews={dataViews}
         onTabChange={handleTabChange}
         currentTab={currentTab}
+        menu={menu}
       />
     </AssistantSpaceIdProvider>
   ) : null;

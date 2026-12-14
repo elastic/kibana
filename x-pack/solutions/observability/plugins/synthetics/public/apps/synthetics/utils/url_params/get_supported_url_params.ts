@@ -33,7 +33,7 @@ export interface SyntheticsUrlParams {
   status?: string[];
   // Certificates page quick filters, persisted so a filtered view is shareable.
   browserResourceTypes?: string[];
-  party?: string[];
+  certOrigin?: string[];
   issuers?: string[];
   expiringWithin?: string;
   locationId?: string;
@@ -42,7 +42,6 @@ export interface SyntheticsUrlParams {
   remoteNames?: string[] | string;
   groupBy?: MonitorOverviewState['groupBy']['field'];
   groupOrderBy?: MonitorOverviewState['groupBy']['order'];
-  packagePolicyId?: string;
   cloneId?: string;
   spaceId?: string;
   useLogicalAndFor?: UseLogicalAndField[];
@@ -65,7 +64,7 @@ const { DATE_RANGE_START, DATE_RANGE_END } = CLIENT_DEFAULTS_SYNTHETICS;
  * require further development.
  */
 export const getSupportedUrlParams = (params: {
-  [key: string]: string | string[] | undefined | null;
+  [key: string]: string | Array<string | null> | undefined | null;
 }): SyntheticsUrlParams => {
   const filteredParams: { [key: string]: string | undefined } = {};
   Object.keys(params).forEach((key) => {
@@ -105,19 +104,17 @@ export const getSupportedUrlParams = (params: {
     remoteNames,
     groupBy,
     groupOrderBy,
-    packagePolicyId,
     spaceId,
     useLogicalAndFor,
     view,
     remoteName,
     browserResourceTypes,
-    party,
+    certOrigin,
     issuers,
     expiringWithin,
   } = filteredParams;
 
   return {
-    packagePolicyId: packagePolicyId || undefined,
     groupBy: groupBy as MonitorOverviewState['groupBy']['field'],
     groupOrderBy: groupOrderBy as MonitorOverviewState['groupBy']['order'],
     pagination,
@@ -153,7 +150,7 @@ export const getSupportedUrlParams = (params: {
     view: view && isOverviewView(view) && view !== DEFAULT_OVERVIEW_VIEW ? view : undefined,
     remoteName: remoteName || undefined,
     browserResourceTypes: parseFilters(browserResourceTypes),
-    party: parseFilters(party),
+    certOrigin: parseFilters(certOrigin),
     issuers: parseFilters(issuers),
     expiringWithin: expiringWithin || undefined,
   };

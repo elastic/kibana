@@ -20,11 +20,11 @@ import {
   EXPANDABLE_PANEL_CONTENT_TEST_ID,
   EXPANDABLE_PANEL_HEADER_TITLE_ICON_TEST_ID,
   EXPANDABLE_PANEL_HEADER_TITLE_LINK_TEST_ID,
-  EXPANDABLE_PANEL_HEADER_TITLE_TEXT_TEST_ID,
   GRAPH_PREVIEW_TEST_ID,
 } from '../../../shared/components/test_ids';
 import { useGraphPreview } from '../hooks/use_graph_preview';
 import { useUpsellingComponent } from '../../../../common/hooks/use_upselling';
+import { useGraphTelemetry } from '../../../shared/hooks/use_graph_telemetry';
 
 jest.mock('../../../../common/hooks/use_upselling');
 jest.mock('../hooks/use_graph_preview');
@@ -37,6 +37,7 @@ jest.mock('@kbn/cloud-security-posture-common/utils/ui_metrics', () => ({
 jest.mock('@kbn/cloud-security-posture-graph', () => ({
   Graph: () => <div data-test-subj="securitySolutionFlyoutGraphPreview" />,
 }));
+jest.mock('../../../shared/hooks/use_graph_telemetry');
 jest.mock('../../../shared/components/graph_preview', () => ({
   GraphPreview: () => <div data-test-subj="securitySolutionFlyoutGraphPreview" />,
 }));
@@ -53,6 +54,9 @@ const mockHit = {
   isAnchor: false,
 } as DataTableRecord;
 
+const mockUseGraphTelemetry = useGraphTelemetry as jest.Mock;
+const mockReportGraphPreviewExpanded = jest.fn();
+
 const mockOnShowGraph = jest.fn();
 
 const renderContainer = (
@@ -60,13 +64,7 @@ const renderContainer = (
 ) =>
   render(
     <TestProviders>
-      <GraphPreviewContainer
-        hit={mockHit}
-        onShowGraph={mockOnShowGraph}
-        showIcon
-        disableNavigation={false}
-        {...overrides}
-      />
+      <GraphPreviewContainer hit={mockHit} onShowGraph={mockOnShowGraph} showIcon {...overrides} />
     </TestProviders>
   );
 
@@ -82,10 +80,17 @@ describe('<GraphPreviewContainer />', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseUpsellingComponent.mockReturnValue(null);
+    mockUseGraphTelemetry.mockReturnValue({
+      onTelemetryEvent: jest.fn(),
+      reportGraphPreviewShown: jest.fn(),
+      reportGraphPreviewExpanded: mockReportGraphPreviewExpanded,
+      reportGraphOpened: jest.fn(),
+      reportDrillThrough: jest.fn(),
+    });
     mockUseFetchGraphData.mockReturnValue({
       isLoading: false,
       isError: false,
-      data: { nodes: [{ id: '1', color: 'primary', shape: 'ellipse' }], edges: [] },
+      data: { nodes: [{ id: '1', color: 'primary', kind: 'entity' }], edges: [] },
     });
   });
 
@@ -116,20 +121,31 @@ describe('<GraphPreviewContainer />', () => {
     expect(mockOnShowGraph).toHaveBeenCalled();
   });
 
-  it('hides the header link when disableNavigation is true', () => {
+  it('reports the graph preview expand when the header link is clicked', () => {
     mockUseGraphPreview.mockReturnValue(previewAvailable);
 
-    const { getByTestId, queryByTestId } = renderContainer({
-      disableNavigation: true,
+    const { getByTestId } = renderContainer();
+    fireEvent.click(getByTestId(EXPANDABLE_PANEL_HEADER_TITLE_LINK_TEST_ID(GRAPH_PREVIEW_TEST_ID)));
+
+    expect(mockReportGraphPreviewExpanded).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports through the alert_flyout entry point for an alert', () => {
+    mockUseGraphPreview.mockReturnValue(previewAvailable);
+
+    renderContainer();
+
+    expect(mockUseGraphTelemetry).toHaveBeenCalledWith('alert_flyout');
+  });
+
+  it('reports through the event_flyout entry point for a non-alert event', () => {
+    mockUseGraphPreview.mockReturnValue(previewAvailable);
+
+    renderContainer({
+      hit: { ...mockHit, flattened: { 'event.kind': 'event' } } as DataTableRecord,
     });
 
-    expect(getByTestId(GRAPH_PREVIEW_TEST_ID)).toBeInTheDocument();
-    expect(
-      queryByTestId(EXPANDABLE_PANEL_HEADER_TITLE_LINK_TEST_ID(GRAPH_PREVIEW_TEST_ID))
-    ).not.toBeInTheDocument();
-    expect(
-      getByTestId(EXPANDABLE_PANEL_HEADER_TITLE_TEXT_TEST_ID(GRAPH_PREVIEW_TEST_ID))
-    ).toBeInTheDocument();
+    expect(mockUseGraphTelemetry).toHaveBeenCalledWith('event_flyout');
   });
 
   it('hides the header link when onShowGraph is not provided', () => {

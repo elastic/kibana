@@ -10,6 +10,8 @@ import type {
   SearchRequest,
   SearchResponse,
   Duration,
+  IndicesGetMappingRequest,
+  IndicesGetMappingResponse,
 } from '@elastic/elasticsearch/lib/api/types';
 import type {
   AuthenticatedUser,
@@ -53,6 +55,11 @@ export class SiemMigrationsDataBaseClient {
     }
   }
 
+  /** Fetches index mappings as the current user. */
+  public async getMapping(params: IndicesGetMappingRequest): Promise<IndicesGetMappingResponse> {
+    return this.esScopedClient.asCurrentUser.indices.getMapping(params);
+  }
+
   protected processHit<T extends object>(hit: SearchHit<T>, override: Partial<T> = {}): Stored<T> {
     const { _id, _source } = hit;
     assert(_id, 'document should have _id');
@@ -77,7 +84,7 @@ export class SiemMigrationsDataBaseClient {
   protected getTotalHits(response: SearchResponse) {
     return typeof response.hits.total === 'number'
       ? response.hits.total
-      : response.hits.total?.value ?? 0;
+      : (response.hits.total?.value ?? 0);
   }
 
   /** Returns functions to iterate over all the search results in batches */
@@ -95,7 +102,7 @@ export class SiemMigrationsDataBaseClient {
     /* Returns the next batch of search results */
     const next = async (): Promise<Array<Stored<T>>> => {
       if (!pitId) {
-        // eslint-disable-next-line require-atomic-updates
+        // eslint-disable-next-line @kbn/compat/eslint-require-atomic-updates
         pitId = await pitPromise;
       }
       if (!currentBatchSearch) {
@@ -121,7 +128,7 @@ export class SiemMigrationsDataBaseClient {
       }
       const response = await currentBatchSearch;
       if (response.pit_id) {
-        // eslint-disable-next-line require-atomic-updates
+        // eslint-disable-next-line @kbn/compat/eslint-require-atomic-updates
         pitId = response.pit_id;
       }
       return this.processResponseHits(response);

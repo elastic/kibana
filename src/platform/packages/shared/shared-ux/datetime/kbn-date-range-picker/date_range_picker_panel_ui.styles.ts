@@ -182,8 +182,13 @@ export const panelNavItemStyles = ({ euiTheme }: UseEuiTheme) => {
     justify-content: flex-start;
     gap: ${euiTheme.size.s};
   `;
+  const end = css`
+    display: flex;
+    align-items: center;
+    gap: ${euiTheme.size.m};
+  `;
 
-  return { root, button, label };
+  return { root, button, label, end };
 };
 
 export const panelFooterStyles = ({ euiTheme }: UseEuiTheme) => {
@@ -195,7 +200,8 @@ export const panelFooterStyles = ({ euiTheme }: UseEuiTheme) => {
     flex-shrink: 0;
     margin-block-start: auto;
     min-block-size: ${euiTheme.size.xxl};
-    padding: ${euiTheme.size.base};
+    padding-block: ${euiTheme.size.s};
+    padding-inline: ${euiTheme.size.base};
 
     &:not(:first-child) {
       border-block-start: ${euiTheme.border.thin};

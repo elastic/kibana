@@ -91,17 +91,17 @@ describe('search', () => {
   });
 
   it('should throw if options.namespaces is an empty array', async () => {
-    await expect(repository.search({ ...options, namespaces: [] })).rejects.toThrowError(
+    await expect(repository.search({ ...options, namespaces: [] })).rejects.toThrow(
       'options.namespaces cannot be an empty array'
     );
     expect(client.search).not.toHaveBeenCalled();
   });
 
   it('should throw if options.type is empty', async () => {
-    await expect(repository.search({ ...options, type: [] })).rejects.toThrowError(
+    await expect(repository.search({ ...options, type: [] })).rejects.toThrow(
       'options.type must be a string or an array of strings'
     );
-    await expect(repository.search({ ...options, type: '' })).rejects.toThrowError(
+    await expect(repository.search({ ...options, type: '' })).rejects.toThrow(
       'options.type must be a string or an array of strings'
     );
     expect(client.search).not.toHaveBeenCalled();
@@ -112,6 +112,19 @@ describe('search', () => {
     async (type) => {
       await expect(repository.search({ ...options, type })).resolves.toEqual(EMPTY_SEARCH_RESPONSE);
       expect(client.search).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['updated_at', 'acl', 'acl.owner.id', 'acl.entries.id'])(
+    'should throw if runtime_mappings shadows the root field %s',
+    async (field) => {
+      await expect(
+        repository.search({
+          namespaces: ['default'],
+          type: ['index-pattern'],
+          runtime_mappings: { [field]: { type: 'keyword' } },
+        })
+      ).rejects.toThrow(`'runtime_mappings' contains forbidden fields: ${field}`);
     }
   );
 

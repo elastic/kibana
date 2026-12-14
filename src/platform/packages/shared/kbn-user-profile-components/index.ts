@@ -13,11 +13,18 @@ export type { UserToolTipProps } from './src/user_tooltip';
 export type { UserProfilesSelectableProps } from './src/user_profiles_selectable';
 export type { UserProfilesPopoverProps } from './src/user_profiles_popover';
 export { UserAvatar } from './src/user_avatar';
-export { UserAvatarTip } from './src/user_avatar_tip';
 export { UserToolTip } from './src/user_tooltip';
 export { UserProfilesSelectable } from './src/user_profiles_selectable';
 export { UserProfilesPopover } from './src/user_profiles_popover';
-export { getUserDisplayName, isValidUserProfileAvatarColor } from './src/user_profile';
+export { getUserAvatarColor } from './src/user_avatar_color';
+export {
+  getUserAvatarInitials,
+  getUserDisplayName,
+  isValidUserProfileAvatarColor,
+  isValidUserProfileAvatarInitials,
+  USER_AVATAR_MAX_INITIALS,
+  USER_AVATAR_MAX_INITIALS_CODE_UNITS,
+} from './src/user_profile';
 export type { GetUserDisplayNameParams } from './src/user_profile';
 export type {
   UserSettingsData,

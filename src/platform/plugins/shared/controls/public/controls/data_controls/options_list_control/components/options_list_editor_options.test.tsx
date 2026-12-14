@@ -36,8 +36,10 @@ describe('Options list sorting button', () => {
   const mountComponent = ({
     initialState,
     field,
+    canBeRequired = true,
     componentApi = {},
   }: Pick<CustomOptionsComponentProps, 'initialState' | 'field'> & {
+    canBeRequired?: boolean;
     componentApi?: Partial<DSLOptionsListComponentApi>;
   }) => {
     const { componentApi: mockComponentApiBase, displaySettings } = getOptionsListContextMock();
@@ -51,6 +53,7 @@ describe('Options list sorting button', () => {
         <OptionsListEditorOptions
           initialState={initialState}
           field={field}
+          canBeRequired={canBeRequired}
           updateState={updateState}
           setControlEditorValid={jest.fn()}
         />
@@ -58,6 +61,45 @@ describe('Options list sorting button', () => {
     );
     return component;
   };
+
+  describe('required selections setting', () => {
+    test.each([
+      ['shown for', true],
+      ['hidden for', false],
+    ])('is %s controls (canBeRequired: %s)', (_, canBeRequired) => {
+      const component = mountComponent({
+        initialState: getMockedState(),
+        field: { type: 'string' } as DataViewField,
+        canBeRequired,
+      });
+      expect(Boolean(component.queryByText('Make selections required'))).toBe(canBeRequired);
+    });
+
+    test('persists the required state via updateState when toggled', async () => {
+      updateState.mockClear();
+      const component = mountComponent({
+        initialState: getMockedState(),
+        field: { type: 'string' } as DataViewField,
+      });
+      const toggle = component.getByTestId(
+        'optionsListControl__requiredSelectionsAdditionalSetting'
+      );
+      await userEvent.click(toggle);
+      expect(updateState).toHaveBeenCalledWith({ required: true });
+      await userEvent.click(toggle);
+      expect(updateState).toHaveBeenLastCalledWith({ required: false });
+    });
+
+    test('starts checked when the initial state is required', () => {
+      const component = mountComponent({
+        initialState: getMockedState({ required: true }),
+        field: { type: 'string' } as DataViewField,
+      });
+      expect(
+        component.getByTestId('optionsListControl__requiredSelectionsAdditionalSetting')
+      ).toBeChecked();
+    });
+  });
 
   describe('run past timeout', () => {
     test('can toggle the setting', async () => {
@@ -68,7 +110,7 @@ describe('Options list sorting button', () => {
       const toggle = component.getByTestId('optionsListControl__runPastTimeoutAdditionalSetting');
       expect(toggle.getAttribute('aria-checked')).toBe('false');
       await userEvent.click(toggle);
-      expect(updateState).toBeCalledWith({ run_past_timeout: true });
+      expect(updateState).toHaveBeenCalledWith({ run_past_timeout: true });
       expect(toggle.getAttribute('aria-checked')).toBe('true');
     });
 
@@ -93,7 +135,7 @@ describe('Options list sorting button', () => {
     expect(component.container.querySelector('input#single')).toBeChecked();
 
     await userEvent.click(multiSelect!);
-    expect(updateState).toBeCalledWith({ single_select: false });
+    expect(updateState).toHaveBeenCalledWith({ single_select: false });
     expect(multiSelect).toBeChecked();
     expect(component.container.querySelector('input#single')).not.toBeChecked();
   });
@@ -159,6 +201,7 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'string' } as DataViewField}
+              canBeRequired
               updateState={updateState}
               setControlEditorValid={jest.fn()}
             />
@@ -176,13 +219,14 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'ip' } as DataViewField} // initial search technique IS valid
+              canBeRequired
               updateState={jest.fn()}
               setControlEditorValid={jest.fn()}
             />
           </OptionsListControlContext.Provider>
         );
 
-        expect(updateState).toBeCalledWith({ search_technique: 'exact' });
+        expect(updateState).toHaveBeenCalledWith({ search_technique: 'exact' });
         expect(component.container.querySelector('input#prefix')).not.toBeChecked();
         expect(component.container.querySelector('input#exact')).toBeChecked();
         expect(component.container.querySelector('input#wildcard')).toBeNull();
@@ -195,6 +239,7 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'string' } as DataViewField}
+              canBeRequired
               updateState={updateState}
               setControlEditorValid={jest.fn()}
             />{' '}
@@ -209,7 +254,7 @@ describe('Options list sorting button', () => {
         /** responds to change in search technique */
         const exactSearch = component.container.querySelector('input#exact');
         await userEvent.click(exactSearch!);
-        expect(updateState).toBeCalledWith({ search_technique: 'exact' });
+        expect(updateState).toHaveBeenCalledWith({ search_technique: 'exact' });
         expect(component.container.querySelector('input#prefix')).not.toBeChecked();
         expect(exactSearch).toBeChecked();
         expect(component.container.querySelector('input#wildcard')).not.toBeChecked();
@@ -220,13 +265,14 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'number' } as DataViewField} // current selected search technique IS valid, initial state is not
+              canBeRequired
               updateState={jest.fn()}
               setControlEditorValid={jest.fn()}
             />
           </OptionsListControlContext.Provider>
         );
 
-        expect(updateState).toBeCalledWith({ search_technique: 'exact' });
+        expect(updateState).toHaveBeenCalledWith({ search_technique: 'exact' });
       });
 
       test('if neither the initial or current search technique is valid, revert to the default', async () => {
@@ -236,6 +282,7 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'string' } as DataViewField}
+              canBeRequired
               updateState={updateState}
               setControlEditorValid={jest.fn()}
             />
@@ -245,7 +292,7 @@ describe('Options list sorting button', () => {
         /** responds to change in search technique */
         const prefixSearch = component.container.querySelector('input#prefix');
         await userEvent.click(prefixSearch!);
-        expect(updateState).toBeCalledWith({ search_technique: 'prefix' });
+        expect(updateState).toHaveBeenCalledWith({ search_technique: 'prefix' });
 
         /** responds to the field type changing */
         component.rerender(
@@ -253,13 +300,14 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'number' } as DataViewField} // neither initial nor current search technique is valid
+              canBeRequired
               updateState={jest.fn()}
               setControlEditorValid={jest.fn()}
             />
           </OptionsListControlContext.Provider>
         );
 
-        expect(updateState).toBeCalledWith({ search_technique: 'exact' });
+        expect(updateState).toHaveBeenCalledWith({ search_technique: 'exact' });
       });
     });
   });

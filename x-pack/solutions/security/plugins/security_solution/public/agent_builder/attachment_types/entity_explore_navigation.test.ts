@@ -10,6 +10,17 @@ import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { ISessionService } from '@kbn/data-plugin/public';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import {
+  decodeFlyoutV2UrlParam,
+  FLYOUT_V2_URL_PARAM,
+} from '../../flyout_v2/shared/url_state/flyout_v2_url_param';
+import { FLYOUT_ORIGIN } from '../../common/lib/telemetry/events/flyout_v2/types';
+import {
+  EntityDetailsLeftPanelTab,
+  RiskScoreLeftPanelSubTab,
+} from '../../flyout_v2/shared/components/left_panel_header';
+import {
+  buildEntityFlyoutV2NavigationState,
+  buildEntityRightPanel,
   getAgentBuilderLastAgentIdForSecurityOpenChat,
   getHostNameForHostDetailsUrl,
   getServiceNameForServiceDetailsUrl,
@@ -162,6 +173,145 @@ describe('entity_explore_navigation', () => {
     });
   });
 
+  describe('buildEntityRightPanel', () => {
+    it.each(['host', 'user', 'service'] as const)(
+      'carries mode "resolved" into the %s panel params',
+      (identifierType) => {
+        const panel = buildEntityRightPanel({
+          identifierType,
+          identifier: 'alpha',
+          entityStoreId: `${identifierType}:alpha`,
+          mode: 'resolved',
+        });
+        expect(panel?.params).toMatchObject({ mode: 'resolved' });
+      }
+    );
+
+    it('leaves mode out when the identifier has none', () => {
+      const panel = buildEntityRightPanel({
+        identifierType: 'host',
+        identifier: 'alpha',
+        entityStoreId: 'host:alpha',
+      });
+      expect(panel?.params).not.toHaveProperty('mode');
+    });
+
+    it('puts mode "resolved" on the flyout v2 descriptor', () => {
+      const panel = buildEntityRightPanel({
+        identifierType: 'host',
+        identifier: 'alpha',
+        entityStoreId: 'host:alpha',
+        mode: 'resolved',
+      });
+      const [descriptor] = buildEntityFlyoutV2NavigationState({
+        preview: [],
+        right: panel!,
+      }) as Array<{ mode?: string }>;
+      expect(descriptor.mode).toBe('resolved');
+    });
+  });
+
+  describe('buildEntityFlyoutV2NavigationState', () => {
+    it.each([
+      ['host-panel', 'hostName', 'web-01', 'host'],
+      ['user-panel', 'userName', 'alice', 'user'],
+      ['service-panel', 'serviceName', 'auth-api', 'service'],
+    ] as const)('maps %s to a %s descriptor', (panelId, nameParam, entityName, kind) => {
+      expect(
+        buildEntityFlyoutV2NavigationState({
+          preview: [],
+          right: {
+            id: panelId,
+            params: {
+              [nameParam]: entityName,
+              entityId: `${kind}:entity-id`,
+              scopeId: 'agent-builder-entity-card',
+            },
+          },
+        })
+      ).toEqual([
+        {
+          kind,
+          [`${kind}Name`]: entityName,
+          entityId: `${kind}:entity-id`,
+          scopeId: 'agent-builder-entity-card',
+          origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
+        },
+      ]);
+    });
+
+    it('maps an entity investigation panel to a v2 tool and child entity stack', () => {
+      expect(
+        buildEntityFlyoutV2NavigationState({
+          preview: [],
+          left: { path: { tab: EntityDetailsLeftPanelTab.GRAPH_VIEW } },
+          right: {
+            id: 'host-panel',
+            params: {
+              hostName: 'web-01',
+              entityId: 'host:web-01',
+              scopeId: 'agent-builder-entity-card',
+            },
+          },
+        })
+      ).toEqual([
+        {
+          kind: 'entityGraphView',
+          entityId: 'host:web-01',
+          scopeId: 'agent-builder-entity-card',
+          entityName: 'web-01',
+          entityType: 'host',
+          origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
+        },
+        {
+          kind: 'host',
+          hostName: 'web-01',
+          entityId: 'host:web-01',
+          scopeId: 'agent-builder-entity-card',
+          origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
+        },
+      ]);
+    });
+
+    it('forwards the risk_inputs resolution subTab onto the entityRiskInputs descriptor', () => {
+      expect(
+        buildEntityFlyoutV2NavigationState({
+          preview: [],
+          left: {
+            path: {
+              tab: EntityDetailsLeftPanelTab.RISK_INPUTS,
+              subTab: RiskScoreLeftPanelSubTab.RESOLUTION,
+            },
+          },
+          right: {
+            id: 'user-panel',
+            params: {
+              userName: 'alice',
+              entityId: 'user:alice',
+              scopeId: 'agent-builder-risk-history',
+            },
+          },
+        })
+      ).toEqual([
+        {
+          kind: 'entityRiskInputs',
+          entityType: 'user',
+          entityName: 'alice',
+          entityId: 'user:alice',
+          subTab: 'resolution',
+          origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
+        },
+        {
+          kind: 'user',
+          userName: 'alice',
+          entityId: 'user:alice',
+          scopeId: 'agent-builder-risk-history',
+          origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
+        },
+      ]);
+    });
+  });
+
   describe('navigation helpers', () => {
     const EA_HOME_PATH = '/app/security/entity_analytics_home_page';
     const OTHER_PATH = '/app/security/alerts';
@@ -169,7 +319,7 @@ describe('entity_explore_navigation', () => {
     const buildApplicationMock = (): jest.Mocked<ApplicationStart> =>
       ({
         navigateToApp: jest.fn(),
-      } as unknown as jest.Mocked<ApplicationStart>);
+      }) as unknown as jest.Mocked<ApplicationStart>;
 
     const buildSearchSessionMock = (): jest.Mocked<Pick<ISessionService, 'clear'>> => ({
       clear: jest.fn(),
@@ -178,7 +328,7 @@ describe('entity_explore_navigation', () => {
     const buildChromeMock = (sidebarAppId: string | null = 'agentBuilder') =>
       ({
         sidebar: { getCurrentAppId: () => sidebarAppId },
-      } as never);
+      }) as never;
 
     const buildAgentBuilderNavigationMock = (): jest.Mocked<
       Pick<AgentBuilderPluginStart, 'toggleChat' | 'openChat'>
@@ -208,7 +358,10 @@ describe('entity_explore_navigation', () => {
         navigateToEntityAnalyticsWithFlyoutInApp({
           application,
           appId: 'securitySolutionUI',
-          flyout: { right: { id: 'service-panel', params: { serviceName: 'svc-a' } } },
+          flyout: {
+            preview: [],
+            right: { id: 'service-panel', params: { serviceName: 'svc-a' } },
+          },
         });
 
         expect(application.navigateToApp).toHaveBeenCalledTimes(1);
@@ -220,7 +373,44 @@ describe('entity_explore_navigation', () => {
         expect(params.get('watchlistId')).toBe('wl-123');
         expect(params.get('watchlistName')).toBe('VIPs');
         expect(params.get('groupBy')).toBe('resolution');
-        expect(params.get('flyout')).toContain('right');
+        expect(params.get(FLYOUT_V2_URL_PARAM)).not.toBeNull();
+      });
+
+      it('writes flyoutV2 and removes a stale legacy flyout', () => {
+        const application = buildApplicationMock();
+        window.history.replaceState({}, '', `${EA_HOME_PATH}?flyout=stale&watchlistId=wl-123`);
+
+        navigateToEntityAnalyticsWithFlyoutInApp({
+          application,
+          appId: 'securitySolutionUI',
+          flyout: {
+            preview: [],
+            right: {
+              id: 'user-panel',
+              params: {
+                userName: 'alice',
+                entityId: 'user:alice@default',
+                scopeId: 'agent-builder-entity-card',
+              },
+            },
+          },
+        });
+
+        const [, options] = application.navigateToApp.mock.calls[0];
+        const path = (options as { path?: string }).path ?? '';
+        const params = new URLSearchParams(path.startsWith('?') ? path.slice(1) : path);
+
+        expect(params.get('flyout')).toBeNull();
+        expect(params.get('watchlistId')).toBe('wl-123');
+        expect(decodeFlyoutV2UrlParam(params.get(FLYOUT_V2_URL_PARAM))).toEqual([
+          {
+            kind: 'user',
+            userName: 'alice',
+            entityId: 'user:alice@default',
+            scopeId: 'agent-builder-entity-card',
+            origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
+          },
+        ]);
       });
 
       it('clears the search session before navigateToApp is called (cross-app)', () => {
@@ -230,7 +420,11 @@ describe('entity_explore_navigation', () => {
         navigateToEntityAnalyticsWithFlyoutInApp({
           application,
           appId: 'securitySolutionUI',
-          flyout: { left: { id: 'l' }, right: { id: 'r' }, preview: [] },
+          flyout: {
+            preview: [],
+            left: { path: {} },
+            right: { id: 'host-panel', params: { hostName: 'web-01' } },
+          },
           searchSession: searchSession as unknown as ISessionService,
         });
 
@@ -248,7 +442,11 @@ describe('entity_explore_navigation', () => {
           navigateToEntityAnalyticsWithFlyoutInApp({
             application,
             appId: 'securitySolutionUI',
-            flyout: { left: { id: 'l' }, right: { id: 'r' }, preview: [] },
+            flyout: {
+              preview: [],
+              left: { path: {} },
+              right: { id: 'host-panel', params: { hostName: 'web-01' } },
+            },
           })
         ).not.toThrow();
         expect(application.navigateToApp).toHaveBeenCalledTimes(1);
@@ -265,7 +463,10 @@ describe('entity_explore_navigation', () => {
           navigateToEntityAnalyticsWithFlyoutInApp({
             application,
             appId: 'securitySolutionUI',
-            flyout: { right: { id: 'host-panel', params: { hostName: 'web-01' } } },
+            flyout: {
+              preview: [],
+              right: { id: 'host-panel', params: { hostName: 'web-01' } },
+            },
           });
 
           expect(application.navigateToApp).toHaveBeenCalledTimes(1);
@@ -278,7 +479,10 @@ describe('entity_explore_navigation', () => {
           navigateToEntityAnalyticsWithFlyoutInApp({
             application,
             appId: 'securitySolutionUI',
-            flyout: { right: { id: 'host-panel', params: { hostName: 'web-01' } } },
+            flyout: {
+              preview: [],
+              right: { id: 'host-panel', params: { hostName: 'web-01' } },
+            },
             agentBuilder: agentBuilder as unknown as AgentBuilderPluginStart,
             chrome: buildChromeMock(),
           });
@@ -293,7 +497,10 @@ describe('entity_explore_navigation', () => {
           navigateToEntityAnalyticsWithFlyoutInApp({
             application,
             appId: 'securitySolutionUI',
-            flyout: { right: { id: 'host-panel', params: { hostName: 'web-01' } } },
+            flyout: {
+              preview: [],
+              right: { id: 'host-panel', params: { hostName: 'web-01' } },
+            },
             searchSession: searchSession as unknown as ISessionService,
           });
 

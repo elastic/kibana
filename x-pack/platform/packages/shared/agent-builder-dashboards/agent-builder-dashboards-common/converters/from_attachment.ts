@@ -9,9 +9,11 @@ import type {
   DashboardPanel,
   DashboardSection,
   DashboardState,
-} from '@kbn/dashboard-plugin/server';
+} from '@kbn/as-code-dashboard-schema';
 import { isLensAPIFormat, LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
+import { toHjsonSpec } from '@kbn/vega-utils';
 import type {
   AttachmentPanel,
   DashboardSection as AgentDashboardSection,
@@ -22,9 +24,15 @@ import { EMPTY_DASHBOARD_STATE } from '../dashboard_state_helpers';
 
 /**
  * Converts an AttachmentPanel to a DashboardPanel.
- * For Lens panels with API format attributes, converts to internal format.
+ * - Lens panels with API-format attributes are converted to internal format.
+ * - Vega panels from attachments saved before Vega panels were native carry a string spec,
+ *   which is HJSON (JSON included).
  */
 const buildPanelFromConfig = ({ config, type, id, grid }: AttachmentPanel): DashboardPanel => {
+  if (type === VEGA_EMBEDDABLE_TYPE && typeof config.spec === 'string') {
+    return { type, id, grid, config: { ...config, spec: toHjsonSpec(config.spec) } };
+  }
+
   let configObject = config;
   if (type === LENS_EMBEDDABLE_TYPE && isLensAPIFormat(config)) {
     const lensAttributes = new LensConfigBuilder().fromAPIFormat(config);

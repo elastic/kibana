@@ -7,10 +7,12 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@kbn/react-query';
-import { getESQLResults } from '@kbn/esql-utils';
 import { Parser } from '@elastic/esql';
 import type { EuiDataGridColumn } from '@elastic/eui';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import type { CPSPluginStart } from '@kbn/cps/public';
+import type { ProjectRouting } from '@kbn/es-query';
+import { getRuleProjectRouting } from '../../utils/get_rule_project_routing';
 
 export interface QueryColumn extends EuiDataGridColumn {
   esType: string;
@@ -39,7 +41,24 @@ interface UseQueryExecutionParams {
   timeField: string;
   timeRange: TimeRange;
   data: DataPublicPluginStart;
+  cps?: CPSPluginStart;
+  /**
+   * The active tab. Each tab remembers its own last-executed query/time
+   * range/time field, so switching tabs shows that tab's own cached result —
+   * never another tab's — without re-running or clearing anything. Defaults
+   * to a single shared tab for callers with no tab concept.
+   */
+  tab?: string;
 }
+
+interface TabExecution {
+  query: string;
+  timeRange: TimeRange;
+  timeField: string;
+  projectRouting: ProjectRouting;
+}
+
+const DEFAULT_TAB = 'default';
 
 function formatCellValue(value: unknown): string | null {
   if (value === null || value === undefined) return null;
@@ -79,11 +98,17 @@ export const useQueryExecution = ({
   timeField,
   timeRange,
   data,
+  cps,
+  tab = DEFAULT_TAB,
 }: UseQueryExecutionParams): QueryExecutionResult => {
   const queryClient = useQueryClient();
-  const [executionQuery, setExecutionQuery] = useState<string | null>(null);
-  const [executionTimeRange, setExecutionTimeRange] = useState<TimeRange | null>(null);
-  const [executionTimeField, setExecutionTimeField] = useState<string | null>(null);
+  const [executionsByTab, setExecutionsByTab] = useState<Record<string, TabExecution>>({});
+
+  const activeExecution = executionsByTab[tab];
+  const executionQuery = activeExecution?.query ?? null;
+  const executionTimeRange = activeExecution?.timeRange ?? null;
+  const executionTimeField = activeExecution?.timeField ?? null;
+  const executionProjectRouting = activeExecution?.projectRouting;
 
   const canExecute = Boolean(executionQuery?.trim() && executionTimeField?.trim());
 
@@ -94,15 +119,21 @@ export const useQueryExecution = ({
 
     const queryWithTime = injectTimeFilter(executionQuery, executionTimeField);
 
-    const result = await getESQLResults({
-      esqlQuery: queryWithTime,
-      search: data.search.search,
+    const { rawResponse } = await data.search.esql({
+      query: queryWithTime,
       dropNullColumns: true,
-      timeRange: executionTimeRange,
+      kibanaQueryContext: { timeRange: executionTimeRange },
+      projectRouting: executionProjectRouting,
     });
 
-    return result.response;
-  }, [executionQuery, executionTimeRange, executionTimeField, data.search.search]);
+    return rawResponse;
+  }, [
+    executionQuery,
+    executionTimeRange,
+    executionTimeField,
+    executionProjectRouting,
+    data.search,
+  ]);
 
   const {
     data: response,
@@ -110,7 +141,13 @@ export const useQueryExecution = ({
     isError,
     error,
   } = useQuery({
-    queryKey: ['composeDiscoverQuery', executionQuery, executionTimeRange, executionTimeField],
+    queryKey: [
+      'composeDiscoverQuery',
+      executionQuery,
+      executionTimeRange,
+      executionTimeField,
+      executionProjectRouting,
+    ],
     queryFn: fetchResults,
     enabled: canExecute,
     keepPreviousData: true,
@@ -118,38 +155,46 @@ export const useQueryExecution = ({
     retry: false,
   });
 
-  // Refs ensure run() always reads the latest param values, avoiding stale
-  // closures when the user switches tabs and immediately clicks Run.
-  const paramsRef = useRef({ query, timeField, timeRange });
-  paramsRef.current = { query, timeField, timeRange };
+  /*
+   * Refs ensure run() always reads the latest param values, avoiding stale
+   * closures when the user switches tabs and immediately clicks Run.
+   */
+  const paramsRef = useRef({ query, timeField, timeRange, tab });
+  paramsRef.current = { query, timeField, timeRange, tab };
 
-  const execRef = useRef({
-    query: executionQuery,
-    timeRange: executionTimeRange,
-    timeField: executionTimeField,
-  });
-  execRef.current = {
-    query: executionQuery,
-    timeRange: executionTimeRange,
-    timeField: executionTimeField,
-  };
+  const execRef = useRef(activeExecution);
+  execRef.current = activeExecution;
 
   const run = useCallback(() => {
-    const { query: q, timeField: tf, timeRange: tr } = paramsRef.current;
+    const { query: q, timeField: tf, timeRange: tr, tab: activeTab } = paramsRef.current;
     const exec = execRef.current;
     const trimmed = q.trim();
     if (!trimmed) return;
 
-    const rangeChanged = exec.timeRange?.from !== tr.from || exec.timeRange?.to !== tr.to;
-    const fieldChanged = exec.timeField !== tf;
-    if (trimmed === exec.query && !rangeChanged && !fieldChanged) {
-      queryClient.invalidateQueries({ queryKey: ['composeDiscoverQuery'] });
+    // Resolved on each run since the CPS space default loads asynchronously
+    const projectRouting = getRuleProjectRouting(trimmed, cps);
+
+    const rangeChanged = exec?.timeRange.from !== tr.from || exec?.timeRange.to !== tr.to;
+    const fieldChanged = exec?.timeField !== tf;
+    const routingChanged = exec?.projectRouting !== projectRouting;
+    if (exec && trimmed === exec.query && !rangeChanged && !fieldChanged && !routingChanged) {
+      queryClient.invalidateQueries({
+        queryKey: [
+          'composeDiscoverQuery',
+          exec.query,
+          exec.timeRange,
+          exec.timeField,
+          exec.projectRouting,
+        ],
+        exact: true,
+      });
     } else {
-      setExecutionQuery(trimmed);
-      setExecutionTimeRange({ ...tr });
-      setExecutionTimeField(tf);
+      setExecutionsByTab((prev) => ({
+        ...prev,
+        [activeTab]: { query: trimmed, timeRange: { ...tr }, timeField: tf, projectRouting },
+      }));
     }
-  }, [queryClient]);
+  }, [queryClient, cps]);
 
   const columns: QueryColumn[] = useMemo(
     () =>

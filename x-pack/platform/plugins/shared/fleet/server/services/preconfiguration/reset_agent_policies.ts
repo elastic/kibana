@@ -15,17 +15,18 @@ import { setupFleet } from '../setup';
 import {
   AGENT_POLICY_SAVED_OBJECT_TYPE,
   SO_SEARCH_LIMIT,
-  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
   PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
 } from '../../constants';
-import { agentPolicyService } from '../agent_policy';
-import { packagePolicyService } from '../package_policy';
+import { agentPolicyService, getAgentPolicySavedObjectType } from '../agent_policy';
+import { auditLoggingService } from '../audit_logging';
+import { packagePolicyService, getPackagePolicySavedObjectType } from '../package_policy';
 import { getAgentsByKuery, forceUnenrollAgent } from '../agents';
 import { listEnrollmentApiKeys, deleteEnrollmentApiKeys } from '../api_keys';
 import type { AgentPolicy } from '../../types';
 import { AgentPolicyInvalidError } from '../../errors';
 
 import { MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS_20 } from '../../constants';
+import { buildPolicyBaseIdsWithFallbackKuery } from '../../../common/services/version_specific_policies_utils';
 
 export async function resetPreconfiguredAgentPolicies(
   soClient: SavedObjectsClientContract,
@@ -64,7 +65,8 @@ async function _deleteGhostPackagePolicies(
     return;
   }
 
-  const objects = policyIds.map((id) => ({ id, type: AGENT_POLICY_SAVED_OBJECT_TYPE }));
+  const savedObjectType = await getAgentPolicySavedObjectType();
+  const objects = policyIds.map((id) => ({ id, type: savedObjectType }));
   const agentPolicyExistsMap = (await soClient.bulkGet(objects)).saved_objects.reduce((acc, so) => {
     if (isSavedObjectErrorResult(so) && so.error.statusCode === 404) {
       acc.set(so.id, false);
@@ -74,6 +76,7 @@ async function _deleteGhostPackagePolicies(
     return acc;
   }, new Map<string, boolean>());
 
+  const packagePolicySavedObjectType = await getPackagePolicySavedObjectType();
   await pMap(
     packagePolicies,
     (packagePolicy) => {
@@ -81,7 +84,20 @@ async function _deleteGhostPackagePolicies(
         packagePolicy.policy_ids.every((policyId) => agentPolicyExistsMap.get(policyId) === false)
       ) {
         logger.info(`Deleting ghost package policy ${packagePolicy.name} (${packagePolicy.id})`);
-        return soClient.delete(PACKAGE_POLICY_SAVED_OBJECT_TYPE, packagePolicy.id);
+        // Reset runs on the internal client (which bypasses the security extension), so emit the
+        // audit event explicitly to keep this cleanup delete caller-attributed.
+        auditLoggingService.writeCustomSoAuditLog({
+          action: 'delete',
+          id: packagePolicy.id,
+          name: packagePolicy.name,
+          savedObjectType: packagePolicySavedObjectType,
+        });
+        return soClient.delete(packagePolicySavedObjectType, packagePolicy.id).catch((err) => {
+          if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
+            return undefined;
+          }
+          throw err;
+        });
       }
     },
     {
@@ -107,16 +123,26 @@ async function _deletePreconfigurationDeleteRecord(
   if (deletionRecordSavedObjects.length > 0) {
     await pMap(
       deletionRecordSavedObjects,
-      (savedObject) =>
-        soClient
+      (savedObject) => {
+        // Reset runs on the internal client (which bypasses the security extension), so emit the
+        // audit event explicitly to keep this cleanup delete caller-attributed. Log the agent policy
+        // id held in the record's attributes (the record's own saved-object id is randomly
+        // generated) so this delete event correlates with the create event emitted when the policy
+        // was deleted.
+        auditLoggingService.writeCustomSoAuditLog({
+          action: 'delete',
+          id: savedObject.attributes.id,
+          savedObjectType: PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+        });
+        return soClient
           .delete(PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE, savedObject.id)
           .catch((err) => {
             if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
               return undefined;
             }
             throw err;
-          }),
-
+          });
+      },
       {
         concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS_20,
       }
@@ -162,7 +188,7 @@ async function _deleteExistingData(
   const { agents } = await getAgentsByKuery(esClient, soClient, {
     showInactive: true,
     perPage: SO_SEARCH_LIMIT,
-    kuery: existingPolicies.map((policy) => `policy_id:"${escapeQuotes(policy.id)}"`).join(' or '),
+    kuery: buildPolicyBaseIdsWithFallbackKuery(existingPolicies.map((policy) => policy.id)),
   });
 
   // Delete

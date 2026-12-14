@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/profiling-plugin",
   "owner": [
-    "@elastic/obs-presentation-team"
+    "@elastic/obs-signals-logs-team"
   ],
   "group": "observability",
   "visibility": "private",
@@ -38,7 +38,6 @@
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils"
     ]
   }
 }

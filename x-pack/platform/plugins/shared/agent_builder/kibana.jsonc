@@ -17,15 +17,15 @@
       "aiAssistantManagementSelection",
       "data",
       "dataViews",
+      "embeddable",
       "uiActions",
       "esql",
       "features",
       "inference",
-      "kibanaUtils",
       "lens",
       "licensing",
       "management",
-      "agentContextLayer",
+      "agentBuilderSml",
       "share",
       "spaces",
       "stackConnectors",
@@ -35,15 +35,20 @@
       "unifiedSearch",
       "esUiShared",
       "workflowsExtensions",
-      "searchInferenceEndpoints"
+      "searchInferenceEndpoints",
+      "files",
+      "isomer"
     ],
     "requiredBundles": [
       "kibanaReact",
       "usageCollection",
-      "security"
+      "security",
+      "presentationUtil"
     ],
     "optionalPlugins": [
       "cloud",
+      "contextEngine",
+      "cps",
       "evals",
       "licenseManagement",
       "security",

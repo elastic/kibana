@@ -36,7 +36,7 @@ type ContentListFilterOptions<TOption, TValue extends string> =
 export interface ContentListFilterDefinition<
   TItem extends UserContentCommonSchema = UserContentCommonSchema,
   TValue extends string = string,
-  TOption = unknown
+  TOption = unknown,
 > {
   /** Unique filter id; also used as the query field name when `queryField` is omitted. */
   id: string;
@@ -46,7 +46,11 @@ export interface ContentListFilterDefinition<
   queryField?: string;
   /** Extracts the filterable value(s) from a single item. */
   getItemValue: (item: TItem) => MaybeArray<TValue>;
-  /** Static option list or a descriptor for deriving options from a data array. */
+  /**
+   * Static option list or a descriptor for deriving options from a data array.
+   * Omit to let the toolbar control derive options from the values present in
+   * the current list (faceted), like the built-in tag and created-by filters.
+   */
   options?: ContentListFilterOptions<TOption, TValue>;
   /** Shown when the option list is empty. */
   emptyMessage?: string;
@@ -124,7 +128,7 @@ const toArray = <TValue extends string>(value: MaybeArray<TValue>): TValue[] => 
 export const defineContentListFilter = <
   TItem extends UserContentCommonSchema,
   TValue extends string = string,
-  TOption = unknown
+  TOption = unknown,
 >(
   definition: ContentListFilterDefinition<TItem, TValue, TOption>
 ): ResolvedContentListFilter<TValue> => {

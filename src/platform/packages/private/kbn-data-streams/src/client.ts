@@ -10,7 +10,7 @@
 import type { Logger } from '@kbn/logging';
 import type { TransportRequestOptionsWithOutMeta } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import type api from '@elastic/elasticsearch/lib/api/types';
+import type * as api from '@elastic/elasticsearch/lib/api/types';
 import type { GetFieldsOf, MappingsDefinition } from '@kbn/es-mappings';
 import type {
   AnyDataStreamDefinition,
@@ -39,9 +39,8 @@ export const DEFAULT_SPACE = 'default';
 export class DataStreamClient<
   MappingsInDefinition extends MappingsDefinition,
   FullDocumentType extends GetFieldsOf<MappingsInDefinition> = GetFieldsOf<MappingsInDefinition>,
-  SRM extends BaseSearchRuntimeMappings = never
-> implements IDataStreamClient<MappingsInDefinition, FullDocumentType, SRM>
-{
+  SRM extends BaseSearchRuntimeMappings = never,
+> implements IDataStreamClient<MappingsInDefinition, FullDocumentType, SRM> {
   private readonly runtimeFields: string[];
   private constructor(
     private readonly client: ElasticsearchClient,
@@ -63,15 +62,21 @@ export class DataStreamClient<
   public static async initialize<
     MappingsInDefinition extends MappingsDefinition,
     FullDocumentType extends GetFieldsOf<MappingsInDefinition> = GetFieldsOf<MappingsInDefinition>,
-    SRM extends BaseSearchRuntimeMappings = never
+    SRM extends BaseSearchRuntimeMappings = never,
   >(args: {
     dataStream: DataStreamDefinition<MappingsInDefinition, FullDocumentType, SRM>;
     elasticsearchClient: ElasticsearchClient;
     logger: Logger;
     lazyCreation?: boolean;
+    /** When true, additional dev-only safety checks run (e.g. system data stream verification). */
+    devMode?: boolean;
   }) {
     validateClientArgs(args);
-    const { dataStreamReady } = await initialize({ ...args, lazyCreation: args.lazyCreation });
+    const { dataStreamReady } = await initialize({
+      ...args,
+      lazyCreation: args.lazyCreation,
+      devMode: args.devMode,
+    });
     if (!dataStreamReady) {
       return;
     }
@@ -148,7 +153,7 @@ export class DataStreamClient<
   public static fromDefinition<
     MappingsInDefinition extends MappingsDefinition,
     FullDocumentType extends GetFieldsOf<MappingsInDefinition> = GetFieldsOf<MappingsInDefinition>,
-    SRM extends BaseSearchRuntimeMappings = never
+    SRM extends BaseSearchRuntimeMappings = never,
   >(args: {
     dataStream: DataStreamDefinition<MappingsInDefinition, FullDocumentType, SRM>;
     elasticsearchClient: ElasticsearchClient;

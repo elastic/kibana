@@ -16,7 +16,7 @@ const mockDispatch = jest.fn();
 const mockGetState = jest.fn();
 const refreshAction = { type: 'fetchAllRenderables' };
 
-jest.mock('react-redux', () => ({
+jest.mock('react-redux-v7', () => ({
   useDispatch: () => mockDispatch,
   useSelector: (selector: any) => selector(mockGetState()),
 }));
@@ -29,12 +29,13 @@ const getMockedContext = (context: any) =>
   ({
     refreshInterval: 0,
     ...context,
-  } as WorkpadRoutingContextType);
+  }) as WorkpadRoutingContextType;
 
 const getContextWrapper =
   (context: WorkpadRoutingContextType) =>
-  ({ children }: PropsWithChildren) =>
-    <WorkpadRoutingContext.Provider value={context}>{children}</WorkpadRoutingContext.Provider>;
+  ({ children }: PropsWithChildren) => (
+    <WorkpadRoutingContext.Provider value={context}>{children}</WorkpadRoutingContext.Provider>
+  );
 
 describe('useRefreshHelper', () => {
   beforeEach(() => {

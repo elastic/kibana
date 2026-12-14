@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { DataView } from '@kbn/data-views-plugin/common';
 import type { CoreStart } from '@kbn/core/public';
 import type { DefaultEmbeddableApi } from '@kbn/embeddable-plugin/public';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
@@ -14,17 +15,19 @@ import type {
   SeverityThreshold,
 } from '@kbn/ml-server-schemas/embeddables/anomaly_charts';
 import type { SingleMetricViewerEmbeddableState } from '@kbn/ml-server-schemas/embeddables/single_metric_viewer';
+import type { AnomalySwimLaneEmbeddableState } from '@kbn/ml-server-schemas/embeddables/anomaly_swimlane';
 import type { AnomalySingleMetricViewerEmbeddableType } from '@kbn/ml-common-types/embeddables/single_metric_viewer';
 import type {
   EmbeddableApiContext,
   HasEditCapabilities,
   HasParentApi,
+  CanCancelRequests,
   HasType,
   PublishesUnifiedSearch,
   PublishingSubject,
   PublishesTimeRange,
   PublishesWritableTitle,
-  PublishesDataViews,
+  PublishesDataSources,
 } from '@kbn/presentation-publishing';
 import { type BehaviorSubject } from 'rxjs';
 import type { JobId } from '@kbn/ml-common-types/anomaly_detection_jobs/job';
@@ -55,8 +58,7 @@ export type MlEmbeddableTypes =
  * Common API for all ML embeddables
  */
 export interface MlEmbeddableBaseApi<StateType extends object = object>
-  extends DefaultEmbeddableApi<StateType>,
-    PublishesTimeRange {}
+  extends DefaultEmbeddableApi<StateType>, PublishesTimeRange {}
 
 export type MlEntity = Record<string, MlEntityField['fieldValue']>;
 
@@ -68,7 +70,7 @@ export interface AnomalySwimlaneServices {
 export type AnomalySwimlaneEmbeddableServices = [
   CoreStart,
   MlDependencies,
-  AnomalySwimlaneServices
+  AnomalySwimlaneServices,
 ];
 
 export type EditSwimLaneActionApi = HasType<AnomalySwimLaneEmbeddableType> &
@@ -103,7 +105,8 @@ export interface AnomalyChartsDataLoadingApi {
 export type AnomalyChartsApi = AnomalyChartsComponentApi & AnomalyChartsDataLoadingApi;
 
 export type AnomalyChartsEmbeddableApi = MlEmbeddableBaseApi<AnomalyChartsEmbeddableState> &
-  PublishesDataViews &
+  CanCancelRequests &
+  PublishesDataSources<DataView> &
   PublishesWritableTitle &
   HasEditCapabilities &
   AnomalyChartsApi;
@@ -124,6 +127,13 @@ export type AnomalyChartsAttachmentState = AnomalyChartsEmbeddableState & {
   filters?: Filter[];
 };
 
+/** Cases store query/filters next to the embeddable state; the embeddable schema itself doesn't persist them. */
+export type AnomalySwimLaneAttachmentState = AnomalySwimLaneEmbeddableState & {
+  id?: string;
+  query?: Query;
+  filters?: Filter[];
+};
+
 export interface AnomalyChartsAttachmentApi extends AnomalyChartsApi {
   parentApi: {
     query$: BehaviorSubject<Query | undefined>;
@@ -137,6 +147,7 @@ export interface AnomalyChartsAttachmentApi extends AnomalyChartsApi {
  */
 export type SingleMetricViewerEmbeddableApi =
   MlEmbeddableBaseApi<SingleMetricViewerEmbeddableState> &
+    CanCancelRequests &
     PublishesWritableTitle &
     HasEditCapabilities &
     SingleMetricViewerComponentApi;
@@ -193,7 +204,7 @@ export type AnomalyChartsEmbeddableServices = [CoreStart, MlDependencies, Anomal
 export type SingleMetricViewerEmbeddableServices = [
   CoreStart,
   MlDependencies,
-  SingleMetricViewerServices
+  SingleMetricViewerServices,
 ];
 export interface EditAnomalyChartsPanelContext {
   embeddable: AnomalyChartsEmbeddableApi;
@@ -210,5 +221,5 @@ export type MappedEmbeddableTypeOf<TEmbeddableType extends MlEmbeddableTypes> =
   TEmbeddableType extends AnomalyExplorerChartsEmbeddableType
     ? AnomalyChartsEmbeddableState
     : TEmbeddableType extends AnomalySingleMetricViewerEmbeddableType
-    ? SingleMetricViewerEmbeddableState
-    : unknown;
+      ? SingleMetricViewerEmbeddableState
+      : unknown;

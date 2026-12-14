@@ -8,6 +8,7 @@
  */
 
 import { ES_FIELD_TYPES } from '@kbn/field-types';
+import { EXEMPLARS_FEATURE_FLAG } from '@kbn/metrics-exemplars-common';
 
 // Full screen classes
 export const METRICS_GRID_CLASS = 'metricsGrid';
@@ -17,6 +18,8 @@ export const METRICS_GRID_RESTRICT_BODY_CLASS = `${METRICS_GRID_CLASS}--restrict
 // data-test-subj
 export const METRICS_BREAKDOWN_SELECTOR_DATA_TEST_SUBJ = 'metricsExperienceBreakdownSelector';
 export const METRICS_GRID_PAGINATION_DATA_TEST_SUBJ = 'metricsExperienceGridPagination';
+export const METRICS_TOOLBAR_SEARCH_BUTTON_DATA_TEST_SUBJ = 'metricsExperienceToolbarSearch';
+export const METRICS_TOOLBAR_SEARCH_INPUT_DATA_TEST_SUBJ = 'metricsExperienceGridToolbarSearch';
 
 // Selection limits
 export const MAX_DIMENSIONS_SELECTIONS = 5;
@@ -64,3 +67,35 @@ export const DIMENSION_TYPES = [
 
 // Metric instrument types allowed in the Metrics experience.
 export const ALLOWED_METRIC_TYPES = ['gauge', 'counter', 'histogram'];
+
+export const FEATURE_FLAGS = {
+  IS_EDIT_GRID_SETTINGS_ENABLED: 'discover.metricsExperienceEditGridSettingsEnabled',
+  IS_SORTING_ENABLED: 'discover.metricsExperienceSortEnabled',
+  IS_EXEMPLARS_ENABLED: EXEMPLARS_FEATURE_FLAG,
+  IS_HEATMAPS_ENABLED: 'observability.metricsHeatmapsEnabled',
+  // Gates the latency map next to the RED charts in the traces chart section.
+  IS_TRACES_LATENCY_MAP_ENABLED: 'observability.tracesLatencyMapEnabled',
+} as const;
+
+export type FeatureFlag = (typeof FEATURE_FLAGS)[keyof typeof FEATURE_FLAGS];
+
+// Fallback values used when a feature flag is not configured externally
+export const FEATURE_FLAG_DEFAULTS: Record<FeatureFlag, boolean> = {
+  [FEATURE_FLAGS.IS_EDIT_GRID_SETTINGS_ENABLED]: true,
+  [FEATURE_FLAGS.IS_SORTING_ENABLED]: true,
+  [FEATURE_FLAGS.IS_EXEMPLARS_ENABLED]: false,
+  [FEATURE_FLAGS.IS_HEATMAPS_ENABLED]: true,
+  [FEATURE_FLAGS.IS_TRACES_LATENCY_MAP_ENABLED]: false,
+};
+
+// Metrics grid sort options
+export const METRICS_SORT_BY = {
+  alphabetically: 'alphabetically',
+  recency: 'recency',
+} as const;
+
+// Metrics grid sort directions
+export const METRICS_SORT_DIRECTION = {
+  asc: 'asc',
+  desc: 'desc',
+} as const;

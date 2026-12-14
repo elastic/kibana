@@ -99,7 +99,7 @@ describe('GridLayout', () => {
     layoutComponent.rerender({
       layout,
     });
-    expect(onLayoutChange).not.toBeCalled();
+    expect(onLayoutChange).not.toHaveBeenCalled();
 
     // if layout **has** changed, call `onLayoutChange`
     const newLayout: GridLayoutData = {
@@ -116,7 +116,31 @@ describe('GridLayout', () => {
     layoutComponent.rerender({
       layout: newLayout,
     });
-    expect(onLayoutChange).toBeCalledTimes(1);
+    expect(onLayoutChange).toHaveBeenCalledTimes(1);
+  });
+
+  describe('mobile view class', () => {
+    const originalInnerWidth = window.innerWidth;
+
+    afterEach(() => {
+      window.innerWidth = originalInnerWidth;
+    });
+
+    it('keeps `kbnGrid--mobileView` when React re-renders the className', () => {
+      window.innerWidth = 300;
+      const { rerender } = renderGridLayout({ accessMode: 'VIEW' });
+      const gridLayout = screen.getByTestId('kbnGridLayout');
+      expect(gridLayout).toHaveClass('kbnGrid--static', 'kbnGrid--mobileView');
+
+      rerender({ accessMode: 'VIEW', className: 'customClass' });
+      expect(gridLayout).toHaveClass('customClass', 'kbnGrid--static', 'kbnGrid--mobileView');
+    });
+
+    it('does not add `kbnGrid--mobileView` on wide viewports', () => {
+      window.innerWidth = 2000;
+      renderGridLayout({ accessMode: 'VIEW' });
+      expect(screen.getByTestId('kbnGridLayout')).not.toHaveClass('kbnGrid--mobileView');
+    });
   });
 
   describe('dragging sections', () => {

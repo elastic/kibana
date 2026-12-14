@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import moment from 'moment';
 import useMountedState from 'react-use/lib/useMountedState';
-import type { FC } from 'react';
+import type { FC, Ref } from 'react';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { EuiResizeObserver } from '@elastic/eui';
@@ -23,6 +23,7 @@ import usePrevious from 'react-use/lib/usePrevious';
 import { extractErrorProperties } from '@kbn/ml-error-utils';
 import { tz } from 'moment';
 import { pick, throttle } from 'lodash';
+import type { RequestCancellationManager } from '@kbn/ml-cancellable-search';
 import type { MlDependencies } from '../../application/app';
 import { TimeSeriesExplorerEmbeddableChart } from '../../application/timeseriesexplorer/timeseriesexplorer_embeddable_chart';
 import { APP_STATE_ACTION } from '../../application/timeseriesexplorer/timeseriesexplorer_constants';
@@ -70,6 +71,8 @@ export type SingleMetricViewerPropsWithDeps = SingleMetricViewerProps & {
 
 export interface SingleMetricViewerProps {
   shouldShowForecastButton?: boolean;
+  isInteractive?: boolean;
+
   bounds?: TimeRangeBounds;
   forecastId?: string;
   selectedEntities?: MlEntity;
@@ -81,9 +84,19 @@ export interface SingleMetricViewerProps {
    */
   lastRefresh?: number;
   onRenderComplete?: () => void;
+  onLoading?: (loading: boolean) => void;
   onError?: (error?: Error) => void;
   onForecastIdChange?: (forecastId: string | undefined) => void;
   uuid: string;
+  /**
+   * Reporting readiness for screenshotting. Defaults to false so PDF/PNG waits.
+   */
+  isRenderComplete?: boolean;
+  wrapperRef?: Ref<HTMLDivElement>;
+  /**
+   * Provided by hosts that can cancel in-flight requests, e.g. the embeddable.
+   */
+  requestCancellationManager?: RequestCancellationManager;
 }
 
 type Zoom = AppStateZoom | undefined;
@@ -101,13 +114,18 @@ const SingleMetricViewerWrapper: FC<SingleMetricViewerPropsWithDeps> = ({
   lastRefresh,
   onError,
   onForecastIdChange,
+  onLoading,
   onRenderComplete,
   forecastId,
   selectedDetectorIndex,
   selectedEntities,
   selectedJobId,
   shouldShowForecastButton,
+  isInteractive = true,
   uuid,
+  isRenderComplete,
+  wrapperRef,
+  requestCancellationManager,
 }) => {
   const timeseriesExplorerStyles = useTimeseriesExplorerStyles();
   const annotationStyles = useAnnotationStyles();
@@ -255,10 +273,15 @@ const SingleMetricViewerWrapper: FC<SingleMetricViewerPropsWithDeps> = ({
             padding: '8px',
           }}
           data-test-subj={`mlSingleMetricViewer_${uuid}`}
-          ref={resizeRef}
+          ref={(el) => {
+            resizeRef(el);
+            if (typeof wrapperRef === 'function') {
+              wrapperRef(el);
+            } else if (wrapperRef) {
+              (wrapperRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
+            }
+          }}
           css={[timeseriesExplorerStyles, annotationStyles]}
-          data-shared-item="" // TODO: Remove data-shared-item as part of https://github.com/elastic/kibana/issues/179376
-          data-rendering-count={1}
         >
           <KibanaRenderContextProvider {...startServices}>
             <KibanaContextProvider
@@ -296,9 +319,12 @@ const SingleMetricViewerWrapper: FC<SingleMetricViewerPropsWithDeps> = ({
                       functionDescription={functionDescription}
                       selectedJob={selectedJobWrapper.job}
                       selectedJobStats={selectedJobWrapper.stats}
+                      onLoading={onLoading}
                       onRenderComplete={onRenderComplete}
+                      requestCancellationManager={requestCancellationManager}
                       onForecastComplete={onForecastComplete}
                       shouldShowForecastButton={shouldShowForecastButton}
+                      isInteractive={isInteractive}
                     />
                   )}
               </DatePickerContextProvider>

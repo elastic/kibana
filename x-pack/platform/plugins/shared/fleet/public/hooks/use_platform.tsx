@@ -14,6 +14,7 @@ export type PLATFORM_TYPE =
   | 'mac_aarch64'
   | 'mac_x86_64'
   | 'windows'
+  | 'windows_arm64'
   | 'rpm_aarch64'
   | 'rpm_x86_64'
   | 'deb_aarch64'
@@ -27,6 +28,7 @@ export type EXTENDED_PLATFORM_TYPE =
   | 'mac_aarch64'
   | 'mac_x86_64'
   | 'windows'
+  | 'windows_arm64'
   | 'rpm_aarch64'
   | 'rpm_x86_64'
   | 'deb_aarch64'
@@ -48,36 +50,49 @@ export const PLATFORM_WITH_INSTALL_SERVERS = [
   'mac_aarch64',
   'mac_x86_64',
   'windows',
+  'windows_arm64',
   'windows_msi',
 ];
 
 export const VISIBLE_PLATFORM_OPTIONS: PLATFORM_OPTION[] = [
   {
     id: 'linux_aarch64',
-    label: i18n.translate('xpack.fleet.enrollmentInstructions.platformButtons.linux', {
-      defaultMessage: 'Linux aarch64',
-    }),
+    label: i18n.translate(
+      'xpack.fleet.enrollmentInstructions.platformButtons.linuxAarch64ButtonLabel',
+      {
+        defaultMessage: 'Linux aarch64',
+      }
+    ),
     'data-test-subj': 'platformTypeLinux',
   },
   {
     id: 'mac_aarch64',
-    label: i18n.translate('xpack.fleet.enrollmentInstructions.platformButtons.mac', {
-      defaultMessage: 'MacOS aarch64',
-    }),
+    label: i18n.translate(
+      'xpack.fleet.enrollmentInstructions.platformButtons.macAarch64ButtonLabel',
+      {
+        defaultMessage: 'MacOS aarch64',
+      }
+    ),
     'data-test-subj': 'platformTypeMac',
   },
   {
     id: 'deb_aarch64',
-    label: i18n.translate('xpack.fleet.enrollmentInstructions.platformButtons.linux.deb', {
-      defaultMessage: 'DEB aarch64',
-    }),
+    label: i18n.translate(
+      'xpack.fleet.enrollmentInstructions.platformButtons.linux.debAarch64ButtonLabel',
+      {
+        defaultMessage: 'DEB aarch64',
+      }
+    ),
     'data-test-subj': 'platformTypeLinuxDeb',
   },
   {
     id: 'rpm_aarch64',
-    label: i18n.translate('xpack.fleet.enrollmentInstructions.platformButtons.linux.rpm', {
-      defaultMessage: 'RPM aarch64',
-    }),
+    label: i18n.translate(
+      'xpack.fleet.enrollmentInstructions.platformButtons.linux.rpmAarch64ButtonLabel',
+      {
+        defaultMessage: 'RPM aarch64',
+      }
+    ),
     'data-test-subj': 'platformTypeLinuxRpm',
   },
 ];
@@ -87,6 +102,12 @@ export const EXTENDED_PLATFORM_OPTIONS: PLATFORM_OPTION[] = [
     id: 'windows',
     label: i18n.translate('xpack.fleet.enrollmentInstructions.platformButtons.windows', {
       defaultMessage: 'Windows x86_64',
+    }),
+  },
+  {
+    id: 'windows_arm64',
+    label: i18n.translate('xpack.fleet.enrollmentInstructions.platformButtons.windowsArm64', {
+      defaultMessage: 'Windows ARM64',
     }),
   },
   {

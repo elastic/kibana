@@ -10,7 +10,6 @@ import type { CoreSetup, Plugin, PluginInitializerContext } from '@kbn/core/serv
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type { SolutionId } from '@kbn/core-chrome-browser';
 
-import { schema } from '@kbn/config-schema';
 import { parseNextURL } from '@kbn/std';
 
 import camelcaseKeys from 'camelcase-keys';
@@ -25,10 +24,12 @@ import { parseDeploymentIdFromDeploymentUrl } from '../common/parse_deployment_i
 import type { DecodedCloudId } from '../common/decode_cloud_id';
 import { decodeCloudId } from '../common/decode_cloud_id';
 import { parseOnboardingSolution } from '../common/parse_onboarding_default_solution';
-import { getFullCloudUrl } from '../common/utils';
+import { parseCreatedAt } from '../common/parse_created_at';
+import { getFullCloudUrl, withTargetOrganization } from '../common/utils';
 import { readInstanceSizeMb } from './env';
 import { defineRoutes } from './routes';
 import type { CloudRequestHandlerContext } from './routes/types';
+import { cloudOnboardingQuerySchema } from './routes/onboarding_query_schema';
 import { CLOUD_DATA_SAVED_OBJECT_TYPE, setupSavedObjects } from './saved_objects';
 import { persistTokenCloudData } from './cloud_data';
 
@@ -60,6 +61,11 @@ export interface CloudSetup {
    */
   region?: string;
   /**
+   * When the deployment or project was created.
+   * Undefined if the creation time is unknown or could not be parsed.
+   */
+  createdAt?: Date;
+  /**
    * The Elastic Cloud Organization that owns this deployment/project.
    */
   organizationId?: string;
@@ -67,6 +73,10 @@ export interface CloudSetup {
    * The deployment's ID. Only available when running on Elastic Cloud.
    */
   deploymentId?: string;
+  /**
+   * The Elasticsearch resource ID within the Cloud deployment. Only available when running on Elastic Cloud.
+   */
+  elasticsearchClusterId?: string;
   /**
    * The full URL to the elasticsearch cluster.
    */
@@ -143,6 +153,15 @@ export interface CloudSetup {
    * be ECE. Self-managed and serverless deployments remain `undefined` unless explicitly set.
    */
   isEce?: boolean;
+  /**
+   * `true` when running on FedRAMP High (govcloud-high). Set by Cloud via kibana.yml.
+   */
+  isFedrampHigh?: boolean;
+  /**
+   * `true` when running on Elastic Cloud Hosted (ECH). Set by Cloud via kibana.yml.
+   * Unset or `false` on ECE and self-managed.
+   */
+  isElasticCloudHosted?: boolean;
   /**
    * `true` when running on Serverless Elastic Cloud
    * Note that `isCloudEnabled` will always be true when `isServerlessEnabled` is.
@@ -264,6 +283,8 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
       organizationId,
       trialEndDate: this.config.trial_end_date,
       isElasticStaffOwned: this.config.is_elastic_staff_owned,
+      isFedrampHigh: this.config.isFedrampHigh,
+      isElasticCloudHosted: this.config.isElasticCloudHosted,
       deploymentId,
       projectId,
       projectType,
@@ -276,56 +297,7 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
       {
         path: '/app/cloud/onboarding',
         validate: {
-          query: schema.maybe(
-            schema.object(
-              {
-                next: schema.maybe(schema.string()),
-                onboarding_token: schema.maybe(schema.string()),
-                security: schema.maybe(
-                  schema.object({
-                    use_case: schema.oneOf([
-                      schema.literal('siem'),
-                      schema.literal('cloud'),
-                      schema.literal('edr'),
-                      schema.literal('other'),
-                    ]),
-                    migration: schema.maybe(
-                      schema.object({
-                        value: schema.boolean(),
-                        type: schema.maybe(
-                          schema.oneOf([schema.literal('splunk'), schema.literal('other')])
-                        ),
-                      })
-                    ),
-                  })
-                ),
-                resource_data: schema.maybe(
-                  schema.object({
-                    project: schema.maybe(
-                      schema.object({
-                        search: schema.maybe(
-                          schema.object({
-                            type: schema.oneOf([
-                              schema.literal('general'),
-                              schema.literal('vector'),
-                              schema.literal('timeseries'),
-                            ]),
-                          })
-                        ),
-                      })
-                    ),
-                    deployment: schema.maybe(
-                      schema.object({
-                        id: schema.maybe(schema.string()),
-                        name: schema.maybe(schema.string()),
-                      })
-                    ),
-                  })
-                ),
-              },
-              { unknowns: 'ignore' }
-            )
-          ),
+          query: cloudOnboardingQuerySchema,
         },
         security: {
           authz: {
@@ -406,15 +378,19 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
       cloudId: this.config.id,
       csp: this.config.csp,
       region: this.config.region,
+      createdAt: parseCreatedAt(this.config.created_at, this.logger),
       organizationId,
       instanceSizeMb: readInstanceSizeMb(),
       deploymentId,
+      elasticsearchClusterId: decodedId?.elasticsearchClusterId,
       elasticsearchUrl,
       kibanaUrl: decodedId?.kibanaUrl,
       cloudHost: decodedId?.host,
       cloudDefaultPort: decodedId?.defaultPort,
       isCloudEnabled,
       isEce,
+      isFedrampHigh: this.config.isFedrampHigh,
+      isElasticCloudHosted: this.config.isElasticCloudHosted,
       trialEndDate: this.trialEndDate,
       isElasticStaffOwned: this.config.is_elastic_staff_owned,
       apm: {
@@ -454,8 +430,11 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
   }
 
   private getCloudUrls() {
-    const { base_url: baseUrl } = this.config;
-    const projectsUrl = getFullCloudUrl(baseUrl, this.config.projects_url);
+    const { base_url: baseUrl, organization_id: organizationId } = this.config;
+    const projectsUrl = withTargetOrganization(
+      getFullCloudUrl(baseUrl, this.config.projects_url),
+      organizationId
+    );
     return {
       baseUrl,
       projectsUrl,

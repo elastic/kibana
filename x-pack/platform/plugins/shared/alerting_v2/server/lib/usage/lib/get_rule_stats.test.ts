@@ -34,6 +34,18 @@ function mockRuleSearchResponse({
   countWithGrouping = 4,
   avgGroupingFieldsCount = 2.0,
   minCreatedAt = '2026-01-15T12:00:00.000Z',
+  recoveryStrategyBuckets = [
+    { key: 'no_breach', doc_count: 9 },
+    { key: 'condition', doc_count: 3 },
+    { key: 'query', doc_count: 6 },
+    { key: 'manual', doc_count: 2 },
+  ],
+  noDataStrategyBuckets = [
+    { key: 'ignore', doc_count: 12 },
+    { key: 'keep_last', doc_count: 3 },
+    { key: 'resolve', doc_count: 1 },
+    { key: 'alert', doc_count: 4 },
+  ],
 }: {
   total?: number;
   countEnabled?: number;
@@ -47,6 +59,8 @@ function mockRuleSearchResponse({
   countWithGrouping?: number;
   avgGroupingFieldsCount?: number | null;
   minCreatedAt?: string | null;
+  recoveryStrategyBuckets?: Array<{ key: string; doc_count: number }>;
+  noDataStrategyBuckets?: Array<{ key: string; doc_count: number }>;
 } = {}) {
   esClient.search.mockResponseOnce({
     took: 1,
@@ -68,6 +82,8 @@ function mockRuleSearchResponse({
         value: minCreatedAt ? Date.parse(minCreatedAt) : null,
         value_as_string: minCreatedAt ?? undefined,
       },
+      count_by_recovery_strategy: { buckets: recoveryStrategyBuckets },
+      count_by_no_data_strategy: { buckets: noDataStrategyBuckets },
     },
   } as any);
 }
@@ -94,6 +110,8 @@ describe('getRuleStats', () => {
       count_with_grouping: 4,
       avg_grouping_fields_count: 2.0,
       min_created_at: '2026-01-15T12:00:00.000Z',
+      count_by_recovery_strategy: { no_breach: 9, condition: 3, query: 6, manual: 2 },
+      count_by_no_data_strategy: { ignore: 12, keep_last: 3, resolve: 1, alert: 4 },
     });
   });
 
@@ -111,6 +129,8 @@ describe('getRuleStats', () => {
       countWithGrouping: 0,
       avgGroupingFieldsCount: null,
       minCreatedAt: null,
+      recoveryStrategyBuckets: [],
+      noDataStrategyBuckets: [],
     });
 
     const result = await getRuleStats(esClient);
@@ -128,6 +148,8 @@ describe('getRuleStats', () => {
       count_with_grouping: 0,
       avg_grouping_fields_count: null,
       min_created_at: null,
+      count_by_recovery_strategy: {},
+      count_by_no_data_strategy: {},
     });
   });
 
@@ -154,6 +176,8 @@ describe('getRuleStats', () => {
       count_with_grouping: 0,
       avg_grouping_fields_count: null,
       min_created_at: null,
+      count_by_recovery_strategy: {},
+      count_by_no_data_strategy: {},
     });
   });
 
@@ -175,6 +199,8 @@ describe('getRuleStats', () => {
         count_with_grouping: { doc_count: 0 },
         avg_grouping_fields_count: { value: null },
         min_created_at: { value: null },
+        count_by_recovery_strategy: { buckets: [] },
+        count_by_no_data_strategy: { buckets: [] },
       },
     } as any);
 

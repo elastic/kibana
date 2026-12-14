@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { createRef } from 'react';
+import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useForm, FormProvider } from 'react-hook-form';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
@@ -16,13 +16,13 @@ import { ComposeDiscoverFooter, type ComposeDiscoverFooterProps } from './compos
 
 const ALERT_CONDITION_STEP: StepDefinition = {
   id: 'alertCondition',
-  title: 'Alert Condition',
+  title: 'Condition',
   render: () => null,
 };
 
 const BUILDER_CONDITION_STEP: StepDefinition = {
   id: 'builderCondition',
-  title: 'Alert Condition',
+  title: 'Condition',
   render: () => null,
 };
 
@@ -49,7 +49,7 @@ const Wrapper = ({
     metadata: { name: '', enabled: true },
     timeField: '@timestamp',
     schedule: { every: '1m', lookback: '5m' },
-    query: { format: 'composed', base: '', breach: { segment: '' } },
+    query: { base: '', breach: { segment: '' } },
     stateTransitionAlertDelayMode: 'immediate',
     stateTransitionRecoveryDelayMode: 'immediate',
     ...formValues,
@@ -74,10 +74,7 @@ const renderFooter = ({
   const onNext = jest.fn();
   const onFinalSubmit = jest.fn();
   const onYamlSave = jest.fn();
-  const onRequestClose = jest.fn();
   const dispatch = jest.fn();
-  const closeSourceRef = createRef<'button' | 'eui'>() as React.MutableRefObject<'button' | 'eui'>;
-  closeSourceRef.current = 'eui';
 
   const props: ComposeDiscoverFooterProps = {
     uiState: createState({ queryCommitted: true, childOpen: false, ...stateOverrides }),
@@ -93,8 +90,6 @@ const renderFooter = ({
     onNext,
     onFinalSubmit,
     onYamlSave,
-    onRequestClose,
-    closeSourceRef,
     ...propsOverrides,
   };
 
@@ -104,7 +99,7 @@ const renderFooter = ({
     </Wrapper>
   );
 
-  return { onNext, onFinalSubmit, onYamlSave, onRequestClose, dispatch, closeSourceRef };
+  return { onNext, onFinalSubmit, onYamlSave, dispatch };
 };
 
 describe('ComposeDiscoverFooter', () => {
@@ -134,7 +129,7 @@ describe('ComposeDiscoverFooter', () => {
     it('calls onNext when Next is clicked', () => {
       const { onNext } = renderFooter({
         formValues: {
-          query: { format: 'composed', base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
+          query: { base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
         },
       });
       fireEvent.click(screen.getByTestId('composeDiscoverNext'));
@@ -147,7 +142,7 @@ describe('ComposeDiscoverFooter', () => {
         stateOverrides: { queryCommitted: true },
         formValues: {
           kind: 'alert',
-          query: { format: 'composed', base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
+          query: { base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
         },
       });
       fireEvent.click(screen.getByTestId('composeDiscoverSubmit'));
@@ -172,11 +167,9 @@ describe('ComposeDiscoverFooter', () => {
   });
 
   describe('Cancel button', () => {
-    it('sets closeSourceRef to "button" and calls onRequestClose', () => {
-      const { onRequestClose, closeSourceRef } = renderFooter();
-      fireEvent.click(screen.getByTestId('composeDiscoverCancel'));
-      expect(closeSourceRef.current).toBe('button');
-      expect(onRequestClose).toHaveBeenCalledTimes(1);
+    it('does not render a Cancel button', () => {
+      renderFooter();
+      expect(screen.queryByTestId('composeDiscoverCancel')).not.toBeInTheDocument();
     });
   });
 
@@ -194,20 +187,20 @@ describe('ComposeDiscoverFooter', () => {
         stateOverrides: { yamlMode: true, queryCommitted: true },
         formValues: {
           kind: 'alert',
-          query: { format: 'composed', base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
+          query: { base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
         },
       });
       fireEvent.click(screen.getByTestId('composeDiscoverYamlSubmit'));
       expect(onYamlSave).toHaveBeenCalledTimes(1);
     });
 
-    it('enables YAML save for a non-representable alert + standalone rule', () => {
+    it('enables YAML save for a non-representable alert rule', () => {
       const { onYamlSave } = renderFooter({
-        stateOverrides: { yamlMode: true, queryCommitted: true, mode: 'edit' },
+        stateOverrides: { yamlMode: true, queryCommitted: true },
         propsOverrides: { isCreate: false },
         formValues: {
           kind: 'alert',
-          query: { format: 'standalone', breach: { query: 'FROM logs-*' } },
+          query: { base: 'FROM logs-*', breach: { segment: '' } },
         },
       });
       expect(screen.getByTestId('composeDiscoverYamlSubmit')).not.toBeDisabled();
@@ -251,7 +244,7 @@ describe('ComposeDiscoverFooter', () => {
       renderFooter({
         stateOverrides: { childOpen: true },
         formValues: {
-          query: { format: 'composed', base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
+          query: { base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
         },
       });
       expect(screen.getByTestId('composeDiscoverNext')).toBeDisabled();
@@ -262,38 +255,37 @@ describe('ComposeDiscoverFooter', () => {
       expect(screen.getByTestId('composeDiscoverNext')).toBeDisabled();
     });
 
-    it('disables Next for a base-only alert (no alert condition) persisted as standalone', () => {
+    it('enables Next for a conditionless alert (no WHERE clause)', () => {
       renderFooter({
         stateOverrides: { queryCommitted: true },
         formValues: {
           kind: 'alert',
-          query: { format: 'standalone', breach: { query: 'FROM logs-*' } },
+          query: { base: 'FROM logs-*', breach: { segment: '' } },
         },
       });
-      // Per #621/#623 an alert needs a valid alert condition to advance; no_where blocks Next.
+      expect(screen.getByTestId('composeDiscoverNext')).not.toBeDisabled();
+    });
+
+    it('disables Next for an empty alert in edit mode', () => {
+      renderFooter({
+        stateOverrides: { queryCommitted: true },
+        formValues: {
+          kind: 'alert',
+          query: { base: '', breach: { segment: '' } },
+        },
+      });
       expect(screen.getByTestId('composeDiscoverNext')).toBeDisabled();
     });
 
-    it('disables Next for an empty standalone alert in edit mode', () => {
+    it('enables Next for an alert with base but no breach segment (conditionless rule)', () => {
       renderFooter({
-        stateOverrides: { queryCommitted: true, mode: 'edit' },
+        stateOverrides: { queryCommitted: true },
         formValues: {
           kind: 'alert',
-          query: { format: 'standalone', breach: { query: '' } },
+          query: { base: 'FROM logs-*', breach: { segment: '' } },
         },
       });
-      expect(screen.getByTestId('composeDiscoverNext')).toBeDisabled();
-    });
-
-    it('disables Next for a composed alert with base but no breach segment in edit mode', () => {
-      renderFooter({
-        stateOverrides: { queryCommitted: true, mode: 'edit' },
-        formValues: {
-          kind: 'alert',
-          query: { format: 'composed', base: 'FROM logs-*', breach: { segment: '' } },
-        },
-      });
-      expect(screen.getByTestId('composeDiscoverNext')).toBeDisabled();
+      expect(screen.getByTestId('composeDiscoverNext')).not.toBeDisabled();
     });
 
     it('disables Next for an alert whose split failed (base missing)', () => {
@@ -301,7 +293,7 @@ describe('ComposeDiscoverFooter', () => {
         stateOverrides: { queryCommitted: true },
         formValues: {
           kind: 'alert',
-          query: { format: 'composed', base: '', breach: { segment: '| WHERE x > 1' } },
+          query: { base: '', breach: { segment: '| WHERE x > 1' } },
         },
       });
       expect(screen.getByTestId('composeDiscoverNext')).toBeDisabled();
@@ -312,7 +304,7 @@ describe('ComposeDiscoverFooter', () => {
         stateOverrides: { queryCommitted: true },
         formValues: {
           kind: 'alert',
-          query: { format: 'composed', base: '', breach: { segment: '' } },
+          query: { base: '', breach: { segment: '' } },
         },
       });
       expect(screen.getByTestId('composeDiscoverNext')).toBeDisabled();
@@ -323,7 +315,7 @@ describe('ComposeDiscoverFooter', () => {
         stateOverrides: { queryCommitted: true },
         formValues: {
           kind: 'alert',
-          query: { format: 'composed', base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
+          query: { base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
         },
       });
       expect(screen.getByTestId('composeDiscoverNext')).not.toBeDisabled();
@@ -334,7 +326,7 @@ describe('ComposeDiscoverFooter', () => {
         stateOverrides: { queryCommitted: true },
         formValues: {
           kind: 'signal',
-          query: { format: 'standalone', breach: { query: 'FROM logs-*' } },
+          query: { base: 'FROM logs-*', breach: { segment: '' } },
         },
       });
       expect(screen.getByTestId('composeDiscoverNext')).not.toBeDisabled();
@@ -346,7 +338,32 @@ describe('ComposeDiscoverFooter', () => {
         propsOverrides: { currentStep: DETAILS_STEP },
         formValues: {
           kind: 'alert',
-          query: { format: 'composed', base: 'FROM logs-*', breach: { segment: '' } },
+          query: { base: 'FROM logs-*', breach: { segment: '' } },
+        },
+      });
+      expect(screen.getByTestId('composeDiscoverNext')).not.toBeDisabled();
+    });
+
+    it('disables Next on the alert condition step when the time field is empty (unresolved)', () => {
+      renderFooter({
+        stateOverrides: { queryCommitted: true },
+        formValues: {
+          kind: 'alert',
+          timeField: '',
+          query: { base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
+        },
+      });
+      expect(screen.getByTestId('composeDiscoverNext')).toBeDisabled();
+    });
+
+    it('does not block Next on other steps when the time field is empty', () => {
+      renderFooter({
+        stateOverrides: { queryCommitted: true },
+        propsOverrides: { currentStep: DETAILS_STEP },
+        formValues: {
+          kind: 'alert',
+          timeField: '',
+          query: { base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
         },
       });
       expect(screen.getByTestId('composeDiscoverNext')).not.toBeDisabled();
@@ -418,22 +435,22 @@ describe('ComposeDiscoverFooter', () => {
         stateOverrides: { queryCommitted: true },
         formValues: {
           kind: 'alert',
-          query: { format: 'composed', base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
+          query: { base: 'FROM logs-*', breach: { segment: '| WHERE x > 1' } },
         },
       });
       expect(screen.getByTestId('composeDiscoverSubmit')).not.toBeDisabled();
     });
 
-    it('disables Submit for a composed alert with base but no breach segment in edit mode', () => {
+    it('enables Submit for an alert with base but no breach segment (conditionless rule)', () => {
       renderFooter({
         propsOverrides: { isLastStep: true, isCreate: false },
-        stateOverrides: { queryCommitted: true, mode: 'edit' },
+        stateOverrides: { queryCommitted: true },
         formValues: {
           kind: 'alert',
-          query: { format: 'composed', base: 'FROM logs-*', breach: { segment: '' } },
+          query: { base: 'FROM logs-*', breach: { segment: '' } },
         },
       });
-      expect(screen.getByTestId('composeDiscoverSubmit')).toBeDisabled();
+      expect(screen.getByTestId('composeDiscoverSubmit')).not.toBeDisabled();
     });
   });
 });

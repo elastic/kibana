@@ -8,26 +8,26 @@
  */
 
 import React from 'react';
-import { renderHook, act } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { ContentListProvider } from '../context';
 import type { FindItemsResult, FindItemsParams } from '../datasource';
+import type { SortingConfig } from '../features';
 import { useContentListState } from './use_content_list_state';
 import { CONTENT_LIST_ACTIONS } from './types';
 
 describe('useContentListState', () => {
-  const mockFindItems = jest.fn(
-    async (_params: FindItemsParams): Promise<FindItemsResult> => ({
-      items: [],
-      total: 0,
-    })
-  );
+  const mockFindItems = jest.fn(async (_params: FindItemsParams): Promise<FindItemsResult> => ({
+    items: [],
+    total: 0,
+  }));
 
   const createWrapper = () => {
-    return ({ children }: { children: React.ReactNode }) => (
+    return ({ children, sorting }: { children: React.ReactNode; sorting?: SortingConfig }) => (
       <ContentListProvider
         id="test-list"
         labels={{ entity: 'item', entityPlural: 'items' }}
         dataSource={{ findItems: mockFindItems }}
+        features={sorting && { sorting }}
       >
         {children}
       </ContentListProvider>
@@ -96,6 +96,37 @@ describe('useContentListState', () => {
     });
 
     expect(result.current.state.queryText).toBe('test query');
+  });
+
+  it('resolves the opening sort again when the provider remounts with a new key', () => {
+    const withoutRecents: SortingConfig = { fields: [{ field: 'title', name: 'Name' }] };
+    const withRecents: SortingConfig = {
+      fields: [
+        { field: 'title', name: 'Name' },
+        { field: 'accessedAt', name: 'Recently viewed', allowedDirections: ['desc'] },
+      ],
+      initialSort: { field: 'accessedAt', direction: 'desc' },
+    };
+
+    const CurrentSort = () => {
+      const { state } = useContentListState();
+      return <output>{`${state.sort.field}:${state.sort.direction}`}</output>;
+    };
+    const Wrapper = createWrapper();
+    const list = (key: string, sorting: SortingConfig) => (
+      <Wrapper key={key} sorting={sorting}>
+        <CurrentSort />
+      </Wrapper>
+    );
+
+    const { rerender } = render(list('with-recents', withRecents));
+    expect(screen.getByRole('status')).toHaveTextContent('accessedAt:desc');
+
+    rerender(list('with-recents', withoutRecents));
+    expect(screen.getByRole('status')).toHaveTextContent('accessedAt:desc');
+
+    rerender(list('without-recents', withoutRecents));
+    expect(screen.getByRole('status')).toHaveTextContent('title:asc');
   });
 
   it('provides dispatch as a function', () => {

@@ -6,8 +6,7 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { useDispatch } from 'react-redux';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
+import { useDispatch } from 'react-redux-v7';
 
 import type { HostsUncommonProcessesEdges } from '../../../../../common/search_strategy';
 import { hostsActions, hostsModel, hostsSelectors } from '../../store';
@@ -16,7 +15,8 @@ import { PaginatedTable } from '../../../components/paginated_table';
 import * as i18n from './translations';
 import { useDeepEqualSelector } from '../../../../common/hooks/use_selector';
 import { getUncommonColumnsCurated } from './columns';
-import { HostPanelKey } from '../../../../flyout/entity_details/shared/constants';
+import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
+import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 
 const tableType = hostsModel.HostsTableType.uncommonProcesses;
 interface UncommonProcessTableProps {
@@ -65,23 +65,18 @@ const UncommonProcessTableComponent = React.memo<UncommonProcessTableProps>(
       getUncommonProcessesSelector(state, type)
     );
 
-    const { openFlyout } = useExpandableFlyoutApi();
+    const { openHostFlyout } = useFlyoutApi();
 
-    const openHostFlyout = useCallback(
+    const openHostDetails = useCallback(
       (hostName: string) => {
-        openFlyout({
-          right: {
-            id: HostPanelKey,
-            params: {
-              hostName,
-              contextID: tableType,
-              scopeId: tableType,
-              isPreviewMode: false,
-            },
-          },
+        openHostFlyout({
+          hostName,
+          contextID: tableType,
+          scopeId: tableType,
+          origin: FLYOUT_ORIGIN.UNCOMMON_PROCESSES_TABLE,
         });
       },
-      [openFlyout]
+      [openHostFlyout]
     );
 
     const updateLimitPagination = useCallback(
@@ -109,8 +104,8 @@ const UncommonProcessTableComponent = React.memo<UncommonProcessTableProps>(
     );
 
     const columns = useMemo(
-      () => getUncommonColumnsCurated(type, openHostFlyout),
-      [type, openHostFlyout]
+      () => getUncommonColumnsCurated(type, openHostDetails),
+      [type, openHostDetails]
     );
 
     return (

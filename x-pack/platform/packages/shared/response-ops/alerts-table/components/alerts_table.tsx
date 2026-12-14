@@ -33,10 +33,11 @@ import { useSearchAlertsQuery } from '@kbn/alerts-ui-shared/src/common/hooks/use
 import { DEFAULT_ALERTS_PAGE_SIZE } from '@kbn/alerts-ui-shared/src/common/constants';
 import { AlertsQueryContext } from '@kbn/alerts-ui-shared/src/common/contexts/alerts_query_context';
 import type { Alert, BrowserFields } from '@kbn/alerting-types';
-import { useGetMutedAlertsQuery } from '@kbn/response-ops-alerts-apis/hooks/use_get_muted_alerts_query';
+import { useGetAlertSnoozeStateQuery } from '@kbn/response-ops-alerts-apis/hooks/use_get_alert_snooze_state_query';
 import deepEqual from 'fast-deep-equal';
 import { useFetchAlertsFieldsQuery } from '@kbn/alerts-ui-shared/src/common/hooks/use_fetch_alerts_fields_query';
 import { queryKeys as alertsQueryKeys } from '@kbn/response-ops-alerts-apis/query_keys';
+import { useAlertsIndexFieldNames } from '../hooks/use_alerts_index_field_names';
 import { applySetStateAction } from '../utils/apply_set_state_action';
 import { useAlertsTableQueryParams } from '../hooks/use_alerts_table_query_params';
 import { applyColumnsConfiguration } from '../utils/columns_configuration';
@@ -336,6 +337,13 @@ const AlertsTableContent = typedForwardRef(
       [alertsFieldsProp, fieldsQuery.data?.browserFields]
     );
 
+    // Consumer-provided fields (e.g. from a data view) can include fields the alerts indices don't map
+    const { data: alertsIndexFieldNames } = useAlertsIndexFieldNames({
+      http,
+      ruleTypeIds,
+      enabled: Boolean(alertsFieldsProp),
+    });
+
     const { columnsWithFieldsData, onToggleColumn, onColumnResize, onResetColumns, fields } =
       useColumns({
         columns,
@@ -345,6 +353,8 @@ const AlertsTableContent = typedForwardRef(
         updateVisibleColumns,
         defaultVisibleColumns,
         alertsFields: selectedAlertsFields,
+        alertsIndexFieldNames,
+        runtimeMappings,
       });
 
     const [bulkActionsState, dispatchBulkAction] = useReducer(
@@ -356,7 +366,7 @@ const AlertsTableContent = typedForwardRef(
       () =>
         [bulkActionsState, dispatchBulkAction] as [
           typeof bulkActionsState,
-          typeof dispatchBulkAction
+          typeof dispatchBulkAction,
         ],
       [bulkActionsState, dispatchBulkAction]
     );
@@ -411,7 +421,7 @@ const AlertsTableContent = typedForwardRef(
     );
 
     const ruleIds = useMemo(() => getRuleIdsFromAlerts(alerts), [alerts]);
-    const mutedAlertsQuery = useGetMutedAlertsQuery(
+    const alertSnoozeStateQuery = useGetAlertSnoozeStateQuery(
       {
         ruleIds,
         http,
@@ -445,8 +455,12 @@ const AlertsTableContent = typedForwardRef(
         refetchAlerts();
       }
       queryClient.invalidateQueries(queryKeys.casesBulkGet(caseIds));
-      queryClient.invalidateQueries(alertsQueryKeys.getMutedAlerts(ruleIds));
+      queryClient.invalidateQueries(alertsQueryKeys.getAlertSnoozeState(ruleIds));
       queryClient.invalidateQueries(queryKeys.maintenanceWindowsBulkGet(maintenanceWindowIds));
+      // So a field that was mapped after the table mounted becomes sortable on refresh. Invalidated
+      // by prefix: depending on the `ruleTypeIds` array would change `refresh` on every render for
+      // consumers that pass it inline, and `refresh` is part of the context given to `onUpdate`.
+      queryClient.invalidateQueries(queryKeys.alertsIndexFieldsRoot());
     }, [
       pageIndex,
       queryClient,
@@ -524,7 +538,7 @@ const AlertsTableContent = typedForwardRef(
             isLoadingAlerts ||
             casesQuery.isFetching ||
             maintenanceWindowsQuery.isFetching ||
-            mutedAlertsQuery.isFetching ||
+            alertSnoozeStateQuery.isFetching ||
             fieldsQuery.isFetching,
           isLoadingAlerts,
           alerts,
@@ -535,8 +549,10 @@ const AlertsTableContent = typedForwardRef(
           cases: casesQuery.data,
           isLoadingMaintenanceWindows: maintenanceWindowsQuery.isFetching,
           maintenanceWindows: maintenanceWindowsQuery.data,
-          isLoadingMutedAlerts: mutedAlertsQuery.isFetching,
-          mutedAlerts: mutedAlertsQuery.data,
+          isLoadingMutedAlerts: alertSnoozeStateQuery.isFetching,
+          mutedAlerts: alertSnoozeStateQuery.data?.mutedAlerts,
+          isLoadingSnoozedAlerts: alertSnoozeStateQuery.isFetching,
+          snoozedAlerts: alertSnoozeStateQuery.data?.snoozedAlerts,
           pageIndex,
           onPageIndexChange: setPageIndex,
           pageSize,
@@ -555,7 +571,7 @@ const AlertsTableContent = typedForwardRef(
           onExpandedAlertIndexChange: updateExpandedAlertIndex,
           renderExpandedAlertView,
           isMutedAlertsEnabled,
-        } as RenderContext<AC>),
+        }) as RenderContext<AC>,
       [
         additionalContext,
         columnsWithFieldsData,
@@ -570,8 +586,8 @@ const AlertsTableContent = typedForwardRef(
         casesQuery.data,
         maintenanceWindowsQuery.isFetching,
         maintenanceWindowsQuery.data,
-        mutedAlertsQuery.isFetching,
-        mutedAlertsQuery.data,
+        alertSnoozeStateQuery.isFetching,
+        alertSnoozeStateQuery.data,
         fieldsQuery.isFetching,
         alerts,
         alertsCount,
@@ -686,17 +702,7 @@ const AlertsTableContent = typedForwardRef(
         )}
         {alertsCount > 0 &&
           (isCasesContextAvailable ? (
-            <CasesContext
-              owner={casesConfiguration?.owner ?? []}
-              permissions={casesPermissions}
-              features={{
-                alerts: { sync: casesConfiguration?.syncAlerts ?? false },
-                observables: {
-                  enabled: true,
-                  autoExtract: casesConfiguration?.extractObservables ?? false,
-                },
-              }}
-            >
+            <CasesContext owner={casesConfiguration?.owner ?? []} permissions={casesPermissions}>
               <AlertsDataGrid {...dataGridProps} />
             </CasesContext>
           ) : (

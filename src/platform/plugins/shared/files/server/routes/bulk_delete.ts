@@ -8,17 +8,18 @@
  */
 
 import { schema } from '@kbn/config-schema';
-import { FILES_MANAGE_PRIVILEGE } from '../../common/constants';
+import { FILES_BULK_DELETE_MAX_IDS, FILES_MANAGE_PRIVILEGE } from '../../common/constants';
 import type { FilesClient } from '../../common/files_client';
 import type { CreateHandler, FilesRouter } from './types';
 import type { CreateRouteDefinition } from './api_routes';
 import { FILES_API_ROUTES } from './api_routes';
+import { fileId } from './common_schemas';
 
 const method = 'delete' as const;
 
 const rt = {
   body: schema.object({
-    ids: schema.arrayOf(schema.string({ minLength: 1 }), { minSize: 1, maxSize: 100 }),
+    ids: schema.arrayOf(fileId, { minSize: 1, maxSize: FILES_BULK_DELETE_MAX_IDS }),
   }),
 };
 

@@ -18,7 +18,7 @@ import { coreMock } from '@kbn/core/public/mocks';
 import { RuleComponent, alertToListItem } from './rule';
 import type { RuleSummary, AlertStatus, RuleType, RuleTypeModel } from '../../../../types';
 import type { AlertStatusValues } from '@kbn/alerting-plugin/common';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import { RULE_DETAILS_FILTER_CONTROLS } from '../../alerts_search_bar/constants';
 import { mockRule, mockLogResponse } from './test_helpers';
 import { ruleTypeRegistryMock } from '../../../rule_type_registry.mock';
@@ -67,8 +67,8 @@ jest.mock('../../alert_summary_widget', () => ({
   AlertSummaryWidget: (props: Record<string, unknown>) => mockAlertSummaryWidget(props),
 }));
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => ({
-  ...jest.requireActual('@kbn/kibana-utils-plugin/public'),
+jest.mock('@kbn/kibana-utils-browser', () => ({
+  ...jest.requireActual('@kbn/kibana-utils-browser'),
   setStateToKbnUrl: jest.fn(() => '/mocked-path'),
 }));
 
@@ -574,7 +574,7 @@ describe('disable/enable functionality', () => {
       />
     );
 
-    const actionsElem = await screen.findByTestId('statusDropdown');
+    const actionsElem = await screen.findByTestId('ruleStatusText');
 
     expect(actionsElem).toHaveTextContent('Enabled');
   });
@@ -596,7 +596,7 @@ describe('disable/enable functionality', () => {
       />
     );
 
-    const actionsElem = await screen.findByTestId('statusDropdown');
+    const actionsElem = await screen.findByTestId('ruleStatusText');
 
     expect(actionsElem).toHaveTextContent('Disabled');
   });
@@ -716,6 +716,67 @@ describe('tabbed content', () => {
     await userEvent.click(alertListTab);
 
     expect(alertListTab).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('alert details navigation based on observability access', () => {
+  const getNoObservabilityAccessCapabilities = () => ({
+    ...capabilities,
+    navLinks: {
+      ...capabilities.navLinks,
+      apm: false,
+      metrics: false,
+      uptime: false,
+      synthetics: false,
+      slo: false,
+    },
+    logs: { show: false },
+    observabilityAlerts: { show: false },
+  });
+
+  const renderRuleComponent = async () => {
+    const rule = mockRule();
+    const ruleType = mockRuleType({ hasAlertsMappings: true });
+    const ruleSummary = mockRuleSummary();
+
+    renderWithProviders(
+      <RuleComponent
+        {...mockAPIs}
+        rule={rule}
+        ruleType={ruleType}
+        ruleSummary={ruleSummary}
+        readOnly={false}
+      />
+    );
+
+    await screen.findByTestId('alertsTable');
+  };
+
+  it('does not set alertDetailsNavigation when the user has no observability capabilities', async () => {
+    useKibanaMock().services.application.capabilities = getNoObservabilityAccessCapabilities();
+
+    await renderRuleComponent();
+
+    expect(mockAlertsTable).toHaveBeenCalledWith(
+      expect.objectContaining({ alertDetailsNavigation: undefined }),
+      expect.anything()
+    );
+  });
+
+  it('sets alertDetailsNavigation when the user has the observabilityAlerts capability', async () => {
+    useKibanaMock().services.application.capabilities = {
+      ...getNoObservabilityAccessCapabilities(),
+      observabilityAlerts: { show: true },
+    };
+
+    await renderRuleComponent();
+
+    expect(mockAlertsTable).toHaveBeenCalledWith(
+      expect.objectContaining({
+        alertDetailsNavigation: expect.objectContaining({ appId: 'observability' }),
+      }),
+      expect.anything()
+    );
   });
 });
 

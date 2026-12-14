@@ -12,8 +12,10 @@ import type {
   GenAiSettingsPluginStartDependencies,
 } from '../types';
 
-export interface GenAiSettingsRouteHandlerResources
-  extends Omit<DefaultRouteHandlerResources, 'context' | 'response'> {
+export interface GenAiSettingsRouteHandlerResources extends Omit<
+  DefaultRouteHandlerResources,
+  'context' | 'response'
+> {
   plugins: {
     core: {
       setup: CoreSetup<GenAiSettingsPluginStartDependencies>;
@@ -26,6 +28,11 @@ export interface GenAiSettingsRouteHandlerResources
     inference: {
       setup: GenAiSettingsPluginSetupDependencies['inference'];
       start: () => Promise<GenAiSettingsPluginStartDependencies['inference']>;
+    };
+    agentBuilderPlatform?: {
+      start: () => Promise<
+        NonNullable<GenAiSettingsPluginStartDependencies['agentBuilderPlatform']>
+      >;
     };
   };
 }

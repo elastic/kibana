@@ -84,12 +84,20 @@ export const CoverageOverviewResponse = t.exact(
      */
     coverage: t.record(t.string, NonEmptyArray(t.string)),
     /**
-     * Array of unmapped rule ids
+     * Array of rule ids that have no MITRE threat mapping at all
      */
     unmapped_rule_ids: t.array(t.string),
     /**
      * Map having ruleId as the key and coverage overview rule data as the value
      */
     rules_data: t.record(t.string, CoverageOverviewRuleAttributes),
+    /**
+     * Map having ruleId as the key and, as the value, a map from framework (`enterprise`,
+     * `atlas`, `ics`) to the MITRE IDs of that framework that are not found in its currently
+     * bundled dataset. The same id can be valid under one framework and invalid under
+     * another, so ids are always reported with their framework. Only present for rules that
+     * have at least one such invalid ID, and each rule only lists frameworks that have invalid IDs.
+     */
+    invalid_mitre_ids: t.record(t.string, t.record(t.string, NonEmptyArray(t.string))),
   })
 );

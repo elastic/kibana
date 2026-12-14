@@ -7,10 +7,9 @@
 
 import React, { useCallback, useMemo } from 'react';
 import type { SyntheticEvent } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch } from 'react-redux-v7';
 
 import { EuiLink, EuiText } from '@elastic/eui';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
 import { SECURITY_CELL_ACTIONS_DEFAULT } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { AssetCriticalityBadge } from '../../../../entity_analytics/components/asset_criticality';
 import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
@@ -44,7 +43,8 @@ import { VIEW_USERS_BY_SEVERITY } from '../../../../entity_analytics/components/
 import { SecurityPageName } from '../../../../app/types';
 import { UsersTableType } from '../../store/model';
 import { useNavigateTo } from '../../../../common/lib/kibana';
-import { UserPanelKey } from '../../../../flyout/entity_details/shared/constants';
+import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
+import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 
 const tableType = usersModel.UsersTableType.allUsers;
 
@@ -66,7 +66,7 @@ export type UsersTableColumns = [
   Columns<User['lastSeen']>,
   Columns<User['domain']>,
   Columns<RiskSeverity>?,
-  Columns<CriticalityLevelWithUnassigned>?
+  Columns<CriticalityLevelWithUnassigned>?,
 ];
 
 const rowItems: ItemsPerRow[] = [
@@ -209,24 +209,19 @@ const UsersTableComponent: React.FC<UsersTableProps> = ({
   const { activePage, limit } = useDeepEqualSelector((state) => getUsersSelector(state));
   const isPlatinumOrTrialLicense = useMlCapabilities().isPlatinumOrTrialLicense;
   const { navigateTo } = useNavigateTo();
-  const { openFlyout } = useExpandableFlyoutApi();
+  const { openUserFlyout } = useFlyoutApi();
 
-  const openUserFlyout = useCallback(
+  const openUserDetails = useCallback(
     (userName: string, entityId: string) => {
-      openFlyout({
-        right: {
-          id: UserPanelKey,
-          params: {
-            userName,
-            entityId,
-            contextID: tableType,
-            scopeId: tableType,
-            isPreviewMode: false,
-          },
-        },
+      openUserFlyout({
+        userName,
+        entityId,
+        contextID: tableType,
+        scopeId: tableType,
+        origin: FLYOUT_ORIGIN.USERS_TABLE,
       });
     },
-    [openFlyout]
+    [openUserFlyout]
   );
 
   const updateLimitPagination = useCallback<SiemTables['updateLimitPagination']>(
@@ -288,8 +283,8 @@ const UsersTableComponent: React.FC<UsersTableProps> = ({
   );
 
   const columns = useMemo(
-    () => getUsersColumns(isPlatinumOrTrialLicense, dispatchSeverityUpdate, openUserFlyout),
-    [isPlatinumOrTrialLicense, dispatchSeverityUpdate, openUserFlyout]
+    () => getUsersColumns(isPlatinumOrTrialLicense, dispatchSeverityUpdate, openUserDetails),
+    [isPlatinumOrTrialLicense, dispatchSeverityUpdate, openUserDetails]
   );
 
   return (

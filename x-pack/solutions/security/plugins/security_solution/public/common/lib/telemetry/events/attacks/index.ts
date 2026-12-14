@@ -101,7 +101,7 @@ export const attacksActionAddedToCaseEvent: AttacksTelemetryEvent = {
     action: {
       type: 'keyword',
       _meta: {
-        description: 'The type of case action (add_to_new_case/add_to_existing_case)',
+        description: 'The case action (add_to_new_case/add_to_existing_case)',
         optional: false,
       },
     },
@@ -182,6 +182,19 @@ export const attacksGenerateClickedEvent: AttacksTelemetryEvent = {
   },
 };
 
+export const attacksGenerationsControlCenterOpenedEvent: AttacksTelemetryEvent = {
+  eventType: AttacksEventTypes.GenerationsControlCenterOpened,
+  schema: {
+    source: {
+      type: 'keyword',
+      _meta: {
+        description: 'The source of the generations control center open',
+        optional: false,
+      },
+    },
+  },
+};
+
 export const attacksFeaturePromotionCalloutActionEvent: AttacksTelemetryEvent = {
   eventType: AttacksEventTypes.FeaturePromotionCalloutAction,
   schema: {
@@ -193,11 +206,6 @@ export const attacksFeaturePromotionCalloutActionEvent: AttacksTelemetryEvent = 
       },
     },
   },
-};
-
-export const attacksWorkflowRunTriggeredEvent: AttacksTelemetryEvent = {
-  eventType: AttacksEventTypes.WorkflowRunTriggered,
-  schema: actionSourceSchema,
 };
 
 export const attacksTypeFilterChangedEvent: AttacksTelemetryEvent = {
@@ -244,6 +252,20 @@ export const attacksTourStepActionEvent: AttacksTelemetryEvent = {
   },
 };
 
+export const attacksWorkflowsPromotionCalloutActionEvent: AttacksTelemetryEvent = {
+  eventType: AttacksEventTypes.WorkflowsPromotionCalloutAction,
+  schema: {
+    action: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'The action taken on the Attack Discovery Workflows promotion callout (view/enable/dismiss/learn_more)',
+        optional: false,
+      },
+    },
+  },
+};
+
 export const attacksTelemetryEvents = [
   attacksTableSortChangedEvent,
   attacksViewOptionChangedEvent,
@@ -259,10 +281,11 @@ export const attacksTelemetryEvents = [
   attacksScheduleFlyoutOpenedEvent,
   attacksSettingsFlyoutOpenedEvent,
   attacksGenerateClickedEvent,
+  attacksGenerationsControlCenterOpenedEvent,
   attacksScheduleDetailsFlyoutOpenedEvent,
   attacksFeaturePromotionCalloutActionEvent,
-  attacksWorkflowRunTriggeredEvent,
   attacksTypeFilterChangedEvent,
   attacksTourCalloutActionEvent,
   attacksTourStepActionEvent,
+  attacksWorkflowsPromotionCalloutActionEvent,
 ];

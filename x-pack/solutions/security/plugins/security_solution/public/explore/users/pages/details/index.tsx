@@ -17,11 +17,11 @@ import {
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { noop } from 'lodash/fp';
 import React, { useCallback, useEffect, useMemo } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch } from 'react-redux-v7';
 import { useLocation } from 'react-router-dom';
 import { buildEsQuery } from '@kbn/es-query';
 import { getEsQueryConfig } from '@kbn/data-plugin/common';
-import { LastEventIndexKey } from '@kbn/timelines-plugin/common';
+import { LastEventIndexKey } from '@kbn/securitysolution-timeline-search-strategy';
 import { useUpdateAssetCriticality } from '../../../../entity_analytics/api/hooks/use_update_asset_criticality';
 import { PageScope } from '../../../../data_view_manager/constants';
 import { useCalculateEntityRiskScore } from '../../../../entity_analytics/api/hooks/use_calculate_entity_risk_score';
@@ -77,12 +77,12 @@ import { PageLoader } from '../../../../common/components/page_loader';
 import {
   useEntityFromStore,
   type EntityStoreRecord,
-} from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
-import { ObservedDataSection as UserObservedDataSection } from '../../../../flyout/entity_details/user_right/components/observed_data_section';
-import { USER_PANEL_OBSERVED_USER_QUERY_ID } from '../../../../flyout/entity_details/user_right';
-import { useObservedUser } from '../../../../flyout/entity_details/user_right/hooks/use_observed_user';
-import { buildRiskScoreStateFromEntityRecord } from '../../../../flyout/entity_details/shared/entity_store_risk_utils';
-import { NO_CORRESPONDING_ENTITY_EXISTS } from '../../../../flyout/entity_details/shared/translations';
+} from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
+import { ObservedDataSection as UserObservedDataSection } from '../../../../flyout_v2/entity/shared/components/observed_data_section';
+import { USER_PANEL_OBSERVED_USER_QUERY_ID } from '../../../../flyout_v2/entity/user/main/constants';
+import { useObservedUser } from '../../../../flyout_v2/entity/user/main/hooks/use_observed_user';
+import { buildRiskScoreStateFromEntityRecord } from '../../../../flyout_v2/shared/utils/entity_store_risk_utils';
+import { NO_CORRESPONDING_ENTITY_EXISTS } from '../../../../flyout_v2/entity/shared/translations';
 import { useSecurityDefaultPatterns } from '../../../../data_view_manager/hooks/use_security_default_patterns';
 import type { UserItem } from '../../../../../common/search_strategy';
 import type { Entity } from '../../../../../common/api/entity_analytics';
@@ -137,7 +137,7 @@ const UserDetailsAssetCriticalitySection: React.FC<{
     <AssetCriticalityAccordion
       entity={{ name: detailName, type: EntityType.user }}
       onChange={onCriticalityChange}
-      entityRecord={entityStoreV2Enabled ? observedUserEntityRecord ?? undefined : undefined}
+      entityRecord={entityStoreV2Enabled ? (observedUserEntityRecord ?? undefined) : undefined}
       criticalityFromEntityStore={
         entityStoreV2Enabled && observedUserEntityRecord
           ? storeRecord?.asset?.criticality
@@ -194,7 +194,7 @@ const UsersDetailsComponent: React.FC<UsersDetailsProps> = ({
   );
 
   const { dataView, status } = useDataView(PageScope.explore);
-  const selectedPatterns = useSelectedPatterns(PageScope.explore);
+  const selectedPatterns = useSelectedPatterns(dataView);
   const indicesExist = dataView.hasMatchedIndices();
 
   const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2);
@@ -226,8 +226,8 @@ const UsersDetailsComponent: React.FC<UsersDetailsProps> = ({
       return legacyFilters;
     }
 
-    const entityDslFilter = euidApi?.euid?.dsl.getEuidFilterBasedOnDocument(
-      EntityType.user,
+    const entityDslFilter = euidApi?.euid?.dsl.getEuidFilterBasedOnEntityRecord(
+      euidApi.getBuiltInEntityDefinition(EntityType.user),
       entityFromStoreResult.entityRecord
     );
     return entityDslFilter ? euidDslFilterToPageFilters(entityDslFilter) : legacyFilters;
@@ -236,7 +236,7 @@ const UsersDetailsComponent: React.FC<UsersDetailsProps> = ({
     entityFromStoreResult.entityRecord,
     entityStoreV2Enabled,
     noEntityInStore,
-    euidApi?.euid,
+    euidApi,
   ]);
 
   const { indexPatterns: securityDefaultPatterns } = useSecurityDefaultPatterns();
@@ -254,6 +254,8 @@ const UsersDetailsComponent: React.FC<UsersDetailsProps> = ({
     startDate: from,
     userName: detailName,
     entityId: entityStoreV2Enabled ? entityFromStoreResult?.entityRecord?.entity?.id : undefined,
+    entityRecord: entityStoreV2Enabled ? entityFromStoreResult?.entityRecord : undefined,
+    entityStoreInitialLoading: entityStoreV2Enabled && entityFromStoreResult.isInitialLoading,
     indexNames: selectedPatterns,
     skip: selectedPatterns.length === 0,
   });
@@ -399,12 +401,13 @@ const UsersDetailsComponent: React.FC<UsersDetailsProps> = ({
                   />
                   <EuiSpacer size="m" />
                   <UserObservedDataSection
-                    userName={detailName}
+                    entityType={EntityType.user}
                     identityFields={resolvedIdentityFields}
-                    observedUser={observedUser}
+                    observedData={observedUser}
                     contextID={PageScope.explore}
                     scopeId={PageScope.explore}
                     queryId={USER_PANEL_OBSERVED_USER_QUERY_ID}
+                    hideAnomalies={false}
                   />
                   <EuiHorizontalRule />
                   <EuiSpacer />
@@ -427,13 +430,13 @@ const UsersDetailsComponent: React.FC<UsersDetailsProps> = ({
                       type: UsersType.details,
                       userName: detailName,
                       identityFields: resolvedIdentityFields,
-                      euid: euidApi?.euid,
+                      euidApi: euidApi ?? undefined,
                       entityRecord: entityStoreV2Enabled
                         ? entityFromStoreResult.entityRecord
                         : undefined,
                     })}
                     filterQuery={buildAnomaliesTableInfluencersFilterQuery({
-                      euid: euidApi?.euid,
+                      euidApi: euidApi ?? undefined,
                       entityType: 'user',
                       entityRecord: entityStoreV2Enabled
                         ? entityFromStoreResult.entityRecord
@@ -460,16 +463,16 @@ const UsersDetailsComponent: React.FC<UsersDetailsProps> = ({
                         setQuery={setQuery}
                         refetch={
                           entityStoreV2Enabled
-                            ? observedUser.refetchEntityStore ??
+                            ? (observedUser.refetchEntityStore ??
                               observedUser.refetchObservedDetails ??
-                              refetch
+                              refetch)
                             : refetch
                         }
                         inspect={
                           entityStoreV2Enabled
-                            ? entityFromStoreResult?.inspect ??
+                            ? (entityFromStoreResult?.inspect ??
                               observedUser.observedDetailsInspect ??
-                              inspect
+                              inspect)
                             : inspect
                         }
                         userName={detailName}
@@ -481,12 +484,12 @@ const UsersDetailsComponent: React.FC<UsersDetailsProps> = ({
                         riskScoreState={userRiskScoreStateFromEntityStore}
                         firstSeenFromEntityStore={
                           entityStoreV2Enabled
-                            ? observedUser.firstSeen?.date ?? undefined
+                            ? (observedUser.firstSeen?.date ?? undefined)
                             : undefined
                         }
                         lastSeenFromEntityStore={
                           entityStoreV2Enabled
-                            ? observedUser.lastSeen?.date ?? undefined
+                            ? (observedUser.lastSeen?.date ?? undefined)
                             : undefined
                         }
                       />
@@ -545,7 +548,7 @@ const UsersDetailsComponent: React.FC<UsersDetailsProps> = ({
               type={UsersType.details}
               setQuery={setQuery}
               entityRecord={
-                entityStoreV2Enabled ? observedUser.entityRecord ?? undefined : undefined
+                entityStoreV2Enabled ? (observedUser.entityRecord ?? undefined) : undefined
               }
               filterQuery={stringifiedUserDetailsIdentityFilterQuery}
               usersDetailsPagePath={usersDetailsPagePath}

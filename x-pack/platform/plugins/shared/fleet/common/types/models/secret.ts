@@ -15,7 +15,7 @@ export interface SecretElasticDoc {
 // this replaces a var value with a reference to a secret
 export type VarSecretReference = {
   isSecretRef: true;
-} & ({ id: string } | { ids: string[] });
+} & ({ id: string } | { ids: string[]; yaml?: string });
 
 export interface SecretPath {
   path: string[];
@@ -32,6 +32,9 @@ export type SOSecret =
       id: string;
       hash?: string;
     };
+
+/** SOSecret extended with null to signal explicit clearing of a secret on update. */
+export type SOSecretOrNull = SOSecret | null;
 
 // this is used in the top level secret_refs array on package and agent policies
 export interface SecretReference {

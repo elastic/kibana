@@ -5,18 +5,34 @@
  * 2.0.
  */
 
+import { httpServerMock } from '@kbn/core/server/mocks';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
 import { getEntityAnomalyOverview } from './get_anomaly_overview';
-import { getJobConfig, getSecurityMlJobIds } from '../ml_anomaly_detection';
+import { getJobConfig, getSecurityMlModuleJobs } from '../ml_anomaly_detection';
+import { makeModuleJobs } from '../ml_anomaly_detection/test_helpers';
+import type { RawAnomalyRecord } from '../ml_anomaly_detection/types';
 
 jest.mock('../ml_anomaly_detection', () => ({
+  ...jest.requireActual('../ml_anomaly_detection'),
   getJobConfig: jest.fn(),
-  getSecurityMlJobIds: jest.fn(),
+  getSecurityMlModuleJobs: jest.fn(),
+}));
+
+jest.mock('@kbn/entity-store/common/euid_helpers', () => ({
+  euid: {
+    dsl: {
+      getEuidFilterBasedOnEntityRecord: jest
+        .fn()
+        .mockReturnValue({ bool: { filter: [{ term: { 'host.name': 'entity-1' } }] } }),
+    },
+  },
+  getBuiltInEntityDefinition: jest.requireActual('@kbn/entity-store/common/euid_helpers')
+    .getBuiltInEntityDefinition,
 }));
 
 const mockGetJobConfig = getJobConfig as jest.Mock;
-const mockGetSecurityMlJobIds = getSecurityMlJobIds as jest.Mock;
+const mockGetSecurityMlModuleJobs = getSecurityMlModuleJobs as jest.Mock;
 
 const mockMlAnomalySearch = jest.fn();
 const mockMl = {
@@ -33,17 +49,22 @@ const mockLogger: Logger = {
 } as unknown as Logger;
 
 const mockSoClient = {} as SavedObjectsClientContract;
+const mockRequest = httpServerMock.createKibanaRequest();
 
 const FROM_MS = 1_700_000_000_000;
 const TO_MS = FROM_MS + 7 * 24 * 60 * 60 * 1000; // 7 days later
 
+const mockEntityRecord = { entity: { id: 'entity-1' }, host: { name: 'entity-1' } };
+
 const baseParams = {
-  entityId: 'entity-1',
+  entityIds: ['entity-1'],
   entityType: 'host' as const,
+  entityRecords: [mockEntityRecord],
   fromMs: FROM_MS,
   toMs: TO_MS,
   logger: mockLogger,
   ml: mockMl,
+  request: mockRequest,
   soClient: mockSoClient,
 };
 
@@ -54,7 +75,22 @@ const emptyResult = {
   totalAnomaliesCount: 0,
   from: FROM_MS,
   to: TO_MS,
+  hasJobsMissingThreatTactics: false,
 };
+
+interface RawHit {
+  _id: string;
+  job_id: string;
+  detector_index: number;
+  timestamp: number;
+  record_score: number;
+  function?: string;
+  actual?: number[];
+  causes?: RawAnomalyRecord['causes'];
+  by_field_value?: string;
+  field_name?: string;
+  matched_queries?: string[];
+}
 
 const makeSearchResponse = (
   timeBuckets: Array<{
@@ -64,9 +100,17 @@ const makeSearchResponse = (
     jobBuckets?: Array<{ key: string; doc_count: number }>;
   }>,
   allJobKeys: string[] = [],
-  total: number = 0
+  total: number = 0,
+  rawHits: RawHit[] = []
 ) => ({
-  hits: { hits: [], total: { value: total } },
+  hits: {
+    hits: rawHits.map(({ _id, matched_queries: matchedQueries, ...source }) => ({
+      _id,
+      _source: source,
+      ...(matchedQueries ? { matched_queries: matchedQueries } : {}),
+    })),
+    total: { value: total },
+  },
   aggregations: {
     by_time: {
       buckets: timeBuckets.map((b) => ({
@@ -89,7 +133,20 @@ beforeEach(() => {
 describe('getEntityAnomalyOverview', () => {
   describe('when there are no security ML jobs', () => {
     it('returns empty result without calling mlAnomalySearch', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue([]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([]));
+
+      const result = await getEntityAnomalyOverview(baseParams);
+
+      expect(result).toEqual(emptyResult);
+      expect(mockMlAnomalySearch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when no ML jobs are installed in the current space', () => {
+    it('returns empty result without calling mlAnomalySearch', async () => {
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-1']));
+      // getJobConfig returns empty — simulates jobs defined in module templates but not installed
+      mockGetJobConfig.mockResolvedValue(new Map());
 
       const result = await getEntityAnomalyOverview(baseParams);
 
@@ -100,8 +157,10 @@ describe('getEntityAnomalyOverview', () => {
 
   describe('when the search returns no anomalies', () => {
     it('returns empty result when all_jobs buckets is empty', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-1']);
-      mockGetJobConfig.mockResolvedValue(new Map());
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-1']));
+      mockGetJobConfig.mockResolvedValue(
+        new Map([['job-1', { threatTactics: [], threatTechniques: [] }]])
+      );
       mockMlAnomalySearch.mockResolvedValue(makeSearchResponse([], [], 0));
 
       const result = await getEntityAnomalyOverview(baseParams);
@@ -112,8 +171,10 @@ describe('getEntityAnomalyOverview', () => {
 
   describe('when mlAnomalySearch throws', () => {
     it('logs a warning and returns empty result', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-1']);
-      mockGetJobConfig.mockResolvedValue(new Map());
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-1']));
+      mockGetJobConfig.mockResolvedValue(
+        new Map([['job-1', { threatTactics: [], threatTechniques: [] }]])
+      );
       mockMlAnomalySearch.mockRejectedValue(new Error('ES error'));
 
       const result = await getEntityAnomalyOverview(baseParams);
@@ -158,7 +219,7 @@ describe('getEntityAnomalyOverview', () => {
     );
 
     beforeEach(() => {
-      mockGetSecurityMlJobIds.mockResolvedValue([JOB_A, JOB_B]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB_A, JOB_B]));
       mockGetJobConfig.mockResolvedValue(jobConfigMap);
       mockMlAnomalySearch.mockResolvedValue(searchResponse);
     });
@@ -212,6 +273,22 @@ describe('getEntityAnomalyOverview', () => {
       });
     });
 
+    it('computes per-tactic counts within each time bucket', async () => {
+      const result = await getEntityAnomalyOverview(baseParams);
+
+      // bucket1: JOB_A (doc_count 2) → Execution+Discovery=2 each; JOB_B (doc_count 1) → Persistence=1
+      expect(result.anomalyByTimeBucket[0].tacticCounts).toEqual({
+        Execution: 2,
+        Discovery: 2,
+        Persistence: 1,
+      });
+      // bucket2: JOB_A only (doc_count 2) → Execution+Discovery=2 each
+      expect(result.anomalyByTimeBucket[1].tacticCounts).toEqual({
+        Execution: 2,
+        Discovery: 2,
+      });
+    });
+
     it('returns the total anomaly count from hits.total', async () => {
       const result = await getEntityAnomalyOverview(baseParams);
 
@@ -226,6 +303,346 @@ describe('getEntityAnomalyOverview', () => {
     });
   });
 
+  describe('hasJobsMissingThreatTactics', () => {
+    const JOB_A = 'job-a';
+    const JOB_B = 'job-b';
+
+    const searchResponse = makeSearchResponse(
+      [
+        {
+          key: FROM_MS + 1000,
+          doc_count: 2,
+          max_score: 75.5,
+          jobBuckets: [
+            { key: JOB_A, doc_count: 1 },
+            { key: JOB_B, doc_count: 1 },
+          ],
+        },
+      ],
+      [JOB_A, JOB_B],
+      2
+    );
+
+    beforeEach(() => {
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB_A, JOB_B]));
+      mockMlAnomalySearch.mockResolvedValue(searchResponse);
+    });
+
+    it('is false when every contributing job has threatTactics configured', async () => {
+      mockGetJobConfig.mockResolvedValue(
+        new Map([
+          [JOB_A, { threatTactics: ['Execution'], threatTechniques: [], hasThreatTactics: true }],
+          [JOB_B, { threatTactics: ['Persistence'], threatTechniques: [], hasThreatTactics: true }],
+        ])
+      );
+
+      const result = await getEntityAnomalyOverview(baseParams);
+
+      expect(result.hasJobsMissingThreatTactics).toBe(false);
+    });
+
+    it('is true when a contributing job has no custom_settings.threat_tactics field', async () => {
+      mockGetJobConfig.mockResolvedValue(
+        new Map([
+          [JOB_A, { threatTactics: ['Execution'], threatTechniques: [], hasThreatTactics: true }],
+          [JOB_B, { threatTactics: [], threatTechniques: [], hasThreatTactics: false }],
+        ])
+      );
+
+      const result = await getEntityAnomalyOverview(baseParams);
+
+      expect(result.hasJobsMissingThreatTactics).toBe(true);
+    });
+
+    it('is true when a contributing job is missing from the job config map', async () => {
+      mockGetJobConfig.mockResolvedValue(
+        new Map([
+          [JOB_A, { threatTactics: ['Execution'], threatTechniques: [], hasThreatTactics: true }],
+        ])
+      );
+
+      const result = await getEntityAnomalyOverview(baseParams);
+
+      expect(result.hasJobsMissingThreatTactics).toBe(true);
+    });
+  });
+
+  describe('recentAnomalies', () => {
+    const JOB = 'job-a';
+
+    it('includes recordId from the ES hit _id', async () => {
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB]));
+      mockGetJobConfig.mockResolvedValue(
+        new Map([
+          [JOB, { threatTactics: [], threatTechniques: [], detectors: [], jobName: 'Test Job' }],
+        ])
+      );
+      mockMlAnomalySearch.mockResolvedValue(
+        makeSearchResponse(
+          [
+            {
+              key: FROM_MS + 1000,
+              doc_count: 1,
+              max_score: 75,
+              jobBuckets: [{ key: JOB, doc_count: 1 }],
+            },
+          ],
+          [JOB],
+          1,
+          [
+            {
+              _id: 'rec-id-1',
+              job_id: JOB,
+              detector_index: 0,
+              timestamp: FROM_MS + 1000,
+              record_score: 75,
+            },
+          ]
+        )
+      );
+
+      const result = await getEntityAnomalyOverview(baseParams);
+
+      expect(result.recentAnomalies).toHaveLength(1);
+      expect(result.recentAnomalies[0].recordId).toBe('rec-id-1');
+    });
+
+    it('populates jobId, jobName and timestamp', async () => {
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB]));
+      mockGetJobConfig.mockResolvedValue(
+        new Map([
+          [JOB, { threatTactics: [], threatTechniques: [], detectors: [], jobName: 'Auth Job' }],
+        ])
+      );
+      mockMlAnomalySearch.mockResolvedValue(
+        makeSearchResponse(
+          [
+            {
+              key: FROM_MS + 1000,
+              doc_count: 1,
+              max_score: 60,
+              jobBuckets: [{ key: JOB, doc_count: 1 }],
+            },
+          ],
+          [JOB],
+          1,
+          [
+            {
+              _id: 'rec-42',
+              job_id: JOB,
+              detector_index: 2,
+              timestamp: FROM_MS + 1000,
+              record_score: 60,
+            },
+          ]
+        )
+      );
+
+      const result = await getEntityAnomalyOverview(baseParams);
+
+      expect(result.recentAnomalies[0]).toMatchObject({
+        recordId: 'rec-42',
+        jobId: JOB,
+        jobName: 'Auth Job',
+        timestamp: new Date(FROM_MS + 1000).toISOString(),
+      });
+    });
+
+    it('derives anomalousValue from the first cause on population-analysis records', async () => {
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB]));
+      mockGetJobConfig.mockResolvedValue(
+        new Map([
+          [
+            JOB,
+            {
+              threatTactics: [],
+              threatTechniques: [],
+              detectors: [{ function: 'high_count', over_field_name: 'user.name' }],
+              jobName: 'Population Job',
+            },
+          ],
+        ])
+      );
+      mockMlAnomalySearch.mockResolvedValue(
+        makeSearchResponse(
+          [
+            {
+              key: FROM_MS + 1000,
+              doc_count: 1,
+              max_score: 60,
+              jobBuckets: [{ key: JOB, doc_count: 1 }],
+            },
+          ],
+          [JOB],
+          1,
+          [
+            {
+              _id: 'rec-pop',
+              job_id: JOB,
+              detector_index: 0,
+              timestamp: FROM_MS + 1000,
+              record_score: 60,
+              causes: [
+                {
+                  function: 'high_count',
+                  function_description: 'count',
+                  probability: 0.001,
+                  over_field_name: 'user.name',
+                  over_field_value: 'svc-backup',
+                  actual: [1423],
+                  typical: [12.5],
+                },
+              ],
+            },
+          ]
+        )
+      );
+
+      const result = await getEntityAnomalyOverview(baseParams);
+
+      expect(result.recentAnomalies[0]).toMatchObject({
+        recordId: 'rec-pop',
+        anomalousValue: '1423 events',
+      });
+    });
+
+    it("uses the entity's cause by_field_value for rare population records lacking it at the top level", async () => {
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB]));
+      mockGetJobConfig.mockResolvedValue(
+        new Map([
+          [
+            JOB,
+            {
+              threatTactics: [],
+              threatTechniques: [],
+              detectors: [
+                { function: 'rare', by_field_name: 'process.name', over_field_name: 'host.name' },
+              ],
+              jobName: 'Rare Process Job',
+            },
+          ],
+        ])
+      );
+      mockMlAnomalySearch.mockResolvedValue(
+        makeSearchResponse(
+          [
+            {
+              key: FROM_MS + 1000,
+              doc_count: 1,
+              max_score: 60,
+              jobBuckets: [{ key: JOB, doc_count: 1 }],
+            },
+          ],
+          [JOB],
+          1,
+          [
+            {
+              _id: 'rec-rare-pop',
+              job_id: JOB,
+              detector_index: 0,
+              timestamp: FROM_MS + 1000,
+              record_score: 60,
+              causes: [
+                {
+                  function: 'rare',
+                  function_description: 'rare',
+                  probability: 0.001,
+                  by_field_name: 'process.name',
+                  by_field_value: 'mimikatz.exe',
+                  over_field_name: 'host.name',
+                  over_field_value: 'entity-1',
+                  actual: [1],
+                  typical: [0.001],
+                },
+              ],
+            },
+          ]
+        )
+      );
+
+      const result = await getEntityAnomalyOverview(baseParams);
+
+      expect(result.recentAnomalies[0]).toMatchObject({
+        recordId: 'rec-rare-pop',
+        anomalousValue: 'mimikatz.exe',
+      });
+    });
+
+    it('resolves causes against the group member each hit matched, not the whole group', async () => {
+      const henry = { entity: { id: 'user:henry' }, user: { name: 'henry.clark' } };
+      const olivia = { entity: { id: 'user:olivia' }, user: { name: 'olivia.perez' } };
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([JOB]));
+      mockGetJobConfig.mockResolvedValue(
+        new Map([
+          [
+            JOB,
+            {
+              threatTactics: [],
+              threatTechniques: [],
+              detectors: [
+                {
+                  function: 'time_of_day',
+                  by_field_name: 'user.name',
+                  over_field_name: 'source.geo.region_iso_code',
+                },
+              ],
+              jobName: 'Unusual Hour',
+            },
+          ],
+        ])
+      );
+      const timeCause = (byFieldValue: string, actual: number) => ({
+        function: 'time_of_day',
+        function_description: 'time_of_day',
+        probability: 0.001,
+        by_field_name: 'user.name',
+        by_field_value: byFieldValue,
+        over_field_name: 'source.geo.region_iso_code',
+        over_field_value: 'US-CA',
+        actual: [actual],
+        typical: [46800],
+      });
+      mockMlAnomalySearch.mockResolvedValue(
+        makeSearchResponse(
+          [
+            {
+              key: FROM_MS + 1000,
+              doc_count: 1,
+              max_score: 60,
+              jobBuckets: [{ key: JOB, doc_count: 1 }],
+            },
+          ],
+          [JOB],
+          1,
+          [
+            {
+              _id: 'rec-henry',
+              job_id: JOB,
+              detector_index: 0,
+              timestamp: FROM_MS + 1000,
+              record_score: 60,
+              // Olivia's cause comes first; the hit matched only Henry's named query.
+              causes: [timeCause('olivia.perez', 7200), timeCause('henry.clark', 11460)],
+              matched_queries: ['user:henry'],
+            },
+          ]
+        )
+      );
+
+      const result = await getEntityAnomalyOverview({
+        ...baseParams,
+        entityType: 'user',
+        entityIds: ['user:henry', 'user:olivia'],
+        entityRecords: [henry, olivia],
+      });
+
+      expect(result.recentAnomalies[0]).toMatchObject({
+        recordId: 'rec-henry',
+        anomalousValue: '03:11',
+      });
+    });
+  });
+
   describe('tactic filtering', () => {
     it('filters jobs to those matching requested threatTactics before searching', async () => {
       const jobConfigMap = new Map([
@@ -233,7 +650,9 @@ describe('getEntityAnomalyOverview', () => {
         ['job-persistence', { threatTactics: ['Persistence'], threatTechniques: [] }],
       ]);
 
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-execution', 'job-persistence']);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(
+        makeModuleJobs(['job-execution', 'job-persistence'])
+      );
       mockGetJobConfig.mockResolvedValue(jobConfigMap);
       mockMlAnomalySearch.mockResolvedValue(makeSearchResponse([], [], 0));
 
@@ -252,7 +671,7 @@ describe('getEntityAnomalyOverview', () => {
         ['job-b', { threatTactics: ['Persistence'], threatTechniques: [] }],
       ]);
 
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-a', 'job-b']);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-a', 'job-b']));
       mockGetJobConfig.mockResolvedValue(jobConfigMap);
       mockMlAnomalySearch.mockResolvedValue(makeSearchResponse([], [], 0));
 
@@ -268,7 +687,7 @@ describe('getEntityAnomalyOverview', () => {
 
   describe('buckets with null max_score', () => {
     it('excludes buckets where max_score is null', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-a']);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-a']));
       mockGetJobConfig.mockResolvedValue(
         new Map([['job-a', { threatTactics: [], threatTechniques: [] }]])
       );
@@ -309,8 +728,10 @@ describe('getEntityAnomalyOverview', () => {
     };
 
     beforeEach(() => {
-      mockGetSecurityMlJobIds.mockResolvedValue(['job-a']);
-      mockGetJobConfig.mockResolvedValue(new Map());
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs(['job-a']));
+      mockGetJobConfig.mockResolvedValue(
+        new Map([['job-a', { threatTactics: [], threatTechniques: [] }]])
+      );
       mockMlAnomalySearch.mockResolvedValue(makeSearchResponse([], [], 0));
     });
 
@@ -336,7 +757,7 @@ describe('getEntityAnomalyOverview', () => {
       await getEntityAnomalyOverview({
         ...baseParams,
         fromMs: FROM_MS,
-        toMs: FROM_MS + 31 * DAY_MS,
+        toMs: FROM_MS + 46 * DAY_MS,
       });
       expect(getFixedInterval()).toBe('7d');
     });
@@ -344,14 +765,16 @@ describe('getEntityAnomalyOverview', () => {
 
   describe('default time range', () => {
     it('defaults to the last 30 days when fromMs/toMs are omitted', async () => {
-      mockGetSecurityMlJobIds.mockResolvedValue([]);
+      mockGetSecurityMlModuleJobs.mockResolvedValue(makeModuleJobs([]));
 
       const before = Date.now();
       const result = await getEntityAnomalyOverview({
-        entityId: 'entity-1',
+        entityIds: ['entity-1'],
         entityType: 'host' as const,
+        entityRecords: [mockEntityRecord],
         logger: mockLogger,
         ml: mockMl,
+        request: mockRequest,
         soClient: mockSoClient,
       });
       const after = Date.now();

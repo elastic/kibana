@@ -6,19 +6,21 @@
  */
 
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { AgentType, createAgentNotFoundError } from '@kbn/agent-builder-common';
+import { chatAgentTypeId, createAgentNotFoundError } from '@kbn/agent-builder-common';
 import type { BuiltInAgentDefinition, AgentConfigContext } from '@kbn/agent-builder-server/agents';
 import type { BuiltinAgentRegistry } from './registry';
 import type { AgentProviderFn, GetAgentOptions, ReadonlyAgentProvider } from '../agent_source';
 import type { InternalAgentDefinition } from '../agent_registry';
-import { AgentAvailabilityCache } from './availability_cache';
+import type { AvailabilityCache } from '../../common/availability_cache';
 
 export const createBuiltinProviderFn = ({
   registry,
+  availabilityCache,
 }: {
   registry: BuiltinAgentRegistry;
+  /** Owned by the caller, so that availability results are reused across requests. */
+  availabilityCache: AvailabilityCache;
 }): AgentProviderFn<true> => {
-  const availabilityCache = new AgentAvailabilityCache();
   return ({ request, space }) => {
     return registryToProvider({ registry, request, space, availabilityCache });
   };
@@ -33,7 +35,7 @@ const registryToProvider = ({
   registry: BuiltinAgentRegistry;
   request: KibanaRequest;
   space: string;
-  availabilityCache: AgentAvailabilityCache;
+  availabilityCache: AvailabilityCache;
 }): ReadonlyAgentProvider => {
   const configContext: AgentConfigContext = { request, spaceId: space };
 
@@ -67,27 +69,34 @@ export const toInternalDefinition = async ({
   configContext,
 }: {
   definition: BuiltInAgentDefinition;
-  availabilityCache: AgentAvailabilityCache;
+  availabilityCache: AvailabilityCache;
   configContext: AgentConfigContext;
 }): Promise<InternalAgentDefinition> => {
   const configuration =
     typeof definition.configuration === 'function'
       ? await definition.configuration(configContext)
       : definition.configuration;
+  const type = definition.type ?? chatAgentTypeId;
 
   return {
     ...definition,
     configuration: {
       ...configuration,
-      enable_elastic_capabilities: configuration.enable_elastic_capabilities ?? true,
+      // Only chat agents get the legacy default: for typed agents the flag must stay
+      // unset when not explicitly declared, so the type's base can control it.
+      ...(type === chatAgentTypeId
+        ? { enable_elastic_capabilities: configuration.enable_elastic_capabilities ?? true }
+        : {}),
     },
-    type: AgentType.chat,
+    type,
+    hidden: definition.hidden ?? false,
     access_control: undefined,
     created_by: undefined,
     readonly: true,
     permissions: {
       update_agent: false,
       update_access_control: false,
+      update_approvals: false,
     },
     isAvailable: async (ctx) => {
       if (definition.availability) {

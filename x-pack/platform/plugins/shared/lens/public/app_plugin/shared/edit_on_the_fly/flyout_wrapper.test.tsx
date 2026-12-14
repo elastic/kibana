@@ -6,46 +6,53 @@
  */
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
 import { renderWithReduxStore } from '../../../mocks';
 import { FlyoutWrapper } from './flyout_wrapper';
 import type { FlyoutWrapperProps } from './types';
 
 function mountFlyoutWrapper(propsOverrides: Partial<FlyoutWrapperProps> = {}) {
+  const onCancel = propsOverrides.onCancel ?? jest.fn();
   const result = renderWithReduxStore(
-    <FlyoutWrapper
-      isInlineFlyoutVisible
-      displayFlyoutHeader
-      isScrollable
-      isNewPanel
-      isSaveable
-      onCancel={jest.fn()}
-      navigateToLensEditor={jest.fn()}
-      onApply={jest.fn()}
-      {...propsOverrides}
-    >
-      <div>Test</div>
-    </FlyoutWrapper>
+    <MockChromeContextProvider>
+      <FlyoutWrapper
+        isInlineFlyoutVisible
+        displayFlyoutHeader
+        isScrollable
+        isNewPanel
+        isSaveable
+        onCancel={onCancel}
+        navigateToLensEditor={jest.fn()}
+        onApply={jest.fn()}
+        {...propsOverrides}
+      >
+        <div>Test</div>
+      </FlyoutWrapper>
+    </MockChromeContextProvider>
   );
   return {
     ...result,
+    onCancel,
     // rewrite the rerender function to work with the store wrapper
     rerender: (props: Partial<FlyoutWrapperProps>) =>
       result.rerender(
-        <FlyoutWrapper
-          isInlineFlyoutVisible
-          displayFlyoutHeader
-          isScrollable
-          isNewPanel
-          isSaveable
-          onCancel={jest.fn()}
-          navigateToLensEditor={jest.fn()}
-          onApply={jest.fn()}
-          {...propsOverrides}
-          {...props}
-        >
-          <div>Test</div>
-        </FlyoutWrapper>
+        <MockChromeContextProvider>
+          <FlyoutWrapper
+            isInlineFlyoutVisible
+            displayFlyoutHeader
+            isScrollable
+            isNewPanel
+            isSaveable
+            onCancel={onCancel}
+            navigateToLensEditor={jest.fn()}
+            onApply={jest.fn()}
+            {...propsOverrides}
+            {...props}
+          >
+            <div>Test</div>
+          </FlyoutWrapper>
+        </MockChromeContextProvider>
       ),
   };
 }
@@ -81,6 +88,14 @@ describe('Flyout wrapper', () => {
       expect(screen.getByText('Configuration')).toBeInTheDocument();
       component.rerender({ isNewPanel: false, isReadOnly: true });
       expect(screen.getByText('Configuration')).toBeInTheDocument();
+    });
+
+    it('should call onCancel when the header close button is clicked', async () => {
+      const { onCancel } = mountFlyoutWrapper();
+
+      fireEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
+
+      expect(onCancel).toHaveBeenCalledTimes(1);
     });
   });
 

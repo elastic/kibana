@@ -72,7 +72,6 @@ describe('getSupportedUrlParams', () => {
       locations: [],
       monitorTypes: [],
       configIds: [],
-      packagePolicyId: undefined,
       projects: [],
       remoteName: undefined,
       remoteNames: [],
@@ -83,7 +82,7 @@ describe('getSupportedUrlParams', () => {
       useLogicalAndFor: [],
       view: undefined,
       browserResourceTypes: [],
-      party: [],
+      certOrigin: [],
       issuers: [],
       expiringWithin: undefined,
     });

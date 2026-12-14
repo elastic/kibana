@@ -8,7 +8,7 @@
 import type { Criteria } from '@elastic/eui';
 
 import type { HttpStart } from '@kbn/core/public';
-import type { QueryRolesResult } from '@kbn/security-plugin-types-common';
+import type { QueryRolesResult, RoleDataSourcePrivilege } from '@kbn/security-plugin-types-common';
 import type { BulkUpdatePayload, BulkUpdateRoleResponse } from '@kbn/security-plugin-types-public';
 
 import type { Role, RoleIndexPrivilege, RoleRemoteIndexPrivilege } from '../../../common';
@@ -30,10 +30,15 @@ const version = API_VERSIONS.roles.public.v1;
 export class RolesAPIClient {
   constructor(private readonly http: HttpStart) {}
 
-  public getRoles = async () => {
+  public getRoles = async (options?: { includeReservedRoles?: boolean }) => {
     return await this.http.get<Role[]>('/api/security/role', {
       version,
-      query: { replaceDeprecatedPrivileges: true },
+      query: {
+        replaceDeprecatedPrivileges: true,
+        ...(options?.includeReservedRoles !== undefined
+          ? { includeReservedRoles: options.includeReservedRoles }
+          : {}),
+      },
     });
   };
 
@@ -96,6 +101,24 @@ export class RolesAPIClient {
     role.elasticsearch.remote_indices = role.elasticsearch.remote_indices?.filter(
       (indexPrivilege) => !isPlaceholderPrivilege(indexPrivilege)
     );
+
+    role.elasticsearch.remote_cluster = role.elasticsearch.remote_cluster?.filter(
+      ({ clusters, privileges }) => clusters.length > 0 || privileges.length > 0
+    );
+
+    const isPlaceholderDataSourcePrivilege = (dataSourcePrivilege: RoleDataSourcePrivilege) => {
+      return dataSourcePrivilege.names.length === 0 && dataSourcePrivilege.privileges.length === 0;
+    };
+
+    const global = role.elasticsearch.global;
+    if (global?.data_source) {
+      role.elasticsearch.global = {
+        ...global,
+        data_source: global.data_source.filter(
+          (privilege) => !isPlaceholderDataSourcePrivilege(privilege)
+        ),
+      };
+    }
 
     // Remove any placeholder query entries
     role.elasticsearch.indices.forEach((index) => index.query || delete index.query);

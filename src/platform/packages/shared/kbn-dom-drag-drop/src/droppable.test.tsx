@@ -124,6 +124,12 @@ describe('Droppable', () => {
           jest.runAllTimers();
         });
       },
+      releaseModifierKey: async (key: '{/Shift}' | '{/Alt}' | '{/Control}') => {
+        await user.keyboard(key);
+        act(() => {
+          jest.runAllTimers();
+        });
+      },
       droppable,
       droppables,
     };
@@ -209,7 +215,7 @@ describe('Droppable', () => {
     ]);
     startDragging();
     drop();
-    expect(onDrop).toBeCalledWith(
+    expect(onDrop).toHaveBeenCalledWith(
       expect.objectContaining({ humanData: expect.objectContaining({ label: 'drag_this' }) }),
       'field_add'
     );
@@ -266,7 +272,7 @@ describe('Droppable', () => {
       await dragOverToNextByKeyboard();
       // drops on second target
       await dropByKeyboard();
-      expect(firstDroppableOnDrop).not.toBeCalled();
+      expect(firstDroppableOnDrop).not.toHaveBeenCalled();
       expect(secondDroppableOnDrop).toHaveBeenCalledWith(draggableValue, 'field_add');
     });
     test('adds ghost to droppable when element is dragged over', async () => {
@@ -352,15 +358,15 @@ describe('Droppable', () => {
       startDragging();
       dragOver();
       drop();
-      expect(onDrop).toBeCalledWith(draggableValue, 'move_compatible');
+      expect(onDrop).toHaveBeenCalledWith(draggableValue, 'move_compatible');
       startDragging();
       dragOver(1);
       drop(1);
-      expect(onDrop).toBeCalledWith(draggableValue, 'duplicate_compatible');
+      expect(onDrop).toHaveBeenCalledWith(draggableValue, 'duplicate_compatible');
       startDragging();
       dragOver(2);
       drop(2);
-      expect(onDrop).toBeCalledWith(draggableValue, 'swap_compatible');
+      expect(onDrop).toHaveBeenCalledWith(draggableValue, 'swap_compatible');
     });
     test('pressing Alt or Shift when dragging over the main drop target sets extra drop target as active', () => {
       const { startDragging, dragOver, drop } = renderTestComponents([
@@ -373,12 +379,12 @@ describe('Droppable', () => {
       startDragging();
       dragOver(0, { altKey: true });
       drop(0, { altKey: true });
-      expect(onDrop).toBeCalledWith(draggableValue, 'duplicate_compatible');
+      expect(onDrop).toHaveBeenCalledWith(draggableValue, 'duplicate_compatible');
 
       startDragging();
       dragOver(0, { shiftKey: true });
       drop(0, { shiftKey: true });
-      expect(onDrop).toBeCalledWith(draggableValue, 'swap_compatible');
+      expect(onDrop).toHaveBeenCalledWith(draggableValue, 'swap_compatible');
     });
     test('pressing Alt or Shift when dragging over the extra drop target does nothing', () => {
       const { startDragging, dragOver, drop } = renderTestComponents([
@@ -391,27 +397,26 @@ describe('Droppable', () => {
       startDragging();
       dragOver(1, { shiftKey: true });
       drop(1, { shiftKey: true });
-      expect(onDrop).toBeCalledWith(draggableValue, 'duplicate_compatible');
+      expect(onDrop).toHaveBeenCalledWith(draggableValue, 'duplicate_compatible');
     });
     describe('keyboard mode', () => {
-      // TODO needs fixing after the update of userEvent v14 https://github.com/elastic/kibana/pull/189949
-      // There might be an issue related to triggering enter with v14 https://github.com/testing-library/user-event/discussions/1164
-      test.skip('user can go through all the drop targets ', async () => {
-        const { startDraggingByKeyboard, dragOverToNextByKeyboard, droppables, pressModifierKey } =
-          renderTestComponents([
-            {
-              dropTypes: ['move_compatible', 'duplicate_compatible', 'swap_compatible'],
-              getCustomDropTarget: (dropType: string) => (
-                <div className="extraDrop">{dropType}</div>
-              ),
-            },
-            {
-              dropTypes: ['move_compatible'],
-              getCustomDropTarget: (dropType: string) => (
-                <div className="extraDrop">{dropType}</div>
-              ),
-            },
-          ]);
+      test('user can go through all the drop targets', async () => {
+        const {
+          startDraggingByKeyboard,
+          dragOverToNextByKeyboard,
+          droppables,
+          pressModifierKey,
+          releaseModifierKey,
+        } = renderTestComponents([
+          {
+            dropTypes: ['move_compatible', 'duplicate_compatible', 'swap_compatible'],
+            getCustomDropTarget: (dropType: string) => <div className="extraDrop">{dropType}</div>,
+          },
+          {
+            dropTypes: ['move_compatible'],
+            getCustomDropTarget: (dropType: string) => <div className="extraDrop">{dropType}</div>,
+          },
+        ]);
         await startDraggingByKeyboard();
         await dragOverToNextByKeyboard();
         expect(droppables[0]).toHaveClass('domDroppable--hover');
@@ -419,6 +424,10 @@ describe('Droppable', () => {
         expect(droppables[1]).toHaveClass('domDroppable--hover');
         await pressModifierKey('{Shift>}');
         expect(droppables[2]).toHaveClass('domDroppable--hover');
+        // releasing the modifiers brings the hover back to the main drop target
+        await releaseModifierKey('{/Shift}');
+        await releaseModifierKey('{/Alt}');
+        expect(droppables[0]).toHaveClass('domDroppable--hover');
         await dragOverToNextByKeyboard();
         expect(droppables[3]).toHaveClass('domDroppable--hover');
         await dragOverToNextByKeyboard();
@@ -426,14 +435,13 @@ describe('Droppable', () => {
         await dragOverToNextByKeyboard();
         expect(droppables[0]).toHaveClass('domDroppable--hover');
       });
-      // TODO needs fixing after the update of userEvent v14 https://github.com/elastic/kibana/pull/189949
-      // There might be an issue related to triggering enter with v14 https://github.com/testing-library/user-event/discussions/1164
-      test.skip('user can go through all the drop targets in reverse direction', async () => {
+      test('user can go through all the drop targets in reverse direction', async () => {
         const {
           startDraggingByKeyboard,
           dragOverToPreviousByKeyboard,
           droppables,
           pressModifierKey,
+          releaseModifierKey,
         } = renderTestComponents([
           {
             dropTypes: ['move_compatible', 'duplicate_compatible', 'swap_compatible'],
@@ -453,12 +461,15 @@ describe('Droppable', () => {
         expect(droppables[1]).toHaveClass('domDroppable--hover');
         await pressModifierKey('{Shift>}');
         expect(droppables[2]).toHaveClass('domDroppable--hover');
+        // releasing the modifiers brings the hover back to the main drop target
+        await releaseModifierKey('{/Shift}');
+        await releaseModifierKey('{/Alt}');
+        expect(droppables[0]).toHaveClass('domDroppable--hover');
         await dragOverToPreviousByKeyboard();
         // we circled back to the draggable (no drop target is selected)
         await dragOverToPreviousByKeyboard();
         expect(droppables[3]).toHaveClass('domDroppable--hover');
       });
-      // TODO needs fixing after the update of userEvent v14 https://github.com/elastic/kibana/pull/189949
       test('user can drop on extra drop targets', async () => {
         const {
           startDraggingByKeyboard,

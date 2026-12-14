@@ -9,7 +9,7 @@ import type { ElasticsearchClient, ISavedObjectsRepository } from '@kbn/core/ser
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { SpacesServiceStart } from '@kbn/spaces-plugin/server';
 import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { asSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import {
   CDR_MISCONFIGURATIONS_INDEX_PATTERN,
   CDR_MISCONFIGURATIONS_DATA_VIEW_ID_PREFIX,
@@ -152,9 +152,9 @@ describe('data_views', () => {
       expect(mockLogger.error).toHaveBeenCalledWith('Failed to setup data view', expect.any(Error));
     });
 
-    it('should use custom space ID when spaces service is available', async () => {
-      const customSpaceId = 'custom-space';
-      mockSpacesService.getSpaceId.mockReturnValue(customSpaceId);
+    it('should use custom space ID when the request targets a custom space', async () => {
+      const customSpaceId = asSpaceId('custom-space');
+      mockRequest = { spaceId: customSpaceId } as any;
       mockSoClient.get.mockRejectedValue(new Error('Not found'));
 
       const mockDataViewsClient = {

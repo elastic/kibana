@@ -18,6 +18,61 @@ describe('enrichErrorMessage', () => {
     clearDescriptionCache();
   });
 
+  describe('constraint violations preserve the original message', () => {
+    const schema = z.object({
+      concurrency: z.object({
+        max: z.number().int().positive().max(20, 'Parallel concurrency "max" cannot exceed 20.'),
+      }),
+    });
+
+    it('keeps the author-written too_big message instead of describing the type', () => {
+      // Regression: a `too_big` constraint message must survive schema-aware
+      // enrichment, which previously rewrote it to "max expects number".
+      const result = enrichErrorMessage(
+        ['concurrency', 'max'],
+        'Parallel concurrency "max" cannot exceed 20.',
+        'too_big',
+        { schema }
+      );
+      expect(result.message).toContain('cannot exceed 20');
+      expect(result.message).not.toContain('expects number');
+    });
+
+    it('still describes the type for an invalid_type mismatch at the same path', () => {
+      const result = enrichErrorMessage(
+        ['concurrency', 'max'],
+        'Invalid input: expected number, received string',
+        'invalid_type',
+        { schema }
+      );
+      expect(result.message).toContain('max expects');
+    });
+
+    it('keeps a custom refinement message attached at a step node', () => {
+      // Regression: a `custom` refinement (e.g. the parallel-mode mutual-
+      // exclusivity rule) attaches at the step node, so its path points at the
+      // step-union. Schema-aware enrichment would otherwise replace the friendly
+      // message with the giant "must be one of ...N more" union dump.
+      const unionSchema = z.object({
+        steps: z.array(
+          z.discriminatedUnion('type', [
+            z.object({ type: z.literal('parallel'), name: z.string() }),
+            z.object({ type: z.literal('console'), name: z.string() }),
+          ])
+        ),
+      });
+      const friendlyMessage =
+        'A "parallel" step must use either dynamic fan-out (`foreach` + `steps`) or static `branches`, but not both.';
+
+      const result = enrichErrorMessage(['steps', 0], friendlyMessage, 'custom', {
+        schema: unionSchema,
+      });
+
+      expect(result.message).toContain('must use either dynamic fan-out');
+      expect(result.message).not.toContain('must be one of');
+    });
+  });
+
   describe('large workflow `steps` array element', () => {
     function buildWorkflowSchema(connectorCount: number) {
       const stepSchema: z.ZodType = z.lazy(() =>
@@ -78,35 +133,31 @@ describe('enrichErrorMessage', () => {
       const schema = buildWorkflowSchema(200);
 
       // Prime both the description cache and the JIT before measuring so the
-      // baseline reflects steady-state cost rather than first-call overhead.
+      // loop reflects steady-state cost rather than first-call overhead.
       for (let i = 0; i < 3; i++) {
         enrichErrorMessage(['steps', 1000 + i], `# warm ${i}`, 'unknown', { schema });
       }
 
-      // Calibrate per-call cost on the current machine. The loop below should
-      // stay close to `iterations * baselineMs` once caches are warm.
-      const baselineStart = performance.now();
-      enrichErrorMessage(['steps', 2000], 'baseline.', 'unknown', { schema });
-      const baselineMs = Math.max(0.1, performance.now() - baselineStart);
-
       const iterations = 50;
-      const start = performance.now();
+      const durations: number[] = [];
       // Vary the path so `enrichmentCache` always misses and we re-exercise
       // `tryWorkflowSchemaEnrichment`.
       for (let i = 0; i < iterations; i++) {
+        const iterationStart = performance.now();
         enrichErrorMessage(['steps', i], `Incorrect type. Expected "array". (#${i})`, 'unknown', {
           schema,
         });
+        durations.push(performance.now() - iterationStart);
       }
-      const elapsed = performance.now() - start;
-      const perIterMs = elapsed / iterations;
 
-      // Per-iteration cost should not exceed the calibrated baseline by more
-      // than a generous noise multiplier. Using a relative bound (with a small
-      // absolute floor) keeps the assertion stable on noisy CI agents while
-      // still catching a regression that would inflate per-iter cost.
-      const perIterCeiling = Math.max(baselineMs * 5, 50);
-      expect(perIterMs).toBeLessThan(perIterCeiling);
+      const meanMs = (samples: number[]) =>
+        samples.reduce((total, sample) => total + sample, 0) / samples.length;
+      const earlyMarkersMs = meanMs(durations.slice(0, iterations / 2));
+      const lateMarkersMs = meanMs(durations.slice(iterations / 2));
+
+      // Both halves miss `enrichmentCache` and pay the same JIT and GC costs, so
+      // growth in per-marker cost shows up as a multiple of the earlier markers.
+      expect(lateMarkersMs).toBeLessThan(Math.max(earlyMarkersMs * 3, 1));
     });
   });
 
@@ -118,6 +169,26 @@ describe('enrichErrorMessage', () => {
       const result = enrichErrorMessage(['steps'], 'Expected array', 'invalid_type', { schema });
       expect(result.enriched).toBe(true);
       expect(result.message).toContain('No steps found');
+    });
+
+    it.each([
+      {
+        path: ['steps'],
+        message: 'No steps found. Add at least one step.',
+      },
+      {
+        path: ['triggers'],
+        message: 'No triggers found. Add at least one trigger.',
+      },
+    ])('short-circuits too_small at top-level $path', ({ path, message }) => {
+      const result = enrichErrorMessage(
+        path,
+        'Too small: expected array to have >=1 items',
+        'too_small',
+        {}
+      );
+
+      expect(result).toEqual({ enriched: true, message });
     });
   });
 });

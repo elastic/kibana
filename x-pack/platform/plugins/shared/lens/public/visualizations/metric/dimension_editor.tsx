@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { UseEuiTheme } from '@elastic/eui';
+import type { EuiButtonGroupProps, UseEuiTheme } from '@elastic/eui';
 import {
   EuiFormRow,
   EuiButtonGroup,
@@ -15,21 +15,19 @@ import {
   EuiSpacer,
   useEuiTheme,
   EuiColorPalettePicker,
+  EuiButton,
 } from '@elastic/eui';
 import type { LayoutDirection } from '@elastic/charts';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { PaletteRegistry } from '@kbn/coloring';
-import {
-  CustomizablePalette,
-  DEFAULT_MAX_STOP,
-  DEFAULT_MIN_STOP,
-  applyPaletteParams,
-} from '@kbn/coloring';
+import { DEFAULT_MAX_STOP, DEFAULT_MIN_STOP, applyPaletteParams } from '@kbn/coloring';
+import { CustomizablePalette } from '@kbn/coloring-components';
 import { getDataBoundsForPalette } from '@kbn/expression-metric-vis-plugin/public';
 import { DebouncedInput, IconSelect } from '@kbn/visualization-ui-components';
 import { useDebouncedValue } from '@kbn/visualization-utils';
-import { KbnPalette, useKbnPalettes } from '@kbn/palettes';
+import { KbnPalette } from '@kbn/palettes';
+import { useKbnPalettes } from '@kbn/palettes-components';
 import type { KbnPaletteId } from '@kbn/palettes';
 import type {
   VisualizationDimensionEditorProps,
@@ -43,13 +41,18 @@ import {
   LENS_METRIC_GROUP_ID,
   LENS_METRIC_STATE_DEFAULTS,
   LENS_LEGACY_METRIC_STATE_DEFAULTS,
+  LENS_METRIC_DEFAULT_COLOR_STEPS,
 } from '@kbn/lens-common';
-import { PalettePanelContainer, getAccessorType } from '../../shared_components';
+import {
+  PalettePanelContainer,
+  getAccessorType,
+  LENS_PALETTE_MAX_COLOR_RANGES,
+} from '../../shared_components';
 import { defaultNumberPaletteParams, defaultPercentagePaletteParams } from './palette_config';
 import { DEFAULT_MAX_COLUMNS, getDefaultColor, showingBar } from './visualization';
 import { CollapseSetting } from '../../shared_components/collapse_setting';
 import { metricIconsSet } from '../../shared_components/icon_set';
-import { getColorMode, getSecondaryLabelSelected } from './helpers';
+import { getColorMode } from './helpers';
 import { getDefaultConfigForMode } from './palette_config';
 import { getColumnFromActiveData } from '../utils';
 
@@ -453,25 +456,12 @@ function SecondaryMetricEditor({
   datasource,
 }: SubProps) {
   const column = getColumnFromActiveData({ accessor, activeData: frame?.activeData, layerId });
-  const columnName = column?.name;
-  const defaultSecondaryLabel = columnName || '';
   const secondaryMetricTypeFallback = column?.meta?.type;
-
-  const primaryMetricTypeFallback = getColumnFromActiveData({
-    accessor: state.metricAccessor,
-    activeData: frame?.activeData,
-    layerId,
-  })?.meta?.type;
 
   const { isNumeric: isNumericType } = getAccessorType(
     datasource,
     accessor,
     secondaryMetricTypeFallback
-  );
-  const { isNumeric: isPrimaryMetricNumeric } = getAccessorType(
-    datasource,
-    state.metricAccessor,
-    primaryMetricTypeFallback
   );
   const colorMode = getColorMode(state.secondaryTrend, isNumericType);
   const [prevColorConfig, setPrevColorConfig] = useState<{
@@ -497,125 +487,88 @@ function SecondaryMetricEditor({
     [state]
   );
 
-  const secondaryLabelConfig = getSecondaryLabelSelected(state, {
-    defaultSecondaryLabel,
-    colorMode,
-    isPrimaryMetricNumeric,
-  });
+  const nameDisplayOptions = useMemo(() => {
+    return [
+      {
+        id: `${idPrefix}hidden`,
+        label: i18n.translate('xpack.lens.metric.secondaryMetric.nameDisplay.hide', {
+          defaultMessage: 'Hide',
+        }),
+        'data-test-subj': 'lnsMetric_secondaryNameVisibility_hidden',
+        value: 'hidden' as const,
+      },
+      {
+        id: `${idPrefix}tooltip`,
+        label: i18n.translate('xpack.lens.metric.secondaryMetric.nameDisplay.tooltip', {
+          defaultMessage: 'Tooltip',
+        }),
+        'data-test-subj': 'lnsMetric_secondaryNameVisibility_tooltip',
+        value: 'tooltip' as const,
+      },
+      {
+        id: `${idPrefix}before`,
+        label: i18n.translate('xpack.lens.metric.secondaryMetric.nameDisplay.before', {
+          defaultMessage: 'Before',
+        }),
+        'data-test-subj': 'lnsMetric_secondaryNameVisibility_before',
+        value: 'before' as const,
+      },
+      {
+        id: `${idPrefix}after`,
+        label: i18n.translate('xpack.lens.metric.secondaryMetric.nameDisplay.after', {
+          defaultMessage: 'After',
+        }),
+        'data-test-subj': 'lnsMetric_secondaryNameVisibility_after',
+        value: 'after' as const,
+      },
+    ];
+  }, [idPrefix]);
+
+  const handleNameDisplayChange: EuiButtonGroupProps['onChange'] = useCallback(
+    (id: string) => {
+      const value = nameDisplayOptions.find((option) => option.id === id)?.value;
+
+      if (!value || value === state.secondaryNameVisibility) {
+        return;
+      }
+
+      setState({
+        ...state,
+        secondaryNameVisibility: value,
+      });
+    },
+    [setState, state, nameDisplayOptions]
+  );
 
   return (
     <div className="lnsIndexPatternDimensionEditor--padded">
       <EuiFormRow
         display="columnCompressed"
         fullWidth
-        label={i18n.translate('xpack.lens.metric.secondaryLabel', {
-          defaultMessage: 'Label',
+        label={i18n.translate('xpack.lens.metric.secondaryMetric.nameDisplay', {
+          defaultMessage: 'Name display',
         })}
       >
-        <>
-          <EuiButtonGroup
-            isFullWidth
-            buttonSize="compressed"
-            legend={i18n.translate('xpack.lens.metric.secondaryLabel', {
-              defaultMessage: 'Label',
-            })}
-            data-test-subj="lnsMetric_seondaryLabel_buttons"
-            options={[
-              {
-                id: `${idPrefix}auto`,
-                label: i18n.translate('xpack.lens.metric.seondaryLabel.auto', {
-                  defaultMessage: 'Auto',
-                }),
-                'data-test-subj': 'lnsMetric_seondaryLabel_auto',
-                value: undefined,
-              },
-              {
-                id: `${idPrefix}custom`,
-                label: i18n.translate('xpack.lens.metric.seondaryLabel.custom', {
-                  defaultMessage: 'Custom',
-                }),
-                'data-test-subj': 'lnsMetric_seondaryLabel_custom',
-                value: defaultSecondaryLabel,
-              },
-              {
-                id: `${idPrefix}none`,
-                label: i18n.translate('xpack.lens.metric.seondaryLabel.none', {
-                  defaultMessage: 'None',
-                }),
-                'data-test-subj': 'lnsMetric_seondaryLabel_none',
-                value: '',
-              },
-            ]}
-            idSelected={`${idPrefix}${secondaryLabelConfig.mode}`}
-            onChange={(_id, secondaryLabel) => {
-              setState({
-                ...state,
-                secondaryLabel,
-              });
-            }}
-          />
-          {secondaryLabelConfig.mode === 'custom' && (
-            <>
-              <EuiSpacer size="s" />
-              <DebouncedInput
-                data-test-subj="lnsMetric_prefix_custom_input"
-                compressed
-                value={secondaryLabelConfig.label}
-                onChange={(newSecondaryLabel) => {
-                  setState({
-                    ...state,
-                    secondaryLabel: newSecondaryLabel,
-                  });
-                }}
-              />
-            </>
-          )}
-        </>
-      </EuiFormRow>
-
-      {/* When the label is visible, choose whether before or after the value */}
-      {secondaryLabelConfig.mode !== 'none' && (
-        <EuiFormRow
-          display="columnCompressed"
-          fullWidth
-          label={i18n.translate('xpack.lens.metric.secondaryMetric.labelPosition', {
-            defaultMessage: 'Label position',
+        <EuiButtonGroup
+          isFullWidth
+          buttonSize="s"
+          variant="selection"
+          legend={i18n.translate('xpack.lens.metric.secondaryMetric.nameDisplay', {
+            defaultMessage: 'Name display',
           })}
+          data-test-subj="lnsMetric_secondaryNameVisibility_buttons"
+          idSelected={`${idPrefix}${
+            state.secondaryNameVisibility ?? LENS_METRIC_STATE_DEFAULTS.secondaryNameVisibility
+          }`}
+          onChange={handleNameDisplayChange}
         >
-          <EuiButtonGroup
-            isFullWidth
-            buttonSize="compressed"
-            legend={i18n.translate('xpack.lens.metric.secondaryMetric.labelPosition', {
-              defaultMessage: 'Label position',
-            })}
-            options={[
-              {
-                id: `${idPrefix}before`,
-                label: i18n.translate('xpack.lens.metric.secondaryMetric.labelPosition.before', {
-                  defaultMessage: 'Before',
-                }),
-                value: 'before',
-              },
-              {
-                id: `${idPrefix}after`,
-                label: i18n.translate('xpack.lens.metric.secondaryMetric.labelPosition.after', {
-                  defaultMessage: 'After',
-                }),
-                value: 'after',
-              },
-            ]}
-            idSelected={`${idPrefix}${
-              state.secondaryLabelPosition ?? LENS_METRIC_STATE_DEFAULTS.secondaryLabelPosition
-            }`}
-            onChange={(_id, secondaryLabelPosition) => {
-              setState({
-                ...state,
-                secondaryLabelPosition,
-              });
-            }}
-          />
-        </EuiFormRow>
-      )}
+          {nameDisplayOptions.map((option) => (
+            <EuiButton key={option.id} data-test-subj={option['data-test-subj']} id={option.id}>
+              {option.label}
+            </EuiButton>
+          ))}
+        </EuiButtonGroup>
+      </EuiFormRow>
 
       <EuiFormRow
         display="columnCompressed"
@@ -701,8 +654,15 @@ function SecondaryMetricEditor({
   );
 }
 
-const supportingVisualization = (state: MetricVisualizationState) =>
-  state.trendlineLayerId ? 'trendline' : showingBar(state) ? 'bar' : 'panel';
+const supportingVisualization = (state: MetricVisualizationState): SupportingVisType => {
+  if (state.trendlineLayerId) {
+    return 'trendline';
+  }
+  if (showingBar(state)) {
+    return 'bar';
+  }
+  return 'none';
+};
 
 function useScrollIntoView() {
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -927,11 +887,11 @@ export function DimensionEditorAdditionalSection({
   const hasDefaultTimeField = datasource?.hasDefaultTimeField();
   const metricHasReducedTimeRange = Boolean(
     state.metricAccessor &&
-      datasource?.getOperationForColumnId(state.metricAccessor)?.hasReducedTimeRange
+    datasource?.getOperationForColumnId(state.metricAccessor)?.hasReducedTimeRange
   );
   const secondaryMetricHasReducedTimeRange = Boolean(
     state.secondaryMetricAccessor &&
-      datasource?.getOperationForColumnId(state.secondaryMetricAccessor)?.hasReducedTimeRange
+    datasource?.getOperationForColumnId(state.secondaryMetricAccessor)?.hasReducedTimeRange
   );
 
   const supportingVisHelpTexts: string[] = [];
@@ -947,16 +907,16 @@ export function DimensionEditorAdditionalSection({
               'Line visualizations require use of a data view with a default time field.',
           })
         : metricHasReducedTimeRange
-        ? i18n.translate('xpack.lens.metric.supportingVis.metricHasReducedTimeRange', {
-            defaultMessage:
-              'Line visualizations cannot be used when a reduced time range is applied to the primary metric.',
-          })
-        : secondaryMetricHasReducedTimeRange
-        ? i18n.translate('xpack.lens.metric.supportingVis.secondaryMetricHasReducedTimeRange', {
-            defaultMessage:
-              'Line visualizations cannot be used when a reduced time range is applied to the secondary metric.',
-          })
-        : ''
+          ? i18n.translate('xpack.lens.metric.supportingVis.metricHasReducedTimeRange', {
+              defaultMessage:
+                'Line visualizations cannot be used when a reduced time range is applied to the primary metric.',
+            })
+          : secondaryMetricHasReducedTimeRange
+            ? i18n.translate('xpack.lens.metric.supportingVis.secondaryMetricHasReducedTimeRange', {
+                defaultMessage:
+                  'Line visualizations cannot be used when a reduced time range is applied to the secondary metric.',
+              })
+            : ''
     );
   }
 
@@ -974,8 +934,8 @@ export function DimensionEditorAdditionalSection({
 
   const supportsPercentPalette = Boolean(
     state.maxAccessor ||
-      (state.breakdownByAccessor && !state.collapseFn) ||
-      state.palette?.params?.rangeType === 'percent'
+    (state.breakdownByAccessor && !state.collapseFn) ||
+    state.palette?.params?.rangeType === 'percent'
   );
 
   const activePalette = state.palette || {
@@ -1003,12 +963,12 @@ export function DimensionEditorAdditionalSection({
   });
 
   const showVisTextColorSwatches =
-    supportingVisualization(state) === 'panel' && state.applyColorTo === 'value';
+    supportingVisualization(state) === 'none' && state.applyColorTo === 'value';
 
   const colorMode = state.palette ? 'dynamic' : 'static';
   const { applyColorTo } = state;
   const colorControlsSectionVisible =
-    selectedSupportingVisualization !== 'panel' || Boolean(applyColorTo);
+    selectedSupportingVisualization !== 'none' || Boolean(applyColorTo);
 
   return (
     <div
@@ -1036,11 +996,11 @@ export function DimensionEditorAdditionalSection({
           data-test-subj="lnsMetric_supporting_visualization_buttons"
           options={[
             {
-              id: `${buttonIdPrefix}panel`,
+              id: `${buttonIdPrefix}none`,
               label: i18n.translate('xpack.lens.metric.backgroundChartNoneLabel', {
                 defaultMessage: 'None',
               }),
-              value: 'panel',
+              value: 'none',
               'data-test-subj': 'lnsMetric_background_chart_none',
             },
             {
@@ -1123,7 +1083,7 @@ export function DimensionEditorAdditionalSection({
           />
         </EuiFormRow>
       )}
-      {selectedSupportingVisualization === 'panel' && (
+      {selectedSupportingVisualization === 'none' && (
         <EuiFormRow
           display="columnCompressed"
           fullWidth
@@ -1290,6 +1250,8 @@ export function DimensionEditorAdditionalSection({
                   activePalette={activePalette}
                   dataBounds={currentMinMax}
                   showRangeTypeSelector={supportsPercentPalette}
+                  maxSteps={LENS_PALETTE_MAX_COLOR_RANGES}
+                  defaultBandCount={LENS_METRIC_DEFAULT_COLOR_STEPS}
                   setPalette={(newPalette) => {
                     setState({
                       ...state,

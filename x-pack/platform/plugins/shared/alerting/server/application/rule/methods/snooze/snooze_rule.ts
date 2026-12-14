@@ -101,9 +101,9 @@ async function snoozeWithOCC<Params extends RuleParams = never>(
   }
 
   const username = await context.getUserName();
+  const profileUid = await context.getProfileUid();
   const ruleType = context.ruleTypeRegistry.get(attributes.alertTypeId!);
 
-  const snoozeRuleTimestamp = Date.now();
   const updatedRuleRaw = await updateRuleSo({
     savedObjectsClient: context.unsecuredSavedObjectsClient,
     savedObjectsUpdateOptions: { version },
@@ -111,6 +111,7 @@ async function snoozeWithOCC<Params extends RuleParams = never>(
     updateRuleAttributes: updateMetaAttributes(context, {
       ...newAttrs,
       updatedBy: username,
+      updatedByProfileUid: profileUid,
       updatedAt: new Date().toISOString(),
     }),
   });
@@ -146,7 +147,6 @@ async function snoozeWithOCC<Params extends RuleParams = never>(
     rulesClientContext: context,
     changesContext: {
       action: RuleChangeTrackingAction.ruleSnooze,
-      timestamp: snoozeRuleTimestamp,
     },
   });
 

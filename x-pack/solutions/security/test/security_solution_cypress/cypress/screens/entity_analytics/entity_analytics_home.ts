@@ -12,8 +12,6 @@ export const ANOMALIES_PLACEHOLDER_PANEL = '[data-test-subj="recent-anomalies-pa
 
 export const ENTITIES_TABLE_GRID = '[data-test-subj="entity-analytics-test-subj-grid-wrapper"]';
 export const ENTITIES_TABLE_EMPTY = '[data-test-subj="entity-analytics-empty-state"]';
-export const ENTITY_STORE_DISABLED_EMPTY_PROMPT =
-  '[data-test-subj="entityStoreDisabledEmptyPrompt"]';
 
 export const DATAGRID_HEADER = '[data-test-subj="dataGridHeader"]';
 export const DATAGRID_COLUMN_SELECTOR = '[data-test-subj="dataGridColumnSelectorButton"]';
@@ -33,7 +31,6 @@ export const FIELDS_SELECTOR_CLOSE = '[data-test-subj="entityAnalyticsFieldsSele
 
 export const LAST_UPDATED = '[data-test-subj="entity-analytics-toolbar-updated-at"]';
 
-export const FLYOUT_RIGHT_PANEL = '[data-test-subj="rightSection"]';
 export const FLYOUT_TITLE_TEXT = '[data-test-subj="flyoutTitleText"]';
 /** Resolution group header — opens the primary (target) entity flyout */
 export const GROUP_HEADER_OPEN_ENTITY_FLYOUT_BUTTON =

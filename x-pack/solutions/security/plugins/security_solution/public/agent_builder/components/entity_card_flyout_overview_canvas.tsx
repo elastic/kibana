@@ -6,22 +6,15 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import type { ApplicationStart } from '@kbn/core-application-browser';
-import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
-import type { ISessionService } from '@kbn/data-plugin/public';
-import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
-import { useHasMisconfigurations } from '@kbn/cloud-security-posture/src/hooks/use_has_misconfigurations';
-import { useHasVulnerabilities } from '@kbn/cloud-security-posture/src/hooks/use_has_vulnerabilities';
+import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { EuiSpacer } from '@elastic/eui';
 import { useUpdateAssetCriticality } from '../../entity_analytics/api/hooks/use_update_asset_criticality';
-import { buildEuidCspPreviewOptions } from '../../cloud_security_posture/utils/build_euid_csp_preview_options';
-import { useNonClosedAlerts } from '../../cloud_security_posture/hooks/use_non_closed_alerts';
-import { DETECTION_RESPONSE_ALERTS_BY_STATUS_ID } from '../../overview/components/detection_response/alerts_by_status/types';
 import { useEntityRiskScoreRecalculation } from '../../entity_analytics/api/hooks/use_entity_risk_score_recalculation';
 import { useRiskScore } from '../../entity_analytics/api/hooks/use_risk_score';
 import { useQueryInspector } from '../../common/components/page/manage_query';
 import { useGlobalTime } from '../../common/containers/use_global_time';
 import {
+  type ServiceItem,
   buildEntityNameFilter,
   buildHostNamesFilter,
   buildUserNamesFilter,
@@ -30,52 +23,48 @@ import {
   type RiskSeverity,
   type RiskStats,
 } from '../../../common/search_strategy';
-import { useUiSetting, useKibana } from '../../common/lib/kibana';
-import { HostPanelContent } from '../../flyout/entity_details/host_right/content';
-import { HostPanelHeader } from '../../flyout/entity_details/host_right/header';
-import { useObservedHost } from '../../flyout/entity_details/host_right/hooks/use_observed_host';
+import { useKibana } from '../../common/lib/kibana';
+import { Content as HostPanelContent } from '../../flyout_v2/entity/host/main/content';
+import { Header as HostPanelHeader } from '../../flyout_v2/entity/host/main/header';
+import { useObservedHost } from '../../flyout_v2/entity/host/main/hooks/use_observed_host';
 import { EntityType } from '../../../common/entity_analytics/types';
 import {
   buildRiskScoreStateFromEntityRecord,
   getRiskFromEntityRecord,
-} from '../../flyout/entity_details/shared/entity_store_risk_utils';
-import { useEntityFromStore } from '../../flyout/entity_details/shared/hooks/use_entity_from_store';
+} from '../../flyout_v2/shared/utils/entity_store_risk_utils';
+import { useEntityFromStore } from '../../flyout_v2/shared/hooks/use_entity_from_store';
 import type { CriticalityLevelWithUnassigned } from '../../../common/entity_analytics/asset_criticality/types';
 import {
   mergeLegacyIdentityWhenStoreEntityMissing,
   type IdentityFields,
-} from '../../flyout/document_details/shared/utils';
-import { HOST_PANEL_RISK_SCORE_QUERY_ID } from '../../flyout/entity_details/host_right/constants';
-import { FlyoutBody } from '../../flyout/shared/components/flyout_body';
+} from '../../flyout_v2/shared/utils/document_utils';
+import { HOST_PANEL_RISK_SCORE_QUERY_ID } from '../../flyout_v2/entity/host/main/constants';
+import { FlyoutBody } from '../../flyout_v2/shared/components/flyout_body';
+import { FlyoutHeader } from '../../flyout_v2/shared/components/flyout_header';
 import {
   useEntityPanelTabs,
   TABLE_TAB_ID,
-} from '../../flyout/entity_details/shared/hooks/use_entity_panel_tabs';
-import { EntityPanelHeaderTabs } from '../../flyout/entity_details/shared/components/entity_panel_tabs';
-import { EntityStoreTableTab } from '../../flyout/entity_details/shared/components/entity_store_table_tab';
-import { EntitySummaryGrid } from '../../flyout/entity_details/shared/components/entity_summary_grid';
-import { HostDetailsPanelKey } from '../../flyout/entity_details/host_details_left';
+} from '../../flyout_v2/entity/shared/hooks/use_entity_panel_tabs';
+import { EntityPanelHeaderTabs } from '../../flyout_v2/entity/shared/components/entity_panel_tabs';
+import { EntityStoreTableTab } from '../../flyout_v2/entity/shared/components/entity_store_table_tab';
+import { EntitySummaryGrid } from '../../flyout_v2/entity/shared/components/entity_summary_grid';
 import {
   HostPanelKey,
   ServicePanelKey,
   UserPanelKey,
-} from '../../flyout/entity_details/shared/constants';
-import type { EntityDetailsPath } from '../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../flyout_v2/entity/shared/constants';
+import type { EntityDetailsPath } from '../../flyout_v2/shared/components/left_panel_header';
 import { EntityEventTypes } from '../../common/lib/telemetry';
-import { UserPanelContent } from '../../flyout/entity_details/user_right/content';
-import { UserPanelHeader } from '../../flyout/entity_details/user_right/header';
-import { useObservedUser } from '../../flyout/entity_details/user_right/hooks/use_observed_user';
-import { useManagedUser } from '../../flyout/entity_details/shared/hooks/use_managed_user';
-import { USER_PANEL_RISK_SCORE_QUERY_ID } from '../../flyout/entity_details/user_right/constants';
-import { UserDetailsPanelKey } from '../../flyout/entity_details/user_details_left';
-import { ServicePanelContent } from '../../flyout/entity_details/service_right/content';
-import { ServicePanelHeader } from '../../flyout/entity_details/service_right/header';
-import { useObservedService } from '../../flyout/entity_details/service_right/hooks/use_observed_service';
-import { ServiceDetailsPanelKey } from '../../flyout/entity_details/service_details_left';
-import { SERVICE_PANEL_RISK_SCORE_QUERY_ID } from '../../flyout/entity_details/service_right';
-import type { ESQuery } from '../../../common/typed_json';
+import { Content as UserPanelContent } from '../../flyout_v2/entity/user/main/content';
+import { Header as UserPanelHeader } from '../../flyout_v2/entity/user/main/header';
+import { useObservedUser } from '../../flyout_v2/entity/user/main/hooks/use_observed_user';
+import { useManagedUser } from '../../flyout_v2/entity/shared/hooks/use_managed_user';
+import { USER_PANEL_RISK_SCORE_QUERY_ID } from '../../flyout_v2/entity/user/main/constants';
+import { Content as ServicePanelContent } from '../../flyout_v2/entity/service/main/content';
+import { Header as ServicePanelHeader } from '../../flyout_v2/entity/service/main/header';
+import { useObservedService } from '../../flyout_v2/entity/service/main/hooks/use_observed_service';
+import { SERVICE_PANEL_RISK_SCORE_QUERY_ID } from '../../flyout_v2/entity/service/main/constants';
 import { FlyoutLoading } from '../../flyout_v2/shared/components/flyout_loading';
-import { APP_UI_ID } from '../../../common/constants';
 import type {
   EntityAttachmentIdentifier,
   EntityAttachmentRiskStats,
@@ -85,13 +74,21 @@ import {
   getHostNameForHostDetailsUrl,
   getServiceNameForServiceDetailsUrl,
   getUserNameForUserDetailsUrl,
-  navigateToEntityAnalyticsWithFlyoutInApp,
-  type SecurityAgentBuilderChrome,
 } from '../attachment_types/entity_explore_navigation';
+import { useEntityAnalyticsAgentNavigation } from '../attachment_types/entity_analytics_agent_navigation_context';
 import type { RiskScoreState } from '../../entity_analytics/api/hooks/use_risk_score';
 import { entityAttachmentQueryClient } from '../attachment_types/entity_attachment/query_client';
 
 const AGENT_BUILDER_ENTITY_CARD_SCOPE = 'agent-builder-entity-card';
+
+/**
+ * Namespaced Inspect query ids for the Agent Builder entity Preview canvas.
+ * Must not collide with the Security entity flyout ids — both share one Redux store, and the
+ * flyout's `useQueryInspector` cleanup `deleteQuery` would otherwise disable Preview Inspect.
+ */
+const AGENT_BUILDER_HOST_PANEL_RISK_SCORE_QUERY_ID = `agentBuilder${HOST_PANEL_RISK_SCORE_QUERY_ID}`;
+const AGENT_BUILDER_USER_PANEL_RISK_SCORE_QUERY_ID = `agentBuilder${USER_PANEL_RISK_SCORE_QUERY_ID}`;
+const AGENT_BUILDER_SERVICE_PANEL_RISK_SCORE_QUERY_ID = `agentBuilder${SERVICE_PANEL_RISK_SCORE_QUERY_ID}`;
 
 const FIRST_RECORD_PAGINATION = {
   cursorStart: 0,
@@ -152,127 +149,62 @@ const buildRiskScoreStateFromAttachmentRiskStats = <T extends EntityType>(
 };
 
 const useOpenHostInvestigationInEntityAnalytics = ({
-  application,
-  agentBuilder,
-  chrome,
-  openSidebarConversation,
   hostName,
   entityIdForPanels,
   scopeId,
   safeContextID,
-  isRiskScoreExist,
-  hasMisconfigurationFindings,
-  hasVulnerabilitiesFindings,
-  hasNonClosedAlerts,
-  entityStoreEntityId,
-  searchSession,
 }: {
-  application: ApplicationStart;
-  agentBuilder?: AgentBuilderPluginStart;
-  chrome?: SecurityAgentBuilderChrome;
-  openSidebarConversation?: () => void;
   hostName: string;
   entityIdForPanels?: string;
   scopeId: string;
   safeContextID: string;
-  isRiskScoreExist: boolean;
-  hasMisconfigurationFindings: boolean;
-  hasVulnerabilitiesFindings: boolean;
-  hasNonClosedAlerts: boolean;
-  entityStoreEntityId?: string;
-  searchSession?: ISessionService;
 }): ((path?: EntityDetailsPath) => void) => {
   const { telemetry } = useKibana().services;
+  const { navigateWithFlyout } = useEntityAnalyticsAgentNavigation();
 
   return useCallback(
     (path?: EntityDetailsPath) => {
       telemetry.reportEvent(EntityEventTypes.RiskInputsExpandedFlyoutOpened, {
         entity: SearchEntityType.host,
       });
-      navigateToEntityAnalyticsWithFlyoutInApp({
-        application,
-        appId: APP_UI_ID,
-        agentBuilder,
-        chrome,
-        openSidebarConversation,
-        searchSession,
-        flyout: {
-          preview: [],
-          left: {
-            id: HostDetailsPanelKey,
-            params: {
-              entityId: entityIdForPanels,
-              hostName,
-              scopeId,
-              isRiskScoreExist,
-              path,
-              hasMisconfigurationFindings,
-              hasVulnerabilitiesFindings,
-              hasNonClosedAlerts,
-              entityStoreEntityId,
-            },
-          },
-          right: {
-            id: HostPanelKey,
-            params: {
-              contextID: safeContextID,
-              scopeId,
-              hostName,
-              entityId: entityIdForPanels,
-            },
+      navigateWithFlyout({
+        preview: [],
+        left: { path },
+        right: {
+          id: HostPanelKey,
+          params: {
+            contextID: safeContextID,
+            scopeId,
+            hostName,
+            entityId: entityIdForPanels,
           },
         },
       });
     },
-    [
-      application,
-      agentBuilder,
-      chrome,
-      openSidebarConversation,
-      entityIdForPanels,
-      hasMisconfigurationFindings,
-      hasNonClosedAlerts,
-      hasVulnerabilitiesFindings,
-      hostName,
-      isRiskScoreExist,
-      safeContextID,
-      scopeId,
-      entityStoreEntityId,
-      searchSession,
-      telemetry,
-    ]
+    [entityIdForPanels, hostName, navigateWithFlyout, safeContextID, scopeId, telemetry]
   );
 };
 
 const HostEntityFlyoutOverviewCanvas: React.FC<{
   hostName: string;
   entityId?: string;
-  application: ApplicationStart;
-  agentBuilder?: AgentBuilderPluginStart;
-  chrome?: SecurityAgentBuilderChrome;
-  openSidebarConversation?: () => void;
-  searchSession?: ISessionService;
   attachmentRiskStats?: EntityAttachmentRiskStats;
   attachmentResolutionRiskStats?: EntityAttachmentRiskStats;
+  hideHeaderIcons: boolean;
 }> = ({
   hostName,
   entityId,
-  application,
-  agentBuilder,
-  chrome,
-  openSidebarConversation,
-  searchSession,
   attachmentRiskStats,
   attachmentResolutionRiskStats,
+  hideHeaderIcons,
 }) => {
   const euidApi = useEntityStoreEuidApi();
-  const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2);
 
   const safeContextID = AGENT_BUILDER_ENTITY_CARD_SCOPE;
   const scopeId = AGENT_BUILDER_ENTITY_CARD_SCOPE;
   const isPreviewMode = false;
 
-  const { to, from, setQuery, deleteQuery, isInitializing } = useGlobalTime();
+  const { setQuery, deleteQuery, isInitializing } = useGlobalTime();
 
   const hostStoreIdentityFields = useMemo(
     () => (!entityId && hostName ? { 'host.name': hostName } : undefined),
@@ -283,49 +215,36 @@ const HostEntityFlyoutOverviewCanvas: React.FC<{
     entityId,
     identityFields: hostStoreIdentityFields,
     entityType: 'host',
-    skip: !entityStoreV2Enabled || isInitializing,
+    skip: isInitializing,
   });
 
   const documentEntityIdentifiers = useMemo<IdentityFields>(() => {
     const legacyFields =
       hostName != null && hostName !== '' ? { 'host.name': hostName } : ({} as IdentityFields);
-    if (entityStoreV2Enabled) {
-      const fromStore =
-        euidApi?.euid?.getEntityIdentifiersFromDocument(
-          'host',
-          entityFromStoreResult.entityRecord
-        ) ?? {};
-      return mergeLegacyIdentityWhenStoreEntityMissing(fromStore, legacyFields);
-    }
-    return legacyFields;
-  }, [entityStoreV2Enabled, euidApi?.euid, entityFromStoreResult.entityRecord, hostName]);
+    const fromStore =
+      euidApi?.euid?.getEntityIdentifiersFromDocument(
+        euidApi.getBuiltInEntityDefinition('host'),
+        entityFromStoreResult.entityRecord
+      ) ?? {};
+    return mergeLegacyIdentityWhenStoreEntityMissing(fromStore, legacyFields);
+  }, [euidApi, entityFromStoreResult.entityRecord, hostName]);
 
   const hostNameFilterQuery = useMemo(
     () => (hostName ? buildHostNamesFilter([hostName]) : undefined),
     [hostName]
   );
 
+  const observedHost = useObservedHost(hostName, scopeId, entityFromStoreResult);
+
   const riskScoreState = useRiskScore({
     riskEntity: EntityType.host,
     filterQuery: hostNameFilterQuery,
     onlyLatest: false,
     pagination: FIRST_RECORD_PAGINATION,
-    skip: entityStoreV2Enabled,
+    skip: !!observedHost?.entityRecord,
   });
 
-  const { data: hostRisk, inspect: inspectRiskScore, loading } = riskScoreState;
-  const hostRiskData = hostRisk && hostRisk.length > 0 ? hostRisk[0] : undefined;
-
-  const observedHost = useObservedHost(
-    hostName,
-    scopeId,
-    entityStoreV2Enabled ? entityFromStoreResult : undefined
-  );
-
-  const panelDisplayEntityId = useMemo(
-    () => (entityStoreV2Enabled ? observedHost.entityRecord?.entity?.id : entityId),
-    [entityId, entityStoreV2Enabled, observedHost.entityRecord?.entity?.id]
-  );
+  const { inspect, refetch, loading } = riskScoreState;
 
   const onRecalculation = useCallback(() => entityAttachmentQueryClient.invalidateQueries(), []);
 
@@ -333,8 +252,8 @@ const HostEntityFlyoutOverviewCanvas: React.FC<{
     useEntityRiskScoreRecalculation({
       entityType: EntityType.host,
       identifier: hostName,
-      entityId: entityStoreV2Enabled ? observedHost.entityRecord?.entity.id : undefined,
-      entityStoreV2Enabled,
+      entityId: observedHost.entityRecord?.entity?.id,
+      entityStoreV2Enabled: true,
       entityFromStoreResult,
       riskScoreState,
       onRecalculation,
@@ -342,55 +261,30 @@ const HostEntityFlyoutOverviewCanvas: React.FC<{
 
   const { updateAssetCriticalityLevel } = useUpdateAssetCriticality('host', {
     onSuccess: calculateEntityRiskScore,
+    refetchEntityRecord: entityFromStoreResult.refetch,
   });
 
-  const { hasMisconfigurationFindings } = useHasMisconfigurations(
-    buildEuidCspPreviewOptions('host', entityFromStoreResult.entityRecord, euidApi, {
-      entityStoreV2Enabled,
-      legacyIdentityFields:
-        hostName != null && hostName !== '' ? { 'host.name': hostName } : undefined,
-    })
-  );
+  const panelDisplayEntityId = observedHost.entityRecord?.entity?.id;
 
-  const { hasVulnerabilitiesFindings } = useHasVulnerabilities(
-    buildEuidCspPreviewOptions('host', entityFromStoreResult.entityRecord, euidApi, {
-      entityStoreV2Enabled,
-      legacyIdentityFields:
-        hostName != null && hostName !== '' ? { 'host.name': hostName } : undefined,
-    })
-  );
-  const { hasNonClosedAlerts } = useNonClosedAlerts({
-    identityFields: documentEntityIdentifiers,
-    entityType: EntityType.host,
-    to,
-    from,
-    queryId: `${DETECTION_RESPONSE_ALERTS_BY_STATUS_ID}HOST_NAME_RIGHT`,
-  });
-
-  const useEntityStoreInspectForRisk = entityStoreV2Enabled && observedHost.entityRecord != null;
+  const hasEntityStoreRecord = observedHost.entityRecord != null;
 
   useQueryInspector({
     deleteQuery,
-    inspect: useEntityStoreInspectForRisk
-      ? entityFromStoreResult?.inspect ?? null
-      : inspectRiskScore,
-    loading: useEntityStoreInspectForRisk ? entityFromStoreResult?.isLoading ?? false : loading,
-    queryId: HOST_PANEL_RISK_SCORE_QUERY_ID,
-    refetch: useEntityStoreInspectForRisk
-      ? entityFromStoreResult?.refetch ?? (() => {})
-      : riskScoreState.refetch,
+    inspect: hasEntityStoreRecord ? (entityFromStoreResult?.inspect ?? null) : inspect,
+    loading: hasEntityStoreRecord ? (entityFromStoreResult?.isLoading ?? false) : loading,
+    queryId: AGENT_BUILDER_HOST_PANEL_RISK_SCORE_QUERY_ID,
+    refetch: hasEntityStoreRecord ? (entityFromStoreResult?.refetch ?? (() => {})) : refetch,
     setQuery,
   });
 
-  const riskScoreStateFromStore =
-    entityStoreV2Enabled && observedHost.entityRecord
-      ? buildRiskScoreStateFromEntityRecord(EntityType.host, observedHost.entityRecord, {
-          refetch: observedHost.refetchEntityStore ?? (() => {}),
-          isLoading: observedHost.isLoading,
-          error: null,
-          inspect: entityFromStoreResult?.inspect,
-        })
-      : null;
+  const riskScoreStateFromStore = observedHost.entityRecord
+    ? buildRiskScoreStateFromEntityRecord(EntityType.host, observedHost.entityRecord, {
+        refetch: observedHost.refetchEntityStore ?? (() => {}),
+        isLoading: observedHost.isLoading,
+        error: null,
+        inspect: entityFromStoreResult?.inspect,
+      })
+    : null;
 
   const riskScoreStateFromAttachment = useMemo(
     () =>
@@ -414,11 +308,6 @@ const HostEntityFlyoutOverviewCanvas: React.FC<{
 
   const effectiveRiskScoreState =
     riskScoreStateFromAttachment ?? riskScoreStateFromStore ?? riskScoreState;
-  const isRiskScoreExist =
-    riskScoreStateFromAttachment != null ||
-    (entityStoreV2Enabled && observedHost.entityRecord
-      ? !!getRiskFromEntityRecord(observedHost.entityRecord)
-      : !!hostRiskData?.host?.risk);
 
   const onCriticalitySave =
     entityFromStoreResult.entityRecord && observedHost.entityRecord
@@ -426,29 +315,16 @@ const HostEntityFlyoutOverviewCanvas: React.FC<{
           updateAssetCriticalityLevel(level, observedHost.entityRecord)
       : undefined;
 
-  const entityStoreEntityId = entityStoreV2Enabled
-    ? observedHost.entityRecord?.entity?.id
-    : undefined;
+  const entityStoreEntityId = observedHost.entityRecord?.entity?.id;
 
   const openDetailsPanel = useOpenHostInvestigationInEntityAnalytics({
-    application,
-    agentBuilder,
-    chrome,
-    openSidebarConversation,
     hostName,
     entityIdForPanels: panelDisplayEntityId,
     scopeId,
     safeContextID,
-    isRiskScoreExist,
-    hasMisconfigurationFindings,
-    hasVulnerabilitiesFindings,
-    hasNonClosedAlerts,
-    entityStoreEntityId,
-    searchSession,
   });
 
-  const noEntityInStore =
-    entityStoreV2Enabled && !entityFromStoreResult.isLoading && !observedHost.entityRecord;
+  const noEntityInStore = !entityFromStoreResult.isLoading && !observedHost.entityRecord;
 
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: observedHost.entityRecord ?? null,
@@ -464,19 +340,20 @@ const HostEntityFlyoutOverviewCanvas: React.FC<{
 
   return (
     <>
-      <HostPanelHeader
-        hostName={hostName}
-        lastSeen={observedHost.lastSeen}
-        entityId={panelDisplayEntityId}
-        identityFields={documentEntityIdentifiers}
-        isEntityInStore={!!observedHost.entityRecord}
-        riskLevel={
-          observedHost.entityRecord
-            ? ((getRiskFromEntityRecord(observedHost.entityRecord)?.calculated_level ??
-                'Unknown') as RiskSeverity)
-            : undefined
-        }
-      />
+      <FlyoutHeader>
+        <HostPanelHeader
+          hostName={hostName}
+          lastSeen={observedHost.lastSeen}
+          entityId={panelDisplayEntityId}
+          isEntityInStore={!!observedHost.entityRecord}
+          riskLevel={
+            observedHost.entityRecord
+              ? ((getRiskFromEntityRecord(observedHost.entityRecord)?.calculated_level ??
+                  'Unknown') as RiskSeverity)
+              : undefined
+          }
+        />
+      </FlyoutHeader>
       <FlyoutBody>
         {observedHost.entityRecord && (
           <EntitySummaryGrid
@@ -501,10 +378,13 @@ const HostEntityFlyoutOverviewCanvas: React.FC<{
             recalculatingScore={recalculatingScore}
             onAssetCriticalityChange={calculateEntityRiskScore}
             isPreviewMode={isPreviewMode}
-            entityRecord={entityStoreV2Enabled ? observedHost.entityRecord ?? undefined : undefined}
-            skipRiskAndCriticality={noEntityInStore}
+            entityRecord={observedHost.entityRecord ?? undefined}
+            noEntityInStore={noEntityInStore}
+            entityStoreV2Enabled
             entityStoreEntityId={entityStoreEntityId}
             prefetchedResolutionRisk={prefetchedResolutionRisk}
+            riskScoreQueryId={AGENT_BUILDER_HOST_PANEL_RISK_SCORE_QUERY_ID}
+            hideHeaderIcons={hideHeaderIcons}
           />
         )}
       </FlyoutBody>
@@ -513,93 +393,47 @@ const HostEntityFlyoutOverviewCanvas: React.FC<{
 };
 
 const useOpenUserInvestigationInEntityAnalytics = ({
-  application,
-  agentBuilder,
-  chrome,
-  openSidebarConversation,
   userName,
   entityIdForPanels,
   identityFields,
   scopeId,
   safeContextID,
-  isRiskScoreExist,
-  hasMisconfigurationFindings,
-  hasNonClosedAlerts,
-  entityStoreEntityId,
-  searchSession,
 }: {
-  application: ApplicationStart;
-  agentBuilder?: AgentBuilderPluginStart;
-  chrome?: SecurityAgentBuilderChrome;
-  openSidebarConversation?: () => void;
   userName: string;
   entityIdForPanels?: string;
   identityFields: IdentityFields;
   scopeId: string;
   safeContextID: string;
-  isRiskScoreExist: boolean;
-  hasMisconfigurationFindings: boolean;
-  hasNonClosedAlerts: boolean;
-  entityStoreEntityId?: string;
-  searchSession?: ISessionService;
 }): ((path: EntityDetailsPath) => void) => {
   const { telemetry } = useKibana().services;
+  const { navigateWithFlyout } = useEntityAnalyticsAgentNavigation();
 
   return useCallback(
     (path: EntityDetailsPath) => {
       telemetry.reportEvent(EntityEventTypes.RiskInputsExpandedFlyoutOpened, {
         entity: SearchEntityType.user,
       });
-      navigateToEntityAnalyticsWithFlyoutInApp({
-        application,
-        appId: APP_UI_ID,
-        agentBuilder,
-        chrome,
-        openSidebarConversation,
-        searchSession,
-        flyout: {
-          preview: [],
-          left: {
-            id: UserDetailsPanelKey,
-            params: {
-              userName,
-              identityFields,
-              isRiskScoreExist,
-              scopeId,
-              path,
-              entityId: entityIdForPanels,
-              hasMisconfigurationFindings,
-              hasNonClosedAlerts,
-              entityStoreEntityId,
-            },
-          },
-          right: {
-            id: UserPanelKey,
-            params: {
-              contextID: safeContextID,
-              userName,
-              identityFields,
-              entityId: entityIdForPanels,
-              scopeId,
-            },
+      navigateWithFlyout({
+        preview: [],
+        left: { path },
+        right: {
+          id: UserPanelKey,
+          params: {
+            contextID: safeContextID,
+            userName,
+            identityFields,
+            entityId: entityIdForPanels,
+            scopeId,
           },
         },
       });
     },
     [
-      application,
-      agentBuilder,
-      chrome,
-      openSidebarConversation,
       entityIdForPanels,
-      hasMisconfigurationFindings,
-      hasNonClosedAlerts,
       identityFields,
-      isRiskScoreExist,
+      navigateWithFlyout,
       safeContextID,
       scopeId,
-      entityStoreEntityId,
-      searchSession,
       telemetry,
       userName,
     ]
@@ -609,32 +443,23 @@ const useOpenUserInvestigationInEntityAnalytics = ({
 const UserEntityFlyoutOverviewCanvas: React.FC<{
   userName: string;
   entityId?: string;
-  application: ApplicationStart;
-  agentBuilder?: AgentBuilderPluginStart;
-  chrome?: SecurityAgentBuilderChrome;
-  openSidebarConversation?: () => void;
-  searchSession?: ISessionService;
   attachmentRiskStats?: EntityAttachmentRiskStats;
   attachmentResolutionRiskStats?: EntityAttachmentRiskStats;
+  hideHeaderIcons: boolean;
 }> = ({
   userName,
   entityId: entityIdProp,
-  application,
-  agentBuilder,
-  chrome,
-  openSidebarConversation,
-  searchSession,
   attachmentRiskStats,
   attachmentResolutionRiskStats,
+  hideHeaderIcons,
 }) => {
   const euidApi = useEntityStoreEuidApi();
-  const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2);
 
   const safeContextID = AGENT_BUILDER_ENTITY_CARD_SCOPE;
   const scopeId = AGENT_BUILDER_ENTITY_CARD_SCOPE;
   const isPreviewMode = false;
 
-  const { to, from, setQuery, deleteQuery, isInitializing } = useGlobalTime();
+  const { setQuery, deleteQuery, isInitializing } = useGlobalTime();
 
   const userStoreIdentityFields = useMemo(
     () => (!entityIdProp && userName ? { 'user.name': userName } : undefined),
@@ -645,50 +470,38 @@ const UserEntityFlyoutOverviewCanvas: React.FC<{
     entityId: entityIdProp,
     identityFields: userStoreIdentityFields,
     entityType: 'user',
-    skip: !entityStoreV2Enabled || isInitializing,
+    skip: isInitializing,
   });
 
   const documentEntityIdentifiers = useMemo<IdentityFields>(() => {
     const legacyFields =
       userName != null && userName !== '' ? { 'user.name': userName } : ({} as IdentityFields);
-    if (entityStoreV2Enabled) {
-      const fromStore =
-        euidApi?.euid?.getEntityIdentifiersFromDocument(
-          'user',
-          entityFromStoreResult.entityRecord
-        ) ?? {};
-      return mergeLegacyIdentityWhenStoreEntityMissing(fromStore, legacyFields);
-    }
-    return legacyFields;
-  }, [entityStoreV2Enabled, euidApi?.euid, entityFromStoreResult.entityRecord, userName]);
+    const fromStore =
+      euidApi?.euid?.getEntityIdentifiersFromDocument(
+        euidApi.getBuiltInEntityDefinition('user'),
+        entityFromStoreResult.entityRecord
+      ) ?? {};
+    return mergeLegacyIdentityWhenStoreEntityMissing(fromStore, legacyFields);
+  }, [euidApi, entityFromStoreResult.entityRecord, userName]);
 
   const userNameFilterQuery = useMemo(
     () => (userName ? buildUserNamesFilter([userName]) : undefined),
     [userName]
   );
-  const observedUser = useObservedUser(
-    userName,
-    scopeId,
-    entityStoreV2Enabled ? entityFromStoreResult : undefined
-  );
+  const observedUser = useObservedUser(userName, scopeId, entityFromStoreResult);
 
-  const panelDisplayEntityId = useMemo(
-    () => (entityStoreV2Enabled ? observedUser.entityRecord?.entity?.id : entityIdProp),
-    [entityIdProp, entityStoreV2Enabled, observedUser.entityRecord?.entity?.id]
-  );
+  const panelDisplayEntityId = observedUser.entityRecord?.entity?.id;
 
   const riskScoreState = useRiskScore({
     riskEntity: EntityType.user,
     filterQuery: userNameFilterQuery,
     onlyLatest: false,
     pagination: FIRST_RECORD_PAGINATION,
-    skip: entityStoreV2Enabled && !!observedUser?.entityRecord,
+    skip: !!observedUser?.entityRecord,
   });
 
-  const { inspect, loading, data: userRisk } = riskScoreState;
+  const { inspect, loading } = riskScoreState;
   const managedUser = useManagedUser();
-
-  const userRiskData = userRisk && userRisk.length > 0 ? userRisk[0] : undefined;
 
   const onRecalculation = useCallback(() => entityAttachmentQueryClient.invalidateQueries(), []);
 
@@ -696,8 +509,8 @@ const UserEntityFlyoutOverviewCanvas: React.FC<{
     useEntityRiskScoreRecalculation({
       entityType: EntityType.user,
       identifier: userName,
-      entityId: entityStoreV2Enabled ? observedUser.entityRecord?.entity?.id : undefined,
-      entityStoreV2Enabled,
+      entityId: observedUser.entityRecord?.entity?.id,
+      entityStoreV2Enabled: true,
       entityFromStoreResult,
       riskScoreState,
       onRecalculation,
@@ -705,72 +518,40 @@ const UserEntityFlyoutOverviewCanvas: React.FC<{
 
   const { updateAssetCriticalityLevel } = useUpdateAssetCriticality('user', {
     onSuccess: calculateEntityRiskScore,
+    refetchEntityRecord: entityFromStoreResult.refetch,
   });
 
-  const { hasMisconfigurationFindings } = useHasMisconfigurations(
-    buildEuidCspPreviewOptions('user', entityFromStoreResult.entityRecord, euidApi, {
-      entityStoreV2Enabled,
-      legacyIdentityFields:
-        userName != null && userName !== '' ? { 'user.name': userName } : undefined,
-    })
-  );
-
-  const { hasNonClosedAlerts } = useNonClosedAlerts({
-    identityFields: documentEntityIdentifiers,
-    entityType: EntityType.user,
-    to,
-    from,
-    queryId: `${DETECTION_RESPONSE_ALERTS_BY_STATUS_ID}USER_NAME_RIGHT`,
-  });
-
-  const useEntityStoreInspectForRisk = entityStoreV2Enabled && observedUser.entityRecord != null;
+  const useEntityStoreInspectForRisk = observedUser.entityRecord != null;
 
   useQueryInspector({
     deleteQuery,
-    inspect: useEntityStoreInspectForRisk ? entityFromStoreResult?.inspect ?? null : inspect,
-    loading: useEntityStoreInspectForRisk ? entityFromStoreResult?.isLoading ?? false : loading,
-    queryId: USER_PANEL_RISK_SCORE_QUERY_ID,
+    inspect: useEntityStoreInspectForRisk ? (entityFromStoreResult?.inspect ?? null) : inspect,
+    loading: useEntityStoreInspectForRisk ? (entityFromStoreResult?.isLoading ?? false) : loading,
+    queryId: AGENT_BUILDER_USER_PANEL_RISK_SCORE_QUERY_ID,
     refetch: useEntityStoreInspectForRisk
-      ? entityFromStoreResult?.refetch ?? (() => {})
+      ? (entityFromStoreResult?.refetch ?? (() => {}))
       : riskScoreState.refetch,
     setQuery,
   });
 
-  const isRiskScoreExist =
-    entityStoreV2Enabled && observedUser.entityRecord
-      ? !!getRiskFromEntityRecord(observedUser.entityRecord)
-      : !!userRiskData?.user?.risk;
-
-  const entityStoreEntityId = entityStoreV2Enabled
-    ? observedUser.entityRecord?.entity?.id
-    : undefined;
+  const entityStoreEntityId = observedUser.entityRecord?.entity?.id;
 
   const openDetailsPanel = useOpenUserInvestigationInEntityAnalytics({
-    application,
-    agentBuilder,
-    chrome,
-    openSidebarConversation,
     userName,
     entityIdForPanels: panelDisplayEntityId,
     identityFields: documentEntityIdentifiers,
     scopeId,
     safeContextID,
-    isRiskScoreExist,
-    hasMisconfigurationFindings,
-    hasNonClosedAlerts,
-    entityStoreEntityId,
-    searchSession,
   });
 
-  const riskScoreStateFromStore =
-    entityStoreV2Enabled && observedUser.entityRecord
-      ? buildRiskScoreStateFromEntityRecord(EntityType.user, observedUser.entityRecord, {
-          refetch: observedUser.refetchEntityStore ?? (() => {}),
-          isLoading: observedUser.isLoading,
-          error: null,
-          inspect: entityFromStoreResult?.inspect,
-        })
-      : null;
+  const riskScoreStateFromStore = observedUser.entityRecord
+    ? buildRiskScoreStateFromEntityRecord(EntityType.user, observedUser.entityRecord, {
+        refetch: observedUser.refetchEntityStore ?? (() => {}),
+        isLoading: observedUser.isLoading,
+        error: null,
+        inspect: entityFromStoreResult?.inspect,
+      })
+    : null;
 
   const riskScoreStateFromAttachment = useMemo(
     () =>
@@ -805,7 +586,6 @@ const UserEntityFlyoutOverviewCanvas: React.FC<{
     Boolean(userStoreIdentityFields && Object.keys(userStoreIdentityFields).length > 0);
 
   const noEntityInStore =
-    entityStoreV2Enabled &&
     entityStoreLookupRequested &&
     !entityFromStoreResult.isLoading &&
     !entityFromStoreResult.entityRecord;
@@ -862,10 +642,13 @@ const UserEntityFlyoutOverviewCanvas: React.FC<{
             openDetailsPanel={openDetailsPanel}
             isPreviewMode={isPreviewMode}
             identityFields={documentEntityIdentifiers}
-            entityRecord={entityStoreV2Enabled ? observedUser.entityRecord ?? undefined : undefined}
-            skipRiskAndCriticality={noEntityInStore}
+            entityRecord={observedUser.entityRecord ?? undefined}
+            noEntityInStore={noEntityInStore}
+            entityStoreV2Enabled
             entityStoreEntityId={entityStoreEntityId}
             prefetchedResolutionRisk={prefetchedResolutionRisk}
+            riskScoreQueryId={AGENT_BUILDER_USER_PANEL_RISK_SCORE_QUERY_ID}
+            hideHeaderIcons={hideHeaderIcons}
           />
         )}
       </FlyoutBody>
@@ -874,127 +657,74 @@ const UserEntityFlyoutOverviewCanvas: React.FC<{
 };
 
 const useOpenServiceInvestigationInEntityAnalytics = ({
-  application,
-  agentBuilder,
-  chrome,
-  openSidebarConversation,
   serviceName,
-  entityId,
-  identityFields,
+  entityIdForPanels,
   scopeId,
   safeContextID,
-  isRiskScoreExist,
-  entityStoreEntityId,
-  searchSession,
 }: {
-  application: ApplicationStart;
-  agentBuilder?: AgentBuilderPluginStart;
-  chrome?: SecurityAgentBuilderChrome;
-  openSidebarConversation?: () => void;
   serviceName: string;
-  entityId: string;
-  identityFields: IdentityFields;
+  entityIdForPanels?: string;
   scopeId: string;
   safeContextID: string;
-  isRiskScoreExist: boolean;
-  entityStoreEntityId?: string;
-  searchSession?: ISessionService;
 }): ((path: EntityDetailsPath) => void) => {
   const { telemetry } = useKibana().services;
+  const { navigateWithFlyout } = useEntityAnalyticsAgentNavigation();
 
   return useCallback(
     (path: EntityDetailsPath) => {
       telemetry.reportEvent(EntityEventTypes.RiskInputsExpandedFlyoutOpened, {
         entity: SearchEntityType.service,
       });
-      navigateToEntityAnalyticsWithFlyoutInApp({
-        application,
-        appId: APP_UI_ID,
-        agentBuilder,
-        chrome,
-        openSidebarConversation,
-        searchSession,
-        flyout: {
-          preview: [],
-          left: {
-            id: ServiceDetailsPanelKey,
-            params: {
-              isRiskScoreExist,
-              identityFields,
-              scopeId,
-              entityId,
-              serviceName,
-              entityStoreEntityId,
-              path,
-            },
-          },
-          right: {
-            id: ServicePanelKey,
-            params: {
-              contextID: safeContextID,
-              scopeId,
-              entityId,
-              serviceName,
-            },
+      navigateWithFlyout({
+        preview: [],
+        left: { path },
+        right: {
+          id: ServicePanelKey,
+          params: {
+            contextID: safeContextID,
+            scopeId,
+            serviceName,
+            entityId: entityIdForPanels,
           },
         },
       });
     },
-    [
-      application,
-      agentBuilder,
-      chrome,
-      openSidebarConversation,
-      entityId,
-      entityStoreEntityId,
-      identityFields,
-      isRiskScoreExist,
-      safeContextID,
-      scopeId,
-      serviceName,
-      searchSession,
-      telemetry,
-    ]
+    [entityIdForPanels, navigateWithFlyout, safeContextID, scopeId, serviceName, telemetry]
   );
 };
 
 const ServiceEntityFlyoutOverviewCanvas: React.FC<{
   serviceName: string;
   entityId: string;
-  application: ApplicationStart;
-  agentBuilder?: AgentBuilderPluginStart;
-  chrome?: SecurityAgentBuilderChrome;
-  openSidebarConversation?: () => void;
-  searchSession?: ISessionService;
   attachmentRiskStats?: EntityAttachmentRiskStats;
   attachmentResolutionRiskStats?: EntityAttachmentRiskStats;
+  hideHeaderIcons: boolean;
 }> = ({
   serviceName,
   entityId,
-  application,
-  agentBuilder,
-  chrome,
-  openSidebarConversation,
-  searchSession,
   attachmentRiskStats,
   attachmentResolutionRiskStats,
+  hideHeaderIcons,
 }) => {
+  const euidApi = useEntityStoreEuidApi();
+
   const safeContextID = AGENT_BUILDER_ENTITY_CARD_SCOPE;
   const scopeId = AGENT_BUILDER_ENTITY_CARD_SCOPE;
   const isPreviewMode = false;
-  const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2);
+
+  const { setQuery, deleteQuery, isInitializing } = useGlobalTime();
+
   const serviceStoreIdentityFields = useMemo(
     () => (!entityId && serviceName ? { 'service.name': serviceName } : undefined),
     [entityId, serviceName]
   );
-  const entityFromStoreResult = useEntityFromStore({
+  const entityFromStoreResult = useEntityFromStore<ServiceItem>({
     entityId,
     identityFields: serviceStoreIdentityFields,
     entityType: 'service',
-    skip: !entityStoreV2Enabled,
+    skip: isInitializing,
   });
 
-  const euidApi = useEntityStoreEuidApi();
   const documentEntityIdentifiers = useMemo<IdentityFields>(() => {
     const legacyFields =
       serviceName != null && serviceName !== ''
@@ -1002,28 +732,67 @@ const ServiceEntityFlyoutOverviewCanvas: React.FC<{
         : ({} as IdentityFields);
     const fromStore =
       euidApi?.euid?.getEntityIdentifiersFromDocument(
-        'service',
+        euidApi.getBuiltInEntityDefinition('service'),
         entityFromStoreResult.entityRecord ?? {}
       ) ?? {};
     return mergeLegacyIdentityWhenStoreEntityMissing(fromStore, legacyFields);
-  }, [entityFromStoreResult.entityRecord, euidApi?.euid, serviceName]);
+  }, [entityFromStoreResult.entityRecord, euidApi, serviceName]);
 
   const serviceNameFilterQuery = useMemo(
     () => (serviceName ? buildEntityNameFilter(EntityType.service, [serviceName]) : undefined),
     [serviceName]
   );
+  const observedService = useObservedService(serviceName, scopeId, entityFromStoreResult);
+
   const riskScoreState = useRiskScore({
     riskEntity: EntityType.service,
-    filterQuery: serviceNameFilterQuery as unknown as ESQuery | undefined,
+    filterQuery: serviceNameFilterQuery,
     onlyLatest: false,
     pagination: FIRST_RECORD_PAGINATION,
-    skip: entityStoreV2Enabled,
+    skip: !!observedService?.entityRecord,
   });
 
-  const { inspect, loading, data: serviceRisk } = riskScoreState;
-  const { setQuery, deleteQuery } = useGlobalTime();
-  const observedService = useObservedService(documentEntityIdentifiers, scopeId);
-  const serviceRiskData = serviceRisk && serviceRisk.length > 0 ? serviceRisk[0] : undefined;
+  const { inspect, refetch, loading } = riskScoreState;
+
+  const onRecalculation = useCallback(() => entityAttachmentQueryClient.invalidateQueries(), []);
+
+  const { entityRiskScores, recalculatingScore, calculateEntityRiskScore } =
+    useEntityRiskScoreRecalculation({
+      entityType: EntityType.service,
+      identifier: serviceName,
+      entityId: observedService.entityRecord?.entity?.id,
+      entityStoreV2Enabled: true,
+      entityFromStoreResult,
+      riskScoreState,
+      onRecalculation,
+    });
+
+  const { updateAssetCriticalityLevel } = useUpdateAssetCriticality('service', {
+    onSuccess: calculateEntityRiskScore,
+    refetchEntityRecord: entityFromStoreResult.refetch,
+  });
+
+  const panelDisplayEntityId = observedService.entityRecord?.entity?.id;
+
+  const hasEntityStoreRecord = observedService.entityRecord != null;
+
+  useQueryInspector({
+    deleteQuery,
+    inspect: hasEntityStoreRecord ? (entityFromStoreResult?.inspect ?? null) : inspect,
+    loading: hasEntityStoreRecord ? (entityFromStoreResult?.isLoading ?? false) : loading,
+    queryId: AGENT_BUILDER_SERVICE_PANEL_RISK_SCORE_QUERY_ID,
+    refetch: hasEntityStoreRecord ? (entityFromStoreResult?.refetch ?? (() => {})) : refetch,
+    setQuery,
+  });
+
+  const riskScoreStateFromStore = observedService.entityRecord
+    ? buildRiskScoreStateFromEntityRecord(EntityType.service, observedService.entityRecord, {
+        refetch: observedService.refetchEntityStore ?? (() => {}),
+        isLoading: observedService.isLoading,
+        error: null,
+        inspect: entityFromStoreResult?.inspect,
+      })
+    : null;
 
   const riskScoreStateFromAttachment = useMemo(
     () =>
@@ -1049,61 +818,28 @@ const ServiceEntityFlyoutOverviewCanvas: React.FC<{
     [attachmentResolutionRiskStats, serviceName]
   );
 
-  const effectiveRiskScoreState = riskScoreStateFromAttachment ?? riskScoreState;
-  const isRiskScoreExist = riskScoreStateFromAttachment != null || !!serviceRiskData?.service.risk;
+  const effectiveRiskScoreState =
+    riskScoreStateFromAttachment ?? riskScoreStateFromStore ?? riskScoreState;
 
-  const onRecalculation = useCallback(() => entityAttachmentQueryClient.invalidateQueries(), []);
+  const onCriticalitySave =
+    entityFromStoreResult.entityRecord && observedService.entityRecord
+      ? (level: CriticalityLevelWithUnassigned) =>
+          updateAssetCriticalityLevel(level, observedService.entityRecord)
+      : undefined;
 
-  const { entityRiskScores, recalculatingScore, calculateEntityRiskScore } =
-    useEntityRiskScoreRecalculation({
-      entityType: EntityType.service,
-      identifier: serviceName,
-      entityId: entityFromStoreResult.entityRecord?.entity?.id,
-      entityStoreV2Enabled,
-      entityFromStoreResult,
-      riskScoreState,
-      onRecalculation,
-    });
-
-  const { updateAssetCriticalityLevel } = useUpdateAssetCriticality('service', {
-    onSuccess: calculateEntityRiskScore,
-  });
-
-  useQueryInspector({
-    deleteQuery,
-    inspect,
-    loading,
-    queryId: SERVICE_PANEL_RISK_SCORE_QUERY_ID,
-    refetch: riskScoreState.refetch,
-    setQuery,
-  });
-
-  const entityStoreEntityId = entityStoreV2Enabled
-    ? entityFromStoreResult.entityRecord?.entity?.id
-    : undefined;
-
-  const onCriticalitySave = entityFromStoreResult.entityRecord
-    ? (level: CriticalityLevelWithUnassigned) =>
-        updateAssetCriticalityLevel(level, entityFromStoreResult.entityRecord)
-    : undefined;
+  const entityStoreEntityId = observedService.entityRecord?.entity?.id;
 
   const openDetailsPanel = useOpenServiceInvestigationInEntityAnalytics({
-    application,
-    agentBuilder,
-    chrome,
-    openSidebarConversation,
     serviceName,
-    entityId,
-    identityFields: documentEntityIdentifiers,
+    entityIdForPanels: panelDisplayEntityId,
     scopeId,
     safeContextID,
-    isRiskScoreExist,
-    entityStoreEntityId,
-    searchSession,
   });
 
+  const noEntityInStore = !entityFromStoreResult.isLoading && !observedService.entityRecord;
+
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
-    entityRecord: entityFromStoreResult.entityRecord ?? null,
+    entityRecord: observedService.entityRecord ?? null,
   });
 
   const tabsNode = tabs ? (
@@ -1114,50 +850,53 @@ const ServiceEntityFlyoutOverviewCanvas: React.FC<{
     />
   ) : undefined;
 
-  if (observedService.isLoading) {
-    return <FlyoutLoading />;
-  }
-
   return (
     <>
-      <ServicePanelHeader
-        serviceName={serviceName}
-        observedService={observedService}
-        isEntityInStore={!!entityFromStoreResult.entityRecord}
-        riskLevel={
-          entityFromStoreResult.entityRecord
-            ? ((getRiskFromEntityRecord(entityFromStoreResult.entityRecord)?.calculated_level ??
-                'Unknown') as RiskSeverity)
-            : undefined
-        }
-      />
+      <FlyoutHeader>
+        <ServicePanelHeader
+          serviceName={serviceName}
+          lastSeen={observedService.lastSeen}
+          entityId={panelDisplayEntityId}
+          isEntityInStore={!!observedService.entityRecord}
+          riskLevel={
+            observedService.entityRecord
+              ? ((getRiskFromEntityRecord(observedService.entityRecord)?.calculated_level ??
+                  'Unknown') as RiskSeverity)
+              : undefined
+          }
+        />
+      </FlyoutHeader>
       <FlyoutBody>
-        {entityFromStoreResult.entityRecord && (
+        {observedService.entityRecord && (
           <EntitySummaryGrid
-            entityRecord={entityFromStoreResult.entityRecord}
+            entityRecord={observedService.entityRecord}
             criticalityLevel={entityFromStoreResult.entityRecord?.asset?.criticality}
             onCriticalitySave={onCriticalitySave}
           />
         )}
         {tabsNode}
         {tabs && <EuiSpacer size="l" />}
-        {tabs && selectedTabId === TABLE_TAB_ID && entityFromStoreResult.entityRecord ? (
-          <EntityStoreTableTab entityRecord={entityFromStoreResult.entityRecord} />
+        {tabs && selectedTabId === TABLE_TAB_ID && observedService.entityRecord ? (
+          <EntityStoreTableTab entityRecord={observedService.entityRecord} />
         ) : (
           <ServicePanelContent
-            entityRecord={entityFromStoreResult.entityRecord ?? undefined}
-            serviceName={serviceName}
+            identityFields={documentEntityIdentifiers}
             observedService={observedService}
             riskScoreState={effectiveRiskScoreState}
             entityRiskScores={entityRiskScores}
-            recalculatingScore={recalculatingScore}
-            onAssetCriticalityChange={calculateEntityRiskScore}
             contextID={safeContextID}
             scopeId={scopeId}
             openDetailsPanel={openDetailsPanel}
+            recalculatingScore={recalculatingScore}
+            onAssetCriticalityChange={calculateEntityRiskScore}
             isPreviewMode={isPreviewMode}
+            entityRecord={observedService.entityRecord ?? undefined}
+            noEntityInStore={noEntityInStore}
+            entityStoreV2Enabled
             entityStoreEntityId={entityStoreEntityId}
             prefetchedResolutionRisk={prefetchedResolutionRisk}
+            riskScoreQueryId={AGENT_BUILDER_SERVICE_PANEL_RISK_SCORE_QUERY_ID}
+            hideHeaderIcons={hideHeaderIcons}
           />
         )}
       </FlyoutBody>
@@ -1172,20 +911,12 @@ export interface EntityCardFlyoutOverviewCanvasProps {
    * the per-type canvas with `hostName`/`userName`/`serviceName` + optional `entityId`.
    */
   identifier: EntityAttachmentIdentifier;
-  application: ApplicationStart;
-  agentBuilder?: AgentBuilderPluginStart;
-  chrome?: SecurityAgentBuilderChrome;
-  openSidebarConversation?: () => void;
-  /**
-   * Optional search session service. Forwarded to the per-type flyout canvas so the
-   * `navigateToEntityAnalyticsWithFlyoutInApp` helper can clear the active search session
-   * before the legitimate `agent_builder → securitySolutionUI` navigation.
-   */
-  searchSession?: ISessionService;
   /** Rich risk-doc projection from `security.get_entity`; preferred over entity-store summary risk. */
   riskStats?: EntityAttachmentRiskStats;
   /** Resolution-group risk fallback; threaded through to {@link FlyoutRiskSummary}. */
   resolutionRiskStats?: EntityAttachmentRiskStats;
+  /** Hides redundant section-header arrows when navigation targets the v2 flyout. */
+  hideHeaderIcons?: boolean;
 }
 
 /**
@@ -1200,13 +931,9 @@ export interface EntityCardFlyoutOverviewCanvasProps {
  */
 export const EntityCardFlyoutOverviewCanvas: React.FC<EntityCardFlyoutOverviewCanvasProps> = ({
   identifier,
-  application,
-  agentBuilder,
-  chrome,
-  openSidebarConversation,
-  searchSession,
   riskStats,
   resolutionRiskStats,
+  hideHeaderIcons = false,
 }) => {
   const { data, isLoading } = useEntityForAttachment(identifier);
 
@@ -1230,13 +957,9 @@ export const EntityCardFlyoutOverviewCanvas: React.FC<EntityCardFlyoutOverviewCa
       <HostEntityFlyoutOverviewCanvas
         hostName={hostName}
         entityId={entityId}
-        application={application}
-        agentBuilder={agentBuilder}
-        chrome={chrome}
-        openSidebarConversation={openSidebarConversation}
-        searchSession={searchSession}
         attachmentRiskStats={riskStats}
         attachmentResolutionRiskStats={resolutionRiskStats}
+        hideHeaderIcons={hideHeaderIcons}
       />
     );
   }
@@ -1247,13 +970,9 @@ export const EntityCardFlyoutOverviewCanvas: React.FC<EntityCardFlyoutOverviewCa
       <UserEntityFlyoutOverviewCanvas
         userName={userName}
         entityId={entityId}
-        application={application}
-        agentBuilder={agentBuilder}
-        chrome={chrome}
-        openSidebarConversation={openSidebarConversation}
-        searchSession={searchSession}
         attachmentRiskStats={riskStats}
         attachmentResolutionRiskStats={resolutionRiskStats}
+        hideHeaderIcons={hideHeaderIcons}
       />
     );
   }
@@ -1264,13 +983,9 @@ export const EntityCardFlyoutOverviewCanvas: React.FC<EntityCardFlyoutOverviewCa
       <ServiceEntityFlyoutOverviewCanvas
         serviceName={displayName}
         entityId={entityId}
-        application={application}
-        agentBuilder={agentBuilder}
-        chrome={chrome}
-        openSidebarConversation={openSidebarConversation}
-        searchSession={searchSession}
         attachmentRiskStats={riskStats}
         attachmentResolutionRiskStats={resolutionRiskStats}
+        hideHeaderIcons={hideHeaderIcons}
       />
     );
   }

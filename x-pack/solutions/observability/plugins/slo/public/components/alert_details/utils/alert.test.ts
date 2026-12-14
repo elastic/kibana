@@ -52,7 +52,12 @@ const mockWindows: WindowSchema[] = [
   },
 ];
 
-const buildAlert = (actionGroup: string, reason: string): BurnRateAlert =>
+// Pass null to omit `windows` from rule parameters entirely (simulates absent field).
+const buildAlert = (
+  actionGroup: string,
+  reason: string,
+  windows: WindowSchema[] | null = mockWindows
+): BurnRateAlert =>
   ({
     reason,
     start: Date.now(),
@@ -60,9 +65,9 @@ const buildAlert = (actionGroup: string, reason: string): BurnRateAlert =>
     active: true,
     fields: {
       [ALERT_ACTION_GROUP]: actionGroup,
-      [ALERT_RULE_PARAMETERS]: { sloId: 'test-slo', windows: mockWindows },
+      [ALERT_RULE_PARAMETERS]: { sloId: 'test-slo', ...(windows !== null && { windows }) },
     },
-  } as unknown as BurnRateAlert);
+  }) as unknown as BurnRateAlert;
 
 const CRITICAL_REASON =
   'CRITICAL: The burn rate for the past 1h is 89.88 and for the past 5m is 88. Alert when above 14.4 for both windows';
@@ -108,5 +113,21 @@ describe('getActionGroupWindow', () => {
     expect(getActionGroupWindow(buildAlert(SUPPRESSED_PRIORITY_ACTION_ID, reason))).toBe(
       expectedWindow
     );
+  });
+
+  it('returns undefined when windows is an empty array', () => {
+    expect(getActionGroupWindow(buildAlert(ALERT_ACTION_ID, CRITICAL_REASON, []))).toBeUndefined();
+  });
+
+  it('returns undefined when windows is absent from rule parameters', () => {
+    expect(
+      getActionGroupWindow(buildAlert(ALERT_ACTION_ID, CRITICAL_REASON, null))
+    ).toBeUndefined();
+  });
+
+  it('returns undefined when no window matches the action group', () => {
+    expect(
+      getActionGroupWindow(buildAlert('unknown-action-group', CRITICAL_REASON))
+    ).toBeUndefined();
   });
 });

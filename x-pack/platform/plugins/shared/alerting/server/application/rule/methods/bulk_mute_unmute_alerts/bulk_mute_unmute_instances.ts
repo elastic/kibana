@@ -10,6 +10,7 @@ import type {
   SavedObject,
   SavedObjectsBulkUpdateResponse,
 } from '@kbn/core-saved-objects-api-server';
+import { isSavedObjectErrorResult } from '@kbn/core/server';
 import { bulkGetRulesSo, bulkUpdateRuleSo } from '../../../../data/rule';
 import type { BulkEditOperationResult } from '../../../../rules_client/common/bulk_edit';
 import { retryIfBulkEditConflicts } from '../../../../rules_client/common';
@@ -80,7 +81,7 @@ async function bulkMuteUnmuteInstancesWithOCC(
     }
 
     rules.saved_objects.forEach((rule) => {
-      if (rule.error) {
+      if (isSavedObjectErrorResult(rule)) {
         return;
       }
 
@@ -91,6 +92,7 @@ async function bulkMuteUnmuteInstancesWithOCC(
         consumers: [rule.attributes.consumer],
       });
     });
+    const authorizedRuleIds = new Set(rulesSavedObjects.map(({ id }) => id));
     const indices = context.getAlertIndicesAlias(Array.from(ruleTypeIds), context.spaceId);
 
     await context.authorization.bulkEnsureAuthorized({
@@ -127,8 +129,11 @@ async function bulkMuteUnmuteInstancesWithOCC(
 
     if (indices && indices.length > 0) {
       const options = {
-        targets: transformParamsRulesToAlertInstances(params.rules),
+        targets: transformParamsRulesToAlertInstances(
+          params.rules.filter(({ id }) => authorizedRuleIds.has(id))
+        ),
         indices,
+        spaceId: context.spaceId,
         logger: context.logger,
       };
       if (mute) {

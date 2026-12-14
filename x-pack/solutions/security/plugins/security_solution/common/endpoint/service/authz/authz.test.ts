@@ -20,6 +20,7 @@ import {
   type ResponseConsoleRbacControls,
 } from '../response_actions/constants';
 import type { Capabilities } from '@kbn/core-capabilities-common';
+import { SECURITY_FEATURE_ID } from '../../../constants';
 
 describe('Endpoint Authz service', () => {
   let licenseService: ReturnType<typeof createLicenseServiceMock>;
@@ -74,6 +75,82 @@ describe('Endpoint Authz service', () => {
       expect(
         calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false).canGetRunningProcesses
       ).toBe(false);
+    });
+
+    describe('Actions Log Management', () => {
+      it('should set `canWriteActionsLogManagement` to true if enterprise license and privilege granted', () => {
+        licenseService.isEnterprise.mockReturnValue(true);
+
+        expect(
+          calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false)
+            .canWriteActionsLogManagement
+        ).toBe(true);
+      });
+
+      it('should set `canWriteActionsLogManagement` to false if not enterprise license', () => {
+        licenseService.isEnterprise.mockReturnValue(false);
+
+        expect(
+          calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false)
+            .canWriteActionsLogManagement
+        ).toBe(false);
+      });
+
+      it('should set `canWriteActionsLogManagement` to false if privilege not granted', () => {
+        fleetAuthz.packagePrivileges!.endpoint.actions.writeActionsLogManagement.executePackageAction = false;
+
+        expect(
+          calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false)
+            .canWriteActionsLogManagement
+        ).toBe(false);
+      });
+
+      it('should set `canReadActionsLogManagement` to true if enterprise license and privilege granted', () => {
+        licenseService.isEnterprise.mockReturnValue(true);
+
+        expect(
+          calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false)
+            .canReadActionsLogManagement
+        ).toBe(true);
+      });
+
+      it('should set `canReadActionsLogManagement` to false if not enterprise license', () => {
+        licenseService.isEnterprise.mockReturnValue(false);
+
+        expect(
+          calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false)
+            .canReadActionsLogManagement
+        ).toBe(false);
+      });
+
+      it('should set `canReadActionsLogManagement` to false if privilege not granted', () => {
+        fleetAuthz.packagePrivileges!.endpoint.actions.readActionsLogManagement.executePackageAction = false;
+
+        expect(
+          calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false)
+            .canReadActionsLogManagement
+        ).toBe(false);
+      });
+
+      it('should set `canAccessEndpointActionsLogManagement` to false on a basic license', () => {
+        licenseService.isPlatinumPlus.mockReturnValue(false);
+        licenseService.isEnterprise.mockReturnValue(false);
+
+        expect(
+          calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false)
+            .canAccessEndpointActionsLogManagement
+        ).toBe(false);
+      });
+
+      it('should set `canAccessEndpointActionsLogManagement` to true on platinum but not enterprise', () => {
+        licenseService.isPlatinumPlus.mockReturnValue(true);
+        licenseService.isEnterprise.mockReturnValue(false);
+
+        const authz = calculateEndpointAuthz(licenseService, fleetAuthz, userRoles, false);
+
+        expect(authz.canAccessEndpointActionsLogManagement).toBe(true);
+        expect(authz.canReadActionsLogManagement).toBe(false);
+      });
     });
 
     it('should set `canUnIsolateHost` to true even if not proper license', () => {
@@ -456,7 +533,7 @@ describe('Endpoint Authz service', () => {
         'should return $result when readFleet is $readFleet, readIntegrations is $readIntegrations and readPolicyManagement is $readPolicyManagement',
         ({ readFleet, readIntegrations, readPolicyManagement, result }) => {
           const capabilities: Partial<Capabilities> = {
-            siem: { readPolicyManagement },
+            [SECURITY_FEATURE_ID]: { readPolicyManagement },
             fleetv2: { read: readFleet },
             fleet: { read: readIntegrations },
           };
@@ -489,7 +566,7 @@ describe('Endpoint Authz service', () => {
         'should return $result when readAgentPolicies is $readAgentPolicies, readFleet is $readFleet, readIntegrations is $readIntegrations and readPolicyManagement is $readPolicyManagement',
         ({ readAgentPolicies, readFleet, readIntegrations, readPolicyManagement, result }) => {
           const capabilities: Partial<Capabilities> = {
-            siem: { readPolicyManagement },
+            [SECURITY_FEATURE_ID]: { readPolicyManagement },
             fleetv2: { read: readFleet, agent_policies_read: readAgentPolicies },
             fleet: { read: readIntegrations },
           };

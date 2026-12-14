@@ -19,13 +19,11 @@ import React, { Fragment, useCallback, useState } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import type { Observable } from 'rxjs';
 
+import { useCurrentUser } from '@kbn/core-user-profile-browser-hooks';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { UserMenuLink } from '@kbn/security-plugin-types-public';
-import { UserAvatar, type UserProfileAvatarData } from '@kbn/user-profile-components';
-
-import { getUserDisplayName, isUserAnonymous } from '../../common/model';
-import { useCurrentUser, useUserProfile } from '../components';
+import { UserAvatar } from '@kbn/user-profile-components';
 
 type ContextMenuItem = Omit<EuiContextMenuPanelItemDescriptor, 'content' | 'onClick'> & {
   content?: ReactNode | ((args: { closePopover: () => void }) => ReactNode);
@@ -53,6 +51,7 @@ const ContextMenuContent = ({ items, closePopover }: ContextMenuProps) => {
             key={i}
             icon={item.icon}
             href={item.href}
+            target={item.target}
             onClick={item.onClick}
             data-test-subj={item['data-test-subj']}
           >
@@ -88,25 +87,22 @@ export const SecurityNavControl: FunctionComponent<SecurityNavControlProps> = ({
   const userMenuLinks = useObservable(userMenuLinks$, []);
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
 
-  const userProfile = useUserProfile<{ avatar: UserProfileAvatarData }>('avatar,userSettings');
-  const currentUser = useCurrentUser(); // User profiles do not exist for anonymous users so need to fetch current user as well
+  const { user } = useCurrentUser();
 
-  const displayName = currentUser.value ? getUserDisplayName(currentUser.value) : '';
+  const displayName = user?.displayName ?? '';
 
   const toggleMenu = useCallback(
-    () => setIsPopoverOpen((value) => (currentUser.value ? !value : false)),
-    [currentUser.value]
+    () => setIsPopoverOpen((value) => (user ? !value : false)),
+    [user]
   );
 
-  const avatar = userProfile.value ? (
+  const avatar = user ? (
     <UserAvatar
-      user={userProfile.value.user}
-      avatar={userProfile.value.data.avatar}
+      user={{ username: user.username, email: user.email, full_name: user.fullName }}
+      avatar={user.avatar}
       size={avatarSize}
       data-test-subj="userMenuAvatar"
     />
-  ) : currentUser.value && userProfile.error ? (
-    <UserAvatar user={currentUser.value} size={avatarSize} data-test-subj="userMenuAvatar" />
   ) : (
     <EuiLoadingSpinner size="m" />
   );
@@ -132,18 +128,21 @@ export const SecurityNavControl: FunctionComponent<SecurityNavControlProps> = ({
   if (userMenuLinks.length) {
     const userMenuLinkMenuItems = userMenuLinks
       .sort(({ order: orderA = Infinity }, { order: orderB = Infinity }) => orderA - orderB)
-      .map(({ label, iconType, href, onClick, content }: UserMenuLink) => ({
-        name: label,
-        icon: <EuiIcon type={iconType} size="m" aria-hidden={true} />,
-        href,
-        onClick,
-        'data-test-subj': `userMenuLink__${label}`,
-        content,
-      }));
+      .map(
+        ({ label, iconType, href, isExternal, dataTestSubj, onClick, content }: UserMenuLink) => ({
+          name: label,
+          icon: <EuiIcon type={iconType} size="m" aria-hidden={true} />,
+          href,
+          ...(isExternal && { target: '_blank' }),
+          onClick,
+          'data-test-subj': dataTestSubj ?? `userMenuLink__${label}`,
+          content,
+        })
+      );
     items.push(...userMenuLinkMenuItems);
   }
 
-  const isAnonymous = currentUser.value ? isUserAnonymous(currentUser.value) : false;
+  const isAnonymous = user?.isAnonymous ?? false;
   const hasCustomProfileLinks = userMenuLinks.some(({ setAsProfile }) => setAsProfile === true);
 
   if (!isAnonymous && !hasCustomProfileLinks) {
@@ -203,7 +202,11 @@ export const SecurityNavControl: FunctionComponent<SecurityNavControlProps> = ({
         panels={[
           {
             id: 0,
-            title: displayName,
+            title: (
+              <span className="eui-displayBlock eui-textTruncate" title={displayName}>
+                {displayName}
+              </span>
+            ),
             content: (
               <ContextMenuContent items={items} closePopover={() => setIsPopoverOpen(false)} />
             ),

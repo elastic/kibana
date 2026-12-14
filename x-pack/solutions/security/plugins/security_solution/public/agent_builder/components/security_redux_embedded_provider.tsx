@@ -6,11 +6,13 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Provider } from 'react-redux';
+import { useHistory } from 'react-router-dom';
+import { Provider } from 'react-redux-v7';
+import { createMemoryHistory } from 'history';
 import { EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { CellActionsProvider } from '@kbn/cell-actions';
-import { ExpandableFlyoutProvider } from '@kbn/expandable-flyout';
+import { Router } from '@kbn/shared-ux-router';
 import { NavigationProvider } from '@kbn/security-solution-navigation';
 import type { SecurityAppStore } from '../../common/store/types';
 import { KibanaContextProvider } from '../../common/lib/kibana/kibana_react';
@@ -35,12 +37,25 @@ export interface SecurityReduxEmbeddedProviderProps {
 }
 
 /**
+ * Reuse a host Router when present and mount an in-memory Router for surfaces with none (chrome embeddable)
+ */
+const EmbeddedRouter: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // `useHistory` reads the context provided by `<Router>`, so it is undefined outside of one.
+  const hasRouterContext = useHistory() !== undefined;
+  const [fallbackHistory] = useState(() => createMemoryHistory());
+
+  if (hasRouterContext) {
+    return <>{children}</>;
+  }
+
+  return <Router history={fallbackHistory}>{children}</Router>;
+};
+
+/**
  * Agent Builder attachment Canvas renders outside Security's `ReduxStoreProvider` and outside the
  * Security `KibanaContextProvider` shape (flattened `StartServices` including `data`).
  * Also supplies {@link NavigationProvider} so `@kbn/security-solution-navigation` link helpers
  * (`WithLink`, `useGetAppUrl`, …) work the same as inside the Security app shell.
- * {@link ExpandableFlyoutProvider} (without `urlKey`, in-memory mode) is required for components
- * that call `useExpandableFlyoutApi`, e.g. `PreviewLink` in entity flyout panels.
  * {@link CaseProvider} supplies Cases UI context for Lens embeddables and other features that use
  * "add to case" actions (`useCasesContext`).
  * {@link UpsellingProvider} is required for components that call `useUpsellingService` (e.g. graph
@@ -89,19 +104,19 @@ export const SecurityReduxEmbeddedProvider: React.FC<SecurityReduxEmbeddedProvid
         ...bundle.kibanaServices,
       }}
     >
-      <CellActionsProvider
-        getTriggerCompatibleActions={bundle.kibanaServices.uiActions.getTriggerCompatibleActions}
-      >
-        <NavigationProvider core={bundle.kibanaServices}>
-          <Provider store={bundle.store}>
-            <UpsellingProvider upsellingService={bundle.kibanaServices.upselling}>
-              <CaseProvider>
-                <ExpandableFlyoutProvider>{children}</ExpandableFlyoutProvider>
-              </CaseProvider>
-            </UpsellingProvider>
-          </Provider>
-        </NavigationProvider>
-      </CellActionsProvider>
+      <EmbeddedRouter>
+        <CellActionsProvider
+          getTriggerCompatibleActions={bundle.kibanaServices.uiActions.getTriggerCompatibleActions}
+        >
+          <NavigationProvider core={bundle.kibanaServices}>
+            <Provider store={bundle.store}>
+              <UpsellingProvider upsellingService={bundle.kibanaServices.upselling}>
+                <CaseProvider>{children}</CaseProvider>
+              </UpsellingProvider>
+            </Provider>
+          </NavigationProvider>
+        </CellActionsProvider>
+      </EmbeddedRouter>
     </KibanaContextProvider>
   );
 };

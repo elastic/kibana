@@ -5,14 +5,23 @@
  * 2.0.
  */
 
-import { ALERTS, DISCOVER, ONBOARDING } from '../../screens/serverless_security_header';
+import {
+  ALERTS,
+  clickServerlessChromeNavControl,
+  DISCOVER,
+  FOOTER_LAUNCHPAD,
+  openNavigationPanelFor,
+} from '../../screens/serverless_security_header';
 
 const navigateTo = (page: string) => {
+  openNavigationPanelFor(page);
   cy.get(page).click();
 };
 
+// The Launchpad footer button links to its first item (Getting started), so clicking it navigates
+// there directly. Clicking the item inside its panel would be blocked by the app-leave prompt.
 export const navigateToOnboardingPageInServerless = () => {
-  navigateTo(ONBOARDING);
+  clickServerlessChromeNavControl(FOOTER_LAUNCHPAD);
 };
 
 export const navigateToAlertsPageInServerless = () => {

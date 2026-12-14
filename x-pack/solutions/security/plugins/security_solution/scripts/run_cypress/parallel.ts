@@ -8,7 +8,7 @@
 import { run } from '@kbn/dev-cli-runner';
 import yargs from 'yargs';
 import _ from 'lodash';
-import globby from 'globby';
+import { globbySync } from 'globby';
 import pMap from 'p-map';
 import { withProcRunner } from '@kbn/dev-proc-runner';
 import cypress from 'cypress';
@@ -44,6 +44,13 @@ import type { LoadBalancerConfig, SpecGroup } from './utils';
 import { getFTRConfig } from './get_ftr_config';
 import { resolveLoadBalancerConfig } from './lb_config_registry';
 import { isInBuildkite, isSpecCompleted, markSpecCompleted } from './buildkite_checkpoint';
+import { recordCypressResult } from './cypress_result_report';
+import {
+  getSpecFailureSeed,
+  hasUnresolvedFailures,
+  routeGroupFailure,
+} from './group_failure_routing';
+import { hasFailedTests, routeRunResult, runWithAssertionRetry } from './cypress_run_result';
 
 const filterCompletedSpecs = async (
   specFiles: string[],
@@ -81,15 +88,18 @@ export const cli = () => {
         .coerce('configFile', (arg) => (_.isArray(arg) ? _.last(arg) : arg))
         .coerce('spec', (arg) => (_.isArray(arg) ? _.last(arg) : arg))
         .coerce('env', (arg: string) =>
-          arg.split(',').reduce((acc, curr) => {
-            const [key, value] = curr.split('=');
-            if (key === 'burn') {
-              acc[key] = parseInt(value, 10);
-            } else {
-              acc[key] = value;
-            }
-            return acc;
-          }, {} as Record<string, string | number>)
+          arg.split(',').reduce(
+            (acc, curr) => {
+              const [key, value] = curr.split('=');
+              if (key === 'burn') {
+                acc[key] = parseInt(value, 10);
+              } else {
+                acc[key] = value;
+              }
+              return acc;
+            },
+            {} as Record<string, string | number>
+          )
         )
         .boolean('inspect');
 
@@ -148,13 +158,12 @@ ${JSON.stringify(cypressConfigFile, null, 2)}
 
       if (grepFilterSpecs && isGrepReturnedSpecPattern) {
         log.info('No tests found - all tests could have been skipped via Cypress tags');
-        // eslint-disable-next-line no-process-exit
-        return process.exit(0);
+        return;
       }
 
       const concreteFilePaths = isGrepReturnedFilePaths
         ? grepSpecPattern
-        : globby.sync(
+        : globbySync(
             specPattern,
             excludeSpecPattern
               ? {
@@ -207,8 +216,7 @@ ${JSON.stringify(cypressConfigFile, null, 2)}
 
       if (!files?.length) {
         log.info('No tests found');
-        // eslint-disable-next-line no-process-exit
-        return process.exit(0);
+        return;
       }
 
       const esPorts: number[] = [9200, 9220];
@@ -271,17 +279,6 @@ ${JSON.stringify(cypressConfigFile, null, 2)}
       const failedSpecFilePaths: string[] = [];
       const infraFailedSpecFilePaths: string[] = [];
 
-      const isTestAssertionFailure = (
-        runResult:
-          | CypressCommandLine.CypressRunResult
-          | CypressCommandLine.CypressFailedRunResult
-          | undefined
-      ): boolean => {
-        if (!runResult) return false;
-        const asRunResult = runResult as CypressCommandLine.CypressRunResult;
-        return Boolean(asRunResult.totalFailed && asRunResult.totalFailed > 0 && asRunResult.runs);
-      };
-
       const runSpecGroups = async (
         specGroups: SpecGroup[],
         isRetryRun: boolean = false
@@ -322,6 +319,7 @@ ${JSON.stringify(cypressConfigFile, null, 2)}
           | undefined
         > = [];
 
+        const completedSpecFilePaths: string[] = [];
         const esPort: number = getEsPort();
         const kibanaPort: number = getKibanaPort();
         const fleetServerPort: number = getFleetServerPort();
@@ -480,7 +478,7 @@ ${JSON.stringify(
                     kbnClient,
                     logger: log,
                     port:
-                      fleetServerPort ?? config.has('servers.fleetserver.port')
+                      (fleetServerPort ?? config.has('servers.fleetserver.port'))
                         ? (config.get('servers.fleetserver.port') as number)
                         : undefined,
                     force: true,
@@ -530,7 +528,7 @@ ${JSON.stringify(
             };
 
             for (const filePath of group.specFilePaths) {
-              failedSpecFilePaths.push(filePath);
+              failedSpecFilePaths.push(...getSpecFailureSeed(isOpen, filePath));
 
               log.info(`
 ----------------------------------------------
@@ -576,39 +574,60 @@ ${JSON.stringify(cyCustomEnv, null, 2)}
                     env: cyCustomEnv,
                   },
                 });
-              } else {
-                let runResult = await executeCypressRun(isRetryRun);
 
-                if (isTestAssertionFailure(runResult) && !isRetryRun) {
-                  log.info(
-                    `Test assertion failure detected for ${filePath}, retrying in-place against the same stack (with video enabled)...`
-                  );
-                  runResult = await executeCypressRun(true);
+                // The interactive session closed normally: treat the spec as
+                // completed so a later teardown error in `isOpen` mode is not
+                // routed as an unresolved spec failure.
+                if (!completedSpecFilePaths.includes(filePath)) {
+                  completedSpecFilePaths.push(filePath);
                 }
-
+              } else {
+                const runResult = await runWithAssertionRetry({
+                  execute: executeCypressRun,
+                  record: recordCypressResult,
+                  spec: filePath,
+                  isRetryRun,
+                });
                 results.push(runResult);
-
-                if (!(runResult as CypressCommandLine.CypressRunResult)?.totalFailed) {
-                  _.pull(failedSpecFilePaths, filePath);
-                  if (!isOpen && isInBuildkite()) {
-                    markSpecCompleted(filePath).catch(() => {});
-                  }
+                if (
+                  routeRunResult({
+                    result: runResult,
+                    spec: filePath,
+                    failedSpecFilePaths,
+                    infraFailedSpecFilePaths,
+                    completedSpecFilePaths,
+                  }) &&
+                  !isOpen &&
+                  isInBuildkite()
+                ) {
+                  markSpecCompleted(filePath).catch(() => {});
                 }
               }
             }
           } catch (error) {
             log.error(error);
 
-            for (const filePath of group.specFilePaths) {
-              if (failedSpecFilePaths.includes(filePath)) {
-                infraFailedSpecFilePaths.push(filePath);
-              }
+            // Seed both arrays unconditionally for every spec in the group:
+            // gating on prior membership of `failedSpecFilePaths` collapses to a
+            // no-op whenever the throw precedes the per-spec loop, which is the
+            // false-green pathway this PR closes. Invariant and tests live in
+            // `group_failure_routing.ts`.
+            const message = error instanceof Error ? error.message : String(error);
+            for (const record of routeGroupFailure({
+              specFilePaths: group.specFilePaths,
+              completedSpecFilePaths,
+              failedSpecFilePaths,
+              infraFailedSpecFilePaths,
+              message,
+              isRetryRun,
+            })) {
+              recordCypressResult(record);
             }
 
             results.push({
               status: 'failed',
               failures: 1,
-              message: error.message,
+              message,
             });
           }
 
@@ -678,27 +697,11 @@ ${specGroups
           log.error(e);
         }
 
-        const hasFailedTests = (
-          runResults: Array<
-            | CypressCommandLine.CypressFailedRunResult
-            | CypressCommandLine.CypressRunResult
-            | undefined
-          >
-        ) =>
-          _.some(
-            runResults,
-            (runResult) =>
-              (runResult as CypressCommandLine.CypressFailedRunResult)?.status === 'failed' ||
-              (runResult as CypressCommandLine.CypressRunResult)?.totalFailed
-          );
-
-        const hasFailedInitialTests = hasFailedTests(initialResults);
         const hasFailedRetryTests = hasFailedTests(retryResults);
 
-        if (
-          (hasFailedRetryTests && failedSpecFilePaths.length) ||
-          (hasFailedInitialTests && !retryResults.length)
-        ) {
+        // Successful retries must not mask failures from other specs.
+        const stillFailing = hasUnresolvedFailures(failedSpecFilePaths, hasFailedRetryTests);
+        if (stillFailing) {
           throw createFailError('Not all tests passed');
         }
       } else {
@@ -753,27 +756,11 @@ ${specGroups
           log.error(e);
         }
 
-        const hasFailedTests = (
-          runResults: Array<
-            | CypressCommandLine.CypressFailedRunResult
-            | CypressCommandLine.CypressRunResult
-            | undefined
-          >
-        ) =>
-          _.some(
-            runResults,
-            (runResult) =>
-              (runResult as CypressCommandLine.CypressFailedRunResult)?.status === 'failed' ||
-              (runResult as CypressCommandLine.CypressRunResult)?.totalFailed
-          );
-
-        const hasFailedInitialTests = hasFailedTests(initialResults);
         const hasFailedRetryTests = hasFailedTests(retryResults);
 
-        if (
-          (hasFailedRetryTests && failedSpecFilePaths.length) ||
-          (hasFailedInitialTests && !retryResults.length)
-        ) {
+        // Successful retries must not mask failures from other specs.
+        const stillFailing = hasUnresolvedFailures(failedSpecFilePaths, hasFailedRetryTests);
+        if (stillFailing) {
           throw createFailError('Not all tests passed');
         }
       }

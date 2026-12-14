@@ -6,10 +6,10 @@
  */
 
 import React, { useMemo, useCallback } from 'react';
-import { useDispatch } from 'react-redux';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
+import { useDispatch } from 'react-redux-v7';
 import { EuiFilterGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
-import { HostPanelKey } from '../../../flyout/entity_details/shared/constants';
+import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry';
+import { useFlyoutApi } from '../../../flyout_v2/use_flyout_api';
 import type {
   Columns,
   Criteria,
@@ -68,7 +68,7 @@ export type HostRiskScoreColumns = [
   Columns<RiskScoreItem[RiskScoreFields.hostName]>,
   Columns<RiskScoreItem[RiskScoreFields.timestamp]>,
   Columns<RiskScoreItem[RiskScoreFields.hostRiskScore]>,
-  Columns<RiskScoreItem[RiskScoreFields.hostRisk]>
+  Columns<RiskScoreItem[RiskScoreFields.hostRisk]>,
 ];
 
 const HostRiskScoreTableComponent: React.FC<HostRiskScoreTableProps> = ({
@@ -83,7 +83,7 @@ const HostRiskScoreTableComponent: React.FC<HostRiskScoreTableProps> = ({
   type,
 }) => {
   const dispatch = useDispatch();
-  const { openFlyout } = useExpandableFlyoutApi();
+  const { openHostFlyout } = useFlyoutApi();
   const getHostRiskScoreSelector = useMemo(() => hostsSelectors.hostRiskScoreSelector(), []);
   const { activePage, limit, sort } = useDeepEqualSelector((state: State) =>
     getHostRiskScoreSelector(state, hostsModel.HostsType.page)
@@ -139,26 +139,21 @@ const HostRiskScoreTableComponent: React.FC<HostRiskScoreTableProps> = ({
     },
     [dispatch, type]
   );
-  const openHostFlyout = useCallback(
+  const openHostDetails = useCallback(
     (hostName: string) => {
-      openFlyout({
-        right: {
-          id: HostPanelKey,
-          params: {
-            hostName,
-            contextID: tableType,
-            scopeId: tableType,
-            isPreviewMode: false,
-          },
-        },
+      openHostFlyout({
+        hostName,
+        contextID: tableType,
+        scopeId: tableType,
+        origin: FLYOUT_ORIGIN.HOST_RISK_TABLE,
       });
     },
-    [openFlyout]
+    [openHostFlyout]
   );
 
   const columns = useMemo(
-    () => getHostRiskScoreColumns({ dispatchSeverityUpdate, openHostFlyout }),
-    [dispatchSeverityUpdate, openHostFlyout]
+    () => getHostRiskScoreColumns({ dispatchSeverityUpdate, openHostFlyout: openHostDetails }),
+    [dispatchSeverityUpdate, openHostDetails]
   );
 
   const risk = (

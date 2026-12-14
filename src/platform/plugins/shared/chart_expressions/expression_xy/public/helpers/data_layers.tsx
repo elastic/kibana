@@ -16,8 +16,10 @@ import type {
   StackMode,
   XYChartSeriesIdentifier,
   SeriesColorAccessorFn,
+  LinearGradient,
 } from '@elastic/charts';
-import { ColorVariant, ScaleType } from '@elastic/charts';
+import { ColorVariant, ScaleType, type ScaleContinuousType } from '@elastic/charts';
+import { easing } from 'ts-easing';
 import type { IFieldFormat } from '@kbn/field-formats-plugin/common';
 import type { PersistedState } from '@kbn/visualizations-common';
 import type { Datatable } from '@kbn/expressions-plugin/common';
@@ -34,7 +36,7 @@ import type {
   XScaleType,
   PointVisibility,
 } from '../../common';
-import { AxisModes, SeriesTypes } from '../../common/constants';
+import { AreaFillOptions, AxisModes, SeriesTypes, XScaleTypes } from '../../common/constants';
 import type { FormatFactory } from '../types';
 import { getSeriesColor } from './state';
 import type { ColorAssignments } from './color_assignment';
@@ -42,6 +44,7 @@ import type { GroupsConfiguration } from './axes_configuration';
 import type { LayerAccessorsTitles, LayerFieldFormats, LayersFieldFormats } from './layers';
 import { getFormat } from './format';
 import { getColorSeriesAccessorFn } from './color/color_mapping_accessor';
+import type { AreaFillOption } from '../../common/types/expression_functions';
 
 type SeriesSpec = LineSeriesProps & BarSeriesProps & AreaSeriesProps;
 export type InvertedRawValueMap = Map<string, Map<string, RawValue>>;
@@ -61,6 +64,7 @@ type GetSeriesPropsFn = (config: {
   syncColors: boolean;
   timeZone: string;
   emphasizeFitting?: boolean;
+  areaFill?: AreaFillOption;
   fillOpacity?: number;
   formattedDatatableInfo: DatatableWithFormatInfo;
   defaultXScaleType: XScaleType;
@@ -125,6 +129,24 @@ export interface DatatableWithFormatInfo {
 export type DatatablesWithFormatInfo = Record<string, DatatableWithFormatInfo>;
 
 export type FormattedDatatables = Record<string, Datatable>;
+
+/** X scale of a data layer's series: ordinal when the layer has no X column. */
+export const getSeriesXScaleType = (
+  layer: CommonXYDataLayerConfig,
+  xColumnId: string | undefined,
+  defaultXScaleType: XScaleType
+): XScaleType => (xColumnId ? (layer.xScaleType ?? defaultXScaleType) : XScaleTypes.ORDINAL);
+
+/** Y scale of a series: the axis scale, switched to binary for `bytes` columns on a linear axis. */
+export const getSeriesYScaleType = (
+  yAxis: GroupsConfiguration[number] | undefined,
+  columnFormatId: string | undefined
+): ScaleContinuousType => {
+  const scaleType = yAxis?.scaleType || ScaleType.Linear;
+  return columnFormatId === 'bytes' && scaleType === ScaleType.Linear
+    ? ScaleType.LinearBinary
+    : scaleType;
+};
 
 export const getFormattedRow = (
   row: Datatable['rows'][number],
@@ -409,6 +431,7 @@ export const getSeriesProps: GetSeriesPropsFn = ({
   xAxis,
   timeZone,
   emphasizeFitting,
+  areaFill,
   fillOpacity,
   formattedDatatableInfo,
   defaultXScaleType,
@@ -426,7 +449,6 @@ export const getSeriesProps: GetSeriesPropsFn = ({
   if (yAxis?.mode) {
     stackMode = yAxis?.mode === AxisModes.NORMAL ? undefined : yAxis?.mode;
   }
-  const yScaleType = yAxis?.scaleType || ScaleType.Linear;
   const isBarChart = layer.seriesType === SeriesTypes.BAR;
   const xColumnId =
     layer.xAccessor !== undefined
@@ -440,6 +462,8 @@ export const getSeriesProps: GetSeriesPropsFn = ({
     layer.isHistogram &&
     (isStacked || !splitColumnIds.length) &&
     (isStacked || !isBarChart || !chartHasMoreThanOneBarSeries);
+
+  const hasBreakdown = Boolean(layer.splitAccessors && layer.splitAccessors.length > 0);
 
   const formatter = table?.columns.find(
     (column) => column.id === (Array.isArray(accessor) ? accessor[0] : accessor)
@@ -523,6 +547,40 @@ export const getSeriesProps: GetSeriesPropsFn = ({
             singleTable
           );
 
+  const areaStyle: Partial<AreaSeriesStyle['area']> | undefined = (() => {
+    const style: Partial<AreaSeriesStyle['area']> = {};
+
+    if (fillOpacity !== undefined) {
+      style.opacity = fillOpacity;
+    }
+    if (
+      areaFill === AreaFillOptions.GRADIENT &&
+      (style.opacity === undefined || style.opacity > 0)
+    ) {
+      // here we divide by default fill opacity so that the stops we set here are the resulting opacity values,
+      // so it's more intuitive and matches the default case where it's used. It's still
+      // reactive to changes in the fill opacity, as it should.
+      const defaultOpacityCorrection = 0.3;
+
+      const startOpacity = (isStacked && hasBreakdown ? 0.1 : 0.05) / defaultOpacityCorrection;
+      const endOpacity = 0.4 / defaultOpacityCorrection;
+      const stopCount = 12;
+
+      const gradient: LinearGradient = {
+        type: 'linear',
+        stops: Array.from({ length: stopCount }, (_, i) => ({
+          offset: i / (stopCount - 1),
+          opacity:
+            startOpacity + (endOpacity - startOpacity) * easing.inOutSine(i / (stopCount - 1)),
+          color: ColorVariant.Series,
+        })),
+      };
+      style.gradient = gradient;
+    }
+
+    return Object.keys(style).length > 0 ? style : undefined;
+  })();
+
   return {
     splitSeriesAccessors: splitColumnIds.length ? splitColumnIds : [],
     stackAccessors: isStacked ? [xColumnId || 'unifiedX'] : [],
@@ -537,11 +595,8 @@ export const getSeriesProps: GetSeriesPropsFn = ({
     markSizeAccessor: markSizeColumnId,
     markFormat: (value) => markFormatter.convertToText(value),
     data: rows,
-    xScaleType: xColumnId ? layer.xScaleType ?? defaultXScaleType : 'ordinal',
-    yScaleType:
-      formatter?.id === 'bytes' && yScaleType === ScaleType.Linear
-        ? ScaleType.LinearBinary
-        : yScaleType,
+    xScaleType: getSeriesXScaleType(layer, xColumnId, defaultXScaleType),
+    yScaleType: getSeriesYScaleType(yAxis, formatter?.id),
     color: colorAccessorFn,
     groupId: yAxis?.groupId,
     enableHistogramMode,
@@ -555,7 +610,7 @@ export const getSeriesProps: GetSeriesPropsFn = ({
         pointVisibility,
         pointsRadius: layer.pointsRadius,
       }),
-      ...(fillOpacity && { area: { opacity: fillOpacity } }),
+      ...(areaStyle && { area: areaStyle }),
       ...(emphasizeFitting && {
         fit: { area: { opacity: fillOpacity || 0.5 }, line: getFitLineConfig() },
       }),

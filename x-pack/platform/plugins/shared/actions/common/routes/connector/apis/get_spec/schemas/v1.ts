@@ -6,13 +6,27 @@
  */
 
 import { schema } from '@kbn/config-schema';
+import { MAX_CONNECTOR_TYPE_ID_LENGTH } from '@kbn/connector-specs';
+import { CONNECTOR_SPEC_VERSION_MAX_LENGTH } from '../../../../..';
 
 export const getConnectorSpecParamsSchema = schema.object({
   id: schema.string({
     minLength: 1,
-    maxLength: 64,
+    maxLength: MAX_CONNECTOR_TYPE_ID_LENGTH,
     meta: {
       description: 'The connector type identifier.',
     },
   }),
+});
+
+export const getConnectorSpecQuerySchema = schema.object({
+  version: schema.maybe(
+    schema.version({
+      maxLength: CONNECTOR_SPEC_VERSION_MAX_LENGTH,
+      meta: {
+        description:
+          'The connector schema version, as a major (for example, "1") or exact major.minor (for example, "1.3").',
+      },
+    })
+  ),
 });

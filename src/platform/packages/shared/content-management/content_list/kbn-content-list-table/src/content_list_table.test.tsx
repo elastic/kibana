@@ -12,6 +12,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import {
   ContentListProvider,
   contentListQueryClient,
+  type ContentListFeatures,
   type FindItemsResult,
   type FindItemsParams,
   type ContentListItemConfig,
@@ -25,12 +26,10 @@ const mockItems = [
 ];
 
 const createFindItems = (items = mockItems, total?: number) =>
-  jest.fn(
-    async (_params: FindItemsParams): Promise<FindItemsResult> => ({
-      items,
-      total: total ?? items.length,
-    })
-  );
+  jest.fn(async (_params: FindItemsParams): Promise<FindItemsResult> => ({
+    items,
+    total: total ?? items.length,
+  }));
 
 const createWrapper =
   (options?: {
@@ -38,9 +37,10 @@ const createWrapper =
     isReadOnly?: boolean;
     getHref?: (item: { id: string }) => string;
     item?: ContentListItemConfig;
+    features?: ContentListFeatures;
   }) =>
   ({ children }: { children: React.ReactNode }) => {
-    const { findItems = createFindItems(), isReadOnly, getHref, item } = options ?? {};
+    const { findItems = createFindItems(), isReadOnly, getHref, item, features } = options ?? {};
     const resolvedItem = item ?? (getHref ? { getHref } : undefined);
 
     return (
@@ -50,6 +50,7 @@ const createWrapper =
         dataSource={{ findItems }}
         isReadOnly={isReadOnly}
         item={resolvedItem}
+        features={features}
       >
         {children}
       </ContentListProvider>
@@ -79,6 +80,19 @@ describe('ContentListTable', () => {
       expect(await screen.findByText('Dashboard One')).toBeInTheDocument();
       // The `tableCaption` prop renders as a screen-reader-only `<caption>` element.
       expect(screen.getByRole('table')).toBeInTheDocument();
+    });
+
+    it('clears aria-busy once the fetch settles', async () => {
+      const Wrapper = createWrapper();
+      render(
+        <Wrapper>
+          <ContentListTable title="My Dashboards" />
+        </Wrapper>
+      );
+
+      expect(await screen.findByText('Dashboard One')).toBeInTheDocument();
+
+      expect(screen.getByTestId('content-list-table')).toHaveAttribute('aria-busy', 'false');
     });
 
     it('renders items from the provider', async () => {
@@ -206,8 +220,8 @@ describe('ContentListTable', () => {
     });
   });
 
-  describe('hasNoResults — renders EuiBasicTable with default empty row', () => {
-    it("renders the table with EUI's built-in empty row when a search yields no results", async () => {
+  describe('hasNoResults — renders the table with the default no-items message', () => {
+    it('renders the default `contentListNoResults` empty-state when a search yields no results', async () => {
       const emptyFindItems = createFindItems([]);
       const Wrapper = ({ children }: { children: React.ReactNode }) => (
         <ContentListProvider
@@ -228,9 +242,9 @@ describe('ContentListTable', () => {
 
       // The table must be present (hasNoResults renders an empty table, not null).
       expect(await screen.findByTestId('results-table')).toBeInTheDocument();
-      // EuiBasicTable's built-in empty row is rendered when items is empty and
-      // no custom `noItemsMessage` is provided.
-      expect(await screen.findByText('No items found')).toBeInTheDocument();
+      // `ContentListTable` renders a default empty-state message (with
+      // `data-test-subj="contentListNoResults"`) when no custom one is provided.
+      expect(await screen.findByTestId('contentListNoResults')).toHaveTextContent('No items found');
     });
 
     it('renders a custom noItemsMessage prop when provided', async () => {
@@ -267,21 +281,20 @@ describe('ContentListTable', () => {
      */
     const makeLoadingWrapper =
       (providerId: string, initialPageSize = 20) =>
-      ({ children }: { children: React.ReactNode }) =>
-        (
-          <ContentListProvider
-            id={providerId}
-            labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
-            features={{ pagination: { initialPageSize } }}
-            dataSource={{
-              findItems: jest.fn(
-                () => new Promise<{ items: typeof mockItems; total: number }>(() => {})
-              ),
-            }}
-          >
-            {children}
-          </ContentListProvider>
-        );
+      ({ children }: { children: React.ReactNode }) => (
+        <ContentListProvider
+          id={providerId}
+          labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
+          features={{ pagination: { initialPageSize } }}
+          dataSource={{
+            findItems: jest.fn(
+              () => new Promise<{ items: typeof mockItems; total: number }>(() => {})
+            ),
+          }}
+        >
+          {children}
+        </ContentListProvider>
+      );
 
     it('renders the skeleton (not the real table) while the initial query is in flight', async () => {
       const LoadingWrapper = makeLoadingWrapper('skeleton-smoke-test');
@@ -453,22 +466,16 @@ describe('ContentListTable', () => {
       });
     });
 
-    /**
-     * The wide-viewport `Column.Name` upgrade is implemented as a media-query
-     * CSS override (`cssWideViewportNameWidth` in `content_list_table.tsx`)
-     * rather than a JS column-width swap or a layout-only DOM column. jsdom
-     * doesn't lay out tables or evaluate `@media` rules, so we can't observe
-     * the visual outcome here — but we *can* assert that:
-     *
-     * 1. The CSS rule reaches the document (so it actually fires in the
-     *    browser).
-     * 2. No JS-driven spacer column has crept in alongside it.
-     */
-    it('emits the wide-viewport Name override as a CSS rule (no JS spacer column)', async () => {
-      const Wrapper = createWrapper();
+    it('shares the wide-viewport Name width between the header and body with a custom sort field', async () => {
+      const Wrapper = createWrapper({
+        features: { sorting: { fields: [{ field: 'name', name: 'Name' }] } },
+      });
+      const { Column } = ContentListTable;
       render(
         <Wrapper>
-          <ContentListTable title="Dashboards" />
+          <ContentListTable title="Dashboards">
+            <Column.Name field="name" width="40em" />
+          </ContentListTable>
         </Wrapper>
       );
 
@@ -491,12 +498,18 @@ describe('ContentListTable', () => {
         .join('\n');
 
       expect(allRulesText).toMatch(/min-width:\s*2560px/);
-      expect(allRulesText).toMatch(/tableHeaderCell_title_/);
-      expect(allRulesText).toMatch(/content-list-table-column-name/);
+      expect(allRulesText).toMatch(/--content-list-wide-name-width:\s*90em/);
 
-      // Defence-in-depth against a regression that re-introduces the
-      // spacer-column approach: assert the layout-only `data-test-subj`
-      // never appears in the DOM at any viewport.
+      // jsdom does not evaluate media queries or lay out tables. Verify that
+      // EUI passes the responsive sizing value to both kinds of cells.
+      const expectedMaxWidth = 'var(--content-list-wide-name-width, 64em)';
+      const header = screen.getByRole('columnheader', { name: 'Name' });
+      expect(header).toHaveAttribute('aria-sort', 'ascending');
+      expect(header).toHaveStyle({ maxWidth: expectedMaxWidth });
+      screen.getAllByTestId('content-list-table-column-name').forEach((cell) => {
+        expect(cell).toHaveStyle({ maxWidth: expectedMaxWidth });
+      });
+
       expect(screen.queryByTestId('content-list-table-column-spacer')).not.toBeInTheDocument();
     });
 

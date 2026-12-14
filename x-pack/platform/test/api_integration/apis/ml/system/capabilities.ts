@@ -12,7 +12,7 @@ import type { FtrProviderContext } from '../../../ftr_provider_context';
 import { getCommonRequestHeader } from '../../../services/ml/common_api';
 import { USER } from '../../../services/ml/security_common';
 
-const NUMBER_OF_CAPABILITIES = 44;
+const NUMBER_OF_CAPABILITIES = 45;
 
 export default ({ getService }: FtrProviderContext) => {
   const supertest = getService('supertestWithoutAuth');
@@ -90,9 +90,10 @@ export default ({ getService }: FtrProviderContext) => {
           canDeleteAnnotation: true,
           canViewMlNodes: false,
           canGetTrainedModels: true,
-          canTestTrainedModels: true,
+          canTestTrainedModels: false,
           canCreateTrainedModels: false,
           canCreateInferenceEndpoint: false,
+          canManageKibanaSavedObjects: false,
           canDeleteTrainedModels: false,
           canStartStopTrainedModels: false,
           isADEnabled: true,
@@ -144,6 +145,7 @@ export default ({ getService }: FtrProviderContext) => {
           canTestTrainedModels: true,
           canCreateTrainedModels: true,
           canCreateInferenceEndpoint: true,
+          canManageKibanaSavedObjects: true,
           canDeleteTrainedModels: true,
           canStartStopTrainedModels: true,
           isADEnabled: true,

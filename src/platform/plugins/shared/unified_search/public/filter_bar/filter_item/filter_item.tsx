@@ -12,6 +12,7 @@ import { EuiContextMenu, EuiContextMenuPanel, EuiPopover, euiShadowMedium } from
 import type { InjectedIntl } from '@kbn/i18n-react';
 import type { Filter } from '@kbn/es-query';
 import {
+  isEsqlFilter,
   isFilterPinned,
   toggleFilterNegated,
   toggleFilterPinned,
@@ -22,10 +23,11 @@ import type { MouseEvent, HTMLAttributes } from 'react';
 import type { SuggestionsAbstraction } from '@kbn/kql/public';
 import React, { useState, useEffect, useCallback } from 'react';
 import { type DocLinksStart, type IUiSettingsClient } from '@kbn/core/public';
-import type { DataView, DataViewsContract } from '@kbn/data-views-plugin/public';
+import type { DataViewsContract } from '@kbn/data-views-plugin/public';
 import { css } from '@emotion/react';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { getDisplayValueFromFilter } from '@kbn/data-plugin/public';
+import type { FilterableSource } from '@kbn/data-source';
 import { FilterEditor } from '../filter_editor/filter_editor';
 import { FilterView } from '../filter_view';
 import type { FilterPanelOption } from '../../types';
@@ -36,7 +38,7 @@ import { getFilterKeys, isFilterApplicable } from './is_filter_applicable';
 export interface FilterItemProps extends WithCloseFilterEditorConfirmModalProps {
   id: string;
   filter: Filter;
-  indexPatterns: DataView[];
+  indexPatterns: FilterableSource[];
   className?: string;
   onUpdate: (filter: Filter) => void;
   onRemove: () => void;
@@ -69,24 +71,30 @@ export type FilterLabelStatus =
   | typeof FILTER_ITEM_WARNING
   | typeof FILTER_ITEM_ERROR;
 
-export const FILTER_EDITOR_WIDTH = 1200;
+const FILTER_ITEM_MENU = 'menu';
+const FILTER_ITEM_EDITOR = 'editFilter';
 
-function FilterItemComponent(props: FilterItemProps) {
+// exported for testing only
+export function FilterItemComponent(props: FilterItemProps) {
   const { onCloseFilterPopover, onLocalFilterCreate, onLocalFilterUpdate } = props;
   const [isPopoverOpen, setIsPopoverOpen] = useState<boolean>(false);
 
-  const [renderedComponent, setRenderedComponent] = useState('menu');
+  const [renderedComponent, setRenderedComponent] = useState(FILTER_ITEM_MENU);
   const { id, filter, indexPatterns, hiddenPanelOptions, readOnly = false, docLinks } = props;
 
   const styles = useMemoCss(filterItemStyles);
 
   const closePopover = useCallback(() => {
-    onCloseFilterPopover([() => setIsPopoverOpen(false)]);
-  }, [onCloseFilterPopover]);
+    if (renderedComponent === FILTER_ITEM_EDITOR) {
+      onCloseFilterPopover([() => setIsPopoverOpen(false)]);
+    } else {
+      setIsPopoverOpen(false);
+    }
+  }, [onCloseFilterPopover, renderedComponent]);
 
   useEffect(() => {
     if (isPopoverOpen) {
-      setRenderedComponent('menu');
+      setRenderedComponent(FILTER_ITEM_MENU);
     }
   }, [isPopoverOpen]);
 
@@ -168,34 +176,46 @@ function FilterItemComponent(props: FilterItemProps) {
   function getPanels() {
     const { negate, disabled } = filter.meta;
     let mainPanelItems = [
-      {
-        name: isFilterPinned(filter)
-          ? props.intl.formatMessage({
-              id: 'unifiedSearch.filter.filterBar.unpinFilterButtonLabel',
-              defaultMessage: 'Unpin',
-            })
-          : props.intl.formatMessage({
-              id: 'unifiedSearch.filter.filterBar.pinFilterButtonLabel',
-              defaultMessage: 'Pin across all apps',
-            }),
-        icon: 'pin',
-        onClick: () => {
-          setIsPopoverOpen(false);
-          onTogglePinned();
-        },
-        'data-test-subj': 'pinFilter',
-      },
-      {
-        name: props.intl.formatMessage({
-          id: 'unifiedSearch.filter.filterBar.editFilterButtonLabel',
-          defaultMessage: 'Edit filter',
-        }),
-        icon: 'pencil',
-        'data-test-subj': 'editFilter',
-        onClick: () => {
-          setRenderedComponent('editFilter');
-        },
-      },
+      // The other apps, like Discover, don't apply an ES|QL filter, so it can't be pinned. A pinned one
+      // can still be unpinned.
+      ...(isEsqlFilter(filter) && !isFilterPinned(filter)
+        ? []
+        : [
+            {
+              name: isFilterPinned(filter)
+                ? props.intl.formatMessage({
+                    id: 'unifiedSearch.filter.filterBar.unpinFilterButtonLabel',
+                    defaultMessage: 'Unpin',
+                  })
+                : props.intl.formatMessage({
+                    id: 'unifiedSearch.filter.filterBar.pinFilterButtonLabel',
+                    defaultMessage: 'Pin across all apps',
+                  }),
+              icon: 'pin',
+              onClick: () => {
+                setIsPopoverOpen(false);
+                onTogglePinned();
+              },
+              'data-test-subj': 'pinFilter',
+            },
+          ]),
+      // The filter editor is built around the fields of a data view, and the column of an ES|QL
+      // filter is created by a query, so these filters can't be edited with it
+      ...(isEsqlFilter(filter)
+        ? []
+        : [
+            {
+              name: props.intl.formatMessage({
+                id: 'unifiedSearch.filter.filterBar.editFilterButtonLabel',
+                defaultMessage: 'Edit filter',
+              }),
+              icon: 'pencil',
+              'data-test-subj': 'editFilter',
+              onClick: () => {
+                setRenderedComponent(FILTER_ITEM_EDITOR);
+              },
+            },
+          ]),
       {
         name: negate
           ? props.intl.formatMessage({
@@ -342,7 +362,7 @@ function FilterItemComponent(props: FilterItemProps) {
     <FilterView {...filterViewProps} />
   ) : (
     <EuiPopover anchorPosition="downLeft" {...popoverProps}>
-      {renderedComponent === 'menu' ? (
+      {renderedComponent === FILTER_ITEM_MENU ? (
         <EuiContextMenu initialPanelId={0} panels={getPanels()} />
       ) : (
         <EuiContextMenuPanel
@@ -372,6 +392,12 @@ function FilterItemComponent(props: FilterItemProps) {
 
 export const FilterItem = withCloseFilterEditorConfirmModal(FilterItemComponent);
 
+export const getFilterItemEditorContainerStyle = ({ euiTheme }: UseEuiTheme) =>
+  css({
+    width: 1200,
+    maxWidth: '100%',
+  });
+
 const filterItemStyles = {
   /** @todo important style should be remove after fixing elastic/eui/issues/6314. */
   popoverDragAndDrop: (euiThemeContext: UseEuiTheme) =>
@@ -382,11 +408,7 @@ const filterItemStyles = {
       filter: none !important;
       ${euiShadowMedium(euiThemeContext)}
     `,
-  filterItemEditorContainer: ({ euiTheme }: UseEuiTheme) =>
-    css({
-      width: FILTER_EDITOR_WIDTH,
-      maxWidth: '100%',
-    }),
+  filterItemEditorContainer: getFilterItemEditorContainerStyle,
   filterItem: ({ euiTheme }: UseEuiTheme) =>
     css({
       lineHeight: euiTheme.size.base,

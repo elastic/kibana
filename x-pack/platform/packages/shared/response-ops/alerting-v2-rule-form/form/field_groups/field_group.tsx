@@ -14,6 +14,7 @@ import {
   EuiHorizontalRule,
   EuiTitle,
   EuiSplitPanel,
+  EuiToolTip,
   useGeneratedHtmlId,
   EuiSpacer,
 } from '@elastic/eui';
@@ -69,7 +70,7 @@ export const FieldGroup = (props: FieldGroupProps) => {
   const isCollapsible = isControlled || isUncontrolled;
 
   const [uncontrolledIsOpen, setUncontrolledIsOpen] = useState<boolean>(
-    isUncontrolled ? props.defaultOpen ?? false : false
+    isUncontrolled ? (props.defaultOpen ?? false) : false
   );
 
   const isOpen = isControlled ? props.isOpen : isUncontrolled ? uncontrolledIsOpen : true;
@@ -92,8 +93,8 @@ export const FieldGroup = (props: FieldGroupProps) => {
           onToggle: () => props.onToggle(),
         }
       : isUncontrolled
-      ? { initialIsOpen: props.defaultOpen ?? false }
-      : { initialIsOpen: true };
+        ? { initialIsOpen: props.defaultOpen ?? false }
+        : { initialIsOpen: true };
 
     return (
       <>
@@ -123,18 +124,23 @@ export const FieldGroup = (props: FieldGroupProps) => {
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
           {isCollapsible ? (
             <EuiFlexItem grow={false}>
-              <EuiButtonIcon
-                iconType={isOpen ? 'arrowDown' : 'arrowRight'}
-                onClick={onToggle}
-                aria-label={i18n.translate(
-                  'xpack.alertingV2.ruleForm.fieldGroup.toggleButtonLabel',
-                  {
-                    defaultMessage: 'Toggle {title}',
-                    values: { title },
-                  }
-                )}
-                color="text"
-              />
+              <EuiToolTip
+                content={i18n.translate('xpack.alertingV2.ruleForm.fieldGroup.toggleButtonLabel', {
+                  defaultMessage: 'Toggle {title}',
+                  values: { title },
+                })}
+                disableScreenReaderOutput
+              >
+                <EuiButtonIcon
+                  iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
+                  onClick={onToggle}
+                  aria-label={i18n.translate(
+                    'xpack.alertingV2.ruleForm.fieldGroup.toggleButtonLabel',
+                    { defaultMessage: 'Toggle {title}', values: { title } }
+                  )}
+                  color="text"
+                />
+              </EuiToolTip>
             </EuiFlexItem>
           ) : null}
           <EuiFlexItem grow={false}>

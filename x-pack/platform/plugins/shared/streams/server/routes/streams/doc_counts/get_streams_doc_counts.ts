@@ -11,12 +11,13 @@ import type {
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { isNotFoundError } from '@kbn/es-errors';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { StreamDocsStat } from '../../../../common';
 import type { StreamsClient } from '../../../lib/streams/client';
 import {
+  getAllBackingIndicesByStream,
   getDataStreamsMeteringStats,
+  getDataStreamsWithIndexNames,
   getLastBackingIndexByStream,
   processAsyncInChunks,
 } from './utils';
@@ -42,22 +43,19 @@ export async function getDocCountsForStreams(options: {
    * When omitted, doc counts are returned for all streams.
    */
   streamName?: string;
+  /** Limits the computation to these stream names; takes precedence over `streamName`. */
+  streamNames?: readonly string[];
 }): Promise<StreamDocsStat[]> {
-  const { isServerless, esClient, esClientAsSecondaryAuthUser, streamName } = options;
+  const { isServerless, esClient, esClientAsSecondaryAuthUser, streamName, streamNames } = options;
 
-  const { data_streams: streams } = streamName
-    ? await esClient.indices.getDataStream({ name: streamName }).catch((error) => {
-        if (isNotFoundError(error)) {
-          return { data_streams: [] };
-        }
-        throw error;
-      })
-    : await esClient.indices.getDataStream();
+  const streams = await getDataStreamsWithIndexNames({ esClient, streamName, streamNames });
   if (!streams.length) {
     return [];
   }
-  const lastBackingIndexByStream = getLastBackingIndexByStream(streams);
-  const allBackingIndices = Array.from(new Set(lastBackingIndexByStream.values()));
+  // Count across all backing indices, not just the write index, so docs that have rolled
+  // over into e.g. frozen backing indices are included in the stream total.
+  const backingIndicesByStream = getAllBackingIndicesByStream(streams);
+  const allBackingIndices = Array.from(new Set(Array.from(backingIndicesByStream.values()).flat()));
 
   if (!allBackingIndices.length) {
     return [];
@@ -106,8 +104,8 @@ export async function getDocCountsForStreams(options: {
 
   const results: StreamDocsStat[] = [];
 
-  for (const [stream, index] of lastBackingIndexByStream.entries()) {
-    const docsCount = docsByBackingIndex[index] ?? 0;
+  for (const [stream, indices] of backingIndicesByStream.entries()) {
+    const docsCount = indices.reduce((total, index) => total + (docsByBackingIndex[index] ?? 0), 0);
 
     if (docsCount > 0) {
       results.push({
@@ -135,17 +133,12 @@ export async function getDegradedDocCountsForStreams(options: {
    * When omitted, degraded counts are returned for all streams.
    */
   streamName?: string;
+  /** Limits the computation to these stream names; takes precedence over `streamName`. */
+  streamNames?: readonly string[];
 }): Promise<StreamDocsStat[]> {
-  const { esClient, streamName } = options;
+  const { esClient, streamName, streamNames } = options;
 
-  const { data_streams: streams } = streamName
-    ? await esClient.indices.getDataStream({ name: streamName }).catch((error) => {
-        if (isNotFoundError(error)) {
-          return { data_streams: [] };
-        }
-        throw error;
-      })
-    : await esClient.indices.getDataStream();
+  const streams = await getDataStreamsWithIndexNames({ esClient, streamName, streamNames });
 
   if (!streams.length) {
     return [];
@@ -232,28 +225,23 @@ export async function getIngestionDocCountsForStreams(options: {
   start: number;
   end: number;
   streamName?: string;
+  /** Limits the computation to these stream names; takes precedence over `streamName`. */
+  streamNames?: readonly string[];
 }): Promise<StreamDocsStat[]> {
-  const { esClient, streamsClient, start, end, streamName } = options;
+  const { esClient, streamsClient, start, end, streamName, streamNames } = options;
 
-  const { data_streams: streams } = streamName
-    ? await esClient.indices.getDataStream({ name: streamName }).catch((error) => {
-        if (isNotFoundError(error)) {
-          return { data_streams: [] };
-        }
-        throw error;
-      })
-    : await esClient.indices.getDataStream();
+  const streams = await getDataStreamsWithIndexNames({ esClient, streamName, streamNames });
 
   if (!streams.length) {
     return [];
   }
 
-  const streamNames = streams.map((stream) => stream.name);
+  const resolvedStreamNames = streams.map((stream) => stream.name);
   const privilegeChunks = await processAsyncInChunks<
     string,
     Record<string, { read_failure_store: boolean }>
   >({
-    items: streamNames,
+    items: resolvedStreamNames,
     processChunk: (chunk) => streamsClient.getPrivilegesPerStream(chunk),
   });
   const readFailureStoreByStream: Record<string, { read_failure_store: boolean }> = Object.assign(
@@ -344,12 +332,10 @@ export async function getIngestionDocCountsForStreams(options: {
     }
   }
 
-  return Array.from(countsByStream.entries()).map(
-    ([stream, count]): StreamDocsStat => ({
-      stream,
-      count,
-    })
-  );
+  return Array.from(countsByStream.entries()).map(([stream, count]): StreamDocsStat => ({
+    stream,
+    count,
+  }));
 }
 
 /**
@@ -369,17 +355,12 @@ export async function getFailedDocCountsForStreams(options: {
    * When omitted, failed counts are returned for all streams.
    */
   streamName?: string;
+  /** Limits the computation to these stream names; takes precedence over `streamName`. */
+  streamNames?: readonly string[];
 }): Promise<StreamDocsStat[]> {
-  const { esClient, start, end, streamName } = options;
+  const { esClient, start, end, streamName, streamNames } = options;
 
-  const { data_streams: streams } = streamName
-    ? await esClient.indices.getDataStream({ name: streamName }).catch((error) => {
-        if (isNotFoundError(error)) {
-          return { data_streams: [] };
-        }
-        throw error;
-      })
-    : await esClient.indices.getDataStream();
+  const streams = await getDataStreamsWithIndexNames({ esClient, streamName, streamNames });
 
   if (!streams.length) {
     return [];
@@ -437,10 +418,8 @@ FROM *::failures METADATA _index
     countsByStream.set(stream, (countsByStream.get(stream) ?? 0) + failedCount);
   }
 
-  return Array.from(countsByStream.entries()).map(
-    ([stream, count]): StreamDocsStat => ({
-      stream,
-      count,
-    })
-  );
+  return Array.from(countsByStream.entries()).map(([stream, count]): StreamDocsStat => ({
+    stream,
+    count,
+  }));
 }

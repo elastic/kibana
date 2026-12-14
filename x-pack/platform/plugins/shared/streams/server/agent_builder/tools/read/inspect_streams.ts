@@ -6,6 +6,7 @@
  */
 
 import { z } from '@kbn/zod/v4';
+import type { Logger } from '@kbn/core/server';
 import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
@@ -109,6 +110,13 @@ export const createInspectStreamsTool = ({
     **Efficiency:** Do not re-call for streams you already inspected in this conversation unless a write tool has modified them since. Results are current-state and remain valid until a write occurs.
   `),
   tags: ['streams'],
+  annotations: {
+    title: 'Inspect Streams',
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
   schema: inspectStreamsSchema,
   handler: async ({ names, aspects }, { request, logger }) => {
     try {
@@ -214,7 +222,7 @@ const buildStreamEntry = async ({
     typeof getDocCountsForStreams
   >[0]['esClientAsSecondaryAuthUser'];
   isServerless: boolean;
-  logger: { warn: (msg: string) => void };
+  logger: Logger;
 }): Promise<Record<string, unknown>> => {
   const definition = await streamsClient.getStream(streamName);
   const entry: Record<string, unknown> = {};
@@ -224,8 +232,6 @@ const buildStreamEntry = async ({
     streamType = 'wired';
   } else if (Streams.ClassicStream.Definition.is(definition)) {
     streamType = 'classic';
-  } else if (Streams.QueryStream.Definition.is(definition)) {
-    streamType = 'query';
   }
   entry.type = streamType;
 
@@ -239,10 +245,6 @@ const buildStreamEntry = async ({
     entry.type_context =
       'Partially managed — underlying ES objects may be modified outside Streams ' +
       '(e.g. by Elastic Agent integrations). field_overrides only cover explicitly overridden fields.';
-  } else if (streamType === 'query') {
-    entry.type_context =
-      'Read-only stream defined by an ES|QL query. Not part of the stream hierarchy. ' +
-      'Cannot modify processing, lifecycle, or failure store.';
   }
 
   if (Streams.ingest.all.Definition.is(definition)) {
@@ -460,7 +462,8 @@ const buildStreamEntry = async ({
     const chain = buildProcessingChain(definition, ancestors);
     entry.processing = {
       processing_chain: chain,
-      own_step_count: definition.ingest.processing.steps.length,
+      own_step_count:
+        'steps' in definition.ingest.processing ? definition.ingest.processing.steps.length : 0,
     };
   }
 

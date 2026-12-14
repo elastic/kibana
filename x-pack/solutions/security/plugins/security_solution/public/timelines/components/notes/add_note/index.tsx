@@ -13,8 +13,8 @@ import {
   EuiScreenReaderOnly,
 } from '@elastic/eui';
 import React, { useCallback, useMemo, useState } from 'react';
-import styled from 'styled-components';
-import { useDispatch } from 'react-redux';
+import styled from '@emotion/styled';
+import { useDispatch } from 'react-redux-v7';
 
 import { appActions } from '../../../../common/store/app';
 import type { Note } from '../../../../common/lib/note';
@@ -33,7 +33,7 @@ const AddNotesContainer = styled.div`
 AddNotesContainer.displayName = 'AddNotesContainer';
 
 const ButtonsContainer = styled(EuiFlexGroup)`
-  margin-top: ${({ theme }) => theme.eui.euiSizeS};
+  margin-top: ${({ theme }) => theme.euiTheme.size.s};
 `;
 
 ButtonsContainer.displayName = 'ButtonsContainer';

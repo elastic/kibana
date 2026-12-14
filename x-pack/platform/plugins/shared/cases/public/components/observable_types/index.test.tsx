@@ -23,6 +23,7 @@ describe('ObservableTypes', () => {
     handleAddObservableType: jest.fn(),
     handleEditObservableType: jest.fn(),
     handleDeleteObservableType: jest.fn(),
+    handleSaveObservableTypeRows: jest.fn(),
   };
 
   describe('with sufficient permissions', () => {
@@ -30,10 +31,11 @@ describe('ObservableTypes', () => {
       jest.clearAllMocks();
     });
 
-    it('renders correctly when there are no observable types', async () => {
+    it('renders the built-in types when there are no custom types', async () => {
       renderWithTestingProviders(<ObservableTypes {...props} />);
       expect(await screen.findByTestId('observable-types-form-group')).toBeInTheDocument();
-      expect(screen.queryByTestId('observable-types-list')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('observable-types-list')).toBeInTheDocument();
+      expect(screen.getByTestId('observable-type-observable-type-agent-id')).toBeInTheDocument();
     });
 
     it('renders correctly when there are observable types', async () => {
@@ -42,6 +44,25 @@ describe('ObservableTypes', () => {
       );
       expect(await screen.findByTestId('observable-types-form-group')).toBeInTheDocument();
       expect(await screen.findByTestId('observable-types-list')).toBeInTheDocument();
+    });
+
+    it('renders observable types inside a subdued panel by default', async () => {
+      renderWithTestingProviders(
+        <ObservableTypes {...{ ...props, observableTypes: observableTypesMock }} />
+      );
+
+      expect(await screen.findByTestId('observable-types-panel')).toBeInTheDocument();
+    });
+
+    it('does not render the subdued panel when useLineSeparators is true', async () => {
+      renderWithTestingProviders(
+        <ObservableTypes
+          {...{ ...props, observableTypes: observableTypesMock, useLineSeparators: true }}
+        />
+      );
+
+      expect(await screen.findByTestId('observable-types-list')).toBeInTheDocument();
+      expect(screen.queryByTestId('observable-types-panel')).not.toBeInTheDocument();
     });
 
     it('shows error when custom fields reaches the limit', async () => {

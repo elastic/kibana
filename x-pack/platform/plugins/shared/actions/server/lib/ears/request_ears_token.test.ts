@@ -37,6 +37,7 @@ describe('requestEarsToken', () => {
       authorizeEndpoint: 'v1/my-provider/oauth/authorize',
       tokenEndpoint: 'v1/my-provider/oauth/token',
       refreshEndpoint: 'v1/my-provider/oauth/refresh',
+      revokeEndpoint: 'v1/my-provider/oauth/revoke',
     });
     mockResolveEarsUrl.mockReturnValue(TOKEN_URL);
     mockRequest.mockResolvedValue({
@@ -49,6 +50,17 @@ describe('requestEarsToken', () => {
         refresh_token_expires_in: 604800,
       },
     } as unknown as AxiosResponse);
+  });
+
+  it('does not follow redirects, so the body is never resent to another host', async () => {
+    await requestEarsToken(
+      'my-provider',
+      logger,
+      { code: 'auth-code', pkceVerifier: 'pkce-verifier' },
+      configurationUtilities
+    );
+
+    expect(mockRequest).toHaveBeenCalledWith(expect.objectContaining({ maxRedirects: 0 }));
   });
 
   it('passes sslOverrides from getEARSSSLSettings to the request call', async () => {
@@ -120,5 +132,78 @@ describe('requestEarsToken', () => {
         configurationUtilities
       )
     ).rejects.toThrow('Failed to request access token from auth redirect service');
+  });
+
+  it('returns the EARS request id from the x-cloud-request-id response header', async () => {
+    mockRequest.mockResolvedValueOnce({
+      status: 200,
+      data: { access_token: 'a', token_type: 'Bearer', expires_in: 1, refresh_token: 'r' },
+      headers: { 'x-cloud-request-id': 'req-123' },
+    } as unknown as AxiosResponse);
+
+    const result = await requestEarsToken(
+      'my-provider',
+      logger,
+      { code: 'auth-code', pkceVerifier: 'pkce-verifier' },
+      configurationUtilities
+    );
+
+    expect(result.earsRequestId).toBe('req-123');
+  });
+
+  it('leaves earsRequestId undefined when the header is absent', async () => {
+    const result = await requestEarsToken(
+      'my-provider',
+      logger,
+      { code: 'auth-code', pkceVerifier: 'pkce-verifier' },
+      configurationUtilities
+    );
+
+    expect(result.earsRequestId).toBeUndefined();
+  });
+
+  it('throws an EarsRequestError carrying the status and request id on a non-200 response', async () => {
+    mockRequest.mockResolvedValueOnce({
+      status: 400,
+      data: { error: 'invalid_grant' },
+      headers: { 'x-cloud-request-id': 'req-400' },
+    } as unknown as AxiosResponse);
+
+    await expect(
+      requestEarsToken(
+        'my-provider',
+        logger,
+        { code: 'auth-code', pkceVerifier: 'pkce-verifier' },
+        configurationUtilities
+      )
+    ).rejects.toMatchObject({
+      name: 'EarsRequestError',
+      message: 'Failed to request access token from auth redirect service',
+      status: 400,
+      earsRequestId: 'req-400',
+    });
+  });
+
+  it('throws an EarsRequestError that names the EARS URL setting on a redirect', async () => {
+    mockRequest.mockResolvedValueOnce({
+      status: 307,
+      data: '',
+      headers: { 'x-cloud-request-id': 'req-307', location: 'https://other.example.com' },
+    } as unknown as AxiosResponse);
+
+    await expect(
+      requestEarsToken(
+        'my-provider',
+        logger,
+        { code: 'auth-code', pkceVerifier: 'pkce-verifier' },
+        configurationUtilities
+      )
+    ).rejects.toMatchObject({
+      name: 'EarsRequestError',
+      message:
+        'Auth redirect service returned a redirect (HTTP 307). Set xpack.actions.auth.ears.url to an EARS base URL that serves its endpoints without redirecting.',
+      status: 307,
+      earsRequestId: 'req-307',
+    });
   });
 });

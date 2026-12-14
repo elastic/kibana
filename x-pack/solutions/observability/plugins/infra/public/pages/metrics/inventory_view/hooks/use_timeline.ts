@@ -12,6 +12,7 @@ import type { InfraTimerangeInput } from '../../../../../common/http_api/snapsho
 import type { UseSnapshotRequest } from './use_snaphot';
 import { useSnapshot } from './use_snaphot';
 import { useWaffleOptionsContext } from './use_waffle_options';
+import { getInventoryRequestSchema } from '../lib/get_inventory_request_schema';
 
 const ONE_MINUTE = 60;
 const ONE_HOUR = ONE_MINUTE * 60;
@@ -35,10 +36,10 @@ const getTimeLengthFromInterval = (interval: string | undefined) => {
       intervalInSeconds <= ONE_MINUTE * 15
         ? ONE_DAY
         : intervalInSeconds <= ONE_MINUTE * 35
-        ? ONE_DAY * 3
-        : intervalInSeconds <= ONE_HOUR * 2.5
-        ? ONE_WEEK
-        : ONE_MONTH;
+          ? ONE_DAY * 3
+          : intervalInSeconds <= ONE_HOUR * 2.5
+            ? ONE_WEEK
+            : ONE_MONTH;
     return { timeLength, intervalInSeconds };
   } else {
     return { timeLength: 0, intervalInSeconds: 0 };
@@ -60,6 +61,7 @@ export function useTimeline({
   shouldReload: boolean;
 }) {
   const { preferredSchema } = useWaffleOptionsContext();
+  const requestSchema = getInventoryRequestSchema(preferredSchema);
   const displayInterval = useMemo(() => getDisplayInterval(interval), [interval]);
   const timeLengthResult = useMemo(
     () => getTimeLengthFromInterval(displayInterval),
@@ -88,7 +90,7 @@ export function useTimeline({
       accountId,
       region,
       includeTimeseries: true,
-      schema: preferredSchema,
+      schema: requestSchema,
     },
     { sendRequestImmediately: false }
   );

@@ -60,39 +60,26 @@ export { CI_PARALLEL_PROCESS_PREFIX } from '@kbn/test-es-server';
 
 export * from './src/functional_test_runner';
 
-export { getUrl } from './src/jest/get_url';
-
-export { runCheckJestConfigsCli } from './src/jest/run_check_jest_configs_cli';
-
-export { runJest } from './src/jest/run';
-export {
-  executeJestValidation,
-  JEST_LABEL,
-  JEST_LOG_PREFIX,
-  planJestContractRuns,
-  runJestContract,
-} from './src/jest/run_contract';
-export type { JestConfigResult, JestValidationResult } from './src/jest/run_contract';
-
-export { runJestAll } from './src/jest/run_all';
+export { getUrl } from './src/get_url';
 
 export {
-  runJestViaMoon,
-  parseMoonJestOutput,
-  findJestConfig,
-  JEST_CONFIG_NAMES,
-} from './src/jest/run_jest_via_moon';
+  kibanaSupertest,
+  wrapKibanaSupertestAgent,
+  isEluRateLimiter429,
+  getEluRateLimiterRetryDelayMs,
+} from './src/supertest/kibana_supertest';
 export type {
-  MoonJestResult,
-  MoonJestTaskResult,
-  JestFailedTest,
-} from './src/jest/run_jest_via_moon';
+  EluRetryInfo,
+  WrapKibanaSupertestAgentOptions,
+} from './src/supertest/kibana_supertest';
+
+export { getCallsites } from './src/callsites';
 
 export * from './src/kbn_archiver_cli';
 
 export * from '@kbn/kbn-client';
 
-export { findTestPluginPaths } from '@kbn/test-kibana-server';
+export { findTestPluginPaths, PRODUCT_DOC_STUB_REPOSITORY_URL } from '@kbn/test-kibana-server';
 
 export { getDockerFileMountPath } from '@kbn/es';
 

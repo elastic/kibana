@@ -9,6 +9,7 @@
 
 /* eslint-disable max-classes-per-file */
 import { i18n } from '@kbn/i18n';
+import { RenderServiceRetryClass } from './render_retry';
 
 export interface ReportingError {
   /**
@@ -87,6 +88,16 @@ export class QueueTimeoutError extends ReportingError {
 }
 
 /**
+ * The report's export type is not registered or is disabled, so the job cannot run.
+ */
+export class ExportTypeUnavailableError extends ReportingError {
+  static code = 'export_type_unavailable_error' as const;
+  public get code(): string {
+    return ExportTypeUnavailableError.code;
+  }
+}
+
+/**
  * An unknown error has occurred. See details.
  */
 export class UnknownError extends ReportingError {
@@ -127,6 +138,12 @@ export class BrowserUnexpectedlyClosedError extends ReportingError {
   public get code(): string {
     return BrowserUnexpectedlyClosedError.code;
   }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.browserUnexpectedlyClosedErrorMessage', {
+      defaultMessage: `Can't generate this report because the browser closed unexpectedly. Try reducing the amount of data in the report.`,
+    });
+  }
 }
 
 export class BrowserScreenshotError extends ReportingError {
@@ -164,5 +181,98 @@ export class ReportingSavedObjectNotFoundError extends ReportingError {
   static code = 'reporting_saved_object_not_found_error' as const;
   public get code(): string {
     return ReportingSavedObjectNotFoundError.code;
+  }
+}
+
+/** Caused by the user's job params, so it is a user error. */
+export class CsvMissingIndexPatternError extends ReportingError {
+  static code = 'csv_missing_index_pattern_error' as const;
+  public get code(): string {
+    return CsvMissingIndexPatternError.code;
+  }
+}
+
+export abstract class RenderServiceError extends ReportingError {
+  public abstract get retryClass(): RenderServiceRetryClass;
+}
+
+export class RenderServiceSaturatedError extends RenderServiceError {
+  static code = 'render_service_saturated_error' as const;
+  public get code(): string {
+    return RenderServiceSaturatedError.code;
+  }
+  public get retryClass() {
+    return RenderServiceRetryClass.CAPACITY as const;
+  }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.renderServiceSaturatedErrorMessage', {
+      defaultMessage: `Can't generate this report because the rendering service is busy. Try again later.`,
+    });
+  }
+}
+
+export class RenderServiceUnavailableError extends RenderServiceError {
+  static code = 'render_service_unavailable_error' as const;
+  public get code(): string {
+    return RenderServiceUnavailableError.code;
+  }
+  public get retryClass() {
+    return RenderServiceRetryClass.UNAVAILABLE as const;
+  }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.renderServiceUnavailableErrorMessage', {
+      defaultMessage: `Can't generate this report because the rendering service is unavailable. Try again later.`,
+    });
+  }
+}
+
+export class RenderFailedError extends RenderServiceError {
+  static code = 'render_failed_error' as const;
+  public get code(): string {
+    return RenderFailedError.code;
+  }
+  public get retryClass() {
+    return RenderServiceRetryClass.RENDER_FAILURE as const;
+  }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.renderFailedErrorMessage', {
+      defaultMessage: `Can't generate this report because the rendering service could not render the page.`,
+    });
+  }
+}
+
+export class RenderRequestRejectedError extends RenderServiceError {
+  static code = 'render_request_rejected_error' as const;
+  public get code(): string {
+    return RenderRequestRejectedError.code;
+  }
+  public get retryClass() {
+    return RenderServiceRetryClass.UNRECOVERABLE as const;
+  }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.renderRequestRejectedErrorMessage', {
+      defaultMessage: `Can't generate this report because the rendering service rejected the request.`,
+    });
+  }
+}
+
+/** Still no render capacity 10 minutes after the report was created. */
+export class RenderCapacityTimeoutError extends RenderServiceError {
+  static code = 'render_capacity_timeout_error' as const;
+  public get code(): string {
+    return RenderCapacityTimeoutError.code;
+  }
+  public get retryClass() {
+    return RenderServiceRetryClass.UNRECOVERABLE as const;
+  }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.renderCapacityTimeoutErrorMessage', {
+      defaultMessage: `Can't generate this report because the rendering service was busy for too long. Try again later.`,
+    });
   }
 }

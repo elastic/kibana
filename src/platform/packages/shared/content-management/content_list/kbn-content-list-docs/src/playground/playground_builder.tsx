@@ -160,9 +160,7 @@ const usePreview = (
 
   const providerFeatures = useMemo(
     () => ({
-      sorting: features.sorting
-        ? { initialSort: { field: 'title', direction: 'asc' as const }, fields: sortFields }
-        : (false as const),
+      sorting: features.sorting ? { fields: sortFields } : (false as const),
       pagination: features.pagination
         ? { initialPageSize: features.initialPageSize }
         : (false as const),
@@ -278,12 +276,7 @@ const usePreview = (
                       return <Action.Delete key={act.instanceId} />;
                     case 'export':
                       return (
-                        <Action
-                          key={act.instanceId}
-                          id="export"
-                          name="Export"
-                          icon="exportAction"
-                        />
+                        <Action key={act.instanceId} id="export" name="Export" icon="upload" />
                       );
                     default:
                       return null;

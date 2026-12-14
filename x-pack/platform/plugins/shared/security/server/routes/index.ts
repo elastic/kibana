@@ -13,10 +13,12 @@ import type {
   HttpResources,
   I18nServiceSetup,
   IBasePath,
+  KibanaRequest,
   Logger,
 } from '@kbn/core/server';
 import type { KibanaFeature } from '@kbn/features-plugin/server';
 import type { SubFeaturePrivilegeIterator } from '@kbn/features-plugin/server/feature_privilege_iterator';
+import type { KibanaSolution } from '@kbn/projects-solutions-groups';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
 import { defineAnalyticsRoutes } from './analytics';
@@ -31,6 +33,7 @@ import { defineOAuthRoutes } from './oauth';
 import { defineOAuthMetadataRoutes } from './oauth_metadata';
 import { defineRoleMappingRoutes } from './role_mapping';
 import { defineSecurityCheckupGetStateRoutes } from './security_checkup';
+import { defineServiceAccountsRoutes } from './service_accounts';
 import { defineSessionManagementRoutes } from './session_management';
 import { defineUserProfileRoutes } from './user_profile';
 import { defineUsersRoutes } from './users';
@@ -40,8 +43,10 @@ import type { AnalyticsServiceSetup } from '../analytics';
 import type { AnonymousAccessServiceStart } from '../anonymous_access';
 import type { InternalAuthenticationServiceStart } from '../authentication';
 import type { AuthorizationServiceSetupInternal } from '../authorization';
+import type { OlsService } from '../authorization/ols/ols_service';
 import type { ConfigType } from '../config';
 import type { SecurityFeatureUsageServiceStart } from '../feature_usage';
+import type { ServiceAccountsServiceStart } from '../service_accounts';
 import type { Session } from '../session_management';
 import type { SecurityRouter } from '../types';
 import type { UserProfileServiceStartInternal } from '../user_profile';
@@ -65,7 +70,14 @@ export interface RouteDefinitionParams {
   getAuthenticationService: () => InternalAuthenticationServiceStart;
   getUserProfileService: () => UserProfileServiceStartInternal;
   getAnonymousAccessService: () => AnonymousAccessServiceStart;
+  /** `null` when service accounts are not enabled for this deployment. */
+  getServiceAccountsService: () => ServiceAccountsServiceStart | null;
+  /** Returns the object-level security (OLS) service. It throws before the plugin starts. */
+  getOlsService: () => Pick<OlsService, 'asScoped'>;
+  /** Returns the ID of the space a request is for, or the default space when Spaces is disabled. */
+  getSpaceId: (request: KibanaRequest) => string;
   serverlessProjectId: string | undefined;
+  serverlessProjectType: KibanaSolution | undefined;
   analyticsService: AnalyticsServiceSetup;
   buildFlavor: BuildFlavor;
   docLinks: DocLinksServiceSetup;
@@ -79,6 +91,7 @@ export function defineRoutes(params: RouteDefinitionParams) {
   defineAuthorizationRoutes(params);
   defineOAuthMetadataRoutes(params);
   defineOAuthRoutes(params);
+  defineServiceAccountsRoutes(params);
   defineSessionManagementRoutes(params);
   defineUserProfileRoutes(params);
   defineUsersRoutes(params); // Temporarily allow user APIs (ToDo: move to non-serverless block below)

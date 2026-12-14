@@ -91,6 +91,19 @@ export const checkIfFieldTypeIsDate = (field: string, browserFields: BrowserFiel
   return false;
 };
 
+const formatNestedFieldValue = (
+  value: PrimitiveOrArrayOfPrimitives,
+  browserField: { type?: string }
+): string => {
+  if (browserField.type === 'date') {
+    return `"${value}"`;
+  }
+  if (Array.isArray(value)) {
+    return `(${value.map((item) => prepareKQLParam(item)).join(' OR ')})`;
+  }
+  return prepareKQLParam(value);
+};
+
 export const convertNestedFieldToQuery = (
   field: string,
   value: PrimitiveOrArrayOfPrimitives,
@@ -100,7 +113,7 @@ export const convertNestedFieldToQuery = (
   const browserField = get(pathBrowserField, browserFields);
   const nestedPath = browserField.subType.nested.path;
   const key = field.replace(`${nestedPath}.`, '');
-  return `${nestedPath}: { ${key}: ${browserField.type === 'date' ? `"${value}"` : value} }`;
+  return `${nestedPath}: { ${key}: ${formatNestedFieldValue(value, browserField)} }`;
 };
 
 export const convertNestedFieldToExistQuery = (field: string, browserFields: BrowserFields) => {
@@ -134,15 +147,17 @@ const buildQueryMatch = (
             browserFields
           )
         : checkIfFieldTypeIsDate(dataProvider.queryMatch.field, browserFields)
-        ? convertDateFieldToQuery(dataProvider.queryMatch.field, dataProvider.queryMatch.value)
-        : `${dataProvider.queryMatch.field} : ${
-            Array.isArray(dataProvider.queryMatch.value)
-              ? `(${dataProvider.queryMatch.value.join(' OR ')})`
-              : prepareKQLParam(dataProvider.queryMatch.value)
-          }`
+          ? convertDateFieldToQuery(dataProvider.queryMatch.field, dataProvider.queryMatch.value)
+          : `${dataProvider.queryMatch.field} : ${
+              Array.isArray(dataProvider.queryMatch.value)
+                ? `(${dataProvider.queryMatch.value
+                    .map((item) => prepareKQLParam(item))
+                    .join(' OR ')})`
+                : prepareKQLParam(dataProvider.queryMatch.value)
+            }`
       : checkIfFieldTypeIsNested(dataProvider.queryMatch.field, browserFields)
-      ? convertNestedFieldToExistQuery(dataProvider.queryMatch.field, browserFields)
-      : `${dataProvider.queryMatch.field} ${EXISTS_OPERATOR}`
+        ? convertNestedFieldToExistQuery(dataProvider.queryMatch.field, browserFields)
+        : `${dataProvider.queryMatch.field} ${EXISTS_OPERATOR}`
   }`.trim();
 
 export const buildGlobalQuery = (dataProviders: DataProvider[], browserFields: BrowserFields) =>
@@ -194,7 +209,7 @@ export const buildTimeRangeFilter = (from: string, to: string): Filter =>
     $state: {
       store: FilterStateStore.APP_STATE,
     },
-  } as Filter);
+  }) as Filter;
 
 export const isDataProviderEmpty = (dataProviders: DataProvider[]) => {
   return isEmpty(dataProviders) || isEmpty(dataProviders.filter((d) => d.enabled === true));

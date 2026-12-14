@@ -199,22 +199,22 @@ export const RepositoryTable: React.FunctionComponent<Props> = ({
             const isManaged = name === managedRepository;
             const isReadOnly = isRepositoryReadOnly(repository);
 
+            const moreActionsLabel = i18n.translate(
+              'xpack.snapshotRestore.repositoryList.table.actionMoreAriaLabel',
+              { defaultMessage: 'More actions for repository `{name}`', values: { name } }
+            );
             const actionsButton = (
-              <EuiButtonIcon
-                aria-label={i18n.translate(
-                  'xpack.snapshotRestore.repositoryList.table.actionMoreAriaLabel',
-                  {
-                    defaultMessage: 'More actions for repository `{name}`',
-                    values: { name },
+              <EuiToolTip content={moreActionsLabel} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  aria-label={moreActionsLabel}
+                  iconType="boxesVertical"
+                  color="primary"
+                  onClick={() =>
+                    setOpenActionsRowName(openActionsRowName === name ? undefined : name)
                   }
-                )}
-                iconType="boxesHorizontal"
-                color="primary"
-                onClick={() =>
-                  setOpenActionsRowName(openActionsRowName === name ? undefined : name)
-                }
-                data-test-subj={`repositoryActionsMenuButton-${name}`}
-              />
+                  data-test-subj={`repositoryActionsMenuButton-${name}`}
+                />
+              </EuiToolTip>
             );
 
             return (
@@ -232,22 +232,22 @@ export const RepositoryTable: React.FunctionComponent<Props> = ({
                               { defaultMessage: 'This repository is already the default.' }
                             )
                           : !isDefaultRepositoryFeatureAvailable
-                          ? i18n.translate(
-                              'xpack.snapshotRestore.repositoryList.table.actionSetDefaultUnavailableTooltip',
-                              {
-                                defaultMessage:
-                                  'The default repository feature is currently unavailable.',
-                              }
-                            )
-                          : isReadOnly
-                          ? i18n.translate(
-                              'xpack.snapshotRestore.repositoryList.table.actionSetDefaultReadOnlyTooltip',
-                              {
-                                defaultMessage:
-                                  'Read-only repositories cannot be set as the default.',
-                              }
-                            )
-                          : undefined
+                            ? i18n.translate(
+                                'xpack.snapshotRestore.repositoryList.table.actionSetDefaultUnavailableTooltip',
+                                {
+                                  defaultMessage:
+                                    'The default repository feature is currently unavailable.',
+                                }
+                              )
+                            : isReadOnly
+                              ? i18n.translate(
+                                  'xpack.snapshotRestore.repositoryList.table.actionSetDefaultReadOnlyTooltip',
+                                  {
+                                    defaultMessage:
+                                      'Read-only repositories cannot be set as the default.',
+                                  }
+                                )
+                              : undefined
                       }
                       onClick={
                         !isDefault && !isReadOnly && isDefaultRepositoryFeatureAvailable
@@ -276,11 +276,11 @@ export const RepositoryTable: React.FunctionComponent<Props> = ({
                         { defaultMessage: 'The default repository cannot be removed.' }
                       )
                     : isManaged
-                    ? i18n.translate(
-                        'xpack.snapshotRestore.repositoryList.table.deleteManagedRepositoryTooltip',
-                        { defaultMessage: 'You cannot delete a managed repository.' }
-                      )
-                    : undefined;
+                      ? i18n.translate(
+                          'xpack.snapshotRestore.repositoryList.table.deleteManagedRepositoryTooltip',
+                          { defaultMessage: 'You cannot delete a managed repository.' }
+                        )
+                      : undefined;
 
                   const removeItem = (
                     <EuiContextMenuItem
@@ -417,7 +417,6 @@ export const RepositoryTable: React.FunctionComponent<Props> = ({
     toolsRight: [
       <EuiButton
         key="reloadButton"
-        color="success"
         iconType="refresh"
         onClick={reload}
         data-test-subj="reloadButton"

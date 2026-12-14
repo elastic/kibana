@@ -18,6 +18,7 @@ import type { GetAgentsOptions } from './crud';
 import { openPointInTime } from './crud';
 import { getAgentsByKuery } from './crud';
 import { getAgentsById, updateAgent, getAgentPolicyForAgent } from './crud';
+import { throwIfAgentlessAgentPolicy } from './hosted_agent';
 import { UpgradeActionRunner, upgradeBatch } from './upgrade_action_runner';
 
 export async function sendUpgradeAgentAction({
@@ -45,6 +46,7 @@ export async function sendUpgradeAgentAction({
       `Cannot upgrade agent ${agentId} in hosted agent policy ${agentPolicy.id}`
     );
   }
+  throwIfAgentlessAgentPolicy(agentPolicy, `Cannot upgrade managed agent ${agentId}`);
 
   const currentSpaceId = getCurrentNamespace(soClient);
 
@@ -74,16 +76,24 @@ export async function sendUpgradeAgentsActions(
     startTime?: string;
     batchSize?: number;
     isAutomatic?: boolean;
+    dryRun?: boolean;
   }
-): Promise<{ actionId: string }> {
+): Promise<{ actionId: string } | { count: number }> {
   const currentSpaceId = getCurrentNamespace(soClient);
   // Full set of agents
   const outgoingErrors: Record<Agent['id'], Error> = {};
   let givenAgents: Agent[] = [];
 
   if ('agents' in options) {
+    if (options.dryRun) {
+      return { count: options.agents.length };
+    }
     givenAgents = options.agents;
   } else if ('agentIds' in options) {
+    if (options.dryRun) {
+      const maybeAgents = await getAgentsById(esClient, soClient, options.agentIds);
+      return { count: maybeAgents.filter((a) => !('notFound' in a)).length };
+    }
     const maybeAgents = await getAgentsById(esClient, soClient, options.agentIds);
     for (const maybeAgent of maybeAgents) {
       if ('notFound' in maybeAgent) {
@@ -105,6 +115,9 @@ export async function sendUpgradeAgentsActions(
       page: 1,
       perPage: 0,
     });
+    if (options.dryRun) {
+      return { count: total };
+    }
 
     if (total <= batchSize) {
       const res = await getAgentsByKuery(esClient, soClient, {

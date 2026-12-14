@@ -8,39 +8,42 @@
 import Path from 'path';
 import yargs from 'yargs';
 import { REPO_ROOT } from '@kbn/repo-info';
+import { getSecurityLabsUtcTimestampVersion } from '@kbn/product-doc-common';
+import { DEFAULT_ELSER } from './tasks/create_index';
+import { SECURITY_LABS_CONTENT_TYPES } from './tasks/contentstack_entry';
 import type { TaskConfig } from './types';
 import { buildArtifact } from './build_artifact';
 
-// Stub for Security Labs GitHub repo - to be replaced with actual repo URL
-const SECURITY_LABS_REPO = 'https://github.com/elastic/security-labs-content';
+// Source of truth for Security Labs articles: the elastic.co Contentstack stack.
+const SECURITY_LABS_CONTENTSTACK_HOST = 'cdn.contentstack.io';
+const SECURITY_LABS_CONTENTSTACK_ENVIRONMENT = 'production';
+const SECURITY_LABS_CONTENTSTACK_LOCALE = 'en-us';
 
-// Generate today's date as default version (YYYY.MM.DD)
-const getTodayVersion = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}.${month}.${day}`;
-};
+const parseList = (value: string): string[] =>
+  value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
 
 function options(y: yargs.Argv) {
   return y
     .version(false) // Disable built-in version flag to avoid conflict
     .option('artifactVersion', {
       alias: 'v',
-      describe: 'The date-based version for the artifact (YYYY.MM.DD format). Defaults to today.',
+      describe:
+        'Artifact version (YYYY.MM.DD-HHMMSS UTC). Defaults to the current UTC timestamp so same-day publishes are unique.',
       string: true,
-      default: process.env.SECURITY_LABS_VERSION ?? getTodayVersion(),
+      default: process.env.SECURITY_LABS_VERSION ?? getSecurityLabsUtcTimestampVersion(),
     })
     .option('targetFolder', {
       describe: 'The folder to generate the artifact in',
       string: true,
-      default: Path.join(REPO_ROOT, 'build', 'security-labs-artifacts'),
+      default: Path.join(REPO_ROOT, 'build', 'kb-artifacts'),
     })
     .option('buildFolder', {
       describe: 'The folder to use for temporary files',
       string: true,
-      default: Path.join(REPO_ROOT, 'build', 'temp-security-labs-artifacts'),
+      default: Path.join(REPO_ROOT, 'build', 'temp-kb-artifacts'),
     })
     .option('embeddingClusterUrl', {
       describe: 'The Elasticsearch cluster URL for generating embeddings',
@@ -60,28 +63,66 @@ function options(y: yargs.Argv) {
       // Default to changeme for development
       default: process.env.KIBANA_EMBEDDING_CLUSTER_PASSWORD ?? 'changeme',
     })
-    .option('githubRepoUrl', {
-      describe: 'GitHub repository URL for Security Labs content',
+    .option('contentstackHost', {
+      describe:
+        'Contentstack Content Delivery API host for the Security Labs stack (must be a *cdn.contentstack.io/com host)',
       string: true,
-      default: process.env.SECURITY_LABS_REPO_URL ?? SECURITY_LABS_REPO,
+      default: process.env.SECURITY_LABS_CONTENTSTACK_HOST ?? SECURITY_LABS_CONTENTSTACK_HOST,
     })
-    .option('githubToken', {
-      describe: 'GitHub token for accessing the repository',
+    .option('contentstackApiKey', {
+      describe:
+        'API key of the Contentstack stack that hosts Security Labs (required unless --localContentPath is set). Prefer the env var so it stays out of argv/logs.',
       string: true,
-      default: process.env.GITHUB_TOKEN,
+      default: process.env.SECURITY_LABS_CONTENTSTACK_API_KEY,
+    })
+    .option('contentstackDeliveryToken', {
+      describe:
+        'Read-only Contentstack delivery token (required unless --localContentPath is set). Prefer the env var so it stays out of argv/logs.',
+      string: true,
+      default: process.env.SECURITY_LABS_CONTENTSTACK_DELIVERY_TOKEN,
+    })
+    .option('contentstackEnvironment', {
+      describe: 'Contentstack publishing environment to read published entries from',
+      string: true,
+      default:
+        process.env.SECURITY_LABS_CONTENTSTACK_ENVIRONMENT ??
+        SECURITY_LABS_CONTENTSTACK_ENVIRONMENT,
+    })
+    .option('contentstackLocale', {
+      describe: 'Contentstack locale to read entries in',
+      string: true,
+      default: process.env.SECURITY_LABS_CONTENTSTACK_LOCALE ?? SECURITY_LABS_CONTENTSTACK_LOCALE,
+    })
+    .option('contentstackContentTypes', {
+      describe:
+        'Comma-separated Contentstack content type UIDs whose published entries are indexed',
+      string: true,
+      default:
+        process.env.SECURITY_LABS_CONTENTSTACK_CONTENT_TYPES ??
+        SECURITY_LABS_CONTENT_TYPES.join(','),
     })
     .option('localContentPath', {
-      describe: 'Local path to Security Labs content (alternative to GitHub fetch)',
+      describe:
+        'Local path to Security Labs markdown content (alternative to the Contentstack fetch)',
       string: true,
       // Check for common local paths
       default: process.env.SECURITY_LABS_CONTENT_PATH,
     })
+    .option('inferenceId', {
+      describe: 'The inference endpoint used to generate the semantic_text embeddings',
+      string: true,
+      default: process.env.SECURITY_LABS_INFERENCE_ID ?? DEFAULT_ELSER,
+    })
     .locale('en')
     .example(
-      '$0 --localContentPath ~/dev/security-labs-elastic-co/_content/articles',
-      'Build artifact from local content'
+      'SECURITY_LABS_CONTENTSTACK_API_KEY=xxx SECURITY_LABS_CONTENTSTACK_DELIVERY_TOKEN=xxx $0',
+      'Build artifact from published Contentstack entries'
     )
-    .example('$0 -v 2024.12.11', 'Build artifact with specific version')
+    .example(
+      '$0 --localContentPath ~/dev/security-labs-elastic-co/_content/articles',
+      'Build artifact from local markdown content'
+    )
+    .example('$0 -v 2026.07.10-152831', 'Build artifact with a specific UTC timestamp version')
     .epilogue(
       'For local development, the script defaults to localhost:9200 with elastic/changeme credentials.'
     );
@@ -97,9 +138,14 @@ export function runScript() {
         embeddingClusterUrl: argv.embeddingClusterUrl,
         embeddingClusterUsername: argv.embeddingClusterUsername,
         embeddingClusterPassword: argv.embeddingClusterPassword,
-        githubRepoUrl: argv.githubRepoUrl,
-        githubToken: argv.githubToken,
+        contentstackHost: argv.contentstackHost,
+        contentstackApiKey: argv.contentstackApiKey,
+        contentstackDeliveryToken: argv.contentstackDeliveryToken,
+        contentstackEnvironment: argv.contentstackEnvironment,
+        contentstackLocale: argv.contentstackLocale,
+        contentstackContentTypes: parseList(argv.contentstackContentTypes),
         localContentPath: argv.localContentPath,
+        inferenceId: argv.inferenceId,
       };
 
       return buildArtifact(taskConfig);

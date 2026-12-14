@@ -5,38 +5,39 @@
  * 2.0.
  */
 
-import { TestProviders } from '../../../common/mock';
+import { renderHook, act, waitFor } from '@testing-library/react';
+import { createReactQueryWrapper } from '../../../common/mock/create_react_query_wrapper';
 import { EntityType } from '../../../../common/entity_analytics/types';
 import { useCalculateEntityRiskScore } from './use_calculate_entity_risk_score';
-import { waitFor, renderHook, act } from '@testing-library/react';
-import { RiskEngineStatusEnum } from '../../../../common/api/entity_analytics/risk_engine/engine_status_route.gen';
 
-const enabledRiskEngineStatus = {
-  risk_engine_status: RiskEngineStatusEnum.ENABLED,
-};
-const disabledRiskEngineStatus = {
-  risk_engine_status: RiskEngineStatusEnum.DISABLED,
-};
-
-const mockUseRiskEngineStatus = jest.fn();
-jest.mock('./use_risk_engine_status', () => ({
-  useRiskEngineStatus: () => mockUseRiskEngineStatus(),
-}));
-
-const mockCalculateEntityRiskScore = jest.fn();
 const mockCalculateEntityRiskScoreV2 = jest.fn();
 jest.mock('../api', () => ({
   useEntityAnalyticsRoutes: () => ({
-    calculateEntityRiskScore: mockCalculateEntityRiskScore,
     calculateEntityRiskScoreV2: mockCalculateEntityRiskScoreV2,
   }),
 }));
 
-const mockUseUiSetting = jest.fn().mockReturnValue(false);
-jest.mock('../../../common/lib/kibana/kibana_react', () => ({
-  ...jest.requireActual('../../../common/lib/kibana/kibana_react'),
-  useUiSetting: (...args: unknown[]) => mockUseUiSetting(...args),
+const mockUseRiskEnginePrivileges = jest.fn();
+jest.mock('./use_risk_engine_privileges', () => ({
+  useRiskEnginePrivileges: () => mockUseRiskEnginePrivileges(),
 }));
+
+const mockUseEntityEnginePrivileges = jest.fn();
+jest.mock('../../components/entity_store/hooks/use_entity_engine_privileges', () => ({
+  useEntityEnginePrivileges: () => mockUseEntityEnginePrivileges(),
+}));
+
+const buildRiskEnginePrivileges = ({ read, write }: { read: boolean; write: boolean }) => ({
+  data: {
+    privileges: {
+      elasticsearch: {
+        index: { 'risk-score.risk-score-*': { read, write } },
+      },
+    },
+  },
+});
+
+const grantedEntityStore = { data: { has_read_permissions: true, has_write_permissions: true } };
 
 const mockAddError = jest.fn();
 jest.mock('../../../common/hooks/use_app_toasts', () => ({
@@ -53,110 +54,112 @@ const params = {
   onSuccess: jest.fn(),
 };
 
-describe('useRiskScoreData', () => {
+describe('useCalculateEntityRiskScore', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseRiskEngineStatus.mockReturnValue({ data: enabledRiskEngineStatus });
-    mockCalculateEntityRiskScore.mockResolvedValue({});
     mockCalculateEntityRiskScoreV2.mockResolvedValue({});
-    mockUseUiSetting.mockReturnValue(false);
+    mockUseRiskEnginePrivileges.mockReturnValue(
+      buildRiskEnginePrivileges({ read: true, write: true })
+    );
+    mockUseEntityEnginePrivileges.mockReturnValue(grantedEntityStore);
   });
 
-  it('should call calculateEntityRiskScore API when the callback function is called', async () => {
+  it.each([
+    [
+      'the user cannot write risk scores',
+      buildRiskEnginePrivileges({ read: true, write: false }),
+      grantedEntityStore,
+    ],
+    [
+      'the user cannot write to the entity store',
+      buildRiskEnginePrivileges({ read: true, write: true }),
+      { data: { has_read_permissions: true, has_write_permissions: false } },
+    ],
+  ])('does not call the API when %s', async (_, riskEnginePrivileges, entityStorePrivileges) => {
+    mockUseRiskEnginePrivileges.mockReturnValue(riskEnginePrivileges);
+    mockUseEntityEnginePrivileges.mockReturnValue(entityStorePrivileges);
     const { result } = renderHook(() => useCalculateEntityRiskScore(params), {
-      wrapper: TestProviders,
+      wrapper: createReactQueryWrapper(),
     });
 
     await act(async () => {
-      result.current.calculateEntityRiskScore();
-
-      await waitFor(() =>
-        expect(mockCalculateEntityRiskScore).toHaveBeenCalledWith(
-          expect.objectContaining({
-            identifier_type: identifierType,
-            identifier,
-          })
-        )
-      );
+      await result.current.calculateEntityRiskScore();
     });
+
+    expect(mockCalculateEntityRiskScoreV2).not.toHaveBeenCalled();
+    expect(mockAddError).not.toHaveBeenCalled();
+    expect(params.onSuccess).not.toHaveBeenCalled();
   });
 
-  it('should NOT call calculateEntityRiskScore API when risk engine is disabled', async () => {
-    mockUseRiskEngineStatus.mockReturnValue({
-      data: disabledRiskEngineStatus,
-    });
+  it('does not show an error toast when the route rejects the user with a 403', async () => {
+    mockCalculateEntityRiskScoreV2.mockRejectedValue(
+      Object.assign(new Error('Forbidden'), { request: {}, response: { status: 403 } })
+    );
     const { result } = renderHook(() => useCalculateEntityRiskScore(params), {
-      wrapper: TestProviders,
+      wrapper: createReactQueryWrapper(),
     });
 
-    await act(async () => {
+    act(() => {
       result.current.calculateEntityRiskScore();
-
-      await waitFor(() => expect(mockCalculateEntityRiskScore).not.toHaveBeenCalled());
     });
+
+    await waitFor(() => expect(mockCalculateEntityRiskScoreV2).toHaveBeenCalled());
+    // wait for the mutation to settle so the error handler has run
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(mockAddError).not.toHaveBeenCalled();
+    expect(params.onSuccess).not.toHaveBeenCalled();
   });
 
-  it('should display a toast error when the API returns an error', async () => {
-    mockCalculateEntityRiskScore.mockRejectedValue({});
+  it('calls calculateEntityRiskScoreV2 when the callback is invoked', async () => {
     const { result } = renderHook(() => useCalculateEntityRiskScore(params), {
-      wrapper: TestProviders,
+      wrapper: createReactQueryWrapper(),
     });
 
-    await act(async () => {
+    act(() => {
       result.current.calculateEntityRiskScore();
-
-      await waitFor(() => expect(mockAddError).toHaveBeenCalled());
     });
+
+    await waitFor(() =>
+      expect(mockCalculateEntityRiskScoreV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          identifier_type: identifierType,
+          identifier,
+        })
+      )
+    );
   });
 
-  describe('when Entity Store V2 is enabled', () => {
-    beforeEach(() => {
-      mockUseUiSetting.mockReturnValue(true);
+  it('displays a toast error when the API returns an error', async () => {
+    mockCalculateEntityRiskScoreV2.mockRejectedValue({});
+    const { result } = renderHook(() => useCalculateEntityRiskScore(params), {
+      wrapper: createReactQueryWrapper(),
     });
 
-    it('calls calculateEntityRiskScoreV2 instead of V1', async () => {
-      const { result } = renderHook(() => useCalculateEntityRiskScore(params), {
-        wrapper: TestProviders,
-      });
-
-      await act(async () => {
-        result.current.calculateEntityRiskScore();
-
-        await waitFor(() =>
-          expect(mockCalculateEntityRiskScoreV2).toHaveBeenCalledWith(
-            expect.objectContaining({
-              identifier_type: identifierType,
-              identifier,
-            })
-          )
-        );
-      });
+    act(() => {
+      result.current.calculateEntityRiskScore();
     });
 
-    it('does NOT call the V1 calculateEntityRiskScore', async () => {
-      const { result } = renderHook(() => useCalculateEntityRiskScore(params), {
-        wrapper: TestProviders,
-      });
+    await waitFor(() => expect(mockAddError).toHaveBeenCalled());
+  });
 
-      await act(async () => {
-        result.current.calculateEntityRiskScore();
-
-        await waitFor(() => expect(mockCalculateEntityRiskScoreV2).toHaveBeenCalled());
-        expect(mockCalculateEntityRiskScore).not.toHaveBeenCalled();
-      });
+  it('forwards entityId to the V2 API call', async () => {
+    const entityId = 'test-euid';
+    const { result } = renderHook(() => useCalculateEntityRiskScore({ ...params, entityId }), {
+      wrapper: createReactQueryWrapper(),
     });
 
-    it('displays a toast error when the V2 API returns an error', async () => {
-      mockCalculateEntityRiskScoreV2.mockRejectedValue({});
-      const { result } = renderHook(() => useCalculateEntityRiskScore(params), {
-        wrapper: TestProviders,
-      });
-
-      await act(async () => {
-        result.current.calculateEntityRiskScore();
-
-        await waitFor(() => expect(mockAddError).toHaveBeenCalled());
-      });
+    act(() => {
+      result.current.calculateEntityRiskScore();
     });
+
+    await waitFor(() =>
+      expect(mockCalculateEntityRiskScoreV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          identifier_type: identifierType,
+          identifier,
+          entity_id: entityId,
+        })
+      )
+    );
   });
 });

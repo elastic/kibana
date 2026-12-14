@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 export const RELATED_EPISODES_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.relatedEpisodes.loadError',
   {
-    defaultMessage: 'Failed to load related alert episodes',
+    defaultMessage: 'Failed to load related alerts',
   }
 );
 
@@ -42,3 +42,25 @@ export const ASSIGNEES_FIELD_LABEL = i18n.translate(
     defaultMessage: 'Assignee',
   }
 );
+
+export const RULE_TAGS_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.ruleTagsFieldLabel',
+  {
+    defaultMessage: 'Rule tags',
+  }
+);
+
+export const SOURCE_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.sourceFieldLabel', {
+  defaultMessage: 'Source',
+});
+
+export const SUPPRESSED_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.suppressedFieldLabel',
+  {
+    defaultMessage: 'Suppressed',
+  }
+);
+
+export const REASON_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.reasonFieldLabel', {
+  defaultMessage: 'Reason',
+});

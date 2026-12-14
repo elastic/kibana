@@ -18,6 +18,7 @@ import {
 } from '../../../../common/stubs';
 import { getDisplayValueFromFilter, getFieldDisplayValueFromFilter } from './get_display_value';
 import { FieldFormat } from '@kbn/field-formats-plugin/common';
+import { NULL_LABEL } from '@kbn/field-formats-common';
 
 describe('getDisplayValueFromFilter', () => {
   beforeEach(() => {
@@ -30,13 +31,13 @@ describe('getDisplayValueFromFilter', () => {
     expect(displayValue).toBe('abc');
   });
 
-  it('returns the value if undefined', () => {
+  it('returns NULL_LABEL if value is undefined', () => {
     const filter = {
       ...phraseFilter,
       meta: { ...phraseFilter.meta, value: undefined, params: { query: undefined } },
     };
     const displayValue = getDisplayValueFromFilter(filter, [stubIndexPattern]);
-    expect(displayValue).toBe('');
+    expect(displayValue).toBe(NULL_LABEL);
   });
 
   it('returns 0 if value undefined and numeric field', () => {
@@ -64,6 +65,52 @@ describe('getDisplayValueFromFilter', () => {
     };
     const displayValue = getDisplayValueFromFilter(filter, [stubIndexPattern]);
     expect(displayValue).toBe('0');
+  });
+
+  it('throws if the data view is found but the field is missing', () => {
+    const filter = {
+      ...phraseFilter,
+      meta: { ...phraseFilter.meta, key: 'unknownField' },
+      query: { match_phrase: { unknownField: 'ios' } },
+    };
+    expect(() => getDisplayValueFromFilter(filter, [stubIndexPattern])).toThrow(
+      `Field unknownField not found in data view ${stubIndexPattern.title}`
+    );
+  });
+
+  it('does not throw for an ES|QL filter on a column that is not a field of the data view', () => {
+    const filter = {
+      ...phraseFilter,
+      meta: { ...phraseFilter.meta, key: 'size_class', kind: 'esql' as const },
+      query: { match_phrase: { size_class: 'large' } },
+    };
+    expect(getDisplayValueFromFilter(filter, [stubIndexPattern])).toBe('ios');
+  });
+
+  it('does not use the type of a field with the same name as the column of an ES|QL filter', () => {
+    // `bytes` is a number in the data view, but the filter is on a column of a query that has the same name
+    const emptyValueFilter = {
+      ...phraseFilter,
+      meta: { ...phraseFilter.meta, key: 'bytes', value: undefined, params: { query: '' } },
+      query: { match_phrase: { bytes: '' } },
+    };
+
+    expect(getDisplayValueFromFilter(emptyValueFilter, [stubIndexPattern])).toBe('0');
+    expect(
+      getDisplayValueFromFilter(
+        { ...emptyValueFilter, meta: { ...emptyValueFilter.meta, kind: 'esql' as const } },
+        [stubIndexPattern]
+      )
+    ).not.toBe('0');
+  });
+
+  it('does not throw if the data view is not found', () => {
+    const filter = {
+      ...phraseFilter,
+      meta: { ...phraseFilter.meta, key: 'unknownField' },
+      query: { match_phrase: { unknownField: 'ios' } },
+    };
+    expect(() => getDisplayValueFromFilter(filter, [])).not.toThrow();
   });
 
   it('phrase filters without formatter', () => {

@@ -40,25 +40,21 @@ import { type AddFieldFilterHandler } from '@kbn/unified-field-list';
 import { generateFilters } from '@kbn/data-plugin/public';
 import { type DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
 
-import type { EntityStoreRecord } from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import type { EntityStoreRecord } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
 import type { inputsModel } from '../../../../common/store';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
 import { InspectButton } from '../../../../common/components/inspect';
-import { useInvestigateInTimeline } from '../../../../common/hooks/timeline/use_investigate_in_timeline';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { EmptyComponent } from '../../../../common/lib/cell_actions/helpers';
 import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { useKibana } from '../../../../common/lib/kibana';
-import {
-  EntityPanelKeyByType,
-  EntityPanelParamByType,
-} from '../../../../flyout/entity_details/shared/constants';
+import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
+import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import {
   EntitySourceValue,
   toEntitySourceArray,
-} from '../../../../flyout/entity_details/shared/components/entity_source_value';
+} from '../../../../flyout_v2/entity/shared/components/entity_source_value';
 
 import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
 import { AssetCriticalityBadge } from '../../asset_criticality';
@@ -68,22 +64,18 @@ import { RiskScoreCell } from './risk_score_cell';
 
 import { AdditionalControls } from './additional_controls';
 import { EntitiesEmptyState } from './empty_state';
-import { DataViewContext } from '.';
+import { DataViewContext, type EntitiesTableConfig } from '.';
 import { getEntityFields } from './utils';
 import { useStyles } from './hooks/use_styles';
 import { useFetchGridData } from './hooks/use_fetch_grid_data';
 import { useLeadingControlColumns } from './hooks/use_leading_control_columns';
 import type { EntityURLStateResult } from './hooks/use_entity_url_state';
 import {
-  ENTITY_ANALYTICS_TABLE_ID,
   ENTITY_FIELDS,
   ENTITY_GROUPING_OPTIONS,
-  DEFAULT_VISIBLE_ROWS_PER_PAGE,
   MAX_ENTITIES_TO_LOAD,
   TEST_SUBJ_DATA_GRID,
   TEST_SUBJ_GROUPING,
-  LOCAL_STORAGE_COLUMNS_SETTINGS_KEY,
-  ENTITY_ANALYTICS_LOCAL_STORAGE_COLUMNS_KEY,
 } from './constants';
 import { useAlertsPrivileges } from '../../../../detections/containers/detection_engine/alerts/use_alerts_privileges';
 
@@ -169,6 +161,12 @@ export interface EntitiesDataTableProps {
   height?: number;
   groupSelectorComponent?: JSX.Element;
   selectedGroup?: string;
+  /**
+   * Per-instance identifiers/localStorage keys. Required so each shared mount
+   * (EA home page, case attachments accordion, …) declares its own and never
+   * silently reuses another surface's keys.
+   */
+  config: EntitiesTableConfig;
 }
 
 export const EntitiesDataTable = ({
@@ -176,7 +174,9 @@ export const EntitiesDataTable = ({
   height,
   groupSelectorComponent,
   selectedGroup,
+  config,
 }: EntitiesDataTableProps) => {
+  const { tableId, columnsLocalStorageKey, columnsSettingsLocalStorageKey } = config;
   const {
     pageSize,
     sort,
@@ -190,8 +190,7 @@ export const EntitiesDataTable = ({
     setUrlQuery,
   } = state;
 
-  const { openFlyout, closeFlyout } = useExpandableFlyoutApi();
-  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { openEntityFlyout } = useFlyoutApi();
   const {
     timelinePrivileges: { read: canUseTimeline },
     alertsPrivileges: {
@@ -203,31 +202,21 @@ export const EntitiesDataTable = ({
 
   const openTableFlyout = useCallback(
     (doc?: DataTableRecord | undefined) => {
-      if (!doc) {
-        closeFlyout();
-        return;
-      }
+      if (!doc) return;
 
       const { entityType, entityName, entityId } = getEntityFields(doc);
-      if (!entityType || !entityName) return;
+      if (!entityType || !entityName || !entityId) return;
 
-      const panelKey = EntityPanelKeyByType[entityType];
-      const panelParam = EntityPanelParamByType[entityType];
-      if (!panelKey || !panelParam) return;
-
-      openFlyout({
-        right: {
-          id: panelKey,
-          params: {
-            [panelParam]: entityName,
-            entityId,
-            contextID: ENTITY_ANALYTICS_TABLE_ID,
-            scopeId: ENTITY_ANALYTICS_TABLE_ID,
-          },
-        },
+      openEntityFlyout({
+        engineType: entityType,
+        entityName,
+        origin: FLYOUT_ORIGIN.ENTITIES_TABLE,
+        entityId,
+        contextID: tableId,
+        scopeId: tableId,
       });
     },
-    [openFlyout, closeFlyout]
+    [openEntityFlyout, tableId]
   );
 
   const {
@@ -240,7 +229,6 @@ export const EntitiesDataTable = ({
     query,
     sort,
     enabled: !queryError,
-    pageSize: DEFAULT_VISIBLE_ROWS_PER_PAGE,
   });
 
   const rows = getRowsFromPages(rowsData?.pages);
@@ -253,15 +241,15 @@ export const EntitiesDataTable = ({
 
   useEffect(() => {
     setQuery({
-      id: ENTITY_ANALYTICS_TABLE_ID,
+      id: tableId,
       inspect: inspectData,
       loading: isLoadingGridData,
       refetch,
     });
     return () => {
-      deleteQuery({ id: ENTITY_ANALYTICS_TABLE_ID });
+      deleteQuery({ id: tableId });
     };
-  }, [setQuery, deleteQuery, inspectData, isLoadingGridData, refetch]);
+  }, [setQuery, deleteQuery, inspectData, isLoadingGridData, refetch, tableId]);
 
   const [lastUpdatedAt, setLastUpdatedAt] = useState(Date.now());
   useEffect(() => {
@@ -271,18 +259,21 @@ export const EntitiesDataTable = ({
   }, [rowsData?.pages, isLoadingGridData]);
 
   const [localStorageColumns, setLocalStorageColumns] = useLocalStorage(
-    ENTITY_ANALYTICS_LOCAL_STORAGE_COLUMNS_KEY,
+    columnsLocalStorageKey,
     DEFAULT_COLUMNS.map((c) => c.id)
   );
 
   const [persistedSettings, setPersistedSettings] = useLocalStorage<UnifiedDataTableSettings>(
-    LOCAL_STORAGE_COLUMNS_SETTINGS_KEY,
+    columnsSettingsLocalStorageKey,
     {
-      columns: DEFAULT_COLUMNS.reduce((columnSettings, column) => {
-        const columnDefaultSettings = column.width ? { width: column.width } : {};
-        const newColumn = { [column.id]: columnDefaultSettings };
-        return { ...columnSettings, ...newColumn };
-      }, {} as UnifiedDataTableSettings['columns']),
+      columns: DEFAULT_COLUMNS.reduce(
+        (columnSettings, column) => {
+          const columnDefaultSettings = column.width ? { width: column.width } : {};
+          const newColumn = { [column.id]: columnDefaultSettings };
+          return { ...columnSettings, ...newColumn };
+        },
+        {} as UnifiedDataTableSettings['columns']
+      ),
     }
   );
 
@@ -305,14 +296,14 @@ export const EntitiesDataTable = ({
   const { dataView, dataViewIsLoading } = useContext(DataViewContext);
 
   const customGridColumnsConfiguration = useMemo<CustomGridColumnsConfiguration>(() => {
-    const config: CustomGridColumnsConfiguration = {
+    const columnsConfig: CustomGridColumnsConfiguration = {
       alerts: ({ column }) => ({ ...column, isExpandable: false }),
       [ENTITY_FIELDS.ENTITY_SOURCE]: ({ column }) => ({ ...column, isExpandable: false }),
     };
     if (dataView.timeFieldName) {
-      config[dataView.timeFieldName] = ({ column }) => ({ ...column, display: undefined });
+      columnsConfig[dataView.timeFieldName] = ({ column }) => ({ ...column, display: undefined });
     }
-    return config;
+    return columnsConfig;
   }, [dataView.timeFieldName]);
 
   const {
@@ -379,7 +370,7 @@ export const EntitiesDataTable = ({
 
   const onAddFilter: AddFieldFilterHandler | undefined = useMemo(
     () =>
-      filterManager && dataView
+      config.supportsFieldFiltering !== false && filterManager && dataView
         ? (clickedField, values, operation) => {
             const newFilters = generateFilters(
               filterManager,
@@ -393,7 +384,7 @@ export const EntitiesDataTable = ({
             });
           }
         : undefined,
-    [dataView, filterManager, filters, setUrlQuery]
+    [config.supportsFieldFiltering, dataView, filterManager, filters, setUrlQuery]
   );
 
   const onResize = (colSettings: { columnId: string; width: number | undefined }) => {
@@ -451,10 +442,11 @@ export const EntitiesDataTable = ({
                     <EuiFlexItem grow={false}>{formattedValue}</EuiFlexItem>
                     <EuiFlexItem grow={false}>
                       <EuiIconTip
+                        aria-label={TARGET_ENTITY_TOOLTIP}
                         content={TARGET_ENTITY_TOOLTIP}
                         type="aggregate"
                         size="s"
-                        data-test-subj="target-entity-icon"
+                        iconProps={{ 'data-test-subj': 'target-entity-icon' }}
                       />
                     </EuiFlexItem>
                   </EuiFlexGroup>
@@ -510,7 +502,7 @@ export const EntitiesDataTable = ({
 
   const leadingControlColumns = useLeadingControlColumns({
     canUseTimeline,
-    investigateInTimeline,
+    tableId,
   });
 
   const onResetColumns = () => {
@@ -572,7 +564,7 @@ export const EntitiesDataTable = ({
           <EuiFlexItem grow={false}>
             <EuiFlexGroup responsive={false} gutterSize="s" alignItems="center">
               <EuiFlexItem grow={false}>
-                <InspectButton queryId={ENTITY_ANALYTICS_TABLE_ID} title={INSPECT_TITLE} />
+                <InspectButton queryId={tableId} title={INSPECT_TITLE} />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <LastUpdated updatedAt={lastUpdatedAt} />
@@ -582,8 +574,11 @@ export const EntitiesDataTable = ({
                   {groupSelectorComponent}
                 </EuiFlexItem>
               )}
-              {gridProps.inTableSearchControl && (
-                <EuiFlexItem grow={false}>{gridProps.inTableSearchControl}</EuiFlexItem>
+              {gridProps.inTableSearchInput && (
+                <EuiFlexItem grow={false}>{gridProps.inTableSearchInput}</EuiFlexItem>
+              )}
+              {gridProps.inTableSearchButton && (
+                <EuiFlexItem grow={false}>{gridProps.inTableSearchButton}</EuiFlexItem>
               )}
               {hasRoomForGridControls && keyboardShortcutsControl && (
                 <EuiFlexItem grow={false}>{keyboardShortcutsControl}</EuiFlexItem>
@@ -599,7 +594,7 @@ export const EntitiesDataTable = ({
         </EuiFlexGroup>
       );
     },
-    [lastUpdatedAt, groupSelectorComponent]
+    [lastUpdatedAt, groupSelectorComponent, tableId]
   );
 
   const loadingState = isLoadingGridData ? DataLoadingState.loading : DataLoadingState.loaded;
@@ -631,7 +626,9 @@ export const EntitiesDataTable = ({
             columns={currentColumns}
             dataView={dataView}
             loadingState={loadingState}
-            onFilter={onAddFilter as DocViewFilterFn}
+            onFilter={
+              config.supportsFieldFiltering !== false ? (onAddFilter as DocViewFilterFn) : undefined
+            }
             onResize={onResize}
             onSetColumns={onSetColumns}
             onSort={onSort}

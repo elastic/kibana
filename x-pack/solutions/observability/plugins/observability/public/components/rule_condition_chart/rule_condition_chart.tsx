@@ -24,6 +24,7 @@ import type { IErrorObject } from '@kbn/triggers-actions-ui-plugin/public';
 import { i18n } from '@kbn/i18n';
 import type { TimeRange } from '@kbn/es-query';
 import type { EventAnnotationConfig } from '@kbn/event-annotation-common';
+import { isQueryAnnotationConfig } from '@kbn/event-annotation-common';
 import { COMPARATORS } from '@kbn/alerting-comparators';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import type { TimeUnitChar } from '../../../common';
@@ -320,7 +321,7 @@ export function RuleConditionChart({
       if (annotation.key.type === 'range') {
         return;
       }
-      if ('timeField' in annotation) {
+      if (isQueryAnnotationConfig(annotation)) {
         if (!annotation.timeField) {
           return;
         }
@@ -396,7 +397,6 @@ export function RuleConditionChart({
       type: 'formula',
       value: formula,
       label: label ?? formula,
-      groupBy,
       format: {
         id: formatId,
         params: {
@@ -445,11 +445,15 @@ export function RuleConditionChart({
         }
       : undefined;
 
-    if (groupBy && groupBy?.length) {
+    const groupByFields = Array.isArray(groupBy) ? groupBy : groupBy ? [groupBy] : [];
+    if (groupByFields.length > 0) {
+      const [primaryGroupBy, ...secondaryFields] = groupByFields;
       xYDataLayerOptions.breakdown = {
         type: 'topValues',
-        field: groupBy[0],
+        field: primaryGroupBy,
         size: 3,
+        ...(secondaryFields.length > 0 ? { secondaryFields } : {}),
+        accuracyMode: false,
         orderBy: orderParams,
       };
     }
@@ -537,8 +541,8 @@ export function RuleConditionChart({
                   Object.keys(error?.metrics || {}).length !== 0
                     ? 'aggregation fields'
                     : error?.equation
-                    ? 'equation'
-                    : 'conditions',
+                      ? 'equation'
+                      : 'conditions',
               }}
             />
           }

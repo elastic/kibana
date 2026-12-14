@@ -26,6 +26,7 @@ export {
   getViewModeSubject,
   type CanAccessViewMode,
 } from './interfaces/can_access_view_mode';
+export { apiCanCancelRequests, type CanCancelRequests } from './interfaces/can_cancel_requests';
 export {
   apiCanLockHoverActions,
   type CanLockHoverActions,
@@ -56,15 +57,17 @@ export {
 export {
   apiPublishesFilters,
   apiPublishesPartialUnifiedSearch,
+  apiPublishesResolvedTimeRange,
   apiPublishesTimeRange,
   apiPublishesTimeslice,
   apiPublishesUnifiedSearch,
-  apiPublishesWritableUnifiedSearch,
   useSearchApi,
   type PublishesFilters,
+  type PublishesResolvedTimeRange,
   type PublishesTimeRange,
   type PublishesTimeslice,
   type PublishesUnifiedSearch,
+  type PublishesWritableTimeRange,
   type PublishesWritableUnifiedSearch,
 } from './interfaces/fetch/publishes_unified_search';
 export {
@@ -74,6 +77,14 @@ export {
   type ProjectRoutingOverrides,
   type PublishesProjectRoutingOverrides,
 } from './interfaces/fetch/publishes_project_routing';
+export {
+  apiPublishesApproximation,
+  type PublishesApproximation,
+} from './interfaces/fetch/publishes_approximation';
+export {
+  type PublishesFetchOnlyVisible,
+  apiPublishesFetchOnlyVisible,
+} from './interfaces/fetch/fetch_only_visible';
 export {
   apiHasAppContext,
   type EmbeddableAppContext,
@@ -127,10 +138,10 @@ export {
   type PublishesDataLoading,
 } from './interfaces/publishes_data_loading';
 export {
-  apiPublishesDataViews,
-  type PublishesDataViews,
-  type PublishesWritableDataViews,
-} from './interfaces/publishes_data_views';
+  apiPublishesDataSources,
+  type PublishesDataSources,
+  type PublishesWritableDataSources,
+} from './interfaces/publishes_data_sources';
 export {
   apiPublishesDisabledActionIds,
   type PublishesDisabledActionIds,
@@ -164,27 +175,23 @@ export {
 } from './interfaces/publishes_view_mode';
 export {
   apiPublishesDescription,
-  apiPublishesWritableDescription,
   getDescription,
   type PublishesDescription,
   type PublishesWritableDescription,
 } from './interfaces/titles/publishes_description';
 export {
   apiPublishesTitle,
-  apiPublishesWritableTitle,
   getTitle,
   type PublishesTitle,
   type PublishesWritableTitle,
 } from './interfaces/titles/publishes_title';
 export {
   apiPublishesHideBorder,
-  apiPublishesWritableHideBorder,
   type PublishesHideBorder,
   type PublishesWritableHideBorder,
 } from './interfaces/titles/publishes_hide_border';
 export {
   initializeTitleManager,
-  stateHasTitles,
   titleComparators,
   type TitlesApi,
   type SerializedTitles,
@@ -192,7 +199,6 @@ export {
 export { transformTitlesOut } from './interfaces/titles/bwc/titles_transforms';
 export {
   useBatchedPublishingSubjects,
-  usePublishingSubject,
   useStateFromPublishingSubject,
   type PublishingSubject,
 } from './publishing_subject';
@@ -223,18 +229,27 @@ export {
   type HasSerializedChildState,
 } from './interfaces/containers/child_state';
 
-export { childrenUnsavedChanges$ } from './interfaces/containers/container_state/children_unsaved_changes';
+export {
+  childrenUnsavedChanges$,
+  DEBOUNCE_TIME as CHILDREN_UNSAVED_CHANGES_DEBOUNCE,
+} from './interfaces/containers/container_state/children_unsaved_changes';
+export { childrenLatestState$ } from './interfaces/containers/container_state/children_latest_state';
 
-export { initializeStateApi } from './interfaces/containers/container_state/initialize_state_api';
+export {
+  initializeStateApi,
+  UNSAVED_CHANGES_DEBOUNCE,
+} from './interfaces/containers/container_state/initialize_state_api';
 
 export {
   apiCanDuplicatePanels,
   apiCanExpandPanels,
   apiCanPinPanels,
   apiHasPinnedPanels,
+  apiSupportsRequiredFilters,
   type CanDuplicatePanels,
   type CanExpandPanels,
   type CanPinPanels,
+  type HasRequiredFiltersSupport,
 } from './interfaces/containers/panel_management';
 
 export {
@@ -282,5 +297,12 @@ export {
 } from './interfaces/containers/publishes_settings';
 
 export { apiCanFocusPanel, type CanFocusPanel } from './interfaces/containers/can_focus_panel';
+export {
+  apiCanSelectPanels,
+  getSelectionApi,
+  type CanSelectPanels,
+} from './interfaces/containers/can_select_panels';
 
-export { apiPublishesESQLQuery, type PublishesESQLQuery } from './interfaces/publishes_esql_query';
+export { apiPublishesEsql, type PublishesEsql, useHasEsqlPanel } from './interfaces/publishes_esql';
+
+export { apiSupportsJsonExport, type SupportsJsonExport } from './interfaces/supports_json_export';

@@ -6,6 +6,7 @@
  */
 
 import type { AxiosError } from 'axios';
+import OpenAI from 'openai';
 import { OpenAIConnector } from './openai';
 import { actionsConfigMock } from '@kbn/actions-plugin/server/actions_config.mock';
 import {
@@ -21,6 +22,7 @@ import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import { initDashboard } from '../lib/gen_ai/create_gen_ai_dashboard';
 import { PassThrough, Transform } from 'stream';
 import { ConnectorUsageCollector } from '@kbn/actions-plugin/server/types';
+import { RedirectNotAllowedError } from '@kbn/actions-plugin/server/lib/create_redirect_safe_fetch';
 import { TaskErrorSource, getErrorSource } from '@kbn/task-manager-plugin/server/task_running';
 
 const DEFAULT_OTHER_OPENAI_MODEL = 'local-model';
@@ -130,7 +132,7 @@ describe('OpenAIConnector', () => {
           { body: JSON.stringify(sampleOpenAiBody) },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -150,13 +152,29 @@ describe('OpenAIConnector', () => {
         expect(response).toEqual(mockResponse.data);
       });
 
+      it('forwards maxContentLength to the request when provided', async () => {
+        await connector.runApi(
+          { body: JSON.stringify(sampleOpenAiBody), maxContentLength: 10 * 1024 * 1024 },
+          connectorUsageCollector
+        );
+        expect(mockRequest).toHaveBeenCalledWith(
+          expect.objectContaining({ maxContentLength: 10 * 1024 * 1024 }),
+          connectorUsageCollector
+        );
+      });
+
+      it('does not set maxContentLength when not provided', async () => {
+        await connector.runApi({ body: JSON.stringify(sampleOpenAiBody) }, connectorUsageCollector);
+        expect(mockRequest.mock.calls[0][0]).not.toHaveProperty('maxContentLength');
+      });
+
       it('overrides the default model with the default model specified in the body', async () => {
         const requestBody = { model: 'gpt-3.5-turbo', ...sampleOpenAiBody };
         const response = await connector.runApi(
           { body: JSON.stringify(requestBody) },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -177,7 +195,7 @@ describe('OpenAIConnector', () => {
           { body: JSON.stringify(sampleOpenAiBody) },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -216,7 +234,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -267,7 +285,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             url: 'https://api.openai.com/v1/chat/completions',
@@ -289,6 +307,26 @@ describe('OpenAIConnector', () => {
         expect(response).toEqual(mockResponse.data);
       });
 
+      it('forwards maxContentLength to the streaming request when provided', async () => {
+        // Streaming responses are still subject to axios `maxContentLength` (enforced while the
+        // response stream is consumed), so the override must be forwarded for streaming too.
+        await connector.streamApi(
+          {
+            body: JSON.stringify(sampleOpenAiBody),
+            stream: true,
+            maxContentLength: 10 * 1024 * 1024,
+          },
+          connectorUsageCollector
+        );
+        expect(mockRequest).toHaveBeenCalledWith(
+          expect.objectContaining({
+            responseType: 'stream',
+            maxContentLength: 10 * 1024 * 1024,
+          }),
+          connectorUsageCollector
+        );
+      });
+
       it('the OpenAI API call is successful with correct parameters when stream = true', async () => {
         const response = await connector.streamApi(
           {
@@ -297,7 +335,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             responseType: 'stream',
@@ -344,7 +382,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             responseType: 'stream',
@@ -404,7 +442,7 @@ describe('OpenAIConnector', () => {
 
       it('the API call is successful with correct request parameters', async () => {
         await connector.invokeStream(sampleOpenAiBody, connectorUsageCollector);
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             url: 'https://api.openai.com/v1/chat/completions',
@@ -501,7 +539,7 @@ describe('OpenAIConnector', () => {
     describe('invokeAI', () => {
       it('the API call is successful with correct parameters', async () => {
         const response = await connector.invokeAI(sampleOpenAiBody, connectorUsageCollector);
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -579,9 +617,28 @@ describe('OpenAIConnector', () => {
     });
 
     describe('invokeAsyncIterator', () => {
+      it('gives the OpenAI client a fetch that checks redirects', () => {
+        jest.mocked(OpenAI).mockClear();
+        new OpenAIConnector({
+          configurationUtilities: actionsConfigMock.create(),
+          connector: { id: '1', type: CONNECTOR_ID },
+          config: {
+            apiUrl: 'https://api.openai.com/v1/chat/completions',
+            apiProvider: OpenAiProviderType.OpenAi,
+          },
+          secrets: { apiKey: '123' },
+          logger,
+          services: actionsMock.createServices(),
+        });
+
+        expect(OpenAI).toHaveBeenCalledWith(
+          expect.objectContaining({ fetch: expect.any(Function) })
+        );
+      });
+
       it('the API call is successful with correct request parameters', async () => {
         await connector.invokeAsyncIterator(sampleOpenAiBody, connectorUsageCollector);
-        expect(mockRequest).toBeCalledTimes(0);
+        expect(mockRequest).toHaveBeenCalledTimes(0);
         expect(mockCreate).toHaveBeenCalledWith(
           {
             ...sampleOpenAiBody,
@@ -590,7 +647,7 @@ describe('OpenAIConnector', () => {
           },
           { signal: undefined }
         );
-        expect(mockTee).toBeCalledTimes(1);
+        expect(mockTee).toHaveBeenCalledTimes(1);
       });
       it('signal and timeout is properly passed', async () => {
         const timeout = 180000;
@@ -599,7 +656,7 @@ describe('OpenAIConnector', () => {
           { ...sampleOpenAiBody, signal, timeout },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(0);
+        expect(mockRequest).toHaveBeenCalledTimes(0);
         expect(mockCreate).toHaveBeenCalledWith(
           {
             ...sampleOpenAiBody,
@@ -611,7 +668,7 @@ describe('OpenAIConnector', () => {
             timeout,
           }
         );
-        expect(mockTee).toBeCalledTimes(1);
+        expect(mockTee).toHaveBeenCalledTimes(1);
       });
 
       it('errors during API calls are properly handled', async () => {
@@ -622,6 +679,20 @@ describe('OpenAIConnector', () => {
         await expect(
           connector.invokeAsyncIterator(sampleOpenAiBody, connectorUsageCollector)
         ).rejects.toThrow('API Error');
+      });
+
+      it('explains a redirect to a host that is not allowed instead of a generic connection error', async () => {
+        mockCreate.mockImplementationOnce(() => {
+          throw Object.assign(new Error('Connection error.'), {
+            cause: new RedirectNotAllowedError('evil.example.org'),
+          });
+        });
+
+        await expect(
+          connector.invokeAsyncIterator(sampleOpenAiBody, connectorUsageCollector)
+        ).rejects.toThrow(
+          'Unexpected API Error: Connector request was redirected to "evil.example.org", which is not added to the Kibana config xpack.actions.allowedHosts'
+        );
       });
 
       it('marks 429 errors as user errors', async () => {
@@ -754,7 +825,7 @@ describe('OpenAIConnector', () => {
         { body: JSON.stringify(sampleOpenAiBody) },
         connectorUsageCollector
       );
-      expect(mockRequest).toBeCalledTimes(1);
+      expect(mockRequest).toHaveBeenCalledTimes(1);
       expect(mockRequest).toHaveBeenCalledWith(
         {
           ...mockDefaults,
@@ -812,7 +883,7 @@ describe('OpenAIConnector', () => {
           { body: JSON.stringify(sampleOpenAiBody) },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -873,7 +944,7 @@ describe('OpenAIConnector', () => {
           { body: JSON.stringify(sampleOpenAiBody) },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -913,7 +984,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -952,7 +1023,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             url: 'http://localhost:1234/v1/chat/completions',
@@ -981,7 +1052,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             responseType: 'stream',
@@ -1027,7 +1098,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             responseType: 'stream',
@@ -1086,7 +1157,7 @@ describe('OpenAIConnector', () => {
 
       it('the API call is successful with correct request parameters', async () => {
         await connector.invokeStream(sampleOpenAiBody, connectorUsageCollector);
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             url: 'http://localhost:1234/v1/chat/completions',
@@ -1177,7 +1248,7 @@ describe('OpenAIConnector', () => {
     describe('invokeAI', () => {
       it('the API call is successful with correct parameters', async () => {
         const response = await connector.invokeAI(sampleOpenAiBody, connectorUsageCollector);
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -1293,7 +1364,7 @@ describe('OpenAIConnector', () => {
           { body: JSON.stringify(sampleAzureAiBody) },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -1324,7 +1395,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             ...mockDefaults,
@@ -1359,7 +1430,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             url: 'https://My-test-resource-123.openai.azure.com/openai/deployments/NEW-DEPLOYMENT-321/chat/completions?api-version=2023-05-15',
@@ -1384,7 +1455,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             responseType: 'stream',
@@ -1425,7 +1496,7 @@ describe('OpenAIConnector', () => {
           },
           connectorUsageCollector
         );
-        expect(mockRequest).toBeCalledTimes(1);
+        expect(mockRequest).toHaveBeenCalledTimes(1);
         expect(mockRequest).toHaveBeenCalledWith(
           {
             responseType: 'stream',
@@ -1483,7 +1554,7 @@ describe('OpenAIConnector', () => {
     });
     it('the create dashboard API call returns available: true when user has correct permissions', async () => {
       const response = await connector.getDashboard({ dashboardId: '123' });
-      expect(mockRequest).toBeCalledTimes(1);
+      expect(mockRequest).toHaveBeenCalledTimes(1);
       expect(mockRequest).toHaveBeenCalledWith({
         path: '/_security/user/_has_privileges',
         method: 'POST',
@@ -1502,7 +1573,7 @@ describe('OpenAIConnector', () => {
     it('the create dashboard API call returns available: false when user has correct permissions', async () => {
       mockRequest.mockResolvedValue({ has_all_requested: false });
       const response = await connector.getDashboard({ dashboardId: '123' });
-      expect(mockRequest).toBeCalledTimes(1);
+      expect(mockRequest).toHaveBeenCalledTimes(1);
       expect(mockRequest).toHaveBeenCalledWith({
         path: '/_security/user/_has_privileges',
         method: 'POST',
@@ -1522,7 +1593,7 @@ describe('OpenAIConnector', () => {
     it('the create dashboard API call returns available: false when init dashboard fails', async () => {
       mockGenAi.mockResolvedValue({ success: false });
       const response = await connector.getDashboard({ dashboardId: '123' });
-      expect(mockRequest).toBeCalledTimes(1);
+      expect(mockRequest).toHaveBeenCalledTimes(1);
       expect(mockRequest).toHaveBeenCalledWith({
         path: '/_security/user/_has_privileges',
         method: 'POST',

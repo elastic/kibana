@@ -112,6 +112,33 @@ describe('sendUpgradeAgentsActions (plural)', () => {
     expect(calledWithActionResults.operations?.[1]).toEqual(expectedObject);
   });
 
+  it('cannot upgrade from an agentless agent policy, even with force=true', async () => {
+    const { soClient, esClient, agentInAgentlessDoc, agentInRegularDoc } = mocks;
+    esClient.search.mockResponse({
+      hits: { hits: [agentInRegularDoc, agentInAgentlessDoc] },
+    } as any);
+
+    await sendUpgradeAgentsActions(soClient, esClient, {
+      agentIds: [agentInRegularDoc._id, agentInAgentlessDoc._id],
+      force: true,
+      version: '8.5.0',
+    });
+
+    const calledWith = esClient.bulk.mock.calls[0][0];
+    const ids = (calledWith as estypes.BulkRequest)?.operations
+      ?.filter((i: any) => i.update !== undefined)
+      .map((i: any) => i.update._id);
+    expect(ids).toEqual([agentInRegularDoc._id]);
+
+    const calledWithActionResults = esClient.bulk.mock.calls[1][0] as estypes.BulkRequest;
+    expect(calledWithActionResults.operations?.[1]).toEqual(
+      expect.objectContaining({
+        agent_id: agentInAgentlessDoc._id,
+        error: expect.stringContaining('Cannot upgrade managed agent'),
+      })
+    );
+  });
+
   it('can upgrade from hosted agent policy with force=true', async () => {
     const { soClient, esClient, agentInHostedDoc, agentInRegularDoc, agentInRegularDoc2 } = mocks;
 
@@ -244,7 +271,7 @@ describe('sendUpgradeAgentsActions kuery path — cheap count and sync/async bra
         () =>
           ({
             runActionAsyncTask: jest.fn().mockResolvedValue({ actionId: 'async-action-id' }),
-          } as any)
+          }) as any
       );
   });
 
@@ -338,5 +365,37 @@ describe('sendUpgradeAgentsActions kuery path — cheap count and sync/async bra
 
     expect(mockUpgradeBatch).toHaveBeenCalled();
     expect(mockUpgradeActionRunner).not.toHaveBeenCalled();
+  });
+
+  it('dry run (kuery) returns count without writing', async () => {
+    const { soClient, esClient } = upgradeMocks;
+    mockGetAgentsByKuery.mockResolvedValue({ agents: [], total: 17, page: 1, perPage: 0 });
+
+    const result = await sendUpgradeAgentsActions(soClient, esClient, {
+      kuery: 'status:online',
+      version: '8.5.0',
+      dryRun: true,
+    });
+
+    expect(result).toEqual({ count: 17 });
+    expect(mockUpgradeBatch).not.toHaveBeenCalled();
+    expect(mockUpgradeActionRunner).not.toHaveBeenCalled();
+  });
+
+  it('dry run (agentIds) returns count of found agents only', async () => {
+    const { soClient, esClient } = upgradeMocks;
+    const mockGetAgentsById = jest
+      .spyOn(crud, 'getAgentsById')
+      .mockResolvedValue([{ id: 'a1' } as Agent, { notFound: true, id: 'missing' }] as any);
+
+    const result = await sendUpgradeAgentsActions(soClient, esClient, {
+      agentIds: ['a1', 'missing'],
+      version: '8.5.0',
+      dryRun: true,
+    });
+
+    expect(result).toEqual({ count: 1 });
+    expect(mockUpgradeBatch).not.toHaveBeenCalled();
+    mockGetAgentsById.mockRestore();
   });
 });

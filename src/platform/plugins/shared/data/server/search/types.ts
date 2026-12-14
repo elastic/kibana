@@ -27,6 +27,7 @@ import type {
 } from '@kbn/search-types';
 
 import type { AsScopedOptions } from '@kbn/core-elasticsearch-server';
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { ISearchStartSearchSource, SearchSourceService } from '../../common/search';
 import type { AggsSetup, AggsStart } from './aggs';
 import type { SearchUsage } from './collectors/search';
@@ -39,6 +40,7 @@ export interface SearchStrategyDependencies {
   searchSessionsClient: IScopedSearchSessionsClient;
   request: KibanaRequest;
   rollupsEnabled?: boolean;
+  licensing?: LicensingPluginStart;
 }
 
 export interface ISearchSetup {
@@ -49,9 +51,9 @@ export interface ISearchSetup {
    */
   registerSearchStrategy: <
     SearchStrategyRequest extends IKibanaSearchRequest = IEsSearchRequest,
-    SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse
+    SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse,
   >(
-    name: string,
+    name: string | symbol,
     strategy: ISearchStrategy<SearchStrategyRequest, SearchStrategyResponse>
   ) => void;
 
@@ -69,7 +71,7 @@ export interface ISearchSetup {
  */
 export interface ISearchStrategy<
   SearchStrategyRequest extends IKibanaSearchRequest = IEsSearchRequest,
-  SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse
+  SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse,
 > {
   search: (
     request: SearchStrategyRequest,
@@ -99,7 +101,7 @@ export interface IScopedSearchClient extends ISearchClient, ISearchMethods {
 
 export interface ISearchStart<
   SearchStrategyRequest extends IKibanaSearchRequest = IEsSearchRequest,
-  SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse
+  SearchStrategyResponse extends IKibanaSearchResponse = IEsSearchResponse,
 > {
   aggs: AggsStart;
   /**

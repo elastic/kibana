@@ -8,19 +8,9 @@
  */
 
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
-import { createStubDataView } from '@kbn/data-views-plugin/common/data_view.stub';
 import { dataPluginMock } from '../../mocks';
 import { setIndexPatterns, setSearchService } from '../../services';
-import { getESQLAdHocDataview } from '@kbn/esql-utils';
-
-jest.mock('@kbn/esql-utils', () => ({
-  ...jest.requireActual('@kbn/esql-utils'),
-  getESQLAdHocDataview: jest.fn(),
-}));
-
-const mockGetESQLAdHocDataview = getESQLAdHocDataview as jest.MockedFunction<
-  typeof getESQLAdHocDataview
->;
+import { EsqlSource } from '@kbn/data-source';
 
 import {
   createFiltersFromValueClickAction,
@@ -29,6 +19,7 @@ import {
 } from './create_filters_from_value_click';
 import type { FieldFormatsGetConfigFn } from '@kbn/field-formats-plugin/common';
 import { BytesFormat } from '@kbn/field-formats-plugin/common';
+import { MISSING_TOKEN } from '@kbn/field-formats-common';
 import type { RangeFilter } from '@kbn/es-query';
 import type { Datatable } from '@kbn/expressions-plugin/common';
 
@@ -212,21 +203,45 @@ describe('createFiltersFromClickEvent', () => {
       expect(filter.length).toBe(1);
     });
 
+    test('does not treat the literal MISSING_TOKEN string as a missing value for aggregated columns', async () => {
+      table.rows[0]['1-1'] = MISSING_TOKEN;
+      const filter = await createFilterESQL(table, 0, 0);
+
+      // Only null/undefined short-circuit; a real "__missing__" value still creates a filter.
+      expect(filter.length).toBe(1);
+    });
+
     describe('raw columns (createFilterFromRawColumnsESQL)', () => {
       const mockFieldByName = jest.fn();
-      const mockDataView = createStubDataView({
-        spec: {
-          id: 'mock-dataview-id',
-          title: 'logs*',
-        },
-      });
+      // the source of the dataset, which is what the filters are built from. It is not a data view
+      const mockToFilterableSource = jest.fn();
+      const mockSource = { toFilterableSource: mockToFilterableSource } as unknown as EsqlSource;
+      let createSourceSpy: jest.SpyInstance;
+      let resolveDatasetSpy: jest.SpyInstance;
 
-      mockDataView.getFieldByName = mockFieldByName;
+      afterEach(() => {
+        createSourceSpy.mockRestore();
+        resolveDatasetSpy.mockRestore();
+      });
 
       beforeEach(() => {
         mockFieldByName.mockReset();
-        mockGetESQLAdHocDataview.mockReset();
-        mockGetESQLAdHocDataview.mockResolvedValue(mockDataView);
+        mockToFilterableSource.mockReset();
+        mockToFilterableSource.mockResolvedValue({
+          kind: 'esql',
+          id: 'mock-dataset-id',
+          title: 'logs*',
+          fields: [],
+          getFieldByName: mockFieldByName,
+          isTimeBased: () => false,
+        });
+        createSourceSpy = jest.spyOn(EsqlSource, 'create').mockResolvedValue(mockSource);
+        resolveDatasetSpy = jest.spyOn(EsqlSource, 'resolveDataset').mockResolvedValue({
+          datasetId: 'mock-dataset-id',
+          title: 'logs*',
+          timeFieldName: undefined,
+          projectRouting: undefined,
+        });
 
         table.columns[0] = {
           name: 'message',
@@ -279,8 +294,150 @@ describe('createFiltersFromClickEvent', () => {
         );
       });
 
-      test('returns no filters when a computed column name matches sourceField and an index field with that name exists', async () => {
+      test('should create a negated exists filter for a missing raw value', async () => {
+        const mockFilterableField = {
+          name: 'message',
+          filterable: true,
+        };
+        mockFieldByName.mockReturnValue(mockFilterableField);
+        table.rows[0]['1-1'] = null;
+
+        const filter = await createFilterESQL(table, 0, 0);
+
+        expect(mockFieldByName).toHaveBeenCalledWith('message');
+        expect(filter).toEqual([
+          {
+            meta: {
+              index: 'mock-dataset-id',
+              negate: true,
+            },
+            query: {
+              exists: {
+                field: 'message',
+              },
+            },
+          },
+        ]);
+      });
+
+      test('should create a phrase filter for the literal MISSING_TOKEN string, not an exists filter', async () => {
+        mockFieldByName.mockReturnValue({ name: 'message', filterable: true });
+        // A document can legitimately contain the string "__missing__"; in the ES|QL path this
+        // is a real value (only the DSL terms agg injects the sentinel), so it must be filtered
+        // as a phrase and never be mistaken for a missing field.
+        table.rows[0]['1-1'] = MISSING_TOKEN;
+
+        const filter = await createFilterESQL(table, 0, 0);
+
+        expect(filter).toHaveLength(1);
+        expect(filter[0]).toEqual(
+          expect.objectContaining({
+            query: expect.objectContaining({
+              match_phrase: expect.objectContaining({ message: MISSING_TOKEN }),
+            }),
+          })
+        );
+        expect(filter[0].meta.negate).toBeFalsy();
+      });
+
+      test('creates an ES|QL filter, not a DSL one, for a computed column named like an index field', async () => {
         table.columns[0].isComputedColumn = true;
+
+        const filter = await createFilterESQL(table, 0, 0);
+
+        expect(filter).toHaveLength(1);
+        expect(filter[0].meta.kind).toBe('esql');
+        expect(filter[0].query).toEqual({ match_phrase: { message: expect.anything() } });
+      });
+
+      test('uses the id of the dataset for the filter of a computed column, without asking for its schema', async () => {
+        table.columns[0].isComputedColumn = true;
+
+        const filter = await createFilterESQL(table, 0, 0);
+
+        expect(filter[0].meta.index).toBe('mock-dataset-id');
+        expect(resolveDatasetSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ query: 'FROM logs*' })
+        );
+        // the schema of the dataset is not needed, so it is not requested
+        expect(createSourceSpy).not.toHaveBeenCalled();
+        expect(mockToFilterableSource).not.toHaveBeenCalled();
+      });
+
+      describe('computed date column', () => {
+        beforeEach(() => {
+          table.columns[0].isComputedColumn = true;
+          table.columns[0].meta!.type = 'date';
+        });
+
+        test('creates an ES|QL filter, with the date as text when the value is the epoch', async () => {
+          table.rows[0][table.columns[0].id] = 1700000000000;
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter).toHaveLength(1);
+          expect(filter[0].meta.kind).toBe('esql');
+          expect(filter[0].query).toEqual({
+            match_phrase: { message: '2023-11-14T22:13:20.000Z' },
+          });
+        });
+
+        test('keeps a date that is already text as it is', async () => {
+          // not in the format of toISOString, so converting it would change it
+          table.rows[0][table.columns[0].id] = '2023-11-14T22:13:20Z';
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter[0].query).toEqual({ match_phrase: { message: '2023-11-14T22:13:20Z' } });
+        });
+
+        test('keeps a number that is not a valid epoch, instead of failing', async () => {
+          table.rows[0][table.columns[0].id] = 1e20;
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter[0].query).toEqual({ match_phrase: { message: 1e20 } });
+        });
+
+        test('writes every date of several values as text', async () => {
+          table.rows[0][table.columns[0].id] = [1700000000000, 1700003600000];
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter[0].meta.params).toEqual([
+            '2023-11-14T22:13:20.000Z',
+            '2023-11-14T23:13:20.000Z',
+          ]);
+        });
+      });
+
+      test('does not change the value of a computed column that is not a date', async () => {
+        table.columns[0].isComputedColumn = true;
+        table.rows[0][table.columns[0].id] = 1700000000000;
+
+        const filter = await createFilterESQL(table, 0, 0);
+
+        expect(filter[0].query).toEqual({ match_phrase: { message: 1700000000000 } });
+      });
+
+      test('targets the query column, not the custom Lens label, for a computed column', async () => {
+        // Renaming the dimension via the Appearance section only changes column.name/label; it
+        // must not make an EVAL-computed column look like a genuine RENAME of the real field.
+        table.columns[0].isComputedColumn = true;
+        table.columns[0].name = 'My Custom Label';
+
+        const filter = await createFilterESQL(table, 0, 0);
+
+        expect(filter).toHaveLength(1);
+        expect(filter[0].meta.kind).toBe('esql');
+        expect(filter[0].query).toEqual({ match_phrase: { message: expect.anything() } });
+      });
+
+      test('still creates a filter for a genuinely RENAMEd column, even with a custom Lens label', async () => {
+        table.columns[0].isComputedColumn = true;
+        table.columns[0].name = 'My Custom Label';
+        (table.columns[0].meta!.sourceParams as Record<string, unknown>)!.isSourceFieldFilterable =
+          true;
         mockFieldByName.mockReturnValue({
           name: 'message',
           filterable: true,
@@ -288,9 +445,7 @@ describe('createFiltersFromClickEvent', () => {
 
         const filter = await createFilterESQL(table, 0, 0);
 
-        expect(mockFieldByName).toHaveBeenCalledTimes(1);
-        expect(mockFieldByName).toHaveBeenCalledWith('message');
-        expect(filter).toEqual([]);
+        expect(filter).toHaveLength(1);
       });
 
       test('should create phrases filter for array value using sourceField for index field name', async () => {
@@ -333,6 +488,67 @@ describe('createFiltersFromClickEvent', () => {
             }),
           })
         );
+      });
+
+      describe('ES|QL views and datasets', () => {
+        const useColumnOf = (indexPattern: string, sourceField: string, value: string) => {
+          table.columns[0] = {
+            name: sourceField,
+            id: '1-1',
+            meta: { type: 'string', sourceParams: { indexPattern, sourceField } },
+          };
+          table.rows[0]['1-1'] = value;
+        };
+
+        test('takes the source of the dataset from the ES|QL source, not from field caps', async () => {
+          useColumnOf('meow', 'geo.dest', 'US');
+          mockFieldByName.mockReturnValue({ name: 'geo.dest', filterable: true });
+
+          await createFilterESQL(table, 0, 0);
+
+          expect(createSourceSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ query: 'FROM meow' })
+          );
+          expect(mockToFilterableSource).toHaveBeenCalledTimes(1);
+        });
+
+        test('creates a phrase filter for any output column of a view', async () => {
+          useColumnOf('meow', 'count', '10');
+          mockFieldByName.mockReturnValue({ name: 'count', filterable: true });
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter).toEqual([
+            expect.objectContaining({ query: { match_phrase: { count: '10' } } }),
+          ]);
+        });
+
+        test('creates an ES|QL filter for a column the query computes on top of a view', async () => {
+          useColumnOf('meow', 'foo', 'USx');
+          table.columns[0].isComputedColumn = true;
+          mockFieldByName.mockReturnValue(undefined);
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter).toHaveLength(1);
+          expect(filter[0].meta.kind).toBe('esql');
+          expect(filter[0].meta.index).toBe('mock-dataset-id');
+          expect(filter[0].query).toEqual({ match_phrase: { foo: 'USx' } });
+          // the view is the FROM target of the dataset
+          expect(resolveDatasetSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ query: 'FROM meow' })
+          );
+          expect(createSourceSpy).not.toHaveBeenCalled();
+        });
+
+        test('does not create a filter for a field the dataset does not have', async () => {
+          useColumnOf('meow', 'unknown', 'x');
+          mockFieldByName.mockReturnValue(undefined);
+
+          const filter = await createFilterESQL(table, 0, 0);
+
+          expect(filter).toEqual([]);
+        });
       });
     });
   });

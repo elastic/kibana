@@ -94,7 +94,7 @@ export const nlToStreamlang = async (
   const isWired = Streams.WiredStream.Definition.is(definition);
 
   let existingSteps: StreamlangStep[] = [];
-  if (Streams.ingest.all.Definition.is(definition)) {
+  if (Streams.ingest.all.Definition.is(definition) && 'steps' in definition.ingest.processing) {
     existingSteps = definition.ingest.processing.steps;
   }
 
@@ -342,7 +342,7 @@ const resolveSamples = async (
 }> => {
   if (!samples || samples.source === 'stream') {
     const size =
-      samples?.source === 'stream' ? samples.size ?? DEFAULT_SAMPLE_SIZE : DEFAULT_SAMPLE_SIZE;
+      samples?.source === 'stream' ? (samples.size ?? DEFAULT_SAMPLE_SIZE) : DEFAULT_SAMPLE_SIZE;
     const documents = await fetchSampleDocuments(esClient, streamName, size);
     return {
       documents,

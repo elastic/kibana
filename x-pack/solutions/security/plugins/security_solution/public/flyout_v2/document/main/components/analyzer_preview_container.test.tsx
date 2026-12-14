@@ -55,7 +55,7 @@ const createMockHit = (flattened: DataTableRecord['flattened']): DataTableRecord
     raw: { _id: 'event-id' },
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const mockOnShowAnalyzer = jest.fn();
 const mockHit = createMockHit({});
@@ -212,7 +212,9 @@ describe('AnalyzerPreviewContainer', () => {
   it('should use the analyzer page scope hooks', () => {
     renderAnalyzerPreview();
 
-    expect(useSelectedPatterns).toHaveBeenCalledWith(PageScope.analyzer);
     expect(useDataView).toHaveBeenCalledWith(PageScope.analyzer);
+    expect(useSelectedPatterns).toHaveBeenCalledWith(
+      expect.objectContaining({ hasMatchedIndices: expect.any(Function) })
+    );
   });
 });

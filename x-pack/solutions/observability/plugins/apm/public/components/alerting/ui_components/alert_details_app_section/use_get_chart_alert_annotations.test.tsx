@@ -27,7 +27,7 @@ const createMockAlert = (overrides: Partial<Record<string, unknown>> = {}): TopA
       [ALERT_EVALUATION_THRESHOLD]: 1500,
       ...overrides,
     },
-  } as unknown as TopAlert);
+  }) as unknown as TopAlert;
 
 const DATE_FORMAT = 'HH:mm:ss';
 
@@ -45,6 +45,19 @@ describe('useGetChartAlertAnnotations', () => {
 
     expect(result.current).toBeDefined();
     expect(result.current).toHaveLength(4);
+  });
+
+  it('returns undefined without an alert, even when showAnnotations is true', () => {
+    const { result } = renderHook(() =>
+      useGetChartAlertAnnotations({
+        alert: undefined,
+        showAnnotations: true,
+        customAlertEvaluationThreshold: 1500,
+        dateFormat: DATE_FORMAT,
+      })
+    );
+
+    expect(result.current).toBeUndefined();
   });
 
   it('returns undefined when showAnnotations is false and no custom threshold', () => {

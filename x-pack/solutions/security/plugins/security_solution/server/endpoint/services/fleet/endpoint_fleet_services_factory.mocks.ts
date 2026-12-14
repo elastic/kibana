@@ -21,8 +21,7 @@ import { createSavedObjectsClientFactoryMock } from '../saved_objects/saved_obje
 export type EndpointInternalFleetServicesInterfaceMocked =
   DeeplyMockedKeys<EndpointInternalFleetServicesInterface>;
 
-export interface EndpointFleetServicesFactoryInterfaceMocked
-  extends EndpointFleetServicesFactoryInterface {
+export interface EndpointFleetServicesFactoryInterfaceMocked extends EndpointFleetServicesFactoryInterface {
   asInternalUser: (
     ...args: Parameters<EndpointFleetServicesFactoryInterface['asInternalUser']>
   ) => EndpointInternalFleetServicesInterfaceMocked;
@@ -72,6 +71,9 @@ export const createEndpointFleetServicesFactoryMock = (
     jest.spyOn(fleetInternalServicesMocked, 'getIntegrationNamespaces');
     jest.spyOn(fleetInternalServicesMocked, 'getSoClient');
     jest.spyOn(fleetInternalServicesMocked, 'isEndpointPackageInstalled');
+    jest.spyOn(fleetInternalServicesMocked, 'fetchAgentsById');
+    jest.spyOn(fleetInternalServicesMocked, 'fetchAgent');
+    jest.spyOn(fleetInternalServicesMocked, 'fetchAgentList');
 
     return fleetInternalServicesMocked;
   });

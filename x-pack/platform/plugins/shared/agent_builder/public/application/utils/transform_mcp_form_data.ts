@@ -16,6 +16,8 @@ export const transformMcpToolToFormData = (tool: McpToolDefinition): McpToolForm
     description: tool.description,
     connectorId: tool.configuration.connector_id,
     mcpToolName: tool.configuration.tool_name,
+    includeMetadata: tool.configuration.include_metadata ?? false,
+    confirmation_ask_user: tool.confirmation?.askUser ?? 'never',
     labels: tool.tags,
     type: ToolType.mcp,
   };
@@ -30,9 +32,13 @@ export const transformFormDataToMcpTool = (data: McpToolFormData): McpToolDefini
     configuration: {
       connector_id: data.connectorId,
       tool_name: data.mcpToolName,
+      include_metadata: data.includeMetadata,
     },
     tags: data.labels,
     type: ToolType.mcp,
+    ...(data.confirmation_ask_user
+      ? { confirmation: { askUser: data.confirmation_ask_user } }
+      : {}),
   };
 };
 

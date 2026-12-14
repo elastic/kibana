@@ -38,6 +38,14 @@ export interface ModelSelectionPreferences {
 }
 
 /**
+ * Where a model comes from: either an explicit connector, or an inference feature whose
+ * configured model (and reasoning settings) is resolved by the inference plugin.
+ */
+export type ModelSource =
+  | { connectorId: string; featureId?: never }
+  | { featureId: string; connectorId?: never };
+
+/**
  * Provider, allowing to select various models depending on the needs.
  */
 export interface ModelProvider {
@@ -60,6 +68,13 @@ export interface ModelProvider {
    * Will throw if connector doesn't exist, user has no access, or connector is not a GenAI connector.
    */
   getModelById: (options: { connectorId: string }) => Promise<ScopedModel>;
+  /**
+   * Whether a dedicated fast-inference model is configured for this context — i.e. the fast model
+   * resolves to a different connector than the default. When false, `selectModel({ effortLevel: 'low' })`
+   * would fall back to the default (expensive) model, so callers that only want the fast path (e.g.
+   * relevant-skill selection) should skip it.
+   */
+  hasFastModel: () => Promise<boolean>;
   /**
    * Returns the current usage stats for the model provider.
    */

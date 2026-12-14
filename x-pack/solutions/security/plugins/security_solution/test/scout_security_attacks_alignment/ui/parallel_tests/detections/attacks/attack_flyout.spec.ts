@@ -8,9 +8,6 @@
 import { spaceTest, tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 
-const ENABLE_ALERTS_AND_ATTACKS_ALIGNMENT_SETTING =
-  'securitySolution:enableAlertsAndAttacksAlignment';
-
 spaceTest.describe(
   'Attack details flyout',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
@@ -21,12 +18,9 @@ spaceTest.describe(
       await apiServices.attackDiscovery.seedAttackSchedule();
     });
 
-    spaceTest.beforeEach(async ({ browserAuth, scoutSpace, pageObjects }) => {
+    spaceTest.beforeEach(async ({ browserAuth, pageObjects }) => {
       const { detectionsAttackDiscoveryPage, attackDetailsRightPanelPage } = pageObjects;
 
-      await scoutSpace.uiSettings.set({
-        [ENABLE_ALERTS_AND_ATTACKS_ALIGNMENT_SETTING]: true,
-      });
       await browserAuth.loginAsPlatformEngineer();
 
       await detectionsAttackDiscoveryPage.navigateToAttacksPage();
@@ -39,10 +33,6 @@ spaceTest.describe(
       await expect(attackDetailsRightPanelPage.detailsFlyoutBody).toBeAttached();
       await attackDetailsRightPanelPage.detailsFlyoutBody.scrollIntoViewIfNeeded();
       await expect(attackDetailsRightPanelPage.detailsFlyoutBody).toBeVisible();
-    });
-
-    spaceTest.afterEach(async ({ scoutSpace }) => {
-      await scoutSpace.uiSettings.unset(ENABLE_ALERTS_AND_ATTACKS_ALIGNMENT_SETTING);
     });
 
     spaceTest.afterAll(async ({ scoutSpace }) => {

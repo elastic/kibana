@@ -62,15 +62,15 @@ export function createAddChangePointChartAction(
       openLazyFlyout({
         core: coreStart,
         parentApi: context.embeddable,
+        returnFocus: context.returnFocus,
         flyoutProps: {
           'data-test-subj': 'aiopsChangePointChartEmbeddableInitializer',
           'aria-labelledby': 'changePointConfig',
           focusedPanelId: context.embeddable.uuid,
         },
         loadContent: async ({ closeFlyout }) => {
-          const { EmbeddableChangePointUserInput } = await import(
-            '../embeddables/change_point_chart/change_point_config_input'
-          );
+          const { EmbeddableChangePointUserInput } =
+            await import('../embeddables/change_point_chart/change_point_config_input');
           return (
             <EmbeddableChangePointUserInput
               coreStart={coreStart}

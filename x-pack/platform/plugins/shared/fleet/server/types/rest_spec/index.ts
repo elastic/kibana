@@ -8,6 +8,7 @@
 export * from './common';
 export * from './agent_policy';
 export * from './agent';
+export * from './agentless_policy';
 export * from './package_policy';
 export * from './epm';
 export * from './enrollment_api_key';
@@ -26,3 +27,4 @@ export * from './standalone_agent_api_key';
 export * from './managed_otlp_api_key';
 export * from './remote_synced_integrations';
 export * from './cloud_onboarding_deployment';
+export * from './provisioning_callback';

@@ -39,6 +39,8 @@ export const FieldStatisticsTable = React.memo((props: FieldStatisticsTableProps
     hideAggregatedPreview,
     totalHits,
     updateState,
+    onFieldsCountChange,
+    isInteractive,
   } = props;
 
   // If `_source` is in the columns, we should exclude it for Field Statistics
@@ -70,7 +72,7 @@ export const FieldStatisticsTable = React.memo((props: FieldStatisticsTableProps
         mode: 'normal_sampling',
         shardSize: 5000,
         seed: searchSessionId,
-      } as NormalSamplingOption),
+      }) as NormalSamplingOption,
     [searchSessionId]
   );
 
@@ -97,6 +99,8 @@ export const FieldStatisticsTable = React.memo((props: FieldStatisticsTableProps
         isEsqlMode={isEsqlMode}
         overridableServices={overridableServices}
         timeRange={timeRange}
+        onFieldsCountChange={onFieldsCountChange}
+        isInteractive={isInteractive}
       />
     </EuiFlexItem>
   );

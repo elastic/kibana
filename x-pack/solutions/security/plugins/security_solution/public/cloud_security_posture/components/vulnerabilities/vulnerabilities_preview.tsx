@@ -19,20 +19,19 @@ import {
   uiMetricService,
 } from '@kbn/cloud-security-posture-common/utils/ui_metrics';
 import { METRIC_TYPE } from '@kbn/analytics';
-import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
-import type { EntityStoreRecord } from '../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
+import type { EntityStoreRecord } from '../../../flyout_v2/shared/hooks/use_entity_from_store';
 import {
   buildEuidCspPreviewOptions,
   inferEntityTypeFromIdentityFields,
 } from '../../utils/build_euid_csp_preview_options';
 import { ExpandablePanel } from '../../../flyout_v2/shared/components/expandable_panel';
-import type { EntityDetailsPath } from '../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+import type { EntityDetailsPath } from '../../../flyout_v2/shared/components/left_panel_header';
 import {
   CspInsightLeftPanelSubTab,
   EntityDetailsLeftPanelTab,
-} from '../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
-import type { IdentityFields } from '../../../flyout/document_details/shared/utils';
-import { useUiSetting } from '../../../common/lib/kibana';
+} from '../../../flyout_v2/shared/components/left_panel_header';
+import type { IdentityFields } from '../../../flyout_v2/shared/utils/document_utils';
 
 const VulnerabilitiesCount = ({
   vulnerabilitiesTotal,
@@ -70,28 +69,32 @@ const VulnerabilitiesCount = ({
 export const VulnerabilitiesPreview = ({
   identityFields,
   entityRecord,
+  aliasRecords,
   isPreviewMode,
   openDetailsPanel,
+  hideHeaderIcons,
 }: {
   identityFields: IdentityFields;
   entityRecord?: EntityStoreRecord | null;
+  /** Resolution-group aliases of `entityRecord`; their vulnerabilities are counted too. */
+  aliasRecords?: readonly EntityStoreRecord[];
   isPreviewMode: boolean;
   openDetailsPanel: (path: EntityDetailsPath) => void;
+  hideHeaderIcons?: boolean;
 }) => {
   useEffect(() => {
     uiMetricService.trackUiMetric(METRIC_TYPE.CLICK, ENTITY_FLYOUT_WITH_VULNERABILITY_PREVIEW);
   }, []);
 
   const euidApi = useEntityStoreEuidApi();
-  const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2);
   const entityType = inferEntityTypeFromIdentityFields(identityFields);
   const cspPreviewOptions = useMemo(
     () =>
       buildEuidCspPreviewOptions(entityType, entityRecord, euidApi, {
-        entityStoreV2Enabled,
         legacyIdentityFields: identityFields,
+        aliasRecords,
       }),
-    [entityType, entityRecord, euidApi, entityStoreV2Enabled, identityFields]
+    [entityType, entityRecord, aliasRecords, euidApi, identityFields]
   );
   const { data } = useVulnerabilitiesPreview(cspPreviewOptions);
 
@@ -146,7 +149,10 @@ export const VulnerabilitiesPreview = ({
   return (
     <ExpandablePanel
       header={{
-        iconType: !isPreviewMode && hasVulnerabilitiesFindings ? 'chevronLimitLeft' : '',
+        iconType:
+          !isPreviewMode && !hideHeaderIcons && hasVulnerabilitiesFindings
+            ? 'chevronLimitLeft'
+            : '',
         title: (
           <EuiTitle
             css={css`

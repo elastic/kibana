@@ -12,12 +12,22 @@ import {
   type OtherResult,
 } from '@kbn/agent-builder-common/tools/tool_result';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools/handler';
+import type { ToolAvailabilityContext } from '@kbn/agent-builder-server';
+import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import { createSmlAttachTool } from './sml_attach';
+
+const buildAvailabilityContext = (flags: Record<string, boolean>) =>
+  ({
+    uiSettings: {
+      get: jest.fn(async (key: string) => flags[key]),
+    },
+  }) as unknown as ToolAvailabilityContext;
 
 const mockResolveSmlAttachItems = jest.fn();
 const mockAttachmentsAdd = jest.fn();
+const mockAttachmentsGetActive = jest.fn();
 
-const getAgentContextLayer = jest.fn(() => ({
+const getAgentBuilderSml = jest.fn(() => ({
   search: jest.fn(),
   indexAttachment: jest.fn(),
   deleteAttachment: jest.fn(),
@@ -33,33 +43,56 @@ const mockContext = {
   esClient: { asCurrentUser: {}, asInternalUser: {} },
   request: {},
   savedObjectsClient: {},
-  attachments: { add: mockAttachmentsAdd },
+  attachments: { add: mockAttachmentsAdd, getActive: mockAttachmentsGetActive },
   logger: mockLogger,
 };
 
 describe('createSmlAttachTool', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAttachmentsGetActive.mockReturnValue([]);
   });
 
   it('has correct id and tags', () => {
-    const tool = createSmlAttachTool({ getAgentContextLayer });
+    const tool = createSmlAttachTool({ getAgentBuilderSml });
     expect(tool.id).toBe(platformCoreTools.smlAttach);
     expect(tool.type).toBe(ToolType.builtin);
     expect(tool.tags).toEqual(['sml', 'attachment']);
+  });
+
+  describe('availability', () => {
+    it('is available when experimental features are enabled', async () => {
+      const tool = createSmlAttachTool({ getAgentBuilderSml });
+      const result = await tool.availability!.handler(
+        buildAvailabilityContext({
+          [AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID]: true,
+        })
+      );
+      expect(result.status).toBe('available');
+    });
+
+    it('is unavailable when experimental features are disabled', async () => {
+      const tool = createSmlAttachTool({ getAgentBuilderSml });
+      const result = await tool.availability!.handler(
+        buildAvailabilityContext({
+          [AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID]: false,
+        })
+      );
+      expect(result.status).toBe('unavailable');
+    });
   });
 
   it('returns error result when resolveSmlAttachItems reports access denied', async () => {
     mockResolveSmlAttachItems.mockResolvedValue([
       {
         success: false,
-        chunk_id: 'chunk-1',
+        entry_id: 'entry-1',
         message: 'Access denied: you do not have the required permissions',
       },
     ]);
-    const tool = createSmlAttachTool({ getAgentContextLayer });
+    const tool = createSmlAttachTool({ getAgentBuilderSml });
     const result = (await tool.handler(
-      { chunk_ids: ['chunk-1'] },
+      { entry_ids: ['entry-1'] },
       mockContext as unknown as ToolHandlerContext
     )) as { results: unknown[] };
     expect(result.results).toHaveLength(1);
@@ -71,13 +104,13 @@ describe('createSmlAttachTool', () => {
     mockResolveSmlAttachItems.mockResolvedValue([
       {
         success: false,
-        chunk_id: 'chunk-1',
-        message: "SML document 'chunk-1' not found in the index",
+        entry_id: 'entry-1',
+        message: "SML document 'entry-1' not found in the index",
       },
     ]);
-    const tool = createSmlAttachTool({ getAgentContextLayer });
+    const tool = createSmlAttachTool({ getAgentBuilderSml });
     const result = (await tool.handler(
-      { chunk_ids: ['chunk-1'] },
+      { entry_ids: ['entry-1'] },
       mockContext as unknown as ToolHandlerContext
     )) as { results: unknown[] };
     expect(result.results).toHaveLength(1);
@@ -89,7 +122,7 @@ describe('createSmlAttachTool', () => {
     mockResolveSmlAttachItems.mockResolvedValue([
       {
         success: true,
-        chunk_id: 'chunk-1',
+        entry_id: 'entry-1',
         attachment: {
           type: 'visualization',
           data: { layers: [] },
@@ -99,9 +132,9 @@ describe('createSmlAttachTool', () => {
       },
     ]);
     mockAttachmentsAdd.mockResolvedValue({ id: 'att-123' });
-    const tool = createSmlAttachTool({ getAgentContextLayer });
+    const tool = createSmlAttachTool({ getAgentBuilderSml });
     const result = (await tool.handler(
-      { chunk_ids: ['chunk-1'] },
+      { entry_ids: ['entry-1'] },
       mockContext as unknown as ToolHandlerContext
     )) as { results: unknown[] };
     expect(result.results).toHaveLength(1);
@@ -118,19 +151,68 @@ describe('createSmlAttachTool', () => {
     expect(successData.attachment_type).toBe('visualization');
   });
 
-  it('handles multiple items with mix of success and failure', async () => {
+  it('does not add an attachment that already exists with the same type and origin', async () => {
+    mockAttachmentsGetActive.mockReturnValue([
+      { id: 'att-existing', type: 'dashboard-type', origin: 'dash-1' },
+      { id: 'att-other-type', type: 'visualization', origin: 'dash-1' },
+    ]);
     mockResolveSmlAttachItems.mockResolvedValue([
-      { success: false, chunk_id: 'denied-chunk', message: 'Access denied' },
       {
         success: true,
-        chunk_id: 'ok-chunk',
+        entry_id: 'entry-1',
+        attachment: { type: 'dashboard-type', data: {}, origin: 'dash-1' },
+      },
+    ]);
+    const tool = createSmlAttachTool({ getAgentBuilderSml });
+    const result = (await tool.handler(
+      { entry_ids: ['entry-1'] },
+      mockContext as unknown as ToolHandlerContext
+    )) as { results: unknown[] };
+
+    expect(mockAttachmentsAdd).not.toHaveBeenCalled();
+    const data = (
+      result.results[0] as OtherResult<{ success: boolean; attachment_id: string; message: string }>
+    ).data;
+    expect(data).toMatchObject({ success: true, attachment_id: 'att-existing' });
+    expect(data.message).toContain('already exists');
+  });
+
+  it('decodes the entry ids of links, and finds an attachment by the bare origin id', async () => {
+    mockAttachmentsGetActive.mockReturnValue([
+      { id: 'att-existing', type: 'workflow.yaml', origin: 'wf-1' },
+    ]);
+    mockResolveSmlAttachItems.mockResolvedValue([
+      {
+        success: true,
+        entry_id: 'workflow:wf-1',
+        attachment: { type: 'workflow.yaml', data: {}, origin: 'workflow://wf-1' },
+      },
+    ]);
+    const tool = createSmlAttachTool({ getAgentBuilderSml });
+    await tool.handler(
+      { entry_ids: ['workflow%3Awf-1'] },
+      mockContext as unknown as ToolHandlerContext
+    );
+
+    expect(mockResolveSmlAttachItems).toHaveBeenCalledWith(
+      expect.objectContaining({ entryIds: ['workflow:wf-1'] })
+    );
+    expect(mockAttachmentsAdd).not.toHaveBeenCalled();
+  });
+
+  it('handles multiple items with mix of success and failure', async () => {
+    mockResolveSmlAttachItems.mockResolvedValue([
+      { success: false, entry_id: 'denied-entry', message: 'Access denied' },
+      {
+        success: true,
+        entry_id: 'ok-entry',
         attachment: { type: 'visualization', data: {}, origin: 'ref-2', description: 'vis/Test' },
       },
     ]);
     mockAttachmentsAdd.mockResolvedValue({ id: 'att-456' });
-    const tool = createSmlAttachTool({ getAgentContextLayer });
+    const tool = createSmlAttachTool({ getAgentBuilderSml });
     const result = (await tool.handler(
-      { chunk_ids: ['denied-chunk', 'ok-chunk'] },
+      { entry_ids: ['denied-entry', 'ok-entry'] },
       mockContext as unknown as ToolHandlerContext
     )) as { results: unknown[] };
     expect(result.results).toHaveLength(2);
@@ -140,13 +222,13 @@ describe('createSmlAttachTool', () => {
 
   it('calls resolveSmlAttachItems with correct params', async () => {
     mockResolveSmlAttachItems.mockResolvedValue([]);
-    const tool = createSmlAttachTool({ getAgentContextLayer });
+    const tool = createSmlAttachTool({ getAgentBuilderSml });
     await tool.handler(
-      { chunk_ids: ['chunk-a', 'chunk-b'] },
+      { entry_ids: ['entry-a', 'entry-b'] },
       mockContext as unknown as ToolHandlerContext
     );
     expect(mockResolveSmlAttachItems).toHaveBeenCalledWith({
-      chunkIds: ['chunk-a', 'chunk-b'],
+      entryIds: ['entry-a', 'entry-b'],
       esClient: mockContext.esClient,
       request: mockContext.request,
       spaceId: 'default',

@@ -31,7 +31,7 @@ const configSchema = schema.object({
     schema.arrayOf(
       schema.oneOf(
         KIBANA_GROUPS.map((groupName) => schema.literal(groupName)) as [
-          Type<KibanaGroup> // This cast is needed because it's different to Type<T>[] :sight:
+          Type<KibanaGroup>, // This cast is needed because it's different to Type<T>[] :sight:
         ]
       ),
       { maxSize: 50 }
@@ -42,6 +42,14 @@ const configSchema = schema.object({
    * internal purposes.
    */
   forceEnableAllPlugins: schema.maybe(schema.boolean({ defaultValue: false })),
+
+  /**
+   * Internal config, not intended to be used by end users. When enabled, the
+   * browser exposes an inert `window.__kbnNavDependencies__()` bridge that
+   * reports cross-plugin navigation dependencies. Only consumed by the
+   * navigation dependency enforcement test.
+   */
+  exposeNavDependencies: schema.maybe(schema.boolean({ defaultValue: false })),
 });
 
 type InternalPluginsConfigType = TypeOf<typeof configSchema>;

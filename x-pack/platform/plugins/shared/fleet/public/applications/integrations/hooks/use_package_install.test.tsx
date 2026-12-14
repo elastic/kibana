@@ -23,6 +23,9 @@ jest.mock('@kbn/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
 
+// These renders take ~50ms, so the 5s default only ever fails to a CI wall-clock stall.
+jest.setTimeout(30_000);
+
 describe('usePackageInstall', () => {
   const coreStart = coreMock.createStart();
 
@@ -85,8 +88,8 @@ describe('usePackageInstall', () => {
         });
       });
 
-      expect(addErrorSpy).not.toBeCalled();
-      expect(addSuccessSpy).toBeCalled();
+      expect(addErrorSpy).not.toHaveBeenCalled();
+      expect(addSuccessSpy).toHaveBeenCalled();
 
       expect(res).toBeTruthy();
     });
@@ -103,8 +106,8 @@ describe('usePackageInstall', () => {
         });
       });
 
-      expect(addErrorSpy).not.toBeCalled();
-      expect(addSuccessSpy).toBeCalled();
+      expect(addErrorSpy).not.toHaveBeenCalled();
+      expect(addSuccessSpy).toHaveBeenCalled();
 
       expect(res).toBeTruthy();
     });
@@ -121,8 +124,8 @@ describe('usePackageInstall', () => {
         });
       });
 
-      expect(addSuccessSpy).not.toBeCalled();
-      expect(addErrorSpy).toBeCalled();
+      expect(addSuccessSpy).not.toHaveBeenCalled();
+      expect(addErrorSpy).toHaveBeenCalled();
 
       expect(res).toBeFalsy();
     });
@@ -164,8 +167,8 @@ describe('usePackageInstall', () => {
         });
       });
 
-      expect(addSuccessSpy).toBeCalled();
-      expect(addWarningSpy).not.toBeCalled();
+      expect(addSuccessSpy).toHaveBeenCalled();
+      expect(addWarningSpy).not.toHaveBeenCalled();
 
       expect(mockInvalidateQueries).toHaveBeenCalledWith(['test']);
       expect(mockInvalidateQueries).toHaveBeenCalledWith(['get-packages']);
@@ -183,9 +186,9 @@ describe('usePackageInstall', () => {
         });
       });
 
-      expect(addWarningSpy).toBeCalled();
-      expect(addSuccessSpy).not.toBeCalled();
-      expect(mockInvalidateQueries).not.toBeCalled();
+      expect(addWarningSpy).toHaveBeenCalled();
+      expect(addSuccessSpy).not.toHaveBeenCalled();
+      expect(mockInvalidateQueries).not.toHaveBeenCalled();
     });
   });
 });

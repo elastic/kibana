@@ -18,8 +18,11 @@ import { appContextService } from '../../app_context';
 import * as Registry from '../registry';
 
 import type { InstallResult } from '../../../types';
+import { PackageInstallBackoffError } from '../../../errors';
 
 import { installPackage, isPackageVersionOrLaterInstalled } from './install';
+import { getInstallation } from './get';
+import { getAssetVerificationBackoffUntil } from './install_errors_helpers';
 import type { BulkInstallResponse, IBulkInstallPackageError } from './install';
 
 interface BulkInstallPackagesParams {
@@ -30,11 +33,20 @@ interface BulkInstallPackagesParams {
   >;
   esClient: ElasticsearchClient;
   force?: boolean;
+  allowOutdatedVersion?: boolean;
   spaceId: string;
   preferredSource?: 'registry' | 'bundled';
   prerelease?: boolean;
   request?: KibanaRequest;
   skipIfInstalled?: boolean;
+  checkBreakingChanges?: boolean;
+  acknowledgeBreakingChanges?: boolean;
+  /**
+   * Skip packages whose latest install attempts of the same version failed asset verification, with
+   * an exponential back-off. Used by Fleet setup, which retries failed installs on every run.
+   */
+  backoffAfterAssetVerificationFailure?: boolean;
+  skipAssetVerification?: boolean;
 }
 
 export async function bulkInstallPackages({
@@ -43,9 +55,14 @@ export async function bulkInstallPackages({
   esClient,
   spaceId,
   force,
+  allowOutdatedVersion,
   prerelease,
   request,
   skipIfInstalled,
+  checkBreakingChanges,
+  acknowledgeBreakingChanges,
+  backoffAfterAssetVerificationFailure,
+  skipAssetVerification,
 }: BulkInstallPackagesParams): Promise<BulkInstallResponse[]> {
   const logger = appContextService.getLogger();
 
@@ -136,6 +153,27 @@ export async function bulkInstallPackages({
         }
       }
 
+      if (backoffAfterAssetVerificationFailure) {
+        const installation = await getInstallation({
+          savedObjectsClient,
+          pkgName: pkgKeyProps.name,
+        });
+        const backoffUntil = getAssetVerificationBackoffUntil(
+          pkgKeyProps.version,
+          installation?.latest_install_failed_attempts
+        );
+        if (backoffUntil && backoffUntil.getTime() > Date.now()) {
+          return {
+            name: packageName,
+            error: new PackageInstallBackoffError(
+              `Skipping install of ${pkgKeyProps.name}-${
+                pkgKeyProps.version
+              } until ${backoffUntil.toISOString()}: the latest attempts failed asset verification. Install it with the install API to retry now.`
+            ),
+          };
+        }
+      }
+
       const pkgkey = Registry.pkgToPkgKey(pkgKeyProps);
 
       const installResult = await installPackage({
@@ -145,9 +183,13 @@ export async function bulkInstallPackages({
         installSource: 'registry',
         spaceId,
         force,
+        allowOutdatedVersion,
         prerelease: prerelease || ('prerelease' in pkgKeyProps && pkgKeyProps.prerelease),
         request,
         skipDataStreamRollover: pkgKeyProps.skipDataStreamRollover,
+        checkBreakingChanges,
+        acknowledgeBreakingChanges,
+        skipAssetVerification,
       });
 
       if (installResult.error) {

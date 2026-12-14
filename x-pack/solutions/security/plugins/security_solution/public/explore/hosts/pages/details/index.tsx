@@ -17,7 +17,7 @@ import {
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { noop } from 'lodash/fp';
 import React, { useCallback, useEffect, useMemo } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch } from 'react-redux-v7';
 import { useLocation } from 'react-router-dom';
 import { buildEsQuery } from '@kbn/es-query';
 import { getEsQueryConfig } from '@kbn/data-plugin/common';
@@ -79,12 +79,12 @@ import { PageLoader } from '../../../../common/components/page_loader';
 import {
   useEntityFromStore,
   type EntityStoreRecord,
-} from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
-import { ObservedDataSection as HostObservedDataSection } from '../../../../flyout/entity_details/host_right/components/observed_data_section';
-import { HOST_PANEL_OBSERVED_HOST_QUERY_ID } from '../../../../flyout/entity_details/host_right';
-import { useObservedHost } from '../../../../flyout/entity_details/host_right/hooks/use_observed_host';
-import { buildRiskScoreStateFromEntityRecord } from '../../../../flyout/entity_details/shared/entity_store_risk_utils';
-import { NO_CORRESPONDING_ENTITY_EXISTS } from '../../../../flyout/entity_details/shared/translations';
+} from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
+import { ObservedDataSection as HostObservedDataSection } from '../../../../flyout_v2/entity/shared/components/observed_data_section';
+import { HOST_PANEL_OBSERVED_HOST_QUERY_ID } from '../../../../flyout_v2/entity/host/main/constants';
+import { useObservedHost } from '../../../../flyout_v2/entity/host/main/hooks/use_observed_host';
+import { buildRiskScoreStateFromEntityRecord } from '../../../../flyout_v2/shared/utils/entity_store_risk_utils';
+import { NO_CORRESPONDING_ENTITY_EXISTS } from '../../../../flyout_v2/entity/shared/translations';
 import { useSecurityDefaultPatterns } from '../../../../data_view_manager/hooks/use_security_default_patterns';
 import type { Entity } from '../../../../../common/api/entity_analytics';
 import { euidDslFilterToPageFilters } from '../../../helpers';
@@ -136,7 +136,7 @@ const HostDetailsAssetCriticalitySection: React.FC<{
     <AssetCriticalityAccordion
       entity={{ name: detailName, type: EntityType.host }}
       onChange={onCriticalityChange}
-      entityRecord={entityStoreV2Enabled ? observedHostEntityRecord ?? undefined : undefined}
+      entityRecord={entityStoreV2Enabled ? (observedHostEntityRecord ?? undefined) : undefined}
       criticalityFromEntityStore={
         entityStoreV2Enabled && observedHostEntityRecord
           ? storeRecord?.asset?.criticality
@@ -195,7 +195,7 @@ const HostDetailsComponent: React.FC<HostDetailsProps> = ({
   );
 
   const { dataView, status } = useDataView(PageScope.explore);
-  const selectedPatterns = useSelectedPatterns(PageScope.explore);
+  const selectedPatterns = useSelectedPatterns(dataView);
   const indicesExist = !!dataView.matchedIndices?.length;
 
   const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2);
@@ -226,8 +226,8 @@ const HostDetailsComponent: React.FC<HostDetailsProps> = ({
     if (!entityStoreV2Enabled || noEntityInStore) {
       return legacyFilters;
     }
-    const entityDslFilter = euidApi?.euid?.dsl.getEuidFilterBasedOnDocument(
-      EntityType.host,
+    const entityDslFilter = euidApi?.euid?.dsl.getEuidFilterBasedOnEntityRecord(
+      euidApi.getBuiltInEntityDefinition(EntityType.host),
       entityFromStoreResult.entityRecord
     );
     return entityDslFilter ? euidDslFilterToPageFilters(entityDslFilter) : legacyFilters;
@@ -236,7 +236,7 @@ const HostDetailsComponent: React.FC<HostDetailsProps> = ({
     entityFromStoreResult.entityRecord,
     entityStoreV2Enabled,
     noEntityInStore,
-    euidApi?.euid,
+    euidApi,
   ]);
 
   const { indexPatterns: securityDefaultPatterns } = useSecurityDefaultPatterns();
@@ -253,6 +253,8 @@ const HostDetailsComponent: React.FC<HostDetailsProps> = ({
     startDate: from,
     hostName: detailName,
     entityId: entityStoreV2Enabled ? entityFromStoreResult.entityRecord?.entity?.id : undefined,
+    entityRecord: entityStoreV2Enabled ? entityFromStoreResult.entityRecord : undefined,
+    entityStoreInitialLoading: entityStoreV2Enabled && entityFromStoreResult.isInitialLoading,
     indexNames: selectedPatterns,
     skip: selectedPatterns.length === 0,
   });
@@ -406,11 +408,13 @@ const HostDetailsComponent: React.FC<HostDetailsProps> = ({
                   />
                   <EuiSpacer size="m" />
                   <HostObservedDataSection
+                    entityType={EntityType.host}
                     identityFields={resolvedIdentityFields}
-                    observedHost={observedHost}
+                    observedData={observedHost}
                     contextID={PageScope.explore}
                     scopeId={PageScope.explore}
                     queryId={HOST_PANEL_OBSERVED_HOST_QUERY_ID}
+                    hideAnomalies={false}
                   />
                   <EuiHorizontalRule />
                   <EuiSpacer />
@@ -431,13 +435,13 @@ const HostDetailsComponent: React.FC<HostDetailsProps> = ({
                   <AnomalyTableProvider
                     criteriaFields={hostToCriteria({
                       hostItem: hostDetailsForOverview,
-                      euid: euidApi?.euid,
+                      euidApi: euidApi ?? undefined,
                       entityRecord: entityStoreV2Enabled
                         ? entityFromStoreResult.entityRecord
                         : undefined,
                     })}
                     filterQuery={buildAnomaliesTableInfluencersFilterQuery({
-                      euid: euidApi?.euid,
+                      euidApi: euidApi ?? undefined,
                       entityType: 'host',
                       isScopedToEntity: true,
                       identityFields: resolvedIdentityFields,
@@ -461,16 +465,16 @@ const HostDetailsComponent: React.FC<HostDetailsProps> = ({
                         setQuery={setQuery}
                         refetch={
                           entityStoreV2Enabled
-                            ? observedHost.refetchEntityStore ??
+                            ? (observedHost.refetchEntityStore ??
                               observedHost.refetchObservedDetails ??
-                              refetch
+                              refetch)
                             : refetch
                         }
                         inspect={
                           entityStoreV2Enabled
-                            ? entityFromStoreResult?.inspect ??
+                            ? (entityFromStoreResult?.inspect ??
                               observedHost.observedDetailsInspect ??
-                              inspect
+                              inspect)
                             : inspect
                         }
                         hostName={detailName}
@@ -482,12 +486,12 @@ const HostDetailsComponent: React.FC<HostDetailsProps> = ({
                         riskScoreState={hostRiskScoreStateFromEntityStore}
                         firstSeenFromEntityStore={
                           entityStoreV2Enabled
-                            ? observedHost.firstSeen?.date ?? undefined
+                            ? (observedHost.firstSeen?.date ?? undefined)
                             : undefined
                         }
                         lastSeenFromEntityStore={
                           entityStoreV2Enabled
-                            ? observedHost.lastSeen?.date ?? undefined
+                            ? (observedHost.lastSeen?.date ?? undefined)
                             : undefined
                         }
                       />
@@ -549,7 +553,7 @@ const HostDetailsComponent: React.FC<HostDetailsProps> = ({
               type={HostsType.details}
               setQuery={setQuery}
               entityRecord={
-                entityStoreV2Enabled ? observedHost.entityRecord ?? undefined : undefined
+                entityStoreV2Enabled ? (observedHost.entityRecord ?? undefined) : undefined
               }
               filterQuery={stringifiedHostDetailsIdentityFilterQuery}
               hostDetailsPagePath={hostDetailsPagePath}

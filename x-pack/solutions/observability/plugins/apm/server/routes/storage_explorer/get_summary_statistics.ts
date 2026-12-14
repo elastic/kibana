@@ -11,6 +11,7 @@ import {
   getDurationFieldForTransactions,
   calculateThroughputWithRange,
 } from '@kbn/apm-data-access-plugin/server/utils';
+import type { StorageExplorerSummaryStatisticsResponse } from '@kbn/apm-api-shared';
 import {
   getTotalIndicesStats,
   getEstimatedSizeForDocumentsInIndex,
@@ -161,7 +162,7 @@ async function getMainSummaryStats({
 
   const { indices: allIndicesStats } = totalIndicesStats;
   const estimatedIncrementalSize = allIndicesStats
-    ? res.aggregations?.sample.indices.buckets.reduce((prev, curr) => {
+    ? (res.aggregations?.sample.indices.buckets.reduce((prev, curr) => {
         return (
           prev +
           getEstimatedSizeForDocumentsInIndex({
@@ -170,7 +171,7 @@ async function getMainSummaryStats({
             numberOfDocs: curr.number_of_metric_docs.value,
           })
         );
-      }, 0) ?? 0
+      }, 0) ?? 0)
     : 0;
 
   const durationAsDays = (end - start) / 1000 / 60 / 60 / 24;
@@ -183,15 +184,6 @@ async function getMainSummaryStats({
     estimatedIncrementalSize,
     dailyDataGeneration: estimatedIncrementalSize / durationAsDays,
   };
-}
-
-export interface StorageExplorerSummaryStatisticsResponse {
-  tracesPerMinute: number;
-  totalSize: number;
-  diskSpaceUsedPct: number;
-  numberOfServices: number;
-  estimatedIncrementalSize: number;
-  dailyDataGeneration: number;
 }
 
 export async function getSummaryStatistics({

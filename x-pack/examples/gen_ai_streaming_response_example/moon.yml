@@ -34,7 +34,7 @@ tags:
   - prod
   - group-platform
   - private
-  - jest-unit-tests
+  - actions-registry-publisher
 fileGroups:
   src:
     - index.ts
@@ -42,6 +42,4 @@ fileGroups:
     - public/**/*.tsx
     - server/**/*.ts
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

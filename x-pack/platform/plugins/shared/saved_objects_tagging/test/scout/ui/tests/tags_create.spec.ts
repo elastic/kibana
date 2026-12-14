@@ -11,17 +11,18 @@ import { expect } from '@kbn/scout/ui';
 import { KBN_ARCHIVES, test } from '../fixtures';
 
 test.describe('Tags management create', { tag: tags.stateful.classic }, () => {
-  test.beforeEach(async ({ kbnClient, browserAuth, page, kbnUrl, pageObjects }) => {
+  test.beforeAll(async ({ kbnClient }) => {
     await kbnClient.savedObjects.cleanStandardList();
-    await kbnClient.importExport.load(KBN_ARCHIVES.FUNCTIONAL_BASE);
-
-    await browserAuth.loginAsPrivilegedUser();
-    await page.goto(kbnUrl.app('management/kibana/tags'));
-    await pageObjects.tagManagement.tagsTable.waitForLoaded();
   });
 
-  test.afterEach(async ({ pageObjects }) => {
-    await pageObjects.tagManagement.tagModal.closeIfOpen();
+  test.beforeEach(async ({ browserAuth, pageObjects, kbnClient }) => {
+    await kbnClient.importExport.load(KBN_ARCHIVES.FUNCTIONAL_BASE);
+    await browserAuth.loginAsPrivilegedUser();
+    await pageObjects.tagManagement.goto();
+  });
+
+  test.afterAll(async ({ kbnClient }) => {
+    await kbnClient.savedObjects.cleanStandardList();
   });
 
   test('creates a valid tag', async ({ pageObjects }) => {
@@ -42,11 +43,14 @@ test.describe('Tags management create', { tag: tags.stateful.classic }, () => {
     expect(newTag?.description).toBe('I just added this tag');
   });
 
-  test('shows errors when validation fails', async ({ pageObjects }) => {
+  test('shows errors without resizing the modal', async ({ page, pageObjects }) => {
     const { tagManagement } = pageObjects;
     const { tagModal } = tagManagement;
 
     await tagModal.openCreate();
+    const modal = page.getByRole('dialog', { name: 'Create tag' });
+    const initialHeight = await modal.evaluate((element) => element.clientHeight);
+
     await tagModal.fillForm({
       name: 'a',
       description: 'The name will fail validation',
@@ -60,6 +64,11 @@ test.describe('Tags management create', { tag: tags.stateful.classic }, () => {
     const errors = await tagModal.getValidationErrors();
     expect(errors.name).toBeDefined();
     expect(errors.color).toBeUndefined();
+    await expect(modal).toHaveJSProperty('clientHeight', initialHeight);
+
+    await tagModal.fillForm({ color: '#zz' });
+    await expect.poll(async () => (await tagModal.getValidationErrors()).color).toBeDefined();
+    await expect(modal).toHaveJSProperty('clientHeight', initialHeight);
   });
 
   test('creates a tag after fixing validation errors', async ({ pageObjects }) => {

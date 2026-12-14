@@ -7,11 +7,11 @@
 
 import { isEmpty } from 'lodash/fp';
 import React, { useEffect, useMemo } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch } from 'react-redux-v7';
 import { getEsQueryConfig } from '@kbn/data-plugin/common';
 import { EuiLoadingSpinner } from '@elastic/eui';
 import { DataLoadingState } from '@kbn/unified-data-table';
-import type { RunTimeMappings } from '@kbn/timelines-plugin/common/search_strategy';
+import type { RunTimeMappings } from '@kbn/securitysolution-timeline-search-strategy';
 import { useSelectedPatterns } from '../../../../../data_view_manager/hooks/use_selected_patterns';
 import { useBrowserFields } from '../../../../../data_view_manager/hooks/use_browser_fields';
 import { useDataView } from '../../../../../data_view_manager/hooks/use_data_view';
@@ -80,19 +80,19 @@ export const TimelineQueryTabEventsCountComponent: React.FC<{ timelineId: string
     isEmpty(kqlQueryTimeline?.expression ?? '') &&
     timelineType === 'template'
       ? ' '
-      : kqlQueryTimeline?.expression ?? '';
+      : (kqlQueryTimeline?.expression ?? '');
 
   const kqlQueryLanguage =
     isEmpty(dataProviders) && timelineType === 'template'
       ? 'kuery'
-      : kqlQueryTimeline?.kind ?? 'kuery';
+      : (kqlQueryTimeline?.kind ?? 'kuery');
 
   const dispatch = useDispatch();
   const { dataView, status } = useDataView(PageScope.timeline);
   const dataViewLoading = useMemo(() => status !== 'ready', [status]);
-  const browserFields = useBrowserFields(PageScope.timeline);
+  const browserFields = useBrowserFields(dataView);
   const dataViewId = dataView?.id || '';
-  const selectedPatterns = useSelectedPatterns(PageScope.timeline);
+  const selectedPatterns = useSelectedPatterns(dataView);
   const runtimeMappings = useMemo(
     () => (dataView?.getRuntimeMappings() ?? {}) as RunTimeMappings,
     [dataView]

@@ -121,11 +121,11 @@ For more detailed instructions you can check [apm-server dev documentation](http
 - Install golang and set go path properly
 - Run Elasticsearch locally
   ```
-  yarn es snapshot
+  pnpm es snapshot
   ```
 - Run Kibana locally
   ```
-  yarn start
+  pnpm start
   ```
 - Git Clone APM Server locally
   ```
@@ -222,5 +222,5 @@ This would start generating events to APM Server. Now open Service inventory Pag
 
 - APM Server is unable to use Fleet API to generate APM Indices. Due to this, when starting the APM Server, you will see errors like unable to find Metrics Indices. To fix this, run one of the Synthtrace Scenario files which would create the required indices.
   ```
-  node scripts/synthtrace mobile.ts --clean
+  node scripts/synthtrace mobile --clean
   ```

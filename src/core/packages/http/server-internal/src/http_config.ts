@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { readFileSync } from 'node:fs';
 import { EOL, hostname } from 'node:os';
 import url, { URL } from 'node:url';
 import type { Duration } from 'moment';
@@ -29,6 +30,7 @@ import {
 } from './security_response_headers_config';
 import { CdnConfig } from './cdn_config';
 import type { PermissionsPolicyConfigType } from './permissions_policy';
+import { describeLegacyPolicyMigration, getReportingEndpoint } from './permissions_policy';
 import { type RateLimiterConfig, rateLimiterConfigSchema } from './rate_limiter';
 
 const SECOND = 1000;
@@ -41,6 +43,10 @@ const match = (regex: RegExp, errorMsg: string) => (str: string) =>
 
 // The lower-case set of response headers which are forbidden within `customResponseHeaders`.
 const RESPONSE_HEADER_DENY_LIST = ['location', 'refresh'];
+
+// Auth schemes that may bypass kbn-xsrf (configured using `server.xsrf.allowedSchemes`).
+// Must be stateless; `basic` is excluded because browsers can cache and replay it cross-origin.
+const xsrfSchemeSchema = schema.oneOf([schema.literal('apikey'), schema.literal('bearer')]);
 
 const validHostName = () => {
   // see https://github.com/elastic/kibana/issues/139730
@@ -70,6 +76,28 @@ const configSchema = schema.object(
     name: schema.string({ defaultValue: () => validHostName() }),
     autoListen: schema.boolean({ defaultValue: true }),
     publicBaseUrl: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
+    selfHttp: schema.object({
+      target: schema.oneOf([schema.literal('auto'), schema.literal('local')], {
+        defaultValue: 'auto' as const,
+      }),
+      maxRedirects: schema.number({
+        defaultValue: 0,
+        min: 0,
+        max: 20,
+        validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
+      }),
+      // Keep an eye on existing validation in src/platform/packages/shared/kbn-server-http-tools/src/ssl/ssl_config.ts
+      // If this SSL validation starts becoming more complex we may want to share validation
+      ssl: schema.object({
+        verificationMode: schema.oneOf(
+          [schema.literal('none'), schema.literal('certificate'), schema.literal('full')],
+          { defaultValue: 'full' as const }
+        ),
+        certificateAuthorities: schema.maybe(
+          schema.oneOf([schema.arrayOf(schema.string(), { maxSize: 100 }), schema.string()])
+        ),
+      }),
+    }),
     basePath: schema.maybe(
       schema.string({
         validate: match(validBasePathRegex, "must start with a slash, don't end with one"),
@@ -189,6 +217,17 @@ const configSchema = schema.object(
         schema.string({ validate: match(/^\//, 'must start with a slash') }),
         { defaultValue: [], maxSize: 100 }
       ),
+      // `as const` prevents the defaultValue literal from widening TypeOf<> to `string[]`.
+      allowedSchemes: offeringBasedSchema({
+        serverless: schema.arrayOf(xsrfSchemeSchema, {
+          defaultValue: ['apikey', 'bearer'] as const,
+          maxSize: 2,
+        }),
+        traditional: schema.arrayOf(xsrfSchemeSchema, {
+          defaultValue: [] as const,
+          maxSize: 2,
+        }),
+      }),
     }),
     excludeRoutes: schema.arrayOf(
       schema.string({ validate: match(/^\//, 'must start with a slash') }),
@@ -285,14 +324,21 @@ const configSchema = schema.object(
         return 'cannot use [rewriteBasePath] when [basePath] is not specified';
       }
 
-      if (rawConfig.publicBaseUrl) {
-        const parsedUrl = url.parse(rawConfig.publicBaseUrl);
+      const parsedUrl = rawConfig.publicBaseUrl && url.parse(rawConfig.publicBaseUrl);
+      if (parsedUrl) {
         if (parsedUrl.query || parsedUrl.hash || parsedUrl.auth) {
           return `[publicBaseUrl] may only contain a protocol, host, port, and pathname`;
         }
         if (parsedUrl.path !== (rawConfig.basePath ?? '/')) {
           return `[publicBaseUrl] must contain the [basePath]: ${parsedUrl.path} !== ${rawConfig.basePath}`;
         }
+      }
+
+      if (
+        rawConfig.selfHttp.ssl.certificateAuthorities !== undefined &&
+        (rawConfig.selfHttp.target !== 'auto' || !parsedUrl || parsedUrl.protocol !== 'https:')
+      ) {
+        return '[selfHttp.ssl.certificateAuthorities] can only be used when [selfHttp.target] is [auto] and [publicBaseUrl] uses HTTPS';
       }
 
       if (!rawConfig.compression.enabled && rawConfig.compression.referrerWhitelist) {
@@ -346,6 +392,101 @@ export const config: ServiceConfigDescriptor<HttpConfigType> = {
         });
       }
     },
+    (settings, fromPath, addDeprecation, { docLinks }) => {
+      const cfg = get(settings, fromPath);
+      const permissionsPolicy = cfg?.securityResponseHeaders?.permissionsPolicy;
+      const rawReportTo = get(settings, 'permissionsPolicy.report_to');
+      const configuredReportTo = Array.isArray(rawReportTo)
+        ? getReportingEndpoint({ report_to: rawReportTo })
+        : undefined;
+      // Only fires when the setting is present. A deprecation that fires on default configuration
+      // would break the "one warning by default" assertion in config_deprecation.test.ts.
+      if (permissionsPolicy === null) {
+        // `null` switches the header off. The per-directive settings only add sources, so they
+        // cannot express that, and pointing the administrator at them would turn the header back
+        // on. `permissionsPolicy.enabled` is the replacement.
+        addDeprecation({
+          level: 'warning',
+          configPath: `${fromPath}.securityResponseHeaders.permissionsPolicy`,
+          title: `Setting "${fromPath}.securityResponseHeaders.permissionsPolicy" is deprecated`,
+          message: `"${fromPath}.securityResponseHeaders.permissionsPolicy" is set to null, which disables the Permissions-Policy header. The setting is deprecated and will be removed in 10.0.0. Use "permissionsPolicy.enabled: false" instead.`,
+          documentationUrl: docLinks.server.permissionsPolicy,
+          correctiveActions: {
+            manualSteps: [
+              `Remove "${fromPath}.securityResponseHeaders.permissionsPolicy" from your Kibana configuration file.`,
+              `Add "permissionsPolicy.enabled: false" to keep the Permissions-Policy header disabled.`,
+            ],
+          },
+        });
+      } else if (typeof permissionsPolicy === 'string') {
+        const settingPath = `${fromPath}.securityResponseHeaders.permissionsPolicy`;
+        // The copy-paste lines go in the message, because the log shows only the message.
+        const migration = describeLegacyPolicyMigration(
+          permissionsPolicy,
+          'enforce',
+          settingPath,
+          configuredReportTo
+        );
+        addDeprecation({
+          level: 'warning',
+          configPath: settingPath,
+          title: `Setting "${settingPath}" is deprecated`,
+          message: `"${settingPath}" replaces Kibana's entire permissions policy, so later changes to the built-in policy are lost. It is deprecated and will be removed in 10.0.0. ${
+            migration?.message ??
+            `The "permissionsPolicy.<directive>" settings that replace it can only add sources to the built-in policy, not remove them, so a policy stricter than the built-in policy is not supported after this setting is removed. Kibana could not read this policy, so it cannot list the settings to add.`
+          }`,
+          documentationUrl: docLinks.server.permissionsPolicy,
+          correctiveActions: {
+            manualSteps: migration?.manualSteps ?? [
+              `Remove "${settingPath}" from your Kibana configuration file.`,
+              `Add only the sources you need to the matching "permissionsPolicy.<directive>" setting, for example "permissionsPolicy.camera: ['self']". These are added to Kibana's built-in policy rather than replacing it, and cannot remove its sources.`,
+            ],
+          },
+        });
+      }
+      const permissionsPolicyReportOnly = cfg?.securityResponseHeaders?.permissionsPolicyReportOnly;
+      const reportOnlyPath = `${fromPath}.securityResponseHeaders.permissionsPolicyReportOnly`;
+      const reportOnlyDeprecated = `"${reportOnlyPath}" sets the whole report-only permissions policy as one string. It is deprecated and will be removed in 10.0.0, and the "permissionsPolicy.report_only.<directive>" settings replace it.`;
+      if (permissionsPolicyReportOnly === null) {
+        addDeprecation({
+          level: 'warning',
+          configPath: reportOnlyPath,
+          title: `Setting "${reportOnlyPath}" is deprecated`,
+          message: `${reportOnlyDeprecated} It is set to null. Remove it. No new settings are needed.`,
+          documentationUrl: docLinks.server.permissionsPolicy,
+          correctiveActions: {
+            // The report-only header is only sent when report-only directives are configured, so
+            // removing a `null` value is all it takes to keep it off.
+            manualSteps: [
+              `Remove "${reportOnlyPath}" from your Kibana configuration file. The Permissions-Policy-Report-Only header is not sent unless "permissionsPolicy.report_only.<directive>" settings are configured.`,
+            ],
+          },
+        });
+      } else if (typeof permissionsPolicyReportOnly === 'string') {
+        const migration = describeLegacyPolicyMigration(
+          permissionsPolicyReportOnly,
+          'report_only',
+          reportOnlyPath,
+          configuredReportTo
+        );
+        addDeprecation({
+          level: 'warning',
+          configPath: reportOnlyPath,
+          title: `Setting "${reportOnlyPath}" is deprecated`,
+          message: `${reportOnlyDeprecated} ${
+            migration?.message ??
+            `Kibana could not read this policy, so it cannot list the settings to add.`
+          }`,
+          documentationUrl: docLinks.server.permissionsPolicy,
+          correctiveActions: {
+            manualSteps: migration?.manualSteps ?? [
+              `Remove "${reportOnlyPath}" from your Kibana configuration file.`,
+              `Add the sources you want to report on to the matching "permissionsPolicy.report_only.<directive>" setting, for example "permissionsPolicy.report_only.camera: ['self']".`,
+            ],
+          },
+        });
+      }
+    },
   ],
 };
 
@@ -371,6 +512,14 @@ export class HttpConfig implements IHttpConfig {
   public maxPayload: ByteSizeValue;
   public basePath?: string;
   public publicBaseUrl?: string;
+  public selfHttp: {
+    target: 'auto' | 'local';
+    maxRedirects: number;
+    ssl: {
+      verificationMode: 'none' | 'certificate' | 'full';
+      certificateAuthorities?: string[];
+    };
+  };
   public rewriteBasePath: boolean;
   public cdn: CdnConfig;
   public ssl: SslConfig;
@@ -382,7 +531,12 @@ export class HttpConfig implements IHttpConfig {
   public csp: ICspConfig;
   public prototypeHardening: boolean;
   public externalUrl: IExternalUrlConfig;
-  public xsrf: { disableProtection: boolean; allowlist: string[] };
+  public xsrf: {
+    disableProtection: boolean;
+    allowlist: string[];
+    // Literal union, not `string[]`: adding a scheme without updating consumers is a compile error.
+    allowedSchemes: Array<'apikey' | 'bearer'>;
+  };
   public excludeRoutes: string[];
   public requestId: { allowFromAnyIp: boolean; ipAllowlist: string[] };
   public versioned: {
@@ -430,6 +584,16 @@ export class HttpConfig implements IHttpConfig {
     this.protocol = rawHttpConfig.protocol;
     this.basePath = rawHttpConfig.basePath;
     this.publicBaseUrl = rawHttpConfig.publicBaseUrl;
+    this.selfHttp = {
+      target: rawHttpConfig.selfHttp.target,
+      maxRedirects: rawHttpConfig.selfHttp.maxRedirects,
+      ssl: {
+        verificationMode: rawHttpConfig.selfHttp.ssl.verificationMode,
+        certificateAuthorities: readCertificateAuthorities(
+          rawHttpConfig.selfHttp.ssl?.certificateAuthorities
+        ),
+      },
+    };
     this.keepaliveTimeout = rawHttpConfig.keepaliveTimeout;
     this.socketTimeout = rawHttpConfig.socketTimeout;
     this.payloadTimeout = rawHttpConfig.payloadTimeout;
@@ -455,6 +619,19 @@ export class HttpConfig implements IHttpConfig {
     this.oas = rawHttpConfig.oas;
   }
 }
+
+const readCertificateAuthorities = (
+  certificateAuthorities: string | string[] | undefined
+): string[] | undefined => {
+  if (!certificateAuthorities) {
+    return undefined;
+  }
+
+  const paths = Array.isArray(certificateAuthorities)
+    ? certificateAuthorities
+    : [certificateAuthorities];
+  return paths.map((path) => readFileSync(path, 'utf8'));
+};
 
 const convertHeader = (entry: any): string => {
   return typeof entry === 'object' ? JSON.stringify(entry) : String(entry);

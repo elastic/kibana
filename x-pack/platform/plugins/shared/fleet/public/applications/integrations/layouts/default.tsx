@@ -4,14 +4,19 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import React, { memo } from 'react';
+import React, { memo, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText, EuiNotificationBadge } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 import { useLink } from '../../../hooks';
 import type { Section } from '../sections';
+import { BackLink } from '../sections/epm/components/back_link';
+import { appendReturnParams, readReturnParams } from '../sections/epm/components/return_params';
 
 import { WithHeaderLayout } from '.';
+
+import { AddIntegrationHeaderButton } from './add_integration_header_button';
 
 interface Props {
   section?: Section;
@@ -23,6 +28,11 @@ interface Props {
 export const DefaultLayout: React.FC<Props> = memo(
   ({ section, children, notificationsBySection, noSpacerInContent }) => {
     const { getHref } = useLink();
+    const { search } = useLocation();
+    const returnParams = readReturnParams(search);
+    const queryParams = useMemo(() => new URLSearchParams(search), [search]);
+    const browseHref = appendReturnParams(getHref('integrations_all'), returnParams);
+    const installedHref = appendReturnParams(getHref('integrations_installed'), returnParams);
     const tabs = [
       {
         name: (
@@ -32,7 +42,7 @@ export const DefaultLayout: React.FC<Props> = memo(
           />
         ),
         section: 'browse' as Section,
-        href: getHref('integrations_all'),
+        href: browseHref,
       },
       {
         name: (
@@ -42,7 +52,7 @@ export const DefaultLayout: React.FC<Props> = memo(
           />
         ),
         section: 'manage' as Section,
-        href: getHref('integrations_installed'),
+        href: installedHref,
       },
     ];
 
@@ -51,6 +61,16 @@ export const DefaultLayout: React.FC<Props> = memo(
         noSpacerInContent={noSpacerInContent}
         leftColumn={
           <EuiFlexGroup direction="column" gutterSize="none" justifyContent="center">
+            {returnParams ? (
+              <EuiFlexItem grow={false}>
+                <div>
+                  <BackLink
+                    queryParams={queryParams}
+                    integrationsPath={getHref('integrations_all')}
+                  />
+                </div>
+              </EuiFlexItem>
+            ) : null}
             <EuiText>
               <h1>
                 <FormattedMessage
@@ -77,7 +97,7 @@ export const DefaultLayout: React.FC<Props> = memo(
           </EuiFlexGroup>
         }
         rightColumnGrow={false}
-        rightColumn={undefined}
+        rightColumn={<AddIntegrationHeaderButton />}
         tabs={tabs.map((tab) => {
           const notificationCount = notificationsBySection?.[tab.section];
           return {

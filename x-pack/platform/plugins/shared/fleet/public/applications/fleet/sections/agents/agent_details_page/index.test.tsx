@@ -37,6 +37,7 @@ jest.mock('../../../hooks', () => ({
   sendGetAgentTagsForRq: jest.fn().mockResolvedValue({ items: [] }),
   useAgentlessResources: jest.fn().mockReturnValue({ showAgentless: true }),
   useGetInfoOutputsForPolicy: jest.fn().mockReturnValue({ data: undefined }),
+  useRestartAgentAction: jest.fn().mockReturnValue({ isRestartAgentActionEnabled: true }),
 }));
 jest.mock('./components', () => ({
   AgentLogs: () => <div>{'AgentLogs'}</div>,
@@ -71,7 +72,7 @@ const mockAgent = (overrides: Partial<Agent> = {}): Agent =>
     policy_id: 'policy-1',
     tags: [],
     ...overrides,
-  } as unknown as Agent);
+  }) as unknown as Agent;
 
 describe('AgentDetailsPage', () => {
   const setupMocks = ({
@@ -113,6 +114,30 @@ describe('AgentDetailsPage', () => {
     const result = await render();
     expect(result.queryByText('CollectorDetailsContent')).not.toBeNull();
     expect(result.queryByText('AgentDetailsContent')).toBeNull();
+  });
+
+  it('should not show Diagnostics tab for OPAMP collector', async () => {
+    setupMocks({ agent: mockAgent({ type: 'OPAMP' }), enableOtelUI: true });
+    const result = await render();
+    expect(result.queryByText('Diagnostics')).toBeNull();
+  });
+
+  it('should show Diagnostics tab for non-collector agents', async () => {
+    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }), enableOtelUI: true });
+    const result = await render();
+    expect(result.queryByText('Diagnostics')).not.toBeNull();
+  });
+
+  it('should not show Settings tab for OPAMP collector', async () => {
+    setupMocks({ agent: mockAgent({ type: 'OPAMP' }), enableOtelUI: true });
+    const result = await render();
+    expect(result.queryByText('Settings')).toBeNull();
+  });
+
+  it('should show Settings tab for non-collector agents', async () => {
+    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }), enableOtelUI: true });
+    const result = await render();
+    expect(result.queryByText('Settings')).not.toBeNull();
   });
 
   it('should render AgentDetailsContent for non-OPAMP agent', async () => {

@@ -64,6 +64,7 @@ describe('listTypesWithSystemRoute', () => {
             "is_deprecated": false,
             "is_experimental": undefined,
             "is_system_action_type": true,
+            "is_testable": false,
             "minimum_license_required": "gold",
             "name": "name",
             "source": "stack",
@@ -90,6 +91,7 @@ describe('listTypesWithSystemRoute', () => {
           sub_feature: 'endpointSecurity',
           is_deprecated: false,
           source: 'stack',
+          is_testable: false,
         },
       ],
     });
@@ -139,6 +141,7 @@ describe('listTypesWithSystemRoute', () => {
             "is_deprecated": false,
             "is_experimental": undefined,
             "is_system_action_type": false,
+            "is_testable": false,
             "minimum_license_required": "gold",
             "name": "name",
             "source": "stack",
@@ -174,6 +177,7 @@ describe('listTypesWithSystemRoute', () => {
           is_system_action_type: false,
           is_deprecated: false,
           source: 'stack',
+          is_testable: false,
         },
       ],
     });
@@ -251,5 +255,24 @@ describe('listTypesWithSystemRoute', () => {
     await expect(handler(context, req, res)).rejects.toMatchInlineSnapshot(`[Error: OMG]`);
 
     expect(verifyAccessAndContext).toHaveBeenCalledWith(licenseState, expect.any(Function));
+  });
+
+  it('does not expose the spec summary the registry attaches to spec-backed types', async () => {
+    const licenseState = licenseStateMock.create();
+    const router = httpServiceMock.createRouter();
+
+    listTypesWithSystemRoute(router, licenseState);
+
+    const [, handler] = router.get.mock.calls[0];
+
+    const actionsClient = actionsClientMock.create();
+    actionsClient.listTypes.mockResolvedValueOnce([
+      { ...createMockConnectorType({ id: '1' }), specSummary: { id: '1', displayName: 'Spec' } },
+    ] as never);
+    const [context, req, res] = mockHandlerArguments({ actionsClient }, {}, ['ok']);
+
+    const result = await handler(context, req, res);
+
+    expect(JSON.stringify(result)).not.toMatch(/spec_?summary/i);
   });
 });

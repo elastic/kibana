@@ -32,10 +32,13 @@ export const useEnterpriseSearchNav = (alwaysReturn = false) => {
 
   const navItems: Array<EuiSideNavItemTypeEnhanced<unknown>> = useMemo(() => {
     const baseNavItems = searchNavigation.getBaseClassicNavItems();
-    const deepLinks = getNavLinks().reduce((links, link) => {
-      links[link.id] = link;
-      return links;
-    }, {} as Record<string, ChromeNavLink | undefined>);
+    const deepLinks = getNavLinks().reduce(
+      (links, link) => {
+        links[link.id] = link;
+        return links;
+      },
+      {} as Record<string, ChromeNavLink | undefined>
+    );
 
     return generateSideNavItems(baseNavItems, deepLinks);
   }, []);
@@ -97,7 +100,16 @@ export const useEnterpriseSearchApplicationNav = (
                   {i18n.translate('xpack.enterpriseSearch.nav.searchApplication.contentTitle', {
                     defaultMessage: 'Content',
                   })}
-                  {hasSchemaConflicts && <EuiIcon type="warning" color="danger" />}
+                  {hasSchemaConflicts && (
+                    <EuiIcon
+                      type="warning"
+                      color="danger"
+                      aria-label={i18n.translate(
+                        'xpack.enterpriseSearch.nav.schemaConflictsWarning',
+                        { defaultMessage: 'Schema conflicts' }
+                      )}
+                    />
+                  )}
                 </EuiFlexGroup>
               ),
               // Required for the new side nav

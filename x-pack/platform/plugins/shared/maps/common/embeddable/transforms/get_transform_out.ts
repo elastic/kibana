@@ -5,21 +5,20 @@
  * 2.0.
  */
 
-import type { Reference } from '@kbn/content-management-utils/src/types';
+import type { SavedObjectReference } from '@kbn/core/server';
 import { transformTimeRangeOut, transformTitlesOut } from '@kbn/presentation-publishing';
 import { flow } from 'lodash';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
 import { MAP_SAVED_OBJECT_TYPE } from '../../constants';
 import { transformMapAttributesOut } from '../../content_management/transform_map_attributes_out';
-import type { MapByValueState } from '../types';
 import { MAP_SAVED_OBJECT_REF_NAME } from './get_transform_in';
 import type { StoredMapEmbeddableState } from './types';
 
 export function getTransformOut(transformDrilldownsOut: DrilldownTransforms['transformOut']) {
   function transformOut(
     storedState: StoredMapEmbeddableState,
-    panelReferences?: Reference[],
-    containerReferences?: Reference[]
+    panelReferences?: SavedObjectReference[],
+    containerReferences?: SavedObjectReference[]
   ) {
     const transformsFlow = flow(
       transformTitlesOut<StoredMapEmbeddableState>,
@@ -40,18 +39,15 @@ export function getTransformOut(transformDrilldownsOut: DrilldownTransforms['tra
     }
 
     // by value
-    if ((state as MapByValueState).attributes) {
+    if ('attributes' in state && state.attributes) {
       return {
         ...state,
-        attributes: transformMapAttributesOut(
-          (state as MapByValueState).attributes,
-          (targetName: string) => {
-            const panelRef = (panelReferences ?? []).find(({ name }) => name === targetName);
-            if (panelRef) return panelRef;
+        attributes: transformMapAttributesOut(state.attributes, (targetName: string) => {
+          const panelRef = (panelReferences ?? []).find(({ name }) => name === targetName);
+          if (panelRef) return panelRef;
 
-            return (containerReferences ?? []).find(({ name }) => name === targetName);
-          }
-        ),
+          return (containerReferences ?? []).find(({ name }) => name === targetName);
+        }),
       };
     }
 

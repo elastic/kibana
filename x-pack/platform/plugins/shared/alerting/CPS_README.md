@@ -40,11 +40,11 @@ Both are serverless-only features that intersect during rule execution: the `fak
 When a rule is created with a system-generated API key, alerting creates **two** API keys in parallel:
 
 1. **ES API key** — via `security.authc.apiKeys.grantAsInternalUser`, stored as `apiKey` on the rule saved object
-2. **UIAM API key** (optional) — via `security.authc.apiKeys.uiam.grant`, stored as `uiamApiKey` on the rule saved object
+2. **UIAM API key** (optional) — via `security.authc.apiKeys.uiam.grantOrClone`, which clones a UIAM API key (the copy keeps its creator) and grants from any other credential, stored as `uiamApiKey` on the rule saved object
 
 Both keys are base64-encoded as `id:secret` and encrypted in the saved object. If the ES key creation fails after a UIAM key was created, the UIAM key is immediately invalidated to prevent orphans.
 
-The UIAM grant only occurs when:
+The UIAM key is only created when:
 - `shouldGrantUiam` is `true` (i.e., Core exposes the UIAM API: `core.security.authc.apiKeys.uiam` exists)
 - The incoming request has valid UIAM credentials (checked via `isUiamCredential`)
 
@@ -80,17 +80,9 @@ Both keys are stored as encrypted attributes on the rule saved object:
 | `apiKeyOwner` | Username of the key owner |
 | `apiKeyCreatedByUser` | `true` if the user authenticated with their own API key |
 
-#### Provisioning (Backfill for Existing Rules)
+#### Missing UIAM API Key Tagging
 
-The `UiamApiKeyProvisioningTask` runs on serverless deployments when the `alerting.rules.provisionUiamApiKeys` feature flag is enabled. It:
-
-1. Finds rules with system ES keys but no `uiamApiKey`
-2. Converts existing ES keys to UIAM keys via `security.authc.apiKeys.uiam.convert`
-3. Bulk-updates rule saved objects with the new UIAM keys
-4. Writes `uiam_api_keys_provisioning_status` saved objects for tracking
-5. Queues orphaned UIAM keys for invalidation on failure
-
-Rules that should have a UIAM key but don't are tagged with `Missing Universal Api Key` (the `MISSING_UIAM_API_KEY_TAG`).
+Before execution on serverless, rules that should have a UIAM key but don't are tagged with `Missing Elastic Cloud API Key` (the translated `MISSING_UIAM_API_KEY_TAG`). Once a UIAM key is present, the tag is removed. The legacy translated `Missing Universal Api Key` tag is replaced or removed during the same reconciliation.
 
 #### Invalidation
 
@@ -110,10 +102,6 @@ Both ES and UIAM keys are queued for invalidation during rule create, update, en
 | `xpack.alerting.invalidateApiKeysTask.interval` | duration | `'5m'` | How often the API key invalidation task runs |
 | `xpack.alerting.invalidateApiKeysTask.removalDelay` | duration | `'1h'` | Minimum age before a pending API key is invalidated |
 
-| Feature Flag | Description |
-|-------------|-------------|
-| `alerting.rules.provisionUiamApiKeys` | Enables the UIAM API key provisioning task and missing-key tagging (serverless only) |
-
 ## Structured Log Tags
 
 All UIAM-related log entries use structured tags for filtering:
@@ -130,5 +118,5 @@ All UIAM-related log entries use structured tags for filtering:
 Task Manager provides generic infrastructure that alerting leverages:
 
 - **Invalidation framework:** Alerting imports `runInvalidate` from `@kbn/task-manager-plugin/server` and passes both `invalidateApiKeyFn` (ES) and `invalidateUiamApiKeyFn` (UIAM) to handle both key types.
-- **Task scheduling:** Both the `UiamApiKeyProvisioningTask` and the `alerts_invalidate_api_keys` task are registered with and scheduled by Task Manager.
-- **Config schema:** Task Manager declares its own `api_key_type` enum (`'es'` | `'uiam'`) in its config, but this is **not used at runtime** in Task Manager's own execution pipeline. Rule-level UIAM key selection lives entirely in alerting's `rule_loader.ts`.
+- **Task scheduling:** The `alerts_invalidate_api_keys` task is registered with and scheduled by Task Manager.
+- **Config schema:** Task Manager declares its own `api_key_type` enum (`'es'` | `'uiam'`) in its config. When `grant_uiam_api_keys` is enabled, this setting selects which credential `EsAndUiamApiKeyStrategy.getApiKeyForFakeRequest` uses for task fake requests (UIAM, with fallback to the ES key when no UIAM key is available). Rule-level UIAM key selection for rule execution lives separately in alerting's `rule_loader.ts`, governed by `xpack.alerting.rules.apiKeyType`.

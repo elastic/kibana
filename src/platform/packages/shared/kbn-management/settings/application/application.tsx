@@ -14,12 +14,15 @@ import {
   EuiSpacer,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLoadingSpinner,
   Query,
   EuiTabs,
-  EuiCallOut,
 } from '@elastic/eui';
+import { KbnInfoCallout } from '@kbn/ui-callout';
+import { SettingDefinitionsLoadError } from '@kbn/management-settings-hooks';
 import { getCategoryCounts } from '@kbn/management-settings-utilities';
 import { Form } from '@kbn/management-settings-components-form';
+import type { ToastsStart } from '@kbn/core-notifications-browser';
 import type { SettingsTabs } from '@kbn/management-settings-types/tab';
 import { EmptyState } from './empty_state';
 import { i18nTexts } from './i18n_texts';
@@ -31,6 +34,8 @@ import { QueryInput } from './query_input';
 import { useServices } from './services';
 
 export const DATA_TEST_SUBJ_SETTINGS_TITLE = 'managementSettingsTitle';
+export const DATA_TEST_SUBJ_SETTINGS_LOAD_ERROR = 'managementSettingsLoadError';
+export const DATA_TEST_SUBJ_SETTINGS_LOADING = 'managementSettingsLoading';
 export const SPACE_SETTINGS_TAB_ID = 'space-settings';
 export const GLOBAL_SETTINGS_TAB_ID = 'global-settings';
 
@@ -53,6 +58,85 @@ function getQueryParam(url: string) {
   return '';
 }
 
+const SettingsLoadError = ({ error, onRetry }: { error: Error; onRetry: () => void }) => (
+  <SettingDefinitionsLoadError
+    error={error}
+    onRetry={onRetry}
+    title={i18nTexts.loadErrorTitle}
+    data-test-subj={DATA_TEST_SUBJ_SETTINGS_LOAD_ERROR}
+  />
+);
+
+const SettingsBody = ({
+  isLoading,
+  loadError,
+  onRetry,
+  selectedTab,
+  selectedTabId,
+  query,
+  onClearQuery,
+  getToastsService,
+  canSaveGlobalSettings,
+  canSaveSpaceSettings,
+}: {
+  isLoading: boolean;
+  loadError?: Error;
+  onRetry: () => void;
+  selectedTab: SettingsTabs[string];
+  selectedTabId: string;
+  query: Query;
+  onClearQuery: () => void;
+  getToastsService: () => ToastsStart;
+  canSaveGlobalSettings: boolean;
+  canSaveSpaceSettings: boolean;
+}) => {
+  if (isLoading) {
+    return (
+      <EuiFlexGroup justifyContent="center">
+        <EuiFlexItem grow={false}>
+          <EuiLoadingSpinner size="xl" data-test-subj={DATA_TEST_SUBJ_SETTINGS_LOADING} />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    );
+  }
+
+  if (loadError) {
+    return <SettingsLoadError error={loadError} onRetry={onRetry} />;
+  }
+
+  if (!selectedTab.fields.length) {
+    return <EmptyState queryText={query?.text} onClearQuery={onClearQuery} />;
+  }
+
+  return (
+    <>
+      <Form
+        fields={selectedTab.fields}
+        categoryCounts={selectedTab.categoryCounts}
+        isSavingEnabled={selectedTab.isSavingEnabled}
+        onClearQuery={onClearQuery}
+        scope={selectedTabId === SPACE_SETTINGS_TAB_ID ? 'namespace' : 'global'}
+      />
+      <EuiSpacer size="l" />
+      {selectedTab.sections.length > 0 &&
+        selectedTab.sections.map(({ Component, queryMatch }, index) => {
+          if (queryMatch(query.text)) {
+            return (
+              <Component
+                key={`component-${index}`}
+                toasts={getToastsService()}
+                enableSaving={{
+                  global: canSaveGlobalSettings,
+                  namespace: canSaveSpaceSettings,
+                }}
+              />
+            );
+          }
+        })}
+    </>
+  );
+};
+
 /**
  * Component for displaying the {@link SettingsApplication} component.
  */
@@ -70,9 +154,6 @@ export const SettingsApplication = () => {
     addUrlToHistory(search);
   };
 
-  const [spaceAllFields, globalAllFields] = useScopeFields();
-  const [spaceFilteredFields, globalFilteredFields] = useScopeFields(query);
-
   const {
     spaceSettings: { save: canSaveSpaceSettings },
     globalSettings: { save: canSaveGlobalSettings, show: canShowGlobalSettings },
@@ -81,9 +162,25 @@ export const SettingsApplication = () => {
     setBadge(readOnlyBadge);
   }
 
-  // Only enabled the Global settings tab if there are any global settings
-  // and if global settings can be shown
-  const globalTabEnabled = globalAllFields.length > 0 && canShowGlobalSettings;
+  const {
+    spaceAllFields,
+    spaceFilteredFields,
+    globalAllFields,
+    globalFilteredFields,
+    isSpaceLoading,
+    isGlobalLoading,
+    spaceError,
+    globalError,
+    retry,
+  } = useScopeFields({ query, includeGlobal: canShowGlobalSettings });
+
+  const [requestedTabId, setRequestedTabId] = useState(SPACE_SETTINGS_TAB_ID);
+
+  // Only enable the Global settings tab if global settings can be shown and there are any global
+  // settings. Whether there are any is unknown until they load, so keep the tab until then, and
+  // keep it to show the error if they fail to load.
+  const globalTabEnabled =
+    canShowGlobalSettings && (isGlobalLoading || !!globalError || globalAllFields.length > 0);
 
   const tabs: SettingsTabs = {
     [SPACE_SETTINGS_TAB_ID]: {
@@ -108,22 +205,37 @@ export const SettingsApplication = () => {
     };
   }
 
-  const [selectedTabId, setSelectedTabId] = useState(SPACE_SETTINGS_TAB_ID);
+  // The Global tab shows while settings load, and goes away if there are no global settings.
+  const selectedTabId = tabs[requestedTabId] ? requestedTabId : SPACE_SETTINGS_TAB_ID;
   const selectedTab = tabs[selectedTabId];
+  const isTabLoading = (id: string) =>
+    id === GLOBAL_SETTINGS_TAB_ID ? isGlobalLoading : isSpaceLoading;
+  const isSelectedTabLoading = isTabLoading(selectedTabId);
+
+  const title = (
+    <EuiText>
+      <h1 data-test-subj={DATA_TEST_SUBJ_SETTINGS_TITLE}>{i18nTexts.advancedSettingsTitle}</h1>
+    </EuiText>
+  );
+
+  if (spaceError) {
+    return (
+      <div>
+        {title}
+        <EuiSpacer size="m" />
+        <SettingsLoadError error={spaceError} onRetry={retry} />
+      </div>
+    );
+  }
 
   return (
     <div>
       <EuiFlexGroup>
-        <EuiFlexItem>
-          <EuiText>
-            <h1 data-test-subj={DATA_TEST_SUBJ_SETTINGS_TITLE}>
-              {i18nTexts.advancedSettingsTitle}
-            </h1>
-          </EuiText>
-        </EuiFlexItem>
+        <EuiFlexItem>{title}</EuiFlexItem>
         <EuiFlexItem>
           <QueryInput
             {...{ categories: Object.keys(selectedTab.categoryCounts), query, onQueryChange }}
+            isDisabled={isSelectedTabLoading}
           />
         </EuiFlexItem>
       </EuiFlexGroup>
@@ -136,47 +248,34 @@ export const SettingsApplication = () => {
                 id={id}
                 key={i}
                 name={tabs[id].name}
-                onChangeSelectedTab={() => setSelectedTabId(id)}
+                onChangeSelectedTab={() => setRequestedTabId(id)}
                 isSelected={id === selectedTabId}
+                // The form unmounts while a tab loads, which drops its unsaved changes.
+                isLoading={id !== selectedTabId && isTabLoading(id)}
               />
             ))}
           </EuiTabs>
           <EuiSpacer size="xl" />
-          <EuiCallOut announceOnMount={false} title={selectedTab.callOutTitle} iconType="warning">
-            <p>{selectedTab.callOutText}</p>
-          </EuiCallOut>
+          <KbnInfoCallout
+            announceOnMount={false}
+            title={selectedTab.callOutTitle}
+            text={selectedTab.callOutText}
+          />
         </>
       )}
       <EuiSpacer size="xl" />
-      {selectedTab.fields.length ? (
-        <>
-          <Form
-            fields={selectedTab.fields}
-            categoryCounts={selectedTab.categoryCounts}
-            isSavingEnabled={selectedTab.isSavingEnabled}
-            onClearQuery={() => onQueryChange()}
-            scope={selectedTabId === SPACE_SETTINGS_TAB_ID ? 'namespace' : 'global'}
-          />
-          <EuiSpacer size="l" />
-          {selectedTab.sections.length > 0 &&
-            selectedTab.sections.map(({ Component, queryMatch }, index) => {
-              if (queryMatch(query.text)) {
-                return (
-                  <Component
-                    key={`component-${index}`}
-                    toasts={getToastsService()}
-                    enableSaving={{
-                      global: canSaveGlobalSettings,
-                      namespace: canSaveSpaceSettings,
-                    }}
-                  />
-                );
-              }
-            })}
-        </>
-      ) : (
-        <EmptyState {...{ queryText: query?.text, onClearQuery: () => onQueryChange() }} />
-      )}
+      <SettingsBody
+        isLoading={isSelectedTabLoading}
+        loadError={selectedTabId === GLOBAL_SETTINGS_TAB_ID ? globalError : undefined}
+        onRetry={retry}
+        selectedTab={selectedTab}
+        selectedTabId={selectedTabId}
+        query={query}
+        onClearQuery={() => onQueryChange()}
+        getToastsService={getToastsService}
+        canSaveGlobalSettings={canSaveGlobalSettings}
+        canSaveSpaceSettings={canSaveSpaceSettings}
+      />
     </div>
   );
 };

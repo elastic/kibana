@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { lazy } from 'react';
+import React from 'react';
 
 import { actionTypeRegistryMock } from '../../../action_type_registry.mock';
 import userEvent from '@testing-library/user-event';
@@ -21,53 +21,6 @@ jest.mock('../../../lib/action_connector_api', () => ({
 }));
 
 const { loadActionTypes } = jest.requireMock('../../../lib/action_connector_api');
-
-describe('spec connector', () => {
-  let appMockRenderer: AppMockRenderer;
-  const onClose = jest.fn();
-  const onConnectorCreated = jest.fn();
-  const onTestConnector = jest.fn();
-  const actionTypeRegistry = actionTypeRegistryMock.create();
-
-  const specActionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
-    id: 'spec-connector',
-    actionConnectorFields: lazy(() => import('../connector_mock')),
-  });
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    actionTypeRegistry.has.mockReturnValue(true);
-    actionTypeRegistry.get.mockReturnValue(specActionTypeModel);
-    appMockRenderer = createAppMockRenderer();
-    appMockRenderer.coreStart.application.capabilities = {
-      ...appMockRenderer.coreStart.application.capabilities,
-      actions: { save: true, show: true },
-    };
-    loadActionTypes.mockResolvedValue([
-      {
-        id: specActionTypeModel.id,
-        name: 'Test spec connector',
-        enabledInConfig: true,
-        enabledInLicense: true,
-        minimumLicenseRequired: 'basic' as const,
-        supportedFeatureIds: ['alerting', 'siem'],
-      },
-    ]);
-  });
-
-  it('does not show the save and test', async () => {
-    appMockRenderer.render(
-      <CreateConnectorFlyout
-        actionTypeRegistry={actionTypeRegistry}
-        onClose={onClose}
-        onConnectorCreated={onConnectorCreated}
-        onTestConnector={onTestConnector}
-      />
-    );
-
-    expect(screen.queryByTestId('create-connector-flyout-save-test-btn')).not.toBeInTheDocument();
-  });
-});
 
 describe('spec connector with API fetch', () => {
   let appMockRenderer: AppMockRenderer;
@@ -230,7 +183,7 @@ describe('spec connector with API fetch', () => {
     });
   });
 
-  it('does not show save and test button for spec connectors', async () => {
+  it('does not show save and test button for non-testable spec connectors', async () => {
     appMockRenderer.render(
       <CreateConnectorFlyout
         actionTypeRegistry={actionTypeRegistry}
@@ -252,6 +205,32 @@ describe('spec connector with API fetch', () => {
     expect(screen.getByTestId('create-connector-flyout-save-btn')).toBeInTheDocument();
   });
 
+  it('shows save and test button for testable spec connectors', async () => {
+    loadActionTypes.mockResolvedValue([
+      {
+        ...specConnectorType,
+        isTestable: true,
+      },
+    ]);
+
+    appMockRenderer.render(
+      <CreateConnectorFlyout
+        actionTypeRegistry={actionTypeRegistry}
+        onClose={onClose}
+        onConnectorCreated={onConnectorCreated}
+        onTestConnector={onTestConnector}
+      />
+    );
+
+    await userEvent.click(await screen.findByTestId('spec-connector-test-card'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('nameInput')).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('create-connector-flyout-save-test-btn')).toBeInTheDocument();
+  });
+
   it('navigates back to connector list when pressing back button', async () => {
     appMockRenderer.render(
       <CreateConnectorFlyout
@@ -271,5 +250,185 @@ describe('spec connector with API fetch', () => {
 
     // Should show connector selection again
     expect(await screen.findByTestId('spec-connector-test-card')).toBeInTheDocument();
+  });
+
+  describe('spec version', () => {
+    const exactSpecVersion = '1.3';
+
+    const fillAndSave = async () => {
+      await userEvent.click(await screen.findByTestId('spec-connector-test-card'));
+      await userEvent.type(await screen.findByTestId('nameInput'), 'My spec connector');
+      await userEvent.type(
+        await screen.findByTestId('generator-field-secrets-apiKey'),
+        'my-api-key'
+      );
+      await userEvent.click(screen.getByTestId('create-connector-flyout-save-btn'));
+    };
+
+    beforeEach(() => {
+      appMockRenderer.coreStart.http.get = jest.fn().mockResolvedValue({
+        ...mockSpecResponse,
+        metadata: { ...mockSpecResponse.metadata, spec_version: exactSpecVersion },
+      });
+      appMockRenderer.coreStart.http.post = jest.fn().mockResolvedValue({
+        id: 'created-connector-id',
+        name: 'My spec connector',
+        connector_type_id: 'spec-connector-test',
+        config: {},
+        is_preconfigured: false,
+        is_deprecated: false,
+        is_missing_secrets: false,
+        is_system_action: false,
+        spec_version: exactSpecVersion,
+      });
+    });
+
+    it('posts the exact spec version resolved from the major selector on save', async () => {
+      appMockRenderer.coreStart.actions = {
+        ...appMockRenderer.coreStart.actions,
+        isCatalogEnabled: true,
+      };
+
+      appMockRenderer.render(
+        <CreateConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          onConnectorCreated={onConnectorCreated}
+        />
+      );
+
+      await fillAndSave();
+
+      expect(appMockRenderer.coreStart.http.get).toHaveBeenCalledWith(
+        '/internal/actions/connector_types/spec-connector-test/spec',
+        expect.objectContaining({ query: { version: '1' } })
+      );
+
+      await waitFor(() => {
+        expect(appMockRenderer.coreStart.http.post).toHaveBeenCalledTimes(1);
+      });
+      const [, { body }] = (appMockRenderer.coreStart.http.post as jest.Mock).mock.calls[0];
+      expect(JSON.parse(body)).toEqual(
+        expect.objectContaining({
+          connector_type_id: 'spec-connector-test',
+          spec_version: exactSpecVersion,
+        })
+      );
+      expect(onConnectorCreated).toHaveBeenCalledWith(
+        expect.objectContaining({ specVersion: exactSpecVersion })
+      );
+    });
+
+    it('omits the spec version on save when the catalog is enabled but the spec is unversioned', async () => {
+      appMockRenderer.coreStart.actions = {
+        ...appMockRenderer.coreStart.actions,
+        isCatalogEnabled: true,
+      };
+      appMockRenderer.coreStart.http.get = jest.fn().mockResolvedValue(mockSpecResponse);
+      appMockRenderer.coreStart.http.post = jest.fn().mockResolvedValue({
+        id: 'created-connector-id',
+        name: 'My spec connector',
+        connector_type_id: 'spec-connector-test',
+        config: {},
+        is_preconfigured: false,
+        is_deprecated: false,
+        is_missing_secrets: false,
+        is_system_action: false,
+      });
+
+      appMockRenderer.render(
+        <CreateConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          onConnectorCreated={onConnectorCreated}
+        />
+      );
+
+      await fillAndSave();
+
+      expect(appMockRenderer.coreStart.http.get).toHaveBeenCalledWith(
+        '/internal/actions/connector_types/spec-connector-test/spec',
+        expect.objectContaining({ query: { version: '1' } })
+      );
+
+      await waitFor(() => {
+        expect(appMockRenderer.coreStart.http.post).toHaveBeenCalledTimes(1);
+      });
+      const [, { body }] = (appMockRenderer.coreStart.http.post as jest.Mock).mock.calls[0];
+      expect(JSON.parse(body)).not.toHaveProperty('spec_version');
+      expect(onConnectorCreated).toHaveBeenCalledTimes(1);
+      expect(onConnectorCreated.mock.calls[0][0]).not.toHaveProperty('specVersion');
+    });
+
+    it('does not post a spec version when the catalog is disabled', async () => {
+      appMockRenderer.coreStart.actions = {
+        ...appMockRenderer.coreStart.actions,
+        isCatalogEnabled: false,
+      };
+      appMockRenderer.render(
+        <CreateConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          onConnectorCreated={onConnectorCreated}
+        />
+      );
+
+      await fillAndSave();
+
+      const [getPath, getOptions] = (appMockRenderer.coreStart.http.get as jest.Mock).mock.calls[0];
+      expect(getPath).toBe('/internal/actions/connector_types/spec-connector-test/spec');
+      expect(getOptions).not.toHaveProperty(['query', 'version']);
+
+      await waitFor(() => {
+        expect(appMockRenderer.coreStart.http.post).toHaveBeenCalledTimes(1);
+      });
+      const [, { body }] = (appMockRenderer.coreStart.http.post as jest.Mock).mock.calls[0];
+      expect(JSON.parse(body)).not.toHaveProperty('spec_version');
+    });
+  });
+
+  describe('documentation link resolution', () => {
+    it('derives the docs link from the connector id when the spec has no docsUrl', async () => {
+      appMockRenderer.render(
+        <CreateConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          onConnectorCreated={onConnectorCreated}
+        />
+      );
+
+      await userEvent.click(await screen.findByTestId('spec-connector-test-card'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('create-connector-flyout-header-docs-link')).toHaveAttribute(
+          'href',
+          `${appMockRenderer.coreStart.docLinks.links.alerting.connectors}/spec-connector-test-action-type`
+        );
+      });
+    });
+
+    it('links to the connectors index when the spec docsUrl is an empty string (no dedicated page)', async () => {
+      appMockRenderer.coreStart.http.get = jest.fn().mockResolvedValue({
+        ...mockSpecResponse,
+        metadata: { ...mockSpecResponse.metadata, docs_url: '' },
+      });
+
+      appMockRenderer.render(
+        <CreateConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          onConnectorCreated={onConnectorCreated}
+        />
+      );
+
+      await userEvent.click(await screen.findByTestId('spec-connector-test-card'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('create-connector-flyout-header-docs-link')).toHaveAttribute(
+          'href',
+          appMockRenderer.coreStart.docLinks.links.alerting.connectors
+        );
+      });
+    });
   });
 });

@@ -14,6 +14,7 @@ export enum CommandId {
   Attachment = 'attachment',
   Skill = 'skill',
   Sml = 'sml',
+  Mention = 'mention',
 }
 
 /**
@@ -21,7 +22,10 @@ export enum CommandId {
  */
 export interface CommandMenuComponentProps {
   readonly query: string;
+  readonly isAtStart?: boolean;
   readonly onSelect: (selection: CommandBadgeData) => void;
+  readonly onReplaceText?: (text: string) => void;
+  readonly onContentChange?: (hasContent: boolean, forQuery: string) => void;
 }
 
 /**
@@ -48,6 +52,8 @@ export interface CommandDefinition {
   readonly scheme: string;
   /** The character sequence that activates the command (e.g. '@', '/') */
   readonly sequence: string;
+  /** Sequences that activated the command before `sequence`, still found in labels of badges serialized then */
+  readonly legacySequences?: readonly string[];
   /** Human readable name to be used for a11y */
   readonly name: string;
   /** Component that will render the menu for this command */
@@ -66,18 +72,27 @@ export interface ActiveCommand {
   readonly command: CommandDefinition;
   /** Character offset where the command sequence starts in the full input text */
   readonly commandStartOffset: number;
+  /** Whether no non-whitespace content precedes the command trigger */
+  readonly isAtStart: boolean;
   /** The search query text typed after the command sequence */
   readonly query: string;
 }
 
 /**
- * Result of evaluating the current input text for command matches.
+ * Result of evaluating the current input text for command matches
  */
-export interface CommandMatchResult {
+export interface TextMatch {
   /** Whether a command is currently active */
   readonly isActive: boolean;
   /** The active command details, or null */
   readonly activeCommand: ActiveCommand | null;
+}
+
+/**
+ * Combines the text match with the mounted menu's own live content confirmation.
+ */
+export interface CommandMatchResult extends TextMatch {
+  readonly hasVisibleContent: boolean;
 }
 
 /**
