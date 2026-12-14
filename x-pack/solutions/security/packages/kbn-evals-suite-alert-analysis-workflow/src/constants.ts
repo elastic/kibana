@@ -20,6 +20,9 @@
 /** Alias the synthetic alerts are indexed into. Same alias the shipped workflow reads. */
 export const ALERTS_INDEX = '.alerts-security.alerts-default';
 
+/** Index template Kibana's alerting service installs for that alias (`getIndexTemplateAndPattern`). */
+export const ALERTS_INDEX_TEMPLATE = `${ALERTS_INDEX}-index-template`;
+
 /** Managed workflow id installed globally by the security solution plugin. */
 export const DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-alert-analysis';
 
