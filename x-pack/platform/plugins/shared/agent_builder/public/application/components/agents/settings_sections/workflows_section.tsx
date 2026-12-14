@@ -7,18 +7,19 @@
 
 import React from 'react';
 import { EuiFormRow, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
-import { useUiPrivileges } from '../../../../hooks/use_ui_privileges';
-import { labels } from '../../../../utils/i18n';
-import { WorkflowPicker } from '../../../tools/form/components/workflow/workflow_picker';
-import { FlyoutSection, subheadingDescriptionStyles } from './flyout_section';
+import { useUiPrivileges } from '../../../hooks/use_ui_privileges';
+import { labels } from '../../../utils/i18n';
+import { WorkflowPicker } from '../../tools/form/components/workflow/workflow_picker';
+import { AgentSettingsSection, subheadingDescriptionStyles } from './settings_section';
 
-const { editDetails: flyoutLabels } = labels.agentOverview;
+const { editDetails: sectionLabels } = labels.agentOverview;
 
 interface WorkflowBlockProps {
   title: string;
   description: string;
   fieldName: 'configuration.workflow_ids' | 'configuration.post_execution_workflow_ids';
   adminOnlyReason: string;
+  isDisabled: boolean;
 }
 
 const WorkflowBlock: React.FC<WorkflowBlockProps> = ({
@@ -26,6 +27,7 @@ const WorkflowBlock: React.FC<WorkflowBlockProps> = ({
   description,
   fieldName,
   adminOnlyReason,
+  isDisabled,
 }) => {
   const { isAdmin } = useUiPrivileges();
 
@@ -40,7 +42,7 @@ const WorkflowBlock: React.FC<WorkflowBlockProps> = ({
       </EuiText>
       <EuiSpacer size="s" />
       <EuiFormRow
-        label={flyoutLabels.workflowLabel}
+        label={sectionLabels.workflowLabel}
         labelAppend={
           <EuiText size="xs" color="subdued">
             {labels.common.optional}
@@ -49,30 +51,40 @@ const WorkflowBlock: React.FC<WorkflowBlockProps> = ({
         helpText={!isAdmin ? adminOnlyReason : undefined}
         fullWidth
       >
-        <WorkflowPicker name={fieldName} singleSelection={false} isDisabled={!isAdmin} />
+        <WorkflowPicker
+          name={fieldName}
+          singleSelection={false}
+          isDisabled={isDisabled || !isAdmin}
+        />
       </EuiFormRow>
     </>
   );
 };
 
-export const WorkflowsSection: React.FC = () => (
-  <FlyoutSection
-    title={flyoutLabels.workflowsTitle}
-    description={flyoutLabels.workflowsDescription}
-    data-test-subj="editDetailsWorkflowsSection"
+interface WorkflowsSectionProps {
+  isDisabled?: boolean;
+}
+
+export const WorkflowsSection: React.FC<WorkflowsSectionProps> = ({ isDisabled = false }) => (
+  <AgentSettingsSection
+    title={sectionLabels.workflowsTitle}
+    description={sectionLabels.workflowsDescription}
+    data-test-subj="agentSettingsWorkflowsSection"
   >
     <WorkflowBlock
-      title={flyoutLabels.workflowTitle}
-      description={flyoutLabels.workflowDescription}
+      title={sectionLabels.workflowTitle}
+      description={sectionLabels.workflowDescription}
       fieldName="configuration.workflow_ids"
-      adminOnlyReason={flyoutLabels.workflowAdminOnlyReason}
+      adminOnlyReason={sectionLabels.workflowAdminOnlyReason}
+      isDisabled={isDisabled}
     />
     <EuiSpacer size="l" />
     <WorkflowBlock
-      title={flyoutLabels.postExecutionWorkflowTitle}
-      description={flyoutLabels.postExecutionWorkflowDescription}
+      title={sectionLabels.postExecutionWorkflowTitle}
+      description={sectionLabels.postExecutionWorkflowDescription}
       fieldName="configuration.post_execution_workflow_ids"
-      adminOnlyReason={flyoutLabels.postExecutionWorkflowAdminOnlyReason}
+      adminOnlyReason={sectionLabels.postExecutionWorkflowAdminOnlyReason}
+      isDisabled={isDisabled}
     />
-  </FlyoutSection>
+  </AgentSettingsSection>
 );

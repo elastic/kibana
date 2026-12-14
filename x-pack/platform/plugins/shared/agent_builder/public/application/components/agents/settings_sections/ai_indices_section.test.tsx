@@ -11,21 +11,21 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { EuiProvider } from '@elastic/eui';
-import { useForm } from 'react-hook-form';
-import type { AgentFormData } from '../agent_form';
+import { FormProvider, useForm } from 'react-hook-form';
 import { AiIndicesSection } from './ai_indices_section';
+import type { AgentSettingsFormValues } from './types';
 
-jest.mock('../../../../hooks/use_is_context_engine_enabled', () => ({
+jest.mock('../../../hooks/use_is_context_engine_enabled', () => ({
   useIsContextEngineEnabled: () => mockIsContextEngineEnabled,
 }));
-jest.mock('../../../../hooks/ai_indices/use_list_ai_indices', () => ({
+jest.mock('../../../hooks/ai_indices/use_list_ai_indices', () => ({
   useListAiIndices: () => ({
     aiIndices: mockAvailableAiIndices,
     isLoading: mockListLoading,
     error: mockListError,
   }),
 }));
-jest.mock('../../../../hooks/ai_indices/use_agent_ai_indices_by_id', () => ({
+jest.mock('../../../hooks/ai_indices/use_agent_ai_indices_by_id', () => ({
   useAgentAiIndicesById: () => ({
     aiIndices: mockAgentAiIndices,
     isLoading: false,
@@ -49,19 +49,21 @@ let mockListLoading = false;
 
 const onSubmit = jest.fn();
 
-const TestForm: React.FC<{ assignedIds?: string[]; isFormDisabled?: boolean }> = ({
+const TestForm: React.FC<{ assignedIds?: string[]; isDisabled?: boolean }> = ({
   assignedIds = [],
-  isFormDisabled = false,
+  isDisabled = false,
 }) => {
-  const { control, handleSubmit } = useForm<AgentFormData>({
-    defaultValues: { configuration: { tools: [], ai_indices: assignedIds } },
+  const form = useForm<AgentSettingsFormValues>({
+    defaultValues: { configuration: { ai_indices: assignedIds } },
   });
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)}>
-      <AiIndicesSection control={control} agentId={AGENT_ID} isFormDisabled={isFormDisabled} />
-      <button type="submit">submit</button>
-    </form>
+    <FormProvider {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)}>
+        <AiIndicesSection agentId={AGENT_ID} isDisabled={isDisabled} />
+        <button type="submit">submit</button>
+      </form>
+    </FormProvider>
   );
 };
 
@@ -106,13 +108,13 @@ describe('AiIndicesSection', () => {
 
     renderSection();
 
-    expect(screen.queryByText('AI Indices')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agentSettingsAiIndicesSection')).not.toBeInTheDocument();
   });
 
   it('renders the section when the Context Engine is on', () => {
     renderSection();
 
-    expect(screen.getByText('AI Indices')).toBeInTheDocument();
+    expect(screen.getByTestId('agentSettingsAiIndicesSection')).toBeInTheDocument();
   });
 
   it('shows a callout when the AI Indices list failed to load', () => {
@@ -287,7 +289,7 @@ describe('AiIndicesSection', () => {
     });
 
     it('is disabled when the user cannot edit the agent', () => {
-      renderSection({ isFormDisabled: true });
+      renderSection({ isDisabled: true });
 
       expect(within(comboBox()).getByTestId('comboBoxSearchInput')).toBeDisabled();
     });

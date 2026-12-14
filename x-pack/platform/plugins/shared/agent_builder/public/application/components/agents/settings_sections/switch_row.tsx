@@ -8,7 +8,7 @@
 import React from 'react';
 import type { EuiSwitchProps } from '@elastic/eui';
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiSwitch, EuiText, EuiTitle } from '@elastic/eui';
-import { subheadingDescriptionStyles } from './flyout_section';
+import { subheadingDescriptionStyles } from './settings_section';
 
 interface SwitchRowProps extends Omit<EuiSwitchProps, 'label' | 'showLabel'> {
   title: string;
