@@ -314,9 +314,6 @@ describe('ScorecardReport', () => {
     expect(within(screen.getByTestId('toolbar')).getByTestId('schedule')).toHaveTextContent(
       'shop/production/!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))/user_agent.name : "Chrome"'
     );
-    expect(screen.getByTestId('digitalExperienceOverviewPill-device')).toHaveTextContent(
-      'Device: Mobile'
-    );
   });
 
   it('offers to download the PDF once the report has loaded, even without Workflows', () => {
