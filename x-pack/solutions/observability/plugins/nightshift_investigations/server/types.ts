@@ -82,6 +82,8 @@ export interface AlertContextProviderInput {
   /** The alert document (`_source`) the investigation starts from. */
   alert: Record<string, unknown>;
   spaceId: string;
+  /** The request the investigation starts with; read data with it so the caller's privileges apply. */
+  request: KibanaRequest;
   /** Aborted when the provider takes too long; pass it to Elasticsearch requests. */
   signal: AbortSignal;
 }

@@ -166,6 +166,7 @@ describe('triggerInvestigationStepDefinition', () => {
         expect(alertContext.provide).toHaveBeenCalledWith({
           alert: alertSource,
           spaceId: 'test-space',
+          request,
           signal: expect.any(AbortSignal),
         });
         expect(start).toHaveBeenCalledWith(

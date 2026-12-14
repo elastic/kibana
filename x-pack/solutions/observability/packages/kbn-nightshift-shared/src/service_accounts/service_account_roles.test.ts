@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { ensureNightshiftServiceAccountRoles } from './service_account_roles';
+import {
+  ensureNightshiftServiceAccountRoles,
+  NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES,
+} from './service_account_roles';
 
 describe('ensureNightshiftServiceAccountRoles', () => {
   const createClient = () => ({ security: { putRole: jest.fn().mockResolvedValue({}) } });
@@ -20,6 +23,19 @@ describe('ensureNightshiftServiceAccountRoles', () => {
       'nightshift_automations',
       'nightshift_detection',
     ]);
+  });
+
+  it('lets the automations account read SLO burn rate alerts and the SLO data behind them', () => {
+    const { applications, indices } =
+      NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES.nightshift_automations;
+
+    expect(applications?.flatMap(({ privileges }) => privileges)).toContain('feature_slo.read');
+    expect(indices).toContainEqual(
+      expect.objectContaining({
+        names: ['.slo-observability.*'],
+        privileges: expect.arrayContaining(['read']),
+      })
+    );
   });
 
   it('leaves Serverless, which has its own predefined roles, alone', async () => {

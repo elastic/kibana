@@ -65,8 +65,9 @@ it('adds the context of the provider registered for the alert rule type', async 
   const provide = jest.fn().mockResolvedValue('<rule_context>…</rule_context>');
   alertContextProviders.register({ ruleTypeIds: ['test.rule'], provide });
 
+  const request = { spaceId: 'default' };
   await handler({
-    request: { spaceId: 'default' },
+    request,
     getInvestigationsClient,
     getAlertsClient,
     getEpisodeLookup: jest.fn().mockReturnValue({ spaceId: 'default' }),
@@ -77,6 +78,7 @@ it('adds the context of the provider registered for the alert rule type', async 
   expect(provide).toHaveBeenCalledWith({
     alert,
     spaceId: 'default',
+    request,
     signal: expect.any(AbortSignal),
   });
   expect(start).toHaveBeenCalledWith(

@@ -139,7 +139,8 @@ const resolveAlertWithContext = async ({
       spaceId,
       getAlertsClient,
       getEpisodeLookup,
-      enrich: (snapshot, alert) => alertContextProviders.enrich({ snapshot, alert, spaceId }),
+      enrich: (snapshot, alert) =>
+        alertContextProviders.enrich({ snapshot, alert, spaceId, request }),
     });
     return resolved?.alert_version !== 'v2' && resolved?.rule_type_context
       ? { index, alert: resolved }
@@ -255,7 +256,8 @@ export const triggerInvestigationStepDefinition = (
               getAlertsClient,
               getEpisodeLookup,
               enrich: alertContextProviders
-                ? (snapshot, alert) => alertContextProviders.enrich({ snapshot, alert, spaceId })
+                ? (snapshot, alert) =>
+                    alertContextProviders.enrich({ snapshot, alert, spaceId, request })
                 : undefined,
             })
           : undefined;

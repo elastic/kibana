@@ -33,13 +33,18 @@ export const registerAlertContextProvider = ({
   nightshiftInvestigations.registerAlertContextProvider(
     createSloAlertContextProvider({
       logger,
-      getClients: async (spaceId, signal) => {
+      getClients: async ({ spaceId, signal, request }) => {
         const [coreStart] = await core.getStartServices();
-        const esClient = withAbortSignal(coreStart.elasticsearch.client.asInternalUser, signal);
+        // Read with the caller's privileges, like the SLO routes: an investigation started by a
+        // user or by the Nightshift service account only sees SLOs and data that identity can read.
+        const esClient = withAbortSignal(
+          coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
+          signal
+        );
         const burnRatesClient = new DefaultBurnRatesClient(esClient);
         return {
           repository: new DefaultSLODefinitionRepository(
-            coreStart.savedObjects.getUnsafeInternalClient().asScopedToNamespace(spaceId),
+            coreStart.savedObjects.getScopedClient(request).asScopedToNamespace(spaceId),
             logger
           ),
           burnRatesClient,

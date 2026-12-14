@@ -126,7 +126,12 @@ export const startInvestigationRoute = createNightshiftInvestigationsServerRoute
           alertIds: body.subject.ids,
           enrich: alertContextProviders
             ? (snapshot, alert) =>
-                alertContextProviders.enrich({ snapshot, alert, spaceId: lookup.spaceId })
+                alertContextProviders.enrich({
+                  snapshot,
+                  alert,
+                  spaceId: lookup.spaceId,
+                  request,
+                })
             : undefined,
           ...lookup,
         });

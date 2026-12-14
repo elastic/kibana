@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { MAX_RULE_TYPE_CONTEXT_LENGTH, type AlertSnapshot } from '../../common';
 import {
   ALERT_CONTEXT_PROVIDER_TIMEOUT_MS,
@@ -22,6 +22,7 @@ const snapshot: AlertSnapshot = {
   start: '2026-12-07T14:17:00.000Z',
 };
 const alert = { 'slo.id': 'checkout-availability' };
+const request = httpServerMock.createKibanaRequest();
 
 describe('createAlertContextProviderRegistry', () => {
   const logger = loggingSystemMock.createLogger();
@@ -32,13 +33,16 @@ describe('createAlertContextProviderRegistry', () => {
     registry.register({ ruleTypeIds: ['slo.rules.burnRate'], provide });
 
     expect(registry.has('slo.rules.burnRate')).toBe(true);
-    await expect(registry.enrich({ snapshot, alert, spaceId: 'space-1' })).resolves.toEqual({
+    await expect(
+      registry.enrich({ snapshot, alert, spaceId: 'space-1', request })
+    ).resolves.toEqual({
       ...snapshot,
       rule_type_context: '<slo_context>…</slo_context>',
     });
     expect(provide).toHaveBeenCalledWith({
       alert,
       spaceId: 'space-1',
+      request,
       signal: expect.any(AbortSignal),
     });
   });
@@ -47,13 +51,17 @@ describe('createAlertContextProviderRegistry', () => {
     const registry = createAlertContextProviderRegistry(logger);
 
     expect(registry.has('slo.rules.burnRate')).toBe(false);
-    await expect(registry.enrich({ snapshot, alert, spaceId: 'space-1' })).resolves.toBe(snapshot);
+    await expect(registry.enrich({ snapshot, alert, spaceId: 'space-1', request })).resolves.toBe(
+      snapshot
+    );
 
     registry.register({
       ruleTypeIds: ['slo.rules.burnRate'],
       provide: jest.fn().mockResolvedValue(undefined),
     });
-    await expect(registry.enrich({ snapshot, alert, spaceId: 'space-1' })).resolves.toBe(snapshot);
+    await expect(registry.enrich({ snapshot, alert, spaceId: 'space-1', request })).resolves.toBe(
+      snapshot
+    );
   });
 
   it('refuses a second provider for the same rule type', () => {
@@ -72,7 +80,9 @@ describe('createAlertContextProviderRegistry', () => {
       provide: jest.fn().mockRejectedValue(new Error('SLO not found')),
     });
 
-    await expect(registry.enrich({ snapshot, alert, spaceId: 'space-1' })).resolves.toBe(snapshot);
+    await expect(registry.enrich({ snapshot, alert, spaceId: 'space-1', request })).resolves.toBe(
+      snapshot
+    );
     expect(logger.warn).toHaveBeenCalledWith(
       'Alert context provider for rule type slo.rules.burnRate failed: SLO not found'
     );
@@ -91,7 +101,7 @@ describe('createAlertContextProviderRegistry', () => {
         },
       });
 
-      const enriched = registry.enrich({ snapshot, alert, spaceId: 'space-1' });
+      const enriched = registry.enrich({ snapshot, alert, spaceId: 'space-1', request });
       expect(providerSignal?.aborted).toBe(false);
       await jest.advanceTimersByTimeAsync(ALERT_CONTEXT_PROVIDER_TIMEOUT_MS);
 
@@ -116,6 +126,7 @@ describe('createAlertContextProviderRegistry', () => {
       snapshot,
       alert,
       spaceId: 'space-1',
+      request,
     });
 
     expect(context).toHaveLength(MAX_RULE_TYPE_CONTEXT_LENGTH);

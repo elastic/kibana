@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { AlertContextProvider } from '@kbn/nightshift-investigations-plugin/server';
 import {
   ALERT_ACTION_GROUP,
@@ -48,7 +48,11 @@ export interface SloAlertContextClients {
 }
 
 interface CreateSloAlertContextProviderParams {
-  getClients: (spaceId: string, signal: AbortSignal) => Promise<SloAlertContextClients>;
+  getClients: (params: {
+    spaceId: string;
+    signal: AbortSignal;
+    request: KibanaRequest;
+  }) => Promise<SloAlertContextClients>;
   logger: Logger;
 }
 
@@ -149,7 +153,7 @@ export const createSloAlertContextProvider = ({
   logger,
 }: CreateSloAlertContextProviderParams): AlertContextProvider => ({
   ruleTypeIds: [SLO_BURN_RATE_RULE_TYPE_ID],
-  provide: async ({ alert, spaceId, signal }) => {
+  provide: async ({ alert, spaceId, request, signal }) => {
     const parsed = sloAlertSchema.safeParse(alert);
     if (!parsed.success) return undefined;
 
@@ -162,7 +166,11 @@ export const createSloAlertContextProvider = ({
       [ALERT_GROUP]: groups,
       [ALERT_RULE_PARAMETERS]: { windows: ruleWindows },
     } = parsed.data;
-    const { repository, burnRatesClient, summaryClient } = await getClients(spaceId, signal);
+    const { repository, burnRatesClient, summaryClient } = await getClients({
+      spaceId,
+      signal,
+      request,
+    });
     const slo = await findSlo(repository, sloId);
     if (!slo) {
       logger.debug(`SLO ${sloId} not found in space ${spaceId}`);

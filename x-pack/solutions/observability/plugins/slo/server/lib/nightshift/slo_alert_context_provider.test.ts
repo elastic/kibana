@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { httpServerMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   ALERT_ACTION_GROUP,
@@ -66,6 +67,7 @@ const createAlert = (overrides: Record<string, unknown> = {}): Record<string, un
 });
 
 const signal = new AbortController().signal;
+const request = httpServerMock.createKibanaRequest();
 
 const setup = () => {
   const repository = createSLORepositoryMock();
@@ -124,9 +126,14 @@ describe('createSloAlertContextProvider', () => {
   it('computes the burn rates at the alert start, one long and one short lookback per window', async () => {
     const { provider, getClients, repository, burnRatesClient, summaryClient } = setup();
 
-    const text = await provider.provide({ alert: createAlert(), spaceId: 'default', signal });
+    const text = await provider.provide({
+      alert: createAlert(),
+      spaceId: 'default',
+      request,
+      signal,
+    });
 
-    expect(getClients).toHaveBeenCalledWith('default', signal);
+    expect(getClients).toHaveBeenCalledWith({ spaceId: 'default', signal, request });
     expect(repository.findById).toHaveBeenCalledWith('admin-console-availability');
     expect(burnRatesClient.calculate).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'admin-console-availability' }),
@@ -153,7 +160,12 @@ describe('createSloAlertContextProvider', () => {
   it('builds the bad events evidence over the delayed fired long window, scoped to the instance', async () => {
     const { provider } = setup();
 
-    const text = await provider.provide({ alert: createAlert(), spaceId: 'default', signal });
+    const text = await provider.provide({
+      alert: createAlert(),
+      spaceId: 'default',
+      request,
+      signal,
+    });
 
     // 3 minutes of delay: 1m fixed interval + 1m sync delay + 1m frequency.
     expect(text).toContain(
@@ -171,6 +183,7 @@ describe('createSloAlertContextProvider', () => {
         [ALERT_REASON]: 'SUPPRESSED - HIGH: The burn rate for the past 6h is 6.2.',
       }),
       spaceId: 'default',
+      request,
       signal,
     });
 
@@ -186,6 +199,7 @@ describe('createSloAlertContextProvider', () => {
     const text = await provider.provide({
       alert: createAlert({ [SLO_REVISION_FIELD]: 0 }),
       spaceId: 'default',
+      request,
       signal,
     });
 
@@ -196,7 +210,12 @@ describe('createSloAlertContextProvider', () => {
     const { provider, burnRatesClient, logger } = setup();
     burnRatesClient.calculate.mockRejectedValue(new Error('search_phase_execution_exception'));
 
-    const text = await provider.provide({ alert: createAlert(), spaceId: 'default', signal });
+    const text = await provider.provide({
+      alert: createAlert(),
+      spaceId: 'default',
+      request,
+      signal,
+    });
 
     expect(text).toContain(
       '    Critical (threshold 14.4): long 1h n/a, short 5m n/a, current action group'
@@ -211,7 +230,12 @@ describe('createSloAlertContextProvider', () => {
     const { provider, summaryClient, logger } = setup();
     summaryClient.computeSummary.mockRejectedValue(new Error('index_not_found'));
 
-    const text = await provider.provide({ alert: createAlert(), spaceId: 'default', signal });
+    const text = await provider.provide({
+      alert: createAlert(),
+      spaceId: 'default',
+      request,
+      signal,
+    });
 
     expect(text).toContain('summary now: unavailable');
     expect(text).toContain('long 1h 14.5, short 5m 50');
@@ -226,6 +250,7 @@ describe('createSloAlertContextProvider', () => {
     const text = await provider.provide({
       alert: createAlert({ [SLO_ID_FIELD]: undefined }),
       spaceId: 'default',
+      request,
       signal,
     });
 
@@ -239,7 +264,12 @@ describe('createSloAlertContextProvider', () => {
     controller.abort();
 
     await expect(
-      provider.provide({ alert: createAlert(), spaceId: 'default', signal: controller.signal })
+      provider.provide({
+        alert: createAlert(),
+        spaceId: 'default',
+        request,
+        signal: controller.signal,
+      })
     ).rejects.toThrow();
 
     expect(burnRatesClient.calculate).not.toHaveBeenCalled();
@@ -250,7 +280,12 @@ describe('createSloAlertContextProvider', () => {
     const { provider, repository, burnRatesClient } = setup();
     repository.findById.mockRejectedValue(new SLONotFound('SLO [x] not found'));
 
-    const text = await provider.provide({ alert: createAlert(), spaceId: 'default', signal });
+    const text = await provider.provide({
+      alert: createAlert(),
+      spaceId: 'default',
+      request,
+      signal,
+    });
 
     expect(text).toBeUndefined();
     expect(burnRatesClient.calculate).not.toHaveBeenCalled();

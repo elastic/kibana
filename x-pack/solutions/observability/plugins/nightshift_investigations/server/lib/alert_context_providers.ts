@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { MAX_RULE_TYPE_CONTEXT_LENGTH, type AlertSnapshot } from '../../common';
 import type { AlertContextProvider } from '../types';
 
@@ -17,6 +17,7 @@ export interface AlertContextProviderRegistry {
     snapshot: AlertSnapshot;
     alert: Record<string, unknown>;
     spaceId: string;
+    request: KibanaRequest;
   }) => Promise<AlertSnapshot>;
 }
 
@@ -62,14 +63,14 @@ export const createAlertContextProviderRegistry = (
       provider.ruleTypeIds.forEach((ruleTypeId) => providers.set(ruleTypeId, provider));
     },
     has: (ruleTypeId) => providers.has(ruleTypeId),
-    enrich: async ({ snapshot, alert, spaceId }) => {
+    enrich: async ({ snapshot, alert, spaceId, request }) => {
       const { rule_type_id: ruleTypeId } = snapshot;
       const provider = providers.get(ruleTypeId);
       if (!provider) return snapshot;
       const controller = new AbortController();
       try {
         const context = await withTimeout(
-          provider.provide({ alert, spaceId, signal: controller.signal }),
+          provider.provide({ alert, spaceId, request, signal: controller.signal }),
           ALERT_CONTEXT_PROVIDER_TIMEOUT_MS,
           () => controller.abort()
         );
