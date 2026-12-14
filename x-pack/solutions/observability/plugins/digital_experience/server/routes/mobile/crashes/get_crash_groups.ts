@@ -73,7 +73,7 @@ const toCrashGroup = (
   users: row[RESULT_COLUMNS.users],
   events: row[RESULT_COLUMNS.events],
   sessions: row[RESULT_COLUMNS.sessions],
-  // The lookback reaches at least as far back as the range, on the OS filter alone.
+  // The lookback reaches at least as far back as the range, of the environment and OS filter alone.
   firstSeen: history
     ? {
         time: history[RESULT_COLUMNS.firstSeen],
@@ -91,8 +91,8 @@ const toCrashGroup = (
  * An application's crash groups in the range from the crash group summaries, the most affected
  * users first. Each group's first crash is looked for in the lookback, and the group is marked new
  * when only the newest release of the selected OS crashed that way in it, whatever the other page
- * filters. Groups of EDOT
- * iOS reports are never marked new: their fingerprint changes with every build.
+ * filters and the KQL query. Groups of EDOT iOS reports are never marked new: their fingerprint
+ * changes with every build.
  */
 export const getCrashGroups = async ({
   esClient,
@@ -106,8 +106,8 @@ export const getCrashGroups = async ({
 }: GetCrashGroupsListParams): Promise<MobileCrashGroup[]> => {
   const { serviceName, filters: pageFilters } = filters;
   // A group's history and the newest release are those of the selected OS, whose builds can number
-  // their releases apart; any other page filter would make a group new for a device or country it
-  // only now reached.
+  // their releases apart; any other page filter or the KQL query would make a group new for a device
+  // or country it only now reached.
   const releaseScope: MobilePanelFilters = {
     serviceName,
     filters: pageFilters?.os ? { os: pageFilters.os } : undefined,

@@ -1459,8 +1459,8 @@ before the crash, each read for one session located through the summaries.
   counted, so a crash not summarized yet never relabels it; a user who can't read the logs
   gets the groups without them, as partial. "New in" and the first crash come from the same
   summaries over `CRASH_NEW_LOOKBACK_DAYS` (or the range, if longer), of the service, environment
-  and OS filter whatever the other page filters, so a group is never new for a device or country it
-  only now reached, while an OS whose builds number their releases apart keeps its own newest
+  and OS filter whatever the other page filters and the KQL query (the column tooltips say so), so a
+  group is never new for a device or country it only now reached, while an OS whose builds number their releases apart keeps its own newest
   release: a group is new when the newest release, by `withLatestReleases` over the session summaries, is its only one
   in the lookback, never one of EDOT iOS reports nor one with an unversioned crash, and never when
   the mobile summaries don't reach back over the whole lookback (`SummariesReach.from`) or a

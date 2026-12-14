@@ -447,6 +447,7 @@ describe('getCrashGroups', () => {
       history: [historyRow('npe')],
       latest: [{ latest_release: '4.2.0' }],
     });
+    const kuery = { match: { 'device.model.identifier': 'Pixel 8' } };
 
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
@@ -459,6 +460,7 @@ describe('getCrashGroups', () => {
           release: [{ value: '4.2.0', exclude: false }],
           country: [{ value: 'ES', exclude: false }],
         },
+        kuery,
       },
       start: START,
       end: END,
@@ -474,12 +476,13 @@ describe('getCrashGroups', () => {
         { terms: { kind: ['crash'] } },
         { terms: { 'os.name': ['Android'] } },
         { terms: { release: ['4.2.0'] } },
+        kuery,
         { range: { times: { gte: START, lt: END, format: 'epoch_millis' } } },
       ])
     );
     // The first crash and the new check look 30 days back on the selected OS, whose builds can
-    // number their releases apart, whatever the other page filters, so a group is never new for a
-    // device or country it only now reached.
+    // number their releases apart, whatever the other page filters and the query, so a group is
+    // never new for a device or country it only now reached.
     expect(historyRequest.query).toContain('WHERE fingerprint IN ("npe")');
     expect(filtersOf(historyRequest)).toEqual(
       expect.arrayContaining([
@@ -499,7 +502,7 @@ describe('getCrashGroups', () => {
     for (const request of [historyRequest, latestRequest]) {
       const filter = JSON.stringify(request.filter);
       expect(filter).toContain('production');
-      expect(filter).not.toMatch(/4\.2\.0|"ES"/);
+      expect(filter).not.toMatch(/4\.2\.0|"ES"|Pixel 8/);
     }
   });
 

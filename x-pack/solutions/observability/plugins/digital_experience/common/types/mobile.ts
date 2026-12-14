@@ -251,7 +251,7 @@ export interface MobileCrashGroup {
   users: number;
   events: number;
   sessions: number;
-  /** The first crash in the lookback on the OS filter alone, which reaches back past a shorter range. */
+  /** The first crash in the lookback, of the environment and OS filter alone, which reaches back past a shorter range. */
   firstSeen: CrashGroupSeen;
   /** The last crash in the range and filters. */
   lastSeen: CrashGroupSeen;
