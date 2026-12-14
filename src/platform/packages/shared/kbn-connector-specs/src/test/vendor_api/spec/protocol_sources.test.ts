@@ -571,6 +571,33 @@ describe('protocol sources', () => {
       ]);
     });
 
+    it('compares the branches of a combinator one by one while there are as many', () => {
+      // GitHub's pull_request_read gained `auto_merge` in one branch of its output's oneOf.
+      const withOutput = (branches: unknown[]) =>
+        JSON.stringify({
+          tools: [
+            { name: 'read', inputSchema: { type: 'object' }, outputSchema: { oneOf: branches } },
+          ],
+        });
+      const pull = (extra: Record<string, unknown> = {}) => ({
+        type: 'object',
+        required: ['number', ...Object.keys(extra)],
+        properties: { number: { type: 'integer' }, ...extra },
+      });
+      const diff = { type: 'object', properties: { diff: { type: 'string' } } };
+      const autoMerge = { auto_merge: { anyOf: [{ type: 'null' }, { type: 'object' }] } };
+
+      expect(
+        diffOf('mcp', withOutput([pull(), diff]), withOutput([pull(autoMerge), diff]))
+      ).toEqual([
+        ['non-breaking', 'mcp-output-required-changed'],
+        ['non-breaking', 'mcp-output-property-added'],
+      ]);
+      expect(
+        diffOf('mcp', withOutput([pull(), diff]), withOutput([pull(), diff, { type: 'null' }]))
+      ).toEqual([['breaking', 'mcp-output-schema-changed']]);
+    });
+
     it('compares enum values by content, so unchanged objects are no change', () => {
       const withEnum = (values: unknown[]) =>
         projectProtocolSpec(
