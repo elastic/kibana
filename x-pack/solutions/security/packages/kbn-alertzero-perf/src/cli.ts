@@ -52,6 +52,7 @@ import { enrichDocsWithEstimatedCost } from './collect/estimate_cost';
 import { fetchPriceCatalog } from './collect/price_catalog';
 import { buildMetricQueries } from './collect/queries';
 import { withCanonicalWorkflowIds } from './collect/workflow_id_map';
+import { parseDrainMs, sleepDrain } from './drain';
 import type { LlmMode, RunManifest } from './manifest';
 import { LLM_MODES, createRunId, getManifestPath, readManifest, writeManifest } from './manifest';
 
@@ -396,14 +397,22 @@ export const runCli = (): Promise<void> =>
       name: 'collect',
       description: 'Query the run metrics from the project and store them',
       flags: {
-        string: ['run-id', 'to'],
+        string: ['run-id', 'to', 'drain'],
         help: `
           --run-id           run to collect
           --to               end of the window as a UTC ISO timestamp, defaults to now
+          --drain            wait this long before querying (e.g. 5m) so in-flight Worker
+                             batches can finish after Geneve stops
         `,
       },
       run: async ({ log, flagsReader, stateDir, cloud: getCloud }) => {
         const manifest = await loadManifest(stateDir, flagsReader.string('run-id'));
+        const drain = flagsReader.string('drain');
+        if (drain) {
+          const ms = parseDrainMs(drain);
+          log.info(`Draining ${drain} (${ms}ms) before collect`);
+          await sleepDrain(drain);
+        }
         const auth = await resolveTargetAuth({ project: manifest.project, getCloud, log });
         const collectedAt = new Date().toISOString();
         const window = {

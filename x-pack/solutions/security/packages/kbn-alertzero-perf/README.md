@@ -24,7 +24,7 @@ Cost per day is the Worker runs per day from a capacity run times the cost per r
 
 ```sh
 node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs up --llm mock --triggers-per-second 1 --finish-within 24h
-node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs collect --run-id az-perf-20261210-153000
+node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs collect --run-id az-perf-20261210-153000 --drain 5m
 node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs down --run-id az-perf-20261210-153000
 ```
 
@@ -32,8 +32,9 @@ node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs down 
 works even if a later step fails. The manifest holds no credentials: `collect` resets the
 project's internal credentials when it needs them. `collect` can run more than once, for example
 every few hours during a long run; every row carries the run id, LLM mode, trigger rate, Kibana
-image and window. `workflow_runs` rows count `completed`, `failed`, `skipped`, `cancelled` and
-`running`, and add `workflow_id_canonical` so legacy ids (for example
+image and window. Pass `--drain 5m` (or `30s` / `1h`) so `collect` waits for in-flight Worker
+batches after Geneve stops before querying. `workflow_runs` rows count `completed`, `failed`,
+`skipped`, `cancelled` and `running`, and add `workflow_id_canonical` so legacy ids (for example
 `system-security-alert-analysis` → `system-security-floor-alert-analysis`) line up with current
 Worker paths. Use `mergeWorkflowRunsByCanonicalId` from `src/collect/workflow_id_map.ts` when
 comparing an older baseline NDJSON to a new run.
@@ -96,8 +97,9 @@ and skips advanced settings a `uiSettings.overrides` entry pins.
    names one, creates an OpenAI compatible connector for it, and pins the efficient, balanced,
    frontier and template tiers to it.
 4. Installs the prebuilt rules and enables up to 500 KQL and EQL rules, the ones Geneve can trigger.
-5. Creates each Worker's service account and enables the Worker. Continuous Threat Hunt is left
-   out because serverless refuses to enable it.
+5. Creates each Worker's service account and enables the Worker, with short-run schedule overrides
+   (Alert Triage `1m`, Rule Coverage and Rule Tuning `15m`; Attack Discovery keeps its product
+   default). Continuous Threat Hunt is left out because serverless refuses to enable it.
 6. Creates an Elasticsearch API key, stores it as a new version of the Geneve Secret Manager secret,
    and starts Geneve through obvious-controller with `obc execute`. The execution id goes into the
    manifest so `down` can cancel Geneve before deleting the project.

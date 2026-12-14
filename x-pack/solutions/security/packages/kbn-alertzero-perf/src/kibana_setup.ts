@@ -47,6 +47,17 @@ export const DEFAULT_WORKER_IDS: readonly string[] = [
   SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
 ];
 
+/**
+ * Schedule overrides for short perf / cost runs. Product defaults (triage 15m, coverage 1h,
+ * tuning 2h) leave almost no LLM work in a ~20m Geneve window; these intervals keep several
+ * triage sweeps and a chance of coverage/tuning ticks without changing Attack Discovery (24h).
+ */
+export const PERF_WORKER_SCHEDULE_INTERVALS: Readonly<Record<string, string>> = {
+  [SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID]: '1m',
+  [SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID]: '15m',
+  [SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID]: '15m',
+};
+
 const TIER_FEATURE_IDS: readonly string[] = [
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_BALANCED_INFERENCE_FEATURE_ID,
@@ -359,10 +370,13 @@ export const enableWorkers = async ({
   kbn,
   log,
   workerIds,
+  scheduleIntervals = PERF_WORKER_SCHEDULE_INTERVALS,
 }: {
   kbn: KibanaRequester;
   log: ToolingLog;
   workerIds: readonly string[];
+  /** Per-Worker `scheduleInterval` overrides; omit or pass `{}` to keep product defaults. */
+  scheduleIntervals?: Readonly<Record<string, string>>;
 }): Promise<void> => {
   for (const workerId of workerIds) {
     const serviceAccountId = await ensureWorkerServiceAccount(kbn, workerId);
@@ -372,14 +386,23 @@ export const enableWorkers = async ({
       headers: versionHeader(API_VERSIONS.internal.v1),
     });
     const current = data.workers.find(({ id }) => id === workerId);
-    log.info(`Enabling Worker ${workerId}`);
+    const scheduleInterval = scheduleIntervals[workerId];
+    const settings: { serviceAccountId: string; scheduleInterval?: string } = {
+      serviceAccountId,
+      ...(scheduleInterval ? { scheduleInterval } : {}),
+    };
+    log.info(
+      scheduleInterval
+        ? `Enabling Worker ${workerId} (scheduleInterval=${scheduleInterval})`
+        : `Enabling Worker ${workerId}`
+    );
     await kbn.request({
       method: 'PATCH',
       path: buildWorkerUrl(workerId),
       headers: versionHeader(API_VERSIONS.internal.v1),
       body: {
         enabled: true,
-        settings: { serviceAccountId },
+        settings,
         settingsRevision: current?.settingsRevision ?? null,
       },
     });

@@ -5,9 +5,19 @@
  * 2.0.
  */
 
+import {
+  SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
+  SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
+  SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
+  SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
+} from '@kbn/alertzero-common';
 import { ToolingLog } from '@kbn/tooling-log';
 import type { KibanaRequester } from './auth';
-import { enableAlertZeroSettings } from './kibana_setup';
+import {
+  PERF_WORKER_SCHEDULE_INTERVALS,
+  enableAlertZeroSettings,
+  enableWorkers,
+} from './kibana_setup';
 
 const createRequester = (settings: Record<string, object>) => {
   const request = jest.fn().mockImplementation(async ({ method }: { method: string }) => ({
@@ -50,5 +60,74 @@ describe('enableAlertZeroSettings', () => {
     await enableAlertZeroSettings(kbn, new ToolingLog());
 
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PERF_WORKER_SCHEDULE_INTERVALS', () => {
+  it('shortens triage, coverage and tuning for short cost runs', () => {
+    expect(PERF_WORKER_SCHEDULE_INTERVALS).toEqual({
+      [SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID]: '1m',
+      [SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID]: '15m',
+      [SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID]: '15m',
+    });
+  });
+});
+
+describe('enableWorkers', () => {
+  it('enables each Worker with the perf schedule override when declared', async () => {
+    const request = jest
+      .fn()
+      .mockImplementation(async ({ method, path }: { method: string; path: string }) => {
+        if (method === 'GET' && path.includes('/security/roles/')) {
+          return { data: {} };
+        }
+        if (method === 'GET' && path.includes('/security/service_account')) {
+          return { data: { serviceAccounts: [] } };
+        }
+        if (method === 'POST' && path.includes('/security/service_account')) {
+          return { data: { id: 'sa-1' } };
+        }
+        if (method === 'GET' && path.includes('/alertzero/workers')) {
+          return {
+            data: {
+              workers: [
+                { id: SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID, settingsRevision: 2 },
+                { id: SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID, settingsRevision: null },
+              ],
+            },
+          };
+        }
+        return { data: {} };
+      });
+    const kbn: KibanaRequester = { request: request as KibanaRequester['request'] };
+
+    await enableWorkers({
+      kbn,
+      log: new ToolingLog(),
+      workerIds: [
+        SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
+        SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
+      ],
+    });
+
+    const patches = request.mock.calls
+      .map(([args]) => args)
+      .filter((args: { method: string }) => args.method === 'PATCH');
+    expect(patches).toEqual([
+      expect.objectContaining({
+        body: {
+          enabled: true,
+          settingsRevision: 2,
+          settings: { serviceAccountId: 'sa-1', scheduleInterval: '1m' },
+        },
+      }),
+      expect.objectContaining({
+        body: {
+          enabled: true,
+          settingsRevision: null,
+          settings: { serviceAccountId: 'sa-1' },
+        },
+      }),
+    ]);
   });
 });
