@@ -19,7 +19,7 @@ import {
   secCasesV2All,
   secCasesV2NoCreateCommentWithReopen,
   secCasesV3All,
-  secRead,
+  secReadCasesRead,
 } from '../fixtures/roles';
 
 interface Scenario {
@@ -29,7 +29,7 @@ interface Scenario {
 
 const cannotChangeAssignee: Scenario[] = [
   { name: 'secCasesV2NoCreateCommentWithReopen', role: secCasesV2NoCreateCommentWithReopen },
-  { name: 'secRead', role: secRead },
+  { name: 'secReadCasesRead', role: secReadCasesRead },
 ];
 const canChangeAssignee: Scenario[] = [
   { name: 'secAll', role: secAll },

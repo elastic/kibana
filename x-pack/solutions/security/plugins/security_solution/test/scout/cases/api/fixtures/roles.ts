@@ -22,7 +22,6 @@ export const secAllCasesRead = buildRole({ siem: ['all'], securitySolutionCases:
 export const secAllCasesNone = buildRole({ siem: ['all'] });
 export const secReadCasesAll = buildRole({ siem: ['read'], securitySolutionCases: ['all'] });
 export const secReadCasesRead = buildRole({ siem: ['read'], securitySolutionCases: ['read'] });
-export const secRead = buildRole({ siem: ['read'], securitySolutionCases: ['read'] });
 export const secReadCasesNone = buildRole({ siem: ['read'] });
 export const secCasesV2NoReopenWithCreateComment = buildRole({
   siem: ['all'],
