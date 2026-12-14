@@ -433,4 +433,32 @@ describe('parseAlerts', () => {
       'https://kibana.example.com/s/space-a/app/observability/alerting/alerts/e1'
     );
   });
+
+  it('keeps routing.tags from the latest event and omits a missing or empty list', () => {
+    const base = {
+      last_event_timestamp: '2026-01-22T07:10:00.000Z',
+      rule_id: 'r1',
+      source: 'internal',
+      space_id: 'default',
+      group_hash: 'h1',
+      alert_id: 'e1',
+      alert_status: 'active' as const,
+      severity: null,
+    };
+
+    const [withTags, withOneTag, withoutTags, withEmptyTags] = parseAlerts(
+      [
+        { ...base, routing_tags: ['sre', 'payments'] },
+        { ...base, alert_id: 'e2', routing_tags: 'sre' },
+        { ...base, alert_id: 'e3', routing_tags: null },
+        { ...base, alert_id: 'e4', routing_tags: [] },
+      ],
+      MOCK_KIBANA_BASE_URL
+    );
+
+    expect(withTags.routing_tags).toEqual(['sre', 'payments']);
+    expect(withOneTag.routing_tags).toEqual(['sre']);
+    expect(withoutTags).not.toHaveProperty('routing_tags');
+    expect(withEmptyTags).not.toHaveProperty('routing_tags');
+  });
 });

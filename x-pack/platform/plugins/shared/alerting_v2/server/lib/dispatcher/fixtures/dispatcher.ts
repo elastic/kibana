@@ -30,6 +30,7 @@ export const createDispatchableAlertEventsResponse = (
       { name: 'alert_id', type: 'keyword' },
       { name: 'alert_status', type: 'keyword' },
       { name: 'severity', type: 'keyword' },
+      { name: 'routing_tags', type: 'keyword' },
     ],
     values: alerts.map((alert) => [
       alert.last_event_timestamp,
@@ -40,6 +41,7 @@ export const createDispatchableAlertEventsResponse = (
       alert.alert_id,
       alert.alert_status,
       alert.severity ?? null,
+      alert.routing_tags ?? null,
     ]),
   };
 };
