@@ -812,6 +812,21 @@ describe('floor_alert_triage_review — proposal outcomes', () => {
     }
   );
 
+  it.each([
+    ['expired', 'expired'],
+    ['aborted', 'was aborted'],
+  ])('post_comment_outcome_expired names a %s gate as such', (status, settled) => {
+    const comment = stepByName('post_comment_outcome_expired');
+    const template = (comment?.with as { message?: string } | undefined)?.message ?? '';
+    const rendered = renderString(template, {
+      steps: { create_fp_proposal: { output: { status } } },
+      variables: { fp_candidate_count: 1 },
+    });
+
+    expect(rendered).toContain(`The closure proposal ${settled} before a closure was completed.`);
+    expect(rendered).toContain(`before the proposal ${settled}, some may already be closed`);
+  });
+
   it('leaves the Investigation open on an unexpected outcome', () => {
     expect(
       flatten(stepByName('handle_unknown_outcome')?.steps ?? []).some(

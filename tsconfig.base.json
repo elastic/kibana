@@ -471,6 +471,8 @@
       "@kbn/controls-renderer/*": ["./src/platform/packages/private/kbn-controls-renderer/*"],
       "@kbn/controls-schemas": ["./src/platform/packages/shared/controls/controls-schemas"],
       "@kbn/controls-schemas/*": ["./src/platform/packages/shared/controls/controls-schemas/*"],
+      "@kbn/controls-transforms": ["./src/platform/packages/shared/controls/controls-transforms"],
+      "@kbn/controls-transforms/*": ["./src/platform/packages/shared/controls/controls-transforms/*"],
       "@kbn/core": ["./src/core/packages/core"],
       "@kbn/core/*": ["./src/core/packages/core/*"],
       "@kbn/core-analytics-browser": ["./src/core/packages/analytics/browser"],
