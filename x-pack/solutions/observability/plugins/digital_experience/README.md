@@ -754,7 +754,8 @@ Overview's Frustration panel with **View dashboard**; it has no tab. Its breadcr
     element; error clicks add the clicks by exception.
   - **Breakdowns** (collapsed): signals per session by app version, browser and device, stacked by
     type, so a release or browser with less traffic but more signals per session stands out; the
-    busiest values without signals stay as a baseline.
+    busiest values without signals stay as a baseline. The versions are the 10 busiest and the 3
+    first seen last, so a canary release with little traffic shows.
 
   Once sessions are set up and built (`/sessions/status`: installed, not rebuilding, healthy, so
   not lagging, degraded or turned off),

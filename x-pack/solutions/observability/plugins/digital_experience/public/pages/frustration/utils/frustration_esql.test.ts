@@ -448,7 +448,6 @@ describe('frustration ES|QL', () => {
     });
 
     it.each([
-      ['version', signalsByVersionQuery, 10],
       ['browser', signalsByBrowserQuery, 5],
       ['device', signalsByDeviceQuery, 5],
     ])(
@@ -470,6 +469,23 @@ describe('frustration ES|QL', () => {
         expect(query.trimEnd().split('\n').pop()).toBe(`| SORT per_session DESC, ${column}`);
       }
     );
+
+    it('keeps the busiest versions and the newest ones, so a canary release with little traffic shows', () => {
+      const query = signalsByVersionQuery(params);
+      expect(query).toContain('first_seen = MIN(@timestamp)');
+      expect(query).toContain(
+        'FORK (SORT sessions DESC, version | LIMIT 10)\n       (SORT first_seen DESC, version | LIMIT 3)'
+      );
+      // A version in both lists is one row
+      expect(query).toContain('sessions = MAX(sessions)\n    BY version');
+      expect(query.trimEnd().split('\n').pop()).toBe('| SORT per_session DESC, version');
+    });
+
+    it('reads the first time of a version from the session start in the summaries', () => {
+      const query = signalsByVersionQuery({ ...params, sessionSource: 'summaries' });
+      expect(query).toContain('first_seen = MIN(TO_DATETIME(start_time))');
+      expect(query).toContain('LIMIT 3)');
+    });
 
     it.each([
       ['version', signalsByVersionQuery],

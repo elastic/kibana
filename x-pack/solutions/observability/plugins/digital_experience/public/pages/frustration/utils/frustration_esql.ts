@@ -68,6 +68,8 @@ export const SIGNAL_TYPE_LABELS: Record<SignalType, string> = {
 };
 
 const TOP_VERSIONS = 10;
+/** Versions first seen last that join the busiest ones, so a canary release shows. */
+const NEWEST_VERSIONS = 3;
 const TOP_BROWSERS = 5;
 const TOP_DEVICES = 5;
 const ERROR_CLICK_ROWS = 20;
@@ -321,12 +323,17 @@ interface Dimension {
   eventsExpression: string;
   summaryField: string;
   top: number;
+  /**
+   * Also the values seen last (first seen in the range), so a new one with little traffic, e.g. a
+   * canary release, shows next to the busiest.
+   */
+  newest?: number;
   eventsPreEvals?: readonly string[];
 }
 
 const signalsByDimensionQuery = (
   params: FrustrationQueryParams,
-  { column, eventsExpression, summaryField, top, eventsPreEvals = [] }: Dimension
+  { column, eventsExpression, summaryField, top, newest = 0, eventsPreEvals = [] }: Dimension
 ): string => {
   const stats =
     params.sessionSource === 'summaries'
@@ -334,18 +341,30 @@ const signalsByDimensionQuery = (
   AND ${summaryField} IS NOT NULL
 | STATS ${SUMMARY_COUNTS_BY_TYPE},
         signals = SUM(${SUMMARY_FRUSTRATION_COUNT}),
-        sessions = COUNT(*)
+        sessions = COUNT(*),
+        first_seen = MIN(TO_DATETIME(start_time))
     BY ${column} = ${summaryField}`
       : `${sessionEvents(params)}
 | EVAL ${[...eventsPreEvals, `${column} = ${eventsExpression}`].join(', ')}
 | WHERE ${column} IS NOT NULL
 | STATS ${COUNTS_BY_TYPE},
         signals = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${eventList}),
-        sessions = ${COUNT_SESSIONS}
+        sessions = ${COUNT_SESSIONS},
+        first_seen = MIN(@timestamp)
     BY ${column}`;
+  // The busiest values and the newest ones, each value once
+  const rows =
+    newest > 0
+      ? `| FORK (SORT sessions DESC, ${column} | LIMIT ${top})
+       (SORT first_seen DESC, ${column} | LIMIT ${newest})
+| STATS ${TYPE_COLUMNS.map(([type]) => `${type} = MAX(${type})`).join(', ')},
+        signals = MAX(signals),
+        sessions = MAX(sessions)
+    BY ${column}`
+      : `| SORT sessions DESC, ${column}
+| LIMIT ${top}`;
   return `${stats}
-| SORT sessions DESC, ${column}
-| LIMIT ${top}
+${rows}
 | EVAL ${PER_SESSION_BY_TYPE}, per_session = TO_DOUBLE(signals) / sessions
 | SORT per_session DESC, ${column}`;
 };
@@ -357,6 +376,7 @@ export const signalsByVersionQuery = (params: FrustrationQueryParams): string =>
     eventsExpression: firstOf(SOURCE_APP_VERSION_FIELDS),
     summaryField: 'service.version',
     top: TOP_VERSIONS,
+    newest: NEWEST_VERSIONS,
   });
 
 /** The signals of each type of the most affected browsers. */
