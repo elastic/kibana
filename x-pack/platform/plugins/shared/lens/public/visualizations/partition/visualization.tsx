@@ -59,7 +59,8 @@ import {
 } from '../../user_messages_ids';
 import { convertToRuntimeState } from './runtime_state';
 import { FlyoutToolbar } from '../../shared_components/flyout_toolbar';
-import { PartitionStyleSettings, PartitionLegendSettings } from './toolbar';
+import { PartitionStyleSettings } from './toolbar/style_settings';
+import { PartitionLegendSettings } from './toolbar/legend_settings';
 
 const metricLabel = i18n.translate('xpack.lens.pie.groupMetricLabelSingular', {
   defaultMessage: 'Metric',

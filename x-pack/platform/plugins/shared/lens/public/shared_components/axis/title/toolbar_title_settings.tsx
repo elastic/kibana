@@ -10,7 +10,7 @@ import { EuiSpacer, EuiFormRow } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useDebouncedValue } from '@kbn/visualization-utils';
 import type { AxesSettingsConfig } from '@kbn/lens-common';
-import { type LabelMode, VisLabel } from '../..';
+import { type LabelMode, VisLabel } from '../../vis_label';
 
 type SettingsConfigKeys = keyof AxesSettingsConfig | 'legend';
 

@@ -46,7 +46,7 @@ import type {
   VisualizationInfo,
   XYPersistedState,
 } from '@kbn/lens-common';
-import { generateId } from '../../id_generator';
+import { generateId } from '../../id_generator/id_generator';
 import {
   isDraggedDataViewField,
   isOperationFromCompatibleGroup,
@@ -136,7 +136,7 @@ import { onDropForVisualization } from '../../editor_frame_service/editor_frame/
 import { createAnnotationActions } from './annotations/actions';
 import { AddLayerButton } from './add_layer';
 import { LayerSettings } from './layer_settings';
-import { IgnoredGlobalFiltersEntries } from '../../shared_components/ignore_global_filter';
+import { IgnoredGlobalFiltersEntries } from '../../shared_components/ignore_global_filter/info_badge';
 import { getColorMappingTelemetryEvents } from '../../lens_ui_telemetry/color_telemetry_helpers';
 import { getLegendStatsTelemetryEvents } from './legend_stats_telemetry_helpers';
 import { convertPersistedState, convertToPersistable } from './persistence';
@@ -154,7 +154,9 @@ import { AnnotationsPanel } from './xy_config_panel/annotations_config_panel/ann
 import { ReferenceLinePanel } from './xy_config_panel/reference_line_config_panel/reference_line_panel';
 import { convertToRuntimeState } from './runtime_state';
 import { FlyoutToolbar } from '../../shared_components/flyout_toolbar';
-import { XyStyleSettings, XyLegendSettings, updateLayer } from './toolbar';
+import { XyStyleSettings } from './toolbar/style_settings';
+import { XyLegendSettings } from './toolbar/legend_settings';
+import { updateLayer } from './toolbar';
 
 const XY_ID = 'lnsXY';
 

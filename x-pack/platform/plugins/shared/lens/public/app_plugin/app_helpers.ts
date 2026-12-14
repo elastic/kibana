@@ -25,7 +25,7 @@ import type {
 } from '@kbn/embeddable-plugin/public';
 import { DASHBOARD_APP_ID, DISCOVER_APP_ID, VISUALIZE_APP_ID } from '@kbn/deeplinks-analytics';
 import type { RedirectToOriginProps } from './types';
-import type { LensTelemetrySource } from '../lens_ui_telemetry';
+import type { LensTelemetrySource } from '../lens_ui_telemetry/track_counter_events';
 
 /**
  * Returns true when Lens was opened to edit a panel in a container (e.g. Dashboard), indicating

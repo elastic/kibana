@@ -67,7 +67,7 @@ import { mergeLayer } from './state_helpers';
 import { supportsRarityRanking, termsOperation } from './operations/definitions/terms';
 import { DEFAULT_MAX_DOC_COUNT } from './operations/definitions/terms/constants';
 import { ReducedSamplingSectionEntries } from './info_badges';
-import { IgnoredGlobalFiltersEntries } from '../../shared_components/ignore_global_filter';
+import { IgnoredGlobalFiltersEntries } from '../../shared_components/ignore_global_filter/info_badge';
 import {
   INCOMPLETE_ES_RESULTS,
   LAYER_SETTINGS_IGNORE_GLOBAL_FILTERS,

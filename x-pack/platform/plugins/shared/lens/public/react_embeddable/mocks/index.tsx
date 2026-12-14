@@ -38,7 +38,7 @@ import type { LensApi } from '@kbn/lens-common-2';
 import { createEmptyLensState } from '../helper';
 import { createMockDatasource, createMockVisualization, makeDefaultServices } from '../../mocks';
 import { initializeInternalApi } from '../initializers/initialize_internal_api';
-import { createXYOverlayProviderRegistry } from '../../xy_overlay_providers';
+import { createXYOverlayProviderRegistry } from '../../xy_overlay_providers/provider_registry';
 import type { LensEmbeddableStartServices } from '../types';
 
 function getDefaultLensApiMock() {

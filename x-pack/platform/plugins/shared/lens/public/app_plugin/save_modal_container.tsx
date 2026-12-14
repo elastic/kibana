@@ -30,7 +30,10 @@ import { getFromPreloaded } from '../state_management/init_middleware/load_initi
 import { redirectToDashboard } from './save_modal_container_helpers';
 import { isLegacyEditorEmbeddable } from './app_helpers';
 import { transformToApiConfig } from '../react_embeddable/helper';
-import { trackCreateUiCounterEvents, type LensTelemetrySource } from '../lens_ui_telemetry';
+import {
+  trackCreateUiCounterEvents,
+  type LensTelemetrySource,
+} from '../lens_ui_telemetry/track_counter_events';
 
 type ExtraProps = Simplify<
   Pick<LensAppProps, 'initialInput'> &

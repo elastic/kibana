@@ -23,7 +23,7 @@ import type {
   TableInspectorAdapter,
 } from '@kbn/lens-common';
 import { isDraggedField } from '../../../../utils';
-import { generateId } from '../../../../id_generator';
+import { generateId } from '../../../../id_generator/id_generator';
 
 import { isOperation } from '../../../../types_guards';
 

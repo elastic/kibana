@@ -18,7 +18,7 @@ import {
   mockedDndOperations,
   mockedColumns,
 } from './mocks';
-import { generateId } from '../../../../id_generator';
+import { generateId } from '../../../../id_generator/id_generator';
 
 const getDefaultProps = () => ({
   indexPatterns: mockDataViews(),

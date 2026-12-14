@@ -20,7 +20,7 @@ import type { IndexPattern } from '@kbn/lens-common';
 import type { OperationType } from '../form_based';
 import type { OperationSupportMatrix } from './operation_support';
 import { getFirstValue } from '../pure_utils';
-import { fieldContainsData } from '../../../shared_components';
+import { fieldContainsData } from '../../../shared_components/dataview_picker/helpers';
 
 export type FieldChoiceWithOperationType = FieldOptionValue & {
   operationType: OperationType;

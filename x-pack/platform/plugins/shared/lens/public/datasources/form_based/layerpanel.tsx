@@ -12,7 +12,7 @@ import { RandomSamplingIcon } from '@kbn/random-sampling';
 import type { DatasourceLayerPanelProps, FormBasedPrivateState } from '@kbn/lens-common';
 import { getSamplingValue } from '@kbn/lens-common';
 import { ChangeIndexPattern } from '../../shared_components/dataview_picker/dataview_picker';
-import { getIgnoreGlobalFilterIcon } from '../../shared_components/ignore_global_filter';
+import { getIgnoreGlobalFilterIcon } from '../../shared_components/ignore_global_filter/data_view_picker_icon';
 
 export interface FormBasedLayerPanelProps extends DatasourceLayerPanelProps<FormBasedPrivateState> {
   state: FormBasedPrivateState;

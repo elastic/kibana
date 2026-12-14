@@ -16,7 +16,10 @@ import type {
 } from '@kbn/lens-common';
 import type { LensApi } from '@kbn/lens-common-2';
 
-import { getExecutionContextEvents, trackUiCounterEvents } from '../../lens_ui_telemetry';
+import {
+  getExecutionContextEvents,
+  trackUiCounterEvents,
+} from '../../lens_ui_telemetry/track_counter_events';
 import type { LensEmbeddableStartServices } from '../types';
 import { getSuccessfulRequestTimings } from '../../report_performance_metric_util';
 import { withEsqlLayerDataViewSpecs } from '../../data_views_service/esql_layer_data_view_specs';

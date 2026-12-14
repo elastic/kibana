@@ -21,7 +21,7 @@ import type {
   RangeIndexPatternColumn,
   StaticValueIndexPatternColumn,
 } from '@kbn/lens-common';
-import { generateId } from '../../id_generator';
+import { generateId } from '../../id_generator/id_generator';
 import type { IndexPatternSuggestion } from './form_based_suggestions';
 import {
   getDatasourceSuggestionsForField,
@@ -34,7 +34,7 @@ import { getFieldByNameFactory } from './pure_helpers';
 import { isEqual } from 'lodash';
 
 jest.mock('./loader');
-jest.mock('../../id_generator');
+jest.mock('../../id_generator/id_generator');
 
 const fieldsOne = [
   {

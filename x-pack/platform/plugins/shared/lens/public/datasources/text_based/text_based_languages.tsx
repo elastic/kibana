@@ -40,7 +40,7 @@ import { TextBasedDimensionEditor } from './components/dimension_editor';
 import { TextBasedDimensionTrigger } from './components/dimension_trigger';
 import { LayerSettingsPanel } from './layer_settings';
 import { toExpression } from './to_expression';
-import { generateId } from '../../id_generator';
+import { generateId } from '../../id_generator/id_generator';
 import { getUniqueLabelGenerator, nonNullable } from '../../utils';
 import { onDrop } from './dnd/on_drop';
 import { getDropProps } from './dnd/get_drop_props';

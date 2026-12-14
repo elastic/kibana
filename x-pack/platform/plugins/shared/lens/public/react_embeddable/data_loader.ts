@@ -52,9 +52,9 @@ import {
   getXYOverlayProviderFailureMessage,
   getXYOverlayTruncationMessage,
   isXYOverlayProviderMessageId,
-  loadXYOverlays,
-  toChartOverlay,
-} from '../xy_overlay_providers';
+} from '../xy_overlay_providers/provider_failure_message';
+import { loadXYOverlays } from '../xy_overlay_providers/load_xy_overlays';
+import { toChartOverlay } from '../xy_overlay_providers/to_chart_overlay';
 import { getLogError } from './expressions/telemetry';
 import { getUsedDataViews } from './expressions/update_data_views';
 import {

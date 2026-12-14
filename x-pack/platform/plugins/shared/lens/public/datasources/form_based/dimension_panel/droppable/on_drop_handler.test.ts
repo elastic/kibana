@@ -22,7 +22,7 @@ import type {
   FormulaIndexPatternColumn,
   MedianIndexPatternColumn,
 } from '@kbn/lens-common';
-import { generateId } from '../../../../id_generator';
+import { generateId } from '../../../../id_generator/id_generator';
 import {
   mockDataViews,
   mockedLayers,
@@ -31,7 +31,7 @@ import {
   mockedColumns,
 } from './mocks';
 
-jest.mock('../../../../id_generator');
+jest.mock('../../../../id_generator/id_generator');
 
 const dimensionGroups = [
   {

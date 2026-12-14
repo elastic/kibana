@@ -20,9 +20,9 @@ import type {
   DatasourceStates,
   Suggestion,
 } from '@kbn/lens-common';
-import { ExperimentalBadge } from '../../../../shared_components';
+import { ExperimentalBadge } from '../../../../shared_components/experimental_badge';
 import { getSuggestions, switchToSuggestion } from '../../suggestion_helpers';
-import { showMemoizedErrorNotification } from '../../../../lens_ui_errors';
+import { showMemoizedErrorNotification } from '../../../../lens_ui_errors/memoized_error_notification';
 import {
   insertLayer,
   removeLayers,

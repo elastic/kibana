@@ -31,7 +31,7 @@ import {
   useLensSelector,
 } from '../../../state_management';
 import { replaceIndexpattern } from '../../../state_management/lens_slice';
-import { generateId } from '../../../id_generator';
+import { generateId } from '../../../id_generator/id_generator';
 import { isEsqlChart } from '../../../utils';
 
 export const getDatasourceIdForNewLayer = (

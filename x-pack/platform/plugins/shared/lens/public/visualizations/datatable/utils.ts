@@ -29,7 +29,8 @@ import {
   type CellDecorationValueRange,
   type ColumnCellDecorationMode,
 } from '@kbn/lens-common';
-import { defaultPaletteParams, findMinMaxByColumnId } from '../../shared_components';
+import { defaultPaletteParams } from '../../shared_components/coloring/constants';
+import { findMinMaxByColumnId } from '../../shared_components/coloring/utils';
 import { getCellDecorationCapabilities, isAlignmentSupported } from './cell_decoration';
 
 type ProgressBarPaletteParams =

@@ -33,7 +33,7 @@ import {
   getSecondaryDynamicTrendBaselineValue,
 } from './helpers';
 import { getDefaultConfigForMode } from './palette_config';
-import { getAccessorType } from '../../shared_components';
+import { getAccessorType } from '../../shared_components/coloring/utils';
 
 // TODO - deduplicate with gauges?
 function computePaletteParams(

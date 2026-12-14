@@ -50,7 +50,10 @@ import { useHasMultipleVisibleLayers } from '../../../editor_frame_service/edito
 import { VisualizationToolbarWrapper } from '../../../editor_frame_service/editor_frame/visualization_toolbar';
 import { useEditorFrameService } from '../../../editor_frame_service/editor_frame_service_context';
 import { useApplicationUserMessages } from '../../get_application_user_messages';
-import { trackCreateUiCounterEvents, trackSaveUiCounterEvents } from '../../../lens_ui_telemetry';
+import {
+  trackCreateUiCounterEvents,
+  trackSaveUiCounterEvents,
+} from '../../../lens_ui_telemetry/track_counter_events';
 import { getInlineTelemetrySource } from '../../app_helpers';
 import { getParentContext } from '../../../react_embeddable/helper';
 import { useCurrentAttributes } from './use_current_attributes';

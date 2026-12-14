@@ -50,7 +50,10 @@ import {
 } from '../data_views_service/service';
 import { replaceIndexpattern } from '../state_management/lens_slice';
 import { useApplicationUserMessages } from './get_application_user_messages';
-import { trackCreateUiCounterEvents, trackSaveUiCounterEvents } from '../lens_ui_telemetry';
+import {
+  trackCreateUiCounterEvents,
+  trackSaveUiCounterEvents,
+} from '../lens_ui_telemetry/track_counter_events';
 import { saveUpdatedLinkedAnnotationsToLibrary } from '../react_embeddable/helper';
 import {
   getCurrentTitle,

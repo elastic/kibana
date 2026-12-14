@@ -12,7 +12,7 @@ import {
   LENS_METRIC_SECONDARY_DEFAULT_STATIC_COLOR,
   LENS_METRIC_DEFAULT_COLOR_STEPS,
 } from '@kbn/lens-common';
-import { defaultPaletteParams as sharedDefaultParams } from '../../shared_components';
+import { defaultPaletteParams as sharedDefaultParams } from '../../shared_components/coloring/constants';
 
 export const defaultPercentagePaletteParams: RequiredPaletteParamTypes = {
   ...sharedDefaultParams,

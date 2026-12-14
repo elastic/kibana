@@ -45,7 +45,7 @@ import { getSuggestions } from './suggestions';
 import type { GaugeVisualizationState } from './constants';
 import { GROUP_ID, LENS_GAUGE_ID } from './constants';
 import { GaugeDimensionEditor } from './dimension_editor';
-import { generateId } from '../../id_generator';
+import { generateId } from '../../id_generator/id_generator';
 import { getAccessorsFromState, getDefaultPalette } from './utils';
 import {
   GAUGE_GOAL_GT_MAX,
@@ -56,7 +56,7 @@ import {
   GAUGE_MIN_NE_MAX,
 } from '../../user_messages_ids';
 import { FlyoutToolbar } from '../../shared_components/flyout_toolbar';
-import { GaugeStyleSettings } from './toolbar_component';
+import { GaugeStyleSettings } from './toolbar_component/style_settings';
 
 interface GaugeVisualizationDeps {
   paletteService: PaletteRegistry;

@@ -26,7 +26,7 @@ import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { DRAG_DROP_EXTRA_TARGETS_PADDING } from '@kbn/lens-common';
 import { getAbsoluteDateRange } from '../../utils';
-import { trackUiCounterEvents } from '../../lens_ui_telemetry';
+import { trackUiCounterEvents } from '../../lens_ui_telemetry/track_counter_events';
 import { useAddLayerButton } from '../../app_plugin/shared/edit_on_the_fly/use_add_layer_button';
 import { DataPanelWrapper } from './data_panel_wrapper';
 import { BannerWrapper } from './banner_wrapper';
@@ -44,7 +44,8 @@ import {
   selectDatasourceStates,
   selectVisualization,
 } from '../../state_management/selectors';
-import { ErrorBoundary, showMemoizedErrorNotification } from '../../lens_ui_errors';
+import { ErrorBoundary } from '../../lens_ui_errors/error_boundary';
+import { showMemoizedErrorNotification } from '../../lens_ui_errors/memoized_error_notification';
 import type { IndexPatternServiceAPI } from '../../data_views_service/service';
 import { getLongMessage } from '../../user_messages_utils';
 import { useEditorFrameService } from '../editor_frame_service_context';

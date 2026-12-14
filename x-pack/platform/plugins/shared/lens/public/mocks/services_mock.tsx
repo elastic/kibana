@@ -30,7 +30,7 @@ import type { LensDocument, LensAppServices, LensAttributesService } from '@kbn/
 import { LENS_ITEM_LATEST_VERSION } from '@kbn/lens-common/content_management/constants';
 import { mockDataPlugin } from './data_plugin_mock';
 import { getLensInspectorService } from '../lens_inspector_service';
-import type { LensDocumentService } from '../persistence';
+import type { LensDocumentService } from '../persistence/lens_document_service';
 import { mockDatasourceStates } from './store_mocks';
 
 const startMock = coreMock.createStart();

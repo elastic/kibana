@@ -9,13 +9,13 @@ import { getLegacyMetricVisualization } from './visualization';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type { LegacyMetricState, DatasourcePublicAPI, FramePublicAPI } from '@kbn/lens-common';
 import { createMockDatasource, createMockFramePublicAPI } from '../../mocks';
-import { generateId } from '../../id_generator';
+import { generateId } from '../../id_generator/id_generator';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import { ColorMode } from '@kbn/charts-plugin/common';
 import { CUSTOM_PALETTE } from '@kbn/coloring';
 import type { CustomPaletteParams, PaletteOutput } from '@kbn/coloring';
 
-jest.mock('../../id_generator');
+jest.mock('../../id_generator/id_generator');
 
 function exampleState(): LegacyMetricState {
   return {

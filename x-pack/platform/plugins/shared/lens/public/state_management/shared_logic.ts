@@ -25,7 +25,7 @@ import {
 import { LENS_ITEM_LATEST_VERSION } from '@kbn/lens-common/content_management/constants';
 import { INDEX_PATTERN_TYPE } from '../../common/constants';
 import { withoutEsqlLayerDataViewSpecs } from '../data_views_service/esql_layer_data_view_specs';
-import { applyStateHydration } from '../state_hydration';
+import { applyStateHydration } from '../state_hydration/apply_hydration';
 
 const TEXT_BASED_DATASOURCE_ID = 'textBased';
 

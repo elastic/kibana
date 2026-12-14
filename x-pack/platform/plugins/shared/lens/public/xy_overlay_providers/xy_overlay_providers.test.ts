@@ -14,14 +14,13 @@ import {
   type LensXYOverlayLayer,
   type LensXYOverlayMatchContext,
 } from '@kbn/lens-common';
+import { createXYOverlayProviderRegistry } from './provider_registry';
 import {
-  createXYOverlayProviderRegistry,
   dispatchOverlayPointClick,
-  getXYOverlayMatchContext,
   MAX_XY_OVERLAY_POINTS,
-  resolveActiveProviders,
   runActiveProviders,
-} from '.';
+} from './run_active_providers';
+import { getXYOverlayMatchContext, resolveActiveProviders } from './resolve_active_providers';
 
 const TS_QUERY = 'TS metrics-* | STATS AVG(http.server.request.duration) BY TBUCKET(1m)';
 

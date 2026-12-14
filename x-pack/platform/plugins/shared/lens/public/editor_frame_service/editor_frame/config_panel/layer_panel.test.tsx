@@ -18,7 +18,7 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import type { Datatable, DatatableColumn } from '@kbn/expressions-plugin/common';
 import type { DataView } from '@kbn/data-views-plugin/common';
 
-import { generateId } from '../../../id_generator';
+import { generateId } from '../../../id_generator/id_generator';
 import {
   createMockVisualization,
   createMockFramePublicAPI,
@@ -40,7 +40,7 @@ import type { LayerPanelProps } from './types';
 import { EditorFrameServiceProvider } from '../../editor_frame_service_context';
 import { onActiveDataChange } from '../../../state_management';
 
-jest.mock('../../../id_generator');
+jest.mock('../../../id_generator/id_generator');
 
 jest.mock('./esql_editor', () => ({
   ESQLEditor: jest.fn(() => <div data-test-subj="mockESQLEditor" />),

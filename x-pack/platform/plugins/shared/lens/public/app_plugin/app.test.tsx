@@ -43,10 +43,10 @@ import { setMockedPresentationUtilServices } from '@kbn/presentation-util-plugin
 import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { EditorFrameServiceProvider } from '../editor_frame_service/editor_frame_service_context';
-import { trackCreateUiCounterEvents } from '../lens_ui_telemetry';
+import { trackCreateUiCounterEvents } from '../lens_ui_telemetry/track_counter_events';
 
-jest.mock('../lens_ui_telemetry', () => ({
-  ...jest.requireActual('../lens_ui_telemetry'),
+jest.mock('../lens_ui_telemetry/track_counter_events', () => ({
+  ...jest.requireActual('../lens_ui_telemetry/track_counter_events'),
   trackCreateUiCounterEvents: jest.fn(),
 }));
 

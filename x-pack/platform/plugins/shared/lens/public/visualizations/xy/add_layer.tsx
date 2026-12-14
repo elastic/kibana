@@ -30,7 +30,7 @@ import type { SeriesType, XYVisualizationState } from './types';
 import { visualizationTypes } from './types';
 import { isHorizontalChart, isHorizontalSeries, isPercentageSeries } from './state_helpers';
 import { getDataLayers } from './visualization_helpers';
-import { ExperimentalBadge } from '../../shared_components';
+import { ExperimentalBadge } from '../../shared_components/experimental_badge';
 
 export interface AddLayerButtonProps {
   state: XYVisualizationState;

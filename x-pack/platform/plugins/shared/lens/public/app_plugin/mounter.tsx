@@ -47,7 +47,7 @@ import type { LensRootStore } from '../state_management';
 import { makeConfigureStore, navigateAway, loadInitial, setState } from '../state_management';
 import { getPreloadedState } from '../state_management/lens_slice';
 import { getLensInspectorService } from '../lens_inspector_service';
-import { LensDocumentService } from '../persistence';
+import { LensDocumentService } from '../persistence/lens_document_service';
 import { EditorFrameServiceProvider } from '../editor_frame_service/editor_frame_service_context';
 
 function getInitialContext(history: AppMountParameters['history']) {

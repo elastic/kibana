@@ -8,7 +8,7 @@
 import React, { useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { EuiFieldNumber, EuiFormRow } from '@elastic/eui';
-import { useDebounceWithOptions } from '../../../../../shared_components';
+import { useDebounceWithOptions } from '../../../../../shared_components/helpers';
 
 export const ValuesInput = ({
   value,

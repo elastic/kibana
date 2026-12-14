@@ -63,7 +63,7 @@ import type { Query } from '@kbn/es-query';
 import { kqlPluginMock } from '@kbn/kql/public/mocks';
 
 jest.mock('./loader');
-jest.mock('../../id_generator');
+jest.mock('../../id_generator/id_generator');
 jest.mock('./operations/operations');
 jest.mock('./operations/layer_helpers');
 jest.mock('./dimension_panel/reference_editor', () => ({

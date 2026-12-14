@@ -63,7 +63,7 @@ import {
   type OnDataCallback,
 } from '../../../react_embeddable/type_guards';
 import { getSuccessfulRequestTimings } from '../../../report_performance_metric_util';
-import { trackUiCounterEvents } from '../../../lens_ui_telemetry';
+import { trackUiCounterEvents } from '../../../lens_ui_telemetry/track_counter_events';
 import { getSearchWarningMessages } from '../../../utils';
 import { switchToSuggestion } from '../suggestion_helpers';
 import { buildExpression } from '../expression_helpers';

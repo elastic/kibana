@@ -158,9 +158,9 @@ import { setLensBuilder } from './lazy_builder';
 import {
   createXYOverlayProviderRegistry,
   type XYOverlayProviderRegistry,
-} from './xy_overlay_providers';
+} from './xy_overlay_providers/provider_registry';
 
-export type { SaveProps } from './app_plugin';
+export type { SaveProps } from './app_plugin/app';
 
 export interface LensPluginSetupDependencies {
   urlForwarding: UrlForwardingSetup;

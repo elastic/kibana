@@ -8,7 +8,7 @@
 import type { RequiredPaletteParamTypes, CustomPaletteParams, PaletteOutput } from '@kbn/coloring';
 import { LENS_GAUGE_DEFAULT_COLOR_STEPS } from '@kbn/lens-common';
 
-import { defaultPaletteParams as sharedDefaultParams } from '../../shared_components';
+import { defaultPaletteParams as sharedDefaultParams } from '../../shared_components/coloring/constants';
 
 const DEFAULT_PALETTE_NAME = 'status';
 const DEFAULT_COLOR_STEPS = LENS_GAUGE_DEFAULT_COLOR_STEPS;

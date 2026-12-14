@@ -27,7 +27,7 @@ import type {
   FormBasedLayer,
 } from '@kbn/lens-common';
 import { getReferencedColumnIds } from '@kbn/lens-common';
-import { generateId } from '../../id_generator';
+import { generateId } from '../../id_generator/id_generator';
 import { columnToOperation } from './form_based';
 import type { OperationType } from './operations/definitions';
 import type { ColumnAdvancedParams } from './operations/layer_helpers';

@@ -31,7 +31,7 @@ import type {
   DatasourcePublicAPI,
   IndexPatternMap,
 } from '@kbn/lens-common';
-import { showMemoizedErrorNotification } from '../lens_ui_errors';
+import { showMemoizedErrorNotification } from '../lens_ui_errors/memoized_error_notification';
 import type { Visualization } from '..';
 
 function getLayerType(visualization: Visualization, state: unknown, layerId: string) {

@@ -22,7 +22,7 @@ import {
 } from '../../../state_management/lens_slice';
 import { LayerPanel } from './layer_panel';
 import { getVisibleLayerIds } from './get_visible_layer_ids';
-import { generateId } from '../../../id_generator';
+import { generateId } from '../../../id_generator/id_generator';
 import type { ConfigPanelWrapperProps, LayerPanelProps } from './types';
 import {
   setLayerDefaultDimension,

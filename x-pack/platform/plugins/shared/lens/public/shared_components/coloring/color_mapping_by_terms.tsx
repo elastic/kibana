@@ -35,7 +35,7 @@ import type { KbnPaletteId, KbnPalettes } from '@kbn/palettes';
 import type { IFieldFormat } from '@kbn/field-formats-plugin/common';
 import type { SerializedValue } from '@kbn/data-plugin/common';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { trackUiCounterEvents } from '../../lens_ui_telemetry';
+import { trackUiCounterEvents } from '../../lens_ui_telemetry/track_counter_events';
 import { PalettePicker } from '../palette_picker';
 import { PalettePanelContainer } from './palette_panel_container';
 import { getPaletteDisplayColors } from './utils';

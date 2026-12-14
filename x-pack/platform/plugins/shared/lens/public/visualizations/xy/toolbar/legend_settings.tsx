@@ -17,7 +17,7 @@ import type { LegendSettingsProps } from '../../../shared_components/legend/lege
 import { getScaleType } from '../to_expression';
 import { getDefaultVisualValuesForLayer } from '../../../shared_components/datasource_default_values';
 import { getDataLayers } from '../visualization_helpers';
-import { LegendSettings } from '../../../shared_components';
+import { LegendSettings } from '../../../shared_components/legend/legend_settings';
 
 const defaultLegendTitle = i18n.translate('xpack.lens.xyChart.legendTitle', {
   defaultMessage: 'Legend',

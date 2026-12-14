@@ -29,7 +29,7 @@ import type { PaletteOutput } from '@kbn/coloring';
 import { LegendValue } from '@elastic/charts';
 import type { DeprecatedLegendValueLensPartitionVisualizationState } from './runtime_state/converters/legend_stats';
 
-jest.mock('../../id_generator');
+jest.mock('../../id_generator/id_generator');
 
 const LAYER_ID = 'l1';
 

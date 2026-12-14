@@ -16,7 +16,8 @@ import type {
 import { getIgnoreGlobalFilterIcon } from '../../../shared_components/ignore_global_filter/data_view_picker_icon';
 import { isEsqlChart } from '../../../utils';
 import type { XYVisualizationState, XYAnnotationLayerConfig } from '../types';
-import { ChangeIndexPattern, StaticHeader } from '../../../shared_components';
+import { ChangeIndexPattern } from '../../../shared_components/dataview_picker/dataview_picker';
+import { StaticHeader } from '../../../shared_components/static_header';
 import {
   getAnnotationLayerTitle,
   isAnnotationsLayer,

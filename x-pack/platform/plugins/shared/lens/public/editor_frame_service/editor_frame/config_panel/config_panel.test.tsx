@@ -22,14 +22,14 @@ import { ConfigPanel } from './config_panel';
 import { coreMock } from '@kbn/core/public/mocks';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
-import { generateId } from '../../../id_generator';
+import { generateId } from '../../../id_generator/id_generator';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import { createIndexPatternServiceMock } from '../../../mocks/data_views_service_mock';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { EditorFrameServiceProvider } from '../../editor_frame_service_context';
 import { setSelectedLayerId, updateVisualizationState } from '../../../state_management';
 
-jest.mock('../../../id_generator');
+jest.mock('../../../id_generator/id_generator');
 
 jest.mock('@kbn/kibana-utils-browser', () => {
   const original = jest.requireActual('@kbn/kibana-utils-browser');

@@ -21,7 +21,7 @@ import {
 } from '../../../mocks';
 import { createMockStartDependencies } from '../../../editor_frame_service/mocks';
 import type { LensPluginStartDependencies } from '../../../plugin';
-import { generateId } from '../../../id_generator';
+import { generateId } from '../../../id_generator/id_generator';
 import { EditorFrameServiceProvider } from '../../../editor_frame_service/editor_frame_service_context';
 import {
   addLayer as addLayerAction,
@@ -32,7 +32,7 @@ import {
 import { LayerTabsWrapper } from './layer_tabs';
 import type { LayerTabsProps } from './types';
 
-jest.mock('../../../id_generator');
+jest.mock('../../../id_generator/id_generator');
 
 jest.mock('@kbn/kibana-utils-browser', () => {
   const original = jest.requireActual('@kbn/kibana-utils-browser');

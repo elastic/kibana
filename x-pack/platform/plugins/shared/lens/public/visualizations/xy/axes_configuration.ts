@@ -8,7 +8,7 @@
 import type { Datatable } from '@kbn/expressions-plugin/public';
 import type { IFieldFormat, SerializedFieldFormat } from '@kbn/field-formats-plugin/common';
 import type { FormatFactory } from '../../../common/types';
-import { getDataBounds } from '../../shared_components';
+import { getDataBounds } from '../../shared_components/axis/extent/helpers';
 import type { XYDataLayerConfig } from './types';
 
 interface FormattedMetric {

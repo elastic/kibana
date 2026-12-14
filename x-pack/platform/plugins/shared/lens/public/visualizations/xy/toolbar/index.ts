@@ -19,6 +19,3 @@ export function updateLayer(
     layers: state.layers.map((l, i) => (i === index ? layer : l)),
   };
 }
-
-export { XyStyleSettings } from './style_settings';
-export { XyLegendSettings } from './legend_settings';

@@ -16,7 +16,8 @@ import type { LegacyMetricState, VisualizationDimensionEditorProps } from '@kbn/
 import { LENS_LEGACY_METRIC_DEFAULT_COLOR_STEPS } from '@kbn/lens-common';
 import { getLegacyMetricDataBounds } from '@kbn/expression-legacy-metric-vis-plugin/public';
 import { isNumericFieldForDatatable } from '../../../common/expressions/impl/datatable/utils';
-import { PalettePanelContainer, LENS_PALETTE_MAX_COLOR_RANGES } from '../../shared_components';
+import { PalettePanelContainer } from '../../shared_components/coloring/palette_panel_container';
+import { LENS_PALETTE_MAX_COLOR_RANGES } from '../../shared_components/coloring/constants';
 import { defaultPaletteParams } from './palette_config';
 
 const idPrefix = htmlIdGenerator()();

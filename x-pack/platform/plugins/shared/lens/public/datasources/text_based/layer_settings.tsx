@@ -7,8 +7,8 @@
 
 import React from 'react';
 import type { DatasourceLayerSettingsProps, TextBasedPrivateState } from '@kbn/lens-common';
-import { IgnoreGlobalFilterRowControl } from '../../shared_components/ignore_global_filter';
-import { trackUiCounterEvents } from '../../lens_ui_telemetry';
+import { IgnoreGlobalFilterRowControl } from '../../shared_components/ignore_global_filter/settings_control';
+import { trackUiCounterEvents } from '../../lens_ui_telemetry/track_counter_events';
 
 export function LayerSettingsPanel({
   state,

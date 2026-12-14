@@ -19,7 +19,7 @@ import { PartitionChartsMeta } from '../partition_charts_meta';
 import { LegendDisplay } from '../../../../common/constants';
 import { getDefaultVisualValuesForLayer } from '../../../shared_components/datasource_default_values';
 import { getLegendStats, MAX_PARTITION_LEGEND_STATS } from '../render_helpers';
-import { LegendSettings } from '../../../shared_components';
+import { LegendSettings } from '../../../shared_components/legend/legend_settings';
 
 export const PartitionLegendSettings = ({
   state,

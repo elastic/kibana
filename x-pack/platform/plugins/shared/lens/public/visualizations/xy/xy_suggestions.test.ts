@@ -13,13 +13,13 @@ import type {
 } from '@kbn/lens-common';
 import type { XYVisualizationState, XYAnnotationLayerConfig, XYDataLayerConfig } from './types';
 import { visualizationSubtypes } from './types';
-import { generateId } from '../../id_generator';
+import { generateId } from '../../id_generator/id_generator';
 import { type PaletteOutput, DEFAULT_COLOR_MAPPING_CONFIG } from '@kbn/coloring';
 import { KbnPalette } from '@kbn/palettes';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import { getVisualizationSubtypeId } from './visualization_helpers';
 
-jest.mock('../../id_generator');
+jest.mock('../../id_generator/id_generator');
 
 describe('xy_suggestions', () => {
   const DEFAULT_LINE_COLOR_MAPPING_CONFIG = {

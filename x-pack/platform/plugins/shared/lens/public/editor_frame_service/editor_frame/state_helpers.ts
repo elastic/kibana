@@ -48,7 +48,7 @@ import {
 } from '../../data_views_service/loader';
 import { withEsqlLayerDataViewSpecs } from '../../data_views_service/esql_layer_data_view_specs';
 import { getDatasourceLayers } from '../../state_management/utils';
-import { applyStateHydration } from '../../state_hydration';
+import { applyStateHydration } from '../../state_hydration/apply_hydration';
 
 // there are 2 ways of coloring, the color mapping where the user can map specific colors to
 // specific terms, and the palette assignment where the colors are assinged automatically

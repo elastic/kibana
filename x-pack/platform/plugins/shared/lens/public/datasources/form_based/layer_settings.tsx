@@ -12,9 +12,9 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { RandomSamplingSlider } from '@kbn/random-sampling';
 import type { DatasourceLayerSettingsProps, FormBasedPrivateState } from '@kbn/lens-common';
 import { isSamplingValueEnabled } from '@kbn/lens-common';
-import { IgnoreGlobalFilterRowControl } from '../../shared_components/ignore_global_filter';
-import { trackUiCounterEvents } from '../../lens_ui_telemetry';
-import { ExperimentalBadge } from '../../shared_components';
+import { IgnoreGlobalFilterRowControl } from '../../shared_components/ignore_global_filter/settings_control';
+import { trackUiCounterEvents } from '../../lens_ui_telemetry/track_counter_events';
+import { ExperimentalBadge } from '../../shared_components/experimental_badge';
 
 const samplingValues = [
   {
