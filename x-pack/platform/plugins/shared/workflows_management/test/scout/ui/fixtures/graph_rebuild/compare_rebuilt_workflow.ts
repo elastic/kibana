@@ -77,16 +77,15 @@ const sortKeys = (value: YamlValue): YamlValue => {
 };
 
 /**
- * Makes two values that mean the same thing compare equal: `steps['a-b']` and `steps.a-b`, `${{ x }}` and
- * `{{x}}`, and runs of white space.
+ * Makes two values that mean the same thing compare equal: `steps['a-b']` and `steps.a-b`, `{{ x }}` and `{{x}}`,
+ * and white space around a value. The delimiter is kept: `${{ x }}` keeps the type of `x`, `{{ x }}` is always text.
+ * White space inside a value is kept too, so a lost line break is a difference.
  */
 const normalizeValue = (value: YamlValue): YamlValue => {
   if (typeof value === 'string') {
     return value
       .replace(/\[\s*(['"])(.*?)\1\s*\]/g, '.$2')
-      .replace(/\$\{\{/g, '{{')
       .replace(/\{\{\s*([\s\S]*?)\s*\}\}/g, '{{$1}}')
-      .replace(/\s+/g, ' ')
       .trim();
   }
   if (Array.isArray(value)) return value.map(normalizeValue);
@@ -98,14 +97,11 @@ const normalizeValue = (value: YamlValue): YamlValue => {
   return value;
 };
 
-const isEmpty = (value: YamlValue): boolean =>
-  value === undefined ||
-  value === null ||
-  (Array.isArray(value) && value.length === 0) ||
-  (isObject(value) && Object.keys(value).length === 0);
+/** Only a value that is not there is absent: an empty array or object is a value of its own. */
+const isAbsent = (value: YamlValue): boolean => value === undefined || value === null;
 
 const isSame = (a: YamlValue, b: YamlValue): boolean =>
-  (isEmpty(a) && isEmpty(b)) ||
+  (isAbsent(a) && isAbsent(b)) ||
   JSON.stringify(sortKeys(normalizeValue(a ?? null))) ===
     JSON.stringify(sortKeys(normalizeValue(b ?? null)));
 
@@ -196,7 +192,7 @@ export const compareWorkflows = (
     });
   };
 
-  // Exact (line breaks included), unlike the step values: the settings form trims the description, nothing else.
+  // Compared like the step values: the settings form trims the description, nothing else.
   const trimmed = (value: string | undefined) => (typeof value === 'string' ? value.trim() : null);
   const builtDescription =
     built.description === APP_DEFAULT_DESCRIPTION && !expected.description
@@ -244,7 +240,8 @@ export const compareWorkflows = (
     addDiff('workflow', 'extra triggers', null, builtTriggers.slice(expectedTriggers.length));
   }
 
-  const builtSteps = new Map(flattenSteps(built.steps).map(({ path, step }) => [path, step]));
+  const builtFlat = flattenSteps(built.steps);
+  const builtSteps = new Map(builtFlat.map(({ path, step }) => [path, step]));
   const wanted = flattenSteps(expected.steps);
   let identical = 0;
   /** Compares one key of a step with the same key of the step that was built. */
@@ -283,6 +280,18 @@ export const compareWorkflows = (
       }
       if (diffs.length === before) identical += 1;
     }
+  }
+
+  // The steps that are on both sides must come in the same order (a path lists its parents, so this holds for
+  // every branch), and a step that was built without being asked for is a difference.
+  const wantedPaths = new Set(wanted.map(({ path }) => path));
+  for (const { path, step } of builtFlat) {
+    if (!wantedPaths.has(path)) addDiff(path, 'extra step', null, step.type);
+  }
+  const wantedOrder = wanted.map(({ path }) => path).filter((path) => builtSteps.has(path));
+  const builtOrder = builtFlat.map(({ path }) => path).filter((path) => wantedPaths.has(path));
+  if (JSON.stringify(wantedOrder) !== JSON.stringify(builtOrder)) {
+    addDiff('workflow', 'step order', wantedOrder, builtOrder);
   }
   return { diffs, identical, total: wanted.length };
 };
