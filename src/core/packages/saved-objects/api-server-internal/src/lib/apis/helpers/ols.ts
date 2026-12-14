@@ -8,7 +8,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { Acl, AclObjectDecision } from '@kbn/ols';
+import type { AclObjectDecision, StoredAcl } from '@kbn/ols';
 import {
   decodeRequestVersion,
   readAclFromRawSource,
@@ -195,19 +195,22 @@ export class OlsHelper {
    * @param type The object type.
    * @param id The ID the object is stored with, generated or not.
    * @param namespace The namespace of the call.
-   * @returns The ACL to store, or `undefined` when the object is stored without one: the type has
-   *   no access policy, the repository has no OLS extension, or the extension creates no ACL.
+   * @returns The ACL to store, in the stored shape, or `undefined` when the object is stored without
+   *   one: the type has no access policy, the repository has no OLS extension, or the extension
+   *   creates no ACL.
    * @throws The extension's error when it refuses to create the object.
    */
   public async getInitialAcl(
     type: string,
     id: string,
     namespace: string | undefined
-  ): Promise<Acl | undefined> {
+  ): Promise<StoredAcl | undefined> {
     if (!this.olsExtension || !this.registry.getAccessPolicy(type)) {
       return undefined;
     }
-    return this.olsExtension.getInitialAcl({ type, id, namespace });
+    const acl = await this.olsExtension.getInitialAcl({ type, id, namespace });
+    // Normalized here, so that every ACL in the repository has the shape that a read returns.
+    return acl === undefined ? undefined : readAclFromRawSource({ acl });
   }
 
   /**

@@ -12,7 +12,6 @@ import {
   validateTypeMigrationsMock,
 } from './document_migrator.test.mock';
 import { set } from '@kbn/safer-lodash-set';
-import type { StoredAcl } from '@kbn/ols';
 import _ from 'lodash';
 import type { SavedObjectUnsanitizedDoc, SavedObjectsType } from '@kbn/core-saved-objects-server';
 import {
@@ -1894,8 +1893,7 @@ describe('DocumentMigrator', () => {
                 type: 'unsafe_transform',
                 transformFn: (typeSafeGuard) =>
                   typeSafeGuard((doc) => {
-                    // The migrator reads the stored ACL, so its values are arrays.
-                    const acl = doc.acl as StoredAcl;
+                    const acl = doc.acl!;
                     acl.version.length = 0;
                     acl.owner.type.length = 0;
                     acl.owner.id.length = 0;

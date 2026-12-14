@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Acl } from '@kbn/ols';
+import { normalizeAclSource, type Acl } from '@kbn/ols';
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
 import { encodeHitVersion } from '@kbn/core-saved-objects-base-server-internal';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
@@ -190,11 +190,14 @@ describe('OlsHelper', () => {
   });
 
   describe('#getInitialAcl', () => {
-    it('asks the extension only for a type with an access policy', async () => {
+    it('asks the extension only for a type with an access policy, and stores its ACL', async () => {
       const acl = { version: 1, owner: { type: 'user', id: 'u_1' }, general: { access: 'none' } };
       olsExtension.getInitialAcl.mockResolvedValue(acl as Acl);
 
-      await expect(helper.getInitialAcl(ACL_TYPE, 'id', 'space')).resolves.toBe(acl);
+      // In the shape that a read returns, so that every ACL in the repository has one shape.
+      await expect(helper.getInitialAcl(ACL_TYPE, 'id', 'space')).resolves.toEqual(
+        normalizeAclSource({ acl })
+      );
       await expect(helper.getInitialAcl(OTHER_TYPE, 'id', 'space')).resolves.toBeUndefined();
       expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
       expect(olsExtension.getInitialAcl).toHaveBeenCalledWith({

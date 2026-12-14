@@ -17,7 +17,7 @@ import {
 } from '@kbn/core-saved-objects-server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { readAclFromRawSource } from '@kbn/core-saved-objects-base-server-internal';
-import type { Acl, AclObjectDecision, StoredAcl } from '@kbn/ols';
+import type { AclObjectDecision, StoredAcl } from '@kbn/ols';
 import {
   type SavedObjectsCreateOptions,
   type SavedObjectsBulkCreateObject,
@@ -283,7 +283,7 @@ export const performBulkCreate = async <T>(
   // writes are prepared, so that the writes keep the order of the objects. A new object with a
   // caller's version gets none when OLS enforces its type: `getWriteVersion` refuses that write
   // below, and a refused write must not log the creation of its ACL.
-  const initialAcls: Array<{ acl?: Acl } | { error: Payload }> = [];
+  const initialAcls: Array<{ acl?: StoredAcl } | { error: Payload }> = [];
   for (const result of authorizedResults) {
     if (
       isLeft(result) ||
@@ -391,7 +391,7 @@ export const performBulkCreate = async <T>(
         if ('error' in initialAcl) {
           return left({ id: object.id, type: object.type, error: initialAcl.error });
         }
-        const aclToWrite: StoredAcl | Acl | undefined = existingAcl ?? initialAcl.acl;
+        const aclToWrite = existingAcl ?? initialAcl.acl;
         // 1. If the originId has been *explicitly set* in the options (defined or undefined), respect that.
         // 2. Otherwise, preserve the originId of the existing object that is being overwritten, if any.
         const originId = Object.keys(object).includes('originId')
