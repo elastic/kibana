@@ -20,6 +20,8 @@ import {
 import type { Step } from '../types.ts';
 
 const minimalImage = 'family/kibana-minimal-ubuntu-2604';
+const needsKibanaBuild =
+  "build.env('KIBANA_BUILD_ID') == null || build.env('KIBANA_BUILD_ID') == ''";
 
 export const prBaseEnv = { KBN_ES_SNAPSHOT_USE_CACHED: 'true' } as const;
 
@@ -38,8 +40,22 @@ export const prBaseSteps = (): readonly Step[] => [
       buildDirectory: '/dev/shm/bk',
     },
     key: 'build',
-    if: "build.env('KIBANA_BUILD_ID') == null || build.env('KIBANA_BUILD_ID') == ''",
+    if: needsKibanaBuild,
+    env: { GCS_ASYNC_BUILD_REPLICATION: 'true' },
     timeout_in_minutes: 60,
+    retry: retry.agentLoss,
+  }),
+  commandStep({
+    command: '.buildkite/scripts/steps/replicate_build_artifact.sh',
+    label: 'Replicate Build Artifact',
+    agents: {
+      ...spotAgent('n2-standard-4', spotZones.allUS),
+      image: minimalImage,
+    },
+    key: 'replicate_build_artifact',
+    if: needsKibanaBuild,
+    soft_fail: true,
+    timeout_in_minutes: 15,
     retry: retry.agentLoss,
   }),
   gateStep({
