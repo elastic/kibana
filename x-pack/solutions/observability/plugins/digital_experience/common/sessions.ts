@@ -348,6 +348,11 @@ export interface SessionsStatus {
   summarizedUntil: string | null;
   lastRunAt: string | null;
   lastSuccessAt: string | null;
+  /**
+   * When a run last wrote a session summary, or `null` before any did. The app lists the sessions
+   * again when it changes, rather than on every run, most of which write none.
+   */
+  lastWriteAt: string | null;
   /** The last run's failure, until a run succeeds. */
   lastError: SessionsRunError | null;
   /**

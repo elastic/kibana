@@ -10,6 +10,7 @@
 import type { AggregateQuery, Filter, Query } from '@kbn/es-query';
 import { isOfQueryType } from '@kbn/es-query';
 import {
+  appendEsqlFiltersToESQLQuery,
   convertFiltersToESQLExpression,
   convertQueryToESQLExpression,
   injectWhereClauseAfterSourceCommand,
@@ -18,7 +19,7 @@ import { apiIsPresentationContainer } from '@kbn/presentation-publishing';
 import { getEsqlControls } from './get_esql_controls';
 
 /** The query and controls to open a panel's ES|QL in Discover, with the KQL bar and the filters ES|QL can express as a WHERE. */
-export const getEsqlDiscoverParams = ({
+export const getEsqlDiscoverParams = async ({
   esql,
   query,
   filters = [],
@@ -28,16 +29,17 @@ export const getEsqlDiscoverParams = ({
   query?: Query | AggregateQuery;
   filters?: Filter[];
   parentApi?: unknown;
-}): { query: AggregateQuery; esqlControls?: ReturnType<typeof getEsqlControls> } => {
+}): Promise<{ query: AggregateQuery; esqlControls?: ReturnType<typeof getEsqlControls> }> => {
   const expressions = [
     isOfQueryType(query) ? convertQueryToESQLExpression(query) : '',
     filters.length ? convertFiltersToESQLExpression(filters).esqlExpression : '',
   ].filter((expression) => expression.length > 0);
-  const discoverQuery = {
-    esql: expressions.length
-      ? injectWhereClauseAfterSourceCommand(esql, expressions.join(' AND '))
-      : esql,
-  };
+  const esqlWithFilters = expressions.length
+    ? injectWhereClauseAfterSourceCommand(esql, expressions.join(' AND '))
+    : esql;
+  // The filters on columns that the query creates can't go after the source command, as the columns
+  // don't exist there yet, so they are applied at the end of the query
+  const discoverQuery = { esql: await appendEsqlFiltersToESQLQuery(esqlWithFilters, filters) };
   const esqlControls = apiIsPresentationContainer(parentApi)
     ? getEsqlControls(parentApi, discoverQuery)
     : undefined;

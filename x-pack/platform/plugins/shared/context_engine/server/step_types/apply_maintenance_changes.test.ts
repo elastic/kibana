@@ -69,7 +69,12 @@ const noChanges = {
 
 const changes = {
   contradictions: [
-    { ids: ['f-old', 'f-new'], label: 'conflict', reason: 'Both claim the current plan' },
+    {
+      ids: ['f-old', 'f-new'],
+      label: 'conflict',
+      confidence: 'high',
+      reason: 'Both claim the current plan',
+    },
   ],
 };
 
@@ -135,6 +140,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
         },
       ],
       needs_review: [],
+      review_items: [],
       rejected: [],
       plans: [{ batch, changes: { ...noChanges, ...changes }, rejected: [] }],
     });
@@ -158,6 +164,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       written: 0,
       changes: [],
       needs_review: [],
+      review_items: [],
       rejected: [],
       plans: [{ batch, changes: noChanges, rejected: [] }],
     });
@@ -187,8 +194,59 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       written: 0,
       changes: [],
       needs_review: [],
+      review_items: [],
       rejected,
       plans: [{ batch, changes: noChanges, rejected }],
+    });
+  });
+
+  it('routes contradictions to review_items with proposed resolutions when conflict_resolution is review_all', async () => {
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        batch,
+        changes,
+        conflict_resolution: 'review_all',
+      },
+      esClient: {},
+    });
+
+    const { output } = await definition().handler(context);
+
+    expect(putKiRevision).not.toHaveBeenCalled();
+    expect(softDeleteKi).not.toHaveBeenCalled();
+    expect(output).toEqual({
+      written: 0,
+      changes: [],
+      needs_review: [
+        {
+          id: 'f-old',
+          change: 'needs_review',
+          reason:
+            'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
+        },
+        {
+          id: 'f-new',
+          change: 'needs_review',
+          reason:
+            'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
+        },
+      ],
+      review_items: [
+        {
+          kind: 'conflict',
+          ids: ['f-old', 'f-new'],
+          trigger: 'policy',
+          confidence: 'high',
+          reason:
+            'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
+          proposed: {
+            winner_id: 'f-new',
+            loser_ids: ['f-old'],
+          },
+        },
+      ],
+      rejected: [],
     });
   });
 

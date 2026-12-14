@@ -49,6 +49,7 @@ import {
   pickSampleProbability,
   scaleMaxLogsPerPageForRate,
 } from './effective_page_limits';
+import { detectRowChanges, CHANGE_DETECTION_STORED_COLUMNS } from './change_detection';
 import { getMergedConfig, type MergedLogExtractionConfig } from '../config';
 import { resolveLatestEntitiesIndexName } from '../asset_manager/resolve_entity_store_indices';
 import { executeEsqlQuery } from '../../infra/elasticsearch/esql';
@@ -284,6 +285,7 @@ export class LogsExtractionClient {
         this.extractionMode,
         entityDefinitionOptions
       );
+
       const {
         count,
         pages,
@@ -1237,10 +1239,19 @@ export class LogsExtractionClient {
       }
 
       this.logger.debug(`Found ${esqlResponse.values.length}, ingesting them`);
+      const { rowsToWrite, counts } = detectRowChanges({ esqlResponse });
+      entityStoreMetrics.extractionRowsContentChanged.add(counts.contentChanged, metricAttributes);
+      entityStoreMetrics.extractionRowsUnchanged.add(counts.unchanged, metricAttributes);
+      entityStoreMetrics.extractionRowsUnchangedWithinWindow.add(
+        counts.unchangedWithinWindow,
+        metricAttributes
+      );
+      entityStoreMetrics.extractionRowsTimestampOnly.add(counts.timestampOnly, metricAttributes);
+
       const ingestStart = Date.now();
       const { created, updated, noop } = await ingestEntities({
         esClient: this.esClient,
-        esqlResponse,
+        esqlResponse: rowsToWrite,
         esIdField: HASHED_ID_FIELD,
         targetIndex: latestIndex,
         logger: this.logger,
@@ -1249,6 +1260,8 @@ export class LogsExtractionClient {
         // wrote. The writes are made searchable once, when the slice ends.
         refresh: false,
         onDropped: () => entityStoreMetrics.extractionBulkDropped.add(1, metricAttributes),
+        // The comparison columns are never stored.
+        fieldsToIgnore: CHANGE_DETECTION_STORED_COLUMNS,
       });
       entityStoreMetrics.extractionIngestDurationMs.record(
         Date.now() - ingestStart,
