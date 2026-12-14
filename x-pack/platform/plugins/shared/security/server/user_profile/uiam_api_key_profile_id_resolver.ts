@@ -5,20 +5,11 @@
  * 2.0.
  */
 
-import { createHash } from 'crypto';
-
 import type { IClusterClient, KibanaRequest, Logger } from '@kbn/core/server';
 
+import { getCloudUserProfileId } from './cloud_user_profile_id';
 import { getErrorStatusCode } from '../errors';
 import type { UiamServicePublic } from '../uiam';
-
-/**
- * Elastic Cloud users are not part of a security domain, so Elasticsearch creates their profile ID
- * from the username alone. Their username is the Cloud user ID, so the profile ID can be derived
- * without a profile document.
- */
-const getCloudUserProfileId = (userId: number) =>
-  `u_${createHash('sha256').update(String(userId)).digest('base64url')}_0`;
 
 interface UiamApiKeyProfileIdResolverParams {
   uiam: UiamServicePublic;

@@ -1,5 +1,11 @@
 {
   "operations": {
+    "_test": [
+      {
+        "name": "query entityLookup",
+        "source": "cato"
+      }
+    ],
     "addDestination": [
       {
         "name": "mutation container",
@@ -96,7 +102,7 @@
       "endpoints": [
         "https://api.catonetworks.com/api/v1/graphql2"
       ],
-      "fetchedAt": "2026-12-03T12:49:04.889Z",
+      "fetchedAt": "2026-12-14T11:18:13.983Z",
       "format": "graphql",
       "url": "https://api.catonetworks.com/api/schema"
     }

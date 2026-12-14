@@ -32,6 +32,7 @@ import { isToolHandlerStandardReturn } from '@kbn/agent-builder-server/tools';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import { ConfirmationStatus } from '@kbn/agent-builder-common/agents';
 import { getCurrentSpaceId } from '../../../utils/spaces';
+import { TOOL_CALL_SOURCE_ATTR } from '../../../tracing/attributes';
 import { ToolCallSource } from '../../../telemetry';
 import {
   forkContextForToolRun,
@@ -175,7 +176,10 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
 
   const toolReturn = await withExecuteToolSpan(
     tool.id,
-    { tool: { input: toolParams, toolCallId, description: tool.description } },
+    {
+      attributes: { [TOOL_CALL_SOURCE_ATTR]: source },
+      tool: { input: toolParams, toolCallId, description: tool.description },
+    },
     async (span): Promise<ToolHandlerReturn> => {
       const schema = await tool.getSchema();
       const validation = schema.safeParse(toolParams);
@@ -288,7 +292,6 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     request,
     elasticsearch,
     savedObjects,
-    spaces,
     modelProvider,
     toolsService,
     resultStore,
@@ -302,7 +305,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     experimentalFeatures,
     projectRouting,
   } = manager.deps;
-  const spaceId = getCurrentSpaceId({ request, spaces });
+  const spaceId = getCurrentSpaceId({ request });
   const savedObjectsClient = savedObjects.getScopedClient(request);
 
   const callContext: ToolHandlerCallContext = {

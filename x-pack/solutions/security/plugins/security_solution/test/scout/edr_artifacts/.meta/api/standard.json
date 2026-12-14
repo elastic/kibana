@@ -1,9 +1,23 @@
 {
-  "sha1": "932015ed23f920213b6b6c825f6c60edee84ed89",
+  "sha1": "102c745b6137ce39887ffb6af6d3ec7a9cb68a67",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "e1a608272b5ad6b-af8b83bbe82b95b",
+      "title": "Endpoint artifact list ensure-created route (missing list) creates the list when it does not exist yet",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/api/tests/artifact_list_ensure_created_missing.spec.ts",
+        "line": 35,
+        "column": 17
+      }
+    },
     {
       "id": "6a8f4a63d199255-71d9d97376276b4",
       "title": "Endpoint artifact list ensure-created route (serverless read-only role) a viewer can ensure the endpoint exceptions list exists",

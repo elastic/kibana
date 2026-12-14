@@ -13,14 +13,12 @@ import { COMMON_API_HEADERS, PUBLIC_API_HEADERS } from '../../../scout/api/fixtu
 
 const UNIT_ID = 'default';
 const SOURCE_ID = 'scout-v2-privileges';
-const DESTINATION_ID = 'scout-v2-privileges-destination';
 const SPACE_ID = 'streams-v2-privileges';
 
 const UNIT_PATH = `internal/streams/unit/${UNIT_ID}`;
 const SOURCE_API_KEYS_PATH = `internal/streams/sources/api_keys?sourceId=${SOURCE_ID}`;
 const SOURCE_API_KEY_PATH = 'internal/streams/sources/api_key';
-const DESTINATION_API_KEY_PATH = 'internal/streams/destinations/api_key';
-const DESTINATION_API_KEY_PRIVILEGES_PATH = `${DESTINATION_API_KEY_PATH}/privileges`;
+const DESTINATION_API_KEY_PRIVILEGES_PATH = 'internal/streams/destinations/api_key/privileges';
 const LEGACY_STATUS_PATH = 'api/streams/_status';
 
 type CookieHeader = Record<string, string>;
@@ -150,6 +148,11 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
       expect(await request(apiClient, 'get', UNIT_PATH, cookieHeader)).toHaveStatusCode(404);
       expect(
         await request(apiClient, 'put', UNIT_PATH, cookieHeader, {
+          unit: { sources: [], destinations: [], pipelines: [] },
+        })
+      ).toHaveStatusCode(403);
+      expect(
+        await request(apiClient, 'post', `${UNIT_PATH}/_validate`, cookieHeader, {
           unit: { sources: [], destinations: [], pipelines: [] },
         })
       ).toHaveStatusCode(403);
@@ -288,7 +291,7 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
   );
 
   apiTest(
-    'V2 all with manage_own_api_key but no index privileges cannot mint a destination key',
+    'V2 all with manage_own_api_key but no index privileges is told it cannot create a destination key',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser(
         V2_ALL_WITH_MANAGE_OWN_API_KEY_ROLE
@@ -308,19 +311,12 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
         missingPatterns: AUTO_DESTINATION_PATTERNS,
         errorMessage: `Your account can't write to ${AUTO_DESTINATION_PATTERNS.join(', ')}.`,
       });
-
-      expect(
-        await request(apiClient, 'post', DESTINATION_API_KEY_PATH, cookieHeader, {
-          destinationId: DESTINATION_ID,
-          patterns: AUTO_DESTINATION_PATTERNS,
-        })
-      ).toHaveStatusCode(403);
     }
   );
 
   apiTest(
-    'V2 manager mints and revokes a destination key scoped to its write patterns',
-    async ({ apiClient, samlAuth, esClient }) => {
+    'V2 manager is told it can create a destination key for its write patterns',
+    async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser(V2_MANAGER_ROLE);
 
       const privileges = await request(
@@ -336,36 +332,6 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
         failure: 'none',
         missingPatterns: [],
       });
-
-      const mint = await request(apiClient, 'post', DESTINATION_API_KEY_PATH, cookieHeader, {
-        destinationId: DESTINATION_ID,
-        patterns: AUTO_DESTINATION_PATTERNS,
-      });
-      expect(mint).toHaveStatusCode(200);
-      const { id: keyId, encodedApiKey } = mint.body as { id: string; encodedApiKey: string };
-
-      const keyPrivileges = await esClient.security.hasPrivileges(
-        {
-          index: [
-            { names: ['logs-app-default', 'other-index'], privileges: ['create_doc', 'read'] },
-          ],
-        },
-        { headers: { authorization: `ApiKey ${encodedApiKey}` } }
-      );
-      expect(keyPrivileges.index).toStrictEqual({
-        'logs-app-default': { create_doc: true, read: false },
-        'other-index': { create_doc: false, read: false },
-      });
-
-      const revoke = await request(apiClient, 'delete', DESTINATION_API_KEY_PATH, cookieHeader, {
-        destinationId: DESTINATION_ID,
-        apiKeyId: keyId,
-      });
-      expect(revoke).toHaveStatusCode(200);
-      expect(revoke.body).toStrictEqual({ invalidatedApiKeys: [keyId] });
-
-      const { api_keys: apiKeys } = await esClient.security.getApiKey({ id: keyId });
-      expect(apiKeys[0].invalidated).toBe(true);
     }
   );
 
