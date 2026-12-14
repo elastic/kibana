@@ -498,10 +498,10 @@ export class AlertService {
    *
    * References `mget` cannot resolve (for example the alerts alias once it spans several indices,
    * where single-document operations fail) fall back to an internal `search` per index. rule_registry
-   * does not authorize those references, so the search returns no document content, only matches
-   * violations, and every hit is authorized as the caller against its concrete `_index` before it is
-   * reported. An unreadable alert therefore gets the RBAC error instead of the space 400, which would
-   * reveal that it exists. The fallback search is not realtime; that is acceptable because it only
+   * does not authorize those references, so the search reads only `kibana.space_ids` of the
+   * referenced ids, and every hit is authorized as the caller against its concrete `_index` before
+   * any space result is used. The response therefore does not depend on the space of an alert the
+   * caller cannot read. The fallback search is not realtime; that is acceptable because it only
    * covers references RBAC itself skips. Alerts that cannot be found, and alerts without space ids,
    * whose visibility the document does not decide, are left alone, matching rule_registry.
    */
@@ -531,40 +531,31 @@ export class AlertService {
         return;
       }
 
-      if (!doc.found) {
-        return;
-      }
-
-      const spaceIds = castArray(doc._source?.[SPACE_IDS] ?? []);
-
-      if (spaceIds.length > 0 && !spaceIds.includes(spaceId) && !spaceIds.includes('*')) {
+      if (doc.found && AlertService.isOutsideSpace(doc._source, spaceId)) {
         outsideSpaceIds.add(doc._id);
       }
     });
 
-    const violationsByIndex = await pMap(
+    const hitsByIndex = await pMap(
       Array.from(unresolvedIdsByIndex.entries()),
-      async ([index, idSet]): Promise<AlertInfo[]> => {
+      async ([index, idSet]): Promise<FallbackHit[]> => {
         const ids = Array.from(idSet);
 
         try {
-          const { hits } = await this.internalClusterClient.search({
+          const { hits } = await this.internalClusterClient.search<AlertSpaceFields>({
             index,
-            size: ids.length,
-            query: {
-              bool: {
-                filter: [{ ids: { values: ids } }, { exists: { field: SPACE_IDS } }],
-                must_not: [{ terms: { [SPACE_IDS]: [spaceId, '*'] } }],
-              },
-            },
-            _source: false,
+            // Not `ids.length`: a document id can exist in several backing indices, and every copy
+            // must come back. 10000 is the default `max_result_window`; ids per case are capped far below.
+            size: 10000,
+            query: { bool: { filter: [{ ids: { values: ids } }] } },
+            _source: [SPACE_IDS],
             track_total_hits: false,
             ignore_unavailable: true,
             allow_no_indices: true,
           });
 
-          return hits.hits.flatMap(({ _id: id, _index: concreteIndex }) =>
-            id != null ? [{ id, index: concreteIndex }] : []
+          return hits.hits.flatMap(({ _id: id, _index: concreteIndex, _source: source }) =>
+            id != null ? [{ id, index: concreteIndex, source }] : []
           );
         } catch (error) {
           if (!AlertService.isRejectedIndexName(error)) {
@@ -581,17 +572,22 @@ export class AlertService {
       { concurrency: MAX_CONCURRENT_SEARCHES }
     );
 
-    const violatingPairs = new Map<string, AlertInfo>();
+    const fallbackHits = new Map<string, FallbackHit>();
 
-    for (const { id, index } of violationsByIndex.flat()) {
-      violatingPairs.set(JSON.stringify([index, id]), { id, index });
+    for (const hit of hitsByIndex.flat()) {
+      fallbackHits.set(JSON.stringify([hit.index, hit.id]), hit);
     }
 
-    if (violatingPairs.size > 0) {
+    if (fallbackHits.size > 0) {
       await this.alertsClient.ensureAllAlertsAuthorizedRead({
-        alerts: Array.from(violatingPairs.values()),
+        alerts: Array.from(fallbackHits.values()).map(({ id, index }) => ({ id, index })),
       });
-      violatingPairs.forEach(({ id }) => outsideSpaceIds.add(id));
+
+      fallbackHits.forEach(({ id, source }) => {
+        if (AlertService.isOutsideSpace(source, spaceId)) {
+          outsideSpaceIds.add(id);
+        }
+      });
     }
 
     if (outsideSpaceIds.size > 0) {
@@ -601,6 +597,13 @@ export class AlertService {
         )}`
       );
     }
+  }
+
+  /** Alerts without space ids pass: the document does not decide their visibility. */
+  private static isOutsideSpace(source: AlertSpaceFields | undefined, spaceId: string): boolean {
+    const spaceIds = castArray(source?.[SPACE_IDS] ?? []);
+
+    return spaceIds.length > 0 && !spaceIds.includes(spaceId) && !spaceIds.includes('*');
   }
 
   /**
@@ -1082,6 +1085,11 @@ export interface Alert {
 /** The only `_source` field `ensureAlertsAuthorized` reads back from the referenced alert. */
 interface AlertSpaceFields {
   [SPACE_IDS]?: string | string[];
+}
+
+/** A document the fallback search returned, keyed by its concrete backing index. */
+interface FallbackHit extends AlertInfo {
+  source?: AlertSpaceFields;
 }
 
 /** The only `_source` fields `ensureAttacksAuthorized` reads back from the referenced document. */
