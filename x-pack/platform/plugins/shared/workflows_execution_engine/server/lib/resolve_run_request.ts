@@ -7,8 +7,9 @@
 
 import Boom from '@hapi/boom';
 import type { KibanaRequest } from '@kbn/core/server';
-import { findRunAsMode } from '@kbn/workflows';
+import { findRunAsMode, getRunAsServiceAccountId } from '@kbn/workflows';
 import type { WorkflowEffectiveIdentity, WorkflowExecutionEngineModel } from '@kbn/workflows';
+import { assertRunAsSupported } from './unsupported_run_as_mode';
 
 export interface RunRequests {
   /** Who started the run. The access check, `executedBy` and the inline or task choice use it. */
@@ -42,10 +43,12 @@ export const resolveRunRequest = async ({
   workflow: WorkflowExecutionEngineModel;
   inheritedIdentity?: WorkflowEffectiveIdentity;
 }): Promise<RunRequests> => {
-  assertRunAsModeSupported(workflow);
-  const runAs = workflow.definition?.settings?.run_as;
+  const settings = workflow.definition?.settings;
+  assertRunAsSupported(settings, inheritedIdentity);
+  const serviceAccountId = getRunAsServiceAccountId(settings);
   const effectiveIdentity: WorkflowEffectiveIdentity | undefined =
-    inheritedIdentity ?? (runAs ? { type: 'service_account', id: runAs } : undefined);
+    inheritedIdentity ??
+    (serviceAccountId ? { type: 'service_account', id: serviceAccountId } : undefined);
   // A service account run mints its credential when it runs, so it is started with the starter's.
   return {
     starterRequest,

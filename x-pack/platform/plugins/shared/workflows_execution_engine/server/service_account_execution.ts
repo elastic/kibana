@@ -10,6 +10,7 @@ import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import type { TaskInstance } from '@kbn/task-manager-plugin/server';
 import {
   asServiceAccountIdentity,
+  getRunAsServiceAccountId,
   visitNestedSteps,
   WorkflowExecuteStepInputSchema,
 } from '@kbn/workflows';
@@ -18,6 +19,7 @@ import type {
   WorkflowExecutionEngineModel,
   WorkflowServiceAccountIdentity,
 } from '@kbn/workflows';
+import { assertRunAsSupported, getUnsupportedRunAsError } from './lib/unsupported_run_as_mode';
 
 export const WORKFLOW_SERVICE_ACCOUNT_TYPE = 'workflow';
 type IdentityExecution = Pick<
@@ -56,11 +58,12 @@ export const getUnsupportedUserIdentityError = (
 };
 
 export const getExecutionServiceAccountId = (execution: BindingExecution): string | undefined => {
-  if (execution.effectiveIdentity?.type === 'user') {
-    return undefined;
-  }
-  const identity = asServiceAccountIdentity(execution.effectiveIdentity);
-  return identity?.inheritedFrom ? identity.id : execution.workflowDefinition?.settings?.run_as;
+  const { workflowDefinition, effectiveIdentity } = execution;
+  if (getUnsupportedRunAsError(workflowDefinition?.settings, effectiveIdentity)) return;
+  const identity = asServiceAccountIdentity(effectiveIdentity);
+  return identity?.inheritedFrom
+    ? identity.id
+    : getRunAsServiceAccountId(workflowDefinition?.settings);
 };
 
 const getInheritedWorkloadId = (
@@ -82,6 +85,7 @@ export const resolveInheritedWorkflowIdentity = (
   }
 ): WorkflowServiceAccountIdentity | undefined => {
   if (!context.inheritParentIdentity) return undefined;
+  assertRunAsSupported(workflow.definition?.settings);
   const parent = executionContexts.get(request)?.execution;
   const accountId = parent && getExecutionServiceAccountId(parent);
   if (!parent?.id || !accountId)
@@ -141,7 +145,7 @@ export const resolveInheritedWorkflowIdentity = (
   if (workflow.managed !== true) {
     throw Boom.forbidden('Only managed child workflows can inherit a parent service account.');
   }
-  if (mode === 'inherit' && workflow.definition?.settings?.run_as) {
+  if (mode === 'inherit' && getRunAsServiceAccountId(workflow.definition?.settings)) {
     throw Boom.badRequest('Use run-as-mode: override to replace the child service account.');
   }
   return {
@@ -288,10 +292,7 @@ export const withWorkflowExecutionIdentity = async <T>(
   request: KibanaRequest,
   execute: (request: KibanaRequest) => Promise<T>
 ): Promise<T> => {
-  const unsupportedUserIdentityError = getUnsupportedUserIdentityError(execution);
-  if (unsupportedUserIdentityError) {
-    throw unsupportedUserIdentityError;
-  }
+  assertRunAsSupported(execution.workflowDefinition?.settings, execution.effectiveIdentity);
   const originalRequest = getWorkflowCaller(request);
   const serviceAccountId = getExecutionServiceAccountId(execution);
   if (!serviceAccountId) {
