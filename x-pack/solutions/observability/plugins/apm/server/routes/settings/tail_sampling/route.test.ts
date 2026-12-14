@@ -263,12 +263,45 @@ describe('tail sampling routes', () => {
     });
 
     it('keeps the newer document when another save happened during the control API call', async () => {
-      jest.spyOn(getControlApi(), 'apply').mockImplementation(async () => {
+      jest.spyOn(getControlApi(), 'apply').mockImplementationOnce(async () => {
         await store.save({ ...stored, configHash: 'hash-newer', policyState: 'pending' });
       });
       const result = await route.handler(getSaveResources({ body: saveBody() }));
       expect(result).toMatchObject({ hash: 'hash-newer' });
       expect(await store.get()).toMatchObject({ configHash: 'hash-newer', policyState: 'pending' });
+    });
+
+    it('applies the newer config again when a slow call finished after a newer save', async () => {
+      const apply = jest.spyOn(getControlApi(), 'apply').mockImplementationOnce(async () => {
+        await store.save({ ...stored, configHash: 'hash-newer', policyState: 'pending' });
+      });
+      await route.handler(getSaveResources({ body: saveBody() }));
+      // First our own call, then the config the store holds now.
+      expect(apply).toHaveBeenCalledTimes(2);
+      expect(apply).toHaveBeenNthCalledWith(1, { policies }, validHash);
+      expect(apply).toHaveBeenNthCalledWith(2, stored.config, 'hash-newer');
+    });
+
+    it('applies nothing again when the control API call failed', async () => {
+      const apply = jest.spyOn(getControlApi(), 'apply').mockImplementationOnce(async () => {
+        await store.save({ ...stored, configHash: 'hash-newer', policyState: 'pending' });
+        throw new Error('unreachable');
+      });
+      await route.handler(getSaveResources({ body: saveBody() }));
+      expect(apply).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks the config failed when applying the newer one again fails', async () => {
+      jest
+        .spyOn(getControlApi(), 'apply')
+        .mockImplementationOnce(async () => {
+          await store.save({ ...stored, configHash: 'hash-newer', policyState: 'pending' });
+        })
+        .mockRejectedValueOnce(new Error('unreachable'));
+      const resources = getSaveResources({ body: saveBody() });
+      const result = await route.handler(resources);
+      expect(result).toMatchObject({ hash: 'hash-newer', policyState: 'failed' });
+      expect(resources.logger.warn).toHaveBeenCalledWith(expect.stringContaining('unreachable'));
     });
 
     it('applies the config through the control API', async () => {
@@ -399,6 +432,18 @@ describe('tail sampling routes', () => {
       });
       await route.handler(getResources());
       expect(store.updatePolicyState).toHaveBeenCalledWith('synced', expect.any(String));
+    });
+
+    it('applies the newer config again when a slow deactivate finished after a newer save', async () => {
+      await store.save(stored);
+      jest.spyOn(getControlApi(), 'deactivate').mockImplementationOnce(async () => {
+        // Someone saves a new config while deactivate is still running.
+        await store.save({ ...stored, configHash: 'hash-newer', policyState: 'pending' });
+      });
+      const apply = jest.spyOn(getControlApi(), 'apply');
+      await route.handler(getResources());
+      expect(apply).toHaveBeenCalledTimes(1);
+      expect(apply).toHaveBeenCalledWith(stored.config, 'hash-newer');
     });
 
     it('still disables when the control API call fails, marks it failed and logs a warning', async () => {

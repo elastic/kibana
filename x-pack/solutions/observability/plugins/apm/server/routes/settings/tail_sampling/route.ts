@@ -18,6 +18,7 @@ import {
   getTailSamplingControlApi,
   LocalTailSamplingControlApi,
   type LocalControlApiMode,
+  type TailSamplingControlApi,
 } from './control_api';
 import {
   getTailSamplingStore,
@@ -80,26 +81,72 @@ const getTailSamplingRoute = createApmServerRoute({
 /**
  * Records the outcome of a control API call. If the document was written since, a newer
  * write owns the state, so the conflict is ignored and the newer document is returned.
+ *
+ * A call that succeeded after the document was replaced may have overwritten what the newer
+ * write already applied (calls can finish in a different order than they started). The store
+ * is the source of truth, so the current document is applied again. If that fails, the state
+ * becomes 'failed' rather than leaving 'synced' next to a config the control API does not run.
  */
 async function recordPolicyState({
   store,
   stored,
   policyState,
+  controlApi,
   resources,
 }: {
   store: TailSamplingStore;
   stored: StoredTailSampling;
   policyState: TailSamplingPolicyState;
+  controlApi: TailSamplingControlApi;
   resources: APMRouteHandlerResources;
 }): Promise<StoredTailSampling> {
   try {
     return await store.updatePolicyState(policyState, stored.version);
   } catch (error) {
-    if (error instanceof TailSamplingVersionConflictError) {
-      resources.logger.debug('Tail sampling: a newer save replaced this one, state not updated');
-      return (await store.get()) ?? stored;
+    if (!(error instanceof TailSamplingVersionConflictError)) {
+      throw error;
     }
-    throw error;
+    const current = (await store.get()) ?? stored;
+    if (policyState !== 'synced') {
+      resources.logger.debug('Tail sampling: a newer save replaced this one, state not updated');
+      return current;
+    }
+    return reapplyCurrent({ store, current, controlApi, resources });
+  }
+}
+
+async function reapplyCurrent({
+  store,
+  current,
+  controlApi,
+  resources,
+}: {
+  store: TailSamplingStore;
+  current: StoredTailSampling;
+  controlApi: TailSamplingControlApi;
+  resources: APMRouteHandlerResources;
+}): Promise<StoredTailSampling> {
+  resources.logger.debug('Tail sampling: a newer save replaced this one, applying it again');
+  try {
+    if (current.enabled) {
+      await controlApi.apply(current.config, current.configHash);
+    } else {
+      await controlApi.deactivate();
+    }
+    // The newer write records its own outcome.
+    return current;
+  } catch (error) {
+    resources.logger.warn(
+      `Tail sampling: applying the current config again failed: ${error.message}`
+    );
+    try {
+      return await store.updatePolicyState('failed', current.version);
+    } catch (conflict) {
+      if (conflict instanceof TailSamplingVersionConflictError) {
+        return (await store.get()) ?? current;
+      }
+      throw conflict;
+    }
   }
 }
 
@@ -164,7 +211,9 @@ const saveTailSamplingRoute = createApmServerRoute({
       resources.logger.warn(`Tail sampling: apply failed: ${error.message}`);
     }
 
-    return toResponse(await recordPolicyState({ store, stored, policyState, resources }));
+    return toResponse(
+      await recordPolicyState({ store, stored, policyState, controlApi, resources })
+    );
   },
 });
 
@@ -201,15 +250,18 @@ const disableTailSamplingRoute = createApmServerRoute({
       throw error;
     }
 
+    const controlApi = getTailSamplingControlApi(resources.logger);
     let policyState: TailSamplingPolicyState = 'synced';
     try {
-      await getTailSamplingControlApi(resources.logger).deactivate();
+      await controlApi.deactivate();
     } catch (error) {
       policyState = 'failed';
       resources.logger.warn(`Tail sampling: deactivate failed: ${error.message}`);
     }
 
-    return toResponse(await recordPolicyState({ store, stored: disabled, policyState, resources }));
+    return toResponse(
+      await recordPolicyState({ store, stored: disabled, policyState, controlApi, resources })
+    );
   },
 });
 
