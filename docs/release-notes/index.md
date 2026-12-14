@@ -917,6 +917,117 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 % * Fix the alerting v2 query sandbox timestamp not changing from the first selected option [#281854]({{kib-pull}}281854).
 % * Mark the alerting v2 privileges as experimental in the **Roles** page [#288163]({{kib-pull}}288163).
 
+## 9.5.8 [kibana-9.5.8-release-notes]
+
+### Features and enhancements [kibana-9.5.8-features-enhancements]
+
+**Elastic Agent Builder**:
+* Update the PagerDuty (MCP) connector, available in Agent Builder and Workflows, to support the consolidated `browse_*` and `manage_*` tools that PagerDuty now provides. The connector no longer has its previous read actions. Refer to [{{kib}} 9.5.8 breaking changes](breaking-changes.md#kibana-9.5.8-breaking-changes) to migrate [#306563]({{kib-pull}}306563).
+
+**Data ingestion and {{fleet}}**:
+* Add support for `secret: true` on package variables of `type: yaml`. {{fleet}} stores their values as secrets instead of as plain text in the package policy [#308415]({{kib-pull}}308415).
+
+**{{product.observability}} solution**:
+For the {{product.observability}} 9.5.8 release information, refer to [{{product.observability}} Solution Release Notes](docs-content://release-notes/elastic-observability/index.md).
+
+**{{elastic-sec}} solution**:
+For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Solution Release Notes](docs-content://release-notes/elastic-security/index.md).
+
+### Fixes [kibana-9.5.8-fixes]
+
+**Alerting and cases**:
+* Fix the rule details page staying empty when the rule can't be loaded. The page now shows that you don't have permission to view the rule, or that the rule wasn't found [#310246]({{kib-pull}}310246).
+* Fix one-time maintenance windows that you create through the API getting a second occurrence a year later when you unarchive or cancel them [#309244]({{kib-pull}}309244).
+* Fix the `[Elastic Cloud Trial]` prefix missing from the subject of emails that the built-in Elastic email service sends from {{ech}} trial deployments [#307748]({{kib-pull}}307748).
+* Fix alert documents staying `active` after no rule run tracks them anymore, such as duplicate documents of the same alert and documents that older {{kib}} versions left active. The next rule run untracks them without sending notifications [#307392]({{kib-pull}}307392).
+* Fix report jobs hanging until they time out, and {{kib}} crashing, when the headless browser that generates reports stops unexpectedly. Report jobs that fail while the browser sets up a page now fail right away with a browser launch error [#304934]({{kib-pull}}304934).
+* Fix the alerts table failing with an error when you add the `_source` field as a column. The alerts table **Fields** browser no longer lists `_source`, and the table ignores it when it's already saved in your table settings [#309649]({{kib-pull}}309649).
+
+**Dashboards and Visualizations**:
+* Fix ad hoc data views, such as the ones that {{esql}} visualizations create, appearing in the **Data view** list when you add a control [#307355]({{kib-pull}}307355).
+* Fix URL drilldown and TSVB markdown templates failing with a `not defined` or `unknown variable` error when they use block parameters, such as `{{#each items as |item|}}`, or `{{this}}` [#306742]({{kib-pull}}306742).
+* Fix keyboard focus stopping on the document count badge of each option in an options list control, even though screen readers hide the badge [#294203]({{kib-pull}}294203).
+
+**Data ingestion and {{fleet}}**:
+* Fix agent policies showing `0` unprivileged agents when agents run unprivileged. The FIPS agent count had the same problem [#309624]({{kib-pull}}309624).
+* Fix duplicating an agent policy dropping its advanced settings, such as the agent logging level, and its `keep_monitoring_alive` and `required_versions` settings [#309923]({{kib-pull}}309923), [#309936]({{kib-pull}}309936).
+* Reject agent policy API requests that set a global data tag with an empty name, with a `400` error [#310062]({{kib-pull}}310062).
+* Require the {{fleet}} **Settings** privilege, in addition to **Agent policies**, to set `outputs`, `fleet`, or `agent.download` overrides on an agent policy through the API. Requests that set these overrides without the **Settings** privilege now fail with a `403` error [#309087]({{kib-pull}}309087).
+* Fix agent policies that use the default {{fleet-server}} host leaving out the host's SSL settings, so agents never received its `agent_certificate_authorities`. A deployed policy gets the settings at its next revision. To apply them now, save the default {{fleet-server}} host again in {{fleet}} **Settings** [#307055]({{kib-pull}}307055).
+* Fix agents that use a version-specific agent policy in a space other than the default space losing the inputs of their integrations while they still report as healthy. This affected only integration versions that set an agent version condition, such as Azure Billing 1.14.0 [#308577]({{kib-pull}}308577).
+* Fix every {{fleet}} setup raising the revision of all agent policies that use a preconfigured {{es}} output after you saved that output in {{fleet}} **Settings** [#306661]({{kib-pull}}306661).
+* Hide the remote output health callout when you switch the output type while you edit a saved remote {{es}} output [#310061]({{kib-pull}}310061).
+* Fix {{fleet}} hiding and rejecting {{agent}} versions with a patch number of 10 or higher, such as 9.4.10, because it treated them as lower than 9.4.2. The upgrade dialog also no longer offers lower patch versions to agents on patch 10 or higher [#308679]({{kib-pull}}308679).
+* Fix the **Retry Upgrade** button in the "Upgrade failed" popover on the **Installed integrations** page not starting a new upgrade [#309452]({{kib-pull}}309452).
+* Fix copying an integration policy failing with a `400` error when the source policy comes from a duplicated agent policy or from a package that declares {{es}} privileges [#308796]({{kib-pull}}308796).
+* Fix the **Category** field on an integration's overview page being empty for packages whose category contains only prerelease packages [#310195]({{kib-pull}}310195).
+* Fix the `aarch64` tabs in the {{fleet}} install instructions showing `x86_64` labels in the Chinese, Japanese, French, German, and Portuguese UI [#310319]({{kib-pull}}310319).
+* Fix expired diagnostics file requests staying in the "Generating diagnostics file..." state on the agent **Diagnostics** tab when the agent never finished uploading the file. They now show as expired [#309949]({{kib-pull}}309949).
+* Show **View collector JSON** instead of **View agent JSON** in the actions menu of an OpAMP collector [#309925]({{kib-pull}}309925).
+* Show the input status, such as **Healthy**, instead of **Not available** on the agent details page when an agent reports an empty message for an input [#308466]({{kib-pull}}308466).
+* Fix the deploy confirmation dialog leaving out the agent policy names when you remove every agent policy from a shared integration. The dialog now lists the removed agent policies [#310060]({{kib-pull}}310060).
+* Fix the {{fleet}} package policy API rejecting array variables, such as log file `paths`, with more than 100 entries when you use the simplified `inputs` object format. The limit is now 1,000 entries [#309667]({{kib-pull}}309667).
+* Fix {{fleet}} silently removing an integration's inputs from agents that don't meet the integration's agent version requirement when you create or upgrade an integration policy, or add agent policies to it. {{fleet}} now asks you to acknowledge the incompatibility before you save, and the API returns a `400` error unless you set `acknowledge_agent_version_incompatibility: true`. Bulk and automatic upgrades skip the affected integration policies and report them [#306729]({{kib-pull}}306729).
+* Fix uploading a new version of an installed custom integration package being rejected when a data stream that uses the package's index template was created before the package was installed. The error for a data stream that the package doesn't own now names the data stream and the options you have [#306214]({{kib-pull}}306214).
+* Fix the bulk update of agent tags never completing when the {{es}} request that updates the agents times out. The retry skipped the agents that the timed-out request had already updated [#306382]({{kib-pull}}306382).
+* Log a warning when package policies fail to upgrade during an integration install or a custom integration update. Before, the install finished with no message [#307056]({{kib-pull}}307056).
+* Return a `400` error when a {{fleet}} agent list, status, tags, or report API request sorts, exports, or searches on a field that {{fleet}} doesn't support for agents, or uses a wildcard in a field name, such as `host*:value`. Searches on supported fields, wildcard values, and free-text searches work as before [#304105]({{kib-pull}}304105).
+* Limit {{fleet}} free-text agent searches to the fields that {{fleet}} supports for agents. Before, free-text terms matched every field in the agents index [#307032]({{kib-pull}}307032).
+
+**Data management**:
+* Fix the Ingest Pipelines processor form crashing when the `if` condition of a processor is a script object. The form now shows the script `source` and keeps `lang` and `params` when you save [#307660]({{kib-pull}}307660).
+
+**Developer tools**:
+* Fix Console suggesting the names of other properties as values when a comment is followed by an indented line in a request body [#303070]({{kib-pull}}303070).
+
+**Discover**:
+* Stop Discover from reloading the full field list of a data view after every search when a field has conflicting types across indices [#306760]({{kib-pull}}306760).
+
+**{{product.observability}} solution**:
+For the {{product.observability}} 9.5.8 release information, refer to [{{product.observability}} Solution Release Notes](docs-content://release-notes/elastic-observability/index.md).
+
+**{{elastic-sec}} solution**:
+For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Solution Release Notes](docs-content://release-notes/elastic-security/index.md).
+
+**{{kib}} platform**:
+* Fix role saves failing when an index privilege entry has more than 100 index names. Role arrays, such as index names, remote index names, and `run_as` users, now accept up to 1,000 entries [#306413]({{kib-pull}}306413).
+* Fix reindexing indices with large documents, such as `.ml-state-*`, in Upgrade Assistant failing with circuit breaker or memory errors. The reindex batch size now scales down based on the average document size [#306853]({{kib-pull}}306853).
+* Fix Upgrade Assistant treating a reindex as complete when its asynchronous `_reindex` task failed with a top-level {{es}} error, such as a circuit breaker exception. This could switch the aliases to an empty index and delete the original index [#306850]({{kib-pull}}306850).
+
+**Machine learning and {{infer}}**:
+* Fix Google Vertex AI rejecting requests with a `400` error when a tool or structured-output schema defines a `const` value without a `type` [#307062]({{kib-pull}}307062).
+* Fix the index data visualizer showing an approximate document count, instead of the exact count, for some data sets of fewer than 100,000 documents [#301594]({{kib-pull}}301594).
+
+**Workflows**:
+* Fix the **Workflows** editor flagging valid Liquid map lookups with a variable key, such as `{{ inputs.payload.rules[ep.rule_id].name }}`, as invalid [#289418]({{kib-pull}}289418).
+* Fix a connector step running a connector whose type doesn't match the step `type`, such as a `slack` step that runs a Server log connector. The step now fails with an error that names both types. When `connector-id` is a name that several connectors share, the step uses the connector whose type matches [#309165]({{kib-pull}}309165).
+
+% !!DEFERRED!! Not in the latest BC (9.5.8-5b69f3dd, built from fd62fb58). The backport merged to 9.5 after the BC was cut. Re-verify against the next BC.
+% * Restrict the reports that an API key can list, download, or delete to the reports that the same API key created. Reports that the key's owner created in {{kib}}, or that a different API key created, are no longer included. Reports that existed before the change stay accessible [#309520]({{kib-pull}}309520).
+% * Improve the validation of request paths in alerting, connectors, and reporting [#310203]({{kib-pull}}310203).
+% * Use "collector" instead of "agent" in the JSON flyout of OpAMP collectors [#309941]({{kib-pull}}309941).
+% * Narrow {{fleet}} role privileges so that each sub-feature grants write access only to the saved object types that it manages [#308342]({{kib-pull}}308342).
+% * Apply `server.keepaliveTimeout` to HTTP/1.x connections when `server.protocol` is `http2`. Before, these connections used the Node.js default of 5 seconds [#310291]({{kib-pull}}310291).
+% !!DEFERRED!! Not on the 9.5 branch yet. The 9.5 backport PRs for #307022, #310482, #306187, and #304645 (#307262, #310962, #306739, and #305345) are still open. #300733 and #306548 have no backport PR. Re-verify against the next BC.
+% * Fix rule runs failing, and sending no notifications at all, when one of the rule's actions references a connector that was deleted. {{kib}} now skips the actions of the deleted connector with a warning and sends the remaining actions [#307022]({{kib-pull}}307022).
+% * Require the privileges to write the assets that a custom package contains when you upload it. After the upgrade, roles that could upload packages with {{kib}} assets, ML modules, ILM policies, or ML models get a `403` error that lists the missing privileges until you grant them. Installing packages from the package registry isn't affected [#310482]({{kib-pull}}310482).
+% * Fix the agent policy form saving `0` when you enter letters or decimals for the inactivity or unenroll timeout. The form now shows an error [#310466]({{kib-pull}}310466).
+% * Fix agents still receiving the old version-specific inputs of an integration policy after you upgrade to a package version without an agent version condition. Later edits to the policy didn't reach those agents [#306187]({{kib-pull}}306187).
+% * Fix the anomaly detection jobs health rule failing when it checks many jobs, because the list of job IDs was too long for a single {{es}} request [#304645]({{kib-pull}}304645).
+% * Fix a flickering scrollbar on table panels in dashboards [#300733]({{kib-pull}}300733).
+% * [Inference] Fix ChatGPT 6 reasoning [#306548]({{kib-pull}}306548). This is the PR title, not a draft. Read the PR before you add it.
+
+% Needs a decision before 9.5.8 ships.
+% Cases template owner check: [#305937]({{kib-pull}}305937) fixes a reported vulnerability (HackerOne 3963782) and returns a `400` error when a case update references a template that doesn't exist. It has no release_note label. Check the security advisory process before you add it.
+% Cases fix with no 9.5 backport: [#307171]({{kib-pull}}307171) corrects the "N more activities" count in large cases. It carries v9.5.8 but has no 9.5 backport PR.
+% Labeled release_note:skip, but they fix user-facing alerting behavior, as in the 9.6.0 notes: [#306209]({{kib-pull}}306209) stops recovered alerts from staying in task state after they stop flapping, and [#307955]({{kib-pull}}307955) deletes delayed alert documents that no rule run tracks.
+
+% Left out of the 9.5.8 notes.
+% Already in the 9.5.7 release, though not in the 9.5.7 notes (the backports merged before the v9.5.7 tag): [#304907]({{kib-pull}}304907), [#304886]({{kib-pull}}304886), [#304514]({{kib-pull}}304514), [#305925]({{kib-pull}}305925).
+% Internal: schema string helpers [#301658]({{kib-pull}}301658). Low value or no visible symptom: lazy mounting of cell action popovers for the Security alerts table [#308143]({{kib-pull}}308143), and HTML escaping of array values in TSVB and Canvas Markdown code spans [#306743]({{kib-pull}}306743).
+% Security solution: [#281745]({{kib-pull}}281745), [#304858]({{kib-pull}}304858), [#306301]({{kib-pull}}306301), [#306415]({{kib-pull}}306415), [#306533]({{kib-pull}}306533), [#306604]({{kib-pull}}306604), [#306664]({{kib-pull}}306664), [#307081]({{kib-pull}}307081), [#307089]({{kib-pull}}307089), [#307137]({{kib-pull}}307137), [#308145]({{kib-pull}}308145), [#308354]({{kib-pull}}308354), [#308455]({{kib-pull}}308455), [#308571]({{kib-pull}}308571), [#308727]({{kib-pull}}308727), [#309215]({{kib-pull}}309215), [#309317]({{kib-pull}}309317), [#309321]({{kib-pull}}309321), [#309359]({{kib-pull}}309359), [#309414]({{kib-pull}}309414), [#309514]({{kib-pull}}309514), [#309556]({{kib-pull}}309556), [#309634]({{kib-pull}}309634), [#309648]({{kib-pull}}309648), [#309658]({{kib-pull}}309658).
+% Observability solution: [#305594]({{kib-pull}}305594), [#306568]({{kib-pull}}306568), [#306731]({{kib-pull}}306731), [#306998]({{kib-pull}}306998), [#307098]({{kib-pull}}307098), [#307240]({{kib-pull}}307240), [#307441]({{kib-pull}}307441), [#308905]({{kib-pull}}308905), [#309528]({{kib-pull}}309528), [#310227]({{kib-pull}}310227).
+
 ## 9.5.7 [kibana-9.5.7-release-notes]
 
 ### Fixes [kibana-9.5.7-fixes]
