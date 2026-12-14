@@ -56,6 +56,44 @@ const mockRouteQuery = (query: Record<string, string>) =>
     query,
   } as unknown as ReturnType<typeof useDigitalExperienceParams>);
 
+describe('useApplicationLinks versionErrorsHref', () => {
+  const queryOf = (href: string) => new URL(href, 'http://localhost').searchParams;
+
+  it('opens the Errors tab on one version, keeping the other filters and replacing a version', () => {
+    const filters =
+      encodeOverviewFilters({
+        browser: [{ value: 'Chrome', exclude: false }],
+        appVersion: [{ value: '1.0.0', exclude: false }],
+      }) ?? '';
+    mockSearch(`?source=otel&filters=${filters}`);
+    mockRouteQuery({ source: 'otel', filters });
+
+    const { result } = renderHook(() => useApplicationLinks('storefront-web', 'otel'));
+    const href = result.current.versionErrorsHref('2.0.0');
+
+    expect(href).toMatch(/^\/app\/digital_experience\/storefront-web\/errors\?/);
+    expect(readOverviewFilters(queryOf(href).get('filters') ?? undefined)).toEqual({
+      browser: [{ value: 'Chrome', exclude: false }],
+      appVersion: [{ value: '2.0.0', exclude: false }],
+    });
+    expect(queryOf(href).get('errorGroup')).toBeNull();
+    expect(queryOf(href).get('rangeFrom')).toBe('now-15m');
+  });
+
+  it('opens the error group of the version when given one', () => {
+    mockSearch('?source=otel');
+    mockRouteQuery({ source: 'otel' });
+
+    const { result } = renderHook(() => useApplicationLinks('storefront-web', 'otel'));
+    const href = result.current.versionErrorsHref('2.0.0', 'abc123');
+
+    expect(queryOf(href).get('errorGroup')).toBe('abc123');
+    expect(readOverviewFilters(queryOf(href).get('filters') ?? undefined)).toEqual({
+      appVersion: [{ value: '2.0.0', exclude: false }],
+    });
+  });
+});
+
 describe('useApplicationLinks', () => {
   const shared = {
     browser: [

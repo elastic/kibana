@@ -63,6 +63,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   VIEW_ALL: 'viewAll',
   /** The user opens a dashboard of an application from its Overview. */
   VIEW_DASHBOARD: 'viewDashboard',
+  VIEW_ERRORS: 'viewErrors',
   /** The user saves a page's panels as a Kibana dashboard. */
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
@@ -204,6 +205,8 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   VERSIONS_DASHBOARD_LINK: 'overviewVersionsDashboardLink',
   VERSION_COMPARISON_LINK: 'overviewVersionComparisonLink',
   VERSION_COMPARISON_RETRY: 'overviewVersionComparisonRetry',
+  VERSION_ERRORS_LINK: 'overviewVersionErrorsLink',
+  VERSION_ERROR_GROUP_LINK: 'overviewVersionErrorGroupLink',
   VERSION_BASELINE: 'overviewVersionBaseline',
   DISCOVER_LINK: 'overviewDiscoverLink',
   FRUSTRATION_DASHBOARD_LINK: 'overviewFrustrationDashboardLink',

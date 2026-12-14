@@ -15,12 +15,14 @@ import type {
   VersionRow,
 } from '../../../../../common/types/versions';
 import { useApplicationData } from '../../../../hooks/use_application_data';
+import { useApplicationLinks } from '../../../../hooks/use_application_links';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
 import { VersionComparisonFlyout } from './version_comparison_flyout';
 
 jest.mock('../../../../hooks/use_kibana_services');
 jest.mock('../../../../hooks/use_application_data');
+jest.mock('../../../../hooks/use_application_links');
 
 const metrics = (overrides: Partial<VersionMetrics> = {}): VersionMetrics => ({
   sessions: 1000,
@@ -82,7 +84,15 @@ const renderFlyout = () =>
     { wrapper: Providers }
   );
 
+const versionErrorsHref = jest.fn(
+  (version: string, errorGroup?: string) =>
+    `/errors?version=${version}${errorGroup ? `&errorGroup=${errorGroup}` : ''}`
+);
+
 beforeEach(() => {
+  jest
+    .mocked(useApplicationLinks)
+    .mockReturnValue({ versionErrorsHref } as unknown as ReturnType<typeof useApplicationLinks>);
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
@@ -109,6 +119,22 @@ describe('VersionComparisonFlyout', () => {
     expect(screen.getByTestId('digitalExperienceOverviewVersionVerdict-inp')).toHaveTextContent(
       /About the same/
     );
+  });
+
+  it('links to the errors of the version, and each new error group to its group in them', () => {
+    mockData({ response: RESPONSE });
+
+    renderFlyout();
+
+    expect(screen.getByTestId('digitalExperienceOverviewVersionErrorsLink')).toHaveAttribute(
+      'href',
+      '/errors?version=4.13.0'
+    );
+    const groups = screen.getAllByTestId('digitalExperienceOverviewVersionErrorGroupLink');
+    expect(groups.map((link) => link.getAttribute('href'))).toEqual([
+      '/errors?version=4.13.0&errorGroup=abc',
+      '/errors?version=4.13.0&errorGroup=def',
+    ]);
   });
 
   it('compares with all the versions before it when asked', () => {

@@ -830,6 +830,9 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   and internal traffic skew a young version, so the sessions are shown, and a version below the
   floor says so. A change within the noise (`negligible_change.ts`) reads as the same. Errors with
   minified stack frames can look new in every build, until stack traces are readable.
+  The flyout links to the Errors tab narrowed to the version (the other filters stay, a selected
+  app version is replaced), and each new error group opens its group there
+  (`versionErrorsHref` of `useApplicationLinks`).
   The panel's **View dashboard** link opens the Versions page below,
   which charts the versions over time.
 

@@ -70,6 +70,7 @@ jest.mock('../../../hooks/use_application_links', () => {
           return '/sessions';
         },
         errorsHref: '/errors',
+        versionErrorsHref: (version: string) => `/errors?version=${version}`,
       };
     },
   };

@@ -13,6 +13,7 @@ import {
   EuiFlyout,
   EuiFlyoutBody,
   EuiFlyoutHeader,
+  EuiLink,
   EuiSkeletonText,
   EuiSpacer,
   EuiText,
@@ -36,6 +37,7 @@ import {
   type VersionMetricComparison,
   type VersionVerdict,
 } from '../../../../../common/versions';
+import { APPLICATION_SOURCE } from '../../../../../common/application_source';
 import { LoadErrorPrompt } from '../../../../components/load_error_prompt';
 import { WebVitalValue } from '../../../../components/web_vital_badges';
 import {
@@ -43,6 +45,7 @@ import {
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
 } from '../../../../ebt_constants';
 import { useApplicationData } from '../../../../hooks/use_application_data';
+import { useApplicationLinks } from '../../../../hooks/use_application_links';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { EVENTS_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../../labels';
 import { metricColumnPreset } from '../../../../utils/column_presets';
@@ -215,6 +218,7 @@ export function VersionComparisonFlyout({
   );
   const { response, isLoading, error, refresh } = useApplicationData(serviceName, request);
   const { formatDate } = useFormatters();
+  const { versionErrorsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
 
   return (
     <EuiFlyout
@@ -236,6 +240,19 @@ export function VersionComparisonFlyout({
             </p>
           </EuiText>
         )}
+        <EuiSpacer size="s" />
+        <EuiText size="s">
+          <EuiLink
+            href={versionErrorsHref(version)}
+            data-test-subj="digitalExperienceOverviewVersionErrorsLink"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
+              element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_ERRORS_LINK,
+            })}
+          >
+            {VIEW_ERRORS_LABEL}
+          </EuiLink>
+        </EuiText>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         {error ? (
@@ -254,7 +271,12 @@ export function VersionComparisonFlyout({
             data-test-subj="digitalExperienceOverviewVersionComparisonLoading"
           />
         ) : (
-          <ComparisonBody response={response} baseline={baseline} onChangeBaseline={setBaseline} />
+          <ComparisonBody
+            response={response}
+            baseline={baseline}
+            onChangeBaseline={setBaseline}
+            errorGroupHref={(fingerprint) => versionErrorsHref(version, fingerprint)}
+          />
         )}
       </EuiFlyoutBody>
     </EuiFlyout>
@@ -265,10 +287,12 @@ function ComparisonBody({
   response,
   baseline,
   onChangeBaseline,
+  errorGroupHref,
 }: {
   response: VersionComparisonResponse;
   baseline: Baseline;
   onChangeBaseline: (baseline: Baseline) => void;
+  errorGroupHref: (fingerprint: string) => string;
 }) {
   const { version, previous, allPrevious } = response;
   if (!version) {
@@ -356,10 +380,16 @@ function ComparisonBody({
         groups={response.newErrorGroups}
         hasMore={response.hasMoreNewErrorGroups}
         isFirstVersion={response.earlierVersions === 0}
+        errorGroupHref={errorGroupHref}
       />
     </>
   );
 }
+
+const VIEW_ERRORS_LABEL = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.viewErrors',
+  { defaultMessage: 'View the errors of this version' }
+);
 
 const lowSampleTitle = i18n.translate(
   'xpack.digitalExperience.overview.versions.comparison.lowSampleTitle',
@@ -463,10 +493,12 @@ function NewErrorGroups({
   groups,
   hasMore,
   isFirstVersion,
+  errorGroupHref,
 }: {
   groups: NewErrorGroup[];
   hasMore: boolean;
   isFirstVersion: boolean;
+  errorGroupHref: (fingerprint: string) => string;
 }) {
   const { formatNumber } = useFormatters();
   const columns: Array<EuiBasicTableColumn<NewErrorGroup>> = [
@@ -475,9 +507,18 @@ function NewErrorGroups({
       name: i18n.translate('xpack.digitalExperience.overview.versions.comparison.errorType', {
         defaultMessage: 'Error',
       }),
-      render: (type: string | null, { message }: NewErrorGroup) => (
+      render: (type: string | null, { message, fingerprint }: NewErrorGroup) => (
         <div css={{ minWidth: 0 }}>
-          <strong>{type ?? UNKNOWN_ERROR_TYPE_LABEL}</strong>
+          <EuiLink
+            href={errorGroupHref(fingerprint)}
+            data-test-subj="digitalExperienceOverviewVersionErrorGroupLink"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
+              element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_ERROR_GROUP_LINK,
+            })}
+          >
+            <strong>{type ?? UNKNOWN_ERROR_TYPE_LABEL}</strong>
+          </EuiLink>
           {message && (
             <EuiText size="xs" color="subdued" css={{ wordBreak: 'break-word' }}>
               {message}
