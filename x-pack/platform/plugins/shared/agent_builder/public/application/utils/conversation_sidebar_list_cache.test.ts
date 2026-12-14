@@ -53,6 +53,12 @@ const buildThread = (id: string, title = 'Thread title', extra: Partial<Thread> 
   created_at: '2020-01-02T00:00:00.000Z',
   updated_at: '2020-01-02T00:00:00.000Z',
   read: true,
+  permissions: {
+    rename: true,
+    delete: false,
+    update_access_control: false,
+    feedback: true,
+  },
   ...extra,
 });
 

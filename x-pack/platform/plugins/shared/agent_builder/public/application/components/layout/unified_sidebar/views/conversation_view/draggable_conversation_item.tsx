@@ -162,12 +162,7 @@ export const DraggableConversationItem: React.FC<DraggableConversationItemProps>
                     onItemClick={onItemClick ? () => onItemClick(thread.id) : undefined}
                     status={threadStatuses[threadIndex]}
                     read={thread.read}
-                    permissions={{
-                      rename: conversation.permissions.rename,
-                      delete: false,
-                      update_access_control: false,
-                      feedback: false,
-                    }}
+                    permissions={thread.permissions}
                     isLastThread={threadIndex === threads.length - 1}
                   />
                 );

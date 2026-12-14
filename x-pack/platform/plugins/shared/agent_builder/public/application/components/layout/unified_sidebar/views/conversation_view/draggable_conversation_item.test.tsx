@@ -52,6 +52,12 @@ const buildThread = (id: string, title: string, overrides: Partial<Thread> = {})
   created_at: '2026-01-02T00:00:00.000Z',
   updated_at: '2026-01-02T00:00:00.000Z',
   read: true,
+  permissions: {
+    rename: true,
+    delete: false,
+    update_access_control: false,
+    feedback: true,
+  },
   ...overrides,
 });
 
@@ -242,5 +248,26 @@ describe('DraggableConversationItem nested threads', () => {
       screen.queryByTestId('agentBuilderSidebarConversationThreads-parent-1')
     ).not.toBeInTheDocument();
     expect(screen.queryByText('Hidden thread')).not.toBeInTheDocument();
+  });
+
+  it('uses each thread own permissions instead of the parent permissions', () => {
+    const conversation = buildParentConversation([
+      buildThread('thread-1', 'Read-only thread', {
+        permissions: {
+          rename: false,
+          delete: false,
+          update_access_control: false,
+          feedback: false,
+        },
+      }),
+    ]);
+
+    renderItem({ conversation, isActive: false, routeConversationId: 'thread-1' });
+
+    fireEvent.click(screen.getByTestId('agentBuilderSidebarConversationMenu-thread-1'));
+
+    expect(
+      screen.queryByTestId('agentBuilderSidebarConversationRename-thread-1')
+    ).not.toBeInTheDocument();
   });
 });

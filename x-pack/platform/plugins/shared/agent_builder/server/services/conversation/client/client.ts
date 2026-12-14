@@ -715,9 +715,7 @@ class ConversationClientImpl implements ConversationClient {
       return { results, total };
     }
 
-    const threadsByParentConversation = await this.searchThreadsOfParentConversations(
-      results.map(({ id }) => id)
-    );
+    const threadsByParentConversation = await this.searchThreadsOfParentConversations(results);
 
     return {
       results: results.map((conversation) => ({
@@ -2026,13 +2024,15 @@ class ConversationClientImpl implements ConversationClient {
       access: 'converse',
     });
 
-    assertIsNotThread(fromEsWithoutRounds(document, this.getUser()));
+    const user = this.getUser();
+    const parent = fromEsWithoutRounds(document, user);
+    assertIsNotThread(parent);
 
     const response = await this.searchThreads(parentConversationId);
 
     return {
       results: response.hits.hits.flatMap(({ _id: id, _source: source }) =>
-        id && source ? [toThreadSummary({ id, source, user: this.getUser() })] : []
+        id && source ? [toThreadSummary({ id, source, user, parent })] : []
       ),
     };
   }
@@ -2043,8 +2043,13 @@ class ConversationClientImpl implements ConversationClient {
    * the query carries no access filter.
    */
   private async searchThreadsOfParentConversations(
-    parentConversationIds: string[]
+    parentConversations: ConversationWithoutRounds[]
   ): Promise<Map<string, ThreadListResult>> {
+    const parentsById = new Map(
+      parentConversations.map((conversation) => [conversation.id, conversation])
+    );
+    const parentConversationIds = Array.from(parentsById.keys());
+
     const response = await this.storage.getClient().search({
       size: 0,
       track_total_hits: false,
@@ -2075,15 +2080,25 @@ class ConversationClientImpl implements ConversationClient {
     const user = this.getUser();
 
     return new Map(
-      (response.aggregations?.by_parent_conversation.buckets ?? []).map((bucket) => [
-        String(bucket.key),
-        {
-          results: bucket.threads.hits.hits.flatMap(({ _id: id, _source: source }) =>
-            id && source ? [toThread({ id, source, user })] : []
-          ),
-          total: bucket.doc_count,
-        },
-      ])
+      (response.aggregations?.by_parent_conversation.buckets ?? []).flatMap((bucket) => {
+        const parentId = String(bucket.key);
+        const parent = parentsById.get(parentId);
+        if (!parent) {
+          return [];
+        }
+
+        return [
+          [
+            parentId,
+            {
+              results: bucket.threads.hits.hits.flatMap(({ _id: id, _source: source }) =>
+                id && source ? [toThread({ id, source, user, parent })] : []
+              ),
+              total: bucket.doc_count,
+            },
+          ],
+        ];
+      })
     );
   }
 

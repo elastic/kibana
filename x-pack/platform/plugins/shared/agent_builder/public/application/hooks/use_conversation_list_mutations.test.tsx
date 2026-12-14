@@ -60,6 +60,12 @@ const buildThread = (id: string, title = 'Thread title'): Thread => ({
   created_at: '2026-01-02T00:00:00.000Z',
   updated_at: '2026-01-02T00:00:00.000Z',
   read: true,
+  permissions: {
+    rename: true,
+    delete: false,
+    update_access_control: false,
+    feedback: true,
+  },
 });
 
 const buildListItem = (
