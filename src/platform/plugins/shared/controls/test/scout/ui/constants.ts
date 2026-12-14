@@ -31,3 +31,7 @@ export const FLIGHTS_TIME_RANGE = {
 // EuiSelectable's list scrolls without being focusable once it overflows (https://github.com/elastic/eui/issues/9517)
 export const DATA_VIEW_PICKER_LIST_A11Y_EXCLUDE =
   '[data-test-subj="data-view-picker-popover"] .euiSelectableList__list';
+
+// Each control type renders its own element, with the control id as the suffix of the test subject
+export const OPTIONS_LIST_SELECTOR = '[data-test-subj^="optionsList-control-"]';
+export const RANGE_SLIDER_SELECTOR = '[data-test-subj^="range-slider-control-"]';

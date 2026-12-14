@@ -21,8 +21,6 @@ const RANGE_SLIDER_CONTROL = 'range_slider_control';
 let emptyDashboardId = '';
 let ticketPriceDashboardId = '';
 
-// Focus: creating range slider controls in the editor, and how a range slider follows the other
-// filters of the dashboard
 spaceTest.describe('Controls - range slider', { tag: tags.stateful.classic }, () => {
   spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
     const { data: flightsDataView } = await apiServices.dataViews.create({

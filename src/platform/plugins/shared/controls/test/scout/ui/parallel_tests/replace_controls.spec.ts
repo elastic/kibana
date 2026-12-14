@@ -9,17 +9,17 @@
 
 import { spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { ANIMALS_DATA_VIEW_TITLE, ANIMALS_TIME_RANGE } from '../constants';
+import {
+  ANIMALS_DATA_VIEW_TITLE,
+  ANIMALS_TIME_RANGE,
+  OPTIONS_LIST_SELECTOR,
+  RANGE_SLIDER_SELECTOR,
+} from '../constants';
 
 const CUSTOM_TITLE = 'Custom title';
 
-// Each control type renders its own element, with the control id as the suffix of the test subject
-const OPTIONS_LIST_SELECTOR = '[data-test-subj^="optionsList-control-"]';
-const RANGE_SLIDER_SELECTOR = '[data-test-subj^="range-slider-control-"]';
-
 let dashboardId = '';
 
-// Focus: changing the field and type of a control in the editor replaces the control in place
 spaceTest.describe('Controls - replace a control', { tag: tags.stateful.classic }, () => {
   spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
     const { data: dataView } = await apiServices.dataViews.create({
