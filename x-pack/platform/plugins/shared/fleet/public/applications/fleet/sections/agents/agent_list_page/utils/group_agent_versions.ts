@@ -200,6 +200,18 @@ export const buildGroupKuery = (group: MinorVersionGroup | PatchVersionGroup): s
     includesMissingVersion: 'includesMissingVersion' in group && group.includesMissingVersion,
   });
 
+/**
+ * KQL clause for the agents of a group that run an older version than the latest available one.
+ * A minor group can hold agents that already run the latest version: those are left out, so an
+ * upgrade of the group only targets the agents that can use it.
+ */
+export const buildUpgradeKuery = (group: MinorVersionGroup | PatchVersionGroup): string => {
+  const patches = 'patches' in group ? group.patches : [group];
+  return buildVersionKuery(
+    patches.filter((patch) => patch.isBehind).flatMap((patch) => patch.rawVersions)
+  );
+};
+
 /** Adds a clause to an existing KQL query. */
 export const combineKuery = (base: string | undefined, clause: string): string => {
   const trimmedBase = base?.trim();

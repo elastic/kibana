@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiAccordion, EuiButtonEmpty } from '@elastic/eui';
+import { EuiAccordion, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 import type { AgentPolicy } from '../../../../../types';
@@ -17,6 +17,8 @@ import {
 } from '../../utils/group_agent_versions';
 
 import { PatchAgentsTable } from './patch_agents_table';
+import type { GroupUpgradeRequest } from './upgrade_group_button';
+import { UpgradeGroupButton } from './upgrade_group_button';
 import { VersionSectionHeader } from './version_section_header';
 
 export const PatchVersionSection: React.FC<{
@@ -26,6 +28,8 @@ export const PatchVersionSection: React.FC<{
   isOpen: boolean;
   onToggle: (isOpen: boolean) => void;
   onShowInList: (versionKuery: string) => void;
+  /** Undefined when the user cannot upgrade agents: the upgrade button is then not shown. */
+  onUpgrade?: (request: GroupUpgradeRequest) => void;
   showInactive: boolean;
   showAgentless: boolean;
   agentPoliciesIndexedById: Record<string, AgentPolicy>;
@@ -36,6 +40,7 @@ export const PatchVersionSection: React.FC<{
   isOpen,
   onToggle,
   onShowInList,
+  onUpgrade,
   showInactive,
   showAgentless,
   agentPoliciesIndexedById,
@@ -61,15 +66,22 @@ export const PatchVersionSection: React.FC<{
         />
       }
       extraAction={
-        <EuiButtonEmpty
-          size="xs"
-          data-test-subj={`agentVersionShowInList-${group.key}`}
-          onClick={() => onShowInList(versionKuery)}
-        >
-          {i18n.translate('xpack.fleet.agentList.versionView.showInList', {
-            defaultMessage: 'Show in list',
-          })}
-        </EuiButtonEmpty>
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              size="xs"
+              data-test-subj={`agentVersionShowInList-${group.key}`}
+              onClick={() => onShowInList(versionKuery)}
+            >
+              {i18n.translate('xpack.fleet.agentList.versionView.showInList', {
+                defaultMessage: 'Show in list',
+              })}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <UpgradeGroupButton group={group} size="xs" onUpgrade={onUpgrade} />
+          </EuiFlexItem>
+        </EuiFlexGroup>
       }
     >
       <PatchAgentsTable

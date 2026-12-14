@@ -12,6 +12,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
+  EuiPortal,
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
@@ -20,9 +21,13 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 
 import type { AgentPolicy } from '../../../../../types';
+import { useAuthz } from '../../../../../hooks';
+import { AgentUpgradeAgentModal } from '../../../components';
 import { useAgentVersionSummary } from '../../hooks/use_agent_version_summary';
+import { combineKuery } from '../../utils/group_agent_versions';
 
 import { MinorVersionSection } from './minor_version_section';
+import type { GroupUpgradeRequest } from './upgrade_group_button';
 
 /** Minor groups rendered before "Show more". Only reached in the rare case of very many versions. */
 const INITIAL_VISIBLE_GROUPS = 100;
@@ -45,8 +50,19 @@ export const AgentVersionGroupedView: React.FC<{
   agentPoliciesIndexedById,
   onShowInList,
 }) => {
-  const { groups, latestVersion, totalAgents, otherAgents, isLoading, isError } =
+  const { groups, latestVersion, totalAgents, otherAgents, isLoading, isError, refetch } =
     useAgentVersionSummary({ kuery, showInactive, showAgentless });
+  const canUpgradeAgents = useAuthz().fleet.allAgents;
+
+  // The group being upgraded: its agents are the ones of the group within the current filters.
+  const [groupToUpgrade, setGroupToUpgrade] = useState<
+    { kuery: string; agentCount: number } | undefined
+  >();
+  const onUpgrade = useCallback(
+    ({ versionKuery, agentCount }: GroupUpgradeRequest) =>
+      setGroupToUpgrade({ kuery: combineKuery(kuery, versionKuery), agentCount }),
+    [kuery]
+  );
 
   const [openMinorKeys, setOpenMinorKeys] = useState<string[]>([]);
   const [openPatchKeys, setOpenPatchKeys] = useState<string[]>([]);
@@ -128,6 +144,18 @@ export const AgentVersionGroupedView: React.FC<{
 
   return (
     <>
+      {groupToUpgrade && (
+        <EuiPortal>
+          <AgentUpgradeAgentModal
+            agents={groupToUpgrade.kuery}
+            agentCount={groupToUpgrade.agentCount}
+            onClose={() => {
+              setGroupToUpgrade(undefined);
+              refetch();
+            }}
+          />
+        </EuiPortal>
+      )}
       {showUpgradeable && (
         <>
           <KbnInfoCallout
@@ -253,6 +281,7 @@ export const AgentVersionGroupedView: React.FC<{
             openPatchKeys={openPatchKeys}
             onTogglePatch={onTogglePatch}
             onShowInList={onShowInList}
+            onUpgrade={canUpgradeAgents ? onUpgrade : undefined}
             showInactive={showInactive}
             showAgentless={showAgentless}
             agentPoliciesIndexedById={agentPoliciesIndexedById}

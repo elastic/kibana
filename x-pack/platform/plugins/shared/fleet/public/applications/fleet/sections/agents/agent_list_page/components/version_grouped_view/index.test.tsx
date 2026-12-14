@@ -9,7 +9,7 @@ import React from 'react';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../../../../../../../mock';
-import { sendGetAgentsForRq } from '../../../../../hooks';
+import { sendGetAgentsForRq, useAuthz } from '../../../../../hooks';
 import { useAgentVersionSummary } from '../../hooks/use_agent_version_summary';
 import { groupAgentVersions } from '../../utils/group_agent_versions';
 
@@ -19,9 +19,19 @@ jest.mock('../../hooks/use_agent_version_summary');
 jest.mock('../../../../../hooks', () => ({
   ...jest.requireActual('../../../../../hooks'),
   sendGetAgentsForRq: jest.fn().mockResolvedValue({ items: [], total: 0 }),
+  useAuthz: jest.fn(),
+}));
+jest.mock('../../../components', () => ({
+  ...jest.requireActual('../../../components'),
+  AgentUpgradeAgentModal: ({ agents, agentCount, onClose }: any) => (
+    <div data-test-subj="mockUpgradeModal" data-agents={agents} data-count={agentCount}>
+      <button data-test-subj="mockUpgradeModalClose" onClick={onClose} />
+    </div>
+  ),
 }));
 
 const mockedUseAgentVersionSummary = jest.mocked(useAgentVersionSummary);
+const mockedUseAuthz = jest.mocked(useAuthz);
 
 const statusSummary = {
   online: 0,
@@ -36,6 +46,8 @@ const statusSummary = {
   orphaned: 0,
   uninstalled: 0,
 };
+
+const refetch = jest.fn();
 
 const mockSummary = (overrides: Partial<ReturnType<typeof useAgentVersionSummary>> = {}) => {
   const groups = groupAgentVersions(
@@ -53,7 +65,7 @@ const mockSummary = (overrides: Partial<ReturnType<typeof useAgentVersionSummary
     otherAgents: 0,
     isLoading: false,
     isError: false,
-    refetch: jest.fn(),
+    refetch,
     ...overrides,
   });
 };
@@ -78,6 +90,7 @@ const render = (props: Partial<React.ComponentProps<typeof AgentVersionGroupedVi
 describe('AgentVersionGroupedView', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedUseAuthz.mockReturnValue({ fleet: { allAgents: true } } as any);
     mockSummary();
   });
 
@@ -161,6 +174,86 @@ describe('AgentVersionGroupedView', () => {
     expect(onShowInList).toHaveBeenCalledWith(
       'fleet-agents.local_metadata.elastic.agent.version : ("9.1.3" or "9.1.2")'
     );
+  });
+
+  describe('upgrading a group', () => {
+    it('shows the upgrade button only on groups with agents behind the latest version', () => {
+      const { getByTestId, queryByTestId } = render();
+
+      expect(queryByTestId('agentVersionUpgrade-9.2')).not.toBeInTheDocument();
+      expect(getByTestId('agentVersionUpgrade-9.1')).toHaveTextContent('Upgrade 5 agents');
+    });
+
+    it('does not show the upgrade button to users who cannot upgrade agents', () => {
+      mockedUseAuthz.mockReturnValue({ fleet: { allAgents: false } } as any);
+
+      const { queryByTestId } = render();
+
+      expect(queryByTestId('agentVersionUpgrade-9.1')).not.toBeInTheDocument();
+    });
+
+    it('opens the upgrade modal for the agents of the group within the current filters', () => {
+      const { getByTestId } = render();
+
+      fireEvent.click(getByTestId('agentVersionUpgrade-9.1'));
+
+      const modal = getByTestId('mockUpgradeModal');
+      expect(modal).toHaveAttribute(
+        'data-agents',
+        '(tags:prod) and fleet-agents.local_metadata.elastic.agent.version : ("9.1.3" or "9.1.2")'
+      );
+      expect(modal).toHaveAttribute('data-count', '5');
+    });
+
+    it('only upgrades the versions behind the latest one in a group that has both', () => {
+      mockSummary({
+        groups: groupAgentVersions(
+          [
+            { version: '9.2.1', total: 6, statusSummary },
+            { version: '9.2.0', total: 4, statusSummary },
+          ],
+          '9.2.1'
+        ),
+      });
+
+      const { getByTestId } = render();
+      fireEvent.click(getByTestId('agentVersionUpgrade-9.2'));
+
+      const modal = getByTestId('mockUpgradeModal');
+      expect(modal).toHaveAttribute(
+        'data-agents',
+        '(tags:prod) and fleet-agents.local_metadata.elastic.agent.version : ("9.2.0")'
+      );
+      expect(modal).toHaveAttribute('data-count', '4');
+    });
+
+    it('closes the modal and refreshes the counts when it is closed', () => {
+      const { getByTestId, queryByTestId } = render();
+
+      fireEvent.click(getByTestId('agentVersionUpgrade-9.1'));
+      fireEvent.click(getByTestId('mockUpgradeModalClose'));
+
+      expect(queryByTestId('mockUpgradeModal')).not.toBeInTheDocument();
+      expect(refetch).toHaveBeenCalled();
+    });
+
+    it('offers the upgrade on a patch version too, from its own header', async () => {
+      const { getByTestId, getByText } = render();
+
+      await act(async () => {
+        fireEvent.click(getByTestId('agentVersionViewExpandAll'));
+      });
+      expect(getByText('9.1.3')).toBeInTheDocument();
+
+      fireEvent.click(getByTestId('agentVersionUpgrade-9.1.3'));
+
+      const modal = getByTestId('mockUpgradeModal');
+      expect(modal).toHaveAttribute(
+        'data-agents',
+        '(tags:prod) and fleet-agents.local_metadata.elastic.agent.version : ("9.1.3")'
+      );
+      expect(modal).toHaveAttribute('data-count', '3');
+    });
   });
 
   it('loads the agents of a patch version only once it is opened', async () => {

@@ -9,6 +9,7 @@ import type { AgentStatus } from '../../../../../../../common/types';
 
 import {
   buildGroupKuery,
+  buildUpgradeKuery,
   buildVersionKuery,
   combineKuery,
   countAgentsBehind,
@@ -166,6 +167,40 @@ describe('buildGroupKuery', () => {
     expect(buildGroupKuery(groups[0])).toBe(
       'not fleet-agents.local_metadata.elastic.agent.version : *'
     );
+  });
+});
+
+describe('buildUpgradeKuery', () => {
+  it('only targets the versions behind the latest one in a minor group', () => {
+    const groups = groupAgentVersions(
+      [item('9.2.1', 5), item('9.2.0', 3), item('9.2.0-SNAPSHOT', 1)],
+      '9.2.1'
+    );
+
+    expect(buildUpgradeKuery(groups[0])).toBe(
+      'fleet-agents.local_metadata.elastic.agent.version : ("9.2.0" or "9.2.0-SNAPSHOT")'
+    );
+  });
+
+  it('targets a whole patch group that is behind', () => {
+    const [group] = groupAgentVersions([item('9.1.3', 5)], '9.2.1');
+
+    expect(buildUpgradeKuery(group.patches[0])).toBe(
+      'fleet-agents.local_metadata.elastic.agent.version : ("9.1.3")'
+    );
+  });
+
+  it('is empty when nothing is behind', () => {
+    const [group] = groupAgentVersions([item('9.2.1', 5)], '9.2.1');
+
+    expect(buildUpgradeKuery(group)).toBe('');
+    expect(buildUpgradeKuery(group.patches[0])).toBe('');
+  });
+
+  it('is empty when the latest version is unknown', () => {
+    const [group] = groupAgentVersions([item('9.1.3', 5)], undefined);
+
+    expect(buildUpgradeKuery(group)).toBe('');
   });
 });
 
