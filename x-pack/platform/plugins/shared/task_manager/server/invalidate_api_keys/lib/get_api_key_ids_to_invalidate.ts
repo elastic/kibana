@@ -78,14 +78,21 @@ export async function getApiKeyIdsToInvalidate({
               apiKeyPendingInvalidationSO.id
             );
         } catch (err) {
+          // One that no longer exists was removed after it was read, and needs nothing more.
+          if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
+            return;
+          }
+          // It is read before it is decrypted, and a read fails with an error of the saved objects
+          // client. That is not about this pending invalidation, so it fails the page instead of
+          // being logged once for each one in it.
+          if (SavedObjectsErrorHelpers.isSavedObjectsClientError(err)) {
+            throw err;
+          }
           // One that cannot be decrypted is left in place. Failing here would end the run on it
           // every time, before the other pending invalidations are reached.
-          // One that no longer exists was removed after it was read, and needs nothing more.
-          if (!SavedObjectsErrorHelpers.isNotFoundError(err)) {
-            logger.error(
-              `Failed to decrypt pending API key invalidation "${apiKeyPendingInvalidationSO.id}": ${err.message}`
-            );
-          }
+          logger.error(
+            `Failed to decrypt pending API key invalidation "${apiKeyPendingInvalidationSO.id}": ${err.message}`
+          );
           return;
         }
 

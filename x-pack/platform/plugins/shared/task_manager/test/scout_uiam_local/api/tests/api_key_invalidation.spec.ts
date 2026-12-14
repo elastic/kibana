@@ -13,7 +13,6 @@ import type { ApiClientFixture } from '@kbn/scout/src/playwright/fixtures/scope/
 import { COMMON_HEADERS, TEST_TASK_TYPE } from '../fixtures/constants';
 import {
   deleteTaskManagerTaskSilently,
-  queryTaskManagerEsApiKeysByType,
   readInvalidationMarkerKeyIds,
   readTaskAttributes,
   taskDocId,
@@ -35,10 +34,11 @@ interface TaskWithApiKeys {
 }
 
 const isEsApiKeyInvalidated = async (esClient: Client, apiKeyId: string): Promise<boolean> => {
-  const apiKeys = await queryTaskManagerEsApiKeysByType(esClient, TEST_TASK_TYPE);
-  const apiKey = apiKeys.find(({ id }) => id === apiKeyId);
+  const {
+    api_keys: [apiKey],
+  } = await esClient.security.getApiKey({ id: apiKeyId });
   expect(apiKey).toBeDefined();
-  return apiKey!.invalidated;
+  return apiKey.invalidated === true;
 };
 
 const readPendingInvalidations = async (esClient: Client, apiKeyIds: string[]) => {
@@ -226,8 +226,7 @@ apiTest.describe(
 
         // A task that is removed while its keys cannot be decrypted used to queue the encrypted
         // value as the UIAM key. UIAM can never revoke a key with it, and the invalidation task
-        // failed on it on every run, before reaching the keys it reads after it:
-        // https://github.com/elastic/response-ops-team/issues/907
+        // failed on it on every run, before reaching the keys it reads after it.
         const { uiamApiKey: encryptedUiamApiKey } = await readTaskAttributes(
           esClient,
           taskDocId(task.id)

@@ -37,6 +37,15 @@ export interface RunInvalidateResult {
   missingApiKeyRetries: Record<string, number>;
 }
 
+// A run that outlasts the timeout of its task, 5 minutes for each of the tasks that run this,
+// does not get its state saved, which loses the retry counts of the missing API keys. No page is
+// started after this long, which leaves the last one a minute to finish.
+const RUN_TIME_BUDGET_MS = 4 * 60 * 1000;
+
+// What fails a page is a request to Elasticsearch, which is likely to fail the pages after it as
+// well. A long queue is not gone through one failing request at a time.
+const MAX_CONSECUTIVE_PAGE_FAILURES = 3;
+
 // Reads the ids of the pending invalidations before any API key is invalidated. Nothing but
 // reading happens between two requests on the point in time, so it cannot expire while an
 // invalidation is slow, which would end the run before the remaining pages are read.
@@ -54,6 +63,8 @@ const getPagesOfPendingInvalidationIds = async ({
   const finder = savedObjectsClient.createPointInTimeFinder<ApiKeyToInvalidate>({
     type: savedObjectType,
     filter: getFindFilter({ removalDelay, savedObjectType }),
+    // Only the ids are used, so the encrypted attributes are left out of the pages.
+    fields: ['createdAt'],
     // createdAt is identical for every key queued by one bulk create. _shard_doc breaks that
     // tie, so search_after cannot skip the rest of a timestamp after one page of it.
     sort: [
@@ -123,6 +134,7 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
     savedObjectType,
   } = opts;
 
+  const startedAt = Date.now();
   let missingApiKeyRetries = opts.missingApiKeyRetries ?? {};
   let totalInvalidated = 0;
 
@@ -136,7 +148,27 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
     savedObjectType,
   });
 
-  for (const pendingInvalidationIds of pagesOfPendingInvalidationIds) {
+  const countPendingInvalidationsFrom = (pageIndex: number) =>
+    pagesOfPendingInvalidationIds
+      .slice(pageIndex)
+      .reduce((count, pendingInvalidationIds) => count + pendingInvalidationIds.length, 0);
+
+  let consecutivePageFailures = 0;
+  for (const [pageIndex, pendingInvalidationIds] of pagesOfPendingInvalidationIds.entries()) {
+    // The pages are ordered newest first, so the ones left for the next run are the oldest. The
+    // first page is always handled: the time counts from before the queue was read, and a queue
+    // that takes this long to read would otherwise never get shorter.
+    if (pageIndex > 0 && Date.now() - startedAt >= RUN_TIME_BUDGET_MS) {
+      logger.warn(
+        `Stopped invalidating API keys after ${Math.round(
+          (Date.now() - startedAt) / 1000
+        )} seconds: ${countPendingInvalidationsFrom(
+          pageIndex
+        )} pending API key invalidations wait for the next run`
+      );
+      break;
+    }
+
     try {
       const apiKeysToInvalidate = await getPendingInvalidations({
         ids: pendingInvalidationIds,
@@ -144,31 +176,31 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
         savedObjectsClient,
         savedObjectType,
       });
-      if (apiKeysToInvalidate.length === 0) {
-        continue;
+
+      if (apiKeysToInvalidate.length > 0) {
+        const { apiKeyIdsToInvalidate, uiamApiKeysToInvalidate } = await getApiKeyIdsToInvalidate({
+          apiKeySOsPendingInvalidation: { saved_objects: apiKeysToInvalidate },
+          encryptedSavedObjectsClient,
+          logger,
+          savedObjectsClient,
+          savedObjectType,
+          savedObjectTypesToQuery: opts.savedObjectTypesToQuery,
+        });
+
+        const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+          apiKeyIdsToInvalidate,
+          uiamApiKeysToInvalidate,
+          invalidateApiKeyFn,
+          invalidateUiamApiKeyFn,
+          logger,
+          missingApiKeyRetries,
+          savedObjectsClient,
+          savedObjectType,
+        });
+        totalInvalidated += result.totalInvalidated;
+        missingApiKeyRetries = result.missingApiKeyRetries;
       }
-
-      const { apiKeyIdsToInvalidate, uiamApiKeysToInvalidate } = await getApiKeyIdsToInvalidate({
-        apiKeySOsPendingInvalidation: { saved_objects: apiKeysToInvalidate },
-        encryptedSavedObjectsClient,
-        logger,
-        savedObjectsClient,
-        savedObjectType,
-        savedObjectTypesToQuery: opts.savedObjectTypesToQuery,
-      });
-
-      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
-        apiKeyIdsToInvalidate,
-        uiamApiKeysToInvalidate,
-        invalidateApiKeyFn,
-        invalidateUiamApiKeyFn,
-        logger,
-        missingApiKeyRetries,
-        savedObjectsClient,
-        savedObjectType,
-      });
-      totalInvalidated += result.totalInvalidated;
-      missingApiKeyRetries = result.missingApiKeyRetries;
+      consecutivePageFailures = 0;
     } catch (err) {
       // The pending invalidations of a page that fails wait for the next run. Failing the run
       // here would lose what the other pages did, such as the retry counts of missing API keys,
@@ -176,6 +208,18 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
       logger.error(
         `Failed to invalidate a page of ${pendingInvalidationIds.length} pending API key invalidations: ${err.message}`
       );
+
+      consecutivePageFailures++;
+      const pendingInvalidationsLeft = countPendingInvalidationsFrom(pageIndex + 1);
+      if (
+        consecutivePageFailures >= MAX_CONSECUTIVE_PAGE_FAILURES &&
+        pendingInvalidationsLeft > 0
+      ) {
+        logger.error(
+          `Stopped invalidating API keys after ${consecutivePageFailures} pages in a row failed: ${pendingInvalidationsLeft} more pending API key invalidations wait for the next run`
+        );
+        break;
+      }
     }
   }
 

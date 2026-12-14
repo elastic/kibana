@@ -7,6 +7,7 @@
 
 import sinon from 'sinon';
 import type { KibanaRequest, SavedObjectsFindResult } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
 import { loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import type {
@@ -196,6 +197,7 @@ describe('runInvalidate', () => {
           {
             type,
             filter: expectedFilter,
+            fields: ['createdAt'],
             pit,
             sort: [
               { field: 'createdAt', order: 'desc' },
@@ -282,6 +284,7 @@ describe('runInvalidate', () => {
           {
             type,
             filter: expectedFilter,
+            fields: ['createdAt'],
             pit,
             sort: [
               { field: 'createdAt', order: 'desc' },
@@ -422,6 +425,7 @@ describe('runInvalidate', () => {
           {
             type,
             filter: expectedFilter,
+            fields: ['createdAt'],
             pit,
             sort: [
               { field: 'createdAt', order: 'desc' },
@@ -544,6 +548,7 @@ describe('runInvalidate', () => {
           {
             type,
             filter: expectedFilter,
+            fields: ['createdAt'],
             pit,
             sort: [
               { field: 'createdAt', order: 'desc' },
@@ -663,6 +668,7 @@ describe('runInvalidate', () => {
           {
             type,
             filter: expectedFilter,
+            fields: ['createdAt'],
             pit,
             sort: [
               { field: 'createdAt', order: 'desc' },
@@ -678,6 +684,7 @@ describe('runInvalidate', () => {
           {
             type,
             filter: expectedFilter,
+            fields: ['createdAt'],
             pit,
             searchAfter: ['2024-04-11T17:08:44.035Z', 100],
             sort: [
@@ -869,6 +876,143 @@ describe('runInvalidate', () => {
         expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '101');
         expect(logger.error).toHaveBeenCalledWith(
           'Failed to invalidate a page of 100 pending API key invalidations: Elasticsearch is unavailable'
+        );
+      });
+
+      test(`${label} - should stop after three pages in a row fail`, async () => {
+        mockPendingPages([
+          pendingApiKeys(1, 100),
+          pendingApiKeys(101, 100),
+          pendingApiKeys(201, 100),
+          pendingApiKeys(301, 100),
+          pendingApiKeys(401, 1),
+        ]);
+        invalidateApiKeyFn.mockRejectedValue(new Error('Elasticsearch is unavailable'));
+
+        const result = await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        expect(result.totalInvalidated).toEqual(0);
+        // The last two pages are not attempted.
+        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(3);
+        expect(internalSavedObjectsRepository.bulkGet).toHaveBeenCalledTimes(3);
+        expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalled();
+        expect(logger.error).toHaveBeenCalledTimes(4);
+        expect(logger.error).toHaveBeenLastCalledWith(
+          'Stopped invalidating API keys after 3 pages in a row failed: 101 more pending API key invalidations wait for the next run'
+        );
+      });
+
+      test(`${label} - should not stop when the pages that fail are not in a row`, async () => {
+        mockPendingPages([
+          pendingApiKeys(1, 100),
+          pendingApiKeys(101, 100),
+          pendingApiKeys(201, 100),
+          pendingApiKeys(301, 100),
+          pendingApiKeys(401, 1),
+        ]);
+        const invalidated = {
+          invalidated_api_keys: [],
+          previously_invalidated_api_keys: [],
+          error_count: 0,
+        };
+        const unavailable = new Error('Elasticsearch is unavailable');
+        invalidateApiKeyFn
+          .mockRejectedValueOnce(unavailable)
+          .mockRejectedValueOnce(unavailable)
+          .mockResolvedValueOnce(invalidated)
+          .mockRejectedValueOnce(unavailable)
+          .mockResolvedValueOnce(invalidated);
+
+        const result = await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        expect(result.totalInvalidated).toEqual(101);
+        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(5);
+        expect(invalidateApiKeyFn).toHaveBeenLastCalledWith({ ids: ['api-key-401'] });
+        expect(logger.error).toHaveBeenCalledTimes(3);
+        expect(logger.error).not.toHaveBeenCalledWith(
+          expect.stringContaining('Stopped invalidating API keys')
+        );
+      });
+
+      test(`${label} - should not start a page after four minutes`, async () => {
+        mockPendingPages([
+          pendingApiKeys(1, 100),
+          pendingApiKeys(101, 100),
+          pendingApiKeys(201, 1),
+        ]);
+        // Each page takes two and a half minutes to invalidate.
+        invalidateApiKeyFn.mockImplementation(async () => {
+          clock.tick(150 * 1000);
+          return { invalidated_api_keys: [], previously_invalidated_api_keys: [], error_count: 0 };
+        });
+
+        const result = await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        // The second page starts within the four minutes and is finished. The third one waits.
+        expect(result.totalInvalidated).toEqual(200);
+        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(2);
+        expect(internalSavedObjectsRepository.bulkGet).toHaveBeenCalledTimes(2);
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(200);
+        expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalledWith(type, '201');
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Stopped invalidating API keys after 300 seconds: 1 pending API key invalidations wait for the next run'
+        );
+        expect(logger.error).not.toHaveBeenCalled();
+      });
+
+      test(`${label} - should handle the first page when reading the queue takes more than four minutes`, async () => {
+        mockPendingPages([pendingApiKeys(1, 100), pendingApiKeys(101, 1)]);
+        // The point in time is closed once the queue is read, before the first page is handled.
+        internalSavedObjectsRepository.closePointInTime.mockImplementation(async () => {
+          clock.tick(5 * 60 * 1000);
+          return { succeeded: true, num_freed: 1 };
+        });
+        invalidateApiKeyFn.mockResolvedValue({
+          invalidated_api_keys: [],
+          previously_invalidated_api_keys: [],
+          error_count: 0,
+        });
+
+        const result = await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        expect(result.totalInvalidated).toEqual(100);
+        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(1);
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(100);
+        expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalledWith(type, '101');
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Stopped invalidating API keys after 300 seconds: 1 pending API key invalidations wait for the next run'
         );
       });
 
@@ -1081,6 +1225,40 @@ describe('runInvalidate', () => {
       );
     });
 
+    test('should fail the page when a pending API key invalidation cannot be read to be decrypted', async () => {
+      mockPendingPages([
+        [
+          pendingUiamApiKey('unread-1', 'uiam-key-1', 'essu_secret_1'),
+          pendingUiamApiKey('unread-2', 'uiam-key-2', 'essu_secret_2'),
+        ],
+      ]);
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockReset();
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockRejectedValue(
+        SavedObjectsErrorHelpers.decorateEsUnavailableError(
+          new Error('Elasticsearch is unavailable')
+        )
+      );
+
+      const result = await runInvalidate({
+        encryptedSavedObjectsClient,
+        removalDelay: '1h',
+        invalidateUiamApiKeyFn,
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: type,
+        savedObjectTypesToQuery,
+      });
+
+      expect(result.totalInvalidated).toEqual(0);
+      expect(invalidateUiamApiKeyFn).not.toHaveBeenCalled();
+      expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalled();
+      // One line for the page, and none that reports a pending invalidation as undecryptable.
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to invalidate a page of 2 pending API key invalidations: Elasticsearch is unavailable'
+      );
+    });
+
     test('should keep the retry count of a missing API key when a later page fails', async () => {
       const firstPage = [
         pendingUiamApiKey('missing', 'uiam-key-0', 'essu_secret_0'),
@@ -1169,6 +1347,7 @@ describe('runInvalidate', () => {
         {
           type,
           filter: `${type}.attributes.createdAt <= "2021-01-01T11:00:00.000Z"`,
+          fields: ['createdAt'],
           pit,
           searchAfter: ['2020-12-01T12:00:00.000Z', 99],
           sort: [

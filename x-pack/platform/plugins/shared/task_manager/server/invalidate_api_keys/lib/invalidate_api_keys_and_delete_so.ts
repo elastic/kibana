@@ -6,6 +6,7 @@
  */
 
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { isExpiredApiKey, isMissingApiKey, isRevokedApiKey } from '@kbn/core-security-server';
 import type { ApiKeyIdAndSOId, UiamApiKeyAndSOId } from './get_api_key_ids_to_invalidate';
 import type { InvalidateAPIKeyResult } from './invalidate_api_keys';
@@ -15,6 +16,15 @@ import { UIAM_LOGS_INVALIDATE_TAGS } from '../../constants';
 import { isUsableUiamApiKey } from '../../lib/api_key_utils';
 
 const MAX_MISSING_KEY_RETRIES = 5;
+// A UIAM outage is reported as a failed invalidation as well, and its keys are still valid, so a
+// key that fails is given more runs than one that is missing: about an hour at the default
+// interval.
+const MAX_FAILED_INVALIDATION_RETRIES = 12;
+
+// The runs on which a key failed are counted apart from the ones on which it was missing, so
+// that neither uses up the retries of the other. Both are kept in `missingApiKeyRetries`, under
+// the id of the pending invalidation and under this key, which needs no new task state.
+const failedRetriesKey = (id: string) => `failed:${id}`;
 
 interface InvalidateApiKeysAndDeleteSO {
   apiKeyIdsToInvalidate: ApiKeyIdAndSOId[];
@@ -67,17 +77,54 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
 
   // UIAM APIKey invalidation
   if (uiamApiKeysToInvalidate && uiamApiKeysToInvalidate.length > 0) {
+    const forgetRetries = (id: string) => {
+      delete missingApiKeyRetries[id];
+      delete missingApiKeyRetries[failedRetriesKey(id)];
+    };
+
     const deletePendingInvalidation = async (id: string): Promise<boolean> => {
       try {
         await savedObjectsClient.delete(savedObjectType, id);
-        delete missingApiKeyRetries[id];
+        forgetRetries(id);
         return true;
       } catch (err) {
+        // One that is already gone is not read again, so no later run would forget its retries.
+        if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
+          forgetRetries(id);
+        }
         logger.error(`Failed to delete invalidated UIAM API key. Error: ${err.message}`, {
           tags: UIAM_LOGS_INVALIDATE_TAGS,
         });
         return false;
       }
+    };
+
+    // Leaves a key that could not be invalidated for the next run, until it has failed on
+    // MAX_FAILED_INVALIDATION_RETRIES runs. It is then removed from the queue while it may still
+    // be valid, instead of being attempted and logged on every run for good.
+    const retryOrRemoveFailedInvalidation = async ({
+      apiKeyId,
+      id,
+      reason,
+    }: {
+      apiKeyId: string;
+      id: string;
+      reason?: string;
+    }) => {
+      const retryCount = (missingApiKeyRetries[failedRetriesKey(id)] ?? 0) + 1;
+      missingApiKeyRetries[failedRetriesKey(id)] = retryCount;
+      if (retryCount < MAX_FAILED_INVALIDATION_RETRIES) {
+        logger.error(
+          `Failed to invalidate UIAM APIKey "${apiKeyId}", will retry (${retryCount}/${MAX_FAILED_INVALIDATION_RETRIES}): ${reason}`,
+          { tags: UIAM_LOGS_INVALIDATE_TAGS }
+        );
+        return;
+      }
+      logger.error(
+        `Failed to invalidate UIAM APIKey "${apiKeyId}" after ${MAX_FAILED_INVALIDATION_RETRIES} attempts, removing pending invalidation "${id}": ${reason}`,
+        { tags: UIAM_LOGS_INVALIDATE_TAGS }
+      );
+      await deletePendingInvalidation(id);
     };
 
     for (const { uiamApiKey, apiKeyId, id } of uiamApiKeysToInvalidate) {
@@ -97,9 +144,7 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
         response = await invalidateUiamAPIKeys({ uiamApiKey, apiKeyId }, invalidateUiamApiKeyFn);
       } catch (err) {
         // One key that cannot be invalidated must not stop the keys after it.
-        logger.error(`Failed to invalidate UIAM APIKey "${apiKeyId}": ${err.message}`, {
-          tags: UIAM_LOGS_INVALIDATE_TAGS,
-        });
+        await retryOrRemoveFailedInvalidation({ apiKeyId, id, reason: err.message });
         continue;
       }
 
@@ -134,12 +179,11 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
             { tags: UIAM_LOGS_INVALIDATE_TAGS }
           );
         } else {
-          logger.error(
-            `Failed to invalidate UIAM APIKey: ${response.result.error_details
-              ?.map((d) => d.reason)
-              .join('; ')}`,
-            { tags: UIAM_LOGS_INVALIDATE_TAGS }
-          );
+          await retryOrRemoveFailedInvalidation({
+            apiKeyId,
+            id,
+            reason: response.result.error_details?.map((d) => d.reason).join('; '),
+          });
           continue;
         }
       }

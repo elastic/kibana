@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { invalidateApiKeysAndDeletePendingApiKeySavedObject } from './invalidate_api_keys_and_delete_so';
 
@@ -378,11 +379,72 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
       });
 
       expect(logger.error).toHaveBeenCalledWith(
-        expect.stringContaining('Failed to invalidate UIAM APIKey'),
+        'Failed to invalidate UIAM APIKey "uiam_key_1", will retry (1/12): Internal Server Error',
         expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
       );
       expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalled();
       expect(result.totalInvalidated).toEqual(0);
+      expect(result.missingApiKeyRetries).toEqual({ 'failed:so_1': 1 });
+    });
+
+    test('should delete SO after an unknown error reaches the retry threshold', async () => {
+      invalidateUiamApiKeyFn.mockResolvedValueOnce({
+        invalidated_api_keys: [],
+        previously_invalidated_api_keys: [],
+        error_count: 1,
+        error_details: [{ type: 'exception', reason: 'Internal Server Error' }],
+      });
+
+      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+        apiKeyIdsToInvalidate: [],
+        uiamApiKeysToInvalidate: [
+          { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'essu_cred_1' },
+        ],
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries: { 'failed:so_1': 11 },
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: 'api_key_pending_invalidation',
+      });
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to invalidate UIAM APIKey "uiam_key_1" after 12 attempts, removing pending invalidation "so_1": Internal Server Error',
+        expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
+      );
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(
+        'api_key_pending_invalidation',
+        'so_1'
+      );
+      // The key was not invalidated, and its retry count goes with the pending invalidation.
+      expect(result.totalInvalidated).toEqual(0);
+      expect(result.missingApiKeyRetries).toEqual({});
+    });
+
+    test('should keep the retry count when the SO of a key that keeps failing cannot be deleted', async () => {
+      invalidateUiamApiKeyFn.mockResolvedValueOnce({
+        invalidated_api_keys: [],
+        previously_invalidated_api_keys: [],
+        error_count: 1,
+        error_details: [{ type: 'exception', reason: 'Internal Server Error' }],
+      });
+      internalSavedObjectsRepository.delete.mockRejectedValueOnce(new Error('Delete failed'));
+
+      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+        apiKeyIdsToInvalidate: [],
+        uiamApiKeysToInvalidate: [
+          { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'essu_cred_1' },
+        ],
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries: { 'failed:so_1': 11 },
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: 'api_key_pending_invalidation',
+      });
+
+      // The next run removes it without another twelve attempts.
+      expect(result.totalInvalidated).toEqual(0);
+      expect(result.missingApiKeyRetries).toEqual({ 'failed:so_1': 12 });
     });
 
     test('should delete SO without calling UIAM when the stored key is not a UIAM credential', async () => {
@@ -433,6 +495,99 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
       expect(result.missingApiKeyRetries).toEqual({});
     });
 
+    test('should count the runs a key failed on apart from the ones it was missing on', async () => {
+      const run = (missingApiKeyRetries: Record<string, number>) =>
+        invalidateApiKeysAndDeletePendingApiKeySavedObject({
+          apiKeyIdsToInvalidate: [],
+          uiamApiKeysToInvalidate: [
+            { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'essu_cred_1' },
+          ],
+          invalidateUiamApiKeyFn,
+          logger,
+          missingApiKeyRetries,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: 'api_key_pending_invalidation',
+        });
+
+      // The key fails on four runs, and UIAM then reports it as missing for the first time.
+      invalidateUiamApiKeyFn.mockResolvedValue({
+        invalidated_api_keys: [],
+        previously_invalidated_api_keys: [],
+        error_count: 1,
+        error_details: [{ type: 'exception', reason: 'Internal Server Error' }],
+      });
+      let missingApiKeyRetries: Record<string, number> = {};
+      for (let failedRun = 0; failedRun < 4; failedRun++) {
+        ({ missingApiKeyRetries } = await run(missingApiKeyRetries));
+      }
+      invalidateUiamApiKeyFn.mockResolvedValue({
+        invalidated_api_keys: [],
+        previously_invalidated_api_keys: [],
+        error_count: 1,
+        error_details: [{ type: 'exception', code: '0x28D520', reason: 'APIKEY_MISSING' }],
+      });
+      const result = await run(missingApiKeyRetries);
+
+      // The four failed runs do not use up the retries of a missing key.
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('UIAM APIKey not found, will retry (1/5)'),
+        expect.anything()
+      );
+      expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalled();
+      expect(result.totalInvalidated).toEqual(0);
+      expect(result.missingApiKeyRetries).toEqual({ so_1: 1, 'failed:so_1': 4 });
+    });
+
+    test('should forget both retry counts when the SO is deleted', async () => {
+      invalidateUiamApiKeyFn.mockResolvedValueOnce({
+        invalidated_api_keys: ['uiam_key_1'],
+        previously_invalidated_api_keys: [],
+        error_count: 0,
+      });
+
+      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+        apiKeyIdsToInvalidate: [],
+        uiamApiKeysToInvalidate: [
+          { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'essu_cred_1' },
+        ],
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries: { so_1: 2, 'failed:so_1': 4, so_2: 1 },
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: 'api_key_pending_invalidation',
+      });
+
+      expect(result.totalInvalidated).toEqual(1);
+      expect(result.missingApiKeyRetries).toEqual({ so_2: 1 });
+    });
+
+    test('should forget the retry counts of an SO that no longer exists', async () => {
+      invalidateUiamApiKeyFn.mockResolvedValueOnce({
+        invalidated_api_keys: ['uiam_key_1'],
+        previously_invalidated_api_keys: [],
+        error_count: 0,
+      });
+      internalSavedObjectsRepository.delete.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError('api_key_pending_invalidation', 'so_1')
+      );
+
+      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+        apiKeyIdsToInvalidate: [],
+        uiamApiKeysToInvalidate: [
+          { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'essu_cred_1' },
+        ],
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries: { so_1: 2, 'failed:so_1': 4 },
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: 'api_key_pending_invalidation',
+      });
+
+      // It is not read again, so no later run would remove the counts.
+      expect(result.totalInvalidated).toEqual(0);
+      expect(result.missingApiKeyRetries).toEqual({});
+    });
+
     test('should continue with the next key when UIAM invalidation throws', async () => {
       invalidateUiamApiKeyFn.mockRejectedValueOnce(new Error('Unexpected failure'));
       invalidateUiamApiKeyFn.mockResolvedValueOnce({
@@ -455,7 +610,7 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
       });
 
       expect(logger.error).toHaveBeenCalledWith(
-        'Failed to invalidate UIAM APIKey "uiam_key_1": Unexpected failure',
+        'Failed to invalidate UIAM APIKey "uiam_key_1", will retry (1/12): Unexpected failure',
         expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
       );
       expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
@@ -464,6 +619,42 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
         'so_2'
       );
       expect(result.totalInvalidated).toEqual(1);
+      expect(result.missingApiKeyRetries).toEqual({ 'failed:so_1': 1 });
+    });
+
+    test('should delete SO after UIAM invalidation throws on the retry threshold', async () => {
+      invalidateUiamApiKeyFn.mockRejectedValueOnce(new Error('Unexpected failure'));
+      invalidateUiamApiKeyFn.mockResolvedValueOnce({
+        invalidated_api_keys: ['uiam_key_2'],
+        previously_invalidated_api_keys: [],
+        error_count: 0,
+      });
+
+      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+        apiKeyIdsToInvalidate: [],
+        uiamApiKeysToInvalidate: [
+          { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'essu_cred_1' },
+          { id: 'so_2', apiKeyId: 'uiam_key_2', uiamApiKey: 'essu_cred_2' },
+        ],
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries: { 'failed:so_1': 11 },
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: 'api_key_to_invalidate',
+      });
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to invalidate UIAM APIKey "uiam_key_1" after 12 attempts, removing pending invalidation "so_1": Unexpected failure',
+        expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
+      );
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(2);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(
+        'api_key_to_invalidate',
+        'so_1'
+      );
+      // Only the second key was invalidated.
+      expect(result.totalInvalidated).toEqual(1);
+      expect(result.missingApiKeyRetries).toEqual({});
     });
 
     test('should not count the key as invalidated when its SO cannot be deleted', async () => {

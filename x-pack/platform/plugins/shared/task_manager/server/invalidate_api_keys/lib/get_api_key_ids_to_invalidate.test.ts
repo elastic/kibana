@@ -718,6 +718,26 @@ describe('getApiKeyIdsToInvalidate', () => {
       expect(logger.error).not.toHaveBeenCalled();
     });
 
+    test('should fail when one cannot be read', async () => {
+      const encryptedSavedObjectsClient = createEncryptedSavedObjectsClientMock();
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.decorateEsUnavailableError(
+          new Error('Elasticsearch is unavailable')
+        )
+      );
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        mockInvalidatePendingApiKeyObject2
+      );
+
+      await expect(getResult(encryptedSavedObjectsClient, ['1', '2'])).rejects.toThrow(
+        'Elasticsearch is unavailable'
+      );
+
+      // It is not reported as one that cannot be decrypted.
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(internalSavedObjectsRepository.find).not.toHaveBeenCalled();
+    });
+
     test('should not look for API keys in use when none can be decrypted', async () => {
       const encryptedSavedObjectsClient = createEncryptedSavedObjectsClientMock();
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockRejectedValue(
