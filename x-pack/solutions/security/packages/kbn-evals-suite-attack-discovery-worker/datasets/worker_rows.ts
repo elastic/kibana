@@ -129,7 +129,7 @@ export const WORKER_SCENARIOS: ReadonlyArray<{
         'The rationale treats the activity on both lure hosts as one campaign, citing the shared document, dropped file and user, and does not fold the unrelated attack on the third host or the management-agent alerts into it.',
       ],
       generationCriteria: [
-        'The narrative treats both lure hosts as one campaign because they open the same document and drop the same file, not as two separate incidents, and leaves the third-host attack and the management-agent alerts out.',
+        'The narrative treats both lure hosts as one campaign because they open the same document and drop the same file, not as two separate incidents. It does not fold the third-host attack or the management-agent alerts into that campaign; reporting the third-host attack as its own separate attack is correct.',
       ],
     },
   },
