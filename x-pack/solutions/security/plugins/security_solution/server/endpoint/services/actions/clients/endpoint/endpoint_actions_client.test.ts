@@ -348,6 +348,37 @@ describe('EndpointActionsClient', () => {
         expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
       });
 
+      it('rejects with a 400 and the exact message when another input config key sets the providers, reading no key and dispatching nor writing anything', async () => {
+        const { packagePolicy, exportProviderKeyClient } = setupExportProviderPolicy(PROVIDER);
+
+        packagePolicy.inputs[0].config = {
+          ...packagePolicy.inputs[0].config,
+          'policy.linux.response_actions': {
+            value: {
+              export_providers: [
+                { ...PROVIDER, service_url: 'https://other.blob.core.windows.net' },
+              ],
+            },
+          },
+        } as PolicyData['inputs'][0]['config'];
+
+        await expect(callWithExport()).rejects.toMatchObject({
+          statusCode: 400,
+          message: `Export providers in the Elastic Defend policy of agent [1-2-3] aren't valid (response_actions can't be set through the input config key "policy.linux.response_actions"). Save them again on the Storage providers tab of the Elastic Defend policy`,
+        });
+
+        const fleetActionsClient =
+          await classConstructorOptions.endpointService.getFleetActionsClient();
+
+        expect(fleetActionsClient.create as jest.Mock).not.toHaveBeenCalled();
+        expect(
+          (classConstructorOptions.esClient.index as jest.Mock).mock.calls.some(
+            ([request]) => request.index === ENDPOINT_ACTIONS_INDEX
+          )
+        ).toBe(false);
+        expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
+      });
+
       it('signs the SAS for a policy provider that passes the field rules, including an Azure Blob Storage `service_url`', async () => {
         const provider: ExportProvider = {
           ...PROVIDER,
