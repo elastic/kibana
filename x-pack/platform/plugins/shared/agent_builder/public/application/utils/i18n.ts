@@ -2602,11 +2602,9 @@ export const labels = {
     customizePlugins: i18n.translate('xpack.agentBuilder.overview.capabilities.customizePlugins', {
       defaultMessage: 'Customize',
     }),
-    toolsCapabilityLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.tools', {
-        defaultMessage: '{count, plural, one {Tool} other {Tools}}',
-        values: { count },
-      }),
+    toolsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.toolsTitle', {
+      defaultMessage: 'Tools',
+    }),
     toolsDescription: i18n.translate('xpack.agentBuilder.overview.capabilities.toolsDescription', {
       defaultMessage:
         'Expose callable functions and integrations your agent can use while responding.',
@@ -2685,21 +2683,15 @@ export const labels = {
     copyIdAriaLabel: i18n.translate('xpack.agentBuilder.overview.copyIdAriaLabel', {
       defaultMessage: 'Copy agent ID',
     }),
-    skillsLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.skills', {
-        defaultMessage: '{count, plural, one {Skill} other {Skills}}',
-        values: { count },
-      }),
-    pluginsLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.plugins', {
-        defaultMessage: '{count, plural, one {Plugin} other {Plugins}}',
-        values: { count },
-      }),
-    connectorsLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.connectors', {
-        defaultMessage: '{count, plural, one {Connector} other {Connectors}}',
-        values: { count },
-      }),
+    skillsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.skillsTitle', {
+      defaultMessage: 'Skills',
+    }),
+    pluginsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.pluginsTitle', {
+      defaultMessage: 'Plugins',
+    }),
+    connectorsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.connectorsTitle', {
+      defaultMessage: 'Connectors',
+    }),
     customizationsTitle: i18n.translate('xpack.agentBuilder.overview.customizations.title', {
       defaultMessage: 'Customizations',
     }),

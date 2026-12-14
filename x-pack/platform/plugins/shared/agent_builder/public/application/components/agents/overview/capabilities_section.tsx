@@ -108,7 +108,7 @@ export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({
         <EuiFlexItem>
           <OverviewCard
             data-test-subj="agentOverviewCapabilityCardSkills"
-            title={overviewLabels.skillsLabel(skillsCount)}
+            title={overviewLabels.skillsTitle}
             description={overviewLabels.skillsDescription}
             append={<OverviewCount count={skillsCount} isLoading={skillsCountLoading} />}
             onClick={skillsCountLoading ? undefined : onNavigateToSkills}
@@ -118,7 +118,7 @@ export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({
           <EuiFlexItem>
             <OverviewCard
               data-test-subj="agentOverviewCapabilityCardPlugins"
-              title={overviewLabels.pluginsLabel(pluginsCount)}
+              title={overviewLabels.pluginsTitle}
               description={overviewLabels.pluginsDescription}
               append={<OverviewCount count={pluginsCount} isLoading={pluginsCountLoading} />}
               onClick={pluginsCountLoading ? undefined : onNavigateToPlugins}
@@ -128,7 +128,7 @@ export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({
         <EuiFlexItem>
           <OverviewCard
             data-test-subj="agentOverviewCapabilityCardConnectors"
-            title={overviewLabels.connectorsLabel(connectorsCount)}
+            title={overviewLabels.connectorsTitle}
             betaBadgeProps={connectorsTechPreviewBadgeProps}
             description={overviewLabels.connectorsDescription}
             append={<OverviewCount count={connectorsCount} />}
@@ -138,7 +138,7 @@ export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({
         <EuiFlexItem>
           <OverviewCard
             data-test-subj="agentOverviewCapabilityCardTools"
-            title={overviewLabels.toolsCapabilityLabel(toolsCount)}
+            title={overviewLabels.toolsTitle}
             description={overviewLabels.toolsDescription}
             append={<OverviewCount count={toolsCount} isLoading={toolsCountLoading} />}
             onClick={toolsCountLoading ? undefined : onNavigateToTools}
