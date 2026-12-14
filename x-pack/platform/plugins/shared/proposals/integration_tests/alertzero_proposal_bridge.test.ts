@@ -97,14 +97,12 @@ describe('system-create-alertzero-proposal forwarding', () => {
       ...MINIMAL_INPUTS,
       title: 'Tune noisy rule',
       actionInput: { ruleId: 'rule-1', nested: { enabled: true } },
-      autoApprove: true,
     });
 
     expect(forwarded.conversationId).toBe('conv-1');
     expect(forwarded.title).toBe('Tune noisy rule');
-    // Types survive the hop: the gate declares these `object` and `boolean`.
+    // The type survives the hop: the gate declares it `object`.
     expect(forwarded.actionInput).toEqual({ ruleId: 'rule-1', nested: { enabled: true } });
-    expect(forwarded.autoApprove).toBe(true);
   });
 
   it('forwards a proposal id to the gate, next to the origin the bridge stamps', async () => {
@@ -130,17 +128,18 @@ describe('system-create-alertzero-proposal forwarding', () => {
     }
   );
 
-  // `autoApprove` is the one forward that is computed rather than passed
-  // through, so an omitted one arrives as a real boolean, never `''`.
+  // `autoApprove` is the one forward that is not passed through, so an omitted
+  // one arrives as a real boolean, never `''`. Running as the caller, it is
+  // always false: approving unattended needs a service account to inherit.
   describe('autoApprove', () => {
     it('forwards false when the caller omits it', async () => {
       await expect(runBridge(MINIMAL_INPUTS)).resolves.toMatchObject({ autoApprove: false });
     });
 
-    it('forwards the caller value when the investigation was already open', async () => {
+    it('forwards false as the caller, even if the caller asked for true on an open investigation', async () => {
       await expect(
         runBridge({ ...MINIMAL_INPUTS, autoApprove: true }, { reopened: false })
-      ).resolves.toMatchObject({ autoApprove: true });
+      ).resolves.toMatchObject({ autoApprove: false });
     });
 
     it('forwards false when the investigation had to be reopened, even if the caller asked for true', async () => {
