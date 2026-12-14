@@ -12,6 +12,7 @@ import { getOrElse, map } from 'fp-ts/Option';
 
 import { getBasicAuthHeader } from '@kbn/actions-plugin/server';
 import { request } from '@kbn/actions-plugin/server/lib/axios_utils';
+import { getSentSecretHeaderNames } from '@kbn/actions-plugin/server/lib';
 import { getProxySettings } from '@kbn/actions-utils';
 import {
   WorkflowsConnectorFeatureId,
@@ -581,6 +582,10 @@ export async function executor(
       connectorUsageCollector,
       keepAlive,
       maxRedirects,
+      secretHeaderNames: getSentSecretHeaderNames(
+        normalizeSecretHeaders(execOptions.secrets.secretHeaders),
+        finalHeaders
+      ),
       ...(fetcher?.max_content_length != null && {
         maxContentLength: fetcher.max_content_length,
         maxBodyLength: fetcher.max_content_length,

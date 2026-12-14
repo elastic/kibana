@@ -12,6 +12,7 @@ import { readFlakySuiteIssueMetadata } from '../flaky_test_issues/issue_body';
 import { describeIssue, findMatchingIssues } from '../flaky_test_issues/match_issues';
 import {
   failingSuiteIssueTitle,
+  renderFailingSuiteComment,
   renderFailingSuiteIssueBody,
   type FailingSuite,
   type FailingSuiteIssueContext,
@@ -31,6 +32,11 @@ const build = (number: number, overrides: Partial<BuildRun> = {}): BuildRun => (
   ...overrides,
 });
 
+/** Failed, then passed on the job's retry. */
+const recovered = (number: number) => build(number, { passed: 1, failed: 1 });
+/** Failed, and the job's retry has not reported yet. */
+const pending = (number: number) => build(number, { failed: 1, settled: false });
+
 const suite: FailingSuite = {
   filePath: 'x-pack/platform/plugins/shared/discover/test/scout/ui/tests/esql.spec.ts',
   framework: 'playwright',
@@ -47,7 +53,7 @@ const suite: FailingSuite = {
     },
     { testId: 'test-2', title: 'Discover ES|QL mode switches back to the data view' },
   ],
-  failingBuilds: [build(101), build(102)],
+  failingBuilds: [build(101), recovered(102)],
   lastPassingBuild: build(100, { passed: 1, failed: 0 }),
 };
 
@@ -75,14 +81,15 @@ describe('renderFailingSuiteIssueBody', () => {
     expect(body).toContain(
       '> [!IMPORTANT]\n' +
         '> 2 tests in [`esql.spec.ts`](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/discover/test/scout/ui/tests/esql.spec.ts) ' +
-        'are consistently failing on `main`, in `kibana-on-merge` builds [#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) ' +
-        'and [#102](https://buildkite.com/elastic/kibana-on-merge/builds/102), ' +
-        'after passing in [#100](https://buildkite.com/elastic/kibana-on-merge/builds/100). ' +
+        'are failing on `main` in `kibana-on-merge`, ' +
+        'after passing in [#100](https://buildkite.com/elastic/kibana-on-merge/builds/100): ' +
+        '[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) failed every attempt, ' +
+        '[#102](https://buildkite.com/elastic/kibana-on-merge/builds/102) passed on retry. ' +
         'This looks like a break rather than a flaky test; the changes between the last passing and the first failing build are ' +
         '[`1001001...1011011`](https://github.com/elastic/kibana/compare/100100100100100100100100100100...101101101101101101101101101101).'
     );
     expect(body).toContain(
-      'Consistently failing tests:\n' +
+      'Failing tests:\n' +
         '- `Discover ES|QL mode shows results` · [history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?'
     );
     expect(body).toContain('- `Discover ES|QL mode switches back to the data view` · [history](');
@@ -100,12 +107,39 @@ describe('renderFailingSuiteIssueBody', () => {
     expect(body).toContain('> [!TIP]');
   });
 
-  it('counts the builds of a longer streak and says when no pass is on record', () => {
+  it('says what each failing build did, the ones that failed every attempt first', () => {
+    const body = renderFailingSuiteIssueBody(
+      { ...suite, failingBuilds: [recovered(101), build(102), build(104), pending(105)] },
+      ctx
+    );
+
+    expect(body).toContain(
+      'after passing in [#100](https://buildkite.com/elastic/kibana-on-merge/builds/100): ' +
+        '[#102](https://buildkite.com/elastic/kibana-on-merge/builds/102) and ' +
+        '[#104](https://buildkite.com/elastic/kibana-on-merge/builds/104) failed every attempt, ' +
+        '[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) passed on retry, ' +
+        '[#105](https://buildkite.com/elastic/kibana-on-merge/builds/105) failed with the retry pending. '
+    );
+    // the changes are those up to the first failing build, whatever its retry did
+    expect(body).toContain(
+      'compare/100100100100100100100100100100...101101101101101101101101101101'
+    );
+  });
+
+  it('counts the builds of a longer break and says when no pass is on record', () => {
     const body = renderFailingSuiteIssueBody(
       {
         ...suite,
         tests: suite.tests.slice(0, 1),
-        failingBuilds: [build(101), build(102), build(103), build(104)],
+        failingBuilds: [
+          build(101),
+          recovered(102),
+          build(103),
+          build(105),
+          recovered(106),
+          build(108),
+          pending(109),
+        ],
         lastPassingBuild: undefined,
       },
       ctx
@@ -113,12 +147,32 @@ describe('renderFailingSuiteIssueBody', () => {
 
     expect(body).toContain(
       '> 1 test in [`esql.spec.ts`](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/discover/test/scout/ui/tests/esql.spec.ts) ' +
-        'is consistently failing on `main`, in the last 4 `kibana-on-merge` builds ' +
-        '([#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) to [#104](https://buildkite.com/elastic/kibana-on-merge/builds/104)), ' +
-        'with no earlier passing run on record. This looks like a break rather than a flaky test.'
+        'is failing on `main` in `kibana-on-merge`, with no earlier passing run on record: ' +
+        '7 builds from [#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) to [#109](https://buildkite.com/elastic/kibana-on-merge/builds/109) ' +
+        '(4 failed every attempt, 2 passed on retry, 1 failed with the retry pending). ' +
+        'This looks like a break rather than a flaky test.'
     );
     expect(body).not.toContain('compare');
     expect(body).toContain('Last failure:\n\n```text\n');
+  });
+
+  it('names the environment of the builds when their run scope has one of its own', () => {
+    const esForward = {
+      pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
+      branch: '8.19',
+      runScope: 'es-forward-compatibility-9.7',
+    };
+
+    const where =
+      'are failing on `8.19` in `kibana-es-forward-compatibility-testing-9-dot-x` ' +
+      'with Elasticsearch 9.7, after passing in [#100]';
+
+    expect(renderFailingSuiteIssueBody(suite, esForward)).toContain(where);
+    expect(renderFailingSuiteComment(suite, esForward)).toContain(where);
+    // any other run scope says nothing more than the pipeline does
+    expect(renderFailingSuiteIssueBody(suite, { ...ctx, runScope: 'on-merge' })).toBe(
+      renderFailingSuiteIssueBody(suite, ctx)
+    );
   });
 
   it('leaves out what it does not know and links related issues', () => {
@@ -179,5 +233,27 @@ describe('renderFailingSuiteIssueBody', () => {
     expect(
       findMatchingIssues({ ...suite, suiteTitle: 'Another block of the file' }, [issue])
     ).toEqual([{ issue: issue.issue, match: 'file' }]);
+  });
+});
+
+describe('renderFailingSuiteComment', () => {
+  it('says which test is failing, since when and what each failing build did', () => {
+    expect(renderFailingSuiteComment({ ...suite, tests: suite.tests.slice(0, 1) }, ctx)).toBe(
+      '🔴 `Discover ES|QL mode shows results` is failing on `main` in `kibana-on-merge`, ' +
+        'after passing in [#100](https://buildkite.com/elastic/kibana-on-merge/builds/100): ' +
+        '[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) failed every attempt, ' +
+        '[#102](https://buildkite.com/elastic/kibana-on-merge/builds/102) passed on retry. ' +
+        'Changes in between: [`1001001...1011011`](https://github.com/elastic/kibana/compare/100100100100100100100100100100...101101101101101101101101101101).'
+    );
+  });
+
+  it('lists the tests when several are failing', () => {
+    expect(renderFailingSuiteComment({ ...suite, lastPassingBuild: undefined }, ctx)).toBe(
+      '🔴 2 tests are failing on `main` in `kibana-on-merge`, with no earlier passing run on record: ' +
+        '[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) failed every attempt, ' +
+        '[#102](https://buildkite.com/elastic/kibana-on-merge/builds/102) passed on retry. ' +
+        'Failing tests: `Discover ES|QL mode shows results` and ' +
+        '`Discover ES|QL mode switches back to the data view`.'
+    );
   });
 });

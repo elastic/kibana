@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page[number]",
+            "sizeParam": "page[size]"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "meta.total_count"
+          },
+          "style": "page"
+        },
+        "path": "/v1/severities",
+        "source": "v1"
+      }
+    ],
     "acknowledgeAlert": [
       {
         "method": "post",
@@ -226,7 +244,7 @@
   "sources": {
     "v1": {
       "apiVersion": "v1",
-      "fetchedAt": "2026-10-07T20:20:04.256Z",
+      "fetchedAt": "2026-11-23T11:13:25.360Z",
       "format": "openapi",
       "url": "https://rootly-heroku.s3.amazonaws.com/swagger/v1/swagger.json"
     }

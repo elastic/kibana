@@ -10,13 +10,15 @@ import { omit } from 'lodash';
 import { EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { PAGE_FILTER_NAMES } from '../../../common/overview_filters';
+import { URL_FILTER_NAMES } from '../../../common/overview_filters';
 import { ApplicationTabToolbar } from '../../components/application_tab_toolbar';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../ebt_constants';
+import { useEnvironment } from '../../hooks/use_environment';
 import { useLastEnvironments } from '../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../hooks/use_overview_search';
+import { useQueryParam } from '../../hooks/use_query_param';
 import { OverviewFilterPills } from '../application_details/otel_overview/components/overview_filters';
 import { JsErrorsPanel } from './components/js_errors_panel';
 import { useApplicationErrors } from './hooks/use_application_errors';
@@ -42,13 +44,17 @@ const CLEAR_KUERY_LABEL = i18n.translate('xpack.digitalExperience.errors.clearKu
  * Overview's filters and KQL query in the URL, which show above the errors and can be removed.
  */
 export function ErrorsTab({ serviceName }: { serviceName: string }) {
-  const { response, isLoading, error, refresh } = useApplicationErrors(serviceName);
+  const { response, isLoading, error, refresh } = useApplicationErrors(serviceName, {
+    includeImpact: true,
+  });
+  const { environment } = useEnvironment();
+  const selection = useQueryParam('errorGroup');
   const environments = useLastEnvironments(serviceName, response);
   const { filters, setFilter, setFilters } = useOverviewFilters();
   const { kuery, setKuery } = useOverviewKuery();
-  // The page does not narrow the errors, so it is not shown as if it did.
-  const errorFilters = omit(filters, PAGE_FILTER_NAMES);
-  // Clears what shows here only: the page stays for the Overview, which shows it.
+  // The URL text does not narrow the errors, so it is not shown as if it did.
+  const errorFilters = omit(filters, URL_FILTER_NAMES);
+  // Clears what shows here only: the URL text stays for the Overview, which shows it.
   const clearErrorFilters = () =>
     setFilters(Object.fromEntries(Object.keys(errorFilters).map((name) => [name, []])));
 
@@ -67,6 +73,8 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
             filters={errorFilters}
             setFilter={setFilter}
             onClear={clearErrorFilters}
+            // The tab has no dropdown to take one value off, so each value keeps its pill.
+            isSplit
           />
         </>
       )}
@@ -108,9 +116,15 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
         />
       ) : (
         <JsErrorsPanel
+          selection={selection}
           errors={response?.errors ?? []}
+          summary={response?.summary}
           hasMoreErrors={response?.hasMoreErrors}
+          histogramRange={response?.histogramRange}
           isLoading={isLoading}
+          serviceName={serviceName}
+          environment={environment}
+          filters={errorFilters}
         />
       )}
     </>

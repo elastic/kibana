@@ -53,6 +53,20 @@ describe('buildRecentRunsQuery', () => {
       'BY test.id, test_run.config.file.path, test_run.target.mode, test_run.target.type, buildkite.build.number'
     );
     expect(query).toContain(`LIMIT ${ESQL_ROW_LIMIT}`);
+    expect(query).not.toContain('test_run.scope');
+  });
+
+  it('reads only the builds of the run scope when given one, with the runs that record none', () => {
+    const query = buildRecentRunsQuery(
+      { ...scope, runScope: 'es-forward-compatibility-9.7' },
+      ['ftr'],
+      ['test-1']
+    );
+
+    expect(query).toContain(
+      'buildkite.branch == "main" AND ' +
+        '(test_run.scope == "es-forward-compatibility-9.7" OR test_run.scope IS NULL) AND '
+    );
   });
 
   it('reads one test-end per run for Jest, FTR and Cypress, with no in-run retries', () => {
@@ -150,6 +164,16 @@ describe('fetchRecentRuns', () => {
       skipped: 0,
       settled: false,
     });
+  });
+
+  it('settles a build on its one attempt on a pipeline without job retries', async () => {
+    const { client } = mockEs([row({ build: 1, passed: 0, failed: 1, attempts: 1 })]);
+
+    const [{ runs }] = await fetchRecentRuns(client, { ...scope, jobRetries: 0 }, [
+      { testId: 'test-1', framework: 'playwright' },
+    ]);
+
+    expect(runs).toEqual([expect.objectContaining({ build: 1, failed: 1, settled: true })]);
   });
 
   it('takes the suite title of the latest build and none when the framework reports none', async () => {

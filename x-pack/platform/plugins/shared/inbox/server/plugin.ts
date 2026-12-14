@@ -39,10 +39,12 @@ import type { InboxActionProvider } from './services/inbox_action_provider';
  */
 export type InboxSpaceIdResolver = (request: KibanaRequest) => string;
 
-export class InboxPlugin
-  implements
-    Plugin<InboxPluginSetup, InboxPluginStart, InboxSetupDependencies, InboxStartDependencies>
-{
+export class InboxPlugin implements Plugin<
+  InboxPluginSetup,
+  InboxPluginStart,
+  InboxSetupDependencies,
+  InboxStartDependencies
+> {
   private readonly logger: Logger;
   private readonly config: InboxConfig;
 
@@ -114,18 +116,15 @@ export class InboxPlugin
     };
   }
 
-  private spaces?: InboxStartDependencies['spaces'];
-
   private getSpaceId(request: KibanaRequest): string {
     // When the spaces plugin is available (default in Kibana / serverless)
     // resolve the active space for this request. When it isn't, Kibana is
     // running single-space so `'default'` is the only possible answer and
     // providers will receive a truthful value.
-    return this.spaces?.spacesService.getSpaceId(request) ?? 'default';
+    return request.spaceId;
   }
 
-  start(_core: CoreStart, plugins: InboxStartDependencies): InboxPluginStart {
-    this.spaces = plugins.spaces;
+  start(_core: CoreStart, _plugins: InboxStartDependencies): InboxPluginStart {
     return {};
   }
 

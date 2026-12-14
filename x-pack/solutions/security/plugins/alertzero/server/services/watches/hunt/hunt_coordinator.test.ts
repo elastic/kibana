@@ -9,7 +9,10 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import type { HuntModels } from './types';
+import type { HuntForThreatServiceResult } from './tier1/types';
+import { buildTier1Result } from './tier1/tier1_result_fixtures';
 import { huntCoordinator } from './hunt_coordinator';
+import { buildHuntHeadline, buildHuntNarrative } from './common/build_hunt_narrative';
 import type { HuntCoordinatorParams } from './hunt_coordinator';
 import { SUMMARIZE_HIT_SOURCE_FIELDS } from './common/summarize_hit';
 
@@ -55,19 +58,12 @@ jest.mock('./common/load_report_context', () => ({
 
 jest.mock('./tier1/hunt_for_threat', () => ({
   ...jest.requireActual('./tier1/hunt_for_threat'),
-  huntForThreat: jest.fn().mockResolvedValue({
-    status: 'no_environment_hits',
-    has_confirmed_hit: false,
-    searched_iocs: 0,
-    searched_techniques: 0,
-    resolved_iocs: [],
-    resolved_techniques: [],
-    time_range: { from: 'now-24h', to: 'now' },
-    counts: { total_hits: 0, returned_hits: 0, affected_hosts: 0, affected_users: 0 },
-    hits: [],
-    affected_assets: { hosts: [], users: [], services: [] },
-    per_index: [],
-  }),
+  huntForThreat: jest.fn().mockResolvedValue(
+    jest.requireActual('./tier1/tier1_result_fixtures').buildTier1Result({
+      iocs: [{ type: 'ip', value: '192.0.2.30' }],
+      searchedIocCount: 1,
+    })
+  ),
 }));
 
 jest.mock('./tier2/hunt_behavior', () => ({
@@ -136,6 +132,7 @@ describe('huntCoordinator', () => {
       status: 'environment_hits_found',
       has_confirmed_hit: true,
       searched_iocs: 1,
+      searched_ioc_count: 1,
       searched_techniques: 0,
       resolved_iocs: [{ type: 'ip', value: '1.2.3.4' }],
       resolved_techniques: [],
@@ -170,6 +167,7 @@ describe('huntCoordinator', () => {
         status: 'environment_hits_found',
         has_confirmed_hit: true,
         searched_iocs: 1,
+        searched_ioc_count: 1,
         searched_techniques: 0,
         resolved_iocs: [{ type: 'ip', value: '1.2.3.4' }],
         resolved_techniques: [],
@@ -256,6 +254,7 @@ describe('huntCoordinator', () => {
       status: hit ? 'environment_hits_found' : 'no_environment_hits',
       has_confirmed_hit: hit,
       searched_iocs: 1,
+      searched_ioc_count: 1,
       searched_techniques: 0,
       resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }],
       resolved_techniques: [],
@@ -579,6 +578,7 @@ describe('huntCoordinator', () => {
       status: 'environment_hits_found',
       has_confirmed_hit: true,
       searched_iocs: 1,
+      searched_ioc_count: 1,
       searched_techniques: 0,
       resolved_iocs: [],
       resolved_techniques: [],
@@ -1073,6 +1073,58 @@ describe('huntCoordinator', () => {
       );
     });
 
+    it.each([
+      ['only skipped entries', ['.siem-signals-x'], [], true],
+      ['skipped and missing', ['.siem-signals-x'], ['custom-1'], false],
+      ['nothing skipped', [], ['custom-1'], false],
+    ])('words a blocked scope with %s', async (_label, policySkipped, missing, policyCopy) => {
+      mockScope.mockResolvedValueOnce({
+        ...blockedScope('blocked:empty_universe'),
+        policy_skipped: policySkipped,
+        missing,
+      });
+      const result = await huntCoordinator({ esClient, reportsEsClient: esClient }, {}, logger, {
+        spaceId: 'default',
+        indexPatterns: INDEX_PATTERNS,
+        trigger: 'scheduled',
+        run_id: 'run-policy-copy',
+      });
+
+      if (policyCopy) {
+        expect(result.message).toContain('no pattern this hunt may search');
+        expect(result.next_step).toBe(
+          'Add a pattern for the data to hunt to the `securitySolution:defaultIndex` setting.'
+        );
+        expect(result.headline).toBe(
+          "hunt blocked, the space's default data view names only hidden or alerts indices"
+        );
+        expect(result.narrative).toContain('names only hidden or alerts indices');
+        expect(result.narrative).not.toContain('is visible to this hunt');
+      } else {
+        expect(result.message).toContain('is visible to this hunt');
+        expect(result.headline).toBe(
+          "hunt blocked, no index in the space's default data view is visible to this hunt"
+        );
+        expect(result.narrative).toContain('is visible to this hunt');
+      }
+    });
+
+    it('forwards the skipped list to scope resolution', async () => {
+      mockScope.mockClear();
+      mockScope.mockResolvedValueOnce(blockedScope('blocked:empty_universe'));
+      await huntCoordinator({ esClient, reportsEsClient: esClient }, {}, logger, {
+        spaceId: 'default',
+        indexPatterns: INDEX_PATTERNS,
+        policySkippedPatterns: ['.alerts-x'],
+        trigger: 'scheduled',
+        run_id: 'run-forward-skipped',
+      });
+
+      expect(mockScope).toHaveBeenCalledWith(
+        expect.objectContaining({ policySkippedPatterns: ['.alerts-x'] })
+      );
+    });
+
     it('says resolution itself failed', async () => {
       const result = await runBlocked('blocked:discovery_failed');
 
@@ -1137,6 +1189,7 @@ describe('huntCoordinator', () => {
       status: 'environment_hits_found',
       has_confirmed_hit: false,
       searched_iocs: 1,
+      searched_ioc_count: 1,
       searched_techniques: 0,
       resolved_iocs: [],
       resolved_techniques: [],
@@ -1173,6 +1226,7 @@ describe('huntCoordinator', () => {
       status: 'environment_hits_found',
       has_confirmed_hit: true,
       searched_iocs: 1,
+      searched_ioc_count: 1,
       searched_techniques: 0,
       resolved_iocs: [],
       resolved_techniques: [],
@@ -1343,6 +1397,7 @@ describe('huntCoordinator', () => {
         status: 'no_searchable_terms',
         has_confirmed_hit: false,
         searched_iocs: 0,
+        searched_ioc_count: 0,
         searched_techniques: 0,
         resolved_iocs: [],
         resolved_techniques: [],
@@ -1420,6 +1475,7 @@ describe('huntCoordinator', () => {
       status: 'no_environment_hits',
       has_confirmed_hit: false,
       searched_iocs: 0,
+      searched_ioc_count: 0,
       searched_techniques: 1,
       resolved_iocs: [],
       resolved_techniques: ['T1078.004'],
@@ -1774,6 +1830,42 @@ describe('huntCoordinator', () => {
       // Extraction never ran, so the recorded pending list must be left alone, not replaced by [].
       expect(result.pending_technique_ids).toBeUndefined();
     });
+
+    it('counts per-technique catalog_unavailable gaps as extraction having run', async () => {
+      mockLoad.mockResolvedValueOnce(loaded);
+      mockT2.mockResolvedValueOnce({
+        status: 'behaviors_proposed',
+        behaviors: [{ technique_id: 'T1059' }],
+        indexed_behaviors: [],
+        incomplete: [
+          { reason: 'catalog_unavailable', technique_id: 'T1059', detail: 'catalog degraded' },
+          budgetGap('T1003'),
+        ],
+        has_hit: false,
+        next_step: 'none',
+      });
+
+      const result = await run('run-per-technique-catalog');
+
+      // Extraction ran: T1003 was not named and is given up on, T1059 keeps its retry.
+      expect(result.pending_technique_ids).toEqual(['T1059']);
+    });
+
+    it('treats a report-level catalog_disabled gap as extraction not having run', async () => {
+      mockLoad.mockResolvedValueOnce(loaded);
+      mockT2.mockResolvedValueOnce({
+        status: 'no_behaviors_validated',
+        behaviors: [],
+        indexed_behaviors: [],
+        incomplete: [{ reason: 'catalog_disabled', detail: 'MITRE plugin is off' }],
+        has_hit: false,
+        next_step: 'none',
+      });
+
+      const result = await run('run-catalog-disabled');
+
+      expect(result.pending_technique_ids).toBeUndefined();
+    });
   });
 
   describe('merging caller inputs with the report', () => {
@@ -1889,6 +1981,7 @@ describe('huntCoordinator', () => {
       status: 'no_environment_hits',
       has_confirmed_hit: false,
       searched_iocs: 0,
+      searched_ioc_count: 0,
       searched_techniques: 0,
       resolved_iocs: [],
       resolved_techniques: [],
@@ -1965,6 +2058,7 @@ describe('huntCoordinator', () => {
       status: 'environment_hits_found',
       has_confirmed_hit: true,
       searched_iocs: 1,
+      searched_ioc_count: 1,
       searched_techniques: 0,
       resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }],
       resolved_techniques: [],
@@ -2043,6 +2137,7 @@ describe('huntCoordinator', () => {
       status: 'no_environment_hits',
       has_confirmed_hit: false,
       searched_iocs: 1,
+      searched_ioc_count: 1,
       searched_techniques: 0,
       resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }],
       resolved_techniques: [],
@@ -2282,20 +2377,23 @@ describe('huntCoordinator', () => {
     const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
     const mockModels = allTiers({} as ScopedModel);
 
-    const tier1Result = (overrides: Record<string, unknown> = {}) => ({
-      status: 'no_environment_hits',
-      has_confirmed_hit: false,
-      searched_iocs: 1,
-      searched_techniques: 1,
-      resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }],
-      resolved_techniques: ['T1078.004'],
-      time_range: { from: 'now-24h', to: 'now' },
-      counts: { total_hits: 0, returned_hits: 0, affected_hosts: 0, affected_users: 0 },
-      hits: [],
-      affected_assets: { hosts: [], users: [], services: [] },
-      per_index: [],
-      ...overrides,
-    });
+    const tier1Result = (overrides: Partial<HuntForThreatServiceResult> = {}) => {
+      const iocs = overrides.resolved_iocs ?? [{ type: 'ip', value: '192.0.2.30' }];
+      // Default IP is searchable. An explicit `resolved_iocs` list is not assumed searched
+      // unless the caller sets `searched_ioc_count` (same rule as production).
+      const searchedIocCount =
+        typeof overrides.searched_ioc_count === 'number'
+          ? overrides.searched_ioc_count
+          : overrides.resolved_iocs === undefined
+            ? iocs.length
+            : 0;
+      return buildTier1Result({
+        iocs,
+        searchedIocCount,
+        techniques: overrides.resolved_techniques ?? ['T1078.004'],
+        overrides,
+      });
+    };
 
     const tier2Result = (overrides: Record<string, unknown> = {}) => ({
       status: 'behaviors_proposed',
@@ -2368,6 +2466,7 @@ describe('huntCoordinator', () => {
         tier1Result({
           status: 'no_searchable_terms',
           searched_iocs: 0,
+          searched_ioc_count: 0,
           searched_techniques: 0,
           resolved_iocs: [],
           resolved_techniques: [],
@@ -2388,11 +2487,53 @@ describe('huntCoordinator', () => {
       expect(result.completed_successfully).toBe(true);
     });
 
+    it('keeps query_ungrounded retryable when Tier 1 could not search but the report still has indicators', async () => {
+      // An unsearchable hash still reaches assertEsqlGroundedInReport as a grounding literal.
+      // Retiring on the first ungrounded generation would drop a report that a later sweep
+      // could still hunt once the model quotes that hash.
+      mockT1.mockResolvedValueOnce(
+        tier1Result({
+          status: 'no_searchable_terms',
+          searched_iocs: 0,
+          searched_ioc_count: 0,
+          searched_techniques: 0,
+          resolved_iocs: [{ type: 'hash', value: 'a'.repeat(128) }],
+          resolved_techniques: [],
+        })
+      );
+      mockT2.mockResolvedValueOnce(
+        tier2Result({
+          incomplete: [
+            { reason: 'query_ungrounded', technique_id: 'T1190', detail: 'no literal matched' },
+          ],
+        })
+      );
+
+      const result = await huntCoordinator(
+        { esClient, reportsEsClient: esClient },
+        mockModels,
+        logger,
+        {
+          spaceId: 'default',
+          indexPatterns: INDEX_PATTERNS,
+          trigger: 'scheduled',
+          run_id: 'run-unsearchable-hash-ungrounded',
+          text: 'report text',
+          iocs: [{ type: 'hash', value: 'a'.repeat(128) }],
+        }
+      );
+
+      expect(result.completeness).toBe('incomplete_retryable');
+      expect(result.completed_successfully).toBe(false);
+      expect(result.pending_technique_ids).toEqual(['T1190']);
+    });
+
     it('reports no pending techniques for a report retired because nothing on it could be grounded', async () => {
       mockT1.mockResolvedValueOnce(
         tier1Result({
           status: 'no_searchable_terms',
           searched_iocs: 0,
+          searched_ioc_count: 0,
           searched_techniques: 0,
           resolved_iocs: [],
           resolved_techniques: [],
@@ -2419,6 +2560,7 @@ describe('huntCoordinator', () => {
         tier1Result({
           status: 'no_searchable_terms',
           searched_iocs: 0,
+          searched_ioc_count: 0,
           searched_techniques: 0,
           resolved_iocs: [],
           resolved_techniques: [],
@@ -2498,7 +2640,9 @@ describe('huntCoordinator', () => {
     });
 
     it('reports nothing_searched when IOC Hunt mapped no term and Behavior Hunt was configured off', async () => {
-      mockT1.mockResolvedValueOnce(tier1Result({ status: 'no_searchable_terms' }));
+      mockT1.mockResolvedValueOnce(
+        tier1Result({ status: 'no_searchable_terms', resolved_iocs: [], resolved_techniques: [] })
+      );
 
       const result = await huntCoordinator(
         { esClient, reportsEsClient: esClient },
@@ -2520,7 +2664,9 @@ describe('huntCoordinator', () => {
     });
 
     it('treats a missing connector as transient when IOC Hunt also searched nothing', async () => {
-      mockT1.mockResolvedValueOnce(tier1Result({ status: 'no_searchable_terms' }));
+      mockT1.mockResolvedValueOnce(
+        tier1Result({ status: 'no_searchable_terms', resolved_iocs: [], resolved_techniques: [] })
+      );
 
       const result = await huntCoordinator({ esClient, reportsEsClient: esClient }, {}, logger, {
         spaceId: 'default',
@@ -2597,7 +2743,9 @@ describe('huntCoordinator', () => {
     it('reports nothing_searched when Behavior Hunt ran but extracted nothing and IOC Hunt mapped nothing', async () => {
       // Tier 2 running is not Tier 2 searching. Extraction returning no candidate means
       // no query reached Elasticsearch, and zero hits from zero queries is not clean.
-      mockT1.mockResolvedValueOnce(tier1Result({ status: 'no_searchable_terms' }));
+      mockT1.mockResolvedValueOnce(
+        tier1Result({ status: 'no_searchable_terms', resolved_iocs: [], resolved_techniques: [] })
+      );
       mockT2.mockResolvedValueOnce(tier2Result({ status: 'no_behaviors_found', behaviors: [] }));
 
       const result = await run('run-t2-extracted-nothing');
@@ -2607,7 +2755,9 @@ describe('huntCoordinator', () => {
     });
 
     it('reports nothing_searched when behaviors were proposed but none executed', async () => {
-      mockT1.mockResolvedValueOnce(tier1Result({ status: 'no_searchable_terms' }));
+      mockT1.mockResolvedValueOnce(
+        tier1Result({ status: 'no_searchable_terms', resolved_iocs: [], resolved_techniques: [] })
+      );
       mockT2.mockResolvedValueOnce(
         tier2Result({
           behaviors: [
@@ -2624,7 +2774,9 @@ describe('huntCoordinator', () => {
     it('stays complete when Behavior Hunt executed something, even though IOC Hunt mapped nothing', async () => {
       // Tier 1 mapping no IOC is not itself a gap — decision #4 maps it to clean — so
       // long as something did query the environment.
-      mockT1.mockResolvedValueOnce(tier1Result({ status: 'no_searchable_terms' }));
+      mockT1.mockResolvedValueOnce(
+        tier1Result({ status: 'no_searchable_terms', resolved_iocs: [], resolved_techniques: [] })
+      );
       mockT2.mockResolvedValueOnce(
         tier2Result({
           behaviors: [
@@ -2636,6 +2788,170 @@ describe('huntCoordinator', () => {
       const result = await run('run-t2-did-search');
 
       expect(result.completeness).toBe('complete');
+    });
+
+    describe('a report with techniques and no searchable indicator', () => {
+      const techniquesOnly = (overrides: Partial<HuntForThreatServiceResult> = {}) =>
+        tier1Result({ resolved_iocs: [], resolved_techniques: ['T1078.004'], ...overrides });
+      const reasons = (result: { incomplete?: Array<{ reason: string }> }) =>
+        (result.incomplete ?? []).map(({ reason }) => reason);
+
+      it('is nothing_searched, not clean, when Behavior Hunt ran and returned no behaviors and no gaps', async () => {
+        mockT1.mockResolvedValueOnce(techniquesOnly());
+        mockT2.mockResolvedValueOnce(tier2Result({ status: 'no_behaviors_found', behaviors: [] }));
+
+        const result = await run('run-tech-only-silent');
+
+        expect(reasons(result)).toContain('nothing_searched');
+        expect(result.completeness).toBe('incomplete_final');
+        expect(buildHuntHeadline(result)).not.toContain('found no matches');
+      });
+
+      it('is nothing_searched and final when Behavior Hunt returned only a deterministic gap', async () => {
+        mockT1.mockResolvedValueOnce(techniquesOnly());
+        mockT2.mockResolvedValueOnce(
+          tier2Result({
+            incomplete: [
+              { reason: 'unknown_technique_id', technique_id: 'T9999', detail: 'not in catalog' },
+            ],
+          })
+        );
+
+        const result = await run('run-tech-only-deterministic');
+
+        expect(reasons(result)).toContain('nothing_searched');
+        expect(result.completeness).toBe('incomplete_final');
+      });
+
+      it('keeps query_ungrounded retryable: techniques-only prose can still ground a later run', async () => {
+        // Unlike a no_searchable_terms KEV body, a techniques-only report can hold literals
+        // (AssumeRole, paths) that assertEsqlGroundedInReport accepts with no IOCs. Retiring
+        // on the first ungrounded generation would clear pending techniques that a later
+        // sweep could still hunt.
+        mockT1.mockResolvedValueOnce(techniquesOnly());
+        mockT2.mockResolvedValueOnce(
+          tier2Result({
+            incomplete: [
+              { reason: 'query_ungrounded', technique_id: 'T1190', detail: 'no literal matched' },
+            ],
+          })
+        );
+
+        const result = await run('run-tech-only-ungrounded');
+
+        expect(result.completeness).toBe('incomplete_retryable');
+        expect(result.completed_successfully).toBe(false);
+        expect(result.pending_technique_ids).toEqual(['T1190']);
+      });
+
+      it('is retryable with both gaps when Behavior Hunt had no model', async () => {
+        mockT1.mockResolvedValueOnce(techniquesOnly());
+
+        const result = await huntCoordinator({ esClient, reportsEsClient: esClient }, {}, logger, {
+          spaceId: 'default',
+          indexPatterns: INDEX_PATTERNS,
+          trigger: 'scheduled',
+          run_id: 'run-tech-only-no-inference',
+          text: 'report text',
+        });
+
+        expect(result.tier2_skipped_reason).toBe('no_inference');
+        expect(result.completeness).toBe('incomplete_retryable');
+        expect(reasons(result)).toEqual(
+          expect.arrayContaining(['generation_failed', 'nothing_searched'])
+        );
+      });
+
+      it('stays complete when Behavior Hunt executed a query that found nothing', async () => {
+        mockT1.mockResolvedValueOnce(techniquesOnly());
+        mockT2.mockResolvedValueOnce(
+          tier2Result({
+            behaviors: [
+              {
+                technique_id: 'T1078.004',
+                execution: { executed: true, row_count: 0, hit: false },
+              },
+            ],
+          })
+        );
+
+        const result = await run('run-tech-only-executed');
+
+        expect(reasons(result)).not.toContain('nothing_searched');
+        expect(result.completeness).toBe('complete');
+        expect(buildHuntNarrative(result)).not.toContain('matching those indicators or techniques');
+      });
+
+      it('does not skip Behavior Hunt as no_environment_hits under on_hits', async () => {
+        mockT1.mockResolvedValueOnce(techniquesOnly());
+        mockT2.mockResolvedValueOnce(tier2Result({ status: 'no_behaviors_found', behaviors: [] }));
+
+        const result = await huntCoordinator(
+          { esClient, reportsEsClient: esClient },
+          mockModels,
+          logger,
+          {
+            spaceId: 'default',
+            indexPatterns: INDEX_PATTERNS,
+            trigger: 'scheduled',
+            run_id: 'run-tech-only-on-hits',
+            text: 'report text',
+            tier2_when: 'on_hits',
+          }
+        );
+
+        expect(result.tier2_skipped_reason).not.toBe('no_environment_hits');
+        expect(reasons(result)).toContain('nothing_searched');
+      });
+
+      it('treats indicators that Tier 1 could not search as nothing searched', async () => {
+        mockT1.mockResolvedValueOnce(
+          techniquesOnly({
+            resolved_iocs: [{ type: 'hash', value: 'odd-length-hash' }],
+            searched_ioc_count: 0,
+          })
+        );
+        mockT2.mockResolvedValueOnce(tier2Result({ status: 'no_behaviors_found', behaviors: [] }));
+
+        const result = await run('run-tech-only-odd-hash');
+
+        expect(reasons(result)).toContain('nothing_searched');
+        expect(result.completeness).toBe('incomplete_final');
+      });
+
+      it('treats a caller-supplied empty iocs list with techniques as nothing searched', async () => {
+        mockT1.mockResolvedValueOnce(techniquesOnly());
+        mockT2.mockResolvedValueOnce(tier2Result({ status: 'no_behaviors_found', behaviors: [] }));
+
+        const result = await huntCoordinator(
+          { esClient, reportsEsClient: esClient },
+          mockModels,
+          logger,
+          {
+            spaceId: 'default',
+            indexPatterns: INDEX_PATTERNS,
+            trigger: 'manual',
+            run_id: 'run-tech-only-empty-iocs',
+            text: 'report text',
+            iocs: [],
+            techniques: ['T1078.004'],
+          }
+        );
+
+        expect(reasons(result)).toContain('nothing_searched');
+      });
+    });
+
+    it('leaves a report with a searched indicator and no hit complete', async () => {
+      mockT1.mockResolvedValueOnce(tier1Result());
+      mockT2.mockResolvedValueOnce(tier2Result({ status: 'no_behaviors_found', behaviors: [] }));
+
+      const result = await run('run-ioc-only');
+
+      expect(result.completeness).toBe('complete');
+      expect((result.incomplete ?? []).map(({ reason }) => reason)).not.toContain(
+        'nothing_searched'
+      );
     });
 
     it('reports a report that was hunted only as a prefix, and says what it missed', async () => {
@@ -2811,6 +3127,7 @@ describe('huntCoordinator', () => {
       status: 'no_searchable_terms',
       has_confirmed_hit: false,
       searched_iocs: 0,
+      searched_ioc_count: 0,
       searched_techniques: 0,
       resolved_iocs: [],
       resolved_techniques: [],
@@ -2892,6 +3209,9 @@ describe('huntCoordinator', () => {
       // Zero queries is not a clean environment, but it is deterministic.
       expect(result.completeness).toBe('incomplete_final');
       expect(result.completed_successfully).toBe(true);
+      // always would still fail without text/vendor/product; ask for that instead.
+      expect(result.next_step).toContain('Provide report text');
+      expect(result.next_step).not.toContain('tier2_when: "always"');
     });
 
     it('lets never win even when the run has text', async () => {
@@ -2984,6 +3304,7 @@ describe('huntCoordinator', () => {
         status: 'no_environment_hits',
         has_confirmed_hit: false,
         searched_iocs: 1,
+        searched_ioc_count: 1,
         searched_techniques: 1,
         resolved_iocs: [],
         resolved_techniques: [],
@@ -3024,6 +3345,7 @@ describe('huntCoordinator', () => {
         status: 'no_environment_hits',
         has_confirmed_hit: false,
         searched_iocs: 1,
+        searched_ioc_count: 1,
         searched_techniques: 1,
         resolved_iocs: [],
         resolved_techniques: [],
@@ -3076,6 +3398,7 @@ describe('huntCoordinator', () => {
         status: 'no_environment_hits',
         has_confirmed_hit: false,
         searched_iocs: 1,
+        searched_ioc_count: 1,
         searched_techniques: 1,
         resolved_iocs: [],
         resolved_techniques: [],
@@ -3135,6 +3458,7 @@ describe('huntCoordinator', () => {
         status: 'no_environment_hits',
         has_confirmed_hit: false,
         searched_iocs: 1,
+        searched_ioc_count: 1,
         searched_techniques: 0,
         resolved_iocs: [{ type: 'hash', value: 'a'.repeat(64) }],
         resolved_techniques: [],
@@ -3215,6 +3539,8 @@ describe('huntCoordinator', () => {
 
       expect(result.completeness).toBe('incomplete_retryable');
       expect(result.excluded_report_iocs).toEqual({ count: 2 });
+      // The coordinator marks the failure for the narrative; it is not inferred from empty fields.
+      expect(result.narrative).toContain('Hunt Watch could not work out which indices to search.');
     });
 
     it('does not pass exclusions when the caller supplies iocs', async () => {
@@ -3247,6 +3573,122 @@ describe('huntCoordinator', () => {
 
       expect(mockT2.mock.calls[0][2]).not.toHaveProperty('excluded_iocs');
       expect(result.excluded_report_iocs).toBeUndefined();
+    });
+  });
+
+  describe('a name the scope dropped from the search', () => {
+    const { resolveHuntScope: mockScope } = jest.requireMock('./common/resolve_index_scope');
+    const droppedScope = (names: string[]) => ({
+      ...okScope,
+      index_patterns: ['logs-*'],
+      missing: names,
+    });
+    const run = (extra: Record<string, unknown>, models: HuntModels | Record<string, never>) =>
+      huntCoordinator({ esClient, reportsEsClient: esClient }, models, logger, {
+        spaceId: 'default',
+        indexPatterns: INDEX_PATTERNS,
+        trigger: 'scheduled',
+        run_id: 'run-dropped',
+        iocs: [{ type: 'ip', value: '203.0.113.10' }],
+        ...extra,
+      });
+    const expectRecorded = (
+      result: Awaited<ReturnType<typeof run>>,
+      completeness: 'incomplete_final' | 'incomplete_retryable' = 'incomplete_final'
+    ) => {
+      expect(result.completeness).toBe(completeness);
+      expect(result.incomplete?.filter(({ reason }) => reason === 'index_not_searched')).toEqual([
+        {
+          reason: 'index_not_searched',
+          detail:
+            'The default data view names `custom-edr-1`, which this hunt could not read (no read access, not found, or closed), so the hunt never searched there.',
+        },
+      ]);
+      expect(result.index_patterns).toEqual(['logs-*']);
+      expect(result.narrative).toContain('Coverage: incomplete');
+      expect(result.narrative).toContain('custom-edr-1');
+    };
+
+    // The hunt child quotes `message` as the gap that retired the report, so it has to name it.
+    const GAP_SENTENCE =
+      'The default data view names `custom-edr-1`, which this hunt could not read (no read access, not found, or closed), so the hunt never searched there.';
+
+    it('records the gap on the tier1_only shape', async () => {
+      mockScope.mockResolvedValueOnce(droppedScope(['custom-edr-1']));
+      const result = await run({ tier2_when: 'on_hits' }, {});
+      expect(result.status).toBe('tier1_only');
+      expectRecorded(result);
+      expect(result.message).toMatch(
+        /^IOC Hunt: .*Behavior Hunt skipped \(.*\)\. The default data view/
+      );
+      expect(result.message).toContain(GAP_SENTENCE);
+    });
+
+    it('records the gap on the tier2_only_skipped shape', async () => {
+      mockScope.mockResolvedValueOnce(droppedScope(['custom-edr-1']));
+      const result = await run({ tier2_when: 'always' }, allTiers({} as ScopedModel));
+      expect(result.status).toBe('tier2_only_skipped');
+      // This path carries a retryable gap of its own (no report text), which wins.
+      expectRecorded(result, 'incomplete_retryable');
+      expect(result.message).toBe(
+        `IOC Hunt: ${result.tier1.status}. Behavior Hunt skipped (no report text). ${GAP_SENTENCE}`
+      );
+    });
+
+    it('leaves the message alone when nothing was dropped', async () => {
+      const result = await run({ tier2_when: 'on_hits' }, {});
+      expect(result.message).not.toContain('default data view names');
+    });
+
+    it('records the gap on the tier1_and_tier2 shape', async () => {
+      mockScope.mockResolvedValueOnce(droppedScope(['custom-edr-1']));
+      const result = await run(
+        { tier2_when: 'always', text: 'report text' },
+        allTiers({} as ScopedModel)
+      );
+      expect(result.status).toBe('tier1_and_tier2');
+      expectRecorded(result);
+      // The Worker runs both tiers, so this is the message its hunt reason quotes.
+      expect(result.message).toMatch(
+        new RegExp(
+          `^IOC Hunt: .*Behavior Hunt: .*coverage gap\\(s\\)\\)\\. ${GAP_SENTENCE.replace(
+            /[.*+?^${}()|[\]\\]/g,
+            '\\$&'
+          )}$`
+        )
+      );
+    });
+
+    it('ends a message with no full stop before adding the gap sentence', async () => {
+      const { huntBehavior: mockTier2 } = jest.requireMock('./tier2/hunt_behavior');
+      mockScope.mockResolvedValueOnce(droppedScope(['custom-edr-1']));
+      mockTier2.mockRejectedValueOnce(new Error('Request timed out'));
+      const result = await run(
+        { tier2_when: 'always', text: 'report text' },
+        allTiers({} as ScopedModel)
+      );
+      expect(result.tier2_skipped_reason).toBe('tier2_failed');
+      expect(result.message).toBe(
+        `IOC Hunt: ${result.tier1.status}. Behavior Hunt failed: Request timed out. ${GAP_SENTENCE}`
+      );
+    });
+
+    it('words the detail for two names and caps it at ten names', async () => {
+      mockScope.mockResolvedValueOnce(droppedScope(['a-1', 'b-1']));
+      const two = await run({ tier2_when: 'on_hits' }, {});
+      expect(two.incomplete?.[0].detail).toContain('`a-1` and `b-1`');
+
+      const twelve = Array.from({ length: 12 }, (_value, index) => `idx-${index}`);
+      mockScope.mockResolvedValueOnce(droppedScope(twelve));
+      const many = await run({ tier2_when: 'on_hits' }, {});
+      expect(many.incomplete?.[0].detail).toContain('`idx-9` and 2 more');
+      expect(many.incomplete?.[0].detail).not.toContain('idx-10');
+    });
+
+    it('adds no such gap when nothing was dropped', async () => {
+      const result = await run({ tier2_when: 'on_hits' }, {});
+      expect(result.completeness).toBe('complete');
+      expect(result.incomplete ?? []).toEqual([]);
     });
   });
 });

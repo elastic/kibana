@@ -17,7 +17,9 @@ export type { FlyoutTemplateManaged } from './src/context';
 export type {
   FlyoutTemplateProps,
   FlyoutTemplateFrameProps,
+  FlyoutTemplateRef,
   FlyoutHeaderProps,
+  FlyoutHeaderTitleElement,
   FlyoutHeaderBadgeProps,
   FlyoutHeaderInfoBlockProps,
   FlyoutHeaderMetaBlockProps,

@@ -10,7 +10,7 @@ import { UI_SETTINGS } from '@kbn/data-plugin/common';
 import { ary, assign, isPlainObject, isString, sortBy } from 'lodash';
 import moment from 'moment';
 import * as dateMath from '@kbn/datemath';
-import { parseInterval } from './parse_interval';
+import { parseInterval } from '@kbn/ml-parse-interval';
 import { timeBucketsCalcAutoIntervalProvider } from './calc_auto_interval';
 
 const unitsDesc = dateMath.unitsDesc;

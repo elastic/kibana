@@ -13,7 +13,7 @@ import type { ParsedQuery } from 'query-string';
 import queryString from 'query-string';
 import rison from '@kbn/rison';
 import { isFilterPinned } from '@kbn/es-query';
-import { url } from '@kbn/kibana-utils-plugin/common';
+import { url } from '@kbn/kibana-utils-common';
 import {
   GLOBAL_STATE_STORAGE_KEY,
   STATE_STORAGE_KEY,

@@ -207,6 +207,11 @@ export class InspectorPage {
     );
   }
 
+  /** Waits for the lazy-loaded code editor in the request or response tab to be ready. */
+  async waitForCodeViewerReady(): Promise<void> {
+    await this.codeEditor.waitCodeEditorReady('inspectorRequestCodeViewerContainer');
+  }
+
   /**
    * Clicks the Response tab, reads the Monaco editor content, and returns the
    * parsed JSON response object.

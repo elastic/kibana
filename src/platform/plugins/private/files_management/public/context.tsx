@@ -12,17 +12,18 @@ import React, { createContext, useContext } from 'react';
 
 import type { AppContext } from './types';
 
-const FilesManagementAppContext = createContext<AppContext>(null as unknown as AppContext);
+const FilesManagementAppContext = createContext<AppContext | null>(null);
 
 export const FilesManagementAppContextProvider: FC<PropsWithChildren<AppContext>> = ({
   children,
+  core,
   filesClient,
   getFileKindDefinition,
   getAllFindKindDefinitions,
 }) => {
   return (
     <FilesManagementAppContext.Provider
-      value={{ filesClient, getFileKindDefinition, getAllFindKindDefinitions }}
+      value={{ core, filesClient, getFileKindDefinition, getAllFindKindDefinitions }}
     >
       {children}
     </FilesManagementAppContext.Provider>

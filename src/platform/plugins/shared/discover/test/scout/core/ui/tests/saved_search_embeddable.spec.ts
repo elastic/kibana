@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { VIEW_MODE } from '@kbn/discover-session-constants';
 import { tags, type ApiServicesFixture } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../../../common/ui/fixtures';
@@ -242,6 +243,77 @@ test.describe('Discover app - saved search embeddable', { tag: tags.deploymentAg
     expect(Number(firstBytesCell.replace(/,/g, ''))).toBeLessThanOrEqual(
       Number(secondBytesCell.replace(/,/g, ''))
     );
+  });
+
+  test('should show the saved tab again when the dashboard changes are reset', async ({
+    apiServices,
+    page,
+    pageObjects,
+  }) => {
+    const searchTitle = `Discover embeddable reset ${randomUUID().replace(/-/g, '')}`;
+    const dashboardTitle = `Dashboard reset ${randomUUID()}`;
+
+    const searchId = await createTabbedSession(apiServices, searchTitle);
+    createdSavedObjects.push({ type: 'search', id: searchId });
+    await pageObjects.dashboard.openNewDashboard();
+    await pageObjects.dashboard.addPanelFromLibrary(searchTitle);
+    await pageObjects.dashboard.saveDashboard(dashboardTitle);
+    createdSavedObjects.push({ type: 'dashboard', id: getCurrentDashboardId(page.url()) });
+    await expect(pageObjects.dataGrid.getColumnHeader('agent')).toBeVisible();
+
+    await pageObjects.dashboard.clickPanelAction('embeddablePanelAction-editPanel', searchTitle);
+    await pageObjects.dashboard.selectDiscoverEmbeddableTab('Filtered tab');
+    await pageObjects.dashboard.applyDiscoverEmbeddableInlineEdits();
+    await expect(pageObjects.dataGrid.getColumnHeader('bytes')).toBeVisible();
+    await expect(pageObjects.dashboard.unsavedChangesIndicator).toBeVisible();
+
+    await pageObjects.dashboard.clickCancelOutOfEditMode({ discardChanges: true });
+
+    await expect(pageObjects.dataGrid.getColumnHeader('agent')).toBeVisible();
+    await expect(pageObjects.dataGrid.getColumnHeader('bytes')).toBeHidden();
+  });
+
+  test('should show field statistics after selecting a tab in that view through inline editing', async ({
+    apiServices,
+    page,
+    pageObjects,
+  }) => {
+    const searchTitle = `Discover embeddable field statistics ${randomUUID().replace(/-/g, '')}`;
+    const dataSource = { type: 'data_view_reference' as const, ref_id: testData.DEFAULT_DATA_VIEW };
+
+    const searchId = await apiServices.discover.create({
+      title: searchTitle,
+      tabs: [
+        {
+          id: 'documents-tab',
+          label: 'Documents tab',
+          data_source: dataSource,
+          column_order: ['agent'],
+          view_mode: VIEW_MODE.DOCUMENT_LEVEL,
+        },
+        {
+          id: 'statistics-tab',
+          label: 'Statistics tab',
+          data_source: dataSource,
+          column_order: ['agent'],
+          view_mode: VIEW_MODE.AGGREGATED_LEVEL,
+        },
+      ],
+    });
+    createdSavedObjects.push({ type: 'search', id: searchId });
+    await pageObjects.dashboard.openNewDashboard();
+    await pageObjects.dashboard.addPanelFromLibrary(searchTitle);
+    await expect(page.testSubj.locator('docTable')).toBeVisible();
+
+    await pageObjects.dashboard.clickPanelAction('embeddablePanelAction-editPanel', searchTitle);
+    await pageObjects.dashboard.selectDiscoverEmbeddableTab('Statistics tab');
+    await expect(page.testSubj.locator('dscFieldStatsEmbeddedContent')).toBeVisible();
+    await expect(page.testSubj.locator('docTable')).toBeHidden();
+
+    await pageObjects.dashboard.applyDiscoverEmbeddableInlineEdits();
+
+    await expect(page.testSubj.locator('discoverEmbeddableInlineEditApplyButton')).toBeHidden();
+    await expect(page.testSubj.locator('dscFieldStatsEmbeddedContent')).toBeVisible();
   });
 
   test('should update panel when the dashboard time range changes', async ({

@@ -95,6 +95,7 @@ async function unmuteInstanceWithOCC(
         ruleId,
         alertInstanceId,
         indices,
+        spaceId: context.spaceId,
         logger: context.logger,
       });
     }

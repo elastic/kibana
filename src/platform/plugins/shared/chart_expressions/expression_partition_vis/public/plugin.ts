@@ -8,8 +8,8 @@
  */
 
 import type { CoreSetup, CoreStart } from '@kbn/core/public';
-import type { StartServicesGetter } from '@kbn/kibana-utils-plugin/public';
-import { createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import type { StartServicesGetter } from '@kbn/kibana-utils-browser';
+import { createStartServicesGetter } from '@kbn/kibana-utils-browser';
 import {
   partitionLabelsFunction,
   pieVisFunction,

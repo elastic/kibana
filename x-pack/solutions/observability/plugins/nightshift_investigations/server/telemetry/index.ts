@@ -13,9 +13,11 @@ import { onlineEvalsStepFailedEvent } from './online_evals_step_failed_event';
 import { investigationSkippedEvent } from './investigation_skipped_event';
 import { alertEnteredPipelineEvent } from './alert_entered_pipeline_event';
 import { investigationStartedEvent } from './investigation_started_event';
+import { detectionSnapshotEvent } from './detection_snapshot_event';
 import { investigationEndedEvent } from './investigation_ended_event';
 import { backgroundActivityEvent } from './background_activity_event';
 import { decisionTreeCausalCheckEvent } from './decision_tree_causal_check_event';
+import { alertOutcomeChecksEvent, alertOutcomeEvent } from './alert_outcome_events';
 
 export const setupNightshiftTelemetry = ({
   analytics,
@@ -31,9 +33,12 @@ export const setupNightshiftTelemetry = ({
   analytics.registerEventType(investigationSkippedEvent);
   analytics.registerEventType(alertEnteredPipelineEvent);
   analytics.registerEventType(investigationStartedEvent);
+  analytics.registerEventType(detectionSnapshotEvent);
   analytics.registerEventType(investigationEndedEvent);
   analytics.registerEventType(backgroundActivityEvent);
   analytics.registerEventType(decisionTreeCausalCheckEvent);
+  analytics.registerEventType(alertOutcomeEvent);
+  analytics.registerEventType(alertOutcomeChecksEvent);
   return new NightshiftTelemetryClient(analytics, logger);
 };
 
@@ -75,9 +80,29 @@ export {
 } from './background_activity_event';
 export { trackBackgroundActivity } from './track_background_activity';
 export {
+  NIGHTSHIFT_ALERT_OUTCOME_CHECKS_EVENT,
+  NIGHTSHIFT_ALERT_OUTCOME_EVENT,
+  type AlertOutcomeChecksEvent,
+  type AlertOutcomeEvent,
+  type AlertOutcomeTransition,
+} from './alert_outcome_events';
+export {
   NIGHTSHIFT_ONLINE_EVALS_STEP_FAILED_EVENT,
   type OnlineEvalsStepFailedEvent,
 } from './online_evals_step_failed_event';
+export type {
+  DetectionSnapshotContributor,
+  DetectionSnapshotKnowledgeCounts,
+} from './detection_snapshot_event';
+export {
+  registerDetectionSnapshotTask,
+  removeDetectionSnapshotTask,
+  scheduleDetectionSnapshotTask,
+} from './detection_snapshot_task';
+export {
+  createDetectionSnapshotSources,
+  DETECTION_SNAPSHOT_SO_TYPES,
+} from './detection_snapshot_sources';
 export {
   NIGHTSHIFT_DECISION_TREE_CAUSAL_CHECK_EVENT,
   decisionTreeCausalCheckEvent,

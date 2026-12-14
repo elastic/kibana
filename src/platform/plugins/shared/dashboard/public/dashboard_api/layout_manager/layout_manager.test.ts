@@ -29,10 +29,13 @@ import { initializeTitleManager } from '@kbn/presentation-publishing';
 
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import { getSampleDashboardState } from '../../mocks';
+import { reportPanelsRemoved } from '../telemetry/report_panels_removed';
 import type { initializeTrackPanel } from '../track_panel';
 import type { initializeViewModeManager } from '../view_mode_manager';
-import { deserializeLayout } from './deserialize_layout';
+import { deserializeLayout } from '../../../common/dashboard_state/layout/deserialize_layout';
 import { initializeLayoutManager } from './layout_manager';
+
+jest.mock('../telemetry/report_panels_removed');
 
 jest.mock('uuid', () => ({
   v4: jest.fn().mockReturnValue('54321'),
@@ -47,6 +50,7 @@ jest.mock('rxjs', () => ({
 const trackPanelMock = {
   setScrollToPanelId: jest.fn(),
   setHighlightPanelId: jest.fn(),
+  scrollToBottom$: { next: jest.fn() },
 } as unknown as ReturnType<typeof initializeTrackPanel>['api'];
 
 const viewModeManagerMock = { api: { viewMode$: new BehaviorSubject('view') } } as ReturnType<
@@ -373,10 +377,10 @@ describe('layout manager', () => {
         },
       ]);
 
-      expect(layoutManager.internalApi.childrenStateLoading$.value).toBe(true);
+      expect(layoutManager.internalApi.applyingChildState$.value).toBe(true);
       await waitFor(() => {
         expect(applySerializedState).toHaveBeenCalledWith(updatedState);
-        expect(layoutManager.internalApi.childrenStateLoading$.value).toBe(false);
+        expect(layoutManager.internalApi.applyingChildState$.value).toBe(false);
       });
 
       const layout = layoutManager.api.layout$.value;
@@ -414,10 +418,10 @@ describe('layout manager', () => {
         },
       ]);
 
-      expect(layoutManager.internalApi.childrenStateLoading$.value).toBe(true);
+      expect(layoutManager.internalApi.applyingChildState$.value).toBe(true);
       await waitFor(() => {
         expect(applySerializedState).toHaveBeenCalledWith({ title: 'Updated Panel One' });
-        expect(layoutManager.internalApi.childrenStateLoading$.value).toBe(false);
+        expect(layoutManager.internalApi.applyingChildState$.value).toBe(false);
       });
 
       expect(trackPanelMock.setScrollToPanelId).toHaveBeenCalledWith(PANEL_ONE_ID);
@@ -550,6 +554,7 @@ describe('layout manager', () => {
         control3: { ...pick(pinnedControl3, ['grow', 'width', 'type']), order: 1 },
       });
       expect(layoutManager.api.children$.getValue()[PANEL_ONE_ID]).toBeUndefined();
+      expect(reportPanelsRemoved).toHaveBeenCalledWith(['testPanelType', 'options_list_control']);
       subscription.unsubscribe();
     });
 
@@ -581,6 +586,7 @@ describe('layout manager', () => {
       layoutManager.api.removePanels(['unknownPanel']);
 
       expect(layoutListener).not.toHaveBeenCalled();
+      expect(reportPanelsRemoved).not.toHaveBeenCalled();
       subscription.unsubscribe();
     });
 
@@ -598,6 +604,101 @@ describe('layout manager', () => {
         control2: { ...pick(pinnedControls[1], ['grow', 'width', 'type']), order: 0 },
       });
       expect(Object.keys(layoutManager.api.layout$.getValue().panels)).toEqual([PANEL_ONE_ID]);
+      expect(reportPanelsRemoved).toHaveBeenCalledWith(['options_list_control']);
+    });
+
+    test('does not report a removal when replacing a panel', async () => {
+      const layoutManager = initializeLayoutManager(
+        viewModeManagerMock,
+        [panel1],
+        [],
+        trackPanelMock
+      );
+
+      const replacePromise = layoutManager.api.replacePanel(PANEL_ONE_ID, {
+        panelType: 'replacementPanelType',
+        serializedState: {},
+      });
+      await waitFor(() => {
+        expect(layoutManager.api.layout$.value.panels['54321']).toBeDefined();
+      });
+      layoutManager.api.registerChildApi({ uuid: '54321' } as DefaultEmbeddableApi);
+      await replacePromise;
+
+      expect(reportPanelsRemoved).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('replacePanel', () => {
+    test('replaces a pinned panel in place', async () => {
+      const layoutManager = initializeLayoutManager(
+        viewModeManagerMock,
+        [panel1],
+        pinnedControls,
+        trackPanelMock
+      );
+
+      const replacePromise = layoutManager.api.replacePanel('control1', {
+        panelType: 'range_slider_control',
+        serializedState: {},
+      });
+      await waitFor(() => {
+        expect(layoutManager.api.layout$.value.pinnedPanels['54321']).toBeDefined();
+      });
+      layoutManager.api.registerChildApi({ uuid: '54321' } as DefaultEmbeddableApi);
+      await replacePromise;
+
+      const { pinnedPanels } = layoutManager.api.layout$.value;
+      expect(pinnedPanels.control1).toBeUndefined();
+      expect(pinnedPanels['54321']).toEqual({
+        ...pick(pinnedControls[0], ['grow', 'width']),
+        type: 'range_slider_control',
+        order: 0,
+      });
+      expect(pinnedPanels.control2.order).toBe(1);
+    });
+  });
+
+  describe('groupPanelsInSection', () => {
+    const panel2 = { ...panel1, id: 'panelTwo', grid: { w: 1, h: 1, x: 1, y: 0 } };
+
+    test('moves the panels into a new section at the bottom in a single layout update', () => {
+      const layoutManager = initializeLayoutManager(
+        viewModeManagerMock,
+        [panel2, section1],
+        pinnedControls,
+        trackPanelMock
+      );
+      const layoutListener = jest.fn();
+      const subscription = layoutManager.api.layout$.subscribe(layoutListener);
+      layoutListener.mockClear();
+
+      layoutManager.api.groupPanelsInSection(['panelTwo', 'control1']);
+
+      expect(layoutListener).toHaveBeenCalledTimes(1);
+      const { panels, sections } = layoutManager.api.layout$.getValue();
+      expect(sections['54321']).toBeDefined();
+      expect(panels.panelTwo.grid.sectionId).toBe('54321');
+      expect(trackPanelMock.scrollToBottom$.next).toHaveBeenCalledTimes(1);
+      subscription.unsubscribe();
+    });
+
+    test('does not update the layout when none of the panels are grid panels', () => {
+      const layoutManager = initializeLayoutManager(
+        viewModeManagerMock,
+        [panel1],
+        pinnedControls,
+        trackPanelMock
+      );
+      const layoutListener = jest.fn();
+      const subscription = layoutManager.api.layout$.subscribe(layoutListener);
+      layoutListener.mockClear();
+
+      layoutManager.api.groupPanelsInSection(['control1', 'unknownPanel']);
+
+      expect(layoutListener).not.toHaveBeenCalled();
+      expect(trackPanelMock.scrollToBottom$.next).not.toHaveBeenCalled();
+      subscription.unsubscribe();
     });
   });
 
@@ -762,7 +863,7 @@ describe('layout manager', () => {
     });
   });
 
-  describe('childrenLoading$', () => {
+  describe('childApisPending$', () => {
     test('all children load when no sections', async () => {
       const loadingStates: boolean[] = [];
       const layoutManager = initializeLayoutManager(
@@ -771,7 +872,7 @@ describe('layout manager', () => {
         pinnedControls,
         trackPanelMock
       );
-      layoutManager.internalApi.childrenLoading$.subscribe((loading) => {
+      layoutManager.internalApi.childApisPending$.subscribe((loading) => {
         loadingStates.push(loading);
       });
 
@@ -798,7 +899,7 @@ describe('layout manager', () => {
         pinnedControls,
         trackPanelMock
       );
-      layoutManager.internalApi.childrenLoading$.subscribe((loading) => {
+      layoutManager.internalApi.childApisPending$.subscribe((loading) => {
         loadingStates.push(loading);
       });
 
@@ -827,7 +928,7 @@ describe('layout manager', () => {
         pinnedControls,
         trackPanelMock
       );
-      layoutManager.internalApi.childrenLoading$.subscribe((loading) => {
+      layoutManager.internalApi.childApisPending$.subscribe((loading) => {
         loadingStates.push(loading);
       });
 
@@ -859,6 +960,87 @@ describe('layout manager', () => {
       expect(loadingStates.at(-1)).toEqual(false);
     });
 
+    describe('awaiting required filters', () => {
+      test('does not wait for grid panels while the grid is replaced by the awaiting screen', () => {
+        const awaitingRequiredFilters$ = new BehaviorSubject<boolean>(true);
+        const loadingStates: boolean[] = [];
+        const layoutManager = initializeLayoutManager(
+          viewModeManagerMock,
+          [panel1],
+          pinnedControls,
+          trackPanelMock,
+          awaitingRequiredFilters$
+        );
+        layoutManager.internalApi.childApisPending$.subscribe((loading) => {
+          loadingStates.push(loading);
+        });
+        expect(loadingStates.at(-1)).toBe(true);
+
+        // only the pinned controls are rendered, so only they are needed
+        layoutManager.api.registerChildApi({ uuid: pinnedControls[0].id } as DefaultEmbeddableApi);
+        layoutManager.api.registerChildApi({ uuid: pinnedControls[1].id } as DefaultEmbeddableApi);
+        expect(loadingStates.at(-1)).toBe(false);
+      });
+
+      test('waits for grid panels once the awaiting screen goes away', () => {
+        const awaitingRequiredFilters$ = new BehaviorSubject<boolean>(true);
+        const loadingStates: boolean[] = [];
+        const layoutManager = initializeLayoutManager(
+          viewModeManagerMock,
+          [panel1],
+          pinnedControls,
+          trackPanelMock,
+          awaitingRequiredFilters$
+        );
+        layoutManager.internalApi.childApisPending$.subscribe((loading) => {
+          loadingStates.push(loading);
+        });
+        layoutManager.api.registerChildApi({ uuid: pinnedControls[0].id } as DefaultEmbeddableApi);
+        layoutManager.api.registerChildApi({ uuid: pinnedControls[1].id } as DefaultEmbeddableApi);
+        expect(loadingStates.at(-1)).toBe(false);
+
+        // the grid mounts, but its panel API is not available yet
+        awaitingRequiredFilters$.next(false);
+        expect(loadingStates.at(-1)).toBe(true);
+
+        layoutManager.api.registerChildApi(panel1Api);
+        expect(loadingStates.at(-1)).toBe(false);
+      });
+
+      test('still waits for pinned controls while awaiting required filters', () => {
+        const loadingStates: boolean[] = [];
+        const layoutManager = initializeLayoutManager(
+          viewModeManagerMock,
+          [panel1],
+          pinnedControls,
+          trackPanelMock,
+          new BehaviorSubject<boolean>(true)
+        );
+        layoutManager.internalApi.childApisPending$.subscribe((loading) => {
+          loadingStates.push(loading);
+        });
+        layoutManager.api.registerChildApi({ uuid: pinnedControls[0].id } as DefaultEmbeddableApi);
+        expect(loadingStates.at(-1)).toBe(true);
+      });
+
+      test('visibleChildren$ only includes pinned panels while awaiting required filters', () => {
+        const awaitingRequiredFilters$ = new BehaviorSubject<boolean>(true);
+        const layoutManager = initializeLayoutManager(
+          viewModeManagerMock,
+          [panel1],
+          pinnedControls,
+          trackPanelMock,
+          awaitingRequiredFilters$
+        );
+        const visible: string[][] = [];
+        layoutManager.internalApi.visibleChildren$.subscribe((ids) => visible.push(ids));
+        expect(visible.at(-1)).toEqual([pinnedControls[0].id, pinnedControls[1].id]);
+
+        awaitingRequiredFilters$.next(false);
+        expect(visible.at(-1)).toEqual([pinnedControls[0].id, pinnedControls[1].id, PANEL_ONE_ID]);
+      });
+    });
+
     test('toggling a collapsible section does not trigger loading when children APIs are available', async () => {
       const loadingStates: boolean[] = [];
       const panel2 = { id: 'panel2', config: {}, grid: { w: 1, h: 1, x: 0, y: 0 }, type: 'type' };
@@ -870,7 +1052,7 @@ describe('layout manager', () => {
         trackPanelMock
       );
 
-      layoutManager.internalApi.childrenLoading$.subscribe((loading) => {
+      layoutManager.internalApi.childApisPending$.subscribe((loading) => {
         loadingStates.push(loading);
       });
       layoutManager.api.registerChildApi(panel1Api);
@@ -896,6 +1078,22 @@ describe('layout manager', () => {
       });
       expect(loadingStates.filter((loading) => !loading).length).toEqual(3);
       expect(loadingStates.at(-3)).toEqual(false);
+    });
+  });
+
+  describe('visibleChildren$', () => {
+    const panel2 = { id: 'panel2', config: {}, grid: { w: 1, h: 1, x: 0, y: 0 }, type: 'type' };
+
+    test('visibleChildren$ excludes panels in collapsed sections', () => {
+      const layoutManager = initializeLayoutManager(
+        viewModeManagerMock,
+        [panel2, { ...section1, collapsed: true }],
+        pinnedControls,
+        trackPanelMock
+      );
+      const visible: string[][] = [];
+      layoutManager.internalApi.visibleChildren$.subscribe((ids) => visible.push(ids));
+      expect(visible.at(-1)).toEqual([pinnedControls[0].id, pinnedControls[1].id, 'panel2']);
     });
   });
 });

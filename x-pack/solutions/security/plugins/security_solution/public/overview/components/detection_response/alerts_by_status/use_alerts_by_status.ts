@@ -17,12 +17,12 @@ import { useQueryAlerts } from '../../../../detections/containers/detection_engi
 import { ALERTS_QUERY_NAMES } from '../../../../detections/containers/detection_engine/alerts/constants';
 import { useQueryInspector } from '../../../../common/components/page/manage_query';
 import { useUiSetting } from '../../../../common/lib/kibana';
-import type { EntityStoreRecord } from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
-import { useEntityFromStore } from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import type { EntityStoreRecord } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
+import { useEntityFromStore } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
 import {
   combineEntityGroupFilters,
   getEntityGroupRecords,
-} from '../../../../flyout/entity_details/shared/entity_store_group_utils';
+} from '../../../../flyout_v2/entity/shared/utils/entity_store_group_utils';
 import type { AlertsByStatusAgg, AlertsByStatusResponse, ParsedAlertsData } from './types';
 import {
   STATUS_CRITICAL_LABEL,

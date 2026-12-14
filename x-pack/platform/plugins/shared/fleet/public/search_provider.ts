@@ -16,10 +16,6 @@ import type {
   GlobalSearchProviderResult,
 } from '@kbn/global-search-plugin/public';
 
-import type { CustomIntegrationsSetup } from '@kbn/custom-integrations-plugin/public';
-
-import type { CustomIntegration } from '@kbn/custom-integrations-plugin/common';
-
 import { INTEGRATIONS_PLUGIN_ID } from '../common';
 import { filterPolicyTemplatesTiles } from '../common/services';
 
@@ -248,11 +244,13 @@ const getGroupCollections = (
     .filter(([, members]) => members.size >= 2)
     .map(([groupId, members]) => {
       const memberPackages = [...members.values()];
+      // Use the icon of the member named after the group (the ECS package), like the browse tiles.
+      const iconMember = members.get(groupId) ?? memberPackages[0];
       return {
         id: `collection:${groupId}`,
         title: INTEGRATION_GROUPS[groupId].title,
         name: groupId,
-        icon: getEuiIconType(memberPackages[0], basePath),
+        icon: getEuiIconType(iconMember, basePath),
         url: `${browsePath}?${COLLECTION_QUERYPARAM}=${encodeURIComponent(groupId)}`,
         members: memberPackages.map(({ name, title }) => ({ name, title })),
         // The package titles, plus the titles the packages' own results had so a search for a policy
@@ -335,6 +333,9 @@ export const createPackageSearchProvider = (core: CoreSetup): GlobalSearchResult
           collections.push(...groupCollections);
         }
 
+        // Like the integrations page, hide content packages unless they are part of a collection.
+        visiblePackages = visiblePackages.filter((pkg) => pkg.type !== 'content');
+
         const results = [
           ...collections.flatMap(
             (collection) => toCollectionResult(collection, term, includeAllPackages) ?? []
@@ -366,48 +367,6 @@ export const createPackageSearchProvider = (core: CoreSetup): GlobalSearchResult
                 map((collapseAws) => toSearchResults(coreStart, data, collapseAws))
               )
             : of([])
-        )
-      );
-    },
-  };
-};
-
-const toCustomItegrationSearchResult = (customIntegration: CustomIntegration) => ({
-  id: customIntegration.id,
-  type: packageType,
-  title: customIntegration.title,
-  score: 80,
-  url: customIntegration.uiInternalPath,
-  icon: customIntegration.icons.find(({ src }) => Boolean(src))?.src,
-});
-
-export const createCustomIntegrationsSearchProvider = (
-  customIntegrations: CustomIntegrationsSetup
-): GlobalSearchResultProvider => {
-  return {
-    id: 'customIntegrations',
-    getSearchableTypes: () => [packageType],
-    find: ({ term, types }, { maxResults, aborted$ }) => {
-      if (types?.includes(packageType) === false) {
-        return of([]);
-      }
-
-      if (!term) {
-        return of([]);
-      }
-
-      const customIntegrations$ = from(customIntegrations.getReplacementCustomIntegrations()).pipe(
-        map((integrations) => integrations),
-        shareReplay(1)
-      );
-
-      return customIntegrations$.pipe(
-        takeUntil(aborted$),
-        map((customIntegrationsData) =>
-          customIntegrationsData
-            .map(toCustomItegrationSearchResult)
-            .filter((res) => term && res.title.toLowerCase().includes(term.toLowerCase()))
-            .slice(0, maxResults)
         )
       );
     },

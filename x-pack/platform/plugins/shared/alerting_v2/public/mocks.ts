@@ -5,19 +5,26 @@
  * 2.0.
  */
 
-import type { AlertingV2PublicStart } from './types';
+import type { AlertingV2PublicSetup, AlertingV2PublicStart } from './types';
+
+const createSetupContract = (): AlertingV2PublicSetup => ({
+  registerRuleBuilder: jest.fn(),
+});
 
 const createStartContract = (): AlertingV2PublicStart => ({
   CreateRuleOptionsFlyout: jest.fn(() => null),
   RulesPage: jest.fn(() => null),
   RuleLibraryPage: jest.fn(() => null),
   EpisodesPage: jest.fn(() => null),
+  AlertsProvider: jest.fn(({ children }) => children),
   ActionPoliciesPage: jest.fn(() => null),
   ExecutionHistoryPage: jest.fn(() => null),
+  ImportsPage: jest.fn(() => null),
   createAlertingV2HostApp: jest.fn(),
 });
 
 /** Mocks of the Alerting v2 public contracts, for consumers' tests. */
 export const alertingV2PluginMock = {
+  createSetupContract,
   createStartContract,
 };
