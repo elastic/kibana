@@ -849,7 +849,11 @@ describe('ManagedWorkflowsService', () => {
       });
     });
 
-    it('keeps the existing workflowUid when a managed update rewrites the document', async () => {
+    it('keeps the existing workflowUid and Run as fields when a managed update rewrites the document', async () => {
+      const identity = {
+        run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'u_alice' },
+        run_as_activation_id: 'activation',
+      };
       const definition = createDefinition({
         version: 2,
         yaml: workflowYaml({ name: 'Managed Workflow - Updated' }),
@@ -873,6 +877,7 @@ describe('ManagedWorkflowsService', () => {
           createWorkflowSource({
             version: 5,
             workflowUid: 'uid-kept',
+            ...identity,
             definitionHash: 'old-hash',
             managedVersion: 1,
             yaml: workflowYaml({ name: 'Managed Workflow - Original' }),
@@ -883,6 +888,7 @@ describe('ManagedWorkflowsService', () => {
       await service.installManagedWorkflow(WORKFLOW_ID, { spaceId: SPACE_ID }, definition.pluginId);
 
       expect(getIndexedDocument(crudService).workflowUid).toBe('uid-kept');
+      expect(getIndexedDocument(crudService)).toMatchObject(identity);
     });
 
     it('does not assign a workflowUid when a managed update rewrites a document that has none', async () => {

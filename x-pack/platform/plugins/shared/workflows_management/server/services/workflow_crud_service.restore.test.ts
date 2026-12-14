@@ -306,7 +306,11 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
               id: 'wf-1',
               type: WORKFLOW_CHANGE_HISTORY_OBJECT_TYPE,
               sequence: 3,
-              snapshot: { yaml: snapshotYaml },
+              snapshot: {
+                yaml: snapshotYaml,
+                run_as_owner: { username: 'bob', realm: 'native' },
+                run_as_activation_id: 'old',
+              },
               hash: 'hash',
               fields: { hashed: [], redacted: [] },
             },
@@ -352,7 +356,10 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
         hits: [
           {
             _id: 'wf-1',
-            _source: makeSource(),
+            _source: makeSource({
+              run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'u_alice' },
+              run_as_activation_id: 'current',
+            }),
             _seq_no: 7,
             _primary_term: 1,
           },
@@ -383,6 +390,8 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
         id: 'wf-1',
         document: expect.objectContaining({
           yaml: workflowYamlV1,
+          run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'u_alice' },
+          run_as_activation_id: 'current',
           enabled: true,
           tags: ['v1-tag'],
           valid: true,

@@ -9,6 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import { coreMock, httpServerMock, securityServiceMock } from '@kbn/core/server/mocks';
 import { InvalidAccessControlError } from '@kbn/entity-access-control';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
+import { WorkflowsManagementApiActions } from '@kbn/workflows';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import { WorkflowConflictError } from '@kbn/workflows-yaml';
 import {
@@ -18,6 +19,7 @@ import {
   WorkflowAccessControlService,
 } from './workflow_access_control';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
+import { WorkflowIdentities } from './workflow_identities';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
 const makeDocument = (): WorkflowProperties => ({
@@ -80,6 +82,107 @@ describe('WorkflowAccessControlService', () => {
       }),
     };
     service = new WorkflowAccessControlService(core, crud, authz);
+  });
+
+  describe('Run as permissions', () => {
+    const owner = { profile_uid: 'owner', username: 'alice', realm: 'native1' };
+    const check = jest.fn();
+    const update = `api:${WorkflowsManagementApiActions.update}`;
+    const setPrivileges = (canUpdate: boolean, canBind: boolean) => {
+      check.mockResolvedValue({
+        privileges: {
+          kibana: [{ privilege: update, authorized: canUpdate }],
+          elasticsearch: { cluster: [{ privilege: 'manage_security', authorized: canBind }] },
+        },
+      });
+    };
+
+    beforeEach(() => {
+      request = httpServerMock.createKibanaRequest({ spaceId: 'test-space' });
+      check.mockReset();
+      authz.checkPrivilegesWithRequest.mockReturnValue({
+        globally,
+        atSpace: check,
+        atSpaces: jest.fn(),
+      });
+      setPrivileges(true, true);
+      document.run_as_owner = owner;
+      jest
+        .mocked(core.security.authc.getPrincipal)
+        .mockReturnValue({ type: 'user', username: 'alice', userProfileId: 'owner' });
+      jest
+        .mocked(core.security.authc.getCurrentUser)
+        .mockReturnValue(securityServiceMock.createMockAuthenticatedUser({ username: 'alice' }));
+    });
+
+    it('reads stored owners even with the feature off and checks privileges only once per list', async () => {
+      setPrivileges(true, false);
+      const results = await Promise.all([
+        service.toDto(document, request),
+        service.toDto(document, request),
+      ]);
+      expect(check).toHaveBeenCalledTimes(1);
+      expect(check).toHaveBeenCalledWith('test-space', {
+        kibana: [update],
+        elasticsearch: { cluster: ['manage_security'], index: {} },
+      });
+      expect(results[0].run_as_permissions).toEqual({
+        owner: { allowed: true },
+        initiator: { allowed: true },
+        service_account: { allowed: false, reason: 'needs_bind_permission' },
+      });
+    });
+
+    it.each([false, true])(
+      'distinguishes the creator from another editor or admin (admin=%s)',
+      async (admin) => {
+        core.userProfile.getCurrentProfileId.mockResolvedValue('other');
+        jest
+          .mocked(core.security.authc.getPrincipal)
+          .mockReturnValue({ type: 'user', username: 'alice', userProfileId: 'other' });
+        globally.mockResolvedValue({ hasAllRequested: admin });
+        document.access_control = { access_mode: 'public', entries: [] };
+        const dto = await service.toDto(document, request);
+        expect(dto.run_as_owner).toEqual(owner);
+        expect(dto.run_as_permissions).toEqual({
+          owner: { allowed: false, reason: 'not_owner' },
+          initiator: { allowed: false, reason: 'not_owner' },
+          service_account: { allowed: true },
+        });
+      }
+    );
+
+    it('requires the update privilege in addition to edit access and bind', async () => {
+      setPrivileges(false, true);
+      const dto = await service.toDto(document, request);
+      expect(dto.permissions.edit).toBe(true);
+      expect(dto.run_as_permissions?.service_account.allowed).toBe(false);
+      expect(dto.run_as_permissions?.owner.allowed).toBe(false);
+    });
+
+    it('fails closed on inconclusive privilege checks without failing the read', async () => {
+      check.mockRejectedValue(new Error('unavailable'));
+      const dto = await service.toDto(document, request);
+      expect(dto.run_as_permissions?.service_account.allowed).toBe(false);
+      expect(dto.run_as_permissions?.initiator.allowed).toBe(false);
+    });
+
+    it('never infers a missing owner from the ACL or createdBy', async () => {
+      const legacy = makeDocument();
+      expect(await service.toDto(legacy, request)).not.toHaveProperty('run_as_permissions');
+      const enabled = new WorkflowAccessControlService(
+        core,
+        crud,
+        authz,
+        new WorkflowIdentities(() => core, true)
+      );
+      const dto = await enabled.toDto(legacy, request);
+      expect(dto.run_as_permissions?.owner).toEqual({
+        allowed: false,
+        reason: 'owner_has_no_profile',
+      });
+      expect(dto.run_as_permissions?.service_account.allowed).toBe(true);
+    });
   });
 
   describe('audit logging', () => {
@@ -418,6 +521,11 @@ describe('WorkflowAccessControlService', () => {
   );
 
   it('lets the owner share without changing the workflow definition', async () => {
+    const identity = {
+      run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'owner' },
+      run_as_activation_id: 'current',
+    };
+    Object.assign(document, identity);
     const result = await service.update(
       'id',
       'default',
@@ -429,6 +537,7 @@ describe('WorkflowAccessControlService', () => {
     ]);
     expect(result.lastUpdatedAt).toBe(document.updated_at);
     expect(result.lastUpdatedBy).toBe(document.lastUpdatedBy);
+    expect(document).toMatchObject(identity);
     expect(result.owner_id).toBe('owner');
     expect(document.yaml).toBe('name: Private workflow');
     expect(document.owner_id).toBe('owner');

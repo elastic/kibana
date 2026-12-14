@@ -17,6 +17,7 @@ import {
 import type { AccessControlInput, EntityAccessDecision } from '@kbn/entity-access-control';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import {
+  getRunAsPermissions,
   getWorkflowAccessDecisions,
   getWorkflowPermissions,
   pickWorkflowDocumentVersion,
@@ -26,16 +27,19 @@ import {
   WorkflowsManagementApiActions,
 } from '@kbn/workflows';
 import type {
+  RunAsPermissions,
   WorkflowAccessControlRole,
   WorkflowAccessControlUpdateResponseDto,
   WorkflowAccessOperation,
   WorkflowAccessSubject,
+  WorkflowDetailDto,
   WorkflowPermissions,
 } from '@kbn/workflows';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
 import type { WorkflowCrudService } from './workflow_crud_service';
+import { WorkflowIdentities } from './workflow_identities';
 import { isIndexNotFoundError } from '../api/lib/es_error_helpers';
 import { applyWorkflowVersion } from '../lib/workflow_version';
 import { workflowIndexName } from '../storage/workflow_storage';
@@ -108,7 +112,10 @@ export const assertWorkflowOperation = (
 
 export class WorkflowAccessControlService {
   private readonly adminChecks = new WeakMap<KibanaRequest, Promise<boolean>>();
-  private readonly profileIds = new WeakMap<KibanaRequest, Promise<string | undefined>>();
+  private readonly runAsPrivileges = new WeakMap<
+    KibanaRequest,
+    Promise<{ canUpdate: boolean; canBind: boolean }>
+  >();
   private readonly executionFilters = new WeakMap<
     KibanaRequest,
     Map<string, Promise<estypes.QueryDslQueryContainer>>
@@ -120,7 +127,8 @@ export class WorkflowAccessControlService {
       WorkflowCrudService,
       'getWorkflowDocumentWithVersion' | 'writeWorkflowDocumentWithOcc'
     >,
-    private readonly authz?: SecurityPluginStart['authz']
+    private readonly authz?: SecurityPluginStart['authz'],
+    private readonly identities = new WorkflowIdentities(() => core)
   ) {}
 
   private async isAdmin(request?: KibanaRequest): Promise<boolean> {
@@ -133,15 +141,54 @@ export class WorkflowAccessControlService {
     return check;
   }
 
-  async getProfileId(request: KibanaRequest): Promise<string | undefined> {
-    let profileId = this.profileIds.get(request);
-    if (!profileId) {
-      profileId = this.core.userProfile
-        .getCurrentProfileId({ request })
-        .then((id) => id ?? undefined);
-      this.profileIds.set(request, profileId);
+  getProfileId(request: KibanaRequest): Promise<string | undefined> {
+    return this.identities.getProfileId(request);
+  }
+
+  private async checkRunAsPrivileges(request: KibanaRequest) {
+    const { authz } = this;
+    if (!authz) return { canUpdate: false, canBind: false };
+    const update = authz.actions.api.get(WorkflowsManagementApiActions.update);
+    const { privileges } = await authz
+      .checkPrivilegesWithRequest(request)
+      .atSpace(request.spaceId, {
+        kibana: [update],
+        elasticsearch: { cluster: ['manage_security'], index: {} },
+      });
+    return {
+      canUpdate: privileges.kibana.some(
+        ({ privilege, authorized }) => privilege === update && authorized
+      ),
+      canBind: privileges.elasticsearch.cluster.some(
+        ({ privilege, authorized }) => privilege === 'manage_security' && authorized
+      ),
+    };
+  }
+
+  private async runAsPermissions(
+    workflow: Partial<WorkflowDetailDto>,
+    request: KibanaRequest,
+    edit: boolean
+  ): Promise<RunAsPermissions> {
+    let check = this.runAsPrivileges.get(request);
+    if (!check) {
+      // Do not fail an otherwise successful read (or a create after persistence) on a hint lookup.
+      check = this.checkRunAsPrivileges(request).catch(() => ({
+        canUpdate: false,
+        canBind: false,
+      }));
+      this.runAsPrivileges.set(request, check);
     }
-    return profileId;
+    const { canUpdate, canBind } = await check;
+    const caller = workflow.run_as_owner
+      ? await this.identities.resolveCreatorIdentity(request).catch(() => undefined)
+      : undefined;
+    return getRunAsPermissions({
+      workflow,
+      caller,
+      canEdit: edit && canUpdate && !workflow.managed,
+      canBind,
+    });
   }
 
   private async decisions(
@@ -177,12 +224,15 @@ export class WorkflowAccessControlService {
     return toWorkflowPermissions(decisions);
   }
 
-  async toDto<T extends WorkflowAccessSubject & { createdBy?: string }>(
+  async toDto<T extends Partial<WorkflowDetailDto>>(
     workflow: T,
     request?: KibanaRequest
-  ): Promise<T & { permissions: WorkflowPermissions }> {
+  ): Promise<T & { permissions: WorkflowPermissions; run_as_permissions?: RunAsPermissions }> {
     const permissions = await this.permissions(workflow, request);
     const result = { ...workflow, permissions };
+    if (request && (this.identities.runAsModesEnabled || workflow.run_as_owner)) {
+      result.run_as_permissions = await this.runAsPermissions(workflow, request, permissions.edit);
+    }
     if (!permissions.manage) {
       delete result.owner_id;
       delete result.access_control;

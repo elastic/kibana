@@ -9,6 +9,7 @@ import type { WorkflowDetailDto } from '@kbn/workflows';
 import {
   pickTemplateOriginFields,
   pickWorkflowDocumentVersion,
+  runAsOwnerSchema,
   storedWorkflowAccessControlSchema,
 } from '@kbn/workflows';
 import type { WorkflowPartialDetailDto } from '@kbn/workflows/types/v1';
@@ -30,6 +31,7 @@ export const transformStorageDocumentToWorkflowDto = (
   return {
     id,
     ...(source.owner_id ? { owner_id: source.owner_id } : {}),
+    ...(source.run_as_owner ? { run_as_owner: runAsOwnerSchema.parse(source.run_as_owner) } : {}),
     ...(accessControl ? { access_control: accessControl } : {}),
     name: source.name,
     description: source.description,
@@ -76,6 +78,11 @@ export const transformStoragePartialToWorkflowDto = (
     return dto;
   }
   if ('name' in source) dto.name = source.name;
+  if (source.run_as_owner) {
+    // A nested source filter may return just one field, not a usable identity.
+    const owner = runAsOwnerSchema.safeParse(source.run_as_owner);
+    if (owner.success) dto.run_as_owner = owner.data;
+  }
   if ('description' in source) dto.description = source.description;
   if ('enabled' in source) dto.enabled = source.enabled;
   if ('tags' in source) dto.tags = source.tags;

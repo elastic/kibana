@@ -153,6 +153,22 @@ describe('transformStorageDocumentToWorkflowDto', () => {
     expect(result.description).toBeUndefined();
   });
 
+  it('passes the stored owner but not the activation through full and partial DTOs', () => {
+    const owner = { username: 'alice', realm: 'native', profile_uid: 'u_alice' };
+    const source = makeSource({ run_as_owner: owner, run_as_activation_id: 'internal' });
+    for (const transform of [
+      transformStorageDocumentToWorkflowDto,
+      transformStoragePartialToWorkflowDto,
+    ]) {
+      const dto = transform('wf-1', source);
+      expect(dto.run_as_owner).toEqual(owner);
+      expect(dto).not.toHaveProperty('run_as_activation_id');
+      expect(
+        transform('legacy', makeSource({ createdBy: 'alice', owner_id: 'u_alice' }))
+      ).not.toHaveProperty('run_as_owner');
+    }
+  });
+
   it('does not expose internal managed selector visibility metadata', () => {
     const source = makeSource({
       managedVisibilityContexts: [getManagedWorkflowSelectorVisibilityContext('rule_action')],

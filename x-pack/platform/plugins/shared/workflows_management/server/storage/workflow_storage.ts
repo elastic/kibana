@@ -8,7 +8,12 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { IndexStorageSettings } from '@kbn/storage-adapter';
 import { StorageIndexAdapter, types } from '@kbn/storage-adapter';
-import type { WorkflowAccessSubject, WorkflowTemplateOrigin, WorkflowYaml } from '@kbn/workflows';
+import type {
+  RunAsOwner,
+  WorkflowAccessSubject,
+  WorkflowTemplateOrigin,
+  WorkflowYaml,
+} from '@kbn/workflows';
 import { workflowSystemIndex } from './indices';
 
 export const workflowIndexName = workflowSystemIndex('workflows');
@@ -70,6 +75,8 @@ const storageSettings = {
       managedVisibilityContexts: types.keyword({}),
       updated_at: types.date({}), // We sort by this
       // Non-searchable fields (stored but not indexed)
+      run_as_owner: types.object({ enabled: false }),
+      run_as_activation_id: types.keyword({ index: false }),
       yaml: types.text({ index: false }),
       definition: types.object({ enabled: false }),
       deleted_at: types.date({}),
@@ -81,6 +88,9 @@ const storageSettings = {
 } satisfies IndexStorageSettings;
 
 export interface WorkflowProperties extends WorkflowAccessSubject {
+  /** Immutable creator, independent of the mutable ACL owner. */
+  run_as_owner?: RunAsOwner;
+  run_as_activation_id?: string;
   // TODO: we can remove this name, since we use the WorkflowYaml object to get the name
   name: string;
   description?: string;
