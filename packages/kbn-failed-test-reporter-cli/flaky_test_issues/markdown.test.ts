@@ -15,9 +15,12 @@ import {
   formatBuildLink,
   formatFailedBranches,
   formatFullFailureMessage,
+  orList,
   pipelineBuildLink,
   scopeEnvironment,
   targetEnvironment,
+  targetLabel,
+  targetPhrase,
   formatFailureMessage,
   formatPercent,
 } from './markdown';
@@ -55,6 +58,13 @@ describe('andList', () => {
     expect(andList(['a'])).toBe('a');
     expect(andList(['a', 'b'])).toBe('a and b');
     expect(andList(['a', 'b', 'c'])).toBe('a, b and c');
+  });
+});
+
+describe('orList', () => {
+  it('joins the last two items with "or"', () => {
+    expect(orList(['a'])).toBe('a');
+    expect(orList(['a', 'b', 'c'])).toBe('a, b or c');
   });
 });
 
@@ -135,6 +145,63 @@ describe('targetEnvironment', () => {
     // falls back to the location when either part is unknown
     expect(targetEnvironment({ mode: 'stateful-classic', type: 'unknown' })).toBe('unknown');
     expect(targetEnvironment({ mode: 'unknown', type: 'local' })).toBe('local');
+  });
+});
+
+describe('targetLabel', () => {
+  it('says what the target ran against and where, in words', () => {
+    expect(targetLabel({ mode: 'stateful-classic', type: 'local' })).toBe('Stateful, on CI');
+    expect(targetLabel({ mode: 'serverless-security_complete', type: 'local' })).toBe(
+      'Serverless Security (complete), local simulation on CI'
+    );
+    expect(targetLabel({ mode: 'stateful-classic', type: 'cloud' })).toBe(
+      'Stateful, on Elastic Cloud (ECH)'
+    );
+    expect(targetLabel({ mode: 'serverless-search', type: 'cloud' })).toBe(
+      'Serverless Search, on Elastic Cloud (MKI)'
+    );
+  });
+
+  it('says how a local target of a pipeline judged on its own differs, and nothing for a Cloud one', () => {
+    const fips = { pipeline: 'kibana-fips', scope: 'fips-daily' };
+    expect(targetLabel({ mode: 'stateful-classic', type: 'local', ...fips })).toBe(
+      'Stateful, on CI with FIPS'
+    );
+    expect(
+      targetLabel({
+        mode: 'stateful-classic',
+        type: 'local',
+        pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
+      })
+    ).toBe('Stateful, on CI with Elasticsearch 9.x');
+    expect(targetLabel({ mode: 'stateful-classic', type: 'local', pipeline: 'other' })).toBe(
+      'Stateful, on CI (`other`)'
+    );
+    expect(
+      targetLabel({ mode: 'stateful-classic', type: 'cloud', pipeline: 'appex-qa-stateful' })
+    ).toBe('Stateful, on Elastic Cloud (ECH)');
+  });
+
+  it('shows a mode or location it does not know as recorded', () => {
+    expect(targetLabel({ mode: 'custom', type: 'local' })).toBe('`custom`, on CI');
+    expect(targetLabel({ mode: 'stateful-classic', type: 'elsewhere' })).toBe(
+      'Stateful, elsewhere'
+    );
+  });
+});
+
+describe('targetPhrase', () => {
+  it('names a target within a sentence, the tier only when asked', () => {
+    expect(targetPhrase({ mode: 'stateful-classic', type: 'local' })).toBe('stateful');
+    expect(targetPhrase({ mode: 'stateful-classic', type: 'cloud' })).toBe(
+      'stateful on Elastic Cloud'
+    );
+    expect(targetPhrase({ mode: 'serverless-security_complete', type: 'local' })).toBe(
+      'the local Serverless Security simulation'
+    );
+    expect(
+      targetPhrase({ mode: 'serverless-security_complete', type: 'cloud' }, { tier: true })
+    ).toBe('Serverless Security (complete) on Elastic Cloud');
   });
 });
 

@@ -54,11 +54,16 @@ export const table = (header: string[], rows: string[][]): string =>
 export const plural = (count: number, singular: string, pluralForm = `${singular}s`): string =>
   `${count} ${count === 1 ? singular : pluralForm}`;
 
-/** `a`, `a and b`, `a, b and c` */
-export const andList = (items: readonly string[]): string =>
+const wordList = (items: readonly string[], conjunction: string): string =>
   items.length <= 1
     ? items.join('')
-    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+    : `${items.slice(0, -1).join(', ')} ${conjunction} ${items[items.length - 1]}`;
+
+/** `a`, `a and b`, `a, b and c` */
+export const andList = (items: readonly string[]): string => wordList(items, 'and');
+
+/** `a`, `a or b`, `a, b or c` */
+export const orList = (items: readonly string[]): string => wordList(items, 'or');
 
 /** `#1, #2` */
 export const issueList = (numbers: readonly number[]): string =>
@@ -102,6 +107,114 @@ const ES_FORWARD_SCOPE = /^es-forward-compatibility-(\d+\.\d+)$/;
 export const scopeEnvironment = (scope: string | undefined): string | undefined => {
   const esMinor = scope?.match(ES_FORWARD_SCOPE)?.[1];
   return esMinor ? `Elasticsearch ${esMinor}` : undefined;
+};
+
+/** How a pipeline judged on its own runs the tests differently from the others. */
+const PIPELINE_ENVIRONMENTS: Readonly<Record<string, string>> = {
+  'kibana-fips': 'FIPS',
+};
+
+/** The Elasticsearch versions of a pipeline that tests a Kibana branch against newer ones. */
+const PIPELINE_ES_VERSIONS: Readonly<Record<string, string>> = {
+  'kibana-es-forward-compatibility-testing-9-dot-x': 'Elasticsearch 9.x',
+};
+
+/** What frameworks without a Scout target (Jest, Cypress, some FTR runs) record as the mode. */
+export const UNKNOWN_TARGET_MODE = 'unknown';
+
+/** A Scout target: what it ran against and where, and the pipeline when it is judged on its own. */
+export interface TestTarget {
+  /** `<arch>-<domain>`, e.g. `stateful-classic` or `serverless-security_complete`. */
+  mode: string;
+  /** `local` or `cloud`. */
+  type: string;
+  pipeline?: string;
+  scope?: string;
+}
+
+/** Project types whose name is not just their domain capitalised. */
+const SOLUTION_LABELS: Readonly<Record<string, string>> = {
+  vectordb: 'VectorDB',
+};
+
+const capitalised = (word: string): string => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+
+/** `serverless-security_complete` → arch `serverless`, solution `security`, tier `complete`. */
+const targetParts = (mode: string) => {
+  const [arch, ...domain] = mode.split('-');
+  const [solution = '', ...tier] = domain.join('-').split('_');
+  return { arch, solution, tier: tier.join(' ') };
+};
+
+/** The mode without its tier, which the modes of one solution share. */
+export const targetSolution = (mode: string): string => {
+  const { arch, solution } = targetParts(mode);
+  return `${arch}-${solution}`;
+};
+
+/**
+ * `Stateful`, `Serverless Security (complete)`: what a target ran against, in the words of its
+ * mode. A mode that is neither stateful nor serverless is shown as recorded.
+ */
+export const targetKind = (mode: string, { tier: withTier = true } = {}): string => {
+  const { arch, solution, tier } = targetParts(mode);
+  const name = SOLUTION_LABELS[solution] ?? capitalised(solution);
+  if (arch === 'stateful') {
+    return solution === 'classic' || solution === '' ? 'Stateful' : `Stateful ${name}`;
+  }
+  if (arch === 'serverless' && solution !== '') {
+    return `Serverless ${name}${withTier && tier ? ` (${tier})` : ''}`;
+  }
+  return inlineCode(mode);
+};
+
+const isServerless = (mode: string): boolean => targetParts(mode).arch === 'serverless';
+
+/**
+ * How a local target of a pipeline judged on its own differs from that of the others: ` with
+ * FIPS`, ` with Elasticsearch 9.7`, else the pipeline's name. A Cloud target already says where
+ * it ran.
+ */
+const targetVariant = ({ type, pipeline, scope }: TestTarget): string => {
+  if (pipeline === undefined || type !== 'local') {
+    return '';
+  }
+  const note =
+    scopeEnvironment(scope) ?? PIPELINE_ES_VERSIONS[pipeline] ?? PIPELINE_ENVIRONMENTS[pipeline];
+  return note ? ` with ${note}` : ` (${inlineCode(pipeline)})`;
+};
+
+/**
+ * `Stateful, on CI with FIPS`, `Serverless Security (complete), local simulation on CI`,
+ * `Stateful, on Elastic Cloud (ECH)`: a target in words that need no knowledge of the pipelines.
+ * A serverless target on CI is a simulation of serverless on a local deployment, not a project.
+ */
+export const targetLabel = (target: TestTarget): string => {
+  const serverless = isServerless(target.mode);
+  const where =
+    target.type === 'local'
+      ? `${serverless ? 'local simulation on CI' : 'on CI'}${targetVariant(target)}`
+      : target.type === 'cloud'
+        ? `on Elastic Cloud (${serverless ? 'MKI' : 'ECH'})`
+        : target.type;
+  return `${targetKind(target.mode)}, ${where}`;
+};
+
+/**
+ * A target within a sentence, its pipeline left out: `stateful`, `the local Serverless Security
+ * simulation`, `Serverless Security on Elastic Cloud`. The tier is named only `withTier`, when
+ * the sentence would not tell two targets apart without it.
+ */
+export const targetPhrase = (
+  { mode, type }: Pick<TestTarget, 'mode' | 'type'>,
+  { tier = false } = {}
+): string => {
+  const kind = targetKind(mode, { tier });
+  const name = kind.startsWith('Stateful') ? `s${kind.slice(1)}` : kind;
+  if (type === 'cloud') {
+    return `${name} on Elastic Cloud`;
+  }
+  return type === 'local' && isServerless(mode) ? `the local ${name} simulation` : name;
 };
 
 /** `2026-09-08 16:05 UTC` */

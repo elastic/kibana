@@ -45,6 +45,14 @@ export const FlakyTestErrorPipelineSchema = lazySchema(() =>
     buildsCount: z.int(),
     /** Buildkite build ids, sorted; lets a consumer count builds across several tests. */
     buildIds: z.array(z.string()),
+    /**
+     * The newest failure with the error on this pipeline, its build and Buildkite job: lets a
+     * consumer link a build of a pipeline it trusts rather than the newest of any. Absent in
+     * reports written before the fields existed.
+     */
+    lastFailedAt: z.optional(z.coerce.date()),
+    lastFailedBuildUrl: z.optional(z.string()),
+    lastFailedJobId: z.optional(z.string()),
   })
 );
 
@@ -287,7 +295,7 @@ export const FlakyTestPipelineStatsSchema = lazySchema(() =>
     ranDaysAgo: z.optional(z.array(z.int())),
     /** Days of the window with a build no retry rescued, as `FlakyTestBranchStats.unrecoveredDaysAgo`. */
     unrecoveredDaysAgo: z.optional(z.array(z.int())),
-})
+  })
 );
 export type FlakyTestPipelineStats = z.infer<typeof FlakyTestPipelineStatsSchema>;
 

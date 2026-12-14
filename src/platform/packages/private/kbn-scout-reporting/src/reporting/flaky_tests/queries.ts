@@ -933,6 +933,11 @@ const foldErrorRows = (key: string, rows: readonly TestErrorRow[]): FlakyTestErr
               pipeline: row.pipeline,
               buildsCount: row.builds,
               buildIds: [...asArray(row.build_ids)].sort(),
+              lastFailedAt: new Date(row.last_failed_at),
+              ...(row.last_failed_build_url
+                ? { lastFailedBuildUrl: row.last_failed_build_url }
+                : {}),
+              ...(row.last_failed_job_id ? { lastFailedJobId: row.last_failed_job_id } : {}),
             },
           ]
         : []

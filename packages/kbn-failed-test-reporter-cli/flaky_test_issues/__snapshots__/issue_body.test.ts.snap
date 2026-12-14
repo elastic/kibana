@@ -3,7 +3,7 @@
 exports[`renderFlakySuiteIssueBody renders a multi-test suite with distinct failures, a skipped note and related issues 1`] = `
 "### Summary
 
-We identified 3 tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) as flaky, one of them the **top 1 flaky test on \`main\`**. They failed in 4 pull requests and 52 branch builds, most of them on \`main\` (49).
+We identified 3 tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) as flaky, one of them the **top 1 flaky test on \`main\`**.
 
 - **\`does not keep a hidden histogram after visiting Dashboard\`** · [failure history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22a%22')))
 - **\`reverts breakdown, interval, and visibility on a saved session\`** · [failure history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22b%22')))
@@ -11,23 +11,29 @@ We identified 3 tests in [\`Default status alert\`](https://github.com/elastic/k
 
 **Owners** \`elastic/obs-signals-logs-team\`, \`elastic/kibana-data-discovery\`, \`elastic/other-team\`
 
-### Where it failed
+### CI impact
 
 Latest run on \`main\` was skipped (2026-09-09).
 
-| Where | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
+They failed in **4 pull requests** and **52 branch builds** (\`main\` 49, \`9.2\` 3). Almost all failures are on **stateful** (49 of 509 runs, against 3 of 64 on Serverless Security on Elastic Cloud), and none on the local Serverless Observability simulation or \`9.1\`.
+
+<details>
+<summary>📊 Run counts, day-by-day history and pipelines</summary>
+
+| Branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
 |---|---|---|---|
 | \`main\` | - | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
 | \`9.2\` | - | **3**&nbsp;of&nbsp;64&nbsp;(5%) | [#12290](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200),&nbsp;7&nbsp;Sep |
 
+🟢 No failures on \`9.1\` (58 runs).
+
 > 🟥 failed · 🟩 no failures · ⬜ didn't run · one square per day, oldest first
 
-<details>
-<summary>Passes in 1 other pipeline or branch</summary>
-
-| Where | Last&nbsp;7&nbsp;days | Runs |
+| Environment | Runs it failed in | Latest failure |
 |---|---|---|
-| \`9.1\` | - | 58 |
+| 🟡 Stateful, on CI | 49&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| 🟡 Serverless Security (complete), on Elastic Cloud (MKI) | 3&nbsp;of&nbsp;64&nbsp;(5%) | 7&nbsp;Sep |
+| 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |
 
 </details>
 
@@ -67,19 +73,36 @@ Possibly related: #7, #8.
 exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
 "### Summary
 
-We identified **\`creates default alert, triggers on down status, and recovers\`** in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) as the **top 1 flaky test on \`main\`**. It failed in 1 pull request and 49 builds on \`main\`.
+We identified **\`creates default alert, triggers on down status, and recovers\`** in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts) as the **top 1 flaky test on \`main\`**.
 
 **Owners** \`elastic/obs-signals-logs-team\` · [Failure history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22playwright%3Adefault_status_alert%3Acreates%20default%20alert%22')))
 
-### Where it failed
+### CI impact
 
-| Where | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
+It failed in **1 pull request** and **49 builds** on \`main\`. All failures are on **stateful** (49 of 509 runs), and none on the local Serverless Observability simulation.
+
+<details>
+<summary>📊 Run counts, day-by-day history and pipelines</summary>
+
+| Branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
 |---|---|---|---|
-| \`kibana-pull-request\` · \`main\`, 63 PRs | - | **70**&nbsp;of&nbsp;661&nbsp;(11%) | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |
+| Pull requests | - | **70**&nbsp;of&nbsp;661&nbsp;(11%) | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |
 | \`main\` | 🟥⁠🟩⁠🟥⁠🟥⁠🟩⁠🟥⁠🟥 | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
-| \`kibana-elasticsearch-snapshot-verify\` · 1 | - | 1&nbsp;of&nbsp;5&nbsp;(20%) | 9&nbsp;Sep |
 
 > 🟥 failed · 🟩 no failures · ⬜ didn't run · one square per day, oldest first
+
+| Environment | Runs it failed in | Latest failure |
+|---|---|---|
+| 🟡 Stateful, on CI | 49&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |
+
+| Pipeline | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
+|---|---|---|---|
+| \`kibana-pull-request\` · \`main\`, 63 PRs | - | 70&nbsp;of&nbsp;661&nbsp;(11%) | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |
+| \`kibana-on-merge\` · \`main\` | - | 49&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| \`kibana-elasticsearch-snapshot-verify\` · 1 | - | 1&nbsp;of&nbsp;5&nbsp;(20%) | 9&nbsp;Sep |
+
+</details>
 
 ### Errors
 

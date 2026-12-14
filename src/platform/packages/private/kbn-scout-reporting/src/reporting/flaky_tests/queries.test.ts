@@ -1199,8 +1199,23 @@ describe('fetchTestErrors', () => {
         message: 'Error: boom 9',
         buildsCount: 7,
         byPipeline: [
-          { pipeline: 'kibana-pull-request', buildsCount: 4, buildIds: ['p1', 'p2', 'p3', 'p4'] },
-          { pipeline: 'kibana-on-merge', buildsCount: 3, buildIds: ['m1', 'm2', 'm3'] },
+          {
+            pipeline: 'kibana-pull-request',
+            buildsCount: 4,
+            buildIds: ['p1', 'p2', 'p3', 'p4'],
+            lastFailedAt: new Date('2026-09-06T00:00:00.000Z'),
+            lastFailedBuildUrl: 'https://b/9',
+            lastFailedJobId: 'job-9',
+          },
+          // each pipeline keeps its own newest failure, not just the newest of all
+          {
+            pipeline: 'kibana-on-merge',
+            buildsCount: 3,
+            buildIds: ['m1', 'm2', 'm3'],
+            lastFailedAt: new Date('2026-09-02T00:00:00.000Z'),
+            lastFailedBuildUrl: 'https://b/1',
+            lastFailedJobId: 'job-1',
+          },
         ],
         branches: ['9.5', 'a:x', 'b:y', 'main'],
         targets: ['serverless-search', 'stateful-classic'],

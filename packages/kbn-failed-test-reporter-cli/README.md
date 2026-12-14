@@ -132,22 +132,45 @@ The body has three sections. **Summary** names the test and links the suite's fi
 tests, each with its
 [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)),
 with the rank of its worst test among the report's flaky tests by failed builds on `main` (when in
-the top 10), the pull requests its tests failed in and the branch builds they failed, naming the
-branch with the most: "We identified **`sorts by status`** in `Default status alert` as the
-**top 5 flaky test on `main`**. It failed in 183 pull requests and 61 branch builds, most of them on
-`main` (42)." Then come the owners and the issues it replaces ("Previously tracked in #N").
+the top 10): "We identified **`sorts by status`** in `Default status alert` as the **top 5 flaky
+test on `main`**." Under it, on one line, come the owners, the test's failure history and the
+issues it replaces ("Previously tracked in #N").
 
-**Where it failed** is a table with a row per branch (and per pipeline judged on its own) the
-report looked at, then a row per pipeline outside the report scope the file failed on, pull
-requests included, with the runs it failed in, its latest failing build, and a square per day of
-the window, oldest first: 🟥 for a day it failed on every attempt, retries included, 🟨 for a day
-every failure passed on a retry, 🟩 for one it only passed on, ⬜ for one it didn't run on. The
-days come from `failedDaysAgo`, `ranDaysAgo` and `unrecoveredDaysAgo` in the report's
-`byBranch[]` and `files[].byPipeline[]`; reports written before those were recorded get no
-squares, or no 🟨. The branches it ran on without failing are in a collapsed table under it.
+**CI impact** says what the suite cost and where, in a sentence or two, for a reader who doesn't
+know the pipelines:
+
+- the pull requests its tests failed in and the branch builds they failed, by branch, and the days
+  of the window it failed on anywhere: "It failed in **183 pull requests** and **61 branch builds**
+  (`main` 42, `9.6` 19), on each of the last 7 days." The days are left out when a place it
+  failed on records none.
+- for a suite that ran on several Scout targets, the environment it fails on, and where it ran
+  without failing: "Almost all failures are on **stateful** (63 of 700 runs, against 2 of 454 on
+  the local Serverless Security simulation), and none on Elastic Cloud or `9.5`." An environment
+  is a target mode in a location (`byTarget[]` in the report), the pipelines judged on their own
+  counted with the others. One with 60% of the failed runs or more is singled out ("Most", "Almost
+  all" from 90%, "All"); below that the sentence lists up to three ("Failures are spread over …").
+  Elastic Cloud is named once when none of its targets failed. A serverless target on CI is called
+  a local simulation, as it is not a serverless project.
+
+The numbers are under it, collapsed ("📊 Run counts, day-by-day history and pipelines"):
+
+- a table of the branches (and pipelines judged on their own) and the pull requests it failed on,
+  with the runs it failed in, its latest failing build, and a square per day of the window, oldest
+  first: 🟥 for a day it failed on every attempt, retries included, 🟨 for a day every failure
+  passed on a retry, 🟩 for one it only passed on, ⬜ for one it didn't run on. The days come from
+  `failedDaysAgo`, `ranDaysAgo` and `unrecoveredDaysAgo` in the report's `byBranch[]` and
+  `files[].byPipeline[]`; reports written before those were recorded get no squares, or no 🟨.
+  The branches it ran on without failing follow in a line ("🟢 No failures on `9.5` (84 runs).");
+- a table of its environments, in words ("Stateful, on CI with FIPS", "Serverless Security
+  (complete), local simulation on CI", "Stateful, on Elastic Cloud (ECH)"), 🟡 for those it failed
+  on and 🟢 for the others. A suite of a framework without Scout targets has none;
+- a table of every pipeline its file ran on, in the report scope or not, with the branches it
+  failed on in each.
 
 **Errors** shows the suite's most common error in full and the next ones collapsed, each with its
-share of the failed runs and its latest build.
+share of the failed runs and its latest build: the newest on a pipeline of the report scope when
+the report records one (`errors[].byPipeline[].lastFailedBuildUrl`), as on a pull request the
+error may come from its change, else the newest on any pipeline.
 
 Issues that mention the same file follow, as possibly related. The body ends with a tip saying
 that an AI agent reviews the failures (the `failed-test-investigator` workflow, started by the new
@@ -171,7 +194,7 @@ label alone notifies nobody.
 A refresh that adds it says why at the end of its comment, with the numbers that got it the
 label: "Adding the `impact:high` label because, in the past 7 days, a test failed 42 builds on
 `main` (threshold: 40) and the suite failed in 107 pull requests (threshold: 100)." A new issue
-says how many pull requests and builds it failed in, in its summary.
+says how many pull requests and builds it failed in, under **CI impact**.
 
 The label is added once (`report.highImpactAt` in the metadata records the report that did). It is
 not removed when the suite fails less, and not added again when someone removes it.
@@ -193,8 +216,9 @@ With `--replace-per-test-issues` (`FLAKY_TESTS_REPLACE_PER_TEST_ISSUES=true` in 
 for when CI no longer updates per-test issues, an open per-test issue doesn't count: the suite gets
 its issue anyway. Once that issue is filed or refreshed, the open per-test issues of its flaky
 tests are closed as its duplicates (`replaced` in the summary). An issue lists them in a
-"Previously tracked in #N" line at the end of its summary (`suite.previousIssues` in its hidden
-data; at the end of the text of an issue filed without sections), and the comment of the refresh names
+"Previously tracked in #N" line at the end of its summary, on the line of its owners
+(`suite.previousIssues` in its hidden data; at the end of the text of an issue filed without
+sections), and the comment of the refresh names
 them: one is posted for them even when `--comment-cooldown-days` isn't up. Each per-test issue
 gets a comment: "Now tracked in #M, together with the other tests of its suite. New failures will
 be reported there, so this issue is closed as a duplicate." It is

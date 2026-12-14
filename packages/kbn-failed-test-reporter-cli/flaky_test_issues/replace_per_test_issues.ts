@@ -11,8 +11,10 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import type { GithubApi, GithubIssue } from '../failed_tests_reporter/github_api';
 import { getIssueMetadata, updateIssueMetadata } from '../failed_tests_reporter/issue_metadata';
 import {
+  CI_IMPACT,
   FLAKY_TEST_SUITE_METADATA_PREFIX,
-  WHERE_IT_FAILED,
+  isSummaryLine,
+  SUMMARY_LINE_SEPARATOR,
   type FlakySuiteIssueMetadata,
 } from './issue_body';
 import { previouslyTrackedIn } from './markdown';
@@ -71,7 +73,11 @@ export const distinctIssues = (issues: readonly GithubIssue[]): GithubIssue[] =>
 ];
 
 const PREVIOUS_ISSUES: keyof FlakySuiteIssueMetadata = 'suite.previousIssues';
-const PREVIOUSLY_TRACKED_LINE = /\n\nPreviously tracked in #[^\n]*/g;
+/** The line and what sets it off: a paragraph break, or the separator of the line it ends. */
+const PREVIOUSLY_TRACKED_LINE = new RegExp(
+  `(\\n\\n|${SUMMARY_LINE_SEPARATOR})Previously tracked in #[^\\n]*`,
+  'g'
+);
 const METADATA_START = '\n\n<!-- kibanaCiData = ';
 
 const recordedNumbers = (body: string, key: keyof FlakySuiteIssueMetadata): number[] => {
@@ -93,15 +99,22 @@ const numbersInLine = (body: string): number[] =>
 
 /**
  * The body with its "Previously tracked in" line listing `numbers`: where the line already is,
- * else at the end of its summary, else at the end of its text (a body without sections).
+ * else at the end of its summary, joining the line of its owners when it has one, else at the end
+ * of its text (a body without sections).
  */
 const withPreviouslyTrackedLine = (body: string, numbers: readonly number[]): string => {
   const [text, metadata] = splitBody(body);
-  const existing = text.search(PREVIOUSLY_TRACKED_LINE);
+  const existing = [...text.matchAll(PREVIOUSLY_TRACKED_LINE)][0];
   const rest = text.replace(PREVIOUSLY_TRACKED_LINE, '');
-  const afterSummary = rest.indexOf(`\n\n### ${WHERE_IT_FAILED}`);
-  const at = existing !== -1 ? existing : afterSummary !== -1 ? afterSummary : rest.length;
-  return `${rest.slice(0, at)}\n\n${previouslyTrackedIn(numbers)}${rest.slice(at)}${metadata}`;
+  const afterSummary = rest.indexOf(`\n\n### ${CI_IMPACT}`);
+  const at = existing?.index ?? (afterSummary !== -1 ? afterSummary : rest.length);
+  const before = rest.slice(0, at);
+  const separator =
+    existing?.[1] ??
+    (afterSummary !== -1 && isSummaryLine(before.slice(before.lastIndexOf('\n\n') + 2))
+      ? SUMMARY_LINE_SEPARATOR
+      : '\n\n');
+  return `${before}${separator}${previouslyTrackedIn(numbers)}${rest.slice(at)}${metadata}`;
 };
 
 /**
