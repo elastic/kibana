@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
+import type { DetailsResponse, ListResponse } from '@kbn/entity-inventory-plugin/common';
 import type {
   ListCallDiagnostics,
   PerformanceRecorder,
@@ -27,6 +27,13 @@ const toListDiagnostics = ({
   unavailableColumns,
   rowCount: rows.length,
 });
+
+const toDetailsDiagnostics = ({
+  queries,
+  probes,
+  timings,
+  truncated,
+}: DetailsResponse): ListCallDiagnostics => ({ queries, probes, timings, truncated });
 
 /** The server's total, for a response that reports its `timings`; null for one that does not. */
 const getServerMs = (response: unknown): number | null => {
@@ -69,7 +76,11 @@ export const withPerformanceRecording = (
     route: string,
     { signal }: EntityInventoryRequestOptions,
     call: () => Promise<T>,
-    toList: (response: T) => ListCallDiagnostics | null
+    toList: (response: T) => ListCallDiagnostics | null,
+    toServerMs: (response: T, list: ListCallDiagnostics | null) => number | null = (
+      _response,
+      list
+    ) => list?.timings.totalMs ?? null
   ): Promise<T> => {
     const startedAt = Date.now();
     const start = performance.now();
@@ -81,7 +92,7 @@ export const withPerformanceRecording = (
         startedAt,
         browserMs: performance.now() - start,
         status: 'ok',
-        serverMs: getServerMs(response),
+        serverMs: toServerMs(response, list),
         errorMessage: null,
         errorCount: getErrorCount(response),
         list,
@@ -127,8 +138,18 @@ export const withPerformanceRecording = (
             `${body.attribute}/_values`,
             options,
             () => client.getFilterValues(body, options),
-            () => null
+            () => null,
+            getServerMs
           )
         : client.getFilterValues(body, options),
+    getEntityDetails: (type, request, options) =>
+      isRecording()
+        ? timed(
+            `${type}/_details`,
+            options,
+            () => client.getEntityDetails(type, request, options),
+            toDetailsDiagnostics
+          )
+        : client.getEntityDetails(type, request, options),
   };
 };

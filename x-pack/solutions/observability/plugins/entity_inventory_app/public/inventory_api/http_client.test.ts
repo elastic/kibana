@@ -9,11 +9,22 @@ import { coreMock } from '@kbn/core/public/mocks';
 import { createHttpEntityInventoryApiClient } from './http_client';
 import type {
   AttributeValuesResponse,
+  DetailsResponse,
   GetTypesResponse,
   ListResponse,
+  ListTimings,
 } from '@kbn/entity-inventory-plugin/common';
 
 const TYPES_RESPONSE: GetTypesResponse = { types: [] };
+
+const TIMINGS: ListTimings = {
+  definitionMs: 0,
+  planningMs: 0,
+  probesMs: 0,
+  queriesMs: 0,
+  processingMs: 0,
+  totalMs: 0,
+};
 
 const LIST_RESPONSE: ListResponse = {
   columns: [{ name: 'entity.id', kind: 'id' }],
@@ -22,15 +33,17 @@ const LIST_RESPONSE: ListResponse = {
   truncated: false,
   queries: [],
   probes: [],
-  timings: {
-    definitionMs: 0,
-    planningMs: 0,
-    probesMs: 0,
-    queriesMs: 0,
-    processingMs: 0,
-    totalMs: 0,
-  },
+  timings: TIMINGS,
   unavailableColumns: [],
+  unsupportedMetrics: [],
+};
+
+const DETAILS_RESPONSE: DetailsResponse = {
+  timeseries: { 'host:a': { cpu: [{ x: '2026-10-30T10:00:00.000Z', y: 0.5 }] } },
+  truncated: false,
+  queries: [],
+  probes: [],
+  timings: TIMINGS,
   unsupportedMetrics: [],
 };
 
@@ -70,6 +83,27 @@ describe('createHttpEntityInventoryApiClient', () => {
     expect(http.fetch).toHaveBeenCalledWith(
       '/internal/entity_inventory/entities/k8s.deployment/_list',
       expect.objectContaining({ method: 'POST', signal, body: JSON.stringify({ from, to }) })
+    );
+  });
+
+  it('posts the details request of a type to POST /internal/entity_inventory/entities/{type}/_details with the given body and signal', async () => {
+    const { http, client } = setup();
+    http.fetch.mockResolvedValue(DETAILS_RESPONSE);
+    const { signal } = new AbortController();
+    const body = {
+      from: '2026-10-30T10:00:00.000Z',
+      to: '2026-10-30T10:15:00.000Z',
+      entities: [{ 'host.name': 'a' }, { 'host.name': null }],
+    };
+
+    await expect(client.getEntityDetails('host', body, { signal })).resolves.toEqual(
+      DETAILS_RESPONSE
+    );
+
+    expect(http.fetch).toHaveBeenCalledTimes(1);
+    expect(http.fetch).toHaveBeenCalledWith(
+      '/internal/entity_inventory/entities/host/_details',
+      expect.objectContaining({ method: 'POST', signal, body: JSON.stringify(body) })
     );
   });
 

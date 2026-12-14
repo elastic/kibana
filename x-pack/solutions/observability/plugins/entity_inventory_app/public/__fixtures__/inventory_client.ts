@@ -59,4 +59,22 @@ export const createFixtureEntityInventoryApiClient = (): EntityInventoryApiClien
       timings: TIMINGS_FIXTURE,
     };
   },
+  getEntityDetails: async (_type, _request, { signal }) => {
+    throwIfAborted(signal);
+    return {
+      timeseries: {},
+      truncated: false,
+      queries: [],
+      probes: [],
+      timings: {
+        definitionMs: 0,
+        planningMs: 0,
+        probesMs: 0,
+        queriesMs: 0,
+        processingMs: 0,
+        totalMs: 0,
+      },
+      unsupportedMetrics: [],
+    };
+  },
 });
