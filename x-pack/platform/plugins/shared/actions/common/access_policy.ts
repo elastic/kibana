@@ -18,6 +18,9 @@ import type { AccessPolicy } from '@kbn/ols';
  *
  * Each operation is also capped by the feature privileges it lists. They are the privileges that
  * Actions checks for the same operation, so a grant never gives more than the feature allows.
+ * Sub-feature connector types, such as SentinelOne, also need the privileges that their
+ * `getKibanaPrivileges` returns to execute. Actions checks those itself, so the permissions API
+ * and grant warnings do not account for them.
  */
 export const CONNECTOR_ACCESS_POLICY: AccessPolicy = {
   generalAccess: ['none', 'use', 'edit'],
