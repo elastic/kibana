@@ -336,7 +336,9 @@ function UsageAndErrorsPanels({
               isLoading={topErrors.isLoading}
               maxRows={TOP_ERRORS_ROWS}
               viewAllHref={errorsHref}
-              alertContext={alertContext}
+              serviceName={serviceName}
+              environment={alertContext.environment}
+              filters={alertContext.filters}
             />
           )}
         </EuiFlexItem>
