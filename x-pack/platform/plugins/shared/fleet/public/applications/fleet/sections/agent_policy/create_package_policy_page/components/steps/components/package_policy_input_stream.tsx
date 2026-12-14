@@ -100,6 +100,8 @@ interface Props {
   isAgentless?: boolean;
   /** Parent input's `policy_template`; required for correct composable multi-template matching. */
   inputPolicyTemplate?: string;
+  /** Disables the stream on/off switch (a launched stack is being created). */
+  isToggleLocked?: boolean;
 }
 
 export const PackagePolicyInputStreamConfig = memo<Props>(
@@ -117,6 +119,7 @@ export const PackagePolicyInputStreamConfig = memo<Props>(
     varGroupSelections = {},
     isAgentless = false,
     inputPolicyTemplate,
+    isToggleLocked = false,
   }) => {
     const { docLinks } = useStartServices();
     const formContext = useCreatePackagePolicyFormContext();
@@ -352,7 +355,7 @@ export const PackagePolicyInputStreamConfig = memo<Props>(
                             <EuiSwitch
                               data-test-subj="streamOptions.switch"
                               label={packageInputStream.title}
-                              disabled={packagePolicyInputStream.keep_enabled}
+                              disabled={packagePolicyInputStream.keep_enabled || isToggleLocked}
                               checked={packagePolicyInputStream.enabled}
                               onChange={(e) => {
                                 const enabled = e.target.checked;

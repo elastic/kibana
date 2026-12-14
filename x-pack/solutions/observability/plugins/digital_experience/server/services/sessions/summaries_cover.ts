@@ -7,7 +7,6 @@
 
 import { escapeStringValue } from '@kbn/esql-utils';
 import { getPreviousPeriod } from '../../../common/mobile/kpis';
-import { isWithinSessionsRetention, SESSIONS_LOOKBACK_DAYS } from '../../../common/sessions';
 import type { SummariesReach } from './summaries_reach';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -67,22 +66,17 @@ export const MAX_UNSUMMARIZED_SHARE = 0.01;
 
 /**
  * Whether the summaries can be tried for `start`-`end`: it is at least `MIN_SUMMARIES_RANGE_MS`
- * long and they are kept from its start; their search then bounds what they add
- * (`withinEdgeShare`). A range they don't reach the end of, such as one up to now, takes them only
- * when its share they may leave out is at least as long as their lag threshold: then their usual
- * lag never switches a refreshed range between them and the events.
+ * long and they reach back to its start (`from`, which retention moves forward); their search then
+ * bounds what they add (`withinEdgeShare`). A range they don't reach the end of, such as one up to
+ * now, takes them only when its share they may leave out is at least as long as their lag
+ * threshold: then their usual lag never switches a refreshed range between them and the events.
  */
 export const summariesCoverPeriod = (
   start: number,
   end: number,
-  summaries: SummariesReach | null,
-  now: number = Date.now()
+  summaries: SummariesReach | null
 ): boolean => {
-  if (
-    !summaries ||
-    end - start < MIN_SUMMARIES_RANGE_MS ||
-    !isWithinSessionsRetention(start, SESSIONS_LOOKBACK_DAYS, now)
-  ) {
+  if (!summaries || end - start < MIN_SUMMARIES_RANGE_MS || start < summaries.from) {
     return false;
   }
   if (end <= summaries.until) {
@@ -94,13 +88,13 @@ export const summariesCoverPeriod = (
 
 /**
  * Whether the summaries can give the KPIs of `start`-`end` and of the period before it: they cover
- * the range (`summariesCoverPeriod`) and are kept for the whole previous period too.
+ * the range (`summariesCoverPeriod`) and reach back through the whole previous period too.
  */
 export const summariesCover = (
   start: number,
   end: number,
-  summaries: SummariesReach | null,
-  now: number = Date.now()
+  summaries: SummariesReach | null
 ): boolean =>
-  summariesCoverPeriod(start, end, summaries, now) &&
-  isWithinSessionsRetention(getPreviousPeriod(start, end).start, SESSIONS_LOOKBACK_DAYS, now);
+  summariesCoverPeriod(start, end, summaries) &&
+  summaries != null &&
+  getPreviousPeriod(start, end).start >= summaries.from;

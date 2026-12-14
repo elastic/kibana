@@ -142,6 +142,13 @@ export type {
   SecurityServiceStart,
   CoreAuthenticationService,
   CoreAuditService,
+  CoreOlsService,
+  CoreScopedOlsService,
+  OlsFilterVisibleParams,
+  OlsGetPermissionsParams,
+  OlsGetReadFilterParams,
+  OlsObjectAccessParams,
+  OlsValidateInitialAclParams,
   CoreServiceAccountsService,
   ServiceAccount,
   CreateServiceAccountParams,
@@ -479,6 +486,8 @@ export type {
   ISavedObjectsOlsExtension,
   OlsObject,
   OlsRepositoryOperation,
+  SavedObjectsAuditOutcome,
+  SavedObjectsAuditScope,
   SavedObjectsExtensions,
 } from '@kbn/core-saved-objects-server';
 export {

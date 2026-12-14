@@ -78,7 +78,7 @@ describe('Streams Plugin', () => {
   describe('navigationStatus$', () => {
     const getNavigationStatus = async (
       capabilities: Record<string, Record<string, boolean>>,
-      { canvasEnabled = true }: { canvasEnabled?: boolean } = {}
+      { canvasEnabled = true, projectType }: { canvasEnabled?: boolean; projectType?: string } = {}
     ) => {
       let IsolatedPlugin: typeof Plugin = Plugin;
       // The status observable is memoized per module, so each case needs a fresh module.
@@ -86,7 +86,7 @@ describe('Streams Plugin', () => {
         ({ Plugin: IsolatedPlugin } = jest.requireActual<typeof import('./plugin')>('./plugin'));
       });
       const isolatedPlugin = new IsolatedPlugin({
-        env: { packageInfo: { buildFlavor: 'traditional' } },
+        env: { packageInfo: { buildFlavor: projectType ? 'serverless' : 'traditional' } },
         config: { get: () => ({}) },
         logger: { get: () => ({ error: jest.fn() }) },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -99,7 +99,11 @@ describe('Streams Plugin', () => {
       coreStart.uiSettings.get.mockImplementation((key: string) =>
         key === 'observability:streamsEnableCanvas' ? canvasEnabled : undefined
       );
-      const { navigationStatus$ } = isolatedPlugin.start(coreStart, {});
+      const { navigationStatus$ } = isolatedPlugin.start(
+        coreStart,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (projectType ? { cloud: { serverless: { projectType } } } : {}) as any
+      );
       return firstValueFrom(navigationStatus$);
     };
 
@@ -130,6 +134,21 @@ describe('Streams Plugin', () => {
     it('is disabled without either show capability', async () => {
       await expect(
         getNavigationStatus({ streams: { show: false }, streamsV2: { show: false } })
+      ).resolves.toEqual({ status: 'disabled' });
+    });
+
+    it.each(['observability', 'security', 'search'])(
+      'is enabled in serverless %s projects',
+      async (projectType) => {
+        await expect(
+          getNavigationStatus({ streams: { show: true } }, { projectType })
+        ).resolves.toEqual({ status: 'enabled' });
+      }
+    );
+
+    it('is disabled in other serverless project types', async () => {
+      await expect(
+        getNavigationStatus({ streams: { show: true } }, { projectType: 'vectordb' })
       ).resolves.toEqual({ status: 'disabled' });
     });
   });

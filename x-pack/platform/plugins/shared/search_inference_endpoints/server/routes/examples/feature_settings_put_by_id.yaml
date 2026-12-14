@@ -29,7 +29,7 @@ responses:
                   endpoints:
                     - id: .eis-claude-3.7-sonnet
   400:
-    description: The feature_id is unknown, a model is listed twice, or a reasoning effort is not supported by the model.
+    description: The feature_id is unknown, the model list is empty, a model is listed twice, or a reasoning effort is not supported by the model.
     content:
       application/json:
         examples:

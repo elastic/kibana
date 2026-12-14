@@ -14,6 +14,7 @@ import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
 import { ESQLVariableType, ControlTriggerSource } from '@kbn/esql-types';
 import {
   registerCustomCommands,
+  addCommentLineAction,
   addEditorKeyBindings,
   type MonacoCommandDependencies,
 } from './custom_editor_commands';
@@ -271,6 +272,38 @@ describe('Custom Editor Commands', () => {
       findAction(monaco.KeyMod.Shift | monaco.KeyCode.Enter).run(mockEditor);
 
       expect(mockEditor.trigger).toHaveBeenCalledWith('keyboard', 'type', { text: '\n' });
+    });
+  });
+
+  describe('addCommentLineAction', () => {
+    it('registers a scoped action for Cmd/Ctrl+/, rather than a page-wide command', () => {
+      addCommentLineAction(mockEditor, jest.fn());
+
+      expect(mockEditor.addCommand).not.toHaveBeenCalled();
+      expect(mockEditor.addAction).toHaveBeenCalledTimes(1);
+      expect(mockEditor.addAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'esql.commentLine',
+          // eslint-disable-next-line no-bitwise
+          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash],
+        })
+      );
+    });
+
+    it('toggles the comment on the line when the action runs', () => {
+      const onCommentLine = jest.fn();
+      addCommentLineAction(mockEditor, onCommentLine);
+
+      (mockEditor.addAction as jest.Mock).mock.calls[0][0].run();
+
+      expect(onCommentLine).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns the disposable of the action', () => {
+      const disposable = { dispose: jest.fn() };
+      (mockEditor.addAction as jest.Mock).mockReturnValueOnce(disposable);
+
+      expect(addCommentLineAction(mockEditor, jest.fn())).toBe(disposable);
     });
   });
 });
