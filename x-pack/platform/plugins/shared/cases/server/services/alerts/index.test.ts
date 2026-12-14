@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import {
   elasticsearchServiceMock,
   loggingSystemMock,
@@ -954,6 +955,51 @@ describe('updateAlertsStatus', () => {
           alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
         ).rejects.toThrow(/Referenced alert\(s\) do not belong to space space1: alert-1/);
         expect(esClient.search).not.toHaveBeenCalled();
+      });
+
+      it('authorizes the violating hits before rejecting them, so an unreadable alert gets the RBAC error', async () => {
+        internalEsClient.mget.mockResolvedValueOnce(
+          mgetDocs([{ _id: 'alert-1', error: aliasError }])
+        );
+        internalEsClient.search.mockResolvedValueOnce(violationHits(['alert-1']));
+        alertsClient.ensureAllAlertsAuthorizedRead
+          .mockResolvedValueOnce(undefined)
+          .mockRejectedValueOnce(Boom.forbidden('Unauthorized to get alert-1'));
+
+        const error = await alertService
+          .ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+          .catch((e) => e);
+
+        expect(error.message).toMatch(/Failed to authorize alerts/);
+        expect(error.message).not.toMatch(/do not belong to space/);
+        expect(error.boomify().output.statusCode).toBe(403);
+      });
+
+      it('authorizes the concrete index of the violating hit, not the requested alias', async () => {
+        internalEsClient.mget.mockResolvedValueOnce(
+          mgetDocs([{ _id: 'alert-1', error: aliasError }])
+        );
+        internalEsClient.search.mockResolvedValueOnce(violationHits(['alert-1', 'alert-1']));
+
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).rejects.toThrow(/Referenced alert\(s\) do not belong to space space1: alert-1/);
+
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledTimes(2);
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenLastCalledWith({
+          alerts: [{ id: 'alert-1', index: '.internal.alerts-security.alerts-default-000001' }],
+        });
+      });
+
+      it('does not authorize again when the fallback finds no violation', async () => {
+        internalEsClient.mget.mockResolvedValueOnce(
+          mgetDocs([{ _id: 'alert-1', error: aliasError }])
+        );
+        internalEsClient.search.mockResolvedValueOnce(violationHits([]));
+
+        await alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' });
+
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledTimes(1);
       });
 
       it('lists an id once when several indices return it', async () => {

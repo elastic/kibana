@@ -497,10 +497,13 @@ export class AlertService {
    * `search` would 403 for such a caller and miss alerts that are not yet refreshed.
    *
    * References `mget` cannot resolve (for example the alerts alias once it spans several indices,
-   * where single-document operations fail) fall back to an internal `search` per index. It returns
-   * no document content and only matches violations, so the caller learns nothing beyond the 400
-   * for an id they named. Alerts that cannot be found, and alerts without space ids, whose
-   * visibility the document does not decide, are left alone, matching rule_registry.
+   * where single-document operations fail) fall back to an internal `search` per index. rule_registry
+   * does not authorize those references, so the search returns no document content, only matches
+   * violations, and every hit is authorized as the caller against its concrete `_index` before it is
+   * reported. An unreadable alert therefore gets the RBAC error instead of the space 400, which would
+   * reveal that it exists. The fallback search is not realtime; that is acceptable because it only
+   * covers references RBAC itself skips. Alerts that cannot be found, and alerts without space ids,
+   * whose visibility the document does not decide, are left alone, matching rule_registry.
    */
   private async rejectAlertsOutsideSpace(alerts: AlertInfo[], spaceId: string): Promise<void> {
     const pairs = new Map<string, AlertInfo>();
@@ -541,7 +544,7 @@ export class AlertService {
 
     const violationsByIndex = await pMap(
       Array.from(unresolvedIdsByIndex.entries()),
-      async ([index, idSet]): Promise<string[]> => {
+      async ([index, idSet]): Promise<AlertInfo[]> => {
         const ids = Array.from(idSet);
 
         try {
@@ -560,7 +563,9 @@ export class AlertService {
             allow_no_indices: true,
           });
 
-          return hits.hits.flatMap(({ _id: id }) => (id != null ? [id] : []));
+          return hits.hits.flatMap(({ _id: id, _index: concreteIndex }) =>
+            id != null ? [{ id, index: concreteIndex }] : []
+          );
         } catch (error) {
           if (!AlertService.isRejectedIndexName(error)) {
             throw error;
@@ -576,7 +581,18 @@ export class AlertService {
       { concurrency: MAX_CONCURRENT_SEARCHES }
     );
 
-    violationsByIndex.flat().forEach((id) => outsideSpaceIds.add(id));
+    const violatingPairs = new Map<string, AlertInfo>();
+
+    for (const { id, index } of violationsByIndex.flat()) {
+      violatingPairs.set(JSON.stringify([index, id]), { id, index });
+    }
+
+    if (violatingPairs.size > 0) {
+      await this.alertsClient.ensureAllAlertsAuthorizedRead({
+        alerts: Array.from(violatingPairs.values()),
+      });
+      violatingPairs.forEach(({ id }) => outsideSpaceIds.add(id));
+    }
 
     if (outsideSpaceIds.size > 0) {
       throw Boom.badRequest(
