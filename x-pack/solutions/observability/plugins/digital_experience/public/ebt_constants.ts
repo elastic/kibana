@@ -67,8 +67,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
-  /** The user opens a session's replay from the sessions list. */
+  COPY_ERROR_LINK: 'copyErrorLink',
+  SELECT_TAB: 'selectTab',
   PLAY_REPLAY: 'playReplay',
+  HIDE_REPLAY: 'hideReplay',
   /** The user jumps from the session timeline to one of its page visits. */
   SELECT_PAGE_VISIT: 'selectPageVisit',
   /** The user opens or closes a page visit of a session's journey. */
@@ -137,6 +139,10 @@ export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {
   RELEASE_FILTER: 'mobileReleaseFilter',
   OS_FILTER: 'mobileOsFilter',
+  OS_VERSION_FILTER: 'mobileOsVersionFilter',
+  NETWORK_FILTER: 'mobileNetworkFilter',
+  DEVICE_FILTER: 'mobileDeviceFilter',
+  COUNTRY_FILTER: 'mobileCountryFilter',
   RETRY: 'mobileRetry',
   CLEAR_FILTERS: 'mobileClearFilters',
   COMPARE_TOGGLE: 'mobileCompareToggle',
@@ -207,6 +213,17 @@ export const FRUSTRATION_EBT_ELEMENTS = {
 export const ERRORS_EBT_ELEMENTS = {
   RETRY: 'errorsRetry',
   ERROR: 'errorsError',
+  SAMPLE_SESSION: 'errorsSampleSession',
+  RETRY_DETAILS: 'errorsRetryDetails',
+  RETRY_OCCURRENCE: 'errorsRetryOccurrence',
+  OVERVIEW_TAB: 'errorsOverviewTab',
+  OCCURRENCES_TAB: 'errorsOccurrencesTab',
+  OCCURRENCE_STEP: 'errorsOccurrenceStep',
+  OCCURRENCE_REPLAY: 'errorsOccurrenceReplay',
+  OCCURRENCE_TRACE: 'errorsOccurrenceTrace',
+  OCCURRENCE_SESSION: 'errorsOccurrenceSession',
+  COPY_LINK: 'errorsCopyLink',
+  CLEAR_SELECTION: 'errorsClearSelection',
   VIEW_ALL: 'errorsViewAll',
   CLEAR_KUERY: 'errorsClearKuery',
 } as const;

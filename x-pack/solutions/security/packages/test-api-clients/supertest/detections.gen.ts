@@ -34,6 +34,10 @@ import type {
 import type { FinalizeAlertsMigrationRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/signals_migration/finalize_signals_migration/finalize_signals_migration.gen';
 import type { FindRulesRequestQueryInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/find_rules/find_rules_route.gen';
 import type { ImportRulesRequestQueryInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/import_rules/import_rules_route.gen';
+import type {
+  PatchGapAutoFillSchedulerRequestBodyInput,
+  UpsertGapAutoFillSchedulerRequestBodyInput,
+} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
 import type { PatchRuleRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/patch_rule/patch_rule_route.gen';
 import type {
   PerformRulesBulkActionRequestQueryInput,
@@ -206,6 +210,21 @@ Call `GET /api/detection_engine/index` first to confirm the index that will be r
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
+      * Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+      */
+  deleteGapAutoFillScheduler(kibanaSpace: string = 'default') {
+    return supertest
+      .delete(getRouteUrlForSpace('/api/detection_engine/gap_auto_fill_scheduler', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
+  },
+  /**
       * Delete a detection rule using the `rule_id` or `id` field.
 
 The URL query must include one of the following:
@@ -274,6 +293,24 @@ finishes and then call this operation once.
       .query(props.query);
   },
   /**
+      * Retrieve the gap auto fill scheduler of the current Kibana space.
+
+There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
+backfills for execution gaps detected on Security Solution detection rules.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+      */
+  getGapAutoFillScheduler(kibanaSpace: string = 'default') {
+    return supertest
+      .get(getRouteUrlForSpace('/api/detection_engine/gap_auto_fill_scheduler', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
+  },
+  /**
       * Import detection rules from an `.ndjson` file, including actions and exception lists. The request must include:
 - The `Content-Type: multipart/form-data` HTTP header.
 - A link to the `.ndjson` file containing the rules.
@@ -320,6 +357,43 @@ providing you with the most current and effective threat detection capabilities.
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
+  },
+  /**
+      * Update the settings sent in the request body and keep every other setting of the gap auto
+fill scheduler of the current Kibana space as it is. So `{ "enabled": false }` disables a
+customized scheduler without resetting it, and a request that sets one parameter changes
+only that parameter. At least one parameter must be sent. The scheduler must already
+exist: create it with `PUT`.
+
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+feature; the `Trigger manual rule runs` privilege is not required.
+
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written back to their Security
+Solution values on every request; sending them, or any other property, including the
+read-only fields of a `GET` response, is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+      */
+  patchGapAutoFillScheduler(
+    props: PatchGapAutoFillSchedulerProps,
+    kibanaSpace: string = 'default'
+  ) {
+    return supertest
+      .patch(getRouteUrlForSpace('/api/detection_engine/gap_auto_fill_scheduler', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .send(props.body as object);
   },
   /**
       * Update specific fields of an existing detection rule using the `rule_id` or `id` field.
@@ -751,6 +825,45 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .send(props.body as object);
   },
+  /**
+      * Create the gap auto fill scheduler of the current Kibana space, or replace it if it already exists.
+
+The request body is the scheduler's complete configuration: every omitted parameter takes its
+Security Solution default, whether the scheduler is being created or already exists, so
+`{ "enabled": false }` disables the scheduler and resets its other settings to the defaults.
+To change some settings of an existing scheduler and keep the rest, use `PATCH`. Only
+`enabled` is required.
+
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+feature; the `Trigger manual rule runs` privilege is not required.
+
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written to their Security Solution
+values on every request; sending them, or any other property, including the read-only
+fields of a `GET` response, is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+      */
+  upsertGapAutoFillScheduler(
+    props: UpsertGapAutoFillSchedulerProps,
+    kibanaSpace: string = 'default'
+  ) {
+    return supertest
+      .put(getRouteUrlForSpace('/api/detection_engine/gap_auto_fill_scheduler', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .send(props.body as object);
+  },
 });
 
 export function SecuritySolutionApiProvider({ getService }: FtrProviderContext) {
@@ -793,6 +906,9 @@ export interface FindRulesProps {
 }
 export interface ImportRulesProps {
   query: ImportRulesRequestQueryInput;
+}
+export interface PatchGapAutoFillSchedulerProps {
+  body: PatchGapAutoFillSchedulerRequestBodyInput;
 }
 export interface PatchRuleProps {
   body: PatchRuleRequestBodyInput;
@@ -873,4 +989,7 @@ export interface SuggestUserProfilesProps {
 }
 export interface UpdateRuleProps {
   body: UpdateRuleRequestBodyInput;
+}
+export interface UpsertGapAutoFillSchedulerProps {
+  body: UpsertGapAutoFillSchedulerRequestBodyInput;
 }
