@@ -49,6 +49,7 @@ import type { LlmMode, RunManifest } from './manifest';
 import { LLM_MODES, createRunId, getManifestPath, readManifest, writeManifest } from './manifest';
 import { buildRunLabels, collectMetrics, toNdjson, writeToResultsStore } from './collect/collect';
 import { buildMetricQueries } from './collect/queries';
+import { withCanonicalWorkflowIds } from './collect/workflow_id_map';
 
 const RUN_SCRIPT = 'node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs';
 
@@ -373,13 +374,15 @@ export const runCli = (): Promise<void> =>
           from: manifest.load?.startedAt ?? manifest.createdAt,
           to: flagsReader.string('to') ?? collectedAt,
         };
-        const docs = await collectMetrics({
-          esUrl: manifest.project.esUrl,
-          auth: auth.es,
-          queries: buildMetricQueries(window),
-          labels: buildRunLabels(manifest, window, collectedAt),
-          log,
-        });
+        const docs = withCanonicalWorkflowIds(
+          await collectMetrics({
+            esUrl: manifest.project.esUrl,
+            auth: auth.es,
+            queries: buildMetricQueries(window),
+            labels: buildRunLabels(manifest, window, collectedAt),
+            log,
+          })
+        );
 
         const resultsPath = join(
           dirname(getManifestPath(stateDir, manifest.runId)),

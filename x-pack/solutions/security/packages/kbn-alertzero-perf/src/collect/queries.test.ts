@@ -30,6 +30,12 @@ describe('buildMetricQueries', () => {
     expect(tokenUsage?.esql).toContain('BY feature_id = inference.feature_id');
   });
 
+  it('counts cancelled and running workflow executions explicitly', () => {
+    const workflowRuns = buildMetricQueries(window).find(({ name }) => name === 'workflow_runs');
+    expect(workflowRuns?.esql).toContain('cancelled = COUNT(*) WHERE status == "cancelled"');
+    expect(workflowRuns?.esql).toContain('running = COUNT(*) WHERE status == "running"');
+  });
+
   it('rejects window bounds that are not UTC ISO timestamps', () => {
     expect(() => buildMetricQueries({ ...window, to: 'now" OR true' })).toThrow(
       'Window bounds must be UTC ISO timestamps'

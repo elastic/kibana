@@ -28,7 +28,11 @@ node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs down 
 works even if a later step fails. The manifest holds no credentials: `collect` resets the
 project's internal credentials when it needs them. `collect` can run more than once, for example
 every few hours during a long run; every row carries the run id, LLM mode, trigger rate, Kibana
-image and window.
+image and window. `workflow_runs` rows count `completed`, `failed`, `skipped`, `cancelled` and
+`running`, and add `workflow_id_canonical` so legacy ids (for example
+`system-security-alert-analysis` → `system-security-floor-alert-analysis`) line up with current
+Worker paths. Use `mergeWorkflowRunsByCanonicalId` from `src/collect/workflow_id_map.ts` when
+comparing an older baseline NDJSON to a new run.
 
 To set up a stack the runner did not create, pass its URLs. No Cloud API key is needed, and `down`
 leaves the stack running. Geneve runs on obvious-controller, so it cannot reach a local stack; use
