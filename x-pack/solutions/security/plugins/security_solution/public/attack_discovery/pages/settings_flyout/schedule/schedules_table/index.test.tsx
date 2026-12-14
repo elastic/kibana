@@ -512,7 +512,7 @@ describe('SchedulesTable', () => {
         fireEvent.click(getByTestId('schedulesTableBulkDeleteButton'));
       });
       act(() => {
-        fireEvent.click(getAllByText('Delete')[1]);
+        fireEvent.click(getAllByText('Delete')[0]);
       });
 
       await waitFor(() => {

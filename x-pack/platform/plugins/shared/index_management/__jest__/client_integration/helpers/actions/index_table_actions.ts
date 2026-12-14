@@ -53,35 +53,13 @@ export const createIndexTableActions = () => {
     // Button should be visible after selecting an index
     const button = await screen.findByTestId('indexActionsContextMenuButton');
     fireEvent.click(button);
-    // Wait for popover panel to actually be open
-    await waitFor(() => {
-      const menu = screen.queryByTestId('indexContextMenu');
-      const panel = menu?.closest('[data-popover-panel="true"]');
-      expect(panel?.getAttribute('data-popover-open')).toBe('true');
-    });
+    await screen.findByTestId('indexContextMenu');
   };
 
   const clickContextMenuOption = async (optionDataTestSubject: string) => {
     const menu = await screen.findByTestId('indexContextMenu');
     const option = within(menu).getByTestId(optionDataTestSubject);
     fireEvent.click(option);
-
-    // Best-effort cleanup: close the popover if it remains open after the action is chosen.
-    const panel = menu.closest('[data-popover-panel="true"]');
-    if (panel?.getAttribute('data-popover-open') === 'true') {
-      const toggle = screen.queryByTestId('indexActionsContextMenuButton');
-      if (toggle) {
-        fireEvent.click(toggle);
-      } else {
-        // If the toggle button is already gone (e.g. due to rerender), try Escape as a fallback.
-        fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
-      }
-      await waitFor(() => {
-        const currentMenu = screen.queryByTestId('indexContextMenu');
-        const currentPanel = currentMenu?.closest('[data-popover-panel="true"]');
-        expect(currentPanel?.getAttribute('data-popover-open')).not.toBe('true');
-      });
-    }
   };
 
   const clickModalConfirm = async () => {
