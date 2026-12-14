@@ -8,6 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import Boom from '@hapi/boom';
 import type { Logger } from '@kbn/core/server';
+import { getRunAsServiceAccountId } from '@kbn/workflows';
 
 import { bulkIndexWithOccRetry, toOccHit } from './bulk_occ_index';
 import { paginateWithSearchAfter } from './paginate_with_search_after';
@@ -102,7 +103,10 @@ export const disableAllWorkflows = async (params: {
           mutate: (hit) => {
             assertCanEdit?.(hit._source, hit._id);
             // This runs again on the refreshed document after an OCC conflict.
-            if (hit._source.definition?.settings?.run_as && !canModifyBoundWorkflows) {
+            if (
+              getRunAsServiceAccountId(hit._source.definition?.settings) &&
+              !canModifyBoundWorkflows
+            ) {
               throw Boom.forbidden(
                 'Modifying a service-account workflow requires manage_security.'
               );

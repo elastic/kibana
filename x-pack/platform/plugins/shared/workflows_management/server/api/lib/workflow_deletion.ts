@@ -291,6 +291,7 @@ const hardDeleteWorkflows = async (
   spaceId: string,
   failures: Array<{ id: string; error: string }>,
   deps: {
+    afterPurge?: (document: WorkflowProperties) => Promise<void>;
     acknowledgeAclLoss?: boolean;
     workflowExecutionsDataClient: WorkflowExecutionsDataClient;
     stepExecutionsDataClient: StepExecutionsDataClient;
@@ -387,6 +388,7 @@ const hardDeleteWorkflows = async (
     try {
       await client.delete({ id, ...concurrencyMetadata(hit) });
       successfulIds.push(id);
+      if (hit._source) await deps.afterPurge?.(hit._source);
     } catch (error) {
       failures.push({
         id,
@@ -585,6 +587,7 @@ const deleteBoundWorkflow = async (
       }
       throw error;
     }
+    await params.afterPurge?.(document);
   } else {
     await write({ ...document, enabled: false, deleted_at: new Date() }, guarded);
   }
@@ -605,6 +608,7 @@ export const deleteWorkflows = async (params: {
   purgeExecutions?: boolean;
   acknowledgeAclLoss?: boolean;
   assertCanDelete?: (workflow: WorkflowProperties, id: string) => void;
+  afterPurge?: (document: WorkflowProperties) => Promise<void>;
   guardedDelete?: GuardedWorkflowDeletion;
   guardedBatch?: OccWorkflowHit[];
   deferCleanup?: boolean;
@@ -674,6 +678,7 @@ export const deleteWorkflows = async (params: {
 
   if (force) {
     return hardDeleteWorkflows(ids, hits, client, spaceId, failures, {
+      afterPurge: params.afterPurge,
       acknowledgeAclLoss: params.acknowledgeAclLoss,
       workflowExecutionsDataClient,
       stepExecutionsDataClient,

@@ -8,6 +8,7 @@
 import Boom from '@hapi/boom';
 import isEqual from 'lodash/isEqual';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
+import { getRunAsServiceAccountId } from '@kbn/workflows';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 
@@ -154,7 +155,7 @@ export const ensureManagedWorkflowUpgradePreservesBinding = async ({
   options: IndexWorkflowDocumentOptions;
 }): Promise<void> => {
   const upgrade = options.managedWorkflowUpgrade;
-  const accountId = previous?.definition?.settings?.run_as;
+  const accountId = getRunAsServiceAccountId(previous?.definition?.settings);
   if (
     !upgrade ||
     options.request ||
@@ -162,7 +163,7 @@ export const ensureManagedWorkflowUpgradePreservesBinding = async ({
     options.ifSeqNo == null ||
     options.ifPrimaryTerm == null ||
     !accountId ||
-    accountId !== document.definition?.settings?.run_as ||
+    accountId !== getRunAsServiceAccountId(document.definition?.settings) ||
     !previous?.managed ||
     !document.managed ||
     previous.deleted_at ||

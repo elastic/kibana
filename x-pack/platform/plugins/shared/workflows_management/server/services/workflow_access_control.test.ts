@@ -127,9 +127,23 @@ describe('WorkflowAccessControlService', () => {
         elasticsearch: { cluster: ['manage_security'], index: {} },
       });
       expect(results[0].run_as_permissions).toEqual({
-        owner: { allowed: true },
-        initiator: { allowed: true },
+        owner: { allowed: false },
+        initiator: { allowed: false },
         service_account: { allowed: false, reason: 'needs_bind_permission' },
+      });
+    });
+
+    it('allows only the supported mode for a creator with the flag enabled', async () => {
+      const enabled = new WorkflowAccessControlService(
+        core,
+        crud,
+        authz,
+        new WorkflowIdentities(() => core, true)
+      );
+      expect((await enabled.toDto(document, request)).run_as_permissions).toEqual({
+        owner: { allowed: true },
+        initiator: { allowed: false },
+        service_account: { allowed: true },
       });
     });
 
@@ -171,7 +185,7 @@ describe('WorkflowAccessControlService', () => {
       expect(dto.run_as_permissions?.initiator.allowed).toBe(false);
     });
 
-    it('never infers a missing owner from the ACL or createdBy', async () => {
+    it('lets the legacy ACL owner_id opt in without inferring from createdBy or corrupt user modes', async () => {
       const legacy = makeDocument();
       expect(await service.toDto(legacy, request)).not.toHaveProperty('run_as_permissions');
       const enabled = new WorkflowAccessControlService(
@@ -180,12 +194,33 @@ describe('WorkflowAccessControlService', () => {
         authz,
         new WorkflowIdentities(() => core, true)
       );
-      const dto = await enabled.toDto(legacy, request);
-      expect(dto.run_as_permissions?.owner).toEqual({
+      const asOwner = await enabled.toDto(legacy, request);
+      expect(asOwner.run_as_permissions?.owner).toEqual({ allowed: true });
+      expect(asOwner.run_as_permissions?.service_account.allowed).toBe(true);
+
+      const asOther = await enabled.toDto({ ...legacy, owner_id: 'other-owner' }, request);
+      expect(asOther.run_as_permissions?.owner).toEqual({
+        allowed: false,
+        reason: 'not_owner',
+      });
+
+      const noAclOwner = await enabled.toDto({ ...legacy, owner_id: undefined }, request);
+      expect(noAclOwner.run_as_permissions?.owner).toEqual({
         allowed: false,
         reason: 'owner_has_no_profile',
       });
-      expect(dto.run_as_permissions?.service_account.allowed).toBe(true);
+
+      const corruptOwnerMode = await enabled.toDto(
+        {
+          ...legacy,
+          definition: { ...legacy.definition!, settings: { run_as: 'owner' } },
+        },
+        request
+      );
+      expect(corruptOwnerMode.run_as_permissions?.owner).toEqual({
+        allowed: false,
+        reason: 'owner_has_no_profile',
+      });
     });
   });
 

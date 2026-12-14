@@ -40,12 +40,31 @@ describe('getRunAsPermissions', () => {
   const allowed = { allowed: true };
   const notOwner = { allowed: false, reason: 'not_owner' };
 
-  it('lets the creator select either mode without bind permission', () => {
+  it('lets the creator select either mode without bind permission when unbound', () => {
     expect(getRunAsPermissions({ ...input, canBind: false })).toEqual({
       owner: allowed,
       initiator: allowed,
       service_account: { allowed: false, reason: 'needs_bind_permission' },
     });
+  });
+
+  it('requires unbind permission only for a creator leaving a service account', () => {
+    const workflow = {
+      ...input.workflow,
+      definition: { ...input.workflow.definition, settings: { run_as: 'kibana/scout' } },
+    };
+    const needsUnbind = { allowed: false, reason: 'needs_unbind_permission' };
+    expect(getRunAsPermissions({ ...input, workflow, canBind: false })).toEqual({
+      owner: needsUnbind,
+      initiator: needsUnbind,
+      service_account: { allowed: false, reason: 'needs_bind_permission' },
+    });
+    expect(getRunAsPermissions({ ...input, workflow })).toEqual({
+      owner: allowed,
+      initiator: allowed,
+      service_account: allowed,
+    });
+    expect(getRunAsPermissions({ ...input, workflow, caller: editor }).owner).toEqual(notOwner);
   });
 
   it('lets another editor with bind switch away from owner mode to a service account', () => {
@@ -76,6 +95,34 @@ describe('getRunAsPermissions', () => {
       });
     }
   );
+
+  it('lets the legacy ACL owner_id opt in when run_as_owner is absent on a non-user-mode workflow', () => {
+    const legacy = {
+      owner_id: creator.profile_uid,
+      definition: { triggers: [{ type: 'manual' }] },
+    };
+    expect(getRunAsPermissions({ ...input, workflow: legacy, canBind: false })).toEqual({
+      owner: allowed,
+      initiator: allowed,
+      service_account: { allowed: false, reason: 'needs_bind_permission' },
+    });
+    expect(getRunAsPermissions({ ...input, workflow: legacy, caller: editor })).toEqual({
+      owner: notOwner,
+      initiator: notOwner,
+      service_account: allowed,
+    });
+    // Never falls back when the workflow is already in a user mode with missing run_as_owner.
+    const corruptOwner = {
+      owner_id: creator.profile_uid,
+      definition: { settings: { run_as: 'owner' }, triggers: [{ type: 'manual' }] },
+    };
+    const noProfile = { allowed: false, reason: 'owner_has_no_profile' };
+    expect(getRunAsPermissions({ ...input, workflow: corruptOwner })).toEqual({
+      owner: noProfile,
+      initiator: noProfile,
+      service_account: allowed,
+    });
+  });
 
   it('allows Initiator for a form trigger alongside manual', () => {
     const workflow = {

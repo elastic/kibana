@@ -17,6 +17,7 @@ import {
 import type { DotKeysOf, DotObject, JsonValue, RecursivePartial } from '@kbn/utility-types';
 import { lazySchema, z } from '@kbn/zod/v4';
 import type { WorkflowAccessSubject, WorkflowPermissions } from '../common/access_control';
+import { workflowAccessControlSchema } from '../common/access_control';
 import { WORKFLOW_TEMPLATE_ORIGINS } from '../common/constants';
 import {
   type RunAsOwner,
@@ -480,30 +481,41 @@ export type EsWorkflowCreate = Omit<
 export const MAX_WORKFLOW_YAML_LENGTH = 1_048_576;
 const MAX_BULK_CREATE_WORKFLOWS = 500;
 
-export const CreateWorkflowCommandSchema = z.object({
-  yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH),
-  id: z
-    .string()
-    .min(HUMAN_READABLE_ID_MIN_LENGTH)
-    .max(HUMAN_READABLE_ID_MAX_LENGTH)
-    .regex(HUMAN_READABLE_ID_PATTERN)
-    .optional(),
-});
-export type CreateWorkflowCommand = z.infer<typeof CreateWorkflowCommandSchema>;
+export const CreateWorkflowCommandSchema = lazySchema(() =>
+  z.object({
+    yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH),
+    access_control: workflowAccessControlSchema.optional(),
+    id: z
+      .string()
+      .min(HUMAN_READABLE_ID_MIN_LENGTH)
+      .max(HUMAN_READABLE_ID_MAX_LENGTH)
+      .regex(HUMAN_READABLE_ID_PATTERN)
+      .optional(),
+  })
+);
+export type CreateWorkflowCommand = z.input<typeof CreateWorkflowCommandSchema>;
 
 export const BulkCreateWorkflowsCommandSchema = z.object({
   workflows: z.array(CreateWorkflowCommandSchema).max(MAX_BULK_CREATE_WORKFLOWS),
 });
 
-export type BulkCreateWorkflowsCommand = z.infer<typeof BulkCreateWorkflowsCommandSchema>;
+export type BulkCreateWorkflowsCommand = z.input<typeof BulkCreateWorkflowsCommandSchema>;
 
-export const UpdateWorkflowCommandSchema = z.object({
-  name: z.string(),
-  description: z.string().optional(),
-  enabled: z.boolean(),
-  tags: z.array(z.string()),
-  yaml: z.string(),
-});
+export const UpdateWorkflowCommandSchema = lazySchema(() =>
+  z.object({
+    name: z.string(),
+    description: z.string().optional(),
+    enabled: z.boolean(),
+    tags: z.array(z.string()),
+    yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH),
+    access_control: workflowAccessControlSchema.optional(),
+    version: z.number().int().positive().optional(),
+    // Definition versions intentionally do not advance for ACL-only updates.
+    if_last_updated_at: z.string().max(64).optional(),
+  })
+);
+
+export type UpdateWorkflowCommand = Partial<z.input<typeof UpdateWorkflowCommandSchema>>;
 
 export const SearchWorkflowCommandSchema = z.object({
   triggerType: z.string().optional(),
@@ -557,6 +569,9 @@ export type ResumeWorkflowExecutionResponseDto = z.infer<
 
 export interface UpdatedWorkflowResponseDto {
   id: string;
+  version?: number;
+  run_as_needs_repair?: boolean;
+  run_as_error?: 'missing_metadata' | 'access_denied' | 'unavailable';
   lastUpdatedAt: string;
   lastUpdatedBy: string | undefined;
   enabled: boolean;
@@ -568,6 +583,8 @@ interface WorkflowAccessDto extends WorkflowAccessSubject {
   permissions?: WorkflowPermissions;
   run_as_owner?: RunAsOwner;
   run_as_permissions?: RunAsPermissions;
+  run_as_needs_repair?: boolean;
+  run_as_error?: 'missing_metadata' | 'access_denied' | 'unavailable';
 }
 
 export interface WorkflowDetailDto extends WorkflowAccessDto {

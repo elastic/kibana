@@ -48,3 +48,18 @@ export type {
 
 export { computeDefinitionBinding } from './lib/definition_binding';
 export type { DefinitionBindingInput } from './lib/definition_binding';
+export {
+  OWNER_CREDENTIAL_TYPE,
+  authenticateOwnerCredentialRequest,
+  checkOwnerProfilesExecuteAccess,
+  getOwnerCredentialId,
+  getOwnerCredentialParams,
+  verifyStoredOwnerCredential,
+} from './lib/owner_credential';
+export type {
+  OwnerCredentialCheckResult,
+  OwnerCredentialExpectation,
+  OwnerCredentialParams,
+  OwnerCredentialStoreReader,
+  OwnerProfilePrivilegeChecker,
+} from './lib/owner_credential';

@@ -11,6 +11,7 @@ export type {
   // commands
   BulkCreateWorkflowsCommand,
   CreateWorkflowCommand,
+  UpdateWorkflowCommand,
   // elasticsearch documents types
   EsWorkflow,
   EsWorkflowCreate,

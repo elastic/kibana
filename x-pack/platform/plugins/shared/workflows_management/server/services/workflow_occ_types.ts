@@ -6,6 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+import type { CreateWorkflowCommand } from '@kbn/workflows';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
 export interface WorkflowDocumentGetOptions {
@@ -32,6 +33,7 @@ export interface ManagedWorkflowOrphan {
 }
 
 export interface IndexWorkflowDocumentOptions {
+  accessControl?: CreateWorkflowCommand['access_control'];
   managedWorkflowUpgrade?: ManagedWorkflowUpgrade;
   managedOrphanDisable?: ManagedWorkflowOrphan;
   previousDocument?: WorkflowProperties;
@@ -65,6 +67,7 @@ export type WorkflowDocumentBulkWriteResult =
   | { status: 'failed'; error: Error };
 
 export interface ReadModifyWriteWorkflowDocumentParams {
+  accessControl?: CreateWorkflowCommand['access_control'];
   request?: KibanaRequest;
   mutate: (existing: WorkflowProperties) => WorkflowProperties;
   maxRetries?: number;

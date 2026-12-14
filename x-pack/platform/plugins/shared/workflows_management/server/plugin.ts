@@ -32,6 +32,7 @@ import { getWorkflowsManagementFeatureConfig } from './features';
 import { registerFormEventTypes } from './forms/form_events';
 import { WorkflowFormsService } from './forms/workflow_forms_service';
 import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
+import { registerOwnerCredentialOwner } from './services/owner_credential_provider';
 import { registerConnectorEventTriggers } from './triggers/register_connector_event_triggers';
 import type {
   WorkflowsRequestHandlerContext,
@@ -74,6 +75,7 @@ export class WorkflowsPlugin implements Plugin<
     this.logger.debug('Workflows Management: Setup');
 
     registerUISettings(core, plugins, { formsEnabled: this.config.forms.enabled });
+    if (plugins.taskManager) registerOwnerCredentialOwner(plugins.taskManager);
     registerLibraryEventTypes(core.analytics);
     const usageCounter = plugins.usageCollection?.createUsageCounter('workflowsManagement');
     if (plugins.usageCollection) {

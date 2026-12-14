@@ -24,6 +24,7 @@ import type {
 } from '@kbn/workflows-execution-engine/server';
 import { WorkflowConflictError, WorkflowValidationError } from '@kbn/workflows-yaml';
 
+import { OwnerCredentialProvider } from './owner_credential_provider';
 import type { WorkflowCrudDeps } from './types';
 import { WorkflowCrudService } from './workflow_crud_service';
 import type { WorkflowExecutionQueryService } from './workflow_execution_query_service';
@@ -212,7 +213,9 @@ describe('WorkflowCrudService', () => {
     const command = { id: 'new-workflow', yaml: lightweightWorkflowYaml, ...forged };
     const setup = (runAsModesEnabled = true) => {
       const core = coreMock.createStart();
-      const request = httpServerMock.createKibanaRequest();
+      const request = httpServerMock.createKibanaRequest({
+        spaceId: 'default',
+      });
       jest
         .mocked(core.security.authc.getPrincipal)
         .mockReturnValue({ type: 'api_key', apiKeyId: 'key', variant: 'uiam' });
@@ -227,6 +230,314 @@ describe('WorkflowCrudService', () => {
       client.search.mockResolvedValue({ hits: { hits: [] } });
       return { core, request, client, service: new WorkflowCrudService(deps) };
     };
+
+    describe('Owner saves', () => {
+      const yaml = `${lightweightWorkflowYaml}\nsettings:\n  run_as: owner`;
+      const existing = {
+        run_as_owner: owner,
+        owner_id: owner.profile_uid,
+        workflowUid: 'uid',
+        version: 5,
+        access_control: { access_mode: 'public' as const, entries: [] },
+      };
+      const active = { ...existing, yaml, run_as_activation_id: 'activation' };
+      const update = (source = makeSource(existing), enabled = true) => {
+        const context = setup(enabled);
+        context.client.search.mockResolvedValue({
+          hits: { hits: [occSearchHit('existing', source)] },
+        });
+        return {
+          ...context,
+          save: (change: Parameters<WorkflowCrudService['updateWorkflow']>[1]) =>
+            context.service.updateWorkflow('existing', change, 'default', context.request, {
+              isManaged: false,
+            }),
+        };
+      };
+
+      beforeEach(() => {
+        jest.spyOn(OwnerCredentialProvider.prototype, 'afterWrite').mockResolvedValue();
+        jest.spyOn(OwnerCredentialProvider.prototype, 'invalidate').mockResolvedValue();
+        jest.spyOn(OwnerCredentialProvider.prototype, 'repair').mockResolvedValue();
+        jest
+          .spyOn(OwnerCredentialProvider.prototype, 'status')
+          .mockResolvedValue({ run_as_needs_repair: true });
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      it.each([false, true])(
+        'creates Owner with explicit public access=%s in one write',
+        async (share) => {
+          const { client, request, service } = setup();
+          const result = await service.createWorkflow(
+            {
+              yaml,
+              ...(share && {
+                access_control: { access_mode: 'public' as const },
+              }),
+            },
+            'default',
+            request
+          );
+          expect(client.index).toHaveBeenCalledTimes(1);
+          const { document } = client.index.mock.calls[0][0];
+          expect(document).toMatchObject({
+            owner_id: owner.profile_uid,
+            run_as_owner: owner,
+            run_as_activation_id: expect.any(String),
+            access_control: {
+              access_mode: share ? 'public' : 'private',
+              entries: [],
+            },
+          });
+          expect(result.run_as_needs_repair).toBe(true);
+          expect(result).not.toHaveProperty('run_as_activation_id');
+          expect(OwnerCredentialProvider.prototype.afterWrite).toHaveBeenCalledWith(
+            null,
+            document,
+            request
+          );
+        }
+      );
+
+      it('applies private once on entry, even over a public ACL', async () => {
+        const { client, save } = update();
+        await expect(save({ yaml, version: 5 })).resolves.toMatchObject({
+          version: 6,
+        });
+        expect(client.index).toHaveBeenCalledWith(
+          expect.objectContaining({
+            if_seq_no: 5,
+            if_primary_term: 1,
+            document: expect.objectContaining({
+              yaml,
+              access_control: { access_mode: 'private', entries: [] },
+              run_as_activation_id: expect.any(String),
+            }),
+          })
+        );
+      });
+
+      it('allows explicit public on entry and an ACL-only change at the same definition version', async () => {
+        const { client, save } = update();
+        const result = await save({
+          yaml,
+          access_control: { access_mode: 'public' },
+        });
+        const { document } = client.index.mock.calls[0][0];
+        expect(document.access_control.access_mode).toBe('public');
+        client.search.mockResolvedValue({
+          hits: { hits: [occSearchHit('existing', document)] },
+        });
+        await save({
+          yaml,
+          access_control: { access_mode: 'private' },
+          version: result.version,
+          if_last_updated_at: result.lastUpdatedAt,
+        });
+        expect(client.index.mock.calls[1][0].document).toMatchObject({
+          version: result.version,
+          yaml,
+          run_as_activation_id: document.run_as_activation_id,
+          access_control: { access_mode: 'private' },
+        });
+        expect(OwnerCredentialProvider.prototype.afterWrite).toHaveBeenCalledTimes(1);
+      });
+
+      it('requires fresh public consent and a new activation on re-entry', async () => {
+        const { client, save, request } = update(makeSource(active));
+        await save({ yaml: lightweightWorkflowYaml });
+        const left = client.index.mock.calls[0][0].document;
+        expect(left).not.toHaveProperty('run_as_activation_id');
+        expect(left.access_control.access_mode).toBe('public');
+        client.search.mockResolvedValue({ hits: { hits: [occSearchHit('existing', left)] } });
+        await save({ yaml });
+        const reentered = client.index.mock.calls[1][0].document;
+        expect(reentered.access_control).toEqual({ access_mode: 'private', entries: [] });
+        expect(reentered.run_as_activation_id).toEqual(expect.any(String));
+        expect(reentered.run_as_activation_id).not.toBe(active.run_as_activation_id);
+        expect(OwnerCredentialProvider.prototype.afterWrite).toHaveBeenNthCalledWith(
+          2,
+          left,
+          reentered,
+          request
+        );
+      });
+
+      it.each([{ version: 4 }, { if_last_updated_at: '2023-01-01T00:00:00.000Z' }])(
+        'rejects stale save %j without changing access or activating',
+        async (guard) => {
+          const { client, save } = update();
+          await expect(
+            save({ yaml, ...guard, access_control: { access_mode: 'private' } })
+          ).rejects.toBeInstanceOf(WorkflowConflictError);
+          expect(client.index).not.toHaveBeenCalled();
+          expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
+        }
+      );
+
+      it.each([true, false])(
+        'lets an editor keep Owner on an invalid draft without re-keying (flag=%s)',
+        async (enabled) => {
+          const { client, save } = update(
+            makeSource({
+              ...active,
+              ...stored,
+              owner_id: stored.run_as_owner.profile_uid,
+              valid: false,
+            }),
+            enabled
+          );
+          await save({ yaml: `${yaml}\n# edit` });
+          expect(client.index.mock.calls[0][0].document).toMatchObject({
+            ...stored,
+            access_control: existing.access_control,
+          });
+          await expect(
+            save({ yaml, access_control: { access_mode: 'private' } })
+          ).rejects.toThrow();
+          expect(client.index).toHaveBeenCalledTimes(1);
+          expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
+        }
+      );
+
+      it.each([
+        [existing, yaml.replace('owner', 'initiator')],
+        [{ ...existing, run_as_owner: undefined, owner_id: undefined }, yaml],
+        [{ ...existing, run_as_owner: undefined, owner_id: 'bob-profile' }, yaml],
+        [{ ...active, run_as_owner: undefined }, lightweightWorkflowYaml],
+        [{ ...existing, ...stored }, yaml],
+        [{ ...active, ...stored }, lightweightWorkflowYaml],
+      ] as const)(
+        'rejects unsupported or unauthorized transitions from %j',
+        async (source, next) => {
+          const { client, save } = update(makeSource(source));
+          await expect(save({ yaml: next })).rejects.toThrow(
+            /initiator|owner_has_no_profile|Only bob|Only the workflow owner/
+          );
+          expect(client.index).not.toHaveBeenCalled();
+          expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
+        }
+      );
+
+      it('lets the legacy ACL owner_id opt a pre-Run-as workflow into Owner and stamps run_as_owner', async () => {
+        const legacy = { ...existing, run_as_owner: undefined };
+        const ownerUpdate = update(makeSource(legacy));
+        await ownerUpdate.save({ yaml });
+        const ownerDoc = ownerUpdate.client.index.mock.calls[0][0].document;
+        expect(ownerDoc).toMatchObject({
+          owner_id: owner.profile_uid,
+          run_as_owner: owner,
+          access_control: { access_mode: 'private', entries: [] },
+        });
+        expect(ownerDoc.run_as_activation_id).toEqual(expect.any(String));
+        expect(OwnerCredentialProvider.prototype.afterWrite).toHaveBeenCalledTimes(1);
+      });
+
+      it('checks overwrite against the stored creator, never the importer', async () => {
+        const { client, service, request } = update(makeSource({ ...existing, ...stored }));
+        const result = await service.bulkCreateWorkflows(
+          [{ id: 'existing', yaml }],
+          'default',
+          request,
+          { overwrite: true }
+        );
+        expect(result.failed).toEqual([
+          expect.objectContaining({
+            error: expect.stringContaining('Only bob'),
+          }),
+        ]);
+        expect(client.index).not.toHaveBeenCalled();
+        expect(client.bulk).not.toHaveBeenCalled();
+      });
+
+      it.each([false, true])(
+        'keeps explicit access on a fresh import (overwrite=%s)',
+        async (overwrite) => {
+          const { service, request, client } = setup();
+          const result = await service.bulkCreateWorkflows(
+            [{ id: 'fresh', yaml, access_control: { access_mode: 'public' } }],
+            'default',
+            request,
+            { overwrite }
+          );
+          expect(result.failed).toEqual([]);
+          expect(result.created[0]).toMatchObject({
+            access_control: { access_mode: 'public' },
+            run_as_owner: owner,
+          });
+          expect(client.index.mock.calls[0][0].document.run_as_activation_id).toEqual(
+            expect.any(String)
+          );
+          expect(OwnerCredentialProvider.prototype.afterWrite).toHaveBeenCalledTimes(1);
+        }
+      );
+
+      it('rechecks the last update on an OCC retry without creating a losing credential', async () => {
+        const { save, client } = update();
+        const first = makeSource(existing);
+        const winner = { ...first, updated_at: '2026-01-01T00:00:00.000Z' };
+        client.search
+          .mockResolvedValueOnce({ hits: { hits: [occSearchHit('existing', first)] } })
+          .mockResolvedValue({ hits: { hits: [occSearchHit('existing', winner, 6)] } });
+        client.index.mockRejectedValueOnce(
+          Object.assign(new Error('conflict'), { statusCode: 409 })
+        );
+        await expect(
+          save({
+            yaml,
+            if_last_updated_at: first.updated_at,
+            access_control: { access_mode: 'public' },
+          })
+        ).rejects.toBeInstanceOf(WorkflowConflictError);
+        expect(client.index).toHaveBeenCalledTimes(1);
+        expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
+      });
+
+      it('preserves the task on soft delete and invalidates only after purge', async () => {
+        const { service, request, core } = update(makeSource(active));
+        await service.deleteWorkflows(['existing'], 'default', {}, request);
+        expect(OwnerCredentialProvider.prototype.invalidate).not.toHaveBeenCalled();
+        await service.deleteWorkflows(['existing'], 'default', { force: true }, request);
+        expect(core.elasticsearch.client.asInternalUser.delete).toHaveBeenCalledTimes(1);
+        expect(OwnerCredentialProvider.prototype.invalidate).toHaveBeenCalledWith(
+          expect.objectContaining(active)
+        );
+      });
+
+      it('checks repair status for the detail view only and omits internal metadata', async () => {
+        const { service, request } = update(makeSource(active));
+        await service.getWorkflow('existing', 'default');
+        expect(OwnerCredentialProvider.prototype.status).not.toHaveBeenCalled();
+        const result = await service.getWorkflow('existing', 'default', {
+          runAsStatusFor: request,
+        });
+        expect(result?.run_as_needs_repair).toBe(true);
+        expect(result).not.toHaveProperty('run_as_activation_id');
+      });
+
+      it('repairs the saved activation without writing a document', async () => {
+        const { service, request, client } = update(makeSource(active));
+        await service.repairRunAs('existing', 'default', request);
+        expect(OwnerCredentialProvider.prototype.repair).toHaveBeenCalledWith(
+          expect.objectContaining(active),
+          request
+        );
+        expect(client.index).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        { ...active, run_as_owner: undefined },
+        { ...active, run_as_activation_id: undefined },
+        { ...active, ...stored, owner_id: stored.run_as_owner.profile_uid },
+        existing,
+      ])('does not repair an ineligible activation %j', async (source) => {
+        const { service, request, client } = update(makeSource(source));
+        await expect(service.repairRunAs('existing', 'default', request)).rejects.toThrow();
+        expect(OwnerCredentialProvider.prototype.repair).not.toHaveBeenCalled();
+        expect(client.index).not.toHaveBeenCalled();
+      });
+    });
 
     it('uses one UIAM key creator for the ACL and run owner, ignoring supplied fields', async () => {
       const { core, request, client, service } = setup();
@@ -5234,6 +5545,53 @@ describe('service account mutation race regressions', () => {
     return { core, bindings, client, service: new WorkflowCrudService(deps) };
   };
 
+  it('lets a non-managing editor switch Owner to a service account, but still checks an unchanged binding', async () => {
+    const { service, client, core, bindings } = setupProbe();
+    const request = httpServerMock.createKibanaRequest();
+    core.userProfile.getCurrentProfileId.mockResolvedValue('editor');
+    const source = makeSource({
+      yaml: `${lightweightWorkflowYaml}\nsettings:\n  run_as: owner`,
+      run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'owner' },
+      owner_id: 'owner',
+      run_as_activation_id: 'first',
+      access_control: {
+        access_mode: 'private',
+        entries: [{ type: 'user', role: 'editor', id: 'editor', added_at: '2026-01-01' }],
+      },
+    });
+    client.search.mockResolvedValue({ hits: { hits: [occSearchHit('existing', source)] } });
+    const afterWrite = jest
+      .spyOn(OwnerCredentialProvider.prototype, 'afterWrite')
+      .mockResolvedValue();
+    const save = () =>
+      service.updateWorkflow(
+        'existing',
+        { yaml: `${lightweightWorkflowYaml}\nsettings:\n  run_as: account-a` },
+        'default',
+        request,
+        { isManaged: false }
+      );
+    await save();
+    expect(bindings.bindWorkload).toHaveBeenCalledWith(
+      request,
+      expect.objectContaining({ serviceAccountId: 'account-a' })
+    );
+    const { document } = client.index.mock.calls[0][0];
+    expect(document.access_control).toEqual(source.access_control);
+    expect(document).not.toHaveProperty('run_as_activation_id');
+    expect(afterWrite).toHaveBeenCalledWith(source, document, request);
+    client.search.mockResolvedValue({ hits: { hits: [occSearchHit('existing', document)] } });
+    core.elasticsearch.client.asScoped().asCurrentUser.security.hasPrivileges.mockResolvedValue({
+      username: 'editor',
+      has_all_requested: false,
+      cluster: { manage_security: false },
+      index: {},
+      application: {},
+    });
+    await expect(save()).rejects.toThrow('manage_security');
+    expect(client.index).toHaveBeenCalledTimes(1);
+  });
+
   it.each([false, true])(
     'keeps the first duplicate ID in a mixed ordinary/bound import (bound first=%s)',
     async (boundFirst) => {
@@ -5373,9 +5731,20 @@ describe('managed orphan cleanup without a request', () => {
       },
     });
     client.search.mockResolvedValue({
-      hits: { hits: [{ ...occSearchHit('system-orphan', undefined, 5, 1), _source: source }] },
+      hits: {
+        hits: [
+          {
+            ...occSearchHit('system-orphan', undefined, 5, 1),
+            _source: source,
+          },
+        ],
+      },
     });
-    client.index.mockResolvedValue({ result: 'updated', _seq_no: 6, _primary_term: 1 });
+    client.index.mockResolvedValue({
+      result: 'updated',
+      _seq_no: 6,
+      _primary_term: 1,
+    });
     return {
       core,
       bindings,

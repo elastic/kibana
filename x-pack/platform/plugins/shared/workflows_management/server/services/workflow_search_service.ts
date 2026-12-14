@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import pMap from 'p-map';
 import type { KibanaRequest } from '@kbn/core/server';
 import type {
   EsWorkflowExecution,
@@ -328,19 +329,22 @@ export class WorkflowSearchService {
       sort: esSort,
     });
 
-    const workflows = searchResponse.hits.hits
-      .map<WorkflowListItemDto>((hit) => {
+    const workflows = await pMap(
+      searchResponse.hits.hits,
+      async (hit): Promise<WorkflowListItemDto> => {
         if (!hit._source) {
           throw new Error('Missing _source in search result');
         }
         const workflow = transformStorageDocumentToWorkflowDto(hit._id, hit._source);
         return {
           ...workflow,
+          ...(await this.deps.getRunAsStatus?.(hit._source)),
           description: workflow.description || '',
           definition: workflow.definition,
         };
-      })
-      .filter((workflow): workflow is NonNullable<typeof workflow> => workflow !== null);
+      },
+      { concurrency: 10 }
+    );
 
     if (options?.includeExecutionHistory && workflows.length > 0) {
       const workflowIds = workflows

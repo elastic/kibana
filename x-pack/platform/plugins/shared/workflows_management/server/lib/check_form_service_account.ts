@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getRunAsServiceAccountId } from '@kbn/workflows';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 import type { WorkflowFormAccountReason } from '../../common/forms';
 import type { WorkflowProperties } from '../storage/workflow_storage';
@@ -26,7 +27,7 @@ export const checkFormServiceAccount = async (
     spaceId,
   }: { workflow: WorkflowProperties; workflowId: string; spaceId: string }
 ): Promise<WorkflowFormAccountReason | undefined> => {
-  const accountId = workflow.definition?.settings?.run_as;
+  const accountId = getRunAsServiceAccountId(workflow.definition?.settings);
   if (!accountId) return 'no_service_account';
   if (!serviceAccountBindings.isEnabled()) return 'service_accounts_disabled';
   const coordinates = { workloadType: 'workflow', workloadId: workflowId, spaceId };

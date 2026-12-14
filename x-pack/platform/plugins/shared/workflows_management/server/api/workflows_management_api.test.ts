@@ -1226,6 +1226,40 @@ steps:
         }
       );
 
+      it.each(['owner', 'initiator', 'account-a'])(
+        'refuses a draft that removes %s in workflow and step tests',
+        async (runAs) => {
+          mockWorkflowsService.getWorkflow.mockResolvedValue({
+            ...mockWorkflowDetailDto,
+            definition: null,
+            yaml: `${mockWorkflowYaml}\nsettings:\n  run_as: ${runAs}`,
+          });
+          const workflowId = mockWorkflowDetailDto.id;
+          await expect(
+            api.testWorkflow({
+              workflowId,
+              workflowYaml: mockWorkflowYaml,
+              inputs,
+              spaceId,
+              request: mockRequest,
+            })
+          ).rejects.toThrow('Save the Run as change');
+          await expect(
+            api.testStep(
+              mockWorkflowYaml,
+              'step-one',
+              workflowId,
+              undefined,
+              {},
+              spaceId,
+              mockRequest
+            )
+          ).rejects.toThrow('Save the Run as change');
+          expect(mockWorkflowsExecutionEngine.executeWorkflow).not.toHaveBeenCalled();
+          expect(mockWorkflowsExecutionEngine.executeWorkflowStep).not.toHaveBeenCalled();
+        }
+      );
+
       it('requires manage_security to debug a service-account workflow', async () => {
         mockWorkflowsService.getWorkflow.mockResolvedValue(mockWorkflowDetailDto);
         mockWorkflowsService.validateWorkflow.mockResolvedValue({

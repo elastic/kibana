@@ -20,6 +20,7 @@ import type { AccessControlInput } from '@kbn/entity-access-control';
 import { i18n } from '@kbn/i18n';
 import {
   ExecutionStatus,
+  getRunAsServiceAccountId,
   getWorkflowJsonSchema,
   isTerminalStatus,
   requiresDelegatedIdentity,
@@ -29,12 +30,12 @@ import {
 import type {
   BulkScheduleWorkflowResult,
   CreateWorkflowCommand,
-  EsWorkflow,
   EsWorkflowStepExecution,
   GetAvailableConnectorsResponse,
   ResumeWorkflowExecutionResponseDto,
   TriggerSchemaOptions,
   UpdatedWorkflowResponseDto,
+  UpdateWorkflowCommand,
   ValidateWorkflowResponseDto,
   WorkflowAccessControlRole,
   WorkflowAccessControlUpdateResponseDto,
@@ -134,12 +135,15 @@ import type {
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
 } from '../services/workflow_execution_query_service';
+import { assertDraftRunAsUnchanged } from '../services/workflow_run_as';
 import { ensureWorkflowServiceAccountMutationAuthorized } from '../services/workflow_service_account_binding';
 
 export type SmlIndexAttachmentFn = (params: SmlIndexAttachmentParams) => Promise<void>;
 
-const isEnablementOnlyUpdate = (workflow: Partial<EsWorkflow>): boolean => {
-  const fields = Object.keys(workflow);
+const isEnablementOnlyUpdate = (workflow: UpdateWorkflowCommand): boolean => {
+  const fields = Object.keys(workflow).filter(
+    (key) => key !== 'version' && key !== 'if_last_updated_at'
+  );
   return fields.length === 1 && fields[0] === 'enabled';
 };
 
@@ -362,7 +366,10 @@ const withEnabledState = ({
   definition ? { ...definition, enabled: enabled ?? definition.enabled } : definition;
 
 const hasServiceAccount = (definition: unknown): boolean =>
-  isRecord(definition) && isRecord(definition.settings) && Boolean(definition.settings.run_as);
+  isRecord(definition) &&
+  isRecord(definition.settings) &&
+  typeof definition.settings.run_as === 'string' &&
+  Boolean(getRunAsServiceAccountId({ run_as: definition.settings.run_as }));
 
 /**
  * Whether the YAML is a managed workflow's stored YAML. Users can't save other YAML to a
@@ -452,6 +459,10 @@ export class WorkflowsManagementApi {
     await access.assertAccess(workflow, operation, request, options);
   }
 
+  public async repairRunAs(id: string, spaceId: string, request: KibanaRequest): Promise<void> {
+    return this.workflowsService.repairRunAs(id, spaceId, request);
+  }
+
   public async updateAccessControl(
     id: string,
     spaceId: string,
@@ -462,7 +473,18 @@ export class WorkflowsManagementApi {
     if (!workflow) throw new WorkflowNotFoundError(id);
     const access = await this.workflowsService.getAccessControl();
     const result = await access.update(id, spaceId, input, request);
-    if (input.access_mode === 'private') {
+    await this.syncWorkflowVisibility(id, spaceId, request, input.access_mode === 'private');
+    return result;
+  }
+
+  private async syncWorkflowVisibility(
+    id: string,
+    spaceId: string,
+    request: KibanaRequest,
+    isPrivate: boolean,
+    action: 'create' | 'update' = 'update'
+  ): Promise<void> {
+    if (isPrivate) {
       // Finish earlier public writes before removing their search entries.
       await this.pendingSmlUpdates.get(JSON.stringify([spaceId, id]));
       await this.smlClient?.deleteAttachment({
@@ -473,9 +495,8 @@ export class WorkflowsManagementApi {
         strict: true,
       });
     } else {
-      this.notifySml(id, spaceId, 'update', request);
+      this.notifySml(id, spaceId, action, request);
     }
-    return result;
   }
 
   public async getWorkflows(
@@ -514,9 +535,12 @@ export class WorkflowsManagementApi {
   public async getWorkflow(
     id: string,
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    { includeRunAsStatus = true } = {}
   ): Promise<WorkflowDetailDto | null> {
-    const workflow = await this.workflowsService.getWorkflow(id, spaceId);
+    const workflow = includeRunAsStatus
+      ? await this.workflowsService.getWorkflow(id, spaceId, { runAsStatusFor: request })
+      : await this.workflowsService.getWorkflow(id, spaceId);
     if (!workflow) return null;
     const access = await this.workflowsService.getAccessControl();
     if (!(await access.checkAccess(workflow, 'read', request))) return null;
@@ -609,7 +633,8 @@ export class WorkflowsManagementApi {
     options?: Pick<CreateWorkflowOptions, 'templateOrigin'>
   ): Promise<WorkflowDetailDto> {
     const result = await this.workflowsService.createWorkflow(workflow, spaceId, request, options);
-    this.notifySml(result.id, spaceId, 'create', request);
+    if (result.access_control?.access_mode !== 'private')
+      this.notifySml(result.id, spaceId, 'create', request);
     return result;
   }
 
@@ -640,7 +665,13 @@ export class WorkflowsManagementApi {
       options
     );
     for (const created of result.created) {
-      this.notifySml(created.id, spaceId, 'create', request);
+      await this.syncWorkflowVisibility(
+        created.id,
+        spaceId,
+        request,
+        created.access_control?.access_mode === 'private',
+        'create'
+      );
     }
     const access = await this.workflowsService.getAccessControl();
     return {
@@ -673,13 +704,14 @@ export class WorkflowsManagementApi {
       request,
       { nameFallback: cloneName }
     );
-    this.notifySml(result.id, spaceId, 'create', request);
+    if (result.access_control?.access_mode !== 'private')
+      this.notifySml(result.id, spaceId, 'create', request);
     return result;
   }
 
   public async updateWorkflow(
     id: string,
-    workflow: Partial<EsWorkflow>,
+    workflow: UpdateWorkflowCommand,
     spaceId: string,
     request: KibanaRequest,
     options?: { allowManagedWorkflowMutation?: boolean }
@@ -700,7 +732,8 @@ export class WorkflowsManagementApi {
     const result = await this.workflowsService.updateWorkflow(id, workflow, spaceId, request, {
       isManaged: originalWorkflow.managed === true,
     });
-    this.notifySml(id, spaceId, 'update', request);
+    await this.syncWorkflowVisibility(id, spaceId, request, Boolean(result.isPrivate));
+    delete result.isPrivate;
     return result;
   }
 
@@ -851,7 +884,8 @@ export class WorkflowsManagementApi {
       spaceId,
       request
     );
-    this.notifySml(id, spaceId, 'update', request);
+    await this.syncWorkflowVisibility(id, spaceId, request, Boolean(result.isPrivate));
+    delete result.isPrivate;
     return result;
   }
 
@@ -1092,7 +1126,7 @@ export class WorkflowsManagementApi {
   private async createEphemeralWorkflowExecutionModel(
     params: ExecuteInlineWorkflowParams
   ): Promise<WorkflowExecutionEngineModel> {
-    assertRunAsModeAvailable(params.yaml);
+    if (!this.workflowsService.runAsModesEnabled) assertRunAsModeAvailable(params.yaml);
 
     const validation = await this.workflowsService.validateWorkflow(
       params.yaml,
@@ -1108,6 +1142,8 @@ export class WorkflowsManagementApi {
 
     const workflowJson = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
 
+    if (params.isTestRun)
+      assertDraftRunAsUnchanged(null, workflowJson.definition?.settings?.run_as);
     return {
       id: params.workflowId ?? EPHEMERAL_WORKFLOW_ID,
       name: params.name ?? workflowJson.name,
@@ -1124,7 +1160,9 @@ export class WorkflowsManagementApi {
     spaceId: string,
     request: KibanaRequest
   ): Promise<WorkflowExecutionEngineModel> {
-    const workflow = await this.getWorkflow(workflowId, spaceId, request);
+    const workflow = await this.getWorkflow(workflowId, spaceId, request, {
+      includeRunAsStatus: false,
+    });
 
     if (!workflow) {
       throw new WorkflowNotFoundError(workflowId);
@@ -1303,7 +1341,7 @@ export class WorkflowsManagementApi {
       throw new Error('Either workflowId or workflowYaml must be provided');
     }
 
-    assertRunAsModeAvailable(resolvedYaml);
+    if (!this.workflowsService.runAsModesEnabled) assertRunAsModeAvailable(resolvedYaml);
 
     const validation = await this.workflowsService.validateWorkflow(
       resolvedYaml,
@@ -1320,7 +1358,9 @@ export class WorkflowsManagementApi {
     }
 
     const workflowJson = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
-    if (isDebugRun && workflowJson.definition?.settings?.run_as) {
+    if (workflowYaml)
+      assertDraftRunAsUnchanged(existingWorkflow, workflowJson.definition?.settings?.run_as);
+    if (isDebugRun && getRunAsServiceAccountId(workflowJson.definition?.settings)) {
       await this.assertBoundWorkflowDebugAuthorized(request);
     }
     // A saved workflow's test run belongs to that document, including a test of unsaved
@@ -1376,15 +1416,16 @@ export class WorkflowsManagementApi {
   ): Promise<string> {
     let workflowUid: string | undefined;
     let isManaged = false;
+    let existingWorkflow: WorkflowDetailDto | null = null;
     if (workflowId) {
       await this.assertWorkflowAccess(workflowId, spaceId, 'edit', request, {
         allowAdminOverride: false,
       });
-      const existingWorkflow = await this.workflowsService.getWorkflow(workflowId, spaceId);
+      existingWorkflow = await this.workflowsService.getWorkflow(workflowId, spaceId);
       workflowUid = existingWorkflow?.workflowUid;
       isManaged = isStoredManagedYaml(existingWorkflow, workflowYaml);
     }
-    assertRunAsModeAvailable(workflowYaml);
+    if (!this.workflowsService.runAsModesEnabled) assertRunAsModeAvailable(workflowYaml);
     const validation = await this.workflowsService.validateWorkflow(
       workflowYaml,
       spaceId,
@@ -1400,6 +1441,7 @@ export class WorkflowsManagementApi {
     }
 
     const workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
+    assertDraftRunAsUnchanged(existingWorkflow, workflowToCreate.definition?.settings?.run_as);
     const workflowsExecutionEngine = await this.getWorkflowsExecutionEngine();
     const executeResponse = await workflowsExecutionEngine.executeWorkflowStep(
       {
@@ -1810,7 +1852,7 @@ export class WorkflowsManagementApi {
           const access = await this.workflowsService.getAccessControl();
           await access.assertAccess(workflow, 'edit', request);
         }
-        if (execution.workflowDefinition?.settings?.run_as) {
+        if (getRunAsServiceAccountId(execution.workflowDefinition?.settings)) {
           await this.assertBoundWorkflowDebugAuthorized(request);
         }
       }

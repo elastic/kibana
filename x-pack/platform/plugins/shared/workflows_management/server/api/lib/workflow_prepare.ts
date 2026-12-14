@@ -18,6 +18,7 @@ import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows'
 import {
   findSecretUses,
   InvalidYamlSchemaError,
+  isRecord,
   parseYamlToJSONWithoutValidation,
 } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
@@ -82,22 +83,17 @@ export const workflowYamlDeclaresTopLevelEnabled = (yamlString: string): boolean
 
 export { getRunAsModeUnavailableMessage };
 
-/**
- * Refuses YAML whose `settings.run_as` names a Run as mode. Other schema errors save the workflow
- * as an invalid draft; this one must store nothing, because versions without Run as modes read any
- * `settings.run_as` value as a service account id.
- */
-export const assertRunAsModeAvailable = (yamlString: string): void => {
+/** Invalid drafts have no definition but their YAML still records the selected mode. */
+export const readYamlRunAs = (yamlString: string): string | undefined => {
   const parsed = parseYamlToJSONWithoutValidation(yamlString);
-  if (!parsed.success || parsed.json == null || typeof parsed.json !== 'object') {
-    return;
-  }
-  const { settings } = parsed.json as Record<string, unknown>;
-  if (settings == null || typeof settings !== 'object') {
-    return;
-  }
-  const { run_as: runAs } = settings as Record<string, unknown>;
-  const mode = typeof runAs === 'string' ? findRunAsMode(runAs) : undefined;
+  if (!parsed.success || !isRecord(parsed.json) || !isRecord(parsed.json.settings)) return;
+  const value = parsed.json.settings.run_as;
+  return typeof value === 'string' ? value : undefined;
+};
+
+/** System installs have no authenticated creator who can consent to a mode. */
+export const assertRunAsModeAvailable = (yamlString: string): void => {
+  const mode = findRunAsMode(readYamlRunAs(yamlString) ?? '');
   if (mode) {
     throw new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode));
   }
@@ -142,6 +138,8 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   logger?: Logger;
   /** Preserved across a full-document rewrite. Assigned when omitted. */
   workflowUid?: string;
+  /** User saves compare destinations against the OCC revision at write time. */
+  compareRunAsOnWrite?: boolean;
   /** Whether the document is a managed workflow: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
   /** Whether the secret rules check the YAML: set while secrets are enabled. */
@@ -162,7 +160,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     secretsEnabled,
   } = params;
 
-  assertRunAsModeAvailable(yaml);
+  if (!params.compareRunAsOnWrite) assertRunAsModeAvailable(yaml);
 
   const looseMetadata = extractLooseMetadataFields(yaml);
   let workflowToCreate: EsWorkflowCreate = {
