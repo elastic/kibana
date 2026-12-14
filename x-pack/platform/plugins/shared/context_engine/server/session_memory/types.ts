@@ -109,6 +109,13 @@ export interface ReadLatestSessionMemoriesInput {
   ids: readonly string[];
 }
 
+export interface ListSessionMemoriesInput {
+  /** Only memories of this session. */
+  readonly sessionId?: string;
+  /** The most memories one call returns. */
+  readonly size: number;
+}
+
 export interface SearchSessionMemoriesInput {
   readonly query: string;
   /** When omitted or empty, searches across all sessions in scope. */
@@ -136,6 +143,13 @@ export interface SessionMemoryService {
    * `input.size`. Throws for more than `MAX_RECALL_SESSION_IDS` unique session ids.
    */
   search(scope: SessionMemoryScope, input: SearchSessionMemoriesInput): Promise<SessionMemory[]>;
+  /**
+   * Returns the live memories in scope, most recently revised first, at most `input.size`. Each is
+   * its latest revision: a memory revised into another session is left out of the old session's list.
+   * A result shorter than `input.size` is complete, however many forgotten or moved memories are
+   * newer than the ones returned.
+   */
+  list(scope: SessionMemoryScope, input: ListSessionMemoriesInput): Promise<SessionMemory[]>;
   /**
    * Whether any revision in scope lists the AI index. A forgotten memory still counts, and so does
    * a memory whose latest revision no longer lists the AI index.

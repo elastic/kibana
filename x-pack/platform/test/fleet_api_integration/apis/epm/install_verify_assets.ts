@@ -79,8 +79,7 @@ export default function (providerContext: FtrProviderContext) {
       expect(upgraded.version).to.be('0.2.0');
     });
 
-    // Failing: See https://github.com/elastic/kibana/issues/310201
-    describe.skip('skip_asset_verification', () => {
+    describe('skip_asset_verification', () => {
       it('is accepted by the install API', async () => {
         await supertest
           .post(`/api/fleet/epm/packages/${pkgName}/0.1.0`)
@@ -107,6 +106,8 @@ export default function (providerContext: FtrProviderContext) {
       });
 
       it('is accepted by the upload API', async () => {
+        // Fleet rejects an upload within 10s of the previous one with a 429
+        await new Promise((resolve) => setTimeout(resolve, 10000));
         const buf = fs.readFileSync(
           path.join(path.dirname(__filename), '../fixtures/direct_upload_packages/apache_0.1.4.zip')
         );

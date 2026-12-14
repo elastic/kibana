@@ -185,16 +185,15 @@ export const calculateResolutionEntityScores = async function* ({
         `[resolution][page:${pagesProcessed}] member_entities_requested=${allMemberIds.size}, fetched=${memberEntities.size}`
       );
 
-      modifiedScores = pageTimings.timeSync(['modifiers'], () =>
-        applyResolutionModifiers({
-          parsedScores,
-          memberEntities: new Map([...targetEntities, ...memberEntities]),
-          now,
-          entityType,
-          calculationRunId,
-          watchlistConfigs,
-        })
-      );
+      modifiedScores = applyResolutionModifiers({
+        parsedScores,
+        memberEntities: new Map([...targetEntities, ...memberEntities]),
+        now,
+        entityType,
+        calculationRunId,
+        watchlistConfigs,
+        pageTimings,
+      });
     }
     yield modifiedScores;
     logger.debug(`[resolution][page:${pagesProcessed}] modified_scores=${modifiedScores.length}`);
@@ -222,6 +221,7 @@ export const buildZeroResolutionScores = async ({
   calculationRunId,
   watchlistConfigs,
   resolutionTargetIds,
+  pageTimings,
 }: {
   esClient: ElasticsearchClient;
   crudClient: EntityUpdateClient;
@@ -232,6 +232,7 @@ export const buildZeroResolutionScores = async ({
   calculationRunId: string;
   watchlistConfigs: Map<string, WatchlistObject>;
   resolutionTargetIds: string[];
+  pageTimings: PageStepTimings;
 }): Promise<EntityRiskScoreRecord[]> => {
   const { entities: targets } = await crudClient.listEntities({
     filter: { terms: { 'entity.id': resolutionTargetIds } },
@@ -290,6 +291,7 @@ export const buildZeroResolutionScores = async ({
     entityType,
     calculationRunId,
     watchlistConfigs,
+    pageTimings,
   });
 };
 
@@ -501,7 +503,7 @@ const collectMemberEntityIds = (parsedScores: ParsedResolutionScore[]): Set<stri
   return allMemberIds;
 };
 
-const applyResolutionModifiers = ({
+const modifyResolutionScores = ({
   parsedScores,
   memberEntities,
   now,
@@ -576,3 +578,11 @@ const applyResolutionModifiers = ({
     related_entities: parsedScores[index].related_entities,
   }));
 };
+
+export const applyResolutionModifiers = ({
+  pageTimings,
+  ...params
+}: Parameters<typeof modifyResolutionScores>[0] & {
+  pageTimings: PageStepTimings;
+}): EntityRiskScoreRecord[] =>
+  pageTimings.timeSync(['modifiers'], () => modifyResolutionScores(params));

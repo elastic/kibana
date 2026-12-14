@@ -9,7 +9,6 @@ import type { PluginStartContract as ActionsPluginStartContract } from '@kbn/act
 import type { CloudSetup, CloudStart } from '@kbn/cloud-plugin/server';
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
@@ -24,6 +23,7 @@ import type {
   StepExecutionsDataClient,
   WorkflowExecutionsDataClient,
 } from './repositories/data_access_layer';
+import type { ExecutionsIoClient } from './repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type {
   SearchTriggerEventLogParams,
   SearchTriggerEventLogResult,
@@ -79,6 +79,7 @@ export interface WorkflowsExecutionEnginePluginStart {
   __internalStorage: {
     workflowExecutionsDataClient: WorkflowExecutionsDataClient;
     stepExecutionsDataClient: StepExecutionsDataClient;
+    executionsIoDataClient: ExecutionsIoClient;
   };
   executeWorkflow: ExecuteWorkflow;
   executeWorkflowAsServiceAccount: ExecuteWorkflowAsServiceAccount;
@@ -105,7 +106,6 @@ export interface WorkflowsExecutionEnginePluginStartDeps {
   cloud: CloudStart;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;
   licensing: LicensingPluginStart;
-  spaces?: SpacesPluginStart;
 }
 
 export type ExecuteWorkflow = (

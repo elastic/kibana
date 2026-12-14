@@ -205,6 +205,8 @@ export interface ConnectorItem {
   oauthStatus?: OAuthStatus;
   /** Sub-actions derived from the connector spec (isTool: true actions) */
   subActions: ConnectorSubAction[];
+  /** Whether chat agents can call this connector: MCP, or a type with a connector spec. */
+  chatCallable: boolean;
 }
 
 export const OAUTH_STATUS = {

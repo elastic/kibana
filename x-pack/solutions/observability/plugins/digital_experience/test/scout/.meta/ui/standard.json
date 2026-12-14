@@ -1,5 +1,5 @@
 {
-  "sha1": "c788b19c52ea1685eb56b6a18408b293c6ce9d9c",
+  "sha1": "3a049695077fa3577ad97396780f890a2619f869",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -176,8 +176,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 19,
-        "column": 5
+        "line": 28,
+        "column": 8
       }
     },
     {
@@ -190,7 +190,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 105,
+        "line": 127,
         "column": 13
       }
     },
@@ -204,8 +204,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 178,
-        "column": 8
+        "line": 201,
+        "column": 9
+      }
+    },
+    {
+      "id": "b1c1d174a14ef6b-eaa891486beedc0",
+      "title": "Digital Experience mobile applications explains a mobile page whose summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
+        "line": 249,
+        "column": 22
       }
     },
     {
@@ -218,8 +232,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 226,
-        "column": 21
+        "line": 278,
+        "column": 38
       }
     },
     {
@@ -232,7 +246,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 20,
+        "line": 24,
         "column": 28
       }
     },
@@ -246,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 75,
-        "column": 13
+        "line": 76,
+        "column": 7
       }
     },
     {
@@ -260,8 +274,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 97,
-        "column": 20
+        "line": 106,
+        "column": 13
       }
     },
     {
@@ -370,7 +384,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
         "line": 99,
-        "column": 22
+        "column": 40
       }
     },
     {
@@ -383,8 +397,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 111,
-        "column": 7
+        "line": 113,
+        "column": 10
       }
     },
     {
@@ -397,7 +411,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 127,
+        "line": 129,
         "column": 10
       }
     },
@@ -411,7 +425,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 209,
+        "line": 211,
         "column": 15
       }
     },
@@ -425,7 +439,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 306,
+        "line": 308,
         "column": 9
       }
     },
@@ -439,7 +453,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 340,
+        "line": 342,
         "column": 15
       }
     },
@@ -453,7 +467,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 365,
+        "line": 367,
         "column": 15
       }
     },
@@ -467,7 +481,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 396,
+        "line": 398,
         "column": 15
       }
     },
@@ -481,7 +495,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 476,
+        "line": 478,
         "column": 15
       }
     },
@@ -495,7 +509,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 491,
+        "line": 493,
         "column": 12
       }
     },
@@ -509,7 +523,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 550,
+        "line": 552,
         "column": 13
       }
     },
@@ -523,7 +537,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 608,
+        "line": 610,
         "column": 9
       }
     },
@@ -537,7 +551,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 660,
+        "line": 662,
         "column": 12
       }
     },
@@ -635,8 +649,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/global.teardown.ts",
-        "line": 42,
-        "column": 19
+        "line": 45,
+        "column": 10
       }
     }
   ]

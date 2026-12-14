@@ -13,10 +13,7 @@ import {
   EuiFlyoutBody,
   EuiFlyoutFooter,
   EuiFlyoutHeader,
-  EuiLink,
   EuiLoadingSpinner,
-  EuiSpacer,
-  EuiText,
   EuiTitle,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -25,13 +22,7 @@ import React from 'react';
 import { type OpenFileUploadLiteContext } from '@kbn/file-upload-common';
 import type { GetAdditionalLinks, ResultLinks } from '@kbn/file-upload-common';
 import { STATUS } from '../../../file_upload_manager';
-import { FileClashWarning } from './file_clash_warning';
-import { FilePicker } from './file_picker';
-import { FileStatus } from './file_status';
-import { OverallUploadStatus } from './overall_upload_status';
-import { ImportErrors } from './import_errors';
-import { UploadImage } from './upload_image';
-import { IndexSelection } from './index_selection';
+import { FileUploadLiteContent } from './file_upload_lite_content';
 import { useFileUploadContext } from '../../use_file_upload';
 
 interface Props {
@@ -43,17 +34,7 @@ interface Props {
 
 export const FileUploadLiteView: FC<Props> = ({ props, onClose }) => {
   const { flyoutContent } = props;
-  const {
-    fileUploadManager,
-    filesStatus,
-    uploadStatus,
-    fileClashes,
-    fullFileUpload,
-    uploadStarted,
-    onImportClick,
-    canImport,
-    abortImport,
-  } = useFileUploadContext();
+  const { fileUploadManager, uploadStatus, onImportClick, canImport } = useFileUploadContext();
 
   const existingIndexName = fileUploadManager.getExistingIndexName();
 
@@ -81,104 +62,11 @@ export const FileUploadLiteView: FC<Props> = ({ props, onClose }) => {
       </EuiFlyoutHeader>
 
       <EuiFlyoutBody>
-        <>
-          {uploadStatus.overallImportStatus === STATUS.NOT_STARTED ? (
-            <>
-              <EuiText>
-                <p>
-                  {flyoutContent?.description ? (
-                    flyoutContent.description
-                  ) : (
-                    <>
-                      <FormattedMessage
-                        id="xpack.fileUpload.uploadView.uploadFileLiteDescription"
-                        defaultMessage="Upload your file, analyze its data, and import the data into an Elasticsearch index. The data can also be automatically vectorized using semantic text."
-                      />
-
-                      {existingIndexName === null ? (
-                        <>
-                          <br />
-
-                          <FormattedMessage
-                            id="xpack.fileUpload.uploadView.uploadFileDescriptionLink"
-                            defaultMessage="If you need to customize the file upload process, the full version is available {fullToolLink}."
-                            values={{
-                              fullToolLink: (
-                                <EuiLink onClick={fullFileUpload}>
-                                  <FormattedMessage
-                                    id="xpack.fileUpload.uploadView.uploadFileDescriptionLinkText"
-                                    defaultMessage="here"
-                                  />
-                                </EuiLink>
-                              ),
-                            }}
-                          />
-                        </>
-                      ) : null}
-                    </>
-                  )}
-                </p>
-              </EuiText>
-
-              <EuiSpacer />
-
-              <FilePicker fileUploadManager={fileUploadManager} fullWidth={true} />
-
-              <EuiSpacer />
-            </>
-          ) : null}
-
-          {uploadStatus.overallImportStatus === STATUS.NOT_STARTED ? (
-            <>
-              {filesStatus.map((status, i) => (
-                <FileStatus
-                  key={i}
-                  index={i}
-                  lite={true}
-                  showFileContentPreview={flyoutContent?.showFileContentPreview}
-                  showOverrideButton={false}
-                />
-              ))}
-
-              {fileClashes ? <FileClashWarning /> : null}
-              <EuiSpacer />
-            </>
-          ) : null}
-
-          {uploadStatus.overallImportStatus === STATUS.NOT_STARTED &&
-          filesStatus.length > 0 &&
-          uploadStatus.analysisStatus !== STATUS.NOT_STARTED ? (
-            <>
-              {fileUploadManager.isExistingIndexUpload() === false ? (
-                <IndexSelection allowExistingIndices={false} />
-              ) : null}
-            </>
-          ) : null}
-          {uploadStarted ? (
-            <>
-              <UploadImage />
-
-              <EuiSpacer size="xl" />
-
-              <OverallUploadStatus />
-
-              {uploadStatus.overallImportStatus === STATUS.FAILED ? <ImportErrors /> : null}
-
-              {uploadStatus.overallImportStatus === STATUS.STARTED ? (
-                <>
-                  <EuiSpacer />
-
-                  <EuiButton onClick={() => abortImport()}>
-                    <FormattedMessage
-                      id="xpack.fileUpload.uploadView.cancelButton"
-                      defaultMessage="Cancel"
-                    />
-                  </EuiButton>
-                </>
-              ) : null}
-            </>
-          ) : null}
-        </>
+        <FileUploadLiteContent
+          description={flyoutContent?.description}
+          showFileContentPreview={flyoutContent?.showFileContentPreview}
+          maxPreviewDocs={flyoutContent?.maxPreviewDocs}
+        />
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
         <EuiFlexGroup justifyContent="spaceBetween">

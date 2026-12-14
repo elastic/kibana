@@ -12,6 +12,7 @@ import {
   CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import {
+  conflictSettingsOf,
   dreamingBuildsAnything,
   dreamingTypesOf,
   isDreamedKiType,
@@ -36,9 +37,64 @@ describe('maintenanceConfigOf', () => {
   });
 
   it('keeps what is set', () => {
-    expect(maintenanceConfigOf({ enabled: true, mode: 'apply', neighbors: 3 })).toEqual(
-      expect.objectContaining({ enabled: true, mode: 'apply', neighbors: 3 })
+    expect(
+      maintenanceConfigOf({
+        enabled: true,
+        mode: 'apply',
+        neighbors: 3,
+        conflict_resolution: 'review_all',
+      })
+    ).toEqual(
+      expect.objectContaining({
+        enabled: true,
+        mode: 'apply',
+        neighbors: 3,
+        conflict_resolution: 'review_all',
+      })
     );
+  });
+});
+
+describe('conflictSettingsOf', () => {
+  it('defaults to auto and expands each slider preset monotonically', () => {
+    expect(conflictSettingsOf()).toEqual({
+      conflict_policy: 'both',
+      min_confidence: 'low',
+      on_tie: 'auto',
+    });
+    expect(conflictSettingsOf('review_all')).toEqual({
+      conflict_policy: 'none',
+      min_confidence: 'high',
+      on_tie: 'needs_review',
+    });
+    expect(conflictSettingsOf('conservative')).toEqual({
+      conflict_policy: 'changed_only',
+      min_confidence: 'high',
+      on_tie: 'needs_review',
+    });
+    expect(conflictSettingsOf('balanced')).toEqual({
+      conflict_policy: 'both',
+      min_confidence: 'high',
+      on_tie: 'needs_review',
+    });
+  });
+
+  it('lets a run override the saved preset, or single dimensions of it', () => {
+    expect(conflictSettingsOf('conservative', { on_tie: 'auto' })).toEqual({
+      conflict_policy: 'changed_only',
+      min_confidence: 'high',
+      on_tie: 'auto',
+    });
+    expect(
+      conflictSettingsOf('conservative', {
+        conflict_resolution: 'balanced',
+        min_confidence: 'medium',
+      })
+    ).toEqual({
+      conflict_policy: 'both',
+      min_confidence: 'medium',
+      on_tie: 'needs_review',
+    });
   });
 });
 

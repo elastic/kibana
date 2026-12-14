@@ -15,7 +15,7 @@ import { USER } from '../../../services/ml/security_common';
 const idSpaceWithMl = 'space_with_ml';
 const idSpaceNoMl = 'space_no_ml';
 
-const NUMBER_OF_CAPABILITIES = 44;
+const NUMBER_OF_CAPABILITIES = 45;
 
 export default ({ getService }: FtrProviderContext) => {
   const supertest = getService('supertestWithoutAuth');
@@ -122,6 +122,7 @@ export default ({ getService }: FtrProviderContext) => {
           canTestTrainedModels: false,
           canCreateTrainedModels: false,
           canCreateInferenceEndpoint: false,
+          canManageKibanaSavedObjects: false,
           canDeleteTrainedModels: false,
           canStartStopTrainedModels: false,
           isADEnabled: true,
@@ -172,6 +173,7 @@ export default ({ getService }: FtrProviderContext) => {
           canTestTrainedModels: false,
           canCreateTrainedModels: false,
           canCreateInferenceEndpoint: false,
+          canManageKibanaSavedObjects: false,
           canDeleteTrainedModels: false,
           canStartStopTrainedModels: false,
           isADEnabled: true,
@@ -222,6 +224,7 @@ export default ({ getService }: FtrProviderContext) => {
           canTestTrainedModels: true,
           canCreateTrainedModels: true,
           canCreateInferenceEndpoint: true,
+          canManageKibanaSavedObjects: true,
           canDeleteTrainedModels: true,
           canStartStopTrainedModels: true,
           isADEnabled: true,
@@ -272,6 +275,7 @@ export default ({ getService }: FtrProviderContext) => {
           canTestTrainedModels: false,
           canCreateTrainedModels: false,
           canCreateInferenceEndpoint: false,
+          canManageKibanaSavedObjects: false,
           canDeleteTrainedModels: false,
           canStartStopTrainedModels: false,
           isADEnabled: true,

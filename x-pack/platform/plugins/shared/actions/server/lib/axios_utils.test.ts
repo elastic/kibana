@@ -22,7 +22,10 @@ import {
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { actionsConfigMock } from '../actions_config.mock';
 import { ConnectorUsageCollector } from '../usage/connector_usage_collector';
-import { httpResponseUserErrorCodes } from './create_and_throw_user_error';
+import {
+  httpResponseUpstreamUserErrorCodes,
+  httpResponseUserErrorCodes,
+} from './create_and_throw_user_error';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { TaskErrorSource } from '@kbn/task-manager-plugin/common';
 import { getErrorSource } from '@kbn/task-manager-plugin/server/task_running';
@@ -578,11 +581,29 @@ describe('request', () => {
     });
   });
 
-  test.each(httpResponseUserErrorCodes)('marks %s status codes as user errors', async (status) => {
+  test.each([...httpResponseUserErrorCodes, ...httpResponseUpstreamUserErrorCodes])(
+    'marks %s status codes as user errors',
+    async (status) => {
+      axiosMock.mockRejectedValue(
+        new AxiosError('failed', status.toString(), undefined, undefined, {
+          status,
+        } as AxiosResponse)
+      );
+
+      const error = await request({
+        axios,
+        url: '/test',
+        logger,
+        configurationUtilities,
+      }).catch((e) => e);
+      const errorSource = getErrorSource(error);
+      expect(errorSource).toBe(TaskErrorSource.USER);
+    }
+  );
+
+  test('does not mark 500 status codes as user errors', async () => {
     axiosMock.mockRejectedValue(
-      new AxiosError('failed', status.toString(), undefined, undefined, {
-        status,
-      } as AxiosResponse)
+      new AxiosError('failed', '500', undefined, undefined, { status: 500 } as AxiosResponse)
     );
 
     const error = await request({
@@ -591,8 +612,8 @@ describe('request', () => {
       logger,
       configurationUtilities,
     }).catch((e) => e);
-    const errorSource = getErrorSource(error);
-    expect(errorSource).toBe(TaskErrorSource.USER);
+
+    expect(getErrorSource(error)).toBeUndefined();
   });
 
   describe('network-level errors', () => {
