@@ -27,6 +27,9 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
         `--xpack.cloud.deployment_url="/deployments/deploymentId"`,
         `--xpack.fleet.agentless.managedBulk.enabled=true`,
         `--feature_flags.overrides.fleet.enableOtlpOutput=true`,
+        // OTLP outputs cannot use the managed OTLP endpoint by default (elastic/ingest-dev#10857): the
+        // tests of the behavior of that endpoint need it, remove this with the block
+        `--xpack.fleet.internal.allowOtlpManagedEndpoint=true`,
         `--xpack.cloud.managed_otlp.url=https://managed-otlp.ftr-test.invalid`,
       ],
     },

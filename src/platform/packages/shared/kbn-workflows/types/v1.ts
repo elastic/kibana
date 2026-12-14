@@ -283,6 +283,14 @@ export interface EsWorkflowStepExecution {
   error?: SerializedError;
   output?: JsonValue;
   input?: JsonValue;
+  /** IO document id for this step's input. Derived from the step execution id. */
+  inputId?: string;
+  /** Byte size of the input stored on the IO data stream. */
+  inputSize?: number;
+  /** IO document id for this step's output. Derived from the step execution id. */
+  outputId?: string;
+  /** Byte size of the output stored on the IO data stream. */
+  outputSize?: number;
 
   /** Specific step execution instance state. Used by loops, retries, etc to track execution context. */
   state?: Record<string, unknown>;
@@ -338,6 +346,7 @@ export interface WorkflowExecutionDto {
   originManagedWorkflowId?: string | null;
   managedVersion?: number | null;
   status: ExecutionStatus;
+  cancellationReason?: string;
   isTestRun: boolean;
   startedAt: string;
   error: SerializedError | null;
@@ -417,6 +426,8 @@ export const EsWorkflowSchema = lazySchema(() =>
     billable: z.boolean().nullable().optional(),
     originManagedWorkflowId: z.string().nullable().optional(),
     managedVersion: z.number().nullable().optional(),
+    /** The user-supplied values a managed workflow's yaml was rendered from. */
+    managedTemplateValues: z.record(z.string(), z.unknown()).nullable().optional(),
     /** Workflow Template library slug, or `custom` for a template outside the catalog. */
     templateSlug: z.string().nullable().optional(),
     templateVersion: z.string().nullable().optional(),
@@ -827,6 +838,8 @@ export interface StepPropertyHandler<
 }
 
 type DependsOnValuePath = `config.${string}` | `input.${string}`;
+// `search`, `resolve` and `getDetails` use method syntax so a definition typed for its own
+// schemas stays assignable to `PublicStepDefinition`, e.g. in a `registerStepDefinitions` list.
 export interface PropertySelectionHandler<
   T = unknown,
   TConfig extends Record<string, unknown> = Record<string, unknown>,
@@ -841,31 +854,25 @@ export interface PropertySelectionHandler<
    * Search for options matching the input query.
    * Used by autocomplete dropdowns when the user types.
    */
-  search: (
-    input: string,
-    context: SelectionContext<TConfig, TInput>
-  ) => Promise<SelectionOption<T>[]>;
+  search(input: string, context: SelectionContext<TConfig, TInput>): Promise<SelectionOption<T>[]>;
 
   /**
    * Resolve an entity by its value.
    * Used when loading existing values or when a value is pasted.
    * Returns null if the entity is not found.
    */
-  resolve: (
-    value: T,
-    context: SelectionContext<TConfig, TInput>
-  ) => Promise<SelectionOption<T> | null>;
+  resolve(value: T, context: SelectionContext<TConfig, TInput>): Promise<SelectionOption<T> | null>;
 
   /**
    * Get detailed information for the current value.
    * Used for decoration and metadata display in the editor.
    * The option parameter is the resolved entity from `resolve`, if available.
    */
-  getDetails: (
+  getDetails(
     input: string,
     context: SelectionContext<TConfig, TInput>,
     option: SelectionOption<T> | null
-  ) => Promise<SelectionDetails>;
+  ): Promise<SelectionDetails>;
 }
 
 export interface SelectionOption<T = unknown> {

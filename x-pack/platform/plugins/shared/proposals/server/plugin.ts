@@ -53,7 +53,6 @@ export class ProposalsPlugin implements Plugin<
   // read only from start() onwards; the getter asserts that ordering.
   private proposalsService?: ProposalsService;
   private proposalPrivileges?: ProposalPrivilegesChecker;
-  private spaces?: ProposalsStartDependencies['spaces'];
   private resolveUser?: ResolveProposalUser;
   private resolveWorkerUser?: ResolveWorkerUser;
 
@@ -92,6 +91,22 @@ export class ProposalsPlugin implements Plugin<
       logger: this.logger,
     });
 
+    agentBuilder.conversations.onConversationDeleted(
+      async (request, { conversationId, spaceId }) => {
+        try {
+          await this.requireProposalsService().deleteByConversation(
+            conversationId,
+            spaceId,
+            request
+          );
+        } catch (error) {
+          this.logger.warn(
+            `Could not delete the proposals of deleted conversation [${conversationId}]: ${error}`
+          );
+        }
+      }
+    );
+
     // Lets an agent propose an action in its own conversation through the gate workflow.
     // Registered in setup but run only after start, so the service is resolved per call.
     agentBuilder.tools.register(
@@ -111,6 +126,9 @@ export class ProposalsPlugin implements Plugin<
     registerStepDefinitions({
       workflowsExtensions,
       getProposalsService: () => this.requireProposalsService(),
+      // From the execution's fake request, never the step context: a step test
+      // can override `workflow.spaceId`, and the privilege check reads this one.
+      getSpaceId: (request) => this.getSpaceId(request),
       resolveUser: (request) => this.requireUserResolver()(request),
       resolveWorkerUser: (params) => this.requireWorkerUserResolver()(params),
       // Steps register during setup but only run once Kibana has started, so
@@ -131,7 +149,6 @@ export class ProposalsPlugin implements Plugin<
   }
 
   start(coreStart: CoreStart, plugins: ProposalsStartDependencies): ProposalsPluginStart {
-    this.spaces = plugins.spaces;
     this.resolveUser = createProposalUserResolver({
       userProfile: coreStart.userProfile,
       security: coreStart.security,
@@ -152,6 +169,7 @@ export class ProposalsPlugin implements Plugin<
 
     this.proposalsService = new ProposalsService({
       storage,
+      esClient: coreStart.elasticsearch.client.asInternalUser,
       logger: this.logger,
       analytics: coreStart.analytics,
       getWorkflowsApi: () => this.requireWorkflowsApi(),
@@ -232,7 +250,7 @@ export class ProposalsPlugin implements Plugin<
   }
 
   private getSpaceId(request: KibanaRequest): string {
-    return this.spaces?.spacesService.getSpaceId(request) ?? 'default';
+    return request.spaceId;
   }
 
   /**

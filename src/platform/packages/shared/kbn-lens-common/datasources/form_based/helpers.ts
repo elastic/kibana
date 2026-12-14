@@ -9,12 +9,17 @@
 
 import { i18n } from '@kbn/i18n';
 import type { IndexPattern } from '../../types';
-import type { FormulaIndexPatternColumn } from '../operations';
+import type {
+  FormulaIndexPatternColumn,
+  MaxIndexPatternColumn,
+  MinIndexPatternColumn,
+} from '../operations';
 import type {
   FormBasedLayer,
   FormBasedPersistedState,
   FormattedIndexPatternColumn,
   GenericIndexPatternColumn,
+  ReferenceBasedIndexPatternColumn,
   TextBasedLayerColumn,
 } from '../types';
 
@@ -23,6 +28,40 @@ export function isColumnOfType<C extends GenericIndexPatternColumn>(
   column: GenericIndexPatternColumn
 ): column is C {
   return column.operationType === type;
+}
+
+function isMinOrMaxColumn(
+  column?: GenericIndexPatternColumn
+): column is MaxIndexPatternColumn | MinIndexPatternColumn {
+  if (!column) {
+    return false;
+  }
+  return (
+    isColumnOfType<MaxIndexPatternColumn>('max', column) ||
+    isColumnOfType<MinIndexPatternColumn>('min', column)
+  );
+}
+
+function isReferenceColumn(
+  column: GenericIndexPatternColumn
+): column is ReferenceBasedIndexPatternColumn {
+  return 'references' in column;
+}
+
+export function isSamplingValueEnabled(layer: FormBasedLayer): boolean {
+  // Do not use columnOrder here as it needs to check also inside formulas columns
+  return !Object.values(layer.columns).some(
+    (column) =>
+      isMinOrMaxColumn(column) ||
+      (isReferenceColumn(column) && isMinOrMaxColumn(layer.columns[column.references[0]]))
+  );
+}
+
+/**
+ * Returns the effective random sampling probability of a layer; min or max columns force 1.
+ */
+export function getSamplingValue(layer: FormBasedLayer): number {
+  return isSamplingValueEnabled(layer) ? (layer.sampling ?? 1) : 1;
 }
 
 export function getSafeName(name: string, indexPattern: IndexPattern | undefined): string {

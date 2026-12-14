@@ -11,17 +11,15 @@
     "browser": true,
     "server": true,
     "requiredPlugins": [
-      "telemetryCollectionManager",
-      "usageCollection",
-      "screenshotMode"
+      "telemetryCollectionManager"
     ],
     "optionalPlugins": [
       "home",
-      "security"
+      "screenshotMode",
+      "security",
+      "usageCollection"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ],
+    "requiredBundles": [],
     "enabledOnAnonymousPages": true,
     "extraPublicDirs": [
       "common/constants"

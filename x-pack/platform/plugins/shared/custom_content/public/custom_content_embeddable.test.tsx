@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { BehaviorSubject, Subject } from 'rxjs';
+import { ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
 import { RequestAdapter, apiHasInspectorAdapters } from '@kbn/inspector-plugin/public';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import { EsqlSource } from '@kbn/data-source';
@@ -32,6 +33,12 @@ const mockApiIsPresentationContainer = apiIsPresentationContainer as jest.Mocked
 let capturedComponentProps:
   | {
       esqlQueries?: readonly string[];
+      esqlVariables?: ESQLControlVariable[];
+      isFetchContextReady?: boolean;
+      isAiAvailable?: boolean;
+      generationVersion?: number;
+      searchSessionId?: string;
+      services?: { getNow?: () => Date };
       isGenerating?: boolean;
       requestAdapter?: unknown;
       onGenerateWithChat?: () => void;
@@ -135,12 +142,14 @@ jest.mock('@kbn/esql-utils', () => {
 });
 
 const mockHttpPost = jest.fn();
+const mockSessionStart = new Date('2026-03-01T09:00:00.000Z');
 
 jest.mock('./services', () => ({
   getServices: () => ({
     agentBuilder: mockAgentBuilder,
     core: { http: { post: (...args: unknown[]) => mockHttpPost(...args) } },
     search: jest.fn(),
+    nowProvider: { get: () => mockSessionStart },
   }),
 }));
 
@@ -151,7 +160,8 @@ const baseState: CustomContentEmbeddableState = {
 
 const buildEmbeddable = async (
   initialState: CustomContentEmbeddableState,
-  parentApi: Record<string, unknown> = {}
+  parentApi: Record<string, unknown> = {},
+  apiExtras: Record<string, unknown> = {}
 ) => {
   const uuid = 'test-uuid';
 
@@ -159,7 +169,8 @@ const buildEmbeddable = async (
     initializeDrilldownsManager: jest.fn(),
     initialState,
     parentApi,
-    finalizeApi: (api) => ({ ...api, uuid, parentApi }) as unknown as CustomContentApi,
+    finalizeApi: (api) =>
+      ({ ...api, ...apiExtras, uuid, parentApi }) as unknown as CustomContentApi,
     uuid,
   });
 
@@ -548,6 +559,93 @@ describe('customContentEmbeddableFactory', () => {
         `${dashboardRange.from}/${dashboardRange.to}`
       );
     });
+
+    describe('dashboard time slice', () => {
+      const slice: [number, number] = [
+        Date.parse('2026-03-01T10:00:00.000Z'),
+        Date.parse('2026-03-01T11:00:00.000Z'),
+      ];
+      const parentWithSlice = { ...parentWithTime, timeslice$: new BehaviorSubject(slice) };
+
+      it('follows the slider as it moves, and the dashboard range once the slice is cleared', async () => {
+        const timeslice$ = new BehaviorSubject<[number, number] | undefined>(slice);
+        const { embeddable } = await buildEmbeddable(baseState, { ...parentWithTime, timeslice$ });
+        await act(async () => render(<embeddable.Component />));
+        const expectRange = (range: string) =>
+          waitFor(() =>
+            expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
+              'data-time-range',
+              range
+            )
+          );
+
+        await expectRange('2026-03-01T10:00:00.000Z/2026-03-01T11:00:00.000Z');
+
+        await act(async () =>
+          timeslice$.next([
+            Date.parse('2026-03-01T12:00:00.000Z'),
+            Date.parse('2026-03-01T13:00:00.000Z'),
+          ])
+        );
+        await expectRange('2026-03-01T12:00:00.000Z/2026-03-01T13:00:00.000Z');
+
+        await act(async () => timeslice$.next(undefined));
+        await expectRange(`${dashboardRange.from}/${dashboardRange.to}`);
+      });
+
+      it('opens Discover on the time slice it fetches with', async () => {
+        const { embeddable } = await buildEmbeddable(baseState, parentWithSlice);
+        await act(async () => render(<embeddable.Component />));
+
+        await waitFor(async () =>
+          expect((await embeddable.api.getDiscoverParams())?.timeRange).toEqual(
+            expect.objectContaining({
+              from: '2026-03-01T10:00:00.000Z',
+              to: '2026-03-01T11:00:00.000Z',
+            })
+          )
+        );
+      });
+
+      it('keeps its own time range over the time slice', async () => {
+        const { embeddable } = await buildEmbeddable(
+          { ...baseState, time_range: panelRange },
+          parentWithSlice
+        );
+        await act(async () => render(<embeddable.Component />));
+        await waitFor(() => expect(capturedComponentProps?.isFetchContextReady).toBe(true));
+
+        expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
+          'data-time-range',
+          `${panelRange.from}/${panelRange.to}`
+        );
+      });
+    });
+  });
+
+  describe('search session', () => {
+    it("fetches in the dashboard's search session, a new one on each fetch, against the session's now", async () => {
+      const reload$ = new Subject<void>();
+      const requestSearchSessionId = jest
+        .fn()
+        .mockResolvedValueOnce('session-1')
+        .mockResolvedValueOnce('session-2');
+      const { embeddable } = await buildEmbeddable(baseState, {
+        searchSessionId$: new BehaviorSubject<string | undefined>(undefined),
+        requestSearchSessionId,
+        reload$,
+      });
+      await act(async () => render(<embeddable.Component />));
+
+      await waitFor(() => expect(capturedComponentProps?.searchSessionId).toBe('session-1'));
+      expect(requestSearchSessionId).toHaveBeenCalledTimes(1);
+      expect(capturedComponentProps?.services?.getNow?.()).toBe(mockSessionStart);
+
+      await act(async () => reload$.next());
+
+      await waitFor(() => expect(capturedComponentProps?.searchSessionId).toBe('session-2'));
+      expect(requestSearchSessionId).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('inspector', () => {
@@ -667,7 +765,233 @@ describe('customContentEmbeddableFactory', () => {
     });
   });
 
+  describe('Explore in Discover', () => {
+    it('opens its one query in Discover', async () => {
+      const { embeddable } = await buildEmbeddable(baseState);
+
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(true);
+      expect(await embeddable.api.getDiscoverParams()).toEqual({
+        query: { esql: 'FROM logs | STATS count = COUNT(*)' },
+        timeRange: undefined,
+        esqlApproximation: false,
+      });
+    });
+
+    it.each([
+      ['no query', []],
+      ['several queries', ['FROM a', 'FROM b']],
+    ])('cannot be opened in Discover with %s', async (_, esqlQuery) => {
+      const { embeddable } = await buildEmbeddable({ ...baseState, esql_query: esqlQuery });
+
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(false);
+      expect(await embeddable.api.getDiscoverParams()).toBeUndefined();
+    });
+
+    it('follows the queries as they change', async () => {
+      const { embeddable } = await buildEmbeddable(baseState);
+
+      act(() =>
+        embeddable.api.applySerializedState({ ...baseState, esql_query: ['FROM a', 'FROM b'] })
+      );
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(false);
+
+      act(() => embeddable.api.applySerializedState({ ...baseState, esql_query: ['FROM a'] }));
+      expect(embeddable.api.canOpenInDiscover$.getValue()).toBe(true);
+    });
+
+    it("opens with the filters it fetches with, leaving out another section's", async () => {
+      const ownFilter = {
+        meta: { type: 'phrase', key: 'status', params: { query: 'active' } },
+        query: { match_phrase: { status: 'active' } },
+      };
+      const otherSectionFilter = {
+        meta: { type: 'phrase', key: 'host', params: { query: 'x' }, group: 'section-b' },
+        query: { match_phrase: { host: 'x' } },
+      };
+      const { embeddable } = await buildEmbeddable(baseState, {
+        timeRange$: new BehaviorSubject({ from: 'now-7d', to: 'now' }),
+        query$: new BehaviorSubject(undefined),
+        filters$: new BehaviorSubject([otherSectionFilter, ownFilter]),
+      });
+      await act(async () => render(<embeddable.Component />));
+
+      await waitFor(async () =>
+        expect((await embeddable.api.getDiscoverParams())?.query).toEqual({
+          esql: 'FROM logs\n| WHERE `status` : "active" | STATS count = COUNT(*)',
+        })
+      );
+    });
+  });
+
+  describe('fetch context', () => {
+    it('holds the panel back until the dashboard publishes its control values', async () => {
+      const isFetchPaused$ = new BehaviorSubject(true);
+      const region = { key: 'region', value: 'All', type: ESQLVariableType.VALUES };
+      const esqlVariables$ = new BehaviorSubject([region]);
+      const { embeddable } = await buildEmbeddable(baseState, { isFetchPaused$, esqlVariables$ });
+      await act(async () => render(<embeddable.Component />));
+      // Give fetch$ and the batched props time to land, so false means held back, not just early.
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+      expect(capturedComponentProps?.isFetchContextReady).toBe(false);
+
+      await act(async () => isFetchPaused$.next(false));
+
+      await waitFor(() => {
+        expect(capturedComponentProps?.isFetchContextReady).toBe(true);
+        expect(capturedComponentProps?.esqlVariables).toEqual([region]);
+      });
+    });
+
+    describe('generating with AI before the dashboard publishes its control values', () => {
+      const region = { key: 'region', value: 'All', type: ESQLVariableType.VALUES };
+      const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      const withRegion = expect.objectContaining({
+        attachments: [
+          expect.objectContaining({ data: expect.objectContaining({ esql_variables: [region] }) }),
+        ],
+      });
+
+      const setUp = async () => {
+        const openChat = jest.fn();
+        mockAgentBuilder = {
+          openChat,
+          events: {
+            ui: { activeConversation$: new BehaviorSubject(null) },
+            getChatEvents$: jest.fn(() => new Subject()),
+          },
+        };
+        const isFetchPaused$ = new BehaviorSubject(true);
+        const { embeddable } = await buildEmbeddable(
+          { ...baseState, template: undefined },
+          { isFetchPaused$, esqlVariables$: new BehaviorSubject([region]) }
+        );
+        await act(async () => render(<embeddable.Component />));
+        await flush();
+        return { embeddable, openChat, isFetchPaused$ };
+      };
+
+      it('keeps the button on the empty panel, and opens the chat with the controls once they load', async () => {
+        const { openChat, isFetchPaused$ } = await setUp();
+        expect(capturedComponentProps?.isAiAvailable).toBe(true);
+
+        act(() => {
+          capturedComponentProps?.onGenerateWithChat?.();
+        });
+        await flush();
+        expect(openChat).not.toHaveBeenCalled();
+
+        await act(async () => isFetchPaused$.next(false));
+
+        await waitFor(() => expect(openChat).toHaveBeenCalledWith(withRegion));
+        expect(openChat).toHaveBeenCalledTimes(1);
+      });
+
+      it('waits for the controls when the chat is opened from the edit flyout', async () => {
+        const { embeddable, openChat, isFetchPaused$ } = await setUp();
+        await act(async () => embeddable.api.onEdit({ isNewPanel: true }));
+        await renderFlyoutContent();
+
+        act(() => {
+          capturedFlyoutProps?.onGenerateWithChat?.('<p>draft</p>', ['FROM logs']);
+        });
+        await flush();
+        expect(openChat).not.toHaveBeenCalled();
+
+        await act(async () => isFetchPaused$.next(false));
+
+        await waitFor(() => expect(openChat).toHaveBeenCalledWith(withRegion));
+      });
+    });
+
+    it('counts a visible panel waiting for the dashboard controls as loading, so exports wait for it', async () => {
+      const { embeddable } = await buildEmbeddable(baseState, {
+        isFetchPaused$: new BehaviorSubject(true),
+      });
+      await act(async () => render(<embeddable.Component />));
+
+      await act(async () => capturedComponentProps?.onLoadingChange?.(true));
+      expect(embeddable.api.dataLoading$.getValue()).toBe(true);
+
+      await act(async () => capturedComponentProps?.onLoadingChange?.(false));
+      expect(embeddable.api.dataLoading$.getValue()).toBe(false);
+    });
+
+    it('reloads with the dashboard, but not while deferred offscreen, catching up once visible', async () => {
+      const reload$ = new Subject<void>();
+      const isPausedOffscreen$ = new BehaviorSubject(false);
+      const { embeddable } = await buildEmbeddable(
+        baseState,
+        { reload$ },
+        { isFetchPaused$: isPausedOffscreen$ }
+      );
+      await act(async () => render(<embeddable.Component />));
+      await waitFor(() => expect(capturedComponentProps?.isFetchContextReady).toBe(true));
+      expect(capturedComponentProps?.generationVersion).toBe(0);
+
+      await act(async () => reload$.next());
+      await waitFor(() => expect(capturedComponentProps?.generationVersion).toBe(1));
+
+      await act(async () => {
+        isPausedOffscreen$.next(true);
+        reload$.next();
+        reload$.next();
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(capturedComponentProps?.generationVersion).toBe(1);
+
+      await act(async () => isPausedOffscreen$.next(false));
+      await waitFor(() => expect(capturedComponentProps?.generationVersion).toBe(2));
+    });
+
+    it('keeps a request in flight counted as loading when the panel scrolls offscreen', async () => {
+      const isPausedOffscreen$ = new BehaviorSubject(false);
+      const { embeddable } = await buildEmbeddable(
+        baseState,
+        {},
+        { isFetchPaused$: isPausedOffscreen$ }
+      );
+      await act(async () => render(<embeddable.Component />));
+      await waitFor(() => expect(capturedComponentProps?.isFetchContextReady).toBe(true));
+
+      await act(async () => capturedComponentProps?.onLoadingChange?.(true));
+      await act(async () => isPausedOffscreen$.next(true));
+      expect(embeddable.api.dataLoading$.getValue()).toBe(true);
+
+      await act(async () => capturedComponentProps?.onLoadingChange?.(false));
+      expect(embeddable.api.dataLoading$.getValue()).toBe(false);
+    });
+
+    it('does not count a panel deferred offscreen as loading until it becomes visible', async () => {
+      const isPausedOffscreen$ = new BehaviorSubject(true);
+      const { embeddable } = await buildEmbeddable(
+        baseState,
+        {},
+        { isFetchPaused$: isPausedOffscreen$ }
+      );
+      await act(async () => render(<embeddable.Component />));
+
+      await act(async () => capturedComponentProps?.onLoadingChange?.(true));
+      expect(embeddable.api.dataLoading$.getValue()).toBe(false);
+
+      await act(async () => isPausedOffscreen$.next(false));
+      expect(embeddable.api.dataLoading$.getValue()).toBe(true);
+    });
+  });
+
   describe('flyout integration', () => {
+    it('reports a template of only whitespace as no template when the flyout opens', async () => {
+      const { embeddable } = await buildEmbeddable({ ...baseState, template: ' \n ' });
+      await act(async () => render(<embeddable.Component />));
+
+      await act(async () => embeddable.api.onEdit());
+
+      expect(mockTelemetry.trackEditFlyoutOpened).toHaveBeenCalledWith(
+        expect.objectContaining({ hasTemplate: false })
+      );
+    });
+
     it('`onEdit` calls openLazyFlyout with focusedPanelId and renders the flyout', async () => {
       const { embeddable } = await buildEmbeddable(baseState);
       await act(async () => render(<embeddable.Component />));
@@ -680,6 +1004,7 @@ describe('customContentEmbeddableFactory', () => {
         isNewPanel: false,
         hasTemplate: true,
         hasEsqlQuery: true,
+        esqlQueryCount: 1,
       });
 
       await renderFlyoutContent();
@@ -999,6 +1324,7 @@ describe('customContentEmbeddableFactory', () => {
       expect(mockTelemetry.trackAgentUpdateApplied).toHaveBeenCalledTimes(1);
       expect(mockTelemetry.trackAgentUpdateApplied).toHaveBeenCalledWith({
         hasEsqlQuery: false,
+        esqlQueryCount: 0,
         templateSizeBytes: '<p>mine</p>'.length,
       });
       expectGenerating(false);
@@ -1015,6 +1341,11 @@ describe('customContentEmbeddableFactory', () => {
       );
 
       expect(embeddable.api.serializeState().esql_query).toEqual(['FROM a', 'FROM b']);
+      expect(mockTelemetry.trackAgentUpdateApplied).toHaveBeenCalledWith({
+        hasEsqlQuery: true,
+        esqlQueryCount: 2,
+        templateSizeBytes: '<p>mine</p>'.length,
+      });
     });
 
     it('ignores additional queries that come without a main query, and does not keep them for later', async () => {

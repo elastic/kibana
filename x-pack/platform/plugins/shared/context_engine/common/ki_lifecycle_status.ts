@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { KiDocument, KiJsonValue } from './http_api/knowledge_indicators';
+import type { KiJsonValue } from '@kbn/context-engine-common';
+import type { KiDocument } from './http_api/knowledge_indicators';
 import { KI_LIFECYCLE_STATUSES, type KiLifecycleStatus } from './step_types/ki';
 
 export const KI_STATUSES = [...KI_LIFECYCLE_STATUSES, 'expired'] as const;

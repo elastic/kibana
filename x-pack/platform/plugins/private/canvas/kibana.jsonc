@@ -25,7 +25,6 @@
       "inspector",
       "uiActions",
       "share",
-      "contentManagement",
       "savedObjectsFinder"
     ],
     "optionalPlugins": [
@@ -36,7 +35,6 @@
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils",
       "maps",
       "fieldFormats",
       "savedSearch",

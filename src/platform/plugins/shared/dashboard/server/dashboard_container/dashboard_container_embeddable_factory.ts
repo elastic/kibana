@@ -8,7 +8,7 @@
  */
 
 import type { EmbeddablePersistableStateService } from '@kbn/embeddable-plugin/common';
-import type { EmbeddableRegistryDefinition } from '@kbn/embeddable-plugin/server';
+import type { LegacyEmbeddablePersistableStateDefinition } from '@kbn/embeddable-plugin/server';
 import {
   createExtract,
   createInject,
@@ -16,7 +16,7 @@ import {
 
 export const dashboardPersistableStateServiceFactory = (
   persistableStateService: EmbeddablePersistableStateService
-): EmbeddableRegistryDefinition => {
+): LegacyEmbeddablePersistableStateDefinition => {
   return {
     id: 'dashboard',
     extract: createExtract(persistableStateService),

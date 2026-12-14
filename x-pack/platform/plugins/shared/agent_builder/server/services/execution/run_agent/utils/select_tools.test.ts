@@ -96,7 +96,6 @@ describe('selectTools', () => {
         tools: [{ tool_ids: ['registry.static'] }],
         enable_elastic_capabilities: false,
       } as any,
-      aiIndicesEnabled: false,
       capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
       attachmentsService,
       spaceId: 'default',
@@ -159,7 +158,6 @@ describe('selectTools', () => {
       request: {} as any,
       toolProvider: { list: jest.fn().mockResolvedValue([]) } as any,
       agentConfiguration: { tools: [], enable_elastic_capabilities: false } as any,
-      aiIndicesEnabled: false,
       capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
       attachmentsService,
       spaceId: 'default',
@@ -218,7 +216,6 @@ describe('selectTools', () => {
           list: jest.fn().mockResolvedValue([createExecutableTool(typeToolId)]),
         } as any,
         agentConfiguration: { tools: [], enable_elastic_capabilities: false } as any,
-        aiIndicesEnabled: false,
         capabilities: { attachmentTools: attachmentToolsEnabled, apiTools: true, bashTool: true },
         attachmentsService,
         spaceId: 'default',
@@ -249,136 +246,65 @@ describe('selectTools', () => {
     });
   });
 
-  describe('AI-index tools', () => {
+  describe("Context Engine's registry memory tools", () => {
     const memoryToolIds = Object.values(contextEngineMemoryTools);
-    const aiIndexToolIds = [...Object.values(contextEngineAiIndexTools), ...memoryToolIds];
+    const readToolIds = Object.values(contextEngineAiIndexTools);
 
-    const selectStaticToolIds = async ({
-      aiIndicesEnabled,
-      aiIndices,
-      aiIndexCatalog,
+    const select = async ({
+      tools,
+      previousDynamicToolIds = [],
     }: {
-      aiIndicesEnabled: boolean;
-      aiIndices?: string[];
-      aiIndexCatalog?: Array<{ id: string; esqlTarget?: string; memoryEnabled?: boolean }>;
+      tools: AgentConfiguration['tools'];
+      previousDynamicToolIds?: string[];
     }) => {
       const attachmentStateManager = createAttachmentStateManagerMock();
       attachmentStateManager.getActive.mockReturnValue([]);
       const toolProvider = createToolProviderMock();
       toolProvider.list.mockResolvedValue(
-        aiIndexToolIds.map((id) => createMockedExecutableTool({ id }))
+        [...readToolIds, ...memoryToolIds].map((id) => createMockedExecutableTool({ id }))
       );
-      const agentConfiguration: AgentConfiguration = {
-        tools: [],
-        enable_elastic_capabilities: false,
-        ai_indices: aiIndices,
-      };
 
-      const result = await selectTools({
+      const { staticTools, dynamicTools } = await selectTools({
         conversation: {
           attachmentTypes: [],
           attachmentStateManager,
         } as unknown as ProcessedConversation,
-        previousDynamicToolIds: [],
+        previousDynamicToolIds,
         filteredSkills: [],
         skills: createSkillsServiceMock(),
         request: httpServerMock.createKibanaRequest(),
         toolProvider,
-        agentConfiguration,
-        aiIndexCatalog,
-        aiIndicesEnabled,
-        capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
+        agentConfiguration: { tools, enable_elastic_capabilities: false },
+        capabilities: { attachmentTools: false, apiTools: true, bashTool: true },
         attachmentsService: createAttachmentsService(),
         spaceId: 'default',
         runner: createScopedRunnerMock(),
       });
-      return result.staticTools.map((tool) => tool.id).filter((id) => id !== 'attachments.read');
+      return {
+        staticToolIds: staticTools.map(({ id }) => id),
+        dynamicToolIds: dynamicTools.map(({ id }) => id),
+      };
     };
 
-    it('adds only the memory tools: the read tools come from the `ki-retrieval` skill', async () => {
-      await expect(
-        selectStaticToolIds({
-          aiIndicesEnabled: true,
-          aiIndices: ['memory-index'],
-          aiIndexCatalog: [
-            {
-              id: 'memory-index',
-              esqlTarget: 'ai-index-idx-memory',
-              memoryEnabled: true,
-            },
-          ],
-        })
-      ).resolves.toEqual(memoryToolIds);
+    it('are not picked by an agent that selects all tools', async () => {
+      const { staticToolIds } = await select({ tools: [{ tool_ids: ['*'] }] });
+
+      expect(staticToolIds).toEqual(readToolIds);
     });
 
-    it('adds nothing when every resolved assigned index disables memory', async () => {
-      await expect(
-        selectStaticToolIds({
-          aiIndicesEnabled: true,
-          aiIndices: ['disabled-index'],
-          aiIndexCatalog: [
-            {
-              id: 'disabled-index',
-              esqlTarget: 'ai-index-idx-disabled',
-              memoryEnabled: false,
-            },
-          ],
-        })
-      ).resolves.toEqual([]);
+    it('are not picked by an agent that selects them by id', async () => {
+      const { staticToolIds } = await select({ tools: [{ tool_ids: memoryToolIds }] });
+
+      expect(staticToolIds).toEqual([]);
     });
 
-    it('adds nothing when assigned indices cannot be resolved or read', async () => {
-      await expect(
-        selectStaticToolIds({
-          aiIndicesEnabled: true,
-          aiIndices: ['missing-index'],
-          aiIndexCatalog: [{ id: 'missing-index' }],
-        })
-      ).resolves.toEqual([]);
-    });
+    it('are not picked from the tools loaded in previous rounds', async () => {
+      const { dynamicToolIds } = await select({
+        tools: [],
+        previousDynamicToolIds: [...readToolIds, ...memoryToolIds],
+      });
 
-    it('adds the memory tools when any resolved assigned index enables memory', async () => {
-      await expect(
-        selectStaticToolIds({
-          aiIndicesEnabled: true,
-          aiIndices: ['disabled-index', 'memory-index'],
-          aiIndexCatalog: [
-            {
-              id: 'disabled-index',
-              esqlTarget: 'ai-index-idx-disabled',
-              memoryEnabled: false,
-            },
-            {
-              id: 'memory-index',
-              esqlTarget: 'ai-index-idx-memory',
-              memoryEnabled: true,
-            },
-          ],
-        })
-      ).resolves.toEqual(memoryToolIds);
-    });
-
-    it('adds nothing when the agent has no AI Indices', async () => {
-      await expect(selectStaticToolIds({ aiIndicesEnabled: true, aiIndices: [] })).resolves.toEqual(
-        []
-      );
-      await expect(selectStaticToolIds({ aiIndicesEnabled: true })).resolves.toEqual([]);
-    });
-
-    it('adds nothing when the feature is off', async () => {
-      await expect(
-        selectStaticToolIds({
-          aiIndicesEnabled: false,
-          aiIndices: ['memory-index'],
-          aiIndexCatalog: [
-            {
-              id: 'memory-index',
-              esqlTarget: 'ai-index-idx-memory',
-              memoryEnabled: true,
-            },
-          ],
-        })
-      ).resolves.toEqual([]);
+      expect(dynamicToolIds).toEqual(readToolIds);
     });
   });
 });

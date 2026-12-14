@@ -13,11 +13,13 @@ import {
   toWorkflowExecutionEngineModel,
   WORKFLOW_STEP_TRIGGER_SOURCE,
 } from '@kbn/workflows';
+import type { ExecutionsIoClient } from '../../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { StepExecutionRepository } from '../../../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../../../repositories/workflow_execution_repository';
 import type { WorkflowsExecutionEnginePluginStart } from '../../../types';
 import type { StepExecutionRuntime } from '../../../workflow_context_manager/step_execution_runtime';
 import type { IWorkflowEventLogger } from '../../../workflow_event_logger';
+import { buildChildFastResumeContext } from '../../../workflow_task_manager/workflow_task_manager';
 import { buildChildEventChainContext } from '../build_child_event_chain_context';
 import { buildChildLineageContext } from '../build_child_lineage_context';
 import { buildChildFailureError, readChildExecutionOutput } from '../child_execution_result';
@@ -36,6 +38,7 @@ export class WorkflowExecuteSyncStrategy {
     private workflowsExecutionEngine: WorkflowsExecutionEnginePluginStart,
     private workflowExecutionRepository: WorkflowExecutionRepository,
     private stepExecutionRepository: StepExecutionRepository,
+    private executionsIoDataClient: ExecutionsIoClient,
     private stepExecutionRuntime: StepExecutionRuntime,
     private workflowLogger: IWorkflowEventLogger
   ) {}
@@ -127,6 +130,7 @@ export class WorkflowExecuteSyncStrategy {
           ...buildChildLineageContext({ invocation: 'sync', parent: workflowExecution }),
           ...buildChildEventChainContext(workflowExecution),
           ...(inheritParentIdentity ? { inheritParentIdentity: true, parentStepName } : {}),
+          ...buildChildFastResumeContext(workflowExecution.context),
         },
         request
       );
@@ -218,7 +222,11 @@ export class WorkflowExecuteSyncStrategy {
 
       return {
         status: 'completed',
-        output: await readChildExecutionOutput(execution, this.stepExecutionRepository),
+        output: await readChildExecutionOutput(
+          execution,
+          this.stepExecutionRepository,
+          this.executionsIoDataClient
+        ),
       };
     } catch (error) {
       return { status: 'failed', error: error as Error };

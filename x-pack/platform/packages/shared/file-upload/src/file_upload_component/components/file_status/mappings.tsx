@@ -41,13 +41,7 @@ export const Mappings: FC<Props> = ({
 
   useDebounce(
     () => {
-      if (setMappings) {
-        const mOriginal = JSON.stringify(mappings);
-        const mLocal = JSON.stringify(JSON.parse(localMappings));
-        if (mOriginal !== mLocal) {
-          setMappings(localMappings);
-        }
-      }
+      setMappings?.(localMappings);
     },
     500,
     [localMappings]
