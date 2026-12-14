@@ -246,7 +246,8 @@ const persistUpgradeStatus = async (
    */
   previousStatus: IacUpgradeStatus | undefined,
   outcome: IacKeyVerificationOutcome,
-  surface: IacKeySurface,
+  /** Who asked, for the log line: a check's surface or a re-check's render flow. */
+  context: string,
   logger: Logger
 ): Promise<void> => {
   const status = toUpgradeStatus(outcome);
@@ -269,12 +270,51 @@ const persistUpgradeStatus = async (
   }
   const message = `IaC upgrade status for connector ${cloudConnectorId}: ${
     previousStatus ?? '<unset>'
-  } → ${status} (${surface} verify)`;
+  } → ${status} (${context} verify)`;
   if (previousStatus === status) {
     logger.debug(message);
     return;
   }
   logger.info(message);
+};
+
+/**
+ * Judges the connector's stored key against what its saved policies need now and stores the
+ * verdict as `iac_upgrade_status`, for a caller that changed the key outside a user's check (a
+ * stack update's report). Only a definite verdict is written: an unreachable provider or a set
+ * over the render cap leaves the stored status alone, as the daily task does.
+ */
+export const refreshIacUpgradeStatus = async (
+  soClient: SavedObjectsClientContract,
+  cloudConnectorId: string,
+  options: IacKeyOutcomeOptions
+): Promise<IacKeyVerificationOutcome> => {
+  const logger = appContextService.getLogger().get('IacKeyVerification');
+  const { attributes } = await soClient.get<CloudConnectorSOAttributes>(
+    CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+    cloudConnectorId
+  );
+  const { integrations, exceedsCap } = await getCloudConnectorIntegrationSelections(
+    soClient,
+    cloudConnectorId,
+    { maxPackages: MAX_IAC_RENDER_INTEGRATIONS }
+  );
+  if (exceedsCap) {
+    logger.warn(
+      `IaC upgrade status of connector ${cloudConnectorId} left as it is (fail open): the integration set exceeds the render limit of ${MAX_IAC_RENDER_INTEGRATIONS} packages`
+    );
+    return 'key_unavailable';
+  }
+  const outcome = await getIacKeyOutcome(soClient, attributes, integrations, options);
+  await persistUpgradeStatus(
+    soClient,
+    cloudConnectorId,
+    attributes.iac_upgrade_status,
+    outcome,
+    options.flow,
+    logger
+  );
+  return outcome;
 };
 
 export interface VerifyCloudConnectorIacKeyOptions {

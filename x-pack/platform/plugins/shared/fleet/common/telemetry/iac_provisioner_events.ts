@@ -23,11 +23,14 @@ export const CLOUD_CONNECTOR_RENDER_FLOW = 'cloud_connector' as const;
 export const IAC_KEY_CHECK_FLOW = 'iac_key_check' as const;
 /** Comparison render issued by the daily `fleet:iac_upgrade_check` task. */
 export const IAC_UPGRADE_TASK_FLOW = 'iac_upgrade_task' as const;
+/** Comparison render issued when a stack update's report has changed a connector's key. */
+export const IAC_CALLBACK_RECHECK_FLOW = 'iac_callback_recheck' as const;
 
 export type IacProvisionerRenderFlow =
   | typeof CLOUD_CONNECTOR_RENDER_FLOW
   | typeof IAC_KEY_CHECK_FLOW
-  | typeof IAC_UPGRADE_TASK_FLOW;
+  | typeof IAC_UPGRADE_TASK_FLOW
+  | typeof IAC_CALLBACK_RECHECK_FLOW;
 
 /**
  * `reason` values for IAC_PROVISIONER_RENDER_FALLBACK_EVENT — telemetry

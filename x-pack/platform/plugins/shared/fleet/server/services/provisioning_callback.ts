@@ -13,6 +13,7 @@ import {
   CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
   PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE,
 } from '../../common/constants';
+import { IAC_CALLBACK_RECHECK_FLOW } from '../../common/telemetry/iac_provisioner_events';
 import type {
   IacCallbackIdentityErrorClass,
   IacCallbackIdentitySource,
@@ -41,6 +42,7 @@ import { CloudConnectorCreateError } from '../errors';
 import { appContextService } from './app_context';
 import { auditLoggingService } from './audit_logging';
 import { cloudConnectorService } from './cloud_connector';
+import { refreshIacUpgradeStatus } from './cloud_connectors';
 import {
   isProvisioningCallbackTokenValid,
   mintProvisioningCallbackToken,
@@ -1168,17 +1170,19 @@ class ProvisioningCallbackService {
       iac.iac_deployment_id = reported.iac_deployment_id;
     }
     const updated = await cloudConnectorService.update(spaceClient, id, iac);
-    // The stored upgrade status was judged against the key before the update: the stack now runs
-    // the template rendered for the launch, so the status is settled here rather than left to
-    // the next verify or to the daily task, which re-judges it against the saved policies anyway.
-    // The template is on record either way, so a failed status write is logged and left to them.
+    // The stored upgrade status was judged against the key before the update. The template the
+    // stack now runs may grant inputs from an edit that is not saved, or never will be, so the
+    // status is judged again against the saved policies rather than assumed up to date: the
+    // identity flyout only reads what is stored. The template is on record either way, so a
+    // failed re-check is logged and left to the next check or the daily task.
     try {
-      await spaceClient.update<CloudConnectorSOAttributes>(CLOUD_CONNECTOR_SAVED_OBJECT_TYPE, id, {
-        iac_upgrade_status: 'up_to_date',
+      await refreshIacUpgradeStatus(spaceClient, id, {
+        flow: IAC_CALLBACK_RECHECK_FLOW,
+        contextForLog: `connector ${id} after its stack update`,
       });
     } catch (error) {
       this.logger.warn(
-        `Could not mark cloud connector ${id} up to date after its stack update: ${error.message}`
+        `Could not re-check the upgrade status of cloud connector ${id} after its stack update: ${error.message}`
       );
     }
     return { id: updated.id, name: updated.name };

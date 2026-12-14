@@ -23,6 +23,7 @@ export {
 
 export {
   getIacKeyOutcome,
+  refreshIacUpgradeStatus,
   toUpgradeStatus,
   verifyCloudConnectorIacKey,
   type IacKeyOutcomeOptions,
