@@ -239,8 +239,7 @@ export const runFpTpAnalysisWorkflow = async ({
   const output = readAnalysisOutput(execution);
 
   const conversationIds = conversationIdsOf(execution);
-  // The agent is tool-less, so no tool is exempt from the zero-tool guardrail beyond the
-  // attachment tools the reader always drops.
+  // The agent is tool-less, so no tool is exempt from the zero-tool guardrail.
   const { toolCallIds, unavailable } = await readAgentToolCallsFromTraces({
     traceEsClient,
     conversationIds,

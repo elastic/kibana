@@ -17,6 +17,7 @@
     "@kbn/tooling-log",
     "@kbn/workflows",
     "@kbn/agent-builder-server",
-    "@kbn/agent-builder-common"
+    "@kbn/agent-builder-common",
+    "@kbn/evals"
   ]
 }

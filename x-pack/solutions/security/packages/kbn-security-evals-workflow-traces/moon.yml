@@ -21,6 +21,7 @@ dependsOn:
   - '@kbn/workflows'
   - '@kbn/agent-builder-server'
   - '@kbn/agent-builder-common'
+  - '@kbn/evals'
 tags:
   - shared-common
   - package

@@ -205,7 +205,7 @@ describe('readAgentToolCallsFromTraces', () => {
     expect(query.split('"conv-1"').length - 1).toBe(1);
     expect(query.split('"conv-2"').length - 1).toBe(1);
   });
-  it("drops Agent Builder's attachment tools from the sequence and from the failures", async () => {
+  it("keeps Agent Builder's attachment tools in the sequence and the failures", async () => {
     const client = mockClient([
       {
         columns: [{ name: 'tool_id' }, { name: 'attributes.gen_ai.tool.call.failed' }],
@@ -225,31 +225,17 @@ describe('readAgentToolCallsFromTraces', () => {
       includeFailures: true,
     });
 
+    // Scorers decide what an attachment call means; the reader reports what the agent did.
     expect(result).toEqual({
-      toolCallIds: ['platform.core.search', 'platform.core.esql'],
-      failedToolCallIds: ['platform.core.esql'],
+      toolCallIds: [
+        'attachments.list',
+        'platform.core.search',
+        'attachments.read',
+        'platform.core.esql',
+      ],
+      failedToolCallIds: ['attachments.read', 'platform.core.esql'],
       unavailable: false,
     });
-  });
-
-  it('resolves a run that called only attachment tools as calling no tools', async () => {
-    const client = mockClient([
-      {
-        columns: [{ name: 'tool_id' }],
-        values: [['attachments.list'], ['attachments.read']],
-      },
-    ]);
-
-    const result = await readAgentToolCallsFromTraces({
-      traceEsClient: client,
-      conversationIds: 'conv-1',
-      log: silentLog,
-      excludeToolIds: [],
-    });
-
-    expect(result).toEqual({ toolCallIds: [], unavailable: false });
-    // TOOL spans were found, so the span probe and the indexing-lag retry are skipped.
-    expect(client.transport.request).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the failure column out of KEEP unless failures are requested', async () => {
