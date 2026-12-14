@@ -440,7 +440,7 @@ describe('getCrashGroups', () => {
     ]);
   });
 
-  it("filters the groups by the crash's own release and OS, and the history by the environment alone", async () => {
+  it("filters the groups by the crash's own release and OS, and the history by the environment and OS alone", async () => {
     const { client, esClient } = createClient();
     answerWith(client, {
       groups: [groupRow('npe')],

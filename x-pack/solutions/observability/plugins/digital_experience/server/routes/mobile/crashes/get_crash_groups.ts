@@ -73,7 +73,7 @@ const toCrashGroup = (
   users: row[RESULT_COLUMNS.users],
   events: row[RESULT_COLUMNS.events],
   sessions: row[RESULT_COLUMNS.sessions],
-  // The lookback reaches at least as far back as the range, whatever the page filters.
+  // The lookback reaches at least as far back as the range, on the OS filter alone.
   firstSeen: history
     ? {
         time: history[RESULT_COLUMNS.firstSeen],
@@ -90,7 +90,8 @@ const toCrashGroup = (
 /**
  * An application's crash groups in the range from the crash group summaries, the most affected
  * users first. Each group's first crash is looked for in the lookback, and the group is marked new
- * when only the newest release crashed that way in it, whatever the page filters. Groups of EDOT
+ * when only the newest release of the selected OS crashed that way in it, whatever the other page
+ * filters. Groups of EDOT
  * iOS reports are never marked new: their fingerprint changes with every build.
  */
 export const getCrashGroups = async ({
@@ -103,10 +104,14 @@ export const getCrashGroups = async ({
   kind = 'crashes',
   summariesFrom,
 }: GetCrashGroupsListParams): Promise<MobileCrashGroup[]> => {
-  const { serviceName } = filters;
-  // A group's history and the newest release are the application's: a page filter would make a
-  // group new for a device or country it only now reached.
-  const unfiltered: MobilePanelFilters = { serviceName };
+  const { serviceName, filters: pageFilters } = filters;
+  // A group's history and the newest release are those of the selected OS, whose builds can number
+  // their releases apart; any other page filter would make a group new for a device or country it
+  // only now reached.
+  const releaseScope: MobilePanelFilters = {
+    serviceName,
+    filters: pageFilters?.os ? { os: pageFilters.os } : undefined,
+  };
   const rows = await runEsql<CrashGroupRow>(
     esClient,
     'get_mobile_crash_groups',
@@ -149,7 +154,7 @@ export const getCrashGroups = async ({
       'get_mobile_crash_group_history',
       mobileCrashGroupHistoryQuery(indices, fingerprints, { start: lookbackStart, end }),
       mobileCrashGroupsScopeQuery({
-        ...unfiltered,
+        ...releaseScope,
         environment,
         start: lookbackStart,
         end,
@@ -180,7 +185,7 @@ export const getCrashGroups = async ({
           'get_mobile_latest_release',
           mobileLatestReleasesQuery(indices, 1),
           mobileSummariesScopeQuery({
-            ...unfiltered,
+            ...releaseScope,
             environment,
             start: lookbackStart,
             end,
