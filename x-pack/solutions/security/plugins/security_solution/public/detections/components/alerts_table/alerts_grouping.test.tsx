@@ -584,7 +584,6 @@ describe('GroupedAlertsTable', () => {
     });
 
     // Change to host.name
-    fireEvent.click(getByTestId('group-selector-dropdown'));
     fireEvent.click(getByTestId('panel-host.name'));
 
     await waitFor(() => {

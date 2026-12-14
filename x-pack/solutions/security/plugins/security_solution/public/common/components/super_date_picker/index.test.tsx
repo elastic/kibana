@@ -188,6 +188,12 @@ describe('SIEM Super Date Picker', () => {
       });
 
       test('Today is in Recently used date ranges', () => {
+        wrapper
+          .find('button[data-test-subj="superDatePickerToggleQuickMenuButton"]')
+          .first()
+          .simulate('click');
+        wrapper.update();
+
         expect(
           wrapper.find('div[className*="euiQuickSelectPanel__section"]').at(1).text()
         ).toContain('Today');
@@ -206,6 +212,12 @@ describe('SIEM Super Date Picker', () => {
           .simulate('click');
         wrapper.update();
 
+        wrapper
+          .find('button[data-test-subj="superDatePickerToggleQuickMenuButton"]')
+          .first()
+          .simulate('click');
+        wrapper.update();
+
         const ranges = wrapper.find('div[className*="euiQuickSelectPanel__section"]').at(1).text();
         expect(ranges).toContain('Today');
         expect(ranges).toContain('Last 24 hours');
@@ -220,6 +232,12 @@ describe('SIEM Super Date Picker', () => {
 
         wrapper
           .find('button[data-test-subj="superDatePickerCommonlyUsed_Today"]')
+          .first()
+          .simulate('click');
+        wrapper.update();
+
+        wrapper
+          .find('button[data-test-subj="superDatePickerToggleQuickMenuButton"]')
           .first()
           .simulate('click');
         wrapper.update();
@@ -270,12 +288,6 @@ describe('SIEM Super Date Picker', () => {
       });
 
       test('Make sure we can stop the stream live', () => {
-        wrapper
-          .find('button[data-test-subj="superDatePickerToggleQuickMenuButton"]')
-          .first()
-          .simulate('click');
-        wrapper.update();
-
         wrapper
           .find('button[data-test-subj="superDatePickerToggleRefreshButton"]')
           .first()

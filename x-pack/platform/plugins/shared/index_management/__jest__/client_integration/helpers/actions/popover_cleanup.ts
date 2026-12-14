@@ -9,15 +9,15 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 /**
  * Closes the "View" filter popover if it is open. EUI unmounts a popover as soon as it closes,
- * so the filter list being rendered means the popover is open.
+ * so rendered filter items mean the popover is open.
  */
 export const closeViewFilterPopoverIfOpen = async () => {
   const viewButton = screen.queryByTestId('viewButton');
 
-  if (!screen.queryByTestId('filterList') || !viewButton) return;
+  if (!screen.queryAllByTestId('filterItem').length || !viewButton) return;
 
   fireEvent.click(viewButton);
   await waitFor(() => {
-    expect(screen.queryByTestId('filterList')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('filterItem')).toHaveLength(0);
   });
 };
