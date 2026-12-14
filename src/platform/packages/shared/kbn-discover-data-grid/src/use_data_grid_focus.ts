@@ -300,11 +300,12 @@ export const useDataGridFocus = ({
   );
 
   // Focus entering the grid goes to the active cell, brought into view. The first entry goes to the
-  // first cell of the first row in view instead, without scrolling, and the cell's own focus handler
-  // makes it active.
+  // first cell of the first row in view instead, without scrolling the rows, and the cell's own focus
+  // handler makes it active.
   const enterGrid = useCallback(() => {
+    const grid = gridRef.current;
     if (!activeCell) {
-      gridRef.current?.focus();
+      grid?.focus();
       return;
     }
     const rowId = hasEntered ? undefined : getFirstRowIdInView();
@@ -314,6 +315,10 @@ export const useDataGridFocus = ({
         ? getAddressedElement(cellElementsRef.current, { rowId, columnId })
         : undefined;
     if (firstCellInView) {
+      // The first column starts at the grid's inline start, so scrolling there reveals the cell.
+      if (grid) {
+        grid.scrollLeft = 0;
+      }
       firstCellInView.focus({ preventScroll: true });
       return;
     }

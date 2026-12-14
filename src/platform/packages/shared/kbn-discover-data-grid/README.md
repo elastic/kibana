@@ -184,7 +184,8 @@ offset once scrolling stops. It is not called for the place the grid starts at.
 ## Keyboard and focus behavior
 
 The first time focus enters the grid, it goes to the first body cell of the first row in view, or of
-the row that spans the viewport when no row starts in it, without scrolling. The last surviving
+the row that spans the viewport when no row starts in it. The rows do not scroll, but a grid scrolled
+sideways scrolls back to its first column. The last surviving
 logical cell is restored on later entry, and an empty grid uses the named grid itself as its tab
 stop. Static headers are semantic but
 are not part of the keyboard navigation plane.

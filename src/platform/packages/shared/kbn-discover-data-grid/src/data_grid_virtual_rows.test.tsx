@@ -208,6 +208,22 @@ describe('DataGrid virtual rows', () => {
 
       expect(screen.getByRole('gridcell', { name: 'field-40' })).toHaveFocus();
     });
+
+    it('scrolls back to the first column, without moving the rows, when the grid is scrolled sideways', async () => {
+      mockLayout({ viewportHeight: VIEWPORT_HEIGHT, rowHeight: ROW_HEIGHT });
+      const user = setupUser();
+      const { before } = renderGridBetweenButtons();
+      scrollGrid(40 * ROW_HEIGHT);
+      const grid = screen.getByRole('grid');
+      grid.scrollLeft = 300;
+
+      before.focus();
+      await user.tab();
+
+      expect(screen.getByRole('gridcell', { name: 'field-40' })).toHaveFocus();
+      expect(grid.scrollLeft).toBe(0);
+      expect(grid.scrollTop).toBe(40 * ROW_HEIGHT);
+    });
   });
 
   it('observes the size of its viewport once, for both its columns and its rows', () => {
