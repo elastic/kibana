@@ -1,5 +1,5 @@
 {
-  "sha1": "d99c2616e153129e7f1fb04dab426276f84a75f3",
+  "sha1": "12e4cbdd5d204c15e782beae61bdf2864d336441",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -751,8 +751,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -764,8 +764,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -777,8 +777,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -790,8 +790,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -803,8 +803,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -816,8 +816,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -829,8 +829,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -842,8 +842,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -855,8 +855,73 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
+      }
+    },
+    {
+      "id": "0935e7610d9250f-fba5d131288531d",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst can add an entry on /administration/trusted_apps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 42,
+        "column": 22
+      }
+    },
+    {
+      "id": "0935e7610d9250f-cc5bb69d5254a42",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst can add an entry on /administration/trusted_devices",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 42,
+        "column": 22
+      }
+    },
+    {
+      "id": "0935e7610d9250f-a30c0e4c84aa810",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst can add an entry on /administration/event_filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 42,
+        "column": 22
+      }
+    },
+    {
+      "id": "0935e7610d9250f-010c380ceb76226",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst can add an entry on /administration/blocklist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 42,
+        "column": 22
+      }
+    },
+    {
+      "id": "0935e7610d9250f-092a9f2f599dd17",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst can add an entry on /administration/host_isolation_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 42,
+        "column": 22
       }
     },
     {
@@ -868,8 +933,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 21,
-        "column": 70
+        "line": 47,
+        "column": 84
       }
     },
     {
