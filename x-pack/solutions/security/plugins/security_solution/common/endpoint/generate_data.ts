@@ -1983,6 +1983,7 @@ export class EndpointDocGenerator extends BaseDataGenerator {
       },
       event: {
         created: ts,
+        ingested: new Date(ts).toISOString(),
         id: this.seededUUIDv4(),
         kind: 'state',
         category: ['host'],
