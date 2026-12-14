@@ -26,10 +26,11 @@ import {
   DATASETS_PATH,
   DATA_SOURCES_PATH,
   EDIT_DATASET_PATH,
-  USAGE_PATH,
+  // USAGE_PATH,
   isDatasetWizardPath,
 } from './app_paths';
-import { UsageStatisticsPage } from './usage_statistics_page';
+// Usage stats page is parked until the dashboard entry point is ready.
+// import { UsageStatisticsPage } from './usage_statistics_page';
 
 export const Main: FunctionComponent = () => {
   const {
@@ -69,8 +70,9 @@ export const Main: FunctionComponent = () => {
   }, []);
 
   const isWizardPath = isDatasetWizardPath(pathname);
-  const isUsagePath = pathname === USAGE_PATH;
-  const showMainHeader = !isWizardPath && !isUsagePath;
+  // const isUsagePath = pathname === USAGE_PATH;
+  // const showMainHeader = !isWizardPath && !isUsagePath;
+  const showMainHeader = !isWizardPath;
   const selectedTabId = useMemo<'datasets' | 'data_sources'>(() => {
     return pathname.startsWith(DATA_SOURCES_PATH) ? 'data_sources' : 'datasets';
   }, [pathname]);
@@ -117,7 +119,10 @@ export const Main: FunctionComponent = () => {
                 id: 'usage',
                 label: mainTranslations.usageLink,
                 iconType: 'productDashboard',
-                run: () => history.push(USAGE_PATH),
+                // run: () => history.push(USAGE_PATH),
+                run: () => {},
+                disableButton: true,
+                tooltipContent: mainTranslations.usageComingSoon,
               },
               items: [
                 {
@@ -198,11 +203,7 @@ export const Main: FunctionComponent = () => {
             />
           )}
         />
-        <Route
-          exact
-          path={USAGE_PATH}
-          render={() => <UsageStatisticsPage />}
-        />
+        {/* <Route exact path={USAGE_PATH} render={() => <UsageStatisticsPage />} /> */}
         <Redirect exact from="/" to={DATASETS_PATH} />
         <Redirect to={DATASETS_PATH} />
       </Routes>

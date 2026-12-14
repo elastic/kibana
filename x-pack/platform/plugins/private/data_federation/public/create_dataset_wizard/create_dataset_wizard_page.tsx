@@ -37,12 +37,13 @@ import { dataSetToFormValues, emptyDatasetFormValues } from './dataset_form_init
 import { StepAdditional } from './options_step/step_additional';
 import { StepDataset } from './define_step/step_dataset';
 import type { PreviewMode } from './mapping_step/mapping_editor';
-import {
-  getPrototypeLayoutMenu,
-  getPrototypePreviewViewMenu,
-  type PreviewView,
-  type StepLayout,
-} from './mapping_step/prototype_layout_menu';
+// Prototype variants (abandoned or for later), see the comments on the design issue. To bring the
+// layout switchers back, uncomment this import, the setters and the `menu` prop below.
+// import {
+//   getPrototypeLayoutMenu,
+//   getPrototypePreviewViewMenu,
+// } from './mapping_step/prototype_layout_menu';
+import type { PreviewView, StepLayout } from './mapping_step/prototype_layout_menu';
 import { StepMapping } from './mapping_step/step_mapping';
 import { StepPreview } from './preview_step/step_preview';
 import { StepReview } from './review_step/step_review';
@@ -110,9 +111,12 @@ export function CreateDatasetWizardPage({
   const [stepContent, setStepContent] = useState(INITIAL_STEP_CONTENT);
   const [isPreviewRequested, setIsPreviewRequested] = useState(false);
   const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
-  const [stepLayout, setStepLayout] = useState<StepLayout>('current');
-  const [previewView, setPreviewView] = useState<PreviewView>('document');
-  const [mappingPreviewMode, setMappingPreviewMode] = useState<PreviewMode>('integrated-import-mapped');
+  // const [stepLayout, setStepLayout] = useState<StepLayout>('current');
+  // const [previewView, setPreviewView] = useState<PreviewView>('document');
+  // const [mappingPreviewMode, setMappingPreviewMode] = useState<PreviewMode>('integrated-import-mapped');
+  const [stepLayout] = useState<StepLayout>('current');
+  const [previewView] = useState<PreviewView>('document');
+  const [mappingPreviewMode] = useState<PreviewMode>('integrated-import-mapped');
   const [previewGridState, setPreviewGridState] = useState<ESQLDataGridState>({});
   // Field rules only run while their step is mounted, so a step can only be skipped over once it
   // has passed validation, and its result is re-recorded whenever it is left in either direction.
@@ -235,21 +239,21 @@ export function CreateDatasetWizardPage({
           href: history.createHref({ pathname: DATASETS_PATH }),
           label: createDatasetWizardStrings.backToListLabel,
         }}
-        menu={
-          activeStepId === 'mapping'
-            ? getPrototypeLayoutMenu({
-                stepLayout,
-                onStepLayoutChange: setStepLayout,
-                previewMode: mappingPreviewMode,
-                onPreviewModeChange: setMappingPreviewMode,
-              })
-            : activeStepId === 'preview'
-            ? getPrototypePreviewViewMenu({
-                previewView,
-                onPreviewViewChange: setPreviewView,
-              })
-            : undefined
-        }
+        // menu={
+        //   activeStepId === 'mapping'
+        //     ? getPrototypeLayoutMenu({
+        //         stepLayout,
+        //         onStepLayoutChange: setStepLayout,
+        //         previewMode: mappingPreviewMode,
+        //         onPreviewModeChange: setMappingPreviewMode,
+        //       })
+        //     : activeStepId === 'preview'
+        //     ? getPrototypePreviewViewMenu({
+        //         previewView,
+        //         onPreviewViewChange: setPreviewView,
+        //       })
+        //     : undefined
+        // }
         spacing="bleed"
       />
 

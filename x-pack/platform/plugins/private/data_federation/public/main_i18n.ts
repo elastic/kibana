@@ -32,6 +32,9 @@ export const mainTranslations = {
   usageLink: i18n.translate('xpack.dataFederation.usageLink', {
     defaultMessage: 'Usage stats',
   }),
+  usageComingSoon: i18n.translate('xpack.dataFederation.usageComingSoon', {
+    defaultMessage: 'Coming soon',
+  }),
 
   columns: {
     dataSources: {
