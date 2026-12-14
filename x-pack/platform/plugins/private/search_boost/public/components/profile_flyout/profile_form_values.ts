@@ -14,6 +14,7 @@ import {
 } from '../../../common/profile_validation';
 import type {
   BoostAgedPeriod,
+  BoostLimitsByType,
   BoostPeriod,
   BoostProfile,
   BoostProfileType,
@@ -71,24 +72,30 @@ export const toMaxAge = ({ maxAge, maxAgeUnit }: AgedPeriodValues): MaxAge | und
 export const getDefaultMinBoost = ({ minBoost, maxBoost }: BoostLimits): number =>
   Math.min(Math.max(DEFAULT_MIN_BOOST, minBoost), maxBoost);
 
+const getDefaultRange = (limits: BoostLimits): BoostRangeValues => {
+  const minBoost = getDefaultMinBoost(limits);
+  const maxBoost = getHighestAcceptableMaxBoost(minBoost, limits);
+  return { minBoost: String(minBoost), maxBoost: String(maxBoost) };
+};
+
 /**
  * The values a new profile starts with: the default min boost and the highest max boost the
- * limits allow, for every period, and recent and standard data up to 1 and 7 days old.
+ * limits of each type allow, for every period, and recent and standard data up to 1 and 7 days
+ * old.
  */
 export const getDefaultValues = (
   type: BoostProfileType,
-  limits: BoostLimits
+  limits: BoostLimitsByType
 ): ProfileFormValues => {
-  const minBoost = getDefaultMinBoost(limits);
-  const maxBoost = getHighestAcceptableMaxBoost(minBoost, limits);
-  const range: BoostRangeValues = { minBoost: String(minBoost), maxBoost: String(maxBoost) };
+  const indicesRange = getDefaultRange(limits.indices);
+  const dataStreamsRange = getDefaultRange(limits.data_streams);
   return {
     name: '',
     type,
-    indices: { ...range, oneExtraCopy: false, prewarm: false, pinned: false },
-    recent: { ...range, maxAge: '1', maxAgeUnit: 'd' },
-    standard: { ...range, maxAge: '7', maxAgeUnit: 'd' },
-    background: range,
+    indices: { ...indicesRange, oneExtraCopy: false, prewarm: true, pinned: true },
+    recent: { ...dataStreamsRange, maxAge: '1', maxAgeUnit: 'd' },
+    standard: { ...dataStreamsRange, maxAge: '7', maxAgeUnit: 'd' },
+    background: dataStreamsRange,
   };
 };
 

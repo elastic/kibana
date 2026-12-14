@@ -82,7 +82,6 @@ const startPlugin = (plugin: ProposalsPlugin) => {
     coreStart as never,
     {
       workflowsExtensions,
-      spaces: undefined,
     } as never
   );
 

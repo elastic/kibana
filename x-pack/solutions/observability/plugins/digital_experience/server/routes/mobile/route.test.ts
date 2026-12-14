@@ -74,6 +74,7 @@ const createResources = (query: Record<string, string>) => ({
   isUxEnabled: true,
   logger: loggingSystemMock.createLogger(),
   getSessionsServices: async () => ({ taskManager: undefined }),
+  isCrossProjectSearch: () => false,
 });
 
 const runKpisHandler = ({
@@ -115,6 +116,37 @@ describe('mobile KPIs route', () => {
         environment: 'production',
       })
     );
+  });
+
+  it('reads the mobile summaries of every remote cluster the space searches, and checks the access to this cluster only', async () => {
+    const resources = createResources({ start: START, end: END });
+    const core = await resources.context.core;
+    const getSettings = jest.fn().mockResolvedValue({
+      attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+    });
+    const handler = mobileRouteRepository[MOBILE_KPIS_ENDPOINT].handler as unknown as (
+      resources: unknown
+    ) => Promise<MobileKpisResponse>;
+
+    await handler({
+      ...resources,
+      context: {
+        core: Promise.resolve({ ...core, savedObjects: { client: { get: getSettings } } }),
+      },
+    });
+
+    expect(jest.mocked(getMobileKpis)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indices: expect.objectContaining({
+          mobileSessions: `${MOBILE_SESSIONS_READ_PATTERN},*:${MOBILE_SESSIONS_READ_PATTERN}`,
+          remoteClusters: ['*'],
+        }),
+      })
+    );
+    // Remote clusters' expressions can't be resolved by the check, which covers this cluster's.
+    await expect(
+      jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN]);
   });
 
   it("reports partial values when the user can't read the mobile session summaries", async () => {
@@ -260,6 +292,7 @@ describe('mobile freezes route', () => {
       isServerless: false,
       isUxEnabled: true,
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
     });
 
     expect(response).toBe(freezes);

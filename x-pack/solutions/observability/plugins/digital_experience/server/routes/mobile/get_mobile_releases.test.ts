@@ -11,6 +11,7 @@ import {
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getMobileReleases } from './get_mobile_releases';
+import { LOCAL_INDICES } from '../../../common/indices';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -67,6 +68,7 @@ const setup = ({
   const run = (release?: string, osName?: string) =>
     getMobileReleases({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile', release, osName },
       ...range,
       environment: 'production',
@@ -123,7 +125,7 @@ describe('getMobileReleases', () => {
     await run();
 
     client.esql.query.mock.calls.forEach(([{ query }]) =>
-      expect(String(query)).toContain('FROM digital-experience-sessions-mobile-2-*')
+      expect(String(query)).toContain('FROM digital-experience-sessions-mobile-1-*')
     );
     const [{ query, filter }] = requests('stats');
     expect(query).toContain('WHERE app.version IS NOT NULL AND app.version != ""');
@@ -490,7 +492,7 @@ describe('getMobileReleases', () => {
     );
     expect(client.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        index: ['digital-experience-sessions-mobile-2-*'],
+        index: ['digital-experience-sessions-mobile-1-*'],
         aggs: {
           buckets: {
             date_histogram: expect.objectContaining({
@@ -561,7 +563,7 @@ describe('getMobileReleases', () => {
       await run('1.0', 'iOS');
 
       const [{ query, filter }] = requests('firstSeen');
-      expect(query).toContain('INLINE STATS app_first_seen = MIN(start_time)');
+      expect(query).toContain('INLINE STATS app_first_seen = MIN(first_seen)');
       expect(query).toContain('first_seen = MIN(start_time)');
       const filters = JSON.stringify(filter);
       expect(filters).toContain('"service.name":"shop-mobile"');

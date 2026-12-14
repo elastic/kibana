@@ -866,14 +866,25 @@ node scripts/scout run-tests \
 
 - **`--location cloud`**: Run tests against a Cloud deployment (ECH or MKI).
 
-Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
-processes authenticate at once. The session token depends on the console hostname and the user
-credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
-from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in
-minutes; the default is 30 minutes and `0` disables the cache. A token is replaced earlier when Cloud rejects it.
+Logging in to Elastic Cloud (`TEST_CLOUD_HOST_NAME`) is a shared endpoint that starts responding
+with `429` when many test processes authenticate at once. The Elastic Cloud session token depends
+on that hostname and the user credentials only, so it is cached in `data/cloud_sessions` and reused
+by every test process started from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to
+change the cache lifetime in minutes; the default is 30 minutes and `0` disables the cache. A token
+is replaced earlier when Cloud rejects it.
+Workers start together and so miss the cache together. To stop them logging in as the same user at
+once and rate limiting each other, the login is taken under a lock file next to the cache entries:
+one worker logs in while the rest wait and then reuse the session it cached. A worker that cannot
+take the lock before its budget runs out logs in anyway.
+
+Only that token is cached, never the Kibana session cookie, so `forceNewSession: true` costs a SAML
+handshake and no Elastic Cloud login.
+
 Cloud login retries 429, 5xx, and network failures for up to two minutes, honoring `Retry-After`
-when present. The `ech` and `mki` projects allow tests 180 seconds (60 seconds for the test plus the
-two minute login budget), `local` keeps the 60 second default.
+when present. A retry is only made when the time left covers an attempt as slow as the slowest one
+so far, so the budget is not spent on an attempt that cannot finish. The `ech` and `mki` projects
+allow tests 180 seconds (60 seconds for the test plus the two minute login budget), `local` keeps
+the 60 second default.
 
 **Using Playwright CLI:**
 

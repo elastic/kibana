@@ -12,7 +12,10 @@ import type { StatefulSearchBarProps } from '@kbn/unified-search-plugin/public';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { OverviewSearchBar } from './overview_search_bar';
+import { useIndices } from '../../../../hooks/use_indices';
+import { LOCAL_INDICES } from '../../../../../common/indices';
 
+jest.mock('../../../../hooks/use_indices');
 jest.mock('../../../../hooks/use_kibana_services');
 jest.mock('../../../../hooks/use_overview_search');
 
@@ -54,6 +57,9 @@ const renderBar = async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   searchBarProps = undefined;
   create.mockResolvedValue(dataView);
   jest.mocked(useKibanaServices).mockReturnValue({

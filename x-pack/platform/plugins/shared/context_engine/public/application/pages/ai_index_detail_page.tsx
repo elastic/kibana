@@ -33,12 +33,14 @@ import {
   RecentKnowledgeDocumentsPanel,
   SourcesPanel,
 } from '../components/ai_index_detail';
-import { buildAiIndexOnboardingPrompt } from '../components/ai_index_detail/onboarding_prompt';
+import type { ConnectAgentPrompts } from '../components/ai_index_detail/connect_agent_panel';
+import { buildConnectAgentPrompts } from '../components/ai_index_detail/connect_agent_prompts';
 import { SettingsTab } from '../components/ai_index_detail/settings';
 import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/setup_wizard';
 import { KnowledgeDocumentsPanel } from '../components/ki';
 import { useAiIndex } from '../hooks/use_ai_index';
 import { useAgentConnection } from '../hooks/use_agent_connection';
+import { useChatAgents } from '../hooks/use_chat_agents';
 import { useSetupPoll } from '../hooks/use_setup_poll';
 import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
 import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
@@ -72,6 +74,9 @@ import type { AiIndexCreatedLocationState } from '../ai_index_created_location_s
 // Flex items don't shrink below their content, so a long title or type name would push the
 // chart off screen.
 const shrinkableFlexItemStyle = css({ minWidth: 0 });
+
+// The panel is hidden, so its prompts are not built.
+const NO_CONNECT_AGENT_PROMPTS: ConnectAgentPrompts = { ownAgent: '', codingAgent: '' };
 
 const managedBadgeLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.managedBadge', {
   defaultMessage: 'Managed',
@@ -177,11 +182,9 @@ export const AiIndexDetailPage = () => {
   }
   const hasSpendFailed = spendFailedForId !== undefined && spendFailedForId === aiIndex?.id;
 
-  const agentConnection = useAgentConnection({
-    aiIndexId: id,
-    aiIndex,
-    isMemoryEnabled,
-  });
+  const agentConnection = useAgentConnection({ aiIndexId: id, aiIndex, isMemoryEnabled });
+  // Only the Overview of an AI index that is not managed shows the connect panel.
+  const chatAgents = useChatAgents(id, { enabled: isOverviewTab && aiIndex?.managed !== true });
 
   // The connect panel and the setup wizard live on the Overview, so it checks for progress there.
   // Also after a failed check, so one network error doesn't stop the wait for good.
@@ -249,24 +252,16 @@ export const AiIndexDetailPage = () => {
   }, [isSetupWizardShown]);
 
   const { kibanaUrl } = useKibanaUrl();
-  const onboardingPrompt = useMemo(() => {
+  const connectAgentPrompts = useMemo((): ConnectAgentPrompts => {
     if (!showNoDocsOverview && !showOnboardingPanel) {
-      return '';
+      return NO_CONNECT_AGENT_PROMPTS;
     }
-    return buildAiIndexOnboardingPrompt({
+    return buildConnectAgentPrompts({
       aiIndexId: resolvedAiIndexId,
-      aiIndexDest: aiIndex?.dest.value ?? '',
       kibanaUrl,
       isMemoryEnabled,
     });
-  }, [
-    aiIndex?.dest.value,
-    isMemoryEnabled,
-    kibanaUrl,
-    resolvedAiIndexId,
-    showNoDocsOverview,
-    showOnboardingPanel,
-  ]);
+  }, [isMemoryEnabled, kibanaUrl, resolvedAiIndexId, showNoDocsOverview, showOnboardingPanel]);
 
   useContextEngineBreadcrumbs(pageTitle ? [{ text: pageTitle }] : []);
 
@@ -386,10 +381,11 @@ export const AiIndexDetailPage = () => {
 
   const connectAgentPanel = (
     <ConnectAgentPanel
-      prompt={onboardingPrompt}
+      prompts={connectAgentPrompts}
       hasMemory={
         agentConnection.status === 'loading' ? undefined : agentConnection.status === 'connected'
       }
+      chatAgents={chatAgents}
     />
   );
 

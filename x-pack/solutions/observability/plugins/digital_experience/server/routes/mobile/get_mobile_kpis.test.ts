@@ -12,6 +12,7 @@ import {
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getMobileKpis } from './get_mobile_kpis';
+import { LOCAL_INDICES } from '../../../common/indices';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -34,6 +35,7 @@ const kpisOf = async (
   responses.forEach((response) => client.esql.query.mockResolvedValueOnce(response));
   const kpis = await getMobileKpis({
     esClient,
+    indices: LOCAL_INDICES,
     filters,
     start: NOW - days * DAY,
     end: NOW,

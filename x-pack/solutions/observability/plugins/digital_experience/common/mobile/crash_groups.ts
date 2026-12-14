@@ -7,6 +7,7 @@
 
 import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLColumn } from '@elastic/esql/types';
+import { toSources, type DigitalExperienceIndices } from '../indices';
 import { OTEL_LOGS_INDEX } from '../otel_data';
 import { SESSIONS_LOOKBACK_DAYS } from '../sessions';
 import { crashFingerprint, reportOsVersion, reportRelease, topFrame } from './crash_fingerprint';
@@ -51,8 +52,9 @@ const withCrashTimes = (
     ? logs.pipe`WHERE ${isFreeze()}`.pipe`EVAL ${crashTime} = @timestamp`
     : logs.pipe`WHERE ${isCrashEvent()}`.pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
 
-/** The OTel logs, where crashes and freezes are. */
-const crashLogs = (): ComposerQuery => mobileDocuments({ indices: [OTEL_LOGS_INDEX] });
+/** The OTel logs, where crashes and freezes are: this cluster's, or those of `logs`' clusters. */
+const crashLogs = (logs: string = OTEL_LOGS_INDEX): ComposerQuery =>
+  mobileDocuments({ indices: toSources(logs) });
 
 /**
  * The crashes of `logs`, but those sent late, or its freezes, that `inRange` keeps by their
@@ -99,9 +101,10 @@ export const crashEventsInDiscoverRange = (
  */
 export const sessionCrashEvents = (
   session: { serviceName: string; sessionId: string },
+  { logs }: Pick<DigitalExperienceIndices, 'logs'>,
   kind?: CrashGroupKind
 ): ComposerQuery =>
-  crashesInRange(mobileSessionDocuments(session, crashLogs()), undefined, (query) => query, {
+  crashesInRange(mobileSessionDocuments(session, crashLogs(logs)), undefined, (query) => query, {
     kind,
   });
 
@@ -169,16 +172,19 @@ const isUpToLatestCrashOf = (
  * filter on their ids), a few records per group rather than every crash of the range.
  */
 export const crashGroupLabelsQuery = ({
+  indices,
   serviceName,
   groups,
   kind,
 }: {
+  /** The logs of the clusters the request searches. */
+  indices: Pick<DigitalExperienceIndices, 'logs'>;
   serviceName: string;
   groups: readonly CrashGroupLatest[];
   kind?: CrashGroupKind;
 }): ComposerQuery => {
   const ids = [...new Set(groups.flatMap(({ sessionId }) => sessionIdCases(sessionId)))];
-  const logs = crashLogs().pipe`WHERE ${mobileColumn('serviceName')} == ${{
+  const logs = crashLogs(indices.logs).pipe`WHERE ${mobileColumn('serviceName')} == ${{
     service_name: serviceName,
   }}`.pipe`WHERE ${isOneOf(mobileColumn('sessionId'), ids)}`;
   const crashTime = resultColumn('crashTime');
