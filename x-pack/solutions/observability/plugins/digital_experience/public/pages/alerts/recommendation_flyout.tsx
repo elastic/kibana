@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import {
   EuiBadge,
   EuiFlyout,
@@ -17,6 +17,14 @@ import {
 } from '@elastic/eui';
 import { getEnvironmentLabel } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
+
+type SavingState = [boolean, (saving: boolean) => void];
+const FlyoutSavingContext = createContext<SavingState | null>(null);
+
+export const useRecommendationSaving = (): SavingState => {
+  const inline = useState(false);
+  return useContext(FlyoutSavingContext) ?? inline;
+};
 
 export function RecommendationFlyout({
   serviceName,
@@ -30,12 +38,17 @@ export function RecommendationFlyout({
   children: React.ReactNode;
 }) {
   const titleId = useGeneratedHtmlId({ prefix: 'digitalExperienceRecommendedAlertsTitle' });
+  const savingState = useState(false);
+  const [saving] = savingState;
   return (
     <EuiFlyout
       ownFocus
       size="l"
       aria-labelledby={titleId}
-      onClose={onClose}
+      hideCloseButton={saving}
+      onClose={() => {
+        if (!saving) onClose();
+      }}
       data-test-subj="digitalExperienceRecommendedAlertsFlyout"
     >
       <EuiFlyoutHeader hasBorder>
@@ -56,7 +69,9 @@ export function RecommendationFlyout({
               })}
         </EuiBadge>
       </EuiFlyoutHeader>
-      <EuiFlyoutBody>{children}</EuiFlyoutBody>
+      <EuiFlyoutBody>
+        <FlyoutSavingContext.Provider value={savingState}>{children}</FlyoutSavingContext.Provider>
+      </EuiFlyoutBody>
     </EuiFlyout>
   );
 }

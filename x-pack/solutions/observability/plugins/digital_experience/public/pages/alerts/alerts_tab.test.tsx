@@ -269,6 +269,25 @@ describe('AlertsTab', () => {
     expect(fetch.mock.calls.filter(([method]) => method.startsWith('POST'))).toHaveLength(1);
   });
 
+  it('keeps the flyout open during a batch and remembers successful saves after closing', async () => {
+    mockTrafficGap([configured[0], configured[3]]);
+    renderTab({ serviceName: 'otel-shop' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Recommendations (2)' }));
+    const create = await screen.findByRole('button', { name: 'Create 2 rules' });
+    fetch.mockResolvedValueOnce(configured[1]).mockRejectedValueOnce(new Error('Failed'));
+    fireEvent.click(create);
+    fireEvent.keyDown(create, { key: 'Escape', code: 'Escape' });
+    expect(screen.getByTestId('digitalExperienceRecommendedAlertsFlyout')).toBeInTheDocument();
+    expect(screen.queryByTestId('euiFlyoutCloseButton')).not.toBeInTheDocument();
+
+    expect(await screen.findByText(/could not create/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
+    expect(screen.getAllByTestId('digitalExperienceAlertRuleLink')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Recommendations (1)' }));
+    expect(await screen.findByTestId('digitalExperienceSelect-js')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceSelect-inp')).not.toBeInTheDocument();
+  });
+
   it('creates selected scoped recommendations and retries only failures', async () => {
     const week = Array(672).fill(120);
     const post = jest

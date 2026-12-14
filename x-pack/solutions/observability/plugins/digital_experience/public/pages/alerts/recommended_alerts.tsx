@@ -38,7 +38,7 @@ import {
   type RecommendationScope,
 } from './alert_recommendations';
 import { displayNumberToThreshold, thresholdToDisplayNumber } from './alert_template_meta';
-import { RecommendationFlyout } from './recommendation_flyout';
+import { RecommendationFlyout, useRecommendationSaving } from './recommendation_flyout';
 import { RecommendationTable, signalLabels, type RecommendationRow } from './recommendation_table';
 import { RoutingTagsField } from './routing_tags_field';
 import { DisabledRules } from './rule_reviews';
@@ -207,7 +207,7 @@ function MissingRules({
     Partial<Record<AlertHistorySignal, { selected?: boolean; display?: string }>>
   >({});
   const [failed, setFailed] = useState<AlertHistorySignal[]>([]);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useRecommendationSaving();
   const { value: history, loading } = useAbortableAsync(
     ({ signal }) =>
       apiClient.fetch('GET /internal/digital_experience/alerts/history', {

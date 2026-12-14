@@ -20,6 +20,7 @@ import {
 } from '../../../common/feature';
 import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import { FILTER_VALUE_CAP } from '../../../common/filter_values';
+import { LOCAL_INDICES } from '../../../common/indices';
 import {
   OVERVIEW_FILTER_MAX_LENGTHS,
   OVERVIEW_FILTER_NAMES,
@@ -51,7 +52,6 @@ import {
   type AlertRulesStatusResponse,
   type DeleteAlertRuleResponse,
 } from '../../../common/types/alerts';
-import { getIndices } from '../../lib/helpers/get_indices';
 import {
   createAlertRule,
   deleteAlertRule,
@@ -372,13 +372,14 @@ export const alertsRouteRepository = {
         }),
       })
     ),
-    handler: async ({ params, request, context, logger }): Promise<AlertHistoryResponse> => {
+    handler: async ({ params, request, context }): Promise<AlertHistoryResponse> => {
       const { elasticsearch } = await context.core;
       return getAlertHistory({
         ...params.query,
         esClient: elasticsearch.client.asCurrentUser,
         signal: getRequestAbortedSignal(request.events.aborted$),
-        indices: await getIndices(context.core, logger),
+        // Saved alert templates don't include the space's remote clusters.
+        indices: LOCAL_INDICES,
       });
     },
   }),

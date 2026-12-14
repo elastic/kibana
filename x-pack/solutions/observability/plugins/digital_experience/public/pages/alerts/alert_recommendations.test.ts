@@ -74,8 +74,18 @@ describe('alert recommendations', () => {
     expect(getRuleCoverage(scope, [{ ...rule, query }]).missing).toContain('inp');
   });
 
-  it('recognizes existing rules with custom sample floors and schedules', () => {
+  it.each([
+    ['application', rule.query.replace('"shop"', '"checkout"')],
+    ['environment', rule.query.replaceAll('"production"', '"staging"')],
+    ['page', rule.query.replace('| STATS', '| WHERE url.full == "https://shop/cart" | STATS')],
+  ])('does not trust a stale view URL after a change to the %s scope', (_, query) => {
+    expect(query).not.toBe(rule.query);
+    expect(getRuleCoverage(scope, [{ ...rule, query }]).missing).toContain('inp');
+  });
+
+  it('recognizes existing rules with custom thresholds, sample floors and schedules', () => {
     const custom = [
+      { ...rule, query: rule.query.replaceAll('500', '650') },
       { ...rule, query: rule.query + ' | LIMIT 1' },
       { ...rule, query: rule.query.replace('samples >= 5', 'samples >= 20') },
       { ...rule, every: '1h' },

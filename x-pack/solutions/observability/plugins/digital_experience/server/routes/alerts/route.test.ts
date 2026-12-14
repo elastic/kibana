@@ -12,6 +12,7 @@ import {
   DIGITAL_EXPERIENCE_API_PRIVILEGES,
 } from '../../../common/feature';
 import { MAX_ENVIRONMENT_LENGTH, MAX_SERVICE_NAME_LENGTH } from '../../../common/filter_lengths';
+import { LOCAL_INDICES } from '../../../common/indices';
 import { MAX_ALERT_GROUPS } from '../../../common/types/alerts';
 import {
   ALERT_RULES_ACTIVE_ENDPOINT,
@@ -88,31 +89,38 @@ describe('alertsRouteRepository', () => {
     }
   });
 
-  it('searches remote history as the current user with the space settings', async () => {
-    const handler = alertsRouteRepository[ALERT_RULES_HISTORY_ENDPOINT].handler as unknown as (
-      resources: unknown
-    ) => Promise<unknown>;
-    const query = jest.fn().mockResolvedValue({ columns: [], values: [] });
-    const get = jest.fn().mockResolvedValue({
-      attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
-    });
-    await handler({
-      params: { query: { serviceName: 'shop', isMobile: true } },
-      request: { events: { aborted$: NEVER } },
-      logger: loggingSystemMock.createLogger(),
-      isCrossProjectSearch: () => false,
-      context: {
-        core: Promise.resolve({
-          featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
-          savedObjects: { client: { get } },
-          elasticsearch: { client: { asCurrentUser: { esql: { query } } } },
-        }),
-      },
-    });
-    expect(query.mock.calls[0][0].query).toContain('*:traces-*.otel-*');
-    expect(query.mock.calls[0][0].query).toContain('*:logs-*.otel-*');
-    expect(query.mock.calls[0][1].signal).toBeDefined();
-  });
+  it.each([true, false])(
+    'previews only local rule indices even with remote clusters enabled (mobile: %s)',
+    async (isMobile) => {
+      const handler = alertsRouteRepository[ALERT_RULES_HISTORY_ENDPOINT].handler as unknown as (
+        resources: unknown
+      ) => Promise<unknown>;
+      const query = jest.fn().mockResolvedValue({ columns: [], values: [] });
+      const get = jest.fn().mockResolvedValue({
+        attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+      });
+      await handler({
+        params: { query: { serviceName: 'shop', isMobile } },
+        request: { events: { aborted$: NEVER } },
+        logger: loggingSystemMock.createLogger(),
+        isCrossProjectSearch: () => false,
+        context: {
+          core: Promise.resolve({
+            featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+            savedObjects: { client: { get } },
+            elasticsearch: { client: { asCurrentUser: { esql: { query } } } },
+          }),
+        },
+      });
+      const { telemetryLogs, traces, logs } = LOCAL_INDICES;
+      expect(query.mock.calls.map(([request]) => request.query.match(/^FROM .+$/m)?.[0])).toEqual(
+        isMobile
+          ? [`FROM ${traces}, ${logs}`]
+          : [`FROM ${telemetryLogs}`, `FROM ${telemetryLogs}, ${traces}`]
+      );
+      expect(query.mock.calls[0][1].signal).toBeDefined();
+    }
+  );
 
   it('validates create payloads including optional custom recovery thresholds', () => {
     const schema = alertsRouteRepository[ALERT_RULES_CREATE_ENDPOINT].params;

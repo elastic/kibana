@@ -6,8 +6,9 @@
  */
 
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
+import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { parseAlertRuleQuery } from '../../../common/alert_rule_query';
-import { getAlertTemplateDefaults } from '../../../common/alert_templates';
+import { buildAlertRuleData, getAlertTemplateDefaults } from '../../../common/alert_templates';
 import {
   getAlertTemplateComparison,
   type AlertHistoryResponse,
@@ -68,6 +69,12 @@ const matches = (rule: CreateAlertRuleInput, signal: AlertHistorySignal) => {
 
 type ExistingRule = Pick<AlertRuleSummary, 'id' | 'name' | 'query' | 'enabled'>;
 
+// Compare the normalized input pipeline, not thresholds, limits or the potentially stale view URL.
+const documentScope = (query: string): string | undefined => {
+  const stats = query.lastIndexOf(' | STATS ');
+  return stats === -1 ? undefined : query.slice(0, stats);
+};
+
 export const getRuleCoverage = (
   scope: RecommendationScope,
   existing: readonly ExistingRule[]
@@ -80,10 +87,17 @@ export const getRuleCoverage = (
       ? [{ rule, parsed }]
       : [];
   });
+  const matchingRules = (signal: AlertHistorySignal) => {
+    const candidates = rules.filter(({ parsed }) => matches(parsed, signal));
+    if (!candidates.length) return [];
+    const { query } = buildAlertRuleData({ ...templates[signal], serviceName, environment });
+    const expected = documentScope(getBreachEsqlQuery(query));
+    return candidates.filter(({ rule }) => expected && documentScope(rule.query) === expected);
+  };
   const missing: AlertHistorySignal[] = [];
   const disabled: ExistingRule[] = [];
   for (const signal of signalsFor(scope)) {
-    const matching = rules.filter(({ parsed }) => matches(parsed, signal));
+    const matching = matchingRules(signal);
     if (!matching.length) {
       missing.push(signal);
     } else if (!matching.some(({ rule }) => rule.enabled)) {
