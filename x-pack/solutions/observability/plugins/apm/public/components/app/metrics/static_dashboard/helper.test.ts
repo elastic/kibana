@@ -97,6 +97,42 @@ describe('APM metrics static dashboard helpers', () => {
       expect(esqlQuery).not.toContain('metrics-apm.internal-*');
     });
 
+    it.each([
+      { agentName: 'opentelemetry/dotnet/elastic', runtimeVersion: '10.0.12' },
+      { agentName: 'opentelemetry/dotnet/elastic', runtimeVersion: '4.8.9037.0' },
+      { agentName: 'opentelemetry/dotnet', runtimeVersion: '10.0.12' },
+      { agentName: 'opentelemetry/dotnet', runtimeVersion: '4.8.9037.0' },
+      { agentName: 'opentelemetry/dotnet', runtimeVersion: undefined },
+    ])(
+      'loads the OTel native .NET dashboard for $agentName on runtime $runtimeVersion as titled panels scoped to .otel- patterns',
+      async ({ agentName, runtimeVersion }) => {
+        const apmIndices = {
+          metric: 'metrics-apm.internal-*,metrics-*.otel-*',
+        } as unknown as APMIndices;
+
+        const panels = await convertSavedDashboardToPanels({
+          dataView,
+          agentName,
+          telemetrySdkName: 'opentelemetry',
+          telemetrySdkLanguage: 'dotnet',
+          runtimeVersion,
+          apmIndices,
+        });
+
+        expect(panels).toBeDefined();
+
+        const convertedPanels = panels as Array<{
+          config?: { title?: string; attributes?: { state?: { query?: { esql?: string } } } };
+        }>;
+
+        expect(convertedPanels.length).toBeGreaterThan(0);
+        convertedPanels.forEach(({ config }) => {
+          expect(config?.title).toBeTruthy();
+          expect(config?.attributes?.state?.query?.esql).toMatch(/^FROM metrics-\*\.otel-\*\n/);
+        });
+      }
+    );
+
     it('rewires compiled Lens data view references to the active APM data view', async () => {
       const panels = await convertSavedDashboardToPanels({
         dataView,
