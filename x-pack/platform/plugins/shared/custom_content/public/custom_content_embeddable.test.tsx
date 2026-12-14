@@ -43,7 +43,6 @@ let capturedComponentProps:
       requestAdapter?: unknown;
       onGenerateWithChat?: () => void;
       onLoadingChange?: (isLoading: boolean) => void;
-      interactionActions?: readonly string[];
       onInteraction?: (interaction: {
         action: 'filter';
         field: string;
@@ -730,13 +729,6 @@ describe('customContentEmbeddableFactory', () => {
 
     afterEach(() => {
       mockForDataset.mockRestore();
-    });
-
-    it('offers the renderer the actions the host runs', async () => {
-      const { embeddable } = await buildEmbeddable(baseState);
-      await act(async () => render(<embeddable.Component />));
-
-      expect(capturedComponentProps?.interactionActions).toEqual(['filter']);
     });
 
     it('applies a filter built from the panel data sources', async () => {

@@ -9,17 +9,13 @@
 export const CUSTOM_CONTENT_CSP_META =
   "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; form-action 'none';\">";
 
-// Scripts, popups and forms stay off in both. `allow-top-navigation-by-user-activation` lets a user
-// click move the top window, which is only safe because sanitizeHtml leaves nothing but links to the
-// allowed apps. Without `allow-scripts` the browser itself keeps any script from running, whatever the
-// content holds.
+// Scripts, popups and forms stay off in both. Top navigation by a user click is only safe because
+// sanitizeHtml leaves nothing but links to the allowed apps.
 export const CUSTOM_CONTENT_IFRAME_SANDBOX_TOP_NAV_ONLY = 'allow-top-navigation-by-user-activation';
 
-// `allow-same-origin` lets the parent listen to clicks inside the frame (see interactions.ts), and it
-// puts the content on Kibana's origin: only for a host that listens, never for one that does not,
-// such as the chat card that shows model output. The parent is the only code that touches the frame's
-// document. Never add `allow-scripts` next to `allow-same-origin`: together they let the content
-// remove its own sandbox.
+// `allow-same-origin` lets the parent listen to clicks in the frame (see interactions.ts), only for a
+// host that listens. Never add `allow-scripts` next to it: together they let the content remove its
+// own sandbox.
 export const CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN = `${CUSTOM_CONTENT_IFRAME_SANDBOX_TOP_NAV_ONLY} allow-same-origin`;
 
 export const CUSTOM_CONTENT_ALLOWED_LINK_APPS: readonly string[] = ['dashboards', 'discover'];

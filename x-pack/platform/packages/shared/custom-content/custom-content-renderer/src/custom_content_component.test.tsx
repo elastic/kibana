@@ -228,13 +228,6 @@ describe('CustomContentComponent', () => {
       });
     });
 
-    it('ignores an action the host did not list as supported', () => {
-      const onInteraction = jest.fn();
-      const { iframe } = mountWithColumns(onInteraction, { interactionActions: [] });
-      clickInFrame(iframe, FILTER_HOST);
-      expect(onInteraction).not.toHaveBeenCalled();
-    });
-
     it('ignores a click that names a column the query did not return', () => {
       const onInteraction = jest.fn();
       const { iframe } = mountWithColumns(onInteraction);

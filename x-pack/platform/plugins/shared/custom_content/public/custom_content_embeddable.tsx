@@ -81,7 +81,7 @@ import { getSourceCommandQueryFromESQLQuery } from '@kbn/esql-utils';
 import { getEsqlDiscoverParams } from '@kbn/esql-controls-utils';
 import { css } from '@emotion/react';
 import { compact, uniqBy } from 'lodash';
-import { SUPPORTED_INTERACTION_ACTIONS, runInteraction } from './run_interaction';
+import { runInteraction } from './run_interaction';
 import { getServices } from './services';
 import { readContextQueries } from '../common/panel_context_queries';
 import { getTelemetry } from './telemetry';
@@ -675,7 +675,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               minHeight={0}
               requestAdapter={requestAdapter}
               onInteraction={handleInteraction}
-              interactionActions={SUPPORTED_INTERACTION_ACTIONS}
               onLoadingChange={handleLoadingChange}
               setApproximationApplied={setApproximationApplied}
               onGenerateWithChat={handleGenerateWithChat}

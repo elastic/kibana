@@ -113,12 +113,6 @@ describe('readInteraction', () => {
     }
   );
 
-  it('accepts only the actions the host allows', () => {
-    const target = render(FILTER_HOST);
-    expect(read(target, { allowedActions: ['filter'] })).toBeDefined();
-    expect(read(target, { allowedActions: [] })).toBeUndefined();
-  });
-
   describe('the nonce', () => {
     it('ignores attributes written without it, as data that reached the page would write them', () => {
       expect(read(render(FILTER_HOST, { isScoped: false }))).toBeUndefined();

@@ -16,25 +16,18 @@ import type { InteractionHost } from './run_interaction';
 const PLAIN_NUMBER = /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/;
 
 /**
- * Builds the filters a template asked for, the way Discover does: `generateFilters` from the data
- * plugin, which reuses a filter that is already on the dashboard (clicking a value that is already
- * excluded flips that filter instead of adding a contradicting one) and handles dates.
- *
- * What it cannot know is left here. The template only names a column and a value, so the field has
- * to be a plain filterable field of one of the panel's own data views, which also decides the data
- * view the filter binds to (`meta.index`); and the value arrives as text from an attribute, where
- * the cells of a Lens table are already typed. Returns none when nothing can be built, so a
- * template can never produce a filter Kibana would not build for a click on a chart.
+ * Builds the filters a template asked for, the way Discover does (`generateFilters`, which reuses a
+ * filter that is already on the dashboard). The template only names a column and a value, so the
+ * field must be a plain filterable field of one of the panel's data sources, and the text value is
+ * converted to the field's type. Returns none when nothing can be built.
  */
 export const buildInteractionFilters = (
   { field, value, negate }: FilterInteraction,
   dataSources: readonly FilterableSource[],
   filterManager: FilterManager
 ): Filter[] => {
-  // The click does not say which query it came from, so every source with the field is tried, in
-  // order, and the first that can take the value wins: `status` can be a number in one query and a
-  // keyword in another. A data view or an ES|QL dataset: both give the field by name, and
-  // `generateFilters` takes the `DataViewBase` a source is, so the same code serves both.
+  // The click does not say which query it came from: the first source that has the field and can
+  // take the value wins (`status` can be a number in one query and a keyword in another).
   for (const source of dataSources) {
     const sourceField = source.getFieldByName(field);
     const filterValue =
@@ -50,19 +43,14 @@ export const buildInteractionFilters = (
 const isFilterable = ({ filterable, scripted }: FilterableField): boolean =>
   filterable === true && !scripted;
 
-/**
- * Whether text is a number the field can hold. `Number()` alone would turn " " into 0 and "0x10"
- * into 16, and "ten" into NaN, which JSON sends as null.
- */
+/** `Number()` alone would turn " " into 0 and "0x10" into 16, so the text must look like a number. */
 const isPlainNumber = (value: string): boolean =>
   PLAIN_NUMBER.test(value) && Number.isFinite(Number(value));
 
 /**
- * The value as the field holds it, with the platform's own conversion (the one `buildPhraseFilter`
- * applies): text for a number field becomes a number and `true` / `false` become booleans. It matters
- * beyond the query: `generateFilters` finds a filter that is already there with `===`, so `true` has
- * to be the boolean a click on a chart would have used. Nothing at all when the text is not a value
- * of that type, where a click on a chart never has the problem, as its cells are typed.
+ * The text as the field holds it, converted as `buildPhraseFilter` does (`"5"` to 5, `"true"` to
+ * true), so `generateFilters` can find a filter that is already there with `===`. Undefined when the
+ * text is not a value of that type.
  */
 const toFieldValue = (
   field: FilterableField,

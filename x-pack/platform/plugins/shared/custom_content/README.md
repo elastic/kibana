@@ -123,7 +123,7 @@ Kibana does the rest: the renderer's click listener (`readInteraction`, in `@kbn
 
 A request that is not valid is dropped without a message: an unknown action, a column the queries did not return, an empty or oversized value, an unknown operator, or a click that did not come from the user.
 
-An action is a new member of `CustomContentInteraction`, a parser in `PARSERS` (`interactions.ts`) and a case in `runInteraction` (`run_interaction.ts`); the compiler refuses to build until all three exist. A host lists the actions it runs in `interactionActions`.
+An action is a new member of `CustomContentInteraction`, a parser in `PARSERS` (`interactions.ts`) and a case in `runInteraction` (`run_interaction.ts`); the compiler refuses to build until all three exist.
 
 The template generator is told to add this only when the request asks for it (`INTERACTION_GUIDANCE` in `custom_content_resolver.ts`).
 

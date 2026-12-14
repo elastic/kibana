@@ -22,11 +22,7 @@ import {
   CUSTOM_CONTENT_IFRAME_SANDBOX_TOP_NAV_ONLY,
   CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN,
 } from './constants';
-import {
-  readInteraction,
-  type CustomContentInteraction,
-  type CustomContentInteractionAction,
-} from './interactions';
+import { readInteraction, type CustomContentInteraction } from './interactions';
 
 export interface CustomContentComponentProps {
   services: CustomContentRendererServices;
@@ -56,8 +52,6 @@ export interface CustomContentComponentProps {
    * given, this component listens to clicks in the frame, which is same-origin but has no scripts.
    */
   onInteraction?: (interaction: CustomContentInteraction) => void;
-  /** The actions this host can run. Leave it out when it runs all of them. */
-  interactionActions?: readonly CustomContentInteractionAction[];
   /** Floor for the panel height. Only lower it in a host that gives the panel a definite height. */
   minHeight?: number;
   /** Records the panel's ES|QL request so the host can offer Inspect. */
@@ -85,8 +79,7 @@ const iframeCss = css({
   background: 'transparent',
 });
 
-// Same-origin only for a host that listens to clicks: the others, the chat card among them, show
-// content that no one has reviewed, and have no use for it.
+// Same-origin only for a host that listens to clicks: the chat card shows unreviewed model output.
 const getSandbox = (isInteractive: boolean, hasInteractions: boolean): string => {
   if (!isInteractive) return '';
   return hasInteractions
@@ -119,7 +112,6 @@ export const CustomContentComponent = ({
   minHeight = DEFAULT_MIN_HEIGHT,
   requestAdapter,
   onInteraction,
-  interactionActions,
   onLoadingChange,
   setApproximationApplied,
   onGenerateWithChat,
@@ -152,10 +144,9 @@ export const CustomContentComponent = ({
 
   const sandbox = getSandbox(isInteractive, hasInteractions);
   // The listener outlives renders, so it reads what is current instead of closing over it.
-  const latest = useLatest({ columns, interactionNonce, onInteraction, interactionActions });
+  const latest = useLatest({ columns, interactionNonce, onInteraction });
 
-  // A new srcDoc is a new document, so the listener is attached on every load. It belongs to that
-  // document and goes with it, on a reload and when the frame is removed: nothing removes it.
+  // A new srcDoc is a new document, so the listener is attached on every load and goes with it.
   const attachListener = useCallback(
     (event: React.SyntheticEvent<HTMLIFrameElement>) => {
       if (!hasInteractions) return;
@@ -167,7 +158,6 @@ export const CustomContentComponent = ({
         const interaction = readInteraction(clickEvent.target, {
           columns: latest.current.columns,
           nonce: latest.current.interactionNonce,
-          allowedActions: latest.current.interactionActions,
         });
         if (interaction) latest.current.onInteraction?.(interaction);
       };
@@ -221,9 +211,7 @@ export const CustomContentComponent = ({
         html && (
           <div css={containerCss}>
             <iframe
-              // A browser applies a changed `sandbox` only on the next navigation, so a frame that
-              // stays loaded keeps the flags (and the listener) of the mode it was loaded in. A new
-              // key loads a new frame that has the ones of the mode it is in now.
+              // A changed `sandbox` applies only on the next navigation: a new key loads a new frame.
               key={sandbox}
               css={iframeCss}
               srcDoc={html}

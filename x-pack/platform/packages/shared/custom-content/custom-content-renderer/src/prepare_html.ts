@@ -172,12 +172,9 @@ const hardenLinks = (node: Element, basePath: LinkBasePath, linksEnabled: boolea
 
 // `area` and `map` make a click land on a link that is not one.
 const FORBIDDEN_TAGS = ['area', 'map'];
-// The form controls make the browser click for the user: a click on a `label` is passed on to its
-// control, and Enter in a form clicks its default button. Both clicks are trusted, so an element
-// that acts on a click could be triggered by something that looks like text or a search box. That
-// only matters where the host acts on clicks; elsewhere (the chat card, a view that is not
-// interactive) nothing is forwarded, and the CSS-only tabs and toggles that use them keep working.
-// The tags go and their text stays.
+// Form controls make the browser click for the user (a click on a `label` reaches its control, and
+// Enter in a form clicks its default button), and those clicks are trusted. That matters only where
+// the host acts on clicks. The tags go and their text stays.
 const FORBIDDEN_TAGS_WHEN_LISTENING = ['form', 'input', 'textarea', 'select', 'label'];
 
 export function sanitizeHtml(

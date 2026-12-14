@@ -97,8 +97,7 @@ export function useCustomContentHtml({
 }: UseCustomContentHtmlParams): UseCustomContentHtmlResult {
   const [filledHtml, setFilledHtml] = useState('');
   const [columns, setColumns] = useState<ReadonlySet<string>>(NO_COLUMNS);
-  // Once for each panel that is shown: a new one on every fetch would reload the frame on every
-  // refresh, and gains nothing, as the data cannot see the page.
+  // Once for each panel shown: a new one on every fetch would reload the frame on every refresh.
   const [interactionNonce] = useState(createInteractionNonce);
   // A panel with queries starts loading, so its host never sees it as done before it has fetched.
   const [isLoading, setIsLoading] = useState(

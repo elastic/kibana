@@ -27,10 +27,8 @@ interface Forbidden {
 }
 
 /**
- * The first forbidden filter or tag the parsed template uses, or undefined. The tree is walked
- * generically (every `filters` list and every tag, wherever it is: output, assign, capture, loops,
- * the lines of a `liquid` block) so nothing can hide one. The renderer neutralises both too, so this
- * is about telling the author, not the last line of defence.
+ * The first forbidden filter or tag in the parsed template, wherever it is (output, assign, capture,
+ * loops, a `liquid` block). The renderer neutralises both too: this is to tell the author.
  */
 const findForbidden = (node: unknown, seen = new Set<unknown>()): Forbidden | undefined => {
   if (typeof node !== 'object' || node === null || seen.has(node)) return undefined;
@@ -96,8 +94,9 @@ const readMissingQueries = (templates: Template[], queryCount: number): number[]
 
 /**
  * Why a generated template cannot be stored for a panel with `queryCount` queries, or undefined
- * when it can: it does not parse, it uses a forbidden filter or tag, or, when the edit removed queries, the template must also have let go of them: a panel
- * left with none is shown as plain HTML, and the others are read by their new positions.
+ * when it can. It must parse and use no forbidden filter or tag. When the edit removed queries, the
+ * template must also have let go of them: a panel left with none is shown as plain HTML, and the
+ * others are read by their new positions.
  */
 export const findTemplateProblem = (
   template: string,

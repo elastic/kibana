@@ -8,13 +8,9 @@
 import type { Context, Emitter, Liquid } from 'liquidjs';
 
 /**
- * Makes the tags of the engine that write a value escape it the way `{{ }}` does.
- *
- * liquidjs applies `outputEscape` only to `{{ }}`: `echo` (also as a line of a `liquid` block) and
- * `cycle` write the value as it is, as markup. Each tag named here is replaced by a subclass of the
- * engine's own: it parses and runs as the original does, so a template that used the tag keeps
- * rendering, and whatever the original writes, or returns for the renderer to write (`cycle` does),
- * is escaped with the same filter `{{ }}` uses, called as the engine calls a filter.
+ * Makes the named tags escape what they write, the way `{{ }}` does: liquidjs applies `outputEscape`
+ * only to `{{ }}`, so `echo` and `cycle` would write markup. Each tag is replaced by a subclass that
+ * parses and runs as the original, and escapes what it writes or returns.
  */
 export const registerEscapedTags = (
   liquid: Pick<Liquid, 'options' | 'tags'>,
@@ -48,8 +44,7 @@ export const registerEscapedTags = (
       }
     }
 
-    // Not `registerTag`: the shared safe engine has none, and its tag table takes no new entries.
-    // Replacing the entry of a tag it allows is all this needs.
+    // Not `registerTag`: the safe engine has none, and replacing the entry of an allowed tag is enough.
     liquid.tags[name] = EscapedTag;
   });
 };

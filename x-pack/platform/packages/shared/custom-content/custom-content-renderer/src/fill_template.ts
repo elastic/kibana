@@ -23,12 +23,9 @@ const getEngine = async () => {
   // No file loading and only the allowed tags: any other tag, `include` and `render` among them,
   // is a parse error.
   const liquid = createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
-  // A panel saved through the API never met the server's check, so the engine itself must keep
-  // escaping: a forbidden filter becomes the identity, and the output is escaped as for any value.
+  // A panel saved through the API never met the server's check, so the engine keeps values escaped
+  // itself: a forbidden filter does nothing, and `echo` and `cycle` (not escaped by Liquid) now are.
   CUSTOM_CONTENT_FORBIDDEN_FILTERS.forEach((name) => liquid.registerFilter(name, (value) => value));
-  // Only `{{ }}` escapes. `echo` (also inside `liquid`) and `cycle` would write a value as markup, so
-  // they are made to escape it too, and a panel that already uses one keeps rendering (markup it
-  // wrote itself shows as text: the engine cannot tell the author's literal from data).
   registerEscapedTags(liquid, CUSTOM_CONTENT_UNESCAPED_TAGS);
   return liquid;
 };

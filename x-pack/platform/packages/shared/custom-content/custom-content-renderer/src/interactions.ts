@@ -9,10 +9,9 @@ export const MAX_INTERACTION_FIELD_LENGTH = 256;
 export const MAX_INTERACTION_VALUE_LENGTH = 1024;
 
 /**
- * What a template can ask a click to do. This file is the reading half of the action registry and
- * the host's `runInteraction` is the running half: a new action is a new member of
- * `CustomContentInteraction`, a parser in `PARSERS` below and a case in the host, and the compiler
- * refuses to build until all three exist. Adding one is a reviewed change, never a template feature.
+ * What a template can ask a click to do. A new action is a new member of `CustomContentInteraction`,
+ * a parser in `PARSERS` and a case in the host's `runInteraction`: it does not compile until all
+ * three exist.
  */
 export interface FilterInteraction {
   action: 'filter';
@@ -35,31 +34,23 @@ const SCOPED_ATTRIBUTE = new RegExp(
 );
 const NONCE_PATTERN = /^[0-9a-f]{8,}$/;
 
-/**
- * A random token, made once for each panel that is shown. It scopes the interaction attributes to
- * that panel's template: data cannot know it, so what the data writes into the page cannot be
- * mistaken for what the author wrote.
- */
+/** A random token for each panel shown. Data cannot know it, so it cannot write a working attribute. */
 export const createInteractionNonce = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) =>
     byte.toString(16).padStart(2, '0')
   ).join('');
 
 /**
- * Renames `data-cc-action`, `-field`, `-value` and `-op` to `data-cc-<nonce>-action` and so on in the
- * author's template, before any data is filled in. Nothing else that starts with `data-cc-` is
- * touched, such as a column that is called that. Authors keep writing `data-cc-action`;
- * `readInteraction` reads only the renamed attributes. Without
- * this, a value that reached the page as markup (any output path that skips escaping) could carry a
- * working `data-cc-action` of its own, however it got there.
+ * Renames `data-cc-action` (and `-field`, `-value`, `-op`) to `data-cc-<nonce>-action` in the
+ * template, before any data is filled in. Authors keep writing `data-cc-action` and `readInteraction`
+ * reads only the renamed ones, so markup that comes from data cannot act on a click.
  */
 export const scopeInteractionAttributes = (template: string, nonce: string): string =>
   template.replace(SCOPED_ATTRIBUTE, `${ATTRIBUTE_PREFIX}${nonce}-`);
 
-// The frame's document is untrusted input, so nothing is read through the node's own properties:
-// a form holding `<input name="getAttribute">` would replace that method with an element. The
-// prototype methods are called on the node instead. They also check that the node really is an
-// element, across realms, which `instanceof` cannot do for a frame.
+// The frame's document is untrusted: a form with `<input name="getAttribute">` would replace the
+// method with an element. So the prototype methods are called instead, which also reject a node that
+// is not an element (`instanceof` fails across realms).
 const getAttribute = (element: Element, name: string): string | null =>
   Element.prototype.getAttribute.call(element, name);
 
@@ -103,27 +94,22 @@ export interface ReadInteractionOptions {
   columns: ReadonlySet<string>;
   /** The token the template was scoped with, see `scopeInteractionAttributes`. */
   nonce: string;
-  /** The actions the host runs; leave it out to accept them all. */
-  allowedActions?: readonly CustomContentInteractionAction[];
 }
 
 /**
- * Reads the interaction a click asks for, or undefined when it asks for nothing valid. The content
- * is generated, so every attribute is untrusted input: unknown actions, unknown columns, empty or
- * oversized values, unknown operators and attributes without this panel's token are all dropped
- * without a trace for the template.
+ * The interaction a click asks for, or undefined. The content is generated, so every attribute is
+ * untrusted: anything invalid is dropped without a trace for the template.
  */
 export const readInteraction = (
   target: unknown,
-  { columns, nonce, allowedActions }: ReadInteractionOptions
+  { columns, nonce }: ReadInteractionOptions
 ): CustomContentInteraction | undefined => {
-  // The token goes into a selector, so it has to be the kind of token `createInteractionNonce` makes.
+  // The token goes into a selector, so it must look like the ones made above.
   if (!NONCE_PATTERN.test(nonce)) return undefined;
   const attribute = (name: string) => `${ATTRIBUTE_PREFIX}${nonce}-${name}`;
 
   try {
-    // Only a button: it is what the prompt asks for, and a `div` or a `span` is not something a
-    // viewer knows they can press. And only an enabled one: some browsers still deliver a click on an
+    // Only an enabled button: the prompt asks for one, and some browsers still deliver a click on an
     // element inside a disabled button.
     const element: Element | null = Element.prototype.closest.call(
       target,
@@ -134,7 +120,6 @@ export const readInteraction = (
     const read: ReadAttribute = (name) => getAttribute(element, attribute(name));
     const action = read('action');
     if (!isAction(action)) return undefined;
-    if (allowedActions && !allowedActions.includes(action)) return undefined;
     return PARSERS[action](read, columns);
   } catch {
     // Not an element (a text node, null, anything else): there is nothing to act on.
