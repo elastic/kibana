@@ -204684,6 +204684,16 @@ components:
         truncate_after_lines:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines'
         visibility:
+          anyOf:
+            - enum:
+                - auto
+              type: string
+            - enum:
+                - visible
+              type: string
+            - enum:
+                - hidden
+              type: string
           description: Legend visibility.
       title: Legend
       type: object
@@ -205130,6 +205140,16 @@ components:
         truncate_after_lines:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines'
         visibility:
+          anyOf:
+            - enum:
+                - auto
+              type: string
+            - enum:
+                - visible
+              type: string
+            - enum:
+                - hidden
+              type: string
           description: Legend visibility.
       title: Legend
       type: object
@@ -206253,6 +206273,16 @@ components:
         truncate_after_lines:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines'
         visibility:
+          anyOf:
+            - enum:
+                - auto
+              type: string
+            - enum:
+                - visible
+              type: string
+            - enum:
+                - hidden
+              type: string
           description: Legend visibility.
       title: Legend
       type: object
@@ -206570,6 +206600,16 @@ components:
           minItems: 1
           type: array
         visibility:
+          anyOf:
+            - enum:
+                - auto
+              type: string
+            - enum:
+                - visible
+              type: string
+            - enum:
+                - hidden
+              type: string
           description: Legend visibility.
       title: Legend
       type: object
