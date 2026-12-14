@@ -107,10 +107,7 @@ export const createAlertAttachEvaluator = (log: ToolingLog) => ({
       )}], without index: ${missingIndex}, errors: [${errors.join(' | ')}]`
     );
     const passed =
-      calls.length > 0 &&
-      patternIndices.length === 0 &&
-      missingIndex === 0 &&
-      errors.length === 0;
+      calls.length > 0 && patternIndices.length === 0 && missingIndex === 0 && errors.length === 0;
     return {
       score: passed ? 1 : 0,
       metadata: { calls: calls.length, indices, patternIndices, missingIndex, errors },
