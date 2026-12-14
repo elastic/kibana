@@ -11,7 +11,6 @@ import type { EuiBasicTableColumn, EuiConfirmModalProps } from '@elastic/eui';
 import {
   EuiBasicTable,
   EuiButtonIcon,
-  EuiCodeBlock,
   EuiConfirmModal,
   EuiFlexGroup,
   EuiFlexItem,
@@ -24,7 +23,6 @@ import {
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
-import { esql } from '@elastic/esql';
 
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
@@ -35,7 +33,10 @@ import {
 } from '@kbn/lens-common';
 import { layerTypes } from '../../..';
 
-import type { ConvertibleLayer, LayerType } from './esql_conversion_types';
+import type { ConvertibleLayer, QueryChoiceByLayerId, LayerType } from './esql_conversion_types';
+import { DEFAULT_QUERY_CHOICE, hasQueryChoice } from './esql_query_choice';
+import { QueryBlock } from './query_block';
+import { QueryChoice } from './query_choice';
 
 const typeLabels: Record<LayerType, (count: number) => string> = {
   data: (count: number) =>
@@ -61,9 +62,16 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
   /**
    * Callback invoked when user confirms the conversion.
    */
-  onConfirm: () => void;
+  onConfirm: (queryChoiceByLayerId: QueryChoiceByLayerId) => void;
 }> = ({ layers, onCancel, onConfirm }) => {
   const { euiTheme } = useEuiTheme();
+
+  // Layers that offer a choice between queries start on the default one.
+  const [queryChoiceByLayerId, setQueryChoiceByLayerId] = useState<QueryChoiceByLayerId>(() =>
+    Object.fromEntries(
+      layers.filter(hasQueryChoice).map(({ id }) => [id, DEFAULT_QUERY_CHOICE] as const)
+    )
+  );
 
   const [itemIdToExpandedRowMap, setItemIdToExpandedRowMap] = useState<Record<string, ReactNode>>(
     {}
@@ -78,9 +86,7 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
       } else {
         itemIdToExpandedRowMapValues[layer.id] = (
           <EuiFlexItem>
-            <EuiCodeBlock isCopyable language="esql" paddingSize="s">
-              {esql(layer.query).print('wrapping')}
-            </EuiCodeBlock>
+            <QueryBlock query={layer.query} />
           </EuiFlexItem>
         );
       }
@@ -238,7 +244,7 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
       cancelButtonText={i18n.translate('xpack.lens.config.cancelButtonTextButtonLabel', {
         defaultMessage: 'Cancel',
       })}
-      onConfirm={onConfirm}
+      onConfirm={() => onConfirm(queryChoiceByLayerId)}
       confirmButtonText={i18n.translate('xpack.lens.config.switchToQueryModeButtonLabel', {
         defaultMessage: 'Convert to ES|QL',
       })}
@@ -293,6 +299,14 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
           columns={columns}
           itemIdToExpandedRowMap={itemIdToExpandedRowMap}
         />
+      ) : layers.length === 1 && hasQueryChoice(layers[0]) ? (
+        <QueryChoice
+          layer={layers[0]}
+          selectedChoice={queryChoiceByLayerId[layers[0].id] ?? DEFAULT_QUERY_CHOICE}
+          onChange={(choice) =>
+            setQueryChoiceByLayerId((current) => ({ ...current, [layers[0].id]: choice }))
+          }
+        />
       ) : layers.length === 1 && layers[0].isConvertibleToEsql ? (
         <EuiFlexGroup direction="column" gutterSize="s">
           <EuiFlexItem grow={false}>
@@ -307,9 +321,7 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
             </EuiText>
           </EuiFlexItem>
           <EuiFlexItem>
-            <EuiCodeBlock isCopyable language="esql" paddingSize="s">
-              {esql(layers[0].query).print('wrapping')}
-            </EuiCodeBlock>
+            <QueryBlock query={layers[0].query} />
           </EuiFlexItem>
         </EuiFlexGroup>
       ) : null}

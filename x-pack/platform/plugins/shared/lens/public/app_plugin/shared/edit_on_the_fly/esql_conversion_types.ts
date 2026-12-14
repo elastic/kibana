@@ -32,6 +32,16 @@ export interface EsqlConversionData {
 export type LayerType = Exclude<LensLayerType, 'metricTrendline'>;
 
 /**
+ * Queries a layer can be converted to:
+ * - `optimized`: simplified query without the top N values calculation.
+ * - `exact`: query that reproduces the original chart exactly, including top N values.
+ */
+export type EsqlQueryChoice = 'optimized' | 'exact';
+
+/** Query chosen for each layer that offers a choice; other layers use their own `query`. */
+export type QueryChoiceByLayerId = Record<string, EsqlQueryChoice>;
+
+/**
  * Represents a Lens layer eligible for ES|QL conversion with its
  * generated query and metadata.
  */
@@ -41,6 +51,8 @@ export interface ConvertibleLayer {
   name: string;
   type: LayerType;
   query: string;
+  /** Simplified query the user can choose instead. */
+  optimizedQuery?: string;
   isConvertibleToEsql: boolean;
   conversionData: EsqlConversionData;
   /** Why the layer could not be converted; only set when isConvertibleToEsql is false. */

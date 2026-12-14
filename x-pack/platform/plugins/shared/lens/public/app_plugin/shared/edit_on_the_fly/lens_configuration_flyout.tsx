@@ -59,6 +59,7 @@ import { deleteUserChartTypeFromSessionStorage } from '../../../chart_type_sessi
 import { LayerTabsWrapper } from './layer_tabs';
 import { useAddLayerButton } from './use_add_layer_button';
 import { ConvertToEsqlModal } from './convert_to_esql_modal';
+import type { QueryChoiceByLayerId } from './esql_conversion_types';
 import { useEsqlConversionCheck } from './use_esql_conversion_check';
 
 export function LensEditConfigurationFlyout({
@@ -446,6 +447,7 @@ export function LensEditConfigurationFlyout({
     convertToEsqlButtonTooltip,
     convertibleLayers,
     attributes: esqlConvertAttributes,
+    buildAttributes,
   } = useEsqlConversionCheck(
     showConvertToEsqlButton,
     { attributes: currentAttributes, datasourceId, layerIds, visualization, activeVisualization },
@@ -457,21 +459,25 @@ export function LensEditConfigurationFlyout({
   const closeModal = useCallback(() => setIsModalVisible(false), []);
   const showModal = useCallback(() => setIsModalVisible(true), []);
 
-  const handleConvertToEsql = useCallback(() => {
-    closeModal();
+  const handleConvertToEsql = useCallback(
+    (queryChoiceByLayerId: QueryChoiceByLayerId) => {
+      closeModal();
 
-    // This is just to satisfy TS, in practice we don't make the handler available
-    // unless esqlConvertAttributes is defined
-    if (!esqlConvertAttributes) return;
+      // This is just to satisfy TS, in practice we don't make the handler available
+      // unless conversion is possible
+      const convertedAttributes = buildAttributes?.(queryChoiceByLayerId);
+      if (!convertedAttributes) return;
 
-    // Update local attributes state - this triggers re-render of get_edit_lens_configuration
-    // which will derive the new datasourceId (LENS_DATASOURCE_ID.TEXT_BASED) from the updated attributes
-    // and recreate the Redux store with the correct datasource
-    setCurrentAttributes?.(esqlConvertAttributes);
+      // Update local attributes state - this triggers re-render of get_edit_lens_configuration
+      // which will derive the new datasourceId (LENS_DATASOURCE_ID.TEXT_BASED) from the updated attributes
+      // and recreate the Redux store with the correct datasource
+      setCurrentAttributes?.(convertedAttributes);
 
-    // Also update the embeddable's attributes for persistence
-    updateSuggestion?.(esqlConvertAttributes);
-  }, [closeModal, setCurrentAttributes, updateSuggestion, esqlConvertAttributes]);
+      // Also update the embeddable's attributes for persistence
+      updateSuggestion?.(convertedAttributes);
+    },
+    [closeModal, setCurrentAttributes, updateSuggestion, buildAttributes]
+  );
 
   if (isLoading) return null;
 

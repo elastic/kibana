@@ -114,6 +114,72 @@ describe('ConvertToEsqlModal', () => {
     });
   });
 
+  describe('query choice', () => {
+    const layerWithChoice: ConvertibleLayer = {
+      ...mockLayers[0],
+      query: 'FROM datacommerce | STATS total = COUNT(*) BY customer_region | LIMIT 3',
+      optimizedQuery: 'FROM datacommerce | STATS total = COUNT(*) BY customer_region',
+    };
+
+    it('offers both queries with the optimized one selected by default', () => {
+      renderComponent({ layers: [layerWithChoice] });
+
+      expect(screen.getByRole('radio', { name: /optimized query/i })).toBeChecked();
+      expect(screen.getByRole('radio', { name: /exact match/i })).not.toBeChecked();
+      expect(screen.getByText('Recommended')).toBeInTheDocument();
+      expect(screen.getByText('Slower')).toBeInTheDocument();
+      expect(screen.queryByText('Query preview')).not.toBeInTheDocument();
+    });
+
+    it('shows only the query of the selected option', async () => {
+      renderComponent({ layers: [layerWithChoice] });
+
+      expect(screen.getAllByText(/FROM datacommerce/)).toHaveLength(1);
+      expect(screen.queryByText(/LIMIT 3/)).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('radio', { name: /exact match/i }));
+
+      expect(screen.getAllByText(/FROM datacommerce/)).toHaveLength(1);
+      expect(screen.getByText(/LIMIT 3/)).toBeInTheDocument();
+    });
+
+    it('keeps the existing description and warning', () => {
+      renderComponent({ layers: [layerWithChoice] });
+
+      expect(screen.getByText(/All data layers and query-based annotations/)).toBeInTheDocument();
+      expect(screen.getByText(/you can't switch back/)).toBeInTheDocument();
+    });
+
+    it('confirms with the optimized query by default', async () => {
+      renderComponent({ layers: [layerWithChoice] });
+
+      await userEvent.click(screen.getByRole('button', { name: /convert to es\|ql/i }));
+
+      expect(mockOnConfirm).toHaveBeenCalledWith({ '1': 'optimized' });
+    });
+
+    it('confirms with the exact query after switching', async () => {
+      renderComponent({ layers: [layerWithChoice] });
+
+      await userEvent.click(screen.getByRole('radio', { name: /exact match/i }));
+      expect(screen.getByRole('radio', { name: /exact match/i })).toBeChecked();
+
+      await userEvent.click(screen.getByRole('button', { name: /convert to es\|ql/i }));
+
+      expect(mockOnConfirm).toHaveBeenCalledWith({ '1': 'exact' });
+    });
+
+    it('confirms without a choice for layers that offer none', async () => {
+      renderComponent({ layers: [mockLayers[0]] });
+
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: /convert to es\|ql/i }));
+
+      expect(mockOnConfirm).toHaveBeenCalledWith({});
+    });
+  });
+
   describe('annotation limit warning', () => {
     const queryAnnotationLayer: ConvertibleLayer = {
       ...mockLayers[2],
