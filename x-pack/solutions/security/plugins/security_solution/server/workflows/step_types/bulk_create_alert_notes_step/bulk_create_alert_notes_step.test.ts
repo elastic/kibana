@@ -48,7 +48,7 @@ describe('bulkCreateAlertNotesStepDefinition', () => {
     expect(callKibanaApi).toHaveBeenCalledWith({
       method: 'POST',
       path: BULK_CREATE_ALERT_NOTES_URL,
-      headers: { 'elastic-api-version': '1' },
+      headers: { 'elastic-api-version': '2023-10-31' },
       body: { notes: [{ alert_ids: ['a', 'b'], note: 'Triaged' }] },
     });
     expect(result.output).toEqual({
