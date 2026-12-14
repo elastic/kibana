@@ -20,6 +20,7 @@ import { buildWorkflowFilters } from '@kbn/workflows/server';
 import type { WorkflowListItemDto, WorkflowSortField } from '@kbn/workflows/types/v1';
 
 import type { WorkflowSearchDeps } from './types';
+import { CREATOR_SUB_AGGS, labelCreatorBuckets } from './workflow_creator_labels';
 import type { WorkflowLookupItem } from '../../common/lib/workflow_dependents/types';
 import { isIndexNotFoundError } from '../api/lib/es_error_helpers';
 import { paginateWithSearchAfter } from '../api/lib/paginate_with_search_after';
@@ -62,6 +63,8 @@ const buildVisibilityContextFilter = (
 
   return null;
 };
+
+const CREATED_BY_FIELD = 'createdBy';
 
 interface WorkflowAggBucket {
   key: string | number | boolean;
@@ -417,6 +420,7 @@ export class WorkflowSearchService {
           field: field === 'name' ? 'name.keyword' : field,
           size: 100,
         },
+        ...(field === CREATED_BY_FIELD ? { aggs: CREATOR_SUB_AGGS } : {}),
       };
     });
 
@@ -439,21 +443,24 @@ export class WorkflowSearchService {
       const result: WorkflowAggsDto = {};
       const responseAggs = aggsResponse.aggregations ?? {};
 
-      fields.forEach((field) => {
+      for (const field of Object.keys(aggs)) {
         const termsAggregation = (responseAggs as WorkflowAggsResponse)[field];
         if (termsAggregation && Array.isArray(termsAggregation.buckets)) {
-          result[field] = termsAggregation.buckets.map((bucket) => {
-            // Prefer `key_as_string` so non-string ES keys (booleans, numbers, dates)
-            // round-trip back to the matching schema values used by the workflow filters.
-            const key = bucket.key_as_string ?? String(bucket.key);
-            return {
-              label: key,
-              key,
-              doc_count: bucket.doc_count,
-            };
-          });
+          result[field] =
+            field === CREATED_BY_FIELD
+              ? await labelCreatorBuckets(this.deps, termsAggregation.buckets)
+              : termsAggregation.buckets.map((bucket) => {
+                  // Prefer `key_as_string` so non-string ES keys (booleans, numbers, dates)
+                  // round-trip back to the matching schema values used by the workflow filters.
+                  const key = bucket.key_as_string ?? String(bucket.key);
+                  return {
+                    label: key,
+                    key,
+                    doc_count: bucket.doc_count,
+                  };
+                });
         }
-      });
+      }
 
       return result;
     } catch (error) {

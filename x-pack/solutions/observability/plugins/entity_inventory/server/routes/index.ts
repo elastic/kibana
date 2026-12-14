@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { detailsRoute } from './details/route';
 import { filterValuesRoute } from './filter_values/route';
 import { listRoute } from './list/route';
 import { planRoute } from './plan/route';
@@ -15,6 +16,7 @@ export const entityInventoryRouteRepository = {
   ...listRoute,
   ...filterValuesRoute,
   ...planRoute,
+  ...detailsRoute,
 };
 
 export type EntityInventoryRouteRepository = typeof entityInventoryRouteRepository;

@@ -123,9 +123,6 @@ import type {
 } from '../services/workflow_crud_service';
 import type {
   DescendantExecutionStatusCountsParams,
-  ProcessedWaitForInputFacets,
-  ProcessedWaitForInputFilters,
-  WaitForInputListResult,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -234,7 +231,9 @@ export interface SearchStepExecutionsParams {
   includeOutput?: boolean;
   /**
    * When set, only these `_source` paths are returned, and `includeInput`/`includeOutput` are
-   * ignored. For reading a few fields off runs whose `output` can be megabytes.
+   * ignored. `input`, `output`, and paths under them are not read from the step document.
+   * `output.structured_output` is read as `value.structured_output`. A bare `input` or `output`
+   * loads the whole IO document.
    */
   sourceIncludes?: string[];
   page?: number;
@@ -592,11 +591,13 @@ export class WorkflowsManagementApi {
     ids: string[],
     spaceId: string,
     source: string[] | undefined,
-    request: KibanaRequest
+    request: KibanaRequest,
+    options?: { includeDeleted?: boolean }
   ): Promise<WorkflowPartialDetailDto[]> {
     const access = await this.workflowsService.getAccessControl();
     return this.workflowsService.getWorkflowsSourceByIds(ids, spaceId, source, {
       accessControlFilter: await access.readFilter(request),
+      ...(options?.includeDeleted && { includeDeleted: true }),
     });
   }
 
@@ -1856,23 +1857,6 @@ export class WorkflowsManagementApi {
     }
   }
 
-  /** Cross-workflow listing of active `waitForInput` step executions. */
-  public async listWaitingForInputSteps(
-    spaceId: string,
-    params: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request: KibanaRequest;
-    }
-  ): Promise<WaitForInputListResult> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listWaitingForInputSteps(spaceId, {
-      ...params,
-      accessControlFilter: await access.executionFilter(spaceId, params.request),
-    });
-  }
-
   public async resumeWorkflowExecutionExternallyViaGet(
     params: ExternalResumeViaGetParams & { request: KibanaRequest }
   ): Promise<ResumeWorkflowExecutionResponseDto> {
@@ -1925,38 +1909,6 @@ export class WorkflowsManagementApi {
 
   public async getExternalResumeFormPage(params: ExternalResumeFormPageParams): Promise<string> {
     return getExternalResumeFormPage(this.workflowsService, params);
-  }
-
-  /** Cross-workflow listing of processed `waitForInput` step executions. */
-  public async listProcessedWaitForInputSteps(
-    spaceId: string,
-    params: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request: KibanaRequest;
-    } & ProcessedWaitForInputFilters
-  ): Promise<WaitForInputListResult> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listProcessedWaitForInputSteps(spaceId, {
-      ...params,
-      accessControlFilter: await access.executionFilter(spaceId, params.request),
-    });
-  }
-
-  /** Facet buckets for processed `waitForInput` step executions. */
-  public async listProcessedWaitForInputFacets(
-    spaceId: string,
-    options: {
-      maxBuckets?: number;
-      request: KibanaRequest;
-    }
-  ): Promise<ProcessedWaitForInputFacets> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listProcessedWaitForInputFacets(spaceId, {
-      ...options,
-      accessControlFilter: await access.executionFilter(spaceId, options.request),
-    });
   }
 
   public async getWorkflowStats(

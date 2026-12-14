@@ -16,6 +16,7 @@ import type {
 } from '@kbn/workflows';
 import type { AtomicGraphNode } from '@kbn/workflows/graph';
 import { WorkflowGraph } from '@kbn/workflows/graph';
+import { executionIoId } from '@kbn/workflows/server';
 import { mockContextDependencies } from '../../execution_functions/__mock__/context_dependencies';
 import { callKibanaApi } from '../../lib/call_kibana_api';
 import { WorkflowTemplatingEngine } from '../../templating_engine';
@@ -67,11 +68,21 @@ describe('WorkflowContextManager', () => {
     stepType: 'fake_type',
     configuration: {},
   };
+  /** References `variables`, so prepareContext loads data.set outputs. */
+  const variablesNode: AtomicGraphNode = {
+    ...fakeNode,
+    configuration: { message: '{{ variables.channel }}' },
+  };
+  /** References `foreach.item`, so prepareContext loads open foreach inputs. */
+  const foreachNode: AtomicGraphNode = {
+    ...fakeNode,
+    configuration: { message: '{{ foreach.item }}' },
+  };
   const fakeStackFrames: StackFrame[] = [];
 
   function createTestContainer(
     workflow: WorkflowYaml,
-    options: { stackFrames?: StackFrame[] } = {}
+    options: { stackFrames?: StackFrame[]; node?: AtomicGraphNode } = {}
   ) {
     const stackFrames = options.stackFrames ?? fakeStackFrames;
     const workflowExecutionGraph = WorkflowGraph.fromWorkflowDefinition(workflow);
@@ -111,12 +122,15 @@ describe('WorkflowContextManager', () => {
     workflowExecutionState.getWorkflowExecutionScopeStack = jest.fn().mockReturnValue([]);
     // Fixtures mocked through `getAllStepExecutions` often omit `id`; synthesize a stable one so
     // the service mock can resolve their baked-in output by id.
-    const withFixtureId = <T extends { id?: string; globalExecutionIndex?: number }>(
+    const withFixtureId = <
+      T extends { id?: string; stepId?: string; globalExecutionIndex?: number },
+    >(
       exec: T,
       index: number
-    ): T & { id: string; input?: unknown; output?: unknown } => ({
+    ): T & { id: string; stepId: string; input?: unknown; output?: unknown } => ({
       ...exec,
       id: exec.id ?? `fixture_${exec.globalExecutionIndex ?? index}`,
+      stepId: exec.stepId ?? `fixture_step_${exec.globalExecutionIndex ?? index}`,
     });
     // Tests mock `getAllStepExecutions`; derive the data.set index from it.
     workflowExecutionState.getDataSetStepExecutions = jest.fn(() =>
@@ -126,8 +140,7 @@ describe('WorkflowContextManager', () => {
         .filter((exec) => exec.stepType === 'data.set')
     );
 
-    // Tests bake input/output onto step executions. Serve them only through
-    // getStepIo / readBatch — production no longer reads those fields off metadata.
+    // Tests bake input/output onto step executions. Serve them through readBatch.
     const readIo = (id: string, field: 'input' | 'output'): unknown => {
       const exec = workflowExecutionState.getStepExecution(id) as
         | { input?: unknown; output?: unknown }
@@ -141,26 +154,13 @@ describe('WorkflowContextManager', () => {
     workflowExecutionState.getDataSetStepExecutionCount = jest.fn(
       () => workflowExecutionState.getDataSetStepExecutions().length
     );
-    workflowExecutionState.getStepIoVersion = jest.fn(() => 0);
-    workflowExecutionState.getStepIo = jest.fn((id: string, type: 'input' | 'output') => {
-      const value = readIo(id, type);
-      return value === undefined ? undefined : (value as never);
-    });
     const stepIoService = {
       readBatch: jest.fn(
-        async (args: {
-          type: 'input' | 'output' | 'error';
-          refs: ReadonlyArray<{ executionId: string; contextId: string }>;
-        }) => {
+        async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
           const values = new Map<string, unknown>();
-          for (const { executionId } of args.refs) {
-            if (args.type === 'error') {
-              const error = workflowExecutionState.getStepExecution(executionId)?.error;
-              if (error !== undefined) values.set(executionId, error);
-            } else {
-              const value = readIo(executionId, args.type);
-              if (value !== undefined) values.set(executionId, value);
-            }
+          for (const { executionId, type } of refs) {
+            const value = readIo(executionId, type);
+            if (value !== undefined) values.set(executionIoId(type, executionId), value);
           }
           return values;
         }
@@ -171,7 +171,7 @@ describe('WorkflowContextManager', () => {
 
     const underTest = new WorkflowContextManager({
       templateEngine: templatingEngineMock,
-      node: fakeNode as AtomicGraphNode,
+      node: options.node ?? fakeNode,
       stackFrames,
       workflowExecutionGraph,
       workflowExecutionState,
@@ -384,8 +384,8 @@ describe('WorkflowContextManager', () => {
     };
     let testContainer: ReturnType<typeof createTestContainer>;
 
-    beforeEach(() => {
-      testContainer = createTestContainer(workflow);
+    beforeEach(async () => {
+      testContainer = createTestContainer(workflow, { node: variablesNode });
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -397,6 +397,7 @@ describe('WorkflowContextManager', () => {
           globalExecutionIndex: 1,
         } as unknown as EsWorkflowStepExecution,
       ]);
+      await testContainer.underTest.prepareContext();
     });
 
     it('should have variables from data.set steps', () => {
@@ -407,7 +408,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should override variables with mocked data', () => {
+    it('should override variables with mocked data', async () => {
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         scopeStack: [] as StackFrame[],
@@ -420,6 +421,7 @@ describe('WorkflowContextManager', () => {
           },
         } as Record<string, any>,
       } as EsWorkflowExecution);
+      await testContainer.underTest.prepareContext();
 
       const context = testContainer.underTest.getContext();
       expect(context.variables).toEqual({
@@ -633,7 +635,7 @@ describe('WorkflowContextManager', () => {
       testContainer = createTestContainer(workflow);
     });
 
-    it('should have foreach equal to the inner foreach step state for step innerLogStep', () => {
+    it('should have foreach equal to the inner foreach step state for step innerLogStep', async () => {
       const stackFrames: StackFrame[] = [
         {
           stepId: 'outerForeachStep',
@@ -644,7 +646,7 @@ describe('WorkflowContextManager', () => {
           nestedScopes: [{ nodeId: 'enterForeach_innerForeachStep', nodeType: 'enter-foreach' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -677,6 +679,7 @@ describe('WorkflowContextManager', () => {
           return undefined;
         });
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
       expect(context.foreach).toEqual({
         items: ['1', '2', '3', '4'],
@@ -686,17 +689,18 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should have foreach scope undefined for step lastLogStep', () => {
+    it('should have foreach scope undefined for step lastLogStep', async () => {
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         scopeStack: [] as StackFrame[],
       } as EsWorkflowExecution);
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
       expect(context.foreach).toBeUndefined();
     });
 
-    it('should override foreach context', () => {
+    it('should override foreach context', async () => {
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         scopeStack: [] as StackFrame[],
@@ -715,6 +719,7 @@ describe('WorkflowContextManager', () => {
         } as Record<string, any>,
       } as EsWorkflowExecution);
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
       expect(context.foreach).toEqual({
         item: 'fake',
@@ -723,14 +728,14 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should not override foreach context if contextOverride.foreach is not present', () => {
+    it('should not override foreach context if contextOverride.foreach is not present', async () => {
       const stackFrames: StackFrame[] = [
         {
           stepId: 'outerForeachStep',
           nestedScopes: [{ nodeId: 'enterForeach_outerForeachStep', nodeType: 'enter-foreach' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         context: {
@@ -760,6 +765,7 @@ describe('WorkflowContextManager', () => {
           return undefined;
         });
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
       expect(context.foreach).toEqual({
         items: ['item1', 'item2', 'item3'],
@@ -769,14 +775,14 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should populate steps[foreachStepId] with item, items, index, total for a single foreach', () => {
+    it('should populate steps[foreachStepId] with item, items, index, total for a single foreach', async () => {
       const stackFrames: StackFrame[] = [
         {
           stepId: 'outerForeachStep',
           nestedScopes: [{ nodeId: 'enterForeach_outerForeachStep', nodeType: 'enter-foreach' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -795,6 +801,7 @@ describe('WorkflowContextManager', () => {
           return undefined;
         });
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
 
       expect(context.steps.outerForeachStep).toEqual(
@@ -807,14 +814,14 @@ describe('WorkflowContextManager', () => {
       );
     });
 
-    it('prefers snapshotted input.items over re-evaluating the foreach expression', () => {
+    it('prefers snapshotted input.items over re-evaluating the foreach expression', async () => {
       const stackFrames: StackFrame[] = [
         {
           stepId: 'outerForeachStep',
           nestedScopes: [{ nodeId: 'enterForeach_outerForeachStep', nodeType: 'enter-foreach' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -841,6 +848,7 @@ describe('WorkflowContextManager', () => {
       ]);
       (testContainer.templatingEngineMock.render as jest.Mock).mockReturnValue(['x', 'y']);
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
 
       expect(context.foreach).toEqual({
@@ -851,7 +859,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('reads a dynamic parallel branch item from snapshotted input.items', () => {
+    it('reads a dynamic parallel branch item from snapshotted input.items', async () => {
       const stackFrames: StackFrame[] = [
         {
           stepId: 'fan',
@@ -864,7 +872,7 @@ describe('WorkflowContextManager', () => {
           ],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         id: 'exec-1',
         workflowDefinition: workflow,
@@ -892,6 +900,7 @@ describe('WorkflowContextManager', () => {
       ]);
       (testContainer.templatingEngineMock.render as jest.Mock).mockReturnValue(['x', 'y']);
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
 
       expect(context.foreach).toEqual({
@@ -922,7 +931,7 @@ describe('WorkflowContextManager', () => {
             nestedScopes: [{ nodeId: 'enterForeach_innerForeachStep', nodeType: 'enter-foreach' }],
           },
         ];
-        testContainer = createTestContainer(workflow, { stackFrames });
+        testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
         testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
           workflowDefinition: workflow,
         } as EsWorkflowExecution);
@@ -951,7 +960,7 @@ describe('WorkflowContextManager', () => {
           });
       });
 
-      it('should resolve inner foreach items from outer current item when inner expression is {{foreach.item}}', () => {
+      it('should resolve inner foreach items from outer current item when inner expression is {{foreach.item}}', async () => {
         (testContainer.templatingEngineMock.evaluateExpression as jest.Mock).mockImplementation(
           (expr: string, ctx: Record<string, unknown>) => {
             if (expr.includes('foreach.item')) {
@@ -964,6 +973,7 @@ describe('WorkflowContextManager', () => {
           (...args: unknown[]) => args[0]
         );
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.foreach).toEqual({
@@ -974,7 +984,7 @@ describe('WorkflowContextManager', () => {
         });
       });
 
-      it('should expose innermost foreach as context.foreach (current loop)', () => {
+      it('should expose innermost foreach as context.foreach (current loop)', async () => {
         (testContainer.templatingEngineMock.evaluateExpression as jest.Mock).mockImplementation(
           (expr: string, ctx: Record<string, unknown>) => {
             if (expr.includes('foreach.item')) {
@@ -987,6 +997,7 @@ describe('WorkflowContextManager', () => {
           (...args: unknown[]) => args[0]
         );
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.foreach?.item).toBe('innerB');
@@ -995,7 +1006,7 @@ describe('WorkflowContextManager', () => {
         expect(context.foreach?.items).toEqual(['innerA', 'innerB']);
       });
 
-      it('should populate steps[outerForeachStep] with item, items, index, total', () => {
+      it('should populate steps[outerForeachStep] with item, items, index, total', async () => {
         (testContainer.templatingEngineMock.evaluateExpression as jest.Mock).mockImplementation(
           (expr: string, ctx: Record<string, unknown>) => {
             if (expr.includes('foreach.item')) {
@@ -1008,6 +1019,7 @@ describe('WorkflowContextManager', () => {
           (...args: unknown[]) => args[0]
         );
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.steps.outerForeachStep).toEqual(
@@ -1020,7 +1032,7 @@ describe('WorkflowContextManager', () => {
         );
       });
 
-      it('should populate steps[innerForeachStep] with item, items, index, total', () => {
+      it('should populate steps[innerForeachStep] with item, items, index, total', async () => {
         (testContainer.templatingEngineMock.evaluateExpression as jest.Mock).mockImplementation(
           (expr: string, ctx: Record<string, unknown>) => {
             if (expr.includes('foreach.item')) {
@@ -1033,6 +1045,7 @@ describe('WorkflowContextManager', () => {
           (...args: unknown[]) => args[0]
         );
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.steps.innerForeachStep).toEqual(
@@ -1045,7 +1058,7 @@ describe('WorkflowContextManager', () => {
         );
       });
 
-      it('should not overwrite existing step output/input when merging foreach context', () => {
+      it('should not overwrite existing step output/input when merging foreach context', async () => {
         (testContainer.templatingEngineMock.evaluateExpression as jest.Mock).mockImplementation(
           (expr: string, ctx: Record<string, unknown>) => {
             if (expr.includes('foreach.item')) {
@@ -1084,7 +1097,15 @@ describe('WorkflowContextManager', () => {
             }
             return previousGetStepExecution(executionId);
           });
+        const readBatch = testContainer.stepIoService.readBatch as jest.Mock;
+        const previousReadBatch = readBatch.getMockImplementation();
+        readBatch.mockImplementation(async (refs: unknown) => {
+          const values = (await previousReadBatch?.(refs)) as Map<string, unknown>;
+          values.set(executionIoId('output', outerExecution.id), outerExecution.output);
+          return values;
+        });
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.steps.outerForeachStep).toEqual(
@@ -1123,7 +1144,7 @@ describe('WorkflowContextManager', () => {
             nestedScopes: [{ nodeId: 'enterForeach_deepForeachStep', nodeType: 'enter-foreach' }],
           },
         ];
-        testContainer = createTestContainer(workflow, { stackFrames });
+        testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
         testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
           workflowDefinition: workflow,
         } as EsWorkflowExecution);
@@ -1161,7 +1182,8 @@ describe('WorkflowContextManager', () => {
           });
       });
 
-      it('should populate steps for all three foreach levels', () => {
+      it('should populate steps for all three foreach levels', async () => {
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.steps.outerForeachStep).toEqual(
@@ -1190,7 +1212,8 @@ describe('WorkflowContextManager', () => {
         );
       });
 
-      it('should set foreach to the innermost loop context', () => {
+      it('should set foreach to the innermost loop context', async () => {
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.foreach).toEqual({
@@ -1207,14 +1230,14 @@ describe('WorkflowContextManager', () => {
         testContainer = createTestContainer(workflow);
       });
 
-      it('should produce empty items when foreach step input is null', () => {
+      it('should produce empty items when foreach step input is null', async () => {
         const stackFrames: StackFrame[] = [
           {
             stepId: 'outerForeachStep',
             nestedScopes: [{ nodeId: 'enterForeach_outerForeachStep', nodeType: 'enter-foreach' }],
           },
         ];
-        testContainer = createTestContainer(workflow, { stackFrames });
+        testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
         testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
           workflowDefinition: workflow,
         } as EsWorkflowExecution);
@@ -1232,20 +1255,21 @@ describe('WorkflowContextManager', () => {
             return undefined;
           });
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.foreach?.items).toEqual([]);
         expect(context.foreach?.item).toBeUndefined();
       });
 
-      it('should produce empty items when foreach step input has no foreach key', () => {
+      it('should produce empty items when foreach step input has no foreach key', async () => {
         const stackFrames: StackFrame[] = [
           {
             stepId: 'outerForeachStep',
             nestedScopes: [{ nodeId: 'enterForeach_outerForeachStep', nodeType: 'enter-foreach' }],
           },
         ];
-        testContainer = createTestContainer(workflow, { stackFrames });
+        testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
         testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
           workflowDefinition: workflow,
         } as EsWorkflowExecution);
@@ -1263,6 +1287,7 @@ describe('WorkflowContextManager', () => {
             return undefined;
           });
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.foreach?.items).toEqual([]);
@@ -1307,7 +1332,7 @@ describe('WorkflowContextManager', () => {
           nestedScopes: [{ nodeId: 'enterWhile_poll_loop', nodeType: 'enter-while' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -1338,7 +1363,7 @@ describe('WorkflowContextManager', () => {
           nestedScopes: [{ nodeId: 'enterWhile_poll_loop', nodeType: 'enter-while' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -1369,7 +1394,7 @@ describe('WorkflowContextManager', () => {
           nestedScopes: [{ nodeId: 'enterWhile_poll_loop', nodeType: 'enter-while' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -1414,7 +1439,7 @@ describe('WorkflowContextManager', () => {
           nestedScopes: [{ nodeId: 'enterWhile_inner_loop', nodeType: 'enter-while' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -1491,10 +1516,18 @@ describe('WorkflowContextManager', () => {
       ],
     };
     let testContainer: ReturnType<typeof createTestContainer>;
+    const stepsNode: AtomicGraphNode = {
+      id: 'thirdLogStep',
+      type: 'atomic',
+      stepId: 'thirdLogStep',
+      stepType: 'console',
+      configuration: {
+        message: '{{ steps.firstLogStep.output }} {{ steps.secondLogStep.output }}',
+      },
+    };
 
     beforeEach(() => {
-      testContainer = createTestContainer(workflow);
-      fakeNode.id = 'thirdLogStep';
+      testContainer = createTestContainer(workflow, { node: stepsNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         scopeStack: [] as StackFrame[],
@@ -1503,12 +1536,14 @@ describe('WorkflowContextManager', () => {
       const stepExecutionsById: Record<string, Record<string, unknown>> = {
         'exec-firstLogStep': {
           id: 'exec-firstLogStep',
+          stepId: 'firstLogStep',
           state: { stateValue: 'first' },
           output: 'output1',
           error: null,
         },
         'exec-secondLogStep': {
           id: 'exec-secondLogStep',
+          stepId: 'secondLogStep',
           state: { stateValue: 'second' },
           output: null,
           error: new Error('Error in second step'),
@@ -1560,7 +1595,8 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should return all step results', () => {
+    it('should return all step results', async () => {
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
       expect(context.steps.firstLogStep).toEqual(
         expect.objectContaining({
@@ -1644,10 +1680,16 @@ describe('WorkflowContextManager', () => {
       ],
     };
     let testContainer: ReturnType<typeof createTestContainer>;
+    const processNode: AtomicGraphNode = {
+      id: 'processData',
+      type: 'atomic',
+      stepId: 'processData',
+      stepType: 'console',
+      configuration: { message: '{{ steps.fetchData.output }}' },
+    };
 
-    beforeEach(() => {
-      testContainer = createTestContainer(workflow);
-      fakeNode.id = 'processData';
+    beforeEach(async () => {
+      testContainer = createTestContainer(workflow, { node: processNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         id: 'exec-123',
@@ -1665,6 +1707,7 @@ describe('WorkflowContextManager', () => {
 
       const fetchDataExecution = {
         id: 'exec-fetchData',
+        stepId: 'fetchData',
         state: { status: 'completed' },
         output: { data: ['item1', 'item2'], total: 2 },
         error: null,
@@ -1677,6 +1720,7 @@ describe('WorkflowContextManager', () => {
         .mockImplementation((executionId: string) =>
           executionId === fetchDataExecution.id ? fetchDataExecution : undefined
         );
+      await testContainer.underTest.prepareContext();
     });
 
     describe('string rendering', () => {
@@ -1785,9 +1829,10 @@ describe('WorkflowContextManager', () => {
         );
       });
 
-      it('preserves array shape when both the collection and an indexed item are referenced', () => {
+      it('preserves array shape when both the collection and an indexed item are referenced', async () => {
         const fetchDataExecution = {
           id: 'exec-fetchData',
+          stepId: 'fetchData',
           state: { status: 'completed' },
           output: { hits: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] },
           error: null,
@@ -1808,6 +1853,7 @@ describe('WorkflowContextManager', () => {
             ['steps', 'fetchData', 'output', 'hits'],
             ['steps', 'fetchData', 'output', 'hits', 0, 'id'],
           ]);
+        await testContainer.underTest.prepareContext();
 
         testContainer.underTest.renderValueAccordingToContext(
           '{{ steps.fetchData.output.hits | size }} - {{ steps.fetchData.output.hits[0].id }}'
@@ -1819,6 +1865,110 @@ describe('WorkflowContextManager', () => {
         expect(Array.isArray(hits)).toBe(true);
         expect(hits).toEqual([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
       });
+
+      it.each([
+        ['__proto__', ['steps', 'fetchData', 'output', 'parsed', '__proto__', 'toString']],
+        ['constructor', ['steps', 'fetchData', 'output', 'parsed', 'constructor', 'name']],
+        ['prototype', ['steps', 'fetchData', 'output', 'parsed', 'prototype', 'valueOf']],
+      ])(
+        'renders paths through reserved key %s from the full context',
+        async (key, referencedPath) => {
+          const originalToString = Object.prototype.toString;
+          const fetchDataExecution = {
+            id: 'exec-fetchData',
+            state: { status: 'completed' },
+            output: {
+              parsed: JSON.parse(
+                '{"__proto__":{"toString":"x"},"constructor":{"name":"x"},"prototype":{"valueOf":"x"}}'
+              ),
+            },
+            error: null,
+          };
+          testContainer.workflowExecutionState.getLatestStepExecution = jest
+            .fn()
+            .mockImplementation((stepId) =>
+              stepId === 'fetchData' ? fetchDataExecution : undefined
+            );
+          testContainer.workflowExecutionState.getStepExecution = jest
+            .fn()
+            .mockImplementation((executionId: string) =>
+              executionId === fetchDataExecution.id ? fetchDataExecution : undefined
+            );
+          testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
+            .fn()
+            .mockReturnValue([referencedPath]);
+          // The snapshot is taken in prepareContext. Rebuild it after this execution is installed.
+          await testContainer.underTest.prepareContext(`{{ ${referencedPath.join('.')} }}`);
+
+          try {
+            testContainer.underTest.renderValueAccordingToContext(
+              `{{ ${referencedPath.join('.')} }}`
+            );
+
+            expect(Object.prototype.toString).toBe(originalToString);
+            const renderArgs = (testContainer.templatingEngineMock.render as jest.Mock).mock
+              .calls[0][1];
+            // Own keys with reserved names stay plain data, as Liquid renders them.
+            const { parsed } = renderArgs.steps.fetchData.output;
+            expect(Object.hasOwn(parsed, key)).toBe(true);
+            expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
+          } finally {
+            // A regression would leave the prototype broken for every later test in this worker.
+            Reflect.set(Object.prototype, 'toString', originalToString);
+          }
+        }
+      );
+
+      it('does not copy inherited members into the narrowed context', () => {
+        testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
+          .fn()
+          .mockReturnValue([['steps', 'fetchData', 'output', 'toString']]);
+
+        testContainer.underTest.renderValueAccordingToContext(
+          '{{ steps.fetchData.output.toString }}'
+        );
+
+        const renderArgs = (testContainer.templatingEngineMock.render as jest.Mock).mock
+          .calls[0][1];
+        expect(renderArgs.steps).toEqual({ fetchData: {} });
+      });
+
+      it.each([[['steps', 'toString']], [['steps', 'toString', 'output', 'value']]])(
+        'keeps a step named like an inherited member on its own entry (%j)',
+        async (referencedPath) => {
+          const toStringExecution = {
+            id: 'exec-toString',
+            state: { status: 'completed' },
+            output: { value: 'x' },
+            error: null,
+          };
+          testContainer.workflowExecutionState.getLatestStepExecution = jest
+            .fn()
+            .mockImplementation((stepId) =>
+              stepId === 'toString' ? toStringExecution : undefined
+            );
+          testContainer.workflowExecutionState.getStepExecution = jest
+            .fn()
+            .mockImplementation((executionId: string) =>
+              executionId === toStringExecution.id ? toStringExecution : undefined
+            );
+          testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
+            .fn()
+            .mockReturnValue([referencedPath]);
+          // The snapshot is taken in prepareContext. Rebuild it after this execution is installed.
+          await testContainer.underTest.prepareContext(`{{ ${referencedPath.join('.')} }}`);
+
+          testContainer.underTest.renderValueAccordingToContext(
+            `{{ ${referencedPath.join('.')} }}`
+          );
+
+          expect(Object.hasOwn(Object.prototype.toString, 'output')).toBe(false);
+          const renderArgs = (testContainer.templatingEngineMock.render as jest.Mock).mock
+            .calls[0][1];
+          expect(Object.hasOwn(renderArgs.steps, 'toString')).toBe(true);
+          expect(renderArgs.steps.toString.output).toEqual({ value: 'x' });
+        }
+      );
     });
 
     describe('renderObjectAccordingToContextAsync', () => {
@@ -1858,18 +2008,19 @@ describe('WorkflowContextManager', () => {
     let testContainer: ReturnType<typeof createTestContainer>;
 
     beforeEach(() => {
-      testContainer = createTestContainer(workflow);
+      testContainer = createTestContainer(workflow, { node: variablesNode });
     });
 
-    it('should return empty object when no data.set steps exist', () => {
+    it('should return empty object when no data.set steps exist', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({});
     });
 
-    it('should return empty object when no data.set steps with output', () => {
+    it('should return empty object when no data.set steps with output', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -1885,12 +2036,13 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({});
     });
 
-    it('should return variables from a single completed data.set step', () => {
+    it('should return variables from a single completed data.set step', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -1904,6 +2056,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -1913,7 +2066,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should merge variables from multiple completed data.set steps', () => {
+    it('should merge variables from multiple completed data.set steps', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -1935,6 +2088,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -1945,7 +2099,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should allow later steps to override variables from earlier steps', () => {
+    it('should allow later steps to override variables from earlier steps', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -1967,6 +2121,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -1976,7 +2131,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should filter out non-data.set steps', () => {
+    it('should filter out non-data.set steps', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'connector',
@@ -1998,6 +2153,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -2005,7 +2161,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should filter out data.set steps without output', () => {
+    it('should filter out data.set steps without output', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2027,6 +2183,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -2035,7 +2192,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should ignore steps with array output', () => {
+    it('should ignore steps with array output', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2051,6 +2208,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -2058,7 +2216,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should ignore steps with primitive output', () => {
+    it('should ignore steps with primitive output', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2086,6 +2244,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -2093,7 +2252,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should handle empty object output', () => {
+    it('should handle empty object output', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2103,12 +2262,13 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({});
     });
 
-    it('should handle nested object values in variables', () => {
+    it('should handle nested object values in variables', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2130,6 +2290,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const variables = testContainer.underTest.getVariables();
 
       expect(variables).toEqual({
@@ -2147,7 +2308,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should be called by getContext and include variables in context', () => {
+    it('should be called by getContext and include variables in context', async () => {
       testContainer.workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([
         {
           stepType: 'data.set',
@@ -2160,6 +2321,7 @@ describe('WorkflowContextManager', () => {
         } as unknown as EsWorkflowStepExecution,
       ]);
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
 
       expect(context.variables).toEqual({
@@ -2201,10 +2363,7 @@ describe('WorkflowContextManager', () => {
       await testContainer.underTest.prepareContext();
 
       // step_a has no predecessors and no scope-stack frames → empty output refs.
-      expect(testContainer.stepIoService.readBatch).toHaveBeenCalledWith({
-        type: 'output',
-        refs: [],
-      });
+      expect(testContainer.stepIoService.readBatch).toHaveBeenCalledWith([]);
       expect(testContainer.stepIoService.readBatch).toHaveBeenCalledTimes(1);
     });
 
@@ -2231,13 +2390,10 @@ describe('WorkflowContextManager', () => {
       const output = 'oversized-token';
       const stepIoService = {
         readBatch: jest.fn(
-          async (args: {
-            type: 'input' | 'output' | 'error';
-            refs: ReadonlyArray<{ executionId: string; contextId: string }>;
-          }) => {
+          async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
             const values = new Map<string, unknown>();
-            if (args.type === 'output' && args.refs.some((r) => r.executionId === 'exec-step-a')) {
-              values.set('exec-step-a', output);
+            if (refs.some((ref) => ref.type === 'output' && ref.executionId === 'exec-step-a')) {
+              values.set(executionIoId('output', 'exec-step-a'), output);
             }
             return values;
           }
@@ -2255,8 +2411,6 @@ describe('WorkflowContextManager', () => {
         }),
         getDataSetStepExecutions: jest.fn().mockReturnValue([]),
         getDataSetStepExecutionCount: jest.fn().mockReturnValue(0),
-        getStepIoVersion: jest.fn().mockReturnValue(0),
-        getStepIo: jest.fn().mockReturnValue(undefined),
         getLatestStepExecution: jest.fn((stepId: string) =>
           stepId === 'step_a' ? { id: 'exec-step-a', stepId: 'step_a', scopeStack: [] } : undefined
         ),
@@ -2277,10 +2431,9 @@ describe('WorkflowContextManager', () => {
 
       await underTest.prepareContext();
 
-      expect(stepIoService.readBatch).toHaveBeenCalledWith({
-        type: 'output',
-        refs: [{ executionId: 'exec-step-a', contextId: 'step_a' }],
-      });
+      expect(stepIoService.readBatch).toHaveBeenCalledWith([
+        { executionId: 'exec-step-a', contextId: 'step_a', type: 'output' },
+      ]);
       expect(underTest.renderValueAccordingToContext('{{ steps.step_a.output }}')).toBe(output);
     });
 
@@ -2305,16 +2458,12 @@ describe('WorkflowContextManager', () => {
         .find((candidate) => candidate.stepId === 'send');
       expect(node).toBeDefined();
 
-      let ioVersion = 0;
       const stepIoService = {
         readBatch: jest.fn(
-          async (args: {
-            type: 'input' | 'output' | 'error';
-            refs: ReadonlyArray<{ executionId: string; contextId: string }>;
-          }) => {
+          async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
             const values = new Map<string, unknown>();
-            if (args.type === 'output' && args.refs.some((r) => r.executionId === 'exec-set')) {
-              values.set('exec-set', { connector_id: 'conn-123' });
+            if (refs.some((ref) => ref.type === 'output' && ref.executionId === 'exec-set')) {
+              values.set(executionIoId('output', 'exec-set'), { connector_id: 'conn-123' });
             }
             return values;
           }
@@ -2334,8 +2483,6 @@ describe('WorkflowContextManager', () => {
           .fn()
           .mockReturnValue([{ id: 'exec-set', stepId: 'set_var', scopeStack: [] }]),
         getDataSetStepExecutionCount: jest.fn().mockReturnValue(1),
-        getStepIoVersion: jest.fn(() => ioVersion),
-        getStepIo: jest.fn().mockReturnValue(undefined),
         getLatestStepExecution: jest.fn().mockReturnValue(undefined),
       } as unknown as WorkflowExecutionState;
 
@@ -2353,7 +2500,6 @@ describe('WorkflowContextManager', () => {
       });
 
       await underTest.prepareContext();
-      ioVersion = 1;
 
       expect(underTest.renderValueAccordingToContext('{{ variables.connector_id }}')).toBe(
         'conn-123'
@@ -2384,8 +2530,6 @@ describe('WorkflowContextManager', () => {
           .fn()
           .mockReturnValue([{ id: 'exec-set', stepId: 'set_var', scopeStack: [] }]),
         getDataSetStepExecutionCount: jest.fn().mockReturnValue(1),
-        getStepIoVersion: jest.fn().mockReturnValue(0),
-        getStepIo: jest.fn().mockReturnValue(undefined),
         getLatestStepExecution: jest.fn((stepId: string) =>
           stepId === 'producer' ? { id: 'exec-producer', stepId, scopeStack: [] } : undefined
         ),
@@ -2408,13 +2552,102 @@ describe('WorkflowContextManager', () => {
 
       await underTest.prepareContext('{{ steps.producer.output }} == {{ variables.flag }}');
 
-      expect(stepIoService.readBatch).toHaveBeenCalledWith({
-        type: 'output',
-        refs: expect.arrayContaining([
-          { executionId: 'exec-producer', contextId: 'producer' },
-          { executionId: 'exec-set', contextId: 'set_var' },
-        ]),
+      expect(stepIoService.readBatch).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          { executionId: 'exec-producer', contextId: 'producer', type: 'output' },
+          { executionId: 'exec-set', contextId: 'set_var', type: 'output' },
+        ])
+      );
+    });
+
+    it('keeps a step named like an inherited member on its own entry on the snapshot', async () => {
+      const inheritedNameWorkflow: WorkflowYaml = {
+        name: 'Test Workflow',
+        version: '1',
+        description: 'Inherited step name snapshot test workflow',
+        enabled: true,
+        triggers: [],
+        steps: [
+          { name: 'producer', type: 'console', with: { message: 'x' } } as ConnectorStep,
+          {
+            name: 'show',
+            type: 'console',
+            with: { message: '{{ steps.toString.output.value }}' },
+          } as ConnectorStep,
+        ],
+      };
+      const workflowExecutionGraph = WorkflowGraph.fromWorkflowDefinition(inheritedNameWorkflow);
+      const allNodes = workflowExecutionGraph.getAllNodes();
+      const node = allNodes.find((candidate) => candidate.stepId === 'show');
+      const producer = allNodes.find((candidate) => candidate.stepId === 'producer');
+      expect(node).toBeDefined();
+      expect(producer).toBeDefined();
+      // Give the predecessor an inherited member name without routing it through the graph.
+      jest
+        .spyOn(workflowExecutionGraph, 'getAllPredecessors')
+        .mockReturnValue([{ ...(producer as AtomicGraphNode), stepId: 'toString' }]);
+
+      const toStringExecution = {
+        id: 'exec-toString',
+        stepId: 'toString',
+        scopeStack: [],
+        status: 'completed',
+      };
+      const stepIoService = {
+        readBatch: jest.fn(
+          async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
+            const values = new Map<string, unknown>();
+            if (
+              refs.some((ref) => ref.type === 'output' && ref.executionId === toStringExecution.id)
+            ) {
+              values.set(executionIoId('output', toStringExecution.id), { value: 'x' });
+            }
+            return values;
+          }
+        ),
+      } as unknown as StepIoService;
+      const workflowExecutionState = {
+        getWorkflowExecution: jest.fn().mockReturnValue({
+          id: 'exec-1',
+          workflowId: 'wf-1',
+          spaceId: 'default',
+          createdAt: '2023-01-01T00:00:00.000Z',
+          startedAt: '2023-01-01T00:00:00.000Z',
+          workflowDefinition: inheritedNameWorkflow,
+          scopeStack: [],
+        }),
+        getDataSetStepExecutions: jest.fn().mockReturnValue([]),
+        getDataSetStepExecutionCount: jest.fn().mockReturnValue(0),
+        getStepIoVersion: jest.fn().mockReturnValue(0),
+        getStepIo: jest.fn().mockReturnValue(undefined),
+        getLatestStepExecution: jest.fn((stepId: string) =>
+          stepId === 'toString' ? toStringExecution : undefined
+        ),
+        getStepExecution: jest.fn((executionId: string) =>
+          executionId === toStringExecution.id ? toStringExecution : undefined
+        ),
+        getAllStepExecutions: jest.fn().mockReturnValue([toStringExecution]),
+      } as unknown as WorkflowExecutionState;
+
+      const underTest = new WorkflowContextManager({
+        templateEngine: new WorkflowTemplatingEngine(),
+        node: node as AtomicGraphNode,
+        stackFrames: [],
+        workflowExecutionGraph,
+        workflowExecutionState,
+        stepIoService,
+        esClient: {} as any,
+        dependencies,
+        fakeRequest: {} as KibanaRequest,
+        coreStart: {} as CoreStart,
       });
+
+      await underTest.prepareContext();
+
+      expect(underTest.renderValueAccordingToContext('{{ steps.toString.output.value }}')).toBe(
+        'x'
+      );
+      expect(Object.hasOwn(Object.prototype.toString, 'output')).toBe(false);
     });
   });
 

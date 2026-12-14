@@ -11,7 +11,7 @@ import type { ActiveFilters, ContentListItem, FindItemsParams } from '@kbn/conte
 import { isDefaultRule } from '../../../common/rules';
 import type { BoostRuleListItem } from '../../../common/types';
 import { InMemoryListProvider } from '../in_memory_list_provider';
-import { useItemActions } from '../item_actions';
+import { EDIT_ACTION, useItemActions } from '../item_actions';
 import { createItemLookup, toItemsById } from '../item_lookup';
 import { matchesIncludeExclude, matchesSearch } from '../list_matchers';
 import { getUsage } from '../usage';
@@ -83,6 +83,7 @@ export interface RulesListProviderProps {
   initialProfileName?: string;
   searchesProfileNames?: boolean;
   canEdit?: boolean;
+  /** Custom rules only. */
   onEdit?: (rule: BoostRuleListItem) => void;
   /** Custom rules only. */
   onDuplicate?: (rule: BoostRuleListItem) => void;
@@ -128,6 +129,7 @@ export const RulesListProvider = ({
     onEdit,
     onDuplicate,
     onDelete,
+    editActionId: EDIT_ACTION,
   });
 
   return (

@@ -15,6 +15,7 @@ import {
   type Distribution,
   type HealthProfile,
 } from './health_profiles';
+import type { EdotBackendSpanDocument } from './edot_backend_span';
 import type { EdotBrowserSpanDocument } from './edot_browser_span';
 import { createSeededRandom } from '../utils/seeded_random';
 import {
@@ -727,6 +728,7 @@ describe('edotBrowser', () => {
           reportExceptions: true,
           reportResourceTimings: true,
           reportPageRoutes: true,
+          backendSpans: false,
           impatience: 1,
           persistentHits: new Map(),
         },
@@ -803,6 +805,7 @@ describe('edotBrowser', () => {
       reportExceptions,
       reportResourceTimings,
       reportPageRoutes,
+      backendSpans,
       frustrationRandom,
     }: {
       seed?: number;
@@ -817,6 +820,7 @@ describe('edotBrowser', () => {
       reportExceptions?: boolean;
       reportResourceTimings?: boolean;
       reportPageRoutes?: boolean;
+      backendSpans?: boolean;
       frustrationRandom?: () => number;
     } = {}) =>
       edotBrowser
@@ -830,6 +834,7 @@ describe('edotBrowser', () => {
           reportExceptions,
           reportResourceTimings,
           reportPageRoutes,
+          backendSpans,
           frustrationRandom,
           random: seededRandom(seed),
         })
@@ -2102,6 +2107,103 @@ describe('edotBrowser', () => {
         expect(new Set(statusesSent(true))).toEqual(new Set([418]));
         expect(statusesSent(false)).not.toContain(418);
         expect(statusesSent(false).length).toBeGreaterThan(0);
+      });
+    });
+
+    describe('backend spans', () => {
+      const SPAN_SESSIONS = 150;
+      const sessions = (backendSpans: boolean, site: EdotBrowserSite = SITE) =>
+        Array.from({ length: SPAN_SESSIONS }, (_, seed) =>
+          createSession({ seed, site, backendSpans, health: HEALTH_PROFILES.healthy })
+        ).flat();
+      const isBackend = (doc: EdotBrowserDocument): doc is EdotBackendSpanDocument =>
+        'kind' in doc && doc.kind === 'Server';
+      const isClient = (doc: EdotBrowserDocument): doc is EdotBrowserSpanDocument =>
+        'kind' in doc && doc.kind === 'Client';
+      const hasResponse = (doc: EdotBrowserSpanDocument) =>
+        doc.attributes['http.response.status_code'] !== undefined;
+      const siteWith = (request: EdotBrowserRequest): EdotBrowserSite => ({
+        ...SITE,
+        pages: [{ path: '/', requests: [request] }],
+      });
+
+      it('writes none unless asked to', () => {
+        expect(sessions(false).filter(isBackend)).toEqual([]);
+        expect(sessions(true).filter(isBackend).length).toBeGreaterThan(0);
+      });
+
+      it('continues a request in a server span of the API of the app, in the trace of the request', () => {
+        const docs = sessions(true);
+        const clients = new Map(docs.filter(isClient).map((doc) => [doc.span_id, doc]));
+        const backend = docs.filter(isBackend);
+
+        expect(backend.length).toBeGreaterThan(100);
+        for (const span of backend) {
+          const parent = span.parent_span_id ? clients.get(span.parent_span_id) : undefined;
+          if (!parent) {
+            throw new Error(`The backend span ${span.span_id} has no request as its parent`);
+          }
+          expect(span.trace_id).toBe(parent.trace_id);
+          expect(span._index).toBe('traces-generic.otel-default');
+          expect(span.resource.attributes['service.name']).toBe(
+            `${String(parent.resource.attributes['service.name'])}-api`
+          );
+          // Not a browser SDK, which the Network tab tells the backend by
+          expect(span.resource.attributes['telemetry.sdk.language']).toBe('nodejs');
+          expect(span.resource.attributes['deployment.environment.name']).toBe(
+            parent.resource.attributes['deployment.environment.name']
+          );
+          expect(span.attributes['http.response.status_code']).toBe(
+            parent.attributes['http.response.status_code']
+          );
+          expect(span.name).toBe(
+            `${String(parent.attributes['http.request.method'])} ${String(
+              span.attributes['http.route']
+            )}`
+          );
+          // Inside the request: after it started, and over before it ended
+          const start = Number(span['@timestamp']);
+          const parentStart = Number(parent['@timestamp']);
+          expect(start).toBeGreaterThan(parentStart);
+          expect(start + Number(span.duration) / 1e6).toBeLessThan(
+            parentStart + Number(parent.duration) / 1e6
+          );
+        }
+      });
+
+      it('leaves about one request in five without a backend span, as when the trace context was not sent', () => {
+        const docs = sessions(true, siteWith({ method: 'GET', url: '/api/a' }));
+        const answered = docs.filter(isClient).filter(hasResponse).length;
+        const continued = docs.filter(isBackend).length;
+
+        expect(answered).toBeGreaterThan(300);
+        expect(continued / answered).toBeGreaterThan(0.7);
+        expect(continued / answered).toBeLessThan(0.9);
+      });
+
+      it('gives none to requests to other origins, or to those that got no response', () => {
+        const crossOrigin = sessions(
+          true,
+          siteWith({ method: 'GET', url: 'https://api.third-party.example/v1' })
+        );
+        expect(crossOrigin.filter(isBackend)).toEqual([]);
+        expect(crossOrigin.filter(isClient).length).toBeGreaterThan(0);
+
+        const docs = sessions(true);
+        const withBackend = new Set(docs.filter(isBackend).map((doc) => doc.parent_span_id));
+        const unanswered = docs.filter(isClient).filter((doc) => !hasResponse(doc));
+        expect(unanswered.length).toBeGreaterThan(0);
+        for (const doc of unanswered) {
+          expect(withBackend.has(doc.span_id)).toBe(false);
+        }
+      });
+
+      it('leaves the browser data as it is, whether or not the app has a backend', () => {
+        for (let seed = 0; seed < 20; seed++) {
+          expect(
+            createSession({ seed, backendSpans: true }).filter((doc) => !isBackend(doc))
+          ).toEqual(createSession({ seed }));
+        }
       });
     });
 

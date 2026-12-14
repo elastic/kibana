@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/platform/plugins/shared/alerting
 dependsOn:
   - '@kbn/core'
+  - '@kbn/core-http-browser'
   - '@kbn/lock-manager'
   - '@kbn/actions-plugin'
   - '@kbn/spaces-plugin'
@@ -101,6 +102,8 @@ tags:
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests

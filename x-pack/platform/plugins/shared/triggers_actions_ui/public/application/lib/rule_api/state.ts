@@ -4,6 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import { buildPath } from '@kbn/core-http-browser';
 import type { HttpSetup } from '@kbn/core/public';
 import type { AsApiContract, RewriteRequestCase } from '@kbn/actions-plugin/common';
 import type { RuleTaskState } from '../../../types';
@@ -31,7 +32,7 @@ export async function loadRuleState({
 }): Promise<RuleTaskState> {
   return (await http
     .get<AsApiContract<RuleTaskState> | EmptyHttpResponse>(
-      `${INTERNAL_BASE_ALERTING_API_PATH}/rule/${ruleId}/state`
+      buildPath(`${INTERNAL_BASE_ALERTING_API_PATH}/rule/{ruleId}/state`, { ruleId })
     )
     .then((state) => (state ? rewriteBodyRes(state) : {}))) as RuleTaskState;
 }
