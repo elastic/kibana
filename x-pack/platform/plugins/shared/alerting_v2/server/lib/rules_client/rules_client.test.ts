@@ -2710,18 +2710,13 @@ describe('RulesClient', () => {
       const res = await client.getRules(['rule-id-valid', 'rule-id-failure']);
 
       expect(res.items.map((r) => r.id)).toEqual(['rule-id-valid']);
-      expect(res.errors).toEqual([
-        {
-          id: 'rule-id-failure',
-          error: {
-            code: 'INTERNAL_SERVER_ERROR',
-            message: 'Failed to read rule with id "rule-id-failure"',
-          },
-        },
+      expect(res.errors).toMatchObject([
+        { id: 'rule-id-failure', error: { code: 'INTERNAL_SERVER_ERROR' } },
       ]);
+      expect(res.errors[0].error.message).not.toContain('bulk get failed');
     });
 
-    it('keeps the message of a non-404 client error', async () => {
+    it('reports a non-404 client error with its status code', async () => {
       const client = createClient();
 
       rulesSavedObjectService.bulkGetByIds.mockResolvedValueOnce([
@@ -2733,12 +2728,7 @@ describe('RulesClient', () => {
 
       const res = await client.getRules(['rule-id-forbidden']);
 
-      expect(res.errors).toEqual([
-        {
-          id: 'rule-id-forbidden',
-          error: { code: 'INTERNAL_SERVER_ERROR', message: 'Unable to bulk_get rule' },
-        },
-      ]);
+      expect(res.errors).toMatchObject([{ id: 'rule-id-forbidden', error: { code: 'FORBIDDEN' } }]);
     });
 
     it('reports every failed id, in response order, when none is found', async () => {

@@ -2954,6 +2954,28 @@ describe('ActionPolicyClient', () => {
       });
     });
 
+    it('keeps the details of a failed rotation', async () => {
+      mockSavedObjectsClient.get.mockResolvedValue({
+        id: 'policy-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: existingAttributes,
+      });
+      apiKeyService.create.mockRejectedValueOnce(
+        Boom.forbidden('Unable to create API key', { details: { reason: 'missing privileges' } })
+      );
+
+      const res = await client.bulkUpdateActionPoliciesApiKey({ ids: ['policy-1'] });
+
+      expect(res.errors).toMatchObject([
+        {
+          id: 'policy-1',
+          error: { code: 'FORBIDDEN', details: { reason: 'missing privileges' } },
+        },
+      ]);
+    });
+
     it('rotates keys concurrently instead of one-at-a-time', async () => {
       mockSavedObjectsClient.get.mockResolvedValue({
         id: 'policy',

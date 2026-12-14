@@ -150,16 +150,20 @@ const toActionPolicyBulkError = (
  * Normalises a thrown error (Boom or otherwise) raised while processing a
  * single id inside a bulk loop into a per-resource bulk error entry. A Boom
  * error that carries a domain `code` keeps it, so the item reports the same
- * code the single route would.
+ * code the single route would. Its `details`, if any, are kept too.
  */
 const bulkErrorFromThrown = (id: string, e: unknown): ActionPolicyBulkError => {
   const statusCode = Boom.isBoom(e) ? e.output.statusCode : 500;
   const message = e instanceof Error ? e.message : String(e);
-  const data = Boom.isBoom(e) ? (e.data as { code?: unknown } | null | undefined) : undefined;
+  const data = Boom.isBoom(e)
+    ? (e.data as { code?: unknown; details?: Record<string, unknown> } | null | undefined)
+    : undefined;
+  const details = data?.details ? { details: data.details } : {};
   if (typeof data?.code === 'string') {
-    return { id, error: { code: data.code, message } };
+    return { id, error: { code: data.code, message, ...details } };
   }
-  return toActionPolicyBulkError(id, { statusCode, message });
+  const bulkError = toActionPolicyBulkError(id, { statusCode, message });
+  return { ...bulkError, error: { ...bulkError.error, ...details } };
 };
 
 @injectable()
