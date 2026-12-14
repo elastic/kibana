@@ -10,6 +10,20 @@
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 
+/**
+ * The browser reporter keeps a single User-Agent entry per report.
+ */
+export const MAX_USER_AGENT_ENTRIES = 10;
+/**
+ * Entries are deduplicated by `appName-type-eventName` and flushed every 90s (up to ~6min on retries),
+ * so a report only holds the distinct counters a single browser triggered in that window.
+ */
+export const MAX_UI_COUNTER_ENTRIES = 1000;
+/**
+ * Entries are deduplicated by `appId-viewId`, and Kibana registers ~150 apps and views in total.
+ */
+export const MAX_APPLICATION_USAGE_ENTRIES = 500;
+
 const applicationUsageReportSchema = schema.object({
   minutesOnScreen: schema.number(),
   numberOfClicks: schema.number(),
@@ -34,7 +48,8 @@ export const reportSchema = schema.object({
         appName: schema.string(),
         // Client-supplied User-Agent header value; bounded generously to cover any real UA.
         userAgent: schema.string({ maxLength: 2048 }),
-      })
+      }),
+      { maxSize: MAX_USER_AGENT_ENTRIES }
     )
   ),
   uiCounter: schema.maybe(
@@ -53,11 +68,18 @@ export const reportSchema = schema.object({
         // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
         namespace: schema.maybe(schema.string()),
         total: schema.number(),
-      })
+      }),
+      { maxSize: MAX_UI_COUNTER_ENTRIES }
     )
   ),
-  // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-  application_usage: schema.maybe(schema.recordOf(schema.string(), applicationUsageReportSchema)),
+  application_usage: schema.maybe(
+    schema.recordOf(
+      // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
+      schema.string(),
+      applicationUsageReportSchema,
+      { maxSize: MAX_APPLICATION_USAGE_ENTRIES }
+    )
+  ),
 });
 
 export type ReportSchemaType = TypeOf<typeof reportSchema>;
