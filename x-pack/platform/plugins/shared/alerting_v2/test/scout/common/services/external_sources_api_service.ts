@@ -13,19 +13,19 @@ import {
   INTERNAL_EXTERNAL_SOURCE_API_PATH,
   EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
 } from '../constants';
-import { getExternalSourceUrl } from '../urls';
+import { getConnectorUrl } from '../urls';
 
 export interface ExternalSourcesApiService {
   create: (data: CreateExternalSourceData) => Promise<ExternalSourceResponse>;
   /** Whether an external source saved object with this id exists. */
   exists: (id: string) => Promise<boolean>;
-  /** Deletes every external source and the connector each one created. */
+  /** Deletes every external source and the connector each one references. */
   cleanUp: () => Promise<void>;
 }
 
 /**
- * Seeds external sources through the create route, which also creates their connectors, and
- * deletes them through the delete route so their connectors go too.
+ * Seeds external sources through the create route, which also creates their connectors. Deleting an
+ * external source keeps its connector, so `cleanUp` deletes the connectors itself.
  */
 export const getExternalSourcesApiService = ({
   log,
@@ -59,14 +59,17 @@ export const getExternalSourcesApiService = ({
       const { saved_objects: savedObjects } = await kbnClient.savedObjects.find({
         type: EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
       });
-      for (const { id } of savedObjects) {
+      const connectorIds = savedObjects.flatMap(({ references }) =>
+        references.filter(({ type }) => type === 'action').map(({ id }) => id)
+      );
+      for (const connectorId of connectorIds) {
         await kbnClient.request({
           method: 'DELETE',
-          path: getExternalSourceUrl(id),
+          path: getConnectorUrl(connectorId),
           headers: COMMON_HEADERS,
+          ignoreErrors: [404],
         });
       }
-      // Removes any external source the delete route could not reach.
       await kbnClient.savedObjects.clean({ types: [EXTERNAL_SOURCE_SAVED_OBJECT_TYPE] });
     }),
 });

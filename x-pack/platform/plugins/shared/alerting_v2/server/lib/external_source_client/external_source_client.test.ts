@@ -502,42 +502,13 @@ describe('ExternalSourceClient', () => {
   });
 
   describe('deleteExternalSource', () => {
-    it('reads the external source, deletes it and then deletes its connector', async () => {
+    it('reads and then deletes the external source', async () => {
       savedObjectService.get.mockResolvedValue(storedDoc());
 
       await client.deleteExternalSource({ id: 'import-1' });
 
       expect(savedObjectService.get).toHaveBeenCalledWith('import-1');
       expect(savedObjectService.delete).toHaveBeenCalledWith({ id: 'import-1' });
-      expect(connectorService.delete).toHaveBeenCalledWith('connector-1');
-    });
-
-    it('keeps the connector when the external source cannot be deleted', async () => {
-      const failure = new Error('cluster unavailable');
-      savedObjectService.get.mockResolvedValue(storedDoc());
-      savedObjectService.delete.mockRejectedValue(failure);
-
-      await expect(client.deleteExternalSource({ id: 'import-1' })).rejects.toBe(failure);
-      expect(connectorService.delete).not.toHaveBeenCalled();
-    });
-
-    it('still deletes the external source and logs when its connector cannot be deleted', async () => {
-      savedObjectService.get.mockResolvedValue(storedDoc());
-      connectorService.delete.mockRejectedValue(new Error('connector delete failed'));
-
-      await client.deleteExternalSource({ id: 'import-1' });
-
-      expect(savedObjectService.delete).toHaveBeenCalledWith({ id: 'import-1' });
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          labels: expect.objectContaining({
-            code: ALERTING_LOG_CODES.EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED,
-            connector_id: 'connector-1',
-            external_source_id: 'import-1',
-          }),
-        })
-      );
     });
 
     it('throws EXTERNAL_SOURCE_NOT_FOUND without deleting when the external source does not exist', async () => {

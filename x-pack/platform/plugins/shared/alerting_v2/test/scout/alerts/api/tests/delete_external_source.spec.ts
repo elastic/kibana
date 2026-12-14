@@ -34,11 +34,15 @@ apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG },
     ));
   });
 
+  apiTest.afterEach(async ({ apiClient }) => {
+    await apiClient.delete(getConnectorUrl(connectorId), { headers: writerHeaders });
+  });
+
   apiTest.afterAll(async ({ apiServices }) => {
     await apiServices.alertingV2.externalSources.cleanUp();
   });
 
-  apiTest('should delete the import and its connector', async ({ apiClient, apiServices }) => {
+  apiTest('should delete the import and keep its connector', async ({ apiClient, apiServices }) => {
     const response = await apiClient.delete(getExternalSourceUrl('scout-import-delete'), {
       headers: writerHeaders,
     });
@@ -50,7 +54,7 @@ apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG },
     const connectorResponse = await apiClient.get(getConnectorUrl(connectorId), {
       headers: writerHeaders,
     });
-    expect(connectorResponse).toHaveStatusCode(404);
+    expect(connectorResponse).toHaveStatusCode(200);
   });
 
   apiTest('should return 404 when no import has that id', async ({ apiClient }) => {

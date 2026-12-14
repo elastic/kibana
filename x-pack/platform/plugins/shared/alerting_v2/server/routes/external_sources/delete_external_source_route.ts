@@ -31,7 +31,7 @@ export class DeleteExternalSourceRoute extends BaseAlertingRoute {
     access: 'internal' as const,
     summary: 'Delete an import',
     description:
-      'Deletes the import whose ID you include in the URL path. This request has no body.',
+      'Deletes the import whose ID you include in the URL path. Its connector is not deleted, because other flows may use it. This request has no body.',
   } as const;
   static schemas = {
     request: {

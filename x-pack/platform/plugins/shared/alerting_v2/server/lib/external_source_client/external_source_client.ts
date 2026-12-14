@@ -74,8 +74,8 @@ const DEFAULT_PER_PAGE = 20;
  * Datadog connector that receives events.
  *
  * Creating an external source creates its receive-only connector, with outbound actions off, from
- * the external source `type`. Deleting an external source deletes its connector. The connector
- * never changes in between.
+ * the external source `type`. The connector never changes afterwards, and deleting an external
+ * source keeps it, because other flows may use it.
  *
  * The connector is stored twice: as the `connector_id` attribute and as a `connector` saved object
  * reference. Every write sets both. Every read takes the connector id from the reference, and falls
@@ -180,14 +180,13 @@ export class ExternalSourceClient {
   @withApm
   public async deleteExternalSource({ id }: { id: string }): Promise<void> {
     // Read first so a source of an unsupported type is a 404 here too, matching get, update and find.
-    const { doc: existing } = await this.getExistingExternalSource(id);
+    await this.getExistingExternalSource(id);
 
     try {
       await this.externalSourceSavedObjectService.delete({ id });
     } catch (e) {
       throw this.mapNotFound(id, e);
     }
-    await this.deleteConnectorQuietly(this.resolveConnectorId(existing), id);
   }
 
   @withApm
@@ -286,8 +285,8 @@ export class ExternalSourceClient {
   }
 
   /**
-   * Deletes an external source's connector without failing the request: the write it belongs to has
-   * already failed or succeeded, so a leftover connector is logged instead.
+   * Deletes the connector of an external source that failed to save, without failing the request: a
+   * leftover connector is logged instead of replacing the save error.
    */
   private async deleteConnectorQuietly(
     connectorId: string,
