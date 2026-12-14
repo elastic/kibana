@@ -69,6 +69,7 @@ overrides:
   '@babel/runtime': '7.29.7'
   '@babel/traverse': '7.29.8'
   '@babel/types': '7.29.8'
+  '@elastic/eui-theme-common': 'file:./eui_theme_common_10.3.0_combobox_multiselect_prepend_01.tgz'
   '@elastic/transport>@opentelemetry/api': '1.10.0'
   '@emotion/sheet': 'npm:@elastic/emotion-sheet@1.4.1'
   '@hapi/mimos>mime-db': '1.53.0'
