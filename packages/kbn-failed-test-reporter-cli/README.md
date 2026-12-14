@@ -162,8 +162,8 @@ The numbers are under it, collapsed ("📊 Run counts, day-by-day history and pi
   `files[].byPipeline[]`; reports written before those were recorded get no squares, or no 🟨.
   The branches it ran on without failing follow in a line ("🟢 No failures on `9.5` (84 runs).");
 - a table of its environments, in words ("Stateful, on CI with FIPS", "Serverless Security
-  (complete), local simulation on CI", "Stateful, on Elastic Cloud (ECH)"), 🟡 for those it failed
-  on and 🟢 for the others. A suite of a framework without Scout targets has none;
+  (complete), local simulation on CI", "Stateful, on Elastic Cloud (ECH)"), those it ran on
+  without failing marked 🟢. A suite of a framework without Scout targets has none;
 - a table of every pipeline its file ran on, in the report scope or not, with the branches it
   failed on in each.
 

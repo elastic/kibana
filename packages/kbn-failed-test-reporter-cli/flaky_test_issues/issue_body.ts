@@ -581,13 +581,13 @@ const targetRows = (suite: FlakySuite) =>
   );
 
 /**
- * Where the suite ran, by environment: every target, those it failed on marked 🟡 and first, the
- * others 🟢.
+ * Where the suite ran, by environment: every target, those it failed on first, the others marked
+ * 🟢.
  */
 const environmentPlaces = (suite: FlakySuite): Place[] =>
   targetRows(suite)
     .map(({ worst, latest }): Place => ({
-      label: `${worst.failedBuilds > 0 ? '🟡' : '🟢'} ${targetLabel(worst)}`,
+      label: worst.failedBuilds > 0 ? targetLabel(worst) : `🟢 ${targetLabel(worst)}`,
       counts: worst,
       latest,
       flaky: false,
