@@ -7,7 +7,6 @@
 
 import type { IRouter, KibanaRequest, KibanaResponseFactory, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import type { AiIndexSpendResponse, SpaceSpendResponse } from '../../common/spend';
 import {
@@ -68,13 +67,11 @@ export const registerSpendRoutes = ({
   router,
   logger,
   getSpendService,
-  getSpaces,
   getWorkflowsManagement,
 }: {
   router: IRouter;
   logger: Logger;
   getSpendService: () => SpendServiceApi;
-  getSpaces: () => Promise<SpacesPluginStart | undefined>;
   /** Resolves to `undefined` without workflows management. */
   getWorkflowsManagement: () => Promise<ReadWorkflowsApi | undefined>;
 }) => {
@@ -90,7 +87,7 @@ export const registerSpendRoutes = ({
     .addVersion(
       { version: AI_INDEX_INTERNAL_API_VERSION, validate: false },
       withContextEngineFeatureFlag(async (_ctx, request, response) => {
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const body: SpaceSpendResponse = await getSpendService().getSpaceSpend(spaceId);
           return response.ok({ body });
@@ -115,7 +112,7 @@ export const registerSpendRoutes = ({
         validate: { request: { params: aiIndexIdParamsSchema } },
       },
       withContextEngineFeatureFlag(async (ctx, request, response) => {
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const { savedObjects } = await ctx.core;
           // Not part of the cached space usage, since the answer depends on the user.

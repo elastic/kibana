@@ -9,8 +9,8 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { compileEvidenceQuery, compileKnownFailureQuery } from '../compile_known_failure_query';
+import { MINUTE_MS } from '../../../../../common/time';
 
-const MINUTE_MS = 60_000;
 /** Minutes of history seeded before now; more than the window, so the window starts full. */
 const SEEDED_MINUTES = 400;
 /** Minutes seeded after now, so a minute that closes while the test runs does not read as a dip. */

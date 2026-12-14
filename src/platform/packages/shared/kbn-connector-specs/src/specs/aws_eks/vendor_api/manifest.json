@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "nextToken",
+            "sizeParam": "maxResults"
+          },
+          "response": {
+            "itemsPath": "clusters",
+            "nextPath": "nextToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/clusters",
+        "source": "eks"
+      }
+    ],
     "associateAccessPolicy": [
       {
         "method": "post",
@@ -218,7 +237,7 @@
       "apiVersion": "2017-11-01",
       "fetchedAt": "2026-11-01T19:13:26.023Z",
       "format": "smithy",
-      "url": "https://raw.githubusercontent.com/aws/api-models-aws/1b9ff13fe6c28ea9774a527e53cda6a3b91369dc/models/eks/service/2017-11-01/eks-2017-11-01.json"
+      "url": "https://raw.githubusercontent.com/aws/api-models-aws/main/models/eks/service/2017-11-01/eks-2017-11-01.json"
     }
   }
 }
