@@ -33,6 +33,7 @@ import {
   isMobileAlertTemplate,
 } from '../../../common/alert_templates';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../common/feature';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import { REPLAY_INDEX } from '../../../common/otel_data';
 import { SOURCE_SESSION_ID_FIELD } from '../../../common/otel_source_fields';
 import {
@@ -42,6 +43,7 @@ import {
   getAlertTemplateComparison,
   type ActiveAlertSummary,
   type ActiveAlertsResponse,
+  type AlertHistoryResponse,
   type AlertPreviewRow,
   type AlertRulePreviewResponse,
   type AlertRuleSummary,
@@ -50,6 +52,13 @@ import {
   type CreateAlertRuleInput,
   type DeleteAlertRuleResponse,
 } from '../../../common/types/alerts';
+import {
+  HISTORY_BUCKET_COUNT,
+  HISTORY_BUCKET_MS,
+  browserHistoryQuery,
+  mobileHistoryQuery,
+  trafficHistoryQuery,
+} from './alert_history_queries';
 
 const LIST_PAGE_SIZE = 100;
 const MAX_LIST_PAGES = 10;
@@ -449,6 +458,106 @@ export const deleteAlertRule = async ({
   await assertDigitalExperienceRule(client, id);
   await client.deleteRule({ id });
   return { id };
+};
+
+const emptyHistory = (): Array<number | null> => Array(HISTORY_BUCKET_COUNT).fill(null);
+
+/** Returns the last seven complete days in the same units and at the same sample floors as the rules. */
+export const getAlertHistory = async ({
+  esClient,
+  isMobile,
+  signal,
+  now = new Date(),
+  ...app
+}: {
+  esClient: ElasticsearchClient;
+  indices: DigitalExperienceIndices;
+  serviceName: string;
+  environment?: string;
+  isMobile: boolean;
+  signal: AbortSignal;
+  now?: Date;
+}): Promise<AlertHistoryResponse> => {
+  const end = Math.floor(now.getTime() / HISTORY_BUCKET_MS) * HISTORY_BUCKET_MS;
+  const start = end - HISTORY_BUCKET_COUNT * HISTORY_BUCKET_MS;
+  const readBuckets = async (
+    query: string,
+    collect: (index: number, row: Record<string, unknown>) => void
+  ) => {
+    try {
+      const response = await esClient.esql.query(
+        {
+          query,
+          filter: {
+            range: {
+              '@timestamp': { gte: new Date(start).toISOString(), lt: new Date(end).toISOString() },
+            },
+          },
+          allow_partial_results: false,
+        },
+        { signal }
+      );
+      for (const row of esqlRows(response)) {
+        const time = typeof row.time === 'string' ? Date.parse(row.time) : NaN;
+        const index = (time - start) / HISTORY_BUCKET_MS;
+        if (Number.isInteger(index) && index >= 0 && index < HISTORY_BUCKET_COUNT) {
+          collect(index, row);
+        }
+      }
+    } catch (error) {
+      if (!isMissingIndexError(error)) {
+        throw error;
+      }
+    }
+  };
+
+  if (isMobile) {
+    const series = { crash: emptyHistory(), anr: emptyHistory(), hang: emptyHistory() };
+    const minSessions = getAlertTemplateDefaults('mobile_crash_free_sessions').minSamples;
+    const minUsers = getAlertTemplateDefaults('mobile_freeze_rate').minSamples;
+    await readBuckets(mobileHistoryQuery(app), (index, row) => {
+      const sessions = toNumberOrNull(row.sessions) ?? 0;
+      const crashed = toNumberOrNull(row.crashed_sessions);
+      if (sessions >= minSessions && crashed !== null) {
+        series.crash[index] = Math.max(0, 1 - crashed / sessions);
+      }
+      for (const kind of ['anr', 'hang'] as const) {
+        const users = toNumberOrNull(kind === 'anr' ? row.android_users : row.ios_users) ?? 0;
+        const affected = toNumberOrNull(row[`${kind}_users`]);
+        if (users >= minUsers && affected !== null) {
+          series[kind][index] = Math.min(affected / users, 1);
+        }
+      }
+    });
+    return { series };
+  }
+
+  const series = {
+    lcp: emptyHistory(),
+    inp: emptyHistory(),
+    js: emptyHistory(),
+    traffic: emptyHistory(),
+  };
+  const minVitals = getAlertTemplateDefaults('web_vital').minSamples;
+  const minViews = getAlertTemplateDefaults('js_error_rate').minSamples;
+  await Promise.all([
+    readBuckets(browserHistoryQuery(app), (index, row) => {
+      for (const vital of ['lcp', 'inp'] as const) {
+        if ((toNumberOrNull(row[`${vital}_samples`]) ?? 0) >= minVitals) {
+          series[vital][index] = toNumberOrNull(row[vital]);
+        }
+      }
+      const views = toNumberOrNull(row.nav_views) || toNumberOrNull(row.load_views) || 0;
+      const errors = toNumberOrNull(row.errors);
+      if (views >= minViews && errors !== null) {
+        series.js[index] = errors / views;
+      }
+    }),
+    readBuckets(trafficHistoryQuery(app), (index, row) => {
+      series.traffic[index] = toNumberOrNull(row.traffic);
+    }),
+  ]);
+  return { series };
 };
 
 /** Previews a template's generated ES|QL query and recent group values against its threshold. */

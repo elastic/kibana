@@ -45,6 +45,29 @@ and `attributes.browser.error.fingerprint_version` is `1`. Producers must use th
 `common/js_error_fingerprint.ts`. Missing, empty or differently versioned keys fall back to ES|QL.
 Stored and computed keys are grouped together before counting errors and selecting examples.
 
+## Recommended alert rules
+
+With Universal Alerting enabled and permission to manage rules, open an application's empty
+**Alerts** tab, or choose **Set up recommended alerts** (bell) on an EDOT application row.
+Review the thresholds, select routing tags for existing action policies, then create the selected
+rules together. Each is a separate Universal Alerting rule. If some fail, retry only those rules.
+
+- Browser: p75 LCP and INP, JavaScript exceptions per page view, and a session-count floor.
+- Mobile: native crash-free sessions and Android ANR rate, or hang rate for iOS-only apps.
+
+The preview estimates alert starts from seven days of complete, non-overlapping 15-minute
+windows. Consecutive breaches count once. Live rules run every five minutes, so counts can differ.
+With samples on every day and at least 80% of windows eligible, the vital thresholds can increase
+to the rounded-up p99 of window p75s. Traffic uses half the p10 of session counts, rounded down;
+it starts unchecked if history is insufficient or that floor would be below five sessions.
+Other signals keep their template thresholds. Saved thresholds do not adapt automatically.
+
+After setup, choose **Recommendations** next to **Create alert**. The count is the number of
+recommended signals without an enabled application-wide rule for the selected environment.
+If a matching rule is disabled, **Review rule** opens it in Universal Alerting instead of offering
+to create a duplicate. When all signals are covered, the button has no count. Active alerts
+and breach frequency do not affect coverage. DEX loads history only to preview missing rules.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with

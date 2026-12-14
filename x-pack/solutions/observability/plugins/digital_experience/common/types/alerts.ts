@@ -18,6 +18,8 @@ export const ALERT_RULES_LIST_ENDPOINT = 'GET /internal/digital_experience/alert
 export const ALERT_RULES_CREATE_ENDPOINT = 'POST /internal/digital_experience/alerts' as const;
 export const ALERT_RULES_PREVIEW_ENDPOINT =
   'POST /internal/digital_experience/alerts/preview' as const;
+export const ALERT_RULES_HISTORY_ENDPOINT =
+  'GET /internal/digital_experience/alerts/history' as const;
 export const ALERT_RULES_ACTIVE_ENDPOINT =
   'GET /internal/digital_experience/alerts/active' as const;
 export const ALERT_RULE_SET_ENABLED_ENDPOINT =
@@ -214,6 +216,13 @@ export interface AlertRulePreviewResponse {
   rangeTo: string;
   comparison: AlertThresholdComparison;
   rows: AlertPreviewRow[];
+}
+
+export type AlertHistorySignal = 'lcp' | 'inp' | 'js' | 'traffic' | 'crash' | 'anr' | 'hang';
+
+export interface AlertHistoryResponse {
+  /** Seven days of complete 15-minute buckets, oldest first, in template units; null if insufficient data. */
+  series: Partial<Record<AlertHistorySignal, Array<number | null>>>;
 }
 
 export interface AlertSampleSession {
