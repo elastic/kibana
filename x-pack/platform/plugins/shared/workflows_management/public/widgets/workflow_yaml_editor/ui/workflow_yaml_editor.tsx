@@ -391,7 +391,7 @@ export const WorkflowYAMLEditor = ({
     error: errorValidating,
     isLoading: isLoadingValidation,
     validationResults: customValidationResults,
-  } = useYamlValidation(editorRef.current);
+  } = useYamlValidation(editorRef.current, editorValue === workflowYaml);
 
   const {
     validationErrors: interceptorValidationErrors,
