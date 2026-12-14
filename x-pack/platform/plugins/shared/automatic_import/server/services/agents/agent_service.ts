@@ -32,7 +32,7 @@ import {
   submitAnalysisTool,
   submitReviewTool,
 } from '../../agents/tools';
-import { buildInitialPipeline } from '../../agents/formats/leef';
+import { buildInitialPipeline } from '../../agents/formats';
 import type { AutomaticImportSamplesIndexService } from '../samples_index/index_service';
 import type { AutomaticImportAgentStateUpdateType } from '../../agents/state';
 import { INGEST_PIPELINE_GENERATOR_PROMPT } from '../../agents/prompts';

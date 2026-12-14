@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { BOILERPLATE_PIPELINE, TEMP_FIELD } from '../tools/pipeline_constants';
+import { TEMP_FIELD } from '../tools/pipeline_constants';
 
 /** Share of samples that must contain a LEEF header before the pipeline is seeded. */
 const LEEF_MIN_MATCH_RATIO = 0.8;
@@ -25,18 +25,12 @@ const JSON_START_REGEX = /^\s*[{[]/;
 
 export interface LeefDetection {
   versions: string[];
-  /** Attribute delimiter shared by all LEEF samples; undefined when they disagree. */
+  /** Attribute delimiter shared by all LEEF samples; undefined when they disagree or it can't be told. */
   delimiter?: string;
   /** Whether any header field contains a backslash escape such as `\\|`. */
   hasEscapedHeader: boolean;
   matchedSamples: number;
   totalSamples: number;
-}
-
-export interface InitialPipeline {
-  pipeline: estypes.IngestPipeline;
-  /** Context block for the sub-agents describing the detected format and seeded processors. */
-  formatHint?: string;
 }
 
 /** Resolves a LEEF 2.0 delimiter field (a single character or a hex code) to the character it names. */
@@ -54,18 +48,28 @@ const separatorRank = (separator: string): number => {
   return rank === -1 ? SEPARATOR_PREFERENCE.length : rank;
 };
 
+/** A sample whose keys follow only separators outside {@link SEPARATOR_PREFERENCE}. */
+const UNKNOWN_SEPARATOR = Symbol('unknown separator');
+
 /**
  * Infers one sample's attribute separator. Only common LEEF separators count, because other
  * characters before a `key=` (such as `?` or `&` in a URL, or `,` in an LDAP DN) are usually
- * inside a value.
+ * inside a value. When keys follow only other characters (e.g. `src=1;dst=2`), the separator
+ * can't be told from a value, so the sample reports it as unknown.
  */
-const inferAttributeSeparator = (payload: string): string | undefined => {
+const inferAttributeSeparator = (
+  payload: string
+): string | typeof UNKNOWN_SEPARATOR | undefined => {
+  const separators = [...payload.matchAll(ATTRIBUTE_SEPARATOR_REGEX)].map(
+    ([, separator]) => separator
+  );
   const counts = new Map<string, number>();
-  for (const [, separator] of payload.matchAll(ATTRIBUTE_SEPARATOR_REGEX)) {
+  for (const separator of separators) {
     if (SEPARATOR_PREFERENCE.includes(separator)) {
       counts.set(separator, (counts.get(separator) ?? 0) + 1);
     }
   }
+  if (counts.size === 0) return separators.length > 0 ? UNKNOWN_SEPARATOR : undefined;
   // LEEF's default tab rarely appears inside values, so any tab before a key decides it.
   if (counts.has('\t')) return '\t';
   const [mostCommon] = [...counts.entries()].sort(
@@ -119,8 +123,13 @@ export const detectLeef = (samples: readonly string[]): LeefDetection | undefine
     })
   );
   // Single-attribute events have no separator to observe; LEEF's default is tab.
+  const [onlyDelimiter] = delimiters;
   const delimiter =
-    delimiters.size === 0 ? '\t' : delimiters.size === 1 ? [...delimiters][0] : undefined;
+    delimiters.size === 0
+      ? '\t'
+      : delimiters.size === 1 && typeof onlyDelimiter === 'string'
+        ? onlyDelimiter
+        : undefined;
 
   return {
     versions,
@@ -199,7 +208,8 @@ export const buildLeefProcessors = (
         field_split: toFieldSplitRegex(detection.delimiter),
         value_split: '=',
         trim_value: ' \t\r',
-        if: `ctx.${TEMP_FIELD}?.leef?.payload != null && ctx.${TEMP_FIELD}.leef.payload != ''`,
+        // Free-text payloads with no key=value pair would make kv fail the whole document.
+        if: `ctx.${TEMP_FIELD}?.leef?.payload != null && ctx.${TEMP_FIELD}.leef.payload.contains('=')`,
       },
     });
   }
@@ -210,13 +220,21 @@ export const buildLeefProcessors = (
 const describeDelimiter = (delimiter: string): string =>
   delimiter === '\t' ? 'tab' : delimiter === ' ' ? 'space' : `"${delimiter}"`;
 
-const formatLeefHint = (detection: LeefDetection): string => {
+/** Describes the detected LEEF format and the seeded processors for the sub-agents. */
+export const formatLeefHint = (detection: LeefDetection): string => {
   const { versions, delimiter, matchedSamples, totalSamples } = detection;
   const attributesLine = delimiter
     ? `- leef_parse_attributes (kv, split on ${describeDelimiter(
         delimiter
       )}) splits ${LEEF_TMP}.payload into ${LEEF_TMP}.attributes.<key>.`
-    : `- The samples use different attribute delimiters, so no kv processor was seeded. Add attribute parsing for ${LEEF_TMP}.payload yourself, writing into ${LEEF_TMP}.attributes.`;
+    : `- No single attribute delimiter could be determined from the samples, so no kv processor was seeded. Add attribute parsing for ${LEEF_TMP}.payload yourself, writing into ${LEEF_TMP}.attributes.`;
+  const unmatched = totalSamples - matchedSamples;
+  const unmatchedLine =
+    unmatched > 0
+      ? [
+          `${unmatched} of ${totalSamples} samples didn't match the LEEF header. Any of them that contain "LEEF:" will fail leef_parse_header; handle those samples separately (for example with a condition) instead of removing the processor.`,
+        ]
+      : [];
 
   return [
     '<detected_format>',
@@ -226,21 +244,8 @@ const formatLeefHint = (detection: LeefDetection): string => {
     'LEEF parsing processors were seeded right after the boilerplate:',
     `- leef_parse_header (grok on event.original) sets observer.vendor, observer.product, observer.version and event.code, plus ${LEEF_TMP}.version, ${LEEF_TMP}.syslog_header (only when a syslog prefix exists) and ${LEEF_TMP}.payload.`,
     attributesLine,
+    ...unmatchedLine,
     `Keep them unless validation shows they mis-parse samples. Parse ${LEEF_TMP}.syslog_header if present, map ${LEEF_TMP}.attributes.* to ECS, and put vendor-specific attributes under the integration namespace.`,
     '</detected_format>',
   ].join('\n');
-};
-
-/** Returns the pipeline the agent starts from, seeded with format-specific parsing when the format is recognised. */
-export const buildInitialPipeline = (samples: readonly string[]): InitialPipeline => {
-  const detection = detectLeef(samples);
-  if (!detection) return { pipeline: BOILERPLATE_PIPELINE };
-
-  return {
-    pipeline: {
-      ...BOILERPLATE_PIPELINE,
-      processors: [...BOILERPLATE_PIPELINE.processors, ...buildLeefProcessors(detection)],
-    },
-    formatHint: formatLeefHint(detection),
-  };
 };

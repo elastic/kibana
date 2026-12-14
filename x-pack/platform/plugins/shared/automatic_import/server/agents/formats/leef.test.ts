@@ -5,13 +5,7 @@
  * 2.0.
  */
 
-import {
-  buildInitialPipeline,
-  buildLeefProcessors,
-  detectLeef,
-  resolveLeefDelimiter,
-} from './leef';
-import { BOILERPLATE_PIPELINE } from '../tools/pipeline_constants';
+import { buildLeefProcessors, detectLeef, formatLeefHint, resolveLeefDelimiter } from './leef';
 
 const LEEF_1_SPACES =
   '<13>1 2019-01-18T11:07:53.520Z 10.0.1.7 LEEF:1.0|Microsoft|MSExchange|2013 SP1|15345|src=10.0.1.7 dst=10.0.0.5 sev=5 srcPort=81 dstPort=21';
@@ -97,10 +91,15 @@ describe('detectLeef', () => {
     expect(detection?.delimiter).toBeUndefined();
   });
 
-  it('ignores separator-like characters inside a single attribute value', () => {
-    expect(detectLeef(['LEEF:1.0|V|P|1|E|url=https://example.test/?a=1&b=2'])?.delimiter).toBe(
-      '\t'
-    );
+  it('falls back to tab for single-attribute samples', () => {
+    expect(detectLeef(['LEEF:1.0|V|P|1|E|src=1.2.3.4'])?.delimiter).toBe('\t');
+  });
+
+  it('leaves the delimiter undefined when keys follow an unrecognized separator', () => {
+    expect(detectLeef(['LEEF:1.0|V|P|1|E|src=1;dst=2;usr=a'])?.delimiter).toBeUndefined();
+    expect(
+      detectLeef(['LEEF:1.0|V|P|1|E|url=https://example.test/?a=1&b=2'])?.delimiter
+    ).toBeUndefined();
   });
 
   it('reads a pipe declared as the LEEF 2.0 delimiter', () => {
@@ -131,6 +130,8 @@ describe('buildLeefProcessors', () => {
     expect(header?.grok?.tag).toBe('leef_parse_header');
     expect(attributes?.kv?.field_split).toBe('\\^(?=[\\w.\\-]+=)');
     expect(attributes?.kv?.target_field).toBe('_tmp.leef.attributes');
+    // Payloads without any key=value pair (free text) skip kv instead of failing the document.
+    expect(attributes?.kv?.if).toContain("contains('=')");
   });
 
   it('omits kv when the delimiter is unknown', () => {
@@ -161,21 +162,26 @@ describe('buildLeefProcessors', () => {
   });
 });
 
-describe('buildInitialPipeline', () => {
-  it('returns the boilerplate unchanged for non-LEEF samples', () => {
-    expect(buildInitialPipeline(['{"a":1}'])).toEqual({
-      pipeline: BOILERPLATE_PIPELINE,
-    });
+describe('formatLeefHint', () => {
+  const detection = {
+    versions: ['1.0'],
+    delimiter: '\t',
+    hasEscapedHeader: false,
+    matchedSamples: 5,
+    totalSamples: 5,
+  };
+
+  it('says no kv was seeded when the delimiter is unknown', () => {
+    const { delimiter, ...unknownDelimiter } = detection;
+    const hint = formatLeefHint(unknownDelimiter);
+    expect(hint).toContain('no kv processor was seeded');
+    expect(hint).not.toContain('leef_parse_attributes');
   });
 
-  it('appends the LEEF block after the boilerplate and returns a hint', () => {
-    const { pipeline, formatHint } = buildInitialPipeline([LEEF_2_CARET]);
-    const boilerplateCount = BOILERPLATE_PIPELINE.processors.length;
-    expect(pipeline.processors?.slice(0, boilerplateCount)).toEqual(
-      BOILERPLATE_PIPELINE.processors
+  it('warns that unmatched samples will fail the header grok', () => {
+    expect(formatLeefHint({ ...detection, matchedSamples: 4 })).toContain(
+      "1 of 5 samples didn't match the LEEF header"
     );
-    expect(pipeline.processors?.[boilerplateCount]?.grok?.tag).toBe('leef_parse_header');
-    expect(formatHint).toContain('<detected_format>');
-    expect(formatHint).toContain('_tmp.leef.attributes');
+    expect(formatLeefHint(detection)).not.toContain("didn't match");
   });
 });
