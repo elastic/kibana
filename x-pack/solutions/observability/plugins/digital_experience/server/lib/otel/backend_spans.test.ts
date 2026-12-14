@@ -12,6 +12,7 @@ import { createTracedEsClientMock } from '../create_digital_experience_traced_es
 import {
   DEFAULT_BACKEND_TRACE_INDICES,
   backendSpansSearch,
+  getApmTransactionIndices,
   getBackendTraceIndices,
   getBackendTraces,
   getBackendTracesOfRequests,
@@ -181,11 +182,15 @@ describe('getBackendTracesOfRequests', () => {
     const getBackendIndices = jest.fn().mockResolvedValue('traces-apm*,traces-*.otel-*');
     const run = (
       requests: ReturnType<typeof request>[],
-      { maxTraces }: { maxTraces?: number } = {}
+      {
+        maxTraces,
+        getApmIndices,
+      }: { maxTraces?: number; getApmIndices?: () => Promise<string> } = {}
     ) =>
       getBackendTracesOfRequests({
         esClient,
         getBackendIndices,
+        getApmIndices,
         logger,
         requests,
         maxTraces,
@@ -251,6 +256,109 @@ describe('getBackendTracesOfRequests', () => {
       'traces-apm*,traces-*.otel-*',
       null,
     ]);
+  });
+
+  describe('with remote clusters in the indices', () => {
+    const WITH_REMOTE = 'traces-apm*,eu-west:traces-apm*';
+
+    /** The count reads `WITH_REMOTE`; APM is configured to read `apm`. */
+    const withRemote = (apm: string) => {
+      const context = setup();
+      context.getBackendIndices.mockResolvedValue(WITH_REMOTE);
+      const getApmIndices = jest.fn().mockResolvedValue(apm);
+      return {
+        ...context,
+        run: (requests: ReturnType<typeof request>[]) => context.run(requests, { getApmIndices }),
+      };
+    };
+
+    const buckets = (...entries: Array<[string, number, number]>) =>
+      ({
+        aggregations: {
+          traces: {
+            buckets: entries.map(([key, spans, transactions]) => ({
+              key,
+              doc_count: spans,
+              transactions: { doc_count: transactions },
+            })),
+          },
+        },
+      }) as never;
+
+    it('does not take a transaction APM cannot read for one it can open', async () => {
+      // APM reads this cluster alone, and only the remote cluster holds the transaction.
+      const { client, run } = withRemote('traces-apm*');
+      client.search
+        .mockResolvedValueOnce(buckets(['a', 3, 1]))
+        .mockResolvedValueOnce(buckets(['a', 1, 0]));
+
+      const traces = await run([request('a', '2021-01-18T12:30:00.000Z')]);
+
+      expect(client.search).toHaveBeenCalledTimes(2);
+      expect(client.search.mock.calls[0][0]).toMatchObject({ index: WITH_REMOTE });
+      // The second search reads what APM reads, and only the traces that had a transaction.
+      expect(client.search.mock.calls[1][0]).toMatchObject({ index: 'traces-apm*' });
+      expect(JSON.stringify(client.search.mock.calls[1][0]?.query)).toContain('"trace.id":["a"]');
+      expect(traces).toEqual(
+        new Map([['a', { spanCount: 3, openableInApm: false, traceIndices: WITH_REMOTE }]])
+      );
+    });
+
+    it('opens a trace in APM when a transaction is in the indices APM is configured with', async () => {
+      const { client, run } = withRemote('traces-apm*');
+      client.search
+        .mockResolvedValueOnce(buckets(['a', 3, 2], ['b', 2, 1]))
+        .mockResolvedValueOnce(buckets(['a', 1, 1]));
+
+      const traces = await run([
+        request('a', '2021-01-18T12:30:00.000Z'),
+        request('b', '2021-01-18T12:30:00.000Z'),
+      ]);
+
+      expect(traces).toEqual(
+        new Map([
+          ['a', { spanCount: 3, openableInApm: true, traceIndices: null }],
+          ['b', { spanCount: 2, openableInApm: false, traceIndices: WITH_REMOTE }],
+        ])
+      );
+    });
+
+    it('opens a trace whose transaction is on a remote cluster APM is configured for itself', async () => {
+      // APM reads the same remote cluster, so the count's indices are APM's: one search.
+      const { client, run } = withRemote(WITH_REMOTE);
+      client.search.mockResolvedValueOnce(buckets(['a', 3, 1]));
+
+      const traces = await run([request('a', '2021-01-18T12:30:00.000Z')]);
+
+      expect(client.search).toHaveBeenCalledTimes(1);
+      expect(traces?.get('a')).toEqual({ spanCount: 3, openableInApm: true, traceIndices: null });
+    });
+
+    it('opens a trace through an APM that is configured for remote clusters alone', async () => {
+      const { client, run } = withRemote('eu-west:traces-apm*');
+      client.search
+        .mockResolvedValueOnce(buckets(['a', 3, 1]))
+        .mockResolvedValueOnce(buckets(['a', 1, 1]));
+
+      const traces = await run([request('a', '2021-01-18T12:30:00.000Z')]);
+
+      expect(client.search.mock.calls[1][0]).toMatchObject({ index: 'eu-west:traces-apm*' });
+      expect(traces?.get('a')?.openableInApm).toBe(true);
+    });
+
+    it('does not search again when no trace has a transaction', async () => {
+      const { client, run } = withRemote('traces-apm*');
+      client.search.mockResolvedValueOnce(buckets(['a', 3, 0]));
+
+      const traces = await run([request('a', '2021-01-18T12:30:00.000Z')]);
+
+      expect(client.search).toHaveBeenCalledTimes(1);
+      expect(traces?.get('a')).toEqual({
+        spanCount: 3,
+        openableInApm: false,
+        traceIndices: WITH_REMOTE,
+      });
+    });
   });
 
   it('looks for the traces up to the most it is allowed, over the time of those only', async () => {
@@ -337,5 +445,42 @@ describe('getBackendTraceIndices', () => {
       DEFAULT_BACKEND_TRACE_INDICES
     );
     expect(DEFAULT_BACKEND_TRACE_INDICES).toBe('traces-apm*,traces-*.otel-*');
+  });
+});
+
+describe('getApmTransactionIndices', () => {
+  const savedObjectsClient = savedObjectsClientMock.create();
+
+  it("reads APM's transaction setting alone, as its trace link does not search spans", async () => {
+    const apmDataAccess = {
+      getApmIndices: jest.fn().mockResolvedValue({
+        transaction: 'traces-apm*, custom-transactions-*',
+        span: 'traces-apm*,eu-west:traces-apm*',
+      }),
+    } as unknown as ApmDataAccessPluginSetup;
+
+    await expect(getApmTransactionIndices(apmDataAccess, savedObjectsClient)).resolves.toBe(
+      'traces-apm*,custom-transactions-*'
+    );
+  });
+
+  it('is the indices the spans are counted in when the settings are the same, so no second search is made', async () => {
+    const settings = {
+      transaction: 'traces-apm*, apm-*,traces-*.otel-*',
+      span: 'traces-apm*,apm-*,traces-*.otel-*',
+    };
+    const apmDataAccess = {
+      getApmIndices: jest.fn().mockResolvedValue(settings),
+    } as unknown as ApmDataAccessPluginSetup;
+
+    await expect(getApmTransactionIndices(apmDataAccess, savedObjectsClient)).resolves.toBe(
+      await getBackendTraceIndices(apmDataAccess, savedObjectsClient)
+    );
+  });
+
+  it("falls back to APM Server's and OTel's trace indices without the APM plugin", async () => {
+    await expect(getApmTransactionIndices(undefined, savedObjectsClient)).resolves.toBe(
+      DEFAULT_BACKEND_TRACE_INDICES
+    );
   });
 });

@@ -25,11 +25,14 @@ import { withBackendSpans } from './with_backend_spans';
 export const getOtelNetwork = async ({
   esClient,
   getBackendIndices,
+  getApmIndices,
   logger,
   ...searchParams
 }: ApplicationSearch & {
   /** The indices backend spans are in, read only when a request has a trace. */
   getBackendIndices: () => Promise<string>;
+  /** The indices APM is configured to read, which decide whether it can open a trace. */
+  getApmIndices?: () => Promise<string>;
   logger: Logger;
 }): Promise<ApplicationNetworkResponse> => {
   const [{ aggregations: resources }, { aggregations: requests }] = await Promise.all([
@@ -42,6 +45,7 @@ export const getOtelNetwork = async ({
     httpRequests: await withBackendSpans(toHttpRequests(requests), {
       esClient,
       getBackendIndices,
+      getApmIndices,
       logger,
     }),
     slowestResources: toSlowestResources(resources),
