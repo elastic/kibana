@@ -15,12 +15,14 @@ import {
   assertOidcSession,
   assertSessionCookie,
   getCallback,
+  OIDC_LABEL,
+  OIDC_PROVIDER,
   OP_ISSUER,
   setupMockProvider,
 } from '../fixtures/oidc_helpers';
 
 apiTest.describe(
-  'OpenID Connect authentication: third party initiated',
+  `OpenID Connect authentication (${OIDC_LABEL}): third party initiated`,
   { tag: ['@local-stateful-classic'] },
   () => {
     apiTest(
@@ -59,7 +61,7 @@ apiTest.describe(
         await assertOidcSession(
           apiClient,
           findSessionCookie(oidcAuthenticationResponse.headers['set-cookie']),
-          { username: 'user2', realm: 'oidc1', provider: 'oidc' }
+          { username: 'user2', realm: 'oidc1', provider: OIDC_PROVIDER }
         );
       }
     );

@@ -12,7 +12,13 @@ import type { ApiClientFixture } from '@kbn/scout';
 import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
-import { getCurrentUser, INTERNAL_ORIGIN_HEADER, loginWithCode } from '../fixtures/oidc_helpers';
+import {
+  getCurrentUser,
+  INTERNAL_ORIGIN_HEADER,
+  loginWithCode,
+  OIDC_LABEL,
+  OIDC_PROVIDER,
+} from '../fixtures/oidc_helpers';
 
 const getMinimalUser = (
   apiClient: ApiClientFixture,
@@ -25,7 +31,7 @@ const getMinimalUser = (
   });
 
 apiTest.describe(
-  'OpenID Connect authentication: minimal authentication',
+  `OpenID Connect authentication (${OIDC_LABEL}): minimal authentication`,
   { tag: ['@local-stateful-classic'] },
   () => {
     apiTest('should support minimal authentication', async ({ apiClient }) => {
@@ -45,7 +51,7 @@ apiTest.describe(
       );
       expect(minimalResponse.body.principal.authentication_provider).toStrictEqual({
         type: 'oidc',
-        name: 'oidc',
+        name: OIDC_PROVIDER,
       });
 
       // In minimal authentication mode, unlike when in default authentication mode, we don't call ES Authenticate API,
@@ -72,7 +78,7 @@ apiTest.describe(
         expect(minimalResponse.body.principal.username).toBe('user1');
         expect(minimalResponse.body.principal.authentication_provider).toStrictEqual({
           type: 'oidc',
-          name: 'oidc',
+          name: OIDC_PROVIDER,
         });
       }
     );
@@ -92,7 +98,7 @@ apiTest.describe(
         expect(fullAuthResponse.body.principal.username).toBe('user1');
         expect(fullAuthResponse.body.principal.authentication_provider).toStrictEqual({
           type: 'oidc',
-          name: 'oidc',
+          name: OIDC_PROVIDER,
         });
 
         // When `kbn-auth-full` header is set, Kibana calls ES `_authenticate` API, so full user

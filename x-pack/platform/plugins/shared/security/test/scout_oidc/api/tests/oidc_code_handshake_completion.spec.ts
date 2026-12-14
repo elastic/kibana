@@ -15,12 +15,14 @@ import {
   assertOidcSession,
   getCallback,
   loginWithURLHash,
+  OIDC_LABEL,
+  OIDC_PROVIDER,
   setupMockProvider,
   startHandshake,
 } from '../fixtures/oidc_helpers';
 
 apiTest.describe(
-  'OpenID Connect authentication: finishing handshake',
+  `OpenID Connect authentication (${OIDC_LABEL}): finishing handshake`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let state: string;
@@ -79,7 +81,7 @@ apiTest.describe(
         await assertOidcSession(
           apiClient,
           findSessionCookie(oidcAuthenticationResponse.headers['set-cookie']),
-          { username: 'user1', realm: 'oidc1', provider: 'oidc' }
+          { username: 'user1', realm: 'oidc1', provider: OIDC_PROVIDER }
         );
       }
     );

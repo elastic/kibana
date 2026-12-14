@@ -16,14 +16,14 @@ import {
   getStateAndNonce,
 } from '@kbn/security-api-integration-helpers/oidc/oidc_tools';
 
-import { assertOidcSession, INTERNAL_API_HEADERS } from '../fixtures/oidc_helpers';
+import { assertOidcSession, INTERNAL_API_HEADERS, OIDC_LABEL } from '../fixtures/oidc_helpers';
 
 // The implicit-flow realm has its own issuer: Elasticsearch finds a realm by issuer for third party
 // initiated login, so it cannot share one with the authorization code realm.
 const IMPLICIT_ISSUER = 'https://test-op-implicit.elastic.co';
 
 apiTest.describe(
-  'OpenID Connect Implicit Flow authentication',
+  `OpenID Connect Implicit Flow authentication (${OIDC_LABEL})`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let stateAndNonce: ReturnType<typeof getStateAndNonce>;

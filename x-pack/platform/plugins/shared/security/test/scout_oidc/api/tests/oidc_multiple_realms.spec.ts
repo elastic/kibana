@@ -15,18 +15,20 @@ import {
   assertOidcSession,
   assertSessionCookie,
   getCallback,
+  OIDC_LABEL,
+  OIDC_PROVIDER,
   OP_2_ISSUER,
   OP_ISSUER,
   setupMockProvider,
 } from '../fixtures/oidc_helpers';
 
 apiTest.describe(
-  'OpenID Connect authentication: with multiple OIDC realms configured',
+  `OpenID Connect authentication (${OIDC_LABEL}): with multiple OIDC realms configured`,
   { tag: ['@local-stateful-classic'] },
   () => {
-    // The first realm is served by the provider called `oidc`, the second by `oidc2`.
+    // Each realm is served by the provider that is named after it.
     const realms = [
-      { title: 'first', issuer: OP_ISSUER, realm: 'oidc1', provider: 'oidc' },
+      { title: 'first', issuer: OP_ISSUER, realm: 'oidc1', provider: OIDC_PROVIDER },
       { title: 'second', issuer: OP_2_ISSUER, realm: 'oidc2', provider: 'oidc2' },
     ];
 

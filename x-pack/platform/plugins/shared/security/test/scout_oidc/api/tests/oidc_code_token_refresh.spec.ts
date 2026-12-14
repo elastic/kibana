@@ -12,12 +12,17 @@ import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import { assertSessionCookie, getCurrentUser, loginWithCode } from '../fixtures/oidc_helpers';
+import {
+  assertSessionCookie,
+  getCurrentUser,
+  loginWithCode,
+  OIDC_LABEL,
+} from '../fixtures/oidc_helpers';
 
 // The mock OpenID Connect provider keeps one global nonce, so every spec of this module runs in one
 // worker and logs in one at a time.
 apiTest.describe(
-  'OpenID Connect authentication: API access with expired access token',
+  `OpenID Connect authentication (${OIDC_LABEL}): API access with expired access token`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let sessionCookie: Cookie;

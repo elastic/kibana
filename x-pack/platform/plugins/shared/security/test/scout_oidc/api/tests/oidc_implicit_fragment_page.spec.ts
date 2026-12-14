@@ -11,10 +11,12 @@ import { JSDOM, ResourceLoader } from 'jsdom';
 import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
+import { OIDC_LABEL } from '../fixtures/oidc_helpers';
+
 type PageWindow = DOMWindow & { __isScriptExecuted__: Promise<void> };
 
 apiTest.describe(
-  'OpenID Connect Implicit Flow authentication: finishing handshake',
+  `OpenID Connect Implicit Flow authentication (${OIDC_LABEL}): finishing handshake`,
   { tag: ['@local-stateful-classic'] },
   () => {
     apiTest(

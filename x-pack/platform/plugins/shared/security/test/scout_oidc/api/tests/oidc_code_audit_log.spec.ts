@@ -14,11 +14,11 @@ import {
   createAuditLogReader,
   loginAndLogoutQueries,
 } from '../../../scout/api/fixtures/audit_log';
-import { getCallback, loginWithCode } from '../fixtures/oidc_helpers';
+import { getCallback, loginWithCode, OIDC_LABEL, OIDC_PROVIDER } from '../fixtures/oidc_helpers';
 
 // The audit events are read from the one log file that the server writes, so these specs run on their own.
 apiTest.describe(
-  'OpenID Connect authentication: audit log',
+  `OpenID Connect authentication (${OIDC_LABEL}): audit log`,
   { tag: ['@local-stateful-classic'] },
   () => {
     apiTest(
@@ -41,9 +41,9 @@ apiTest.describe(
         });
         expect(logoutResponse).toHaveStatusCode(302);
 
-        const auditEvents = await auditLog.waitForEvents(loginAndLogoutQueries('oidc'));
+        const auditEvents = await auditLog.waitForEvents(loginAndLogoutQueries(OIDC_PROVIDER));
 
-        assertSingleLoginAndLogout(auditEvents, { username: 'user1', provider: 'oidc' });
+        assertSingleLoginAndLogout(auditEvents, { username: 'user1', provider: OIDC_PROVIDER });
       }
     );
 
@@ -58,10 +58,10 @@ apiTest.describe(
       expect(failedResponse).toHaveStatusCode(401);
 
       const auditEvents = await auditLog.waitForEvents([
-        { action: 'user_login', outcome: 'failure', provider: 'oidc' },
+        { action: 'user_login', outcome: 'failure', provider: OIDC_PROVIDER },
       ]);
 
-      assertSingleFailedLogin(auditEvents, { provider: 'oidc' });
+      assertSingleFailedLogin(auditEvents, { provider: OIDC_PROVIDER });
     });
   }
 );

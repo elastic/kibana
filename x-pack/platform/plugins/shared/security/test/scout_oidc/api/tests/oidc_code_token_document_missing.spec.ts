@@ -15,13 +15,14 @@ import {
   assertSessionCookie,
   HANDSHAKE_URL_WITH_HINT,
   loginWithCode,
+  OIDC_LABEL,
   OP_ISSUER,
 } from '../fixtures/oidc_helpers';
 
 // Elasticsearch removes expired token documents after some period of time. This spec deletes them
 // to imitate that, which would log out every other spec that is signed in, so it runs on its own.
 apiTest.describe(
-  'OpenID Connect authentication: API access with missing access token document',
+  `OpenID Connect authentication (${OIDC_LABEL}): API access with missing access token document`,
   { tag: ['@local-stateful-classic'] },
   () => {
     apiTest(

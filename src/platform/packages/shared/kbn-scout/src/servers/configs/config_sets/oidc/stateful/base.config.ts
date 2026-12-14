@@ -19,15 +19,16 @@ import { OIDC_PROVIDER_PLUGIN_PATH, oidcRealmEsArgs } from '../shared';
 
 const kbnServerArgs = [...defaultConfig.kbnTestServer.serverArgs];
 
-// The provider names are asserted by the OIDC API specs: `oidc` must be the first interactive provider
+// The provider names are asserted by the OIDC API specs: `oidc1` must be the first interactive provider
 // (it is the `auth_provider_hint` of an unauthenticated handshake) and the basic provider must be
-// called `basic`. `oidc2` and `oidc_implicit` serve the multiple-realm and implicit-flow specs.
+// called `basic`. Each OIDC provider is named after its realm. `oidc2` and `oidc_implicit` serve the
+// multiple-realm and implicit-flow specs.
 addOrReplaceArg(
   kbnServerArgs,
   'xpack.security.authc.providers',
   JSON.stringify({
     oidc: {
-      oidc: { order: 0, realm: 'oidc1' },
+      oidc1: { order: 0, realm: 'oidc1' },
       oidc2: { order: 1, realm: 'oidc2' },
       oidc_implicit: { order: 2, realm: 'oidc_implicit' },
     },

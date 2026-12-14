@@ -11,10 +11,10 @@ import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import { getCurrentUser, loginWithCode, OP_ISSUER } from '../fixtures/oidc_helpers';
+import { getCurrentUser, loginWithCode, OIDC_LABEL, OP_ISSUER } from '../fixtures/oidc_helpers';
 
 apiTest.describe(
-  'OpenID Connect authentication: logging out',
+  `OpenID Connect authentication (${OIDC_LABEL}): logging out`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let sessionCookie: Cookie;

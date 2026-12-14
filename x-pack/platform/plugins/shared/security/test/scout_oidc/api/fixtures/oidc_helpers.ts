@@ -7,7 +7,7 @@
 
 import type { Cookie } from 'tough-cookie';
 
-import type { ApiClientFixture } from '@kbn/scout';
+import type { ApiClientFixture, ScoutTestConfig } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 import { getStateAndNonce } from '@kbn/security-api-integration-helpers/oidc/oidc_tools';
@@ -21,9 +21,43 @@ export const INTERNAL_ORIGIN_HEADER = { 'x-elastic-internal-origin': 'kibana' } 
 /** Headers for `internal/*` routes. The XSRF header also marks a request as AJAX. */
 export const INTERNAL_API_HEADERS = { 'kbn-xsrf': 'scout', ...INTERNAL_ORIGIN_HEADER } as const;
 
+/**
+ * How the servers under test are set up. The modules run the same specs against three sets, and each
+ * module's Playwright config sets `SCOUT_OIDC_VARIANT` before the specs load:
+ * - `http2` (`scout_oidc`, the default): TLS with HTTP/2 and the current provider format.
+ * - `http` (`scout_oidc_http`): plain HTTP and the current provider format.
+ * - `legacy` (`scout_oidc_legacy_providers`): plain HTTP and the legacy `xpack.security.authProviders`
+ *   format, which names each provider after its type.
+ * Scout builds a test ID from the file path and the title, so the label keeps the runs apart.
+ */
+const OIDC_VARIANTS = {
+  http2: { label: 'HTTP/2', provider: 'oidc1' },
+  http: { label: 'HTTP', provider: 'oidc1' },
+  legacy: { label: 'HTTP, legacy providers format', provider: 'oidc' },
+} as const;
+
+const variant =
+  process.env.SCOUT_OIDC_VARIANT === 'http' || process.env.SCOUT_OIDC_VARIANT === 'legacy'
+    ? process.env.SCOUT_OIDC_VARIANT
+    : 'http2';
+
+/** What the spec titles name. */
+export const OIDC_LABEL = OIDC_VARIANTS[variant].label;
+
+/**
+ * The name of the first OIDC provider, which serves realm `oidc1`. The current format names it after its
+ * realm, and the legacy format after its type.
+ */
+export const OIDC_PROVIDER = OIDC_VARIANTS[variant].provider;
+
+/** Asserts that Kibana runs over the protocol that the spec titles name, so the label cannot drift. */
+export function assertRunsOverTitledProtocol(config: ScoutTestConfig) {
+  expect(new URL(config.hosts.kibana).protocol === 'https:').toBe(variant === 'http2');
+}
+
 export const HANDSHAKE_URL = '/abc/xyz/handshake?one=two three';
-// The hint names no provider (SAML is called `cloud-saml-kibana`), so the handshake picks the first OIDC provider.
-export const HANDSHAKE_URL_WITH_HINT = `${HANDSHAKE_URL}&auth_provider_hint=saml&auth_url_hash=%23%2Fworkpad`;
+// The hint names no provider, so the handshake picks the first OIDC provider.
+export const HANDSHAKE_URL_WITH_HINT = `${HANDSHAKE_URL}&auth_provider_hint=no_such_provider&auth_url_hash=%23%2Fworkpad`;
 
 export const OP_ISSUER = 'https://test-op.elastic.co';
 export const OP_2_ISSUER = 'https://test-op-2.elastic.co';

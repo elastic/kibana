@@ -11,10 +11,15 @@ import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import { getCurrentUser, INTERNAL_API_HEADERS, loginWithCode } from '../fixtures/oidc_helpers';
+import {
+  getCurrentUser,
+  INTERNAL_API_HEADERS,
+  loginWithCode,
+  OIDC_LABEL,
+} from '../fixtures/oidc_helpers';
 
 apiTest.describe(
-  'OpenID Connect authentication: API access with active session',
+  `OpenID Connect authentication (${OIDC_LABEL}): API access with active session`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let sessionCookie: Cookie;

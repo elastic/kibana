@@ -14,12 +14,17 @@ import {
   refreshConcurrently,
   refreshWithSlowRequest,
 } from '../../../scout/api/fixtures/token_refresh';
-import { assertSessionCookie, getCurrentUser, loginWithCode } from '../fixtures/oidc_helpers';
+import {
+  assertSessionCookie,
+  getCurrentUser,
+  loginWithCode,
+  OIDC_LABEL,
+} from '../fixtures/oidc_helpers';
 
 const CLIENT = 'start-contract';
 
 apiTest.describe(
-  `OpenID Connect authentication: token refresh in the post-authentication stage (${CLIENT} client)`,
+  `OpenID Connect authentication (${OIDC_LABEL}): token refresh in the post-authentication stage (${CLIENT} client)`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let sessionCookie: Cookie;

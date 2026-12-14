@@ -10,26 +10,31 @@ import { expect } from '@kbn/scout/api';
 
 import {
   assertAuthorizeRedirect,
+  assertRunsOverTitledProtocol,
   assertSessionCookie,
   getCurrentUser,
   HANDSHAKE_URL,
+  OIDC_LABEL,
+  OIDC_PROVIDER,
   OP_ISSUER,
   startHandshake,
 } from '../fixtures/oidc_helpers';
 
 apiTest.describe(
-  'OpenID Connect authentication: initiating handshake',
+  `OpenID Connect authentication (${OIDC_LABEL}): initiating handshake`,
   { tag: ['@local-stateful-classic'] },
   () => {
     apiTest(
       'should redirect user to a page that would capture URL fragment',
-      async ({ apiClient }) => {
+      async ({ apiClient, config }) => {
+        assertRunsOverTitledProtocol(config);
+
         const handshakeResponse = await apiClient.get(HANDSHAKE_URL);
 
         expect(handshakeResponse).toHaveStatusCode(302);
         expect(handshakeResponse.headers['set-cookie']).toBeUndefined();
         expect(handshakeResponse.headers.location).toBe(
-          '/internal/security/capture-url?next=%2Fabc%2Fxyz%2Fhandshake%3Fone%3Dtwo%2Bthree%26auth_provider_hint%3Doidc'
+          `/internal/security/capture-url?next=%2Fabc%2Fxyz%2Fhandshake%3Fone%3Dtwo%2Bthree%26auth_provider_hint%3D${OIDC_PROVIDER}`
         );
       }
     );

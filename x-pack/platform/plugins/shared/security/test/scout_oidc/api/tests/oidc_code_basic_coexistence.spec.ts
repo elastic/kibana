@@ -9,10 +9,10 @@ import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import { getCurrentUser, INTERNAL_API_HEADERS } from '../fixtures/oidc_helpers';
+import { getCurrentUser, INTERNAL_API_HEADERS, OIDC_LABEL } from '../fixtures/oidc_helpers';
 
 apiTest.describe(
-  'OpenID Connect authentication: coexistence with basic',
+  `OpenID Connect authentication (${OIDC_LABEL}): coexistence with basic`,
   { tag: ['@local-stateful-classic'] },
   () => {
     apiTest('should reject API requests if client is not authenticated', async ({ apiClient }) => {
