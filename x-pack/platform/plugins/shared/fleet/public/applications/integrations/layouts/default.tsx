@@ -16,6 +16,8 @@ import { appendReturnParams, readReturnParams } from '../sections/epm/components
 
 import { WithHeaderLayout } from '.';
 
+import { AddIntegrationHeaderButton } from './add_integration_header_button';
+
 interface Props {
   section?: Section;
   children?: React.ReactNode;
@@ -95,7 +97,7 @@ export const DefaultLayout: React.FC<Props> = memo(
           </EuiFlexGroup>
         }
         rightColumnGrow={false}
-        rightColumn={undefined}
+        rightColumn={<AddIntegrationHeaderButton />}
         tabs={tabs.map((tab) => {
           const notificationCount = notificationsBySection?.[tab.section];
           return {

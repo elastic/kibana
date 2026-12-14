@@ -13,16 +13,11 @@ import {
   isNightshiftSupportedSpace,
   NIGHTSHIFT_API_PRIVILEGES,
   NIGHTSHIFT_ENABLED_FLAG,
-  NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
 } from '@kbn/nightshift-shared';
+import { getUnsupportedSpaceMessage } from '../../routes/error_messages';
 
 const unavailable = (reason: string): ToolAvailabilityResult => ({ status: 'unavailable', reason });
 
-/**
- * Hides a sandbox tool from agents, and blocks running it, unless the `nightshift.enabled` flag is
- * on and the user has the Nightshift manage privilege in the current space. Evaluated per request
- * because the privilege check depends on the user.
- */
 /**
  * Whether the user behind a request may use the sandbox: the request targets the space Nightshift
  * runs in, Nightshift is enabled and, when privileges apply, the user holds the Nightshift manage
@@ -43,7 +38,7 @@ export const checkSandboxAccess = async ({
   security?: SecurityPluginStart;
 }): Promise<ToolAvailabilityResult> => {
   if (!isNightshiftSupportedSpace(spaceId)) {
-    return unavailable(NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE);
+    return unavailable(getUnsupportedSpaceMessage());
   }
   if (
     !featureFlags ||
@@ -67,11 +62,20 @@ export const checkSandboxAccess = async ({
     : unavailable('Nightshift tools require the nightshift manage privilege in this space.');
 };
 
+/** How long Agent Builder reuses an access result; bounds how late a privilege change applies. */
+const SANDBOX_ACCESS_CACHE_TTL_MS = 60_000;
+
+/**
+ * Hides a sandbox tool from agents, and blocks running it, unless {@link checkSandboxAccess}
+ * allows the request. Agent Builder caches the result per tool, space and principal, so the
+ * privilege check does not run on every tool listing.
+ */
 export const createSandboxToolAvailability = ({
   getDeps,
 }: {
   getDeps: () => { featureFlags?: FeatureFlagsStart; security?: SecurityPluginStart };
 }): ToolAvailabilityConfig => ({
-  cacheMode: 'none',
-  handler: async ({ request, spaceId }) => checkSandboxAccess({ request, spaceId, ...getDeps() }),
+  cacheMode: 'space-user',
+  cacheTtl: SANDBOX_ACCESS_CACHE_TTL_MS / 1000,
+  handler: ({ request, spaceId }) => checkSandboxAccess({ request, spaceId, ...getDeps() }),
 });

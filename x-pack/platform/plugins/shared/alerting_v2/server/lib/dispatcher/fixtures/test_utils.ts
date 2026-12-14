@@ -13,6 +13,7 @@ import type { LoggerServiceContract } from '../../services/logger_service/logger
 import { createLoggerService } from '../../services/logger_service/logger_service.mock';
 import { buildAlertDetailsUrl } from '../alert_details_url';
 import { DEFAULT_GROUPING } from '../constants';
+import type { DispatcherTelemetryContract } from '../otel/dispatcher_telemetry';
 import {
   DispatchOutcome,
   DispatchPlan,
@@ -49,9 +50,17 @@ export function createStepLogger(): LoggerServiceContract {
   return createLoggerService().loggerService;
 }
 
+export function createDispatcherTelemetryMock(): jest.Mocked<DispatcherTelemetryContract> {
+  return { recordAlertScanTruncated: jest.fn(), recordOversizedAlertDataSkipped: jest.fn() };
+}
+
 export interface DispatcherConfigOverrides {
   paused?: boolean;
-  run?: { timeout?: string; alerts?: { max?: number } };
+  run?: {
+    timeout?: string;
+    alerts?: { max?: number };
+    hydration?: { maxResponseSize?: string };
+  };
 }
 
 export function createDispatcherConfigService(
@@ -81,11 +90,10 @@ export function createDispatcherPipelineInput(
  * through their raw source data (`alerts`, `rules`, `policies`) and folded
  * into the value objects here.
  */
-export interface DispatcherPipelineStateOverrides
-  extends Omit<
-    Partial<DispatcherPipelineState>,
-    'input' | 'scan' | 'rules' | 'policies' | 'suppressions' | 'triage' | 'plan' | 'outcome'
-  > {
+export interface DispatcherPipelineStateOverrides extends Omit<
+  Partial<DispatcherPipelineState>,
+  'input' | 'scan' | 'rules' | 'policies' | 'suppressions' | 'triage' | 'plan' | 'outcome'
+> {
   input?: DispatcherPipelineInput;
   alerts?: Alert[];
   suppressions?: SuppressionRow[];

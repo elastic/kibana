@@ -13,6 +13,7 @@ import { isExternalUiamCredential, markExternalUiamCredential } from '@kbn/core-
 import type { MockedLogger } from '@kbn/logging-mocks';
 import type { CancellationToken } from '@kbn/reporting-common';
 import {
+  ExportTypeUnavailableError,
   JOB_STATUS,
   KibanaShuttingDownError,
   QueueTimeoutError,
@@ -23,7 +24,8 @@ import { createMockConfigSchema } from '@kbn/reporting-mocks-server';
 import { ScheduleType, type ExportType, type ReportingConfigType } from '@kbn/reporting-server';
 import type { RunContext } from '@kbn/task-manager-plugin/server';
 import { TaskErrorSource } from '@kbn/task-manager-plugin/server';
-import { getErrorSource } from '@kbn/task-manager-plugin/server/task_running';
+import { getErrorSource, isUnrecoverableError } from '@kbn/task-manager-plugin/server/task_running';
+import { errors } from '@kbn/screenshotting-plugin/common';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { notificationsMock } from '@kbn/notifications-plugin/server/mocks';
 import { EventTracker } from '../../usage';
@@ -915,6 +917,8 @@ describe('Run Scheduled Report Task', () => {
   });
 
   it('fails without running the export type when a serverless feature flag has disabled it', async () => {
+    configType = createMockConfigSchema({ capture: { maxAttempts: 3 } });
+    mockReporting = await createMockReportingCore(configType);
     const isExportTypeEnabled = jest
       .spyOn(mockReporting, 'isExportTypeEnabled')
       .mockResolvedValue(false);
@@ -959,10 +963,56 @@ describe('Run Scheduled Report Task', () => {
       fakeRequest: fakeRawRequest,
     } as unknown as RunContext);
 
-    await expect(() => taskRunner.run()).rejects.toThrow('Export type test2 is disabled');
+    const error = await taskRunner.run().catch((err: Error) => err);
 
+    expect(error).toBeInstanceOf(ExportTypeUnavailableError);
+    expect((error as Error).message).toContain('Export type test2 is disabled');
+    // Unrecoverable would delete the recurring task and end the schedule.
+    expect(isUnrecoverableError(error as Error)).toBe(false);
+    expect(getErrorSource(error as Error)).toBe(TaskErrorSource.USER);
+    expect(isExportTypeEnabled).toHaveBeenCalledTimes(1);
     expect(isExportTypeEnabled).toHaveBeenCalledWith('test2', ScheduleType.SCHEDULED);
     expect(runThisTaskFn).not.toHaveBeenCalled();
+    expect(store.setReportFailed).toHaveBeenCalled();
+  });
+
+  it('fails without retrying when no export type is registered for the job type', async () => {
+    configType = createMockConfigSchema({ capture: { maxAttempts: 3 } });
+    mockReporting = await createMockReportingCore(configType);
+    const store = await mockReporting.getStore();
+    const thisSavedReport = new SavedReport({ ...savedReportData, jobtype: 'unregistered' });
+    store.addReport = jest.fn().mockImplementation(async () => thisSavedReport);
+    store.setReportFailed = jest.fn();
+
+    const task = new RunScheduledReportTask({
+      reporting: mockReporting,
+      config: configType,
+      logger,
+    });
+    await task.init(taskManagerMock.createStart(), emailNotificationService);
+    const taskRunner = task.getTaskDefinition().createTaskRunner({
+      taskInstance: {
+        id: 'report-so-id',
+        runAt: new Date('2023-10-01T00:00:00Z'),
+        params: {
+          id: 'report-so-id',
+          jobtype: 'unregistered',
+          schedule: {
+            rrule: { freq: Frequency.DAILY, interval: 2, tzid: 'UTC' },
+          },
+        },
+      },
+      fakeRequest: fakeRawRequest,
+    } as unknown as RunContext);
+
+    const error = await taskRunner.run().catch((err: Error) => err);
+
+    expect(error).toBeInstanceOf(ExportTypeUnavailableError);
+    expect((error as Error).message).toContain('No export type from unregistered found');
+    expect(isUnrecoverableError(error as Error)).toBe(false);
+    expect(getErrorSource(error as Error)).toBe(TaskErrorSource.USER);
+    expect(mockGetContentStream).not.toHaveBeenCalled();
+    expect(store.setReportFailed).toHaveBeenCalled();
   });
 
   it('should retry up to maxRetries', async () => {
@@ -1049,6 +1099,73 @@ describe('Run Scheduled Report Task', () => {
       error: expect.objectContaining({ name: 'Error', message: 'failure generating report' }),
     });
     jest.useRealTimers();
+  });
+
+  it('does not retry when the browser closed unexpectedly, and keeps the schedule', async () => {
+    configType = createMockConfigSchema({ capture: { maxAttempts: 3 } });
+    mockReporting = await createMockReportingCore(configType);
+    const runThisTaskFn = jest
+      .fn()
+      .mockRejectedValue(new errors.BrowserClosedUnexpectedly('Browser was closed unexpectedly!'));
+    mockReporting.getExportTypesRegistry().register({
+      id: 'test2',
+      name: 'Test2',
+      setup: jest.fn(),
+      start: jest.fn(),
+      createJob: () => new Promise(() => {}),
+      runTask: runThisTaskFn,
+      shouldNotifyUsage: () => true,
+      getFeatureUsageName: () => 'Reporting: test2 scheduled export',
+      notifyUsage: jest.fn(),
+      jobContentEncoding: 'base64',
+      jobType: 'test2',
+      validLicenses: [],
+    } as unknown as ExportType);
+    const store = await mockReporting.getStore();
+    const thisSavedReport = new SavedReport({ ...savedReportData, jobtype: 'test2' });
+    store.addReport = jest.fn().mockImplementation(async () => thisSavedReport);
+    store.setReportFailed = jest.fn().mockResolvedValue({ _id: 'test', jobtype: 'test2' });
+    store.setReportError = jest.fn();
+    const task = new RunScheduledReportTask({
+      reporting: mockReporting,
+      config: configType,
+      logger,
+    });
+    await task.init(taskManagerMock.createStart(), emailNotificationService);
+
+    const schedule = { rrule: { freq: Frequency.DAILY, interval: 2, tzid: 'UTC' } };
+    const taskRunner = task.getTaskDefinition().createTaskRunner({
+      taskInstance: {
+        id: 'report-so-id',
+        runAt: new Date('2023-10-01T00:00:00Z'),
+        schedule,
+        params: { id: 'report-so-id', jobtype: 'test2', schedule },
+      },
+      fakeRequest: fakeRawRequest,
+    } as unknown as RunContext);
+
+    const error: Error = await taskRunner.run().then(
+      () => {
+        throw new Error('Expected the task run to fail');
+      },
+      (runError: Error) => runError
+    );
+
+    expect(runThisTaskFn).toHaveBeenCalledTimes(1); // two retries were left
+    expect(store.setReportError).not.toHaveBeenCalled();
+    expect(store.setReportFailed).toHaveBeenCalledWith(
+      thisSavedReport,
+      expect.objectContaining({
+        completed_at: expect.any(String),
+        output: expect.objectContaining({
+          error_code: 'browser_unexpectedly_closed_error',
+          content: expect.stringContaining('the browser closed unexpectedly'),
+        }),
+      })
+    );
+    // an unrecoverable error would delete the recurring task, and with it the schedule
+    expect(error).toBeInstanceOf(errors.BrowserClosedUnexpectedly);
+    expect(isUnrecoverableError(error)).toBe(false);
   });
 
   describe('timeout classification', () => {

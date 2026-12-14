@@ -16,7 +16,11 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import { ConnectorUsageCollector } from '@kbn/actions-plugin/server/types';
 import type { ServiceParams } from '@kbn/actions-plugin/server/sub_action_framework/types';
-import { LeasePool, buildClientLeaseKey } from '@kbn/actions-plugin/server/lib';
+import {
+  LeasePool,
+  asWorkflowExecutionSource,
+  buildClientLeaseKey,
+} from '@kbn/actions-plugin/server/lib';
 import type { MCPConnectorConfig, MCPConnectorSecrets } from '@kbn/connector-schemas/mcp';
 import { CONNECTOR_ID, SUB_ACTION } from '@kbn/connector-schemas/mcp/constants';
 import { clientTypes } from '@kbn/connector-specs/server';
@@ -375,6 +379,12 @@ describe('McpConnector', () => {
   });
 
   describe('callTool', () => {
+    const meta = { 'co.elastic.kibana/username': 'alice' };
+    const sourceWithMeta = asWorkflowExecutionSource(
+      { workflowId: 'wf-1', executionId: 'exec-1' },
+      meta
+    );
+
     it('forwards { name, arguments } and returns the full result', async () => {
       const callResult = {
         content: [{ type: 'text', text: 'Tool result' }],
@@ -391,6 +401,40 @@ describe('McpConnector', () => {
         name: 'test-tool',
         arguments: { param1: 'value1' },
       });
+    });
+
+    it('does not send _meta unless includeMetadata is true', async () => {
+      const connector = createConnector({ source: sourceWithMeta });
+
+      await connector.callTool({ name: 'test-tool', arguments: {} }, connectorUsageCollector);
+
+      expect(fakeClient.callTool).toHaveBeenCalledWith({ name: 'test-tool', arguments: {} });
+    });
+
+    it('sends the source meta as _meta when includeMetadata is true', async () => {
+      const connector = createConnector({ source: sourceWithMeta });
+
+      await connector.callTool(
+        { name: 'test-tool', arguments: {}, includeMetadata: true },
+        connectorUsageCollector
+      );
+
+      expect(fakeClient.callTool).toHaveBeenCalledWith({
+        name: 'test-tool',
+        arguments: {},
+        _meta: meta,
+      });
+    });
+
+    it('does not send _meta when the call has no source, even when includeMetadata is true', async () => {
+      const connector = createConnector();
+
+      await connector.callTool(
+        { name: 'test-tool', arguments: {}, includeMetadata: true },
+        connectorUsageCollector
+      );
+
+      expect(fakeClient.callTool).toHaveBeenCalledWith({ name: 'test-tool', arguments: {} });
     });
   });
 

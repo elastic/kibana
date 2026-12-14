@@ -10,20 +10,23 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
 import { Router } from '@kbn/shared-ux-router';
-import { useRunQuotas } from '../../../data/run_quotas/use_significant_events_run_quotas';
+import { useInvestigationQuotas } from '../../../data/run_quotas/use_investigation_quotas';
 import { AutomationDetailFlyout } from './automation_detail_flyout';
 import {
   useAutomationRunsInRange,
+  useAutomationsRunCounts,
   useAutomationDetail,
   useAutomationRunActivity,
   useToggleAutomation,
   useUpdateAutomation,
 } from '../../../data/automations/use_automations';
 import { useKibana } from '../../../hooks/use_kibana';
+import { getNightshiftAutomationRunPath } from '../../../common/url_params';
 import type { Automation } from '../../../data/automations/use_automations';
 
 jest.mock('../../../data/automations/use_automations', () => ({
   useAutomationRunsInRange: jest.fn(),
+  useAutomationsRunCounts: jest.fn(),
   useAutomationDetail: jest.fn(),
   useAutomationRunActivity: jest.fn(),
   useToggleAutomation: jest.fn(),
@@ -31,8 +34,8 @@ jest.mock('../../../data/automations/use_automations', () => ({
   useRepairAutomation: () => ({ mutate: jest.fn(), isLoading: false }),
   useRefreshAutomations: () => jest.fn(),
 }));
-jest.mock('../../../data/run_quotas/use_significant_events_run_quotas', () => ({
-  useRunQuotas: jest.fn(),
+jest.mock('../../../data/run_quotas/use_investigation_quotas', () => ({
+  useInvestigationQuotas: jest.fn(),
 }));
 jest.mock('../../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
 jest.mock('../hooks/use_global_limit', () => ({
@@ -80,21 +83,24 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
       refetch: jest.fn(),
     });
     (useAutomationRunActivity as jest.Mock).mockReturnValue({ data: { isRunning: false } });
-    (useRunQuotas as jest.Mock).mockReturnValue({ data: undefined });
+    (useInvestigationQuotas as jest.Mock).mockReturnValue({ data: undefined });
     onRun.mockClear();
     jest.clearAllMocks();
     mutate.mockReset();
     (useKibana as jest.Mock).mockReturnValue({
       services: {
-        application: { navigateToUrl },
+        application: { navigateToUrl, getUrlForApp: () => '/app/nightshift?investigationId=inv-1' },
         http: { basePath: { prepend: (path: string) => path } },
         charts: { theme: { useChartsBaseTheme: () => ({}), useSparklineOverrides: () => ({}) } },
       },
     });
     (useAutomationRunsInRange as jest.Mock).mockReturnValue({
-      data: { runs: [], total: 0 },
+      runs: [],
       isLoading: false,
+      isError: false,
+      retry: jest.fn(),
     });
+    (useAutomationsRunCounts as jest.Mock).mockReturnValue(undefined);
     (useToggleAutomation as jest.Mock).mockReturnValue({ mutate: jest.fn() });
     (useUpdateAutomation as jest.Mock).mockReturnValue({ mutate, isLoading: false });
   });
@@ -105,14 +111,16 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     editDisabledReason,
     selectedAutomation = automation,
     isRunPending = false,
+    initialPath = '/automations/automation-1',
   }: {
     canManage?: boolean;
     usedToday?: number;
     editDisabledReason?: string;
     selectedAutomation?: Automation;
     isRunPending?: boolean;
+    initialPath?: string;
   } = {}) => {
-    const history = createMemoryHistory({ initialEntries: ['/automations/automation-1'] });
+    const history = createMemoryHistory({ initialEntries: [initialPath] });
     const flyout = (currentAutomation: Automation) => (
       <I18nProvider>
         <Router history={history}>
@@ -140,6 +148,72 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
   const startEditing = () => fireEvent.click(screen.getByTestId('automationEditButton'));
   const renameTo = (name: string) =>
     fireEvent.change(screen.getByTestId('automationName'), { target: { value: name } });
+
+  it('opens the automation run matching the linked investigation execution outside the list range', () => {
+    const startedAt = '2025-12-01T10:00:00.000Z';
+    const run = { status: 'succeeded', startedAt, investigationId: 'inv-1' };
+    const runs = [
+      { ...run, id: 'other', title: 'Other run', investigationExecutionId: 'other-execution' },
+      { ...run, id: 'target', title: 'Target run', investigationExecutionId: 'investigation-run' },
+      {
+        ...run,
+        id: 'recent',
+        title: 'Recent run',
+        startedAt: '2026-01-01T10:00:00.000Z',
+        investigationExecutionId: 'recent-execution',
+      },
+    ];
+    (useAutomationRunsInRange as jest.Mock).mockImplementation(
+      (_id: string, startedAfter: string, startedBefore: string) => ({
+        runs: runs.filter(
+          (entry) => entry.startedAt >= startedAfter && entry.startedAt <= startedBefore
+        ),
+      })
+    );
+    const { history } = renderFlyout({
+      initialPath: getNightshiftAutomationRunPath({
+        automationId: automation.id,
+        investigationExecutionId: 'investigation-run',
+        startedAt,
+      }),
+    });
+
+    expect(screen.getByRole('heading', { name: 'Target run' })).toBeVisible();
+    fireEvent.click(screen.getByTestId('automationRunDetailBack'));
+    expect(history.location.search).toBe('');
+    expect(screen.getByTestId('automationRunRow')).toHaveTextContent('Recent run');
+  });
+
+  it('keeps a selected run open when the query returns its investigation IDs', () => {
+    const run = {
+      id: 'r1',
+      status: 'running',
+      startedAt: '2026-01-01T12:00:00.000Z',
+      triggeredBy: 'manual',
+    };
+    (useAutomationRunsInRange as jest.Mock).mockReturnValue({ runs: [run] });
+    const { rerenderAutomation } = renderFlyout();
+    fireEvent.click(screen.getByRole('tab', { name: 'Run history' }));
+    fireEvent.click(screen.getByTestId('automationRunRow'));
+    expect(screen.queryByTestId('automationRunOpenInvestigation')).not.toBeInTheDocument();
+
+    (useAutomationRunsInRange as jest.Mock).mockReturnValue({
+      runs: [
+        {
+          ...run,
+          status: 'succeeded',
+          investigationId: 'inv-1',
+          investigationExecutionId: 'exec-1',
+        },
+      ],
+    });
+    rerenderAutomation(automation);
+
+    expect(screen.getByTestId('automationRunOpenInvestigation')).toHaveAttribute(
+      'href',
+      '/app/nightshift?investigationId=inv-1'
+    );
+  });
 
   it.each(['missing', 'loading', 'error'] as const)(
     'keeps Pause and Delete available while blocking editing for a %s workflow',
@@ -260,12 +334,21 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
   it.each(['manual_investigation', 'total_investigation'] as const)(
     'disables Run in Actions at the %s quota and shows its reset time',
     async (group) => {
-      (useRunQuotas as jest.Mock).mockReturnValue({
+      (useInvestigationQuotas as jest.Mock).mockReturnValue({
         data: {
           enabled: true,
-          investigationLimitsEnabled: true,
-          limits: { investigation: 0, manual_investigation: 0, total_investigation: 0, [group]: 1 },
-          counts: { investigation: 0, manual_investigation: 0, total_investigation: 0, [group]: 1 },
+          limits: {
+            automatic_investigation: null,
+            manual_investigation: null,
+            total_investigation: null,
+            [group]: 1,
+          },
+          counts: {
+            automatic_investigation: 0,
+            manual_investigation: 0,
+            total_investigation: 0,
+            [group]: 1,
+          },
           window: {
             start: '2040-01-01T00:00:00.000Z',
             resetsAt: '2040-01-02T00:00:00.000Z',

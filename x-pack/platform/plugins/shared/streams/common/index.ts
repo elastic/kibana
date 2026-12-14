@@ -59,5 +59,26 @@ export type {
   ResolveUnitIndicesResponse,
 } from './resolve_unit_indices';
 
+// Types only: the request schemas pull in zod, and the server imports them from the module.
+export type {
+  UnitPreviewNode,
+  UnitPreviewOtlpItem,
+  UnitPreviewProblemEffect,
+  UnitPreviewRecord,
+  UnitPreviewRecordStepResult,
+  UnitPreviewSampleElsewhere,
+  UnitPreviewSampleProblem,
+  UnitPreviewSampleReason,
+  UnitPreviewSampleRequest,
+  UnitPreviewSampleResponse,
+  UnitPreviewSignal,
+  UnitPreviewSimulatedRecord,
+  UnitPreviewSimulateProblem,
+  UnitPreviewSimulateRequest,
+  UnitPreviewSimulateResponse,
+  UnitPreviewSimulateStep,
+  UnitPreviewStepResult,
+} from './unit_preview';
+
 export type { StreamSummary } from './stream_summary';
 export type { PaginatedResponse } from './pagination';

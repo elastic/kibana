@@ -184,10 +184,7 @@ export function EpisodeDetailsPage({
   useBreadcrumbs('episode_details', { ruleName: episodeBreadcrumbTitle });
 
   const actualMainPanel: EpisodeDetailsMainPanel =
-    (mainPanel === 'metadata' && !showRuleDependentUi) ||
-    (mainPanel === 'action_policy_history' && !canReadExecutionHistory)
-      ? 'overview'
-      : mainPanel;
+    mainPanel === 'action_policy_history' && !canReadExecutionHistory ? 'overview' : mainPanel;
 
   const actualSidebarPanel: EpisodeDetailsSidebarPanel =
     sidebarPanel === 'runbook' && !showRuleDependentUi ? 'episode_details' : sidebarPanel;
@@ -286,11 +283,10 @@ export function EpisodeDetailsPage({
     () =>
       getEpisodeHeaderTabs({
         actualMainPanel,
-        showRuleDependentUi,
         showActionPolicyHistory: canReadExecutionHistory,
         onSelect: setMainPanel,
       }),
-    [actualMainPanel, showRuleDependentUi, canReadExecutionHistory]
+    [actualMainPanel, canReadExecutionHistory]
   );
 
   const headerBadges = useMemo(
@@ -454,7 +450,6 @@ export function EpisodeDetailsPage({
       `}
     >
       <AppHeader
-        sticky={false}
         title={episodeBreadcrumbTitle}
         back={{
           href: episodesListHref,
@@ -513,7 +508,7 @@ export function EpisodeDetailsPage({
                 <EuiPanel hasBorder={false} hasShadow={false} paddingSize="l">
                   <AlertEpisodeTimelineSection
                     episodeId={episodeId}
-                    seriesId={episode ? episode.series_id ?? null : undefined}
+                    seriesId={episode ? (episode.series_id ?? null) : undefined}
                     groupHash={groupHash}
                     services={detailsServices}
                   />

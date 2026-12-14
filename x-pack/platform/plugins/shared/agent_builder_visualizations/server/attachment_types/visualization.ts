@@ -8,8 +8,10 @@
 import {
   VISUALIZATION_ATTACHMENT_TYPE,
   isCustomContentVisualization,
+  isEditableVisualization,
   type ChartVisualizationAttachmentData,
   type VisualizationAttachmentData,
+  readAttachmentQueries,
 } from '@kbn/agent-builder-visualizations-common';
 import type {
   AttachmentResolveContext,
@@ -29,6 +31,23 @@ import { visualizationAttachmentDataSchema } from './visualization_schema';
  * How the attachment describes itself to the agent, which picks its edit path from this.
  * Lens is the fallback because attachments predating the `renderer` field are Lens.
  */
+/** What the model is told about the queries behind a visualization, one line each. */
+const describeQueries = (data: VisualizationAttachmentData): string[] => {
+  if (!isEditableVisualization(data)) {
+    return ['ES|QL: none (read-only: built on a data view)'];
+  }
+  const queries = readAttachmentQueries(data);
+  // Custom content is the only editable renderer that can be static.
+  if (queries.length === 0) return ['ES|QL: none (static content)'];
+  if (queries.length === 1) return [`ES|QL: ${queries[0]}`];
+  return queries.map(
+    (query, position) =>
+      `ES|QL, read by the template as ${
+        position === 0 ? 'rows' : `queries[${position}].rows`
+      }: ${query}`
+  );
+};
+
 const describeKind = (data: VisualizationAttachmentData): string => {
   if (isCustomContentVisualization(data)) {
     return 'Renderer: Custom content (HTML template)';
@@ -107,8 +126,7 @@ export const createVisualizationAttachmentType = (): AttachmentTypeDefinition<
             'Visualization attachment',
             `Query: ${data.query}`,
             describeKind(data),
-            // Custom content is the only renderer that can be static.
-            data.esql ? `ES|QL: ${data.esql}` : 'ES|QL: none (static content)',
+            ...describeQueries(data),
           ].join('\n'),
         };
       },
@@ -117,7 +135,8 @@ export const createVisualizationAttachmentType = (): AttachmentTypeDefinition<
     isReadonly: false,
 
     getAgentDescription: () => {
-      return 'A visualization attachment contains a shared visualization payload and a renderer discriminator (lens, vega, or custom_content). Vega specs live at visualization.spec; custom content HTML templates live at visualization.template. Time range can be controlled by configuring a time_range property directly on the attachment.data with from and to fields. Rendering it inline displays the visualization as a dynamic, interactive chart component in the conversation UI. Visualization attachments can also be added to dashboard compositions through dashboard panel-ingestion operations.';
+      return `A visualization attachment contains a shared visualization payload and a renderer discriminator (lens, vega, or custom_content). Vega specs live at visualization.spec; custom content HTML templates live at visualization.template. Time range can be controlled by configuring a time_range property directly on the attachment.data with from and to fields. Rendering it inline displays the visualization as a dynamic, interactive chart component in the conversation UI. Visualization attachments can also be added to dashboard compositions through dashboard panel-ingestion operations.
+Only visualizations backed by ES|QL, and custom content, can be edited. A Lens chart built on a data view is read-only: answer questions about it, and before recreating it as an ES|QL chart to apply a change, ask the user to confirm.`;
     },
 
     getTools: () => [],

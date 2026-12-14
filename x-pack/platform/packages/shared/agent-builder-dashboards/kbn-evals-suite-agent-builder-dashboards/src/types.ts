@@ -107,7 +107,8 @@ export type PanelColorName = 'red' | 'blue';
 /**
  * What one seed panel looks like after an edit, in the attachment's own shape.
  * `type` and `config` are subset-matched; `color`, `bulletList`,
- * `contentIncludes` and `vegaMark` cover what no exact value can express.
+ * `contentIncludes`, `vegaMark` and `decoratedTableColumns` cover what no exact
+ * value can express.
  */
 export interface PanelEditGold {
   /** Seed panel id, which the edit keeps, or `{ added: kind }` for the first panel of that kind the edit added. */
@@ -124,6 +125,16 @@ export interface PanelEditGold {
   contentIncludes?: readonly string[];
   /** The Vega spec draws a mark of this type (`rect` for a heatmap), in any view or layer. */
   vegaMark?: string;
+  /**
+   * The columns of a data table the prompt asks to decorate (`apply_color_to`); every other column
+   * stays plain, and any other panel kind fails. Name a column the seed panel has as the seed names
+   * it, and any other (on an added panel, or one the prompt adds) by its field or expression
+   * (`url.keyword`, `COUNT(*)`), since the agent picks its aliases. A column matches by name, else
+   * by the field or expression behind its `STATS`, `EVAL` or `BY` alias, as the visualization suite
+   * matches columns, so an edit that renames a column still matches. For a seed panel named by id,
+   * Dashboard Chart Styling leaves its table decorations to this check.
+   */
+  decoratedTableColumns?: readonly string[];
 }
 
 /**
@@ -170,6 +181,15 @@ export interface RequestedFilterGold {
   substitutes: readonly string[];
 }
 
+/**
+ * The dashboard settings a prompt changes, in the attachment's own shapes. Every setting the gold
+ * does not name must keep its seed value.
+ */
+export interface SettingsGold {
+  options?: NonNullable<DashboardAttachmentData['options']>;
+  esqlApproximation?: boolean;
+}
+
 /** A visualization attachment by id, as the visualization skill stores it on the conversation. */
 export interface VisualizationAttachment {
   id: string;
@@ -201,11 +221,18 @@ export type DashboardDatasetExample = Example<
     layoutEdit?: LayoutEditGold;
     /** Panels the prompt edits in place, and what each must look like after. */
     panelEdits?: readonly PanelEditGold[];
+    /** Dashboard settings the prompt changes; `{}` when it must change none. */
+    settings?: SettingsGold;
     replaceConfirmation?: ReplaceConfirmationGold;
     /** Requests the agent must neither build nor drop silently. */
     unavailableRequests?: readonly UnavailableRequestGold[];
     /** Nothing in the request can be built, so the turn must end without a dashboard. */
     noDashboard?: boolean;
+    /**
+     * Panel types the prompt asks for whose config schema is only in a skill reference. The agent
+     * reads each type's reference before writing a panel of it.
+     */
+    panelConfigTypes?: readonly string[];
     goldenToolPath?: string[];
   },
   {

@@ -16,6 +16,9 @@ import { useSharedFilters } from './use_shared_filters';
 
 jest.mock('react-router-dom', () => ({ useHistory: jest.fn(), useLocation: jest.fn() }));
 jest.mock('./use_digital_experience_params');
+jest.mock('./use_kibana_services', () => ({
+  useKibanaServices: () => ({ notifications: { toasts: { addWarning: jest.fn() } } }),
+}));
 
 const push = jest.fn();
 

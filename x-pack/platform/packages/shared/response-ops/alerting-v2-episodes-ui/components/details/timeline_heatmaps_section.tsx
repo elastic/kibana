@@ -71,6 +71,7 @@ export const AlertEpisodeTimelineHeatmapsSection = ({
     <EuiPanel hasBorder paddingSize="m" data-test-subj="alertingV2EpisodeTimelineHeatmapsSection">
       <React.Suspense fallback={<HeatmapSkeleton />}>
         <AlertEpisodeAlertTimeline
+          key={episodeId}
           statusRows={statusRows}
           severityRows={severityRows}
           collapsedEventLimit={collapsedEventLimit}

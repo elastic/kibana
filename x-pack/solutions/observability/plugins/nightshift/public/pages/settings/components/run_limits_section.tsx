@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getEbtProps } from '@kbn/ebt-click';
 import type { ReactNode } from 'react';
 import React from 'react';
 import {
@@ -18,19 +19,16 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import {
-  isInvestigationRunQuotaGroup,
-  isRunQuotaReached,
-  type RunQuotaGroup,
-} from '@kbn/significant-events-plugin/common';
+import { isRunQuotaReached, type RunQuotaGroup } from '@kbn/significant-events-plugin/common';
 import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
+import { getEbtLabelProps } from '../../../common/ebt_label_props';
 import {
   isDetectionRunQuotaGroup,
   RunQuotaReachedCallout,
 } from '../../../components/ui/run_quota_reached_callout';
 import { isFiniteRunLimit, RUN_QUOTA_GROUPS } from './run_limit_draft';
 import { RunLimitRow, RUN_QUOTA_GROUP_LABELS } from './run_limit_row';
-import { RunQuotaExhaustionCallout } from './run_quota_exhaustion_callout';
 import { SettingsSectionRow } from './settings_section';
 import type { RunLimitsForm } from './use_run_limits_form';
 
@@ -38,14 +36,12 @@ export const RunLimitsSection = ({
   groups = RUN_QUOTA_GROUPS,
   form,
   description,
-  exhaustionCallouts,
   onSave,
   onConfirmSave,
 }: {
   groups?: readonly RunQuotaGroup[];
   form: RunLimitsForm;
   description?: ReactNode;
-  exhaustionCallouts: 'automations' | 'groups';
   onSave: () => Promise<void>;
   onConfirmSave: () => Promise<void>;
 }) => {
@@ -110,16 +106,6 @@ export const RunLimitsSection = ({
 
         {!quotas.isLoading && !quotas.isError && response && draftState && (
           <>
-            {exhaustionCallouts === 'automations' ? (
-              <RunQuotaExhaustionCallout
-                enabled={response.enabled}
-                investigationLimitsEnabled={response.investigationLimitsEnabled}
-                limits={response.limits}
-                counts={response.counts}
-                groups={groups.filter(isInvestigationRunQuotaGroup)}
-              />
-            ) : null}
-
             <EuiForm component="div">
               {sharedSwitch ? (
                 <>
@@ -133,6 +119,17 @@ export const RunLimitsSection = ({
                       disabled={!canManage || isSaving}
                       onChange={(event) => setInvestigationLimitsEnabled(event.target.checked)}
                       data-test-subj="nightshiftRunLimitsEnabledSwitch"
+                      {...getEbtProps({
+                        action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_INVESTIGATION_LIMITS,
+                        element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                      })}
+                      labelProps={getEbtLabelProps(
+                        {
+                          action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_INVESTIGATION_LIMITS,
+                          element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                        },
+                        !canManage || isSaving
+                      )}
                     />
                   </EuiFormRow>
                   <EuiSpacer size="m" />
@@ -140,7 +137,6 @@ export const RunLimitsSection = ({
               ) : null}
               {groups.map((group, index) => {
                 const showGroupCallout =
-                  exhaustionCallouts === 'groups' &&
                   isDetectionRunQuotaGroup(group) &&
                   isRunQuotaReached({
                     group,

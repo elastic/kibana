@@ -8,13 +8,18 @@
 import Boom from '@hapi/boom';
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+  NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { createAgentNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { LockManagerService } from '@kbn/lock-manager';
+import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from '../managed_workflows/constants';
 import { BOUND_WORKFLOW_IDS } from './bound_workflows';
 import { getBoundInvestigationWorkflowId } from './constants';
 import { createInvestigatorServiceAccountService } from './investigator_service_account';
@@ -141,6 +146,8 @@ const setup = ({
   const listInstalledWorkflowStates = jest.fn().mockResolvedValue([]);
   const scheduleSourceVolumeTask = jest.fn().mockResolvedValue(undefined);
   const removeSourceVolumeTask = jest.fn().mockResolvedValue(undefined);
+  const scheduleDetectionSnapshotTask = jest.fn().mockResolvedValue(undefined);
+  const removeDetectionSnapshotTask = jest.fn().mockResolvedValue(undefined);
   const lock = { held: false };
   const withLock = jest.fn(async (_lockId: string, callback: () => Promise<unknown>) => {
     lock.held = true;
@@ -151,6 +158,7 @@ const setup = ({
     }
   });
   const lockManager = { withLock } as unknown as LockManagerService;
+  const logger = loggingSystemMock.createLogger();
   const service = createInvestigatorServiceAccountService({
     core,
     workflowsExtensions,
@@ -165,9 +173,11 @@ const setup = ({
     listInstalledWorkflowStates,
     scheduleSourceVolumeTask,
     removeSourceVolumeTask,
+    scheduleDetectionSnapshotTask,
+    removeDetectionSnapshotTask,
     isUniversalAlertingAvailable: () => true,
     isServerless,
-    logger: loggingSystemMock.createLogger(),
+    logger,
   });
   return {
     service,
@@ -183,14 +193,23 @@ const setup = ({
     listInstalledWorkflowStates,
     scheduleSourceVolumeTask,
     removeSourceVolumeTask,
+    scheduleDetectionSnapshotTask,
+    removeDetectionSnapshotTask,
     lock,
     withLock,
+    logger,
   };
 };
 
 describe('createInvestigatorServiceAccountService', () => {
   it('binds the workflows to the accounts it is given, and keeps the automations account on the entry point', async () => {
-    const { service, serviceAccounts, managedWorkflows, scheduleSourceVolumeTask } = setup();
+    const {
+      service,
+      serviceAccounts,
+      managedWorkflows,
+      scheduleSourceVolumeTask,
+      scheduleDetectionSnapshotTask,
+    } = setup();
 
     const status = await service.enable(request, SPACE_ID, IDS);
 
@@ -200,6 +219,7 @@ describe('createInvestigatorServiceAccountService', () => {
       ...BOUND_WORKFLOW_IDS,
     ]);
     expect(scheduleSourceVolumeTask).toHaveBeenCalledWith(request);
+    expect(scheduleDetectionSnapshotTask).toHaveBeenCalledWith(request);
     for (const [, id, options] of managedWorkflows.install.mock.calls) {
       expect(options).toEqual({
         spaceId: SPACE_ID,
@@ -338,7 +358,7 @@ describe('createInvestigatorServiceAccountService', () => {
     expect(setServiceAccount).toHaveBeenCalledTimes(1);
   });
 
-  it('turns a disabled entry point back on', async () => {
+  it('turns a disabled entry point back on, and the failure sweep that installs disabled', async () => {
     const { service, updateWorkflow } = setup({ enabled: false });
 
     await expect(service.enable(request, SPACE_ID, IDS)).resolves.toMatchObject({ enabled: true });
@@ -348,6 +368,33 @@ describe('createInvestigatorServiceAccountService', () => {
       SPACE_ID,
       request
     );
+    expect(updateWorkflow).toHaveBeenCalledWith(
+      `${NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID}-${SPACE_ID}`,
+      { enabled: true },
+      SPACE_ID,
+      request
+    );
+  });
+
+  it('removes the legacy per-space failure sweep once the bound workflows are installed', async () => {
+    const { service, managedWorkflows } = setup();
+
+    await service.enable(request, SPACE_ID, IDS);
+    expect(managedWorkflows.uninstall).toHaveBeenCalledWith(
+      NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER,
+      NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+      { spaceId: SPACE_ID, workflowIdSuffix: SPACE_ID }
+    );
+    expect(managedWorkflows.uninstall.mock.invocationCallOrder[0]).toBeGreaterThan(
+      Math.max(...managedWorkflows.install.mock.invocationCallOrder)
+    );
+  });
+
+  it('completes setup when the legacy failure sweep cannot be removed', async () => {
+    const { service, managedWorkflows } = setup();
+    managedWorkflows.uninstall.mockRejectedValueOnce(new Error('denied'));
+
+    await expect(service.enable(request, SPACE_ID, IDS)).resolves.toMatchObject({ enabled: true });
   });
 
   it('refuses callers without manage_security before writing anything', async () => {
@@ -515,13 +562,14 @@ describe('createInvestigatorServiceAccountService', () => {
     );
   });
 
-  it('removes the source volume task once the last space is disabled', async () => {
+  it('removes the telemetry tasks once the last space is disabled', async () => {
     const {
       service,
       managedWorkflows,
       listInstalledWorkflowStates,
       scheduleSourceVolumeTask,
       removeSourceVolumeTask,
+      removeDetectionSnapshotTask,
     } = setup();
     listInstalledWorkflowStates.mockResolvedValue([
       { workflowId: 'other-workflow-marketing', spaceId: 'marketing' },
@@ -530,6 +578,7 @@ describe('createInvestigatorServiceAccountService', () => {
     await service.disable(request, SPACE_ID);
 
     expect(removeSourceVolumeTask).toHaveBeenCalledTimes(1);
+    expect(removeDetectionSnapshotTask).toHaveBeenCalledTimes(1);
     expect(scheduleSourceVolumeTask).not.toHaveBeenCalled();
     expect(removeSourceVolumeTask.mock.invocationCallOrder[0]).toBeGreaterThan(
       Math.max(...managedWorkflows.uninstall.mock.invocationCallOrder)
@@ -584,6 +633,40 @@ describe('createInvestigatorServiceAccountService', () => {
       check: true,
       remove: true,
     });
+  });
+
+  it('holds the lifecycle lock until every telemetry task removal settles', async () => {
+    const {
+      service,
+      lock,
+      listInstalledWorkflowStates,
+      removeSourceVolumeTask,
+      removeDetectionSnapshotTask,
+    } = setup();
+    listInstalledWorkflowStates.mockResolvedValue([]);
+    removeSourceVolumeTask.mockRejectedValue(new Error('task index unavailable'));
+    let heldWhenRemovalSettled: boolean | undefined;
+    const slowRemoval = new Promise<void>((resolve) => setImmediate(resolve)).then(() => {
+      heldWhenRemovalSettled = lock.held;
+    });
+    removeDetectionSnapshotTask.mockReturnValue(slowRemoval);
+
+    await service.disable(request, SPACE_ID);
+    await slowRemoval;
+
+    expect(heldWhenRemovalSettled).toBe(true);
+  });
+
+  it('logs every telemetry task change that fails', async () => {
+    const { service, logger, scheduleSourceVolumeTask, scheduleDetectionSnapshotTask } = setup();
+    scheduleSourceVolumeTask.mockRejectedValue(new Error('source volume failure'));
+    scheduleDetectionSnapshotTask.mockRejectedValue(new Error('detection snapshot failure'));
+
+    await service.enable(request, SPACE_ID, IDS);
+
+    expect(logger.error).toHaveBeenCalledWith(
+      'Failed to schedule the telemetry tasks: source volume failure; detection snapshot failure'
+    );
   });
 
   it('continues setup and teardown when the telemetry task cannot be changed', async () => {

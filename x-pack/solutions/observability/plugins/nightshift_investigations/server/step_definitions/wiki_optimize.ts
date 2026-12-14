@@ -5,22 +5,17 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { AnalyticsServiceSetup, CoreStart, Logger } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import { MAX_KEYWORD_LENGTH } from '../../common';
 import type { InvestigationToolCall } from '../decision_trees/accessed_trees';
 import { runWikiOptimize } from '../wiki/register_wiki';
-import {
-  appliedWriteSchema,
-  investigationRoundInputsSchema,
-  withToolResults,
-} from '../investigation_round';
+import { withToolResults } from '../investigation_round';
+import { trackBackgroundActivity, type NightshiftTelemetryClient } from '../telemetry';
 import { withNightshiftBackgroundSpan } from '../tracing';
 import { withTimeout } from './with_timeout';
+import { wikiOptimizeStepCommonDefinition } from '../../common/workflows/steps/wiki_optimize';
 
 /**
  * Bounds the post-round optimizer. It runs non-blocking, so a stall does not hold up an
@@ -36,6 +31,7 @@ export const wikiOptimizeStepDefinition = ({
   getSavedObjects,
   getUiSettings,
   analytics,
+  telemetry,
   logger,
   isEnabled,
 }: {
@@ -44,53 +40,12 @@ export const wikiOptimizeStepDefinition = ({
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   analytics: AnalyticsServiceSetup;
+  telemetry?: NightshiftTelemetryClient;
   logger: Logger;
   isEnabled?: () => boolean;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.wikiOptimize',
-    label: 'Optimize Nightshift Wiki',
-    category: StepCategory.Ai,
-    description:
-      'Proposes Wiki edits from a completed investigation round and writes them ' +
-      'to the Context Engine AI index. sandbox_id identifies the workspace this round used; ' +
-      'the optimizer currently reads the transcript, not the sandbox files.',
-    inputSchema: z.object({
-      ...investigationRoundInputsSchema,
-      agent_id: z.string().max(1024).optional().describe('Agent id that produced the round.'),
-      sandbox_id: z
-        .string()
-        .max(1024)
-        .optional()
-        .describe('Workspace key from nightshift.obtainSandbox. Already space-scoped.'),
-      connector_id: z
-        .string()
-        .max(MAX_KEYWORD_LENGTH)
-        .optional()
-        .describe('Strict model override for a direct run. Fails when the id does not resolve.'),
-      round_connector_id: z
-        .string()
-        .max(MAX_KEYWORD_LENGTH)
-        .optional()
-        .describe('Inference connector the triggering agent used for this round.'),
-      background_trace_id: z
-        .string()
-        .max(128)
-        .optional()
-        .describe('Deterministic T_background trace id from materialize.'),
-    }),
-    outputSchema: z.object({
-      status: z.literal('ok').describe('The optimizer finished without throwing.'),
-      skipped: z.boolean().optional(),
-      opened_ids: z
-        .array(z.string())
-        .optional()
-        .describe('Canonical Wiki page ids opened by the investigator this round.'),
-      applied_writes: z
-        .array(appliedWriteSchema)
-        .optional()
-        .describe('Wiki page writes applied during this round.'),
-    }),
+    ...wikiOptimizeStepCommonDefinition,
     handler: async (context) => {
       if (isEnabled && !isEnabled()) {
         context.logger.info('Skipped Wiki optimize (flag off)');
@@ -104,6 +59,7 @@ export const wikiOptimizeStepDefinition = ({
         {
           name: 'nightshift.wikiOptimize',
           traceId: context.input.background_trace_id || execution.id,
+          foregroundTraceId: context.input.round_trace_id,
           roundId: context.input.round_id,
           conversationId: context.input.conversation_id,
           spaceId: workflow.spaceId,
@@ -114,35 +70,46 @@ export const wikiOptimizeStepDefinition = ({
           logger,
         },
         async (span) => {
-          const res = await withTimeout(
-            (signal) =>
-              runWikiOptimize({
-                request,
-                agentId: context.input.agent_id,
-                userMessage: context.input.prompt,
-                assistantMessage: context.input.response,
-                toolCalls: withToolResults(
-                  (context.input.tool_calls ?? []) as InvestigationToolCall[],
-                  context.input.tool_results ?? []
-                ),
-                esClient: context.contextManager.getScopedEsClient(),
-                spaceId: workflow.spaceId,
-                interactionId: execution.id,
-                signal,
-                analytics,
-                conversationId: context.input.conversation_id,
-                roundId: context.input.round_id,
-                roundIndex: context.input.round_index,
-                requestedConnectorId: context.input.connector_id,
-                roundConnectorId: context.input.round_connector_id,
-                logger,
-                getAgentBuilder,
-                getInference,
-                getSavedObjects,
-                getUiSettings,
-              }),
-            OPTIMIZE_TIMEOUT_MS,
-            `Wiki optimize timed out after ${OPTIMIZE_TIMEOUT_MS}ms`
+          const res = await trackBackgroundActivity(
+            {
+              telemetry,
+              activity: 'wiki_optimize',
+              workflowExecutionId: execution.id,
+              conversationId: context.input.conversation_id,
+              roundId: context.input.round_id,
+            },
+            (modelUsage) =>
+              withTimeout(
+                (signal) =>
+                  runWikiOptimize({
+                    request,
+                    agentId: context.input.agent_id,
+                    userMessage: context.input.prompt,
+                    assistantMessage: context.input.response,
+                    toolCalls: withToolResults(
+                      (context.input.tool_calls ?? []) as InvestigationToolCall[],
+                      context.input.tool_results ?? []
+                    ),
+                    esClient: context.contextManager.getScopedEsClient(),
+                    spaceId: workflow.spaceId,
+                    interactionId: execution.id,
+                    signal,
+                    analytics,
+                    conversationId: context.input.conversation_id,
+                    roundId: context.input.round_id,
+                    roundIndex: context.input.round_index,
+                    requestedConnectorId: context.input.connector_id,
+                    roundConnectorId: context.input.round_connector_id,
+                    logger,
+                    getAgentBuilder,
+                    getInference,
+                    getSavedObjects,
+                    getUiSettings,
+                    modelUsage,
+                  }),
+                OPTIMIZE_TIMEOUT_MS,
+                `Wiki optimize timed out after ${OPTIMIZE_TIMEOUT_MS}ms`
+              )
           );
           if (res?.openedIds) {
             span?.setAttribute('nightshift.opened_ids', JSON.stringify(res.openedIds));

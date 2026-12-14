@@ -15,7 +15,7 @@ export interface SourceCreationFormData {
   signals: SourceSignal[];
 }
 
-export type SourceNameValidationError = 'required' | 'duplicate';
+export type SourceNameValidationError = 'required' | 'duplicate' | 'removedUnsaved';
 
 export interface SourceCreationFormErrors {
   sourceName?: SourceNameValidationError;
@@ -27,30 +27,37 @@ const normalizeSourceName = (sourceName: string): string => sourceName.trim().to
 const getSourceNameValidationError = ({
   sourceName,
   unitDefinition,
+  mapUnitDefinition = unitDefinition,
 }: {
   sourceName: string;
   unitDefinition: Unit;
+  mapUnitDefinition?: Unit;
 }): SourceNameValidationError | undefined => {
   const normalizedSourceName = normalizeSourceName(sourceName);
   if (!normalizedSourceName) {
     return 'required';
   }
-
-  return getUnitSources(unitDefinition).some(
-    ({ name }) => name && normalizeSourceName(name) === normalizedSourceName
-  )
-    ? 'duplicate'
-    : undefined;
+  const usesName = (unit: Unit) =>
+    getUnitSources(unit).some(
+      ({ name }) => name && normalizeSourceName(name) === normalizedSourceName
+    );
+  if (usesName(mapUnitDefinition)) {
+    return 'duplicate';
+  }
+  return usesName(unitDefinition) ? 'removedUnsaved' : undefined;
 };
 
 export const getSourceCreationFormErrors = ({
   formData: { sourceName, sourceType, signals },
   unitDefinition,
+  mapUnitDefinition,
 }: {
   formData: SourceCreationFormData;
+  /** A new source is saved at once next to the saved one, so a removed source keeps its name. */
   unitDefinition: Unit;
+  mapUnitDefinition?: Unit;
 }): SourceCreationFormErrors => ({
-  sourceName: getSourceNameValidationError({ sourceName, unitDefinition }),
+  sourceName: getSourceNameValidationError({ sourceName, unitDefinition, mapUnitDefinition }),
   signals: sourceTypeSelectsSignals(sourceType) && signals.length === 0 ? 'required' : undefined,
 });
 

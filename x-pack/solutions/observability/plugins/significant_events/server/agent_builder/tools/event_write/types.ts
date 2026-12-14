@@ -44,7 +44,7 @@ interface EventsWriteResultBase {
   status: SignificantEvent['status'];
   written: true;
   /** Set when the stored title and symptom_hypothesis were preserved because this continuation
-   *  introduced no new rule UUIDs — preventing identity hijack by an unrelated condition. */
+   *  introduced no new confirming rule UUIDs — preventing identity hijack by an unrelated condition. */
   narrative_preserved?: true;
   severity: Severity;
 }
@@ -88,6 +88,26 @@ export interface EventsWriteHeldResult {
   deactivated_at: string;
 }
 
+/** One rule an item holds that another live event already confirms, with that event. */
+export interface HeldRule {
+  rule_uuid: string;
+  event_id: string;
+}
+
+/** An item that would make a rule a confirmed member of a second live event: nothing was written. */
+export interface EventsWriteRuleHeldResult {
+  index: number;
+  event_id: string;
+  /** Status of the event the item targeted; absent when the item would create a new event. */
+  status?: SignificantEvent['status'];
+  written: false;
+  skipped: true;
+  reason: 'rule_held_by_event';
+  existing_event_id: string;
+  /** Every rule of the item that a live event confirms, with its holder. */
+  held_rules: HeldRule[];
+}
+
 export interface EventsWriteNoOpResult {
   index: number;
   event_id: string;
@@ -107,7 +127,7 @@ export interface EventsWriteFailureResult {
   /** Absent: a rejected item never reached the lifecycle. */
   status?: SignificantEvent['status'];
   written: false;
-  reason: 'bulk_error' | 'duplicate_in_batch' | 'superseded' | 'unknown_event_id';
+  reason: 'bulk_error' | 'duplicate_in_batch' | 'superseded' | 'unknown_event_id' | 'rejected_item';
   error: CompactBulkError;
 }
 
@@ -154,6 +174,7 @@ export type EventsWriteBulkResult =
   | EventsWriteResult
   | EventsWriteDuplicateResult
   | EventsWriteHeldResult
+  | EventsWriteRuleHeldResult
   | EventsWriteNoOpResult
   | EventsWriteFailureResult;
 

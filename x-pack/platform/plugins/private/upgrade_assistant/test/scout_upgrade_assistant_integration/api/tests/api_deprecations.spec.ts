@@ -8,7 +8,7 @@
 import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
 import {
-  cleanKibanaSavedObjects,
+  deleteTestRoutesDeprecationsCounters,
   expectedSuiteUsageCounters,
   getApiDeprecations,
   getDeprecations,
@@ -22,18 +22,19 @@ import {
 // bail-on-first-failure ordering primitive for cross-test state, so the
 // migration consolidates those steps into a single linear test that walks the
 // same scenario top-to-bottom. The numbered comments below mark each step.
-apiTest.describe.skip(
+apiTest.describe(
   'Upgrade Assistant API deprecations',
-  { tag: testData.UPGRADE_ASSISTANT_INTEGRATION_TAGS },
+  { tag: testData.UPGRADE_ENVIRONMENT_ONLY_INTEGRATION_TAGS },
   () => {
     apiTest(
       'tracks deprecated API calls and resolution state',
-      async ({ apiClient, esClient, samlAuth }) => {
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
         const headers = { ...testData.COMMON_HEADERS, ...cookieHeader };
 
-        // Step 1: clean saved objects and assert no deprecations exist at baseline
-        await cleanKibanaSavedObjects(esClient);
+        // Step 1: clear the deprecation counters owned by the test routes and assert no
+        // deprecations exist at baseline
+        await deleteTestRoutesDeprecationsCounters(kbnClient);
 
         const initialDeprecations = await getDeprecations(apiClient, cookieHeader);
         expect(initialDeprecations).toHaveLength(0);

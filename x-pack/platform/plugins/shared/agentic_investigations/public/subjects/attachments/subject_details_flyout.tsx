@@ -70,6 +70,7 @@ export const SubjectDetailsFlyout = ({
     const {
       http,
       notifications,
+      application,
       uiSettings,
       userProfile,
       data,
@@ -89,6 +90,7 @@ export const SubjectDetailsFlyout = ({
           services={{
             http,
             notifications,
+            application,
             uiSettings,
             userProfile,
             data,
