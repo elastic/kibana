@@ -125,11 +125,16 @@ const toVitalHistograms = (row: EsqlRow): SessionDocument['web_vital_histograms'
     ).filter(([, histogram]) => histogram !== undefined)
   );
 
+/**
+ * A document id that is the same for the same `parts`, and short and URL-safe whatever their length,
+ * as Elasticsearch takes ids of at most 512 bytes.
+ */
+export const hashedDocumentId = (parts: ReadonlyArray<string | null>): string =>
+  createHash('sha256').update(JSON.stringify(parts)).digest('base64url');
+
 /** The document id of a session: the same id can be reused by another application. */
 export const sessionDocumentId = (serviceName: string, sessionId: string): string =>
-  createHash('sha256')
-    .update(JSON.stringify([serviceName, sessionId]))
-    .digest('base64url');
+  hashedDocumentId([serviceName, sessionId]);
 
 /** The lowercased values, without repeats, that a search of the summaries matches. */
 export const searchValues = (values: Array<string | null>): string[] => [

@@ -5,18 +5,20 @@
  * 2.0.
  */
 
-import { createHash } from 'crypto';
+import { compact, maxBy } from 'lodash';
+import { parseSamplePayload } from '../../../common/mobile/network';
 import { numberOr, stringOrNull } from '../../lib/helpers/values';
-import { ROLLUP_KEY_COLUMNS, ROLLUP_SAMPLE_SEPARATOR } from './mobile_request_rollup_queries';
+import { ROLLUP_KEY_COLUMNS } from './mobile_request_rollup_queries';
 import type { MobileRequestRollupDocument, MobileRequestSample } from './mobile_requests_index';
 import type { PlacedDocument } from './sessions_platforms';
-import type { EsqlRow } from './summary_documents';
+import { hashedDocumentId, type EsqlRow } from './summary_documents';
 
 /** A rollup with where it goes. */
 export interface MobileRequestRollup extends PlacedDocument {
   document: MobileRequestRollupDocument;
 }
 
+/** The rollup query's columns that add up over a key's rows, each into its document field. */
 const COUNTERS = [
   'count',
   'with_outcome',
@@ -26,52 +28,38 @@ const COUNTERS = [
   'server_errors',
   'network_failures',
   'raw_spans',
-] as const;
+] as const satisfies ReadonlyArray<keyof MobileRequestRollupDocument>;
 
-/**
- * A rollup's id: a hash of its key and window, so rolling a window up again overwrites it, and a
- * long endpoint can't take the id past Elasticsearch's 512 bytes.
- */
+type Counters = Record<(typeof COUNTERS)[number], number>;
+
+/** A rollup's id, from its key and window, so rolling a window up again overwrites it. */
 export const rollupDocumentId = (row: EsqlRow): string =>
-  createHash('sha256')
-    .update(JSON.stringify(ROLLUP_KEY_COLUMNS.map((column) => stringOrNull(row[column]))))
-    .digest('base64url');
+  hashedDocumentId(ROLLUP_KEY_COLUMNS.map((column) => stringOrNull(row[column])));
 
-/** The sample request of a `TOP` payload: its start, then its trace id. */
-const sampleOf = (payload: unknown, durationMs: unknown): MobileRequestSample | null => {
+/** The sample request of a `TOP` payload and its duration, `null` when either is malformed. */
+const sampleOf = (
+  payload: EsqlRow[string],
+  durationMs: EsqlRow[string]
+): MobileRequestSample | null => {
   const text = stringOrNull(payload);
-  const separatorAt = text?.indexOf(ROLLUP_SAMPLE_SEPARATOR) ?? -1;
   const duration = numberOr(durationMs, NaN);
-  if (!text || separatorAt < 0 || Number.isNaN(duration)) {
-    return null;
-  }
-  const start = new Date(text.slice(0, separatorAt));
-  const traceId = text.slice(separatorAt + ROLLUP_SAMPLE_SEPARATOR.length);
-  return traceId && !Number.isNaN(start.getTime())
-    ? { duration_ms: duration, trace_id: traceId, start: start.toISOString() }
+  const parsed = text && Number.isFinite(duration) ? parseSamplePayload(text) : null;
+  return parsed
+    ? { duration_ms: duration, trace_id: parsed.traceId, start: parsed.startTime }
     : null;
 };
 
+/** The slower of two samples; the first one on a tie. */
 const slower = (
   one: MobileRequestSample | null,
   other: MobileRequestSample | null
-): MobileRequestSample | null =>
-  !one || (other && other.duration_ms > one.duration_ms) ? other : one;
+): MobileRequestSample | null => maxBy(compact([one, other]), 'duration_ms') ?? null;
 
 /**
  * The most values a rollup's duration histogram keeps: a minute of one endpoint with more distinct
  * milliseconds is stored at fewer significant digits, its counts, time and samples still exact.
  */
 export const MAX_HISTOGRAM_VALUES = 10_000;
-
-/** `value` rounded to `digits` significant digits. */
-const toSignificant = (value: number, digits: number): number => {
-  if (value === 0) {
-    return 0;
-  }
-  const scale = 10 ** Math.max(0, Math.floor(Math.log10(Math.abs(value))) + 1 - digits);
-  return Math.round(value / scale) * scale;
-};
 
 /**
  * A rollup's duration histogram, ascending as the `histogram` field takes it, at the most
@@ -85,7 +73,7 @@ export const toDurationHistogram = (
   for (let digits = 6; merged.size > maxValues && digits >= 1; digits--) {
     const coarser = new Map<number, number>();
     for (const [value, count] of histogram) {
-      const bucket = toSignificant(value, digits);
+      const bucket = Number(value.toPrecision(digits));
       coarser.set(bucket, (coarser.get(bucket) ?? 0) + count);
     }
     merged = coarser;
@@ -98,44 +86,100 @@ export const toDurationHistogram = (
   };
 };
 
-const emptyDocument = (
-  row: EsqlRow,
+/** What a key's rows add up to, before it becomes a document. */
+interface RollupAccumulator {
+  /** The first row of the key, which holds its key columns. */
+  keyRow: EsqlRow;
+  window: string;
+  service: string;
+  method: string;
+  counters: Counters;
+  durationSumMs: number;
+  timed: number;
+  /** Requests per whole millisecond of duration. */
+  histogram: Map<number, number>;
+  slowest: MobileRequestSample | null;
+  slowestFailed: MobileRequestSample | null;
+}
+
+const newAccumulator = (
+  keyRow: EsqlRow,
   window: string,
   service: string,
-  method: string,
-  generation: number
-): MobileRequestRollupDocument => ({
-  '@timestamp': window,
-  service: { name: service },
-  environment: stringOrNull(row.environment),
-  environment_name: stringOrNull(row.environment_name),
-  os: { name: stringOrNull(row.os_name) },
-  release: stringOrNull(row.release),
-  http: { method },
-  host: stringOrNull(row.host),
-  endpoint: stringOrNull(row.endpoint),
-  network: {
-    connection_type: stringOrNull(row.connection_type),
-    carrier: stringOrNull(row.carrier),
-  },
-  count: 0,
-  with_outcome: 0,
-  successes: 0,
-  redirects: 0,
-  client_errors: 0,
-  server_errors: 0,
-  network_failures: 0,
-  duration: {
-    sum_ms: 0,
+  method: string
+): RollupAccumulator => ({
+  keyRow,
+  window,
+  service,
+  method,
+  counters: {
     count: 0,
-    histogram: { values: [], counts: [] },
-    histogram_rounded: false,
+    with_outcome: 0,
+    successes: 0,
+    redirects: 0,
+    client_errors: 0,
+    server_errors: 0,
+    network_failures: 0,
+    raw_spans: 0,
   },
+  durationSumMs: 0,
+  timed: 0,
+  histogram: new Map(),
   slowest: null,
-  slowest_failed: null,
-  raw_spans: 0,
-  generation,
+  slowestFailed: null,
 });
+
+const addRow = (rollup: RollupAccumulator, row: EsqlRow): void => {
+  for (const counter of COUNTERS) {
+    rollup.counters[counter] += numberOr(row[counter], 0);
+  }
+  const timed = numberOr(row.timed, 0);
+  rollup.durationSumMs += numberOr(row.sum_ms, 0);
+  rollup.timed += timed;
+  const ms = numberOr(row.ms, NaN);
+  if (timed > 0 && Number.isFinite(ms)) {
+    rollup.histogram.set(ms, (rollup.histogram.get(ms) ?? 0) + timed);
+  }
+  rollup.slowest = slower(rollup.slowest, sampleOf(row.slowest_sample, row.slowest_ms));
+  rollup.slowestFailed = slower(
+    rollup.slowestFailed,
+    sampleOf(row.slowest_failed_sample, row.slowest_failed_ms)
+  );
+};
+
+const toRollupDocument = (
+  rollup: RollupAccumulator,
+  generation: number,
+  maxHistogramValues: number
+): MobileRequestRollupDocument => {
+  const { keyRow, window, service, method, counters, durationSumMs, timed, histogram } = rollup;
+  const { values, counts, rounded } = toDurationHistogram(histogram, maxHistogramValues);
+  return {
+    '@timestamp': window,
+    service: { name: service },
+    environment: stringOrNull(keyRow.environment),
+    environment_name: stringOrNull(keyRow.environment_name),
+    os: { name: stringOrNull(keyRow.os_name) },
+    release: stringOrNull(keyRow.release),
+    http: { method },
+    host: stringOrNull(keyRow.host),
+    endpoint: stringOrNull(keyRow.endpoint),
+    network: {
+      connection_type: stringOrNull(keyRow.connection_type),
+      carrier: stringOrNull(keyRow.carrier),
+    },
+    ...counters,
+    duration: {
+      sum_ms: durationSumMs,
+      count: timed,
+      histogram: { values, counts },
+      histogram_rounded: rounded,
+    },
+    slowest: rollup.slowest,
+    slowest_failed: rollup.slowestFailed,
+    generation,
+  };
+};
 
 /**
  * One rollup per key and window of the rollup query's rows, which come one per millisecond of
@@ -151,10 +195,7 @@ export const toMobileRequestRollups = (
     maxHistogramValues = MAX_HISTOGRAM_VALUES,
   }: { generation?: number; maxHistogramValues?: number } = {}
 ): MobileRequestRollup[] => {
-  const rollups = new Map<
-    string,
-    { document: MobileRequestRollupDocument; histogram: Map<number, number> }
-  >();
+  const rollups = new Map<string, RollupAccumulator>();
   for (const row of rows) {
     const window = stringOrNull(row.window_start);
     const service = stringOrNull(row.service);
@@ -163,45 +204,13 @@ export const toMobileRequestRollups = (
       continue;
     }
     const id = rollupDocumentId(row);
-    let rollup = rollups.get(id);
-    if (!rollup) {
-      rollup = {
-        histogram: new Map(),
-        document: emptyDocument(row, window, service, method, generation),
-      };
-      rollups.set(id, rollup);
-    }
-    const { document, histogram } = rollup;
-    for (const counter of COUNTERS) {
-      document[counter] += numberOr(row[counter], 0);
-    }
-    const timed = numberOr(row.timed, 0);
-    document.duration.sum_ms += numberOr(row.sum_ms, 0);
-    document.duration.count += timed;
-    const ms = numberOr(row.ms, NaN);
-    if (timed > 0 && Number.isFinite(ms)) {
-      histogram.set(ms, (histogram.get(ms) ?? 0) + timed);
-    }
-    document.slowest = slower(document.slowest, sampleOf(row.slowest_sample, row.slowest_ms));
-    document.slowest_failed = slower(
-      document.slowest_failed,
-      sampleOf(row.slowest_failed_sample, row.slowest_failed_ms)
-    );
+    const rollup = rollups.get(id) ?? newAccumulator(row, window, service, method);
+    rollups.set(id, rollup);
+    addRow(rollup, row);
   }
 
-  return [...rollups].map(([id, { document, histogram }]) => {
-    const { values, counts, rounded } = toDurationHistogram(histogram, maxHistogramValues);
-    const window = document['@timestamp'];
-    return {
-      document: {
-        ...document,
-        duration: {
-          ...document.duration,
-          histogram: { values, counts },
-          histogram_rounded: rounded,
-        },
-      },
-      placement: { _id: id, start: window, end: window },
-    };
-  });
+  return [...rollups].map(([id, rollup]) => ({
+    document: toRollupDocument(rollup, generation, maxHistogramValues),
+    placement: { _id: id, start: rollup.window, end: rollup.window },
+  }));
 };

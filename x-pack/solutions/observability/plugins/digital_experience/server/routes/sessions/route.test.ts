@@ -632,6 +632,19 @@ describe('sessions routes', () => {
         expect.stringContaining('Could not read the sessions status')
       );
     });
+
+    it('answers 500 without the details when the retention task read fails', async () => {
+      jest.mocked(getSessionsStatusResponse).mockResolvedValue(notSetUp);
+      jest.mocked(retentionTaskNeedsSetUp).mockRejectedValue(new Error('Task Manager is down'));
+      const { result, logger } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+      expect(await clientErrorOf(result)).toEqual(
+        expect.objectContaining({ statusCode: 500, message: LOAD_FAILED_MESSAGE })
+      );
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('Could not load the sessions retention task')
+      );
+    });
   });
 
   describe('enable', () => {
@@ -753,6 +766,16 @@ describe('sessions routes', () => {
           selection: { platforms: [], rollups: [MOBILE_REQUESTS_ROLLUPS], retention: false },
         })
       );
+    });
+
+    it('answers 500 and sets nothing up when the retention task read fails', async () => {
+      jest.mocked(retentionTaskNeedsSetUp).mockRejectedValue(new Error('Task Manager is down'));
+      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT);
+
+      expect(await clientErrorOf(result)).toEqual(
+        expect.objectContaining({ statusCode: 500, message: LOAD_FAILED_MESSAGE })
+      );
+      expect(enableSessions).not.toHaveBeenCalled();
     });
 
     it('gives the retention task alone a working key again for any reader', async () => {

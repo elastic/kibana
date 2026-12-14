@@ -140,12 +140,24 @@ export interface MobileEndpointRow {
  * Joins a sample request's start, trace id and cluster; neither an ISO timestamp, a trace id nor a
  * cluster alias has one.
  */
-const SAMPLE_SEPARATOR = ' ';
+export const SAMPLE_SEPARATOR = ' ';
 
 /**
- * The request of a `TOP` sample payload: its start, its trace id, then the remote cluster its
- * rollup is from, which is empty or absent for this cluster's.
+ * The start, trace id and remote cluster of a `TOP` sample payload, `null` when it is malformed.
+ * The cluster is empty or absent for this cluster's requests.
  */
+export const parseSamplePayload = (
+  payload: string
+): { startTime: string; traceId: string; cluster?: string } | null => {
+  const [start, traceId, cluster] = payload.split(SAMPLE_SEPARATOR);
+  const startTime = new Date(start);
+  if (!traceId || Number.isNaN(startTime.getTime())) {
+    return null;
+  }
+  return { startTime: startTime.toISOString(), traceId, ...(cluster ? { cluster } : {}) };
+};
+
+/** The request of a `TOP` sample payload and its duration. */
 const toSampleRequest = (
   sample: string | null | undefined,
   durationMs: number | null | undefined
@@ -153,20 +165,10 @@ const toSampleRequest = (
   if (!sample || durationMs == null) {
     return null;
   }
-  const [start, traceId, cluster] = sample.split(SAMPLE_SEPARATOR);
-  const startTime = new Date(start);
-  if (!traceId || Number.isNaN(startTime.getTime())) {
-    return null;
-  }
-  return {
-    traceId,
-    startTime: startTime.toISOString(),
-    durationMs,
-    backendSpanCount: null,
-    openableInApm: null,
-    traceIndices: null,
-    ...(cluster ? { cluster } : {}),
-  };
+  const parsed = parseSamplePayload(sample);
+  return parsed
+    ? { ...parsed, durationMs, backendSpanCount: null, openableInApm: null, traceIndices: null }
+    : null;
 };
 
 /** The endpoint of a row; its failure rate is `null` when no request has a known outcome. */

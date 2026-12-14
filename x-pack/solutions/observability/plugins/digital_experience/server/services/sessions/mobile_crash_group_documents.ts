@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import { createHash } from 'crypto';
 import { castArray } from 'lodash';
 import { numberOr, stringOrNull } from '../../lib/helpers/values';
 import type { MobileCrashGroupDocument, MobileCrashGroupKind } from './mobile_crash_groups_index';
 import { platformOf } from './mobile_summary_documents';
-import type { EsqlRow } from './summary_documents';
+import { hashedDocumentId, type EsqlRow } from './summary_documents';
 import { attributeColumn } from './summary_queries';
 
 const KINDS: readonly MobileCrashGroupKind[] = ['crash', 'anr', 'hang'];
@@ -28,9 +27,7 @@ export const crashGroupDocumentId = ({
   kind,
   fingerprint,
 }: Pick<MobileCrashGroupDocument, 'service' | 'session' | 'kind' | 'fingerprint'>): string =>
-  createHash('sha256')
-    .update(JSON.stringify([service.name, session.id, kind, fingerprint]))
-    .digest('base64url');
+  hashedDocumentId([service.name, session.id, kind, fingerprint]);
 
 // The summaries are keyed by the lowercased id, whichever case the SDK sent.
 const sessionKeyOf = (row: EsqlRow): { serviceName: string | null; sessionId: string | null } => ({

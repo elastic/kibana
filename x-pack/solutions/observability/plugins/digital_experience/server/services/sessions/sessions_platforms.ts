@@ -325,9 +325,16 @@ export const fullSetUpOf = (
   retention: true,
 });
 
+/** A selection of no task. */
+export const NO_SET_UP: SessionsSetUpSelection = { platforms: [], rollups: [], retention: false };
+
 /** Whether the selection schedules a task that writes summaries, not just the retention one. */
 export const selectsSummaries = ({ platforms, rollups }: SessionsSetUpSelection): boolean =>
   platforms.length > 0 || rollups.length > 0;
+
+/** Whether the selection schedules any task, the retention one included. */
+export const selectsAnyTask = (selection: SessionsSetUpSelection): boolean =>
+  selectsSummaries(selection) || selection.retention;
 
 /** The ids of the summaries tasks the selection schedules: platforms', then rollups'. */
 export const selectedTaskIdsOf = ({ platforms, rollups }: SessionsSetUpSelection): string[] => [

@@ -8,6 +8,7 @@
 import { badRequest, forbidden, internal, notFound } from '@hapi/boom';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { SecurityRequestHandlerContext } from '@kbn/core-security-server';
+import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { i18n } from '@kbn/i18n';
 import { isoDateTime, lazySchema, z } from '@kbn/zod/v4';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
@@ -27,6 +28,7 @@ import {
   type SessionDetailResponse,
   type SessionListResponse,
   type SessionReplayEventsResponse,
+  type SessionsEnableMode,
   type SessionsStatus,
   type SessionsStatusResponse,
   type SessionVisitMatchesResponse,
@@ -52,9 +54,10 @@ import {
   BROWSER_SESSIONS_PLATFORM,
   MOBILE_REQUESTS_ROLLUPS,
   MOBILE_SESSIONS_PLATFORM,
+  NO_SET_UP,
   SESSIONS_PLATFORMS,
   fullSetUpOf,
-  selectsSummaries,
+  selectsAnyTask,
   type SessionsSetUpSelection,
 } from '../../services/sessions/sessions_platforms';
 import {
@@ -175,12 +178,15 @@ const toEnableError = (error: unknown, logger: Logger) => {
   return internal(ENABLE_FAILED_MESSAGE);
 };
 
-/** Whether a selection sets up anything at all. */
-const selectsAny = (selection: SessionsSetUpSelection): boolean =>
-  selectsSummaries(selection) || selection.retention;
-
 const needsSetUp = ({ installed, apiKeyInvalid, disabled }: SessionsStatus): boolean =>
   !installed || (apiKeyInvalid && !disabled);
+
+/** The status of each task that writes summaries, by its platform's or rollups' name. */
+const producerStatusesOf = (status: SessionsStatusResponse): Record<string, SessionsStatus> => ({
+  [BROWSER_SESSIONS_PLATFORM.name]: status,
+  [MOBILE_SESSIONS_PLATFORM.name]: status.mobile,
+  [MOBILE_REQUESTS_ROLLUPS.name]: status.mobileRequests,
+});
 
 /**
  * The tasks any reader may set up: each platform's summaries task, rollups' task, and with
@@ -190,26 +196,42 @@ const needsSetUp = ({ installed, apiKeyInvalid, disabled }: SessionsStatus): boo
  */
 const selectionToSetUp = (
   status: SessionsStatusResponse,
-  retention: boolean = false
+  retention: boolean
 ): SessionsSetUpSelection => {
   if (sessionsTurnedOff(status)) {
-    return { platforms: [], rollups: [], retention: false };
+    return NO_SET_UP;
   }
-  const platformStatuses: Record<string, SessionsStatus> = {
-    [BROWSER_SESSIONS_PLATFORM.name]: status,
-    [MOBILE_SESSIONS_PLATFORM.name]: status.mobile,
-  };
-  const rollupStatuses: Record<string, SessionsStatus> = {
-    [MOBILE_REQUESTS_ROLLUPS.name]: status.mobileRequests,
-  };
+  const statuses = producerStatusesOf(status);
+  const producerNeedsSetUp = ({ name }: { name: string }) => needsSetUp(statuses[name]);
   return {
-    platforms: SESSIONS_PLATFORMS.filter(({ name }) => needsSetUp(platformStatuses[name])),
-    rollups: SESSIONS_PLATFORMS.flatMap(({ rollups }) => rollups).filter(({ name }) =>
-      needsSetUp(rollupStatuses[name])
-    ),
+    platforms: SESSIONS_PLATFORMS.filter(producerNeedsSetUp),
+    rollups: SESSIONS_PLATFORMS.flatMap(({ rollups }) => rollups).filter(producerNeedsSetUp),
     retention,
   };
 };
+
+/** `selectionToSetUp`, with whether the retention task needs setting up read from Task Manager. */
+const readSelectionToSetUp = async (
+  status: SessionsStatusResponse,
+  taskManager: TaskManagerStartContract | undefined,
+  logger: Logger
+): Promise<SessionsSetUpSelection> => {
+  try {
+    const retention = taskManager ? await retentionTaskNeedsSetUp(taskManager) : false;
+    return selectionToSetUp(status, retention);
+  } catch (error) {
+    throw toReadError(error, logger, 'the sessions retention task');
+  }
+};
+
+/** Whether the selection sets up a mobile task: the mobile summaries or their rollups. */
+const selectsMobile = ({ platforms, rollups }: SessionsSetUpSelection): boolean =>
+  platforms.includes(MOBILE_SESSIONS_PLATFORM) ||
+  rollups.some((selected) => MOBILE_SESSIONS_PLATFORM.rollups.includes(selected));
+
+/** Whether the selection sets up the mobile request rollups. */
+const selectsMobileRequests = ({ rollups }: SessionsSetUpSelection): boolean =>
+  rollups.includes(MOBILE_REQUESTS_ROLLUPS);
 
 const statusRoute = createDigitalExperienceServerRoute({
   endpoint: SESSIONS_STATUS_ENDPOINT,
@@ -254,34 +276,19 @@ const statusRoute = createDigitalExperienceServerRoute({
     const withMobileEvents = (response: SessionsStatusResponse): SessionsStatusResponse =>
       mobileHasEvents === undefined ? response : { ...response, mobileHasEvents };
     // What setting up would do, each producer and the retention task on its own.
-    let toSetUp: SessionsSetUpSelection;
-    try {
-      toSetUp = selectionToSetUp(
-        status,
-        taskManager ? await retentionTaskNeedsSetUp(taskManager) : false
-      );
-    } catch (error) {
-      logger.error(`Could not read the sessions retention task: ${describeError(error)}`);
-      throw internal(LOAD_FAILED_MESSAGE);
-    }
-    if (!selectsAny(toSetUp)) {
+    const toSetUp = await readSelectionToSetUp(status, taskManager, logger);
+    if (!selectsAnyTask(toSetUp)) {
       return withMobileEvents(status);
     }
-    // Mirrored on the mobile statuses when their tasks are among those being set up: the mobile
-    // platform's when its summaries or its rollups are, the rollups' when theirs is.
-    const mobileSelected = (selection: SessionsSetUpSelection) =>
-      selection.platforms.includes(MOBILE_SESSIONS_PLATFORM) ||
-      selection.rollups.some((rollups) => MOBILE_SESSIONS_PLATFORM.rollups.includes(rollups));
-    const mobileRequestsSelected = (selection: SessionsSetUpSelection) =>
-      selection.rollups.includes(MOBILE_REQUESTS_ROLLUPS);
+    // Mirrored on the mobile statuses when their tasks are among those being set up.
     const { mobileRequests } = status;
     if (!taskManager || !canEncrypt) {
       const setUpBlocker = taskManager ? 'encryptionKey' : 'taskManager';
       return withMobileEvents({
         ...status,
         setUpBlocker,
-        mobile: mobileSelected(toSetUp) ? { ...mobile, setUpBlocker } : mobile,
-        mobileRequests: mobileRequestsSelected(toSetUp)
+        mobile: selectsMobile(toSetUp) ? { ...mobile, setUpBlocker } : mobile,
+        mobileRequests: selectsMobileRequests(toSetUp)
           ? { ...mobileRequests, setUpBlocker }
           : mobileRequests,
       });
@@ -294,7 +301,7 @@ const statusRoute = createDigitalExperienceServerRoute({
       logger,
       selection: toSetUp,
     });
-    const canEnable = selectsAny(enableable);
+    const canEnable = selectsAnyTask(enableable);
     // Only set up by itself with events to summarize, and not again on every visit while it fails.
     const autoEnable =
       canEnable &&
@@ -313,13 +320,13 @@ const statusRoute = createDigitalExperienceServerRoute({
       autoEnable,
       mobile: {
         ...mobile,
-        canEnable: mobileSelected(enableable),
-        autoEnable: mobileSelected(enableable) && autoEnable,
+        canEnable: selectsMobile(enableable),
+        autoEnable: selectsMobile(enableable) && autoEnable,
       },
       mobileRequests: {
         ...mobileRequests,
-        canEnable: mobileRequestsSelected(enableable),
-        autoEnable: mobileRequestsSelected(enableable) && autoEnable,
+        canEnable: selectsMobileRequests(enableable),
+        autoEnable: selectsMobileRequests(enableable) && autoEnable,
       },
     });
   },
@@ -409,21 +416,14 @@ const enableRoute = createDigitalExperienceServerRoute({
 
     // Anyone can set up a missing task or give one a working key again, which is all a repair
     // does, the app's own included. Turning sessions back on, or changing whose access a working
-    // task runs with, is for managers, and only when they ask for it.
-    const mode = canManage && params?.body?.mode === 'all' ? 'all' : 'repair';
+    // task runs with, is for managers, and only when they ask for it: the Enable button asks for
+    // `all` for everyone, which runs as a repair for anyone else.
+    const mode: SessionsEnableMode = canManage && params?.body?.mode === 'all' ? 'all' : 'repair';
     const current = await getStatus();
-    let selection: SessionsSetUpSelection;
-    if (mode === 'all') {
-      selection = fullSetUpOf();
-    } else {
-      let toSetUp: SessionsSetUpSelection;
-      try {
-        toSetUp = selectionToSetUp(current, await retentionTaskNeedsSetUp(taskManager));
-      } catch (error) {
-        throw toReadError(error, logger, 'the sessions retention task');
-      }
-      // The tasks the status offered to set up; with none of them allowed, all of them, so the
-      // privilege check says what is missing.
+    // The tasks the status offered to set up; with none of them allowed, all of them, so the
+    // privilege check says what is missing.
+    const repairSelection = async (): Promise<SessionsSetUpSelection> => {
+      const toSetUp = await readSelectionToSetUp(current, taskManager, logger);
       const enableable = await enableableSelectionOf({
         client: elasticsearch.client.asCurrentUser,
         canEncrypt,
@@ -431,9 +431,10 @@ const enableRoute = createDigitalExperienceServerRoute({
         logger,
         selection: toSetUp,
       });
-      selection = selectsAny(enableable) ? enableable : toSetUp;
-    }
-    if (!selectsAny(selection)) {
+      return selectsAnyTask(enableable) ? enableable : toSetUp;
+    };
+    const selection = mode === 'all' ? fullSetUpOf() : await repairSelection();
+    if (!selectsAnyTask(selection)) {
       if (sessionsTurnedOff(current)) {
         throw forbidden(TURNED_OFF_MESSAGE);
       }
@@ -466,18 +467,19 @@ const enableRoute = createDigitalExperienceServerRoute({
     sessionsSetUpBackoff.succeeded();
     audit.log('success');
     logger.info(`Sessions enabled by [${audit.username}]`);
-    let enabled = await getStatus();
     // Turned off by a manager while a repair created a missing task: off it goes too.
-    if (mode === 'repair' && sessionsTurnedOff(enabled)) {
+    const turnOffAgain = async (): Promise<SessionsStatusResponse> => {
       try {
         await disableSessions({ taskManager, request });
       } catch (error) {
         throw toEnableError(error, logger);
       }
-      enabled = await getStatus();
-    }
+      return getStatus();
+    };
+    const enabled = await getStatus();
+    const result = mode === 'repair' && sessionsTurnedOff(enabled) ? await turnOffAgain() : enabled;
     // The app replaces its status with this one, so it keeps the Mobile tab while it builds.
-    return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, enabled);
+    return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, result);
   },
 });
 

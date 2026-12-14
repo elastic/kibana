@@ -11,6 +11,7 @@ import { mobileDocuments } from '../../../common/mobile/documents';
 import { mobileColumn, nonEmpty, resultColumn } from '../../../common/mobile/fields';
 import {
   HTTP_CANCELLED_ERROR_TYPES,
+  SAMPLE_SEPARATOR,
   classifyMobileHttpRequests,
 } from '../../../common/mobile/network';
 import { OTEL_TRACES_INDEX } from '../../../common/otel_data';
@@ -19,9 +20,6 @@ import { ESQL_MAX_ROWS, PAGE_KEY_COLUMN, type SummaryQuery } from './summary_que
 
 /** The duration column of the rollup query's rows that pages go on from, -1 for none. */
 export const CURSOR_MS_COLUMN = 'cursor_ms';
-
-/** Joins a sample request's start and trace id; neither an ISO timestamp nor a trace id has one. */
-export const ROLLUP_SAMPLE_SEPARATOR = ' ';
 
 /** The columns of a rollup query row that name its rollup document. */
 export const ROLLUP_KEY_COLUMNS = [
@@ -107,8 +105,7 @@ export const mobileRequestRollupQuery = (
       BY trace_id = ${mobileColumn('traceId')}, span_id = ${mobileColumn('spanId')}`.pipe`EVAL
       window_start = DATE_TRUNC(${MOBILE_REQUESTS_WINDOW_MINUTES} minutes, started_at),
       ms = TO_LONG(ROUND(${durationMs})),
-      sample_request = CONCAT(TO_STRING(started_at), ${ROLLUP_SAMPLE_SEPARATOR}, trace_id)`
-    .pipe`STATS
+      sample_request = CONCAT(TO_STRING(started_at), ${SAMPLE_SEPARATOR}, trace_id)`.pipe`STATS
       count = COUNT(*),
       with_outcome = COUNT(*) WHERE has_outcome,
       successes = COUNT(*) WHERE http_status >= 200 AND http_status < 300,

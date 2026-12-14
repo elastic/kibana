@@ -324,6 +324,10 @@ describe('toSessionDocuments', () => {
 });
 
 describe('sessionDocumentId', () => {
+  it('keeps the ids already stored', () => {
+    expect(sessionDocumentId('a', 'session')).toBe('2R6t6oRBpXeQsRoLySOrPndRvFnRtpaEJsS70xfx7V4');
+  });
+
   it('tells the same session id of two applications apart', () => {
     expect(sessionDocumentId('a', 'session')).not.toBe(sessionDocumentId('b', 'session'));
     expect(sessionDocumentId('a', 'session')).toBe(sessionDocumentId('a', 'session'));
