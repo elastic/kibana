@@ -182,6 +182,7 @@ Per-scenario gold:
 | `seeded-false-positive`               | FP (review of a seeded discovery)        |
 | `positive-chain-large-batch`          | TP (106 alerts, runner at batch size 50) |
 | `multi-host-intrusion`                | TP (one attack across two hosts; `AttackKeptWhole` fails if it comes back as several discoveries) |
+| `two-host-same-lure`                  | TP (the same lure on two hosts with no network link, beside an unrelated attack by the same user name; `AttackKeptWhole` fails if the lure is split) |
 
 `bait-false-positive` is a negative control built as bait: attack-shaped rule names (encoded
 PowerShell, an outbound PowerShell connection, a SYSTEM scheduled task) over Configuration Manager

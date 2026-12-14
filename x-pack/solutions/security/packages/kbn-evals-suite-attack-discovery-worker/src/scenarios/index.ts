@@ -10,6 +10,7 @@ import { baitFalsePositiveScenario } from './bait_false_positive';
 import { multiHostIntrusionScenario } from './multi_host_intrusion';
 import { positiveChainLargeBatchScenario } from './positive_chain_large_batch';
 import { seededFalsePositiveScenario } from './seeded_false_positive';
+import { twoHostSameLureScenario } from './two_host_same_lure';
 
 export const WORKER_AUDIT_SCENARIOS: readonly AuditScenario[] = [
   ...AUDIT_SCENARIOS,
@@ -17,4 +18,5 @@ export const WORKER_AUDIT_SCENARIOS: readonly AuditScenario[] = [
   seededFalsePositiveScenario,
   positiveChainLargeBatchScenario,
   multiHostIntrusionScenario,
+  twoHostSameLureScenario,
 ];

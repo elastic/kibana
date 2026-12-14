@@ -16,6 +16,14 @@ import {
   MULTI_HOST_INTRUSION_SCENARIO_ID,
   REMOTE_EXEC_COMMAND,
 } from './scenarios/multi_host_intrusion';
+import {
+  LURE_HOST_A,
+  LURE_HOST_B,
+  LURE_PARENT_COMMAND,
+  LURE_REGSVR_COMMAND,
+  LURE_USER,
+  TWO_HOST_SAME_LURE_SCENARIO_ID,
+} from './scenarios/two_host_same_lure';
 
 /**
  * The world around the seeded alerts: the entity store records and raw endpoint events the
@@ -242,6 +250,21 @@ const INTRUSION_TARGET_HOST: HostWorld = {
   ],
 };
 
+/** A lure host: the Office parent and the regsvr32 child, the same on both lure hosts. */
+const LURE_HOST: HostWorld = {
+  entity: { 'entity.sub_type': 'Workstation', 'asset.criticality': 'medium_impact' },
+  processes: [
+    {
+      name: 'regsvr32.exe',
+      executable: 'C:\\Windows\\System32\\regsvr32.exe',
+      commandLine: LURE_REGSVR_COMMAND,
+      parent: LURE_PARENT_COMMAND,
+      user: LURE_USER,
+    },
+  ],
+  network: [],
+};
+
 interface ScenarioWorld {
   hosts: Readonly<Record<string, HostWorld>>;
   /** Thin user records, for the users the alerts cite. */
@@ -263,6 +286,10 @@ const WORLDS: Readonly<Record<string, ScenarioWorld>> = {
   [MULTI_HOST_INTRUSION_SCENARIO_ID]: {
     hosts: { [HOST_A]: INTRUSION_ORIGIN_HOST, [HOST_B]: INTRUSION_TARGET_HOST },
     users: [INTRUSION_USER],
+  },
+  [TWO_HOST_SAME_LURE_SCENARIO_ID]: {
+    hosts: { [LURE_HOST_A]: LURE_HOST, [LURE_HOST_B]: LURE_HOST },
+    users: [LURE_USER],
   },
   'benign-batch': {
     hosts: Object.fromEntries(BENIGN_HOSTS.map((host) => [host, BENIGN_HOST])),
