@@ -31,7 +31,7 @@ export const mapUnknownIndex: PanelMessageMapper = (error) => {
         values={{ count: names.length, names: <DataSourceNames names={names} /> }}
       />
     ),
-    'data-test-subj': 'dataSourceNotFoundMessage',
     onViewDetails: error.openInInspector,
+    'data-test-subj': 'dataSourceNotFoundMessage',
   };
 };
