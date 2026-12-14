@@ -936,12 +936,13 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 ### Fixes [kibana-9.5.8-fixes]
 
 **Alerting and cases**:
-* Fix the rule details page staying empty when the rule can't be loaded. The page now shows that you don't have permission to view the rule, or that the rule wasn't found [#310246]({{kib-pull}}310246).
-* Fix one-time maintenance windows that you create through the API getting a second occurrence a year later when you unarchive or cancel them [#309244]({{kib-pull}}309244).
+* Fix the rule details page staying empty, with only an `Unable to load rule` error, when you don't have permission to view the rule or the rule isn't found. The page now shows that you don't have permission, or that the rule wasn't found [#310246]({{kib-pull}}310246).
+* Fix one-time maintenance windows that you create through the API without `recurring` getting a second occurrence one year later, and moving to the `upcoming` status, when you unarchive or cancel them [#309244]({{kib-pull}}309244).
 * Fix the `[Elastic Cloud Trial]` prefix missing from the subject of emails that the built-in Elastic email service sends from {{ech}} trial deployments [#307748]({{kib-pull}}307748).
-* Fix alert documents staying `active` after no rule run tracks them anymore, such as duplicate documents of the same alert and documents that older {{kib}} versions left active. The next rule run untracks them without sending notifications [#307392]({{kib-pull}}307392).
-* Fix report jobs hanging until they time out, and {{kib}} crashing, when the headless browser that generates reports stops unexpectedly. Report jobs that fail while the browser sets up a page now fail right away with a browser launch error [#304934]({{kib-pull}}304934).
-* Fix the alerts table failing with an error when you add the `_source` field as a column. The alerts table **Fields** browser no longer lists `_source`, and the table ignores it when it's already saved in your table settings [#309649]({{kib-pull}}309649).
+* Fix alert documents staying `active` after no rule run tracks them anymore, such as duplicate documents of the same alert and documents that older {{kib}} versions left active. A rule run now untracks them without sending notifications [#307392]({{kib-pull}}307392).
+* Fix report jobs staying in the **Processing** status until they time out when the headless browser exits while it sets up the page. The jobs now fail right away [#304934]({{kib-pull}}304934).
+* Fix {{kib}} crashing with an `EPIPE` error when a headless browser that has started exits while {{kib}} is sending it a command [#304934]({{kib-pull}}304934).
+* Fix the alerts table failing with an error when you add the `_source` field as a column. The **Fields** browser of the alerts table no longer lists `_source`, and a `_source` column that is already saved in your table settings no longer causes the error [#309649]({{kib-pull}}309649).
 * Fix updating a case with `PATCH /api/cases` accepting a case template that belongs to a different solution. The request now fails with a `400` error when the template doesn't exist or belongs to a different solution [#305937]({{kib-pull}}305937).
 
 **Dashboards and Visualizations**:
@@ -951,30 +952,30 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 
 **Data ingestion and {{fleet}}**:
 * Fix agent policies showing `0` unprivileged agents when agents run unprivileged. The FIPS agent count had the same problem [#309624]({{kib-pull}}309624).
-* Fix duplicating an agent policy dropping its advanced settings, such as the agent logging level, and its `keep_monitoring_alive` and `required_versions` settings [#309923]({{kib-pull}}309923), [#309936]({{kib-pull}}309936).
+* Fix duplicating an agent policy not copying its advanced settings, such as the agent logging level, or its `keep_monitoring_alive` and `required_versions` settings [#309923]({{kib-pull}}309923), [#309936]({{kib-pull}}309936).
 * Reject agent policy API requests that set a global data tag with an empty name, with a `400` error [#310062]({{kib-pull}}310062).
-* Remove the OpenTelemetry collector keys, such as `receivers`, `exporters`, and `service`, from the `overrides` of stored agent policies when {{fleet}} sets up after the upgrade. {{fleet}} redeploys only the active agent policies that had these keys [#306439]({{kib-pull}}306439).
-* Require the {{fleet}} **Settings** privilege, in addition to **Agent policies**, to set `outputs`, `fleet`, or `agent.download` overrides on an agent policy through the API. Requests that set these overrides without the **Settings** privilege now fail with a `403` error. For details, refer to [{{kib}} 9.5.8 breaking changes](breaking-changes.md#kibana-9.5.8-breaking-changes) [#309087]({{kib-pull}}309087).
-* Fix agent policies that use the default {{fleet-server}} host leaving out the host's SSL settings. As a result, agents never received its `agent_certificate_authorities`. A deployed policy gets the settings at its next revision. To apply them now, save the default {{fleet-server}} host again in {{fleet}} **Settings** [#307055]({{kib-pull}}307055).
-* Fix agents that use a version-specific agent policy in a space other than the default space losing the inputs of their integrations while they still report as healthy. This affected only integration versions that set an agent version condition, such as Azure Billing 1.14.0 [#308577]({{kib-pull}}308577).
+* Remove the keys that agent policy `overrides` do not accept, such as the OpenTelemetry collector keys `receivers`, `exporters`, and `service`, from stored agent policies when {{fleet}} sets up after the upgrade. {{fleet}} redeploys only the active agent policies that had these keys [#306439]({{kib-pull}}306439).
+* Require the {{fleet}} **Settings** privilege, in addition to **Agent policies**, to set `outputs`, `fleet`, or `agent.download` overrides on an agent policy through the API. Requests that set these overrides without the **Settings** privilege now fail with a `403` error, even if the values don't change. Preconfigured agent policies in `kibana.yml` aren't affected. For details, refer to [{{kib}} 9.5.8 breaking changes](breaking-changes.md#kibana-9.5.8-breaking-changes) [#309087]({{kib-pull}}309087).
+* Fix agent policies that use the default {{fleet-server}} host leaving out the host's SSL settings. Agents on these policies never received the host's `agent_certificate_authorities`. A deployed policy gets the settings at its next revision. To apply them now, save the default {{fleet-server}} host again in {{fleet}} **Settings** [#307055]({{kib-pull}}307055).
+* Fix agents on an agent policy in a space other than the default space losing the inputs of all their integrations while they still report as healthy. This affected only policies that include an integration version with an agent version condition, such as Azure Billing 1.14.0 [#308577]({{kib-pull}}308577).
 * Fix every {{fleet}} setup raising the revision of all agent policies that use a preconfigured {{es}} output after you saved that output in {{fleet}} **Settings** [#306661]({{kib-pull}}306661).
 * Hide the remote output health callout when you switch the output type while you edit a saved remote {{es}} output [#310061]({{kib-pull}}310061).
 * Fix {{fleet}} hiding and rejecting {{agent}} versions with a patch number of 10 or higher, such as 9.4.10, by treating them as lower than 9.4.2. The upgrade dialog also no longer offers lower patch versions to agents on patch 10 or higher [#308679]({{kib-pull}}308679).
 * Fix the **Retry Upgrade** button in the "Upgrade failed" popover on the **Installed integrations** page not starting a new upgrade [#309452]({{kib-pull}}309452).
 * Fix copying an integration policy failing with a `400` error when the source policy comes from a duplicated agent policy or from a package that declares {{es}} privileges [#308796]({{kib-pull}}308796).
 * Fix the **Category** field on an integration's overview page being empty for packages whose category contains only prerelease packages [#310195]({{kib-pull}}310195).
-* Fix the `aarch64` tabs in the {{fleet}} install instructions showing `x86_64` labels in the Chinese, Japanese, French, German, and Portuguese UI [#310319]({{kib-pull}}310319).
-* Fix expired diagnostics file requests staying in the "Generating diagnostics file..." state on the agent **Diagnostics** tab when the agent never finished uploading the file. They now show as expired [#309949]({{kib-pull}}309949).
+* Fix the `aarch64` tabs in the {{fleet}} install instructions showing `x86_64` labels in the Chinese, Japanese, French, and German UI [#310319]({{kib-pull}}310319).
+* Fix expired diagnostics file requests staying in the "Generating diagnostics file..." state on the agent **Diagnostics** tab when the agent never finished uploading the file. They now count as expired and appear only when you turn on **Show expired file requests** [#309949]({{kib-pull}}309949).
 * Show **View collector JSON** instead of **View agent JSON** in the actions menu of an OpAMP collector [#309925]({{kib-pull}}309925).
 * Show the input status, such as **Healthy**, instead of **Not available** on the agent details page when an agent reports an empty message for an input [#308466]({{kib-pull}}308466).
-* Fix the deploy confirmation dialog leaving out the agent policy names when you remove every agent policy from a shared integration. The dialog now lists the removed agent policies [#310060]({{kib-pull}}310060).
-* Fix the {{fleet}} package policy API rejecting array variables, such as log file `paths`, with more than 100 entries when you use the simplified `inputs` object format. The limit is now 1,000 entries [#309667]({{kib-pull}}309667).
-* Fix {{fleet}} silently removing an integration's inputs from agents that don't meet the integration's agent version requirement when you create or upgrade an integration policy, or add agent policies to it. {{fleet}} now asks you to acknowledge the incompatibility before you save, and the API returns a `400` error unless you set `acknowledge_agent_version_incompatibility: true`. Bulk and automatic upgrades skip the affected integration policies and report them [#306729]({{kib-pull}}306729).
-* Fix uploading a new version of an installed custom integration package being rejected when a data stream that uses the package's index template was created before the package was installed. The error for a data stream that the package doesn't own now names the data stream and the options you have [#306214]({{kib-pull}}306214).
+* Fix the **Save and deploy changes** dialog for an integration policy showing an empty list of agent policies when you remove every agent policy from an integration policy that agents use. The dialog now names the removed policies [#310060]({{kib-pull}}310060).
+* Fix the {{fleet}} package policy API rejecting string array variables, such as log file `paths`, with more than 100 entries when you use the simplified `inputs` object format. The limit is now 1,000 entries [#309667]({{kib-pull}}309667).
+* Fix {{fleet}} silently removing an integration's inputs from agents that don't meet the integration's agent version requirement when you create or upgrade an integration policy, or add agent policies to it. {{fleet}} now shows the impact and asks you to acknowledge it before you save, and the API returns a `400` error unless you set `acknowledge_agent_version_incompatibility: true`. Bulk and automatic upgrades skip the affected integration policies [#306729]({{kib-pull}}306729).
+* Fix uploading a new version of an installed custom integration package being rejected when a data stream that uses the package's index template was created before the package was installed. The error for a data stream that the package doesn't own now explains why and lists your options [#306214]({{kib-pull}}306214).
 * Fix the bulk update of agent tags never completing when the {{es}} request that updates the agents times out. The retry skipped the agents that the timed-out request had already updated [#306382]({{kib-pull}}306382).
 * Log a warning when package policies fail to upgrade during an integration install or a custom integration update. Before, the install finished with no message [#307056]({{kib-pull}}307056).
-* Return a `400` error when a {{fleet}} agent list, status, tags, or report API request sorts, exports, or searches on a field that {{fleet}} doesn't support for agents, or uses a wildcard in a field name, such as `host*:value`. Searches on supported fields, wildcard values, and free-text searches work as before [#304105]({{kib-pull}}304105).
-* Limit {{fleet}} free-text agent searches to the fields that {{fleet}} supports for agents. Before, free-text terms matched every field in the agents index [#307032]({{kib-pull}}307032).
+* Return a `400` error when a {{fleet}} agent list request sorts by a field that {{fleet}} doesn't support for agents, or when an agent report request exports or sorts on one. Queries that name an unsupported field or use a wildcard in a field name, such as `host*:value`, also return a `400` error on every path that lists agents. Sorting and searching on supported agent fields, wildcard values, and free-text searches work as before [#304105]({{kib-pull}}304105).
+* Limit free-text search in {{fleet}} agent queries to supported agent fields. A search term with no field name, such as `my-host` or `web-*`, no longer matches fields outside the agent mappings, such as `upgrade_details.metadata.reason`. Searches that name a field, and free-text searches on supported fields, return the same results as before [#307032]({{kib-pull}}307032).
 
 **Data management**:
 * Fix the Ingest Pipelines processor form crashing when the `if` condition of a processor is a script object. The form now shows the script `source` and keeps `lang` and `params` when you save [#307660]({{kib-pull}}307660).
@@ -993,11 +994,11 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 
 **{{kib}} platform**:
 * Fix role saves failing when an index privilege entry has more than 100 index names. Role arrays, such as index names, remote index names, and `run_as` users, now accept up to 1,000 entries [#306413]({{kib-pull}}306413).
-* Fix reindexing indices with large documents, such as `.ml-state-*`, in Upgrade Assistant failing with circuit breaker or memory errors. The reindex batch size now scales down based on the average document size [#306853]({{kib-pull}}306853).
-* Fix Upgrade Assistant treating a reindex as complete when its asynchronous `_reindex` task failed with a top-level {{es}} error, such as a circuit breaker exception. This could switch the aliases to an empty index and delete the original index [#306850]({{kib-pull}}306850).
+* Fix reindexing indices with large documents, such as `.ml-state-*`, failing in Upgrade Assistant with circuit breaker or memory errors. Upgrade Assistant now lowers the batch size based on the average document size [#306853]({{kib-pull}}306853).
+* Fix Upgrade Assistant treating a reindex as complete when {{es}} ends the `_reindex` task with a top-level error, such as a circuit breaker exception. Upgrade Assistant could then switch aliases to an empty index and delete the original index. The reindex now fails and keeps the original index [#306850]({{kib-pull}}306850).
 
 **Machine learning and {{infer}}**:
-* Fix Google Vertex AI rejecting requests with a `400` error when a tool or structured-output schema defines a `const` value without a `type` [#307062]({{kib-pull}}307062).
+* Fix Google Vertex AI rejecting requests with a `400` error when a tool or structured-output schema defines a string `const` value without a `type` [#307062]({{kib-pull}}307062).
 * Fix the index data visualizer showing an approximate document count, instead of the exact count, for some data sets of fewer than 100,000 documents [#301594]({{kib-pull}}301594).
 
 **Workflows**:
@@ -1006,7 +1007,7 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 
 % !!DEFERRED!! Not in the latest BC (9.5.8-5b69f3dd, built from fd62fb58). The backport merged to 9.5 after the BC was cut. Re-verify against the next BC. When it lands, it needs a breaking-changes entry too, because an API key can no longer access reports that its owner created in {{kib}}.
 % * Restrict the reports that an API key can list, download, or delete to the reports that the same API key created. Reports that the key's owner created in {{kib}}, or that a different API key created, are no longer included. Reports that existed before the change stay accessible [#309520]({{kib-pull}}309520).
-% * Improve the validation of request paths in alerting, connectors, and reporting [#310203]({{kib-pull}}310203).
+% * Prevent a rule, connector, or report ID that contains `/` or `..` from pointing the request that {{kib}} sends to a different API route. {{kib}} now encodes these IDs in requests from the rules, connectors, and reporting pages [#310203]({{kib-pull}}310203).
 % * Use "collector" instead of "agent" in the JSON flyout of OpAMP collectors [#309941]({{kib-pull}}309941).
 % * Narrow {{fleet}} role privileges so that each sub-feature grants write access only to the saved object types that it manages [#308342]({{kib-pull}}308342).
 % * Apply `server.keepaliveTimeout` to HTTP/1.x connections when `server.protocol` is `http2`. Before, these connections used the Node.js default of 5 seconds [#310291]({{kib-pull}}310291).
@@ -1052,7 +1053,7 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 **Dashboards and Visualizations**:
 * Fix {{esql}} metric visualization background trendlines failing when `EVAL` copies or overwrites the time-bucket column [#299104]({{kib-pull}}299104).
 * Fix the Visualizations API applying the `collapse_by` setting of a pie, treemap, mosaic, or waffle chart group to a different group [#304907]({{kib-pull}}304907).
-* Fix dashboards that you create through the API showing unsaved changes when you open them [#304886]({{kib-pull}}304886).
+* Fix dashboards with Lens charts that you create through the API showing unsaved changes when you open them [#304886]({{kib-pull}}304886).
 **Data ingestion and {{fleet}}**:
 * Fix the collectors of deleted managed integrations appearing in the {{fleet}} **Agents** list even when you hide managed integration resources [#304146]({{kib-pull}}304146).
 * Fix the **Add Elastic Agent to your hosts** button in the dialog that opens after you add an integration not opening the **Add agent** flyout [#303762]({{kib-pull}}303762).
@@ -1071,7 +1072,7 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 * Fix {{fleet-server}} ignoring the certificate authorities that you set with the `ssl.certificate_authorities` key in an output's **Advanced YAML configuration** when the output uses a proxy that has a certificate authority and the {{fleet-server}} host has {{es}} SSL settings. {{fleet}} now combines them with the proxy's certificate authority [#301626]({{kib-pull}}301626).
 * Fix the **Error patterns** panel on the OpenTelemetry collector details page loading indefinitely when its request fails [#301922]({{kib-pull}}301922).
 * Fix the {{fleet}} API rejecting string variable values longer than 10,000 characters when you create or update an integration policy in the simplified format, for example large SQL queries that you send with Terraform [#304514]({{kib-pull}}304514).
-* Reject OpenTelemetry collector settings, such as `receivers`, `exporters`, and `service`, in agent policy `overrides` with a `400` error. Agent policies that already store these keys, including preconfigured policies in `xpack.fleet.agentPolicies` in `kibana.yml`, still load, and {{fleet}} leaves the keys out of the policy that agents receive [#305925]({{kib-pull}}305925).
+* Reject OpenTelemetry collector settings, such as `receivers`, `exporters`, and `service`, in agent policy `overrides` with a `400` error. Agent policies that already store these keys, including preconfigured policies in `xpack.fleet.agentPolicies` in `kibana.yml`, still load, and {{fleet}} ignores the keys the next time it builds the policy that agents receive [#305925]({{kib-pull}}305925).
 % !!DEFERRED!! Not in the latest BC (9.5.7-f2560f72, built from ec86614e); the backport merged after the BC was cut. Re-verify against the next BC.
 % * Fix {{fleet}} not reporting agents assigned to a version-specific agent policy as inactive once they stop checking in. This broke inactivity-based unenrollment and the inactive agent filter and counts for those agents [#303898]({{kib-pull}}303898).
 
