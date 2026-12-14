@@ -581,7 +581,6 @@ const generateQueriesRoute = createServerRoute({
           resolveNightshiftModelForRequest({
             request,
             inference: server.inference,
-            searchInferenceEndpoints: server.searchInferenceEndpoints,
             savedObjects: server.core.savedObjects,
             uiSettings: server.core.uiSettings,
             step: 'kiQueryGeneration',

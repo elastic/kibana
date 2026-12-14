@@ -29,7 +29,6 @@ const uiSettings = {
 
 const definition = resolveModelStepDefinition({
   getInference: () => inference,
-  getSearchInferenceEndpoints: () => undefined,
   getSavedObjects: () => savedObjects,
   getUiSettings: () => uiSettings,
   logger: loggerMock.create(),
@@ -50,7 +49,7 @@ beforeEach(() => {
   getConnectorById.mockImplementation(async (connectorId: string) => ({ connectorId }));
 });
 
-it('resolves the discovery default without the inference feature registry', async () => {
+it('resolves the discovery default', async () => {
   await expect(definition.handler(createContext({ step: 'discovery' }))).resolves.toEqual({
     output: { connector_id: NIGHTSHIFT_DEFAULT_MODELS.discovery },
   });

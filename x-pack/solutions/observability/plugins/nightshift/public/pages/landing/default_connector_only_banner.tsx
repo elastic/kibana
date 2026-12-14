@@ -20,7 +20,7 @@ const TITLE = i18n.translate('xpack.nightshift.defaultConnectorOnlyBanner.title'
 
 const DESCRIPTION = i18n.translate('xpack.nightshift.defaultConnectorOnlyBanner.description', {
   defaultMessage:
-    'This GenAI setting restricts every AI feature to the default connector. Nightshift runs each of its steps on a specific model, so detection and investigations fail while the setting is on. Turn it off in GenAI Settings to use Nightshift.',
+    'This GenAI setting restricts every AI feature to the default connector. Nightshift detection runs each of its steps on a specific model, so it fails while the setting is on, and investigations run on the default connector instead of the model they are tuned for. Turn the setting off in GenAI Settings to use Nightshift.',
 });
 
 const OPEN_SETTINGS_LABEL = i18n.translate(

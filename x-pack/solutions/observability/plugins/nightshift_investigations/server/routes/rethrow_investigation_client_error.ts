@@ -14,6 +14,7 @@ import {
   tooManyRequests,
 } from '@hapi/boom';
 import {
+  NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
   NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
@@ -44,6 +45,7 @@ const isAgenticInvestigationsError = (
 export function rethrowInvestigationClientError(error: unknown): never {
   if (
     error instanceof NightshiftModelNotFoundError ||
+    error instanceof NightshiftModelBlockedError ||
     error instanceof NightshiftNoModelAvailableError
   ) {
     throw badRequest(error.message);

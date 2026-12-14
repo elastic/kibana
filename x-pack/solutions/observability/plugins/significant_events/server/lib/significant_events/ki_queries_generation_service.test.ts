@@ -10,8 +10,8 @@ import { loggerMock } from '@kbn/logging-mocks';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import {
+  NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
-  NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
 import type { EbtTelemetryClient } from '../telemetry/ebt';
 import {
@@ -278,18 +278,18 @@ describe('generateKIQueries', () => {
       expect(executeKIQueryGenerationAgentMock).not.toHaveBeenCalled();
     });
 
-    it('reports a step without an available configured model', async () => {
+    it('reports a model blocked by the default-connector setting', async () => {
       const telemetry = createFailureTelemetry();
       const resolveModel = jest
         .fn()
-        .mockRejectedValue(new NightshiftNoModelAvailableError('kiQueryGeneration'));
+        .mockRejectedValue(new NightshiftModelBlockedError('blocked-model', 'default-model'));
 
       await expect(
         generate(telemetry, new AbortController().signal, { resolveModel })
-      ).rejects.toThrow('No model is available');
+      ).rejects.toThrow('Default connector only');
 
       expect(telemetry.trackSignificantEventsQueriesGenerationFailed).toHaveBeenCalledWith(
-        expect.objectContaining({ error_code: 'no_model_available' }),
+        expect.objectContaining({ error_code: 'model_blocked' }),
         expect.anything()
       );
       expect(executeKIQueryGenerationAgentMock).not.toHaveBeenCalled();

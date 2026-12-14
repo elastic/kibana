@@ -32,7 +32,6 @@ import {
 import {
   NIGHTSHIFT_DEFAULT_MODELS,
   NightshiftModelNotFoundError,
-  NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
 import type { StartInvestigationRequest } from '../../common';
 import { freeFormContextSchema } from '../../common/schemas';
@@ -440,7 +439,7 @@ describe('NightshiftInvestigationsClient.start()', () => {
     expect(subjectsClient.claimSubjects).not.toHaveBeenCalled();
   });
 
-  it('reports a missing model instead of generic unavailability', async () => {
+  it('reports a missing default model instead of generic unavailability', async () => {
     getConnectorById.mockRejectedValue(createInferenceRequestError('not found', 404));
 
     await expect(
@@ -449,7 +448,7 @@ describe('NightshiftInvestigationsClient.start()', () => {
         subject: { type: 'significant_event', id: 'event-1' },
         trigger_type: 'manual',
       })
-    ).rejects.toEqual(new NightshiftNoModelAvailableError('investigation'));
+    ).rejects.toEqual(new NightshiftModelNotFoundError(NIGHTSHIFT_DEFAULT_MODELS.investigation));
   });
 
   // Asserted before anything is installed: the failure sweep is ensured early in `start`, so a

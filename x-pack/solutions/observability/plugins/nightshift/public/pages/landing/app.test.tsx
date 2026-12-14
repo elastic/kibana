@@ -21,6 +21,7 @@ import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from '../../data/investigations/u
 import { useKibana } from '../../hooks/use_kibana';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
 import { useDefaultConnectorOnlyBanner } from './use_default_connector_only_banner';
+import { useInvestigationModelBanner } from './use_investigation_model_banner';
 
 jest.mock('../../data/investigations/use_investigation_sections');
 jest.mock('@kbn/agentic-investigations-plugin/public', () => ({
@@ -33,6 +34,7 @@ jest.mock('../../components/entities/investigation/use_investigation_assignees',
 }));
 jest.mock('./use_detection_setup_banner');
 jest.mock('./use_default_connector_only_banner');
+jest.mock('./use_investigation_model_banner');
 jest.mock('../../components/ui/time_range_picker', () => ({
   NightshiftTimeRangePicker: ({
     start,
@@ -56,6 +58,8 @@ const mockUsePageReady = usePageReady as jest.Mock;
 const mockUseDetectionSetupBanner = useDetectionSetupBanner as jest.Mock;
 const mockUseDefaultConnectorOnlyBanner = useDefaultConnectorOnlyBanner as jest.Mock;
 const dismissDefaultConnectorOnlyBanner = jest.fn();
+const mockUseInvestigationModelBanner = useInvestigationModelBanner as jest.Mock;
+const dismissInvestigationModelBanner = jest.fn();
 
 const makeInvestigation = (
   id: string,
@@ -251,6 +255,12 @@ describe('NightshiftApp', () => {
       isVisible: false,
       dismiss: dismissDefaultConnectorOnlyBanner,
     });
+    dismissInvestigationModelBanner.mockClear();
+    mockUseInvestigationModelBanner.mockReturnValue({
+      isVisible: false,
+      recommendedModelName: 'Claude Sonnet 5.5',
+      dismiss: dismissInvestigationModelBanner,
+    });
     mockUseKibana.mockReturnValue({
       services: {
         analytics,
@@ -435,6 +445,32 @@ describe('NightshiftApp', () => {
     renderApp();
 
     expect(screen.queryByTestId('nightshiftDefaultConnectorOnlyBanner')).not.toBeInTheDocument();
+  });
+
+  it('warns about a non-default investigation model, linking to Feature settings, and dismisses it', () => {
+    mockUseInvestigationModelBanner.mockReturnValue({
+      isVisible: true,
+      configuredModelName: 'GPT-5.4',
+      recommendedModelName: 'Claude Sonnet 5.5',
+      dismiss: dismissInvestigationModelBanner,
+    });
+
+    renderApp();
+
+    expect(screen.getByTestId('nightshiftInvestigationModelBanner')).toHaveTextContent(
+      'Investigations run on GPT-5.4 instead of Claude Sonnet 5.5'
+    );
+    expect(
+      screen.getByTestId('nightshiftInvestigationModelBannerOpenSettingsButton')
+    ).toHaveAttribute('href', '/app/management/modelManagement/model_settings');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss this callout' }));
+    expect(dismissInvestigationModelBanner).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the investigation model banner when the hook reports it hidden', () => {
+    renderApp();
+
+    expect(screen.queryByTestId('nightshiftInvestigationModelBanner')).not.toBeInTheDocument();
   });
 
   it('shows the unavailable callout and reports ready when the optional plugin is absent', () => {

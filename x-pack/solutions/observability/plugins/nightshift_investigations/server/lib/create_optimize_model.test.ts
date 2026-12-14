@@ -8,6 +8,7 @@
 import { loggerMock } from '@kbn/logging-mocks';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import {
+  NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
   NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
@@ -86,6 +87,15 @@ describe('createOptimizeModel', () => {
     expect(createModelProvider).toHaveBeenCalledWith(
       expect.objectContaining({ defaultConnectorId: 'nightshift-default' })
     );
+  });
+
+  it('fails loudly when the "Default connector only" setting blocks the model', async () => {
+    const blocked = new NightshiftModelBlockedError('manual-model', 'platform-default');
+    resolveModel.mockRejectedValue(blocked);
+
+    await expect(run()).rejects.toBe(blocked);
+    expect(logger.error).toHaveBeenCalledWith(blocked);
+    expect(createModelProvider).not.toHaveBeenCalled();
   });
 
   it('fails loudly when no configured model is available', async () => {

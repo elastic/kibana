@@ -8,7 +8,7 @@
 export class NightshiftNoModelAvailableError extends Error {
   constructor(step: string) {
     super(
-      `No model is available for the Nightshift step "${step}": none of the models configured for it exist. Pick an available model in GenAI Settings > Feature settings.`
+      `No model is available for the Nightshift step "${step}": none of the models configured for it exist. Pick an available model in Stack Management > Model management > Feature settings.`
     );
     this.name = 'NightshiftNoModelAvailableError';
   }

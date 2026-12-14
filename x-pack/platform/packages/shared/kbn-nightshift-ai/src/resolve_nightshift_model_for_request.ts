@@ -12,7 +12,10 @@ import {
   NIGHTSHIFT_INFERENCE_FEATURE_IDS,
   type NightshiftModelStep,
 } from '@kbn/significant-events-schema';
-import { resolveNightshiftModel } from './resolve_nightshift_model';
+import {
+  resolveNightshiftModel,
+  type NightshiftModelRestriction,
+} from './resolve_nightshift_model';
 
 type ModelCoreServices = Pick<CoreStart, 'savedObjects' | 'uiSettings'>;
 
@@ -31,20 +34,9 @@ export interface NightshiftInferenceFeatureEndpoints {
   };
 }
 
-export interface ResolveNightshiftModelForRequestOptions extends ModelCoreServices {
-  request: KibanaRequest;
-  inference: InferenceServerStart;
-  /** Without it, or when the step's feature is not registered, the code-owned model list is used. */
-  searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
-  step: NightshiftModelStep;
-  requestedId?: string;
-  roundConnectorId?: string;
-  onFallback?: (reason: Error) => void;
-}
-
 /**
- * Returns the ordered, existing models configured for a Nightshift step on the Feature settings
- * page, or `undefined` when the step's inference feature is not registered.
+ * Returns the existing models configured for a Nightshift step on the Feature settings page, or
+ * `undefined` when the step has no registered inference feature.
  */
 export const getNightshiftConfiguredModels = async ({
   request,
@@ -56,7 +48,7 @@ export const getNightshiftConfiguredModels = async ({
   step: NightshiftModelStep;
 }): Promise<string[] | undefined> => {
   const featureId = NIGHTSHIFT_INFERENCE_FEATURE_IDS[step];
-  if (!searchInferenceEndpoints?.features.get(featureId)) {
+  if (!featureId || !searchInferenceEndpoints?.features.get(featureId)) {
     return undefined;
   }
   // The feature resolution already applies the "Default connector only" setting.
@@ -66,16 +58,31 @@ export const getNightshiftConfiguredModels = async ({
   return endpoints.map(({ connectorId }) => connectorId);
 };
 
-export const isNightshiftDefaultConnectorOnly = async ({
+export const getNightshiftModelRestriction = async ({
   request,
+  inference,
   savedObjects,
   uiSettings,
-}: { request: KibanaRequest } & ModelCoreServices): Promise<boolean> => {
+}: {
+  request: KibanaRequest;
+  inference: InferenceServerStart;
+} & ModelCoreServices): Promise<NightshiftModelRestriction> => {
   const savedObjectsClient = savedObjects.getScopedClient(request);
   const uiSettingsClient = uiSettings.asScopedToClient(savedObjectsClient);
-  return uiSettingsClient.get<boolean>(GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY, {
-    request,
-  });
+  const defaultOnly = await uiSettingsClient.get<boolean>(
+    GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
+    { request }
+  );
+
+  if (!defaultOnly) {
+    return { defaultOnly: false };
+  }
+
+  const defaultConnector = await inference.getDefaultConnector(request);
+  return {
+    defaultOnly: true,
+    defaultConnectorId: defaultConnector?.connectorId,
+  };
 };
 
 /** Resolves the model of a Nightshift step for a request, honoring the Feature settings page. */
@@ -89,17 +96,16 @@ export const resolveNightshiftModelForRequest = async ({
   requestedId,
   roundConnectorId,
   onFallback,
-}: ResolveNightshiftModelForRequestOptions): Promise<string> => {
-  let defaultConnectorOnly: Promise<boolean> | undefined;
-  const isDefaultConnectorOnly = () => {
-    defaultConnectorOnly ??= isNightshiftDefaultConnectorOnly({
-      request,
-      savedObjects,
-      uiSettings,
-    });
-    return defaultConnectorOnly;
-  };
-
+}: {
+  request: KibanaRequest;
+  inference: InferenceServerStart;
+  /** Without it, or when the step has no registered inference feature, the step default is used. */
+  searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
+  step: NightshiftModelStep;
+  requestedId?: string;
+  roundConnectorId?: string;
+  onFallback?: (reason: Error) => void;
+} & ModelCoreServices): Promise<string> => {
   return resolveNightshiftModel({
     step,
     requestedId,
@@ -107,22 +113,15 @@ export const resolveNightshiftModelForRequest = async ({
     validateConnector: async (connectorId) => ({
       connectorId: (await inference.getConnectorById(connectorId, request)).connectorId,
     }),
-    isDefaultConnectorOnly,
-    getConfiguredModels: async () => {
-      const configuredModels = await getNightshiftConfiguredModels({
+    getModelRestriction: () =>
+      getNightshiftModelRestriction({
         request,
-        searchInferenceEndpoints,
-        step,
-      });
-      if (configuredModels) {
-        return configuredModels;
-      }
-      if (await isDefaultConnectorOnly()) {
-        const defaultConnector = await inference.getDefaultConnector(request);
-        return defaultConnector ? [defaultConnector.connectorId] : [];
-      }
-      return undefined;
-    },
+        inference,
+        savedObjects,
+        uiSettings,
+      }),
+    getConfiguredModels: () =>
+      getNightshiftConfiguredModels({ request, searchInferenceEndpoints, step }),
     onFallback,
   });
 };

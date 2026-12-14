@@ -43,7 +43,7 @@ import {
   isDeveloperModeTab,
 } from '../pages/detection/detection_tabs';
 import { KNOWLEDGE_TAB_IDS } from '../pages/knowledge/knowledge_tabs';
-import { DefaultConnectorOnlyBanner } from '../pages/landing/default_connector_only_banner';
+import { NightshiftModelBanners } from '../pages/landing/model_banners';
 import { useOnboardingVisibility } from '../pages/landing/onboarding/use_onboarding_visibility';
 
 /** Onboarding has a second column for the "Get started" card. */
@@ -391,7 +391,7 @@ export function NightshiftPage(): React.ReactElement | null {
             </EuiFlexGroup>
           ) : (
             <>
-              <DefaultConnectorOnlyBanner />
+              <NightshiftModelBanners />
               <SetupNightshiftOnboarding onFinish={finishOnboarding} />
             </>
           )}
@@ -534,7 +534,7 @@ export function NightshiftPage(): React.ReactElement | null {
               </Routes>
             ) : isOnboarding ? (
               <>
-                <DefaultConnectorOnlyBanner />
+                <NightshiftModelBanners />
                 <NightshiftOnboarding
                   latestInvestigation={onboarding.latestInvestigation}
                   automationsHref={canUseAutomations ? automationsHref : undefined}

@@ -117,8 +117,9 @@ export const isInvestigationRunAvailable = async ({
       validateConnector: async (id) => ({
         connectorId: (await inference.getConnectorById(id, request)).connectorId,
       }),
-      // Availability only reports whether a model resolves; the start applies the GenAI settings.
-      isDefaultConnectorOnly: async () => false,
+      // Availability reports whether the model resolves. The restriction is checked on start so
+      // a blocked model remains visible and produces the setting-specific error.
+      getModelRestriction: async () => ({ defaultOnly: false }),
       getConfiguredModels: () =>
         getNightshiftConfiguredModels({ request, searchInferenceEndpoints, step: 'investigation' }),
     });

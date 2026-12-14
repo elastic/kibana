@@ -7,6 +7,7 @@
 
 import { isBoom } from '@hapi/boom';
 import {
+  NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
   NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
@@ -40,6 +41,11 @@ describe('rethrowInvestigationClientError', () => {
     ['InvestigationUnavailableError', new InvestigationUnavailableError('Unavailable'), 503],
     ['InvestigationQuotaDeniedError', new InvestigationQuotaDeniedError('all'), 429],
     ['NightshiftModelNotFoundError', new NightshiftModelNotFoundError('missing-model'), 400],
+    [
+      'NightshiftModelBlockedError',
+      new NightshiftModelBlockedError('blocked-model', 'default-model'),
+      400,
+    ],
     ['NightshiftNoModelAvailableError', new NightshiftNoModelAvailableError('investigation'), 400],
     [
       'InvestigationsForbiddenError',

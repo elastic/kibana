@@ -621,7 +621,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
               return resolveNightshiftModelForRequest({
                 request,
                 inference: this.inference,
-                searchInferenceEndpoints: this.searchInferenceEndpoints,
                 savedObjects: this.savedObjects,
                 uiSettings: this.uiSettings,
                 step: 'onlineEvalsJudge',

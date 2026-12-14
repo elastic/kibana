@@ -38,8 +38,8 @@ jest.mock('../pages/landing/onboarding/onboarding', () => ({
   NightshiftOnboarding: () => <div data-test-subj="nightshiftOnboardingStub" />,
 }));
 jest.mock('../pages/landing/onboarding/use_onboarding_visibility');
-jest.mock('../pages/landing/default_connector_only_banner', () => ({
-  DefaultConnectorOnlyBanner: () => <div data-test-subj="defaultConnectorOnlyBannerStub" />,
+jest.mock('../pages/landing/model_banners', () => ({
+  NightshiftModelBanners: () => <div data-test-subj="nightshiftModelBannersStub" />,
 }));
 jest.mock('../pages/knowledge/page', () => {
   const { NightshiftAppHeader } = jest.requireActual('../components/app_header');
@@ -218,7 +218,7 @@ describe('NightshiftPage', () => {
 
       expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
-      expect(screen.getByTestId('defaultConnectorOnlyBannerStub')).toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftModelBannersStub')).toBeInTheDocument();
     });
 
     it('shows the app once the space is set up', async () => {
@@ -565,7 +565,7 @@ describe('NightshiftPage', () => {
 
       expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
-      expect(screen.getByTestId('defaultConnectorOnlyBannerStub')).toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftModelBannersStub')).toBeInTheDocument();
       expect(mockUseOnboardingVisibility).toHaveBeenCalledWith(
         expect.objectContaining({
           isEnabled: true,
