@@ -25,6 +25,7 @@ spaceTest.describe(
         await policySettings.goto(endpointPolicy.id);
 
         await expect(policySettings.saveButton).toBeHidden();
+        await expect(policySettings.malwareProtectionSwitch).toBeDisabled();
       }
     );
   }
