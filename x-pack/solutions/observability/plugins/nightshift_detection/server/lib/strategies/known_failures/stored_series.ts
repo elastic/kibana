@@ -5,9 +5,15 @@
  * 2.0.
  */
 
-import { IS_LEVEL_CHANGE } from './compile_known_failure_query';
-
 const MINUTE_MS = 60_000;
+
+/**
+ * The `CHANGE_POINT` types that move the level for longer than a minute. A `spike` or `dip` lasts
+ * one minute, which the baseline check covers, and as the latest change it would hide an earlier
+ * step from every later run. The other types (`distribution_change`, `non_stationary`, `stationary`,
+ * `indeterminable`) say nothing about a rise.
+ */
+const IS_LEVEL_CHANGE = 'change_point_type IN ("step_change", "trend_change")';
 
 /** The `data` leaf a Known failures count document stores its series key in. */
 export const SERIES_FIELD = 'series';
