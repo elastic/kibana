@@ -12,8 +12,7 @@ import { KNOWN_FAILURES_SETTINGS } from './constants';
 import type { MeasuredKnownFailure } from './read_measured_failures';
 import { getKnownFailureFingerprint, getKnownFailureRiseFingerprint } from './to_reading';
 import type { OpenKnownFailure } from './unusual_minutes';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../../common/time';
 
 /** What earlier ticks reported for one knowledge indicator. */
 export interface PastReadings {

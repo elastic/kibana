@@ -245,6 +245,7 @@ describe('saveDiscoverSession', () => {
         'resetOnSavedSearchChange'
       );
       const apiClient: jest.Mocked<DiscoverSessionClient> = {
+        search: jest.fn(),
         get: jest.fn(),
         create: jest.fn(),
         upsert: jest.fn(),

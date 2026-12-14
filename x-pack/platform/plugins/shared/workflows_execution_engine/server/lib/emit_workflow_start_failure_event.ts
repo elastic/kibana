@@ -16,8 +16,8 @@ import {
 } from './telemetry/utils/extract_execution_metadata';
 import type { EmitEvent } from '../trigger_events';
 
-/** Emits a pre-runtime identity failure with the persisted event-chain context and original task request. */
-export const emitWorkflowIdentityFailureEvent = async ({
+/** Emits a failure that stopped a task run before its steps, with the persisted event-chain context and original task request. */
+export const emitWorkflowStartFailureEvent = async ({
   execution,
   request,
   emitEvent,
