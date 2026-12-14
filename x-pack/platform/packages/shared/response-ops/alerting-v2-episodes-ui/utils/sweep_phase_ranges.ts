@@ -35,12 +35,10 @@ interface Boundary<T> {
 export const sweepPhaseRanges = <T>(
   ranges: ReadonlyArray<PhaseRange<T>>
 ): Array<PhaseChange<T>> => {
-  const boundaries = ranges.flatMap(
-    ({ value, startMs, endMs }): Array<Boundary<T>> => [
-      { atMs: startMs, kind: 'start', value },
-      { atMs: endMs, kind: 'end', value },
-    ]
-  );
+  const boundaries = ranges.flatMap(({ value, startMs, endMs }): Array<Boundary<T>> => [
+    { atMs: startMs, kind: 'start', value },
+    { atMs: endMs, kind: 'end', value },
+  ]);
 
   // At the same instant starts come before ends, so a single-event range opens then closes.
   boundaries.sort(

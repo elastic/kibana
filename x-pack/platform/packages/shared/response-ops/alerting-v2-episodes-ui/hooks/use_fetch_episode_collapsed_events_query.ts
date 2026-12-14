@@ -39,8 +39,7 @@ export interface EpisodeTimelineStatusRow extends StateChangeSourceRow, AlertTim
 
 /** A severity row for the episode timelines: one event, or one collapsed severity phase. */
 export interface EpisodeTimelineSeverityRow
-  extends SeverityChangeSourceRow,
-    Pick<EpisodeEventRow, 'data'> {}
+  extends SeverityChangeSourceRow, Pick<EpisodeEventRow, 'data'> {}
 
 export interface UseFetchEpisodeCollapsedEventsQueryOptions {
   episodeId: string | undefined;
