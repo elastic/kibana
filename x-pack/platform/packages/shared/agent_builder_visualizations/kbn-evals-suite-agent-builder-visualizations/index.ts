@@ -5,5 +5,4 @@
  * 2.0.
  */
 
-export const FLEET_REASSIGN_POLICY_MODAL = 'agentReassignPolicyModal';
-export const FLEET_REASSIGN_POLICY_MODAL_CONFIRM_BUTTON = 'confirmModalConfirmButton';
+export { columnsReferToSameExpression } from './src/evaluators/resolve_esql_column';
