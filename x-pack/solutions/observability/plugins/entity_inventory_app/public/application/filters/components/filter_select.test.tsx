@@ -46,7 +46,10 @@ describe('FilterSelect with a limit of selected values', () => {
     await openList();
 
     expect(screen.getByRole('option', { name: 'gcp' })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('option', { name: 'aws' })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'aws' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
   });
 
   it('does not select another value at the limit', async () => {
@@ -73,7 +76,10 @@ describe('FilterSelect with a limit of selected values', () => {
     await openList();
     await userEvent.click(screen.getByRole('option', { name: 'gcp' }));
 
-    expect(screen.getByRole('option', { name: 'gcp' })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'gcp' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     expect(onChange).toHaveBeenCalledWith(['aws', 'gcp']);
   });
 
