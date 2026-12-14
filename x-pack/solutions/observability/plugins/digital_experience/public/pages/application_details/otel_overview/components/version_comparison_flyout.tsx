@@ -230,7 +230,7 @@ const allPreviousLabel = (versions: number) =>
 const lowSampleBody = (selected: number, baseline: number) =>
   i18n.translate('xpack.digitalExperience.overview.versions.comparison.lowSampleBody', {
     defaultMessage:
-      'A version needs {min} recorded sessions for its rates to be called better or worse: this one has {selected}, the other {baseline}. The values are shown as they are.',
+      'Each side needs {min} recorded sessions: this one has {selected}, the other {baseline}.',
     values: { min: MIN_VERSION_SESSIONS, selected, baseline },
   });
 
@@ -617,13 +617,14 @@ function ComparisonBody({
             baselineMetrics.recordedSessions < MIN_VERSION_SESSIONS) && (
             <>
               <KbnWarningCallout
+                size="s"
                 title={lowSampleTitle}
                 text={
                   <p>{lowSampleBody(version.recordedSessions, baselineMetrics.recordedSessions)}</p>
                 }
                 data-test-subj="digitalExperienceOverviewVersionLowSampleCallout"
               />
-              <EuiSpacer size="m" />
+              <EuiSpacer size="s" />
             </>
           )}
           <ComparisonTable
@@ -686,7 +687,7 @@ const viewErrorsLabel = (count: number) =>
 
 const lowSampleTitle = i18n.translate(
   'xpack.digitalExperience.overview.versions.comparison.lowSampleTitle',
-  { defaultMessage: 'Too few sessions to call a change better or worse' }
+  { defaultMessage: 'Too few sessions to call a change' }
 );
 
 const allPreviousName = i18n.translate(
