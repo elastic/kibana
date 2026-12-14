@@ -330,7 +330,7 @@ const handleConversationExecution = async ({
     // OR when the conversation still carries the default placeholder title
     const needsTitle =
       storeConversation && conversationNeedsTitle(conversation) && !subagentCreation;
-    const spaceId = getCurrentSpaceId({ request, spaces: deps.spaces });
+    const spaceId = getCurrentSpaceId({ request });
 
     // The conversation is stored by now, so its owner is known — except for a run that does
     // not store one, whose placeholder owner is nobody and stays unreported.
