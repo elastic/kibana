@@ -76,6 +76,30 @@ describe('useSessionAgentListState', () => {
     });
   });
 
+  describe('behindLatestOnly', () => {
+    it('is off by default, also for a stored session that has no value', () => {
+      const { behindLatestOnly: _behindOnly, ...storedState } = defaultAgentListState;
+      mockSessionState.mockReturnValue(storedState);
+
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.behindLatestOnly).toBe(false);
+    });
+
+    it('is kept when filters are cleared', () => {
+      mockSessionState.mockReturnValue({ ...defaultAgentListState, behindLatestOnly: true });
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      act(() => {
+        result.current.clearFilters();
+      });
+
+      expect(mockSetSessionState).toHaveBeenCalledWith(
+        expect.objectContaining({ behindLatestOnly: true })
+      );
+    });
+  });
+
   describe('insightsCollapsed', () => {
     it('is expanded by default, also for a stored session that has no value', () => {
       const { insightsCollapsed: _collapsed, ...storedState } = defaultAgentListState;
@@ -406,6 +430,7 @@ describe('useSessionAgentListState', () => {
       expect(result).toEqual({
         viewMode: 'list',
         insightsCollapsed: false,
+        behindLatestOnly: false,
         search: '',
         selectedAgentPolicies: [],
         selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],

@@ -14,6 +14,7 @@ import {
   EuiLoadingSpinner,
   EuiPortal,
   EuiSpacer,
+  EuiSwitch,
   EuiText,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -25,7 +26,7 @@ import { useAuthz } from '../../../../../hooks';
 import { AgentUpgradeAgentModal } from '../../../components';
 import { useAgentVersionSummary } from '../../hooks/use_agent_version_summary';
 import { useTrackedUpgrades } from '../../hooks/use_tracked_upgrades';
-import { combineKuery } from '../../utils/group_agent_versions';
+import { combineKuery, countAgentsBehind } from '../../utils/group_agent_versions';
 
 import { MinorVersionSection } from './minor_version_section';
 import type { GroupUpgradeRequest } from './upgrade_group_button';
@@ -47,6 +48,9 @@ export const AgentVersionGroupedView: React.FC<{
   onShowInList: (versionKuery: string) => void;
   /** Opens the agent activity, where the details of an upgrade are listed. */
   onViewAgentActivity?: () => void;
+  /** Only list the versions that are behind the latest one. */
+  behindLatestOnly?: boolean;
+  onBehindLatestOnlyChange?: (behindLatestOnly: boolean) => void;
 }> = ({
   kuery,
   showInactive,
@@ -55,6 +59,8 @@ export const AgentVersionGroupedView: React.FC<{
   agentPoliciesIndexedById,
   onShowInList,
   onViewAgentActivity,
+  behindLatestOnly = false,
+  onBehindLatestOnlyChange,
 }) => {
   const { groups, latestVersion, totalAgents, otherAgents, isLoading, isError, refetch } =
     useAgentVersionSummary({ kuery, showInactive, showAgentless });
@@ -89,7 +95,16 @@ export const AgentVersionGroupedView: React.FC<{
   const [openPatchKeys, setOpenPatchKeys] = useState<string[]>([]);
   const [visibleGroups, setVisibleGroups] = useState(INITIAL_VISIBLE_GROUPS);
 
-  const shownGroups = useMemo(() => groups.slice(0, visibleGroups), [groups, visibleGroups]);
+  // Without the latest version there is nothing to be behind of: every version is listed
+  const isBehindLatestOnly = behindLatestOnly && Boolean(latestVersion);
+  const listedGroups = useMemo(
+    () => (isBehindLatestOnly ? groups.filter((group) => group.behindTotal > 0) : groups),
+    [groups, isBehindLatestOnly]
+  );
+  const shownGroups = useMemo(
+    () => listedGroups.slice(0, visibleGroups),
+    [listedGroups, visibleGroups]
+  );
   // An upgrade whose group is gone, because all its agents were upgraded, keeps its progress here
   const detachedUpgrades = useMemo(() => {
     const shownKeys = new Set(
@@ -121,6 +136,7 @@ export const AgentVersionGroupedView: React.FC<{
     </>
   );
   const listedAgents = useMemo(() => groups.reduce((sum, group) => sum + group.total, 0), [groups]);
+  const agentsBehind = useMemo(() => countAgentsBehind(listedGroups), [listedGroups]);
 
   const onToggleMinor = useCallback((key: string, isOpen: boolean) => {
     setOpenMinorKeys((keys) =>
@@ -275,25 +291,31 @@ export const AgentVersionGroupedView: React.FC<{
               values={{
                 agents: (
                   <strong>
-                    {otherAgents > 0
-                      ? i18n.translate('xpack.fleet.agentList.versionView.summaryPartialAgents', {
-                          defaultMessage: '{listed} of {total} agents',
-                          values: {
-                            listed: listedAgents.toLocaleString(),
-                            total: (listedAgents + otherAgents).toLocaleString(),
-                          },
+                    {isBehindLatestOnly
+                      ? i18n.translate('xpack.fleet.agentList.versionView.summaryBehindAgents', {
+                          defaultMessage:
+                            '{count, plural, one {# agent behind the latest version} other {# agents behind the latest version}}',
+                          values: { count: agentsBehind },
                         })
-                      : i18n.translate('xpack.fleet.agentList.versionView.summaryAgents', {
-                          defaultMessage: '{count, plural, one {# agent} other {# agents}}',
-                          values: { count: totalAgents },
-                        })}
+                      : otherAgents > 0
+                        ? i18n.translate('xpack.fleet.agentList.versionView.summaryPartialAgents', {
+                            defaultMessage: '{listed} of {total} agents',
+                            values: {
+                              listed: listedAgents.toLocaleString(),
+                              total: (listedAgents + otherAgents).toLocaleString(),
+                            },
+                          })
+                        : i18n.translate('xpack.fleet.agentList.versionView.summaryAgents', {
+                            defaultMessage: '{count, plural, one {# agent} other {# agents}}',
+                            values: { count: totalAgents },
+                          })}
                   </strong>
                 ),
                 versions: (
                   <strong>
                     {i18n.translate('xpack.fleet.agentList.versionView.summaryVersions', {
                       defaultMessage: '{count, plural, one {# version} other {# versions}}',
-                      values: { count: groups.length },
+                      values: { count: listedGroups.length },
                     })}
                   </strong>
                 ),
@@ -314,7 +336,20 @@ export const AgentVersionGroupedView: React.FC<{
           </EuiText>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="s" responsive={false}>
+          <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
+            {latestVersion && onBehindLatestOnlyChange && (
+              <EuiFlexItem grow={false}>
+                <EuiSwitch
+                  compressed
+                  data-test-subj="agentVersionViewBehindOnly"
+                  label={i18n.translate('xpack.fleet.agentList.versionView.behindOnly', {
+                    defaultMessage: 'Behind latest only',
+                  })}
+                  checked={isBehindLatestOnly}
+                  onChange={(event) => onBehindLatestOnlyChange(event.target.checked)}
+                />
+              </EuiFlexItem>
+            )}
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty
                 size="s"
@@ -341,6 +376,26 @@ export const AgentVersionGroupedView: React.FC<{
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="m" />
+      {isBehindLatestOnly && listedGroups.length === 0 && (
+        <EuiEmptyPrompt
+          data-test-subj="agentVersionViewNoneBehind"
+          iconType="checkCircle"
+          title={
+            <h3>
+              {i18n.translate('xpack.fleet.agentList.versionView.noneBehindTitle', {
+                defaultMessage: 'No agent is behind the latest version',
+              })}
+            </h3>
+          }
+          actions={
+            <EuiButtonEmpty onClick={() => onBehindLatestOnlyChange?.(false)}>
+              {i18n.translate('xpack.fleet.agentList.versionView.showAllVersions', {
+                defaultMessage: 'Show all versions',
+              })}
+            </EuiButtonEmpty>
+          }
+        />
+      )}
       {shownGroups.map((group) => (
         <React.Fragment key={group.key}>
           <MinorVersionSection
@@ -360,7 +415,7 @@ export const AgentVersionGroupedView: React.FC<{
           <EuiSpacer size="s" />
         </React.Fragment>
       ))}
-      {groups.length > shownGroups.length && (
+      {listedGroups.length > shownGroups.length && (
         <EuiButtonEmpty
           size="s"
           data-test-subj="agentVersionViewShowMoreGroups"
@@ -368,7 +423,7 @@ export const AgentVersionGroupedView: React.FC<{
         >
           {i18n.translate('xpack.fleet.agentList.versionView.showMoreGroups', {
             defaultMessage: 'Show {count} more versions',
-            values: { count: groups.length - shownGroups.length },
+            values: { count: listedGroups.length - shownGroups.length },
           })}
         </EuiButtonEmpty>
       )}

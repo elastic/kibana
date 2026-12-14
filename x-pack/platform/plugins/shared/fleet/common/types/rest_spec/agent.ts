@@ -49,6 +49,8 @@ export interface GetAgentsResponse extends ListResult<Agent> {
   versionSummary?: AgentVersionSummaryItem[];
   /** Number of agents on versions that are not part of `versionSummary` because of its size cap. */
   versionSummaryOtherAgents?: number;
+  /** Ids of the policies the agents of the result are enrolled in, most agents first. Returned with `getVersionSummary`. */
+  agentPolicyIds?: string[];
 }
 
 export interface GetAgentTagsResponse {

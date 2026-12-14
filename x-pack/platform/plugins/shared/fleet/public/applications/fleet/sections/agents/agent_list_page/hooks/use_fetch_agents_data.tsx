@@ -142,6 +142,7 @@ export function useFetchAgentsData() {
   const {
     viewMode: storedViewMode,
     insightsCollapsed,
+    behindLatestOnly,
     search,
     selectedAgentPolicies,
     selectedStatus,
@@ -226,6 +227,18 @@ export function useFetchAgentsData() {
         page: { ...page, index: 0 },
       }),
     [updateTableState, page]
+  );
+
+  const setBehindLatestOnly = useCallback(
+    (value: boolean) => updateTableState({ behindLatestOnly: value }),
+    [updateTableState]
+  );
+
+  // Open the "By version" view, with or without the versions that are up to date, in one update
+  const showByVersion = useCallback(
+    (onlyBehindLatest: boolean) =>
+      updateTableState({ viewMode: 'byVersion', behindLatestOnly: onlyBehindLatest }),
+    [updateTableState]
   );
 
   const setInsightsCollapsed = useCallback(
@@ -563,6 +576,9 @@ export function useFetchAgentsData() {
     showAgentsInList,
     insightsCollapsed,
     setInsightsCollapsed,
+    behindLatestOnly,
+    setBehindLatestOnly,
+    showByVersion,
     showInactive,
     showAgentless,
     search,

@@ -485,6 +485,7 @@ export const GetAgentsResponseSchema = ListResponseSchema(AgentResponseSchema).e
     )
   ),
   versionSummaryOtherAgents: schema.maybe(schema.number()),
+  agentPolicyIds: schema.maybe(schema.arrayOf(schema.string(), { maxSize: 100 })),
 });
 
 export const GetAgentResponseSchema = schema.object({

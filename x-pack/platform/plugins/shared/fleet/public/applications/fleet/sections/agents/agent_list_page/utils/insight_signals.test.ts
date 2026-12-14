@@ -49,14 +49,14 @@ describe('buildOutOfSyncKuery', () => {
   it('compares the revision of the agents with the revision of their policy', () => {
     const kuery = buildOutOfSyncKuery([
       { id: 'policy-a', revision: 3 },
-      { id: 'policy-b', revision: 1 },
+      { id: 'policy-b', revision: 2 },
     ]);
 
     expect(kuery).toBe(
       '(' +
         '((fleet-agents.policy_base_id:(policy-a) or (fleet-agents.policy_id:(policy-a) and not fleet-agents.policy_base_id:*)) and fleet-agents.policy_revision_idx < 3)' +
         ' or ' +
-        '((fleet-agents.policy_base_id:(policy-b) or (fleet-agents.policy_id:(policy-b) and not fleet-agents.policy_base_id:*)) and fleet-agents.policy_revision_idx < 1)' +
+        '((fleet-agents.policy_base_id:(policy-b) or (fleet-agents.policy_id:(policy-b) and not fleet-agents.policy_base_id:*)) and fleet-agents.policy_revision_idx < 2)' +
         ')'
     );
   });
@@ -70,6 +70,10 @@ describe('buildOutOfSyncKuery', () => {
 
     expect(kuery.match(/policy_revision_idx < 3/g)).toHaveLength(1);
     expect(kuery).toContain('fleet-agents.policy_base_id:(policy-a or policy-b or policy-c)');
+  });
+
+  it('skips the policies at revision 1: none of their agents can be behind', () => {
+    expect(buildOutOfSyncKuery([{ id: 'policy-a', revision: 1 }])).toBe('');
   });
 
   it('skips the policies that have no revision', () => {
@@ -100,7 +104,7 @@ describe('buildOutOfSyncKuery', () => {
     // Policies with long ids and as many revisions as policies: the worst case for the length
     const policies = Array.from({ length: MAX_OUT_OF_SYNC_POLICIES }, (_, index) => ({
       id: `${'policy-with-a-long-id-'.repeat(2)}${index}`,
-      revision: index + 1,
+      revision: index + 2,
     }));
 
     const kuery = buildOutOfSyncKuery(policies);
@@ -111,8 +115,9 @@ describe('buildOutOfSyncKuery', () => {
     expect(kuery).not.toContain(policies[MAX_OUT_OF_SYNC_POLICIES - 1].id);
   });
 
-  it('fits 100 policies that share a revision', () => {
-    const policies = Array.from({ length: MAX_OUT_OF_SYNC_POLICIES }, (_, index) => ({
+  it('fits the policies of a typical fleet that share a revision', () => {
+    // 40 policies with agents: a few dozen is already a large number of policies in use
+    const policies = Array.from({ length: 40 }, (_, index) => ({
       id: `7890a877-fb2f-450a-9304-f36566fa${String(index).padStart(4, '0')}`,
       revision: 3,
     }));
@@ -120,7 +125,7 @@ describe('buildOutOfSyncKuery', () => {
     const kuery = buildOutOfSyncKuery(policies);
 
     expect(kuery.length).toBeLessThanOrEqual(MAX_OUT_OF_SYNC_KUERY_LENGTH);
-    expect(kuery).toContain(policies[MAX_OUT_OF_SYNC_POLICIES - 1].id);
+    expect(kuery).toContain(policies[39].id);
   });
 });
 
@@ -194,7 +199,7 @@ describe('buildInsightTiles', () => {
       count: 440,
       versions: 2,
       oldestVersion: '8.19.x',
-      action: { type: 'byVersion' },
+      action: { type: 'byVersion', behindLatestOnly: true },
     });
   });
 

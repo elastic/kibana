@@ -138,6 +138,9 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     showAgentsInList,
     insightsCollapsed,
     setInsightsCollapsed,
+    behindLatestOnly,
+    setBehindLatestOnly,
+    showByVersion,
     showInactive,
     showAgentless,
     search,
@@ -199,7 +202,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     (action: InsightAction) => {
       switch (action.type) {
         case 'byVersion':
-          setViewMode('byVersion');
+          showByVersion(action.behindLatestOnly);
           break;
         case 'status':
           showAgentsInList({ selectedStatus: [action.status] });
@@ -212,7 +215,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
           break;
       }
     },
-    [setViewMode, showAgentsInList, search]
+    [showByVersion, showAgentsInList, search]
   );
 
   // `agentPoliciesIndexedById` is keyed by base policy id; resolve with suffix stripped so that
@@ -710,6 +713,8 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
           agentPoliciesIndexedById={allAgentPoliciesIndexedById}
           onShowInList={onShowVersionInList}
           onViewAgentActivity={onClickAgentActivity}
+          behindLatestOnly={behindLatestOnly}
+          onBehindLatestOnlyChange={setBehindLatestOnly}
         />
       ) : (
         <>

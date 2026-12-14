@@ -9,7 +9,9 @@ import {
   getVersionSummaryAggregations,
   parseVersionSummaryAggregation,
   VERSION_SUMMARY_AGGREGATION_NAME,
+  VERSION_SUMMARY_MAX_POLICIES,
   VERSION_SUMMARY_MAX_VERSIONS,
+  VERSION_SUMMARY_POLICIES_AGGREGATION_NAME,
   VERSION_SUMMARY_UNKNOWN_VERSION,
 } from './version_summary';
 
@@ -25,6 +27,9 @@ describe('version summary', () => {
           },
           aggs: { status: { terms: { field: 'status' } } },
         },
+        [VERSION_SUMMARY_POLICIES_AGGREGATION_NAME]: {
+          terms: { field: 'policy_id', size: VERSION_SUMMARY_MAX_POLICIES },
+        },
       });
     });
   });
@@ -34,6 +39,7 @@ describe('version summary', () => {
       expect(parseVersionSummaryAggregation(undefined)).toEqual({
         versionSummary: [],
         otherAgents: 0,
+        policyIds: [],
       });
     });
 
@@ -81,6 +87,19 @@ describe('version summary', () => {
       } as any);
 
       expect(versionSummary[0].statusSummary).not.toHaveProperty('unknown');
+    });
+
+    it('returns the ids of the policies that have agents', () => {
+      const { policyIds } = parseVersionSummaryAggregation({
+        [VERSION_SUMMARY_POLICIES_AGGREGATION_NAME]: {
+          buckets: [
+            { key: 'policy-a', doc_count: 10 },
+            { key: 'policy-b#9.2', doc_count: 2 },
+          ],
+        },
+      } as any);
+
+      expect(policyIds).toEqual(['policy-a', 'policy-b#9.2']);
     });
 
     it('returns the number of agents on versions beyond the aggregation size', () => {

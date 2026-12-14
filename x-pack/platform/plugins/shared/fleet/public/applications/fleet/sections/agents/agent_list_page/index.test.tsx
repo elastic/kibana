@@ -286,7 +286,12 @@ describe('agent_list_page', () => {
             stuckUpgrades: 0,
             action: { type: 'kuery', kuery: FAILED_UPGRADES_KUERY },
           },
-          { id: 'upgradeAvailable', count: 9, versions: 1, action: { type: 'byVersion' } },
+          {
+            id: 'upgradeAvailable',
+            count: 9,
+            versions: 1,
+            action: { type: 'byVersion', behindLatestOnly: true },
+          },
           {
             id: 'offline',
             count: 4,
@@ -407,7 +412,10 @@ describe('agent_list_page', () => {
         fireEvent.click(utils.getByTestId('fleetInsightTile-upgradeAvailable'));
       });
 
-      expect(mockUpdateTableState).toHaveBeenCalledWith({ viewMode: 'byVersion' });
+      expect(mockUpdateTableState).toHaveBeenCalledWith({
+        viewMode: 'byVersion',
+        behindLatestOnly: true,
+      });
     });
 
     it('remembers when the insights are collapsed', async () => {

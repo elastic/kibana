@@ -37,10 +37,11 @@ export const MAX_OUT_OF_SYNC_POLICIES = 100;
 /**
  * Longest out-of-sync query, in characters. The query is sent in the URL of the request, and the
  * server refuses requests with more than about 16 KB of headers, which the encoded query, the
- * cookies and the other headers share. One clause per policy is about 22,000 characters for 100
- * policies, and was refused.
+ * cookies and the other headers share. The query also ends up in the search of the list, where
+ * every request of the page adds to it: in a browser, requests of about 10,000 encoded characters
+ * were already refused. One clause per policy was about 22,000 characters for 100 policies.
  */
-export const MAX_OUT_OF_SYNC_KUERY_LENGTH = 8500;
+export const MAX_OUT_OF_SYNC_KUERY_LENGTH = 4000;
 
 const buildOutOfSyncClauses = (policies: Array<{ id: string; revision: number }>): string => {
   // The revision to compare with is the one of each policy, but most policies share a revision
@@ -68,8 +69,10 @@ const buildOutOfSyncClauses = (policies: Array<{ id: string; revision: number }>
  */
 export const buildOutOfSyncKuery = (policies: Array<{ id: string; revision?: number }>): string => {
   const candidates = policies
+    // A policy at revision 1 has no older revision: none of its agents can be behind
     .filter(
-      (policy): policy is { id: string; revision: number } => typeof policy.revision === 'number'
+      (policy): policy is { id: string; revision: number } =>
+        typeof policy.revision === 'number' && policy.revision > 1
     )
     .slice(0, MAX_OUT_OF_SYNC_POLICIES);
 
@@ -90,8 +93,8 @@ export type InsightAction =
   | { type: 'kuery'; kuery: string }
   /** List the agents with the given status. */
   | { type: 'status'; status: string }
-  /** Open the "By version" view. */
-  | { type: 'byVersion' };
+  /** Open the "By version" view, listing only the versions behind the latest one. */
+  | { type: 'byVersion'; behindLatestOnly: boolean };
 
 export type InsightTileId = 'issues' | 'upgradeAvailable' | 'outOfSync' | 'offline' | 'fleetServer';
 
@@ -192,7 +195,7 @@ export const buildInsightTiles = (counts: InsightCounts): InsightTile[] => {
       count: counts.behindAgents,
       versions: counts.behindVersions,
       oldestVersion: counts.oldestBehindVersion,
-      action: { type: 'byVersion' },
+      action: { type: 'byVersion', behindLatestOnly: true },
     });
   }
 

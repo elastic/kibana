@@ -12,6 +12,7 @@ import { sendGetAgentsForRq, useGetAgentsAvailableVersionsQuery } from '../../..
 import { groupAgentVersions } from '../utils/group_agent_versions';
 
 const REFRESH_INTERVAL_MS = 30000;
+const EMPTY_POLICY_IDS: string[] = [];
 
 /**
  * Loads the number of agents per version for the agents matching `kuery`, grouped by minor and
@@ -60,6 +61,10 @@ export function useAgentVersionSummary({
     totalAgents: summaryQuery.data?.total ?? 0,
     /** Agents on versions the summary could not list because it is capped. */
     otherAgents: summaryQuery.data?.versionSummaryOtherAgents ?? 0,
+    /** Policies that have agents among the ones listed, most agents first. */
+    agentPolicyIds: summaryQuery.data?.agentPolicyIds ?? EMPTY_POLICY_IDS,
+    /** Whether the summary was loaded at least once. */
+    isSuccess: summaryQuery.isSuccess,
     isLoading: summaryQuery.isLoading,
     isError: summaryQuery.isError,
     refetch: summaryQuery.refetch,

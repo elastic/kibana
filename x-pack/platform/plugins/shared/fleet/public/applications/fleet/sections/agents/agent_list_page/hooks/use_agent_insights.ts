@@ -47,7 +47,13 @@ export function useAgentInsights({
 }) {
   const versionSummary = useAgentVersionSummary({ kuery, showInactive, showAgentless, enabled });
 
-  const outOfSyncKuery = useMemo(() => buildOutOfSyncKuery(agentPolicies), [agentPolicies]);
+  // Only the policies that have agents can have agents behind them. Looking at every policy made
+  // a query too long to send when a fleet has hundreds of policies.
+  const { agentPolicyIds } = versionSummary;
+  const outOfSyncKuery = useMemo(() => {
+    const policiesWithAgents = new Set(agentPolicyIds.map(removeVersionSuffixFromPolicyId));
+    return buildOutOfSyncKuery(agentPolicies.filter((policy) => policiesWithAgents.has(policy.id)));
+  }, [agentPolicies, agentPolicyIds]);
 
   const countsQuery = useQuery(
     ['agent-insights', kuery ?? '', showInactive, showAgentless, outOfSyncKuery],
@@ -86,7 +92,13 @@ export function useAgentInsights({
 
       return { failedUpgrades, stuckUpgrades, outOfSync, offline, oldestOfflineCheckin };
     },
-    { enabled, keepPreviousData: true, refetchInterval: REFRESH_INTERVAL_MS }
+    {
+      // The policies to look at come with the version summary
+      enabled: enabled && versionSummary.isSuccess,
+      keepPreviousData: true,
+      refetchInterval: REFRESH_INTERVAL_MS,
+      retry: 1,
+    }
   );
 
   // The Fleet Servers do not follow the filters of the list: their health is the one of the fleet
@@ -144,7 +156,8 @@ export function useAgentInsights({
   return {
     tiles,
     totalAgents: versionSummary.totalAgents,
-    isLoading: versionSummary.isLoading || countsQuery.isLoading,
-    isError: versionSummary.isError || countsQuery.isError,
+    isLoading: versionSummary.isLoading || (versionSummary.isSuccess && countsQuery.isLoading),
+    // Tiles that were loaded stay when a refresh fails: only an error with nothing to show counts
+    isError: (versionSummary.isError || countsQuery.isError) && !counts,
   };
 }

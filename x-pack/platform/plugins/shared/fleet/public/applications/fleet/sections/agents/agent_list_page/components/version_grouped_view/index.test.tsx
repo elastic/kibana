@@ -357,6 +357,74 @@ describe('AgentVersionGroupedView', () => {
     });
   });
 
+  describe('behind latest only', () => {
+    const renderBehindOnly = (
+      props: Partial<React.ComponentProps<typeof AgentVersionGroupedView>> = {}
+    ) => {
+      const onBehindLatestOnlyChange = jest.fn();
+      const result = render({ behindLatestOnly: true, onBehindLatestOnlyChange, ...props });
+      return { ...result, onBehindLatestOnlyChange };
+    };
+
+    it('lists every version when it is off', () => {
+      const { getByTestId } = render({
+        behindLatestOnly: false,
+        onBehindLatestOnlyChange: jest.fn(),
+      });
+
+      expect(getByTestId('agentVersionGroup-9.2')).toBeInTheDocument();
+      expect(getByTestId('agentVersionGroup-9.1')).toBeInTheDocument();
+      expect(getByTestId('agentVersionViewBehindOnly')).not.toBeChecked();
+    });
+
+    it('hides the versions that are up to date when it is on', () => {
+      const { getByTestId, queryByTestId } = renderBehindOnly();
+
+      expect(queryByTestId('agentVersionGroup-9.2')).not.toBeInTheDocument();
+      expect(getByTestId('agentVersionGroup-9.1')).toBeInTheDocument();
+      expect(getByTestId('agentVersionViewBehindOnly')).toBeChecked();
+    });
+
+    it('says how many agents are behind and across how many versions', () => {
+      const { getByTestId } = renderBehindOnly();
+
+      expect(getByTestId('agentVersionViewSummary')).toHaveTextContent(
+        'Showing 5 agents behind the latest version across 1 version.'
+      );
+    });
+
+    it('can be turned off and on from the switch', () => {
+      const { getByTestId, onBehindLatestOnlyChange } = renderBehindOnly();
+
+      fireEvent.click(getByTestId('agentVersionViewBehindOnly'));
+
+      expect(onBehindLatestOnlyChange).toHaveBeenCalledWith(false);
+    });
+
+    it('lists every version, and has no switch, when the latest version is not known', () => {
+      mockSummary({ latestVersion: undefined });
+
+      const { getByTestId, queryByTestId } = renderBehindOnly();
+
+      expect(getByTestId('agentVersionGroup-9.2')).toBeInTheDocument();
+      expect(queryByTestId('agentVersionViewBehindOnly')).not.toBeInTheDocument();
+    });
+
+    it('says so when no agent is behind, and offers to show every version', () => {
+      mockSummary({
+        groups: groupAgentVersions([{ version: '9.2.1', total: 3, statusSummary }], '9.2.1'),
+      });
+
+      const { getByTestId, getByText, onBehindLatestOnlyChange } = renderBehindOnly();
+
+      expect(getByTestId('agentVersionViewNoneBehind')).toBeInTheDocument();
+
+      fireEvent.click(getByText('Show all versions'));
+
+      expect(onBehindLatestOnlyChange).toHaveBeenCalledWith(false);
+    });
+  });
+
   describe('a group with a single patch version', () => {
     it('lists its agents right under the group, only once the group is opened', async () => {
       const { getByTestId, getByText } = render();

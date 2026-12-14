@@ -320,6 +320,7 @@ export const getAgentsHandler: FleetRequestHandler<
       ? {
           versionSummary: versionSummaryResult.versionSummary,
           versionSummaryOtherAgents: versionSummaryResult.otherAgents,
+          agentPolicyIds: versionSummaryResult.policyIds,
         }
       : {}),
   };

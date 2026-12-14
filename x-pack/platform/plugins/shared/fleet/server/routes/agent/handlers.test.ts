@@ -161,6 +161,7 @@ describe('Handlers', () => {
             { key: '9.2.1', doc_count: 2, status: { buckets: [{ key: 'online', doc_count: 2 }] } },
           ],
         },
+        versionSummaryPolicies: { buckets: [{ key: 'policy-a', doc_count: 2 }] },
       };
 
       beforeEach(() => {
@@ -192,6 +193,7 @@ describe('Handlers', () => {
           expect.objectContaining({ version: '9.2.1', total: 2 }),
         ]);
         expect(body.versionSummaryOtherAgents).toBe(3);
+        expect(body.agentPolicyIds).toEqual(['policy-a']);
       });
 
       it('ignores the parameter when the overview is disabled', async () => {
@@ -209,6 +211,7 @@ describe('Handlers', () => {
         const { body } = mockResponse.ok.mock.calls[0][0];
         expect(body).not.toHaveProperty('versionSummary');
         expect(body).not.toHaveProperty('versionSummaryOtherAgents');
+        expect(body).not.toHaveProperty('agentPolicyIds');
       });
 
       it('does not check the flag when the summary is not requested', async () => {

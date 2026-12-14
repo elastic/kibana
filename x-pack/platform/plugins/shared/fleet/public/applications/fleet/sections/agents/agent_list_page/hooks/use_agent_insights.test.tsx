@@ -7,7 +7,7 @@
 
 import type { FC, PropsWithChildren } from 'react';
 import React from 'react';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 
 import { sendGetAgentsForRq, sendGetAllFleetServerAgents } from '../../../../hooks';
@@ -55,6 +55,8 @@ const mockVersionSummary = () => {
     latestVersion: '9.2.1',
     totalAgents: 19,
     otherAgents: 0,
+    agentPolicyIds: ['policy-a', 'policy-without-news#9.2'],
+    isSuccess: true,
     isLoading: false,
     isError: false,
     refetch: jest.fn(),
@@ -63,11 +65,18 @@ const mockVersionSummary = () => {
 
 describe('useAgentInsights', () => {
   let wrapper: FC<PropsWithChildren>;
-  const policies = [{ id: 'policy-a', revision: 3 }] as any;
+  let queryClient: QueryClient;
+  const policies = [
+    { id: 'policy-a', revision: 3 },
+    // No agent is enrolled in this one: it is not checked
+    { id: 'policy-empty', revision: 4 },
+    // At revision 1, no agent can be behind
+    { id: 'policy-without-news', revision: 1 },
+  ] as any;
 
   beforeEach(() => {
     jest.resetAllMocks();
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     wrapper = ({ children }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
@@ -151,6 +160,46 @@ describe('useAgentInsights', () => {
     expect(
       mockedSendGetAgentsForRq.mock.calls.filter(([query]) => query.perPage === 1)
     ).toHaveLength(0);
+  });
+
+  it('only checks the policies that have agents', async () => {
+    renderInsights();
+
+    await waitFor(() => expect(mockedSendGetAgentsForRq).toHaveBeenCalled());
+
+    const outOfSyncKueries = mockedSendGetAgentsForRq.mock.calls
+      .map(([query]) => query.kuery ?? '')
+      .filter((kuery) => kuery.includes('policy_revision_idx'));
+    expect(outOfSyncKueries).toHaveLength(1);
+    expect(outOfSyncKueries[0]).toContain('policy-a');
+    expect(outOfSyncKueries[0]).not.toContain('policy-empty');
+    expect(outOfSyncKueries[0]).not.toContain('policy-without-news');
+  });
+
+  it('waits for the policies of the agents before counting', () => {
+    mockedUseAgentVersionSummary.mockReturnValue({
+      ...mockedUseAgentVersionSummary(),
+      isSuccess: false,
+      isLoading: true,
+    } as any);
+
+    const { result } = renderInsights();
+
+    expect(mockedSendGetAgentsForRq).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(true);
+  });
+
+  it('keeps the tiles when a refresh fails', async () => {
+    const { result } = renderInsights();
+    await waitFor(() => expect(result.current.tiles.length).toBeGreaterThan(0));
+
+    mockedSendGetAgentsForRq.mockRejectedValue(new Error('request too long'));
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ['agent-insights'] });
+    });
+
+    expect(result.current.isError).toBe(false);
+    expect(result.current.tiles.length).toBeGreaterThan(0);
   });
 
   it('does not check the policy revisions when there is no policy', async () => {

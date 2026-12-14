@@ -33,7 +33,7 @@ const allTiles: InsightTile[] = [
     count: 440,
     versions: 2,
     oldestVersion: '8.19.x',
-    action: { type: 'byVersion' },
+    action: { type: 'byVersion', behindLatestOnly: true },
   },
   { id: 'outOfSync', count: 17, action: { type: 'kuery', kuery: '(policy)' } },
   {
@@ -143,7 +143,7 @@ describe('FleetInsightsPanel', () => {
     fireEvent.click(getByTestId('fleetInsightTile-upgradeAvailable'));
     fireEvent.click(getByTestId('fleetInsightTile-issues'));
 
-    expect(onAction).toHaveBeenNthCalledWith(1, { type: 'byVersion' });
+    expect(onAction).toHaveBeenNthCalledWith(1, { type: 'byVersion', behindLatestOnly: true });
     expect(onAction).toHaveBeenNthCalledWith(2, { type: 'kuery', kuery: FAILED_UPGRADES_KUERY });
   });
 
@@ -205,7 +205,7 @@ describe('FleetInsightsPanel', () => {
 
       fireEvent.click(getByTestId('fleetInsightBadge-upgradeAvailable'));
 
-      expect(onAction).toHaveBeenCalledWith({ type: 'byVersion' });
+      expect(onAction).toHaveBeenCalledWith({ type: 'byVersion', behindLatestOnly: true });
     });
   });
 

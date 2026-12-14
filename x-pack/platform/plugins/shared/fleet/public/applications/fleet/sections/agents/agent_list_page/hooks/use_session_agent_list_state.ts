@@ -22,6 +22,8 @@ interface AgentListTableState {
   viewMode?: AgentListViewMode;
   /** Whether the fleet insights panel is collapsed. Stored sessions from before have none. */
   insightsCollapsed?: boolean;
+  /** Whether the "By version" view only lists the versions behind the latest one. */
+  behindLatestOnly?: boolean;
   search: string;
   selectedAgentPolicies: string[];
   selectedStatus: string[];
@@ -37,9 +39,13 @@ interface AgentListTableState {
   };
 }
 
-type SessionAgentListState = Omit<AgentListTableState, 'viewMode' | 'insightsCollapsed'> & {
+type SessionAgentListState = Omit<
+  AgentListTableState,
+  'viewMode' | 'insightsCollapsed' | 'behindLatestOnly'
+> & {
   viewMode: AgentListViewMode;
   insightsCollapsed: boolean;
+  behindLatestOnly: boolean;
   clearFilters: () => void;
   updateTableState: (partialState: Partial<AgentListTableState>) => void;
   onTableChange: (changes: Partial<CriteriaWithPagination<Agent>>) => void;
@@ -48,6 +54,7 @@ type SessionAgentListState = Omit<AgentListTableState, 'viewMode' | 'insightsCol
 export const defaultAgentListState: AgentListTableState = {
   viewMode: 'list',
   insightsCollapsed: false,
+  behindLatestOnly: false,
   search: '',
   selectedAgentPolicies: [],
   selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],
@@ -134,6 +141,7 @@ export const useSessionAgentListState = (): SessionAgentListState => {
     // Current state
     viewMode: sessionState.viewMode ?? 'list',
     insightsCollapsed: sessionState.insightsCollapsed ?? false,
+    behindLatestOnly: sessionState.behindLatestOnly ?? false,
     search: sessionState.search,
     selectedAgentPolicies: sessionState.selectedAgentPolicies,
     selectedStatus: sessionState.selectedStatus,

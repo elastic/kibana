@@ -53,6 +53,7 @@ describe('useAgentVersionSummary', () => {
         { version: '9.1.3', total: 2, statusSummary },
       ],
       versionSummaryOtherAgents: 4,
+      agentPolicyIds: ['policy-a', 'policy-b'],
     } as any);
 
     const { result } = renderHook(
@@ -74,6 +75,7 @@ describe('useAgentVersionSummary', () => {
     expect(result.current.latestVersion).toBe('9.2.1');
     expect(result.current.totalAgents).toBe(5);
     expect(result.current.otherAgents).toBe(4);
+    expect(result.current.agentPolicyIds).toEqual(['policy-a', 'policy-b']);
   });
 
   it('does not send the request when disabled', () => {
