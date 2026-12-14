@@ -21,13 +21,14 @@ import { useSaveDreamingConfig } from '../../../hooks/use_save_dreaming_config';
 import {
   draftErrorOf,
   draftOf,
+  isDraftValid,
   typesOfDraft,
   type DreamingConfigDraft,
 } from '../../dreaming_config/dreaming_config_editor';
 import { maintenanceErrorsOf } from './maintenance_settings';
 
 const sameTypes = (a: DreamingConfigDraft, b: DreamingConfigDraft): boolean =>
-  isEqual(typesOfDraft(a), typesOfDraft(b));
+  isEqual(typesOfDraft(a), typesOfDraft(b)) && isDraftValid(a) === isDraftValid(b);
 
 export interface DreamingEditorState {
   draft: DreamingConfigDraft;

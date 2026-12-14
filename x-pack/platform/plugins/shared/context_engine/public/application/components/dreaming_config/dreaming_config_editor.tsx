@@ -33,8 +33,17 @@ import {
   type DreamingRelationshipType,
   type DreamingTypesConfig,
 } from '../../../../common/dreaming';
-import { applyDisabledTitle, invalidDraftTitle } from '../dreaming_setup/translations';
 import { EntityTypeModal, FactTypeModal, RelationshipTypeModal } from './type_modals';
+
+const learnsNothingMessage = i18n.translate('xpack.contextEngine.dreamingTemplate.applyDisabled', {
+  defaultMessage:
+    'Add a fact type, or turn on entities and add an entity type, for dreaming to learn something.',
+});
+
+const invalidDraftMessage = i18n.translate('xpack.contextEngine.dreamingTemplate.invalidDraft', {
+  defaultMessage:
+    'A relationship type has an end with no entity types left. Edit it to pick some, or to allow any.',
+});
 
 /** The fact, entity and relationship types being edited, before they are saved. */
 export interface DreamingConfigDraft {
@@ -97,10 +106,10 @@ export const isDraftValid = ({
 /** Why a draft can't be saved, or `undefined` when it can. */
 export const draftErrorOf = (draft: DreamingConfigDraft): string | undefined => {
   if (!isDraftValid(draft)) {
-    return invalidDraftTitle;
+    return invalidDraftMessage;
   }
   if (!draftBuildsAnything(draft)) {
-    return applyDisabledTitle;
+    return learnsNothingMessage;
   }
   return undefined;
 };

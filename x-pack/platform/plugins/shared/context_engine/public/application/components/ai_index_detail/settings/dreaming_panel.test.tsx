@@ -7,7 +7,7 @@
 
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import type { AiIndexDreamingConfig } from '../../../../../common/dreaming';
 import type { AiIndexHttpItem } from '../../../../../common/http_api/ai_indices';
@@ -280,6 +280,31 @@ describe('DreamingPanel', () => {
     fireEvent.click(screen.getByTestId('contextDreamingTypeModalSave'));
 
     expect(screen.queryByTestId('contextAiIndexDreamingSave')).not.toBeInTheDocument();
+  });
+
+  it('keeps the changes open while a relationship end is left empty', () => {
+    renderPanel(aiIndexWith(factsOnly));
+
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntitiesSwitch'));
+    fireEvent.click(screen.getByTestId('contextDreamingConfigRelationships-add'));
+    fireEvent.change(screen.getByTestId('contextDreamingTypeModalName'), {
+      target: { value: 'repeats' },
+    });
+    fireEvent.click(
+      within(screen.getByTestId('contextDreamingRelationshipTypeModalFrom')).getByTestId(
+        'comboBoxToggleListButton'
+      )
+    );
+    fireEvent.click(screen.getByRole('option', { name: 'issue' }));
+    fireEvent.click(screen.getByTestId('contextDreamingTypeModalSave'));
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-issue-delete'));
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-product_area-delete'));
+
+    expect(screen.getByTestId('contextAiIndexDreamingSave')).toBeDisabled();
+    expect(screen.getByTestId('contextAiIndexDreamingSave')).toHaveAttribute(
+      'title',
+      expect.stringContaining('A relationship type has an end with no entity types')
+    );
   });
 
   it('suggests the entities of the example the facts match when entities are turned on', async () => {

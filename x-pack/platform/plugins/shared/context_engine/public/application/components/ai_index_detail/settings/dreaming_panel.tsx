@@ -160,6 +160,7 @@ const DreamingEditor = ({
     maintenance,
     setMaintenance,
     isDirty,
+    draftError,
     canSave,
     isSaving,
     save,
@@ -287,6 +288,7 @@ const DreamingEditor = ({
                 onClick={save}
                 isLoading={isSaving}
                 isDisabled={!canSave}
+                title={draftError}
                 data-test-subj="contextAiIndexDreamingSave"
               >
                 {saveChangesLabel}
