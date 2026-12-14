@@ -89,7 +89,6 @@ const makeSourcesList = (...ids: string[]) =>
 const makeQueryLink = (id: string, severityScore: number, sourceId = 'logs.test'): QueryLink => ({
   query: {
     id,
-    type: 'match',
     title: id,
     description: 'desc',
     esql: { query: `FROM logs-* | WHERE id == "${id}"` },
@@ -518,7 +517,7 @@ describe('promoteUnbackedQueriesRoute', () => {
   it('offers only enabled sources for promotion, so disabled sources get no live rules', async () => {
     const promoteUnbackedQueries = jest
       .fn()
-      .mockResolvedValue({ promoted: 1, skipped_stats: 0, skipped_ineligible: 0 });
+      .mockResolvedValue({ promoted: 1, skipped_ineligible: 0 });
     const list = jest.fn().mockResolvedValue({ sources: [{ id: 'enabled-source' }], total: 1 });
     const handlerParams = {
       params: { body: { queryIds: ['q1'] } },
@@ -565,6 +564,31 @@ describe('persistQueriesRoute', () => {
     await expect(persistRoute.handler(handlerParams)).rejects.toMatchObject({
       output: { statusCode: 409 },
     });
+  });
+
+  it('rejects a STATS query', async () => {
+    const handlerParams = {
+      params: {
+        path: { sourceId: 'logs.test' },
+        body: { queries: [{ esql: { query: 'FROM logs.test | STATS c = COUNT(*)' } }] },
+      },
+      request: { spaceId: 'default' },
+      getScopedClients: jest.fn().mockResolvedValue({
+        sourcesClient: {
+          get: jest.fn().mockResolvedValue({
+            source: { id: 'logs.test', view_name: 'logs.test', enabled: true },
+          }),
+        },
+        licensing: {},
+        getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),
+      }),
+      server: makeServer(),
+      maintenanceService: makeMaintenanceService(),
+    } as unknown as Parameters<typeof persistRoute.handler>[0];
+
+    await expect(persistRoute.handler(handlerParams)).rejects.toThrow(
+      'STATS queries are not supported'
+    );
   });
 });
 
@@ -828,7 +852,6 @@ describe('upsertQueryRoute', () => {
       'logs.test',
       expect.objectContaining({
         id: 'q1',
-        type: 'match',
         title: 'Error count',
         esql: upsertBody.esql,
       })

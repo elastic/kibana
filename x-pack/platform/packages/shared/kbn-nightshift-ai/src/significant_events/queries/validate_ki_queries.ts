@@ -11,13 +11,12 @@ import { esqlTimeRange, getMappingConflicts } from '@kbn/ai-tools';
 import { timeoutSignal } from '@kbn/std';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { ESQLSearchResponse } from '@kbn/es-types';
-import type { Feature, QueryFeature, QueryType } from '@kbn/significant-events-schema';
+import type { Feature, QueryFeature } from '@kbn/significant-events-schema';
 import {
-  deriveQueryType,
   extractReferencedColumns,
   findNonColumnFullTextArguments,
   findOverBroadMatchPredicates,
-  getStatsQueryHints,
+  hasStatsCommand,
   normalizeEsqlSafe,
   renderNonColumnFullTextArgumentError,
   renderOverBroadMatchError,
@@ -33,20 +32,21 @@ const MAX_LOOKBACK_MINUTES = 10_080;
 const PROBE_TIMEOUT_MS = 5_000;
 const MINUTE_MS = 60_000;
 
+const STATS_NOT_SUPPORTED_ERROR =
+  'STATS queries are not supported. Rewrite the query as a filter-only match query: FROM <source> | WHERE <condition>.';
+
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 export interface ExistingQuerySummary {
   id: string;
   title: string;
-  type: string;
   severity_score?: number;
   description: string;
   esql: string;
 }
 
 export interface CandidateKIQuery {
-  type?: QueryType;
   esql: string;
   title: string;
   description: string;
@@ -59,7 +59,6 @@ export interface CandidateKIQuery {
 }
 
 export interface ValidatedKIQuery {
-  type: QueryType;
   esql: string;
   title: string;
   description: string;
@@ -276,14 +275,19 @@ export async function validateKIQueries({
           };
         }
 
-        const derivedType = deriveQueryType(query.esql);
-        const warnings: string[] = [];
-        if (query.type && query.type !== derivedType) {
-          warnings.push(
-            `Type mismatch: declared "${query.type}" but ES|QL content is "${derivedType}". Using derived type.`
-          );
+        if (hasStatsCommand(query.esql)) {
+          hasNonIntentFailures = true;
+          return {
+            query,
+            valid: false,
+            status: 'Failed to add',
+            failureReason: 'validation_error',
+            exactDuplicate,
+            error: STATS_NOT_SUPPORTED_ERROR,
+          };
         }
 
+        const warnings: string[] = [];
         const rawFeatureIds = query.feature_ids ?? [];
         const validFeatureIds = rawFeatureIds.filter((id) => featureMap.has(id));
         const invalidFeatureIds = rawFeatureIds.filter((id) => !featureMap.has(id));
@@ -306,7 +310,7 @@ export async function validateKIQueries({
 
         if (normalizedStoredEsqls.has(normalizeEsqlSafe(rewritten))) {
           return {
-            query: { ...query, type: derivedType, esql: rewritten },
+            query: { ...query, esql: rewritten },
             valid: false,
             status: 'Duplicate',
             exactDuplicate,
@@ -340,7 +344,6 @@ export async function validateKIQueries({
           };
         }
 
-        const hints = getStatsQueryHints(rewritten);
         const validateOverFullSource =
           conflictingFields.size > 0 &&
           extractReferencedColumns(rewritten).some((name) => conflictingFields.has(name));
@@ -366,7 +369,6 @@ export async function validateKIQueries({
           run_id: featureMap.get(id),
         }));
         acceptedQueries.push({
-          type: derivedType,
           esql: rewritten,
           title: query.title,
           description: query.description,
@@ -378,13 +380,12 @@ export async function validateKIQueries({
           features: queryFeatures,
         });
 
-        const allHints = [...warnings, ...hints];
         return {
-          query: { ...query, type: derivedType, esql: rewritten },
+          query: { ...query, esql: rewritten },
           valid: true,
           status: 'Added',
           exactDuplicate,
-          hints: allHints.length > 0 ? allHints : undefined,
+          hints: warnings.length > 0 ? warnings : undefined,
         };
       } catch (error) {
         hasNonIntentFailures = true;

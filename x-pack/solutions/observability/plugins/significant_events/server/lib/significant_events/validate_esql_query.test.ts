@@ -30,6 +30,15 @@ describe('validateEsqlQueryForSourceOrThrow', () => {
     ).not.toThrow();
   });
 
+  it('rejects a STATS query', () => {
+    expect(() =>
+      validateEsqlQueryForSourceOrThrow({
+        esqlQuery: `FROM ${viewName} | STATS c = COUNT(*)`,
+        viewName,
+      })
+    ).toThrow('STATS queries are not supported');
+  });
+
   it('rejects a query that reads a different source', () => {
     expect(() =>
       validateEsqlQueryForSourceOrThrow({

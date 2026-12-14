@@ -85,7 +85,6 @@ export async function generateKIQueries(
     const existingQueries = existingLinks.map(({ query }) => ({
       id: query.id,
       title: query.title,
-      type: query.type,
       severity_score: query.severity_score,
       description: query.description,
       esql: query.esql.query,

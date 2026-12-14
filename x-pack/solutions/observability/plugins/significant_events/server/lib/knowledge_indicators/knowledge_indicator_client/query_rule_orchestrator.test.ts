@@ -20,7 +20,6 @@ const makeQuery = (
   overrides: Partial<StreamQuery> & { id?: string; severity_score?: number } = {}
 ): StreamQuery => ({
   id: overrides.id ?? 'q1',
-  type: 'match',
   title: overrides.title ?? 'Test query',
   description: 'desc',
   esql: { query: overrides.esql?.query ?? 'FROM logs | WHERE body.text:"error"' },
@@ -403,28 +402,7 @@ describe('QueryRuleOrchestrator', () => {
 
       const result = await orchestrator.promoteQueries(SOURCE, ['bad-match']);
 
-      // Counted apart from STATS: the user's remedy is to rewrite the query.
-      expect(result).toEqual({ promoted: 0, skipped_stats: 0, skipped_ineligible: 1 });
-      expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
-    });
-
-    it('counts skipped STATS queries under their own reason', async () => {
-      const stats = makeLink({
-        id: 'stats-ki',
-        type: 'stats',
-        ruleBacked: false,
-        esql: {
-          query:
-            'FROM logs | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)',
-        },
-      });
-      const { orchestrator, rulesManagementClient } = createOrchestrator({
-        currentLinks: [stats],
-      });
-
-      const result = await orchestrator.promoteQueries(SOURCE, ['stats-ki']);
-
-      expect(result).toEqual({ promoted: 0, skipped_stats: 1, skipped_ineligible: 0 });
+      expect(result).toEqual({ promoted: 0, skipped_ineligible: 1 });
       expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
     });
   });
@@ -506,7 +484,6 @@ describe('QueryRuleOrchestrator', () => {
           id: 'q-1',
           title: 'Error query',
           description: 'desc',
-          type: 'match',
           esql: { query: 'FROM logs-*' },
           features: [{ id: 'feat-1' }],
         },

@@ -168,7 +168,6 @@ export { getInheritedSettings } from './src/helpers/get_inherited_settings';
 export {
   buildMetadataOption,
   withUnmappedFieldsDirective,
-  deriveQueryType,
   ensureMetadata,
   extractBucketColumnName,
   extractBucketIntervalMs,
@@ -181,7 +180,6 @@ export {
   renderNonColumnFullTextArgumentError,
   renderOverBroadMatchError,
   getFromSources,
-  getStatsQueryHints,
   hasStatsCommand,
   MS_PER_UNIT,
   normalizeEsqlQuery,

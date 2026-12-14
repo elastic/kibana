@@ -7,6 +7,7 @@
 
 import { Parser, Walker } from '@elastic/esql';
 import type { ESQLAstQueryExpression } from '@elastic/esql/types';
+import { hasStatsCommand } from '@kbn/streams-schema';
 import { StatusError } from '../errors/status_error';
 
 export class EsqlQueryValidationError extends StatusError {
@@ -16,7 +17,7 @@ export class EsqlQueryValidationError extends StatusError {
   }
 }
 
-/** Requires the query's FROM index sources to be exactly the Nightshift source view. */
+/** Requires the query's FROM index sources to be exactly the Nightshift source view, without STATS. */
 export function validateEsqlQueryForSourceOrThrow({
   esqlQuery,
   viewName,
@@ -27,6 +28,15 @@ export function validateEsqlQueryForSourceOrThrow({
   const sourcesPattern = readFromSources(esqlQuery);
   if (sourcesPattern !== viewName) {
     throw new EsqlQueryValidationError(`ES|QL query must use FROM ${viewName}`);
+  }
+  assertNoStatsCommandOrThrow(esqlQuery);
+}
+
+export function assertNoStatsCommandOrThrow(esqlQuery: string): void {
+  if (hasStatsCommand(esqlQuery)) {
+    throw new EsqlQueryValidationError(
+      'STATS queries are not supported as knowledge indicator queries. Use a filter-only query: FROM <source> | WHERE <condition>.'
+    );
   }
 }
 

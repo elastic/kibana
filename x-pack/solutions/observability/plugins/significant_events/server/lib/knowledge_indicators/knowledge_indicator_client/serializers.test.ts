@@ -24,7 +24,6 @@ function makeQuery(overrides: Partial<StreamQuery> = {}): StreamQuery {
     id: 'q-1',
     title: 'Test query',
     description: 'desc',
-    type: 'match',
     esql: { query: 'FROM logs-* | WHERE x == 1' },
     ...overrides,
   };

@@ -26,7 +26,6 @@ const createQuery = (
     title: id,
     description: id,
     esql: { query: esql },
-    type: 'match',
     features: [{ id: 'checkout' }],
     severity_score: severityScore,
   },

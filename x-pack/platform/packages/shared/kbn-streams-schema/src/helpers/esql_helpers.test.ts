@@ -6,7 +6,6 @@
  */
 
 import {
-  deriveQueryType,
   ensureMetadata,
   extractBucketColumnName,
   extractBucketIntervalMs,
@@ -15,7 +14,6 @@ import {
   extractWhereExpression,
   findNonColumnFullTextArguments,
   findOverBroadMatchPredicates,
-  getStatsQueryHints,
   hasSameEsql,
   hasStatsCommand,
   normalizeEsqlSafe,
@@ -165,115 +163,6 @@ describe('hasStatsCommand', () => {
 
   it('returns false on parse failure', () => {
     expect(hasStatsCommand('NOT VALID {{{')).toBe(false);
-  });
-});
-
-describe('deriveQueryType', () => {
-  it('returns stats for STATS queries', () => {
-    expect(deriveQueryType('FROM logs | STATS c = COUNT(*) BY service.name')).toBe('stats');
-  });
-
-  it('returns match for queries without STATS', () => {
-    expect(deriveQueryType('FROM logs | WHERE log.level == "ERROR"')).toBe('match');
-  });
-
-  it('returns match for unparseable queries', () => {
-    expect(deriveQueryType('INVALID QUERY {{{')).toBe('match');
-  });
-});
-
-describe('getStatsQueryHints', () => {
-  it('warns about missing temporal bucketing', () => {
-    const hints = getStatsQueryHints('FROM logs | STATS metric_value = COUNT(*) BY service.name');
-    expect(hints).toEqual(
-      expect.arrayContaining([expect.stringContaining('no temporal bucketing')])
-    );
-  });
-
-  it('warns when metric_value column is missing', () => {
-    const hints = getStatsQueryHints(
-      'FROM logs | STATS c = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute) | KEEP bucket, c'
-    );
-    expect(hints).toEqual(expect.arrayContaining([expect.stringContaining('metric_value')]));
-  });
-
-  it('warns about post-STATS WHERE that drops buckets', () => {
-    const hints = getStatsQueryHints(
-      'FROM logs | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute) | WHERE metric_value > 10'
-    );
-    expect(hints).toEqual(
-      expect.arrayContaining([expect.stringContaining('Avoid WHERE after STATS')])
-    );
-  });
-
-  it('returns no metric-contract hints for well-formed STATS series queries', () => {
-    const hints = getStatsQueryHints(
-      'FROM logs | STATS errors = COUNT(*) WHERE log.level == "ERROR", total = COUNT(*) WHERE log.level IS NOT NULL BY bucket = BUCKET(@timestamp, 1 minute) | EVAL metric_value = CASE(total > 0, errors * 100.0 / total, 0) | KEEP bucket, metric_value'
-    );
-    expect(hints).not.toEqual(expect.arrayContaining([expect.stringContaining('metric_value')]));
-    expect(hints).not.toEqual(
-      expect.arrayContaining([expect.stringContaining('Avoid WHERE after STATS')])
-    );
-    expect(hints).not.toEqual(expect.arrayContaining([expect.stringContaining('No threshold')]));
-  });
-
-  it('warns about disallowed SORT/LIMIT after STATS', () => {
-    const hints = getStatsQueryHints(
-      'FROM logs | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute) | KEEP bucket, metric_value | SORT metric_value | LIMIT 100'
-    );
-    expect(hints).toEqual(expect.arrayContaining([expect.stringContaining('SORT, LIMIT')]));
-  });
-
-  it('warns about EVAL in non-STATS queries', () => {
-    const hints = getStatsQueryHints('FROM logs | EVAL x = 1');
-    expect(hints).toEqual(
-      expect.arrayContaining([expect.stringContaining('EVAL is supported only')])
-    );
-  });
-
-  it('returns empty array on parse failure', () => {
-    expect(getStatsQueryHints('INVALID {{{')).toEqual([]);
-  });
-
-  it('warns about non-1m bucket intervals', () => {
-    const hints = getStatsQueryHints(
-      'FROM logs | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 5 minutes) | KEEP bucket, metric_value'
-    );
-    expect(hints).toEqual(expect.arrayContaining([expect.stringContaining('1-minute')]));
-  });
-
-  it('warns about entity BY dimensions', () => {
-    const hints = getStatsQueryHints(
-      'FROM logs | STATS metric_value = COUNT(*) BY service.name, bucket = BUCKET(@timestamp, 1 minute) | KEEP bucket, metric_value'
-    );
-    expect(hints).toEqual(
-      expect.arrayContaining([expect.stringContaining('non-temporal GROUP BY')])
-    );
-  });
-
-  it('notes unfiltered COUNT(*) denominators in rate queries', () => {
-    const hints = getStatsQueryHints(
-      'FROM logs | STATS errors = COUNT(*) WHERE log.level == "ERROR", total = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute) | EVAL metric_value = CASE(total > 0, errors * 100.0 / total, 0) | KEEP bucket, metric_value'
-    );
-    expect(hints).toEqual(expect.arrayContaining([expect.stringContaining('unfiltered COUNT(*)')]));
-  });
-
-  it('does not note unfiltered COUNT when denominator uses IS NOT NULL', () => {
-    const hints = getStatsQueryHints(
-      'FROM logs | STATS errors = COUNT(*) WHERE log.level == "ERROR", total = COUNT(*) WHERE log.level IS NOT NULL BY bucket = BUCKET(@timestamp, 1 minute) | EVAL metric_value = CASE(total > 0, errors * 100.0 / total, 0) | KEEP bucket, metric_value'
-    );
-    expect(hints).not.toEqual(
-      expect.arrayContaining([expect.stringContaining('unfiltered COUNT(*)')])
-    );
-  });
-
-  it('does not note unfiltered COUNT when denominator uses IN (auth-rate shape)', () => {
-    const hints = getStatsQueryHints(
-      'FROM logs | STATS failures = COUNT(*) WHERE event.outcome == "failure", attempts = COUNT(*) WHERE event.outcome IN ("success", "failure") BY bucket = BUCKET(@timestamp, 1 minute) | EVAL metric_value = CASE(attempts > 0, failures * 100.0 / attempts, 0) | KEEP bucket, metric_value'
-    );
-    expect(hints).not.toEqual(
-      expect.arrayContaining([expect.stringContaining('unfiltered COUNT(*)')])
-    );
   });
 });
 

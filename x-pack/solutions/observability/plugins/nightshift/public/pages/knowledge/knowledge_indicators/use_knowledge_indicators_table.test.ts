@@ -467,7 +467,6 @@ describe('useKnowledgeIndicatorsTable', () => {
       await act(async () => {
         await mockMutationCallbacks.onSuccess?.({
           promoted: 2,
-          skipped_stats: 0,
           skipped_ineligible: 0,
         });
       });
@@ -483,7 +482,6 @@ describe('useKnowledgeIndicatorsTable', () => {
       await act(async () => {
         await mockMutationCallbacks.onSuccess?.({
           promoted: 0,
-          skipped_stats: 0,
           skipped_ineligible: 1,
         });
       });
@@ -501,15 +499,14 @@ describe('useKnowledgeIndicatorsTable', () => {
       await act(async () => {
         await mockMutationCallbacks.onSuccess?.({
           promoted: 1,
-          skipped_stats: 1,
-          skipped_ineligible: 0,
+          skipped_ineligible: 1,
         });
       });
 
       expect(mockToasts.addSuccess).not.toHaveBeenCalled();
       expect(mockToasts.addWarning).toHaveBeenCalledWith({
         title: expect.any(String),
-        text: expect.stringContaining('STATS'),
+        text: expect.stringContaining('filter-only'),
       });
     });
 
