@@ -10,7 +10,7 @@
 import moment from 'moment';
 import type { ISavedObjectsRepository, Logger, SavedObjectsFindOptions } from '@kbn/core/server';
 import { type KueryNode, nodeTypes } from '@kbn/es-query';
-import { groupBy } from 'lodash';
+import { groupBy, partition } from 'lodash';
 import { USAGE_COUNTERS_KEEP_DOCS_FOR_DAYS } from './constants';
 import { type UsageCountersSavedObjectAttributes, USAGE_COUNTERS_SAVED_OBJECT_TYPE } from '..';
 import type { IUsageCounter } from '../usage_counter';
@@ -45,18 +45,20 @@ export async function rollUsageCountersIndices({
   let cleanupCounter = 0;
 
   try {
-    const customRetentionCounters = getRegisteredUsageCounters().filter(
+    const [customRetentionCounters, defaultRetentionCounters] = partition(
+      getRegisteredUsageCounters(),
       ({ retentionPeriodDays }) => typeof retentionPeriodDays === 'number'
     );
 
     const queries: RollupQuery[] = [
-      // A single sweep for all the domains using the default retention period, registered or not
+      // A single sweep for all the domains using the default retention period
       {
         name: 'default retention',
-        filter: buildDefaultRetentionFilter(
-          customRetentionCounters.map(({ domainId }) => domainId),
-          now
-        ),
+        filter: buildDefaultRetentionFilter({
+          customRetentionDomainIds: customRetentionCounters.map(({ domainId }) => domainId),
+          defaultRetentionDomainIds: defaultRetentionCounters.map(({ domainId }) => domainId),
+          now,
+        }),
       },
       ...customRetentionCounters.map(({ domainId, retentionPeriodDays }) => ({
         name: `domain '${domainId}'`,
@@ -90,31 +92,46 @@ const getRetentionLimit = (
     .subtract(1 + retentionPeriodDays, 'days')
     .toISOString();
 
-const buildDefaultRetentionFilter = (
-  excludedDomainIds: string[],
-  now: moment.Moment
-): KueryNode => {
-  const olderThanRetention = usageCountersSearchParamsToKueryFilter({
-    to: getRetentionLimit(now),
-  });
-  if (excludedDomainIds.length === 0) {
-    return olderThanRetention;
-  }
-  const excludedDomains = nodeTypes.function.buildNode(
-    'not',
-    nodeTypes.function.buildNode(
-      'or',
-      excludedDomainIds.map((domainId) =>
-        nodeTypes.function.buildNode(
-          'is',
-          `${USAGE_COUNTERS_SAVED_OBJECT_TYPE}.attributes.domainId`,
-          domainId
-        )
+/**
+ * Matches the documents older than the default retention period that belong to a registered
+ * domain without a custom retention, or that were reported from the UI (whose domains are
+ * unregistered as soon as they're flushed, and can't define a custom retention).
+ * Server-side counters of unregistered domains are left alone: their domain might define a
+ * custom retention on another node (e.g. if the plugin owning it is disabled on this one).
+ */
+const buildDefaultRetentionFilter = ({
+  customRetentionDomainIds,
+  defaultRetentionDomainIds,
+  now,
+}: {
+  customRetentionDomainIds: string[];
+  defaultRetentionDomainIds: string[];
+  now: moment.Moment;
+}): KueryNode => {
+  const filters = [
+    usageCountersSearchParamsToKueryFilter({ to: getRetentionLimit(now) }),
+    nodeTypes.function.buildNode('or', [
+      usageCountersSearchParamsToKueryFilter({ source: 'ui' }),
+      ...defaultRetentionDomainIds.map(buildDomainIdNode),
+    ]),
+  ];
+  if (customRetentionDomainIds.length > 0) {
+    filters.push(
+      nodeTypes.function.buildNode(
+        'not',
+        nodeTypes.function.buildNode('or', customRetentionDomainIds.map(buildDomainIdNode))
       )
-    )
-  );
-  return nodeTypes.function.buildNode('and', [olderThanRetention, excludedDomains]);
+    );
+  }
+  return nodeTypes.function.buildNode('and', filters);
 };
+
+const buildDomainIdNode = (domainId: string): KueryNode =>
+  nodeTypes.function.buildNode(
+    'is',
+    `${USAGE_COUNTERS_SAVED_OBJECT_TYPE}.attributes.domainId`,
+    domainId
+  );
 
 async function deleteOldCounters({
   logger,

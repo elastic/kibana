@@ -65,7 +65,7 @@ describe('rollUsageCountersIndices', () => {
     expect(internalRepository.find).toHaveBeenCalledTimes(2);
     expect(findFilters()).toMatchInlineSnapshot(`
       Array [
-        "((usage-counter.updated_at <= 2026-12-08T12\\\\:00\\\\:00.000Z) AND NOT (usage-counter.attributes.domainId: retention_3))",
+        "((usage-counter.updated_at <= 2026-12-08T12\\\\:00\\\\:00.000Z) AND ((usage-counter.attributes.source: ui) OR usage-counter.attributes.domainId: testDomain) AND NOT (usage-counter.attributes.domainId: retention_3))",
         "(usage-counter.attributes.domainId: retention_3 AND usage-counter.updated_at <= 2026-12-10T12\\\\:00\\\\:00.000Z)",
       ]
     `);
@@ -77,7 +77,7 @@ describe('rollUsageCountersIndices', () => {
     expect(logger.debug).toHaveBeenCalledTimes(0);
   });
 
-  it('does not depend on the number of registered domains without a custom retention', async () => {
+  it('runs a single query for all the registered domains without a custom retention', async () => {
     getRegisteredUsageCounters = () =>
       Array.from({ length: 1000 }, (_, index) => ({
         domainId: `domain-${index}`,
@@ -85,14 +85,22 @@ describe('rollUsageCountersIndices', () => {
       }));
     await rollUsageCountersIndices({ logger, getRegisteredUsageCounters, internalRepository, now });
     expect(internalRepository.find).toHaveBeenCalledTimes(1);
+    const [filter] = findFilters();
+    expect(filter).toContain('usage-counter.attributes.domainId: domain-0 ');
+    expect(filter).toContain('usage-counter.attributes.domainId: domain-999)');
+  });
+
+  it('only sweeps UI counters and registered domains, so unregistered server-side domains keep their data', async () => {
+    getRegisteredUsageCounters = () => [];
+    await rollUsageCountersIndices({ logger, getRegisteredUsageCounters, internalRepository, now });
     expect(findFilters()).toMatchInlineSnapshot(`
       Array [
-        "(usage-counter.updated_at <= 2026-12-08T12\\\\:00\\\\:00.000Z)",
+        "((usage-counter.updated_at <= 2026-12-08T12\\\\:00\\\\:00.000Z) AND ((usage-counter.attributes.source: ui)))",
       ]
     `);
   });
 
-  it('deletes documents older than the retention period, including unregistered domains', async () => {
+  it('deletes the documents matched by each query, grouped by namespace', async () => {
     const mockSavedObjects = [
       createMockSavedObjectDoc(moment(now).subtract(9, 'days'), 'doc-id-1', 'testDomain'),
       createMockSavedObjectDoc(moment(now).subtract(9, 'days'), 'doc-id-2', 'unregistered'),
