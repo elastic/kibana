@@ -36,7 +36,7 @@ import type {
   GetCloudConnectorUsageRequestSchema,
   VerifyCloudConnectorIacKeyRequestSchema,
 } from '../../types/rest_spec/cloud_connector';
-import { FleetError } from '../../errors';
+import { CloudConnectorNotFoundError, FleetError } from '../../errors';
 
 import { verifyCloudConnectorIacKey } from '../../services/cloud_connectors';
 
@@ -175,6 +175,9 @@ export const getCloudConnectorHandler: FleetRequestHandler<
     };
     return response.ok({ body });
   } catch (error) {
+    if (error instanceof CloudConnectorNotFoundError) {
+      return response.notFound({ body: { message: error.message } });
+    }
     logger.error(`Failed to get cloud connector ${cloudConnectorId}`, error);
     return response.customError({
       statusCode: 400,

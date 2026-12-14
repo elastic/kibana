@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { BasicPrettyPrinter, type ESQLAstExpression } from '@elastic/esql';
 import { OTEL_EVENT_NAME, TELEMETRY_SDK_LANGUAGE, TELEMETRY_SDK_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import {
@@ -15,13 +16,27 @@ import {
   MOBILE_OS_NAMES,
   MOBILE_SDK_NAMES,
   OS_NAME,
+  OTEL_LOGS_INDEX,
   OTEL_SCOPE_NAME,
   OTEL_SPAN_ID,
   TELEMETRY_DISTRO_NAME,
   VIEW_CONTROLLER_SCOPE,
   resourceAttributeField,
 } from '../../../common/otel_data';
+import {
+  APP_START_EVENT,
+  MAX_APP_START_MS,
+  START_TYPE_LIST,
+} from '../../../common/mobile/app_starts';
 import { CRASH_TIME, SENT_LATE } from '../../../common/mobile/crash_time';
+import {
+  JAVASCRIPT_EXCEPTION_SOURCE,
+  JAVASCRIPT_EXCEPTION_SUFFIX,
+  reportOsVersion,
+  reportRelease,
+} from '../../../common/mobile/crash_fingerprint';
+import { FREEZE_KINDS, MOBILE_FIELDS, nonEmpty } from '../../../common/mobile/fields';
+import { BOUNDED_HANG_BINS, HANG_DURATION_BINS } from '../../../common/mobile/freezes';
 import { MOBILE_MAX_CRASH_DELAY_HOURS, SESSIONS_MAX_SESSION_HOURS } from '../../../common/sessions';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
 import {
@@ -116,12 +131,76 @@ const MOBILE_SDK = `(${resourceAttributeField(TELEMETRY_SDK_NAME)} IN (${texts(M
 export const mobileSessionEvents = sessionEventsOf(`${MOBILE_SDK}
   AND NOT ${LATE_CRASH}`);
 
+/** `mobileSessionEvents` of the logs alone, which hold every crash and freeze. */
+export const mobileSessionLogEvents = sessionEventsOf(
+  `${MOBILE_SDK}
+  AND NOT ${LATE_CRASH}`,
+  OTEL_LOGS_INDEX
+);
+
+const {
+  errorKind: ERROR_KIND,
+  errorDuration: ERROR_DURATION,
+  errorThreshold: ERROR_THRESHOLD,
+  errorUserPerceived: ERROR_USER_PERCEIVED,
+  exceptionType: EXCEPTION_TYPE_FIELD,
+  exceptionSource: EXCEPTION_SOURCE_FIELD,
+  startType: START_TYPE_FIELD,
+  appStartDuration: APP_START_DURATION,
+} = MOBILE_FIELDS;
+
+/** The hang duration bins as conditions over `hang_duration_ms`: each from the end of the last. */
+const HANG_BIN_CONDITIONS = HANG_DURATION_BINS.map((bin) => {
+  const index = BOUNDED_HANG_BINS.findIndex((bounded) => bounded.bin === bin);
+  const previous = index < 0 ? BOUNDED_HANG_BINS.length - 1 : index - 1;
+  const from = previous >= 0 ? BOUNDED_HANG_BINS[previous].endMs : 0;
+  const upTo = index >= 0 ? ` AND hang_duration_ms < ${BOUNDED_HANG_BINS[index].endMs}` : '';
+  return { bin, condition: `is_hang AND hang_duration_ms >= ${from}${upTo}` };
+});
+
+/** `start_cold_ms` and `start_warm_ms`: the duration of a start of that type, null elsewhere. */
+const START_EVALS = START_TYPE_LIST.map(
+  (type) => `start_${type}_ms = CASE(
+         event == ${escapeStringValue(APP_START_EVENT)}
+           AND TO_STRING(${START_TYPE_FIELD}) == ${escapeStringValue(type)}
+           AND TO_DOUBLE(${APP_START_DURATION}) >= 0
+           AND TO_DOUBLE(${APP_START_DURATION}) <= ${MAX_APP_START_MS},
+         TO_DOUBLE(${APP_START_DURATION}),
+         null)`
+);
+
+const fromIosReport = (field: string, value: ESQLAstExpression): string =>
+  `${field} = COALESCE(${BasicPrettyPrinter.expression(nonEmpty(value))}, ${field})`;
+
+// An EDOT iOS report carries the release and OS that crashed, which the launch sending it may have
+// updated: a session with nothing but the report must not take the next launch's.
+const IOS_REPORT_EVALS = [
+  fromIosReport(MOBILE_SESSION_ATTRIBUTE_FIELDS.appVersion[0], reportRelease()),
+  fromIosReport(MOBILE_SESSION_ATTRIBUTE_FIELDS.osVersion[0], reportOsVersion()),
+];
+
 const MOBILE_SESSION_STATS: Stat[] = [
   ['start_time', 'MIN(event_time)'],
   ['end_time', 'MAX(event_time)'],
   ['event_count', 'COUNT(@timestamp)'],
   ['crash_count', 'COUNT(*) WHERE is_crash'],
+  ['exception_count', `COUNT(${EXCEPTION_TYPE_FIELD})`],
+  ['native_crash_count', 'COUNT(*) WHERE is_native_crash'],
+  ['anr_count', 'COUNT(*) WHERE is_anr'],
+  ['perceived_anr_count', 'COUNT(*) WHERE is_perceived_anr'],
+  ['hang_count', 'COUNT(*) WHERE is_hang'],
+  ...HANG_BIN_CONDITIONS.map(({ bin, condition }): Stat => [
+    `hang_bin_${bin}`,
+    `COUNT(*) WHERE ${condition}`,
+  ]),
+  ['hang_thresholds_ms', 'VALUES(hang_threshold_ms) WHERE is_hang'],
+  ...START_TYPE_LIST.flatMap((type): Stat[] => [
+    [`start_${type}_sum_ms`, `SUM(start_${type}_ms)`],
+    [`start_${type}_count`, `COUNT(start_${type}_ms)`],
+  ]),
   ['screen_view_count', 'COUNT(*) WHERE is_screen_view'],
+  // Older EDOT Android sends no `os.name`, only its SDK name.
+  ['sdk_name', `LAST(${resourceAttributeField(TELEMETRY_SDK_NAME)}, @timestamp)`],
   ['tap_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_WIDGET_CLICK)}`],
   // EDOT Android and EDOT iOS export from a disk buffer at least once, so a retried export can
   // store the same span twice.
@@ -130,6 +209,14 @@ const MOBILE_SESSION_STATS: Stat[] = [
     `COUNT_DISTINCT(${OTEL_SPAN_ID}) WHERE ${condition}`,
   ]),
   ...ATTRIBUTE_STATS,
+];
+
+/**
+ * Each id with its lowercase and uppercase: the sessions are keyed by the lowercased id, while the
+ * events keep the case their SDK sent, and `IN` compares case-sensitively.
+ */
+export const sessionIdVariants = (sessionIds: readonly string[]): string[] => [
+  ...new Set(sessionIds.flatMap((id) => [id, id.toLowerCase(), id.toUpperCase()])),
 ];
 
 /**
@@ -143,18 +230,29 @@ export const mobileSessionSummaryQuery: SummaryQueryOf = (
 ) => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
 ${mobileSessionEvents('rebuild_from', 'changed_to')}
-  AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIds)})
+  AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})
+| EVAL ${IOS_REPORT_EVALS.join(',\n       ')}
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, "")
 | EVAL is_crash = event IN (${texts(CRASH_EVENTS)}),
        is_screen_view = COALESCE(${OTEL_SCOPE_NAME} == ${escapeStringValue(
          VIEW_CONTROLLER_SCOPE
        )}, false),
+       is_native_crash = is_crash AND NOT COALESCE(${EXCEPTION_TYPE_FIELD} LIKE ${escapeStringValue(
+         `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
+       )} OR ${EXCEPTION_SOURCE_FIELD} == ${escapeStringValue(JAVASCRIPT_EXCEPTION_SOURCE)}, false),
+       error_kind = TO_STRING(${ERROR_KIND}),
        ${HTTP_REQUEST_EVALS},
        ${ATTRIBUTE_RANK},
        ${SEEN_EVALS.join(',\n       ')}
+| EVAL is_anr = error_kind == ${escapeStringValue(FREEZE_KINDS.anr)},
+       is_hang = error_kind == ${escapeStringValue(FREEZE_KINDS.hang)}
+| EVAL is_perceived_anr = is_anr AND COALESCE(TO_BOOLEAN(${ERROR_USER_PERCEIVED}), true),
+       hang_duration_ms = TO_DOUBLE(${ERROR_DURATION}),
+       hang_threshold_ms = TO_LONG(${ERROR_THRESHOLD}),
+       ${START_EVALS.join(',\n       ')}
 | EVAL event_time = CASE(is_crash, ${CRASH_TIME}, @timestamp)
 | STATS ${renderStats(MOBILE_SESSION_STATS, '        ')}
-  BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}
+  BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD})
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}
 | DROP ${RAW_PREFIX}*
 | LIMIT ${maxRows}`,

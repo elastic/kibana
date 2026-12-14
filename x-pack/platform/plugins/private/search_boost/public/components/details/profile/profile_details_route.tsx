@@ -12,15 +12,21 @@ import { isManagedProfile } from '../../../../common/profiles';
 import { isDefaultRule } from '../../../../common/rules';
 import type { BoostRuleListItem } from '../../../../common/types';
 import type { BoostLists } from '../../../api';
+import { useBoostSimulation } from '../../../api';
+import { useSearchBoostServices } from '../../../services_context';
+import { withStorageSizes } from '../../usage';
 import { PROFILES_PATH, getRulePath, getRulesListLocation } from '../../../links';
 import {
+  EDIT_PROFILE_LABEL,
   MANAGED_PROFILE_BADGE,
   PROFILES_TAB_LABEL,
   USED_BY_DEFAULT_RULE_REASONS,
 } from '../../../translations';
 import type { DeleteTarget } from '../../delete/delete_confirmation';
 import { DeleteConfirmation } from '../../delete/delete_confirmation';
-import { DetailsLayout, getDeleteHeaderAction } from '../details_layout';
+import type { SaveTarget } from '../../save/save_flyout';
+import { SaveFlyout } from '../../save/save_flyout';
+import { DetailsLayout, getDeleteHeaderAction, getEditHeaderAction } from '../details_layout';
 import { useLeaveAfterAction } from '../use_leave_after_action';
 import { ProfileDetailsPage } from './profile_details_page';
 
@@ -38,28 +44,49 @@ export interface ProfileDetailsRouteProps {
 export const ProfileDetailsRoute = ({ profileName, lists, canEdit }: ProfileDetailsRouteProps) => {
   const history = useHistory();
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
+  const [saveTarget, setSaveTarget] = useState<SaveTarget>();
   const goToProfiles = useLeaveAfterAction(PROFILES_PATH);
 
+  const { http } = useSearchBoostServices();
   const profile = lists?.profiles.find(({ name }) => name === profileName);
+  const { data: simulation } = useBoostSimulation(http, profile && { profile });
   const rules = useMemo(
-    () => lists?.rules.filter(({ boost_profile: name }) => name === profileName) ?? NO_RULES,
-    [lists, profileName]
+    () =>
+      lists?.rules
+        .filter(({ boost_profile: name }) => name === profileName)
+        .map((rule) => ({
+          ...rule,
+          matches: withStorageSizes(rule.matches, simulation?.storageSizes),
+        })) ?? NO_RULES,
+    [lists, profileName, simulation]
   );
   const isUsedByDefaultRule = rules.some(isDefaultRule);
+  const editableProfile = canEdit && profile && !isManagedProfile(profile) ? profile : undefined;
   const headerActions = useMemo(
     () =>
-      canEdit && profile && !isManagedProfile(profile)
+      editableProfile
         ? [
             getDeleteHeaderAction({
-              run: () => setDeleteTarget({ kind: 'profile', profile }),
+              run: () => setDeleteTarget({ kind: 'profile', profile: editableProfile }),
               disabledReason: isUsedByDefaultRule
-                ? USED_BY_DEFAULT_RULE_REASONS[profile.type]
+                ? USED_BY_DEFAULT_RULE_REASONS[editableProfile.type]
                 : undefined,
               testId: 'searchBoostDetailsDeleteProfile',
             }),
           ]
         : undefined,
-    [canEdit, profile, isUsedByDefaultRule]
+    [editableProfile, isUsedByDefaultRule]
+  );
+  const editAction = useMemo(
+    () =>
+      editableProfile
+        ? getEditHeaderAction({
+            label: EDIT_PROFILE_LABEL,
+            run: () => setSaveTarget({ kind: 'profile', profile: editableProfile }),
+            testId: 'searchBoostDetailsEditProfile',
+          })
+        : undefined,
+    [editableProfile]
   );
   return (
     <>
@@ -70,18 +97,29 @@ export const ProfileDetailsRoute = ({ profileName, lists, canEdit }: ProfileDeta
         type={profile?.type}
         statusBadge={profile && isManagedProfile(profile) ? MANAGED_PROFILE_BADGE : undefined}
         actions={headerActions}
+        primaryAction={editAction}
       >
         <ProfileDetailsPage
           profile={profile}
           rules={rules}
+          periodSizes={simulation?.periodSizes}
           isLoading={!lists}
           backLinkProps={reactRouterNavigate(history, PROFILES_PATH)}
           getRuleLinkProps={(name) => reactRouterNavigate(history, getRulePath(name))}
           getRulesListLinkProps={(name) => reactRouterNavigate(history, getRulesListLocation(name))}
           canEdit={canEdit}
+          onCreateRule={() => setSaveTarget({ kind: 'rule', profileName })}
+          onEditRule={(rule) => setSaveTarget({ kind: 'rule', rule })}
           onDeleteRule={(rule) => setDeleteTarget({ kind: 'rule', rule })}
         />
       </DetailsLayout>
+      {saveTarget && (
+        <SaveFlyout
+          target={saveTarget}
+          onOpen={setSaveTarget}
+          onClose={() => setSaveTarget(undefined)}
+        />
+      )}
       {deleteTarget && (
         <DeleteConfirmation
           target={deleteTarget}

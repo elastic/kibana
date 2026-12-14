@@ -56,7 +56,7 @@ import type {
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { schema } from '@kbn/config-schema';
 import { createOpenFeatureLogger } from './create_open_feature_logger';
-import { setProviderWithRetries } from './set_provider_with_retries';
+import { setProvider } from './set_provider';
 import { type FeatureFlagsConfig, featureFlagsConfig } from './feature_flags_config';
 import {
   type FeatureFlagEvaluationDetails,
@@ -87,7 +87,7 @@ export interface InternalFeatureFlagsSetup extends FeatureFlagsSetup {
   getOverrides: () => Record<string, unknown>;
   /**
    * Required to bootstrap the browser-side OpenFeature client with a seed of the feature flags for faster load-times
-   * and to work-around air-gapped environments.
+   * and to work-around air-gapped environments. Resolves to an empty object if the registered getter fails.
    */
   getInitialFeatureFlags: () => Promise<Record<string, unknown>>;
 }
@@ -103,6 +103,7 @@ export interface FeatureFlagsStartDeps {
 
 /** Enough for every flag Kibana evaluates, with room for experiments. */
 const MAX_TRACKED_EVALUATIONS = 1000;
+const ALL_FLAGS = Symbol('all-flags');
 
 /**
  * Start contract used inside core. One-shot evaluation stays available for the HTTP
@@ -215,7 +216,15 @@ export class FeatureFlagsService {
 
     return {
       getOverrides: () => this.overrides$.value,
-      getInitialFeatureFlags: () => this.initialFeatureFlagsGetter(),
+      getInitialFeatureFlags: async () => {
+        try {
+          return await this.initialFeatureFlagsGetter();
+        } catch (error) {
+          // Failing here would break the page render. OFREP calls the getter directly to report failures instead.
+          this.logger.warn(`Failed to get the initial feature flags: ${error}`);
+          return {};
+        }
+      },
       setInitialFeatureFlagsGetter: (getter: InitialFeatureFlagsGetter) => {
         this.initialFeatureFlagsGetter = getter;
       },
@@ -224,8 +233,9 @@ export class FeatureFlagsService {
           throw new Error('A provider has already been set. This API cannot be called twice.');
         }
         this.providerReady$.next(false); // Set the provider as not ready.
-        setProviderWithRetries(provider, this.logger).finally(() => this.providerReady$.next(true));
-        // Unblock in-flight evaluations and reevaluate subscribed flags once the provider is ready.
+        setProvider(provider, this.logger).finally(() => this.providerReady$.next(true));
+        // Unblock in-flight evaluations and reevaluate subscribed flags once the provider is ready,
+        // including when it recovers after a failed initialization.
         OpenFeature.addHandler(ServerProviderEvents.Ready, () => this.providerReady$.next(true));
       },
       appendContext: (contextToAppend) => this.appendContext(contextToAppend),
@@ -240,11 +250,10 @@ export class FeatureFlagsService {
       FEATURE_FLAGS_OVERRIDES_SAVED_OBJECT_TYPE,
     ]);
 
-    const featureFlagsChanged$ = new Subject<string[]>();
+    const featureFlagsChanged$ = new Subject<string[] | typeof ALL_FLAGS>();
     this.featureFlagsClient.addHandler(ServerProviderEvents.ConfigurationChanged, (event) => {
-      if (event?.flagsChanged) {
-        featureFlagsChanged$.next(event.flagsChanged);
-      }
+      // Without `flagsChanged`, the provider can't tell which flags changed, so all of them are reevaluated.
+      featureFlagsChanged$.next(event?.flagsChanged ?? ALL_FLAGS);
     });
     this.overrides$.pipe(pairwise(), takeUntil(this.stop$)).subscribe(([prev, next]) => {
       const mergedObject = { ...prev, ...next };
@@ -269,7 +278,7 @@ export class FeatureFlagsService {
           map(() => [flagName])
         )
       ).pipe(
-        filter((flagNames) => flagNames.includes(flagName)),
+        filter((flagNames) => flagNames === ALL_FLAGS || flagNames.includes(flagName)),
         startWith([flagName]), // only to emit on the first call
         debounceTime(10), // debounce the emissions to avoid too many reevaluations caused by rapid fired feature flag changes + context changes + provider ready changes
         takeUntil(this.stop$) // stop the observable when the service stops

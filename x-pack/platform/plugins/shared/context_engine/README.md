@@ -16,6 +16,7 @@ AI Indices attach a logical name to a single user index or data stream. AI Index
 | `GET`    | `/api/context_engine/ai_index/{id}/_describe`                     | Describe an AI Index for querying    |
 | `DELETE` | `/api/context_engine/ai_index/{id}`                               | Delete an AI Index                   |
 | `PUT`    | `/internal/context_engine/ai_index/{id}/feedback_analysis`        | Update the feedback analysis config  |
+| `GET`    | `/internal/context_engine/ai_index/{id}/_export`                  | Export an AI Index as one gzip file  |
 
 Notes:
 
@@ -187,6 +188,7 @@ privileges. Callers also need, on every backing index (`ai-index-*`):
 - `read` to be listed. Without it the AI Index is left out of the list; there
   is no error;
 - `read` to query, or Elasticsearch returns 403;
+- `read` to export, or the route returns 403;
 - `view_index_metadata` to describe (`_mapping` and `_field_caps`), or
   Elasticsearch returns 403. The counts aggregation also needs `read`; without
   it the two counts sections are omitted and the rest of the block is returned;
@@ -199,6 +201,55 @@ That matters for the built-in SML index (`ai-index-idx-sml-data`): anyone with
 Elasticsearch `read` on it may see knowledge indicators for dashboards, rules or
 connectors they cannot open in Kibana. This is by design; the Elastic AI Index
 is queried like any other index.
+
+## Exporting an AI Index
+
+`GET /internal/context_engine/ai_index/{id}/_export` returns every live
+knowledge indicator of one AI Index as a single gzip file. It is for a client
+that keeps a local copy and would otherwise page through `_query` to fill it.
+aifs, the CLI that mounts an AI Index as a folder of files, uses it for a
+mount's first read. The route is internal: the file is not a public contract,
+and a change to its lines is a new version of the route.
+
+Unpacked, the file is NDJSON:
+
+```
+{"snapshot":{"ai_index":"flights","as_of":"2026-12-08T09:00:00.000Z"}}
+{"id":"fact-1","type":"fact.route","title":"...","content":"...","updated_at":"..."}
+{"end":{"items":1}}
+```
+
+- The first line names the AI Index and `as_of`, a minute before the read
+  started.
+- Each line after it is one knowledge indicator with its `id`, `type`, `title`,
+  `description`, `tags`, `content` and `updated_at`, in `id` order. A field it
+  lacks is left out. `tags` is always a list.
+- There is one line per `id`. When two documents in a plain index share an
+  `id`, the most recently updated one is exported.
+- The last line counts the knowledge indicators written. Kibana cannot change
+  the status code once it has started sending, so a file without that line, or
+  with a count that does not match, was cut short and must be discarded.
+
+The export holds what `_query` returns: it runs as the current user through the
+same lifecycle pipeline, space filter and optional `user_id` filter. Kibana
+pages through the AI Index in `id` order to build it, so it is not one moment in
+time. For a data stream, each page first finds the `id` it ends at and then runs
+the lifecycle pipeline over the documents up to that `id` only, so a page does
+not read every revision in the data stream. Every change made before `as_of` is in it; one made after may or may not
+be. To catch up, query for knowledge indicators whose `updated_at` is at or
+after `as_of`. `as_of` is set a minute back so that a write that was not
+searchable yet, or one stamped by a Kibana node with a slower clock, is read
+again and not missed.
+
+A knowledge indicator is exported by its `id` field. A document without one is
+left out, and an AI Index where no document has one exports as an empty file.
+Here the export differs from `_query`, which returns such a document from a data
+stream under its `_id`.
+
+404 when the AI Index is not registered, 403 when the caller cannot read its
+backing index. Each export writes one `ai_index_export` audit event when its
+first page is read. A read that fails later cuts the stream, logs an error and
+writes a second audit event with a failure outcome.
 
 ## Agent Builder tools
 

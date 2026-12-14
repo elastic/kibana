@@ -84,7 +84,10 @@ const webSource = (
   };
 };
 
-/** EDOT Browser documents: the OTel indices also hold backend services' data. */
+/**
+ * EDOT Browser documents: the OTel indices also hold backend services' data. This cluster's
+ * indices only: the estimate sizes them, which a remote cluster's can't be from here.
+ */
 export const otelWebSource = (params: IngestSearchParams): IngestSource =>
   webSource(
     APPLICATION_SOURCE.otel,

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import { deflateSync } from 'zlib';
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
@@ -88,7 +89,7 @@ const setup = () => {
   return { client, read };
 };
 
-const params = { serviceName: 'shop', sessionId: 's1' };
+const params = { serviceName: 'shop', sessionId: 's1', indices: LOCAL_INDICES };
 
 describe('getSessionReplayEvents', () => {
   it('returns the events of the first page in order, with no cursor after the last page', async () => {
@@ -360,6 +361,47 @@ describe('getSessionReplayEvents', () => {
 
     await expect(getSessionReplayEvents(client, params)).rejects.toThrow(
       'The replay search was incomplete'
+    );
+  });
+
+  const clusters = (status: 'successful' | 'skipped' | 'failed') => ({
+    total: 1,
+    successful: status === 'successful' ? 1 : 0,
+    skipped: status === 'skipped' ? 1 : 0,
+    running: 0,
+    partial: 0,
+    failed: status === 'failed' ? 1 : 0,
+    details: {
+      'eu-west': {
+        status,
+        indices: 'logs-rum.replay.otel-*',
+        timed_out: false,
+        _shards: { total: 0, successful: 0, skipped: 0, failed: 0 },
+      },
+    },
+  });
+
+  it.each(['skipped', 'failed'] as const)(
+    'fails the page when the cluster the session lives on was %s, not ending the recording',
+    async (status) => {
+      const { client, read } = setup();
+      read([tabResponse(TAB), { ...response([]), _clusters: clusters(status) }]);
+
+      await expect(getSessionReplayEvents(client, params)).rejects.toThrow(
+        'The replay search was incomplete: 0 shard failure(s), timed out: false, skipped or failed clusters: eu-west'
+      );
+    }
+  );
+
+  it('reads a page of a search every cluster answered', async () => {
+    const { client, read } = setup();
+    read([
+      tabResponse(TAB),
+      { ...response([record({ sequence: 0, event: meta })]), _clusters: clusters('successful') },
+    ]);
+
+    await expect(getSessionReplayEvents(client, params)).resolves.toEqual(
+      expect.objectContaining({ events: [meta] })
     );
   });
 
