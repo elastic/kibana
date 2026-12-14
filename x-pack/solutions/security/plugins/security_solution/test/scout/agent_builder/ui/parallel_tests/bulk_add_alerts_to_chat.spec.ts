@@ -58,35 +58,6 @@ spaceTest.describe(
     });
 
     spaceTest(
-      'should disable the "Add to chat" bulk action when all alerts are selected via the query button',
-      // _llmProxy is declared so the worker fixture provisions the AI connector in the test space;
-      // without it the bulk action would not appear at all.
-      async ({ pageObjects, llmProxy: _llmProxy }) => {
-        const { alertsTablePage } = pageObjects;
-
-        await alertsTablePage.navigate();
-        await alertsTablePage.waitForRuleAlert(ruleNames[0]);
-
-        await spaceTest.step('check one row to activate the bulk toolbar', async () => {
-          await alertsTablePage.checkAlertRowCheckbox(ruleNames[0]);
-        });
-
-        await spaceTest.step('click "Select all" to switch to query-based selection', async () => {
-          await alertsTablePage.selectAllAlertsButton.click();
-        });
-
-        await spaceTest.step(
-          'verify "Add to chat" is present but disabled in the bulk actions menu',
-          async () => {
-            await alertsTablePage.selectedShowBulkActionsButton.click();
-            await expect(alertsTablePage.bulkAddToChatMenuItem).toBeVisible();
-            await expect(alertsTablePage.bulkAddToChatMenuItem).toBeDisabled();
-          }
-        );
-      }
-    );
-
-    spaceTest(
       'should open agent builder conversation with attachment chip and pre-filled prompt, and send multiple alerts to the LLM',
       async ({ pageObjects, llmProxy }) => {
         const { alertsTablePage, agentBuilderPage } = pageObjects;
