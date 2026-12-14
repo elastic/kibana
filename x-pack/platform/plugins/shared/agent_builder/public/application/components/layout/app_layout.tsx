@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 
 import { EuiWindowEvent, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -16,6 +17,9 @@ import { isMac } from '@kbn/shared-ux-utility';
 
 import { useKibana } from '../../hooks/use_kibana';
 import { useSidebarCollapsed } from '../../hooks/use_sidebar_collapsed';
+import { getSidebarViewForRoute } from '../../route_config';
+
+import { AgentsHeader } from './agents_header';
 
 import {
   CONDENSED_SIDEBAR_WIDTH,
@@ -33,6 +37,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     services: { analytics },
   } = useKibana();
   const [isCondensed, setIsCondensed] = useSidebarCollapsed();
+  const { pathname } = useLocation();
+  const isChatRoute = getSidebarViewForRoute(pathname) === 'conversation';
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
@@ -76,10 +82,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         restrictWidth={false}
         responsive={[]}
         pageSideBar={
-          <UnifiedSidebar
-            isCondensed={isCondensed}
-            onToggleCondensed={() => setIsCondensed((v) => !v)}
-          />
+          isChatRoute ? (
+            <UnifiedSidebar
+              isCondensed={isCondensed}
+              onToggleCondensed={() => setIsCondensed((v) => !v)}
+            />
+          ) : undefined
         }
         pageSideBarProps={{
           minWidth: isCondensed ? CONDENSED_SIDEBAR_WIDTH : SIDEBAR_WIDTH,
@@ -87,6 +95,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         }}
       >
         <KibanaPageTemplate.Section paddingSize="none" grow={true} css={contentStyles}>
+          <AgentsHeader />
           {children}
         </KibanaPageTemplate.Section>
       </KibanaPageTemplate>

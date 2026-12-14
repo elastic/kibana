@@ -26,30 +26,30 @@ type AgentBuilderDeepLinkSource = AppDeepLink & { readonly isExperimental?: bool
 const AGENT_BUILDER_DEEP_LINK_SOURCES: readonly AgentBuilderDeepLinkSource[] = [
   {
     id: 'agents',
-    path: '/manage/agents',
+    path: '/agents',
     title: i18n.translate('xpack.agentBuilder.agents.title', { defaultMessage: 'Agents' }),
   },
   {
     id: 'skills',
-    path: '/manage/skills',
+    path: '/skills',
     title: i18n.translate('xpack.agentBuilder.skills.title', { defaultMessage: 'Skills' }),
   },
   {
     id: 'plugins',
-    path: '/manage/plugins',
+    path: '/plugins',
     title: i18n.translate('xpack.agentBuilder.plugins.title', { defaultMessage: 'Plugins' }),
     isExperimental: true,
   },
   {
     id: 'connectors',
-    path: '/manage/connectors',
+    path: '/connectors',
     title: i18n.translate('xpack.agentBuilder.connectors.title', {
       defaultMessage: 'Connectors',
     }),
   },
   {
     id: 'tools',
-    path: '/manage/tools',
+    path: '/tools',
     title: i18n.translate('xpack.agentBuilder.tools.title', { defaultMessage: 'Tools' }),
     keywords: ['mcp'],
   },
@@ -80,7 +80,6 @@ export const registerApp = ({
     keywords: ['agent builder', 'ai agent', 'chat agent'],
     updater$: appUpdater$,
     deepLinks: buildAgentBuilderDeepLinks(false),
-    defaultPath: '/agents',
     async mount({ element, history }: AppMountParameters) {
       const { mountApp } = await import('./application');
       const [coreStart, startDependencies] = await core.getStartServices();

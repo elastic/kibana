@@ -11,6 +11,7 @@ import {
   type Plugin,
   type PluginInitializerContext,
   type AppUpdater,
+  AppStatus,
 } from '@kbn/core/public';
 import type { Logger } from '@kbn/logging';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
@@ -26,6 +27,7 @@ import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/public';
 import { ProjectRoutingAccess } from '@kbn/cps-utils';
 import { registerLocators } from './locator/register_locators';
 import { buildAgentBuilderDeepLinks, registerAnalytics, registerApp } from './register';
+import { registerLegacyRedirectApp } from './legacy_redirect/register_legacy_redirect';
 import { AgentBuilderNavControlInitiator } from './components/nav_control/lazy_agent_builder_nav_control';
 import {
   AgentBuilderAccessChecker,
@@ -127,6 +129,7 @@ export class AgentBuilderPlugin implements Plugin<
     removeAttachmentById: (attachmentId: string) => void;
   } | null = null;
   private appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
+  private legacyRedirectUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
   private isEarsEnabled = true;
   private isEarsExperimentalEnabled = false;
   private readonly isServerless: boolean;
@@ -167,6 +170,8 @@ export class AgentBuilderPlugin implements Plugin<
       appUpdater$: this.appUpdater$,
     });
 
+    registerLegacyRedirectApp({ core, updater$: this.legacyRedirectUpdater$ });
+
     registerAnalytics({ analytics: core.analytics });
     registerLocators(deps.share);
 
@@ -190,6 +195,10 @@ export class AgentBuilderPlugin implements Plugin<
   ): AgentBuilderPluginStart {
     const { http } = core;
     const { licensing, inference } = startDependencies;
+
+    if (core.application.capabilities.navLinks[AGENTBUILDER_APP_ID] === false) {
+      this.legacyRedirectUpdater$.next(() => ({ status: AppStatus.inaccessible }));
+    }
 
     startDependencies.cps?.cpsManager?.registerAppAccess(
       AGENTBUILDER_APP_ID,

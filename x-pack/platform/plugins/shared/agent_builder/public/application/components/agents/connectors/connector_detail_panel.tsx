@@ -185,7 +185,11 @@ const UsedBySection: React.FC<{ connector: ConnectorItem; agentId: string }> = (
           {usedByAgents.map((agent, idx) => (
             <React.Fragment key={agent.id}>
               {idx > 0 && ', '}
-              <EuiLink href={createAgentBuilderUrl(appPaths.agent.root({ agentId: agent.id }))}>
+              <EuiLink
+                href={createAgentBuilderUrl(
+                  appPaths.agent.conversations.new({ agentId: agent.id })
+                )}
+              >
                 {agent.name}
               </EuiLink>
             </React.Fragment>

@@ -35,11 +35,10 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { appPaths } from '../../../../../utils/app_paths';
 import {
   getAgentIdFromPath,
-  getAgentSettingsNavItems,
   getConversationIdFromPath,
+  type SidebarNavItem,
 } from '../../../../../route_config';
 import { useKibana } from '../../../../../hooks/use_kibana';
-import { useRouteAccessConfig } from '../../../../../hooks/use_route_access_config';
 import { useNavigation } from '../../../../../hooks/use_navigation';
 import { useValidateAgentId } from '../../../../../hooks/agents/use_validate_agent_id';
 import { useAgentBuilderAgents } from '../../../../../hooks/agents/use_agents';
@@ -48,15 +47,18 @@ import { useConversationList } from '../../../../../hooks/use_conversation_list'
 import { useConversationListMutations } from '../../../../../hooks/use_conversation_list_mutations';
 import { SidebarNavList } from '../../shared/sidebar_nav_list';
 
-import { ConversationFooter } from './conversation_footer';
 import { ConversationList } from './conversation_list';
 import { PinnedConversationList } from './pinned_conversation_list';
 import { ConversationSearchModal } from '../../../../conversations/conversation_search_modal';
 import { DROPPABLE_IDS } from './droppable_ids';
 
-const customizeLabel = i18n.translate('xpack.agentBuilder.sidebar.conversation.customize', {
-  defaultMessage: 'Customize',
-});
+const agentsNavItem: SidebarNavItem = {
+  label: i18n.translate('xpack.agentBuilder.sidebar.conversation.agents', {
+    defaultMessage: 'Agents',
+  }),
+  path: appPaths.manage.agents,
+  icon: 'productAgent',
+};
 
 const newLabel = i18n.translate('xpack.agentBuilder.sidebar.conversation.new', {
   defaultMessage: 'New',
@@ -114,7 +116,6 @@ export const ConversationSidebarView: React.FC = () => {
   const validateAgentId = useValidateAgentId();
   const { isFetched: isAgentsFetched } = useAgentBuilderAgents();
   const { agentId: lastAgentId, isReady: isLastAgentIdReady } = useLastAgentId();
-  const routeAccessConfig = useRouteAccessConfig();
 
   // Pinned and unpinned conversations are fetched via separate server-side filtered queries.
   const {
@@ -189,13 +190,9 @@ export const ConversationSidebarView: React.FC = () => {
     [analytics, markAsPinned, markAsUnpinned]
   );
 
-  const isNewConversationRoute =
-    conversationId === 'new' || pathname === appPaths.agent.root({ agentId });
+  const isNewConversationRoute = conversationId === 'new';
 
-  const navItems = useMemo(
-    () => getAgentSettingsNavItems(agentId, routeAccessConfig),
-    [agentId, routeAccessConfig]
-  );
+  const navItems = useMemo(() => [agentsNavItem], []);
 
   const isActive = (path: string) => pathname === path;
 
@@ -221,7 +218,7 @@ export const ConversationSidebarView: React.FC = () => {
       !validateAgentId(agentId) &&
       validateAgentId(lastAgentId)
     ) {
-      navigateToAgentBuilderUrl(appPaths.agent.root({ agentId: lastAgentId }));
+      navigateToAgentBuilderUrl(appPaths.agent.conversations.new({ agentId: lastAgentId }));
     }
   }, [
     isLastAgentIdReady,
@@ -267,9 +264,6 @@ export const ConversationSidebarView: React.FC = () => {
                 className="eui-fullHeight"
               >
                 <EuiFlexItem grow={false}>
-                  <EuiText size="s" color="subdued" css={sectionLabelCss}>
-                    {customizeLabel}
-                  </EuiText>
                   <SidebarNavList items={navItems} isActive={isActive} />
                 </EuiFlexItem>
 
@@ -388,10 +382,6 @@ export const ConversationSidebarView: React.FC = () => {
                 </EuiFlexItem>
               </EuiFlexGroup>
             </EuiPanel>
-          </EuiFlexItem>
-
-          <EuiFlexItem grow={false}>
-            <ConversationFooter />
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlexItem>

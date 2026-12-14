@@ -25,22 +25,22 @@ export const appPaths = {
 
   // Manage routes (global CRUD, no agent context)
   manage: {
-    agents: '/manage/agents',
-    agentsNew: '/manage/agents/new',
-    agentDetails: ({ agentId }: { agentId: string }) => `/manage/agents/${agentId}`,
-    tools: '/manage/tools',
-    toolsNew: '/manage/tools/new',
-    toolDetails: ({ toolId }: { toolId: string }) => `/manage/tools/${toolId}`,
-    toolsBulkImport: '/manage/tools/bulk_import_mcp',
-    skills: '/manage/skills',
-    skillsNew: '/manage/skills/new',
-    skillDetails: ({ skillId }: { skillId: string }) => `/manage/skills/${skillId}`,
-    plugins: '/manage/plugins',
-    pluginDetails: ({ pluginId }: { pluginId: string }) => `/manage/plugins/${pluginId}`,
-    connectors: '/manage/connectors',
-    mcpClients: '/manage/tools/mcp_clients',
-    mcpClientCreate: '/manage/tools/mcp_clients/new',
-    mcpClientEdit: ({ clientId }: { clientId: string }) => `/manage/tools/mcp_clients/${clientId}`,
+    agents: '/agents',
+    agentsNew: '/agents/new',
+    agentDetails: ({ agentId }: { agentId: string }) => `/agents/${agentId}`,
+    tools: '/tools',
+    toolsNew: '/tools/new',
+    toolDetails: ({ toolId }: { toolId: string }) => `/tools/${toolId}`,
+    toolsBulkImport: '/tools/bulk_import_mcp',
+    skills: '/skills',
+    skillsNew: '/skills/new',
+    skillDetails: ({ skillId }: { skillId: string }) => `/skills/${skillId}`,
+    plugins: '/plugins',
+    pluginDetails: ({ pluginId }: { pluginId: string }) => `/plugins/${pluginId}`,
+    connectors: '/connectors',
+    mcpClients: '/tools/mcp_clients',
+    mcpClientCreate: '/tools/mcp_clients/new',
+    mcpClientEdit: ({ clientId }: { clientId: string }) => `/tools/mcp_clients/${clientId}`,
   },
 
   // Legacy paths - redirect to new structure via LegacyConversationRedirect
@@ -52,26 +52,26 @@ export const appPaths = {
   // Backward compatibility aliases pointing to new routes
   // TODO: Migrate consumers to use appPaths.agent.* or appPaths.manage.* directly and remove these aliases
   agents: {
-    list: '/manage/agents',
-    new: '/manage/agents/new',
-    edit: ({ agentId }: { agentId: string }) => `/manage/agents/${agentId}`,
+    list: '/agents',
+    new: '/agents/new',
+    edit: ({ agentId }: { agentId: string }) => `/agents/${agentId}`,
   },
   connectors: {
     list: '/connectors',
   },
   tools: {
-    list: '/manage/tools',
-    new: '/manage/tools/new',
-    details: ({ toolId }: { toolId: string }) => `/manage/tools/${toolId}`,
-    bulkImportMcp: '/manage/tools/bulk_import_mcp',
+    list: '/tools',
+    new: '/tools/new',
+    details: ({ toolId }: { toolId: string }) => `/tools/${toolId}`,
+    bulkImportMcp: '/tools/bulk_import_mcp',
   },
   skills: {
-    list: '/manage/skills',
-    new: '/manage/skills/new',
-    details: ({ skillId }: { skillId: string }) => `/manage/skills/${skillId}`,
+    list: '/skills',
+    new: '/skills/new',
+    details: ({ skillId }: { skillId: string }) => `/skills/${skillId}`,
   },
   plugins: {
-    list: '/manage/plugins',
-    details: ({ pluginId }: { pluginId: string }) => `/manage/plugins/${pluginId}`,
+    list: '/plugins',
+    details: ({ pluginId }: { pluginId: string }) => `/plugins/${pluginId}`,
   },
 };
