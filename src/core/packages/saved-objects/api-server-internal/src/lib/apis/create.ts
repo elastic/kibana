@@ -183,10 +183,10 @@ export const performCreate = async <T>(
     throw SavedObjectsErrorHelpers.createConflictError(type, id);
   }
 
-  // With OLS, or when the overwrite keeps a stored ACL, the overwrite is bound to the document it
-  // read, so that it never writes back access that was changed in between. This runs before the
+  // With OLS, or on a type with an access policy, the overwrite is bound to the document it read,
+  // so that it never writes back or erases access that was changed in between. This runs before the
   // initial ACL is created, because a refused write must not log the creation of its ACL.
-  const { versionProperties, isBound } = overwrite
+  const { versionProperties, isBound, createOnly } = overwrite
     ? olsHelper.getWriteVersion({
         type,
         id,
@@ -194,7 +194,7 @@ export const performCreate = async <T>(
         version,
         keepsAcl: true,
       })
-    : { versionProperties: {}, isBound: false };
+    : { versionProperties: {}, isBound: false, createOnly: false };
 
   // 1. If the originId has been *explicitly set* in the options (defined or undefined), respect that.
   // 2. Otherwise, preserve the originId of the existing object that is being overwritten, if any.
@@ -250,10 +250,10 @@ export const performCreate = async <T>(
     require_alias: true,
   };
 
-  // With OLS, a create that found no object must not replace one that was created in between:
-  // nobody checked access to it. Elasticsearch then returns a conflict, as for a taken ID. A
-  // caller's version cannot change that: `getWriteVersion` refuses it when no object was found.
-  const replacesObject = overwrite && (!!existingDocument || !olsHelper.isEnforced(type));
+  // On a type with an access policy, a create that found no object must not replace one that was
+  // created in between, with or without OLS: nobody checked access to it, and its ACL would be lost.
+  // Elasticsearch then returns a conflict, as for a taken ID.
+  const replacesObject = overwrite && !createOnly;
 
   // Every decision is made, so the held audit events are written before the write runs.
   auditScope.commit();

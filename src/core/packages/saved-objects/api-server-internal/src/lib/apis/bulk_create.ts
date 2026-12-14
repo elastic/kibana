@@ -326,6 +326,7 @@ export const performBulkCreate = async <T>(
         let existingOriginId: string | undefined;
         let versionProperties;
         let isBound = false;
+        let createOnly = false;
         let accessControl: SavedObjectAccessControl | undefined;
         let existingAcl: StoredAcl | undefined;
         const {
@@ -353,12 +354,12 @@ export const performBulkCreate = async <T>(
           }
           savedObjectNamespaces =
             initialNamespaces || getSavedObjectNamespaces(namespace, existingDocument);
-          // With OLS, or when the overwrite keeps a stored ACL, the overwrite is bound to the
-          // document it read, so that it never writes back access that was changed in between.
+          // With OLS, or on a type with an access policy, the overwrite is bound to the document
+          // it read, so that it never writes back or erases access that was changed in between.
           // Without overwrite, the write is a plain create, which ignores the caller's version.
           if (overwrite) {
             try {
-              ({ versionProperties, isBound } = olsHelper.getWriteVersion({
+              ({ versionProperties, isBound, createOnly } = olsHelper.getWriteVersion({
                 type,
                 id,
                 document: existingDocument,
@@ -447,14 +448,10 @@ export const performBulkCreate = async <T>(
           boundRequestIndexes.add(expectedResult.esRequestIndex);
         }
 
-        // With OLS, a create that found no object must not replace one that was created in
-        // between: nobody checked access to it. Elasticsearch then returns a conflict, as for a
-        // taken ID. A caller's version cannot change that: `getWriteVersion` refuses it when no
-        // object was found.
-        const writeMethod =
-          method === 'index' && isNewObject(esRequestIndex) && olsHelper.isEnforced(object.type)
-            ? 'create'
-            : method;
+        // On a type with an access policy, a create that found no object must not replace one
+        // that was created in between, with or without OLS: nobody checked access to it, and its
+        // ACL would be lost. Elasticsearch then returns a conflict, as for a taken ID.
+        const writeMethod = method === 'index' && createOnly ? 'create' : method;
 
         bulkCreateParams.push(
           {

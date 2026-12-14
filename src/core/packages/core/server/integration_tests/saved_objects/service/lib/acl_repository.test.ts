@@ -227,4 +227,68 @@ describe('races in Saved Objects writes with object-level security', () => {
       [TYPE]: { title: 'Original' },
     });
   });
+
+  describe('an object without an ACL, without the OLS extension', () => {
+    /** Stores an object without an ACL, as a repository without the OLS extension creates it. */
+    const seedWithoutAcl = (id: string) =>
+      repositoryWithoutOls.create(TYPE, { title: 'Original' }, { id });
+
+    it('never erases the first ACL when it was set after the read', async () => {
+      await seedWithoutAcl('first-acl');
+      raceBefore('index', () => setGeneralAccess('first-acl', 'none'));
+
+      // The overwrite read no ACL. Unbound, it would rewrite the document without the new one.
+      await expect(
+        repositoryWithoutOls.create(
+          TYPE,
+          { title: 'Changed' },
+          { id: 'first-acl', overwrite: true }
+        )
+      ).rejects.toMatchObject(STALE_CONFLICT);
+
+      expect(await getStored('first-acl')).toMatchObject({
+        acl: { owner: OWNER, general: { access: 'none' } },
+        [TYPE]: { title: 'Original' },
+      });
+    });
+
+    it('never erases the first ACL in a bulk update', async () => {
+      await seedWithoutAcl('first-acl-bulk');
+      raceBefore('bulk', () => setGeneralAccess('first-acl-bulk', 'none'));
+
+      const { saved_objects: savedObjects } = await repositoryWithoutOls.bulkUpdate([
+        { type: TYPE, id: 'first-acl-bulk', attributes: { title: 'Changed' } },
+      ]);
+
+      expect(savedObjects[0]).toMatchObject({
+        id: 'first-acl-bulk',
+        error: { statusCode: 409, metadata: { isStale: true } },
+      });
+      expect(await getStored('first-acl-bulk')).toMatchObject({
+        acl: { owner: OWNER, general: { access: 'none' } },
+        [TYPE]: { title: 'Original' },
+      });
+    });
+
+    it('never replaces an object created after an overwrite found none', async () => {
+      raceBefore('create', () =>
+        repositoryWithoutOls
+          .create(TYPE, { title: 'Theirs' }, { id: 'created-without-ols' })
+          .then(() => setGeneralAccess('created-without-ols', 'none'))
+      );
+
+      await expect(
+        repositoryWithoutOls.create(
+          TYPE,
+          { title: 'Mine' },
+          { id: 'created-without-ols', overwrite: true }
+        )
+      ).rejects.toMatchObject({ output: { statusCode: 409 } });
+
+      expect(await getStored('created-without-ols')).toMatchObject({
+        acl: { general: { access: 'none' } },
+        [TYPE]: { title: 'Theirs' },
+      });
+    });
+  });
 });

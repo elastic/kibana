@@ -1347,13 +1347,14 @@ describe('object-level security in the repository', () => {
       expectNoOlsCalls();
     });
 
-    it('still binds a write that keeps a stored ACL, and only that write', async () => {
+    it('still binds a write that keeps a stored ACL', async () => {
       client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'with-acl', { acl: PRIVATE_ACL }));
       client.index.mockResponseOnce(writeResponse(ACL_TYPE, 'with-acl') as estypes.IndexResponse);
       await createRepository().update(ACL_TYPE, 'with-acl', { title: 'changed' });
       expect(client.index.mock.calls[0][0]).toMatchObject({ if_seq_no: 5, if_primary_term: 2 });
 
-      // An overwrite of a document without an ACL, and a delete, are not bound, as before.
+      // On a type with an access policy, a document without an ACL is bound too, so that the
+      // overwrite cannot erase an ACL set in between.
       client.mget.mockResponseOnce({
         docs: [
           createRawDoc(ACL_TYPE, 'without-acl'),
@@ -1368,7 +1369,39 @@ describe('object-level security in the repository', () => {
         { title: 'new' },
         { id: 'without-acl', overwrite: true }
       );
-      expect(client.index.mock.calls[1][0]).not.toHaveProperty('if_seq_no');
+      expect(client.index.mock.calls[1][0]).toMatchObject({ if_seq_no: 5, if_primary_term: 2 });
+
+      // An overwrite that found no object creates it, so that it never replaces one created in
+      // between.
+      client.mget.mockResponseOnce({
+        docs: [
+          { found: false, _id: `${ACL_TYPE}:missing`, _index: INDEX },
+          { found: false, _id: 'alias', _index: INDEX },
+        ],
+      } as estypes.MgetResponse<SavedObjectsRawDocSource>);
+      client.create.mockResponseOnce(writeResponse(ACL_TYPE, 'missing') as estypes.CreateResponse);
+      await createRepository().create(
+        ACL_TYPE,
+        { title: 'new' },
+        { id: 'missing', overwrite: true }
+      );
+      expect(client.create).toHaveBeenCalledTimes(1);
+      expect(client.index).toHaveBeenCalledTimes(2);
+
+      expectNoOlsCalls();
+    });
+
+    it('leaves a delete, and an overwrite of a type without a policy, unbound, as before', async () => {
+      client.mget.mockResponseOnce({
+        docs: [createRawDoc(OTHER_TYPE, 'other'), { found: false, _id: 'alias', _index: INDEX }],
+      } as estypes.MgetResponse<SavedObjectsRawDocSource>);
+      client.index.mockResponseOnce(writeResponse(OTHER_TYPE, 'other') as estypes.IndexResponse);
+      await createRepository().create(
+        OTHER_TYPE,
+        { title: 'new' },
+        { id: 'other', overwrite: true }
+      );
+      expect(client.index.mock.calls[0][0]).not.toHaveProperty('if_seq_no');
 
       client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'with-acl', { acl: PRIVATE_ACL }));
       client.delete.mockResponseOnce({

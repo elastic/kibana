@@ -64,6 +64,12 @@ export interface OlsWriteVersion {
    * the document changed after it was read.
    */
   isBound: boolean;
+  /**
+   * Whether the write must create the object and fail with a conflict when the ID is taken: no
+   * object was found, the type has an access policy, and the caller sent no version. An object
+   * created in between would otherwise be replaced, ACL included.
+   */
+  createOnly: boolean;
 }
 
 /**
@@ -94,6 +100,17 @@ export class OlsHelper {
    */
   public isEnforced(type: string) {
     return !!this.olsExtension?.enabled && !!this.registry.getAccessPolicy(type);
+  }
+
+  /**
+   * Whether a type has an access policy, whether or not OLS is enabled or the repository has the
+   * OLS extension. Writes keep the ACLs of such a type on every repository.
+   *
+   * @param type The object type.
+   * @returns `true` when the type has an access policy.
+   */
+  public hasAccessPolicy(type: string) {
+    return !!this.registry.getAccessPolicy(type);
   }
 
   /**
@@ -205,7 +222,7 @@ export class OlsHelper {
     id: string,
     namespace: string | undefined
   ): Promise<StoredAcl | undefined> {
-    if (!this.olsExtension || !this.registry.getAccessPolicy(type)) {
+    if (!this.olsExtension || !this.hasAccessPolicy(type)) {
       return undefined;
     }
     const acl = await this.olsExtension.getInitialAcl({ type, id, namespace });
@@ -220,12 +237,17 @@ export class OlsHelper {
    * with a conflict when the document changed in between, in two cases:
    * - Object-level security checked the write against the document's ACL. A concurrent access
    *   change then cannot let a write through that the new ACL denies.
-   * - The write stores the document's ACL again, even while OLS is disabled or the repository has
-   *   no OLS extension. It then cannot write back access that was revoked in between.
+   * - The write stores the document again, and its type has an access policy or the document has an
+   *   ACL. This applies even while OLS is disabled or the repository has no OLS extension. The write
+   *   then cannot write back access that was revoked in between, or erase an ACL that was set in
+   *   between. The ACL condition covers documents whose type no longer has a policy.
    *
-   * Other writes keep today's behavior: they are bound to the caller's version, if any. The one
-   * exception is a type that OLS enforces when no document was found: a caller's version then
-   * names a document that nobody checked, so the write is refused.
+   * When no document was found, a write of a type with an access policy creates the object, so that
+   * it never replaces one created in between. A caller's version keeps today's behavior, except on a
+   * type that OLS enforces: the version then names a document that nobody checked, so the write is
+   * refused.
+   *
+   * Other writes keep today's behavior: they are bound to the caller's version, if any.
    *
    * @param params.type The object type.
    * @param params.id The object ID.
@@ -233,7 +255,8 @@ export class OlsHelper {
    *   was found.
    * @param params.version The version the caller sent, if any.
    * @param params.keepsAcl Whether the write stores the document's ACL again. A delete does not.
-   * @returns The version properties to send, and whether the write is bound to the document.
+   * @returns The version properties to send, whether the write is bound to the document, and
+   *   whether it must create the object.
    * @throws A stale-write conflict when the write is bound and the caller's version is not the
    *   version of the document, or when OLS enforces the type, no document was found, and the caller
    *   sent a version. A general error when the document has no sequence number.
@@ -253,7 +276,9 @@ export class OlsHelper {
   }): OlsWriteVersion {
     const isBound =
       !!document &&
-      (this.isEnforced(type) || (keepsAcl && readAclFromRawSource(document._source) !== undefined));
+      (this.isEnforced(type) ||
+        (keepsAcl &&
+          (this.hasAccessPolicy(type) || readAclFromRawSource(document._source) !== undefined)));
     if (!isBound) {
       // The sequence number and primary term in a version are easy to guess. Without a document
       // that OLS checked, a version would let the write replace an object created in between,
@@ -261,7 +286,12 @@ export class OlsHelper {
       if (!document && version && this.isEnforced(type)) {
         throw createStaleWriteConflictError(type, id);
       }
-      return { versionProperties: getExpectedVersionProperties(version), isBound: false };
+      return {
+        versionProperties: getExpectedVersionProperties(version),
+        isBound: false,
+        // Elasticsearch refuses a version on a create. A version of a missing document conflicts.
+        createOnly: !document && !version && this.hasAccessPolicy(type),
+      };
     }
 
     const { _seq_no: seqNo, _primary_term: primaryTerm } = document;
@@ -280,7 +310,11 @@ export class OlsHelper {
         throw createStaleWriteConflictError(type, id);
       }
     }
-    return { versionProperties: { if_seq_no: seqNo, if_primary_term: primaryTerm }, isBound: true };
+    return {
+      versionProperties: { if_seq_no: seqNo, if_primary_term: primaryTerm },
+      isBound: true,
+      createOnly: false,
+    };
   }
 
   /**

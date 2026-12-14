@@ -20,11 +20,12 @@ const ACL_TYPE = 'aclType';
 const OTHER_TYPE = 'otherType';
 
 describe('OlsHelper', () => {
+  let registry: ReturnType<typeof typeRegistryMock.create>;
   let olsExtension: jest.Mocked<ISavedObjectsOlsExtension>;
   let helper: OlsHelper;
 
   beforeEach(() => {
-    const registry = typeRegistryMock.create();
+    registry = typeRegistryMock.create();
     registry.getAccessPolicy.mockImplementation((type) =>
       type === ACL_TYPE ? FIXTURE_POLICY : undefined
     );
@@ -45,8 +46,6 @@ describe('OlsHelper', () => {
     });
 
     it('enforces nothing without an extension, as for a system path', () => {
-      const registry = typeRegistryMock.create();
-      registry.getAccessPolicy.mockReturnValue(FIXTURE_POLICY);
       expect(new OlsHelper({ registry }).isEnforced(ACL_TYPE)).toBe(false);
     });
   });
@@ -220,7 +219,11 @@ describe('OlsHelper', () => {
       ...document,
       _source: { type: OTHER_TYPE, acl: { version: 1, owner: { type: 'user', id: 'u_1' } } },
     };
-    const bound = { versionProperties: { if_seq_no: 5, if_primary_term: 2 }, isBound: true };
+    const bound = {
+      versionProperties: { if_seq_no: 5, if_primary_term: 2 },
+      isBound: true,
+      createOnly: false,
+    };
 
     it('binds an enforced write to the document it read', () => {
       expect(
@@ -247,6 +250,27 @@ describe('OlsHelper', () => {
       ).toEqual(bound);
     });
 
+    it('binds a write that keeps a document of a type with an access policy, without OLS', () => {
+      // The document has no ACL yet. Unbound, the write would erase an ACL set in between.
+      const params = { type: ACL_TYPE, id: 'id', document, version: undefined, keepsAcl: true };
+      Object.assign(olsExtension, { enabled: false });
+      expect(helper.getWriteVersion(params)).toEqual(bound);
+      expect(new OlsHelper({ registry }).getWriteVersion(params)).toEqual(bound);
+    });
+
+    it('leaves a delete without OLS bound to the caller version, as before', () => {
+      Object.assign(olsExtension, { enabled: false });
+      expect(
+        helper.getWriteVersion({
+          type: ACL_TYPE,
+          id: 'id',
+          document,
+          version: undefined,
+          keepsAcl: false,
+        })
+      ).toEqual({ versionProperties: {}, isBound: false, createOnly: false });
+    });
+
     it('leaves other writes bound to the caller version, as before', () => {
       const version = encodeHitVersion({ _seq_no: 1, _primary_term: 1 });
       expect(
@@ -257,16 +281,39 @@ describe('OlsHelper', () => {
           version,
           keepsAcl: false,
         })
-      ).toEqual({ versionProperties: { if_seq_no: 1, if_primary_term: 1 }, isBound: false });
+      ).toEqual({
+        versionProperties: { if_seq_no: 1, if_primary_term: 1 },
+        isBound: false,
+        createOnly: false,
+      });
       expect(
         helper.getWriteVersion({
-          type: ACL_TYPE,
+          type: OTHER_TYPE,
           id: 'id',
           document: undefined,
           version: undefined,
           keepsAcl: true,
         })
-      ).toEqual({ versionProperties: {}, isBound: false });
+      ).toEqual({ versionProperties: {}, isBound: false, createOnly: false });
+    });
+
+    it('creates an object of a type with an access policy when no document was found', () => {
+      const params = { type: ACL_TYPE, id: 'id', document: undefined, keepsAcl: true };
+      const createOnly = { versionProperties: {}, isBound: false, createOnly: true };
+      expect(helper.getWriteVersion({ ...params, version: undefined })).toEqual(createOnly);
+      expect(
+        new OlsHelper({ registry }).getWriteVersion({ ...params, version: undefined })
+      ).toEqual(createOnly);
+
+      // Without OLS, a caller's version keeps today's behavior: Elasticsearch refuses a version on
+      // a create, and a version of a missing document conflicts.
+      Object.assign(olsExtension, { enabled: false });
+      const version = encodeHitVersion({ _seq_no: 1, _primary_term: 1 });
+      expect(helper.getWriteVersion({ ...params, version })).toEqual({
+        versionProperties: { if_seq_no: 1, if_primary_term: 1 },
+        isBound: false,
+        createOnly: false,
+      });
     });
 
     it("accepts the caller's version of the document it read, and refuses another", () => {
@@ -300,6 +347,7 @@ describe('OlsHelper', () => {
       expect(helper.getWriteVersion({ ...params, type: OTHER_TYPE })).toEqual({
         versionProperties: { if_seq_no: 1, if_primary_term: 1 },
         isBound: false,
+        createOnly: false,
       });
     });
 
