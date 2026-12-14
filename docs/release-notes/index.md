@@ -1071,8 +1071,7 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 * Fix the **Error patterns** panel on the OpenTelemetry collector details page loading indefinitely when its request fails [#301922]({{kib-pull}}301922).
 * Fix the {{fleet}} API rejecting string variable values longer than 10,000 characters when you create or update an integration policy in the simplified format, for example large SQL queries that you send with Terraform [#304514]({{kib-pull}}304514).
 * Reject OpenTelemetry collector settings, such as `receivers`, `exporters`, and `service`, in agent policy `overrides` with a `400` error. Agent policies that already store these keys, including preconfigured policies in `xpack.fleet.agentPolicies` in `kibana.yml`, still load, and {{fleet}} ignores the keys the next time it builds the policy that agents receive [#305925]({{kib-pull}}305925).
-% !!DEFERRED!! Not in the latest BC (9.5.7-f2560f72, built from ec86614e); the backport merged after the BC was cut. Re-verify against the next BC.
-% * Fix {{fleet}} not reporting agents assigned to a version-specific agent policy as inactive once they stop checking in. This broke inactivity-based unenrollment and the inactive agent filter and counts for those agents [#303898]({{kib-pull}}303898).
+* Fix {{fleet}} not reporting agents assigned to a version-specific agent policy as inactive once they stop checking in. This broke inactivity-based unenrollment and the inactive agent filter and counts for those agents [#303898]({{kib-pull}}303898).
 
 **Data management**:
 * Fix the component template wizard adding a data lifecycle when no lifecycle phase is configured, which made {{es}} reject index templates without a data stream that use the component template [#304426]({{kib-pull}}304426).
