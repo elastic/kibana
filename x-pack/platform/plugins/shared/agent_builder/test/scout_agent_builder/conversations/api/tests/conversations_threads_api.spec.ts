@@ -41,7 +41,7 @@ apiTest.describe(
     let parentConversationId: string;
     let originalThreadsSetting: unknown;
 
-    /** Parent conversations this suite creates, deleted after it. Their threads are deleted with them. */
+    /** Root conversations this suite creates, deleted (with their threads) after it. */
     const createdIds: string[] = [];
     const track = (id: string) => {
       createdIds.push(id);
@@ -73,15 +73,15 @@ apiTest.describe(
 
     apiTest.afterAll(async ({ asAdmin, kbnClient }) => {
       try {
-        const failedDeletes: string[] = [];
-
-        for (const id of [...createdIds].reverse()) {
-          const { statusCode } = await asAdmin.delete(CONVERSATION_PATH(id));
-
-          if (statusCode !== 200 && statusCode !== 404) {
-            failedDeletes.push(`${id} (${statusCode})`);
-          }
-        }
+        const deletes = await Promise.all(
+          createdIds.map(async (id) => ({
+            id,
+            statusCode: (await asAdmin.delete(CONVERSATION_PATH(id))).statusCode,
+          }))
+        );
+        const failedDeletes = deletes
+          .filter(({ statusCode }) => statusCode !== 200 && statusCode !== 404)
+          .map(({ id, statusCode }) => `${id} (${statusCode})`);
 
         llmProxy?.close();
 
