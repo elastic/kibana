@@ -14,6 +14,7 @@ import { releaseHostStepCommonDefinition } from '../../../../../common/workflows
 import { registerResponseActionWorkflowSteps } from './register_response_action_steps';
 
 const ISOLATE = isolateHostStepCommonDefinition.id;
+const KILL = 'security.killProcess';
 const RELEASE = releaseHostStepCommonDefinition.id;
 
 describe('register_response_action_steps (public)', () => {
@@ -45,11 +46,11 @@ describe('register_response_action_steps (public)', () => {
     });
 
     it.each([
-      ['both on', { responseActions: true, hostIsolation: true }, [ISOLATE, RELEASE]],
+      ['both on', { responseActions: true, hostIsolation: true }, [ISOLATE, RELEASE, KILL]],
       [
         'response actions only',
         { responseActions: true, hostIsolation: false },
-        [ISOLATE, RELEASE],
+        [ISOLATE, RELEASE, KILL],
       ],
       ['host isolation only', { responseActions: false, hostIsolation: true }, []],
       ['both off', { responseActions: false, hostIsolation: false }, []],
@@ -77,14 +78,16 @@ describe('register_response_action_steps (public)', () => {
       }
     );
 
-    it('should check only the response actions key once for both steps', async () => {
+    it('should check only the response actions key once for all three steps', async () => {
       const { extensions, deps } = setup();
       const keys = new Set([ProductFeatureSecurityKey.endpointResponseActions]);
       const has = jest.spyOn(keys, 'has');
       deps.productFeatureKeys$.next(keys);
 
       registerResponseActionWorkflowSteps(extensions, deps);
-      await resolveAll(extensions);
+      expect((await resolveAll(extensions)).map((definition) => definition.id)).toEqual([
+        ISOLATE, RELEASE, KILL,
+      ]);
 
       expect(has).toHaveBeenCalledTimes(1);
       expect(has).toHaveBeenCalledWith(ProductFeatureSecurityKey.endpointResponseActions);
@@ -113,7 +116,7 @@ describe('register_response_action_steps (public)', () => {
       deps.productFeatureKeys$.next(new Set([ProductFeatureSecurityKey.endpointResponseActions]));
       resolveStart();
 
-      expect((await loading).map((definition) => definition.id)).toEqual([ISOLATE, RELEASE]);
+      expect((await loading).map((definition) => definition.id)).toEqual([ISOLATE, RELEASE, KILL]);
     });
   });
 });
