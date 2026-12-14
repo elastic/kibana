@@ -788,4 +788,43 @@ describe('EpisodesTable', () => {
       expect(lastGridProps().expandedDoc).toBe(classicB);
     });
   });
+
+  describe('externalCustomValueConverters', () => {
+    it('passes value converters matching every custom-rendered column to UnifiedDataTable', () => {
+      setRulesCache({
+        'rule-1': { id: 'rule-1', metadata: { name: 'CPU Spike', tags: ['infra'] } },
+      });
+      renderTable();
+
+      const { externalCustomRenderers, externalCustomValueConverters } = lastGridProps();
+      expect(Object.keys(externalCustomValueConverters).sort()).toEqual(
+        Object.keys(externalCustomRenderers).sort()
+      );
+
+      const row = {
+        flattened: {
+          'episode.status': 'active',
+          source: 'zabbix',
+          severity: 'high',
+          'rule.id': 'rule-1',
+          last_tags: ['prod'],
+          maintenance_window_ids: ['mw-1'],
+        },
+      };
+
+      expect(
+        externalCustomValueConverters['episode.status']({ row, columnId: 'episode.status' })
+      ).toBe('Active');
+      expect(externalCustomValueConverters.alerting_source({ row })).toBe('zabbix');
+      expect(externalCustomValueConverters.severity({ row })).toBe('High');
+      expect(externalCustomValueConverters['rule.id']({ row, columnId: 'rule.id' })).toBe(
+        'CPU Spike'
+      );
+      expect(externalCustomValueConverters.tags({ row })).toEqual(['prod']);
+      expect(externalCustomValueConverters.rule_tags({ row })).toEqual(['infra']);
+      expect(externalCustomValueConverters.suppressed({ row })).toBe(
+        'Suppressed by maintenance window'
+      );
+    });
+  });
 });

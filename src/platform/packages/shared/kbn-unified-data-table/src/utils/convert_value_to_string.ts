@@ -17,7 +17,7 @@ import {
 } from '@kbn/discover-utils';
 import type { DataSource } from '@kbn/data-source';
 import { getDataViewFieldFromDataSource } from '@kbn/discover-utils';
-import type { DocumentsDisplayMode } from '../types';
+import type { CustomCellValueConverter, DocumentsDisplayMode } from '../types';
 import { SOURCE_COLUMN } from './columns';
 import { sourceDocumentToJsonString } from './build_document_tree';
 
@@ -27,6 +27,40 @@ interface ConvertedResult {
 }
 
 const separator = ',';
+const NULL_PLACEHOLDER = '-';
+
+const formatCustomConvertedValue = (
+  value: string | readonly string[] | null | undefined,
+  options?: {
+    compatibleWithCSV?: boolean;
+    compatibleWithMarkdown?: boolean;
+  }
+): ConvertedResult => {
+  if (value == null || value === '') {
+    return { formattedString: NULL_PLACEHOLDER, withFormula: false };
+  }
+
+  const valuesArray: readonly string[] = typeof value === 'string' ? [value] : value;
+  const nonEmptyValues = valuesArray.filter((item) => item !== '');
+  if (nonEmptyValues.length === 0) {
+    return { formattedString: NULL_PLACEHOLDER, withFormula: false };
+  }
+
+  const enableEscapingForValue = options?.compatibleWithCSV ?? false;
+  let withFormula = false;
+
+  const formattedString = nonEmptyValues
+    .map((item) => {
+      withFormula = withFormula || cellHasFormulas(item);
+      return enableEscapingForValue ? escapeFormattedValue(item) : item;
+    })
+    .join(`${separator} `);
+
+  return {
+    formattedString,
+    withFormula: options?.compatibleWithMarkdown ? false : withFormula,
+  };
+};
 
 export const convertValueToString = ({
   rowIndex,
@@ -39,6 +73,7 @@ export const convertValueToString = ({
   documentsDisplayMode,
   shouldShowFieldHandler,
   selectedColumns,
+  externalCustomValueConverters,
 }: {
   rowIndex: number;
   rows: DataTableRecord[];
@@ -53,6 +88,7 @@ export const convertValueToString = ({
   documentsDisplayMode?: DocumentsDisplayMode;
   shouldShowFieldHandler?: ShouldShowFieldInTableHandler;
   selectedColumns?: string[];
+  externalCustomValueConverters?: CustomCellValueConverter;
 }): ConvertedResult => {
   const row = rows[rowIndex];
   if (!row) {
@@ -71,6 +107,23 @@ export const convertValueToString = ({
       ),
       withFormula: false,
     };
+  }
+
+  const customValueConverter =
+    externalCustomValueConverters && Object.hasOwn(externalCustomValueConverters, columnId)
+      ? externalCustomValueConverters[columnId]
+      : undefined;
+  if (customValueConverter) {
+    return formatCustomConvertedValue(
+      customValueConverter({
+        row,
+        columnId,
+        dataView,
+        fieldFormats,
+        dataSource,
+      }),
+      options
+    );
   }
 
   const value = row.flattened?.[columnId];

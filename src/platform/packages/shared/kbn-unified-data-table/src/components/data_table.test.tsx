@@ -1244,6 +1244,41 @@ describe('UnifiedDataTable', () => {
     );
   });
 
+  describe('externalCustomValueConverters', () => {
+    it(
+      'should use custom value converters when copying selected rows as text and markdown',
+      async () => {
+        await renderComponent({
+          ...getProps(),
+          columns: ['extension', 'name'],
+          externalCustomValueConverters: {
+            name: ({ row }) => `custom:${String(row.flattened.name ?? '')}`,
+          },
+        });
+
+        await toggleDocSelection(esHitsMock[2]);
+        await openSelectedDocumentsMenu();
+        await clickSelectedDocumentsMenuAction('unifiedDataTableCopyRowsAsText');
+
+        await waitFor(() => {
+          expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+            '"\'@timestamp"\textension\tname\n-\tgif\t"custom:test3"'
+          );
+        });
+
+        await openSelectedDocumentsMenu();
+        await clickSelectedDocumentsMenuAction('unifiedDataTableCopyRowsAsMarkdown');
+
+        await waitFor(() => {
+          expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+            '| @timestamp | extension | name |\n| --- | --- | --- |\n| - | gif | custom:test3 |'
+          );
+        });
+      },
+      EXTENDED_JEST_TIMEOUT
+    );
+  });
+
   describe('renderCustomGridBody', () => {
     it(
       'should render custom grid body for each row',

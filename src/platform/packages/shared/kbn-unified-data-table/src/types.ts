@@ -55,6 +55,19 @@ export type DataGridCellValueElementProps = EuiDataGridCellValueElementProps & {
 
 export type CustomCellRenderer = Record<string, FunctionComponent<DataGridCellValueElementProps>>;
 
+export interface CustomCellValueConverterProps {
+  row: DataTableRecord;
+  columnId: string;
+  dataView: DataView;
+  fieldFormats: FieldFormatsStart;
+  dataSource?: DataSource;
+}
+
+export type CustomCellValueConverter = Record<
+  string,
+  (props: CustomCellValueConverterProps) => string | readonly string[] | null | undefined
+>;
+
 export interface CustomGridColumnProps {
   column: EuiDataGridColumn;
   headerRowHeight?: number;

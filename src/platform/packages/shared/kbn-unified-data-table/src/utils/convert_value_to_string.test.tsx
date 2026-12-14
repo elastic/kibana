@@ -687,4 +687,198 @@ describe('convertValueToString', () => {
     expect(result.formattedString).toBe('"\'=1+2"";=1+2"');
     expect(result.withFormula).toBe(true);
   });
+
+  describe('externalCustomValueConverters', () => {
+    it('should use custom converter string result for matching column', () => {
+      const converter = jest.fn(() => 'Derived Label');
+
+      const result = convertValueToString({
+        rows: dataTableContextComplexRowsMock,
+        dataView: dataTableContextComplexMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        columnId: 'synthetic_column',
+        rowIndex: 0,
+        dataSource: undefined,
+        externalCustomValueConverters: {
+          synthetic_column: converter,
+        },
+      });
+
+      expect(result).toEqual({ formattedString: 'Derived Label', withFormula: false });
+      expect(converter).toHaveBeenCalledWith({
+        row: dataTableContextComplexRowsMock[0],
+        columnId: 'synthetic_column',
+        dataView: dataTableContextComplexMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        dataSource: undefined,
+      });
+    });
+
+    it('should fall back to default conversion for columns without a custom converter', () => {
+      const result = convertValueToString({
+        rows: dataTableContextComplexRowsMock,
+        dataView: dataTableContextComplexMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        columnId: 'keyword_key',
+        rowIndex: 0,
+        dataSource: undefined,
+        externalCustomValueConverters: {
+          other_column: () => 'Other',
+        },
+      });
+
+      expect(result).toEqual({ formattedString: 'abcd1', withFormula: false });
+    });
+
+    it('should format array values returned by a custom converter', () => {
+      const result = convertValueToString({
+        rows: dataTableContextComplexRowsMock,
+        dataView: dataTableContextComplexMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        columnId: 'tags',
+        rowIndex: 0,
+        dataSource: undefined,
+        externalCustomValueConverters: {
+          tags: () => ['prod', 'us-east'],
+        },
+      });
+
+      expect(result).toEqual({ formattedString: 'prod, us-east', withFormula: false });
+    });
+
+    it.each([null, undefined, '', [], ['', '']])(
+      'should return unescaped dash placeholder when custom converter returns %p',
+      (emptyValue) => {
+        const result = convertValueToString({
+          rows: dataTableContextComplexRowsMock,
+          dataView: dataTableContextComplexMock.dataView,
+          fieldFormats: servicesMock.fieldFormats,
+          columnId: 'synthetic_column',
+          rowIndex: 0,
+          dataSource: undefined,
+          options: { compatibleWithCSV: true },
+          externalCustomValueConverters: {
+            synthetic_column: () => emptyValue,
+          },
+        });
+
+        expect(result).toEqual({ formattedString: '-', withFormula: false });
+      }
+    );
+
+    it('should detect formulas and escape them when compatibleWithCSV is true', () => {
+      const csvResult = convertValueToString({
+        rows: dataTableContextComplexRowsMock,
+        dataView: dataTableContextComplexMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        columnId: 'synthetic_column',
+        rowIndex: 0,
+        dataSource: undefined,
+        options: { compatibleWithCSV: true },
+        externalCustomValueConverters: {
+          synthetic_column: () => ['=SUM(A1)', 'safe tag'],
+        },
+      });
+
+      expect(csvResult).toEqual({
+        formattedString: '"\'=SUM(A1)", "safe tag"',
+        withFormula: true,
+      });
+
+      const plainResult = convertValueToString({
+        rows: dataTableContextComplexRowsMock,
+        dataView: dataTableContextComplexMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        columnId: 'synthetic_column',
+        rowIndex: 0,
+        dataSource: undefined,
+        externalCustomValueConverters: {
+          synthetic_column: () => '=SUM(A1)',
+        },
+      });
+
+      expect(plainResult).toEqual({
+        formattedString: '=SUM(A1)',
+        withFormula: true,
+      });
+
+      const markdownResult = convertValueToString({
+        rows: dataTableContextComplexRowsMock,
+        dataView: dataTableContextComplexMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        columnId: 'synthetic_column',
+        rowIndex: 0,
+        dataSource: undefined,
+        options: { compatibleWithMarkdown: true },
+        externalCustomValueConverters: {
+          synthetic_column: () => '=SUM(A1)',
+        },
+      });
+
+      expect(markdownResult).toEqual({
+        formattedString: '=SUM(A1)',
+        withFormula: false,
+      });
+    });
+
+    it('should ignore Object.prototype keys when looking up custom converters', () => {
+      const rowWithToStringField = {
+        ...dataTableContextComplexRowsMock[0],
+        flattened: { toString: 'literal value' },
+      };
+
+      const result = convertValueToString({
+        rows: [rowWithToStringField],
+        dataView: dataTableContextComplexMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        columnId: 'toString',
+        rowIndex: 0,
+        dataSource: undefined,
+        externalCustomValueConverters: {},
+      });
+
+      expect(result).toEqual({ formattedString: 'literal value', withFormula: false });
+    });
+
+    it('should quote multiline and comma-containing values when compatibleWithCSV is true', () => {
+      const multilineResult = convertValueToString({
+        rows: dataTableContextComplexRowsMock,
+        dataView: dataTableContextComplexMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        columnId: 'synthetic_column',
+        rowIndex: 0,
+        dataSource: undefined,
+        options: { compatibleWithCSV: true },
+        externalCustomValueConverters: {
+          synthetic_column: () => 'line 1\nline 2, with "quotes"',
+        },
+      });
+
+      expect(multilineResult).toEqual({
+        formattedString: '"line 1\nline 2, with ""quotes"""',
+        withFormula: false,
+      });
+    });
+
+    it('should keep JSON mode precedence for _source column', () => {
+      const customSourceConverter = jest.fn(() => 'custom source');
+
+      const result = convertValueToString({
+        rows: dataTableContextRowsMock,
+        dataView: dataTableContextMock.dataView,
+        fieldFormats: servicesMock.fieldFormats,
+        columnId: '_source',
+        rowIndex: 0,
+        dataSource: undefined,
+        documentsDisplayMode: 'json',
+        shouldShowFieldHandler: () => true,
+        externalCustomValueConverters: {
+          _source: customSourceConverter,
+        },
+      });
+
+      expect(customSourceConverter).not.toHaveBeenCalled();
+      expect(JSON.parse(result.formattedString)).toMatchObject({ bytes: 20 });
+    });
+  });
 });

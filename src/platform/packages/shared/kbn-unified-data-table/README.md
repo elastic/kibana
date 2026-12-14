@@ -51,6 +51,7 @@ Props description:
 | **renderCustomComparisonToolbar** | (optional)UnifiedDataTableRenderCustomComparisonToolbar | Optional decorator for the toolbar of the comparison grid shown when comparing selected documents, e.g. to relocate it; render the given `toolbar` to keep its controls. |
 | **visibleCellActions** | (optional)number | An optional value for a custom number of the visible cell actions in the table. By default is up to 3. |
 | **externalCustomRenderers** | (optional)Record<string,(props: EuiDataGridCellValueElementProps) => React.ReactNode>; | An optional settings for a specified fields rendering like links. Applied only for the listed fields rendering. |
+| **externalCustomValueConverters** | (optional)CustomCellValueConverter | Optional per-column plain-text converters used by copy actions (Copy value, Copy column, Copy selection as text/Markdown) when a column renders custom or derived content. |
 | **consumer** | (optional)string | Name of the UnifiedDataTable consumer component or application. |
 | **onUpdateDataGridDensity** | (optional)(DataGridDensity) => void; | Optional callback when the data grid density configuration is modified. |
 
@@ -123,6 +124,9 @@ Usage example:
       visibleCellActions={3}
       externalCustomRenderers={{
         // Set the record style definition for the specific fields rendering Record<string,(props: EuiDataGridCellValueElementProps) => React.ReactNode>
+      }}
+      externalCustomValueConverters={{
+        // Optional per-column plain-text converters for copy actions on custom-rendered fields
       }}
       renderDocumentView={() => 
         // Implement similar callback to render the Document flyout

@@ -154,26 +154,40 @@ export const EpisodeStatusCell = ({ row, columnId }: CellRendererProps) => {
   );
 };
 
-/**
- * Renders the episode duration, marked as a lower bound when the query did not
- * see the episode start because it predates the selected time range.
- */
-export const EpisodeDurationCell = ({ row, columnId, dataView }: CellRendererProps) => {
+export const formatEpisodeDuration = (
+  row: CellRendererProps['row'],
+  columnId: string,
+  dataView: DataView
+): string | undefined => {
   const duration = row.flattened[columnId] as number | null | undefined;
   if (duration == null) {
-    return <>{EMPTY_VALUE}</>;
+    return undefined;
   }
   const field = dataView.getFieldByName(columnId);
   const formatted = field
     ? dataView.getFormatterForField(field).convertToText(duration)
     : `${duration}`;
+  return row.flattened[DURATION_LOWER_BOUND_FIELD]
+    ? i18n.getDurationLowerBoundLabel(formatted)
+    : formatted;
+};
+
+/**
+ * Renders the episode duration, marked as a lower bound when the query did not
+ * see the episode start because it predates the selected time range.
+ */
+export const EpisodeDurationCell = ({ row, columnId, dataView }: CellRendererProps) => {
+  const formatted = formatEpisodeDuration(row, columnId, dataView);
+  if (formatted == null) {
+    return <>{EMPTY_VALUE}</>;
+  }
   if (!row.flattened[DURATION_LOWER_BOUND_FIELD]) {
     return <>{formatted}</>;
   }
   return (
     <EuiToolTip content={i18n.DURATION_LOWER_BOUND_TOOLTIP}>
       <span tabIndex={0} data-test-subj="episodeDurationLowerBound">
-        {i18n.getDurationLowerBoundLabel(formatted)}
+        {formatted}
       </span>
     </EuiToolTip>
   );
@@ -375,6 +389,29 @@ export interface EpisodeRuleCellProps extends CellRendererProps {
   sourceDataViewsByRule?: Map<string, DataView>;
 }
 
+const getFallbackRuleDisplayName = (row: CellRendererProps['row']): string | undefined => {
+  const eventRuleName = row.flattened['rule.name'] as string | undefined;
+  const episodeData = parseEpisodeDataJson(row.flattened.episode_data);
+  const dataRuleName =
+    typeof episodeData.rule_name === 'string' && episodeData.rule_name.length > 0
+      ? episodeData.rule_name
+      : undefined;
+  return dataRuleName ?? (eventRuleName || undefined);
+};
+
+export const getEpisodeRuleCopyValue = (
+  row: CellRendererProps['row'],
+  columnId: string,
+  rulesCache: Record<string, Rule>
+): string | undefined => {
+  const ruleId = row.flattened[columnId] as string | undefined;
+  const rule = ruleId && Object.hasOwn(rulesCache, ruleId) ? rulesCache[ruleId] : undefined;
+  if (rule && ruleId) {
+    return rule.metadata.name;
+  }
+  return getFallbackRuleDisplayName(row) || ruleId;
+};
+
 /**
  * Rule name in the table cell, and rule name + grouping + breach query in the expanded cell view
  * (`isDetails`). Grouping values live in their own column, see `EpisodeGroupingCell`.
@@ -404,11 +441,7 @@ export const EpisodeRuleCell = ({
   }
 
   if (!rule || !ruleId) {
-    const eventRuleName = row.flattened['rule.name'] as string | undefined;
-    const episodeData = parseEpisodeDataJson(row.flattened.episode_data);
-    const dataRuleName =
-      typeof episodeData.rule_name === 'string' ? episodeData.rule_name : undefined;
-    const displayName = dataRuleName ?? eventRuleName;
+    const displayName = getFallbackRuleDisplayName(row);
 
     if (displayName) {
       const displayNameNode = <span css={nameCss}>{displayName}</span>;
