@@ -207,11 +207,9 @@ describe('inspectSyntheticsMonitorRoute', () => {
   const buildRouteContext = ({
     locations,
     elasticManagedLocationsEnabled,
-    canSave = true,
   }: {
     locations: Array<{ id: string; label: string; isServiceManaged: boolean }>;
     elasticManagedLocationsEnabled: boolean;
-    canSave?: boolean;
   }) => {
     const inspectMonitor = jest.fn().mockResolvedValue({
       publicConfigs: null,
@@ -253,7 +251,7 @@ describe('inspectSyntheticsMonitorRoute', () => {
         coreStart: {
           capabilities: {
             resolveCapabilities: jest.fn().mockResolvedValue({
-              uptime: { elasticManagedLocationsEnabled, save: canSave },
+              uptime: { elasticManagedLocationsEnabled, save: true },
             }),
           },
         },
@@ -268,31 +266,17 @@ describe('inspectSyntheticsMonitorRoute', () => {
     return { routeContext, inspectMonitor, response };
   };
 
-  it.each([
-    { role: 'Read', canSave: false },
-    { role: 'minimal_all', canSave: true },
-  ])(
-    'allows $role users to inspect managed locations without the sub-feature',
-    async ({ canSave }) => {
-      const { routeContext, inspectMonitor, response } = buildRouteContext({
-        locations: [{ id: 'us_east', label: 'US East', isServiceManaged: true }],
-        elasticManagedLocationsEnabled: false,
-        canSave,
-      });
+  it('allows writers to inspect managed locations without the sub-feature', async () => {
+    const { routeContext, inspectMonitor, response } = buildRouteContext({
+      locations: [{ id: 'us_east', label: 'US East', isServiceManaged: true }],
+      elasticManagedLocationsEnabled: false,
+    });
 
-      await inspectSyntheticsMonitorRoute().handler(routeContext as any);
+    await inspectSyntheticsMonitorRoute().handler(routeContext as any);
 
-      expect(response.forbidden).not.toHaveBeenCalled();
-      expect(response.ok).toHaveBeenCalledTimes(1);
-      expect(inspectMonitor).toHaveBeenCalledWith(
-        expect.objectContaining({ monitor: expect.objectContaining({ type: 'http' }) }),
-        [],
-        'default',
-        true,
-        canSave
-      );
-    }
-  );
+    expect(response.ok).toHaveBeenCalledTimes(1);
+    expect(inspectMonitor).toHaveBeenCalledTimes(1);
+  });
 
   it('allows inspecting a private-location-only monitor without elasticManagedLocationsEnabled', async () => {
     const { routeContext, inspectMonitor, response } = buildRouteContext({

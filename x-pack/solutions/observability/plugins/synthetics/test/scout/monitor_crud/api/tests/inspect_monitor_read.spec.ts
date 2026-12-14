@@ -10,9 +10,9 @@ import type { KibanaRole } from '@kbn/scout-oblt';
 import {
   apiTest,
   LOCAL_PUBLIC_LOCATION,
+  SYNTHETICS_API_URLS,
   mergeSyntheticsApiHeaders,
 } from '../../../common/fixtures';
-import { inspectMonitor } from '../../../common/fixtures/monitors';
 import { httpMonitorFixture } from '../../../common/fixtures/data/http_monitor';
 
 const READ_ROLE = {
@@ -28,22 +28,13 @@ apiTest.describe('inspectSyntheticsMonitor - Read', { tag: ['@local-stateful-cla
     readHeaders = mergeSyntheticsApiHeaders(cookieHeader);
   });
 
-  apiTest('inspects managed locations with redacted credentials', async ({ apiClient }) => {
-    const apiResponse = await inspectMonitor(apiClient, readHeaders, {
-      ...httpMonitorFixture,
-      password: 'inspect-read-secret',
-      locations: [LOCAL_PUBLIC_LOCATION],
+  apiTest('requires write access to inspect a monitor', async ({ apiClient }) => {
+    const response = await apiClient.post(SYNTHETICS_API_URLS.SYNTHETICS_MONITOR_INSPECT, {
+      headers: readHeaders,
+      body: { ...httpMonitorFixture, locations: [LOCAL_PUBLIC_LOCATION] },
+      responseType: 'json',
     });
 
-    expect(apiResponse.result.publicConfigs).toHaveLength(1);
-    const publicConfig = apiResponse.result.publicConfigs?.[0];
-    const credentialsAreRedacted =
-      publicConfig?.output.api_key === '********' &&
-      publicConfig?.monitors[0].streams[0].password === '********';
-    expect(credentialsAreRedacted, 'Inspect must redact service and monitor credentials').toBe(
-      true
-    );
-    expect(JSON.stringify(apiResponse)).not.toContain('inspect-read-secret');
-    expect(apiResponse.result.privateConfig).toBeNull();
+    expect(response).toHaveStatusCode(403);
   });
 });

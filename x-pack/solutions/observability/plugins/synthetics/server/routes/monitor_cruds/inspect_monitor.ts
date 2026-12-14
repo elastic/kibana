@@ -23,7 +23,6 @@ import type { PackagePolicyLink } from '../../../common/types';
 
 export const inspectSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => ({
   method: 'POST',
-  writeAccess: false,
   path: SYNTHETICS_API_URLS.SYNTHETICS_MONITOR_INSPECT,
   validate: {
     body: createMonitorRequestBody,
