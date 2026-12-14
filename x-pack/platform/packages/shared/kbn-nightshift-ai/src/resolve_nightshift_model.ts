@@ -28,10 +28,12 @@ export interface ResolveNightshiftModelOptions {
   /**
    * Returns the existing models configured for the step on the Feature settings page, which already
    * honor the GenAI "Default connector only" setting. Only steps with an inference feature pass it;
-   * resolving to `undefined` (feature not registered) falls back to the step default.
+   * resolving to `undefined` (feature not registered) falls back to the step default. With
+   * "Default connector only" on, such a step ignores a requested or round model and runs on the
+   * configured model, the default connector, instead of failing.
    */
   getConfiguredModels?: () => Promise<string[] | undefined>;
-  onFallback?: (reason: NightshiftModelNotFoundError) => void;
+  onFallback?: (reason: Error) => void;
 }
 
 type ConnectorValidationResult = { connectorId: string } | { notFound: true };
@@ -102,6 +104,20 @@ export const resolveNightshiftModel = async ({
   const restriction = await getModelRestriction();
   if (!restriction.defaultOnly || selectedConnectorId === restriction.defaultConnectorId) {
     return selectedConnectorId;
+  }
+
+  const configuredModels = await getConfiguredModels?.();
+  if (configuredModels) {
+    const [configuredModelId] = configuredModels;
+    if (configuredModelId === undefined) {
+      throw new NightshiftNoModelAvailableError(step);
+    }
+    onFallback?.(
+      new Error(
+        `Model "${selectedConnectorId}" is ignored because the GenAI setting "Default connector only" only allows the default model`
+      )
+    );
+    return configuredModelId;
   }
 
   throw new NightshiftModelBlockedError(selectedConnectorId, restriction.defaultConnectorId);

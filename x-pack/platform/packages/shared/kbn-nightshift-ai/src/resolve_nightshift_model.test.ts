@@ -270,5 +270,61 @@ describe('resolveNightshiftModel', () => {
       ).resolves.toBe('requested-model');
       expect(getConfiguredModels).not.toHaveBeenCalled();
     });
+
+    it('ignores a requested model with "Default connector only" and uses the configured model', async () => {
+      getConfiguredModels.mockResolvedValue(['platform-default']);
+      getModelRestriction.mockResolvedValue({
+        defaultOnly: true,
+        defaultConnectorId: 'platform-default',
+      });
+      const onFallback = jest.fn();
+
+      await expect(
+        resolve({
+          step: 'investigation',
+          requestedId: 'requested-model',
+          getConfiguredModels,
+          onFallback,
+        })
+      ).resolves.toBe('platform-default');
+      expect(onFallback).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('Model "requested-model" is ignored'),
+        })
+      );
+    });
+
+    it('ignores a round model with "Default connector only" and uses the configured model', async () => {
+      getConfiguredModels.mockResolvedValue(['platform-default']);
+      getModelRestriction.mockResolvedValue({
+        defaultOnly: true,
+        defaultConnectorId: 'platform-default',
+      });
+
+      await expect(
+        resolve({ step: 'investigation', roundConnectorId: 'round-model', getConfiguredModels })
+      ).resolves.toBe('platform-default');
+    });
+
+    it('throws a named error with "Default connector only" when no default model exists', async () => {
+      getConfiguredModels.mockResolvedValue([]);
+      getModelRestriction.mockResolvedValue({ defaultOnly: true });
+
+      await expect(
+        resolve({ step: 'investigation', requestedId: 'requested-model', getConfiguredModels })
+      ).rejects.toEqual(new NightshiftNoModelAvailableError('investigation'));
+    });
+
+    it('still blocks an override for a step without a registered feature', async () => {
+      getConfiguredModels.mockResolvedValue(undefined);
+      getModelRestriction.mockResolvedValue({
+        defaultOnly: true,
+        defaultConnectorId: 'platform-default',
+      });
+
+      await expect(
+        resolve({ step: 'investigation', requestedId: 'requested-model', getConfiguredModels })
+      ).rejects.toEqual(new NightshiftModelBlockedError('requested-model', 'platform-default'));
+    });
   });
 });

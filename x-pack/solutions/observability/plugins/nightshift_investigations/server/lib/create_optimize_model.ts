@@ -85,7 +85,7 @@ export const createOptimizeModel = async ({
       roundConnectorId,
       onFallback: (reason) =>
         logger.warn(
-          `Optimize round model is unavailable, using the configured model: ${reason.message}`
+          `Optimize round model is not used, using the configured model: ${reason.message}`
         ),
     });
   } catch (error) {
