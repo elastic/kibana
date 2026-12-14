@@ -7,7 +7,7 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { AcknowledgedResponseBase } from '@elastic/elasticsearch/lib/api/types';
 import murmurhash from 'murmurhash';
-import { retryTransientEsErrors } from './retry_transient_es_errors';
+import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 
 export const stopTransform = async ({
   esClient,

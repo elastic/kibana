@@ -83,7 +83,9 @@ const toTypeSchema = (type: FieldType, field: ReferenceField): JsonSchema => {
         ? toProperties(field.children)
         : { type: 'object' };
     case 'any':
-      return {};
+      // A type the reference names but doesn't define (Brave's `Search`, `SearchResult[]`) is
+      // an object when the table lists its fields under it.
+      return field.children && field.children.length > 0 ? toProperties(field.children) : {};
     case 'string':
       return {
         type: 'string',

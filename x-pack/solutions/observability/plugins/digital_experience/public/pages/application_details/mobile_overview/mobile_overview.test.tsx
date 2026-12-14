@@ -9,9 +9,13 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { MobileKpisResponse } from '../../../../common/types/mobile';
+import { encode } from '@kbn/rison';
+import { FILTERS_PARAM_MAX_LENGTH } from '../../../../common/filters_param';
+import { mobileFiltersParam, type MobileFilters } from '../../../../common/mobile/mobile_filters';
+import type { MobileFilterOptions, MobileKpisResponse } from '../../../../common/types/mobile';
 import { EnvironmentFilter } from '../../../components/environment_filter';
-import { SingleSelectFilter } from '../../../components/single_select_filter';
+import { MultiFacetFilter } from '../../../components/multi_facet_filter';
+import { useSessionsStatus } from '../../../application/sessions_status_provider';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useDigitalExperienceParams } from '../../../hooks/use_digital_experience_params';
 import { useEnvironment } from '../../../hooks/use_environment';
@@ -30,8 +34,10 @@ import {
 } from './stability/use_mobile_freeze_rates';
 import { useMobileFreezes, type MobileFreezesState } from './stability/use_mobile_freezes';
 import { useMobileKpis } from './use_mobile_kpis';
+import { useMobileFilterOptions, type MobileFilterOptionsState } from './use_mobile_filter_options';
 
 jest.mock('./release_health/use_mobile_releases');
+jest.mock('./use_mobile_filter_options');
 jest.mock('./stability/use_mobile_crash_rate');
 jest.mock('./performance/use_mobile_app_starts');
 jest.mock('./stability/use_mobile_freezes');
@@ -39,12 +45,19 @@ jest.mock('./stability/use_mobile_freeze_rates');
 jest.mock('./release_health/release_health', () => ({
   ReleaseHealth: jest.fn(() => <div data-test-subj="digitalExperienceMobileReleaseHealth" />),
 }));
+jest.mock('../../../application/sessions_status_provider');
 jest.mock('../../../hooks/use_api_client');
 jest.mock('../../../hooks/use_digital_experience_params');
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_formatters', () => ({
   ...jest.requireActual('../../../hooks/use_formatters'),
   useFormatters: jest.fn(),
+}));
+jest.mock('../otel_overview/components/overview_search_bar', () => ({
+  OverviewSearchBar: () => <div data-test-subj="kueryBar" />,
+}));
+jest.mock('../../../hooks/use_kibana_services', () => ({
+  useKibanaServices: () => ({ notifications: { toasts: { addWarning: jest.fn() } } }),
 }));
 jest.mock('../../../hooks/use_time_range');
 jest.mock('../../../hooks/use_update_url_query');
@@ -54,10 +67,12 @@ jest.mock('../../../components/time_range_picker', () => ({
   ),
 }));
 jest.mock('../../../components/environment_filter', () => ({
+  ...jest.requireActual('../../../components/environment_filter'),
   EnvironmentFilter: jest.fn(() => null),
 }));
-jest.mock('../../../components/single_select_filter', () => ({
-  SingleSelectFilter: jest.fn(() => null),
+jest.mock('../../../components/multi_facet_filter', () => ({
+  ...jest.requireActual('../../../components/multi_facet_filter'),
+  MultiFacetFilter: jest.fn(() => null),
 }));
 
 const KPIS: MobileKpisResponse = {
@@ -69,33 +84,63 @@ const KPIS: MobileKpisResponse = {
   crashFreeSessions: { value: 0.995, previous: 0.985, delta: 0.01 },
   crashFreeUsers: { value: 0.975, previous: 0.99, delta: -0.015 },
   errorRate: { value: 0.5, previous: 0.25, delta: 0.25 },
+  failedHttpRequests: { value: 0.04, previous: 0.02, delta: 0.02 },
+  requestLatency: { value: 350, previous: 500, delta: -150 },
   coldStart: { value: 2000, previous: 1500, delta: 500, count: 3, previousCount: 2 },
   warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
-  releases: [
-    { key: '2.0.0', count: 8 },
-    { key: '1.9.0', count: 4 },
-  ],
-  osNames: [
-    { key: 'iOS', count: 6 },
-    { key: 'iPadOS', count: 2 },
-    { key: 'Android', count: 4 },
-  ],
   platforms: ['android', 'ios'],
   environments: ['production'],
 };
 
-const fetch = jest.fn();
-const updateUrlQuery = jest.fn();
+const FILTER_OPTIONS: MobileFilterOptions = {
+  release: [
+    { key: '2.0.0', count: 8 },
+    { key: '1.9.0', count: 4 },
+  ],
+  os: [
+    { key: 'iOS', count: 6 },
+    { key: 'iPadOS', count: 2 },
+    { key: 'Android', count: 4 },
+  ],
+  osVersion: [{ key: 'iOS 18', count: 6 }],
+  device: [{ key: 'iPhone15,2', count: 6 }],
+  network: [{ key: 'wifi', count: 10 }],
+  country: [{ key: 'ES', count: 3 }],
+};
 
-const mockParams = (query: { release?: string; osName?: string; compare?: 'true' } = {}) =>
+const fetch = jest.fn();
+const refreshFilterOptions = jest.fn();
+
+const mockFilterOptions = (state: Partial<MobileFilterOptionsState> = {}) =>
+  jest.mocked(useMobileFilterOptions).mockReturnValue({
+    options: FILTER_OPTIONS,
+    isLoading: false,
+    refresh: refreshFilterOptions,
+    ...state,
+  });
+const updateUrlQuery = jest.fn();
+const refreshSessionsStatus = jest.fn();
+
+const include = (...values: string[]) => values.map((value) => ({ value, exclude: false }));
+
+const mockParams = ({
+  filters = {},
+  mobileFilters = mobileFiltersParam.encode(filters),
+  compare,
+}: { filters?: MobileFilters; mobileFilters?: string; compare?: 'true' } = {}) =>
   jest.mocked(useDigitalExperienceParams).mockReturnValue({
     path: { serviceName: 'shop-mobile' },
-    query: { source: 'otel', applicationType: 'mobile', ...query },
+    query: {
+      source: 'otel',
+      applicationType: 'mobile',
+      mobileFilters,
+      compare,
+    },
   } as unknown as ReturnType<typeof useDigitalExperienceParams>);
 
 const filterProps = (testSubj: string) =>
   jest
-    .mocked(SingleSelectFilter)
+    .mocked(MultiFacetFilter)
     .mock.calls.map(([props]) => props)
     .filter((props) => props['data-test-subj'] === testSubj)
     .pop();
@@ -156,6 +201,7 @@ beforeEach(() => {
   jest.mocked(useMobileFreezes).mockReturnValue(FREEZES_STATE);
   jest.mocked(useMobileFreezeRates).mockReturnValue(FREEZE_RATES_STATE);
   fetch.mockResolvedValue(KPIS);
+  mockFilterOptions();
   jest
     .mocked(useApiClient)
     .mockReturnValue({ fetch } as unknown as ReturnType<typeof useApiClient>);
@@ -169,10 +215,44 @@ beforeEach(() => {
     .mockReturnValue({ environment: undefined, setEnvironment: jest.fn() });
   jest.mocked(useFormatters).mockReturnValue(createFormatters(createUiSettingsMock()));
   jest.mocked(useUpdateUrlQuery).mockReturnValue(updateUrlQuery);
+  jest.mocked(useSessionsStatus).mockReturnValue({
+    status: { mobile: { installed: true, rebuilding: true, retentionDays: 30 } },
+    refresh: refreshSessionsStatus,
+    enable: jest.fn(),
+    enabling: false,
+    enableError: undefined,
+  } as unknown as ReturnType<typeof useSessionsStatus>);
   mockParams();
 });
 
+/** The default status has the summaries being built; this one has them built and healthy. */
+const mockBuiltSummaries = () =>
+  jest.mocked(useSessionsStatus).mockReturnValue({
+    status: {
+      mobile: {
+        installed: true,
+        rebuilding: false,
+        disabled: false,
+        apiKeyInvalid: false,
+        health: 'healthy',
+        retentionDays: 30,
+      },
+    },
+    refresh: refreshSessionsStatus,
+    enable: jest.fn(),
+    enabling: false,
+    enableError: undefined,
+  } as unknown as ReturnType<typeof useSessionsStatus>);
+
 describe('MobileOverview', () => {
+  it('explains what the mobile summaries cannot show', async () => {
+    renderPage();
+
+    expect(
+      await screen.findByTestId('digitalExperienceMobileSummariesRebuilding')
+    ).toBeInTheDocument();
+  });
+
   it('shows the KPIs in order, with two-decimal crash and crash-free percentages', async () => {
     renderPage();
 
@@ -228,6 +308,21 @@ describe('MobileOverview', () => {
         /Share of distinct app installations \(app\.installation\.id\) without a native crash/
       )
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['explains a comparison the summaries cannot cover', null, true],
+    ['says nothing of a comparison the summaries cover', 10, false],
+  ])('%s', async (_title, previous, explains) => {
+    mockBuiltSummaries();
+    mockParams({ compare: 'true' });
+    fetch.mockResolvedValue({ ...KPIS, sessions: { value: 12, previous, delta: null } });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    expect(screen.queryByTestId('digitalExperienceMobileSummariesNoComparison') !== null).toBe(
+      explains
+    );
   });
 
   it('shows the average cold and warm start, and the starts each is based on in its tooltip', async () => {
@@ -320,7 +415,7 @@ describe('MobileOverview', () => {
   });
 
   it('names both the filters and the access when nothing readable matched the filters', async () => {
-    mockParams({ release: '9.9.9' });
+    mockParams({ filters: { release: include('9.9.9') } });
     fetch.mockResolvedValue({ ...KPIS, hasData: false, isPartial: true });
     renderPage();
 
@@ -330,13 +425,13 @@ describe('MobileOverview', () => {
   });
 
   it('hides the empty prompt while the KPIs of new filters load', async () => {
-    mockParams({ release: '9.9.9' });
+    mockParams({ filters: { release: include('9.9.9') } });
     fetch.mockResolvedValue({ ...KPIS, hasData: false, isPartial: true });
     const { rerender } = renderPage();
     await screen.findByTestId('digitalExperienceMobileUnreadableData');
 
     fetch.mockReturnValue(new Promise(() => {}));
-    mockParams({ release: '2.0.0' });
+    mockParams({ filters: { release: include('2.0.0') } });
     rerender(<Overview />);
 
     await waitFor(() =>
@@ -351,8 +446,9 @@ describe('MobileOverview', () => {
     expect(screen.queryByTestId('digitalExperienceMobileKpisPartialAccess')).toBeNull();
   });
 
-  it('queries the KPIs with the OS and release from the URL', async () => {
-    mockParams({ osName: 'iPadOS', release: '2.0.0' });
+  it('queries the KPIs with the filters from the URL', async () => {
+    const filters = { os: include('iPadOS'), release: include('2.0.0') };
+    mockParams({ filters });
     renderPage();
 
     await waitFor(() =>
@@ -361,78 +457,132 @@ describe('MobileOverview', () => {
         expect.objectContaining({
           params: {
             path: { serviceName: 'shop-mobile' },
-            query: expect.objectContaining({ osName: 'iPadOS', release: '2.0.0' }),
+            query: expect.objectContaining({ filters: mobileFiltersParam.encode(filters) }),
           },
         })
       )
     );
   });
 
-  it('keeps a selected release that the response does not list in the options', async () => {
-    mockParams({ release: '0.9.0' });
+  it("selects the URL's values, and lists each filter's options of the sessions", async () => {
+    mockParams({ filters: { release: include('0.9.0') } });
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
-    const props = filterProps('digitalExperienceMobileReleaseFilter');
-    expect(props?.options.map(({ value }) => value)).toEqual(['', '0.9.0', '2.0.0', '1.9.0']);
-    expect(props?.selected).toBe('0.9.0');
-  });
-
-  it('puts the selected release in the URL, and removes it for all releases', async () => {
-    renderPage();
-    await screen.findByTestId('digitalExperienceMobileKpis');
-
-    const props = filterProps('digitalExperienceMobileReleaseFilter');
-    props?.onChange('2.0.0');
-    props?.onChange('');
-
-    expect(updateUrlQuery).toHaveBeenNthCalledWith(1, { release: '2.0.0' });
-    expect(updateUrlQuery).toHaveBeenNthCalledWith(2, { release: undefined });
-  });
-
-  it('keeps a release named all selectable, apart from all releases', async () => {
-    mockParams({ release: 'all' });
-    renderPage();
-    await screen.findByTestId('digitalExperienceMobileKpis');
-
-    const props = filterProps('digitalExperienceMobileReleaseFilter');
-    expect(props?.selected).toBe('all');
-    props?.onChange('all');
-    expect(updateUrlQuery).toHaveBeenCalledWith({ release: 'all' });
-  });
-
-  it('lists the OS names of the response, and keeps one in the URL', async () => {
-    mockParams({ osName: 'iPadOS' });
-    renderPage();
-    await screen.findByTestId('digitalExperienceMobileKpis');
-
-    const props = filterProps('digitalExperienceMobileOsFilter');
-    expect(props?.options.map(({ value }) => value)).toEqual(['', 'iOS', 'iPadOS', 'Android']);
-    expect(props?.selected).toBe('iPadOS');
-    props?.onChange('');
-    expect(updateUrlQuery).toHaveBeenCalledWith({ osName: undefined });
-  });
-
-  it('lists each OS and release with its sessions, as the Sessions list does its facets', async () => {
-    renderPage();
-    await screen.findByTestId('digitalExperienceMobileKpis');
-
-    expect(
-      filterProps('digitalExperienceMobileOsFilter')?.options.map(({ label }) => label)
-    ).toEqual(['Any', 'iOS (6)', 'iPadOS (2)', 'Android (4)']);
-    expect(
-      filterProps('digitalExperienceMobileReleaseFilter')?.options.map(({ label }) => label)
-    ).toEqual(['Any', '2.0.0 (8)', '1.9.0 (4)']);
-  });
-
-  it('caps the OS and release buttons, so picking a long value never moves the toolbar', async () => {
-    mockParams({ osName: 'iPadOS', release: 'a-very-long-release-name-from-a-nightly-build' });
-    renderPage();
-    await screen.findByTestId('digitalExperienceMobileKpis');
-
-    ['digitalExperienceMobileOsFilter', 'digitalExperienceMobileReleaseFilter'].forEach((filter) =>
-      expect(filterProps(filter)).toMatchObject({ maxButtonInlineSize: '12em', isActive: true })
+    expect(useMobileFilterOptions).toHaveBeenCalledWith('shop-mobile');
+    expect(filterProps('digitalExperienceMobileFilter-release')).toMatchObject({
+      buckets: FILTER_OPTIONS.release,
+      values: include('0.9.0'),
+    });
+    expect(filterProps('digitalExperienceMobileFilter-os')).toMatchObject({
+      buckets: FILTER_OPTIONS.os,
+      values: [],
+    });
+    expect(filterProps('digitalExperienceMobileFilter-osVersion')?.buckets).toEqual(
+      FILTER_OPTIONS.osVersion
     );
+    expect(filterProps('digitalExperienceMobileFilter-device')?.buckets).toEqual(
+      FILTER_OPTIONS.device
+    );
+    expect(filterProps('digitalExperienceMobileFilter-network')?.buckets).toEqual(
+      FILTER_OPTIONS.network
+    );
+    expect(filterProps('digitalExperienceMobileFilter-country')?.buckets).toEqual(
+      FILTER_OPTIONS.country
+    );
+  });
+
+  it('loads the filters while their options load', async () => {
+    mockFilterOptions({ options: undefined, isLoading: true });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    expect(filterProps('digitalExperienceMobileFilter-release')).toMatchObject({
+      buckets: [],
+      isLoading: true,
+    });
+  });
+
+  it('says the filters have no values when their options fail, with a retry for them alone', async () => {
+    mockFilterOptions({
+      options: undefined,
+      error: Object.assign(new Error('Internal Server Error'), {
+        body: { message: 'Request timed out' },
+      }),
+    });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    const callout = screen.getByTestId('digitalExperienceMobileFilterOptionsError');
+    expect(callout).toHaveTextContent("Couldn't load the values to filter by");
+    expect(callout).toHaveTextContent('Request timed out');
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileFilterOptionsRetry'));
+    expect(refreshFilterOptions).toHaveBeenCalledTimes(1);
+    expect(RELEASES_STATE.refresh).not.toHaveBeenCalled();
+  });
+
+  it('shows no options error while the options load again', async () => {
+    mockFilterOptions({
+      options: undefined,
+      isLoading: true,
+      error: new Error('Request timed out'),
+    });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    expect(
+      screen.queryByTestId('digitalExperienceMobileFilterOptionsError')
+    ).not.toBeInTheDocument();
+  });
+
+  it('puts the picked values in the URL, and removes the param when none are left', async () => {
+    const picked = [...include('2.0.0'), { value: '1.9.0', exclude: true }];
+    const { unmount } = renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    filterProps('digitalExperienceMobileFilter-release')?.onChange(picked);
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({
+      mobileFilters: mobileFiltersParam.encode({ release: picked }),
+    });
+    unmount();
+
+    mockParams({ filters: { release: picked } });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    filterProps('digitalExperienceMobileFilter-release')?.onChange([]);
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({ mobileFilters: undefined });
+  });
+
+  it('allows removing a release in All filters when only the compact URL fits', async () => {
+    const compact = (params: string[]) =>
+      encode([{ meta: { key: 'release', type: 'phrases', params } }]);
+    const releases = Array.from({ length: 8 }, (_, index) => String(index).repeat(1000));
+    const last = 'x'.repeat(FILTERS_PARAM_MAX_LENGTH - compact([...releases, 'a', '']).length - 10);
+    mockParams({ mobileFilters: compact([...releases, 'a', last]) });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    const prefix = 'digitalExperienceMobileToolbarFilters';
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileToolbarAllFilters'));
+    fireEvent.click(await screen.findByTestId(`${prefix}FlyoutOverlay`));
+    fireEvent.click(await screen.findByTestId(`${prefix}Flyout-releaseOption-a`));
+    const apply = screen.getByTestId(`${prefix}Apply`);
+    expect(apply).toBeEnabled();
+    fireEvent.click(apply);
+    expect(updateUrlQuery).toHaveBeenCalledWith({ mobileFilters: compact([...releases, last]) });
+  });
+
+  it('keeps the other filters when one changes', async () => {
+    mockParams({ filters: { os: include('iPadOS') } });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    filterProps('digitalExperienceMobileFilter-network')?.onChange(include('wifi'));
+
+    expect(updateUrlQuery).toHaveBeenCalledWith({
+      mobileFilters: mobileFiltersParam.encode({ os: include('iPadOS'), network: include('wifi') }),
+    });
   });
 
   it('shows the environment filter loading only until its first options, not on every filter change', async () => {
@@ -444,13 +594,17 @@ describe('MobileOverview', () => {
 
     // A new OS loads: the picker keeps its options without a spinner.
     fetch.mockReturnValue(new Promise(() => {}));
-    mockParams({ osName: 'iOS' });
+    mockParams({ filters: { os: include('iOS') } });
     rerender(<Overview />);
     await waitFor(() =>
       expect(fetch).toHaveBeenLastCalledWith(
         expect.any(String),
         expect.objectContaining({
-          params: expect.objectContaining({ query: expect.objectContaining({ osName: 'iOS' }) }),
+          params: expect.objectContaining({
+            query: expect.objectContaining({
+              filters: mobileFiltersParam.encode({ os: include('iOS') }),
+            }),
+          }),
         })
       )
     );
@@ -490,18 +644,62 @@ describe('MobileOverview', () => {
     expect(updateUrlQuery).toHaveBeenCalledWith({ compare: undefined });
   });
 
-  it('lets the release health filter the page by a release, kept in the URL', async () => {
-    mockParams({ release: '2.0.0' });
+  // An included release limits the table to the included ones, so a release is added beside excluded ones
+  it('lets the release health add a release to the filter, kept in the URL', async () => {
+    mockParams({ filters: { release: [{ value: '1.0.0', exclude: true }] } });
+    // Newest first, as the picker lists them.
+    mockFilterOptions({
+      options: {
+        ...FILTER_OPTIONS,
+        release: [
+          { key: '2.1.0', count: 2 },
+          { key: '2.0.0', count: 8 },
+          { key: '1.9.0', count: 4 },
+        ],
+      },
+    });
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
     const props = jest.mocked(ReleaseHealth).mock.calls.at(-1)?.[0];
-    expect(props?.selectedRelease).toBe('2.0.0');
-    // Every release of the OS, whatever the filter, so a release keeps its colour when picked
-    expect(props?.rankedReleases).toEqual(['2.0.0', '1.9.0']);
-    props?.onSelectRelease('1.9.0');
+    expect(props?.selectedReleases).toEqual([]);
+    // Every release, whatever the filter, the most used first, so a release keeps its colour when picked
+    expect(props?.rankedReleases).toEqual(['2.0.0', '1.9.0', '2.1.0']);
+    props?.onToggleRelease('1.9.0');
 
-    expect(updateUrlQuery).toHaveBeenCalledWith({ release: '1.9.0' });
+    expect(updateUrlQuery).toHaveBeenCalledWith({
+      mobileFilters: mobileFiltersParam.encode({
+        release: [{ value: '1.0.0', exclude: true }, ...include('1.9.0')],
+      }),
+    });
+  });
+
+  it('lets the release health take an included release off the filter', async () => {
+    mockParams({ filters: { release: include('2.0.0', '1.9.0') } });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    jest.mocked(ReleaseHealth).mock.calls.at(-1)?.[0].onToggleRelease('2.0.0');
+
+    expect(updateUrlQuery).toHaveBeenCalledWith({
+      mobileFilters: mobileFiltersParam.encode({ release: include('1.9.0') }),
+    });
+  });
+
+  it('lets the release health add no release once the release filter is full', async () => {
+    const excluded = Array.from({ length: 10 }, (_, index) => ({
+      value: `1.${index}.0`,
+      exclude: true,
+    }));
+    mockParams({ filters: { release: excluded } });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    const props = jest.mocked(ReleaseHealth).mock.calls.at(-1)?.[0];
+    expect(props?.canAddRelease).toBe(false);
+    // Nothing changes, so the URL isn't written and Back doesn't land on the same filters.
+    props?.onToggleRelease('2.0.0');
+    expect(updateUrlQuery).not.toHaveBeenCalled();
   });
 
   it('shows no change nor previous period with Compare off, its default', async () => {
@@ -551,7 +749,7 @@ describe('MobileOverview', () => {
     expect(screen.getByTestId('digitalExperienceMobileKpiSessionsPrevious')).toBeInTheDocument();
 
     fetch.mockReturnValue(new Promise(() => {}));
-    mockParams({ release: '2.0.0', compare: 'true' });
+    mockParams({ filters: { release: include('2.0.0') }, compare: 'true' });
     rerender(<Overview />);
 
     await waitFor(() =>
@@ -559,10 +757,6 @@ describe('MobileOverview', () => {
     );
     expect(screen.queryByTestId('digitalExperienceMobileKpiSessionsChange')).toBeNull();
     expect(screen.queryByTestId('digitalExperienceMobileKpisPartialAccess')).toBeNull();
-    // The pickers keep the options of the last response, not only the selected one.
-    expect(
-      filterProps('digitalExperienceMobileReleaseFilter')?.options.map(({ value }) => value)
-    ).toEqual(['', '2.0.0', '1.9.0']);
   });
 
   it('shows the error with a retry, not endless loading, when the KPIs fail', async () => {
@@ -620,6 +814,9 @@ describe('MobileOverview', () => {
     expect(FREEZES_STATE.refresh).toHaveBeenCalled();
     expect(FREEZE_RATES_STATE.refresh).toHaveBeenCalled();
     expect(APP_STARTS_STATE.refresh).toHaveBeenCalled();
+    expect(refreshFilterOptions).toHaveBeenCalled();
+    // So the summaries' freshness and state are those of the data just read.
+    expect(refreshSessionsStatus).toHaveBeenCalled();
   });
 
   it('shows the Stability section between the release health and the Performance section', async () => {
@@ -644,7 +841,18 @@ describe('MobileOverview', () => {
     expect(screen.queryByTestId('digitalExperienceMobileStability')).toBeNull();
   });
 
+  it('says the data shows up as the summaries are built, rather than to instrument the app', async () => {
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    expect(
+      await screen.findByTestId('digitalExperienceMobileSummariesNotReady')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileEmpty')).toBeNull();
+  });
+
   it('links to the EDOT Android and iOS docs without mobile data', async () => {
+    mockBuiltSummaries();
     fetch.mockResolvedValue({ ...KPIS, hasData: false });
     renderPage();
 
@@ -658,7 +866,11 @@ describe('MobileOverview', () => {
   });
 
   it.each([
-    ['an OS and a release', { osName: 'iOS', release: '2.0.0' }, undefined],
+    [
+      'an OS and a release',
+      { filters: { os: include('iOS'), release: include('2.0.0') } },
+      undefined,
+    ],
     ['an environment', {}, 'production'],
   ])(
     'says nothing matched, with a way to clear the filters, not the setup docs, for %s',
@@ -683,14 +895,13 @@ describe('MobileOverview', () => {
       expect(updateUrlQuery).toHaveBeenCalledTimes(1);
       expect(updateUrlQuery).toHaveBeenCalledWith({
         environment: undefined,
-        osName: undefined,
-        release: undefined,
+        mobileFilters: undefined,
       });
     }
   );
 
   it('offers to clear the filters when nothing readable matched them', async () => {
-    mockParams({ release: '9.9.9' });
+    mockParams({ filters: { release: include('9.9.9') } });
     fetch.mockResolvedValue({ ...KPIS, hasData: false, isPartial: true });
     renderPage();
 
@@ -699,8 +910,7 @@ describe('MobileOverview', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceMobileClearFilters'));
     expect(updateUrlQuery).toHaveBeenCalledWith({
       environment: undefined,
-      osName: undefined,
-      release: undefined,
+      mobileFilters: undefined,
     });
   });
 });
