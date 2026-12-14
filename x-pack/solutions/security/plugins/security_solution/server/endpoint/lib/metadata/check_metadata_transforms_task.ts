@@ -13,6 +13,7 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import { castArray } from 'lodash';
 import type { CoreSetup, ElasticsearchClient, Logger } from '@kbn/core/server';
+import { isNonLocalIndexName } from '@kbn/es-query';
 import type {
   ConcreteTaskInstance,
   TaskManagerSetupContract,
@@ -22,7 +23,6 @@ import { getDeleteTaskRunResult } from '@kbn/task-manager-plugin/server/task';
 import {
   ElasticsearchAssetType,
   FLEET_ENDPOINT_PACKAGE,
-  isRemoteIndexExpression,
   TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY,
 } from '@kbn/fleet-plugin/common';
 import type { Installation } from '@kbn/fleet-plugin/common';
@@ -363,7 +363,7 @@ export class CheckMetadataTransformsTask {
         return undefined;
       }
 
-      const hasRemoteSource = castArray(unitedTransform.source.index).some(isRemoteIndexExpression);
+      const hasRemoteSource = castArray(unitedTransform.source.index).some(isNonLocalIndexName);
       const removedRemoteSourceIndices: unknown =
         unitedTransform._meta?.[TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY];
       const hasRemovedRemoteSource =

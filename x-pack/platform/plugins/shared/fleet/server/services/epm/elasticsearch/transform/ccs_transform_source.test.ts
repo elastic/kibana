@@ -10,7 +10,6 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { appContextService } from '../../../app_context';
 import { createAppContextStartContractMock } from '../../../../mocks';
 import { isPackageUsingRemoteElasticsearchOutput } from '../../../agent_policies/outputs_helpers';
-import { isRemoteIndexExpression } from '../../../../../common/services/transform_remote_source';
 
 import { removeUnusedRemoteClusterSourceIndices } from './ccs_transform_source';
 
@@ -22,26 +21,6 @@ const isPackageUsingRemoteElasticsearchOutputMock =
   isPackageUsingRemoteElasticsearchOutput as jest.MockedFunction<
     typeof isPackageUsingRemoteElasticsearchOutput
   >;
-
-describe('isRemoteIndexExpression', () => {
-  it.each([
-    ['*:metrics-endpoint.metadata_current_default*', true],
-    ['remote1:logs-*', true],
-    ['metrics-endpoint.metadata_current_default*', false],
-    ['.fleet-agents*', false],
-    // `::` is the data-stream selector separator, not a remote-cluster separator
-    ['logs-endpoint.events::failures', false],
-    ['logs::data', false],
-    // date math is never remote — the ':' in a timezone must not be read as a cluster separator
-    ['<logs-{now/d{yyyy.MM.dd|+12:00}}>', false],
-    ['-<logs-{now/d}>', false],
-    // a leading colon means the remote part is empty -> not a valid remote expression
-    [':no-remote-name', false],
-    ['', false],
-  ])('classifies %s as remote=%s', (expression, expected) => {
-    expect(isRemoteIndexExpression(expression as string)).toBe(expected);
-  });
-});
 
 describe('removeUnusedRemoteClusterSourceIndices', () => {
   type TransformArg = Parameters<typeof removeUnusedRemoteClusterSourceIndices>[0];

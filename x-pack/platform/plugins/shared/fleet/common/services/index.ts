@@ -219,10 +219,7 @@ export {
   buildPolicyBaseIdWithFallbackKuery,
   buildPolicyBaseIdsWithFallbackKuery,
 } from './version_specific_policies_utils';
-export {
-  isRemoteIndexExpression,
-  TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY,
-} from './transform_remote_source';
+export { TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY } from './transform_remote_source';
 
 export {
   parseYamlChangelog,

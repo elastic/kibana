@@ -6,12 +6,10 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { isNonLocalIndexName } from '@kbn/es-query';
 
 import { FLEET_ENDPOINT_PACKAGE } from '../../../../../common/constants';
-import {
-  isRemoteIndexExpression,
-  TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY,
-} from '../../../../../common/services/transform_remote_source';
+import { TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY } from '../../../../../common/services/transform_remote_source';
 import { appContextService } from '../../../app_context';
 import { isPackageUsingRemoteElasticsearchOutput } from '../../../agent_policies/outputs_helpers';
 
@@ -76,8 +74,8 @@ export const removeUnusedRemoteClusterSourceIndices = async (
     return;
   }
   const indices: string[] = Array.isArray(source.index) ? source.index : [source.index];
-  const remoteIndices = indices.filter((index) => isRemoteIndexExpression(index));
-  const localIndices = indices.filter((index) => !isRemoteIndexExpression(index));
+  const remoteIndices = indices.filter((index) => isNonLocalIndexName(index));
+  const localIndices = indices.filter((index) => !isNonLocalIndexName(index));
   // Only rewrite when remotes were actually present and at least one local index
   // remains; a transform sourced solely from remote indices is a package error we
   // shouldn't silently turn into an empty (and invalid) source.

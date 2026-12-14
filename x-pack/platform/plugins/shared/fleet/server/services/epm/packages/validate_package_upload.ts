@@ -13,6 +13,7 @@ import type {
 } from '@kbn/core/server';
 import type { IndicesDataStream } from '@elastic/elasticsearch/lib/api/types';
 import { parse } from 'yaml';
+import { isNonLocalIndexName } from '@kbn/es-query';
 
 import { ElasticsearchAssetType } from '../../../../common';
 import type { Installation } from '../../../../common';
@@ -20,7 +21,6 @@ import type { ArchiveIterator } from '../../../../common/types';
 import {
   dataStreamUsesOtelInput,
   getRegistryDataStreamAssetBaseName,
-  isRemoteIndexExpression,
   isValidDataset,
   isValidDataStreamType,
 } from '../../../../common/services';
@@ -167,7 +167,7 @@ function normalizeIndexExpressions(expression: string): string[] {
       while (normalized.startsWith('-')) {
         normalized = normalized.slice(1).trim();
       }
-      if (isRemoteIndexExpression(normalized)) {
+      if (isNonLocalIndexName(normalized)) {
         normalized = normalized.slice(normalized.indexOf(':') + 1).trim();
       }
       if (normalized.startsWith('<')) {
