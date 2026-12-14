@@ -382,7 +382,6 @@ packageInfoCache.set('agentless_pkg-1.0.0', {
   assets: { kibana: {}, elasticsearch: {} },
 } as any);
 
-
 describe('storedPackagePoliciesToAgentPermissions()', () => {
   it('Returns `undefined` if there are no package policies', async () => {
     const permissions = await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', []);
@@ -1279,7 +1278,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         revision: 1,
         policy_id: '',
         policy_ids: [''],
-      } as PackagePolicy);
+      }) as PackagePolicy;
 
     const hasAgentlessGrant = (descriptor: SecurityRoleDescriptor | undefined) =>
       (descriptor?.indices ?? []).some((index) => [index.names].flat().includes('agentless-*'));
@@ -1362,7 +1361,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
         revision: 1,
         policy_id: '',
         policy_ids: [''],
-      } as PackagePolicy);
+      }) as PackagePolicy;
 
     it('does NOT grant agentless-* permissions when any enabled input is not allowed in agentless mode', async () => {
       const permissions = await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', [
