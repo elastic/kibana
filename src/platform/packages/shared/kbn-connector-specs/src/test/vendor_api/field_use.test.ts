@@ -7,7 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createFieldUse, markReturned, recordSentFields, trackFieldUse } from './field_use';
+import {
+  createFieldUse,
+  markReturned,
+  passesAlong,
+  recordSentFields,
+  trackFieldUse,
+} from './field_use';
 
 const body = () => ({
   id: 1,
@@ -113,6 +119,52 @@ describe('markReturned', () => {
     markReturned(data);
 
     expect(sorted(use.returned)).toEqual(['', 'labels']);
+  });
+
+  it('records the containers a copy took that the result no longer holds', async () => {
+    const use = createFieldUse();
+    const data = trackFieldUse(body(), use);
+
+    // A copy whose `labels` the handler replaces with its own summary.
+    const result = { ...data, labels: [{ name: 'summary' }] };
+    await Promise.resolve();
+    markReturned(result, [use]);
+
+    expect(sorted(use.copied)).toEqual(['']);
+    expect(sorted(use.returned)).toEqual(['owner']);
+    expect(sorted(use.dropped)).toEqual(['labels']);
+  });
+
+  it("doesn't count a container the result holds elsewhere as dropped", async () => {
+    const use = createFieldUse();
+    const data = trackFieldUse(body(), use);
+
+    const result = { item: { ...data, labels: [] }, labels: data.labels };
+    await Promise.resolve();
+    markReturned(result, [use]);
+
+    expect(sorted(use.dropped)).toEqual([]);
+  });
+});
+
+describe('passesAlong', () => {
+  it('passes along what is returned, and what is copied unless dropped', () => {
+    const use = { copied: ['data'], returned: ['data/owner'], dropped: ['data/labels'] };
+
+    expect(passesAlong(use, 'data/state')).toBe(true);
+    expect(passesAlong(use, 'data/owner/login')).toBe(true);
+    expect(passesAlong(use, 'data/labels/items/name')).toBe(false);
+    expect(passesAlong(use, 'meta')).toBe(false);
+    expect(passesAlong({ copied: [], returned: [''] }, 'data/labels')).toBe(true);
+  });
+
+  it('passes along what a copy took from a dropped container', () => {
+    // A list body copied, its array replaced by a filtered one whose elements are copied on.
+    const use = { copied: ['', 'data/items/attributes'], returned: [], dropped: ['data'] };
+
+    expect(passesAlong(use, 'data/items/attributes/name')).toBe(true);
+    expect(passesAlong(use, 'data/items/relationships')).toBe(false);
+    expect(passesAlong(use, 'meta')).toBe(true);
   });
 });
 
