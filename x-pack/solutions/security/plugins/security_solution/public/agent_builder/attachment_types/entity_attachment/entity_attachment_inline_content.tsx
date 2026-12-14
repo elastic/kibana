@@ -98,7 +98,6 @@ export const EntityAttachmentInlineContent: React.FC<EntityAttachmentInlineConte
   }
 
   const watchlistsEnabled = experimentalFeatures.entityAnalyticsWatchlistEnabled;
-  const privmonModifierEnabled = experimentalFeatures.enableRiskScorePrivmonModifier;
 
   return (
     <>
@@ -111,7 +110,6 @@ export const EntityAttachmentInlineContent: React.FC<EntityAttachmentInlineConte
               riskStats={parsed.riskStats}
               resolutionRiskStats={parsed.resolutionRiskStats}
               watchlistsEnabled={watchlistsEnabled}
-              privmonModifierEnabled={privmonModifierEnabled}
             />
           ) : (
             <EntityTable entities={parsed.entities} />

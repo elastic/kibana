@@ -408,14 +408,14 @@ describe('NightshiftOnboarding', () => {
       mockConnectors({ '.new_relic': 1, '.github': 0 });
     });
 
-    it('keeps Try first investigation current and unchecked, and Create first automation off', () => {
+    it('keeps Run your first investigation current and unchecked, and Create first automation off', () => {
       renderOnboarding(running);
 
       expect(currentStep()).toBe('investigate');
       expect(isChecked('investigate')).toBe(false);
       expect(isChecked('automate')).toBe(false);
       expect(screen.getByTestId('nightshiftOnboardingStepTitle')).toHaveTextContent(
-        'Try first investigation'
+        'Run your first investigation'
       );
       expect(stepsCard()).toHaveTextContent('Agent is investigating…');
     });
@@ -445,7 +445,7 @@ describe('NightshiftOnboarding', () => {
       expect(screen.getByTestId('automationStepStub')).toBeInTheDocument();
     });
 
-    it('shows the suggestions again on a detour back to Try first investigation', () => {
+    it('shows the suggestions again on a detour back to Run your first investigation', () => {
       renderOnboarding(running);
 
       fireEvent.click(screen.getByTestId('nightshiftOnboardingStepLink-addData'));

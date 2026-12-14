@@ -6,6 +6,7 @@
  */
 
 import type { HttpSetup } from '@kbn/core/public';
+import { buildPath } from '@kbn/core-http-browser';
 import type { AsApiContract } from '@kbn/actions-plugin/common';
 import { BASE_ALERTING_API_PATH, INTERNAL_BASE_ALERTING_API_PATH } from '../../common';
 import type { Rule, RuleType } from '../../common';
@@ -37,6 +38,8 @@ export async function loadRule({
   http: HttpSetup;
   ruleId: string;
 }): Promise<Rule> {
-  const res = await http.get<ApiRule>(`${INTERNAL_BASE_ALERTING_API_PATH}/rule/${ruleId}`);
+  const res = await http.get<ApiRule>(
+    buildPath(`${INTERNAL_BASE_ALERTING_API_PATH}/rule/{ruleId}`, { ruleId })
+  );
   return transformRule(res);
 }
