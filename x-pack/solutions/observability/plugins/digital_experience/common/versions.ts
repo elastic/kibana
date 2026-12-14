@@ -1,0 +1,159 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { isNegligibleChange, type ChangeUnit } from './negligible_change';
+import { TOP_ROWS } from './top_rows';
+import type { VersionMetrics } from './types/versions';
+
+/** The busiest versions the table keeps. */
+export const BUSIEST_VERSION_ROWS = TOP_ROWS;
+
+/** The versions first seen last the table keeps next to the busiest, so a canary release shows. */
+export const NEWEST_VERSION_ROWS = 3;
+
+/** Sessions a version needs for its rates to be called better or worse than another's. */
+export const MIN_VERSION_SESSIONS = 50;
+
+/** How far before the time range a version counts as seen, to find when it first was. */
+export const VERSION_FIRST_SEEN_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** What orders a version among the others: the time it was first seen. */
+export interface VersionIdentity {
+  version: string;
+  /** In epoch milliseconds. */
+  firstSeen: number;
+}
+
+/**
+ * Orders versions by when they were first seen, oldest first, not by their text (`10.0` sorts
+ * before `9.0` as a string). Versions first seen at the same time fall back to their names, numbers
+ * in them read as numbers, so the order never depends on the order the versions arrive in.
+ */
+export const compareByFirstSeen = (a: VersionIdentity, b: VersionIdentity): number =>
+  a.firstSeen - b.firstSeen || a.version.localeCompare(b.version, 'en', { numeric: true });
+
+/** The versions, oldest first seen first. */
+export const sortByFirstSeen = <TVersion extends VersionIdentity>(
+  versions: readonly TVersion[]
+): TVersion[] => [...versions].sort(compareByFirstSeen);
+
+/** The versions first seen before `version`, oldest first; none when it isn't among `versions`. */
+export const versionsBefore = <TVersion extends VersionIdentity>(
+  versions: readonly TVersion[],
+  version: string
+): TVersion[] => {
+  const ordered = sortByFirstSeen(versions);
+  const index = ordered.findIndex((candidate) => candidate.version === version);
+  return index < 0 ? [] : ordered.slice(0, index);
+};
+
+/**
+ * The versions the table shows, newest first seen first: the `busiest` by sessions and the
+ * `newest` by first sighting. A canary release that few sessions run is among the newest.
+ */
+export const selectVersions = <TVersion extends VersionIdentity & { sessions: number }>(
+  versions: readonly TVersion[],
+  { busiest = BUSIEST_VERSION_ROWS, newest = NEWEST_VERSION_ROWS } = {}
+): TVersion[] => {
+  const newestFirst = sortByFirstSeen(versions).reverse();
+  const byBusiest = [...newestFirst].sort((a, b) => b.sessions - a.sessions);
+  const kept = new Set([...byBusiest.slice(0, busiest), ...newestFirst.slice(0, newest)]);
+  return newestFirst.filter((version) => kept.has(version));
+};
+
+export const VERSION_COMPARED_METRICS = [
+  'lcp',
+  'inp',
+  'cls',
+  'jsErrorsPerLoad',
+  'failedHttpRatio',
+] as const;
+
+export type VersionComparedMetric = (typeof VERSION_COMPARED_METRICS)[number];
+
+/** How each compared metric's change is read; all of them are better when lower. */
+const METRIC_CHANGE_UNITS: Record<VersionComparedMetric, ChangeUnit> = {
+  lcp: 'relative',
+  inp: 'relative',
+  cls: 'relative',
+  jsErrorsPerLoad: 'relative',
+  failedHttpRatio: 'percentagePoints',
+};
+
+/** JS errors per page load; `null` without a page load. */
+export const jsErrorsPerLoadOf = ({ jsErrors, pageLoads }: VersionMetrics): number | null =>
+  pageLoads > 0 ? jsErrors / pageLoads : null;
+
+/** The share of HTTP requests that failed; `null` without a request. */
+export const failedHttpRatioOf = ({
+  failedHttpRequests,
+  httpRequests,
+}: VersionMetrics): number | null => (httpRequests > 0 ? failedHttpRequests / httpRequests : null);
+
+const metricValueOf = (metrics: VersionMetrics, metric: VersionComparedMetric): number | null => {
+  switch (metric) {
+    case 'jsErrorsPerLoad':
+      return jsErrorsPerLoadOf(metrics);
+    case 'failedHttpRatio':
+      return failedHttpRatioOf(metrics);
+    default:
+      return metrics[metric];
+  }
+};
+
+/**
+ * `unknown` when a value is missing or a side has too few sessions to tell, `same` for a change
+ * that is noise.
+ */
+export type VersionVerdict = 'better' | 'worse' | 'same' | 'unknown';
+
+export interface VersionMetricComparison {
+  metric: VersionComparedMetric;
+  value: number | null;
+  baseline: number | null;
+  /** `value - baseline`, `null` when either is missing. */
+  delta: number | null;
+  verdict: VersionVerdict;
+}
+
+const verdictOf = (
+  metric: VersionComparedMetric,
+  value: number | null,
+  baseline: number | null,
+  hasEnoughSessions: boolean
+): VersionVerdict => {
+  if (value === null || baseline === null || !hasEnoughSessions) {
+    return 'unknown';
+  }
+  if (isNegligibleChange(value, baseline, METRIC_CHANGE_UNITS[metric])) {
+    return 'same';
+  }
+  return value < baseline ? 'better' : 'worse';
+};
+
+/**
+ * Each compared metric of `selected` against `baseline`. A verdict needs `MIN_VERSION_SESSIONS` on
+ * both sides, so a young version's first few sessions never read as a regression.
+ */
+export const compareVersionMetrics = (
+  selected: VersionMetrics,
+  baseline: VersionMetrics
+): VersionMetricComparison[] => {
+  const hasEnoughSessions =
+    selected.sessions >= MIN_VERSION_SESSIONS && baseline.sessions >= MIN_VERSION_SESSIONS;
+  return VERSION_COMPARED_METRICS.map((metric) => {
+    const value = metricValueOf(selected, metric);
+    const baselineValue = metricValueOf(baseline, metric);
+    return {
+      metric,
+      value,
+      baseline: baselineValue,
+      delta: value !== null && baselineValue !== null ? value - baselineValue : null,
+      verdict: verdictOf(metric, value, baselineValue, hasEnoughSessions),
+    };
+  });
+};

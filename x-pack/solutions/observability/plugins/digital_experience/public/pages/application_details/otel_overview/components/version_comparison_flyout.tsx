@@ -1,0 +1,497 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useMemo, useState } from 'react';
+import {
+  EuiBadge,
+  EuiBasicTable,
+  EuiButtonGroup,
+  EuiFlyout,
+  EuiFlyoutBody,
+  EuiFlyoutHeader,
+  EuiSkeletonText,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+  useGeneratedHtmlId,
+} from '@elastic/eui';
+import type { EuiBasicTableColumn } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
+import { i18n } from '@kbn/i18n';
+import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
+import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import type { OverviewSearchParams } from '../../../../../common/overview_filters';
+import type {
+  NewErrorGroup,
+  VersionComparisonResponse,
+  VersionMetrics,
+} from '../../../../../common/types/versions';
+import {
+  MIN_VERSION_SESSIONS,
+  compareVersionMetrics,
+  type VersionMetricComparison,
+  type VersionVerdict,
+} from '../../../../../common/versions';
+import { LoadErrorPrompt } from '../../../../components/load_error_prompt';
+import {
+  APPLICATION_OVERVIEW_EBT_ELEMENTS,
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+} from '../../../../ebt_constants';
+import type { ApplicationRequest } from '../../../../hooks/use_application_data';
+import { useApplicationData } from '../../../../hooks/use_application_data';
+import { useFormatters } from '../../../../hooks/use_formatters';
+import { EVENTS_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../../labels';
+import { metricColumnPreset } from '../../../../utils/column_presets';
+import { VERSION_METRIC_LABELS, useVersionMetricFormat } from '../utils/version_metrics';
+
+const MIN_FLYOUT_WIDTH = 480;
+
+type Baseline = 'previous' | 'all';
+
+const FETCH_ERROR_TITLE = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.fetchErrorTitle',
+  { defaultMessage: 'Could not load the version comparison' }
+);
+
+const BASELINE_LEGEND = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.baselineLegend',
+  { defaultMessage: 'Compare with' }
+);
+
+const METRIC_LABEL = i18n.translate('xpack.digitalExperience.overview.versions.comparison.metric', {
+  defaultMessage: 'Metric',
+});
+
+const CHANGE_LABEL = i18n.translate('xpack.digitalExperience.overview.versions.comparison.change', {
+  defaultMessage: 'Change',
+});
+
+const NEW_ERRORS_TITLE = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.newErrorsTitle',
+  { defaultMessage: 'New error groups' }
+);
+
+const NEW_ERRORS_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.newErrorsDescription',
+  {
+    defaultMessage:
+      'JS error groups that this version has and none of the versions before it. Errors whose stack frames are minified can look new in every build.',
+  }
+);
+
+const NO_NEW_ERRORS = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.noNewErrors',
+  { defaultMessage: 'No JS error group is new in this version.' }
+);
+
+const MORE_NEW_ERRORS = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.moreNewErrors',
+  { defaultMessage: 'More groups are new in this version than the ones listed.' }
+);
+
+const NO_DATA_TITLE = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.noDataTitle',
+  { defaultMessage: 'No data for this version in the time range' }
+);
+
+const FIRST_VERSION_TITLE = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.firstVersionTitle',
+  { defaultMessage: 'There is no earlier version to compare it with' }
+);
+
+const FIRST_VERSION_BODY = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.firstVersionBody',
+  {
+    defaultMessage:
+      'This is the first version seen, looking back 30 days before the time range. Its numbers are below.',
+  }
+);
+
+const VERDICT_BADGES: Record<
+  Exclude<VersionVerdict, 'unknown'>,
+  { color: string; label: string }
+> = {
+  better: {
+    color: 'success',
+    label: i18n.translate('xpack.digitalExperience.overview.versions.verdict.better', {
+      defaultMessage: 'Better',
+    }),
+  },
+  worse: {
+    color: 'danger',
+    label: i18n.translate('xpack.digitalExperience.overview.versions.verdict.worse', {
+      defaultMessage: 'Worse',
+    }),
+  },
+  same: {
+    color: 'hollow',
+    label: i18n.translate('xpack.digitalExperience.overview.versions.verdict.same', {
+      defaultMessage: 'About the same',
+    }),
+  },
+};
+
+const comparisonRequestOf = (
+  searchParams: OverviewSearchParams,
+  version: string
+): ApplicationRequest<VersionComparisonResponse> => {
+  return (apiClient, { signal, params: { path, query } }) =>
+    apiClient.fetch(
+      'GET /internal/digital_experience/applications/{serviceName}/overview/versions/comparison',
+      { signal, params: { path, query: { ...query, ...searchParams, version } } }
+    );
+};
+
+const titleLabel = (version: string) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.comparison.title', {
+    defaultMessage: 'Version {version}',
+    values: { version },
+  });
+
+const firstSeenLabel = (date: string) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.comparison.firstSeen', {
+    defaultMessage: 'First seen {date}',
+    values: { date },
+  });
+
+const previousLabel = (version: string) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.comparison.previousOption', {
+    defaultMessage: 'Previous version ({version})',
+    values: { version },
+  });
+
+const allPreviousLabel = (versions: number) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.comparison.allPreviousOption', {
+    defaultMessage: 'All previous versions ({versions})',
+    values: { versions },
+  });
+
+const lowSampleBody = (selected: number, baseline: number) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.comparison.lowSampleBody', {
+    defaultMessage:
+      'A version needs {min} sessions for its rates to be called better or worse: this one has {selected}, the other {baseline}. The values are shown as they are.',
+    values: { min: MIN_VERSION_SESSIONS, selected, baseline },
+  });
+
+const sampleLabel = (sessions: number, pageLoads: number) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.comparison.sample', {
+    defaultMessage: '{sessions} sessions, {pageLoads} page loads',
+    values: { sessions, pageLoads },
+  });
+
+/**
+ * One version of the application against the version first seen right before it, or against all of
+ * those before it, with the JS error groups that the version brought.
+ */
+export function VersionComparisonFlyout({
+  serviceName,
+  version,
+  searchParams,
+  onClose,
+}: {
+  serviceName: string;
+  version: string;
+  searchParams: OverviewSearchParams;
+  onClose: () => void;
+}) {
+  const titleId = useGeneratedHtmlId();
+  const [baseline, setBaseline] = useState<Baseline>('previous');
+  const request = useMemo(
+    () => comparisonRequestOf(searchParams, version),
+    [searchParams, version]
+  );
+  const { response, isLoading, error, refresh } = useApplicationData(serviceName, request);
+  const { formatDate } = useFormatters();
+
+  return (
+    <EuiFlyout
+      onClose={onClose}
+      size="m"
+      resizable
+      minWidth={MIN_FLYOUT_WIDTH}
+      aria-labelledby={titleId}
+      data-test-subj="digitalExperienceOverviewVersionComparison"
+    >
+      <EuiFlyoutHeader hasBorder>
+        <EuiTitle size="s">
+          <h2 id={titleId}>{titleLabel(version)}</h2>
+        </EuiTitle>
+        {response?.version && (
+          <EuiText size="s" color="subdued">
+            <p>{firstSeenLabel(formatDate(response.version.firstSeen))}</p>
+          </EuiText>
+        )}
+      </EuiFlyoutHeader>
+      <EuiFlyoutBody>
+        {error ? (
+          <LoadErrorPrompt
+            data-test-subj="digitalExperienceOverviewVersionComparisonError"
+            retryDataTestSubj="digitalExperienceOverviewVersionComparisonRetry"
+            retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_COMPARISON_RETRY}
+            title={FETCH_ERROR_TITLE}
+            error={error}
+            onRetry={refresh}
+            headingLevel="h3"
+          />
+        ) : isLoading || !response ? (
+          <EuiSkeletonText
+            lines={8}
+            data-test-subj="digitalExperienceOverviewVersionComparisonLoading"
+          />
+        ) : (
+          <ComparisonBody response={response} baseline={baseline} onChangeBaseline={setBaseline} />
+        )}
+      </EuiFlyoutBody>
+    </EuiFlyout>
+  );
+}
+
+function ComparisonBody({
+  response,
+  baseline,
+  onChangeBaseline,
+}: {
+  response: VersionComparisonResponse;
+  baseline: Baseline;
+  onChangeBaseline: (baseline: Baseline) => void;
+}) {
+  const { version, previous, allPrevious } = response;
+  if (!version) {
+    return (
+      <KbnInfoCallout
+        title={NO_DATA_TITLE}
+        data-test-subj="digitalExperienceOverviewVersionNoData"
+      />
+    );
+  }
+
+  const baselineMetrics: VersionMetrics | undefined =
+    baseline === 'previous' ? (previous ?? undefined) : allPrevious?.metrics;
+  const options = [
+    {
+      id: 'previous',
+      label: previous ? previousLabel(previous.version) : previousLabel('-'),
+      isDisabled: !previous,
+      'data-test-subj': 'digitalExperienceOverviewVersionBaseline-previous',
+    },
+    {
+      id: 'all',
+      label: allPrevious ? allPreviousLabel(allPrevious.versions) : allPreviousLabel(0),
+      isDisabled: !allPrevious,
+      'data-test-subj': 'digitalExperienceOverviewVersionBaseline-all',
+    },
+  ];
+
+  return (
+    <>
+      {baselineMetrics ? (
+        <>
+          <EuiButtonGroup
+            legend={BASELINE_LEGEND}
+            buttonSize="compressed"
+            isFullWidth
+            options={options}
+            idSelected={baseline}
+            onChange={(id) => onChangeBaseline(id === 'all' ? 'all' : 'previous')}
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_VERSION_BASELINE,
+              element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_BASELINE,
+            })}
+          />
+          <EuiSpacer size="m" />
+          {(version.sessions < MIN_VERSION_SESSIONS ||
+            baselineMetrics.sessions < MIN_VERSION_SESSIONS) && (
+            <>
+              <KbnWarningCallout
+                title={lowSampleTitle}
+                text={<p>{lowSampleBody(version.sessions, baselineMetrics.sessions)}</p>}
+                data-test-subj="digitalExperienceOverviewVersionLowSampleCallout"
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
+          <ComparisonTable
+            version={version}
+            baselineMetrics={baselineMetrics}
+            baselineName={baseline === 'previous' && previous ? previous.version : allPreviousName}
+          />
+        </>
+      ) : (
+        <KbnInfoCallout
+          title={FIRST_VERSION_TITLE}
+          text={<p>{FIRST_VERSION_BODY}</p>}
+          data-test-subj="digitalExperienceOverviewVersionFirst"
+        />
+      )}
+      <EuiSpacer size="l" />
+      <NewErrorGroups
+        groups={response.newErrorGroups}
+        hasMore={response.hasMoreNewErrorGroups}
+        isFirstVersion={!previous && !allPrevious}
+      />
+    </>
+  );
+}
+
+const lowSampleTitle = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.lowSampleTitle',
+  { defaultMessage: 'Too few sessions to call a change better or worse' }
+);
+
+const allPreviousName = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.allPreviousName',
+  { defaultMessage: 'All previous' }
+);
+
+interface ComparisonRow extends VersionMetricComparison {
+  label: string;
+}
+
+function ComparisonTable({
+  version,
+  baselineMetrics,
+  baselineName,
+}: {
+  version: VersionMetrics & { version: string };
+  baselineMetrics: VersionMetrics;
+  baselineName: string;
+}) {
+  const { formatMetric, formatChange } = useVersionMetricFormat();
+  const items: ComparisonRow[] = compareVersionMetrics(version, baselineMetrics).map(
+    (comparison) => ({ ...comparison, label: VERSION_METRIC_LABELS[comparison.metric] })
+  );
+  const valueCell = (row: ComparisonRow, value: number | null) =>
+    value === null ? <EmptyCellValue /> : formatMetric(row.metric, value);
+
+  const columns: Array<EuiBasicTableColumn<ComparisonRow>> = [
+    { field: 'label', name: METRIC_LABEL },
+    {
+      field: 'value',
+      name: version.version,
+      ...metricColumnPreset<ComparisonRow>(),
+      render: (value: number | null, row: ComparisonRow) => valueCell(row, value),
+    },
+    {
+      field: 'baseline',
+      name: baselineName,
+      ...metricColumnPreset<ComparisonRow>(),
+      render: (baseline: number | null, row: ComparisonRow) => valueCell(row, baseline),
+    },
+    {
+      name: CHANGE_LABEL,
+      render: (row: ComparisonRow) => {
+        const change = formatChange(row);
+        if (change === undefined) {
+          return <EmptyCellValue />;
+        }
+        if (row.verdict === 'unknown') {
+          return change;
+        }
+        const { color, label } = VERDICT_BADGES[row.verdict];
+        return (
+          <EuiBadge
+            color={color}
+            data-test-subj={`digitalExperienceOverviewVersionVerdict-${row.metric}`}
+          >
+            {change} · {label}
+          </EuiBadge>
+        );
+      },
+    },
+  ];
+
+  return (
+    <>
+      <EuiBasicTable<ComparisonRow>
+        tableCaption={titleLabel(version.version)}
+        items={items}
+        columns={columns}
+        rowHeader="label"
+        tableLayout="auto"
+        data-test-subj="digitalExperienceOverviewVersionComparisonTable"
+      />
+      <EuiSpacer size="s" />
+      <EuiText size="xs" color="subdued">
+        <p>{sampleLabel(version.sessions, version.pageLoads)}</p>
+      </EuiText>
+    </>
+  );
+}
+
+function NewErrorGroups({
+  groups,
+  hasMore,
+  isFirstVersion,
+}: {
+  groups: NewErrorGroup[];
+  hasMore: boolean;
+  isFirstVersion: boolean;
+}) {
+  const { formatNumber } = useFormatters();
+  const columns: Array<EuiBasicTableColumn<NewErrorGroup>> = [
+    {
+      field: 'type',
+      name: i18n.translate('xpack.digitalExperience.overview.versions.comparison.errorType', {
+        defaultMessage: 'Error',
+      }),
+      render: (type: string | null, { message }: NewErrorGroup) => (
+        <div css={{ minWidth: 0 }}>
+          <strong>{type ?? UNKNOWN_ERROR_TYPE_LABEL}</strong>
+          {message && (
+            <EuiText size="xs" color="subdued" css={{ wordBreak: 'break-word' }}>
+              {message}
+            </EuiText>
+          )}
+        </div>
+      ),
+    },
+    {
+      field: 'events',
+      name: EVENTS_LABEL,
+      ...metricColumnPreset<NewErrorGroup>(),
+      render: (events: number) => formatNumber(events),
+    },
+  ];
+
+  return (
+    <div data-test-subj="digitalExperienceOverviewVersionNewErrors">
+      <EuiTitle size="xs">
+        <h3>{NEW_ERRORS_TITLE}</h3>
+      </EuiTitle>
+      <EuiText size="s" color="subdued">
+        <p>{NEW_ERRORS_DESCRIPTION}</p>
+      </EuiText>
+      <EuiSpacer size="s" />
+      {groups.length === 0 ? (
+        <EuiText size="s" data-test-subj="digitalExperienceOverviewVersionNoNewErrors">
+          <p>{isFirstVersion ? FIRST_VERSION_ERRORS : NO_NEW_ERRORS}</p>
+        </EuiText>
+      ) : (
+        <EuiBasicTable<NewErrorGroup>
+          tableCaption={NEW_ERRORS_TITLE}
+          items={groups}
+          columns={columns}
+          rowHeader="type"
+          tableLayout="auto"
+        />
+      )}
+      {hasMore && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="xs" color="subdued">
+            <p>{MORE_NEW_ERRORS}</p>
+          </EuiText>
+        </>
+      )}
+    </div>
+  );
+}
+
+const FIRST_VERSION_ERRORS = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.firstVersionErrors',
+  { defaultMessage: 'Every error group of the first version is new to it, so none are listed.' }
+);

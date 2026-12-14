@@ -1,0 +1,200 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { EuiProvider } from '@elastic/eui';
+import { I18nProvider } from '@kbn/i18n-react';
+import type {
+  VersionComparisonResponse,
+  VersionMetrics,
+  VersionRow,
+} from '../../../../../common/types/versions';
+import { useApplicationData } from '../../../../hooks/use_application_data';
+import { useKibanaServices } from '../../../../hooks/use_kibana_services';
+import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
+import { VersionComparisonFlyout } from './version_comparison_flyout';
+
+jest.mock('../../../../hooks/use_kibana_services');
+jest.mock('../../../../hooks/use_application_data');
+
+const metrics = (overrides: Partial<VersionMetrics> = {}): VersionMetrics => ({
+  sessions: 1000,
+  pageLoads: 2000,
+  lcp: 2000,
+  inp: 200,
+  cls: 0.1,
+  jsErrors: 20,
+  httpRequests: 10000,
+  failedHttpRequests: 100,
+  ...overrides,
+});
+
+const rowOf = (version: string, firstSeen: number, overrides: Partial<VersionMetrics> = {}) =>
+  ({ version, firstSeen, lastSeen: firstSeen + 1000, ...metrics(overrides) }) as VersionRow;
+
+const RESPONSE: VersionComparisonResponse = {
+  version: rowOf('4.13.0', Date.UTC(2026, 11, 8), { lcp: 3000, jsErrors: 100 }),
+  previous: rowOf('4.12.0', Date.UTC(2026, 11, 1)),
+  allPrevious: { versions: 3, metrics: metrics({ lcp: 2950 }) },
+  newErrorGroups: [
+    { fingerprint: 'abc', type: 'TypeError', message: 'x is undefined', events: 14 },
+    { fingerprint: 'def', type: null, message: null, events: 3 },
+  ],
+  hasMoreNewErrorGroups: false,
+};
+
+const Providers = ({ children }: { children: React.ReactNode }) => (
+  <I18nProvider>
+    <EuiProvider>{children}</EuiProvider>
+  </I18nProvider>
+);
+
+const mockData = (data: Partial<ReturnType<typeof useApplicationData>>) =>
+  jest.mocked(useApplicationData).mockReturnValue({
+    response: undefined,
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+    ...data,
+  } as ReturnType<typeof useApplicationData>);
+
+const renderFlyout = () =>
+  render(
+    <VersionComparisonFlyout
+      serviceName="storefront-web"
+      version="4.13.0"
+      searchParams={{}}
+      onClose={jest.fn()}
+    />,
+    { wrapper: Providers }
+  );
+
+beforeEach(() => {
+  jest.mocked(useKibanaServices).mockReturnValue({
+    uiSettings: createUiSettingsMock(),
+  } as unknown as ReturnType<typeof useKibanaServices>);
+});
+
+describe('VersionComparisonFlyout', () => {
+  it('compares the version with the one before it, calling a regression worse', () => {
+    mockData({ response: RESPONSE });
+
+    renderFlyout();
+
+    expect(screen.getByRole('heading', { name: 'Version 4.13.0' })).toBeInTheDocument();
+    expect(
+      screen.getByTestId('digitalExperienceOverviewVersionComparisonTable')
+    ).toBeInTheDocument();
+    // 3 s against 2 s, and 5 times the errors per page load
+    expect(screen.getByTestId('digitalExperienceOverviewVersionVerdict-lcp')).toHaveTextContent(
+      /Worse/
+    );
+    expect(
+      screen.getByTestId('digitalExperienceOverviewVersionVerdict-jsErrorsPerLoad')
+    ).toHaveTextContent(/Worse/);
+    // Nothing changed in these
+    expect(screen.getByTestId('digitalExperienceOverviewVersionVerdict-inp')).toHaveTextContent(
+      /About the same/
+    );
+  });
+
+  it('compares with all the versions before it when asked', () => {
+    mockData({ response: RESPONSE });
+    renderFlyout();
+
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewVersionBaseline-all'));
+
+    // 3.0 s against 2.95 s is 1.7% more, within the noise
+    expect(screen.getByTestId('digitalExperienceOverviewVersionVerdict-lcp')).toHaveTextContent(
+      /About the same/
+    );
+  });
+
+  it('lists the error groups that the version brought', () => {
+    mockData({ response: RESPONSE });
+
+    renderFlyout();
+
+    const list = screen.getByTestId('digitalExperienceOverviewVersionNewErrors');
+    expect(list).toHaveTextContent('TypeError');
+    expect(list).toHaveTextContent('x is undefined');
+    expect(list).toHaveTextContent('14');
+    expect(list).toHaveTextContent('Unknown');
+  });
+
+  it('says so when the version brought no error group', () => {
+    mockData({ response: { ...RESPONSE, newErrorGroups: [] } });
+
+    renderFlyout();
+
+    expect(screen.getByTestId('digitalExperienceOverviewVersionNoNewErrors')).toHaveTextContent(
+      'No JS error group is new in this version.'
+    );
+  });
+
+  it('gives no verdict, and says why, while a version has too few sessions', () => {
+    mockData({
+      response: {
+        ...RESPONSE,
+        version: rowOf('4.13.0', Date.UTC(2026, 11, 8), { sessions: 5, lcp: 9000 }),
+      },
+    });
+
+    renderFlyout();
+
+    expect(
+      screen.getByTestId('digitalExperienceOverviewVersionLowSampleCallout')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewVersionVerdict-lcp')
+    ).not.toBeInTheDocument();
+  });
+
+  it('has nothing to compare the first version with, and none of its groups are new', () => {
+    mockData({
+      response: { ...RESPONSE, previous: null, allPrevious: null, newErrorGroups: [] },
+    });
+
+    renderFlyout();
+
+    expect(screen.getByTestId('digitalExperienceOverviewVersionFirst')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewVersionNoNewErrors')).toHaveTextContent(
+      'first version'
+    );
+  });
+
+  it('says that the version has no data in the time range', () => {
+    mockData({
+      response: { ...RESPONSE, version: null, previous: null, allPrevious: null },
+    });
+
+    renderFlyout();
+
+    expect(screen.getByTestId('digitalExperienceOverviewVersionNoData')).toBeInTheDocument();
+  });
+
+  it('shows the error with a way to try again', () => {
+    const refresh = jest.fn();
+    mockData({ error: new Error('boom'), refresh });
+
+    renderFlyout();
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewVersionComparisonRetry'));
+
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('shows a skeleton while loading', () => {
+    mockData({ isLoading: true });
+
+    renderFlyout();
+
+    expect(
+      screen.getByTestId('digitalExperienceOverviewVersionComparisonLoading')
+    ).toBeInTheDocument();
+  });
+});

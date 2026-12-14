@@ -31,6 +31,7 @@ import type {
 } from '../../../../common/types/overview';
 import type { HistogramBuckets } from '../../../../common/types/applications';
 import type { ApplicationUsageResponse } from '../../../../common/types/usage';
+import type { VersionsResponse } from '../../../../common/types/versions';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { APPLICATION_OVERVIEW_EBT_ELEMENTS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import type { ApplicationData, ApplicationRequest } from '../../../hooks/use_application_data';
@@ -63,6 +64,8 @@ import { SessionsTrend } from './components/sessions_trend_chart';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
 import { TopPagesPanel } from './components/top_pages_panel';
+import { VersionComparisonFlyout } from './components/version_comparison_flyout';
+import { VersionsPanel } from './components/versions_panel';
 import { ApplicationSloChips } from '../../slos/application_slo_chips';
 import type { DigitalExperienceSlo } from '../../slos/slo_items';
 import { useApplicationSlos } from '../../slos/use_application_slos';
@@ -89,6 +92,11 @@ const KPIS_FETCH_ERROR_TITLE = i18n.translate(
 const ENTRY_PAGES_FETCH_ERROR_TITLE = i18n.translate(
   'xpack.digitalExperience.overview.entryPagesFetchErrorTitle',
   { defaultMessage: 'Could not load the entry pages' }
+);
+
+const VERSIONS_FETCH_ERROR_TITLE = i18n.translate(
+  'xpack.digitalExperience.overview.versionsFetchErrorTitle',
+  { defaultMessage: 'Could not load the versions' }
 );
 
 const USAGE_FETCH_ERROR_TITLE = i18n.translate(
@@ -140,6 +148,18 @@ const entryPagesRequestOf = (
   return (apiClient, options) => {
     return apiClient.fetch(
       'GET /internal/digital_experience/applications/{serviceName}/overview/entry-pages',
+      withOverviewFilters(options, searchParams)
+    );
+  };
+};
+
+/** The request for the versions of the application, narrowed by `searchParams`. */
+const versionsRequestOf = (
+  searchParams: OverviewSearchParams
+): ApplicationRequest<VersionsResponse> => {
+  return (apiClient, options) => {
+    return apiClient.fetch(
+      'GET /internal/digital_experience/applications/{serviceName}/overview/versions',
       withOverviewFilters(options, searchParams)
     );
   };
@@ -416,6 +436,10 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     [summaryFilters]
   );
   const entryPages = useApplicationData(serviceName, entryPagesRequest);
+  // Its own request: the versions are read from the events, which take longer than the summaries.
+  const versionsRequest = useMemo(() => versionsRequestOf(searchParams), [searchParams]);
+  const versions = useApplicationData(serviceName, versionsRequest);
+  const [comparedVersion, setComparedVersion] = useState<string>();
   // The queries are the KPI request's, so they are as current as the tiles they open. The last
   // ones stay while the next load runs, so the buttons don't unmount on every reload.
   const latestDiscover = useRef<OverviewDiscoverQueries>();
@@ -440,6 +464,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     kpis.refresh();
     usage.refresh();
     entryPages.refresh();
+    versions.refresh();
     topErrors.refresh();
     refreshSlos();
   };
@@ -557,6 +582,33 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         onSelectFilter={selectFilterValue}
         lastReloadRequestTime={lastReloadRequestTime}
       />
+      <EuiSpacer size="m" />
+      {/* Its own request, so a failure replaces only this panel. */}
+      {versions.error ? (
+        <LoadErrorPrompt
+          data-test-subj="digitalExperienceOverviewVersionsError"
+          retryDataTestSubj="digitalExperienceOverviewVersionsRetry"
+          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSIONS_RETRY}
+          title={VERSIONS_FETCH_ERROR_TITLE}
+          error={versions.error}
+          onRetry={versions.refresh}
+        />
+      ) : (
+        <VersionsPanel
+          versions={versions.response?.versions ?? []}
+          totalVersions={versions.response?.totalVersions ?? 0}
+          isLoading={versions.isLoading}
+          onSelectVersion={setComparedVersion}
+        />
+      )}
+      {comparedVersion !== undefined && (
+        <VersionComparisonFlyout
+          serviceName={serviceName}
+          version={comparedVersion}
+          searchParams={searchParams}
+          onClose={() => setComparedVersion(undefined)}
+        />
+      )}
       <EuiSpacer size="m" />
       <UsageAndErrorsPanels
         serviceName={serviceName}

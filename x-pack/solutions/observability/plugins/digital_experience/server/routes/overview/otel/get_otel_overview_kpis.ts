@@ -95,7 +95,7 @@ const toKpis = (
 };
 
 /** One period's documents of the application, as the KPI query's `filter`. */
-const periodFilter = (
+export const periodFilter = (
   {
     serviceName,
     environment,

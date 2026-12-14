@@ -109,6 +109,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   TOGGLE_SESSIONS_LIST: 'toggleSessionsList',
   /** The user turns the comparison with the previous period on or off. */
   TOGGLE_COMPARE: 'toggleCompare',
+  /** The user opens a version of the application to compare it with the versions before it. */
+  OPEN_VERSION_COMPARISON: 'openVersionComparison',
+  /** The user picks what a version is compared with: the version before it, or all before it. */
+  SELECT_VERSION_BASELINE: 'selectVersionBaseline',
   /** The user moves to another page of a list. */
   CHANGE_PAGE: 'changePage',
   /** The user opens the flyout to schedule a report. */
@@ -196,6 +200,10 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
   ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',
   ENTRIES_RETRY: 'overviewEntryPagesRetry',
+  VERSIONS_RETRY: 'overviewVersionsRetry',
+  VERSION_COMPARISON_LINK: 'overviewVersionComparisonLink',
+  VERSION_COMPARISON_RETRY: 'overviewVersionComparisonRetry',
+  VERSION_BASELINE: 'overviewVersionBaseline',
   DISCOVER_LINK: 'overviewDiscoverLink',
   FRUSTRATION_DASHBOARD_LINK: 'overviewFrustrationDashboardLink',
   BROWSER_FILTER: 'overviewBrowserFilter',

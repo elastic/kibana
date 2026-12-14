@@ -1,0 +1,221 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { omit } from 'lodash';
+import type { OverviewFilters } from '../../../../common/overview_filters';
+import { extrapolatedCount } from '../../../../common/session_sampling';
+import type {
+  NewErrorGroup,
+  VersionComparisonResponse,
+  VersionMetrics,
+  VersionRow,
+  VersionsResponse,
+} from '../../../../common/types/versions';
+import {
+  VERSION_FIRST_SEEN_LOOKBACK_MS,
+  selectVersions,
+  versionsBefore,
+  type VersionIdentity,
+} from '../../../../common/versions';
+import { runEsql } from '../../../lib/esql';
+import type { ApplicationSearch } from '../../application_tab_route';
+import { periodFilter } from './get_otel_overview_kpis';
+import {
+  NEW_ERROR_GROUPS_ROWS,
+  newErrorGroupsQuery,
+  versionCountsQuery,
+  versionVitalsQuery,
+  versionsFirstSeenQuery,
+  type NewErrorGroupRow,
+  type VersionCountsRow,
+  type VersionFirstSeenRow,
+  type VersionVitalsRow,
+} from './versions_query';
+
+/** Metrics of a version, or of versions together, and when they were last seen. */
+interface VersionStats {
+  metrics: VersionMetrics;
+  lastSeen: number;
+}
+
+/** The comparison is across versions, so a selected app version filter must not narrow it. */
+const withoutVersionFilter = (filters: OverviewFilters = {}): OverviewFilters =>
+  omit(filters, 'appVersion');
+
+const countOf = (rows: readonly VersionCountsRow[], column: keyof VersionCountsRow): number =>
+  extrapolatedCount(rows, (row) => {
+    const value = row[column];
+    return typeof value === 'number' ? value : undefined;
+  });
+
+const latest = (rows: readonly VersionCountsRow[]): number =>
+  rows.reduce((last, { last_seen: seen }) => Math.max(last, seen ? Date.parse(seen) : 0), 0);
+
+/**
+ * The stats of every version in the time range keyed by version, or of `versions` pooled under
+ * the empty key. The counts of each session rate are scaled up to all sessions.
+ */
+const getStats = async (
+  search: ApplicationSearch,
+  operationName: string,
+  { versions, pooled = false }: { versions?: readonly string[]; pooled?: boolean } = {}
+): Promise<Map<string, VersionStats>> => {
+  const { esClient, start, end, indices } = search;
+  const filters = withoutVersionFilter(search.filters);
+  const filter = periodFilter(search, start, end);
+  const options = { versions, pooled };
+  const [countRows, vitalRows] = await Promise.all([
+    runEsql<VersionCountsRow>(
+      esClient,
+      `${operationName}_counts`,
+      versionCountsQuery(filters, indices, options),
+      filter
+    ),
+    runEsql<VersionVitalsRow>(
+      esClient,
+      `${operationName}_vitals`,
+      versionVitalsQuery(filters, indices, options),
+      filter
+    ),
+  ]);
+
+  const countsByVersion = new Map<string, VersionCountsRow[]>();
+  countRows.forEach((row) => {
+    const key = row.app_version ?? '';
+    countsByVersion.set(key, [...(countsByVersion.get(key) ?? []), row]);
+  });
+  const vitalsByVersion = new Map(vitalRows.map((row) => [row.app_version ?? '', row]));
+
+  return new Map(
+    [...countsByVersion].map(([key, rows]) => {
+      const vitals = vitalsByVersion.get(key);
+      return [
+        key,
+        {
+          lastSeen: latest(rows),
+          metrics: {
+            sessions: countOf(rows, 'sessions'),
+            pageLoads: countOf(rows, 'page_loads'),
+            lcp: vitals?.lcp ?? null,
+            inp: vitals?.inp ?? null,
+            cls: vitals?.cls ?? null,
+            jsErrors: countOf(rows, 'js_errors'),
+            httpRequests: countOf(rows, 'http_requests'),
+            failedHttpRequests: countOf(rows, 'failed_http_requests'),
+          },
+        },
+      ];
+    })
+  );
+};
+
+/**
+ * When each version was first seen, looking back `VERSION_FIRST_SEEN_LOOKBACK_MS` before the time
+ * range: the first sighting acts as the deploy marker. Not narrowed by the Overview's filters or
+ * its query.
+ */
+const getFirstSeen = async (search: ApplicationSearch): Promise<VersionIdentity[]> => {
+  const { esClient, start, end, indices } = search;
+  const rows = await runEsql<VersionFirstSeenRow>(
+    esClient,
+    'get_application_versions_first_seen',
+    versionsFirstSeenQuery(indices),
+    periodFilter({ ...search, kuery: undefined }, start - VERSION_FIRST_SEEN_LOOKBACK_MS, end)
+  );
+  return rows.map((row) => ({ version: row.app_version, firstSeen: Date.parse(row.first_seen) }));
+};
+
+const toRow = (
+  version: string,
+  firstSeen: number,
+  { metrics, lastSeen }: VersionStats
+): VersionRow => ({ version, firstSeen, lastSeen, ...metrics });
+
+/**
+ * The busiest versions of one EDOT Browser application and the newest, with their metrics over the
+ * time range, newest first seen first.
+ */
+export const getVersions = async (search: ApplicationSearch): Promise<VersionsResponse> => {
+  const [stats, firstSeen] = await Promise.all([
+    getStats(search, 'get_application_versions'),
+    getFirstSeen(search),
+  ]);
+  const firstSeenOf = new Map(firstSeen.map(({ version, firstSeen: at }) => [version, at]));
+  const rows = [...stats].map(([version, versionStats]) =>
+    // Without a sighting (more versions than the first-seen query lists), the last sighting in the
+    // range is the latest it can have been first seen.
+    toRow(version, firstSeenOf.get(version) ?? versionStats.lastSeen, versionStats)
+  );
+  return { versions: selectVersions(rows), totalVersions: rows.length };
+};
+
+const toNewErrorGroup = (row: NewErrorGroupRow): NewErrorGroup => ({
+  fingerprint: row.fingerprint,
+  type: row.type ?? null,
+  message: row.message ?? null,
+  events: row.events,
+});
+
+/**
+ * `version` against the version first seen right before it and against all the versions before it
+ * pooled, and the JS error groups that it brought: no earlier version has them.
+ */
+export const getVersionComparison = async (
+  search: ApplicationSearch,
+  version: string
+): Promise<VersionComparisonResponse> => {
+  const filters = withoutVersionFilter(search.filters);
+  const { esClient, start, end, indices } = search;
+  const firstSeen = await getFirstSeen(search);
+  const known = firstSeen.find((candidate) => candidate.version === version);
+  if (!known) {
+    return {
+      version: null,
+      previous: null,
+      allPrevious: null,
+      newErrorGroups: [],
+      hasMoreNewErrorGroups: false,
+    };
+  }
+  const before = versionsBefore(firstSeen, version);
+  const previousVersions = before.map((candidate) => candidate.version);
+  const previous = before[before.length - 1];
+
+  const [selectedStats, previousStats, pooledStats, errorRows] = await Promise.all([
+    getStats(search, 'get_application_version', { versions: [version] }),
+    previous
+      ? getStats(search, 'get_application_previous_version', { versions: [previous.version] })
+      : undefined,
+    previousVersions.length > 0
+      ? getStats(search, 'get_application_previous_versions', {
+          versions: previousVersions,
+          pooled: true,
+        })
+      : undefined,
+    runEsql<NewErrorGroupRow>(
+      esClient,
+      'get_application_version_new_error_groups',
+      newErrorGroupsQuery(filters, indices, { version, previousVersions, rangeStart: start }),
+      // The lookback too, so a group an earlier version had before the range isn't new.
+      periodFilter(search, start - VERSION_FIRST_SEEN_LOOKBACK_MS, end)
+    ),
+  ]);
+
+  const selected = selectedStats.get(version);
+  const previousVersionStats = previous ? previousStats?.get(previous.version) : undefined;
+  const pooled = pooledStats?.get('');
+  return {
+    version: selected ? toRow(version, known.firstSeen, selected) : null,
+    previous:
+      previous && previousVersionStats
+        ? toRow(previous.version, previous.firstSeen, previousVersionStats)
+        : null,
+    allPrevious: pooled ? { versions: previousVersions.length, metrics: pooled.metrics } : null,
+    newErrorGroups: errorRows.slice(0, NEW_ERROR_GROUPS_ROWS).map(toNewErrorGroup),
+    hasMoreNewErrorGroups: errorRows.length > NEW_ERROR_GROUPS_ROWS,
+  };
+};

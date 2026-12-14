@@ -10,11 +10,13 @@ import { getRequestAbortedSignal } from '../get_request_aborted_signal';
 import { getIndices } from '../../lib/helpers/get_indices';
 import { OVERVIEW_PERCENTILES } from '../../../common/overview_filters';
 import { readOverviewFilters } from '../../../common/overview_filters_param';
+import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import type {
   ApplicationEntryPagesResponse,
   ApplicationOverviewKpisResponse,
   ApplicationOverviewResponse,
 } from '../../../common/types/overview';
+import type { VersionComparisonResponse, VersionsResponse } from '../../../common/types/versions';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { kueryToQuery } from '../../lib/helpers/kuery';
 import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
@@ -37,6 +39,7 @@ import {
 import { getEntryPages } from './otel/get_entry_pages';
 import { getOtelOverview } from './otel/get_otel_overview';
 import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
+import { getVersionComparison, getVersions } from './otel/get_versions';
 
 export const APPLICATION_OVERVIEW_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview';
@@ -46,6 +49,12 @@ export const APPLICATION_ENTRY_PAGES_ENDPOINT =
 
 export const APPLICATION_OVERVIEW_KPIS_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/kpis';
+
+export const APPLICATION_VERSIONS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions';
+
+export const APPLICATION_VERSION_COMPARISON_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions/comparison';
 
 /** The percentile of the load time, as a string like the rest of the query; 75 when left out. */
 const percentileParam = () =>
@@ -178,9 +187,53 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/** The busiest and the newest versions of the application, with their metrics. */
+const versionsRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_VERSIONS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: filteredApplicationTabRouteParams,
+  handler: async ({ params, context, request, logger }): Promise<VersionsResponse> => {
+    const search = await toApplicationSearch({ params, context, request, logger });
+    try {
+      return await getVersions(search);
+    } catch (error) {
+      throw toReadError(error, logger, 'the versions');
+    }
+  },
+});
+
+/** One version against the one before it and all before it, and its new JS error groups. */
+const versionComparisonRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_VERSION_COMPARISON_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: z
+        .object({
+          ...filteredTimeRangeShape(),
+          version: z.string().min(1).max(MAX_RELEASE_LENGTH),
+        })
+        .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+    })
+  ),
+  handler: async ({ params, context, request, logger }): Promise<VersionComparisonResponse> => {
+    const search = await toApplicationSearch({ params, context, request, logger });
+    try {
+      return await getVersionComparison(search, params.query.version);
+    } catch (error) {
+      throw toReadError(error, logger, 'the version comparison');
+    }
+  },
+});
+
 /** The Overview's routes, keyed by their endpoints; `plugin.ts` registers them. */
 export const overviewRouteRepository = {
   ...overviewRoute,
   ...overviewKpisRoute,
   ...entryPagesRoute,
+  ...versionsRoute,
+  ...versionComparisonRoute,
 };

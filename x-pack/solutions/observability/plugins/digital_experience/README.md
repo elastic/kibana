@@ -803,6 +803,25 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   that element or page (`withFrustration`, `frustrationTarget` / `frustrationPage`). The page filter
   narrows it, as the signals carry a page URL. A **View dashboard** link in its header opens the
   Frustration page below. See [Frustration signals](#frustration-signals).
+- **Versions:** a panel with a row per `service.version` (`GET .../overview/versions`): sessions,
+  page loads, the 75th percentile of LCP, INP and CLS, JS errors per page load, the share of failed
+  HTTP requests, and when it was first and last seen. It is the web counterpart of the mobile
+  release health. The first time a version shows up acts as its deploy marker, so versions are
+  ordered by it, never by their text (`10.0.0` is newer than `9.0.0` only if it came after), and the
+  newest come first. The panel keeps the 10 busiest versions and the 3 first seen last, so a canary
+  with little traffic shows (`selectVersions`, `common/versions.ts`). It reads the events, with the
+  Overview's filters and query but not the app version filter, as it compares versions. The counts
+  are scaled up by the sessions' sampling rates, the percentiles are not. A first sighting looks
+  back 30 days before the time range and ignores the filters, so a version keeps its place in the
+  order whatever is selected; versions beyond the 200 most recent are not looked up. A version
+  opens a flyout (`GET .../overview/versions/comparison?version=`) that compares it with the version
+  first seen right before it, or with all of those before it pooled, and lists the JS error groups
+  that the version brought: groups of the Errors tab (the same fingerprint) that have errors in the
+  version and in none of the versions before it. A version needs 50 sessions, and so does the one
+  it is compared with, for a change to be called better or worse (`compareVersionMetrics`); canary
+  and internal traffic skew a young version, so the sessions are shown, and a version below the
+  floor says so. A change within the noise (`negligible_change.ts`) reads as the same. Errors with
+  minified stack frames can look new in every build, until stack traces are readable.
 
 ### Errors (`/{serviceName}/errors`)
 
