@@ -9,6 +9,7 @@ export {
   AgentType,
   chatAgentTypeId,
   agentBuilderDefaultAgentId,
+  agentBuilderAutoAgentId,
   agentBuilderDefaultAiIndexId,
   kiRetrievalSkillId,
   type AgentDefinition,

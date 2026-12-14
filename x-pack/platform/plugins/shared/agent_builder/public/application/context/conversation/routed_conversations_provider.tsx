@@ -20,6 +20,7 @@ import { useConversationActions } from './use_conversation_actions';
 import { upsertAttachmentsIntoList } from './upsert_attachments_into_list';
 import { removeAttachmentFromList } from './remove_attachment_from_list';
 import { ConversationChangeNotifier } from './conversation_change_notifier';
+import { AutoAgentRedirect } from './auto_agent_redirect';
 
 interface RoutedConversationsProviderProps {
   children: React.ReactNode;
@@ -146,6 +147,7 @@ export const RoutedConversationsProvider: React.FC<RoutedConversationsProviderPr
   return (
     <ConversationContext.Provider value={contextValue}>
       <ConversationChangeNotifier />
+      <AutoAgentRedirect agentIdFromPath={agentIdFromPath} />
       {children}
     </ConversationContext.Provider>
   );

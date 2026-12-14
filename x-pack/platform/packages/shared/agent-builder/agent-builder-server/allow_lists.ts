@@ -184,6 +184,7 @@ export const AGENT_BUILDER_BUILTIN_AGENTS = [
   `${internalNamespaces.security}.agent`,
   'deductive.ai',
   `${internalNamespaces.platformContextEngine}.setup`,
+  'auto',
 ] as const;
 
 export type AgentBuilderBuiltinAgent = (typeof AGENT_BUILDER_BUILTIN_AGENTS)[number];

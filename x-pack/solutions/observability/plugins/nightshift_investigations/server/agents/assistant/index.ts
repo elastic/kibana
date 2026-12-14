@@ -19,8 +19,11 @@ export const NIGHTSHIFT_ASSISTANT_AGENT_TYPE_ID = 'platform.nightshift.assistant
 
 export const ASSISTANT_AGENT_NAME = 'Nightshift Assistant';
 export const ASSISTANT_AGENT_DESCRIPTION =
-  'Answers a single question directly with the nightshift investigator’s tools and connectors, ' +
-  'without running an investigation.';
+  'Answers operational questions directly with the Nightshift investigator’s tools and ' +
+  'connectors, without running a full investigation: why a service is slow or failing, what ' +
+  'changed around an incident, and what the logs, traces and metrics show. It can read Slack, ' +
+  'query GitHub, New Relic and the remote Elasticsearch clusters set up for Nightshift, run ' +
+  'commands in a sandbox, and use the team’s Nightshift wiki and memories.';
 
 export const ASSISTANT_INSTRUCTIONS = `You are the nightshift Assistant. Answer the user's question directly and quickly. This is not
 an investigation: do only what the question asks.

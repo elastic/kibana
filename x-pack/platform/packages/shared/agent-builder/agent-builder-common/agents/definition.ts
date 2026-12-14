@@ -29,6 +29,12 @@ export enum AgentType {
 export const agentBuilderDefaultAgentId = 'elastic-ai-agent';
 
 /**
+ * ID of the "Auto" agent. A conversation started with it runs on the agent picked for its
+ * first message, and keeps that agent.
+ */
+export const agentBuilderAutoAgentId = 'auto';
+
+/**
  * ID of the built-in Elastic AI index. An agent uses it only when its configuration lists it.
  */
 export const agentBuilderDefaultAiIndexId = 'elastic';

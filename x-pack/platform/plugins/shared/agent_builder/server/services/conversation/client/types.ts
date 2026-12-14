@@ -96,7 +96,8 @@ export type ConversationUpdatableFields = Pick<Conversation, 'id'> &
 export type ConversationUpdateRequest = Pick<
   ConversationUpdatableFields,
   'id' | 'title' | 'attachments' | 'metadata' | 'template_id' | 'template_version'
->;
+> &
+  Partial<Pick<Conversation, 'agent_id'>>;
 
 export interface GetEventsOptions {
   /** Return only events after the one with this id (exclusive). */
