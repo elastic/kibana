@@ -527,11 +527,13 @@ export const getPackagePolicyUpdateCallback = (
     }
 
     if (endpointIntegrationData.id) {
-      const currentPolicy = (await getStoredPackagePolicy().catch(
-        catchAndWrapError
-      )) as PolicyData;
+      const currentPolicy = (await getStoredPackagePolicy().catch(catchAndWrapError)) as PolicyData;
 
-      await notifyProtectionFeatureUsage(endpointIntegrationData, currentPolicy, featureUsageService);
+      await notifyProtectionFeatureUsage(
+        endpointIntegrationData,
+        currentPolicy,
+        featureUsageService
+      );
 
       if (currentPolicy && isDataDestinationChange(currentPolicy, newPackagePolicy)) {
         // The request is delayed by the service, so it runs after this update is saved
