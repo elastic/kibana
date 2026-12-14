@@ -31,13 +31,22 @@ export type ReturnSetAlertAssignees = SetAlertAssigneesFunc | null;
  * @throws An error if response is not OK
  */
 export const useSetAlertAssignees = (): ReturnSetAlertAssignees => {
-  const { addSuccess, addError } = useAppToasts();
+  const { addSuccess, addError, addWarning } = useAppToasts();
 
   const abortCtrl = useRef<AbortController>(new AbortController());
 
   const onUpdateSuccess = useCallback(
-    (updated: number = 0) => addSuccess(i18n.UPDATE_ALERT_ASSIGNEES_SUCCESS_TOAST(updated)),
-    [addSuccess]
+    (updated: number = 0, conflicts: number = 0) => {
+      if (conflicts > 0) {
+        addWarning({
+          title: i18n.UPDATE_ALERT_ASSIGNEES_CONFLICTS_TOAST(conflicts),
+          text: i18n.UPDATE_ALERT_ASSIGNEES_CONFLICTS_DETAILED(updated, conflicts),
+        });
+        return;
+      }
+      addSuccess(i18n.UPDATE_ALERT_ASSIGNEES_SUCCESS_TOAST(updated));
+    },
+    [addSuccess, addWarning]
   );
 
   const onUpdateFailure = useCallback(
@@ -58,7 +67,7 @@ export const useSetAlertAssignees = (): ReturnSetAlertAssignees => {
         });
         onSuccess();
         setTableLoading(false);
-        onUpdateSuccess(response.updated);
+        onUpdateSuccess(response.updated, response.version_conflicts);
       } catch (error) {
         setTableLoading(false);
         onUpdateFailure(error);

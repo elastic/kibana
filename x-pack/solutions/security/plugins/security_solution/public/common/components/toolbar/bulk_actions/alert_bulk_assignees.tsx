@@ -43,12 +43,13 @@ const BulkAlertAssigneesPanelComponent: React.FC<BulkAlertAssigneesPanelComponen
     const assigneesByAlert = alertItems.map(
       (item) => item.data.find((data) => data.field === ALERT_WORKFLOW_ASSIGNEE_IDS)?.value ?? []
     );
-    const commonUserIds = intersection(...assigneesByAlert);
+    // A query also matches unloaded alerts, so no assignee is known to be on every alert
+    const commonUserIds = 'query' in resolvedTarget ? [] : intersection(...assigneesByAlert);
     return {
       assignedUserIds: commonUserIds,
       mixedUserIds: difference(union(...assigneesByAlert), commonUserIds),
     };
-  }, [alertItems]);
+  }, [alertItems, resolvedTarget]);
 
   const onSuccess = useCallback(() => {
     if (refresh) refresh();

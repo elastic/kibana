@@ -256,6 +256,34 @@ describe('BulkAlertAssigneesPanel', () => {
     );
   });
 
+  test('it treats assignees as mixed for a query target and adds them to every matching alert', () => {
+    const onSubmit = jest.fn();
+    const target = { query: { match_all: {} } };
+    const wrapper = render(
+      <TestProviders>
+        <BulkAlertAssigneesPanel
+          alertItems={mockAlertsWithAssignees}
+          target={target}
+          setIsLoading={jest.fn()}
+          closePopoverMenu={jest.fn()}
+          onSubmit={onSubmit}
+        />
+      </TestProviders>
+    );
+
+    expect(wrapper.getByText('user1').closest('li')).toHaveAttribute('aria-checked', 'mixed');
+
+    fireEvent.click(wrapper.getByText('user1'));
+    fireEvent.click(wrapper.getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      { add: ['user-id-1'], remove: [] },
+      target,
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
   test('it updates state correctly', () => {
     const wrapper = renderAssigneesMenu(mockAlertsWithAssignees);
 

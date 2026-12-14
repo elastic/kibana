@@ -218,7 +218,7 @@ describe('useBulkAlertAssigneesItems', () => {
       });
 
       expect(mockSetAlertAssignees).toHaveBeenCalledWith(
-        { add: [], remove: ['user-id-2'] },
+        { add: ['user-id-2'], remove: [] },
         { query: selectAllQuery },
         expect.any(Function),
         expect.any(Function)
