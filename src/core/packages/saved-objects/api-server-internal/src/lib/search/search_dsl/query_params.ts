@@ -163,6 +163,11 @@ interface QueryParams {
   namespaces?: string[];
   type?: string | string[];
   typeToNamespacesMap?: Map<string, string[] | undefined>;
+  /**
+   * The object-level security (OLS) clause of each type that enforces OLS. A type without one is
+   * not restricted.
+   */
+  olsFiltersByType?: ReadonlyMap<string, estypes.QueryDslQueryContainer>;
   search?: string;
   defaultSearchOperator?: SearchOperator;
   searchFields?: string[];
@@ -191,7 +196,8 @@ export function getNamespacesBoolFilter({
   registry,
   types,
   typeToNamespacesMap,
-}: Pick<QueryParams, 'namespaces' | 'registry' | 'typeToNamespacesMap'> & {
+  olsFiltersByType,
+}: Pick<QueryParams, 'namespaces' | 'registry' | 'typeToNamespacesMap' | 'olsFiltersByType'> & {
   types: string[];
 }): NamespacesBoolFilter {
   return {
@@ -200,7 +206,9 @@ export function getNamespacesBoolFilter({
         const deduplicatedNamespaces = uniqNamespaces(
           typeToNamespacesMap ? typeToNamespacesMap.get(shouldType) : namespaces
         );
-        return getClauseForType(registry, deduplicatedNamespaces, shouldType);
+        const clause = getClauseForType(registry, deduplicatedNamespaces, shouldType);
+        const olsFilter = olsFiltersByType?.get(shouldType);
+        return olsFilter ? { bool: { filter: [clause, olsFilter] } } : clause;
       }),
       minimum_should_match: 1,
     },
@@ -219,6 +227,7 @@ export function getQueryParams({
   namespaces,
   type,
   typeToNamespacesMap,
+  olsFiltersByType,
   search,
   searchFields: searchFieldsParam = [],
   rootSearchFields,
@@ -258,7 +267,13 @@ export function getQueryParams({
             }),
           ]
         : []),
-      getNamespacesBoolFilter({ namespaces, registry, types, typeToNamespacesMap }),
+      getNamespacesBoolFilter({
+        namespaces,
+        registry,
+        types,
+        typeToNamespacesMap,
+        olsFiltersByType,
+      }),
     ],
   };
 

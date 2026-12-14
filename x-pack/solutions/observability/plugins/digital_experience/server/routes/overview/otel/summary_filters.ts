@@ -6,14 +6,15 @@
  */
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
-import { partitionFilterValues } from '../../../../common/filter_values';
 import {
   PAGE_FILTER_NAMES,
   type OverviewFilterName,
   type OverviewFilters,
 } from '../../../../common/overview_filters';
 import { environmentFilter } from '../../../lib/helpers/environment';
-import { SESSION_FACET_FIELDS, sessionOverlapFilters } from '../../sessions/list_sessions';
+import { termsFilterClauses } from '../../../lib/helpers/filter_clauses';
+import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
+import { SESSION_FACET_FIELDS } from '../../sessions/list_sessions';
 
 /**
  * The summary field of each Overview filter the session summaries have too, which they fill from
@@ -30,13 +31,7 @@ const SUMMARY_FILTER_FIELDS: ReadonlyArray<readonly [OverviewFilterName, string]
 
 /** Sessions with any included value of each filter and none of the excluded ones. */
 export const summaryFilterClauses = (filters: OverviewFilters): QueryDslQueryContainer[] =>
-  SUMMARY_FILTER_FIELDS.flatMap(([name, field]) => {
-    const { include, exclude } = partitionFilterValues(filters[name] ?? []);
-    return [
-      ...(include.length > 0 ? [{ terms: { [field]: include } }] : []),
-      ...(exclude.length > 0 ? [{ bool: { must_not: [{ terms: { [field]: exclude } }] } }] : []),
-    ];
-  });
+  SUMMARY_FILTER_FIELDS.flatMap(([name, field]) => termsFilterClauses(field, filters[name] ?? []));
 
 /**
  * Whether the session summaries can answer a request: the page filters and the KQL query read

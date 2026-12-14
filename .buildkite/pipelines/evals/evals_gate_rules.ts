@@ -91,19 +91,6 @@ export const isSuiteSkipped = (labels: readonly string[], suite: EvalsDecisionSu
   labels.includes(`${EVALS_SKIP_LABEL_PREFIX}${suite.id}`) ||
   (suite.requireDecisionOnPaths !== undefined && labels.includes(EVALS_SKIP_LABEL));
 
-/**
- * Whether the PR's `models:*` labels (not `models:judge:*`) ask for a model beyond the suite's
- * defaults. A reused verdict only covers the defaults, so reusing it must not skip such a run.
- * Aliases like `models:weekly-eis-models` count as beyond, since they expand to other models.
- */
-export const requestsModelsBeyondDefaults = (
-  labels: readonly string[],
-  { defaultModelGroups = [] }: { defaultModelGroups?: string[] | null }
-): boolean =>
-  labels
-    .filter((label) => label.startsWith('models:') && !label.startsWith('models:judge:'))
-    .some((label) => !(defaultModelGroups ?? []).includes(label.slice('models:'.length)));
-
 export const isSuiteRunRequested = (
   labels: readonly string[],
   suite: EvalsDecisionSuite
@@ -116,7 +103,6 @@ export type EvalsVerdictState = 'pending' | 'success' | 'failure' | 'error';
 export interface EvalsVerdict {
   state: EvalsVerdictState;
   description: string;
-  sha: string;
 }
 
 const VERDICT_STATES: readonly string[] = ['pending', 'success', 'failure', 'error'];
@@ -126,11 +112,10 @@ const isVerdictState = (state: string): state is EvalsVerdictState =>
 
 /** A verdict from a GitHub commit status, or `undefined` when there is none. */
 export const toVerdict = (
-  sha: string,
   status: { state: string; description?: string | null } | undefined
 ): EvalsVerdict | undefined =>
   status && isVerdictState(status.state)
-    ? { state: status.state, description: status.description ?? '', sha }
+    ? { state: status.state, description: status.description ?? '' }
     : undefined;
 
 export type SuiteDecisionKind =
@@ -171,52 +156,41 @@ const toDecision = (
   description: string
 ): SuiteDecision => ({ suiteId, kind, state: STATE_BY_KIND[kind], description });
 
-const shortSha = (sha: string): string => sha.slice(0, 7);
-
-const reusedSuffix = (verdict: EvalsVerdict, headSha: string): string =>
-  verdict.sha === headSha ? '' : ` (from ${shortSha(verdict.sha)})`;
-
 const regressionDecision = (
   id: string,
   labels: readonly string[],
-  verdict: EvalsVerdict,
-  headSha: string
+  verdict: EvalsVerdict
 ): SuiteDecision =>
   labels.includes(EVALS_ACCEPT_REGRESSION_LABEL)
     ? toDecision(id, 'accepted', `${id} regression accepted (${EVALS_ACCEPT_REGRESSION_LABEL})`)
     : toDecision(
         id,
         'regression',
-        `${id} regressed: ${verdict.description}${reusedSuffix(
-          verdict,
-          headSha
-        )}. Fix or add ${EVALS_ACCEPT_REGRESSION_LABEL}`
+        `${id} regressed: ${verdict.description}. Fix or add ${EVALS_ACCEPT_REGRESSION_LABEL}`
       );
 
 /**
- * The gate's decision for one suite whose decision paths the PR touches. `evalsBuildFinished` says
- * the head commit's `kibana-evals` build reached a terminal state, so a verdict that is still
- * missing will never arrive.
+ * The gate's decision for one suite whose decision paths the PR touches, given the verdict measured
+ * on the head commit. `evalsBuildFinished` says the head commit's `kibana-evals` build reached a
+ * terminal state, so a verdict that is still missing will never arrive.
  */
 export const decideSuite = ({
   suite,
   labels,
   verdict,
-  headSha,
   evalsBuildFinished = false,
 }: {
   suite: EvalsDecisionSuite;
   labels: readonly string[];
   verdict: EvalsVerdict | undefined;
-  headSha: string;
   evalsBuildFinished?: boolean;
 }): SuiteDecision => {
   const { id } = suite;
 
-  // A regression measured on this very commit stands until it is fixed or accepted; skipping or
-  // dropping the run label afterwards doesn't clear it.
-  if (suite.regressionGate && verdict?.state === 'failure' && verdict.sha === headSha) {
-    return regressionDecision(id, labels, verdict, headSha);
+  // A regression measured on the head stands until it is fixed or accepted; skipping or dropping
+  // the run label afterwards doesn't clear it.
+  if (suite.regressionGate && verdict?.state === 'failure') {
+    return regressionDecision(id, labels, verdict);
   }
   if (isSuiteSkipped(labels, suite)) {
     return toDecision(id, 'skipped', `Evals skipped: ${id}`);
@@ -249,18 +223,17 @@ export const decideSuite = ({
         );
   }
 
-  const suffix = reusedSuffix(verdict, headSha);
   if (verdict.state === 'success') {
-    return toDecision(id, 'passed', `${id}: ${verdict.description}${suffix}`);
+    return toDecision(id, 'passed', `${id}: ${verdict.description}`);
   }
   if (verdict.state === 'error') {
     return toDecision(
       id,
       'inconclusive',
-      `${id} inconclusive, not enforced: ${verdict.description}${suffix}`
+      `${id} inconclusive, not enforced: ${verdict.description}`
     );
   }
-  return regressionDecision(id, labels, verdict, headSha);
+  return regressionDecision(id, labels, verdict);
 };
 
 export const truncateDescription = (
@@ -303,82 +276,4 @@ export const combineDecisions = (
   ];
 
   return { state, description: truncateDescription(parts.join('; ')) };
-};
-
-/** GitHub lookups `findReusableVerdict` needs; each caller adapts its own Octokit client. */
-export interface VerdictLookup {
-  /** The PR's commit SHAs, oldest first. */
-  listPullRequestCommitShas: () => Promise<string[]>;
-  getVerdict: (sha: string, context: string) => Promise<EvalsVerdict | undefined>;
-  /** Files changed from `baseSha` to `headSha`, or `undefined` when the list is incomplete. */
-  listFilesBetween: (baseSha: string, headSha: string) => Promise<string[] | undefined>;
-}
-
-const MAX_VERDICT_LOOKBACK = 20;
-
-const REUSED_VERDICT_SUFFIX = / \(from [0-9a-f]{7}\)$/;
-
-/**
- * The description of a pass copied onto a later commit: the original, marked with the commit it was
- * measured on. The marker survives truncation, so the reuse search can tell copies apart.
- */
-export const formatReusedVerdictDescription = (description: string, fromSha: string): string => {
-  const suffix = ` (from ${fromSha.slice(0, 7)})`;
-  return `${truncateDescription(
-    description,
-    STATUS_DESCRIPTION_MAX_LENGTH - suffix.length
-  )}${suffix}`;
-};
-
-/** Whether a verdict is a pass copied from an earlier commit rather than measured on its own. */
-export const isReusedVerdict = ({ description }: EvalsVerdict): boolean =>
-  REUSED_VERDICT_SUFFIX.test(description);
-
-/**
- * The newest measured pass on an earlier PR commit, when nothing changed since then under the
- * suite's decision paths. Only passes are reused: a regression re-runs on the next commit so a noisy
- * result can clear, and the search stops there so an older pass behind it isn't picked up.
- * Inconclusive and pending verdicts, and passes copied from other commits, are skipped over, so a
- * regression measured behind a copy still stops the search. Nothing is reused over a regression
- * measured on the head itself.
- */
-export const findReusableVerdict = async ({
-  lookup,
-  headSha,
-  suite,
-}: {
-  lookup: VerdictLookup;
-  headSha: string;
-  suite: EvalsDecisionSuite;
-}): Promise<EvalsVerdict | undefined> => {
-  const shas = await lookup.listPullRequestCommitShas();
-  const headIndex = shas.indexOf(headSha);
-  // GitHub lists at most 250 commits, so a missing head means the list is incomplete and a newer
-  // regression could sit beyond it.
-  if (headIndex === -1) {
-    return undefined;
-  }
-  const earlier = shas.slice(0, headIndex).reverse().slice(0, MAX_VERDICT_LOOKBACK);
-  const context = getVerdictStatusContext(suite.id);
-
-  if ((await lookup.getVerdict(headSha, context))?.state === 'failure') {
-    return undefined;
-  }
-
-  for (const sha of earlier) {
-    const verdict = await lookup.getVerdict(sha, context);
-    if (verdict?.state === 'failure') {
-      return undefined;
-    }
-    if (verdict?.state !== 'success' || isReusedVerdict(verdict)) {
-      continue;
-    }
-    const files = await lookup.listFilesBetween(sha, headSha);
-    if (!files || getDecisionPathMatches(files, suite).length > 0) {
-      return undefined;
-    }
-    return verdict;
-  }
-
-  return undefined;
 };

@@ -8,8 +8,9 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useMemo } from 'react';
 import type { EuiDataGridColumn, EuiDataGridOnColumnResizeData } from '@elastic/eui';
+import type { MappingRuntimeFields } from '@elastic/elasticsearch/lib/api/types';
 import type { BrowserField, BrowserFields } from '@kbn/alerting-types';
-import { isEmpty } from 'lodash';
+import { castArray, isEmpty } from 'lodash';
 import { isDataViewFieldSubtypeNested } from '@kbn/es-query';
 import { ALERT_CASE_IDS, ALERT_MAINTENANCE_WINDOW_IDS } from '@kbn/rule-data-utils';
 import { createKbnFieldTypes } from '@kbn/field-types/src/kbn_field_types_factory';
@@ -17,6 +18,8 @@ import { toggleColumn, toggleVisibleColumn } from '../utils/toggle_column';
 import * as i18n from '../translations';
 
 const registeredKbnTypes = createKbnFieldTypes();
+
+const UNFETCHABLE_FIELDS = new Set(['_source']);
 
 const fieldTypeToDataGridColumnTypeMapper = (fieldType: string | undefined) => {
   if (fieldType === 'date') return 'datetime';
@@ -66,7 +69,9 @@ const formatSystemColumn = (column: EuiDataGridColumn): EuiDataGridColumn => {
 const euiColumnFactory = (
   columnId: string,
   browserFields: BrowserFields,
-  defaultColumns: EuiDataGridColumn[]
+  defaultColumns: EuiDataGridColumn[],
+  alertsIndexFieldNames?: ReadonlySet<string>,
+  runtimeFieldNames?: ReadonlySet<string>
 ): EuiDataGridColumn => {
   const defaultColumn = getColumnByColumnId(defaultColumns, columnId);
   const column = formatSystemColumn(defaultColumn ? defaultColumn : { id: columnId });
@@ -78,13 +83,40 @@ const euiColumnFactory = (
     ...column,
     // Sorting on a nested field requires a `nested.path` in the sort clause, which is not supported
     isSortable:
-      (sortingData?.sortable &&
+      ((sortingData?.sortable &&
         browserFieldsProps?.aggregatable &&
         !isDataViewFieldSubtypeNested(browserFieldsProps)) ??
-      false,
+        false) &&
+      isMappedInAlertsIndex(columnId, alertsIndexFieldNames, runtimeFieldNames),
     schema: fieldTypeToDataGridColumnTypeMapper(browserFieldsProps.type),
   };
 };
+
+/**
+ * Fields that come from the data view but are not mapped in the alerts indices have no values to
+ * sort on. Unknown (not loaded yet, or failed to load) is treated as mapped. Runtime fields are
+ * computed by the search request itself, so they are sortable without an alerts index mapping.
+ */
+const isMappedInAlertsIndex = (
+  columnId: string,
+  alertsIndexFieldNames?: ReadonlySet<string>,
+  runtimeFieldNames?: ReadonlySet<string>
+): boolean =>
+  !alertsIndexFieldNames?.size ||
+  alertsIndexFieldNames.has(columnId) ||
+  Boolean(runtimeFieldNames?.has(columnId));
+
+/**
+ * Names of the fields a runtime mapping makes available. A composite runtime field exposes its
+ * subfields as `<name>.<subfield>`, and those are the columns, not the composite itself.
+ */
+const getRuntimeFieldNames = (runtimeMappings: MappingRuntimeFields = {}): string[] =>
+  Object.entries(runtimeMappings).flatMap(([name, definitions]) => [
+    name,
+    ...castArray(definitions).flatMap(({ type, fields }) =>
+      type === 'composite' ? Object.keys(fields ?? {}).map((subField) => `${name}.${subField}`) : []
+    ),
+  ]);
 
 const getBrowserFieldProps = (
   columnId: string,
@@ -124,12 +156,20 @@ const populateColumns = (
   /**
    * Default columns configuration
    */
-  defaultColumns: EuiDataGridColumn[]
+  defaultColumns: EuiDataGridColumn[],
+  alertsIndexFieldNames?: ReadonlySet<string>,
+  runtimeFieldNames?: ReadonlySet<string>
 ): EuiDataGridColumn[] => {
   return columns.map((column: EuiDataGridColumn) => {
     return isPopulatedColumn(column)
       ? column
-      : euiColumnFactory(column.id, browserFields, defaultColumns);
+      : euiColumnFactory(
+          column.id,
+          browserFields,
+          defaultColumns,
+          alertsIndexFieldNames,
+          runtimeFieldNames
+        );
   });
 };
 
@@ -145,6 +185,15 @@ export interface UseColumnsArgs {
   updateVisibleColumns: Dispatch<SetStateAction<string[]>>;
   defaultVisibleColumns: string[];
   alertsFields?: BrowserFields;
+  /**
+   * Names of the fields mapped in the alerts indices. Columns for other fields are not sortable.
+   */
+  alertsIndexFieldNames?: ReadonlySet<string>;
+  /**
+   * Runtime fields sent with the search request. They are sortable even when the alerts indices
+   * do not map them.
+   */
+  runtimeMappings?: MappingRuntimeFields;
 }
 
 export interface UseColumnsResp {
@@ -166,11 +215,17 @@ export const useColumns = ({
   updateVisibleColumns,
   defaultVisibleColumns,
   alertsFields,
+  alertsIndexFieldNames,
+  runtimeMappings,
 }: UseColumnsArgs): UseColumnsResp => {
+  // Keyed by the names, so a new but equal runtimeMappings object does not recompute the columns
+  const runtimeFieldNamesKey = getRuntimeFieldNames(runtimeMappings).sort().join('\n');
+
   const columnsWithFieldsData = useMemo(() => {
+    const runtimeFieldNames = new Set(runtimeFieldNamesKey ? runtimeFieldNamesKey.split('\n') : []);
     const populatedColumns = isEmpty(alertsFields)
       ? columns
-      : populateColumns(columns, alertsFields, columns);
+      : populateColumns(columns, alertsFields, columns, alertsIndexFieldNames, runtimeFieldNames);
     const lastVisibleColumn = visibleColumns[visibleColumns.length - 1];
     return populatedColumns.map((col) => {
       if (col.id !== lastVisibleColumn) {
@@ -180,7 +235,7 @@ export const useColumns = ({
       const { initialWidth, ...rest } = col;
       return rest;
     });
-  }, [columns, alertsFields, visibleColumns]);
+  }, [columns, alertsFields, alertsIndexFieldNames, runtimeFieldNamesKey, visibleColumns]);
 
   const onResetColumns = useCallback(() => {
     updateColumns(defaultColumns);
@@ -222,7 +277,12 @@ export const useColumns = ({
   );
 
   const fieldsToFetch = useMemo(
-    () => [...columns.map((col) => ({ field: col.id, include_unmapped: true }))],
+    () =>
+      columns
+        // ES cannot fetch values for the internal `_source` field through the `fields` API
+        // and fails the whole search, so it must never be requested.
+        .filter((col) => !UNFETCHABLE_FIELDS.has(col.id))
+        .map((col) => ({ field: col.id, include_unmapped: true })),
     [columns]
   );
 

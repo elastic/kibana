@@ -5,12 +5,13 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { omit } from 'lodash';
 import { emptyFrustration } from '../../../common/frustration';
-import { SESSIONS_INDEX_PATTERN, SESSIONS_LOOKBACK_DAYS } from '../../../common/sessions';
+import { SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import {
   buildListSessionsRequest,
   listSessions,
@@ -22,6 +23,7 @@ import {
 } from './list_sessions';
 
 const baseParams: ListSessionsParams = {
+  indices: LOCAL_INDICES,
   serviceName: 'checkout-web',
   start: '2026-10-20T00:00:00.000Z',
   end: '2026-10-21T00:00:00.000Z',
@@ -75,6 +77,17 @@ const searchResponse = (
 const percentile = (value: number | null) => ({ values: [{ key: 50, value }] });
 
 describe('buildListSessionsRequest', () => {
+  it('reads the summaries of the remote clusters of the settings too', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      indices: resolveIndices(['eu-west']),
+    });
+
+    expect(request.index).toBe(
+      'digital-experience-sessions-browser-*,eu-west:digital-experience-sessions-browser-*'
+    );
+  });
+
   it('scopes to the application, all its environments and sessions overlapping the range', () => {
     const request = buildListSessionsRequest(baseParams);
     expect(request).toEqual(
@@ -152,6 +165,35 @@ describe('buildListSessionsRequest', () => {
       ...scopeFilters,
       { match_all: {} },
       { wildcard: { search: { value: '*ch\\*ck\\?ut\\\\*' } } },
+    ]);
+  });
+
+  it.each(['anonymous', ' Anonymous '])(
+    'also lists the sessions without a user when searching for %j',
+    (query) => {
+      const request = buildListSessionsRequest({ ...baseParams, query });
+      expect(request.query?.bool?.filter).toEqual([
+        ...scopeFilters,
+        { match_all: {} },
+        {
+          bool: {
+            should: [
+              { wildcard: { search: { value: '*anonymous*' } } },
+              { bool: { must_not: { exists: { field: 'user.key' } } } },
+            ],
+            minimum_should_match: 1,
+          },
+        },
+      ]);
+    }
+  );
+
+  it('does not widen a search that only contains the anonymous term', () => {
+    const request = buildListSessionsRequest({ ...baseParams, query: 'anonymous-user' });
+    expect(request.query?.bool?.filter).toEqual([
+      ...scopeFilters,
+      { match_all: {} },
+      { wildcard: { search: { value: '*anonymous-user*' } } },
     ]);
   });
 
@@ -235,6 +277,14 @@ describe('buildListSessionsRequest', () => {
     expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
   });
 
+  it('filters to the sessions without a user', () => {
+    const request = buildListSessionsRequest({ ...baseParams, filters: { withoutUser: true } });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [{ bool: { must_not: { exists: { field: 'user.key' } } } }] },
+    });
+    expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
+  });
+
   it('filters to the sessions that were frustrated on a target', () => {
     const request = buildListSessionsRequest({
       ...baseParams,
@@ -286,6 +336,7 @@ describe('buildListSessionsRequest', () => {
         with_failed_requests: { filter: { range: { http_failed_request_count: { gte: 1 } } } },
         with_frustration: { filter: { range: { frustration_count: { gte: 1 } } } },
         with_replay: { filter: { term: { has_replay: true } } },
+        without_user: { filter: { bool: { must_not: { exists: { field: 'user.key' } } } } },
         vital_lcp: { percentiles: { field: 'web_vitals.lcp', percents: [75], keyed: false } },
       })
     );
@@ -317,11 +368,30 @@ describe('toSessionSummary', () => {
       exitPage: '/cart',
       journey: ['/', '/products', '/cart'],
       environment: 'production',
+      cluster: null,
+      kibanaUrl: null,
       user: 'jane@example.com',
       userAgent: { browser: 'Chrome', browserVersion: '130', os: 'macOS', device: null },
       geo: { countryIso: 'NL', region: 'North Holland', city: 'Amsterdam' },
       webVitals: { lcp: 1800, inp: null, cls: 0.05, fcp: null, ttfb: null },
     });
+  });
+
+  it('names the remote cluster a summary was found on, and the Kibana that built it', () => {
+    expect(
+      toSessionSummary(
+        { ...sessionDoc, kibana_url: 'https://kibana.eu.example.com' },
+        'eu-west:digital-experience-sessions-browser-1-2026.12.07'
+      )
+    ).toEqual(
+      expect.objectContaining({ cluster: 'eu-west', kibanaUrl: 'https://kibana.eu.example.com' })
+    );
+  });
+
+  it("has no cluster for a summary of this cluster's own", () => {
+    expect(
+      toSessionSummary(sessionDoc, 'digital-experience-sessions-browser-1-2026.12.07')
+    ).toEqual(expect.objectContaining({ cluster: null, kibanaUrl: null }));
   });
 
   it('maps the frustration counts', () => {
@@ -366,6 +436,8 @@ describe('toSessionSummary', () => {
       exitPage: null,
       journey: [],
       environment: null,
+      cluster: null,
+      kibanaUrl: null,
       user: null,
       userAgent: { browser: null, browserVersion: null, os: null, device: null },
       geo: { countryIso: null, region: null, city: null },
@@ -414,6 +486,7 @@ describe('parseListSessionsResponse', () => {
           with_failed_requests: { doc_count: 7 },
           with_frustration: { doc_count: 4 },
           with_replay: { doc_count: 2 },
+          without_user: { doc_count: 30 },
           vital_lcp: { values: [{ key: 75, value: 2100 }] },
           vital_inp: { values: [{ key: 75, value: null }] },
           vital_cls: { values: [] },
@@ -430,7 +503,6 @@ describe('parseListSessionsResponse', () => {
       total: 120,
       page: 2,
       perPage: 25,
-      retentionDays: SESSIONS_LOOKBACK_DAYS,
       facets: {
         browsers: [{ key: 'Chrome', count: 80 }],
         os: [],
@@ -447,6 +519,7 @@ describe('parseListSessionsResponse', () => {
         sessionsWithFailedRequests: 7,
         sessionsWithFrustration: 4,
         sessionsWithReplay: 2,
+        sessionsWithoutUser: 30,
         webVitals: { lcp: 2100, inp: null, cls: null, fcp: null, ttfb: null },
       },
     });
@@ -469,6 +542,7 @@ describe('parseListSessionsResponse', () => {
           with_failed_requests: { doc_count: 0 },
           with_frustration: { doc_count: 0 },
           with_replay: { doc_count: 0 },
+          without_user: { doc_count: 0 },
           vital_lcp: { values: [] },
           vital_inp: { values: [] },
           vital_cls: { values: [] },
@@ -495,7 +569,10 @@ describe('parseListSessionsResponse', () => {
       },
     });
 
-    const { sessions } = parseListSessionsResponse(response, { page: 0, perPage: 25 });
+    const { sessions } = parseListSessionsResponse(response, {
+      page: 0,
+      perPage: 25,
+    });
     expect(sessions.map(({ sessionId }) => sessionId)).toEqual(['abc']);
   });
 
@@ -507,7 +584,6 @@ describe('parseListSessionsResponse', () => {
       total: 0,
       page: 0,
       perPage: 25,
-      retentionDays: SESSIONS_LOOKBACK_DAYS,
       facets: { browsers: [], os: [], countries: [], entryPages: [] },
       kpis: {
         totalSessions: 0,
@@ -518,6 +594,7 @@ describe('parseListSessionsResponse', () => {
         sessionsWithFailedRequests: 0,
         sessionsWithFrustration: 0,
         sessionsWithReplay: 0,
+        sessionsWithoutUser: 0,
         webVitals: { lcp: null, inp: null, cls: null, fcp: null, ttfb: null },
       },
     });
