@@ -76,6 +76,7 @@ describe('SessionsQueryRedirect', () => {
     withFailedRequests: false,
     withFrustration: false,
     withReplay: false,
+    withoutUser: false,
     sortField: 'start_time',
     sortDirection: 'desc',
     page: 0,
