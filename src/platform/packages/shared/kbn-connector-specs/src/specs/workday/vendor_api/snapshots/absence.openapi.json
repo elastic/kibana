@@ -1,0 +1,1081 @@
+{
+  "components": {
+    "schemas": {
+      "ERROR_MODEL_REFERENCE": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "internalMessage": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "INSTANCE_MODEL_REFERENCE": {
+        "properties": {
+          "descriptor": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "href": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^(([0-9a-f]{32})|(\\S+=\\S+))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "NamedEntry_workers": {
+        "enum": [
+          "me"
+        ],
+        "type": "string"
+      },
+      "ResourceIdPathValue_workers": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WorkdayId"
+          },
+          {
+            "$ref": "#/components/schemas/WorkdayReferenceId_workers"
+          },
+          {
+            "$ref": "#/components/schemas/NamedEntry_workers"
+          }
+        ]
+      },
+      "VALIDATION_ERROR_MODEL_REFERENCE": {
+        "allOf": [
+          {
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "errors": {
+                "items": {
+                  "$ref": "#/components/schemas/ERROR_MODEL_REFERENCE"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "error"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "WorkdayId": {
+        "pattern": "^[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "WorkdayReferenceId_workers": {
+        "pattern": "^(Employee_ID|Contingent_Worker_ID)=\\S+$",
+        "type": "string"
+      },
+      "absenceBalanceView_842800d7bb021000741e5d56eac70162": {
+        "allOf": [
+          {
+            "properties": {
+              "absencePlan": {
+                "$ref": "#/components/schemas/absencePlan_842800d7bb021000741e5da4f0be0164"
+              },
+              "category": {
+                "$ref": "#/components/schemas/category_842800d7bb021000741e5daca7f30165"
+              },
+              "dateOfFirstAbsence": {
+                "format": "date",
+                "type": "string"
+              },
+              "effectiveDate": {
+                "format": "date",
+                "type": "string"
+              },
+              "position": {
+                "$ref": "#/components/schemas/position_842800d7bb021000741e5dc388120168"
+              },
+              "quantity": {
+                "format": "double",
+                "type": "number"
+              },
+              "unit": {
+                "$ref": "#/components/schemas/unit_842800d7bb021000741e5dd38905016a"
+              },
+              "worker": {
+                "$ref": "#/components/schemas/worker_842800d7bb021000741e5d990f7f0163"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "absenceContainerViewForBalance_842800d7bb02100074bee44d44390170": {
+        "allOf": [
+          {
+            "properties": {
+              "absenceTable": {
+                "items": {
+                  "$ref": "#/components/schemas/absenceTable_e24934f0f9aa100015effc1a42481661"
+                },
+                "type": "array"
+              },
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "timeoffs": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "absencePlan_842800d7bb021000741e5da4f0be0164": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/absenceContainerViewForBalance_842800d7bb02100074bee44d44390170"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "absenceReasonView_4100eb9364bf100005a9bacf0b3f0189": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "absenceReasons_4100eb9364bf100005260d11cbe10175": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/absenceReasonView_4100eb9364bf100005a9bacf0b3f0189"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "absenceTable_e24934f0f9aa100015effc1a42481661": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/absenceTable_e24934f0f9aa1000163a25c9330e1679"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "absenceTable_e24934f0f9aa1000163a25c9330e1679": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "absenceTypeGroupView_4100eb9364bf100005caee6e687c018b": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "displayOrder": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "absenceTypeGroup_4100eb9364bf100005260d5e93040176": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/absenceTypeGroupView_4100eb9364bf100005caee6e687c018b"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "absenceWorktagsView_4a497a495bdf10001c489926b7880000": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "absenceWorktagsView_d5853cb6fb1610002bc26d37e9f50000": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "worktagEntryOption": {
+                "$ref": "#/components/schemas/worktagEntryOption_bf19d4a55fc71000221f03b277b70000"
+              },
+              "worktagType": {
+                "$ref": "#/components/schemas/worktagType_bf19d4a55fc710001d43eaf19ea80000"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "additionalFields_4100eb9364bf100005260d6f59540178": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/eligibleAbsenceTypesAdditionalFieldView_4100eb9364bf100005e3bbaf894c018e"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "category_4100eb9364bf100005260d6890590177": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "category_842800d7bb021000741e5daca7f30165": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "coordinatedTimeOffTypeView_c0636befe813100027300e99d009917e": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "eligibleAbsenceTypeView_4100eb9364bf100005260cb771840174": {
+        "allOf": [
+          {
+            "properties": {
+              "absenceReasons": {
+                "items": {
+                  "$ref": "#/components/schemas/absenceReasons_4100eb9364bf100005260d11cbe10175"
+                },
+                "type": "array"
+              },
+              "absenceTypeGroup": {
+                "$ref": "#/components/schemas/absenceTypeGroup_4100eb9364bf100005260d5e93040176"
+              },
+              "additionalFields": {
+                "items": {
+                  "$ref": "#/components/schemas/additionalFields_4100eb9364bf100005260d6f59540178"
+                },
+                "type": "array"
+              },
+              "calculateQuantityBasedOnStartAndEndTime": {
+                "type": "boolean"
+              },
+              "category": {
+                "$ref": "#/components/schemas/category_4100eb9364bf100005260d6890590177"
+              },
+              "crossingOverMidnightEnabled": {
+                "type": "boolean"
+              },
+              "dailyDefaultQuantity": {
+                "format": "double",
+                "type": "number"
+              },
+              "descriptor": {
+                "type": "string"
+              },
+              "displayStartAndEndTime": {
+                "type": "boolean"
+              },
+              "entryOption": {
+                "$ref": "#/components/schemas/entryOption_4100eb9364bf100005260d9147eb017d"
+              },
+              "id": {
+                "maxLength": 36,
+                "type": "string"
+              },
+              "position": {
+                "items": {
+                  "$ref": "#/components/schemas/position_4100eb9364bf100005260da5b8b90180"
+                },
+                "type": "array"
+              },
+              "positionBased": {
+                "type": "boolean"
+              },
+              "reasonRequired": {
+                "type": "boolean"
+              },
+              "startAndEndTimeRequired": {
+                "type": "boolean"
+              },
+              "unitOfTime": {
+                "$ref": "#/components/schemas/unitOfTime_4100eb9364bf100005260dbcfdfc0183"
+              },
+              "worktags": {
+                "items": {
+                  "$ref": "#/components/schemas/worktags_9788c038bc4e10002a21353f13030000"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "eligibleAbsenceTypesAdditionalFieldView_4100eb9364bf100005e3bbaf894c018e": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "hideFromEmployeeSelfService": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "labelOverride": {
+                "maxLength": 100,
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "entryOption_4100eb9364bf100005260d9147eb017d": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "positionView_842800d7bb0210007490d990d3d4016e": {
+        "allOf": [
+          {
+            "properties": {
+              "descriptor": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "position_37fdf44d56f6100011e170fd8e2d00ef": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "position_4100eb9364bf100005260da5b8b90180": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/positionView_842800d7bb0210007490d990d3d4016e"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "position_842800d7bb021000741e5dc388120168": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/positionView_842800d7bb0210007490d990d3d4016e"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "reason_37fdf44d56f6100011267c9f346f00df": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "status_37fdf44d56f6100011c6ab4d0c5400ec": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "timeOffDetailsView_8154239388f210001f7d7955e7350000": {
+        "allOf": [
+          {
+            "properties": {
+              "comment": {
+                "type": "string"
+              },
+              "date": {
+                "format": "date",
+                "type": "string"
+              },
+              "endTime": {
+                "format": "date",
+                "type": "string"
+              },
+              "position": {
+                "$ref": "#/components/schemas/position_37fdf44d56f6100011e170fd8e2d00ef"
+              },
+              "quantity": {
+                "format": "double",
+                "type": "number"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/reason_37fdf44d56f6100011267c9f346f00df"
+              },
+              "startTime": {
+                "format": "date",
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/status_37fdf44d56f6100011c6ab4d0c5400ec"
+              },
+              "timeOffEntryId": {
+                "maxLength": 36,
+                "type": "string"
+              },
+              "timeOffEventId": {
+                "$ref": "#/components/schemas/timeOffEventId_a4b33001f26710001f38086e5f900000"
+              },
+              "timeOffType": {
+                "$ref": "#/components/schemas/timeOffType_e4fed8dc649110000837a54912c717ff"
+              },
+              "unit": {
+                "$ref": "#/components/schemas/unit_e46cfd73e9d31000278eea758ff702aa"
+              },
+              "worker": {
+                "$ref": "#/components/schemas/worker_e46cfd73e9d310002778bbb1ed0202a7"
+              },
+              "worktags": {
+                "items": {
+                  "$ref": "#/components/schemas/worktags_4a497a495bdf10001c4a914baf6e0000"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "timeOffEventId_a4b33001f26710001f38086e5f900000": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "timeOffType_e4fed8dc649110000837a54912c717ff": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/coordinatedTimeOffTypeView_c0636befe813100027300e99d009917e"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "unitOfTime_4100eb9364bf100005260dbcfdfc0183": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "unit_842800d7bb021000741e5dd38905016a": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "unit_e46cfd73e9d31000278eea758ff702aa": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "worker_842800d7bb021000741e5d990f7f0163": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "worker_e46cfd73e9d310002778bbb1ed0202a7": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "worktagEntryOption_bf19d4a55fc71000221f03b277b70000": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "worktagType_bf19d4a55fc710001d43eaf19ea80000": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/INSTANCE_MODEL_REFERENCE"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "worktags_4a497a495bdf10001c4a914baf6e0000": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/absenceWorktagsView_4a497a495bdf10001c489926b7880000"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "worktags_9788c038bc4e10002a21353f13030000": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/absenceWorktagsView_d5853cb6fb1610002bc26d37e9f50000"
+          },
+          {
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "absenceManagement"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/balances": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effective",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "worker",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/absenceBalanceView_842800d7bb021000741e5d56eac70162"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "format": "int32",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workers/{ID}/eligibleAbsenceTypes": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceIdPathValue_workers"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "effective",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/eligibleAbsenceTypeView_4100eb9364bf100005260cb771840174"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "format": "int32",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workers/{ID}/timeOffDetails": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceIdPathValue_workers"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fromDate",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "timeOffType",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "toDate",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/timeOffDetailsView_8154239388f210001f7d7955e7350000"
+                      },
+                      "type": "array"
+                    },
+                    "total": {
+                      "format": "int32",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VALIDATION_ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ERROR_MODEL_REFERENCE"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://<tenantHostname>/absenceManagement/v5"
+    }
+  ]
+}

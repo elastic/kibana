@@ -18,7 +18,7 @@ import {
   ALERTING_V2_API_PRIVILEGES,
   DIGITAL_EXPERIENCE_API_PRIVILEGES,
 } from '../../../common/feature';
-import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
+import { codePointLength, MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import { FILTER_VALUE_CAP } from '../../../common/filter_values';
 import {
   OVERVIEW_FILTER_MAX_LENGTHS,
@@ -149,10 +149,18 @@ const webPreviewShape = () => ({
   filters: overviewFiltersSchema().optional(),
 });
 
+// In code points, as the mobile filters take a release: a code point is one or two UTF-16 units.
+const releaseParam = () =>
+  boundedString({ maxLength: MAX_RELEASE_LENGTH * 2 })
+    .min(1)
+    .refine((value) => codePointLength(value) <= MAX_RELEASE_LENGTH, {
+      message: `Release must be at most ${MAX_RELEASE_LENGTH} characters`,
+    });
+
 const mobilePreviewShape = () => ({
   ...basePreviewShape(),
   osName: boundedString({ maxLength: MAX_OS_NAME_LENGTH }).min(1).optional(),
-  release: boundedString({ maxLength: MAX_RELEASE_LENGTH }).min(1).optional(),
+  release: releaseParam().optional(),
 });
 
 const alertRulePreviewBody = () =>
@@ -211,7 +219,7 @@ const webCreateShape = () => ({
 const mobileCreateShape = () => ({
   ...baseCreateShape(),
   osName: boundedString({ maxLength: MAX_OS_NAME_LENGTH }).min(1).optional(),
-  release: boundedString({ maxLength: MAX_RELEASE_LENGTH }).min(1).optional(),
+  release: releaseParam().optional(),
 });
 
 const createAlertRuleBody = () =>
@@ -358,10 +366,16 @@ export const alertsRouteRepository = {
     options: OPTIONS,
     security: READ_SECURITY,
     params: lazySchema(() => z.object({ body: alertRulePreviewBody() })),
-    handler: async ({ params, request, context }): Promise<AlertRulePreviewResponse> => {
+    handler: async ({
+      params,
+      request,
+      context,
+      getAlertsServices,
+    }): Promise<AlertRulePreviewResponse> => {
       const { elasticsearch } = await context.core;
       return previewAlertRule({
         esClient: elasticsearch.client.asCurrentUser,
+        publicBaseUrl: (await getAlertsServices()).publicBaseUrl,
         request,
         input: params.body,
       });
