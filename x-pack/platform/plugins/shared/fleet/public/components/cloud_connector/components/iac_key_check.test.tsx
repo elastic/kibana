@@ -905,6 +905,22 @@ describe('IacKeyCheck', () => {
       expect(getLaunchStackParams()).toBeUndefined();
     });
 
+    it('launches without a record while the identity has no stack ARN on record', () => {
+      // Without the ARN the only launch would create a new stack whose role is not this
+      // identity's, so its report would be refused: nothing to wait on.
+      mockVerifyResult({
+        matches: false,
+        reason: 'key_mismatch',
+        integrations: [],
+        deploymentId: undefined,
+      });
+      const getLaunchStackParams = captureGetLaunchStackParams();
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      expect(getLaunchStackParams()).toBeUndefined();
+    });
+
     it('launches without a record while no identity is selected', () => {
       mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
       const getLaunchStackParams = captureGetLaunchStackParams();

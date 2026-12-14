@@ -263,8 +263,14 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
       // would downgrade it.
       staticTemplateFallback: false,
       onTemplateRendered,
+      // Only an update of the identity's own stack can report to the record: a launch without a
+      // stack ARN on record would create a new stack, whose role is not this identity's, so its
+      // report would be refused and the wait would be for nothing. The callout offers no Update
+      // in that case; the record is not wired in for it either.
       getLaunchStackParams:
-        isCallbackAvailable && cloudConnectorId ? getLaunchStackParams : undefined,
+        isCallbackAvailable && cloudConnectorId && data?.deploymentId
+          ? getLaunchStackParams
+          : undefined,
     });
 
   // The record is made once the template has rendered, before the console opens on it. A launch
