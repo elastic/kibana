@@ -114,5 +114,5 @@ export const deleteNotes = async (noteIds: string[]) => {
 export const bulkCreateAlertNotes = async (body: BulkCreateAlertNotesRequestBody) =>
   KibanaServices.get().http.post<BulkCreateAlertNotesResponse>(BULK_CREATE_ALERT_NOTES_URL, {
     body: JSON.stringify(body),
-    version: '1',
+    version: '2023-10-31',
   });
