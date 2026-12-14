@@ -261,3 +261,7 @@ Prompt the user: _"During this migration I learned [X]. Want me to add it to the
 - Following general Scout conventions over Security Solution conventions when they conflict
 - Migrating a flaky/skipped test without running the flaky-test-doctor analysis first — you may port an app bug into Scout
 - Ignoring Gate 4b risk patterns in Cypress tasks/screens — flakiness hides in shared helpers, not just the test file
+- **Endpoint value suggestions**
+  - If `POST /s/<space>/internal/api/endpoint/suggestions/<type>` returns `400 Failed to retrieve current space index patterns`, request the `endpointPolicy` worker fixture so the test space has an Elastic Defend integration. The [route handler](../../../server/endpoint/routes/suggestions/index.ts) uses the current space for `eventFilters` and `trustedDevices`, and for `trustedApps` and `endpointExceptions` when their respective feature flags are enabled.
+  - If the request succeeds but Cloud returns no `process.name` suggestions, check that the `edr_artifacts` [global setup](../../../test/scout/edr_artifacts/ui/parallel_tests/global.setup.ts) called `seedEndpointFieldCapsDocs` and wrote a document with `process.name` under `logs-endpoint.events.*-default`.
+  - The [combo box](../../../../../packages/kbn-securitysolution-autocomplete/src/field_value_match/index.tsx) includes its selected value even when the response is empty. Give the item a value different from the seed. Locally, assert that the seeded value appears. On Cloud, assert that at least one option differs from the item's own value.

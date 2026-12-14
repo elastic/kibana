@@ -632,6 +632,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
   ],
   [
+    '.supabase',
+    lazy(() => import(/* webpackChunkName: "connectorIconSupabase" */ './specs/supabase/icon')),
+  ],
+  [
     '.check_point_firewall',
     lazy(
       () =>

@@ -381,6 +381,8 @@ apiTest.describe(
           tap_count: 1,
           http_request_count: 2,
           http_failed_request_count: 1,
+          // Two requests of 10 ms each.
+          http_request_duration: { sum_ms: 20, count: 2 },
           platform: 'ios',
           environment: ENVIRONMENT,
           user: { key: 'ana@example.com' },
