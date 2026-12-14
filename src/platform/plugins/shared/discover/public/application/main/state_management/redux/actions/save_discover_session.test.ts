@@ -25,6 +25,7 @@ import * as tabStateDataViewActions from './tab_state_data_view';
 import { createSearchSourceMock } from '@kbn/data-plugin/public/mocks';
 import { createDiscoverSessionMock } from '@kbn/saved-search-plugin/common/mocks';
 import { getPersistedTabMock } from '../__mocks__/internal_state.mocks';
+import { FilterStateStore } from '@kbn/es-query';
 
 jest.mock('uuid', () => ({ v4: jest.fn(() => 'test-uuid') }));
 
@@ -197,6 +198,46 @@ describe('saveDiscoverSession', () => {
     expect(savedTab).not.toHaveProperty('hideSidebar');
     expect(toolkit.getCurrentTab().appState.hideSidebar).toBe(true);
   });
+
+  it.each([false, true])(
+    'keeps live pinned filters after save with copyOnSave=%s',
+    async (copyOnSave) => {
+      const { toolkit, services, saveDiscoverSessionSpy } = await setup({ initializeTab: true });
+      const currentTab = toolkit.getCurrentTab();
+      const pinnedFilter = {
+        meta: { index: dataViewMock.id, alias: 'Pinned filter' },
+        query: { match_all: {} },
+        $state: { store: FilterStateStore.GLOBAL_STATE },
+      };
+
+      toolkit.internalState.dispatch(
+        internalStateSlice.actions.setGlobalState({
+          tabId: currentTab.id,
+          globalState: { ...currentTab.globalState, filters: [pinnedFilter] },
+        })
+      );
+
+      await toolkit.internalState
+        .dispatch(
+          internalStateActions.saveDiscoverSession(
+            getSaveDiscoverSessionParams({ newCopyOnSave: copyOnSave })
+          )
+        )
+        .unwrap();
+
+      const savedTab = saveDiscoverSessionSpy.mock.calls[0][0].tabs[0];
+      expect(savedTab.serializedSearchSource.filter).toEqual([]);
+      expect(
+        toolkit.internalState.getState().persistedDiscoverSession?.tabs[0].serializedSearchSource
+          .filter
+      ).toEqual([]);
+      expect(toolkit.getCurrentTab().id).toBe(copyOnSave ? 'test-uuid' : currentTab.id);
+      expect(toolkit.getCurrentTab().globalState.filters).toEqual([pinnedFilter]);
+      if (copyOnSave) {
+        expect(services.filterManager.setGlobalFilters).toHaveBeenCalledWith([pinnedFilter]);
+      }
+    }
+  );
 
   it('should persist the title when a new session is saved', async () => {
     const toolkit = getDiscoverInternalStateMock({ persistedDataViews: [dataViewMock] });

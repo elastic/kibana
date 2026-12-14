@@ -213,11 +213,18 @@ export const saveDiscoverSession = createInternalStateAsyncThunk(
     const discoverSession = await services.discoverSessionService.save(saveParams, saveOptions);
 
     if (discoverSession) {
+      const globalFiltersByTabId = Object.fromEntries(
+        updatedTabs.map((tab, index) => [tab.id, currentTabs[index]?.globalState.filters])
+      );
       if (customizationContext.displayMode === 'standalone' && discoverSession.id) {
         rememberDiscoverSession(services.core.http, services.chrome, discoverSession);
       }
       await dispatch(
-        resetDiscoverSession({ updatedDiscoverSession: discoverSession, nextSelectedTabId })
+        resetDiscoverSession({
+          updatedDiscoverSession: discoverSession,
+          nextSelectedTabId,
+          globalFiltersByTabId,
+        })
       ).unwrap();
     }
 
