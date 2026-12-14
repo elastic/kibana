@@ -320,6 +320,71 @@ describe('buildDataReferenceCatalog', () => {
     ).toBe('web-1');
   });
 
+  describe('an output that contains itself', () => {
+    // Shaped like the Elasticsearch error cause: it holds itself directly and inside lists.
+    const errorCause: z.ZodObject = z.object({
+      type: z.string(),
+      get caused_by(): z.ZodType {
+        return z.optional(z.lazy((): z.ZodType => errorCause));
+      },
+      get root_cause(): z.ZodType {
+        return z.optional(z.array(z.lazy((): z.ZodType => errorCause)));
+      },
+    });
+    const searchStep = {
+      type: 'mock.search',
+      outputSchema: z.object({
+        total: z.number(),
+        failures: z.array(z.object({ shard: z.number(), reason: errorCause })),
+      }),
+    } as unknown as ConnectorContractUnion;
+    const workflow = {
+      name: 'Demo',
+      triggers: [{ type: 'manual' }],
+      steps: [
+        { name: 'search', type: 'mock.search', with: {} },
+        { name: 'next', type: 'console', with: { message: 'x' } },
+      ],
+    } as unknown as WorkflowYaml;
+    const flatten = (items: readonly DataReferenceItem[]): DataReferenceItem[] =>
+      items.flatMap((item) => [item, ...flatten(item.children ?? [])]);
+
+    it('builds the catalog, and lists what is in the output', () => {
+      const catalog = buildDataReferenceCatalog({
+        registry: emptyRegistry,
+        definition: workflow,
+        currentStepName: 'next',
+        connectors: [searchStep],
+      });
+      const paths = flatten(catalog.groups.find((g) => g.id === 'steps')?.items ?? []).map(
+        (item) => item.path
+      );
+
+      expect(paths).toEqual(
+        expect.arrayContaining([
+          'steps.search.output.total',
+          'steps.search.output.failures',
+          'steps.search.output.failures[0].shard',
+          'steps.search.output.failures[0].reason.type',
+        ])
+      );
+    });
+
+    it('stops at the point where the output starts to repeat itself', () => {
+      const catalog = buildDataReferenceCatalog({
+        registry: emptyRegistry,
+        definition: workflow,
+        currentStepName: 'next',
+        connectors: [searchStep],
+      });
+      const depths = flatten(catalog.groups.find((g) => g.id === 'steps')?.items ?? []).map(
+        (item) => item.path.split(/[.[]/).length
+      );
+
+      expect(Math.max(...depths)).toBeLessThan(16);
+    });
+  });
+
   describe('array outputs', () => {
     const searchStep = {
       type: 'mock.search',

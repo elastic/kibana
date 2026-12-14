@@ -234,31 +234,44 @@ const getArrayElementObject = (schema: z.ZodType): z.ZodObject | undefined => {
   return element && Object.keys(element.shape).length > 0 ? element : undefined;
 };
 
-/** Relative path → element object, for every list of objects reachable through plain object properties. */
+/**
+ * Relative path → element object, for every list of objects reachable through plain object properties. An object
+ * that holds itself (an Elasticsearch error has a `caused_by` that is an error) is not entered a second time.
+ */
 const collectArrayElementObjects = (
   schema: z.ZodType,
   prefix = '',
-  found = new Map<string, z.ZodObject>()
+  found = new Map<string, z.ZodObject>(),
+  ancestors = new Set<z.ZodObject>()
 ): Map<string, z.ZodObject> => {
   const inner = unwrapSchema(schema);
-  if (!(inner instanceof z.ZodObject)) return found;
+  if (!(inner instanceof z.ZodObject) || ancestors.has(inner)) return found;
+  ancestors.add(inner);
   for (const [key, property] of Object.entries(inner.shape as Record<string, z.ZodType>)) {
     const path = prefix ? `${prefix}.${key}` : key;
     const element = getArrayElementObject(property);
     if (element) found.set(path, element);
-    else collectArrayElementObjects(property, path, found);
+    else collectArrayElementObjects(property, path, found, ancestors);
   }
+  ancestors.delete(inner);
   return found;
 };
 
-/** A list of objects: insertable as a whole, with the element fields under its first element. */
+/**
+ * A list of objects: insertable as a whole, with the element fields under its first element. `expanding` holds
+ * the element objects that are being listed above this one: a list of the object that contains it (an error with
+ * `root_cause: error[]`) is offered as a value, and its elements are not listed again.
+ */
 const arrayItem = (
   path: string,
   element: z.ZodObject,
   originLabel: string,
-  label?: string
+  label?: string,
+  expanding: ReadonlySet<z.ZodObject> = new Set()
 ): DataReferenceItem => {
-  const children = schemaToItems(element, `${path}[0]`, originLabel);
+  const children = expanding.has(element)
+    ? []
+    : schemaToItems(element, `${path}[0]`, originLabel, new Set([...expanding, element]));
   return pathLeafItem({
     path,
     label,
@@ -271,7 +284,8 @@ const arrayItem = (
 const schemaToItems = (
   schema: z.ZodType,
   pathPrefix: string,
-  originLabel: string
+  originLabel: string,
+  expanding: ReadonlySet<z.ZodObject> = new Set()
 ): DataReferenceItem[] => {
   if (isOpaqueSchema(schema)) {
     return [
@@ -286,7 +300,7 @@ const schemaToItems = (
   // A list of objects is one insertable value; its element fields hang under `[0]`.
   const rootElement = getArrayElementObject(schema);
   if (rootElement) {
-    return [arrayItem(pathPrefix, rootElement, originLabel)];
+    return [arrayItem(pathPrefix, rootElement, originLabel, undefined, expanding)];
   }
   const arrayElements = collectArrayElementObjects(schema);
   const extracted = extractSchemaPropertyPaths(schema, { includeMetadata: true }).filter(
@@ -345,7 +359,7 @@ const schemaToItems = (
   const toItems = (map: Map<string, Mutable>): DataReferenceItem[] =>
     Array.from(map.values()).map((node) => {
       const element = arrayElements.get(node.schemaPath);
-      if (element) return arrayItem(node.path, element, originLabel, node.key);
+      if (element) return arrayItem(node.path, element, originLabel, node.key, expanding);
       const kids = toItems(node.children);
       return pathLeafItem({
         path: node.path,
