@@ -8,6 +8,7 @@
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { createLlmProxy, type LlmProxy } from '@kbn/ftr-llm-proxy';
+import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import { ExecutionStatus, TerminalExecutionStatuses } from '@kbn/workflows';
 import {
   ConversationAccessControlMode,
@@ -56,11 +57,16 @@ apiTest.describe(
     let llmProxy: LlmProxy;
     let connectorId: string | undefined;
     let parentConversationId: string | undefined;
+    let originalThreadsSetting: unknown;
 
     const runId = Date.now();
     const workflowIds: string[] = [];
 
     apiTest.beforeAll(async ({ asAdmin, kbnClient, log }) => {
+      originalThreadsSetting = await kbnClient.uiSettings.get(AGENT_BUILDER_THREADS_SETTING_ID);
+      await kbnClient.uiSettings.update({ [AGENT_BUILDER_THREADS_SETTING_ID]: true });
+      await kbnClient.uiSettings.waitForEventualCacheRefresh();
+
       llmProxy = await createLlmProxy(log);
       ({ id: connectorId } = await createGenAiConnectorForProxy(kbnClient, llmProxy));
 
@@ -86,22 +92,32 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ asAdmin, kbnClient }) => {
-      if (workflowIds.length > 0) {
-        await asAdmin.delete('api/workflows?force=true', {
-          body: { ids: workflowIds },
-          responseType: 'json',
-        });
-      }
+      try {
+        if (workflowIds.length > 0) {
+          await asAdmin.delete('api/workflows?force=true', {
+            body: { ids: workflowIds },
+            responseType: 'json',
+          });
+        }
 
-      // Deleting the parent deletes its threads with it.
-      if (parentConversationId) {
-        await asAdmin.delete(CONVERSATION_PATH(parentConversationId), { responseType: 'json' });
-      }
+        // Deleting the parent deletes its threads with it.
+        if (parentConversationId) {
+          await asAdmin.delete(CONVERSATION_PATH(parentConversationId), { responseType: 'json' });
+        }
 
-      llmProxy?.close();
+        llmProxy?.close();
 
-      if (connectorId) {
-        await deleteConnectorById(kbnClient, connectorId);
+        if (connectorId) {
+          await deleteConnectorById(kbnClient, connectorId);
+        }
+      } finally {
+        if (originalThreadsSetting === undefined) {
+          await kbnClient.uiSettings.unset(AGENT_BUILDER_THREADS_SETTING_ID);
+        } else {
+          await kbnClient.uiSettings.update({
+            [AGENT_BUILDER_THREADS_SETTING_ID]: originalThreadsSetting as boolean,
+          });
+        }
       }
     });
 

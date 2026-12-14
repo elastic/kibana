@@ -6,7 +6,6 @@
  */
 
 import { coreMock } from '@kbn/core/public/mocks';
-import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import { registerWorkflowSteps } from '.';
 
@@ -15,6 +14,7 @@ const GA_STEP_IDS = [
   'ai.conversation.metadata.patch',
   'ai.conversation.add_event',
   'ai.conversation.add_user_message',
+  'ai.conversation.create_thread',
   'ai.attachment.add',
   'ai.attachment.update',
   'ai.attachment.delete',
@@ -22,15 +22,10 @@ const GA_STEP_IDS = [
   'ai.attachment.list',
 ];
 
-const CREATE_THREAD_STEP_ID = 'ai.conversation.create_thread';
-
-const loadRegisteredStepIds = async (enabledSettings: string[] = []): Promise<string[]> => {
+const loadRegisteredStepIds = async (): Promise<string[]> => {
   const core = coreMock.createSetup();
-  const coreStart = coreMock.createStart();
-  core.getStartServices.mockResolvedValue([coreStart, {}, {}]);
-  (coreStart.uiSettings.get as jest.Mock).mockImplementation((key: string) =>
-    enabledSettings.includes(key)
-  );
+  const [coreStart] = await core.getStartServices();
+  (coreStart.uiSettings.get as jest.Mock).mockReturnValue(false);
 
   const loaders: Array<() => Promise<unknown>> = [];
   const workflowsExtensions = {
@@ -51,17 +46,5 @@ describe('registerWorkflowSteps', () => {
     const ids = await loadRegisteredStepIds();
 
     expect(ids).toEqual(expect.arrayContaining(GA_STEP_IDS));
-  });
-
-  it('does not register the create thread step when the threads setting is off', async () => {
-    const ids = await loadRegisteredStepIds();
-
-    expect(ids).not.toContain(CREATE_THREAD_STEP_ID);
-  });
-
-  it('registers the create thread step when the threads setting is on', async () => {
-    const ids = await loadRegisteredStepIds([AGENT_BUILDER_THREADS_SETTING_ID]);
-
-    expect(ids).toContain(CREATE_THREAD_STEP_ID);
   });
 });

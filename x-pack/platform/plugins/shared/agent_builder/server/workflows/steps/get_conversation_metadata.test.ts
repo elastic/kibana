@@ -13,6 +13,7 @@ import {
 
 const getAgentRegistry = jest.fn().mockResolvedValue({ get: jest.fn() });
 const getExecutionService = jest.fn();
+const isThreadsEnabled = jest.fn();
 
 describe('getConversationMetadataStepDefinition', () => {
   it('creates expected step definition structure', () => {
@@ -21,6 +22,7 @@ describe('getConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
+      isThreadsEnabled,
     });
 
     expect(definition.id).toBe('ai.conversation.metadata.read');
@@ -41,6 +43,7 @@ describe('getConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
+      isThreadsEnabled,
     });
     const context = createStepHandlerContext({
       input: { conversation_id: 'conv-1' },
@@ -70,6 +73,7 @@ describe('getConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
+      isThreadsEnabled,
     });
     const result = await definition.handler(
       createStepHandlerContext({ input: { conversation_id: 'conv-1' } })
@@ -91,6 +95,7 @@ describe('getConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
+      isThreadsEnabled,
     });
     const result = await definition.handler(
       createStepHandlerContext({ input: { conversation_id: 'missing' } })
@@ -107,6 +112,7 @@ describe('getConversationMetadataStepDefinition', () => {
       getConversationClient,
       getAgentRegistry,
       getExecutionService,
+      isThreadsEnabled,
     });
 
     expect(definition.inputSchema.safeParse({}).success).toBe(false);

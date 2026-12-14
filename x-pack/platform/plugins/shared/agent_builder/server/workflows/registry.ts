@@ -21,6 +21,7 @@ export interface ConversationStepDeps {
   getConversationClient: (request: KibanaRequest) => Promise<ConversationClient>;
   getAgentRegistry: (request: KibanaRequest) => Promise<AgentRegistry>;
   getExecutionService: () => AgentExecutionService;
+  isThreadsEnabled: (request: KibanaRequest) => Promise<boolean>;
 }
 
 type ConversationStepFactory = (deps: ConversationStepDeps) => ServerStepDefinition;
