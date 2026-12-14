@@ -1,5 +1,13 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/environments/{environmentID}/users",
+        "source": "management"
+      }
+    ],
     "addUserToGroup": [
       {
         "method": "post",

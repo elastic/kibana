@@ -12,6 +12,12 @@ import { Octokit } from '@octokit/rest';
 
 export const KIBANA_COMMENT_SIGIL = 'kbn-message-context';
 
+/** A changed file, as reported by the GitHub PR files API or derived from git. */
+export type ChangedFile = Pick<
+  RestEndpointMethodTypes['pulls']['listFiles']['response']['data'][number],
+  'filename' | 'previous_filename'
+>;
+
 const github = new Octokit({
   auth: process.env.GITHUB_TOKEN,
 });
@@ -47,9 +53,9 @@ export const getPrChangesCached = async () => {
 export const areChangesSkippable = async (
   skippablePaths: RegExp[],
   requiredPaths: RegExp[] = [],
-  changes: null | RestEndpointMethodTypes['pulls']['listFiles']['response']['data'] = null
+  changes?: ChangedFile[]
 ) => {
-  const prChanges = changes || (await getPrChangesCached());
+  const prChanges = changes ?? (await getPrChangesCached());
 
   if (prChanges.length >= 3000) {
     return false;
@@ -79,11 +85,8 @@ export const areChangesSkippable = async (
   return !someFilesNotSkippable;
 };
 
-export const doAllChangesMatch = async (
-  path: RegExp,
-  changes: null | RestEndpointMethodTypes['pulls']['listFiles']['response']['data'] = null
-) => {
-  const prChanges = changes || (await getPrChangesCached());
+export const doAllChangesMatch = async (path: RegExp, changes?: ChangedFile[]) => {
+  const prChanges = changes ?? (await getPrChangesCached());
 
   if (prChanges.length >= 3000) {
     return false;
@@ -98,11 +101,8 @@ export const doAllChangesMatch = async (
   return allChangesMatch;
 };
 
-export const doAnyChangesMatch = async (
-  requiredPaths: RegExp[],
-  changes: null | RestEndpointMethodTypes['pulls']['listFiles']['response']['data'] = null
-) => {
-  const prChanges = changes || (await getPrChangesCached());
+export const doAnyChangesMatch = async (requiredPaths: RegExp[], changes?: ChangedFile[]) => {
+  const prChanges = changes ?? (await getPrChangesCached());
 
   if (prChanges.length >= 3000) {
     return true;
