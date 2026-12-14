@@ -40,7 +40,7 @@ interface WorkflowExecution {
   status?: ExecutionStatus;
   stepExecutions?: Array<{
     stepId: string;
-    output?: { thread_id?: string; parent_conversation_id?: string };
+    output?: { thread_id?: string };
   }>;
 }
 
@@ -180,7 +180,6 @@ apiTest.describe(
       expect(execution.status, JSON.stringify(execution)).toBe(ExecutionStatus.COMPLETED);
 
       const output = execution.stepExecutions?.find(({ stepId }) => stepId === STEP_NAME)?.output;
-      expect(output?.parent_conversation_id).toBe(parentId);
       expect(typeof output?.thread_id).toBe('string');
       const threadId = output?.thread_id;
 

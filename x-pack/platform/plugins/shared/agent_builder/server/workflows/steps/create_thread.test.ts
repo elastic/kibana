@@ -74,7 +74,7 @@ describe('createThreadStepDefinition', () => {
       { source: 'workflow' }
     );
     expect(result).toEqual({
-      output: { thread_id: threadId, parent_conversation_id: parentConversationId },
+      output: { thread_id: threadId },
     });
   });
 

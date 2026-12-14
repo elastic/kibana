@@ -40,9 +40,6 @@ const OutputSchema = lazySchema(() =>
       description:
         'The ID of the newly created thread. Pass it as `conversation_id` to later steps.',
     }),
-    parent_conversation_id: z
-      .string()
-      .meta({ description: 'The ID of the conversation the thread was created from.' }),
   })
 );
 

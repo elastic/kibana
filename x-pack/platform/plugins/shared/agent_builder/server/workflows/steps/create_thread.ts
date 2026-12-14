@@ -34,7 +34,7 @@ export const createThreadStepDefinition = ({ getConversationClient }: Conversati
         );
 
         return {
-          output: { thread_id: thread.id, parent_conversation_id: parentConversationId },
+          output: { thread_id: thread.id },
         };
       } catch (error) {
         return { error };
