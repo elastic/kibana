@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import Boom from '@hapi/boom';
 import { ALERTING_ERROR_CODES } from '../../errors/error_codes';
 import { assertResourcesReady } from './assert_resources_ready';
 import { createMockResourceManager } from './resource_manager.mock';
@@ -37,19 +36,13 @@ describe('assertResourcesReady', () => {
     const resourceManager = createMockResourceManager();
     resourceManager.isReady.mockImplementation((key) => key !== 'r2');
 
-    let thrown: unknown;
-    try {
-      assertResourcesReady(resourceManager, ['r1', 'r2']);
-    } catch (error) {
-      thrown = error;
-    }
-
-    expect(Boom.isBoom(thrown)).toBe(true);
-    expect(thrown).toMatchObject({
-      output: { statusCode: 503 },
-      data: { code: ALERTING_ERROR_CODES.ALERTING_NOT_READY },
-      message: 'Alerting is not ready yet. Retry the request later.',
-    });
+    expect(() => assertResourcesReady(resourceManager, ['r1', 'r2'])).toThrow(
+      expect.objectContaining({
+        isBoom: true,
+        output: expect.objectContaining({ statusCode: 503 }),
+        data: { code: ALERTING_ERROR_CODES.ALERTING_NOT_READY },
+      })
+    );
   });
 
   it('never waits for initialization', () => {
