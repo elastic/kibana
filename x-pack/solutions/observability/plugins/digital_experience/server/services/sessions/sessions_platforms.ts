@@ -123,13 +123,14 @@ export interface PlacedDocument {
 /**
  * Summaries a platform writes next to its sessions' from the same batch, into weekly indices of
  * their own, which enabling creates and retention and a new version drop as they do the sessions'.
- * Each runs a summary query of its own per batch, beside the sessions'.
+ * Each runs a summary query of its own per batch, beside the sessions', and its documents can take
+ * what they share with their session from the batch's session rows.
  */
 export interface SessionsCompanion extends SessionsIndex {
   /** Names the companion in logs, e.g. `crash_groups`. */
   name: string;
   summaryQuery: CompanionQueryOf;
-  toPlacedDocuments: (rows: EsqlRow[]) => PlacedDocument[];
+  toPlacedDocuments: (rows: EsqlRow[], sessionRows: EsqlRow[]) => PlacedDocument[];
 }
 
 /** A companion of documents of type `T`, which `placementOf` keys and dates. */
@@ -138,12 +139,15 @@ export const sessionsCompanion = <T extends object>({
   placementOf,
   ...companion
 }: Omit<SessionsCompanion, 'toPlacedDocuments'> & {
-  toDocuments: (rows: EsqlRow[]) => T[];
+  toDocuments: (rows: EsqlRow[], sessionRows: EsqlRow[]) => T[];
   placementOf: (document: T) => BulkPlacement;
 }): SessionsCompanion => ({
   ...companion,
-  toPlacedDocuments: (rows) =>
-    toDocuments(rows).map((document) => ({ document, placement: placementOf(document) })),
+  toPlacedDocuments: (rows, sessionRows) =>
+    toDocuments(rows, sessionRows).map((document) => ({
+      document,
+      placement: placementOf(document),
+    })),
 });
 
 /**
