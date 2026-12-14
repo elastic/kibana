@@ -627,8 +627,13 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
+
   [
     '.tenable_vm',
     lazy(() => import(/* webpackChunkName: "connectorIconTenableVm" */ './specs/tenable_vm/icon')),
+  ],
+  [
+    '.netskope',
+    lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
   ],
 ]);
