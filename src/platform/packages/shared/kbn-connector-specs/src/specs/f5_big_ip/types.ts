@@ -51,6 +51,19 @@ const ipAddressField = () => z.union([z.ipv4().max(15), z.ipv6().max(45)]);
 const ipOrCidrField = () =>
   z.union([z.ipv4().max(15), z.ipv6().max(45), z.cidrv4().max(18), z.cidrv6().max(49)]);
 
+/**
+ * blockIp is an agent tool: a broader block, up to 0.0.0.0/0, could stop all traffic through the
+ * deny rule, so an IPv4 CIDR needs /8 or longer and an IPv6 CIDR /16 or longer.
+ */
+const blockIpField = () =>
+  ipOrCidrField().refine(
+    (value) => {
+      const [, prefix] = value.split('/');
+      return prefix === undefined || Number(prefix) >= (value.includes(':') ? 16 : 8);
+    },
+    { message: 'A CIDR must be /8 or longer for IPv4 and /16 or longer for IPv6' }
+  );
+
 const policyIdField = () =>
   z
     .string()
@@ -109,6 +122,16 @@ export const AddressListIpInputSchema = lazySchema(() =>
   })
 );
 export type AddressListIpInput = z.infer<typeof AddressListIpInputSchema>;
+
+export const BlockIpInputSchema = lazySchema(() =>
+  z.strictObject({
+    name: addressListName(),
+    partition: partitionField(),
+    ip: blockIpField().describe(
+      'IPv4 or IPv6 address or CIDR, for example 192.0.2.1 or 198.51.100.0/24. A CIDR needs /8 or longer (IPv4) or /16 or longer (IPv6).'
+    ),
+  })
+);
 
 export const ListFirewallRulesInputSchema = lazySchema(() =>
   z.strictObject({

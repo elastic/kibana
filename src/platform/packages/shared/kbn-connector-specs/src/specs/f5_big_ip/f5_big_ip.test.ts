@@ -72,11 +72,11 @@ describe('F5 BIG-IP connector', () => {
     signIn();
     mockClient.get.mockResolvedValueOnce({ data: { items: [device] } });
     const result = await run('getDeviceInfo', {});
-    expect(mockClient.post).toHaveBeenCalledWith(`${ORIGIN}/mgmt/shared/authn/login`, {
-      username: 'soc-user',
-      password: 'secret',
-      loginProviderName: 'tmos',
-    });
+    expect(mockClient.post).toHaveBeenCalledWith(
+      `${ORIGIN}/mgmt/shared/authn/login`,
+      { username: 'soc-user', password: 'secret', loginProviderName: 'tmos' },
+      { maxRedirects: 0 }
+    );
     expect(mockClient.get).toHaveBeenCalledWith(DEVICE_URL, { ...HEADERS, params: DEVICE_PARAMS });
     expect(mockClient.delete).toHaveBeenCalledWith(
       `${ORIGIN}/mgmt/shared/authz/tokens/${TOKEN}`,
@@ -128,6 +128,16 @@ describe('F5 BIG-IP connector', () => {
     await expect(run('getDeviceInfo', {})).rejects.toThrow(
       'getDeviceInfo failed: BIG-IP sign-in returned no token'
     );
+    expect(mockClient.get).not.toHaveBeenCalled();
+  });
+
+  it('fails on a redirected sign-in without following it or sending other calls', async () => {
+    mockClient.post.mockRejectedValueOnce(httpError(307));
+    await expect(run('getDeviceInfo', {})).rejects.toThrow(
+      'getDeviceInfo failed: Request failed with status code 307'
+    );
+    expect(mockClient.post).toHaveBeenCalledTimes(1);
+    expect(mockClient.post.mock.calls[0][2]).toEqual({ maxRedirects: 0 });
     expect(mockClient.get).not.toHaveBeenCalled();
   });
 

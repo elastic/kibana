@@ -20,6 +20,7 @@ import type {
 } from './types';
 import {
   AddressListIpInputSchema,
+  BlockIpInputSchema,
   CreateAddressListInputSchema,
   GetAddressListInputSchema,
   ListAddressListsInputSchema,
@@ -106,8 +107,8 @@ export const firewallActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'write',
     description:
-      'Add an IP address or CIDR to an existing AFM address list. Traffic is blocked only when a deny rule of an enforced firewall policy references the list; check that with listFirewallRules. Returns the ip, alreadyPresent when the IP was on the list already, and addressCount, the number of addresses on the list after the change; getAddressList reads the addresses.',
-    input: AddressListIpInputSchema,
+      'Add an IP address or CIDR to an existing AFM address list. A CIDR needs /8 or longer (IPv4) or /16 or longer (IPv6). Traffic is blocked only when a deny rule of an enforced firewall policy references the list; check that with listFirewallRules. Returns the ip, alreadyPresent when the IP was on the list already, and addressCount, the number of addresses on the list after the change; getAddressList reads the addresses.',
+    input: BlockIpInputSchema,
     handler: async (ctx, input: AddressListIpInput) =>
       withBigIp(ctx, 'blockIp', async (bigIp) => {
         const updated = await changeEntry(bigIp, input, 'add', 409);

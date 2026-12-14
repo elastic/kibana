@@ -95,7 +95,7 @@ The F5 BIG-IP connector exposes the following actions. `partition` is the admini
 :   **Not available to agents.** Creates an address list with a `name`, an optional `description`, and `addresses`: 1 to 1,000 IPv4 or IPv6 addresses or CIDRs, which the connector checks before it sends the request. BIG-IP refuses a name that already exists in the partition (409).
 
 `blockIp`
-:   Adds an IPv4 or IPv6 address or CIDR (`ip`) to an existing address list. Returns `name`, `ip`, `alreadyPresent`, `addressCount` (the number of addresses on the list after the change), and a `hint` about the deny rule. When the address is already on the list, the list doesn't change and `alreadyPresent` is `true`. Use `getAddressList` to read the addresses.
+:   Adds an IPv4 or IPv6 address or CIDR (`ip`) to an existing address list. A CIDR must be `/8` or longer for IPv4 and `/16` or longer for IPv6, so a block such as `0.0.0.0/0` is refused before anything is sent. `unblockIp` and `createAddressList` take any prefix. Returns `name`, `ip`, `alreadyPresent`, `addressCount` (the number of addresses on the list after the change), and a `hint` about the deny rule. When the address is already on the list, the list doesn't change and `alreadyPresent` is `true`. Use `getAddressList` to read the addresses.
 
 `unblockIp`
 :   **Not available to agents.** Removes an IPv4 or IPv6 address or CIDR (`ip`) from an address list. Returns `name`, `ip`, `removed`, and `addressCount` (the number of addresses left on the list). When the address isn't on the list, the list doesn't change and `removed` is `false`. BIG-IP refuses to remove the last entry of a list, and its message is returned.

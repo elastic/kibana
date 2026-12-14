@@ -55,11 +55,16 @@ export const withBigIpMessage = (action: string, error: unknown): unknown => {
 };
 
 const signIn = async (ctx: ActionContext, origin: string): Promise<string> => {
-  const login = await ctx.client.post(`${origin}${LOGIN_PATH}`, {
-    username: ctx.secrets?.username,
-    password: ctx.secrets?.password,
-    loginProviderName: LOGIN_PROVIDER,
-  });
+  // A 307/308 would replay the body with the password, so the sign-in follows no redirect.
+  const login = await ctx.client.post(
+    `${origin}${LOGIN_PATH}`,
+    {
+      username: ctx.secrets?.username,
+      password: ctx.secrets?.password,
+      loginProviderName: LOGIN_PROVIDER,
+    },
+    { maxRedirects: 0 }
+  );
   const token = objectOf(objectOf(login.data).token).token;
   if (typeof token !== 'string' || token === '') {
     throw new Error('BIG-IP sign-in returned no token');
