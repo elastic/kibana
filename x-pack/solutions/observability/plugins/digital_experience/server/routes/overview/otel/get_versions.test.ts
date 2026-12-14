@@ -112,6 +112,7 @@ describe('getVersions', () => {
       firstSeen: START + DAY / 2,
       lastSeen: END - 1000,
       sessions: 20,
+      recordedSessions: 20,
       pageLoads: 200,
       lcp: 3100,
       inp: 220,
@@ -152,8 +153,8 @@ describe('getVersions', () => {
 
     const [row] = (await getVersions(search(esClient))).versions;
 
-    // 10 / 0.5 + 5 and 30 / 0.5 + 5
-    expect(row).toMatchObject({ sessions: 25, pageLoads: 65, lcp: 2000 });
+    // 10 / 0.5 + 5 and 30 / 0.5 + 5, from 10 + 5 recorded sessions
+    expect(row).toMatchObject({ sessions: 25, recordedSessions: 15, pageLoads: 65, lcp: 2000 });
   });
 
   it('keeps a canary that few sessions run next to the busiest versions', async () => {

@@ -162,7 +162,7 @@ const allPreviousLabel = (versions: number) =>
 const lowSampleBody = (selected: number, baseline: number) =>
   i18n.translate('xpack.digitalExperience.overview.versions.comparison.lowSampleBody', {
     defaultMessage:
-      'A version needs {min} sessions for its rates to be called better or worse: this one has {selected}, the other {baseline}. The values are shown as they are.',
+      'A version needs {min} recorded sessions for its rates to be called better or worse: this one has {selected}, the other {baseline}. The values are shown as they are.',
     values: { min: MIN_VERSION_SESSIONS, selected, baseline },
   });
 
@@ -258,8 +258,11 @@ function ComparisonBody({
     );
   }
 
+  // The version before it can have no traffic in the range while the ones before that do, so the
+  // pooled baseline is what there is to compare with.
+  const selectedBaseline: Baseline = baseline === 'previous' && !previous ? 'all' : baseline;
   const baselineMetrics: VersionMetrics | undefined =
-    baseline === 'previous' ? (previous ?? undefined) : allPrevious?.metrics;
+    selectedBaseline === 'previous' ? (previous ?? undefined) : allPrevious?.metrics;
   const options = [
     {
       id: 'previous',
@@ -284,7 +287,7 @@ function ComparisonBody({
             buttonSize="compressed"
             isFullWidth
             options={options}
-            idSelected={baseline}
+            idSelected={selectedBaseline}
             onChange={(id) => onChangeBaseline(id === 'all' ? 'all' : 'previous')}
             {...getEbtProps({
               action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_VERSION_BASELINE,
@@ -292,12 +295,14 @@ function ComparisonBody({
             })}
           />
           <EuiSpacer size="m" />
-          {(version.sessions < MIN_VERSION_SESSIONS ||
-            baselineMetrics.sessions < MIN_VERSION_SESSIONS) && (
+          {(version.recordedSessions < MIN_VERSION_SESSIONS ||
+            baselineMetrics.recordedSessions < MIN_VERSION_SESSIONS) && (
             <>
               <KbnWarningCallout
                 title={lowSampleTitle}
-                text={<p>{lowSampleBody(version.sessions, baselineMetrics.sessions)}</p>}
+                text={
+                  <p>{lowSampleBody(version.recordedSessions, baselineMetrics.recordedSessions)}</p>
+                }
                 data-test-subj="digitalExperienceOverviewVersionLowSampleCallout"
               />
               <EuiSpacer size="m" />
@@ -306,7 +311,9 @@ function ComparisonBody({
           <ComparisonTable
             version={version}
             baselineMetrics={baselineMetrics}
-            baselineName={baseline === 'previous' && previous ? previous.version : allPreviousName}
+            baselineName={
+              selectedBaseline === 'previous' && previous ? previous.version : allPreviousName
+            }
           />
         </>
       ) : (
@@ -374,19 +381,18 @@ function ComparisonTable({
       name: CHANGE_LABEL,
       render: (row: ComparisonRow) => {
         const change = formatChange(row);
-        if (change === undefined) {
-          return <EmptyCellValue />;
-        }
         if (row.verdict === 'unknown') {
-          return change;
+          return change ?? <EmptyCellValue />;
         }
         const { color, label } = VERDICT_BADGES[row.verdict];
+        // A change from zero has no share to show, but its verdict still does: errors that a
+        // release brings into an error-free baseline are the regression that matters.
         return (
           <EuiBadge
             color={color}
             data-test-subj={`digitalExperienceOverviewVersionVerdict-${row.metric}`}
           >
-            {change} · {label}
+            {change === undefined ? label : `${change} · ${label}`}
           </EuiBadge>
         );
       },

@@ -9,6 +9,11 @@
 export interface VersionMetrics {
   /** Sessions that ran the version; scaled up by the sessions' sampling rates. */
   sessions: number;
+  /**
+   * The sessions that were recorded, before they are scaled up: what a verdict can rest on, as one
+   * recorded session at a 1% sampling rate stands for 100.
+   */
+  recordedSessions: number;
   /** Scaled up by the sessions' sampling rates, like the sessions. */
   pageLoads: number;
   /** 75th percentile of the largest contentful paint, in milliseconds; `null` without a sample. */

@@ -117,6 +117,7 @@ const VERSIONS: VersionsResponse = {
       firstSeen: 2000,
       lastSeen: 3000,
       sessions: 10,
+      recordedSessions: 10,
       pageLoads: 10,
       lcp: null,
       inp: null,

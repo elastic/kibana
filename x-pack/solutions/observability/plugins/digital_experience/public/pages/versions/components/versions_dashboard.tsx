@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EuiLoadingChart } from '@elastic/eui';
 import type { DashboardApi, DashboardCreationOptions } from '@kbn/dashboard-plugin/public';
 import { DashboardRenderer } from '@kbn/dashboard-plugin/public';
@@ -55,6 +55,8 @@ export function VersionsDashboard({
 }) {
   const [dashboard, setDashboard] = useState<DashboardApi | undefined>();
   const [handledRefreshCount, setHandledRefreshCount] = useState(refreshCount);
+  // The dashboard the published API belongs to: a late cleanup of a replaced one must not clear it.
+  const publishedForRef = useRef<string | undefined>();
   const { indices, isLoading: isIndicesLoading } = useIndices();
 
   const result = useMemo(() => {
@@ -86,16 +88,19 @@ export function VersionsDashboard({
     (api: DashboardApi) => {
       // A dashboard without a saved object starts in edit mode whatever its initial input says.
       api.setViewMode('view');
+      publishedForRef.current = dashboardKey;
       setDashboard(api);
       onApiChange?.(api);
     },
-    [onApiChange]
+    [dashboardKey, onApiChange]
   );
 
   const onApiCleanup = useCallback(() => {
-    setDashboard(undefined);
-    onApiChange?.(undefined);
-  }, [onApiChange]);
+    if (publishedForRef.current === dashboardKey) {
+      setDashboard(undefined);
+      onApiChange?.(undefined);
+    }
+  }, [dashboardKey, onApiChange]);
 
   const getCreationOptions = useCallback(
     async (): Promise<DashboardCreationOptions> => ({

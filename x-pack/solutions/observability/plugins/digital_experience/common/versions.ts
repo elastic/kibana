@@ -15,7 +15,10 @@ export const BUSIEST_VERSION_ROWS = TOP_ROWS;
 /** The versions first seen last the table keeps next to the busiest, so a canary release shows. */
 export const NEWEST_VERSION_ROWS = 3;
 
-/** Sessions a version needs for its rates to be called better or worse than another's. */
+/**
+ * Recorded sessions (before they are scaled up by the sampling rate) a version needs for its rates
+ * to be called better or worse than another's.
+ */
 export const MIN_VERSION_SESSIONS = 50;
 
 /** How far before the time range a version counts as seen, to find when it first was. */
@@ -144,7 +147,8 @@ export const compareVersionMetrics = (
   baseline: VersionMetrics
 ): VersionMetricComparison[] => {
   const hasEnoughSessions =
-    selected.sessions >= MIN_VERSION_SESSIONS && baseline.sessions >= MIN_VERSION_SESSIONS;
+    selected.recordedSessions >= MIN_VERSION_SESSIONS &&
+    baseline.recordedSessions >= MIN_VERSION_SESSIONS;
   return VERSION_COMPARED_METRICS.map((metric) => {
     const value = metricValueOf(selected, metric);
     const baselineValue = metricValueOf(baseline, metric);

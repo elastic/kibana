@@ -49,6 +49,10 @@ interface VersionStats {
 const withoutVersionFilter = (filters: OverviewFilters = {}): OverviewFilters =>
   omit(filters, 'appVersion');
 
+/** The sessions that were recorded: the rows' counts as they are, not scaled up. */
+const recordedSessionsOf = (rows: readonly VersionCountsRow[]): number =>
+  rows.reduce((total, { sessions = 0 }) => total + sessions, 0);
+
 const countOf = (rows: readonly VersionCountsRow[], column: keyof VersionCountsRow): number =>
   extrapolatedCount(rows, (row) => {
     const value = row[column];
@@ -102,6 +106,7 @@ const getStats = async (
           lastSeen: latest(rows),
           metrics: {
             sessions: countOf(rows, 'sessions'),
+            recordedSessions: recordedSessionsOf(rows),
             pageLoads: countOf(rows, 'page_loads'),
             lcp: vitals?.lcp ?? null,
             inp: vitals?.inp ?? null,

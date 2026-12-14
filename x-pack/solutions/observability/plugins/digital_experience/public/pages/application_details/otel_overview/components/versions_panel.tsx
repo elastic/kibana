@@ -66,7 +66,7 @@ const LOW_SAMPLE_LABEL = i18n.translate('xpack.digitalExperience.overview.versio
 
 const lowSampleTooltip = i18n.translate('xpack.digitalExperience.overview.versions.lowSampleTip', {
   defaultMessage:
-    'Fewer than {min} sessions ran this version: its rates swing with a few sessions, so they are not called better or worse than another version’s. Canary and internal traffic often skew a young version.',
+    'Fewer than {min} recorded sessions ran this version: its rates swing with a few sessions, so they are not called better or worse than another version’s. Canary and internal traffic often skew a young version.',
   values: { min: MIN_VERSION_SESSIONS },
 });
 
@@ -140,7 +140,7 @@ export function VersionsPanel({
       // One line, so a version never wraps letter by letter
       className: 'eui-textNoWrap',
       minWidth: '16em',
-      render: (version: string, { sessions }: VersionTableRow) => (
+      render: (version: string, { recordedSessions }: VersionTableRow) => (
         <>
           <EuiLink
             onClick={() => onSelectVersion(version)}
@@ -153,7 +153,7 @@ export function VersionsPanel({
           >
             {version}
           </EuiLink>
-          {sessions < MIN_VERSION_SESSIONS && (
+          {recordedSessions < MIN_VERSION_SESSIONS && (
             <EuiToolTip content={lowSampleTooltip}>
               <EuiBadge
                 color="hollow"

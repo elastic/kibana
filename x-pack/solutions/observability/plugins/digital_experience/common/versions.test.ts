@@ -19,6 +19,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const metrics = (overrides: Partial<VersionMetrics> = {}): VersionMetrics => ({
   sessions: 1000,
+  recordedSessions: 1000,
   pageLoads: 2000,
   lcp: 2000,
   inp: 200,
@@ -187,12 +188,25 @@ describe('compareVersionMetrics', () => {
   });
 
   it('gives no verdict while either version has too few sessions, but still the values', () => {
-    const young = metrics({ sessions: MIN_VERSION_SESSIONS - 1, lcp: 9000 });
+    const young = metrics({
+      sessions: MIN_VERSION_SESSIONS - 1,
+      recordedSessions: MIN_VERSION_SESSIONS - 1,
+      lcp: 9000,
+    });
 
     const comparisons = byMetric(compareVersionMetrics(young, metrics()));
 
     expect(comparisons.lcp).toMatchObject({ value: 9000, delta: 7000, verdict: 'unknown' });
     expect(byMetric(compareVersionMetrics(metrics(), young)).lcp.verdict).toBe('unknown');
+  });
+
+  it('counts the sessions that were recorded, not the ones they stand for, so a sampled canary gets no verdict', () => {
+    // One recorded session at a 1% sampling rate stands for 100
+    const sampled = metrics({ sessions: 5000, recordedSessions: 3, lcp: 9000 });
+
+    const comparisons = byMetric(compareVersionMetrics(sampled, metrics()));
+
+    expect(comparisons.lcp).toMatchObject({ value: 9000, verdict: 'unknown' });
   });
 
   it('has no value, delta or verdict where there was no sample', () => {

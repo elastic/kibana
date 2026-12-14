@@ -25,6 +25,7 @@ const row = (overrides: Partial<VersionRow>): VersionRow => ({
   firstSeen: Date.UTC(2026, 11, 1),
   lastSeen: Date.UTC(2026, 11, 14),
   sessions: 1200,
+  recordedSessions: 1200,
   pageLoads: 2400,
   lcp: 2400,
   inp: 180,
@@ -40,6 +41,7 @@ const VERSIONS: VersionRow[] = [
     version: '4.14.0-canary',
     firstSeen: Date.UTC(2026, 11, 14) - DAY / 2,
     sessions: 7,
+    recordedSessions: 7,
     pageLoads: 12,
     lcp: null,
     cls: null,
@@ -47,7 +49,12 @@ const VERSIONS: VersionRow[] = [
     httpRequests: 0,
     failedHttpRequests: 0,
   }),
-  row({ version: '4.13.0', firstSeen: Date.UTC(2026, 11, 8), sessions: 600 }),
+  row({
+    version: '4.13.0',
+    firstSeen: Date.UTC(2026, 11, 8),
+    sessions: 600,
+    recordedSessions: 600,
+  }),
   row({ version: '4.12.0' }),
 ];
 
@@ -113,6 +120,12 @@ describe('VersionsPanel', () => {
     renderPanel();
 
     expect(screen.getAllByTestId('digitalExperienceOverviewVersionLowSample')).toHaveLength(1);
+  });
+
+  it('flags a sampled version by its recorded sessions, not the sessions they stand for', () => {
+    renderPanel({ versions: [row({ version: '5.0.0', sessions: 700, recordedSessions: 7 })] });
+
+    expect(screen.getByTestId('digitalExperienceOverviewVersionLowSample')).toBeInTheDocument();
   });
 
   it('opens the comparison of the version that is selected', () => {

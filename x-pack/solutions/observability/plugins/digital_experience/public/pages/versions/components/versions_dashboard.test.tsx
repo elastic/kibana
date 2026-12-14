@@ -161,6 +161,20 @@ describe('VersionsDashboard', () => {
     expect(mockRendererProps).not.toHaveBeenCalled();
   });
 
+  it('ignores the cleanup of a dashboard that was replaced', () => {
+    const onApiChange = jest.fn();
+    const { update } = renderDashboard({ onApiChange });
+    const staleCleanup = lastProps().onApiCleanup;
+
+    update({ environment: 'staging' });
+    const api = publishApi();
+    act(() => staleCleanup?.());
+    update({ environment: 'staging', refreshCount: 1 });
+
+    expect(onApiChange).toHaveBeenLastCalledWith(api);
+    expect(api.forceRefresh).toHaveBeenCalledTimes(1);
+  });
+
   it('says so when the panels cannot be built', () => {
     jest.mocked(buildVersionsPanels).mockImplementation(() => {
       throw new Error('bad query');

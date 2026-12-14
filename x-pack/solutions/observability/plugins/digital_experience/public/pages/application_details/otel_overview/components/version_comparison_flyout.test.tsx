@@ -24,6 +24,7 @@ jest.mock('../../../../hooks/use_application_data');
 
 const metrics = (overrides: Partial<VersionMetrics> = {}): VersionMetrics => ({
   sessions: 1000,
+  recordedSessions: 1000,
   pageLoads: 2000,
   lcp: 2000,
   inp: 200,
@@ -141,7 +142,11 @@ describe('VersionComparisonFlyout', () => {
     mockData({
       response: {
         ...RESPONSE,
-        version: rowOf('4.13.0', Date.UTC(2026, 11, 8), { sessions: 5, lcp: 9000 }),
+        version: rowOf('4.13.0', Date.UTC(2026, 11, 8), {
+          sessions: 500,
+          recordedSessions: 5,
+          lcp: 9000,
+        }),
       },
     });
 
@@ -153,6 +158,36 @@ describe('VersionComparisonFlyout', () => {
     expect(
       screen.queryByTestId('digitalExperienceOverviewVersionVerdict-lcp')
     ).not.toBeInTheDocument();
+  });
+
+  it('falls back to all the versions before it when the one before it has no traffic', () => {
+    mockData({ response: { ...RESPONSE, previous: null } });
+
+    renderFlyout();
+
+    // The selector stays, with the pooled baseline selected and the previous one disabled
+    expect(screen.getByTestId('digitalExperienceOverviewVersionBaseline-previous')).toBeDisabled();
+    expect(
+      screen.getByTestId('digitalExperienceOverviewVersionComparisonTable')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewVersionFirst')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewVersionVerdict-lcp')).toBeInTheDocument();
+  });
+
+  it('keeps the verdict of a change from zero, which has no share to show', () => {
+    mockData({
+      response: {
+        ...RESPONSE,
+        version: rowOf('4.13.0', Date.UTC(2026, 11, 8), { jsErrors: 40 }),
+        previous: rowOf('4.12.0', Date.UTC(2026, 11, 1), { jsErrors: 0 }),
+      },
+    });
+
+    renderFlyout();
+
+    expect(
+      screen.getByTestId('digitalExperienceOverviewVersionVerdict-jsErrorsPerLoad')
+    ).toHaveTextContent(/^Worse$/);
   });
 
   it('has nothing to compare the first version with, and none of its groups are new', () => {

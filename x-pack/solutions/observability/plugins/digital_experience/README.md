@@ -817,8 +817,9 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   opens a flyout (`GET .../overview/versions/comparison?version=`) that compares it with the version
   first seen right before it, or with all of those before it pooled, and lists the JS error groups
   that the version brought: groups of the Errors tab (the same fingerprint) that have errors in the
-  version and in none of the versions before it. A version needs 50 sessions, and so does the one
-  it is compared with, for a change to be called better or worse (`compareVersionMetrics`); canary
+  version and in none of the versions before it. A version needs 50 recorded sessions (before they
+  are scaled up by the sampling rate), and so does the one it is compared with, for a change to be
+  called better or worse (`compareVersionMetrics`); canary
   and internal traffic skew a young version, so the sessions are shown, and a version below the
   floor says so. A change within the noise (`negligible_change.ts`) reads as the same. Errors with
   minified stack frames can look new in every build, until stack traces are readable.

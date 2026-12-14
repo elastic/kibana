@@ -179,6 +179,7 @@ const versionRow = (version: string, firstSeen: number, sessions: number): Versi
   firstSeen,
   lastSeen: firstSeen + 1000,
   sessions,
+  recordedSessions: sessions,
   pageLoads: sessions * 2,
   lcp: 2400,
   inp: 180,
