@@ -73,17 +73,20 @@ const mockData = (data: Partial<ReturnType<typeof useApplicationData>>) =>
     ...data,
   } as ReturnType<typeof useApplicationData>);
 
-const renderFlyout = () =>
+const renderFlyout = (version = '4.13.0') =>
   render(
     <VersionComparisonFlyout
       serviceName="storefront-web"
-      version="4.13.0"
+      version={version}
       searchParams={{}}
       onClose={jest.fn()}
     />,
     { wrapper: Providers }
   );
 
+const sessionsHref = jest.fn(
+  (query: { appVersion?: string } = {}) => `/sessions?appVersion=${query.appVersion}`
+);
 const versionErrorsHref = jest.fn(
   (version: string, errorGroup?: string) =>
     `/errors?version=${version}${errorGroup ? `&errorGroup=${errorGroup}` : ''}`
@@ -92,7 +95,9 @@ const versionErrorsHref = jest.fn(
 beforeEach(() => {
   jest
     .mocked(useApplicationLinks)
-    .mockReturnValue({ versionErrorsHref } as unknown as ReturnType<typeof useApplicationLinks>);
+    .mockReturnValue({ versionErrorsHref, sessionsHref } as unknown as ReturnType<
+      typeof useApplicationLinks
+    >);
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
@@ -121,11 +126,15 @@ describe('VersionComparisonFlyout', () => {
     );
   });
 
-  it('links to the errors of the version, and each new error group to its group in them', () => {
+  it('links to the errors and the sessions of the version, and each new error group to its group in them', () => {
     mockData({ response: RESPONSE });
 
     renderFlyout();
 
+    expect(screen.getByTestId('digitalExperienceOverviewVersionSessionsLink')).toHaveAttribute(
+      'href',
+      '/sessions?appVersion=4.13.0'
+    );
     expect(screen.getByTestId('digitalExperienceOverviewVersionErrorsLink')).toHaveAttribute(
       'href',
       '/errors?version=4.13.0'
@@ -135,6 +144,15 @@ describe('VersionComparisonFlyout', () => {
       '/errors?version=4.13.0&errorGroup=abc',
       '/errors?version=4.13.0&errorGroup=def',
     ]);
+  });
+
+  it('has no sessions link for a version the Sessions tab cannot filter by', () => {
+    mockData({ response: RESPONSE });
+
+    renderFlyout('v'.repeat(300));
+
+    expect(screen.queryByTestId('digitalExperienceOverviewVersionSessionsLink')).toBeNull();
+    expect(screen.getByTestId('digitalExperienceOverviewVersionErrorsLink')).toBeInTheDocument();
   });
 
   it('compares with all the versions before it when asked', () => {

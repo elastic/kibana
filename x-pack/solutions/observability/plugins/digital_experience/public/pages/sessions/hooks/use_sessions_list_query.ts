@@ -34,6 +34,7 @@ export interface SessionsListState {
   browser?: string;
   os?: string;
   country?: string;
+  appVersion?: string;
   entryPage?: string;
   facets?: string;
   withJsErrors: boolean;
@@ -56,6 +57,7 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   browser: query.browser,
   os: query.os,
   country: query.country,
+  appVersion: query.appVersion,
   entryPage: query.entryPage,
   facets: query.facets,
   withJsErrors: query.withJsErrors ?? false,

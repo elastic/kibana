@@ -30,6 +30,6 @@ export const overviewQueryProps = {
 };
 
 /** The filters the Sessions list has too, and so the tabs' links keep. */
-export const SHARED_FILTER_NAMES = ['browser', 'os', 'country'] as const;
+export const SHARED_FILTER_NAMES = ['browser', 'os', 'country', 'appVersion'] as const;
 
 export const overviewQueryRt = t.partial(overviewQueryProps);

@@ -78,7 +78,7 @@ import { EMPTY_USAGE, usageRequestOf } from './utils/usage_request';
 import { versionsRequestOf } from './utils/versions_request';
 
 /** The filters the Sessions tab has no filter for. */
-const DEVICE_AND_VERSION_FILTER_NAMES = ['device', 'appVersion'] as const;
+const DEVICE_FILTER_NAMES = ['device'] as const;
 
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.overview.fetchErrorTitle', {
   defaultMessage: 'Could not load the Overview',
@@ -442,9 +442,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const selectFilterValue = (name: OverviewFilterName, value: string) =>
     setFilter(name, toggleFilterValue(filters[name] ?? [], value, false));
 
-  const isDrilldownBroader = DEVICE_AND_VERSION_FILTER_NAMES.some(
-    (name) => (filters[name] ?? []).length > 0
-  );
+  const isDrilldownBroader = DEVICE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
 
   const refreshAll = () => {
     setLastReloadRequestTime(Date.now());

@@ -114,10 +114,16 @@ function FrustrationBody({
   const { environment } = useEnvironment();
   const isDashboardAvailable = useFrustrationDashboardAvailable();
   const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
-  // The panel counts every browser, OS and country; the Overview's filters in the URL are only
+  // The panel counts every browser, OS, country and app version; the Overview's filters in the URL are only
   // for the back link, so its rows must not narrow the sessions to them.
   const unfilteredSessionsHref = (sessionsQuery: SessionsListUrlQuery = {}) =>
-    sessionsHref({ browser: undefined, os: undefined, country: undefined, ...sessionsQuery });
+    sessionsHref({
+      browser: undefined,
+      os: undefined,
+      country: undefined,
+      appVersion: undefined,
+      ...sessionsQuery,
+    });
   const [refreshCount, setRefreshCount] = useState(0);
   const sessionSource = useFrustrationSessionSource(
     Date.parse(getDateISORange({ from: timeRange.rangeFrom, to: timeRange.rangeTo }).startDate),

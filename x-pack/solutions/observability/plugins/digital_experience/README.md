@@ -832,7 +832,7 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   minified stack frames can look new in every build, until stack traces are readable.
   The flyout links to the Errors tab narrowed to the version (the other filters stay, a selected
   app version is replaced), and each new error group opens its group there
-  (`versionErrorsHref` of `useApplicationLinks`).
+  (`versionErrorsHref` of `useApplicationLinks`); and to the Sessions tab on the version.
   The panel's **View dashboard** link opens the Versions page below,
   which charts the versions over time.
 
@@ -1056,7 +1056,10 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   time range until a refresh or a change of scope or filters. Paging and sorting keep those bounds.
 - **Filters:** the toolbar above the tiles shares the Overview's environment and date pickers,
   quick filters and searchable **All filters** flyout. Quick controls prioritize duration, Replay,
-  browser, country and entry page. The flyout also includes OS. The toolbar includes a debounced
+  browser, country, app version and entry page. The flyout also includes OS. A session's app version
+  is the one its latest event reports (`service.version` of the summary), so a session that spans a
+  release counts for the newer version, and the Overview's app version filter carries over like the
+  other shared filters. The toolbar includes a debounced
   search (session ID, user, pages, browser, OS, location) and a **Replay** toggle
   (sessions with a recording; `withReplay`, which
   reads the summary's `has_replay`, so it

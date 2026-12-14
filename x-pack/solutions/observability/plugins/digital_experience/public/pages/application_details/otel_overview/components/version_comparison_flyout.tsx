@@ -10,6 +10,8 @@ import {
   EuiBadge,
   EuiBasicTable,
   EuiButtonGroup,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiFlyout,
   EuiFlyoutBody,
   EuiFlyoutHeader,
@@ -49,6 +51,7 @@ import { useApplicationLinks } from '../../../../hooks/use_application_links';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { EVENTS_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../../labels';
 import { metricColumnPreset } from '../../../../utils/column_presets';
+import { appVersionFilterRt } from '../../../../utils/sessions_list_query';
 import {
   VERSION_METRIC_LABELS,
   isVitalMetric,
@@ -218,7 +221,10 @@ export function VersionComparisonFlyout({
   );
   const { response, isLoading, error, refresh } = useApplicationData(serviceName, request);
   const { formatDate } = useFormatters();
-  const { versionErrorsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
+  const { versionErrorsHref, sessionsHref } = useApplicationLinks(
+    serviceName,
+    APPLICATION_SOURCE.otel
+  );
 
   return (
     <EuiFlyout
@@ -241,18 +247,38 @@ export function VersionComparisonFlyout({
           </EuiText>
         )}
         <EuiSpacer size="s" />
-        <EuiText size="s">
-          <EuiLink
-            href={versionErrorsHref(version)}
-            data-test-subj="digitalExperienceOverviewVersionErrorsLink"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
-              element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_ERRORS_LINK,
-            })}
-          >
-            {VIEW_ERRORS_LABEL}
-          </EuiLink>
-        </EuiText>
+        <EuiFlexGroup gutterSize="m" responsive={false} wrap>
+          {appVersionFilterRt.is(version) && (
+            <EuiFlexItem grow={false}>
+              <EuiText size="s">
+                <EuiLink
+                  href={sessionsHref({ appVersion: version })}
+                  data-test-subj="digitalExperienceOverviewVersionSessionsLink"
+                  {...getEbtProps({
+                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS,
+                    element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_SESSIONS_LINK,
+                  })}
+                >
+                  {VIEW_SESSIONS_LABEL}
+                </EuiLink>
+              </EuiText>
+            </EuiFlexItem>
+          )}
+          <EuiFlexItem grow={false}>
+            <EuiText size="s">
+              <EuiLink
+                href={versionErrorsHref(version)}
+                data-test-subj="digitalExperienceOverviewVersionErrorsLink"
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
+                  element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_ERRORS_LINK,
+                })}
+              >
+                {VIEW_ERRORS_LABEL}
+              </EuiLink>
+            </EuiText>
+          </EuiFlexItem>
+        </EuiFlexGroup>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         {error ? (
@@ -385,6 +411,11 @@ function ComparisonBody({
     </>
   );
 }
+
+const VIEW_SESSIONS_LABEL = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.viewSessions',
+  { defaultMessage: 'View the sessions of this version' }
+);
 
 const VIEW_ERRORS_LABEL = i18n.translate(
   'xpack.digitalExperience.overview.versions.comparison.viewErrors',
