@@ -15,6 +15,7 @@ import type {
 import { OccWriter, isElasticsearchWriteConflict } from '@kbn/occ';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type {
+  ConversationGetOptions,
   ConversationListOptions,
   ConversationListResult,
   ConversationOrigin,
@@ -203,7 +204,10 @@ type ConversationWriteEmission =
   | { emit: false; source?: never };
 
 export interface ConversationClient {
-  get(conversationId: string): Promise<ConversationWithPermissions>;
+  get(
+    conversationId: string,
+    options?: ConversationGetOptions
+  ): Promise<ConversationWithPermissions>;
   getWithVersion(conversationId: string): Promise<ConversationWithVersion>;
   peekVersion(conversationId: string): Promise<{ seqNo: number; primaryTerm: number }>;
   /** Atomically validates the active execution and appends an idempotent steer. */
@@ -866,18 +870,27 @@ class ConversationClientImpl implements ConversationClient {
     ];
   }
 
-  async get(conversationId: string): Promise<ConversationWithPermissions> {
+  async get(
+    conversationId: string,
+    { excludeThreadParentHistory = false }: ConversationGetOptions = {}
+  ): Promise<ConversationWithPermissions> {
     const { document, authorizingConversation } = await this.getDocumentWithAccess({
       conversationId,
       access: 'converse',
     });
 
-    return toResponseConversation({
+    const conversation = toResponseConversation({
       document,
       user: this.getUser(),
       resolveTemplate: getTemplate,
       authorizingConversation,
     });
+
+    if (!excludeThreadParentHistory || !isThread(conversation)) {
+      return conversation;
+    }
+
+    return threadWithoutParentHistory(conversation);
   }
 
   async getWithVersion(conversationId: string): Promise<ConversationWithVersion> {

@@ -1231,6 +1231,45 @@ describe('ConversationClient', () => {
         await expect(client.get(THREAD_ID)).resolves.not.toHaveProperty('feedback');
       });
     });
+
+    describe('parent history', () => {
+      const threadStarted = threadStartedEvent(THREAD_ID, {
+        created_at: '2026-01-01T00:02:00.000Z',
+        actor: { type: EventActorType.user, id: 'user-1' },
+      });
+
+      const serveThreadWithParentHistory = () =>
+        serveDocuments(
+          createConversationDocument({
+            id: THREAD_ID,
+            hasAccessControl: false,
+            parentConversation: { id: PARENT_ID, relation: ConversationParentRelation.thread },
+            schemaVersion: CONVERSATION_SCHEMA_VERSION,
+            events: [
+              ...completedRoundTimeline('r1'),
+              threadStarted,
+              ...completedRoundTimeline('r2'),
+            ],
+          }),
+          parentDocument({ userId: 'user-1', username: 'test-user' })
+        );
+
+      it('returns the history copied from the parent by default', async () => {
+        serveThreadWithParentHistory();
+
+        const { events } = await client.get(THREAD_ID);
+
+        expect(events?.[0]).toEqual(completedRoundTimeline('r1')[0]);
+      });
+
+      it('leaves out the history copied from the parent when asked', async () => {
+        serveThreadWithParentHistory();
+
+        const { events } = await client.get(THREAD_ID, { excludeThreadParentHistory: true });
+
+        expect(events).toEqual([threadStarted, ...completedRoundTimeline('r2')]);
+      });
+    });
   });
 
   describe('list with threads', () => {

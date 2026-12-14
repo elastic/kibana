@@ -745,6 +745,11 @@ export const isThread = (
 ): conversation is Required<Pick<Conversation, 'parent_conversation'>> =>
   conversation?.parent_conversation?.relation === ConversationParentRelation.thread;
 
+export interface ConversationGetOptions {
+  /** Leaves out the history a thread copied from its parent. */
+  excludeThreadParentHistory?: boolean;
+}
+
 export interface ConversationRoundOrigin {
   /** External system the round input came from. */
   type: ConversationOriginType;
