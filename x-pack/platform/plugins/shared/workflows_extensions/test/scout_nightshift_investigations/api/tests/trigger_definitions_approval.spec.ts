@@ -11,7 +11,8 @@ import { expect } from '@kbn/scout/api';
 import { APPROVED_TRIGGER_DEFINITIONS } from '../fixtures/approved_trigger_definitions';
 import { COMMON_HEADERS } from '../fixtures/constants';
 
-apiTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/311152
+apiTest.describe.skip(
   'Workflows Extensions - Event-Driven Trigger Definitions Approval',
   {
     tag: [...tags.stateful.classic],

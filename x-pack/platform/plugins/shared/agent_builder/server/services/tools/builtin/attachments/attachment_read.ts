@@ -123,7 +123,11 @@ export const createAttachmentReadTool = ({
       {
         ...result,
         data: {
-          summary: `Read ${data.type || 'attachment'} "${attachmentId}" v${data.version ?? '?'}`,
+          summary: `Read ${data.type || 'attachment'} "${attachmentId}" v${
+            data.version ?? '?'
+          }. The full content was returned by this call and was available when you answered in that turn. It was removed from the conversation history only afterwards. Call ${
+            attachmentTools.read
+          } again to see the details.`,
           attachment_id: attachmentId,
           type: data.type,
           version: data.version,

@@ -105,7 +105,6 @@ import type {
   GetAssetCriticalityRecordResponse,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/get_asset_criticality.gen';
 import type { GetAssetCriticalityStatusResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/get_asset_criticality_status.gen';
-import type { GetPrivilegedAccessDetectionPackageStatusResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/privileged_access_detection/status.gen';
 import type {
   GetRiskScoreHistoryRequestQueryInput,
   GetRiskScoreHistoryResponse,
@@ -119,7 +118,6 @@ import type {
   GetWatchlistEntitySourceResponse,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/get.gen';
 import type { InitMonitoringEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/engine/init.gen';
-import type { InstallPrivilegedAccessDetectionPackageResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/privileged_access_detection/install.gen';
 import type {
   InternalUploadAssetCriticalityV2CsvResponse,
   UploadAssetCriticalityRecordsResponse,
@@ -819,33 +817,6 @@ Get an entity source configuration by ID.
     });
   },
   /**
-   * Returns the installation and ML module setup status of the privileged access detection package, along with the state of each associated ML job.
-   */
-  async getPrivilegedAccessDetectionPackageStatus<TResponseType extends ScoutResponseType = 'json'>(
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<
-    ApiClientResponse<
-      ScoutResponseBody<TResponseType, GetPrivilegedAccessDetectionPackageStatusResponse>
-    >
-  > {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/api/entity_analytics/privileged_user_monitoring/pad/status`;
-
-    return apiClient.get<
-      ScoutResponseBody<TResponseType, GetPrivilegedAccessDetectionPackageStatusResponse>
-    >(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: options.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  /**
    * Returns time-ordered historical risk score entries from the risk score time-series index for a given entity.
    */
   async getRiskScoreHistory<TResponseType extends ScoutResponseType = 'json'>(
@@ -914,7 +885,7 @@ Get an entity source configuration by ID.
     });
   },
   /**
-   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.
+   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   async initMonitoringEngine<TResponseType extends ScoutResponseType = 'json'>(
     options: ScoutApiRequestOptions<TResponseType> = {}
@@ -924,33 +895,6 @@ Get an entity source configuration by ID.
     const path = `${basePath}/api/entity_analytics/monitoring/engine/init`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, InitMonitoringEngineResponse>>(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: options.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  /**
-   * Installs the privileged access detection integration package and sets up the associated ML modules required for the Entity Analytics privileged user monitoring experience.
-   */
-  async installPrivilegedAccessDetectionPackage<TResponseType extends ScoutResponseType = 'json'>(
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<
-    ApiClientResponse<
-      ScoutResponseBody<TResponseType, InstallPrivilegedAccessDetectionPackageResponse>
-    >
-  > {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/api/entity_analytics/privileged_user_monitoring/pad/install`;
-
-    return apiClient.post<
-      ScoutResponseBody<TResponseType, InstallPrivilegedAccessDetectionPackageResponse>
-    >(path, {
       headers: {
         'kbn-xsrf': 'true',
         [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
@@ -1248,7 +1192,7 @@ Check if the current user has all required permissions for Privilege Monitoring.
     );
   },
   /**
-   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle.
+   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   async scheduleMonitoringEngine<TResponseType extends ScoutResponseType = 'json'>(
     options: ScoutApiRequestOptions<TResponseType> = {}

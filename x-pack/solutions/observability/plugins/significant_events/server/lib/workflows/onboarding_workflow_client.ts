@@ -6,6 +6,7 @@
  */
 
 import { setTimeout as delay } from 'timers/promises';
+import { chunk } from 'lodash';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { ExecutionStatus, isTerminalStatus, NonTerminalExecutionStatuses } from '@kbn/workflows';
 import type { WorkflowExecutionDto, WorkflowExecutionListItemDto } from '@kbn/workflows';
@@ -16,7 +17,10 @@ import {
 } from '@kbn/workflows/managed';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import {
+  ONBOARDING_BLOCKER_CODES,
   SignificantEventsWorkflowStatus,
+  type OnboardingBlockerCode,
+  type SignificantEventsWorkflowCancellation,
   type SignificantEventsWorkflowStatusResult,
   type KIsOnboardingResult,
   type KIsOnboardingStatusResult,
@@ -113,7 +117,17 @@ interface OnboardingWorkflowOutputContext {
   persistedQueries: GeneratedSignificantEventQuery[];
   queriesTokensUsed: ChatCompletionTokenCount;
   keepAliveRefreshed: number;
+  reason: unknown;
+  detail: unknown;
 }
+
+const isOnboardingBlockerCode = (value: unknown): value is OnboardingBlockerCode =>
+  ONBOARDING_BLOCKER_CODES.some((code) => code === value);
+
+const readOnboardingOutput = (
+  execution: Pick<WorkflowExecutionListItemDto, 'context'>
+): Partial<OnboardingWorkflowOutputContext> =>
+  (execution.context?.output as Partial<OnboardingWorkflowOutputContext> | undefined) ?? {};
 
 /**
  * Nested domain representation of a completed onboarding run, grouped by step.
@@ -294,6 +308,8 @@ const hasBothStepsEnabled = (inputs: unknown): boolean =>
   'skipQueries' in inputs &&
   inputs.skipQueries === false;
 
+const CANCELLATION_FETCH_CONCURRENCY = 10;
+
 /** How long a cancel waits for the source's runs to stop. */
 const CANCEL_WAIT_TIMEOUT_MS = 30_000;
 const CANCEL_WAIT_POLL_INTERVAL_MS = 1_000;
@@ -453,21 +469,57 @@ export class SignificantEventsKIsOnboardingClient {
       ignoreStartedBefore: queryUpdatedAt,
     });
 
+    if (result.status === SignificantEventsWorkflowStatus.Canceled) {
+      const cancellation = await this.getCancellation({ executionId: result.executionId, request });
+      return cancellation ? { ...result, cancellation } : result;
+    }
     if (result.status !== SignificantEventsWorkflowStatus.Completed) {
       return result;
     }
 
+    const output = await this.getOutput({ executionId: result.executionId, request });
+    const { features, queries, keepAlive } = parseWorkflowOutput(output ?? {});
+    return { ...result, features, queries, keepAlive };
+  }
+
+  private async getOutput({
+    executionId,
+    request,
+  }: {
+    executionId: string;
+    request: KibanaRequest;
+  }): Promise<Partial<OnboardingWorkflowOutputContext> | null> {
     const fullExecution = await this.workflowExecutionService.getExecution({
       request,
-      id: result.executionId,
+      id: executionId,
       spaceId: request.spaceId,
-      options: { includeOutput: true },
+      options: { omitStepExecutions: true },
     });
-    const ctx = (fullExecution?.context ?? {}) as {
-      output?: Partial<OnboardingWorkflowOutputContext>;
-    };
-    const { features, queries, keepAlive } = parseWorkflowOutput(ctx.output ?? {});
-    return { ...result, features, queries, keepAlive };
+    return fullExecution && readOnboardingOutput(fullExecution);
+  }
+
+  private async getCancellation(args: {
+    executionId: string;
+    request: KibanaRequest;
+  }): Promise<SignificantEventsWorkflowCancellation | undefined> {
+    try {
+      const output = await this.getOutput(args);
+      if (!output) {
+        this.logger.debug(
+          `Onboarding execution ${args.executionId} not found or not readable; omitting cancellation details`
+        );
+        return undefined;
+      }
+      const { reason: code, detail } = output;
+      return isOnboardingBlockerCode(code)
+        ? { code, ...(typeof detail === 'string' && { reason: detail }) }
+        : undefined;
+    } catch (error) {
+      this.logger.debug(
+        `Could not read cancellation details for onboarding execution ${args.executionId}: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return undefined;
+    }
   }
 
   /**
@@ -477,8 +529,7 @@ export class SignificantEventsKIsOnboardingClient {
    * Collapses all onboarding executions via {@link getRecentExecutions} and
    * filters to the requested slugs in memory (the management API can't filter
    * by a set of concurrency keys). Sources with no execution map to
-   * `NotStarted`. Unlike {@link getStatus}, the completed output is omitted so
-   * no extra per-source fetch is needed.
+   * `NotStarted`. Unlike {@link getStatus}, the completed output is omitted.
    */
   async getStatuses({
     sources,
@@ -506,6 +557,7 @@ export class SignificantEventsKIsOnboardingClient {
     }
 
     const executions = await this.getRecentExecutions(request);
+    const blockerExecutionIds = new Set<string>();
 
     for (const execution of executions) {
       if (execution.concurrencyGroupKey === undefined) {
@@ -523,6 +575,32 @@ export class SignificantEventsKIsOnboardingClient {
         execution,
         workflowId: SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW_ID,
       });
+      if (
+        execution.status === ExecutionStatus.CANCELLED &&
+        isOnboardingBlockerCode(execution.cancellationReason)
+      ) {
+        blockerExecutionIds.add(execution.id);
+      }
+    }
+
+    const cancelled = Object.entries(statuses).flatMap(([sourceId, status]) =>
+      status.status === SignificantEventsWorkflowStatus.Canceled &&
+      blockerExecutionIds.has(status.executionId)
+        ? [{ sourceId, status }]
+        : []
+    );
+    for (const batch of chunk(cancelled, CANCELLATION_FETCH_CONCURRENCY)) {
+      await Promise.all(
+        batch.map(async ({ sourceId, status }) => {
+          const cancellation = await this.getCancellation({
+            executionId: status.executionId,
+            request,
+          });
+          if (cancellation) {
+            statuses[sourceId] = { ...status, cancellation };
+          }
+        })
+      );
     }
 
     return statuses;

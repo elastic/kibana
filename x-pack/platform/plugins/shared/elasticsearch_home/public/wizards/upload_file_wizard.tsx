@@ -5,12 +5,19 @@
  * 2.0.
  */
 
-import React from 'react';
-import { EuiText } from '@elastic/eui';
+import React, { useState } from 'react';
+import { EuiButton, EuiFlexItem, EuiPanel, EuiText } from '@elastic/eui';
+import type { FileUploadResults } from '@kbn/file-upload-common';
 import { i18n } from '@kbn/i18n';
+import {
+  INDEX_MANAGEMENT_LOCATOR_ID,
+  type IndexManagementLocatorParams,
+} from '@kbn/index-management-shared-types';
+import { FileUploader } from '../components/upload_file/file_uploader';
+import { UploadFileSearch } from '../components/upload_file/search/upload_file_search';
+import { useHomeServices, useTelemetryId } from '../context';
 import { WizardPage } from './wizard_page';
 import type { WizardDocumentationEntry, WizardStep } from './wizard_page';
-import { WizardStepPlaceholder } from './wizard_step_placeholder';
 import { UPLOAD_FILE_WIZARD_TITLE } from './translations';
 
 const UPLOAD_FILE_DOCUMENTATION: readonly WizardDocumentationEntry[] = [
@@ -39,31 +46,45 @@ const UPLOAD_FILE_DOCUMENTATION: readonly WizardDocumentationEntry[] = [
 ];
 
 export const UploadFileWizard = () => {
+  const { share } = useHomeServices();
+  const getTelemetryId = useTelemetryId();
+  const [uploadedResults, setUploadedResults] = useState<FileUploadResults | null>(null);
+  const isUploaded = uploadedResults !== null;
+  const indexManagementLocator = share.url.locators.get<IndexManagementLocatorParams>(
+    INDEX_MANAGEMENT_LOCATOR_ID
+  );
+
   const steps: WizardStep[] = [
     {
       title: i18n.translate('xpack.elasticsearchHome.uploadFileWizard.addFileTitle', {
         defaultMessage: 'Add your data',
       }),
-      children: (
-        <WizardStepPlaceholder
-          message={i18n.translate('xpack.elasticsearchHome.uploadFileWizard.addFilePlaceholder', {
-            defaultMessage: 'This step is coming soon.',
-          })}
-          data-test-subj="elasticsearchHomeUploadFileAddFilePlaceholder"
-        />
-      ),
+      status: isUploaded ? 'complete' : 'current',
+      children: <FileUploader onAllDocsSearchable={setUploadedResults} />,
     },
     {
       title: i18n.translate('xpack.elasticsearchHome.uploadFileWizard.searchTitle', {
         defaultMessage: 'Search your data',
       }),
-      children: (
-        <WizardStepPlaceholder
-          message={i18n.translate('xpack.elasticsearchHome.uploadFileWizard.searchPlaceholder', {
-            defaultMessage: 'This step is coming soon.',
-          })}
+      status: isUploaded ? 'current' : 'incomplete',
+      children: uploadedResults ? (
+        <UploadFileSearch uploadResults={uploadedResults} />
+      ) : (
+        <EuiPanel
+          color="subdued"
+          hasShadow={false}
+          paddingSize="l"
           data-test-subj="elasticsearchHomeUploadFileSearchPlaceholder"
-        />
+        >
+          <EuiText size="s" textAlign="center" color="subdued">
+            <p>
+              {i18n.translate(
+                'xpack.elasticsearchHome.uploadFileWizard.searchPlaceholderDescription',
+                { defaultMessage: 'Finish uploading a file to see your search options' }
+              )}
+            </p>
+          </EuiText>
+        </EuiPanel>
       ),
     },
   ];
@@ -77,12 +98,33 @@ export const UploadFileWizard = () => {
           <p>
             {i18n.translate('xpack.elasticsearchHome.uploadFileWizard.pageDescription', {
               defaultMessage:
-                'Start searching quickly by uploading a file directly to an index. Elasticsearch infers the fields, so you can search without writing a mapping.',
+                'Upload CSV, TSV, PDF, Newline-delimited JSON, plain text and log files and we create the index from them. Review the fields, then search your data.',
             })}
           </p>
         </EuiText>
       }
       steps={steps}
+      footerActions={
+        uploadedResults && indexManagementLocator ? (
+          <EuiFlexItem grow={false}>
+            <EuiButton
+              fill
+              onClick={() =>
+                indexManagementLocator.navigate({
+                  page: 'index_details',
+                  indexName: uploadedResults.index,
+                })
+              }
+              data-test-subj="elasticsearchHomeUploadFileViewIndexButton"
+              data-telemetry-id={getTelemetryId('uploadFile-viewIndex')}
+            >
+              {i18n.translate('xpack.elasticsearchHome.uploadFileWizard.viewIndexButtonLabel', {
+                defaultMessage: 'View index',
+              })}
+            </EuiButton>
+          </EuiFlexItem>
+        ) : undefined
+      }
       documentation={UPLOAD_FILE_DOCUMENTATION}
     />
   );
