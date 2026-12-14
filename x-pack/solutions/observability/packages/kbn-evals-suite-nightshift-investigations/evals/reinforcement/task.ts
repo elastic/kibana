@@ -644,7 +644,9 @@ export const runReinforcementExample = async ({
       rollback_error: rollback,
     };
   }
-  await releaseEvalSandbox(fetch, conversationId);
+  // Note: replay runs do not create an Agent Builder conversation (conversationId is a synthetic
+  // replay-* provenance id), and the decision_tree_reinforce workflow step already releases its
+  // own single-shot UUID sandbox in its finally block.
   return result;
 };
 
