@@ -53,6 +53,7 @@ export const createEmbeddableStartMock = (): jest.Mocked<EmbeddableStart> => ({
       ...transforms,
       schema: registration?.getSchema?.(mockGetDrilldownsSchema),
       pinnedSchema: registration?.getPinnedSchema?.(mockGetDrilldownsSchema),
+      getReplacementPanel: registration?.getReplacementPanel,
     };
   }),
 });

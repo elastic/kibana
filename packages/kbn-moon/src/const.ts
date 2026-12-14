@@ -39,3 +39,12 @@ export const MOON_CONST = {
   TASK_NAME_LINT: 'lint',
   FILE_GROUP_SRC: 'src',
 };
+
+/**
+ * Plugins whose registry suites snapshot registrations from their consumers. Consumers sit
+ * downstream of these plugins, so their registry test tasks depend on these tags instead.
+ */
+export const REGISTRY_PUBLISHER_TAGS: Readonly<Record<string, string>> = {
+  actions: 'actions-registry-publisher',
+  workflowsExtensions: 'workflows-extensions-registry-publisher',
+};

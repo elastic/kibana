@@ -25,6 +25,7 @@ describe('workflow validation rules registry', () => {
         "foreachItemRuntimeType",
         "graphBuildError",
         "ignoredFetcherSetting",
+        "ignoredTimezoneSetting",
         "internalStepType",
         "invalidAssignmentOperator",
         "invalidCollectionPath",

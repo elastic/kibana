@@ -399,6 +399,43 @@ function deserializeMkdirsResponse(buf: Buffer): boolean[] {
 }
 
 // ---------------------------------------------------------------------------
+// FinishSession
+// ---------------------------------------------------------------------------
+
+export interface FinishSessionResult {
+  released: boolean;
+}
+
+export function serializeFinishSessionRequest(reason: string): Buffer {
+  return encodeStringField(1, reason);
+}
+
+export function deserializeFinishSessionResponse(buf: Buffer): FinishSessionResult {
+  let released = false;
+  let offset = 0;
+  while (offset < buf.length) {
+    const { value: tag, bytesRead: tb } = decodeVarint(buf, offset);
+    offset += tb;
+    const field = tag >>> 3;
+    const wireType = tag & 0x7;
+    if (wireType === 0) {
+      const { value, bytesRead: vb } = decodeVarint(buf, offset);
+      offset += vb;
+      if (field === 1) released = value !== 0;
+    } else if (wireType === 2) {
+      const { value: len, bytesRead: lb } = decodeVarint(buf, offset);
+      offset += lb;
+      offset += len;
+    } else if (wireType === 1) {
+      offset += 8;
+    } else if (wireType === 5) {
+      offset += 4;
+    }
+  }
+  return { released };
+}
+
+// ---------------------------------------------------------------------------
 // SandboxApiClient — one shared gRPC connection to sandbox-api.
 // Each method takes a conversationId injected as x-conversation-id metadata.
 // ---------------------------------------------------------------------------
@@ -451,6 +488,15 @@ const sandboxServiceDef: grpc.ServiceDefinition<any> = {
     responseSerialize: (res: Buffer) => res,
     responseDeserialize: (buf: Buffer) => deserializeMkdirsResponse(buf),
   },
+  finishSession: {
+    path: '/sandbox.SandboxService/FinishSession',
+    requestStream: false,
+    responseStream: false,
+    requestSerialize: (reason: string) => serializeFinishSessionRequest(reason),
+    requestDeserialize: (buf: Buffer) => buf,
+    responseSerialize: (res: Buffer) => res,
+    responseDeserialize: (buf: Buffer) => deserializeFinishSessionResponse(buf),
+  },
 };
 
 const SandboxServiceConstructor = grpc.makeClientConstructor(sandboxServiceDef, 'SandboxService');
@@ -470,7 +516,13 @@ const COMMAND_DEADLINE_MARGIN_MS = 10_000;
 const REQUEST_ID_HEADER = 'x-cloud-request-id';
 const MAX_REQUEST_ID_LENGTH = 128;
 
-type SandboxRpcMethod = 'runCommand' | 'statFiles' | 'readFiles' | 'writeFiles' | 'mkdirs';
+type SandboxRpcMethod =
+  | 'runCommand'
+  | 'statFiles'
+  | 'readFiles'
+  | 'writeFiles'
+  | 'mkdirs'
+  | 'finishSession';
 
 type UnaryRpc<TRequest, TResponse> = (
   request: TRequest,
@@ -681,6 +733,13 @@ export class SandboxApiClient {
 
   async mkdirs(conversationId: string, paths: string[]): Promise<SandboxRpcResult<boolean[]>> {
     return this.invoke('mkdirs', paths, conversationId, FILE_RPC_DEADLINE_MS);
+  }
+
+  async finishSession(
+    conversationId: string,
+    reason = ''
+  ): Promise<SandboxRpcResult<FinishSessionResult>> {
+    return this.invoke('finishSession', reason, conversationId, FILE_RPC_DEADLINE_MS);
   }
 
   close(): void {

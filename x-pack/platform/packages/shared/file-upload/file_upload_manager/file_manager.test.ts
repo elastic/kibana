@@ -26,16 +26,22 @@ jest.spyOn(FileUploadTelemetryService, 'generateId').mockReturnValue('test-sessi
 const data = {} as DataPublicPluginStart;
 const fileUpload = {} as FileUploadPluginStartApi;
 
-const createManager = () => {
+const createManager = (autoCreateDataView?: boolean, existingIndexName: string | null = null) => {
   const { analytics, http, notifications, application } = coreMock.createStart();
-  return new FileUploadManager({
-    analytics,
-    http,
-    notifications,
-    capabilities: { ...application.capabilities, indexPatterns: { save: true } },
-    data,
-    fileUpload,
-  });
+  return new FileUploadManager(
+    {
+      analytics,
+      http,
+      notifications,
+      capabilities: { ...application.capabilities, indexPatterns: { save: true } },
+      data,
+      fileUpload,
+    },
+    null,
+    autoCreateDataView,
+    true,
+    existingIndexName
+  );
 };
 
 const createFile = () =>
@@ -92,6 +98,31 @@ describe('FileUploadManager', () => {
 
       expect(emitted).toEqual([mappings]);
       subscription.unsubscribe();
+    });
+  });
+
+  describe('getAutoCreateDataView', () => {
+    it('creates a data view for a new index by default', () => {
+      expect(manager.getAutoCreateDataView()).toBe(true);
+    });
+
+    it('keeps data view creation off for a new index when the caller turns it off', () => {
+      const dataViewOffManager = createManager(false);
+      expect(dataViewOffManager.getAutoCreateDataView()).toBe(false);
+      dataViewOffManager.destroy();
+    });
+
+    it('never creates a data view for an existing index', () => {
+      const existingIndexManager = createManager(true, 'parks');
+      expect(existingIndexManager.getAutoCreateDataView()).toBe(false);
+      existingIndexManager.destroy();
+    });
+
+    it('goes back to the caller setting when switching from an existing index to a new one', () => {
+      const switchingManager = createManager(false, 'parks');
+      switchingManager.setExistingIndexName(null);
+      expect(switchingManager.getAutoCreateDataView()).toBe(false);
+      switchingManager.destroy();
     });
   });
 

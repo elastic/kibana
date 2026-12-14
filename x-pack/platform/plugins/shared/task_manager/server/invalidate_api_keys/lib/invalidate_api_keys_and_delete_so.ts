@@ -6,7 +6,7 @@
  */
 
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
-import { isMissingApiKey, isRevokedApiKey } from '@kbn/core-security-server';
+import { isExpiredApiKey, isMissingApiKey, isRevokedApiKey } from '@kbn/core-security-server';
 import type { ApiKeyIdAndSOId, UiamApiKeyAndSOId } from './get_api_key_ids_to_invalidate';
 import { invalidateAPIKeys, invalidateUiamAPIKeys } from './invalidate_api_keys';
 import type { ApiKeyInvalidationFn, UiamApiKeyInvalidationFn } from '../invalidate_api_keys_task';
@@ -75,6 +75,13 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
         if (isRevokedApiKey(response.result)) {
           logger.warn(
             `UIAM APIKey is already revoked, removing pending invalidation. ` +
+              `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
+            { tags: UIAM_LOGS_INVALIDATE_TAGS }
+          );
+        } else if (isExpiredApiKey(response.result)) {
+          // UIAM only lets a key revoke itself, and an expired key can no longer authenticate.
+          logger.warn(
+            `UIAM APIKey has expired, removing pending invalidation. ` +
               `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
             { tags: UIAM_LOGS_INVALIDATE_TAGS }
           );

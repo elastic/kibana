@@ -15,11 +15,14 @@
     "common/**/*",
     "public/**/*",
     "server/**/*",
+    "integration_tests/**/*",
     "test/**/*",
     "__mocks__/**/*"
   ],
   "kbn_references": [
     "@kbn/ols",
+    "@kbn/core-test-helpers-kbn-server",
+    "@kbn/test",
     "@kbn/app-header",
     "@kbn/cloud-plugin",
     "@kbn/cps",

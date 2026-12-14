@@ -1,5 +1,5 @@
 {
-  "sha1": "80061f318205a8e2433d5c81dd075b3bb4ec1505",
+  "sha1": "4d1bb608dd7613fa88d68dac3957c6c2ef3d1482",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -641,7 +641,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/install_update.spec.ts",
         "line": 257,
-        "column": 13
+        "column": 7
       }
     },
     {
@@ -657,7 +657,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/install_update.spec.ts",
         "line": 267,
-        "column": 13
+        "column": 7
       }
     },
     {
@@ -1311,7 +1311,7 @@
     {
       "id": "43741b84d42a6a0-c5bc8c37cddfe39",
       "title": "Entity Store Status API tests Should return status \"running\" with all 4 engine types \"started\" after a full install",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1320,14 +1320,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/status.spec.ts",
-        "line": 51,
-        "column": 5
+        "line": 58,
+        "column": 7
       }
     },
     {
       "id": "43741b84d42a6a0-1d1c1e9c8f31ccc",
       "title": "Entity Store Status API tests Should return status \"not_installed\" and an empty engines array when the store is uninstalled",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1336,14 +1336,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/status.spec.ts",
-        "line": 64,
+        "line": 72,
         "column": 14
       }
     },
     {
       "id": "43741b84d42a6a0-0ad307183e734d5",
       "title": "Entity Store Status API tests Should return overall status \"running\" when 3 engines are \"started\" and 1 is \"stopped\"",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1352,14 +1352,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/status.spec.ts",
-        "line": 73,
-        "column": 7
+        "line": 83,
+        "column": 5
       }
     },
     {
       "id": "43741b84d42a6a0-d7d0ca0ad16f60f",
       "title": "Entity Store Status API tests Should return overall status \"stopped\" when all 4 engines are stopped",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1368,8 +1368,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/status.spec.ts",
-        "line": 92,
-        "column": 13
+        "line": 100,
+        "column": 22
       }
     },
     {
