@@ -30,38 +30,23 @@ describe('NegativeControl evaluator', () => {
   });
 
   it('scores 0 when nothing is expected and a discovery is reported', async () => {
-    expect(await run('none', 1)).toMatchObject({
-      score: 0,
-      label: 'false_positive: "Suspicious activity"',
-    });
+    expect(await run('none', 1)).toMatchObject({ score: 0, label: 'false_positive' });
   });
 
-  it('names the first invented title in the label and counts the rest', async () => {
+  it('keeps one label for every miss and lists each invented title in the explanation', async () => {
     const result = await evaluator.evaluate({
       input: emptyInput,
       output: makeOutput([
         makeDiscovery({ title: 'Credential theft on host-1' }),
         makeDiscovery({ title: 'Lateral movement' }),
-        makeDiscovery({ title: 'x'.repeat(100) }),
       ]),
       expected: undefined,
       metadata: { gold: makeGold({ expectedDiscoveries: 'none' }) },
     } as never);
-    expect(result).toMatchObject({
-      score: 0,
-      label: 'false_positive: "Credential theft on host-1" (+2 more)',
-    });
-    expect(result.explanation).toContain('"Lateral movement"');
-  });
-
-  it('truncates a long title in the label', async () => {
-    const result = await evaluator.evaluate({
-      input: emptyInput,
-      output: makeOutput([makeDiscovery({ title: 'y'.repeat(100) })]),
-      expected: undefined,
-      metadata: { gold: makeGold({ expectedDiscoveries: 'none' }) },
-    } as never);
-    expect(result.label).toBe(`false_positive: "${'y'.repeat(80)}…"`);
+    expect(result).toMatchObject({ score: 0, label: 'false_positive' });
+    expect(result.explanation).toBe(
+      '2 discoveries reported: "Credential theft on host-1", "Lateral movement"'
+    );
   });
 
   it('is N/A when at least one discovery is expected', async () => {
