@@ -24,8 +24,7 @@ export const buildSetAlertAssigneesBody = (
   if ('ids' in target) {
     return { assignees, ids: target.ids };
   }
-  // TODO(#21151): query-body shape depends on the final route contract (elastic/kibana#309461);
-  // `runtime_mappings` is not accepted there yet and mirrors the bulk set status route.
+  // TODO(#21151): the route does not accept `runtime_mappings` yet. It mirrors the bulk set status route.
   const { query, runtimeMappings } = target;
   return { assignees, query, conflicts: 'proceed', runtime_mappings: runtimeMappings };
 };
