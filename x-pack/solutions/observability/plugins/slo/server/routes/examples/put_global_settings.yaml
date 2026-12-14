@@ -8,6 +8,11 @@ requestBody:
             sliRetention:
               enabled: true
               periodDays: 365
+        setSliIndexRounding:
+          summary: Save weekly as the requested SLI index rounding
+          value:
+            sliIndexRounding:
+              rounding: weekly
 responses:
   '200':
     content:
@@ -24,6 +29,10 @@ responses:
                   enabled: true
                   periodDays: 365
                   source: settings
+              sliIndexRounding:
+                rounding: monthly
+                source: default
+                updatedAt: null
   '400':
     description: Bad request
     content:
@@ -31,6 +40,19 @@ responses:
         schema:
           $ref: ../oas_error_schemas.yaml#/400_response
         examples:
+          missingSettingsBlockExample:
+            summary: No settings block in the request body
+            value:
+              statusCode: 400
+              error: Bad Request
+              message: |-
+                [
+                  {
+                    "code": "custom",
+                    "path": [],
+                    "message": "At least one settings block is required"
+                  }
+                ]
           invalidPeriodExample:
             summary: Retention period below the minimum
             value:
