@@ -1646,19 +1646,65 @@ describe('UserProfileService', () => {
           'UIAM service account principal',
           { type: 'service_account', serviceAccountId: 'kibana/relay', variant: 'uiam' },
         ],
-        [
-          'stack service account principal',
-          { type: 'service_account', serviceAccountId: 'elastic/fleet-server', variant: 'stack' },
-        ],
         ['anonymous principal', { type: 'anonymous', username: '_anonymous' }],
-      ])('returns `null` without recording telemetry for a %s', async (_label, principal) => {
-        mockStartParams.getPrincipal.mockReturnValue(principal);
+      ])(
+        'returns `null` without recording telemetry for a UIAM Bearer %s',
+        async (_label, principal) => {
+          mockStartParams.getPrincipal.mockReturnValue(principal);
+
+          await expect(
+            startWithUiam().getCurrentProfileId({ request: mockBearerRequest })
+          ).resolves.toBeNull();
+
+          expect(securityTelemetry.recordGetCurrentProfileIdInvocation).not.toHaveBeenCalled();
+        }
+      );
+
+      it('returns `null` without recording telemetry for a fake request running as a UIAM service account', async () => {
+        mockStartParams.getPrincipal.mockReturnValue({
+          type: 'service_account',
+          serviceAccountId: 'kibana/relay',
+          variant: 'uiam',
+        } satisfies AuthenticatedPrincipal);
+        const serviceAccountFakeRequest = kibanaRequestFactory({
+          headers: { authorization: `Bearer ${uiamBearerToken}` },
+          path: '/',
+        });
 
         await expect(
-          startWithUiam().getCurrentProfileId({ request: mockBearerRequest })
+          startWithUiam().getCurrentProfileId({ request: serviceAccountFakeRequest })
         ).resolves.toBeNull();
 
         expect(securityTelemetry.recordGetCurrentProfileIdInvocation).not.toHaveBeenCalled();
+      });
+
+      it('leaves non-UIAM service account Bearer tokens unresolved and keeps recording failure telemetry', async () => {
+        mockStartParams.getPrincipal.mockReturnValue({
+          type: 'service_account',
+          serviceAccountId: 'elastic/fleet-server',
+          variant: 'stack',
+        } satisfies AuthenticatedPrincipal);
+        const stackServiceAccountRequest = httpServerMock.createKibanaRequest({
+          headers: { authorization: 'Bearer AAEAAWVsYXN0aWMvZmxlZXQtc2VydmVy' },
+        });
+
+        await expect(
+          userProfileService
+            .start(mockStartParams)
+            .getCurrentProfileId({ request: stackServiceAccountRequest })
+        ).resolves.toBeNull();
+        expect(securityTelemetry.recordGetCurrentProfileIdInvocation).toHaveBeenLastCalledWith({
+          outcome: 'failure',
+        });
+
+        (securityTelemetry.recordGetCurrentProfileIdInvocation as jest.Mock).mockClear();
+
+        await expect(
+          startWithUiam().getCurrentProfileId({ request: stackServiceAccountRequest })
+        ).resolves.toBeNull();
+        expect(securityTelemetry.recordGetCurrentProfileIdInvocation).toHaveBeenLastCalledWith({
+          outcome: 'failure',
+        });
       });
 
       it.each<[string, AuthenticatedPrincipal | null]>([

@@ -394,15 +394,25 @@ export class UserProfileService {
   }
 
   /**
-   * Resolves the user profile ID for a Bearer-authenticated request. Derives the ID for UIAM Bearer
-   * users in the Elastic Cloud SSO realm without a security domain, marks service account and
-   * anonymous principals as not applicable, and leaves other Bearer tokens unresolved.
+   * Resolves the user profile ID for a UIAM Bearer-authenticated request. Leaves non-UIAM Bearer
+   * tokens and deployments without UIAM unresolved, marks UIAM service account and anonymous
+   * principals as not applicable, and derives the ID for `cloud-saml-kibana` users without a
+   * security domain.
    */
   private getCurrentUserProfileIdViaBearer(
     getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null,
     getPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null,
     request: KibanaRequest
   ): Pick<ResolvedCurrentUserProfileId, 'profileId' | 'profileIdIsDerived' | 'notApplicable'> {
+    if (!this.uiamEnabled) {
+      return {};
+    }
+
+    const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
+    if (!authorization || !isUiamBearerCredential(authorization)) {
+      return {};
+    }
+
     const principal = getPrincipal(request);
     if (!principal) {
       return {};
@@ -422,12 +432,7 @@ export class UserProfileService {
       }
     }
 
-    if (request.isFakeRequest || !this.uiamEnabled) {
-      return {};
-    }
-
-    const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
-    if (!authorization || !isUiamBearerCredential(authorization)) {
+    if (request.isFakeRequest) {
       return {};
     }
 
