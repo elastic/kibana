@@ -105,6 +105,13 @@ export const getBoostDescription = ({
         values: { defaultMin, min, max },
       });
 
+export const getFixedBoostDescription = (boost: number): string =>
+  i18n.translate('xpack.searchBoost.profileFlyout.fixedBoostDescription', {
+    defaultMessage:
+      'Boost sets how many search resources a profile allocates. Boost is fixed at {boost, number} in this project.',
+    values: { boost },
+  });
+
 export const LEARN_MORE_LINK = i18n.translate('xpack.searchBoost.profileFlyout.learnMoreLink', {
   defaultMessage: 'Learn more',
 });

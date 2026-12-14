@@ -394,12 +394,54 @@ describe('ProfileFlyout', () => {
       });
 
       expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveValue(20);
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).not.toHaveAttribute('readonly');
       expect(screen.getByText(/Enter whole numbers from 1 to 20\.$/)).toBeInTheDocument();
 
       await chooseType('data_streams');
 
+      expect(getField('searchBoostProfileFlyoutMaxBoost-recent')).toHaveAttribute('readonly');
+
       expect(getField('searchBoostProfileFlyoutMaxBoost-recent')).toHaveValue(1);
-      expect(screen.getByText(/Enter whole numbers from 1 to 1\.$/)).toBeInTheDocument();
+      expect(screen.getByText(/Boost is fixed at 1 in this project\.$/)).toBeInTheDocument();
+      expect(screen.queryByText(/Enter whole numbers/)).not.toBeInTheDocument();
+    });
+
+    it('makes the boost fields read-only when the limits allow a single value', async () => {
+      renderFlyout({ limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }) });
+
+      expect(screen.getByText(/Boost is fixed at 1 in this project\./)).toBeInTheDocument();
+      expect(screen.queryByText(/default minimum/)).not.toBeInTheDocument();
+      expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toHaveAttribute('readonly');
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveAttribute('readonly');
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).not.toBeDisabled();
+
+      await chooseType('data_streams');
+
+      for (const period of ['recent', 'standard', 'background']) {
+        expect(getField(`searchBoostProfileFlyoutMinBoost-${period}`)).toHaveAttribute('readonly');
+        expect(getField(`searchBoostProfileFlyoutMaxBoost-${period}`)).toHaveAttribute('readonly');
+      }
+      expect(getField('searchBoostProfileFlyoutMaxAge-recent')).not.toHaveAttribute('readonly');
+    });
+
+    it('keeps the boost fields editable when the limits allow more than one value', () => {
+      renderFlyout();
+
+      expect(getField('searchBoostProfileFlyoutMinBoost-indices')).not.toHaveAttribute('readonly');
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).not.toHaveAttribute('readonly');
+    });
+
+    it('still sends the fixed boost on save', async () => {
+      renderFlyout({ limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }) });
+
+      await fill('searchBoostProfileFlyoutName', 'fixed-profile');
+      await save('save');
+
+      await waitFor(() =>
+        expect(onSaveFirst).toHaveBeenCalledWith(
+          expect.objectContaining({ min_boost: 1, max_boost: 1 })
+        )
+      );
     });
 
     it('switches to the data streams fields and saves a data streams profile', async () => {
@@ -433,6 +475,26 @@ describe('ProfileFlyout', () => {
           recent: { min_boost: 2, max_boost: 19, max_age: '12h' },
           standard: { min_boost: 1, max_boost: 19, max_age: '7d' },
           background: { min_boost: 1, max_boost: 2 },
+        })
+      );
+    });
+
+    it('saves a data streams profile whose boost fields are all read-only', async () => {
+      renderFlyout({
+        type: 'data_streams',
+        limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }),
+      });
+
+      await typeName('clickstream-fixed');
+      await save();
+
+      await waitFor(() =>
+        expect(onSaveFirst).toHaveBeenCalledWith({
+          name: 'clickstream-fixed',
+          type: 'data_streams',
+          recent: { min_boost: 1, max_boost: 1, max_age: '1d' },
+          standard: { min_boost: 1, max_boost: 1, max_age: '7d' },
+          background: { min_boost: 1, max_boost: 1 },
         })
       );
     });
@@ -825,6 +887,64 @@ describe('ProfileFlyout', () => {
           expect.objectContaining({ min_boost: 2, max_boost: 8 })
         )
       );
+    });
+
+    it('keeps a saved boost outside a fixed limit editable, so the error can be fixed', async () => {
+      renderFlyout({
+        ...editProps(dataStreamsProfile),
+        limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }),
+      });
+
+      expect(screen.getByText(/Boost is fixed at 1 in this project\./)).toBeInTheDocument();
+      expect(getField('searchBoostProfileFlyoutMaxBoost-recent')).not.toHaveAttribute('readonly');
+      expect(getField('searchBoostProfileFlyoutMinBoost-recent')).not.toHaveAttribute('readonly');
+      // The background period already holds the fixed value, except its max boost of 2.
+      expect(getField('searchBoostProfileFlyoutMinBoost-background')).not.toHaveAttribute(
+        'readonly'
+      );
+
+      await save('saveChanges');
+
+      expect(await screen.findAllByText('Boost must be 1.')).not.toHaveLength(0);
+      expect(onSaveFirst).not.toHaveBeenCalled();
+
+      for (const period of ['recent', 'standard', 'background']) {
+        await fill(`searchBoostProfileFlyoutMinBoost-${period}`, '1');
+        await fill(`searchBoostProfileFlyoutMaxBoost-${period}`, '1');
+      }
+      await save('saveChanges');
+
+      await waitFor(() => expect(onSaveFirst).toHaveBeenCalled());
+    });
+
+    it('keeps only the period outside a fixed limit editable', () => {
+      renderFlyout({
+        ...editProps({
+          ...dataStreamsProfile,
+          recent: { min_boost: 1, max_boost: 2, max_age: '12h' },
+          standard: { min_boost: 1, max_boost: 1, max_age: '3d' },
+          background: { min_boost: 1, max_boost: 1 },
+        }),
+        limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }),
+      });
+
+      expect(getField('searchBoostProfileFlyoutMaxBoost-recent')).not.toHaveAttribute('readonly');
+      expect(getField('searchBoostProfileFlyoutMaxBoost-standard')).toHaveAttribute('readonly');
+      expect(getField('searchBoostProfileFlyoutMinBoost-background')).toHaveAttribute('readonly');
+    });
+
+    it('makes the fields read-only for a saved boost that equals the fixed limit', () => {
+      renderFlyout({
+        ...editProps({
+          ...dataStreamsProfile,
+          recent: { min_boost: 1, max_boost: 1, max_age: '12h' },
+          standard: { min_boost: 1, max_boost: 1, max_age: '3d' },
+          background: { min_boost: 1, max_boost: 1 },
+        }),
+        limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }),
+      });
+
+      expect(getField('searchBoostProfileFlyoutMaxBoost-recent')).toHaveAttribute('readonly');
     });
 
     it('prefills the periods of a data streams profile', () => {
