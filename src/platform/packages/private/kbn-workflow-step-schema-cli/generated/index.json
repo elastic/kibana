@@ -1943,11 +1943,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "3c577e69bc0841ef4694de404c5f9418ac29805d318136f2179b440f8b304588"
+      "sha256": "2833555fe91b19c1cffebf6a06d32170aec8d3ac341585023bbd5db36f9c1f6a"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "0306591dda10dff09d117809b738b71e8b43f07b88ee8ffec5689f46a3f4d3d0"
+      "sha256": "c9c8a838791130d5ac578682b0a7cb98e35dd6790917d5623f8a091728f3cf88"
     }
   }
 }

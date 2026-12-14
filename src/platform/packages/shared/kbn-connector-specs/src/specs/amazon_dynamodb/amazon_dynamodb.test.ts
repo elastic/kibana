@@ -561,6 +561,33 @@ describe('AmazonDynamoDB', () => {
       ).toBe(false);
     });
 
+    it('accepts only the characters DynamoDB allows in the pagination table name and index names', () => {
+      const listTables = inputSchema('listTables');
+      expect(listTables.safeParse({ exclusiveStartTableName: 'orders_v2.archive-1' }).success).toBe(
+        true
+      );
+      expect(listTables.safeParse({ exclusiveStartTableName: 'orders table' }).success).toBe(false);
+
+      const base = {
+        tableName: 'orders',
+        keyConditionExpression: 'userId = :uid',
+        expressionAttributeValues: values,
+      };
+      for (const action of ['query', 'scan'] as const) {
+        expect(
+          inputSchema(action).safeParse({ ...base, indexName: 'userId-createdAt.index_1' }).success
+        ).toBe(true);
+        expect(inputSchema(action).safeParse({ ...base, indexName: 'user/index' }).success).toBe(
+          false
+        );
+      }
+    });
+
+    it('still takes a table ARN as the table name', () => {
+      const tableArn = 'arn:aws:dynamodb:us-east-1:123456789012:table/orders';
+      expect(inputSchema('describeTable').safeParse({ tableName: tableArn }).success).toBe(true);
+    });
+
     it('measures an item in bytes, so multi-byte text cannot slip past a character count', () => {
       // 400,000 euro signs are 400,000 characters but about 1.2 MB, over the 1 MiB request cap.
       const multiByteItem = { userId: { S: '€'.repeat(400_000) } };

@@ -88,7 +88,7 @@ Emitted by the Alert Triage closure review once its proposal has settled and the
 | Field | Type | Required | Description |
 |---|---|---|---|
 | envelope | | | See [the envelope](../../telemetry/README.md#the-envelope) |
-| `outcome` | keyword | yes | `approved`, `dismissed`, `expired` or `unknown` (any other gate state, which leaves the Investigation open) |
+| `outcome` | keyword | yes | `approved`, `dismissed`, `expired` (nobody decided by the deadline), `aborted` (the gate stopped before the deadline, with no decision) or `unknown` (any other gate state, which leaves the Investigation open) |
 | `alerts_proposed` | long | yes | Alerts the closure proposal covered |
 | `alerts_retag_failed` | long | yes | Alerts a dismissal could not re-tag from `az:false_positive`, `0` on any other outcome |
 | `revisions` | long | yes | Revisions the proposal reached when it settled, counting the first as `1`. More than `1` means alerts joined it |
