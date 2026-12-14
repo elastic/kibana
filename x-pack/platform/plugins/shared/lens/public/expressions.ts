@@ -19,7 +19,7 @@ import {
   formulaIntervalFn,
   formulaNowFn,
   formulaTimeRangeFn,
-} from '../common/expressions/defs/formula_context';
+} from '../common/expressions/defs/formula_context/context_fns';
 
 type TimeScaleArguments = Parameters<typeof getTimeScale>;
 

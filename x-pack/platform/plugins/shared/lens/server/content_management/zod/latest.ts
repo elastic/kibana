@@ -6,4 +6,9 @@
  */
 
 // When we introduce a new version we need to export a union of all the version schemas
-export * from './v3';
+export * from './v3/schema/common';
+export * from './v3/schema/get';
+export * from './v3/schema/create';
+export * from './v3/schema/update';
+export * from './v3/schema/search';
+export type * from './v3/types';

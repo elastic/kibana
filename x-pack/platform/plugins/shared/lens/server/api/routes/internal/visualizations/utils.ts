@@ -9,7 +9,7 @@ import { LENS_UNKNOWN_VIS } from '@kbn/lens-common';
 import { isLensDSLConfig, type LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import { toAsCodeTags, toStoredTags } from '@kbn/as-code-shared-transforms';
 
-import type { LensSavedObject, LensUpdateIn } from '../../../../content_management/zod';
+import type { LensSavedObject, LensUpdateIn } from '../../../../content_management/zod/latest';
 import type { LensApiConfigLibItemNoESQL } from '../../types';
 import type {
   LensCreateRequestBody,

@@ -11,7 +11,7 @@ import {
 } from '@kbn/lens-common/content_management/constants';
 import { convertAreaFillDefault } from './legacy_area_fill';
 import { increaseVersion } from './increase_version';
-import type { LensAttributesV2, LensSavedObjectV2 } from '../../v2';
+import type { LensAttributesV2, LensSavedObjectV2 } from '../../v2/transforms/types';
 import type { LensAttributesV3, LensSavedObjectV3 } from './types';
 
 /**

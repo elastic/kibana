@@ -7,12 +7,9 @@
 
 import type { GeneralDatasourceStates } from '@kbn/lens-common';
 import type { XYLayerConfig, XYVisualizationState } from '../../../../../public';
-import {
-  convertToRawColorMappings,
-  getColumnMetaFn,
-  isDeprecatedColorMapping,
-  type DeprecatedColorMappingConfig,
-} from './common';
+import { convertToRawColorMappings, isDeprecatedColorMapping } from './common/converter';
+import { getColumnMetaFn } from './common/utils';
+import type { DeprecatedColorMappingConfig } from './common/types';
 import type { DeprecatedSplitAccessorLayer } from '../../../v2/transforms/split_accessors/xy';
 
 /** @deprecated */

@@ -9,20 +9,17 @@ import type { Optional } from 'utility-types';
 
 import type { z } from '@kbn/zod';
 
-import type { lensCMGetResultSchema } from '../../../../content_management/zod';
+import type { lensCMGetResultSchema } from '../../../../content_management/zod/latest';
+import type { lensCreateRequestBodySchema, lensCreateResponseBodySchema } from './schema/create';
+import type { lensDeleteRequestParamsSchema } from './schema/delete';
+import type { lensGetRequestParamsSchema, lensGetResponseBodySchema } from './schema/get';
+import type { lensSearchRequestQuerySchema, lensSearchResponseBodySchema } from './schema/search';
 import type {
-  lensCreateRequestBodySchema,
-  lensCreateResponseBodySchema,
-  lensDeleteRequestParamsSchema,
-  lensGetRequestParamsSchema,
-  lensGetResponseBodySchema,
-  lensSearchRequestQuerySchema,
-  lensSearchResponseBodySchema,
   lensUpdateRequestBodySchema,
   lensUpdateRequestParamsSchema,
   lensUpdateRequestQuerySchema,
   lensUpdateResponseBodySchema,
-} from './schema';
+} from './schema/update';
 import type { lensItemMetaSchema, lensResponseItemSchema } from './schema/common';
 
 export type LensItemMeta = z.output<typeof lensItemMetaSchema>;

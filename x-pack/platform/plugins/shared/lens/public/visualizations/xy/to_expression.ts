@@ -71,7 +71,7 @@ import {
   axisExtentConfigToExpression,
   hasNumericHistogramDimension,
 } from '../../shared_components';
-import type { CollapseExpressionFunction } from '../../../common/expressions';
+import type { CollapseExpressionFunction } from '../../../common/expressions/defs/collapse';
 import { hasIcon } from './xy_config_panel/shared/marker_decoration_settings';
 import { getColorMappingDefaults } from '../../utils';
 

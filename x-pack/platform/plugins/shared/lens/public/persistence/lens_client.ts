@@ -15,7 +15,7 @@ import type { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 
 import type { LensSavedObjectAttributes } from '@kbn/lens-common';
 import { LENS_INTERNAL_VIS_API_PATH, LENS_INTERNAL_API_VERSION } from '../../common/constants';
-import type { LensAttributes, LensItem } from '../../server/content_management';
+import type { LensAttributes, LensItem } from '../../server/content_management/latest';
 import {
   type LensGetResponseBody,
   type LensCreateRequestBody,

@@ -24,16 +24,13 @@ import type {
 } from '@kbn/content-management-plugin/common';
 
 import type { LENS_CONTENT_TYPE } from '@kbn/lens-common/content_management/constants';
-import type {
-  lensItemAttributesSchemaV3,
-  lensCMCreateOptionsSchema,
-  lensCMUpdateOptionsSchema,
-  lensCMSearchOptionsSchema,
-  lensItemSchemaV3,
-} from './schema';
-import type { LensAttributesV0 } from '../../../common/content_management/v0';
-import type { LensAttributesV1 } from '../../../common/content_management/v1';
-import type { LensAttributesV2 } from '../../../common/content_management/v2';
+import type { lensItemAttributesSchemaV3, lensItemSchemaV3 } from './schema/common';
+import type { lensCMCreateOptionsSchema } from './schema/create';
+import type { lensCMUpdateOptionsSchema } from './schema/update';
+import type { lensCMSearchOptionsSchema } from './schema/search';
+import type { LensAttributesV0 } from '../../../common/content_management/v0/types';
+import type { LensAttributesV1 } from '../../../common/content_management/v1/transforms/types';
+import type { LensAttributesV2 } from '../../../common/content_management/v2/transforms/types';
 
 export type LensAttributes = TypeOf<typeof lensItemAttributesSchemaV3>;
 export type LensItem = TypeOf<typeof lensItemSchemaV3>;

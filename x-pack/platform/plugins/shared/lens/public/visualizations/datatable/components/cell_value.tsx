@@ -17,7 +17,7 @@ import { getOriginalId } from '@kbn/transpose-utils';
 import type { DataGridDensity } from '@kbn/lens-common';
 import { isMissingValue } from '@kbn/field-formats-common';
 import type { FormatFactory } from '../../../../common/types';
-import type { DatatableColumnConfig } from '../../../../common/expressions';
+import type { DatatableColumnConfig } from '../../../../common/expressions/impl/datatable/datatable_column';
 import type { DataContextType } from './types';
 import type { CellColorFn } from '../../../shared_components/coloring/get_cell_color_fn';
 import {

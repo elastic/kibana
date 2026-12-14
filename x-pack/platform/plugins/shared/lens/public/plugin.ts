@@ -134,7 +134,7 @@ import { setupExpressions } from './expressions';
 import type { ChartInfoApi } from './chart_info_api';
 import { LensAppLocatorDefinition } from '../common/locator/locator';
 
-import type { LensAttributes } from '../server/content_management';
+import type { LensAttributes } from '../server/content_management/latest';
 import type { EditLensConfigurationProps } from './app_plugin/shared/edit_on_the_fly/get_edit_lens_configuration';
 import { LensRenderer } from './react_embeddable/renderer/lens_custom_renderer_component';
 import {

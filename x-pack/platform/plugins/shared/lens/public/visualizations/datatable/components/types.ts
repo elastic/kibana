@@ -12,7 +12,7 @@ import type { Datatable, DatatableColumnMeta } from '@kbn/expressions-plugin/com
 import type { ViewMode } from '@kbn/presentation-publishing';
 import type { ILensInterpreterRenderHandlers, LensCellValueAction } from '@kbn/lens-common';
 import type { FormatFactory } from '../../../../common/types';
-import type { DatatableProps } from '../../../../common/expressions';
+import type { DatatableProps } from '../../../../common/expressions/defs/datatable/types';
 
 export type DatatableRenderProps = DatatableProps & {
   formatFactory: FormatFactory;

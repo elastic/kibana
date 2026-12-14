@@ -39,11 +39,11 @@ import {
   LENS_ITEM_LATEST_VERSION,
 } from '@kbn/lens-common/content_management/constants';
 import { setupSavedObjects } from './saved_objects';
-import { setupExpressions } from './expressions';
+import { setupExpressions } from './expressions/expressions';
 import { makeLensEmbeddableFactory } from './embeddable/make_lens_embeddable_factory';
 import type { CustomVisualizationMigrations } from './migrations/types';
 import { LensAppLocatorDefinition } from '../common/locator/locator';
-import { LensStorage } from './content_management';
+import { LensStorage } from './content_management/lens_storage';
 import { registerLensAPIRoutes } from './api/routes';
 import { fetchLensFeatureFlags } from '../common';
 import { registerLensEmbeddableTransforms } from './transforms';

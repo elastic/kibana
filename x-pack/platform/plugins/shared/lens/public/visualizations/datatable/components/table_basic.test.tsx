@@ -16,7 +16,7 @@ import { coreMock } from '@kbn/core/public/mocks';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import type { Datatable } from '@kbn/expressions-plugin/common';
 import { DatatableComponent } from './table_basic';
-import type { DatatableProps } from '../../../../common/expressions';
+import type { DatatableProps } from '../../../../common/expressions/defs/datatable/types';
 import { LENS_EDIT_PAGESIZE_ACTION } from '@kbn/lens-common';
 import type { DatatableRenderProps } from './types';
 import type { PaletteOutput } from '@kbn/coloring';

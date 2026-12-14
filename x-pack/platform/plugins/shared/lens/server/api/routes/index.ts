@@ -13,5 +13,3 @@ export function registerLensAPIRoutes(args: RegisterAPIRoutesArgs) {
   registerLensInternalAPIRoutes(args);
   registerLensVisualizationsAPIRoutes(args);
 }
-
-export * from './internal/schema';

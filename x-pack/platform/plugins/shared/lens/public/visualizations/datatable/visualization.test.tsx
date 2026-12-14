@@ -40,7 +40,8 @@ import type {
 import { CUSTOM_PALETTE, DEFAULT_COLOR_MAPPING_CONFIG } from '@kbn/coloring';
 import type { Datatable } from '@kbn/expressions-plugin/common';
 import { DATATABLE_COLOR_MISMATCH } from '../../user_messages_ids';
-import type { DatatableColumnFn, DatatableExpressionFunction } from '../../../common/expressions';
+import type { DatatableColumnFn } from '../../../common/expressions/impl/datatable/datatable_column';
+import type { DatatableExpressionFunction } from '../../../common/expressions/defs/datatable/types';
 import { getPaletteDisplayColors } from '../../shared_components/coloring';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 

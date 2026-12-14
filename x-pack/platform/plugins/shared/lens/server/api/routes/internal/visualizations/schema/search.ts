@@ -8,7 +8,7 @@
 import { z } from '@kbn/zod';
 import { searchOptionsSchema } from '@kbn/content-management-utils/zod';
 
-import { lensCMSearchOptionsSchema } from '../../../../../content_management/zod';
+import { lensCMSearchOptionsSchema } from '../../../../../content_management/zod/latest';
 import { lensResponseItemSchema } from './common';
 
 // TODO cleanup and align search options types with client side options

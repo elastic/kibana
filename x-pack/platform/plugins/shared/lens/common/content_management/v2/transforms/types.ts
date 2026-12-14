@@ -7,7 +7,7 @@
 
 import type { SOWithMetadata } from '@kbn/content-management-utils';
 
-import type { LensAttributes } from '../../../../server/content_management/v2';
+import type { LensAttributes } from '../../../../server/content_management/v2/types';
 
 /**
  * An unversioned Lens item that may or may not include old runtime migrations.

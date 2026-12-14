@@ -14,7 +14,7 @@ import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import { FieldFormat } from '@kbn/field-formats-plugin/common';
 import { MISSING_TOKEN } from '@kbn/field-formats-common';
 import type { Datatable } from '@kbn/expressions-plugin/public';
-import type { DatatableArgs } from '../../../../common/expressions';
+import type { DatatableArgs } from '../../../../common/expressions/defs/datatable/datatable';
 import type { DataContextType } from './types';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

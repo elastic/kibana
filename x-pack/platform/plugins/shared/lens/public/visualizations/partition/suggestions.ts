@@ -20,7 +20,7 @@ import {
   NumberDisplay,
   PieChartTypes,
 } from '../../../common/constants';
-import { isPartitionShape } from '../../../common/visualizations';
+import { isPartitionShape } from '../../../common/visualizations/partition/utils';
 import { PartitionChartsMeta } from './partition_charts_meta';
 import { layerTypes } from '../..';
 import { getColorMappingDefaults } from '../../utils';

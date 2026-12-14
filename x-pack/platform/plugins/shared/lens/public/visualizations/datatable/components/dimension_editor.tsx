@@ -25,7 +25,7 @@ import {
   type VisualizationDimensionEditorProps,
   type DatatableVisualizationState,
 } from '@kbn/lens-common';
-import { DatatableInspectorTables } from '../../../../common/expressions';
+import { DatatableInspectorTables } from '../../../../common/expressions/defs/datatable/datatable';
 
 import { getAccessorType } from '../../../shared_components';
 import { CollapseSetting } from '../../../shared_components/collapse_setting';

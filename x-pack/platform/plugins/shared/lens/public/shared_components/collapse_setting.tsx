@@ -8,7 +8,7 @@
 import { EuiFormRow, EuiIconTip, EuiSelect } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
-import type { CollapseFunction } from '../../common/expressions';
+import type { CollapseFunction } from '../../common/expressions/defs/collapse';
 
 const options = [
   { text: i18n.translate('xpack.lens.collapse.none', { defaultMessage: 'None' }), value: '' },

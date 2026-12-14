@@ -210,7 +210,9 @@ export function columnToOperation(
   };
 }
 
-export type { FormatColumnArgs, TimeScaleArgs, CounterRateArgs } from '../../../common/expressions';
+export type { FormatColumnArgs } from '../../../common/expressions/defs/format_column';
+export type { TimeScaleArgs } from '../../../common/expressions/defs/time_scale/types';
+export type { CounterRateArgs } from '../../../common/expressions/defs/counter_rate';
 
 export { unitSuffixesLong } from '@kbn/lens-common';
 export { getSuffixFormatter, suffixFormatterId } from '../../../common/suffix_formatter';

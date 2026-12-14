@@ -7,7 +7,7 @@
 
 import { convertToSplitAccessors } from './split_accessors';
 import { increaseVersion } from './increase_version';
-import type { LensAttributesV1, LensSavedObjectV1 } from '../../v1';
+import type { LensAttributesV1, LensSavedObjectV1 } from '../../v1/transforms/types';
 import type { LensAttributesV2, LensSavedObjectV2 } from './types';
 
 /**

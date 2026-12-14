@@ -6,7 +6,7 @@
  */
 
 import type { XYVisualizationState } from '@kbn/lens-common';
-import type { LensAttributesV2 } from '../../../v2';
+import type { LensAttributesV2 } from '../../../v2/transforms/types';
 import type { LensAttributesV3 } from '../types';
 import { convertAreaFillDefaultFn } from './xy';
 

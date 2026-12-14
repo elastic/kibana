@@ -13,7 +13,7 @@ import type { CustomPaletteState } from '@kbn/charts-plugin/common';
 import type { RawValue } from '@kbn/data-plugin/common';
 import { MISSING_TOKEN } from '@kbn/field-formats-common';
 import { i18n } from '@kbn/i18n';
-import type { DatatableColumnConfig } from '../../../../common/expressions';
+import type { DatatableColumnConfig } from '../../../../common/expressions/impl/datatable/datatable_column';
 import { getContrastColor } from '../../../shared_components/coloring/utils';
 import type { CellColorFn } from '../../../shared_components/coloring/get_cell_color_fn';
 

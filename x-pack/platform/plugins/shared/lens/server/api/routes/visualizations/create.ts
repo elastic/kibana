@@ -16,11 +16,11 @@ import {
   LENS_API_ACCESS,
   LENS_API_TAG,
 } from '../../../../common/constants';
-import type { LensCreateIn, LensSavedObject } from '../../../content_management/zod';
+import type { LensCreateIn, LensSavedObject } from '../../../content_management/zod/latest';
 import type { RegisterAPIRouteFn } from '../../types';
 import type { LensCreateResponseBody } from './types';
 import { getLensRequestConfig, getLensResponseItem } from './utils';
-import { lensCreateRequestBodySchema, lensCreateResponseBodySchema } from './schema';
+import { lensCreateRequestBodySchema, lensCreateResponseBodySchema } from './schema/create';
 
 export const registerLensVisualizationsCreateAPIRoute: RegisterAPIRouteFn = (
   router,

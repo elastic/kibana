@@ -23,7 +23,7 @@ import {
   inferStyleTemplate,
   getEffectiveIconAlign,
 } from '@kbn/lens-common';
-import type { CollapseArgs, CollapseFunction } from '../../../common/expressions';
+import type { CollapseArgs, CollapseFunction } from '../../../common/expressions/defs/collapse';
 import type { CollapseExpressionFunction } from '../../../common/expressions/defs/collapse/types';
 import { showingBar } from './metric_visualization';
 import { DEFAULT_MAX_COLUMNS, getDefaultColor } from './visualization';

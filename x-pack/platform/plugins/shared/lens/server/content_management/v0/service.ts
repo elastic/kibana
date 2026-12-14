@@ -7,7 +7,7 @@
 
 import type { ContentManagementServicesDefinition } from '@kbn/object-versioning';
 
-import { lensCMGetResultSchemaV0 } from './schema';
+import { lensCMGetResultSchemaV0 } from './schema/get';
 
 export const serviceDefinition = {
   get: {

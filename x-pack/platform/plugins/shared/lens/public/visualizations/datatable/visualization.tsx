@@ -57,11 +57,9 @@ import {
 import { getDatatableColumn } from '../../../common/expressions/impl/datatable/utils';
 import type { FormatFactory } from '../../../common/types';
 import { getDefaultSummaryLabel } from '../../../common/expressions/impl/datatable/summary';
-import {
-  type CollapseExpressionFunction,
-  type DatatableColumnFn,
-  type DatatableExpressionFunction,
-} from '../../../common/expressions';
+import type { CollapseExpressionFunction } from '../../../common/expressions/defs/collapse';
+import type { DatatableColumnFn } from '../../../common/expressions/impl/datatable/datatable_column';
+import type { DatatableExpressionFunction } from '../../../common/expressions/defs/datatable/types';
 import { getPaletteDisplayColors, getAccessorType } from '../../shared_components';
 import { getColorMappingTelemetryEvents } from '../../lens_ui_telemetry/color_telemetry_helpers';
 import { DatatableInspectorTables } from '../../../common/expressions/defs/datatable/datatable';

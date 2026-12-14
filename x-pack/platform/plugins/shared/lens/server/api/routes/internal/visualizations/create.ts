@@ -12,9 +12,9 @@ import {
   LENS_INTERNAL_VIS_API_PATH,
   LENS_INTERNAL_API_VERSION,
 } from '../../../../../common/constants';
-import type { LensCreateIn, LensSavedObject } from '../../../../content_management/zod';
+import type { LensCreateIn, LensSavedObject } from '../../../../content_management/zod/latest';
 import type { LensCreateResponseBody, RegisterAPIRouteFn } from '../../../types';
-import { lensCreateRequestBodySchema, lensCreateResponseBodySchema } from './schema';
+import { lensCreateRequestBodySchema, lensCreateResponseBodySchema } from './schema/create';
 import { getLensInternalRequestConfig, getLensInternalResponseItem } from './utils';
 
 export const registerLensInternalVisualizationsCreateAPIRoute: RegisterAPIRouteFn = (

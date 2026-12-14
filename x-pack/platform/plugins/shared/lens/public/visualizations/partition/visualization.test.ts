@@ -24,7 +24,7 @@ import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks'
 import { createMockDatasource, createMockFramePublicAPI } from '../../mocks';
 import { themeServiceMock } from '@kbn/core/public/mocks';
 import { PartitionChartsMeta } from './partition_charts_meta';
-import type { CollapseFunction } from '../../../common/expressions';
+import type { CollapseFunction } from '../../../common/expressions/defs/collapse';
 import type { PaletteOutput } from '@kbn/coloring';
 import { LegendValue } from '@elastic/charts';
 import type { DeprecatedLegendValueLensPartitionVisualizationState } from './runtime_state/converters/legend_stats';

@@ -7,12 +7,9 @@
 
 import type { GeneralDatasourceStates } from '@kbn/lens-common';
 import type { TagcloudState } from '../../../../../public';
-import {
-  convertToRawColorMappings,
-  getColumnMetaFn,
-  isDeprecatedColorMapping,
-  type DeprecatedColorMappingConfig,
-} from './common';
+import { convertToRawColorMappings, isDeprecatedColorMapping } from './common/converter';
+import { getColumnMetaFn } from './common/utils';
+import type { DeprecatedColorMappingConfig } from './common/types';
 
 /**
  * Old color mapping state meant for type safety during runtime migrations of old configurations

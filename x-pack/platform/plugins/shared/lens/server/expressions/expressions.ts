@@ -7,17 +7,17 @@
 
 import type { CoreSetup } from '@kbn/core/server';
 import type { ExpressionsServerSetup } from '@kbn/expressions-plugin/server';
+import { counterRate } from '../../common/expressions/defs/counter_rate';
+import { formatColumn } from '../../common/expressions/defs/format_column';
+import { mapToColumns } from '../../common/expressions/defs/map_to_columns/map_to_columns';
+import { getDateHistogramTextBased } from '../../common/expressions/defs/date_histogram';
+import { getTimeScale } from '../../common/expressions/defs/time_scale/time_scale';
+import { getDatatable } from '../../common/expressions/defs/datatable/datatable';
 import {
-  counterRate,
-  formatColumn,
-  mapToColumns,
-  getDateHistogramTextBased,
-  getTimeScale,
-  getDatatable,
   formulaIntervalFn,
   formulaNowFn,
   formulaTimeRangeFn,
-} from '../../common/expressions';
+} from '../../common/expressions/defs/formula_context/context_fns';
 import { getDatatableUtilitiesFactory, getFormatFactory, getTimeZoneFactory } from './utils';
 
 import type { PluginStartContract } from '../plugin';

@@ -33,7 +33,7 @@ import { trackUiCounterEvents } from '../../lens_ui_telemetry';
 import { DatatableComponent } from './components';
 
 import type { FormatFactory } from '../../../common/types';
-import type { DatatableProps } from '../../../common/expressions';
+import type { DatatableProps } from '../../../common/expressions/defs/datatable/types';
 
 export async function getColumnsFilterable(table: Datatable, handlers: IInterpreterRenderHandlers) {
   if (!table.rows.length) {

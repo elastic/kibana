@@ -31,7 +31,7 @@ import type {
   DatasourceLayers,
 } from '@kbn/lens-common';
 import { PARTITION_EMPTY_SIZE_RADIUS } from '@kbn/lens-common';
-import type { CollapseExpressionFunction } from '../../../common/expressions';
+import type { CollapseExpressionFunction } from '../../../common/expressions/defs/collapse';
 import { DEFAULT_PERCENT_DECIMALS } from './constants';
 import { getLegendStats } from './render_helpers';
 import {

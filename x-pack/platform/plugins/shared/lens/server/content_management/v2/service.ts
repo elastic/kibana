@@ -7,21 +7,16 @@
 
 import type { ContentManagementServicesDefinition } from '@kbn/object-versioning';
 
-import {
-  lensCMGetResultSchema,
-  lensItemAttributesSchemaV2,
-  lensCMCreateOptionsSchema,
-  lensCMCreateResultSchema,
-  lensCMSearchOptionsSchema,
-  lensCMUpdateResultSchema,
-  lensCMSearchResultSchema,
-  lensCMUpdateOptionsSchema,
-} from './schema';
+import { lensCMGetResultSchema } from './schema/get';
+import { lensItemAttributesSchemaV2 } from './schema/common';
+import { lensCMCreateOptionsSchema, lensCMCreateResultSchema } from './schema/create';
+import { lensCMSearchOptionsSchema, lensCMSearchResultSchema } from './schema/search';
+import { lensCMUpdateResultSchema, lensCMUpdateOptionsSchema } from './schema/update';
 import type { LensAttributes, LensGetOut, LensSavedObject } from './types';
 import {
   transformToV2LensItemAttributes,
   transformToV2LensSavedObject,
-} from '../../../common/content_management/v2';
+} from '../../../common/content_management/v2/transforms/transforms';
 
 export const serviceDefinition = {
   get: {

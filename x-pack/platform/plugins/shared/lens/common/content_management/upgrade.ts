@@ -11,10 +11,13 @@ import {
   LENS_ITEM_VERSION_V3,
 } from '@kbn/lens-common/content_management/constants';
 import type { LensAttributes as LatestLensItemAttributes } from '../../server/content_management/latest';
-import type { LensAttributesV0 } from './v0';
-import { transformToV1LensItemAttributes, type LensAttributesV1 } from './v1';
-import { transformToV2LensItemAttributes, type LensAttributesV2 } from './v2';
-import { transformToV3LensItemAttributes, type LensAttributesV3 } from './v3';
+import type { LensAttributesV0 } from './v0/types';
+import { transformToV1LensItemAttributes } from './v1/transforms/transforms';
+import type { LensAttributesV1 } from './v1/transforms/types';
+import { transformToV2LensItemAttributes } from './v2/transforms/transforms';
+import type { LensAttributesV2 } from './v2/transforms/types';
+import { transformToV3LensItemAttributes } from './v3/transforms/transforms';
+import type { LensAttributesV3 } from './v3/transforms/types';
 
 export type AnyLensItemAttributes =
   | LensAttributesV0

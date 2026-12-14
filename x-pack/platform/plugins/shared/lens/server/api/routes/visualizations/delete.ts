@@ -15,9 +15,9 @@ import {
   LENS_API_ACCESS,
   LENS_API_TAG,
 } from '../../../../common/constants';
-import type { LensSavedObject } from '../../../content_management/zod';
+import type { LensSavedObject } from '../../../content_management/zod/latest';
 import type { RegisterAPIRouteFn } from '../../../types';
-import { lensDeleteRequestParamsSchema } from './schema';
+import { lensDeleteRequestParamsSchema } from './schema/delete';
 
 export const registerLensVisualizationsDeleteAPIRoute: RegisterAPIRouteFn = (
   router,

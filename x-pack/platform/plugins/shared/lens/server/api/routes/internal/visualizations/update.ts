@@ -13,14 +13,14 @@ import {
   LENS_INTERNAL_VIS_API_PATH,
   LENS_INTERNAL_API_VERSION,
 } from '../../../../../common/constants';
-import type { LensUpdateIn, LensSavedObject } from '../../../../content_management/zod';
+import type { LensUpdateIn, LensSavedObject } from '../../../../content_management/zod/latest';
 import type { LensUpdateResponseBody, RegisterAPIRouteFn } from '../../../types';
 import {
   lensUpdateRequestBodySchema,
   lensUpdateRequestParamsSchema,
   lensUpdateRequestQuerySchema,
   lensUpdateResponseBodySchema,
-} from './schema';
+} from './schema/update';
 import { getLensInternalRequestConfig, getLensInternalResponseItem } from './utils';
 
 export const registerLensInternalVisualizationsUpdateAPIRoute: RegisterAPIRouteFn = (

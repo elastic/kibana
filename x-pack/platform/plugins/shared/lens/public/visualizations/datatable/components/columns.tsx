@@ -19,7 +19,7 @@ import { FILTER_CELL_ACTION_TYPE } from '@kbn/cell-actions/constants';
 import { LENS_ROW_HEIGHT_MODE, DEFAULT_HEADER_ROW_HEIGHT } from '@kbn/lens-common';
 import type { LensCellValueAction, RowHeightMode } from '@kbn/lens-common';
 import type { FormatFactory } from '../../../../common/types';
-import type { DatatableColumnConfig } from '../../../../common/expressions';
+import type { DatatableColumnConfig } from '../../../../common/expressions/impl/datatable/datatable_column';
 import { nonNullable } from '../../../utils';
 import {
   buildColumnsMetaLookup,

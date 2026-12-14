@@ -11,5 +11,3 @@ import { registerLensInternalVisualizationsAPIRoutes } from './visualizations';
 export function registerLensInternalAPIRoutes(args: RegisterAPIRoutesArgs) {
   registerLensInternalVisualizationsAPIRoutes(args);
 }
-
-export * from './schema';

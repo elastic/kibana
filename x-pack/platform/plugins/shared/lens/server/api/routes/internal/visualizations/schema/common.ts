@@ -10,7 +10,7 @@ import {
   lensCommonSavedObjectSchemaV3,
   lensItemDataSchemaV3,
   lensSavedObjectSchemaV3,
-} from '../../../../../content_management/zod';
+} from '../../../../../content_management/zod/latest';
 import { lensApiConfigLibItemSchemaNoESQL } from '../../../visualizations/schema/common';
 
 /**

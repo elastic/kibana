@@ -7,14 +7,10 @@
 
 import type { z } from '@kbn/zod';
 
-import type {
-  lensCreateRequestBodySchema,
-  lensCreateResponseBodySchema,
-  lensGetResponseBodySchema,
-  lensSearchResponseBodySchema,
-  lensUpdateRequestBodySchema,
-  lensUpdateResponseBodySchema,
-} from './schema';
+import type { lensCreateRequestBodySchema, lensCreateResponseBodySchema } from './schema/create';
+import type { lensGetResponseBodySchema } from './schema/get';
+import type { lensSearchResponseBodySchema } from './schema/search';
+import type { lensUpdateRequestBodySchema, lensUpdateResponseBodySchema } from './schema/update';
 import type { lensResponseItemSchema } from './schema/common';
 
 export type LensResponseItem = z.output<typeof lensResponseItemSchema>;
