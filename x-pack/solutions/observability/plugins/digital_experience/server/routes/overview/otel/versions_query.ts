@@ -11,10 +11,15 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
 import { cleanedValue } from '../../../../common/esql_values';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
-import { JS_ERROR_FIELDS } from '../../../../common/js_error_fingerprint';
-import { EVENT_WEB_VITAL } from '../../../../common/otel_data';
+import { JS_ERROR_FIELDS, JS_ERROR_STACK_COLUMNS } from '../../../../common/js_error_fingerprint';
+import {
+  EVENT_NAVIGATION_TIMING,
+  EVENT_WEB_VITAL,
+  PAGE_VIEW_EVENTS,
+} from '../../../../common/otel_data';
 import {
   SOURCE_APP_VERSION_FIELDS,
+  SOURCE_EVENT_NAME_FIELD,
   SOURCE_WEB_VITAL_NAME_FIELD,
   SOURCE_WEB_VITAL_VALUE_FIELD,
 } from '../../../../common/otel_source_fields';
@@ -26,11 +31,19 @@ import {
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import { SESSION_RATE_COLUMN } from '../../../../common/session_sampling';
 import { HTTP_REQUEST_CONDITIONS } from '../../../services/sessions/summary_queries';
-import { fingerprintedErrorDocuments } from '../../errors/otel/errors_query';
+import {
+  errorDocuments,
+  errorInputs,
+  isException,
+  withFingerprint,
+} from '../../errors/otel/errors_query';
 import { IS_JS_ERROR, kpisDocuments } from './kpis_query';
 
 /** The column that holds a document's version. */
 const VERSION_COLUMN = 'app_version';
+
+/** The events a version's first sighting is looked up in. */
+const FIRST_SEEN_EVENTS = [...PAGE_VIEW_EVENTS, EVENT_NAVIGATION_TIMING] as const;
 
 /** The versions of one application that the first-seen query lists, the newest first seen. */
 export const MAX_VERSIONS = 200;
@@ -160,6 +173,9 @@ export const versionsFirstSeenQuery = (indices: DigitalExperienceIndices): Compo
   withUnmappedAsNull(
     [
       `FROM ${indices.telemetryLogs}`,
+      // Page views and page loads only, which every session has: the lookback reads every document
+      // of the application otherwise, and each Overview load runs it.
+      `| WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${FIRST_SEEN_EVENTS.map(escapeStringValue).join(', ')})`,
       `| EVAL ${versionEval}`,
       versionConditions(undefined),
       `| STATS first_seen = MIN(@timestamp) BY ${VERSION_COLUMN}`,
@@ -177,6 +193,11 @@ const [type, message] = [JS_ERROR_FIELDS.type, JS_ERROR_FIELDS.message].map(
  * has: the groups that the version brought. Grouped by the fingerprint of the Errors tab, so a
  * new build of the same bug is not a new group. One more than `NEW_ERROR_GROUPS_ROWS` tells that
  * there are others.
+ *
+ * Like the Errors tab, it counts per distinct stack first and fingerprints those, not every
+ * error: the rules of the fingerprint are a chain of regular expressions, and the range holds far
+ * fewer distinct stacks than errors, which matters over the 30 days the earlier versions are
+ * looked up in.
  */
 export const newErrorGroupsQuery = (
   filters: OverviewFilters,
@@ -189,14 +210,21 @@ export const newErrorGroupsQuery = (
 ): ComposerQuery => {
   const inVersion = `${VERSION_COLUMN} == ${escapeStringValue(version)} AND @timestamp >= TO_DATETIME(${rangeStart})`;
   const inPrevious = `${VERSION_COLUMN} IN (${previousVersions.map(escapeStringValue).join(', ')})`;
-  return fingerprintedErrorDocuments(filters, indices.logs)
+  const { storedFingerprint, stackBody, noFramesMessage } = JS_ERROR_STACK_COLUMNS;
+  const perStack = errorInputs(errorDocuments(filters, indices.logs, isException))
     .pipe(`EVAL ${versionEval}`)
     .pipe(`WHERE ${VERSION_COLUMN} IS NOT NULL`)
     .pipe(
       `STATS events = COUNT(*) WHERE ${inVersion},
           earlier = COUNT(*) WHERE ${previousVersions.length > 0 ? inPrevious : 'false'},
-          type = LAST(${type}, @timestamp) WHERE ${inVersion},
+          last_seen = MAX(@timestamp) WHERE ${inVersion},
           message = LAST(${message}, @timestamp) WHERE ${inVersion}
+          BY ${type}, ${storedFingerprint}, ${stackBody}, ${noFramesMessage}`
+    );
+  return withFingerprint(perStack)
+    .pipe(
+      `STATS events = SUM(events), earlier = SUM(earlier), last_seen = MAX(last_seen),
+          type = LAST(${type}, last_seen), message = LAST(message, last_seen)
           BY fingerprint`
     )
     .pipe(`WHERE events > 0 AND earlier == 0`)

@@ -116,6 +116,7 @@ const VERSIONS: VersionsResponse = {
       version: '2.0.0',
       firstSeen: 2000,
       lastSeen: 3000,
+      isBaseline: false,
       sessions: 10,
       recordedSessions: 10,
       pageLoads: 10,

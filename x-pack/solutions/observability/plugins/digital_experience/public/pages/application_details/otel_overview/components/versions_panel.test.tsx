@@ -24,6 +24,7 @@ const row = (overrides: Partial<VersionRow>): VersionRow => ({
   version: '4.12.0',
   firstSeen: Date.UTC(2026, 11, 1),
   lastSeen: Date.UTC(2026, 11, 14),
+  isBaseline: false,
   sessions: 1200,
   recordedSessions: 1200,
   pageLoads: 2400,
@@ -120,6 +121,12 @@ describe('VersionsPanel', () => {
     renderPanel();
 
     expect(screen.getAllByTestId('digitalExperienceOverviewVersionLowSample')).toHaveLength(1);
+  });
+
+  it('says that a version already running when the data starts was first seen then, or earlier', () => {
+    renderPanel({ versions: [row({ version: '1.0.0', isBaseline: true })] });
+
+    expect(screen.getByText(/or earlier/)).toBeInTheDocument();
   });
 
   it('flags a sampled version by its recorded sessions, not the sessions they stand for', () => {

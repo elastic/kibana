@@ -12,7 +12,6 @@ import { buildVersionsPanels, versionsSectionConfigs } from './versions_panels';
 import {
   jsErrorsByVersionQuery,
   sessionsByVersionQuery,
-  versionsTableQuery,
   vitalByVersionQuery,
   type VersionsQueryParams,
 } from './versions_esql';
@@ -45,7 +44,6 @@ describe('versions panels', () => {
 
   it('has a panel for the versions, their sessions and errors, and each core web vital', () => {
     expect(panels().map(({ id }) => id)).toEqual([
-      'versions-table',
       'versions-sessions',
       'versions-js-errors',
       'versions-lcp',
@@ -55,7 +53,6 @@ describe('versions panels', () => {
   });
 
   it('reads each panel from its query', () => {
-    expect(queryOf('versions-table')).toBe(versionsTableQuery(params));
     expect(queryOf('versions-sessions')).toBe(sessionsByVersionQuery(params));
     expect(queryOf('versions-js-errors')).toBe(jsErrorsByVersionQuery(params));
     expect(queryOf('versions-lcp')).toBe(vitalByVersionQuery(params, 'lcp'));
@@ -87,15 +84,13 @@ describe('versions panels', () => {
     });
   });
 
-  it('lays each section out within the dashboard grid, charts side by side below a full-width table', () => {
+  it('lays each section out within the dashboard grid', () => {
     versionsSectionConfigs(params).forEach(({ panels: sectionPanels }) => {
       sectionPanels.forEach(({ grid }) => {
         expect(grid.x).toBeGreaterThanOrEqual(0);
         expect(grid.x + grid.w).toBeLessThanOrEqual(GRID_COLUMNS);
       });
     });
-    const table = panels().find(({ id }) => id === 'versions-table');
-    expect(table?.grid).toMatchObject({ x: 0, w: GRID_COLUMNS });
   });
 
   it('builds a Lens panel from each config, and a text panel for each section', () => {
@@ -105,7 +100,7 @@ describe('versions panels', () => {
     const types = sections.map(({ panels: sectionPanels }) =>
       sectionPanels.map((panel) => ('type' in panel ? panel.type : undefined))
     );
-    expect(types[0]).toEqual(['markdown', 'lens', 'lens', 'lens']);
+    expect(types[0]).toEqual(['markdown', 'lens', 'lens']);
     expect(types[1]).toEqual(['markdown', 'lens', 'lens', 'lens']);
   });
 

@@ -178,6 +178,7 @@ const versionRow = (version: string, firstSeen: number, sessions: number): Versi
   version,
   firstSeen,
   lastSeen: firstSeen + 1000,
+  isBaseline: false,
   sessions,
   recordedSessions: sessions,
   pageLoads: sessions * 2,
@@ -199,6 +200,7 @@ const VERSIONS_RESPONSE: VersionsResponse = {
 const VERSION_COMPARISON_RESPONSE: VersionComparisonResponse = {
   version: VERSIONS_RESPONSE.versions[0],
   previous: VERSIONS_RESPONSE.versions[1],
+  earlierVersions: 1,
   allPrevious: { versions: 1, metrics: VERSIONS_RESPONSE.versions[1] },
   newErrorGroups: [
     { fingerprint: 'new', type: 'RangeError', message: 'Invalid length', events: 4 },

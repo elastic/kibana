@@ -10,7 +10,7 @@ import { EuiBadge, EuiInMemoryTable, EuiLink, EuiToolTip } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { FormattedRelative } from '@kbn/i18n-react';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { VersionRow } from '../../../../../common/types/versions';
 import {
@@ -26,7 +26,14 @@ import {
 } from '../../../../ebt_constants';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { useFrustrationDashboardAvailable } from '../../../../hooks/use_frustration_dashboard_available';
-import { SESSIONS_LABEL } from '../../../../labels';
+import {
+  FIRST_SEEN_LABEL,
+  LAST_SEEN_LABEL,
+  PAGE_LOADS_LABEL,
+  SESSIONS_LABEL,
+  VERSION_LABEL,
+} from '../../../../labels';
+import { renderLastSeen } from '../../../../utils/render_last_seen';
 import { metricColumnPreset, timeColumnPreset } from '../../../../utils/column_presets';
 import { VERSION_METRIC_LABELS, useVersionMetricFormat } from '../utils/version_metrics';
 
@@ -42,22 +49,6 @@ const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.versions.subti
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.versions.empty', {
   defaultMessage:
     'No version in this time range. EDOT Browser reports the version of an application as the service.version resource attribute.',
-});
-
-const VERSION_LABEL = i18n.translate('xpack.digitalExperience.overview.versions.versionLabel', {
-  defaultMessage: 'Version',
-});
-
-const PAGE_LOADS_LABEL = i18n.translate('xpack.digitalExperience.overview.versions.pageLoads', {
-  defaultMessage: 'Page loads',
-});
-
-const FIRST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.overview.versions.firstSeen', {
-  defaultMessage: 'First seen',
-});
-
-const LAST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.overview.versions.lastSeen', {
-  defaultMessage: 'Last seen',
 });
 
 const LOW_SAMPLE_LABEL = i18n.translate('xpack.digitalExperience.overview.versions.lowSample', {
@@ -117,7 +108,9 @@ export function VersionsPanel({
   dashboardHref?: string;
 }) {
   const isDashboardAvailable = useFrustrationDashboardAvailable();
-  const { formatNumber, formatDate } = useFormatters();
+  const formatters = useFormatters();
+  const { formatNumber } = formatters;
+  const renderSeen = renderLastSeen(formatters);
   const { formatMetric } = useVersionMetricFormat();
   const items = versions.map(toTableRow);
 
@@ -189,21 +182,25 @@ export function VersionsPanel({
       field: 'firstSeen',
       name: FIRST_SEEN_LABEL,
       ...timeColumnPreset<VersionTableRow>(),
-      render: (firstSeen: number) => (
-        <EuiToolTip content={formatDate(firstSeen)}>
-          <FormattedRelative value={new Date(firstSeen)} />
-        </EuiToolTip>
-      ),
+      render: (firstSeen: number, { isBaseline }: VersionTableRow) => {
+        const seen = renderSeen(new Date(firstSeen).toISOString());
+        // Already running when the data starts: when it was first read is not its release.
+        return isBaseline ? (
+          <FormattedMessage
+            id="xpack.digitalExperience.overview.versions.baselineFirstSeen"
+            defaultMessage="{time} or earlier"
+            values={{ time: seen }}
+          />
+        ) : (
+          seen
+        );
+      },
     },
     {
       field: 'lastSeen',
       name: LAST_SEEN_LABEL,
       ...timeColumnPreset<VersionTableRow>(),
-      render: (lastSeen: number) => (
-        <EuiToolTip content={formatDate(lastSeen)}>
-          <FormattedRelative value={new Date(lastSeen)} />
-        </EuiToolTip>
-      ),
+      render: (lastSeen: number) => renderSeen(new Date(lastSeen).toISOString()),
     },
   ];
 

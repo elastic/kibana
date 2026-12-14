@@ -18,6 +18,7 @@ import type {
 import {
   VERSION_FIRST_SEEN_LOOKBACK_MS,
   selectVersions,
+  markBaselineVersions,
   versionsBefore,
   type VersionIdentity,
 } from '../../../../common/versions';
@@ -134,38 +135,46 @@ const getFirstSeen = async (search: ApplicationSearch): Promise<VersionIdentity[
     versionsFirstSeenQuery(indices),
     periodFilter({ ...search, kuery: undefined }, start - VERSION_FIRST_SEEN_LOOKBACK_MS, end)
   );
-  return rows.map((row) => ({ version: row.app_version, firstSeen: Date.parse(row.first_seen) }));
+  return markBaselineVersions(
+    rows.map((row) => ({ version: row.app_version, firstSeen: Date.parse(row.first_seen) }))
+  );
 };
 
 const toRow = (
-  version: string,
-  firstSeen: number,
+  { version, firstSeen, isBaseline = false }: VersionIdentity,
   { metrics, lastSeen }: VersionStats
-): VersionRow => ({ version, firstSeen, lastSeen, ...metrics });
+): VersionRow => ({ version, firstSeen, lastSeen, isBaseline, ...metrics });
 
 /**
  * The busiest versions of one EDOT Browser application and the newest, with their metrics over the
  * time range, newest first seen first.
  */
-export const getVersions = async (search: ApplicationSearch): Promise<VersionsResponse> => {
-  const [stats, firstSeen, { aggregations }] = await Promise.all([
+export const getVersions = async (
+  search: ApplicationSearch,
+  { includeEnvironments = false }: { includeEnvironments?: boolean } = {}
+): Promise<VersionsResponse> => {
+  const [stats, firstSeen, environmentsResponse] = await Promise.all([
     getStats(search, 'get_application_versions'),
     getFirstSeen(search),
-    // For the environment picker of the versions dashboard, whatever the selected environment.
-    search.esClient.search(
-      'get_application_versions_environments',
-      errorsEnvironmentsSearch({ ...search, kuery: undefined })
-    ),
+    // Only the versions page has a picker for them, whatever the selected environment.
+    includeEnvironments
+      ? search.esClient.search(
+          'get_application_versions_environments',
+          errorsEnvironmentsSearch({ ...search, kuery: undefined })
+        )
+      : undefined,
   ]);
-  const firstSeenOf = new Map(firstSeen.map(({ version, firstSeen: at }) => [version, at]));
+  const identityOf = new Map(firstSeen.map((identity) => [identity.version, identity]));
   const rows = [...stats].map(([version, versionStats]) =>
     // Without a sighting (more versions than the first-seen query lists), the last sighting in the
     // range is the latest it can have been first seen.
-    toRow(version, firstSeenOf.get(version) ?? versionStats.lastSeen, versionStats)
+    toRow(identityOf.get(version) ?? { version, firstSeen: versionStats.lastSeen }, versionStats)
   );
   return {
     serviceName: search.serviceName,
-    environments: sortEnvironments(pickerEnvironments(aggregations)),
+    ...(environmentsResponse && {
+      environments: sortEnvironments(pickerEnvironments(environmentsResponse.aggregations)),
+    }),
     versions: selectVersions(rows),
     totalVersions: rows.length,
   };
@@ -187,24 +196,35 @@ export const getVersionComparison = async (
   version: string
 ): Promise<VersionComparisonResponse> => {
   const filters = withoutVersionFilter(search.filters);
-  const { esClient, start, end, indices } = search;
-  const firstSeen = await getFirstSeen(search);
-  const known = firstSeen.find((candidate) => candidate.version === version);
+  const { esClient, start, indices } = search;
+  const [firstSeen, selectedStats] = await Promise.all([
+    getFirstSeen(search),
+    getStats(search, 'get_application_version', { versions: [version] }),
+  ]);
+  const selected = selectedStats.get(version);
+  // A version the first-seen query doesn't list (it keeps the 200 newest) is placed by its last
+  // sighting in the range, as the table does.
+  const known =
+    firstSeen.find((candidate) => candidate.version === version) ??
+    (selected ? { version, firstSeen: selected.lastSeen, isBaseline: false } : undefined);
   if (!known) {
     return {
       version: null,
       previous: null,
+      earlierVersions: 0,
       allPrevious: null,
       newErrorGroups: [],
       hasMoreNewErrorGroups: false,
     };
   }
-  const before = versionsBefore(firstSeen, version);
+  const before = versionsBefore(
+    [...firstSeen.filter((v) => v.version !== version), known],
+    version
+  );
   const previousVersions = before.map((candidate) => candidate.version);
   const previous = before[before.length - 1];
 
-  const [selectedStats, previousStats, pooledStats, errorRows] = await Promise.all([
-    getStats(search, 'get_application_version', { versions: [version] }),
+  const [previousStats, pooledStats, errorRows] = await Promise.all([
     previous
       ? getStats(search, 'get_application_previous_version', { versions: [previous.version] })
       : undefined,
@@ -219,19 +239,16 @@ export const getVersionComparison = async (
       'get_application_version_new_error_groups',
       newErrorGroupsQuery(filters, indices, { version, previousVersions, rangeStart: start }),
       // The lookback too, so a group an earlier version had before the range isn't new.
-      periodFilter(search, start - VERSION_FIRST_SEEN_LOOKBACK_MS, end)
+      periodFilter(search, start - VERSION_FIRST_SEEN_LOOKBACK_MS, search.end)
     ),
   ]);
 
-  const selected = selectedStats.get(version);
   const previousVersionStats = previous ? previousStats?.get(previous.version) : undefined;
   const pooled = pooledStats?.get('');
   return {
-    version: selected ? toRow(version, known.firstSeen, selected) : null,
-    previous:
-      previous && previousVersionStats
-        ? toRow(previous.version, previous.firstSeen, previousVersionStats)
-        : null,
+    version: selected ? toRow(known, selected) : null,
+    previous: previous && previousVersionStats ? toRow(previous, previousVersionStats) : null,
+    earlierVersions: previousVersions.length,
     allPrevious: pooled ? { versions: previousVersions.length, metrics: pooled.metrics } : null,
     newErrorGroups: errorRows.slice(0, NEW_ERROR_GROUPS_ROWS).map(toNewErrorGroup),
     hasMoreNewErrorGroups: errorRows.length > NEW_ERROR_GROUPS_ROWS,

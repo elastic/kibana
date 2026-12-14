@@ -103,6 +103,19 @@ const FIRST_VERSION_TITLE = i18n.translate(
   { defaultMessage: 'There is no earlier version to compare it with' }
 );
 
+const NO_EARLIER_DATA_TITLE = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.noEarlierDataTitle',
+  { defaultMessage: 'The versions before it have no data in this time range' }
+);
+
+const NO_EARLIER_DATA_BODY = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.noEarlierDataBody',
+  {
+    defaultMessage:
+      'Nothing ran any of them in the time range, so there is nothing to compare with. Select a longer time range to see them. Its numbers are below.',
+  }
+);
+
 const FIRST_VERSION_BODY = i18n.translate(
   'xpack.digitalExperience.overview.versions.comparison.firstVersionBody',
   {
@@ -141,11 +154,16 @@ const titleLabel = (version: string) =>
     values: { version },
   });
 
-const firstSeenLabel = (date: string) =>
-  i18n.translate('xpack.digitalExperience.overview.versions.comparison.firstSeen', {
-    defaultMessage: 'First seen {date}',
-    values: { date },
-  });
+const firstSeenLabel = (date: string, isBaseline: boolean) =>
+  isBaseline
+    ? i18n.translate('xpack.digitalExperience.overview.versions.comparison.baselineFirstSeen', {
+        defaultMessage: 'Already running when the data starts, first read {date}',
+        values: { date },
+      })
+    : i18n.translate('xpack.digitalExperience.overview.versions.comparison.firstSeen', {
+        defaultMessage: 'First seen {date}',
+        values: { date },
+      });
 
 const previousLabel = (version: string) =>
   i18n.translate('xpack.digitalExperience.overview.versions.comparison.previousOption', {
@@ -211,7 +229,9 @@ export function VersionComparisonFlyout({
         </EuiTitle>
         {response?.version && (
           <EuiText size="s" color="subdued">
-            <p>{firstSeenLabel(formatDate(response.version.firstSeen))}</p>
+            <p>
+              {firstSeenLabel(formatDate(response.version.firstSeen), response.version.isBaseline)}
+            </p>
           </EuiText>
         )}
       </EuiFlyoutHeader>
@@ -316,6 +336,12 @@ function ComparisonBody({
             }
           />
         </>
+      ) : response.earlierVersions > 0 ? (
+        <KbnInfoCallout
+          title={NO_EARLIER_DATA_TITLE}
+          text={<p>{NO_EARLIER_DATA_BODY}</p>}
+          data-test-subj="digitalExperienceOverviewVersionEarlierWithoutData"
+        />
       ) : (
         <KbnInfoCallout
           title={FIRST_VERSION_TITLE}
@@ -327,7 +353,7 @@ function ComparisonBody({
       <NewErrorGroups
         groups={response.newErrorGroups}
         hasMore={response.hasMoreNewErrorGroups}
-        isFirstVersion={!previous && !allPrevious}
+        isFirstVersion={response.earlierVersions === 0}
       />
     </>
   );

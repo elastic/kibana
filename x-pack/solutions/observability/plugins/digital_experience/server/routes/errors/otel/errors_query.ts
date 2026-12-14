@@ -119,9 +119,9 @@ export const errorsGroupsFilter = ({
   },
 });
 
-const isException = `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_EXCEPTION)}`;
+export const isException = `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_EXCEPTION)}`;
 
-const errorDocuments = (
+export const errorDocuments = (
   filters: OverviewFilters,
   logsIndex: string,
   eventCondition: string
@@ -159,7 +159,7 @@ const [type, message, stacktrace] = [
   JS_ERROR_FIELDS.stacktrace,
 ].map((field) => `\`${field}\``);
 
-const errorInputs = (query: ComposerQuery) => {
+export const errorInputs = (query: ComposerQuery) => {
   const { storedFingerprint, stackBody, noFramesMessage } = JS_ERROR_STACK_COLUMNS;
   const inputs = jsErrorGroupingInputs();
   return query.pipe`EVAL ${esql.col(storedFingerprint)} = ${inputs.storedFingerprint}`
@@ -221,7 +221,8 @@ export const jsErrorGroupsQuery = (
   ).pipe`SORT events DESC, last_seen DESC, fingerprint`.pipe`LIMIT ${ERROR_GROUPS_LIMIT}`;
 };
 
-const withFingerprint = (query: ComposerQuery): ComposerQuery => {
+/** The errors' `fingerprint` column, from the grouping inputs `errorInputs` adds. */
+export const withFingerprint = (query: ComposerQuery): ComposerQuery => {
   const { storedFingerprint, stackBody, stackOutline, stackFrames, noFramesMessage } =
     JS_ERROR_STACK_COLUMNS;
   const fallback = jsErrorFingerprint(esql.col(stackFrames), esql.col(noFramesMessage));

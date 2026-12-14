@@ -6,6 +6,7 @@
  */
 
 import { isNegligibleChange, type ChangeUnit } from './negligible_change';
+import { isRolloutAfter } from './release_markers';
 import { TOP_ROWS } from './top_rows';
 import type { VersionMetrics } from './types/versions';
 
@@ -29,6 +30,8 @@ export interface VersionIdentity {
   version: string;
   /** In epoch milliseconds. */
   firstSeen: number;
+  /** Already running when the data starts: see `markBaselineVersions`. */
+  isBaseline?: boolean;
 }
 
 /**
@@ -38,6 +41,22 @@ export interface VersionIdentity {
  */
 export const compareByFirstSeen = (a: VersionIdentity, b: VersionIdentity): number =>
   a.firstSeen - b.firstSeen || a.version.localeCompare(b.version, 'en', { numeric: true });
+
+/**
+ * `versions` with those that were already running when the data starts marked as the baseline: the
+ * ones first seen no more than `RELEASE_MARKER_MIN_GAP_MS` after the earliest sighting, as for
+ * mobile releases. Their first sighting is when they were first read, not their release, so they
+ * are ordered by their names and not by it.
+ */
+export const markBaselineVersions = <TVersion extends VersionIdentity>(
+  versions: readonly TVersion[]
+): Array<TVersion & { isBaseline: boolean }> => {
+  const earliest = Math.min(...versions.map(({ firstSeen }) => firstSeen));
+  return versions.map((version) => ({
+    ...version,
+    isBaseline: !isRolloutAfter(version.firstSeen, earliest),
+  }));
+};
 
 /** The versions, oldest first seen first. */
 export const sortByFirstSeen = <TVersion extends VersionIdentity>(

@@ -15,12 +15,22 @@ import { withOverviewFilters } from '../../../../utils/with_overview_filters';
 
 /** The request for the versions of the application, narrowed by `searchParams`. */
 export const versionsRequestOf = (
-  searchParams: OverviewSearchParams
+  searchParams: OverviewSearchParams,
+  { includeEnvironments = false } = {}
 ): ApplicationRequest<VersionsResponse> => {
   return (apiClient, options) => {
+    const { signal, params } = withOverviewFilters(options, searchParams);
     return apiClient.fetch(
       'GET /internal/digital_experience/applications/{serviceName}/overview/versions',
-      withOverviewFilters(options, searchParams)
+      {
+        signal,
+        params: {
+          ...params,
+          query: includeEnvironments
+            ? { ...params.query, includeEnvironments: true }
+            : params.query,
+        },
+      }
     );
   };
 };

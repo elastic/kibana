@@ -89,7 +89,7 @@ const dashboardUnavailablePrompt = (
 const dashboardLoading = <EuiLoadingChart size="l" aria-label={DASHBOARD_LOADING_LABEL} />;
 
 /** The dashboard's queries only narrow by service and environment, so the table does too. */
-const versionsRequest = versionsRequestOf({});
+const versionsRequest = versionsRequestOf({}, { includeEnvironments: true });
 
 /**
  * The time range and environment of the page, then the table of versions, whose rows open their
@@ -103,7 +103,15 @@ function VersionsBody({
   onDashboardApiChange: (api: DashboardApi | undefined) => void;
 }) {
   const versions = useApplicationData(serviceName, versionsRequest);
-  const environments = useLastEnvironments(serviceName, versions.response);
+  const { response } = versions;
+  const pickerResponse = useMemo(
+    () =>
+      response?.environments
+        ? { serviceName: response.serviceName, environments: response.environments }
+        : undefined,
+    [response]
+  );
+  const environments = useLastEnvironments(serviceName, pickerResponse);
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
   const isDashboardAvailable = useFrustrationDashboardAvailable();

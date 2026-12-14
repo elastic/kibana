@@ -192,11 +192,22 @@ const versionsRoute = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_VERSIONS_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: filteredApplicationTabRouteParams,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: z
+        .object({
+          ...filteredTimeRangeShape(),
+          // For the versions page's environment picker, which the Overview has no use for
+          includeEnvironments: z.union([z.boolean(), z.stringbool()]).optional(),
+        })
+        .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+    })
+  ),
   handler: async ({ params, context, request, logger }): Promise<VersionsResponse> => {
     const search = await toApplicationSearch({ params, context, request, logger });
     try {
-      return await getVersions(search);
+      return await getVersions(search, { includeEnvironments: params.query.includeEnvironments });
     } catch (error) {
       throw toReadError(error, logger, 'the versions');
     }

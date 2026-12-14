@@ -99,7 +99,8 @@ describe('getVersions', () => {
     });
 
     const { versions, totalVersions, environments, serviceName } = await getVersions(
-      search(esClient)
+      search(esClient),
+      { includeEnvironments: true }
     );
 
     expect(totalVersions).toBe(2);
@@ -111,6 +112,7 @@ describe('getVersions', () => {
       version: '10.0.0',
       firstSeen: START + DAY / 2,
       lastSeen: END - 1000,
+      isBaseline: false,
       sessions: 20,
       recordedSessions: 20,
       pageLoads: 200,
@@ -122,6 +124,34 @@ describe('getVersions', () => {
       failedHttpRequests: 20,
     });
     expect(versions[1]).toMatchObject({ version: '9.0.0', firstSeen: START - 5 * DAY, cls: 0.05 });
+  });
+
+  it('leaves the environments search to the versions page, which has a picker for them', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    mockVersionRows(client, {});
+
+    const response = await getVersions(search(esClient));
+
+    expect(response.environments).toBeUndefined();
+    expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it('marks the versions that were already running when the data starts', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    mockVersionRows(client, {
+      firstSeen: [
+        { app_version: '2.0.0', first_seen: isoOf(START - 5 * DAY) },
+        { app_version: '1.0.0', first_seen: isoOf(START - 30 * DAY + 60 * 1000) },
+      ],
+      counts: [COUNTS('1.0.0'), COUNTS('2.0.0')],
+    });
+
+    const { versions } = await getVersions(search(esClient));
+
+    expect(versions.map(({ version, isBaseline }) => [version, isBaseline])).toEqual([
+      ['2.0.0', false],
+      ['1.0.0', true],
+    ]);
   });
 
   it('puts a version first seen before the time range after the newer ones whatever its name', async () => {
@@ -155,6 +185,23 @@ describe('getVersions', () => {
 
     // 10 / 0.5 + 5 and 30 / 0.5 + 5, from 10 + 5 recorded sessions
     expect(row).toMatchObject({ sessions: 25, recordedSessions: 15, pageLoads: 65, lcp: 2000 });
+  });
+
+  it('orders versions that were already running when the lookback began by their names', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    // The window cut both: their first documents in it are minutes apart, newest name first
+    mockVersionRows(client, {
+      firstSeen: [
+        { app_version: '1.10.0', first_seen: isoOf(START - 30 * DAY + 5 * 60 * 1000) },
+        { app_version: '1.9.0', first_seen: isoOf(START - 30 * DAY + 1 * 60 * 1000) },
+        { app_version: '2.0.0', first_seen: isoOf(START - DAY) },
+      ],
+      counts: [COUNTS('1.9.0'), COUNTS('1.10.0'), COUNTS('2.0.0')],
+    });
+
+    const { versions } = await getVersions(search(esClient));
+
+    expect(versions.map(({ version }) => version)).toEqual(['2.0.0', '1.10.0', '1.9.0']);
   });
 
   it('keeps a canary that few sessions run next to the busiest versions', async () => {
@@ -289,6 +336,7 @@ describe('getVersionComparison', () => {
       { fingerprint: 'abc', type: 'TypeError', message: 'x is undefined', events: 14 },
     ]);
     expect(comparison.hasMoreNewErrorGroups).toBe(false);
+    expect(comparison.earlierVersions).toBe(2);
   });
 
   it('asks for the groups that the earlier versions do not have, and only the version’s errors in the range', async () => {
@@ -340,6 +388,37 @@ describe('getVersionComparison', () => {
     );
   });
 
+  it('tells that earlier versions exist when none of them has data in the range', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    mockVersionRows(client, (request) =>
+      request.query.includes('IN ("3.0.0")')
+        ? { counts: [COUNTS('3.0.0')] }
+        : { firstSeen: FIRST_SEEN, newErrorGroups: [] }
+    );
+
+    const comparison = await getVersionComparison(search(esClient), '3.0.0');
+
+    expect(comparison.previous).toBeNull();
+    expect(comparison.allPrevious).toBeNull();
+    // Not the first version: the ones before it have no traffic in the time range
+    expect(comparison.earlierVersions).toBe(2);
+  });
+
+  it('compares a version that the first-seen query does not list, placed by its last sighting', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    mockVersionRows(client, (request) =>
+      request.query.includes('IN ("0.5.0")')
+        ? { counts: [COUNTS('0.5.0')] }
+        : { firstSeen: FIRST_SEEN, newErrorGroups: [] }
+    );
+
+    const comparison = await getVersionComparison(search(esClient), '0.5.0');
+
+    // It has data, so the flyout does not say there is none; the versions it lists are older
+    expect(comparison.version).toMatchObject({ version: '0.5.0', isBaseline: false });
+    expect(comparison.earlierVersions).toBe(3);
+  });
+
   it('has nothing for a version that was never seen', async () => {
     const { client, esClient } = createTracedEsClientMock();
     mockVersionRows(client, { firstSeen: FIRST_SEEN });
@@ -347,6 +426,7 @@ describe('getVersionComparison', () => {
     expect(await getVersionComparison(search(esClient), '9.9.9')).toEqual({
       version: null,
       previous: null,
+      earlierVersions: 0,
       allPrevious: null,
       newErrorGroups: [],
       hasMoreNewErrorGroups: false,

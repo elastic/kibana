@@ -43,7 +43,7 @@ import {
   timeColumnPreset,
 } from '../../../utils/column_presets';
 import { ApplicationAlerts } from '../components/application_alerts';
-import { renderLastSeen } from '../components/render_last_seen';
+import { renderLastSeen } from '../../../utils/render_last_seen';
 import type { IngestColumnState } from '../components/ingest_column';
 import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
 

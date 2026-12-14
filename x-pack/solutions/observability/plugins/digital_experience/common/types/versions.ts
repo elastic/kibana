@@ -37,12 +37,17 @@ export interface VersionRow extends VersionMetrics {
   firstSeen: number;
   /** When the version was last seen in the time range, in epoch milliseconds. */
   lastSeen: number;
+  /**
+   * Already running when the data starts, so `firstSeen` is when it was first read and not its
+   * release (`markBaselineVersions`).
+   */
+  isBaseline: boolean;
 }
 
 export interface VersionsResponse {
   serviceName: string;
   /** The environments of the application, whatever the `environment` filter, for the picker. */
-  environments: string[];
+  environments?: string[];
   /** The busiest versions and the newest, newest first. */
   versions: VersionRow[];
   /** Every version seen in the time range, those left out of `versions` included. */
@@ -61,9 +66,14 @@ export interface NewErrorGroup {
 export interface VersionComparisonResponse {
   /** `null` when the version has no data in the time range. */
   version: VersionRow | null;
-  /** The version first seen right before it; `null` for the first version. */
+  /**
+   * The version first seen right before it; `null` for the first version, and when it has no data
+   * in the time range.
+   */
   previous: VersionRow | null;
-  /** All the versions first seen before it, pooled; `null` for the first version. */
+  /** The versions first seen before it, whether or not they have data in the time range. */
+  earlierVersions: number;
+  /** All the versions first seen before it, pooled; `null` when none of them has data in the range. */
   allPrevious: { versions: number; metrics: VersionMetrics } | null;
   newErrorGroups: NewErrorGroup[];
   /** Whether more groups than `newErrorGroups` are new in the version. */

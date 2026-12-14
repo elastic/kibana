@@ -808,16 +808,22 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   HTTP requests, and when it was first and last seen. It is the web counterpart of the mobile
   release health. The first time a version shows up acts as its deploy marker, so versions are
   ordered by it, never by their text (`10.0.0` is newer than `9.0.0` only if it came after), and the
-  newest come first. The panel keeps the 10 busiest versions and the 3 first seen last, so a canary
+  newest come first. The versions first seen within a day of the earliest sighting were already
+  running when the data starts, so their first sighting is when they were first read and not their
+  release: they are the baseline (`markBaselineVersions`, the rule mobile release markers use,
+  `common/release_markers.ts`), ordered by their names, and their first seen reads "or earlier". The panel keeps the 10 busiest versions and the 3 first seen last, so a canary
   with little traffic shows (`selectVersions`, `common/versions.ts`). It reads the events, with the
   Overview's filters and query but not the app version filter, as it compares versions. The counts
   are scaled up by the sessions' sampling rates, the percentiles are not. A first sighting looks
   back 30 days before the time range and ignores the filters, so a version keeps its place in the
   order whatever is selected; versions beyond the 200 most recent are not looked up. A version
   opens a flyout (`GET .../overview/versions/comparison?version=`) that compares it with the version
-  first seen right before it, or with all of those before it pooled, and lists the JS error groups
+  first seen right before it, or with all of those before it pooled (the only choice when the one
+  right before it has no data in the range), and lists the JS error groups
   that the version brought: groups of the Errors tab (the same fingerprint) that have errors in the
-  version and in none of the versions before it. A version needs 50 recorded sessions (before they
+  version and in none of the versions before it, counting per distinct stack, as the Errors tab does.
+  When the versions before it have no data in the time range, the flyout says so instead of
+  calling it the first version. A version needs 50 recorded sessions (before they
   are scaled up by the sampling rate), and so does the one it is compared with, for a change to be
   called better or worse (`compareVersionMetrics`); canary
   and internal traffic skew a young version, so the sessions are shown, and a version below the
@@ -972,17 +978,18 @@ Overview's Versions panel with **View dashboard**; it has no tab. Its breadcrumb
 is built like the Frustration page above:
 
 - **Table:** the Overview's Versions table (`GET .../overview/versions`) above the dashboard, whose
-  versions open the same comparison flyout. It ignores the Overview's filters and query, as the
-  dashboard does, and its response carries the application's environments for the picker.
+  versions open the same comparison flyout; the only table, so its counts and first seen are the
+  ones the Overview shows. It ignores the Overview's filters and query, as the dashboard does, and
+  asks for the application's environments for the picker (`includeEnvironments`), which the
+  Overview doesn't.
 - **Dashboard:** the portable dashboard (`DashboardRenderer`, view mode) with Lens panels built as
   code from ES|QL (`LensConfigBuilder`, `public/pages/versions/utils/versions_panels.ts`, with the
   helpers the Frustration page shares in `public/utils/lens_dashboard.ts`), so each has the panel
   menu's inspect, maximize and **Explore in Discover / Lens**. Two open sections, each with a
   by-value markdown panel:
-  - **Versions:** the versions in the time range, newest first seen first (the table's columns:
-    sessions, page loads, LCP p75, JS errors per page load, first and last seen in the range, up to
-    50); the sessions with a page view by version over time, stacked, which is how a release
-    spreads and the one before it fades; and the JS errors per page load by version over time.
+  - **Versions:** the sessions with a page view or a page load by version over time, stacked, which
+    is how a release spreads and the one before it fades; and the JS errors per page load by
+    version over time.
   - **Core Web Vitals:** the 75th percentile of LCP, INP and CLS by version over time.
 - **Save as dashboard:** a header action, with the privilege to save dashboards, as the
   Frustration page has it, titled `{application} versions`; it keeps the application and

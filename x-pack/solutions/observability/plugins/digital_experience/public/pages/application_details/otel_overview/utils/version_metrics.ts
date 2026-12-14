@@ -11,6 +11,7 @@ import type {
   VersionMetricComparison,
 } from '../../../../../common/versions';
 import { useFormatters } from '../../../../hooks/use_formatters';
+import { JS_ERRORS_PER_PAGE_LOAD_LABEL } from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
 
 export const VERSION_METRIC_LABELS: Record<VersionComparedMetric, string> = {
@@ -23,9 +24,7 @@ export const VERSION_METRIC_LABELS: Record<VersionComparedMetric, string> = {
   cls: i18n.translate('xpack.digitalExperience.overview.versions.metric.cls', {
     defaultMessage: 'CLS (p75)',
   }),
-  jsErrorsPerLoad: i18n.translate('xpack.digitalExperience.overview.versions.metric.jsErrors', {
-    defaultMessage: 'JS errors per page load',
-  }),
+  jsErrorsPerLoad: JS_ERRORS_PER_PAGE_LOAD_LABEL,
   failedHttpRatio: i18n.translate(
     'xpack.digitalExperience.overview.versions.metric.failedRequests',
     { defaultMessage: 'Failed HTTP requests' }

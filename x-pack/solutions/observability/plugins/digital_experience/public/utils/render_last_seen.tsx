@@ -9,7 +9,7 @@ import React from 'react';
 import { EuiToolTip } from '@elastic/eui';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import type { Formatters } from '../../../hooks/use_formatters';
+import type { Formatters } from '../hooks/use_formatters';
 
 /** A list's "Last seen" cell: the relative time, the date in a tooltip. */
 export const renderLastSeen =

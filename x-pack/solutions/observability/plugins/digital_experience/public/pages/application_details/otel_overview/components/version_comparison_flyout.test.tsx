@@ -36,11 +36,18 @@ const metrics = (overrides: Partial<VersionMetrics> = {}): VersionMetrics => ({
 });
 
 const rowOf = (version: string, firstSeen: number, overrides: Partial<VersionMetrics> = {}) =>
-  ({ version, firstSeen, lastSeen: firstSeen + 1000, ...metrics(overrides) }) as VersionRow;
+  ({
+    version,
+    firstSeen,
+    lastSeen: firstSeen + 1000,
+    isBaseline: false,
+    ...metrics(overrides),
+  }) as VersionRow;
 
 const RESPONSE: VersionComparisonResponse = {
   version: rowOf('4.13.0', Date.UTC(2026, 11, 8), { lcp: 3000, jsErrors: 100 }),
   previous: rowOf('4.12.0', Date.UTC(2026, 11, 1)),
+  earlierVersions: 3,
   allPrevious: { versions: 3, metrics: metrics({ lcp: 2950 }) },
   newErrorGroups: [
     { fingerprint: 'abc', type: 'TypeError', message: 'x is undefined', events: 14 },
@@ -192,7 +199,13 @@ describe('VersionComparisonFlyout', () => {
 
   it('has nothing to compare the first version with, and none of its groups are new', () => {
     mockData({
-      response: { ...RESPONSE, previous: null, allPrevious: null, newErrorGroups: [] },
+      response: {
+        ...RESPONSE,
+        previous: null,
+        allPrevious: null,
+        earlierVersions: 0,
+        newErrorGroups: [],
+      },
     });
 
     renderFlyout();
@@ -201,6 +214,31 @@ describe('VersionComparisonFlyout', () => {
     expect(screen.getByTestId('digitalExperienceOverviewVersionNoNewErrors')).toHaveTextContent(
       'first version'
     );
+  });
+
+  it('says that the versions before it have no data, rather than calling it the first version', () => {
+    mockData({ response: { ...RESPONSE, previous: null, allPrevious: null } });
+
+    renderFlyout();
+
+    expect(
+      screen.getByTestId('digitalExperienceOverviewVersionEarlierWithoutData')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewVersionFirst')).not.toBeInTheDocument();
+  });
+
+  it('does not call the first sighting of a version that was already running its release', () => {
+    mockData({
+      response: {
+        ...RESPONSE,
+        version: { ...RESPONSE.version!, isBaseline: true },
+      },
+    });
+
+    renderFlyout();
+
+    expect(screen.getByText(/Already running when the data starts/)).toBeInTheDocument();
+    expect(screen.queryByText(/^First seen/)).not.toBeInTheDocument();
   });
 
   it('says that the version has no data in the time range', () => {

@@ -11,6 +11,7 @@ import {
   compareByFirstSeen,
   compareVersionMetrics,
   selectVersions,
+  markBaselineVersions,
   sortByFirstSeen,
   versionsBefore,
 } from './versions';
@@ -72,6 +73,55 @@ describe('ordering versions', () => {
     sortByFirstSeen(versions);
 
     expect(versions.map(({ version: name }) => name)).toEqual(['b', 'a']);
+  });
+});
+
+describe('markBaselineVersions', () => {
+  it('marks the versions first seen within a day of the earliest sighting as the baseline', () => {
+    const versions = [
+      version('1.9.0', 1 * 60 * 1000),
+      version('1.10.0', 5 * 60 * 1000),
+      version('2.0.0', 3 * DAY),
+    ];
+
+    expect(markBaselineVersions(versions).map(({ isBaseline }) => isBaseline)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it('has nothing to mark without versions, and does not change the list it is given', () => {
+    expect(markBaselineVersions([])).toEqual([]);
+    const versions = [version('a', 0)];
+
+    markBaselineVersions(versions);
+
+    expect(versions[0]).not.toHaveProperty('isBaseline');
+  });
+});
+
+describe('ordering the baseline', () => {
+  it('orders the versions that were already running by their names, not by their first sighting', () => {
+    // Both ran before the lookback began: their first documents in it are minutes apart, in
+    // an order that says nothing about which came first
+    const versions = markBaselineVersions([
+      version('1.10.0', 5 * 60 * 1000),
+      version('1.9.0', 1 * 60 * 1000),
+      version('2.0.0', 3 * DAY),
+    ]);
+
+    expect(sortByFirstSeen(versions).map(({ version: name }) => name)).toEqual([
+      '1.9.0',
+      '1.10.0',
+      '2.0.0',
+    ]);
+  });
+
+  it('puts the baseline before any version that came after it', () => {
+    const versions = markBaselineVersions([version('1.0.0', 0), version('0.5.0', 40 * DAY)]);
+
+    expect(sortByFirstSeen(versions).map(({ version: name }) => name)).toEqual(['1.0.0', '0.5.0']);
   });
 });
 

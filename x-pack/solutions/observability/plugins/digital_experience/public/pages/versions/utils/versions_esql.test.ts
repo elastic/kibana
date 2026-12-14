@@ -9,7 +9,6 @@ import { LOCAL_INDICES } from '../../../../common/indices';
 import {
   jsErrorsByVersionQuery,
   sessionsByVersionQuery,
-  versionsTableQuery,
   vitalByVersionQuery,
   type VersionsQueryParams,
 } from './versions_esql';
@@ -21,7 +20,6 @@ const params: VersionsQueryParams = {
 };
 
 const QUERIES: Array<[string, string]> = [
-  ['table', versionsTableQuery(params)],
   ['sessions', sessionsByVersionQuery(params)],
   ['lcp', vitalByVersionQuery(params, 'lcp')],
   ['js errors', jsErrorsByVersionQuery(params)],
@@ -49,24 +47,26 @@ describe('versions ES|QL', () => {
   );
 
   it('narrows by the environment unless all are selected', () => {
-    expect(versionsTableQuery(params)).not.toContain('production');
-    expect(versionsTableQuery({ ...params, environment: 'production' })).toContain('"production"');
+    expect(sessionsByVersionQuery(params)).not.toContain('production');
+    expect(sessionsByVersionQuery({ ...params, environment: 'production' })).toContain(
+      '"production"'
+    );
   });
 
   it('escapes the application name', () => {
-    expect(versionsTableQuery({ ...params, serviceName: 'a"b' })).toContain('"a\\"b"');
+    expect(sessionsByVersionQuery({ ...params, serviceName: 'a"b' })).toContain('"a\\"b"');
   });
 
-  it('lists the versions the newest first seen first, with a row cap', () => {
-    const query = versionsTableQuery(params);
-
-    expect(query).toContain('BY version');
-    expect(query).toMatch(/SORT first_seen DESC, version/);
-    expect(query).toMatch(/LIMIT 50/);
-    expect(query).toMatch(
-      /KEEP version, sessions, page_loads, lcp, errors_per_load, first_seen, last_seen/
-    );
-  });
+  it.each([
+    ['sessions', sessionsByVersionQuery(params)],
+    ['lcp', vitalByVersionQuery(params, 'lcp')],
+    ['js errors', jsErrorsByVersionQuery(params)],
+  ])(
+    'reads up to 10,000 rows of a chart over time, not the 1,000 ES|QL cuts it to: %s',
+    (_, query) => {
+      expect(query).toMatch(/\| SORT time\n\| LIMIT 10000$/);
+    }
+  );
 
   it('counts the sessions of each version per bucket of the time range', () => {
     const query = sessionsByVersionQuery(params);
