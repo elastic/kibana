@@ -11,6 +11,7 @@ import pMap from 'p-map';
 
 import { appContextService } from '../../../app_context';
 import { MAX_CONCURRENT_ILM_POLICIES_OPERATIONS } from '../../../../constants';
+import { retryTransientEsErrors } from '../retry';
 
 // Fleet writes every policy it installs with this metadata, so it tells a policy created for the
 // package apart from one that merely has the same name.
@@ -28,6 +29,10 @@ const isNotFoundError = (error: unknown): boolean =>
  * policies before it writes them, so the name of a policy that already existed (and was not
  * created for the package) can end up recorded, and deleting it would remove a policy that
  * belongs to someone else.
+ *
+ * The check is not allowed to fail an uninstall or an upgrade: when the policy cannot be looked up
+ * (after retrying transient errors), it is skipped and a warning is logged. Nothing is deleted,
+ * which is the safe way to fail.
  */
 export const deleteIlms = async (
   esClient: ElasticsearchClient,
@@ -41,12 +46,20 @@ export const deleteIlms = async (
     async (ilmPolicyId) => {
       let policy: { _meta?: Record<string, any> } | undefined;
       try {
-        const response = await esClient.ilm.getLifecycle({ name: ilmPolicyId });
+        const response = await retryTransientEsErrors(
+          () => esClient.ilm.getLifecycle({ name: ilmPolicyId }),
+          { logger }
+        );
         policy = response[ilmPolicyId]?.policy;
       } catch (err) {
         if (!isNotFoundError(err)) {
-          throw err;
+          logger.warn(
+            `Not deleting ilm policy ${ilmPolicyId}: could not check which package created it: ${
+              (err as Error)?.message ?? err
+            }`
+          );
         }
+        return;
       }
 
       if (policy === undefined) {

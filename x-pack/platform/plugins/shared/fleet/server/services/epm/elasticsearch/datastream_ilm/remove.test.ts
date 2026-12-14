@@ -9,11 +9,17 @@ import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mo
 import { errors } from '@elastic/elasticsearch';
 
 import { appContextService } from '../../../app_context';
+import { retryTransientEsErrors } from '../retry';
 
 import { deleteIlms } from './remove';
 
 jest.mock('../../../app_context', () => ({
   appContextService: { getLogger: jest.fn() },
+}));
+
+// The retry itself is tested with the helper; here the call just has to go through it.
+jest.mock('../retry', () => ({
+  retryTransientEsErrors: jest.fn((esCall: () => Promise<unknown>) => esCall()),
 }));
 
 const managedBy = (packageName: string) => ({
@@ -127,13 +133,37 @@ describe('deleteIlms', () => {
     expect(deletedPaths()).toEqual(['_ilm/policy/odd%3Fname']);
   });
 
-  it('propagates a failure of the lookup instead of deleting', async () => {
+  it('looks the policy up through the transient error retry', async () => {
+    esClient.ilm.getLifecycle.mockResolvedValue(
+      policyResponse('my-policy', managedBy('my_package'))
+    );
+
+    await deleteIlms(esClient, ['my-policy'], 'my_package');
+
+    expect(retryTransientEsErrors).toHaveBeenCalledTimes(1);
+    expect(retryTransientEsErrors).toHaveBeenCalledWith(expect.any(Function), { logger });
+  });
+
+  it('skips the policy and warns, without failing, when the lookup still fails', async () => {
     esClient.ilm.getLifecycle.mockRejectedValue(new Error('lookup failed'));
 
-    await expect(deleteIlms(esClient, ['my-policy'], 'my_package')).rejects.toThrow(
-      'lookup failed'
-    );
+    await expect(deleteIlms(esClient, ['my-policy'], 'my_package')).resolves.toBeUndefined();
+
     expect(deletedPaths()).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Not deleting ilm policy my-policy: could not check which package created it: lookup failed'
+    );
+  });
+
+  it('keeps going with the other policies when the lookup of one fails', async () => {
+    esClient.ilm.getLifecycle.mockImplementation((async ({ name }: { name: string }) => {
+      if (name === 'unreachable') throw new Error('lookup failed');
+      return policyResponse(name, managedBy('my_package'));
+    }) as any);
+
+    await deleteIlms(esClient, ['unreachable', 'mine'], 'my_package');
+
+    expect(deletedPaths()).toEqual(['_ilm/policy/mine']);
   });
 
   it('does nothing for an empty list', async () => {
