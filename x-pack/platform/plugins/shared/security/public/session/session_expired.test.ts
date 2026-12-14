@@ -123,6 +123,40 @@ describe('#logout', () => {
       );
     });
 
+    describe('when the page is still open after the redirect', () => {
+      beforeEach(() => jest.useFakeTimers());
+      afterEach(() => jest.useRealTimers());
+
+      it('redirects again', () => {
+        const sessionExpired = new SessionExpired(application, LOGOUT_URL, TENANT);
+        sessionExpired.logout(LogoutReason.SESSION_EXPIRED);
+
+        jest.advanceTimersByTime(9_999);
+        sessionExpired.logout(LogoutReason.AUTHENTICATION_ERROR);
+        expect(application.navigateToUrl).toHaveBeenCalledTimes(1);
+
+        jest.advanceTimersByTime(1);
+        sessionExpired.logout(LogoutReason.AUTHENTICATION_ERROR);
+        expect(application.navigateToUrl).toHaveBeenCalledTimes(2);
+        expect(application.navigateToUrl).toHaveBeenLastCalledWith(
+          `${LOGOUT_URL}?msg=AUTHENTICATION_ERROR${next}`,
+          redirectOptions
+        );
+      });
+
+      it('waits the full timeout after a generic reason is replaced', () => {
+        const sessionExpired = new SessionExpired(application, LOGOUT_URL, TENANT);
+        sessionExpired.logout(LogoutReason.AUTHENTICATION_ERROR);
+
+        jest.advanceTimersByTime(5_000);
+        sessionExpired.logout(LogoutReason.SESSION_EXPIRED);
+
+        jest.advanceTimersByTime(5_000);
+        sessionExpired.logout(LogoutReason.AUTHENTICATION_ERROR);
+        expect(application.navigateToUrl).toHaveBeenCalledTimes(2);
+      });
+    });
+
     it.each([
       LogoutReason.SESSION_EXPIRED,
       LogoutReason.SESSION_IDLE_TIMEOUT,

@@ -28,6 +28,13 @@ const getProviderParameter = (tenant: string) => {
     : '';
 };
 
+/**
+ * How long a redirect counts as in progress. A `beforeunload` prompt from an app with unsaved
+ * changes can keep the user on the page, and nothing tells us that it happened. If the page is
+ * still here after this long, the next `logout` call redirects again.
+ */
+const PENDING_REDIRECT_TIMEOUT_MS = 10_000;
+
 export class SessionExpired {
   /**
    * The reason of the redirect that is already in progress. The page keeps running until the
@@ -35,6 +42,7 @@ export class SessionExpired {
    * redirect wins.
    */
   private pendingReason?: LogoutReason;
+  private pendingReasonTimer?: ReturnType<typeof setTimeout>;
 
   constructor(
     private application: ApplicationStart,
@@ -51,6 +59,11 @@ export class SessionExpired {
     }
 
     this.pendingReason = reason;
+    clearTimeout(this.pendingReasonTimer);
+    this.pendingReasonTimer = setTimeout(() => {
+      this.pendingReason = undefined;
+    }, PENDING_REDIRECT_TIMEOUT_MS);
+
     const next = getNextParameter();
     const provider = getProviderParameter(this.tenant);
     this.application.navigateToUrl(
