@@ -1013,7 +1013,13 @@ export const UpdateCaseRequest = lazySchema(() =>
           settings: Settings.optional(),
           severity: CaseSeverity.optional(),
           status: CaseStatus.optional(),
-          tags: CaseTags.optional(),
+          /**
+      * The words and phrases that help categorize cases. The array replaces the existing tags of the case, so include every tag that the case should keep. It can be an empty array.
+
+      */
+          tags: CaseTags.describe(
+            'The words and phrases that help categorize cases. The array replaces the existing tags of the case, so include every tag that the case should keep. It can be an empty array.\n'
+          ),
           title: CaseTitle.optional(),
           closeReason: CaseCloseSyncReason.optional(),
           /**
@@ -2358,11 +2364,11 @@ export const Rule = lazySchema(() =>
     /**
      * The rule identifier.
      */
-    id: z.string().optional().describe('The rule identifier.'),
+    id: z.string().nullable().optional().describe('The rule identifier.'),
     /**
      * The rule name.
      */
-    name: z.string().optional().describe('The rule name.'),
+    name: z.string().nullable().optional().describe('The rule name.'),
   })
 );
 export type Rule = z.infer<typeof Rule>;
