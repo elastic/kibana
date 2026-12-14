@@ -14,10 +14,7 @@ import { TAG_FILTER_ID } from '@kbn/content-list-provider';
 import type { IncludeExcludeFilter } from '@kbn/content-list-provider';
 import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 import { RuleTemplatesApi } from '../../services/rule_templates_api';
-import {
-  toFindRuleTemplatesRequest,
-  type FindRuleTemplatesUiParams,
-} from '../../utils/to_find_rule_templates_request';
+import { toFindRuleTemplatesRequest } from '../../utils/to_find_rule_templates_request';
 
 export { RULE_TEMPLATES_CONTENT_LIST_ID } from '../../constants';
 
