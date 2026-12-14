@@ -17,8 +17,6 @@ import {
 import { buildBaseEndpointMetadataFilter } from '@kbn/security-solution-plugin/common/endpoint/utils/endpoint_metadata_filter';
 
 const POLL_INTERVAL_MS = 5_000;
-/** How long an installed package may lack its united transform before we reinstall it. */
-const MISSING_UNITED_REINSTALL_AFTER_MS = 30_000;
 
 /** Disjoint from the forensic suite's `eval-agent-forensic-` ids (see cleanup.ts). */
 const EVAL_AGENT_ID_PREFIX = 'eval-agent-ts-';
@@ -37,12 +35,10 @@ export async function waitForEndpointPackage(
   // and restarts it, so keep polling and only report the details on timeout.
   let lastFailure: string | undefined;
   let lastStates = 'no transforms reported';
-  let unitedMissingSince: number | undefined;
-  let reinstalled = false;
 
   while (Date.now() - start < maxWaitMs) {
     try {
-      const response = await kbnClient.request<{ item: { status: string; version: string } }>({
+      const response = await kbnClient.request<{ item: { status: string } }>({
         method: 'GET',
         path: '/api/fleet/epm/packages/endpoint',
       });
@@ -86,26 +82,6 @@ export async function waitForEndpointPackage(
         if (hasCurrentTransform && hasUnitedTransform && allStarted) {
           log.info(`All endpoint transforms are running (${transforms.length} total)`);
           return;
-        }
-
-        // Fleet can report the package `installed` after a concurrent reinstall deleted the
-        // united transform for good. Force-reinstall once to recreate it.
-        unitedMissingSince = hasUnitedTransform ? undefined : (unitedMissingSince ?? Date.now());
-        if (
-          !reinstalled &&
-          unitedMissingSince !== undefined &&
-          Date.now() - unitedMissingSince >= MISSING_UNITED_REINSTALL_AFTER_MS
-        ) {
-          reinstalled = true;
-          const { version } = response.data.item;
-          log.warning(
-            `Endpoint package ${version} is installed but ${METADATA_UNITED_TRANSFORM} is missing; force-reinstalling`
-          );
-          await kbnClient.request({
-            method: 'POST',
-            path: `/api/fleet/epm/packages/endpoint/${version}`,
-            body: { force: true },
-          });
         }
 
         lastStates = `current=${hasCurrentTransform}, united=${hasUnitedTransform}: ${transforms

@@ -20,7 +20,7 @@ import {
 } from './endpoint_data';
 
 describe('waitForEndpointPackage', () => {
-  const installed = { item: { status: 'installed', version: '9.6.1' } };
+  const installed = { item: { status: 'installed' } };
   const current = { id: 'endpoint.metadata_current-default-9.6.1', state: 'started' };
   const united = { id: 'endpoint.metadata_united-default-9.6.1', state: 'started' };
   const healthy = [current, united];
@@ -121,25 +121,6 @@ describe('waitForEndpointPackage', () => {
     ).rejects.toThrow(
       'Timed out after 60000ms waiting for endpoint transforms; last observed states (current=true, united=false: endpoint.metadata_current-default-9.6.1=started)'
     );
-  });
-
-  it('force-reinstalls the package once when the united transform stays missing', async () => {
-    const getTransformStats = jest.fn().mockResolvedValue({ transforms: [current] });
-    const { kbnClient, esClient } = clientsWith(getTransformStats);
-    const request = kbnClient.request as jest.Mock;
-    request.mockImplementation(async ({ method }: { method: string }) => {
-      if (method === 'POST') getTransformStats.mockResolvedValue({ transforms: healthy });
-      return { data: installed };
-    });
-
-    await expect(
-      settle(waitForEndpointPackage(kbnClient, esClient, new ToolingLog(), 120_000))
-    ).resolves.toBeUndefined();
-
-    const reinstalls = request.mock.calls.filter(([options]) => options.method === 'POST');
-    expect(reinstalls).toEqual([
-      [{ method: 'POST', path: '/api/fleet/epm/packages/endpoint/9.6.1', body: { force: true } }],
-    ]);
   });
 
   it('keeps the install message when the package never reaches installed', async () => {
