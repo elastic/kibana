@@ -809,6 +809,12 @@ const relatedIssues = (ctx: FlakySuiteIssueContext): string | undefined =>
 const joinSections = (sections: ReadonlyArray<string | undefined>): string =>
   sections.filter((section) => section !== undefined).join('\n\n');
 
+/**
+ * Heading of the section after the summary. The issues a suite replaces after it was filed are
+ * listed above it, at the end of the summary.
+ */
+export const WHERE_IT_FAILED = 'Where it failed';
+
 /** `### <heading>` and its parts, or nothing when it has none. */
 const headedSection = (
   heading: string,
@@ -826,7 +832,7 @@ export const SKIP_TIP =
  * `failed-test-investigator` workflow, which requests a fix from `flaky-test-fixer` when it finds
  * one.
  */
-const NEXT_STEPS =
+const NEXT_STEPS_TIP =
   '> [!TIP]\n' +
   '> An AI agent reviews these failures and comments here with the likely cause, and opens a draft ' +
   'fix PR when the fix is clear. To skip the test in the meantime, ask #kibana-operations to ' +
@@ -834,8 +840,8 @@ const NEXT_STEPS =
 
 /**
  * Full issue body for a new suite issue, including the hidden metadata: a summary of how badly the
- * suite hurts, its tests and who owns them, where they failed and with what, then what happens
- * next. The issues it replaces close it.
+ * suite hurts, its tests and who owns them, the issues it replaces, where they failed and with
+ * what, then what happens next.
  */
 export const renderFlakySuiteIssueBody = (
   suite: FlakySuite,
@@ -844,12 +850,15 @@ export const renderFlakySuiteIssueBody = (
   const previous = previousIssueNumbers(suite, ctx);
   return updateIssueMetadata(
     joinSections([
-      headedSection('Summary', [summary(suite, ctx.report), ownersLine(suite)]),
-      headedSection('Where it failed', [skippedNote(suite), whereItFailed(suite, ctx.report)]),
+      headedSection('Summary', [
+        summary(suite, ctx.report),
+        ownersLine(suite),
+        previous.length > 0 ? previouslyTrackedIn(previous) : undefined,
+      ]),
+      headedSection(WHERE_IT_FAILED, [skippedNote(suite), whereItFailed(suite, ctx.report)]),
       headedSection('Errors', [errorsSection(suite)]),
-      headedSection('Next steps', [NEXT_STEPS]),
-      previous.length > 0 ? previouslyTrackedIn(previous) : undefined,
       relatedIssues(ctx),
+      NEXT_STEPS_TIP,
     ]),
     {
       ...flakySuiteIssueMetadata(suite, ctx.report),

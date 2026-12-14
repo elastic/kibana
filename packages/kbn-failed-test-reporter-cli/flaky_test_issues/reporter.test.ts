@@ -638,9 +638,9 @@ describe('reportFlakySuiteIssues', () => {
 
       expect(github.createIssue).not.toHaveBeenCalled();
       expect(github.closeAsDuplicate).toHaveBeenCalledWith(43, 1042);
-      // the body lists it below its text, the comment of this refresh names it
+      // the body lists it at the end of its summary, the comment of this refresh names it
       const [[, { body }]] = github.editIssue.mock.calls;
-      expect(body).toContain('\n\nPreviously tracked in #43.\n\n<!-- kibanaCiData');
+      expect(body).toContain('\n\nPreviously tracked in #43.\n\n### Where it failed\n\n');
       expect(previousIssuesOf(body)).toEqual([43]);
       expect(github.addIssueComment.mock.calls).toEqual([
         [42, expect.stringMatching(/\n\nPreviously tracked in #43\.$/)],
@@ -651,6 +651,27 @@ describe('reportFlakySuiteIssues', () => {
         issue: { number: 42 },
         replaced: [{ number: 43, state: 'closed' }],
       });
+    });
+
+    it('adds the per-test issues it replaces to the line of those its body already lists', async () => {
+      const filed = suiteIssue(42);
+      const github = createGithubApi([
+        {
+          ...filed,
+          body: filed.body.replace(
+            '\n\n### Where it failed',
+            '\n\nPreviously tracked in #40.\n\n### Where it failed'
+          ),
+        },
+        scoutTestIssue(43, 'pw-1'),
+      ]);
+
+      await run(github, { report: flakyReport([trackedTest()]), ...replacing });
+
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(body).toContain('\n\nPreviously tracked in #40, #43.\n\n### Where it failed\n\n');
+      expect(body.match(/Previously tracked in/g)).toHaveLength(1);
+      expect(previousIssuesOf(body)).toEqual([40, 43]);
     });
 
     it('names a per-test issue it replaces in a comment right away, even when none is due', async () => {

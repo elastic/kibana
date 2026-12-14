@@ -476,7 +476,7 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(renderFlakySuiteIssueBody(suite, { report, relatedIssues: [7, 8] })).toMatchSnapshot();
   });
 
-  it('lists the issues it replaces in a line, before the possibly related ones', () => {
+  it('lists the issues it replaces at the end of the summary', () => {
     const { suite, report } = multiTestReport();
     const body = renderFlakySuiteIssueBody(suite, {
       report,
@@ -487,9 +487,9 @@ describe('renderFlakySuiteIssueBody', () => {
       ]),
     });
 
-    const line = body.indexOf('\n\nPreviously tracked in #7, #9.\n\n');
-    expect(line).toBeGreaterThan(body.indexOf('### Next steps'));
-    expect(body.indexOf('Possibly related: #10.')).toBeGreaterThan(line);
+    expect(body).toContain(
+      '`elastic/other-team`\n\nPreviously tracked in #7, #9.\n\n### Where it failed\n\n'
+    );
     expect(
       getIssueMetadata(body, 'suite.previousIssues', undefined, FLAKY_TEST_SUITE_METADATA_PREFIX)
     ).toEqual([7, 9]);
@@ -526,17 +526,19 @@ describe('renderFlakySuiteIssueBody', () => {
     const { suite, report } = singleTestReport();
     const body = renderFlakySuiteIssueBody(suite, { report });
 
-    expect(body.match(/^### .*/gm)).toEqual([
-      '### Summary',
-      '### Where it failed',
-      '### Errors',
-      '### Next steps',
-    ]);
+    expect(body.match(/^### .*/gm)).toEqual(['### Summary', '### Where it failed', '### Errors']);
     expect(body).toMatch(/\n\n### Errors\n\n\*\*Most common error\*\*/);
     expect(body).toContain(
-      '\n\n### Next steps\n\n> [!TIP]\n> An AI agent reviews these failures and comments here with the ' +
+      '\n```\n\n> [!TIP]\n> An AI agent reviews these failures and comments here with the ' +
         'likely cause, and opens a draft fix PR when the fix is clear. To skip the test in the meantime, ' +
         'ask #kibana-operations to `/skip` it, or skip it manually.\n\n<!-- kibanaCiData'
+    );
+  });
+
+  it('ends with what happens next, after the possibly related issues', () => {
+    const { suite, report } = singleTestReport();
+    expect(renderFlakySuiteIssueBody(suite, { report, relatedIssues: [7, 8] })).toContain(
+      '\n\nPossibly related: #7, #8.\n\n> [!TIP]\n> An AI agent reviews these failures'
     );
   });
 

@@ -56,12 +56,10 @@ TimeoutError: page.waitForSelector: Timeout 10000ms exceeded.
 
 *Errors that only appeared in PR builds were excluded.*
 
-### Next steps
+Possibly related: #7, #8.
 
 > [!TIP]
 > An AI agent reviews these failures and comments here with the likely cause, and opens a draft fix PR when the fix is clear. To skip the test in the meantime, ask #kibana-operations to \`/skip\` it, or skip it manually.
-
-Possibly related: #7, #8.
 
 <!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"a\\",\\"b\\",\\"c\\"],\\"suite.branches\\":[\\"main\\",\\"9.2\\"],\\"suite.pipelines\\":[],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":264,\\"failedBuilds\\":23}],\\"report.shownTestIds\\":[\\"a\\",\\"b\\",\\"c\\"],\\"report.highImpactAt\\":\\"2026-09-09T09:04:41.000Z\\"}} -->"
 `;
@@ -90,8 +88,6 @@ We identified **\`creates default alert, triggers on down status, and recovers\`
 \`\`\`text
 Error: Timed out 30000ms waiting for expect(locator).toBeVisible()
 \`\`\`
-
-### Next steps
 
 > [!TIP]
 > An AI agent reviews these failures and comments here with the likely cause, and opens a draft fix PR when the fix is clear. To skip the test in the meantime, ask #kibana-operations to \`/skip\` it, or skip it manually.

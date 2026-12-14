@@ -128,14 +128,14 @@ first and at most `--max-new-issues` per run (default 10). The issue is titled
 `elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report
 runs and where the `failed-test-label` triage script reads them from. The owners the report
 recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
-The body has four sections. **Summary** names the test and links the suite's file (or lists the
+The body has three sections. **Summary** names the test and links the suite's file (or lists the
 tests, each with its
 [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)),
 with the rank of its worst test among the report's flaky tests by failed builds on `main` (when in
 the top 10), the pull requests its tests failed in and the branch builds they failed, naming the
 branch with the most: "We identified **`sorts by status`** in `Default status alert` as the
 **top 5 flaky test on `main`**. It failed in 183 pull requests and 61 branch builds, most of them on
-`main` (42)." Then come the owners.
+`main` (42)." Then come the owners and the issues it replaces ("Previously tracked in #N").
 
 **Where it failed** is a table with a row per branch (and per pipeline judged on its own) the
 report looked at, then a row per pipeline outside the report scope the file failed on, pull
@@ -149,9 +149,9 @@ squares, or no 🟨. The branches it ran on without failing are in a collapsed t
 **Errors** shows the suite's most common error in full and the next ones collapsed, each with its
 share of the failed runs and its latest build.
 
-**Next steps** says that an AI agent reviews the failures (the `failed-test-investigator`
-workflow, started by the new issue), and how to skip the test in the meantime. Issues that mention
-the same file come last, as possibly related.
+Issues that mention the same file follow, as possibly related. The body ends with a tip saying
+that an AI agent reviews the failures (the `failed-test-investigator` workflow, started by the new
+issue), and how to skip the test in the meantime.
 
 ### High impact suites
 
@@ -193,7 +193,8 @@ With `--replace-per-test-issues` (`FLAKY_TESTS_REPLACE_PER_TEST_ISSUES=true` in 
 for when CI no longer updates per-test issues, an open per-test issue doesn't count: the suite gets
 its issue anyway. Once that issue is filed or refreshed, the open per-test issues of its flaky
 tests are closed as its duplicates (`replaced` in the summary). An issue lists them in a
-"Previously tracked in #N" line at the end of its text (`suite.previousIssues` in its hidden data), and the comment of the refresh names
+"Previously tracked in #N" line at the end of its summary (`suite.previousIssues` in its hidden
+data; at the end of the text of an issue filed without sections), and the comment of the refresh names
 them: one is posted for them even when `--comment-cooldown-days` isn't up. Each per-test issue
 gets a comment: "Now tracked in #M, together with the other tests of its suite. New failures will
 be reported there, so this issue is closed as a duplicate." It is

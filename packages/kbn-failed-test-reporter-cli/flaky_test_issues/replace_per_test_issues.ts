@@ -10,7 +10,11 @@
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { GithubApi, GithubIssue } from '../failed_tests_reporter/github_api';
 import { getIssueMetadata, updateIssueMetadata } from '../failed_tests_reporter/issue_metadata';
-import { FLAKY_TEST_SUITE_METADATA_PREFIX, type FlakySuiteIssueMetadata } from './issue_body';
+import {
+  FLAKY_TEST_SUITE_METADATA_PREFIX,
+  WHERE_IT_FAILED,
+  type FlakySuiteIssueMetadata,
+} from './issue_body';
 import { previouslyTrackedIn } from './markdown';
 import {
   candidateIssues,
@@ -87,12 +91,17 @@ const numbersInLine = (body: string): number[] =>
     [...line.matchAll(/#(\d+)/g)].map(([, number]) => Number(number))
   );
 
-/** The body with its "Previously tracked in" line, at the end of its text, listing `numbers`. */
+/**
+ * The body with its "Previously tracked in" line listing `numbers`: where the line already is,
+ * else at the end of its summary, else at the end of its text (a body without sections).
+ */
 const withPreviouslyTrackedLine = (body: string, numbers: readonly number[]): string => {
   const [text, metadata] = splitBody(body);
-  return `${text.replace(PREVIOUSLY_TRACKED_LINE, '')}\n\n${previouslyTrackedIn(
-    numbers
-  )}${metadata}`;
+  const existing = text.search(PREVIOUSLY_TRACKED_LINE);
+  const rest = text.replace(PREVIOUSLY_TRACKED_LINE, '');
+  const afterSummary = rest.indexOf(`\n\n### ${WHERE_IT_FAILED}`);
+  const at = existing !== -1 ? existing : afterSummary !== -1 ? afterSummary : rest.length;
+  return `${rest.slice(0, at)}\n\n${previouslyTrackedIn(numbers)}${rest.slice(at)}${metadata}`;
 };
 
 /**
