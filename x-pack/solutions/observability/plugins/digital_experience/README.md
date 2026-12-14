@@ -73,6 +73,38 @@ not necessarily the first occurrence ever. The Overview keeps its lighter curren
   replay starts up to five seconds before it. Neither grouping nor playback requires a session
   summary; following a session link to the full journey does.
 
+## Recommended alert rules
+
+With Universal Alerting enabled and permission to manage rules, open an application's empty
+**Alerts** tab, or choose **Set up recommended alerts** (bell) on an EDOT application row.
+Review the thresholds, select routing tags for existing action policies, then create the selected
+rules together. Each is a separate Universal Alerting rule. If some fail, retry only those rules.
+
+- Browser: p75 LCP and INP, JavaScript exceptions per page view, and a session-count floor.
+- Mobile: native crash-free sessions and Android ANR rate, or hang rate for iOS-only apps.
+
+The preview uses the same local index patterns as the rules, even when the space includes remote
+clusters. It estimates alert starts from seven days of complete, non-overlapping 15-minute windows.
+Consecutive breaches count once. Live rules run every five minutes, so counts can differ.
+With samples on every day and at least 80% of windows eligible, the vital thresholds can increase
+to the rounded-up p99 of window p75s. Traffic uses half the p10 of session counts, rounded down.
+Empty windows count as zero for the p10 but do not count toward the history requirement.
+Traffic starts unchecked if history is insufficient or the floor would be below five sessions.
+Other signals keep their template thresholds. Saved thresholds do not adapt automatically.
+
+After setup, choose **Recommendations** next to **Create alert**. The count is the number of
+recommended signals without an enabled application-wide rule for the selected environment.
+An all-environments rule evaluates the combined traffic, so it does not replace a per-environment rule.
+Narrowing a rule's query to a page in Universal Alerting leaves the application-wide signal uncovered.
+If a matching rule is disabled, **Review rule** opens it in Universal Alerting instead of offering
+to create a duplicate. When all signals are covered, the button has no count. Active alerts
+and breach frequency do not affect coverage. If the space has more than 1,000 DEX rules, the list
+is incomplete and recommendations are unavailable.
+
+DEX loads history to preview missing rules or identify mobile platforms when the selected time
+range has no platform data. If the last seven days also have no platform data, DEX checks only
+crash-free sessions and reports that platform coverage is unknown.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with
