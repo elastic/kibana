@@ -10,67 +10,13 @@ import {
   ENDPOINT_ID_SEGMENT_PATTERN,
   HTTP_CANCELLED_ERROR_TYPES,
   classifyMobileHttpRequests,
-  hostOfUrl,
   mobileHttpRequests,
-  normalizeEndpointPath,
-  pathOfUrl,
   toMobileEndpoint,
   type MobileEndpointRow,
 } from './network';
 import { OTEL_TRACES_INDEX } from '../otel_data';
 
 const OPTIONS = { environment: 'production', indices: [OTEL_TRACES_INDEX] };
-
-describe('normalizeEndpointPath', () => {
-  it.each([
-    ['/api/products/8812', '/api/products/{id}'],
-    ['/api/products/1234', '/api/products/{id}'],
-    ['/api/search?q=sneakers', '/api/search'],
-    ['/api/search#top', '/api/search'],
-    ['/api/orders/3f2a9c1e-8b7d-4e2f-9a6b-1c2d3e4f5a6b/items', '/api/orders/{id}/items'],
-    ['/api/blobs/9f86d081884c7d659a2feaa0c55ad015/meta', '/api/blobs/{id}/meta'],
-    ['/api/sessions/AbC123xYz456QwE789rTy012/refresh', '/api/sessions/{id}/refresh'],
-    ['/api/users/12/posts/34', '/api/users/{id}/posts/{id}'],
-  ])('turns %s into %s', (path, expected) => {
-    expect(normalizeEndpointPath(path)).toBe(expected);
-  });
-
-  it.each(['/api/v2/trails', '/api/feed', '/api/products/featured', '/api/items/abc123'])(
-    'leaves %s as it is',
-    (path) => {
-      expect(normalizeEndpointPath(path)).toBe(path);
-    }
-  );
-});
-
-describe('pathOfUrl', () => {
-  it.each([
-    ['https://api.example.com/api/search?q=boots', '/api/search'],
-    ['https://api.example.com/api/orders/12#top', '/api/orders/12'],
-    // A slash in the query is not the path.
-    ['https://api.example?redirect=/orders/123', ''],
-    ['https://[2001:db8::1]:8443/api/feed', '/api/feed'],
-    ['/api/feed?page=2', '/api/feed'],
-  ])('reads the path of %s as %s', (url, path) => {
-    expect(pathOfUrl(url)).toBe(path);
-  });
-});
-
-describe('hostOfUrl', () => {
-  it.each([
-    ['https://api.example.com/api/search', 'api.example.com'],
-    ['https://user:secret@api.example.com:8443/api', 'api.example.com'],
-    ['https://api.example?redirect=/orders/123', 'api.example'],
-    ['https://[2001:db8::1]:8443/api/feed', '[2001:db8::1]'],
-    ['https://[2001:db8::2]/api/feed', '[2001:db8::2]'],
-  ])('reads the host of %s as %s', (url, host) => {
-    expect(hostOfUrl(url)).toBe(host);
-  });
-
-  it('has no host for a URL without a scheme', () => {
-    expect(hostOfUrl('/api/feed')).toBeNull();
-  });
-});
 
 describe('mobileHttpRequests', () => {
   const buildQuery = (options: Partial<typeof OPTIONS> & { cancelledErrorTypes?: string[] } = {}) =>
@@ -90,20 +36,23 @@ describe('mobileHttpRequests', () => {
     expect(query).toContain(`FROM ${OTEL_TRACES_INDEX}, eu-west:${OTEL_TRACES_INDEX}`);
   });
 
-  it('normalizes the path in the query with the patterns the unit tests prove', () => {
+  it('reads the host and path of url.full with URI_PARTS when the SDK sends neither', () => {
+    const query = flat(buildQuery());
+    expect(query).toContain('URI_PARTS url_parts = `attributes.url.full`');
+    expect(query).toMatch(
+      /CASE\(`attributes\.server\.address` != "", `attributes\.server\.address`, `?url_parts\.domain`?\)/
+    );
+    expect(query).toMatch(
+      /CASE\(`attributes\.url\.path` != "", `attributes\.url\.path`, COALESCE\(`?url_parts\.path`?, ""\)\)/
+    );
+    expect(query.indexOf('DROP url_parts.*')).toBeGreaterThan(query.indexOf('endpoint_path ='));
+  });
+
+  it('turns identifier segments into /{id}, the SDK’s url.template first', () => {
     const query = buildQuery();
     expect(query).toContain(ENDPOINT_ID_SEGMENT_PATTERN);
     expect(query).toContain('"/{id}"');
-    expect(query).toContain('"^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*"');
-    expect(query).toContain('"[?#].*$"');
     expect(query).toContain('`attributes.url.template`');
-  });
-
-  it('strips the query and fragment of url.full before reading its path', () => {
-    const query = flat(buildQuery());
-    expect(query).toContain('url_without_query = REPLACE(`attributes.url.full`, "[?#].*$", "")');
-    expect(query.indexOf('url_without_query =')).toBeLessThan(query.indexOf('raw_path ='));
-    expect(query).toContain('REPLACE(url_without_query, "^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*", "")');
   });
 
   it('classifies by status code, with one assertion per class', () => {

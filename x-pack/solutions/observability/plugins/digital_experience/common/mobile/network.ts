@@ -9,13 +9,20 @@ import { esql, type ComposerQuery } from '@elastic/esql';
 import { SPAN_KIND_CLIENT, SPAN_STATUS_ERROR } from '../otel_data';
 import { type MobileConnection, type MobileEndpoint, type SampleRequest } from '../types/network';
 import { mobileDocuments } from './documents';
-import { RESULT_COLUMNS, inValues, mobileColumn, nonEmpty, resultColumn } from './fields';
+import {
+  RESULT_COLUMNS,
+  inValues,
+  mobileColumn,
+  nonEmpty,
+  nonEmptyOr,
+  resultColumn,
+} from './fields';
 import { mobilePanelQuery, withEnvironment, type MobilePanelFilters } from './filters';
 
 /**
  * A path segment that is an identifier, not a name: all digits, a UUID, 16 or more hex characters,
- * or a token of 24 or more letters and digits with at least one of each. It has no backslashes
- * and no flags so it means the same in Java, where ES|QL `REPLACE` runs it, and in JavaScript.
+ * or a token of 24 or more letters and digits with at least one of each, as ES|QL `REPLACE` runs
+ * it in Java.
  */
 export const ENDPOINT_ID_SEGMENT_PATTERN =
   '/(?:[0-9]+' +
@@ -24,31 +31,6 @@ export const ENDPOINT_ID_SEGMENT_PATTERN =
   '|(?=[a-zA-Z0-9]*[a-zA-Z])(?=[a-zA-Z0-9]*[0-9])[a-zA-Z0-9]{24,})(?=/|$)';
 
 const ENDPOINT_ID_PLACEHOLDER = '/{id}';
-const SCHEME_AND_AUTHORITY_PATTERN = '^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*';
-const QUERY_AND_FRAGMENT_PATTERN = '[?#].*$';
-/** The host of a URL without its user info and port, a bracketed IPv6 address included. */
-const HOST_PATTERN = '^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^/?#@]*@)?(\\[[^\\]/?#]*\\]|[^/?#:]+).*$';
-
-/** A path without its query and fragment, and with each identifier segment as `/{id}`. */
-export const normalizeEndpointPath = (path: string): string =>
-  path
-    .replace(new RegExp(QUERY_AND_FRAGMENT_PATTERN), '')
-    .replace(new RegExp(ENDPOINT_ID_SEGMENT_PATTERN, 'g'), ENDPOINT_ID_PLACEHOLDER);
-
-/**
- * The path of a `url.full`, as `mobileHttpRequests` reads it when the SDK sends no `url.path`: the
- * query and fragment go first, so a `/` in them is never taken for the path.
- */
-export const pathOfUrl = (url: string): string => {
-  const withoutQuery = url.replace(new RegExp(QUERY_AND_FRAGMENT_PATTERN), '');
-  return withoutQuery.includes('://')
-    ? withoutQuery.replace(new RegExp(SCHEME_AND_AUTHORITY_PATTERN), '')
-    : withoutQuery;
-};
-
-/** The host of a `url.full`, as `mobileHttpRequests` reads it when the SDK sends no `server.address`. */
-export const hostOfUrl = (url: string): string | null =>
-  url.includes('://') ? url.replace(new RegExp(HOST_PATTERN), '$1') : null;
 
 /**
  * The `error.type` values the SDKs set on a cancelled request, once agreed (rum-dev#70). Requests
@@ -99,30 +81,22 @@ export const classifyMobileHttpRequests = (
     query = query.pipe`WHERE NOT COALESCE(${inValues('errorType', cancelledErrorTypes)}, false)`;
   }
 
-  const urlFull = mobileColumn('urlFull');
   const spanIsError = esql.exp`COALESCE(${mobileColumn('spanStatus')} == ${SPAN_STATUS_ERROR}, false)`;
 
-  return query.pipe`EVAL
+  // The SDK's own host and path first, else those `URI_PARTS` reads from `url.full`.
+  const host = nonEmptyOr(mobileColumn('serverAddress'), esql.exp`url_parts.domain`);
+  const path = nonEmptyOr(mobileColumn('urlPath'), esql.exp`COALESCE(url_parts.path, "")`);
+
+  // `URI_PARTS` is in technical preview since 9.4; this plugin ships from 9.7.
+  return query.pipe`URI_PARTS url_parts = ${mobileColumn('urlFull')}`.pipe`EVAL
       http_status = TO_LONG(${mobileColumn('httpStatusCode')}),
-      url_without_query = REPLACE(${urlFull}, ${QUERY_AND_FRAGMENT_PATTERN}, "")`.pipe`EVAL
-      raw_path = COALESCE(
-        ${nonEmpty(mobileColumn('urlPath'))},
-        CASE(
-          CONTAINS(url_without_query, "://"),
-          REPLACE(url_without_query, ${SCHEME_AND_AUTHORITY_PATTERN}, ""),
-          url_without_query
-        )
-      )`.pipe`EVAL
       ${resultColumn('method')} = TO_STRING(${mobileColumn('httpMethod')}),
-      ${resultColumn('host')} = COALESCE(
-        ${nonEmpty(mobileColumn('serverAddress'))},
-        CASE(CONTAINS(${urlFull}, "://"), REPLACE(${urlFull}, ${HOST_PATTERN}, "$1"), NULL)
-      ),
+      ${resultColumn('host')} = ${host},
       endpoint_path = REPLACE(
-        REPLACE(raw_path, ${QUERY_AND_FRAGMENT_PATTERN}, ""),
+        ${path},
         ${ENDPOINT_ID_SEGMENT_PATTERN},
         ${ENDPOINT_ID_PLACEHOLDER}
-      )`.pipe`EVAL
+      )`.pipe`DROP url_parts.*`.pipe`EVAL
       ${resultColumn('endpoint')} = COALESCE(
         ${nonEmpty(mobileColumn('urlTemplate'))},
         CASE(endpoint_path == "", "/", endpoint_path)

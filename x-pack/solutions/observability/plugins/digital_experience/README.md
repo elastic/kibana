@@ -1523,7 +1523,9 @@ bucket. On synthetic data that is 1.8× fewer documents than spans; real traffic
 requests per key, rolls up further.
 
 - **Query:** `mobileRequestRollupQuery` classifies the spans as the tab and the summaries do
-  (`classifyMobileHttpRequests`), dedupes them by trace and span id (retried exports count once;
+  (`classifyMobileHttpRequests`: the host and path are the SDK's `server.address` and `url.path`,
+  else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
+  `url.template`), dedupes them by trace and span id (retried exports count once;
   spans without a span id are skipped), and groups them by key, minute and whole millisecond. A
   range whose response fills is split in halves, as the sessions batches are, down to one minute;
   only a minute that still fills is read page by page (sorted on a length-prefixed `page_key` and

@@ -32,7 +32,8 @@ const ANDROID_APP = 'dx-mobile-contract-android';
 const UPSTREAM_ANDROID_APP = 'dx-mobile-contract-android-upstream';
 const BACKEND_APP = 'dx-mobile-contract-backend';
 const BROWSER_APP = 'dx-mobile-contract-browser';
-const APPS = [IOS_APP, ANDROID_APP, UPSTREAM_ANDROID_APP, BACKEND_APP, BROWSER_APP];
+const URLS_APP = 'dx-mobile-contract-urls';
+const APPS = [IOS_APP, ANDROID_APP, UPSTREAM_ANDROID_APP, BACKEND_APP, BROWSER_APP, URLS_APP];
 const ENVIRONMENT = 'dx-mobile-contract-env';
 const IOS_SESSION = 'DX-MOBILE-IOS-SESSION-1';
 const ANDROID_SESSION = 'dx-mobile-android-session-1';
@@ -240,6 +241,77 @@ const buildEvents = (startMs: number) => {
   };
 };
 
+/** The `url.full` of requests without `url.path` or `server.address`, and their host and endpoint. */
+const URL_CASES = [
+  {
+    url: 'https://api.example.com/v1/orders/12345?page=2#items',
+    host: 'api.example.com',
+    endpoint: '/v1/orders/{id}',
+  },
+  {
+    url: 'https://user:secret@api.example.com:8443/v1/users/3f2a9c1e-8b7d-4e2f-9a6b-1c2d3e4f5a6b',
+    host: 'api.example.com',
+    endpoint: '/v1/users/{id}',
+  },
+  {
+    url: 'https://[2001:db8::1]:8443/v1/blobs/9f86d081884c7d659a2feaa0c55ad015',
+    host: '[2001:db8::1]',
+    endpoint: '/v1/blobs/{id}',
+  },
+  {
+    url: 'https://api.example.com/v1/sessions/AbC123xYz456QwE789rTy012/refresh',
+    host: 'api.example.com',
+    endpoint: '/v1/sessions/{id}/refresh',
+  },
+  {
+    url: 'https://api.example.com/v1/items/abc123',
+    host: 'api.example.com',
+    endpoint: '/v1/items/abc123',
+  },
+  { url: 'https://api.example.com', host: 'api.example.com', endpoint: '/' },
+];
+
+/** An EDOT Android client span per `URL_CASES` entry, without a session so no summary changes. */
+const urlSpans = (startMs: number) =>
+  URL_CASES.map(({ url }, index) => {
+    const id = (0xf000 + index).toString(16).padStart(16, '0');
+    return {
+      '@timestamp': new Date(startMs + index * SECOND_MS).toISOString(),
+      trace_id: `${id}${id}`,
+      span_id: id,
+      kind: 'Client',
+      name: 'GET',
+      duration: 10_000_000,
+      resource: { attributes: { ...androidResource.attributes, 'service.name': URLS_APP } },
+      attributes: {
+        'http.request.method': 'GET',
+        'url.full': url,
+        'http.response.status_code': 200,
+      },
+    };
+  });
+
+const ingestUrlSpans = async (esClient: EsClient, startMs: number) => {
+  const { errors, items } = await esClient.bulk({
+    refresh: 'wait_for',
+    operations: urlSpans(startMs).flatMap((document) => [
+      { create: { _index: TRACES_INDEX } },
+      document,
+    ]),
+  });
+  if (errors) {
+    throw new Error(`Could not ingest the requests: ${JSON.stringify(items)}`);
+  }
+};
+
+/** The host and endpoint of each item, sorted by endpoint, to compare regardless of order. */
+const hostsAndEndpointsOf = (
+  items: ReadonlyArray<{ host: string | null; endpoint: string | null }>
+) =>
+  items
+    .map(({ host, endpoint }) => ({ host, endpoint }))
+    .sort((a, b) => (a.endpoint ?? '').localeCompare(b.endpoint ?? ''));
+
 const ingestEvents = async (esClient: EsClient, startMs: number) => {
   const { logs, spans } = buildEvents(startMs);
   const { errors, items } = await esClient.bulk({
@@ -280,6 +352,8 @@ interface RequestRollup {
   duration: { sum_ms: number; count: number; histogram: { values: number[]; counts: number[] } };
   slowest_failed: { duration_ms: number; trace_id: string } | null;
   raw_spans: number;
+  host: string | null;
+  endpoint: string | null;
 }
 
 /** Runs the mobile requests task now instead of at its next interval. */
@@ -603,6 +677,29 @@ apiTest.describe(
         const again = await getRollups(esClient, IOS_APP);
         expect(again).toHaveLength(rollups.length);
         expect(countOf(again)).toBe(2);
+      }
+    );
+
+    // Runs after the tests above, which set sessions up.
+    apiTest(
+      'reads the host and endpoint of requests that send only url.full',
+      async ({ esClient, kbnClient }) => {
+        apiTest.setTimeout(2 * SUMMARIZE_TIMEOUT_MS);
+        await ingestUrlSpans(esClient, Date.now() - 20 * MINUTE_MS);
+
+        await expect
+          .poll(
+            async () => {
+              await runMobileRequestsTask(kbnClient);
+              const rollups = await getRollups(esClient, URLS_APP);
+              return rollups.reduce((total, { count }) => total + count, 0);
+            },
+            { timeout: SUMMARIZE_TIMEOUT_MS, intervals: [POLL_MS] }
+          )
+          .toBe(URL_CASES.length);
+
+        const rollups = await getRollups(esClient, URLS_APP);
+        expect(hostsAndEndpointsOf(rollups)).toStrictEqual(hostsAndEndpointsOf(URL_CASES));
       }
     );
   }
