@@ -12,6 +12,7 @@ import { ACTIVITY_STATUS, type ActivityStatus } from './activity_status';
 import {
   ACTIVITY_LINE_VARIANT,
   ActivityStatusLine,
+  UNIT_NOT_DETECTED_ERROR,
   type ActivityError,
   type ActivityLineVariant,
 } from './activity_status_line';
@@ -146,7 +147,23 @@ describe('ActivityStatusLine', () => {
       expect(await screen.findByText('down')).toBeTruthy();
     });
 
-    it('shows the line with no tooltip when the unit is down, which has no error', () => {
+    it('shows only the reason in the tooltip when there is no code', async () => {
+      renderLine(
+        ACTIVITY_STATUS.somethingWentWrong,
+        ACTIVITY_LINE_VARIANT.dot,
+        UNIT_NOT_DETECTED_ERROR
+      );
+
+      fireEvent.mouseOver(screen.getByTestId(TEST_ID));
+
+      expect(
+        await screen.findByText(
+          "The unit's deployment was not detected. If this continues, contact support."
+        )
+      ).toBeTruthy();
+    });
+
+    it('shows the line with no tooltip when there is no error', () => {
       renderLine(ACTIVITY_STATUS.somethingWentWrong, ACTIVITY_LINE_VARIANT.dot);
 
       fireEvent.mouseOver(screen.getByTestId(TEST_ID));

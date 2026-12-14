@@ -43,6 +43,9 @@ const LABELS = {
   somethingWentWrong: i18n.translate('xpack.streams.canvas.activity.somethingWentWrongText', {
     defaultMessage: 'Something went wrong.',
   }),
+  unitNotDetected: i18n.translate('xpack.streams.canvas.activity.unitNotDetectedTooltip', {
+    defaultMessage: "The unit's deployment was not detected. If this continues, contact support.",
+  }),
 };
 
 const pulse = keyframes`
@@ -62,21 +65,27 @@ const pulseCss = css`
 `;
 
 export interface ActivityError {
-  code: string;
+  /** Set for a failed measurement. A down unit has no code. */
+  code?: string;
   reason: string;
 }
+
+/** Why a node is red when its unit is down. */
+export const UNIT_NOT_DETECTED_ERROR: ActivityError = { reason: LABELS.unitNotDetected };
 
 interface ActivityStatusLineProps {
   /** Unset for a node with nothing to measure, which shows no line. */
   status: ActivityStatus | undefined;
   variant: ActivityLineVariant;
-  /** The code and the reason of a failed measurement. Shown in a tooltip on Something went wrong. */
+  /** Why the node went wrong. Shown in a tooltip on Something went wrong. */
   error?: ActivityError;
   dataTestSubj: string;
 }
 
-const getErrorTooltip = ({ code, reason }: ActivityError): string =>
-  reason ? `${reason} (${code})` : code;
+const getErrorTooltip = ({ code, reason }: ActivityError): string => {
+  if (!code) return reason;
+  return reason ? `${reason} (${code})` : code;
+};
 
 /**
  * The line of a node for Loading, Waiting and Something went wrong. It renders nothing for
