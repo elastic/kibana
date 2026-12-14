@@ -61,6 +61,8 @@ describe('getMobileKpis', () => {
     expect(kpis.crashFreeSessions).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.crashFreeUsers).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.errorRate.value).toBeNull();
+    expect(kpis.failedHttpRequests).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.requestLatency).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.coldStart).toEqual({
       value: null,
       previous: null,
@@ -97,6 +99,8 @@ describe('getMobileKpis', () => {
             cold_starts: 3,
             warm_start: 400,
             warm_starts: 2,
+            failed_http_requests: 0.25,
+            request_latency: 300,
           },
         ]),
         // No warm start in the previous period: ES|QL drops the columns that are null in every row
@@ -108,6 +112,8 @@ describe('getMobileKpis', () => {
             exceptions: 0,
             cold_start: 1500,
             cold_starts: 2,
+            failed_http_requests: 0.1,
+            request_latency: 200,
           },
         ]),
         esqlResponse([{ platforms: ['ios', 'android'] }]),
@@ -125,6 +131,8 @@ describe('getMobileKpis', () => {
       crashFreeSessions: { value: 0.75, previous: 1, delta: -0.25 },
       crashFreeUsers: { value: 0.5, previous: 1, delta: -0.5 },
       errorRate: { value: 0.5, previous: 0, delta: 0.5 },
+      failedHttpRequests: { value: 0.25, previous: 0.1, delta: 0.15 },
+      requestLatency: { value: 300, previous: 200, delta: 100 },
       coldStart: { value: 2000, previous: 1500, delta: 500, count: 3, previousCount: 2 },
       warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
       platforms: ['android', 'ios'],
