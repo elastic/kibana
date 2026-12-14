@@ -5,13 +5,19 @@
  * 2.0.
  */
 
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import type { Client } from '@elastic/elasticsearch';
 import { ToolingLog } from '@kbn/tooling-log';
+import { snapshotKnowledge } from '../../scripts/knowledge/snapshot';
 import {
   KNOWLEDGE_INDICES,
   LEGACY_WIKI_AI_INDEX_DEST,
+  assertKnowledgePredatesCases,
   restoreKnowledge,
   selectedKnowledge,
+  snapshotFile,
   toTargetSpace,
 } from './restore_knowledge';
 
@@ -39,7 +45,16 @@ const legacyCortexHit = {
 const createSource = (hitsByIndex: Record<string, unknown[]>, missingIndices: string[] = []) =>
   ({
     helpers: {
-      async *scrollSearch({ index }: { index: string }) {
+      async *scrollSearch({ index }: { index: string | string[] }) {
+        if (Array.isArray(index)) {
+          for (const name of index) {
+            const hits = (hitsByIndex[name] ?? []).map((hit) =>
+              Object.assign({ _index: name }, hit)
+            );
+            yield { body: { _shards: { failed: 0 }, hits: { hits } } };
+          }
+          return;
+        }
         if (missingIndices.includes(index)) {
           throw Object.assign(new Error(`no such index [${index}]`), { statusCode: 404 });
         }
@@ -193,5 +208,180 @@ describe('restoreKnowledge', () => {
         createSourceClient: () => createSource({ [KNOWLEDGE_INDICES.memory]: [memoryHit] }),
       })
     ).rejects.toThrow('inference_exception');
+  });
+
+  it('fails before clearing anything when the knowledge is newer than a case', async () => {
+    const esClient = createTarget();
+    await expect(
+      restoreKnowledge({
+        esClient,
+        log,
+        systems: ['memory'],
+        env: ENV,
+        createSourceClient: () => createSource({ [KNOWLEDGE_INDICES.memory]: [memoryHit] }),
+        examples: [
+          { metadata: { case_id: 'before', alert_time: '2026-10-31T23:00:00Z' } },
+          { metadata: { case_id: 'after', alert_time: '2026-11-02T00:00:00Z' } },
+          { metadata: { case_id: 'unlabelled' } },
+        ],
+      })
+    ).rejects.toThrow('after the alert of 1 case(s) (before)');
+    expect(esClient.deleteByQuery).not.toHaveBeenCalled();
+  });
+
+  describe('from a snapshot', () => {
+    let parent: string;
+    let dir: string;
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-11-10T00:00:00Z'));
+      parent = mkdtempSync(join(tmpdir(), 'knowledge-snapshot-'));
+      dir = join(parent, 'export');
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+      rmSync(parent, { recursive: true, force: true });
+    });
+
+    it('restores the snapshot without contacting a source cluster', async () => {
+      const source = createSource({
+        [KNOWLEDGE_INDICES.memory]: [
+          { ...memoryHit, _source: { ...memoryHit._source, _inference_fields: {} } },
+        ],
+        [LEGACY_WIKI_AI_INDEX_DEST]: [legacyCortexHit],
+      });
+      await snapshotKnowledge({ source, spaceId: 'ops', dir });
+      const esClient = createTarget();
+      const createSourceClient = jest.fn();
+
+      const metadata = await restoreKnowledge({
+        esClient,
+        log,
+        systems: ['memory'],
+        env: { NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: dir },
+        createSourceClient,
+        examples: [{ metadata: { case_id: 'later', alert_time: '2026-11-11T00:00:00Z' } }],
+      });
+
+      expect(createSourceClient).not.toHaveBeenCalled();
+      expect(esClient.bulk.mock.calls[0][0].operations).toEqual([
+        { index: { _index: KNOWLEDGE_INDICES.memory, _id: 'default:memory_checkout-latency' } },
+        toTargetSpace(memoryHit, 'ops', 'default').source,
+      ]);
+      expect(metadata).toMatchObject({
+        knowledge: 'memory',
+        knowledge_source: expect.stringMatching(/^snapshot:[a-f0-9]{64}$/),
+        knowledge_captured_at: '2026-11-10T00:00:00.000Z',
+        knowledge_memory_documents: 1,
+      });
+    });
+
+    it('rejects a snapshot that mixes spaces', async () => {
+      const source = createSource({
+        [KNOWLEDGE_INDICES.wiki]: [
+          legacyCortexHit,
+          { ...legacyCortexHit, _source: { ...legacyCortexHit._source, attributes: {} } },
+        ],
+      });
+      await snapshotKnowledge({ source, spaceId: 'ops', dir });
+      await expect(
+        restoreKnowledge({
+          esClient: createTarget(),
+          log,
+          systems: ['wiki'],
+          env: { NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: dir },
+        })
+      ).rejects.toThrow('mixes spaces');
+    });
+
+    it('refuses repo output and leaves an interrupted export unrestorable', async () => {
+      const source = createSource({});
+      await expect(
+        snapshotKnowledge({ source, spaceId: 'ops', dir: join(__dirname, 'private') })
+      ).rejects.toThrow('outside the repository');
+      await expect(snapshotKnowledge({ source, spaceId: 'ops', dir })).rejects.toThrow(
+        'No knowledge'
+      );
+      const esClient = createTarget();
+      await expect(
+        restoreKnowledge({
+          esClient,
+          log,
+          systems: ['memory'],
+          env: { NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: dir },
+        })
+      ).rejects.toThrow('manifest.json');
+      expect(esClient.deleteByQuery).not.toHaveBeenCalled();
+    });
+
+    it('does not replace an export or restore a changed file', async () => {
+      const source = createSource({ [KNOWLEDGE_INDICES.memory]: [memoryHit] });
+      await snapshotKnowledge({ source, spaceId: 'ops', dir });
+      await expect(snapshotKnowledge({ source, spaceId: 'ops', dir })).rejects.toThrow('EEXIST');
+      writeFileSync(snapshotFile(dir, 'memory'), JSON.stringify({ id: 'x' }));
+      const esClient = createTarget();
+      await expect(
+        restoreKnowledge({
+          esClient,
+          log,
+          systems: ['memory'],
+          env: { NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: dir },
+        })
+      ).rejects.toThrow('Checksum mismatch');
+      expect(esClient.deleteByQuery).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      undefined,
+      '2026-11-09T22:00:00Z',
+      '2026-11-10T01:00:00+01:00',
+      '2026-11-31T00:00:00Z',
+      '2026-11-12',
+    ])('requires an alert after capture, got %s', async (alertTime) => {
+      const source = createSource({ [KNOWLEDGE_INDICES.memory]: [memoryHit] });
+      await snapshotKnowledge({ source, spaceId: 'ops', dir });
+      const esClient = createTarget();
+      await expect(
+        restoreKnowledge({
+          esClient,
+          log,
+          systems: ['memory'],
+          env: { NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: dir },
+          examples: [{ metadata: { case_id: 'test', alert_time: alertTime } }],
+        })
+      ).rejects.toThrow(/alert/);
+      expect(esClient.deleteByQuery).not.toHaveBeenCalled();
+    });
+
+    it.each(['not-a-date', '2026-11-11T00:00:00Z'])(
+      'rejects invalid or future document timestamps: %s',
+      async (time) => {
+        const source = createSource({
+          [KNOWLEDGE_INDICES.memory]: [
+            { ...memoryHit, _source: { ...memoryHit._source, '@timestamp': time } },
+          ],
+        });
+        await snapshotKnowledge({ source, spaceId: 'ops', dir });
+        const esClient = createTarget();
+        await expect(
+          restoreKnowledge({
+            esClient,
+            log,
+            systems: ['memory'],
+            env: { NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: dir },
+          })
+        ).rejects.toThrow(/knowledge @timestamp|newer than/);
+        expect(esClient.deleteByQuery).not.toHaveBeenCalled();
+      }
+    );
+  });
+});
+
+describe('assertKnowledgePredatesCases', () => {
+  it('rejects an unparseable alert time', () => {
+    expect(() =>
+      assertKnowledgePredatesCases('2026-11-01T00:00:00Z', [
+        { metadata: { case_id: 'bad', alert_time: 'yesterday' } },
+      ])
+    ).toThrow('Invalid metadata.alert_time for case bad');
   });
 });

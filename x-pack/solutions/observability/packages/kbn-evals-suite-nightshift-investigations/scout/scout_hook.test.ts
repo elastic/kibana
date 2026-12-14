@@ -656,6 +656,46 @@ describe('ORCA CI shard', () => {
       });
     });
 
+    describe('from a snapshot', () => {
+      const snapshotDir = mkdtempSync(Path.join(tmpdir(), 'scout-hook-knowledge-'));
+      writeFileSync(Path.join(snapshotDir, 'manifest.json'), '{}');
+      writeFileSync(Path.join(snapshotDir, 'memory.jsonl'), '');
+      writeFileSync(Path.join(snapshotDir, 'wiki.jsonl'), '');
+      afterAll(() => rmSync(snapshotDir, { recursive: true, force: true }));
+
+      it('never imports a default-set snapshot into ORCA', () => {
+        const { status, stderr } = runHook(withKnowledge, {
+          NIGHTSHIFT_DATASETS: 'orcabench',
+          NIGHTSHIFT_KNOWLEDGE: 'memory',
+          NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: snapshotDir,
+        });
+        expect(status).toBe(1);
+        expect(stderr).toContain('snapshots require the default connector set');
+      });
+
+      it('exports the snapshot instead of a live source, without needing a key', () => {
+        const { env } = runHook(existing, {
+          NIGHTSHIFT_KNOWLEDGE: 'wiki,memory',
+          NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: snapshotDir,
+        }).output;
+        expect(env).toMatchObject({
+          NIGHTSHIFT_KNOWLEDGE: 'memory,wiki',
+          NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: expect.stringMatching(/scout-hook-knowledge-/),
+        });
+        expect(env).not.toHaveProperty('NIGHTSHIFT_KNOWLEDGE_ES_URL');
+        expect(env).not.toHaveProperty('NIGHTSHIFT_KNOWLEDGE_ES_API_KEY');
+      });
+
+      it('fails when a selected system has no file in the snapshot', () => {
+        const { status, stderr } = runHook(existing, {
+          NIGHTSHIFT_KNOWLEDGE: 'memory,decision-trees',
+          NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: snapshotDir,
+        });
+        expect(status).toBe(1);
+        expect(stderr).toContain('has no readable decision-trees.jsonl');
+      });
+    });
+
     it.each([
       [
         withKnowledge,

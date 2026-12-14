@@ -196,6 +196,27 @@ if [[ -n "$knowledge" ]]; then
       "whose endpoint the knowledge is read from" >&2
     exit 1
   fi
+fi
+# A snapshot replaces the live source: its files are the knowledge, so no key is needed.
+knowledge_snapshot="${NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR:-}"
+if [[ -n "$knowledge" && -n "$knowledge_snapshot" ]]; then
+  if [[ "$connector_set" != default ]]; then
+    echo "nightshift-investigations scout hook: snapshots require the default connector set" >&2
+    exit 1
+  fi
+  if [[ ! -r "$knowledge_snapshot/manifest.json" ]]; then
+    echo "nightshift-investigations scout hook: snapshot has no readable manifest.json" >&2
+    exit 1
+  fi
+  for system in ${knowledge//,/ }; do
+    if [[ ! -r "$knowledge_snapshot/$system.jsonl" ]]; then
+      echo "nightshift-investigations scout hook: NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR has no readable" \
+        "$system.jsonl" >&2
+      exit 1
+    fi
+  done
+  knowledge_snapshot="$(cd "$knowledge_snapshot" && pwd)"
+elif [[ -n "$knowledge" ]]; then
   knowledge_url="$(config_value ".nightshiftKnowledge.\"$connector_set\".url")"
   knowledge_key="$(config_value ".nightshiftKnowledge.\"$connector_set\".apiKey")"
   knowledge_space="$(config_value ".nightshiftKnowledge.\"$connector_set\".spaceId")"
@@ -263,6 +284,7 @@ HOOK_HOST="$host" \
   HOOK_KNOWLEDGE_URL="$knowledge_url" \
   HOOK_KNOWLEDGE_KEY="$knowledge_key" \
   HOOK_KNOWLEDGE_SPACE="$knowledge_space" \
+  HOOK_KNOWLEDGE_SNAPSHOT="$knowledge_snapshot" \
   HOOK_KIBANA_CONFIG="$script_dir/kibana.sandbox.yml" \
   HOOK_DECISION_TREES="$decision_trees" \
   jq -n '{
@@ -291,7 +313,11 @@ HOOK_HOST="$host" \
       NIGHTSHIFT_ORCA_ES_PASSWORD: $ENV.HOOK_ORCA_PASSWORD
     } + (if $ENV.HOOK_ORCA_SLICE != "" then {
       NIGHTSHIFT_ORCA_SLICE: $ENV.HOOK_ORCA_SLICE
-    } else {} end) else {} end) + (if $ENV.HOOK_KNOWLEDGE == "" then {} else {
+    } else {} end) else {} end) + (if $ENV.HOOK_KNOWLEDGE == "" then {}
+    elif $ENV.HOOK_KNOWLEDGE_SNAPSHOT != "" then {
+      NIGHTSHIFT_KNOWLEDGE: $ENV.HOOK_KNOWLEDGE,
+      NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR: $ENV.HOOK_KNOWLEDGE_SNAPSHOT
+    } else {
       NIGHTSHIFT_KNOWLEDGE: $ENV.HOOK_KNOWLEDGE,
       NIGHTSHIFT_KNOWLEDGE_ES_URL: $ENV.HOOK_KNOWLEDGE_URL,
       NIGHTSHIFT_KNOWLEDGE_ES_API_KEY: $ENV.HOOK_KNOWLEDGE_KEY,

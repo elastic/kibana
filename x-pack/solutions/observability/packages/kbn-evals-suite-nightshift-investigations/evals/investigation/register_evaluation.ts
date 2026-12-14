@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import { expect } from '@playwright/test';
 import pMap from 'p-map';
 import { tags } from '@kbn/evals';
@@ -222,7 +223,17 @@ export const registerInvestigationEvaluation = ({
           // default) and each CI shard, every ORCA slice included, has its own Kibana, so no two
           // datasets share the space at once.
           await replaceSandboxAllowlist(fetch, getDatasetSandboxAllowlist(dataset));
-          const knowledgeMetadata = await restoreKnowledge({ esClient, log });
+          const knowledgeMetadata = await restoreKnowledge({
+            esClient,
+            log,
+            examples: selectedExamples,
+          });
+          // The score ingest stores the experiment name, but not arbitrary experiment metadata.
+          const holdout =
+            knowledgeMetadata.knowledge_captured_at || dataset.tags?.includes('knowledge-holdout');
+          const holdoutHash = holdout
+            ? createHash('sha256').update(JSON.stringify(selectedExamples)).digest('hex')
+            : undefined;
           const runExperiment = ({
             runConcurrency,
             task,
@@ -232,7 +243,9 @@ export const registerInvestigationEvaluation = ({
           }) =>
             executorClient.runExperiment(
               {
-                name: experimentName,
+                name: holdoutHash
+                  ? `${experimentName} [${knowledgeMetadata.knowledge};${knowledgeMetadata.knowledge_source ?? 'none'};holdout:${holdoutHash}]`
+                  : experimentName,
                 datasets: [dataset],
                 trustUpstreamDataset,
                 ...(selectExamples

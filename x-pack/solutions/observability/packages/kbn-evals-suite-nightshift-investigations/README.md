@@ -623,8 +623,9 @@ NIGHTSHIFT_KNOWLEDGE=memory,decision-trees NIGHTSHIFT_DATASETS=trace-only \
   (`xpack.nightshift_investigations.learning.enabled=false`), so the post-run optimize hook doesn't
   change the knowledge while examples run. Decision trees do not need Wiki, so
   `decision-trees` alone leaves Wiki off.
-- Every score records `knowledge` (the selection, or `none`), `knowledge_source`, and per system the
-  number of documents loaded and the newest one's `@timestamp`.
+- Experiment metadata records `knowledge` (the selection, or `none`), `knowledge_source`, and per
+  system the number of documents loaded and newest `@timestamp`. The scores API does not return
+  arbitrary experiment metadata; holdout runs also stamp their arm and fingerprints in the name.
 - Changing `NIGHTSHIFT_KNOWLEDGE` restarts Scout, since it changes the server's flags.
 
 ### Knowledge source key
@@ -664,10 +665,119 @@ The URL must not embed credentials, and the hook fails the run before Scout star
 URL is missing. A key past its expiration fails the copy with a 401; mint a new one. CI and the
 `orcabench` connector set need the key in the profile's `nightshiftKnowledge.<set>` block instead.
 
-Known limitation: the copy is the source space's knowledge as it is at run time. It is not
-filtered against the cases under test, so it can hold knowledge that an earlier investigation of
-the same case derived, which can give away the reference cause. Read knowledge-on scores with that
-in mind until the copy excludes each case's own investigations.
+The live copy is the source space's knowledge as it is at run time. It is not filtered against the
+cases under test, so it can hold knowledge that an investigation of the same case derived, which can
+give away the reference cause. To measure what knowledge is worth, restore a
+[frozen snapshot](#frozen-knowledge-snapshot) taken before every case fired instead.
+
+### Frozen knowledge snapshot
+
+From the Kibana root with the pinned Node version and a bootstrapped checkout, use the read-only
+[knowledge source key](#knowledge-source-key) once. Use an existing private parent directory
+outside any checkout. Keep the export, examples, logs and reports there, never in git.
+
+```bash
+suite=x-pack/solutions/observability/packages/kbn-evals-suite-nightshift-investigations
+private="$HOME/private"
+mkdir -p -m 700 "$private"
+(
+  set -a; source ~/.nightshift-knowledge-c0.env; set +a
+  node -r @kbn/setup-node-env "$suite/scripts/knowledge" snapshot --out "$private/frozen"
+)
+```
+
+The command opens one multi-index scroll for one space (including the old Cortex fallback).
+`memory.jsonl`, `wiki.jsonl` and `decision-trees.jsonl` contain `{ "_id", "_source" }` per line.
+`manifest.json` is written last, with version, space, file SHA-256s and `capturedAt` (UTC after
+the last page, deliberately later than the scroll view). Use synchronized clocks. A scroll
+gives a fixed search view, not an atomic transaction across shards. Latest-only documents cannot
+be reconstructed later by filtering timestamps. Never backdate a fresh export.
+
+For the default connector set only, `NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR` replaces the live
+source; no source key is needed for restore. Before clearing eval knowledge, restore checks
+selected files against the manifest, requires nonempty, uniquely keyed documents from the
+declared space with valid `@timestamp` no later than capture, and rejects **any** case missing a
+zoned `metadata.alert_time` strictly after capture. Checksums detect accidental changes, not
+malicious edits. Trust the exporter and verify it matches the telemetry deployment. Use a new
+directory if export fails. Use only an isolated Scout stack; a failed bulk load can leave partial
+data there. Discard that stack before retrying. Delete private files according to retention policy.
+
+### Measuring the knowledge dividend
+
+Build a private `nightshift/` examples file with a unique, versioned dataset name and the
+`knowledge-holdout` tag. For each distinct incident use the first question as `input.question`,
+an independently reviewed `output.reference_answer`, and a stable `metadata.case_id`. Do not
+include later messages or verdicts in the question. Use the original alert start, **not**
+investigation creation. Exclude undated or overlapping incidents. If the initiating message is
+the only timestamp, record `time_source` and analyze these proxies separately.
+
+Define alert families before scoring (for example, rule plus service, ignoring instance IDs).
+Count investigations of each family in the same space before capture. Label `recurrence` as
+`novel` for zero or `recurring` otherwise. Sample within strata by stable seeded hash of case ID,
+keeping one per family to avoid correlated repeats. Record any exclusions and the sampling frame;
+this estimates a family-balanced effect, not a volume-weighted production average. Freeze the file
+and keep model, judge, code, concurrency and repetitions fixed. Run arms sequentially, recording
+the **experiment ID** for each, not a build ID:
+
+```bash
+(
+  set -e
+  unset NIGHTSHIFT_DATASET_NAME NIGHTSHIFT_KNOWLEDGE NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR
+  export NIGHTSHIFT_DATASETS=trace-only NIGHTSHIFT_EXAMPLES_FILE="$private/cases.json"
+  for arm in none memory,wiki,decision-trees memory wiki decision-trees; do
+    if [ "$arm" != none ]; then
+      export NIGHTSHIFT_KNOWLEDGE="$arm" NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR="$private/frozen"
+    fi
+    node scripts/evals start --suite nightshift-investigations --profile dev-vault \
+      --repetitions 1 --concurrency 6 \
+      --model eis-anthropic-claude-5-5-sonnet --judge eis-openai-gpt-6-sol
+  done
+)
+node scripts/evals stop --service scout
+
+# Set TARGET and BASELINE to the two experiment IDs printed by the suite.
+node -r @kbn/setup-node-env "$suite/scripts/knowledge" compare "$TARGET" "$BASELINE" \
+  --profile dev-vault --group-by recurrence --target-label knowledge --baseline-label none \
+  --output "$private/dividend.md"
+```
+
+`dev-vault` uploads examples, outputs and traces to the shared evaluation services. Use only
+approved data and models; see [profiles](../../../../platform/packages/shared/kbn-evals/README.md#profiles).
+Use an authorized local profile otherwise. Keep login output private. Five arms run 5 × cases ×
+repetitions investigations plus judges. Run only `none` and combined for the primary comparison.
+Single-system versus none estimates standalone benefit; these effects need not add up. To estimate
+marginal benefit compare combined against the other two enabled. Rotate order across replications:
+the snapshot freezes knowledge, **not** telemetry, model versions, load or provider caches.
+
+`compare` also accepts `EVAL_KBN_URL` and `EVAL_KBN_API_KEY` instead of `--profile`. It checks
+the full score count, reads labels from the dataset-examples API and requires matching case IDs,
+dataset, holdout digest, grouping, models, evaluator versions and repetitions. Inspect the arm and
+snapshot hashes in the report. Null scores are not zeros: the denominator is all cases in the
+slice, the numerator those with usable scores on both sides. Repetitions are averaged per case.
+`goal_pass` measures reference agreement, `rca_cause_completeness` coverage. Read these with
+`execution_success`: failed runs can look cheap. Latency sums round times, excluding queues.
+For approximate agent token spend, pass `--usd-per-million` with three comma-separated rates
+(uncached input, cached input, output) for the pinned model. This excludes cache writes priced
+separately, judges, embeddings, tools and infrastructure. Without rates, use token counts only.
+
+The shared paired tests select McNemar for binary outcomes, otherwise Wilcoxon signed rank or
+paired t for sufficiently large normal differences. The report shows unadjusted and Holm-adjusted
+p-values across all rows of that comparison. Verdicts require complete scores, a directional
+metric and adjusted p < 0.05. Small slices have low power; no clear change is not equivalence.
+Predeclare combined versus none as primary; additional arms and regroupings are exploratory.
+
+A holdout example carries, besides the usual fields:
+
+| Metadata            | Meaning                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------- |
+| `alert_time`        | When the alert fired (ISO 8601); the leak guard compares it with the snapshot                 |
+| `stratum`           | How often the same alert was investigated before T: `novel`, `seen-1-4`, `seen-5-19`, `seen-20+` |
+| `reference_source`  | Where `output.reference_answer` came from: `human`, `production_confirmed`, `production_unconfirmed` |
+
+Production investigated these cases with knowledge on, so a reference drawn from production's
+verdict leans toward the knowledge arm; compare with `--group-by reference_source` to see whether
+that bias drives the result. With learning off, each arm sees the same frozen knowledge on every
+case, so the run measures what the snapshot is worth, not how fast knowledge compounds.
 
 ## Connector probes
 
@@ -1044,6 +1154,7 @@ Follow [`evals/connector_probe/`](evals/connector_probe) for a quick agent call,
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NIGHTSHIFT_DATASETS`            | Comma-separated dataset ids (whitespace trimmed), which can be combined, e.g. `trace-only,wiki-optimize`. `trace-only` selects the file-driven investigations; unset or `all` runs them too, and so does a stored `NIGHTSHIFT_DATASET_NAME` when selection is unset. Without sandbox credentials, unset, `all` and `trace-only` fail before any test runs, even when Scout is reused. `connector-probe` selects the [connector probes](#connector-probes), which unset and `all` never include; neither do the ids of the [Customer-0 stored datasets](#customer-0-stored-datasets). `wiki-optimize` selects the [Wiki optimizer replay](#wiki-optimizer-replay), which unset and `all` never include and which needs no sandbox credentials. `orcabench` selects the isolated ORCA dataset and cannot be combined with other ids; it requires an ORCA-configured Scout server. `reinforcement` selects the [reinforcement micro-eval](#reinforcement-micro-eval) and enables decision trees without turning Wiki on; it needs sandbox credentials, cannot be combined with other ids or with `NIGHTSHIFT_KNOWLEDGE`, and unset and `all` never include it. Unknown ids fail early. |
 | `NIGHTSHIFT_KNOWLEDGE`           | Comma-separated knowledge systems (`memory`, `wiki`, `decision-trees`) to turn on and restore before the first example. Unset turns them all off. See [knowledge switches](#knowledge-switches).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `NIGHTSHIFT_KNOWLEDGE_SNAPSHOT_DIR` | Directory written by `scripts/knowledge snapshot`. With `NIGHTSHIFT_KNOWLEDGE`, restore selected systems from files and require every example's `metadata.alert_time` to be after capture. See [frozen knowledge snapshot](#frozen-knowledge-snapshot). |
 | `NIGHTSHIFT_PROBE_EXAMPLES_FILE` | Examples file for `connector-probe`; required when it is selected. See [connector probes](#connector-probes).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `NIGHTSHIFT_WIKI_REPLAY_FILE` | Replay file for `wiki-optimize`; the bundled synthetic examples when unset. Same `nightshift/` dataset-file format as the investigation examples, with the round and expectation fields in [Wiki optimizer replay](#wiki-optimizer-replay). |
 | `NIGHTSHIFT_PROBE_TIME_BUDGET_S` | Seconds a probe may take before `within_time_budget` scores 0 (default 30).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
