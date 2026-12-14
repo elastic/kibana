@@ -59,9 +59,9 @@ export const covertToSnakeCase = (obj: Record<string, unknown>) =>
 
 export const createToasterPlainError = (message: string) => new ToasterError([message]);
 
-export const decodeWithToasterError = <T>(schema: ZodType<unknown>, value: T): NonNullable<T> => {
+export const decodeWithToasterError = <T>(schema: ZodType<T>, value: unknown): T => {
   const result = schema.safeParse(value);
-  if (result.success) return result.data as NonNullable<T>;
+  if (result.success) return result.data;
   throw new ToasterError([stringifyZodError(result.error)]);
 };
 

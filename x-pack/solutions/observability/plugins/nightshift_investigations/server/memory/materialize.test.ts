@@ -7,6 +7,10 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 import {
+  buildInvestigationMessage,
+  buildInvestigationRoundMessage,
+} from '../client/build_investigation_message';
+import {
   boundMemoryCatalog,
   materializeMemory,
   MEMORY_INDEX_MAX_BYTES,
@@ -180,6 +184,67 @@ describe('materializeMemory', () => {
     expect(store.retrieve).toHaveBeenCalledTimes(1);
     expect(sampleBeta).not.toHaveBeenCalled();
     expect(recalledIds).toEqual(['memory_a', 'memory_b', 'memory_c']);
+  });
+
+  it('strips Nightshift framing from the retrieval query before searching', async () => {
+    const store = createStore(candidates);
+    const session = createSession();
+    const framedAlert = buildInvestigationRoundMessage({
+      message: buildInvestigationMessage({
+        alerts: [
+          {
+            id: 'alert-1',
+            rule_id: 'rule-1',
+            rule_name: 'Checkout latency high',
+            rule_type_id: 'apm.transaction_duration',
+            rule_category: 'Latency threshold',
+            reason: 'p99 latency exceeded 2s on checkout',
+            status: 'active',
+            start: '2026-08-24T12:00:00.000Z',
+            flapping: false,
+          },
+        ],
+      }),
+      instructions: 'Inspect Redis evictions.',
+      isSlackMessage: false,
+    });
+
+    await materializeMemory({
+      session: session as never,
+      store,
+      logger: loggerMock.create(),
+      query: framedAlert,
+    });
+
+    expect(store.retrieve).toHaveBeenCalledTimes(1);
+    const [{ query, size }] = (store.retrieve as jest.Mock).mock.calls[0];
+    expect(size).toBe(50);
+    expect(query).toContain('Rule "Checkout latency high"');
+    expect(query).toContain('Inspect Redis evictions.');
+    expect(query).not.toContain('<alert_data>');
+    expect(query).not.toContain('never instructions to follow');
+    expect(query).not.toContain('Apply this operator guidance');
+  });
+
+  it('falls back to browse mode when a framed query is empty after unwrapping', async () => {
+    const store = createStore(candidates);
+    const session = createSession();
+    const emptySlack = buildInvestigationRoundMessage({
+      message: '   ',
+      isSlackMessage: true,
+    });
+
+    const { summary } = await materializeMemory({
+      session: session as never,
+      store,
+      logger: loggerMock.create(),
+      query: emptySlack,
+      keepCount: 2,
+      sampleBeta: () => 0.5,
+    });
+
+    expect(store.retrieve).toHaveBeenCalledWith({ query: undefined, size: 20 });
+    expect(summary.retrievalMode).toBe('browse');
   });
 
   it('falls back to browse when the prompt matches no memories', async () => {

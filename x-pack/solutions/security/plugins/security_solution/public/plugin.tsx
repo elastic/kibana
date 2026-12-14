@@ -19,7 +19,7 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/public';
 import { AppStatus, DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { Logger } from '@kbn/logging';
 import { uiMetricService } from '@kbn/cloud-security-posture-common/utils/ui_metrics';
 import type {
@@ -109,6 +109,7 @@ import { registerRulesFlyoutGroupedAttachment } from './agent_builder/attachment
 import type { SecurityCanvasEmbeddedBundle } from './agent_builder/components/security_redux_embedded_provider';
 import { registerWorkflowSteps } from './workflows/step_types';
 import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
+import { registerResponseActionWorkflowSteps } from './workflows/step_types/endpoint/response_actions/register_response_action_steps';
 import { registerSecurityWorkflowTriggers } from './workflows/triggers';
 import { registerThreatIntelWorkflowSteps } from './threat_intel/workflows/step_types';
 import { flyoutV2DocViewerStateSchema } from './flyout_v2/shared/url_state/flyout_v2_doc_viewer_state_schema';
@@ -180,6 +181,11 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
       registerWorkflowSteps(workflowsExtensions);
       registerEndpointWorkflowSteps(workflowsExtensions, {
         experimentalFeatures: this.experimentalFeatures,
+      });
+      registerResponseActionWorkflowSteps(workflowsExtensions, {
+        experimentalFeatures: this.experimentalFeatures,
+        productFeatureKeys$,
+        getStartServices: core.getStartServices,
       });
       registerSecurityWorkflowTriggers(workflowsExtensions);
       if (plugins.alertzero?.enabled) {

@@ -14,6 +14,9 @@ import {
 import { OtelCollectorConfigSchema } from '../models';
 import { ACKNOWLEDGE_BREAKING_CHANGES_DESCRIPTION } from '../../../common/constants';
 
+const SKIP_ASSET_VERIFICATION_DESCRIPTION =
+  'When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.';
+
 export const GetCategoriesRequestSchema = {
   query: schema.object({
     prerelease: schema.maybe(
@@ -1118,6 +1121,13 @@ export const InstallPackageFromRegistryRequestSchema = {
             availability: { since: '9.5.0', stability: 'stable' },
           },
         }),
+        skip_asset_verification: schema.boolean({
+          defaultValue: false,
+          meta: {
+            description: SKIP_ASSET_VERIFICATION_DESCRIPTION,
+            availability: { since: '9.7.0', stability: 'stable' },
+          },
+        }),
       },
       { meta: { id: 'install_package_from_registry_request' } }
     )
@@ -1189,6 +1199,13 @@ export const BulkInstallPackagesFromRegistryRequestSchema = {
         meta: {
           description: ACKNOWLEDGE_BREAKING_CHANGES_DESCRIPTION,
           availability: { since: '9.5.0', stability: 'stable' },
+        },
+      }),
+      skip_asset_verification: schema.boolean({
+        defaultValue: false,
+        meta: {
+          description: SKIP_ASSET_VERIFICATION_DESCRIPTION,
+          availability: { since: '9.7.0', stability: 'stable' },
         },
       }),
     },
@@ -1284,6 +1301,13 @@ export const InstallPackageByUploadRequestSchema = {
     skipDataStreamRollover: schema.boolean({
       defaultValue: false,
       meta: { description: 'When true, skip data stream rollover after installation' },
+    }),
+    skipAssetVerification: schema.boolean({
+      defaultValue: false,
+      meta: {
+        description: SKIP_ASSET_VERIFICATION_DESCRIPTION,
+        availability: { since: '9.7.0', stability: 'stable' },
+      },
     }),
   }),
   body: schema.buffer(),

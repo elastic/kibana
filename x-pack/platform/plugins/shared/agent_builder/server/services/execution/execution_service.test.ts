@@ -9,6 +9,7 @@ import { lastValueFrom, of, Subject, throwError, toArray } from 'rxjs';
 import { loggerMock } from '@kbn/logging-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
 import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
 import {
   InferenceConnectorType,
@@ -186,6 +187,7 @@ describe('AgentExecutionService', () => {
     logger,
     elasticsearch,
     security: {} as any,
+    userProfile: userProfileServiceMock.createStart(),
     taskManager,
     inference,
     conversationService: conversationService as any,
@@ -346,6 +348,7 @@ describe('AgentExecutionService', () => {
                 : undefined,
           },
         } as any,
+        userProfile: userProfileServiceMock.createStart(),
         taskManager,
         securityPlugin,
         inference,

@@ -15,6 +15,7 @@ import { isSystemAction } from '../../../lib/is_system_action';
 import { ACTION_SAVED_OBJECT_TYPE } from '../../../constants/saved_objects';
 import type { ActionsClientContext } from '../../../actions_client';
 import { validateSecrets } from '../../../lib';
+import { SpecVersionUnavailableError } from '../../../lib/errors';
 import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from '../../../lib/outbound_actions_enabled';
 
 export interface ResolvedConnectorAuth {
@@ -52,6 +53,7 @@ export async function getConnectorAuth(
 
   let actionTypeId: string | undefined;
   let authMode: AuthMode | undefined;
+  let specVersion: string | undefined;
   let config: Record<string, unknown> = {};
 
   try {
@@ -71,6 +73,7 @@ export async function getConnectorAuth(
 
       actionTypeId = attributes.actionTypeId;
       authMode = attributes.authMode;
+      specVersion = attributes.specVersion;
       config = attributes.config ?? {};
     }
   } catch (err) {
@@ -78,7 +81,17 @@ export async function getConnectorAuth(
     throw err;
   }
 
-  const actionType = actionTypeRegistry.get(actionTypeId!);
+  let actionType: ActionType;
+  try {
+    actionType = actionTypeRegistry.get(actionTypeId!, specVersion, { requireMajorOne: true });
+  } catch (err) {
+    if (err instanceof SpecVersionUnavailableError) {
+      throw err.reason === 'not_loaded'
+        ? Boom.serverUnavailable(err.message)
+        : Boom.badRequest(err.message);
+    }
+    throw err;
+  }
   onActionType?.(actionType, actionTypeId!);
 
   await authorization.ensureAuthorized({
