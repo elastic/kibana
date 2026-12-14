@@ -25,7 +25,7 @@ const reply = (key: string, startedAt = '2025-01-01T09:00:10.000Z'): TimelineIte
 
 describe('spaceBefore', () => {
   it('has no space above the first item', () => {
-    expect(spaceBefore(undefined, person('u1'))).toBe('none');
+    expect(spaceBefore(undefined, person('u1'))).toBeUndefined();
   });
 
   it('keeps a person message 4px from the next person message', () => {
@@ -33,7 +33,7 @@ describe('spaceBefore', () => {
   });
 
   it('adds no space between a person message and its reply, whose footer row is reserved', () => {
-    expect(spaceBefore(person('u1'), reply('t1'))).toBe('none');
+    expect(spaceBefore(person('u1'), reply('t1'))).toBeUndefined();
   });
 
   it('leaves 32px after a reply', () => {

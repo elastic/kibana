@@ -17,7 +17,6 @@ import { AgentTurn } from './agent_turn';
 import { ConversationDateDivider } from './conversation_date_divider';
 import { ThreadStartedDivider } from './thread_started_divider';
 import type { TimelineItem } from './types';
-import type { TimelineSpace } from './timeline_layout';
 import { itemDate, showsDateDivider, spaceBefore } from './timeline_layout';
 
 interface TimelineProps {
@@ -45,31 +44,18 @@ export const Timeline: React.FC<TimelineProps> = ({
   );
 
   const { euiTheme } = useEuiTheme();
-  const marginBefore = (space: TimelineSpace) =>
-    css`
-      margin-block-start: ${space === 'none' ? 0 : euiTheme.size[space]};
-    `;
 
   return (
     <>
       <EuiFlexGroup direction="column" gutterSize="none">
         {items.map((item, index) => {
-          const itemSpace = marginBefore(spaceBefore(items[index - 1], item));
-          if (item.kind === 'threadStarted') {
-            return (
-              <EuiFlexItem
-                key={item.key}
-                grow={false}
-                css={itemSpace}
-                data-timeline-item-key={item.key}
-              >
-                <ThreadStartedDivider event={item.event} />
-              </EuiFlexItem>
-            );
-          }
+          const space = spaceBefore(items[index - 1], item);
           const showDivider = showsDateDivider(items, index);
           let content: React.ReactNode;
           switch (item.kind) {
+            case 'threadStarted':
+              content = <ThreadStartedDivider event={item.event} />;
+              break;
             case 'userMessage':
               content = (
                 <UserMessageEvent
@@ -118,7 +104,9 @@ export const Timeline: React.FC<TimelineProps> = ({
               )}
               <EuiFlexItem
                 grow={false}
-                css={showDivider ? undefined : itemSpace}
+                css={css`
+                  margin-block-start: ${showDivider || !space ? 0 : euiTheme.size[space]};
+                `}
                 data-timeline-item-key={item.key}
               >
                 {content}
