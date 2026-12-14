@@ -14,8 +14,9 @@ import { i18n } from '@kbn/i18n';
 import type { StatefulSearchBarProps } from '@kbn/unified-search-plugin/public';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../../common/feature';
 import { translateKuery } from '../../../../../common/kuery';
-import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../../../common/otel_data';
+import type { DigitalExperienceIndices } from '../../../../../common/indices';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
+import { useIndices } from '../../../../hooks/use_indices';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 
 type OnQuerySubmit = NonNullable<StatefulSearchBarProps['onQuerySubmit']>;
@@ -23,7 +24,8 @@ type OnQuerySubmit = NonNullable<StatefulSearchBarProps['onQuerySubmit']>;
 type AdHocDataView = Awaited<ReturnType<DataPublicPluginStart['dataViews']['create']>>;
 
 /** The data of the Overview: the EDOT Browser logs and traces, which the KQL query reads. */
-const OTEL_INDEX_PATTERN = `${OTEL_LOGS_INDEX},${OTEL_TRACES_INDEX}`;
+const otelIndexPattern = ({ logs, traces }: DigitalExperienceIndices): string =>
+  `${logs},${traces}`;
 
 const PLACEHOLDER = i18n.translate('xpack.digitalExperience.overview.kuery.placeholder', {
   defaultMessage: 'Filter by any field, e.g. user_agent.name : "Chrome"',
@@ -36,27 +38,30 @@ const PLACEHOLDER = i18n.translate('xpack.digitalExperience.overview.kuery.place
  */
 const dataViewsOfService = new WeakMap<
   DataPublicPluginStart['dataViews'],
-  Promise<AdHocDataView | undefined>
+  Map<string, Promise<AdHocDataView | undefined>>
 >();
 
 const getOtelDataView = (
-  dataViews: DataPublicPluginStart['dataViews']
+  dataViews: DataPublicPluginStart['dataViews'],
+  title: string
 ): Promise<AdHocDataView | undefined> => {
-  const cached = dataViewsOfService.get(dataViews);
+  const ofService = dataViewsOfService.get(dataViews) ?? new Map();
+  dataViewsOfService.set(dataViews, ofService);
+  const cached = ofService.get(title);
   if (cached) {
     return cached;
   }
   const created = dataViews
-    .create({ title: OTEL_INDEX_PATTERN, timeFieldName: '@timestamp' }, undefined, false)
+    .create({ title, timeFieldName: '@timestamp' }, undefined, false)
     // No matching indices yet: there is nothing to suggest, and the next mount tries again.
     .catch(() => undefined)
     .then((dataView) => {
       if (!dataView) {
-        dataViewsOfService.delete(dataViews);
+        ofService.delete(title);
       }
       return dataView;
     });
-  dataViewsOfService.set(dataViews, created);
+  ofService.set(title, created);
   return created;
 };
 
@@ -76,12 +81,18 @@ export function OverviewSearchBar({ onRefresh }: { onRefresh: () => void }) {
   const { euiTheme } = useEuiTheme();
   const { unifiedSearch, data } = useKibanaServices();
   const { kuery, setKuery } = useOverviewKuery();
+  const { indices, isLoading: isIndicesLoading } = useIndices();
   const [kueryError, setKueryError] = useState<string>();
   const [dataViewState, setDataViewState] = useState<{ dataView?: AdHocDataView }>();
 
+  const dataViewTitle = otelIndexPattern(indices);
   useEffect(() => {
+    // The suggestions are of the indices the views read, remote clusters' included.
+    if (isIndicesLoading) {
+      return;
+    }
     let isCurrent = true;
-    getOtelDataView(data.dataViews).then((dataView) => {
+    getOtelDataView(data.dataViews, dataViewTitle).then((dataView) => {
       if (isCurrent) {
         setDataViewState({ dataView });
       }
@@ -89,7 +100,7 @@ export function OverviewSearchBar({ onRefresh }: { onRefresh: () => void }) {
     return () => {
       isCurrent = false;
     };
-  }, [data.dataViews]);
+  }, [data.dataViews, dataViewTitle, isIndicesLoading]);
 
   const onQuerySubmit = useCallback<OnQuerySubmit>(
     ({ query }) => {

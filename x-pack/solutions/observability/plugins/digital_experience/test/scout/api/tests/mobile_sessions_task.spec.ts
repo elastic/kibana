@@ -269,7 +269,7 @@ const runMobileSessionsTask = (kbnClient: KbnClient) =>
   });
 
 const getSummary = async (esClient: EsClient, sessionId: string) => {
-  const { hits } = await esClient.search({
+  const { hits } = await esClient.search<Record<string, unknown>>({
     index: MOBILE_SESSIONS_INDEX_PATTERN,
     ignore_unavailable: true,
     query: { term: { 'session.id': sessionId.toLowerCase() } },
@@ -355,7 +355,12 @@ apiTest.describe(
           index: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
         });
 
-        expect(await getSummary(esClient, IOS_SESSION)).toStrictEqual({
+        // The Kibana the summary was built by, which another cluster links back to, depends on
+        // where the test Kibana runs.
+        const { kibana_url: kibanaUrl, ...summary } =
+          (await getSummary(esClient, IOS_SESSION)) ?? {};
+        expect(kibanaUrl).toMatch(/^https?:\/\//);
+        expect(summary).toStrictEqual({
           session: { id: IOS_SESSION.toLowerCase() },
           service: { name: IOS_APP },
           start_time: at(0),

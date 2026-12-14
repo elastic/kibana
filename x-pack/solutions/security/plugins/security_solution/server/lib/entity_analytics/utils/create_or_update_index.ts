@@ -11,7 +11,7 @@ import type {
   IndicesCreateResponse,
   IndicesIndexSettings,
 } from '@elastic/elasticsearch/lib/api/types';
-import { retryTransientEsErrors } from './retry_transient_es_errors';
+import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 
 /**
  * It's check for index existence, and create index

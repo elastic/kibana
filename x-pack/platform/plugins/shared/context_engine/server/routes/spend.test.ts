@@ -108,7 +108,6 @@ describe('spend routes', () => {
       router,
       logger: loggingSystemMock.createLogger(),
       getSpendService: () => spendService,
-      getSpaces: async () => undefined,
       getWorkflowsManagement: async () => ({ getWorkflowsSourceByIds }),
     });
   });
