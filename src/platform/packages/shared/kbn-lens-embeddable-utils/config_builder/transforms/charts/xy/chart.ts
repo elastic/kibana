@@ -15,7 +15,12 @@ import type { XYConfig, XYConfigNoESQL, XYConfigESQL, XYLayer } from '../../../s
 import type { DataSourceStateLayer } from '../../utils';
 import { convertLegendToAPIFormat, convertLegendToStateFormat } from './legend';
 import { buildXYLayer } from './state_layers';
-import { isAPIDataLayer, isAPIesqlXYLayer, isLensStateDataLayer } from './helpers';
+import {
+  isAPIAnnotationLayer,
+  isAPIDataLayer,
+  isAPIesqlXYLayer,
+  isLensStateDataLayer,
+} from './helpers';
 import { nonNullable, isFormBasedLayer, isTextBasedLayer } from '../../utils';
 import { getReversibleMappings, getScaleTypeFromColumnType } from '../utils';
 import {
@@ -69,8 +74,26 @@ function convertAPIDomainToStateFormat(
   }
 }
 
+/**
+ * Y axes (`y`, `y2`) that at least one data layer plots a metric on: the only Y axes the runtime
+ * draws.
+ */
+function getUsedYAxes(layers: XYConfig['layers']): Set<'y' | 'y2'> {
+  const usedAxes = new Set<'y' | 'y2'>();
+  for (const layer of layers) {
+    if (!isAPIDataLayer(layer)) {
+      continue;
+    }
+    for (const metric of layer.y) {
+      usedAxes.add(metric.axis ?? 'y');
+    }
+  }
+  return usedAxes;
+}
+
 function convertAxisSettingsToStateFormat(
-  axis: XYConfig['axis']
+  axis: XYConfig['axis'],
+  layers: XYConfig['layers']
 ): Pick<
   XYPersistedState,
   | 'xTitle'
@@ -86,9 +109,12 @@ function convertAxisSettingsToStateFormat(
   | 'yRightExtent'
   | 'labelsOrientation'
 > {
+  // The runtime draws a Y axis only when a data layer plots a metric on it (a reference line does
+  // not create one), so the settings of any other Y axis are not stored.
+  const usedYAxes = getUsedYAxes(layers);
   const xAxis = axis?.x;
-  const yLeftAxis = axis?.y;
-  const yRightAxis = axis?.y2;
+  const yLeftAxis = usedYAxes.has('y') ? axis?.y : undefined;
+  const yRightAxis = usedYAxes.has('y2') ? axis?.y2 : undefined;
 
   const xExtent = convertAPIDomainToStateFormat(xAxis?.domain, DEFAULT_X_AXIS_DOMAIN);
   const yLeftExtent = convertAPIDomainToStateFormat(yLeftAxis?.domain, DEFAULT_Y_AXIS_DOMAIN);
@@ -135,9 +161,12 @@ function convertAxisSettingsToStateFormat(
             yRightAxis?.labels?.orientation ?? 'horizontal'
           ),
         };
-  const xTitle = xAxis?.title?.text;
-  const yTitle = yLeftAxis?.title?.text;
-  const yRightTitle = yRightAxis?.title?.text;
+  // Lens shows an axis title's text only on the axis, so the text of a hidden title is not stored.
+  const getTitleText = (title: { visible?: boolean; text?: string } | undefined) =>
+    title?.visible === false ? undefined : title?.text;
+  const xTitle = getTitleText(xAxis?.title);
+  const yTitle = getTitleText(yLeftAxis?.title);
+  const yRightTitle = getTitleText(yRightAxis?.title);
   const yLeftScale = yLeftAxis?.scale;
   const yRightScale = yRightAxis?.scale;
   return stripUndefined({
@@ -169,16 +198,15 @@ export function buildVisualizationState(
   return {
     preferredSeriesType: dataLayers[0]?.seriesType ?? 'bar_stacked',
     ...convertLegendToStateFormat(config.legend),
-    ...convertAxisSettingsToStateFormat(config.axis),
+    ...convertAxisSettingsToStateFormat(config.axis, config.layers),
     ...convertStylingToStateFormat(config.styling ?? {}, seriesTypes),
     layers,
   };
 }
 
-// The ES|QL/DSL homogeneity check only applies to data layers. Annotation layers
-// never participate in that split (query annotations carry their own data-view
-// data source, manual annotations none), and reference line layers may be ES|QL
-// or data-view based alongside ES|QL data layers.
+// The chart mode is derived from data layers only. Annotation layers are checked
+// against that mode separately (see hasDslOnlyAnnotations / hasEsqlAnnotations), and
+// reference line layers may be ES|QL or data-view based alongside ES|QL data layers.
 function areAllDataLayersEsql(apiLayers: XYLayer[]): apiLayers is XYConfigESQL['layers'] {
   const dataLayers = apiLayers.filter(isAPIDataLayer);
   return dataLayers.length > 0 && dataLayers.every(isAPIesqlXYLayer);
@@ -187,6 +215,25 @@ function areAllDataLayersEsql(apiLayers: XYLayer[]): apiLayers is XYConfigESQL['
 function areAllDataLayersNoEsql(apiLayers: XYLayer[]): apiLayers is XYConfigNoESQL['layers'] {
   const dataLayers = apiLayers.filter(isAPIDataLayer);
   return dataLayers.length > 0 && dataLayers.every((l) => !isAPIesqlXYLayer(l));
+}
+
+// A chart is either ES|QL or DSL; annotations must match the mode, like the API schema requires.
+function hasDslOnlyAnnotations(apiLayers: XYLayer[]): boolean {
+  return apiLayers.filter(isAPIAnnotationLayer).some((layer) => {
+    if (layer.type === 'annotation_group') {
+      return true;
+    }
+    return layer.events.some((event) => event.type === 'query');
+  });
+}
+
+function hasEsqlAnnotations(apiLayers: XYLayer[]): boolean {
+  return apiLayers.filter(isAPIAnnotationLayer).some((layer) => {
+    if (layer.type === 'annotation_group') {
+      return false;
+    }
+    return layer.events.some((event) => event.type === 'esql');
+  });
 }
 
 export function buildVisualizationAPI(
@@ -225,6 +272,9 @@ export function buildVisualizationAPI(
   const legend = convertLegendToAPIFormat(config.legend);
 
   if (areAllDataLayersEsql(apiLayers)) {
+    if (hasDslOnlyAnnotations(apiLayers)) {
+      throw new Error('Query-based and library annotations are not supported in ES|QL charts');
+    }
     return {
       type: 'xy',
       layers: apiLayers,
@@ -234,6 +284,9 @@ export function buildVisualizationAPI(
     };
   }
   if (areAllDataLayersNoEsql(apiLayers)) {
+    if (hasEsqlAnnotations(apiLayers)) {
+      throw new Error('ES|QL annotations are not supported in non-ESQL charts');
+    }
     return {
       type: 'xy',
       layers: apiLayers,

@@ -51,8 +51,19 @@ const changes = {
   ],
 };
 
+const citing = (stored: Record<string, Record<string, unknown>>, uri: string) =>
+  Object.values(stored)
+    .filter(({ references }) =>
+      (references as Array<{ uri: string }> | undefined)?.some((reference) => reference.uri === uri)
+    )
+    .map((source) => ({ inner_hits: { latest: { hits: { hits: [{ _source: source }] } } } }));
+
 const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
   search: jest.fn(async ({ query }: { query: { term?: { id?: string } } }) => {
+    const citedUri = JSON.stringify(query).match(/"references\.uri":"([^"]+)"/)?.[1];
+    if (citedUri) {
+      return { hits: { hits: citing(stored, citedUri) } };
+    }
     const kiId = JSON.stringify(query).match(/"id":"([^"]+)"/)?.[1];
     const source = kiId ? stored[kiId] : undefined;
     return {
@@ -63,10 +74,21 @@ const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
       },
     };
   }),
-  index: jest.fn(async ({ id, document }: { id: string; document: Record<string, unknown> }) => {
-    stored[id] = document;
-    return { _id: id };
-  }),
+  bulk: jest.fn(
+    async ({
+      operations,
+    }: {
+      operations: Array<Record<string, unknown> & Record<string, any>>;
+    }) => {
+      const items = [];
+      for (let index = 0; index < operations.length; index += 2) {
+        const [{ _id: id }] = Object.values(operations[index]);
+        stored[id] = operations[index + 1];
+        items.push({ index: { _id: id, status: 200 } });
+      }
+      return { errors: false, items };
+    }
+  ),
   esql: { query: jest.fn() },
 });
 
@@ -116,6 +138,11 @@ describe('getApplyDreamChangesStepDefinition', () => {
       dropped_access_patterns: 0,
       documents: Object.values(stored),
     });
+    expect(esClient.bulk).toHaveBeenCalledTimes(1);
+    expect(esClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({ refresh: 'wait_for' }),
+      expect.anything()
+    );
     expect(stored['entity-city--montreal']).toEqual(
       expect.objectContaining({ type: 'entity.city', title: 'Montreal' })
     );
@@ -238,7 +265,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
 
     const { output } = await definition(aiIndexService()).handler(context);
 
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
     expect(stored).toEqual({ [existingCustomer.id]: existingCustomer });
     expect(output).toEqual(
       expect.objectContaining({
@@ -272,6 +299,87 @@ describe('getApplyDreamChangesStepDefinition', () => {
           { uri: 'ki://mem-1', relation: 'derived_from' },
           { uri: 'ki://mem-2', relation: 'derived_from' },
         ],
+      })
+    );
+  });
+
+  it('names a new fact by the run it belongs to, so batches run as separate executions write it once', async () => {
+    const factIdOf = async (runId?: string) => {
+      const context = createMockStepContext({
+        input: {
+          ai_index_id: 'support',
+          memories: [
+            { id: 'mem-2', updated_at: '2026-11-02T18:40:12.000Z', title: 'Prefers mornings' },
+          ],
+          changes: { entities: [], facts: [changes.facts[0]] },
+          run_id: runId,
+          dry_run: true,
+        },
+        esClient: createEsClient({}),
+      });
+      const { output } = await definition(aiIndexService()).handler(context);
+      return output?.would_write?.[0].id;
+    };
+
+    expect(await factIdOf('run-1')).toBe(await factIdOf('run-1'));
+    expect(await factIdOf('run-1')).not.toBe(await factIdOf('run-2'));
+    expect(await factIdOf('exec-1')).toBe(await factIdOf());
+  });
+
+  it('records a new sighting of a merged-away entity on the entity that superseded it', async () => {
+    const absorbed = {
+      id: 'entity-city--montreal',
+      type: 'entity.city',
+      title: 'Montreal',
+      governance: { lifecycle: { status: 'deleted' } },
+    };
+    const survivor = {
+      id: 'entity-city--montreal-quebec',
+      type: 'entity.city',
+      title: 'Montréal, Québec',
+      content: 'Largest city in Québec.',
+      attributes: { 'memory.number_of_occurrences': 3 },
+      references: [
+        { uri: 'ki://mem-1', relation: 'derived_from' },
+        { uri: `ki://${absorbed.id}`, relation: 'supersedes' },
+      ],
+    };
+    const stored: Record<string, Record<string, unknown>> = {
+      [absorbed.id]: absorbed,
+      [survivor.id]: survivor,
+    };
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        memories: [{ id: 'mem-2', updated_at: '2026-11-02T18:40:12.000Z', title: 'Montreal' }],
+        changes: {
+          entities: [
+            {
+              ref: 'new:1',
+              type: 'city',
+              title: 'Montreal',
+              content: 'A city.',
+              source_memory_ids: ['mem-2'],
+            },
+          ],
+        },
+      },
+      esClient: createEsClient(stored),
+    });
+
+    const { output } = await definition(aiIndexService()).handler(context);
+
+    expect(output).toEqual(expect.objectContaining({ created: 0, updated: 1, rejected: [] }));
+    expect(stored[absorbed.id]).toBe(absorbed);
+    expect(stored[survivor.id]).toEqual(
+      expect.objectContaining({
+        title: 'Montréal, Québec',
+        content: 'Largest city in Québec.',
+        attributes: {
+          'memory.number_of_occurrences': 4,
+          'memory.last_seen_at': '2026-11-02T18:40:12.000Z',
+        },
+        references: [...survivor.references, { uri: 'ki://mem-2', relation: 'derived_from' }],
       })
     );
   });
@@ -343,7 +451,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
     await expect(definition(aiIndexService()).handler(context)).rejects.toThrow(
       "The memories don't all have the same permissions"
     );
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
   it('fails when the AI index has no dreaming config, or does not exist', async () => {
@@ -374,7 +482,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
     await expect(definition(aiIndexService(), false).handler(context)).rejects.toThrow(
       'Insufficient privileges'
     );
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
   it('fails while dreaming is unavailable, before writing anything', async () => {
@@ -387,6 +495,6 @@ describe('getApplyDreamChangesStepDefinition', () => {
     await expect(definition(aiIndexService(), true, false).handler(context)).rejects.toMatchObject({
       type: 'FeatureDisabledError',
     });
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
   });
 });

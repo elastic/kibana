@@ -14,14 +14,9 @@
     "requiredPlugins": [
       "expressions",
       "data",
-      "visualizations",
       "dataViews",
       "unifiedSearch",
-      "kibanaUtils",
       "contentManagement"
-    ],
-    "optionalPlugins": [
-      "savedObjectsTagging"
     ],
     "requiredBundles": [
       "data",

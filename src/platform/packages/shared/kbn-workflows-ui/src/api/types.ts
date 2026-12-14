@@ -29,6 +29,12 @@ export interface BulkCreateWorkflowsResponse {
   failed: Array<{ index: number; id: string; error: string }>;
 }
 
+export interface BulkDeleteWorkflowsResponse {
+  total: number;
+  deleted: number;
+  failures: Array<{ id: string; error: string }>;
+}
+
 export interface CreateWorkflowParams {
   [key: string]: unknown;
 }
@@ -81,6 +87,10 @@ export interface TestWorkflowParams {
   workflowId?: string;
   workflowYaml?: string;
   inputs: Record<string, unknown>;
+  debug?: {
+    enabled: boolean;
+    breakpoints?: string[];
+  };
 }
 
 export interface SearchExecutionsParams {

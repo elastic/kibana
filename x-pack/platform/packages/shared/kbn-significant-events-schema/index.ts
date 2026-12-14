@@ -89,6 +89,8 @@ export {
   MAX_TOPOLOGY_PROVENANCE,
   TOPOLOGY_EDGE_RESOLUTIONS,
   TOPOLOGY_NODE_TYPES,
+  TOPOLOGY_SERVICE_SUBTYPE,
+  isTopologyServiceSubtype,
   topologyEdgeSchema,
   topologyEdgeVariantSchema,
   topologyNodeSchema,
@@ -154,6 +156,7 @@ export {
   SIGNIFICANT_EVENT_MANUAL_STATUS_OPTIONS,
   significantEventCloseReasonSchema,
   operatorFallbackAssessmentNote,
+  severitySyncAssessmentNote,
   MAX_DEACTIVATION_REASON_LENGTH,
   INACTIVE_SERIES_LOOKBACK_HOURS,
   significantEventsTuningConfigSchema,
@@ -179,11 +182,20 @@ export type {
   KIsOnboardingFeaturesResult,
   KIsOnboardingQueriesResult,
   KIsOnboardingStatusResult,
+  OnboardingBlocker,
+  OnboardingBlockerCode,
 } from './src/onboarding';
 
-export { KIsOnboardingStep, KIS_ONBOARDING_IN_PROGRESS_STATUSES } from './src/onboarding';
+export {
+  KIsOnboardingStep,
+  KIS_ONBOARDING_IN_PROGRESS_STATUSES,
+  ONBOARDING_BLOCKER_CODES,
+} from './src/onboarding';
 
-export type { SignificantEventsWorkflowStatusResult } from './src/workflows';
+export type {
+  SignificantEventsWorkflowCancellation,
+  SignificantEventsWorkflowStatusResult,
+} from './src/workflows';
 
 export { SignificantEventsWorkflowStatus } from './src/workflows';
 

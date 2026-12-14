@@ -66,7 +66,6 @@
     "@kbn/inspector-plugin",
     "@kbn/json-schemas",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/lens-plugin",
     "@kbn/license-management-plugin",
     "@kbn/licensing-plugin",
@@ -74,6 +73,7 @@
     "@kbn/maps-plugin",
     "@kbn/ml-agg-utils",
     "@kbn/ml-anomaly-utils",
+    "@kbn/ml-cancellable-search",
     "@kbn/ml-server-schemas",
     "@kbn/ml-category-validator",
     "@kbn/ml-creation-wizard-utils",
@@ -168,6 +168,8 @@
     "@kbn/app-header",
     "@kbn/ui-callout",
     "@kbn/date-range-picker",
-    "@kbn/date-range-picker-presets"
+    "@kbn/date-range-picker-presets",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common"
   ]
 }

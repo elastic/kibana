@@ -1,0 +1,32 @@
+{
+  "10.1.0": [
+    {
+      "revision": 42,
+      "deleted": false,
+      "enabled": true,
+      "allowed_origins": ["https://example.org"],
+      "client_tokens": [
+        {
+          "id": "rum_client",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "created_at": "2026-11-25T10:00:00Z"
+        }
+      ]
+    }
+  ],
+  "10.2.0": [
+    {
+      "revision": 42,
+      "deleted": false,
+      "enabled": true,
+      "allowed_origins": ["https://example.org"],
+      "client_tokens": [
+        {
+          "id": "rum_client",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "created_at": "2026-11-25T10:00:00Z"
+        }
+      ]
+    }
+  ]
+}

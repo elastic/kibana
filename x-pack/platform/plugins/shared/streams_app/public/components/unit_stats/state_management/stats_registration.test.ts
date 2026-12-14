@@ -6,6 +6,10 @@
  */
 
 import type { StreamsUnit } from '@kbn/streams-schema';
+import {
+  EMPTY_DESTINATION_FAILED,
+  EMPTY_SOURCE_STATS,
+} from '../../../services/unit_stats_client/map_stats_response';
 import type {
   DestinationStatsView,
   SourceStatsView,
@@ -29,7 +33,7 @@ const READY_ENTRY: StatsEntry<DestinationStatsView> = {
   stats: {
     eventsRate: 3700,
     eventsTotal: 3330000,
-    failedRate: 0,
+    failed: EMPTY_DESTINATION_FAILED,
     latencyAverage: 0.012,
     series: { bucketMs: 300000, points: [] },
   },
@@ -172,7 +176,10 @@ describe('unregisterComponent', () => {
   });
 
   it('keeps the value of a source that nobody shows any more', () => {
-    const entry: StatsEntry<SourceStatsView> = { status: 'ready', stats: { acceptedRate: 120 } };
+    const entry: StatsEntry<SourceStatsView> = {
+      status: 'ready',
+      stats: { ...EMPTY_SOURCE_STATS, acceptedRate: 120 },
+    };
     let components = registerComponent(EMPTY, source('otlp-input'), 'node-a');
     components = {
       ...components,

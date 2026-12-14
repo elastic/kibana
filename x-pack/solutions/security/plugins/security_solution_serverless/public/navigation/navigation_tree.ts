@@ -44,10 +44,6 @@ export const createNavigationTree = async (
           ]
         : []),
       {
-        link: 'inbox' as AppDeepLinkId,
-        icon: 'mail',
-      },
-      {
         link: 'discover',
         icon: 'productDiscover',
       },
@@ -134,6 +130,10 @@ export const createNavigationTree = async (
               {
                 id: SecurityPageName.siemMigrationsDashboards,
                 link: securityLink(SecurityPageName.siemMigrationsDashboards),
+              },
+              {
+                id: SecurityPageName.siemMigrationsWorkflows,
+                link: securityLink(SecurityPageName.siemMigrationsWorkflows),
               },
             ],
           },

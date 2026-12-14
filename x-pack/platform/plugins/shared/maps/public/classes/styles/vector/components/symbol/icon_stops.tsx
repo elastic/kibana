@@ -74,10 +74,10 @@ export function IconStops({
 }: Props) {
   const styles = useMemoCss(mapColorStopsStyles);
   return iconStops
-    .map(({ stop, icon, iconSource }, index): ReactElement | undefined => {
+    .map(({ stop, icon, icon_source: iconSource }, index): ReactElement | undefined => {
       const iconInfo =
         iconSource === ICON_SOURCE.CUSTOM
-          ? customIcons.find(({ symbolId }) => symbolId === icon)
+          ? customIcons.find(({ symbol_id }) => symbol_id === icon)
           : getMakiSymbol(icon);
       if (iconInfo === undefined) return;
       const { svg, label } = iconInfo;

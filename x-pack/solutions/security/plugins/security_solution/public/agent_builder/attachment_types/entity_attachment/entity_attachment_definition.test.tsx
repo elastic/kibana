@@ -28,7 +28,6 @@ jest.mock('../entity_explore_navigation', () => {
 
 const experimentalFeatures = {
   entityAnalyticsWatchlistEnabled: false,
-  enableRiskScorePrivmonModifier: false,
 } as unknown as ExperimentalFeatures;
 
 const application = { navigateToApp: jest.fn() } as unknown as ApplicationStart;
@@ -49,7 +48,7 @@ const buildDefinition = ({
   });
 
 const attachmentOf = (data: unknown): EntityAttachment =>
-  ({ id: 'a', type: 'security.entity', data } as unknown as EntityAttachment);
+  ({ id: 'a', type: 'security.entity', data }) as unknown as EntityAttachment;
 
 describe('createEntityAttachmentDefinition', () => {
   describe('getActionButtons (Preview button)', () => {

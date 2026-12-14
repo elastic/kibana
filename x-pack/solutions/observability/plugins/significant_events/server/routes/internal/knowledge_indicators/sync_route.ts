@@ -48,6 +48,7 @@ export const streamsWithIndicatorsRoute = createServerRoute({
     server,
     workflowClients,
     maintenanceService,
+    logger,
   }): Promise<StreamsWithIndicatorsResponse> => {
     const {
       getKnowledgeIndicatorClient,
@@ -72,6 +73,7 @@ export const streamsWithIndicatorsRoute = createServerRoute({
       onboardingClient: workflowClients.streamsKIsOnboardingClient,
       maintenanceService,
       request,
+      logger,
     });
     const enabledSourceIds = new Set(
       sources.filter((source) => source.enabled).map((source) => source.id)
@@ -141,7 +143,7 @@ const reconcileSourceRoute = createServerRoute({
       }
       return { reconciled: true };
     }
-    await reconcileSourceRevision({
+    const scheduleOnboarding = await reconcileSourceRevision({
       source,
       sourcesClient,
       kiClient,
@@ -160,6 +162,7 @@ const reconcileSourceRoute = createServerRoute({
       getMaintenanceState: () => maintenanceService.getState({ request }),
       request,
     });
+    await scheduleOnboarding?.();
     return { reconciled: true };
   },
 });

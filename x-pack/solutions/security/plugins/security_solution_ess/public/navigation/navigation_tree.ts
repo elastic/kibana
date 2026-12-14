@@ -44,10 +44,6 @@ export const createNavigationTree = (
           ]
         : []),
       {
-        link: 'inbox' as AppDeepLinkId,
-        icon: 'mail',
-      },
-      {
         link: 'discover',
         icon: 'productDiscover',
       },
@@ -133,6 +129,10 @@ export const createNavigationTree = (
               {
                 id: SecurityPageName.siemMigrationsDashboards,
                 link: securityLink(SecurityPageName.siemMigrationsDashboards),
+              },
+              {
+                id: SecurityPageName.siemMigrationsWorkflows,
+                link: securityLink(SecurityPageName.siemMigrationsWorkflows),
               },
             ],
           },

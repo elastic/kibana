@@ -19,7 +19,6 @@ import {
   extractWorkspaceReadsFromToolCalls,
   filterSeededWorkspaceSteps,
   filterSeededWorkspaceToolCalls,
-  investigationRoundInputsSchema,
   isEvidenceToolCall,
   isSeededWorkspaceAccess,
   loadInvestigationRound,
@@ -29,6 +28,7 @@ import {
   stepsFromRound,
   withToolResults,
 } from '.';
+import { investigationRoundInputsSchema } from '../../common/workflows/steps/investigation_round';
 
 describe('server/investigation_round', () => {
   const request = {} as KibanaRequest;
@@ -117,6 +117,29 @@ describe('server/investigation_round', () => {
           isError: false,
         },
       ]);
+    });
+
+    it('uses the latest trace id of a round resumed after human-in-the-loop', async () => {
+      const getConversation = jest.fn().mockResolvedValue({
+        id: 'conv-1',
+        rounds: [{ id: 'round-1', trace_id: ['trace-paused', 'trace-resumed'], steps: [] }],
+      });
+      const agentBuilder = {
+        conversations: {
+          getScopedClient: jest.fn().mockResolvedValue({ get: getConversation }),
+        },
+      } as unknown as AgentBuilderPluginStart;
+
+      const loaded = await loadInvestigationRound({
+        agentBuilder,
+        request,
+        conversationId: 'conv-1',
+        roundId: 'round-1',
+        logger,
+        retryDelaysMs: [1],
+      });
+
+      expect(loaded.traceId).toBe('trace-resumed');
     });
 
     it('stops reading on the first attempt when the caller cannot read the conversation', async () => {

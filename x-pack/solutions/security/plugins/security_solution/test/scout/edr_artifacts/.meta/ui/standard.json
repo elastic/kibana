@@ -1,0 +1,22 @@
+{
+  "sha1": "b05f2b7a10e43da305add62b783d0d605630ad43",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "051a3f5e1594333-2a278de72c8bcac",
+      "title": "Trusted devices list page - empty state after the last delete shows the empty state again after the last item is deleted",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/tests/trusted_devices_empty_after_last_delete.spec.ts",
+        "line": 34,
+        "column": 9
+      }
+    }
+  ]
+}

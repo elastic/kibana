@@ -12,7 +12,7 @@ import type { CoreSetup, Plugin } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { DocViewsRegistry, registerDocViewerAnalyticsEvents } from '@kbn/unified-doc-viewer';
 import { EuiDelayRender, EuiSkeletonText } from '@elastic/eui';
-import { createGetterSetter, Storage } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter, Storage } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
@@ -52,9 +52,12 @@ export interface UnifiedDocViewerStartDeps {
   apmShared: ApmSharedPluginStart;
 }
 
-export class UnifiedDocViewerPublicPlugin
-  implements Plugin<UnifiedDocViewerSetup, UnifiedDocViewerStart, {}, UnifiedDocViewerStartDeps>
-{
+export class UnifiedDocViewerPublicPlugin implements Plugin<
+  UnifiedDocViewerSetup,
+  UnifiedDocViewerStart,
+  {},
+  UnifiedDocViewerStartDeps
+> {
   private docViewsRegistry = new DocViewsRegistry();
 
   public setup(core: CoreSetup<UnifiedDocViewerStartDeps, UnifiedDocViewerStart>) {

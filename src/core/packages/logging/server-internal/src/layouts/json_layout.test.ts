@@ -8,7 +8,7 @@
  */
 
 import { EcsVersion } from '@elastic/ecs';
-import { test as fcTest, fc } from '@fast-check/jest';
+import { fc } from '@fast-check/jest';
 import type { LogRecord } from '@kbn/logging';
 import { LogLevel } from '@kbn/logging';
 import { JsonLayout } from './json_layout';
@@ -568,39 +568,41 @@ const nonObjectMetaArb = fc.oneof(
   fc.array(fc.string(), { maxLength: 20 })
 );
 
-fcTest.prop([nonObjectMetaArb])(
-  'format() serializes non-object meta as plain string in error',
-  (meta) => {
-    const layout = new JsonLayout();
+test('format() serializes non-object meta as plain string in error', () => {
+  fc.assert(
+    fc.property(nonObjectMetaArb, (meta) => {
+      const layout = new JsonLayout();
 
-    expect(
-      JSON.parse(
-        layout.format({
-          message: 'foo',
-          timestamp,
-          level: LogLevel.Debug,
-          context: 'bar',
+      expect(
+        JSON.parse(
+          layout.format({
+            message: 'foo',
+            timestamp,
+            level: LogLevel.Debug,
+            context: 'bar',
+            pid: 3,
+            // @ts-expect-error validating defensive runtime behavior
+            meta,
+          })
+        )
+      ).toStrictEqual({
+        ecs: { version: expect.any(String) },
+        '@timestamp': '2012-02-01T09:30:22.011-05:00',
+        message: 'foo',
+        log: {
+          level: 'DEBUG',
+          logger: 'bar',
+        },
+        error: String(meta),
+        process: {
           pid: 3,
-          // @ts-expect-error validating defensive runtime behavior
-          meta,
-        })
-      )
-    ).toStrictEqual({
-      ecs: { version: expect.any(String) },
-      '@timestamp': '2012-02-01T09:30:22.011-05:00',
-      message: 'foo',
-      log: {
-        level: 'DEBUG',
-        logger: 'bar',
-      },
-      error: String(meta),
-      process: {
-        pid: 3,
-        uptime: 10,
-      },
-    });
-  }
-);
+          uptime: 10,
+        },
+      });
+    }),
+    { seed: jest.getSeed() }
+  );
+});
 
 test('format() does not add error when meta is null', () => {
   const layout = new JsonLayout();
@@ -641,43 +643,45 @@ const nonObjectToJsonReturnArb = fc.oneof(
   fc.array(fc.string(), { maxLength: 20 })
 );
 
-fcTest.prop([nonObjectToJsonReturnArb])(
-  'format() serializes non-object meta.toJSON() output as string in error',
-  (toJsonValue) => {
-    const layout = new JsonLayout();
+test('format() serializes non-object meta.toJSON() output as string in error', () => {
+  fc.assert(
+    fc.property(nonObjectToJsonReturnArb, (toJsonValue) => {
+      const layout = new JsonLayout();
 
-    expect(
-      JSON.parse(
-        layout.format({
-          message: 'foo',
-          timestamp,
-          level: LogLevel.Debug,
-          context: 'bar',
-          pid: 3,
-          meta: {
-            // @ts-expect-error validating defensive runtime behavior
-            toJSON() {
-              return toJsonValue;
+      expect(
+        JSON.parse(
+          layout.format({
+            message: 'foo',
+            timestamp,
+            level: LogLevel.Debug,
+            context: 'bar',
+            pid: 3,
+            meta: {
+              // @ts-expect-error validating defensive runtime behavior
+              toJSON() {
+                return toJsonValue;
+              },
             },
-          },
-        })
-      )
-    ).toStrictEqual({
-      ecs: { version: expect.any(String) },
-      '@timestamp': '2012-02-01T09:30:22.011-05:00',
-      message: 'foo',
-      log: {
-        level: 'DEBUG',
-        logger: 'bar',
-      },
-      error: { message: String(toJsonValue) },
-      process: {
-        pid: 3,
-        uptime: 10,
-      },
-    });
-  }
-);
+          })
+        )
+      ).toStrictEqual({
+        ecs: { version: expect.any(String) },
+        '@timestamp': '2012-02-01T09:30:22.011-05:00',
+        message: 'foo',
+        log: {
+          level: 'DEBUG',
+          logger: 'bar',
+        },
+        error: { message: String(toJsonValue) },
+        process: {
+          pid: 3,
+          uptime: 10,
+        },
+      });
+    }),
+    { seed: jest.getSeed() }
+  );
+});
 
 test('format() serializes Error from meta.toJSON()', () => {
   const layout = new JsonLayout();

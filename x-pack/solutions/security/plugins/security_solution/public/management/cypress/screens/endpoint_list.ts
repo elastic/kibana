@@ -18,10 +18,7 @@ interface ListRowOptions {
   rowIndex?: number;
 }
 
-export const TABLE_ROW_ACTIONS_MENU = 'tableRowActionsMenuPanel';
-export const AGENT_HOSTNAME_CELL = 'hostnameCellLink';
 export const AGENT_POLICY_CELL = 'policyNameCellLink';
-export const TABLE_ROW_ACTIONS = 'endpointTableRowActions';
 
 const pageById: DeepReadonly<EndpointManagementPageMap> = getEndpointManagementPageMap();
 
@@ -79,12 +76,4 @@ export const openRowActionMenu = (options?: ListRowOptions): Cypress.Chainable =
 
 export const openConsoleFromEndpointList = (options?: ListRowOptions): Cypress.Chainable => {
   return openRowActionMenu(options).findByTestSubj('console').click();
-};
-
-export const getUnIsolateActionMenuItem = (): Cypress.Chainable => {
-  return cy.getByTestSubj('tableRowActionsMenuPanel').findByTestSubj('unIsolateLink');
-};
-
-export const getConsoleActionMenuItem = (): Cypress.Chainable => {
-  return cy.getByTestSubj('tableRowActionsMenuPanel').findByTestSubj('console');
 };

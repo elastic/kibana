@@ -7,11 +7,12 @@
 
 import { isBoom } from '@hapi/boom';
 import { ALERTING_ERROR_CODES, type RulesClientApi } from '@kbn/alerting-v2-plugin/server';
+import { withAllProjectsRouting } from '@kbn/cps-server-utils';
+import { escapeQuotes } from '@kbn/es-query';
 import pLimit from 'p-limit';
 import { uniq } from 'lodash';
 import { deleteRules } from '../../../significant_events/rules/bulk_rule_operations';
 import { compileMatchCountBreachQuery } from '../../../significant_events/rules/match_count_query_compiler';
-import { withAllProjectsRouting } from '../../../significant_events/rules/project_routing';
 import {
   METRIC_SERIES_GROUPING_FIELDS,
   METRIC_SERIES_RULE_TAG,
@@ -80,8 +81,7 @@ export class RulesAdapterV2 implements IRulesManagementClient {
   async createRule(id: string, definition: SignificantEventsRuleDefinition): Promise<void> {
     await this.rulesClient
       .createRule({
-        data: toV2CreateBody({ definition, cpsEnabled: this.cpsEnabled }),
-        options: { id },
+        data: { ...toV2CreateBody({ definition, cpsEnabled: this.cpsEnabled }), id },
       })
       .catch((error) => {
         if (isBoom(error) && error.output.statusCode === 409) {
@@ -195,6 +195,44 @@ export class RulesAdapterV2 implements IRulesManagementClient {
         .map(sourceIdFromOwnershipTag)
         .filter((sourceId): sourceId is string => sourceId !== undefined)
     );
+  }
+
+  async findSourceIdsWithRulesInState(
+    sourceIds: readonly string[],
+    enabled: boolean
+  ): Promise<string[]> {
+    const requested = new Set(sourceIds);
+    const found = new Set<string>();
+    // Two ownership tags per source, so each chunk filters on at most FIND_PAGE_SIZE tags.
+    const sourcesPerChunk = FIND_PAGE_SIZE / 2;
+    for (let start = 0; start < sourceIds.length; start += sourcesPerChunk) {
+      const tagFilter = sourceIds
+        .slice(start, start + sourcesPerChunk)
+        .flatMap((sourceId) => [toSourceTag(sourceId), toLegacyStreamTag(sourceId)])
+        .map((tag) => `metadata.tags: "${escapeQuotes(tag)}"`)
+        .join(' or ');
+      let page = 1;
+      let seen = 0;
+      while (true) {
+        const { items, total } = await this.rulesClient.findRules({
+          filter: `enabled: ${enabled} and (${tagFilter})`,
+          perPage: FIND_PAGE_SIZE,
+          page,
+        });
+        for (const { metadata } of items) {
+          for (const tag of metadata.tags ?? []) {
+            const sourceId = sourceIdFromOwnershipTag(tag);
+            if (sourceId !== undefined && requested.has(sourceId)) {
+              found.add(sourceId);
+            }
+          }
+        }
+        seen += items.length;
+        if (items.length === 0 || seen >= total) break;
+        page++;
+      }
+    }
+    return [...found];
   }
 
   async findRuleIdsByTagPrefix(prefix: RuleOwnershipTagPrefix): Promise<string[]> {
@@ -337,8 +375,7 @@ export class RulesAdapterV2 implements IRulesManagementClient {
   ): Promise<void> {
     await this.rulesClient
       .createRule({
-        data: toV2CreateBody({ definition, cpsEnabled: this.cpsEnabled }),
-        options: { id },
+        data: { ...toV2CreateBody({ definition, cpsEnabled: this.cpsEnabled }), id },
       })
       .catch((error) => {
         if (isBoom(error) && error.output.statusCode === 409) {
