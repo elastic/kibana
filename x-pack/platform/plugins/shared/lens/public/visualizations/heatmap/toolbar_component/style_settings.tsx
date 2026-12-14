@@ -25,7 +25,9 @@ import { AxisSortOrder } from './sort_order';
 import { isTimeSeriesOperation } from '../time_series';
 
 export function HeatmapStyleSettings(props: VisualizationToolbarProps<HeatmapVisualizationState>) {
-  const hasVerticalAxis = Boolean(props.state?.yAccessor);
+  // A custom title saved without a vertical dimension still renders, so keep the section
+  // editable until it is cleared.
+  const hasVerticalAxis = Boolean(props.state?.yAccessor || props.state?.gridConfig?.yTitle);
 
   return (
     <>
