@@ -15,6 +15,7 @@ import {
   relayGetConversationReplies,
   relayListChannels,
   relayResolveChannelId,
+  relaySearchMessages,
   relaySendMessage,
   relayTest,
   relayUpdateMessage,
@@ -703,6 +704,110 @@ describe('relayGetConversationReplies', () => {
   });
 });
 
+describe('relaySearchMessages', () => {
+  const search = async (input: Record<string, unknown>, searchMessages: jest.Mock) =>
+    relaySearchMessages(
+      { client: { searchMessages } as never, tenantKey: 'team-A' },
+      createContext(relaySecrets, { searchMessages }),
+      input as Parameters<typeof relaySearchMessages>[2]
+    );
+
+  it('sends the query with its filters and maps the matches like the direct path', async () => {
+    const searchMessages = jest.fn().mockResolvedValue({
+      matches: [
+        {
+          ts: '1700000000.000100',
+          channel: { id: 'C9', name: 'incident-42' },
+          author: { id: 'U1', name: 'ana', isBot: false },
+          text: 'rolled back checkout',
+          permalink: 'https://example.slack.com/archives/C9/p1700000000000100',
+        },
+      ],
+      nextCursor: 'next',
+      truncated: false,
+    });
+
+    await expect(
+      search({ query: 'rollback', inChannel: 'incident-42', after: '2026-12-01' }, searchMessages)
+    ).resolves.toEqual({
+      ok: true,
+      query: 'rollback in:incident-42 after:2026-12-01',
+      total: 1,
+      response_metadata: { next_cursor: 'next' },
+      truncated: false,
+      matches: [
+        {
+          ts: '1700000000.000100',
+          text: 'rolled back checkout',
+          permalink: 'https://example.slack.com/archives/C9/p1700000000000100',
+          channel: { id: 'C9', name: 'incident-42' },
+          sender: { userId: 'U1', username: 'ana', is_bot: false },
+        },
+      ],
+    });
+    expect(searchMessages).toHaveBeenCalledWith({
+      tenantKey: 'team-A',
+      query: 'rollback in:incident-42 after:2026-12-01',
+      limit: 20,
+    });
+  });
+
+  it.each([
+    {
+      error: relayError(403, { reason: 'not_readable', relayMessage: 'the mention token expired' }),
+      expected: { ok: false, reason: 'not_readable', message: 'the mention token expired' },
+    },
+    {
+      error: relayError(403, {
+        reason: 'search_unavailable',
+        relayMessage: 'Slack does not offer search to this app in this workspace',
+      }),
+      expected: {
+        ok: false,
+        reason: 'search_unavailable',
+        message: 'Slack does not offer search to this app in this workspace',
+      },
+    },
+    {
+      error: relayError(503, { reason: 'not_ready', retryAfterSeconds: 1 }),
+      expected: { ok: false, reason: 'not_ready', retry_after_seconds: 1 },
+    },
+    {
+      error: relayError(429, { reason: 'throttled', retryAfterSeconds: 30 }),
+      expected: { ok: false, reason: 'throttled', retry_after_seconds: 30 },
+    },
+  ])('returns $expected.reason as a result, not an error', async ({ error, expected }) => {
+    const searchMessages = jest.fn().mockRejectedValue(error);
+
+    await expect(search({ query: 'rollback' }, searchMessages)).resolves.toEqual(expected);
+  });
+
+  it('passes on the reason the Relay gives for a bad request', async () => {
+    const searchMessages = jest
+      .fn()
+      .mockRejectedValue(
+        relayError(400, { relayMessage: 'search cursor is not valid; search again without it' })
+      );
+
+    await expect(search({ query: 'rollback', cursor: 'stale' }, searchMessages)).rejects.toThrow(
+      'search cursor is not valid; search again without it'
+    );
+  });
+
+  it.each([
+    { input: { query: 'x'.repeat(1001) }, error: /at most 1000 characters/ },
+    {
+      input: { query: 'rollback', sort: 'timestamp', sortDir: 'desc' },
+      error: /cannot sort them by time/,
+    },
+  ])('refuses $error before calling the Relay', async ({ input, error }) => {
+    const searchMessages = jest.fn();
+
+    await expect(search(input, searchMessages)).rejects.toThrow(error);
+    expect(searchMessages).not.toHaveBeenCalled();
+  });
+});
+
 describe('relayTest', () => {
   it('proves the Relay path by reading a single binding', async () => {
     const listBindings = jest.fn().mockResolvedValue({ bindings: [{ scope_id: 'C123' }] });
@@ -731,19 +836,16 @@ describe('relayTest', () => {
 describe('slackRelay.assertNotSupported', () => {
   it('returns without throwing for a connector holding its own Slack token', () => {
     expect(() =>
-      slackRelay.assertNotSupported(createContext({ authType: 'bearer' }), 'searchMessages')
+      slackRelay.assertNotSupported(createContext({ authType: 'bearer' }), 'whoAmI')
     ).not.toThrow();
-    expect(() => slackRelay.assertNotSupported(createContext({}), 'searchMessages')).not.toThrow();
+    expect(() => slackRelay.assertNotSupported(createContext({}), 'whoAmI')).not.toThrow();
   });
 
   it('throws naming the action and the supported list under relay auth', () => {
     expect(() =>
-      slackRelay.assertNotSupported(
-        createContext(relaySecrets, { trigger: jest.fn() }),
-        'searchMessages'
-      )
+      slackRelay.assertNotSupported(createContext(relaySecrets, { trigger: jest.fn() }), 'whoAmI')
     ).toThrow(
-      'searchMessages is not available through the Elastic Slack app. Supported actions: sendMessage, updateMessage, listChannels, resolveChannelId, getConversationHistory, getConversationReplies.'
+      'whoAmI is not available through the Elastic Slack app. Supported actions: sendMessage, updateMessage, listChannels, resolveChannelId, getConversationHistory, getConversationReplies, searchMessages.'
     );
   });
 });

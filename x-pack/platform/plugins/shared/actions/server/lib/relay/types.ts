@@ -173,6 +173,34 @@ export interface RelayReadResponse {
   truncated: boolean;
 }
 
+/**
+ * A Slack search (`POST .../search`) run with the action token of the @mention that started this
+ * run. The Relay keeps the token; it needs the run's execution id to find it.
+ */
+export interface RelaySearchMessagesInput {
+  tenantKey: string;
+  /** Plain text plus Slack search modifiers (`in:`, `from:`, `after:`, `before:`). */
+  query: string;
+  /** 1-20. */
+  limit?: number;
+  cursor?: string;
+}
+
+export interface RelaySearchMatch {
+  ts: string;
+  channel: { id: string; name?: string };
+  author: { id?: string; name?: string; isBot: boolean };
+  text: string;
+  permalink?: string;
+}
+
+export interface RelaySearchResponse {
+  matches: RelaySearchMatch[];
+  nextCursor?: string;
+  /** The Relay clipped the response at its size cap, or Slack serves no page past this one. */
+  truncated: boolean;
+}
+
 export interface RelayClientContract {
   /**
    * `xpack.actions.relay.uiam.enabled`. When true, install sends a service-account
@@ -204,6 +232,14 @@ export interface RelayClientContract {
   readMessages(input: RelayReadMessagesInput): Promise<RelayReadResponse>;
   /** Read one thread of a bound public channel. Fails like `readMessages`. */
   readThread(input: RelayReadThreadInput): Promise<RelayReadResponse>;
+  /**
+   * Search the workspace's public channels as the user whose @mention started this run. 403
+   * `not_readable` when the run has no execution id (without calling the Relay) or doesn't own the
+   * turn; 403 `search_token_expired`, `search_not_granted`, `search_restricted` or
+   * `search_unavailable` when Slack refuses the search; 503 `not_ready` before the Relay has
+   * recorded the run.
+   */
+  searchMessages(input: RelaySearchMessagesInput): Promise<RelaySearchResponse>;
   isRelayOrigin(url: string): boolean;
   postCallback(url: string, body: unknown, signal: AbortSignal): Promise<RelayCallbackResponse>;
   /**
