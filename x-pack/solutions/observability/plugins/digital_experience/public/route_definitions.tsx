@@ -132,6 +132,9 @@ export const createDigitalExperienceRoutes = (
             },
             '/{serviceName}/errors': {
               element: elements.errors,
+              params: t.type({
+                query: t.partial({ errorGroup: boundedParamRt(64) }),
+              }),
             },
             '/{serviceName}/network': {
               element: elements.network,

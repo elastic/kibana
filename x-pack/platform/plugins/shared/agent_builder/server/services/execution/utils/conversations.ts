@@ -191,7 +191,8 @@ export const persistUserMessage = async ({
   const events = [event, ...additionalEvents];
 
   if (conversation.operation === 'CREATE') {
-    const isPersistentSubagentCreate = Boolean(conversation.parent_conversation);
+    const isPersistentSubagentCreate =
+      conversation.parent_conversation?.relation === ConversationParentRelation.subagent;
     const hasResolvedParentUser =
       Boolean(conversation.user) && !isPlaceholderUser(conversation.user);
     try {

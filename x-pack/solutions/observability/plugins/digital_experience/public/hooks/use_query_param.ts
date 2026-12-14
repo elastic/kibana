@@ -26,6 +26,7 @@ const QUERY_PARAM_ROUTES = {
   crashKind: '/{serviceName}',
   crashesKuery: '/{serviceName}',
   crashGroup: '/{serviceName}/crashes',
+  errorGroup: '/{serviceName}/errors',
   schedule: '/{serviceName}/reports',
 } as const;
 
@@ -34,6 +35,7 @@ type QueryParam = keyof typeof QUERY_PARAM_ROUTES;
 type ListQuery = TypeOf<DigitalExperienceRoutes, '/'>['query'];
 type ApplicationQuery = TypeOf<DigitalExperienceRoutes, '/{serviceName}'>['query'];
 type CrashesQuery = TypeOf<DigitalExperienceRoutes, '/{serviceName}/crashes'>['query'];
+type ErrorsQuery = TypeOf<DigitalExperienceRoutes, '/{serviceName}/errors'>['query'];
 type ReportsQuery = TypeOf<DigitalExperienceRoutes, '/{serviceName}/reports'>['query'];
 
 /** Their values as the routes validate them, e.g. an application source for `sourceFilter`. */
@@ -43,6 +45,7 @@ type QueryParams = Pick<
 > &
   Pick<ApplicationQuery, 'compare' | 'crashKind' | 'crashesKuery'> &
   Pick<CrashesQuery, 'crashGroup'> &
+  Pick<ErrorsQuery, 'errorGroup'> &
   Pick<ReportsQuery, 'schedule'>;
 
 export interface QueryParamState<TValue> {
