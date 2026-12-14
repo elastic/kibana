@@ -472,6 +472,7 @@ export class AlertService {
       }
 
       this.rejectNonLocalIndices(nonEmptyAlerts, 'an alert');
+      AlertService.rejectIndexPatterns(nonEmptyAlerts);
 
       await this.alertsClient.ensureAllAlertsAuthorizedRead({
         alerts: nonEmptyAlerts,
@@ -537,17 +538,25 @@ export class AlertService {
         const ids = Array.from(idSet);
 
         try {
-          const { hits } = await this.internalClusterClient.search<AlertSpaceFields>({
-            index,
-            // Not `ids.length`: a document id can exist in several backing indices, and every copy
-            // must come back. 10000 is the default `max_result_window`; ids per case are capped far below.
-            size: 10000,
-            query: { bool: { filter: [{ ids: { values: ids } }] } },
-            _source: [SPACE_IDS],
-            track_total_hits: false,
-            ignore_unavailable: true,
-            allow_no_indices: true,
-          });
+          const { hits, _shards: shards } =
+            await this.internalClusterClient.search<AlertSpaceFields>({
+              index,
+              // Not `ids.length`: a document id can exist in several backing indices, and every copy
+              // must come back. 10000 is the default `max_result_window`; ids per case are capped far below.
+              size: 10000,
+              query: { bool: { filter: [{ ids: { values: ids } }] } },
+              _source: [SPACE_IDS],
+              track_total_hits: false,
+              ignore_unavailable: true,
+              allow_no_indices: true,
+            });
+
+          // A failed shard may hold one of the alerts; skipping it would skip the check.
+          if ((shards?.failed ?? 0) > 0) {
+            throw new Error(
+              `The space check search failed on ${shards.failed} shard(s) of ${index}`
+            );
+          }
 
           return hits.hits.flatMap(({ _id: id, _index: concreteIndex, _source: source }) =>
             id != null ? [{ id, index: concreteIndex, source }] : []
@@ -605,6 +614,23 @@ export class AlertService {
    * Rejects CPS/CCS index references before any `mget` — rule_registry's own authorization check
    * silently skips (doesn't throw) a hit missing `_source`, which is what a cross-project `mget` returns.
    */
+  /**
+   * Rejects wildcard, comma-separated and `_all` index references: the space check falls back to an
+   * internal search of the referenced index, which must not reach indices the reference only
+   * matches by pattern.
+   */
+  private static rejectIndexPatterns(alerts: AlertInfo[]): void {
+    const patternAlert = alerts.find(
+      ({ index }) => index.includes('*') || index.includes(',') || index === '_all'
+    );
+
+    if (patternAlert != null) {
+      throw Boom.badRequest(
+        `Cannot attach an alert through an index pattern: ${patternAlert.index}`
+      );
+    }
+  }
+
   private rejectNonLocalIndices(alerts: AlertInfo[], label: string): void {
     const nonLocalAlert = alerts.find((alert) => isNonLocalIndexName(alert.index));
 
@@ -1084,7 +1110,7 @@ interface AlertSpaceFields {
 
 /** A document the fallback search returned, keyed by its concrete backing index. */
 interface FallbackHit extends AlertInfo {
-  source?: AlertSpaceFields;
+  source: AlertSpaceFields | undefined;
 }
 
 /** The only `_source` fields `ensureAttacksAuthorized` reads back from the referenced document. */

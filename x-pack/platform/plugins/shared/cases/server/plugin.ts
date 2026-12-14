@@ -487,6 +487,8 @@ export class CasePlugin implements Plugin<
     registerCasesWorkflowEventBridge(this.casesEventBus!, plugins.workflowsExtensions, this.logger);
 
     this.clientFactory.initialize({
+      // Origin-only under CPS on purpose: alert references to linked projects are rejected before
+      // the space check reads anything with this client.
       internalClusterClient: core.elasticsearch.client.asInternalUser,
       // securityPluginSetup will be set to a defined value in the setup() function
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion

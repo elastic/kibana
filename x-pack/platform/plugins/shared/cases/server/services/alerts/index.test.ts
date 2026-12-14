@@ -1137,6 +1137,36 @@ describe('updateAlertsStatus', () => {
         expect(esClient.search).not.toHaveBeenCalled();
       });
 
+      it.each(['.alerts-security.alerts-*', '*', '.alerts-a,.alerts-b', '_all'])(
+        'rejects the index pattern %s before reading anything',
+        async (index) => {
+          await expect(
+            alertService.ensureAlertsAuthorized({
+              alerts: [{ id: 'alert-1', index }],
+              spaceId: 'space1',
+            })
+          ).rejects.toThrow(/Cannot attach an alert through an index pattern/);
+
+          expect(alertsClient.ensureAllAlertsAuthorizedRead).not.toHaveBeenCalled();
+          expect(internalEsClient.mget).not.toHaveBeenCalled();
+          expect(internalEsClient.search).not.toHaveBeenCalled();
+        }
+      );
+
+      it('rejects when a shard of the fallback search fails, instead of skipping the check', async () => {
+        mgetFails();
+        internalEsClient.search.mockResolvedValueOnce({
+          _shards: { total: 2, successful: 1, failed: 1 },
+          hits: { hits: [] },
+        } as never);
+
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).rejects.toThrow(/Failed to authorize alerts/);
+
+        expect(alertsClient.ensureAllAlertsAuthorizedRead).toHaveBeenCalledTimes(1);
+      });
+
       it('wraps and rethrows other fallback search errors, including 403', async () => {
         mgetFails();
         internalEsClient.search.mockRejectedValueOnce({
