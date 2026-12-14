@@ -1019,16 +1019,9 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 % * Fix a flickering scrollbar on table panels in dashboards [#300733]({{kib-pull}}300733).
 % * [Inference] Fix ChatGPT 6 reasoning [#306548]({{kib-pull}}306548). This is the PR title, not a draft. Read the PR before you add it.
 
-% Needs a decision before 9.5.8 ships.
 % Check where this belongs: the Alerting and cases fix for [#305937]({{kib-pull}}305937) is in Kibana for now. It fixes a reported vulnerability (HackerOne 3963782), it has no release_note label, and the Security 9.5.8 draft (docs-content #9845) doesn't mention it. Confirm with the Cases team whether it stays here, moves to the Security notes, or needs an advisory first.
-% Cases fix with no 9.5 backport: [#307171]({{kib-pull}}307171) corrects the "N more activities" count in large cases. It carries v9.5.8 but has no 9.5 backport PR (only the 9.6 backport #310524). Deferred: re-check against the next BC.
-% Left out of the 9.5.8 notes.
-% Follow-up to #305925 with no note: [#306207]({{kib-pull}}306207) lets preconfigured policies in kibana.yml keep the OpenTelemetry collector keys. The Fleet team confirmed it needs no release note, because #305925 and #306207 shipped together in 9.5.7.
-% Shipped in 9.5.7, so added to the 9.5.7 section instead: [#304907]({{kib-pull}}304907), [#304886]({{kib-pull}}304886), [#304514]({{kib-pull}}304514), [#305925]({{kib-pull}}305925).
-% Labeled release_note:skip by their authors, with no user-visible symptom: recovered alerts staying in task state after they stop flapping [#306209]({{kib-pull}}306209), and delayed alert documents that no rule run tracks [#307955]({{kib-pull}}307955).
-% Internal: schema string helpers [#301658]({{kib-pull}}301658). Low value or no visible symptom: lazy mounting of cell action popovers for the Security alerts table [#308143]({{kib-pull}}308143), and HTML escaping of array values in TSVB and Canvas Markdown code spans [#306743]({{kib-pull}}306743).
-% Security solution: [#281745]({{kib-pull}}281745), [#304858]({{kib-pull}}304858), [#306301]({{kib-pull}}306301), [#306415]({{kib-pull}}306415), [#306533]({{kib-pull}}306533), [#306604]({{kib-pull}}306604), [#306664]({{kib-pull}}306664), [#307081]({{kib-pull}}307081), [#307089]({{kib-pull}}307089), [#307137]({{kib-pull}}307137), [#308145]({{kib-pull}}308145), [#308354]({{kib-pull}}308354), [#308455]({{kib-pull}}308455), [#308571]({{kib-pull}}308571), [#308727]({{kib-pull}}308727), [#309215]({{kib-pull}}309215), [#309317]({{kib-pull}}309317), [#309321]({{kib-pull}}309321), [#309359]({{kib-pull}}309359), [#309414]({{kib-pull}}309414), [#309514]({{kib-pull}}309514), [#309556]({{kib-pull}}309556), [#309634]({{kib-pull}}309634), [#309648]({{kib-pull}}309648), [#309649]({{kib-pull}}309649), [#309658]({{kib-pull}}309658).
-% Observability solution: [#305594]({{kib-pull}}305594), [#306568]({{kib-pull}}306568), [#306731]({{kib-pull}}306731), [#306998]({{kib-pull}}306998), [#307098]({{kib-pull}}307098), [#307240]({{kib-pull}}307240), [#307441]({{kib-pull}}307441), [#308905]({{kib-pull}}308905), [#309528]({{kib-pull}}309528), [#310227]({{kib-pull}}310227).
+% !!DEFERRED!! Not on the 9.5 branch. #307171 has no 9.5 backport PR, only the 9.6 backport (#310524). Re-verify against the next BC.
+% * Fix the "N more activities" button on the **Activity** tab of large cases counting the last page of activities, which is already on screen. For example, a case with 45 activities showed "35 more" instead of "30 more" [#307171]({{kib-pull}}307171).
 
 ## 9.5.7 [kibana-9.5.7-release-notes]
 
