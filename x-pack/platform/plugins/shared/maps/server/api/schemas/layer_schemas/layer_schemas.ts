@@ -122,7 +122,7 @@ export const rasterLayerSchema = lazySchema(() =>
     .strict()
 );
 
-const joinSchema = lazySchema(() =>
+export const joinSchema = lazySchema(() =>
   z
     .object({
       leftField: z.string().optional(),

@@ -18,7 +18,7 @@ import {
   vendorFallbackDataSources,
 } from './coverage_data_sources';
 import { stripFindingTitle } from './coverage_text';
-import type { DedupedCoverageGaps } from './dedupe_coverage_gaps';
+import { isHuntUnfinished, type DedupedCoverageGaps } from './dedupe_coverage_gaps';
 import { buildCoverageKiId } from './coverage_ki_id';
 import type { ReportHuntContext } from './load_report_hunt_context';
 import { selectCoverageBehavior, toCoverageBehaviors } from './select_coverage_behavior';
@@ -164,6 +164,7 @@ export const deriveCoverageSubjects = ({
       unsearched: techniqueId === undefined ? state.unsearched : undefined,
     });
 
+    const huntUnfinished = isHuntUnfinished(state.unsearched);
     const phrase = finding
       ? findingPhrase({
           sseTitle: finding.title,
@@ -172,7 +173,10 @@ export const deriveCoverageSubjects = ({
           techniqueName,
           reportTitle: state.reportContext?.title,
         })
-      : (state.reportContext?.title ?? 'Threat report with no environment hit');
+      : (state.reportContext?.title ??
+        (huntUnfinished
+          ? 'Threat report with an unfinished hunt'
+          : 'Threat report with no environment hit'));
 
     const needsReportBody =
       !confirmedHitForSubject || finding === undefined || hypothesis === undefined;
@@ -185,6 +189,7 @@ export const deriveCoverageSubjects = ({
       title: buildCoverageTitle({ techniqueId, techniqueName, phrase }),
       description: buildCoverageDescription({
         hasConfirmedHit: confirmedHitForSubject,
+        huntUnfinished,
         techniqueId,
         techniqueName,
       }),

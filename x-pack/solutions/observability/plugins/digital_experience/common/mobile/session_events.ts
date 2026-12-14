@@ -15,6 +15,7 @@ import {
   SPAN_KIND_CLIENT,
   VIEW_CONTROLLER_SCOPE,
 } from '../otel_data';
+import { toSources, type DigitalExperienceIndices } from '../indices';
 import type { MobileSessionEventKind } from '../sessions';
 import { mobileDocuments } from './documents';
 import type { MOBILE_FIELDS, RESULT_COLUMNS } from './fields';
@@ -29,6 +30,8 @@ export interface SessionEventsParams {
   /** Only events before this time, ISO 8601. */
   before: string;
   limit: number;
+  /** The index expressions the events are read from, remote clusters' included. */
+  indices: DigitalExperienceIndices;
 }
 
 const KIND = {
@@ -137,6 +140,7 @@ export const sessionEventsBefore = ({
   sessionId,
   before,
   limit,
+  indices,
 }: SessionEventsParams): ComposerQuery => {
   const eventKindColumn = resultColumn('eventKind');
   const is = (value: MobileSessionEventKind) => esql.exp`${eventKindColumn} == ${value}`;
@@ -152,7 +156,10 @@ export const sessionEventsBefore = ({
   ]);
   return mobileSessionDocuments(
     { serviceName, sessionId },
-    mobileDocuments({ metadataFields: ['_index', '_id'] })
+    mobileDocuments({
+      indices: [...toSources(indices.traces), ...toSources(indices.logs)],
+      metadataFields: ['_index', '_id'],
+    })
   ).pipe`WHERE @timestamp < TO_DATETIME(${{
     before,
   }})`.pipe`EVAL ${eventKindColumn} = ${eventKind()},

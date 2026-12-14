@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
+import type { DetailsResponse, ListResponse } from '@kbn/entity-inventory-plugin/common';
 import type {
   ListCallDiagnostics,
   PerformanceRecorder,
@@ -28,6 +28,13 @@ const toListDiagnostics = ({
   rowCount: rows.length,
 });
 
+const toDetailsDiagnostics = ({
+  queries,
+  probes,
+  timings,
+  truncated,
+}: DetailsResponse): ListCallDiagnostics => ({ queries, probes, timings, truncated });
+
 const toErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -44,7 +51,11 @@ export const withPerformanceRecording = (
     route: string,
     { signal }: EntityInventoryRequestOptions,
     call: () => Promise<T>,
-    toList: (response: T) => ListCallDiagnostics | null
+    toList: (response: T) => ListCallDiagnostics | null,
+    toServerMs: (response: T, list: ListCallDiagnostics | null) => number | null = (
+      _response,
+      list
+    ) => list?.timings.totalMs ?? null
   ): Promise<T> => {
     const startedAt = Date.now();
     const start = performance.now();
@@ -56,7 +67,7 @@ export const withPerformanceRecording = (
         startedAt,
         browserMs: performance.now() - start,
         status: 'ok',
-        serverMs: list?.timings.totalMs ?? null,
+        serverMs: toServerMs(response, list),
         errorMessage: null,
         list,
       });
@@ -96,5 +107,14 @@ export const withPerformanceRecording = (
           )
         : client.getEntities(type, request, options),
     getFilterValues: (body, options) => client.getFilterValues(body, options),
+    getEntityDetails: (type, request, options) =>
+      isRecording()
+        ? timed(
+            `${type}/_details`,
+            options,
+            () => client.getEntityDetails(type, request, options),
+            toDetailsDiagnostics
+          )
+        : client.getEntityDetails(type, request, options),
   };
 };
