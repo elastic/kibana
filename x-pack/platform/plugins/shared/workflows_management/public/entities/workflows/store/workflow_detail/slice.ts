@@ -136,6 +136,9 @@ const workflowDetailSlice = createSlice({
       state.focusedStepId = undefined;
       state.focusedTriggerId = undefined;
       state.highlightedStepId = undefined;
+      // As `setWorkflow` does: runs and breakpoints belong to the workflow they were made in.
+      state.breakpoints = [];
+      state.treeRuns = [];
       state.aiAssisted = false;
     },
     setIsYamlSynced: (state, action: { payload: boolean }) => {
