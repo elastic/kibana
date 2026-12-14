@@ -731,6 +731,7 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
         }
 
         // ES native tokens keep the session and reply with the `400` that Elasticsearch responds with.
+        // A `401` would make the client log the user out and do a full SLO if it's supported.
         return AuthenticationResult.failed(Boom.badRequest(err.message));
       }
 

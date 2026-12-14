@@ -12,7 +12,7 @@ import {
   LOGOUT_REASON_QUERY_STRING_PARAMETER,
   NEXT_URL_QUERY_STRING_PARAMETER,
 } from '../../common/constants';
-import { LogoutReason } from '../../common/types';
+import { isSpecificLogoutReason, type LogoutReason } from '../../common/types';
 
 const getNextParameter = () => {
   const { location } = window;
@@ -27,17 +27,6 @@ const getProviderParameter = (tenant: string) => {
     ? `&${LOGOUT_PROVIDER_QUERY_STRING_PARAMETER}=${encodeURIComponent(providerName)}`
     : '';
 };
-
-/**
- * Reasons that say why the session ended. The logged out page uses them to offer a way back to
- * the current URL, so a generic reason never replaces one of these.
- */
-const SPECIFIC_LOGOUT_REASONS: ReadonlySet<LogoutReason> = new Set([
-  LogoutReason.SESSION_EXPIRED,
-  LogoutReason.SESSION_IDLE_TIMEOUT,
-  LogoutReason.SESSION_LIFESPAN_TIMEOUT,
-  LogoutReason.CONCURRENCY_LIMIT,
-]);
 
 export class SessionExpired {
   /**
@@ -56,7 +45,7 @@ export class SessionExpired {
   logout(reason: LogoutReason) {
     if (
       this.pendingReason !== undefined &&
-      (SPECIFIC_LOGOUT_REASONS.has(this.pendingReason) || !SPECIFIC_LOGOUT_REASONS.has(reason))
+      (isSpecificLogoutReason(this.pendingReason) || !isSpecificLogoutReason(reason))
     ) {
       return;
     }
