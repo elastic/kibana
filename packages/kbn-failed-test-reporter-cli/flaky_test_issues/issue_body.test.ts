@@ -456,13 +456,13 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(renderFlakySuiteIssueBody(suite, { report })).toContain(
       `\n\n**Owners** \`elastic/obs-signals-logs-team\` · [Failure history](${testHistoryUrl(
         suite.tests[0].testId
-      )})\n\n> [!TIP]`
+      )})\n\n### Where it failed`
     );
 
     const multi = multiTestReport();
     expect(renderFlakySuiteIssueBody(multi.suite, { report: multi.report })).toContain(
       '\n\n**Owners** `elastic/obs-signals-logs-team`, `elastic/kibana-data-discovery`, ' +
-        '`elastic/other-team`\n\n> [!TIP]'
+        '`elastic/other-team`\n\n### Where it failed'
     );
   });
 
@@ -488,7 +488,7 @@ describe('renderFlakySuiteIssueBody', () => {
     });
 
     const line = body.indexOf('\n\nPreviously tracked in #7, #9.\n\n');
-    expect(line).toBeGreaterThan(body.indexOf('> [!TIP]'));
+    expect(line).toBeGreaterThan(body.indexOf('### Next steps'));
     expect(body.indexOf('Possibly related: #10.')).toBeGreaterThan(line);
     expect(
       getIssueMetadata(body, 'suite.previousIssues', undefined, FLAKY_TEST_SUITE_METADATA_PREFIX)
@@ -522,15 +522,22 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(readFlakySuiteIssueMetadata('no metadata here')).toBeUndefined();
   });
 
-  it('sums the suite up and says how to skip it, then shows where it failed and its errors', () => {
+  it('sums the suite up, shows where it failed and its errors, then what happens next', () => {
     const { suite, report } = singleTestReport();
     const body = renderFlakySuiteIssueBody(suite, { report });
 
-    expect(body).toMatch(
-      /\n\n> \[!TIP\]\n> Review the failures\. .*`\/skip` it, or skip the test case manually\.\n\n### Where it failed\n\n\| Where \|/
-    );
+    expect(body.match(/^### .*/gm)).toEqual([
+      '### Summary',
+      '### Where it failed',
+      '### Errors',
+      '### Next steps',
+    ]);
     expect(body).toMatch(/\n\n### Errors\n\n\*\*Most common error\*\*/);
-    expect(body.match(/^### .*/gm)).toEqual(['### Summary', '### Where it failed', '### Errors']);
+    expect(body).toContain(
+      '\n\n### Next steps\n\n> [!TIP]\n> An AI agent reviews these failures and comments here with the ' +
+        'likely cause, and opens a draft fix PR when the fix is clear. To skip the test in the meantime, ' +
+        'ask #kibana-operations to `/skip` it, or skip it manually.\n\n<!-- kibanaCiData'
+    );
   });
 
   it('records the branches to skip the suite on and the pipelines it failed on', () => {

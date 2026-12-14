@@ -128,14 +128,14 @@ first and at most `--max-new-issues` per run (default 10). The issue is titled
 `elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report
 runs and where the `failed-test-label` triage script reads them from. The owners the report
 recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
-The body has three sections. **Summary** names the test and links the suite's file (or lists the
+The body has four sections. **Summary** names the test and links the suite's file (or lists the
 tests, each with its
 [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)),
 with the rank of its worst test among the report's flaky tests by failed builds on `main` (when in
 the top 10), the pull requests its tests failed in and the branch builds they failed, naming the
 branch with the most: "We identified **`sorts by status`** in `Default status alert` as the
 **top 5 flaky test on `main`**. It failed in 183 pull requests and 61 branch builds, most of them on
-`main` (42)." Then come the owners and how to skip the test.
+`main` (42)." Then come the owners.
 
 **Where it failed** is a table with a row per branch (and per pipeline judged on its own) the
 report looked at, then a row per pipeline outside the report scope the file failed on, pull
@@ -147,8 +147,11 @@ days come from `failedDaysAgo`, `ranDaysAgo` and `unrecoveredDaysAgo` in the rep
 squares, or no 🟨. The branches it ran on without failing are in a collapsed table under it.
 
 **Errors** shows the suite's most common error in full and the next ones collapsed, each with its
-share of the failed runs and its latest build. Issues that mention the same file come last, as
-possibly related.
+share of the failed runs and its latest build.
+
+**Next steps** says that an AI agent reviews the failures (the `failed-test-investigator`
+workflow, started by the new issue), and how to skip the test in the meantime. Issues that mention
+the same file come last, as possibly related.
 
 ### High impact suites
 
