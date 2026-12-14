@@ -27,7 +27,7 @@ import {
   getAcceptedParamTypes,
 } from '../../../../signatures';
 
-export interface OperatorRuleContext {
+interface OperatorRuleContext {
   expressionType: SupportedDataType | 'unknown';
   functionParameterContext?: FunctionParameterContext;
   ctx: ExpressionContext;
@@ -48,7 +48,7 @@ const parenthesizedBooleanOperatorNames = [...logicalOperators, ...nullCheckOper
   ({ name }) => name
 );
 
-export interface OperatorDecision {
+interface OperatorDecision {
   shouldSuggest: boolean;
   allowedOperators?: string[];
   reason?: string;

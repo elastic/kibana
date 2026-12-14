@@ -8,6 +8,7 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
+  NIGHTSHIFT_ALERT_OUTCOMES_USAGE_ID,
   NIGHTSHIFT_DISCOVERY_USAGE_ID,
   NIGHTSHIFT_INVESTIGATION_DECISION_TREE_USAGE_ID,
   NIGHTSHIFT_INVESTIGATION_MEMORY_USAGE_ID,
@@ -47,6 +48,7 @@ const KNOWN_FEATURE_IDS = [
   NIGHTSHIFT_INVESTIGATION_MEMORY_USAGE_ID,
   NIGHTSHIFT_INVESTIGATION_WIKI_USAGE_ID,
   NIGHTSHIFT_INVESTIGATION_DECISION_TREE_USAGE_ID,
+  NIGHTSHIFT_ALERT_OUTCOMES_USAGE_ID,
   NIGHTSHIFT_KI_EXTRACTION_USAGE_ID,
   NIGHTSHIFT_KI_QUERY_GENERATION_USAGE_ID,
 ] as const;
@@ -189,7 +191,7 @@ describe('calculateSignificantEventsCost', () => {
     expect(result.month.periodEnd).toBe(PERIOD_END);
   });
 
-  it('filters on the parent feature id and maps all 7 feature IDs onto three groups', async () => {
+  it('filters on the parent feature id and maps all 8 feature IDs onto three groups', async () => {
     const features: Record<string, ReturnType<typeof featureBucket>> = {};
     for (const featureId of KNOWN_FEATURE_IDS) {
       features[featureId] = featureBucket({
@@ -276,7 +278,7 @@ describe('calculateSignificantEventsCost', () => {
           },
         },
       });
-      return { aggregations: aggregations({ total: 70, features }) };
+      return { aggregations: aggregations({ total: 80, features }) };
     });
 
     const result = await calculate({ esClient });
@@ -288,7 +290,7 @@ describe('calculateSignificantEventsCost', () => {
     ]);
     expect(result.today.groups.find((group) => group.group === 'discovery')?.totalTokens).toBe(10);
     expect(result.today.groups.find((group) => group.group === 'investigation')?.totalTokens).toBe(
-      40
+      50
     );
     expect(result.today.groups.find((group) => group.group === 'ki_extraction')?.totalTokens).toBe(
       20

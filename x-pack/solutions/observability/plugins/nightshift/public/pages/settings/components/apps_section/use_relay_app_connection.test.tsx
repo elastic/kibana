@@ -117,6 +117,26 @@ describe('useRelayAppConnection', () => {
     expect(httpGet).toHaveBeenCalledTimes(3);
   });
 
+  it('reports a timed-out install and still catches a late approval on a manual refetch', async () => {
+    httpGet.mockResolvedValue(statusResponse(RELAY_APP_CONNECTION_STATUS.oauthInProgress));
+    const { wrapper } = createSetup();
+    const { result } = renderHook(() => useRelayAppConnection(), { wrapper });
+
+    await flush();
+    expect(result.current.pollTimedOut).toBe(false);
+
+    await flush(POLL_TIMEOUT_MS);
+    expect(result.current.pollTimedOut).toBe(true);
+
+    httpGet.mockResolvedValue(statusResponse(RELAY_APP_CONNECTION_STATUS.connected));
+    await act(async () => {
+      result.current.retryStatusRequest();
+    });
+    await flush();
+    expect(result.current.status).toBe(RELAY_APP_CONNECTION_STATUS.connected);
+    expect(result.current.pollTimedOut).toBe(false);
+  });
+
   it('stops polling once the poll timeout elapses while still in progress', async () => {
     httpGet.mockResolvedValue(statusResponse(RELAY_APP_CONNECTION_STATUS.oauthInProgress));
     const { wrapper } = createSetup();

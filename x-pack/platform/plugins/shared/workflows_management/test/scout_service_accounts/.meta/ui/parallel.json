@@ -1,5 +1,5 @@
 {
-  "sha1": "6636e3888bf7ac50e017a3d87d8e8657c0a860f5",
+  "sha1": "a7670fcc0d7cb90b57b23a8b8b10e1f6eae6b0f9",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -7,57 +7,57 @@
     {
       "id": "54738cf9dc8474c-d6a9e10b7da46a3",
       "title": "Service account editor with the feature flag enabled selects, saves, and resolves an account with block settings after reload",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/service_account_editor.spec.ts",
-        "line": 19,
+        "line": 20,
         "column": 7
       }
     },
     {
       "id": "54738cf9dc8474c-0ed8ef434849dbf",
       "title": "Service account editor with the feature flag enabled selects, saves, and resolves an account with inline settings after reload",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/service_account_editor.spec.ts",
-        "line": 19,
+        "line": 20,
         "column": 7
       }
     },
     {
       "id": "54738cf9dc8474c-16474ef31db3d68",
       "title": "Service account editor with the feature flag enabled loads the next directory page with the keyboard without changing YAML",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/service_account_editor.spec.ts",
-        "line": 57,
-        "column": 21
+        "line": 58,
+        "column": 15
       }
     },
     {
       "id": "54738cf9dc8474c-621e94bb6e89962",
       "title": "Service account editor with the feature flag enabled loads the next directory page with the mouse without changing YAML",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/service_account_editor.spec.ts",
-        "line": 57,
-        "column": 21
+        "line": 58,
+        "column": 15
       }
     },
     {

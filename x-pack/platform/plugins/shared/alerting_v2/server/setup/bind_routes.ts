@@ -70,6 +70,8 @@ import { MatcherRuleEventFieldsRoute } from '../routes/suggestions/matcher_rule_
 import { SuggestUserProfilesRoute } from '../routes/suggestions/suggest_user_profiles_route';
 import { UpsertRuleRoute } from '../routes/rules/upsert_rule_route';
 import { UpsertActionPolicyRoute } from '../routes/action_policies/upsert_action_policy_route';
+import { GetExternalSourceRoute } from '../routes/external_sources/get_external_source_route';
+import { ListExternalSourcesRoute } from '../routes/external_sources/list_external_sources_route';
 import { MatchActionPoliciesRoute } from '../routes/action_policies/match_action_policies_route';
 import { GetActionPolicyRoutingTagsRoute } from '../routes/action_policies/get_action_policy_routing_tags_route';
 import { PreviewActionPolicyTestRoute } from '../routes/action_policies/preview_action_policy_test_route';
@@ -144,6 +146,8 @@ export function bindRoutes({ bind }: ContainerModuleLoadOptions) {
   bind(Route).toConstantValue(SuggestUserProfilesRoute);
   bind(Route).toConstantValue(UpsertRuleRoute);
   bind(Route).toConstantValue(UpsertActionPolicyRoute);
+  bind(Route).toConstantValue(GetExternalSourceRoute);
+  bind(Route).toConstantValue(ListExternalSourcesRoute);
   bind(Route).toConstantValue(MatchActionPoliciesRoute);
   bind(Route).toConstantValue(GetActionPolicyRoutingTagsRoute);
   bind(Route).toConstantValue(PreviewActionPolicyTestRoute);

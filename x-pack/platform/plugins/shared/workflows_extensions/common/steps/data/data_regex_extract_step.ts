@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { StepCategory } from '@kbn/workflows';
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
 import type { CommonStepDefinition } from '../../step_registry/types';
 
 export const DataRegexExtractStepTypeId = 'data.regexExtract' as const;
@@ -17,17 +17,24 @@ export const ConfigSchema = z.object({
   errorIfNoMatch: z.boolean().optional().default(false),
 });
 
-export const InputSchema = z.object({
-  pattern: z.string().max(10000, 'Pattern exceeds maximum allowed length of 10,000 characters'),
-  fields: z.record(z.string(), z.string()),
-  flags: z.string().optional(),
-});
+const fieldRecordSchema = () => z.record(z.string(), z.unknown());
 
-export const OutputSchema = z.union([
-  z.record(z.string(), z.unknown()),
-  z.array(z.union([z.record(z.string(), z.unknown()), z.null()])),
-  z.null(),
-]);
+export const InputSchema = lazySchema(() =>
+  z.object({
+    pattern: z.string().max(10000, 'Pattern exceeds maximum allowed length of 10,000 characters'),
+    fields: z.record(z.string(), z.string()),
+    flags: z.string().optional(),
+    all: z.boolean().optional(),
+  })
+);
+
+export const OutputSchema = lazySchema(() =>
+  z.union([
+    fieldRecordSchema(),
+    z.array(z.union([fieldRecordSchema(), z.array(fieldRecordSchema()), z.null()])),
+    z.null(),
+  ])
+);
 
 export type DataRegexExtractStepConfigSchema = typeof ConfigSchema;
 export type DataRegexExtractStepInputSchema = typeof InputSchema;
@@ -48,7 +55,7 @@ export const dataRegexExtractStepCommonDefinition: CommonStepDefinition<
   }),
   documentation: {
     details: i18n.translate('workflowsExtensions.dataRegexExtractStep.documentation.details', {
-      defaultMessage: `The {stepType} step extracts structured data from text using regular expression capture groups. It supports both named groups and numbered groups, and can process single strings or arrays.
+      defaultMessage: `The {stepType} step extracts structured data from text using regular expression capture groups. It supports both named groups and numbered groups, and can process single strings or arrays. By default it returns the first match in each string. Set all to true to return every match.
 
 **Security Note**: Complex regex patterns can cause performance issues (ReDoS - Regular Expression Denial of Service). The step enforces a maximum input length of 100KB per string. Avoid patterns with nested quantifiers like (a+)+, (a*)+, or (a|a)* which can cause catastrophic backtracking and hang the server.`,
       values: { stepType: DataRegexExtractStepTypeId },
@@ -112,6 +119,21 @@ export const dataRegexExtractStepCommonDefinition: CommonStepDefinition<
       id: "$1"
 
 # If pattern doesn't match, step returns an error
+\`\`\``,
+
+      `## Return every match in a string
+\`\`\`yaml
+- name: parse-all-ids
+  type: ${DataRegexExtractStepTypeId}
+  source: "\${{ steps.input.output }}"
+  with:
+    pattern: "ID: (\\\\d+)"
+    fields:
+      id: "$1"
+    all: true
+
+# Input: "ID: 10 ID: 20"
+# Output: [{ id: "10" }, { id: "20" }]
 \`\`\``,
 
       `## Case-insensitive extraction

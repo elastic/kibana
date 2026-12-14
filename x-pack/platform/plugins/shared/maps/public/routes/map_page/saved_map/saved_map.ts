@@ -56,7 +56,6 @@ import {
   getCoreChrome,
   getIndexPatternService,
   getToasts,
-  getSavedObjectsTagging,
   getTimeFilter,
   getUsageCollection,
   getServerless,
@@ -460,12 +459,9 @@ export class SavedMap {
     let mapEmbeddableState: MapEmbeddableState | undefined;
     if (saveByReference) {
       try {
-        const savedObjectsTagging = getSavedObjectsTagging();
-        const tagReferences =
-          savedObjectsTagging && tags ? savedObjectsTagging.ui.updateTagsReferences([], tags) : [];
         const { id: savedObjectId } = await saveToLibrary(
           this._attributes,
-          tagReferences,
+          tags,
           newCopyOnSave
             ? undefined
             : (this._mapEmbeddableState as MapByReferenceState)?.savedObjectId

@@ -85,5 +85,6 @@
     "@kbn/core-elasticsearch-server-mocks",
     "@kbn/core-http-server-mocks",
     "@kbn/std",
+    "@kbn/task-manager-plugin"
   ]
 }

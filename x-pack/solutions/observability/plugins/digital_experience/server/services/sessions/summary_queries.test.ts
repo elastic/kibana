@@ -187,14 +187,14 @@ describe('sessionSummaryQuery', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
     const loadTimeBranch = query.indexOf('(WHERE event_name == "browser.navigation_timing"');
 
-    // On the source fields, so that Lucene applies the filter.
-    expect(query).toContain(
-      '(WHERE event_name == "browser.navigation_timing" AND attributes.browser.navigation_timing.load_event_end IS NOT NULL'
-    );
+    // On the source field, so that Lucene applies the filter; load_event_end is checked after
+    // TO_DOUBLE so a long/float mapping conflict across backing indices does not fail the query.
+    expect(query).toContain('(WHERE event_name == "browser.navigation_timing"\n');
     expect(query.slice(0, loadTimeBranch)).not.toContain('load_time');
     expect(query.slice(loadTimeBranch)).toContain(
-      'EVAL load_time = TO_DOUBLE(attributes.browser.navigation_timing.load_event_end)'
+      'EVAL load_time = TO_DOUBLE(attributes.browser.navigation_timing.load_event_end)\n        | WHERE load_time IS NOT NULL'
     );
+    expect(query).not.toContain('attributes.browser.navigation_timing.load_event_end IS NOT NULL');
     expect(query).toContain('load_time_p75 = PERCENTILE(load_time, 75)');
     expect(query).toContain('load_time_p75 = MAX(load_time_p75)');
     // A session without a timed page load has no row in that branch.
@@ -279,6 +279,7 @@ describe('sessionSummaryQuery', () => {
         .flatMap((attribute) => SESSION_ATTRIBUTE_FIELDS[attribute])
         .forEach((field) => {
           const raw = `raw_${field.replace(/\./g, '_')}`;
+          expect(query).toContain(`TO_STRING(${field}) IS NOT NULL`);
           expect(query).toContain(`${raw} = LAST(TO_STRING(${field}), seen_${group})`);
           expect(query).toContain(`${raw} = MAX(${raw})`);
         });
@@ -325,17 +326,19 @@ describe('sessionSummaryQuery', () => {
 
   it('aggregates the web vitals in a branch of their own, which reads only web vital events', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
-    const vitalsBranch = query.indexOf('(WHERE (event_name == "browser.web_vital"');
+    const vitalsBranch = query.indexOf('(WHERE event_name == "browser.web_vital"');
 
-    // On the source fields, so that Lucene applies the filter.
+    // On the source fields, so that Lucene applies the filter; web_vital.value is checked after
+    // TO_DOUBLE so a long/float mapping conflict across backing indices does not fail the query.
     expect(query).toContain(
-      '(WHERE (event_name == "browser.web_vital" OR name == "browser.web_vital") AND attributes.browser.web_vital.value IS NOT NULL'
+      '(WHERE event_name == "browser.web_vital" OR name == "browser.web_vital"\n'
     );
     expect(query.slice(0, vitalsBranch)).not.toContain('PERCENTILE(');
     expect(query.slice(0, vitalsBranch)).not.toContain('vital_value');
     expect(query.slice(vitalsBranch)).toContain(
-      'EVAL vital = TO_LOWER(attributes.browser.web_vital.name), vital_value = attributes.browser.web_vital.value'
+      'EVAL vital = TO_LOWER(TO_STRING(attributes.browser.web_vital.name)), vital_value = TO_DOUBLE(attributes.browser.web_vital.value)\n        | WHERE vital_value IS NOT NULL'
     );
+    expect(query).not.toContain('attributes.browser.web_vital.value IS NOT NULL');
   });
 
   it('counts no web vitals, rather than none known, for a session without any', () => {

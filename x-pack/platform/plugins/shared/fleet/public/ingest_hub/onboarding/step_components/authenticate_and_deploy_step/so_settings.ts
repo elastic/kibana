@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { DeploymentMethod } from '../../../..';
+import type { DeploymentMethod } from '../../../../../common/types/models/cloud_onboarding_deployment';
 import type { ServiceInstance } from '../service_settings_step/use_service_settings';
 import { getSavedPolicySettings, type PolicySettings } from '../../common/policy_settings';
 

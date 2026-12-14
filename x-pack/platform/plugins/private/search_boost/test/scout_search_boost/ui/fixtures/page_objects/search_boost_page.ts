@@ -28,6 +28,8 @@ export class SearchBoostPage {
   readonly dataStreamFlyout: Locator;
   readonly projectDefaults: Locator;
   readonly matchesPopover: Locator;
+  readonly deleteRuleModal: Locator;
+  readonly deleteProfileModal: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.dataManagementNavItem = page
@@ -52,6 +54,8 @@ export class SearchBoostPage {
     this.projectDefaults = page.getByTestId('searchBoostProjectDefaults');
     // The popover's own test subject stays on its anchor; the panel is in a portal.
     this.matchesPopover = page.getByTestId('searchBoostMatchesPopoverList');
+    this.deleteRuleModal = page.getByTestId('searchBoostDeleteRuleModal');
+    this.deleteProfileModal = page.getByTestId('searchBoostDeleteProfileModal');
   }
 
   async gotoHome() {
@@ -104,6 +108,19 @@ export class SearchBoostPage {
     return this.matchesPopover
       .getByTestId('searchBoostMatchesPopoverItem')
       .filter({ has: this.page.getByText(name, { exact: true }) });
+  }
+
+  /** Opens the delete modal of the given rule or profile from its row. */
+  async openDelete(table: Locator, name: string) {
+    await this.row(table, name)
+      .getByTestId(/^searchBoostDelete(Rule|Profile)$/)
+      .click();
+  }
+
+  /** Opens the delete modal from the overflow menu of a details page's header. */
+  async openHeaderDelete() {
+    await this.page.getByTestId('app-menu-overflow-button').click();
+    await this.page.getByTestId(/^searchBoostDetailsDelete(Rule|Profile)$/).click();
   }
 
   /** The table row of the given rule or profile. */

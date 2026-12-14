@@ -37,7 +37,11 @@ describe('registerDigitalExperienceFeature', () => {
       app: ['digital_experience', 'kibana'],
       api: ['read_digital_experience', 'manage_digital_experience'],
       ui: ['show', 'save'],
-      savedObject: { all: ['digital-experience-view'], read: ['digital-experience-view'] },
+      savedObject: {
+        // Its settings are changed through the remote clusters sub-feature privilege.
+        all: ['digital-experience-view'],
+        read: ['digital-experience-view', 'digital-experience-settings'],
+      },
     });
   });
 
@@ -81,12 +85,37 @@ describe('registerDigitalExperienceFeature', () => {
     ]);
   });
 
+  it('grants choosing the remote clusters of a space through a sub-feature privilege that all includes', () => {
+    const [, , remoteClusters] = registerKibanaFeature.mock.calls[0][0].subFeatures;
+    // The choice is the space's, so no all-spaces requirement.
+    expect(remoteClusters.requireAllSpaces).toBeUndefined();
+    // Administrators see what the privilege reveals before they grant it.
+    expect(remoteClusters.description).toMatch(
+      /name and connection state of every configured remote cluster, selected or not/
+    );
+    expect(remoteClusters.privilegeGroups).toEqual([
+      {
+        groupType: 'independent',
+        privileges: [
+          expect.objectContaining({
+            id: 'manage_remote_clusters',
+            name: 'Choose the remote clusters to search',
+            includeIn: 'all',
+            api: ['manage_digital_experience_remote_clusters'],
+            ui: ['manageRemoteClusters'],
+            savedObject: { all: ['digital-experience-settings'], read: [] },
+          }),
+        ],
+      },
+    ]);
+  });
+
   it('grants only show and the read API privilege to read, and the views to apply', () => {
     expect(registerKibanaFeature.mock.calls[0][0].privileges.read).toEqual({
       app: ['digital_experience', 'kibana'],
       api: ['read_digital_experience'],
       ui: ['show'],
-      savedObject: { all: [], read: ['digital-experience-view'] },
+      savedObject: { all: [], read: ['digital-experience-view', 'digital-experience-settings'] },
     });
   });
 });

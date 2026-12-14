@@ -72,7 +72,7 @@ export const useCommandMenu = (options: UseCommandMenuOptions = {}): CommandMenu
 
   const match: CommandMatchResult = useMemo(() => {
     const { activeCommand } = textMatch;
-    if (!activeCommand || !activeCommand.query.includes(' ')) {
+    if (!activeCommand || !/\s/.test(activeCommand.query)) {
       return { ...textMatch, hasVisibleContent: true };
     }
     const hasVisibleContent =
