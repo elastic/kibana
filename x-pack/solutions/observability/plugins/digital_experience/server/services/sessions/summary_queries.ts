@@ -81,6 +81,8 @@ export interface ChangedWindow {
 export interface SummaryQuery {
   query: string;
   params: estypes.EsqlNamedValue[];
+  /** A Query DSL filter applied before the query, so long value lists stay out of its statement. */
+  filter?: estypes.QueryDslQueryContainer;
 }
 
 const SOURCES = SESSIONS_SOURCE_INDICES.join(', ');
@@ -402,6 +404,24 @@ export interface RebuildWindow {
 export type SummaryQueryOf = (
   window: RebuildWindow,
   sessionIds: readonly string[],
+  maxRows?: number
+) => SummaryQuery;
+
+/** A session as the summary query's rows key it: its service and lowercased id. */
+export interface SessionKey {
+  service: string;
+  session: string;
+}
+
+/**
+ * A query whose rows join the summary query's, read for exactly the sessions the summary query
+ * returned (`keys`), so a summary response cut at the row limit never joins another session's row.
+ * `sessionIds` are the batch's ids of those sessions as the events have them, to find their events.
+ */
+export type SupplementQueryOf = (
+  window: RebuildWindow,
+  sessionIds: readonly string[],
+  keys: readonly SessionKey[],
   maxRows?: number
 ) => SummaryQuery;
 

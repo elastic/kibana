@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "maxResults"
+          },
+          "response": {
+            "itemsPath": "users",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/admin/directory/v1/users",
+        "source": "directory"
+      }
+    ],
     "actionMobileDevice": [
       {
         "method": "post",
@@ -228,13 +246,13 @@
   "sources": {
     "directory": {
       "apiVersion": "directory_v1",
-      "fetchedAt": "2026-11-27T11:35:25.498Z",
+      "fetchedAt": "2026-12-14T11:18:07.898Z",
       "format": "discovery",
       "url": "https://admin.googleapis.com/$discovery/rest?version=directory_v1"
     },
     "reports": {
       "apiVersion": "reports_v1",
-      "fetchedAt": "2026-11-27T11:35:26.136Z",
+      "fetchedAt": "2026-12-14T11:18:08.000Z",
       "format": "discovery",
       "url": "https://admin.googleapis.com/$discovery/rest?version=reports_v1"
     }
