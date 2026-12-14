@@ -824,6 +824,7 @@
 {
   "type": "doc",
   "value": {
+    "data_stream": "metrics-k8sclusterreceiver.otel-default",
     "index": ".ds-metrics-k8sclusterreceiver.otel-default-2026.11.01-000001",
     "source": {
       "@timestamp": "2026-11-08T10:00:00.000Z",
@@ -848,6 +849,7 @@
 {
   "type": "doc",
   "value": {
+    "data_stream": "metrics-k8sclusterreceiver.otel-default",
     "index": ".ds-metrics-k8sclusterreceiver.otel-default-2026.11.01-000001",
     "source": {
       "@timestamp": "2026-11-08T10:00:00.000Z",
