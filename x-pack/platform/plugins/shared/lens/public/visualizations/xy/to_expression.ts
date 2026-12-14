@@ -196,7 +196,7 @@ export function getScaleType(metadata: OperationMetadata | null, defaultScale: S
   }
 }
 
-export const buildXYExpression = (
+const buildXYExpression = (
   state: State,
   metadata: Record<string, Record<string, OperationMetadata | null>>,
   datasourceLayers: DatasourceLayers,

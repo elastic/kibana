@@ -8,7 +8,10 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { coreMock, httpServerMock, securityServiceMock } from '@kbn/core/server/mocks';
-import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type {
+  ConcreteTaskInstance,
+  TaskManagerStartContract,
+} from '@kbn/task-manager-plugin/server';
 import { TaskAlreadyRunningError, TaskPriority, TaskStatus } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { type EsWorkflowExecution, ExecutionStatus } from '@kbn/workflows';
@@ -1229,16 +1232,46 @@ describe('WorkflowTaskManager', () => {
       }
     );
 
-    it('reports failure when every external wake-up update conflicts', async () => {
-      mockTaskManager.runSoon.mockResolvedValue({
-        id: 'resume-task',
-        forced: false,
-        conflict: true,
+    describe('when every external wake-up update conflicts', () => {
+      beforeEach(() => {
+        mockTaskManager.runSoon.mockResolvedValue({
+          id: 'resume-task',
+          forced: false,
+          conflict: true,
+        });
       });
-      await expect(workflowTaskManager.runExistingResumeTask('exec')).rejects.toMatchObject({
-        output: { statusCode: 409 },
+
+      it('reports failure when the wake task is not due', async () => {
+        mockTaskManager.get.mockResolvedValue({
+          status: TaskStatus.Idle,
+          runAt: new Date(Date.now() + 60 * 60 * 1000),
+        } as ConcreteTaskInstance);
+        await expect(workflowTaskManager.runExistingResumeTask('exec')).rejects.toMatchObject({
+          output: { statusCode: 409 },
+        });
+        expect(mockTaskManager.runSoon).toHaveBeenCalledTimes(3);
+        expect(mockTaskManager.get).toHaveBeenCalledWith(getWorkflowWakeTaskId('exec'));
       });
-      expect(mockTaskManager.runSoon).toHaveBeenCalledTimes(3);
+
+      it('accepts the wake-up when a concurrent caller already made the wake task due', async () => {
+        mockTaskManager.get.mockResolvedValue({
+          status: TaskStatus.Idle,
+          runAt: new Date(),
+        } as ConcreteTaskInstance);
+        await expect(workflowTaskManager.runExistingResumeTask('exec')).resolves.toBeUndefined();
+        expect(mockTaskManager.runSoon).toHaveBeenCalledTimes(3);
+      });
+
+      it.each([TaskStatus.Claiming, TaskStatus.Running])(
+        'accepts the wake-up when the wake task is %s',
+        async (status) => {
+          mockTaskManager.get.mockResolvedValue({
+            status,
+            runAt: new Date(Date.now() + 60 * 60 * 1000),
+          } as ConcreteTaskInstance);
+          await expect(workflowTaskManager.runExistingResumeTask('exec')).resolves.toBeUndefined();
+        }
+      );
     });
 
     it('accepts an approval while the retained authenticated wake task is claimed', async () => {
@@ -1489,6 +1522,30 @@ describe('WorkflowTaskManager', () => {
           },
         },
       });
+    });
+
+    it('ignores an idle task claimed before it is woken', async () => {
+      mockTaskManager.fetch.mockResolvedValue({
+        docs: [{ id: 'claimed-task' }, { id: 'idle-task' }],
+      } as any);
+      mockTaskManager.runSoon
+        .mockRejectedValueOnce(new TaskAlreadyRunningError('claimed-task'))
+        .mockResolvedValueOnce({ id: 'idle-task' } as any);
+
+      await expect(
+        workflowTaskManager.forceRunIdleTasks(workflowExecutionId)
+      ).resolves.toBeUndefined();
+
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith('idle-task');
+    });
+
+    it('rethrows other wake failures', async () => {
+      mockTaskManager.fetch.mockResolvedValue({ docs: [{ id: 'idle-task' }] } as any);
+      mockTaskManager.runSoon.mockRejectedValueOnce(new Error('TM unavailable'));
+
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).rejects.toThrow(
+        'TM unavailable'
+      );
     });
 
     it('should not schedule when no idle tasks and no spaceId options', async () => {

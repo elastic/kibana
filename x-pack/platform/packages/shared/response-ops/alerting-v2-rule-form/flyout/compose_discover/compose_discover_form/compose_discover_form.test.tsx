@@ -21,6 +21,7 @@ import {
   DEFAULT_THRESHOLD_FORM_VALUES,
 } from '../rule_builder/threshold/form_types';
 import { BuilderStateProvider } from '../rule_builder/builder_state_context';
+import { thresholdRuleBuilder } from '../rule_builder/registry';
 import { RuleFormProvider, type RuleFormServices } from '../../../form/contexts';
 import { createMockServices, createTestQueryClient } from '../../../test_utils';
 import type { FormValues } from '../../../form/types';
@@ -110,6 +111,7 @@ const renderComposeDiscoverDetailsStep = (defaultValues: FormValues = BASE_COMPO
       onRecoveryTypeChange={jest.fn()}
       onKindChange={jest.fn()}
       isEditing={false}
+      preserveInitialGrouping={false}
     />,
     { wrapper: createComposeFormWrapper(defaultValues) }
   );
@@ -247,7 +249,7 @@ describe('step validation', () => {
     });
 
     it('builderCondition does not inherit queryCommitted meetsPrecondition from the ES|QL registry', () => {
-      const builderStep = getSteps(true, 'threshold').steps.find(
+      const builderStep = getSteps(true, 'threshold', thresholdRuleBuilder).steps.find(
         (s) => s.id === 'builderCondition'
       )!;
       expect(builderStep.meetsPrecondition).toBeUndefined();
@@ -255,7 +257,7 @@ describe('step validation', () => {
     });
 
     it('validateStep uses threshold builder validation without queryCommitted', async () => {
-      const builderStep = getSteps(true, 'threshold').steps.find(
+      const builderStep = getSteps(true, 'threshold', thresholdRuleBuilder).steps.find(
         (s) => s.id === 'builderCondition'
       )!;
       const state = createState({ queryCommitted: false });
@@ -314,6 +316,7 @@ describe('step validation', () => {
           onRecoveryTypeChange={jest.fn()}
           onKindChange={jest.fn()}
           isEditing={ruleId !== undefined}
+          preserveInitialGrouping={ruleId !== undefined}
         />,
         { wrapper: createComposeFormWrapper() }
       );
@@ -363,6 +366,7 @@ describe('shell shared fields', () => {
         onRecoveryTypeChange={jest.fn()}
         onKindChange={jest.fn()}
         isEditing={isEditing}
+        preserveInitialGrouping={isEditing}
       />,
       { wrapper: createComposeFormWrapper({ ...BASE_COMPOSE_VALUES, ...formOverrides }, services) }
     );
@@ -413,6 +417,7 @@ describe('shell shared fields', () => {
           onRecoveryTypeChange={jest.fn()}
           onKindChange={jest.fn()}
           isEditing={false}
+          preserveInitialGrouping={false}
           builderType="threshold"
         />
       </BuilderStateProvider>,
