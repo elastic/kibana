@@ -73,6 +73,38 @@ not necessarily the first occurrence ever. The Overview keeps its lighter curren
   replay starts up to five seconds before it. Neither grouping nor playback requires a session
   summary; following a session link to the full journey does.
 
+## Recommended alert rules
+
+With Universal Alerting enabled and permission to manage rules, open an application's empty
+**Alerts** tab, or choose **Set up recommended alerts** (bell) on an EDOT application row.
+Review the thresholds, select routing tags for existing action policies, then create the selected
+rules together. Each is a separate Universal Alerting rule. If some fail, retry only those rules.
+
+- Browser: p75 LCP and INP, JavaScript exceptions per page view, and a session-count floor.
+- Mobile: native crash-free sessions and Android ANR rate, or hang rate for iOS-only apps.
+
+The preview uses the same local index patterns as the rules, even when the space includes remote
+clusters. It estimates alert starts from seven days of complete, non-overlapping 15-minute windows.
+Consecutive breaches count once. Live rules run every five minutes, so counts can differ.
+With samples on every day and at least 80% of windows eligible, the vital thresholds can increase
+to the rounded-up p99 of window p75s. Traffic uses half the p10 of session counts, rounded down.
+Empty windows count as zero for the p10 but do not count toward the history requirement.
+Traffic starts unchecked if history is insufficient or the floor would be below five sessions.
+Other signals keep their template thresholds. Saved thresholds do not adapt automatically.
+
+After setup, choose **Recommendations** next to **Create alert**. The count is the number of
+recommended signals without an enabled application-wide rule for the selected environment.
+An all-environments rule evaluates the combined traffic, so it does not replace a per-environment rule.
+Narrowing a rule's query to a page in Universal Alerting leaves the application-wide signal uncovered.
+If a matching rule is disabled, **Review rule** opens it in Universal Alerting instead of offering
+to create a duplicate. When all signals are covered, the button has no count. Active alerts
+and breach frequency do not affect coverage. If the space has more than 1,000 DEX rules, the list
+is incomplete and recommendations are unavailable.
+
+DEX loads history to preview missing rules or identify mobile platforms when the selected time
+range has no platform data. If the last seven days also have no platform data, DEX checks only
+crash-free sessions and reports that platform coverage is unknown.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with
@@ -303,6 +335,25 @@ on serverless and stateful.
   retry, and the toolbar's refresh reloads it. Start and end points differ between tools, so these
   numbers won't match the Play Console's or Xcode Organizer's, and an SDK started late in the app's
   launch shortens cold starts or turns them into warm ones.
+- **Request KPIs.** The Health summary also has the browser's **Failed HTTP requests** (the share of
+  requests with a known outcome that failed, `SUM(http_failed_request_count) /
+  SUM(http_request_count)`) and **Avg request latency** (`SUM(http_request_duration.sum_ms) /
+  SUM(http_request_duration.count)`), each null without requests, compared with the previous period.
+  Like every tile they read the session summaries, so a session that overlaps the range counts all
+  of its requests. The summaries count requests as the Network tab classifies them (a 4xx or 5xx
+  status, or no status with an error span status), each span once, so a retried export doesn't
+  weigh twice: the counts by distinct `span.id`, and the duration from a second query of the batch
+  (`mobileSessionRequestDurationQuery`, a `SessionsPlatform.supplementQueries` entry) that takes one
+  duration per trace and span id before summing per session, and whose row per session joins the
+  summary row by `service` and `session`; it reads only the client spans of the traces of the
+  sessions the summary query returned, passed as a Query DSL `terms` filter so its statement does
+  not grow with the batch, and a negative duration counts as none. Requests the SDKs
+  mark as cancelled (`HTTP_CANCELLED_ERROR_TYPES`, empty until the marker is agreed) are left out.
+  The tiles and the tab use the same definition, but needn't match: the tab counts each request at
+  its own time. Mobile summaries stay at version 1 while the feature is in preview, so summaries
+  written before a change to what a field means keep the old values until they're rebuilt; locally,
+  reset the `digital-experience-sessions-mobile-*` indices, their template and the sessions task's
+  state. Outside preview, such a change needs a version bump.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
   health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
   ANR, which EDOT Android reports when the main thread doesn't respond within the system's
@@ -1400,6 +1451,8 @@ uppercase ids), and the query filters each id as sent, lowercased and uppercased
 (by `elastic.error.kind`), `hang_duration_bins` (hangs per `HANG_DURATION_BINS` bin, from
 `elastic.error.duration`), `hang_thresholds_ms` (the distinct `elastic.error.threshold` of its hangs)
 and `app_start.cold` / `app_start.warm` (`sum_ms` and `count` of starts within `MAX_APP_START_MS`).
+`http_request_duration` (`sum_ms` and `count` of the HTTP request spans that report a duration, each
+span once) is shaped like `app_start.<type>`.
 
 #### Companions
 

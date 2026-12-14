@@ -344,7 +344,7 @@
   },
   "sources": {
     "network": {
-      "apiVersion": "11.0.97",
+      "apiVersion": "11.1.61",
       "fetchedAt": "2026-11-20T21:51:20.836Z",
       "format": "openapi",
       "latest": {
@@ -353,11 +353,11 @@
       },
       "note": "UniFi publishes a file per release and no URL for the latest. Refresh by moving the version.",
       "pinned": true,
-      "url": "https://developer.ui.com/network/v11.0.97/openapi.json"
+      "url": "https://developer.ui.com/network/v11.1.61/openapi.json"
     },
     "protect": {
       "apiVersion": "0.0.0",
-      "fetchedAt": "2026-11-20T21:51:26.717Z",
+      "fetchedAt": "2026-12-14T11:17:41.646Z",
       "format": "openapi",
       "latest": {
         "pattern": "/protect/(v\\d+(?:\\.\\d+)+)",
@@ -365,7 +365,7 @@
       },
       "note": "UniFi publishes a file per release and no URL for the latest. Refresh by moving the version.",
       "pinned": true,
-      "url": "https://developer.ui.com/protect/v7.4.102/openapi.json"
+      "url": "https://developer.ui.com/protect/v7.4.118/openapi.json"
     }
   }
 }

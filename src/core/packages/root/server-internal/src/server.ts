@@ -669,6 +669,7 @@ export class Server {
     });
 
     const featureFlagsStart = this.featureFlags.start({ savedObjects: savedObjectsStart });
+    httpStart.observeCdnFeatureFlag(featureFlagsStart);
     this.eventLoopWatchdog.start({ featureFlags: featureFlagsStart });
     const pubsubStart = this.pubsub.start();
 
