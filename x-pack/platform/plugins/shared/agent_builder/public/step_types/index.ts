@@ -47,7 +47,7 @@ export function registerWorkflowSteps(
       return undefined;
     }
 
-    return (await import('./conversations')).createThreadStepDefinition;
+    return import('./conversations').then((m) => m.createThreadStepDefinition);
   });
 
   workflowsExtensions.registerStepDefinition(() =>
