@@ -18,6 +18,10 @@ export const EPISODES_LIST_MANAGE_RULES = i18n.translate(
   }
 );
 
+export const EPISODES_LIST_FETCH_ERROR = i18n.translate('xpack.alertingV2.episodes.fetchError', {
+  defaultMessage: 'Unable to load alerts',
+});
+
 export const EPISODES_LIST_TABLE_ARIA_LABEL = i18n.translate(
   'xpack.alertingV2.episodes.tableAriaLabel',
   {
@@ -214,11 +218,6 @@ export const EPISODES_HISTOGRAM_QUERY_ERROR = i18n.translate(
   { defaultMessage: 'Failed to load histogram data.' }
 );
 
-export const EPISODES_HISTOGRAM_RETRY = i18n.translate(
-  'xpack.alertingV2.alertEpisodesListPage.episodesHistogram.retry',
-  { defaultMessage: 'Retry' }
-);
-
 export const EPISODES_KPIS_ALERTS_PANEL_TITLE = i18n.translate(
   'xpack.alertingV2.episodes.kpis.alertsPanelTitle',
   { defaultMessage: 'Alerts' }
@@ -264,10 +263,6 @@ export const EPISODES_KPIS_ERROR_TITLE = i18n.translate(
     defaultMessage: 'Unable to load alert statistics',
   }
 );
-
-export const EPISODES_KPIS_ERROR = i18n.translate('xpack.alertingV2.episodes.kpis.error', {
-  defaultMessage: 'An error occurred while fetching the alert statistics. Try refreshing the page.',
-});
 
 export const CLASSIC_ALERT_DETAILS_TITLE = i18n.translate(
   'xpack.alertingV2.episodes.classicAlertDetails.title',
