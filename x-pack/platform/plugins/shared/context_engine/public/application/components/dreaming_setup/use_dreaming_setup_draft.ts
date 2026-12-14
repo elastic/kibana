@@ -52,12 +52,7 @@ export const useDreamingSetupDraft = (): DreamingSetupDraft => {
   const selected = isCustom ? undefined : templates.find(({ id }) => id === selectedId);
 
   const proposed = useMemo(
-    () =>
-      isCustom
-        ? EMPTY_DRAFT
-        : selected
-          ? draftOf(selected.dreaming, { entitiesEnabled: false })
-          : undefined,
+    () => (isCustom ? EMPTY_DRAFT : selected ? draftOf(selected.dreaming) : undefined),
     [isCustom, selected]
   );
   const draft = edited !== undefined && edited.id === selectedId ? edited.draft : proposed;

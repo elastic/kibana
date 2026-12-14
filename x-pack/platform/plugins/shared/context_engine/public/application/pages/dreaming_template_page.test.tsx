@@ -123,7 +123,7 @@ describe('DreamingTemplatePage', () => {
     expect(services.http.get).not.toHaveBeenCalled();
   });
 
-  it('lists the examples and Custom with nothing picked, then shows the picked example with entities off', async () => {
+  it('lists the examples and Custom with nothing picked, then shows the picked example with entities on', async () => {
     const services = renderPage();
 
     expect(
@@ -145,8 +145,8 @@ describe('DreamingTemplatePage', () => {
     expect(screen.getByTestId('contextDreamingTemplateSummary')).toHaveValue(
       'Customer support knowledge base.'
     );
-    expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).not.toBeChecked();
-    expect(screen.queryByTestId('contextDreamingConfigEntities')).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).toBeChecked();
+    expect(screen.getByTestId('contextDreamingConfigEntity-issue')).toHaveTextContent('severity');
     expect(services.http.get).toHaveBeenCalledWith(
       DREAMING_TEMPLATES_PATH,
       expect.objectContaining({ version: AI_INDEX_INTERNAL_API_VERSION })
@@ -175,7 +175,7 @@ describe('DreamingTemplatePage', () => {
     expect(screen.getByTestId('contextDreamingConfigFact-obligation')).toBeInTheDocument();
   });
 
-  it('turns dreaming on with the facts only while entities are off', async () => {
+  it('turns dreaming on with the example’s facts and entities', async () => {
     const services = renderPage();
     await pickExample();
 
@@ -198,21 +198,23 @@ describe('DreamingTemplatePage', () => {
       enabled: true,
       instructions: 'Acme customer support knowledge base.\n\nRecord confirmed fixes.',
       facts: SUPPORT.dreaming.facts,
-      entities: null,
+      entities: SUPPORT.dreaming.entities,
       relationships: [],
     });
   });
 
-  it('suggests the example’s entities when they are turned on, and saves them', async () => {
+  it('turns dreaming on with the facts only once entities are turned off', async () => {
     const services = renderPage();
     await pickExample();
 
     fireEvent.click(screen.getByTestId('contextDreamingConfigEntitiesSwitch'));
-    expect(screen.getByTestId('contextDreamingConfigEntity-issue')).toHaveTextContent('severity');
+    expect(screen.queryByTestId('contextDreamingConfigEntities')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('contextDreamingTemplateSave'));
 
     await waitFor(() => expect(services.http.put).toHaveBeenCalled());
-    expect(putBody(services).entities).toEqual(SUPPORT.dreaming.entities);
+    expect(putBody(services)).toEqual(
+      expect.objectContaining({ entities: null, relationships: [] })
+    );
   });
 
   it('starts Custom empty, and turns dreaming on once a fact type is added', async () => {

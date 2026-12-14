@@ -159,7 +159,7 @@ describe('dreamingStep', () => {
     );
   });
 
-  it('shows the description filled from the template, and entities off', () => {
+  it('shows the description filled from the template, and entities on', () => {
     renderStep();
 
     pickTemplate('customer_support');
@@ -167,7 +167,33 @@ describe('dreamingStep', () => {
     expect(screen.getByTestId('contextSetupWizardDreamingSummary')).toHaveValue(
       'Customer support knowledge base.'
     );
-    expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).not.toBeChecked();
+    expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).toBeChecked();
+  });
+
+  it('keeps a picked template from being skipped while a relationship end is left empty', () => {
+    useDreamingTemplates.mockReturnValue({
+      templates: [
+        {
+          ...SUPPORT,
+          dreaming: {
+            ...SUPPORT.dreaming,
+            relationships: [{ type: 'repeats', from: ['issue'], to: ['issue'] }],
+          },
+        },
+      ],
+      isLoading: false,
+      error: undefined,
+    });
+    renderStep();
+
+    pickTemplate('customer_support');
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-issue-delete'));
+
+    expect(screen.getByTestId('contextSetupWizardDreamingLearnsNothing')).toHaveTextContent(
+      'A relationship type has an end with no entity types left.'
+    );
+    expect(screen.queryByTestId('contextSetupWizardSkip')).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextSetupWizardContinue')).toBeDisabled();
   });
 
   it('shows a hint when dreaming would learn nothing, and Skip moves on without saving', () => {
@@ -216,7 +242,7 @@ describe('dreamingStep', () => {
       config: {
         instructions: 'Acme support.\n\nRecord confirmed fixes.',
         facts: SUPPORT.dreaming.facts,
-        entities: null,
+        entities: SUPPORT.dreaming.entities,
         relationships: [],
       },
     });

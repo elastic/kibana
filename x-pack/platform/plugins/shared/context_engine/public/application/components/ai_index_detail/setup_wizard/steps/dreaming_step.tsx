@@ -28,6 +28,7 @@ import { useNavigation } from '../../../../hooks/use_navigation';
 import { getAiIndexSettingsPath } from '../../../../paths';
 import {
   DreamingConfigEditor,
+  draftBuildsAnything,
   isDreamingSetUp,
 } from '../../../dreaming_config/dreaming_config_editor';
 import { DreamingTemplatePicker } from '../../../dreaming_setup/dreaming_template_picker';
@@ -188,7 +189,7 @@ const DreamingTemplateForm = ({ aiIndex, layout }: SetupWizardStepContentProps) 
 
   const layoutProps = {
     ...layout,
-    hasChanges: canApply && !layout.isDone,
+    hasChanges: draft !== undefined && draftBuildsAnything(draft) && !layout.isDone,
     canContinue: canApply || layout.isDone,
     onSave: save,
   };

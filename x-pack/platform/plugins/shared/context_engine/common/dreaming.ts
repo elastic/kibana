@@ -93,9 +93,7 @@ export interface DreamingEntities {
 export interface DreamingRelationshipType {
   type: string;
   description?: string;
-  /** Entity types the relationship may go from. Missing: any entity type. */
   from?: string[];
-  /** Entity types the relationship may go to. Missing: any entity type. */
   to?: string[];
 }
 
