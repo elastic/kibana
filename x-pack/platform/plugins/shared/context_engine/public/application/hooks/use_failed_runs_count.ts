@@ -19,6 +19,8 @@ export interface FailedRunsCount {
   count: number;
   /** A lookup failed, so the count may be short. */
   isIncomplete: boolean;
+  /** A workflow had as many failures as are counted, so the count is a lower bound. */
+  isCapped: boolean;
 }
 
 /** Counts the failed runs, not just the latest one, of each of the workflows in the last 24 hours. */
@@ -48,15 +50,19 @@ export const useFailedRunsCount = (
   });
 
   const since = Date.now() - DAY_MS;
+  const inLastDay = (runs: Array<{ startedAt?: string }> | undefined) =>
+    (runs ?? []).filter(
+      ({ startedAt }) => startedAt === undefined || new Date(startedAt).getTime() >= since
+    );
   return {
-    count: results.reduce(
-      (total, { data }) =>
-        total +
-        (data ?? []).filter(
-          ({ startedAt }) => startedAt === undefined || new Date(startedAt).getTime() >= since
-        ).length,
-      0
+    // Runs come newest first, so a full page that is all within the day may have more behind it.
+    isCapped: results.some(
+      ({ data }) =>
+        data !== undefined &&
+        data.length >= MAX_COUNTED_FAILURES_PER_WORKFLOW &&
+        inLastDay(data).length === data.length
     ),
+    count: results.reduce((total, { data }) => total + inLastDay(data).length, 0),
     isIncomplete: results.some(({ isError }) => isError),
   };
 };

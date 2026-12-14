@@ -62,7 +62,7 @@ describe('EffortAndCostPanel', () => {
       isLoading: false,
       error: undefined,
     });
-    mockFailedRuns.mockReturnValue({ count: 0, isIncomplete: false });
+    mockFailedRuns.mockReturnValue({ count: 0, isIncomplete: false, isCapped: false });
     mockActions.save.mockResolvedValue({ budget: 'heavy' });
     mockActions.dryRun.mockResolvedValue({ overwrites: [] });
     mockActions.pause.mockResolvedValue({});
@@ -121,13 +121,19 @@ describe('EffortAndCostPanel', () => {
     });
 
     it('counts the automations whose latest run failed', () => {
-      mockFailedRuns.mockReturnValue({ count: 4, isIncomplete: false });
+      mockFailedRuns.mockReturnValue({ count: 4, isIncomplete: false, isCapped: false });
       renderPanel();
       expect(screen.getByTestId('contextRunSettingsStatFailed')).toHaveTextContent('4');
     });
 
+    it('shows a count that hit the cap as a lower bound', () => {
+      mockFailedRuns.mockReturnValue({ count: 100, isIncomplete: false, isCapped: true });
+      renderPanel();
+      expect(screen.getByTestId('contextRunSettingsStatFailed')).toHaveTextContent('100+');
+    });
+
     it('shows a dash, not zero, when the runs could not be read', () => {
-      mockFailedRuns.mockReturnValue({ count: 0, isIncomplete: true });
+      mockFailedRuns.mockReturnValue({ count: 0, isIncomplete: true, isCapped: false });
       renderPanel();
       expect(screen.getByTestId('contextRunSettingsStatFailed')).toHaveTextContent('-');
     });

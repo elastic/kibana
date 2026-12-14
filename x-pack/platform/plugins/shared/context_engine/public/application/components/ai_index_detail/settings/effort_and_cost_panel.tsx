@@ -666,7 +666,13 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
           label={i18n.translate('xpack.contextEngine.runSettings.stat.failed', {
             defaultMessage: 'Failed runs (24h)',
           })}
-          value={failedRuns.isIncomplete && failedRuns.count === 0 ? '-' : String(failedRuns.count)}
+          value={
+            failedRuns.isIncomplete && failedRuns.count === 0
+              ? '-'
+              : failedRuns.isCapped
+                ? `${failedRuns.count}+`
+                : String(failedRuns.count)
+          }
         />
       </EuiFlexGroup>
       {isFailed && (
