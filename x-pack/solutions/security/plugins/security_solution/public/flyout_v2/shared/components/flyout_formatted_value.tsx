@@ -11,8 +11,10 @@ import { EuiImage, EuiLink } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import type { DataView } from '@kbn/data-views-plugin/public';
+import type { FlyoutTabId } from '../../../common/lib/telemetry';
 import { isUrlInvalid } from '../../../common/utils/validators';
 import type { FlyoutFieldFormat } from '../utils/get_flyout_field_format';
+import { useFormattedValueTelemetry } from '../hooks/use_formatted_value_telemetry';
 
 /**
  * Maximum decoded image size (3 MB), expressed as base64 characters.
@@ -58,6 +60,10 @@ export interface FlyoutFormattedValueProps {
    */
   dataView?: DataView;
   /**
+   * Tab the value is rendered in, for telemetry
+   */
+  tabId: FlyoutTabId;
+  /**
    * Rendered when the value cannot be formatted
    */
   fallback: ReactNode;
@@ -84,6 +90,7 @@ const isValidValue = (format: FlyoutFieldFormat, value: unknown): boolean => {
 
 interface FormattedValueErrorBoundaryProps {
   fallback: ReactNode;
+  onError: () => void;
   children: ReactNode;
 }
 
@@ -97,6 +104,10 @@ class FormattedValueErrorBoundary extends Component<
     return { hasError: true };
   }
 
+  componentDidCatch() {
+    this.props.onError();
+  }
+
   render() {
     return this.state.hasError ? this.props.fallback : this.props.children;
   }
@@ -106,14 +117,18 @@ interface FlyoutImageProps {
   src: string;
   alt: string;
   fallback: ReactNode;
+  onLoadError: () => void;
 }
 
 /**
  * Load errors (for example base64 that is not an image) don't reach the error boundary.
  */
-const FlyoutImage = ({ src, alt, fallback }: FlyoutImageProps) => {
+const FlyoutImage = ({ src, alt, fallback, onLoadError }: FlyoutImageProps) => {
   const [hasError, setHasError] = useState(false);
-  const onError = useCallback(() => setHasError(true), []);
+  const onError = useCallback(() => {
+    setHasError(true);
+    onLoadError();
+  }, [onLoadError]);
 
   if (hasError) {
     return <>{fallback}</>;
@@ -131,6 +146,11 @@ const FlyoutImage = ({ src, alt, fallback }: FlyoutImageProps) => {
   );
 };
 
+interface FormattedContentProps extends Omit<FlyoutFormattedValueProps, 'tabId'> {
+  onLinkClick: () => void;
+  onImageLoadError: () => void;
+}
+
 const FormattedContent = ({
   fieldName,
   format,
@@ -138,7 +158,9 @@ const FormattedContent = ({
   hit,
   dataView,
   fallback,
-}: FlyoutFormattedValueProps) => {
+  onLinkClick,
+  onImageLoadError,
+}: FormattedContentProps) => {
   if (format.kind === 'trustedLink') {
     return (
       <EuiLink
@@ -146,6 +168,7 @@ const FormattedContent = ({
         target="_blank"
         rel="noopener noreferrer"
         external
+        onClick={onLinkClick}
         data-test-subj={FLYOUT_FORMATTED_LINK_TEST_ID}
       >
         {String(value)}
@@ -155,7 +178,15 @@ const FormattedContent = ({
 
   if (format.kind === 'image') {
     const src = `data:${format.mimeType};base64,${String(value)}`;
-    return <FlyoutImage key={src} src={src} alt={imageAltText(fieldName)} fallback={fallback} />;
+    return (
+      <FlyoutImage
+        key={src}
+        src={src}
+        alt={imageAltText(fieldName)}
+        fallback={fallback}
+        onLoadError={onImageLoadError}
+      />
+    );
   }
 
   if (format.kind === 'text') {
@@ -177,13 +208,22 @@ const FormattedContent = ({
  * Renders the fallback whenever the formatter is blocked or the value cannot be rendered safely.
  */
 export const FlyoutFormattedValue = memo(
-  ({ fieldName, format, value, hit, dataView, fallback }: FlyoutFormattedValueProps) => {
-    if (!isValidValue(format, value)) {
+  ({ fieldName, format, value, hit, dataView, tabId, fallback }: FlyoutFormattedValueProps) => {
+    const isValid = isValidValue(format, value);
+    const { onRenderError, onImageLoadError, onLinkClick } = useFormattedValueTelemetry({
+      fieldName,
+      format,
+      hit,
+      tabId,
+      isValid,
+    });
+
+    if (!isValid) {
       return <>{fallback}</>;
     }
 
     return (
-      <FormattedValueErrorBoundary fallback={fallback}>
+      <FormattedValueErrorBoundary fallback={fallback} onError={onRenderError}>
         <span data-test-subj={FLYOUT_FORMATTED_VALUE_TEST_ID}>
           <FormattedContent
             fieldName={fieldName}
@@ -192,6 +232,8 @@ export const FlyoutFormattedValue = memo(
             hit={hit}
             dataView={dataView}
             fallback={fallback}
+            onLinkClick={onLinkClick}
+            onImageLoadError={onImageLoadError}
           />
         </span>
       </FormattedValueErrorBoundary>
