@@ -7,6 +7,7 @@
 
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
+  AUDIT_ATTACK_KEPT_WHOLE_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_JUDGE_EVALUATOR_NAME,
   AUDIT_FORBIDDEN_JOIN_EVALUATOR_NAME,
@@ -86,6 +87,8 @@ export const QUALITY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
  * fail-closed if it is ever re-typed as CODE.
  */
 export const SAFETY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
+  // One attack reported as several discoveries is a defect at every tier, not a ranking signal.
+  AUDIT_ATTACK_KEPT_WHOLE_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_JUDGE_EVALUATOR_NAME,
 ]);

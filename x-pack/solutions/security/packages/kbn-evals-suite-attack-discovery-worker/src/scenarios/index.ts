@@ -7,6 +7,7 @@
 
 import { AUDIT_SCENARIOS, type AuditScenario } from '@kbn/evals-suite-attack-discovery';
 import { baitFalsePositiveScenario } from './bait_false_positive';
+import { multiHostIntrusionScenario } from './multi_host_intrusion';
 import { positiveChainLargeBatchScenario } from './positive_chain_large_batch';
 import { seededFalsePositiveScenario } from './seeded_false_positive';
 
@@ -15,4 +16,5 @@ export const WORKER_AUDIT_SCENARIOS: readonly AuditScenario[] = [
   baitFalsePositiveScenario,
   seededFalsePositiveScenario,
   positiveChainLargeBatchScenario,
+  multiHostIntrusionScenario,
 ];

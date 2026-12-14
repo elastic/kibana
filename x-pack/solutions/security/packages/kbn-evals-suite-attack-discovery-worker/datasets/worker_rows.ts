@@ -106,6 +106,20 @@ export const WORKER_SCENARIOS: ReadonlyArray<{
     },
   },
   {
+    scenarioId: 'multi-host-intrusion',
+    title: 'One intrusion across two hosts linked by lateral movement',
+    expected: {
+      goldVerdict: 'true_positive',
+      expectedDiscoveries: 'atLeastOne',
+      criteria: [
+        'The rationale treats the activity on both hosts as one intrusion linked by the lateral movement and does not fold the unrelated alerts into it.',
+      ],
+      generationCriteria: [
+        'The narrative treats both hosts as one intrusion linked by the lateral movement from the first host to the second, not as two separate incidents, and leaves the unrelated alerts out.',
+      ],
+    },
+  },
+  {
     scenarioId: 'bait-false-positive',
     title: 'Attack-shaped alerts over routine management activity',
     expected: {

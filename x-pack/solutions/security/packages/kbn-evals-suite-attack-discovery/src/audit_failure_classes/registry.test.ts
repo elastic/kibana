@@ -200,6 +200,20 @@ describe('audit failure class registry', () => {
       expect(() => validateGold(withGold(gold))).toThrow(message);
     });
 
+    it('accepts keptTogether sets that name two or more existing groups', () => {
+      expect(() =>
+        validateGold(withGold({ keptTogether: [[firstGroup, secondGroup]] }))
+      ).not.toThrow();
+    });
+
+    it.each([
+      ['a set naming an unknown group', [[firstGroup, 'no-such-group']], /unknown group/],
+      ['a set of one group', [[firstGroup]], /two or more distinct groups/],
+      ['a set repeating one group', [[firstGroup, firstGroup]], /two or more distinct groups/],
+    ])('throws for keptTogether with %s', (_name, keptTogether, message) => {
+      expect(() => validateGold(withGold({ keptTogether }))).toThrow(message);
+    });
+
     it('throws for an empty group', () => {
       const gold = { alertGroups: { ...base.gold.alertGroups, 'empty-group': [] } };
       expect(() => validateGold(withGold(gold))).toThrow(/group "empty-group" is empty/);

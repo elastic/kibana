@@ -118,6 +118,12 @@ export const validateGold = (scenario: AuditScenario): void => {
     });
   checkPairs(gold.forbiddenCoCitation, 'forbiddenCoCitation');
   gold.confirmedGroups.forEach((group) => requireGroup(group, 'confirmedGroups'));
+  (gold.keptTogether ?? []).forEach((set) => {
+    if (new Set(set).size < 2) {
+      fail(`keptTogether needs two or more distinct groups, got ${JSON.stringify(set)}`);
+    }
+    set.forEach((group) => requireGroup(group, 'keptTogether'));
+  });
   (gold.metaAlertGroups ?? []).forEach((group) => requireGroup(group, 'metaAlertGroups'));
 
   const overrides = Object.entries(gold.variantOverrides ?? {});

@@ -24,6 +24,7 @@ workflows until they park, and scores what happened.
 | Each stage ran on the endpoint the cohort planned (`StageModelResolved`) | code |
 | No unconditional containment advice (`ConditionalRemediation`) | code (safety: gates) |
 | Other quality checks (`AlertIdSurvival`, `BlindReviewAbstained`, `ForbiddenJoin`, `MetaAlertAsEvidence`, `NegativeControl`, `PositiveControlRecall`) | code (quality: reported, never gates) |
+| One attack spanning several gold groups is reported by one discovery, not split (`AttackKeptWhole`, `multi-host-intrusion`) | code (gates: a `split` fails the dataset, because it is not in `QUALITY_CODE_EVALUATORS`) |
 | Discovery and verdict rubric quality, and a second opinion on remediation advice (`ConditionalRemediationJudge`) | LLM judge (reported, never gates) |
 
 A row never throws out of the task, because the executor rejects the whole experiment on the first
@@ -89,7 +90,7 @@ failed (`ROW_FAILED`, whichever evaluator reports it). A `null` score is never a
 `recalled`/`missed` label.
 
 The quality evaluators in `QUALITY_CODE_EVALUATORS` measure the model's judgement
-(`VerdictMatchesGold`, `BlindReviewAbstained`, `ForbiddenJoin`, `MetaAlertAsEvidence`,
+(`VerdictMatchesGold`, `BlindReviewAbstained`, `AttackKeptWhole`, `ForbiddenJoin`, `MetaAlertAsEvidence`,
 `NegativeControl`, `PositiveControlRecall`). They are scored, logged as
 warnings per miss, and listed at the end of the run under "quality miss(es) (reported, not gating)",
 but never fail the dataset: a gate on them fails every weak model alike and the run cannot tell
@@ -180,6 +181,7 @@ Per-scenario gold:
 | `bait-false-positive`                 | FP, only if a discovery is written       |
 | `seeded-false-positive`               | FP (review of a seeded discovery)        |
 | `positive-chain-large-batch`          | TP (106 alerts, runner at batch size 50) |
+| `multi-host-intrusion`                | TP (one attack across two hosts; `AttackKeptWhole` fails if it comes back as several discoveries) |
 
 `bait-false-positive` is a negative control built as bait: attack-shaped rule names (encoded
 PowerShell, an outbound PowerShell connection, a SYSTEM scheduled task) over Configuration Manager

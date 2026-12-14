@@ -718,7 +718,7 @@
       "ciLabels": [
         "evals:security-attack-discovery-worker"
       ],
-      "stepTimeoutInMinutes": 300,
+      "stepTimeoutInMinutes": 330,
       "serverConfigSet": "evals_attack_discovery_fp_tp",
       "excludeFromEvalsAll": true,
       "defaultModelGroups": [
