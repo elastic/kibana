@@ -21,6 +21,7 @@ import { useSaveDreamingConfig } from '../../../hooks/use_save_dreaming_config';
 import {
   draftBuildsAnything,
   draftOf,
+  isDraftValid,
   typesOfDraft,
   type DreamingConfigDraft,
 } from '../../dreaming_config/dreaming_config_editor';
@@ -81,7 +82,11 @@ export const useDreamingEditor = (
     enabled !== dreaming.enabled ||
     interval.trim() !== savedInterval ||
     !isEqual(maintenance, savedMaintenance);
-  const canSave = draftBuildsAnything(draft) && intervalError === undefined && maintenanceIsValid;
+  const canSave =
+    draftBuildsAnything(draft) &&
+    isDraftValid(draft) &&
+    intervalError === undefined &&
+    maintenanceIsValid;
   const suggestedId = matchingTemplateId(dreaming, templates);
   const suggestedEntities =
     templates.find(({ id }) => id === suggestedId)?.dreaming.entities ?? undefined;

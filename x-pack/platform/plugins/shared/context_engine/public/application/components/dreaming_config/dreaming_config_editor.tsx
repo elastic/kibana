@@ -25,6 +25,7 @@ import { i18n } from '@kbn/i18n';
 import React, { useState, type ReactNode } from 'react';
 import {
   ABOUT_RELATIONSHIP_TYPE,
+  validateDreamingTypes,
   type AiIndexDreamingConfig,
   type DreamingEntities,
   type DreamingEntityType,
@@ -81,6 +82,10 @@ export const draftBuildsAnything = (draft: DreamingConfigDraft): boolean => {
   const { facts, entities } = typesOfDraft(draft);
   return facts.length > 0 || entities !== null;
 };
+
+/** Whether a draft's types fit together, such as each relationship end naming existing entity types. */
+export const isDraftValid = (draft: DreamingConfigDraft): boolean =>
+  validateDreamingTypes(typesOfDraft(draft)) === undefined;
 
 /** Whether dreaming is set up: it runs, or it has types to build. */
 export const isDreamingSetUp = (dreaming: AiIndexDreamingConfig): boolean =>
@@ -248,6 +253,56 @@ const replaced = <T,>(items: readonly T[], index: number | undefined, item: T): 
     ? [...items, item]
     : items.map((current, i) => (i === index ? item : current));
 
+/** Renames an entity type in the relationship ends that name it, or drops it without a new name. */
+const withEntityTypeReplaced = (
+  relationships: readonly DreamingRelationshipType[],
+  entityType: string,
+  replacement?: string
+): DreamingRelationshipType[] => {
+  const replace = (endTypes?: string[]) =>
+    endTypes?.flatMap((type) =>
+      type !== entityType ? [type] : replacement !== undefined ? [replacement] : []
+    );
+  return relationships.map((relationship) => {
+    const { from, to } = relationship;
+    return from?.includes(entityType) || to?.includes(entityType)
+      ? { ...relationship, ...(from && { from: replace(from) }), ...(to && { to: replace(to) }) }
+      : relationship;
+  });
+};
+
+const anyEntityLabel = i18n.translate('xpack.contextEngine.dreamingConfig.anyEntityType', {
+  defaultMessage: 'any entity',
+});
+
+const RelationshipEnds = ({ from, to }: Pick<DreamingRelationshipType, 'from' | 'to'>) => {
+  if (from?.length === 0 || to?.length === 0) {
+    return (
+      <EuiText size="xs" color="danger">
+        <p>
+          {i18n.translate('xpack.contextEngine.dreamingConfig.relationshipEndsEmpty', {
+            defaultMessage:
+              'An end has no entity types left. Edit it to pick some, or to allow any.',
+          })}
+        </p>
+      </EuiText>
+    );
+  }
+  return (
+    <EuiText size="xs">
+      <p>
+        {i18n.translate('xpack.contextEngine.dreamingConfig.relationshipEnds', {
+          defaultMessage: '{from} → {to}',
+          values: {
+            from: from?.join(', ') ?? anyEntityLabel,
+            to: to?.join(', ') ?? anyEntityLabel,
+          },
+        })}
+      </p>
+    </EuiText>
+  );
+};
+
 /** The editor's blocks, for a layout that places them itself. Type sections are null while entities are off. */
 export interface DreamingConfigEditorParts {
   facts: ReactNode;
@@ -380,7 +435,11 @@ export const DreamingConfigEditor = ({
             isDisabled={isDisabled}
             {...(!readOnly && {
               onEdit: () => setEditing({ kind: 'entity', index }),
-              onDelete: () => update({ entities: { nodes: without(nodes, index) } }),
+              onDelete: () =>
+                update({
+                  entities: { nodes: without(nodes, index) },
+                  relationships: withEntityTypeReplaced(relationships, type),
+                }),
             })}
             data-test-subj={`contextDreamingConfigEntity-${type}`}
           />
@@ -408,11 +467,14 @@ export const DreamingConfigEditor = ({
       })}
       data-test-subj="contextDreamingConfigRelationships"
     >
-      {relationships.map(({ type, description }, index) => (
+      {relationships.map(({ type, description, from, to }, index) => (
         <EuiFlexItem key={type}>
           <TypeCard
             type={type}
             description={description}
+            footer={
+              (from !== undefined || to !== undefined) && <RelationshipEnds from={from} to={to} />
+            }
             isDisabled={isDisabled}
             {...(!readOnly && {
               onEdit: () => setEditing({ kind: 'relationship', index }),
@@ -478,7 +540,14 @@ export const DreamingConfigEditor = ({
             editing.index
           )}
           onSave={(entity) => {
-            update({ entities: { nodes: replaced(nodes, editing.index, entity) } });
+            const previous = editing.index !== undefined ? nodes[editing.index] : undefined;
+            update({
+              entities: { nodes: replaced(nodes, editing.index, entity) },
+              ...(previous &&
+                previous.type !== entity.type && {
+                  relationships: withEntityTypeReplaced(relationships, previous.type, entity.type),
+                }),
+            });
             close();
           }}
           onClose={close}
@@ -494,6 +563,7 @@ export const DreamingConfigEditor = ({
               editing.index
             ),
           ]}
+          entityTypes={nodes.map(({ type }) => type)}
           onSave={(relationship) => {
             update({ relationships: replaced(relationships, editing.index, relationship) });
             close();

@@ -14,6 +14,7 @@ import {
 import {
   draftBuildsAnything,
   draftOf,
+  isDraftValid,
   typesOfDraft,
   type DreamingConfigDraft,
 } from '../dreaming_config/dreaming_config_editor';
@@ -75,7 +76,7 @@ export const useDreamingSetupDraft = (): DreamingSetupDraft => {
     setEdited({ id: selectedId, draft: next });
   };
 
-  const canApply = draft !== undefined && draftBuildsAnything(draft);
+  const canApply = draft !== undefined && draftBuildsAnything(draft) && isDraftValid(draft);
 
   const buildConfig = (): DreamingTemplateConfig | undefined => {
     if (!draft) {
