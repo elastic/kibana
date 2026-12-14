@@ -18,8 +18,6 @@ import type {
   AuthorizationTypeMap,
   ISavedObjectsSecurityExtension,
   ISavedObjectsEncryptionExtension,
-  SavedObjectsUpdateEncryptionParams,
-  SavedObjectsUpdateEncryptionRequirements,
 } from '@kbn/core-saved-objects-server';
 
 export type IEncryptionHelper = PublicMethodsOf<EncryptionHelper>;
@@ -96,19 +94,6 @@ export class EncryptionHelper {
       return true;
     }
     return this.encryptionExtension.hasSameAAD(type, attributes, otherAttributes);
-  }
-
-  /**
-   * Returns how encryption must be handled when the attributes of a partial update are merged into a stored object.
-   */
-  getUpdateEncryptionRequirements(
-    type: string,
-    params: SavedObjectsUpdateEncryptionParams
-  ): SavedObjectsUpdateEncryptionRequirements {
-    if (!this.encryptionExtension?.isEncryptableType(type)) {
-      return { decryptCurrent: false, encryptRequirement: 'none' };
-    }
-    return this.encryptionExtension.getUpdateEncryptionRequirements(type, params);
   }
 
   /**

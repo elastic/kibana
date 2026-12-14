@@ -9,10 +9,6 @@ import type { Crypto, EncryptOutput } from '@elastic/node-crypto';
 import typeDetect from 'type-detect';
 
 import type { Logger } from '@kbn/core/server';
-import type {
-  SavedObjectsUpdateEncryptionParams,
-  SavedObjectsUpdateEncryptionRequirements,
-} from '@kbn/core-saved-objects-server';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
 import { stableStringify } from '@kbn/std';
 
@@ -222,65 +218,6 @@ export class EncryptedSavedObjectsService {
   public getEncryptedAttributes(type: string): ReadonlySet<string> | undefined {
     const attributes = this.typeDefinitions.get(type)?.attributesToEncrypt;
     return attributes ? new Set(attributes) : undefined;
-  }
-
-  /**
-   * Determines what a partial update has to do to keep the object decryptable once the supplied
-   * attributes are merged into the stored ones. An attribute counts as supplied when it is an own
-   * property of `updatedAttributes` with a value other than `undefined`.
-   *
-   * The requirements do not depend on the encryption keys that are available. Without the primary
-   * encryption key, an update that requires encryption fails when its attributes are encrypted. It
-   * must not be written without encryption: a changed AAD would leave the stored encrypted
-   * attributes undecryptable.
-   * @param type Saved object type.
-   * @param params The (NOT encrypted) attributes supplied to the update, the attributes of the
-   * object as they are stored, and the attributes of the object after the merge.
-   */
-  public getUpdateEncryptionRequirements(
-    type: string,
-    { updatedAttributes, storedAttributes, mergedAttributes }: SavedObjectsUpdateEncryptionParams
-  ): SavedObjectsUpdateEncryptionRequirements {
-    const typeDefinition = this.typeDefinitions.get(type);
-    if (!typeDefinition || updatedAttributes == null) {
-      return { decryptCurrent: false, encryptRequirement: 'none' };
-    }
-
-    const suppliedAttributes = Object.keys(updatedAttributes).filter(
-      (attributeName) => updatedAttributes[attributeName] !== undefined
-    );
-    const suppliedSecrets = suppliedAttributes.filter((attributeName) =>
-      typeDefinition.shouldBeEncrypted(attributeName)
-    );
-    // An encrypted attribute that is supplied as `null` is removed, so it has no value to encrypt.
-    const suppliesSecretValue = suppliedSecrets.some(
-      (attributeName) => updatedAttributes[attributeName] !== null
-    );
-    // Only an update that supplies an AAD attribute can change the AAD. It does not change it if the
-    // merge leaves every AAD attribute as it is stored, for example because the update supplies the
-    // stored values again.
-    const changesAAD =
-      suppliedAttributes.some((attributeName) =>
-        typeDefinition.shouldBeIncludedInAAD(attributeName)
-      ) && !this.hasSameAAD(type, storedAttributes, mergedAttributes);
-
-    // No encrypted attribute gets a new value, and the stored ones are still bound to the same AAD.
-    if (!suppliesSecretValue && !changesAAD) {
-      return { decryptCurrent: false, encryptRequirement: 'none' };
-    }
-
-    // The stored encrypted attributes are still bound to the same AAD. Only the supplied ones have
-    // to be encrypted, and the other ones are kept as they are stored.
-    if (!changesAAD) {
-      return { decryptCurrent: false, encryptRequirement: 'post-merge' };
-    }
-
-    // The AAD changes, so every encrypted attribute must be encrypted again. The stored attributes
-    // only have to be decrypted if some of the encrypted attributes are not replaced by the update.
-    return {
-      decryptCurrent: suppliedSecrets.length < typeDefinition.attributesToEncrypt.size,
-      encryptRequirement: 'post-merge',
-    };
   }
 
   /**

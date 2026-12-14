@@ -23,7 +23,6 @@ const createEncryptionExtension = (): jest.Mocked<ISavedObjectsEncryptionExtensi
     shouldEnforceRandomId: jest.fn(),
     getEncryptedAttributes: jest.fn(),
     hasSameAAD: jest.fn(),
-    getUpdateEncryptionRequirements: jest.fn(),
     decryptAttributes: jest.fn(),
   });
 

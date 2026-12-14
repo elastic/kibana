@@ -100,8 +100,6 @@ export type { SavedObjectsValidationMap, SavedObjectsValidationSpec } from './sr
 export type {
   ISavedObjectsEncryptionExtension,
   EncryptedObjectDescriptor,
-  SavedObjectsUpdateEncryptionParams,
-  SavedObjectsUpdateEncryptionRequirements,
 } from './src/extensions/encryption';
 export type {
   AuthorizeObject,

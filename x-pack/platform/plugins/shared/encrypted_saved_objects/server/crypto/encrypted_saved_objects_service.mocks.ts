@@ -22,7 +22,6 @@ function createEncryptedSavedObjectsServiceMock() {
     stripOrDecryptAttributesSync: jest.fn(),
     getEncryptedAttributes: jest.fn(),
     hasSameAAD: jest.fn(),
-    getUpdateEncryptionRequirements: jest.fn(),
   } as unknown as jest.Mocked<EncryptedSavedObjectsService>;
 }
 

@@ -63,7 +63,6 @@ const createEncryptionHelperMock = (): EncryptionHelperMock => {
     optionallyEncryptAttributes: jest.fn(),
     decryptAttributes: jest.fn(),
     hasSameAAD: jest.fn(),
-    getUpdateEncryptionRequirements: jest.fn(),
     getEncryptedAttributes: jest.fn(),
     optionallyDecryptAndRedactSingleResult: jest.fn(),
     optionallyDecryptAndRedactBulkResult: jest.fn(),
