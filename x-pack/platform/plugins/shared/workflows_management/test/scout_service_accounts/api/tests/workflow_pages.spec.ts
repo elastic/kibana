@@ -150,14 +150,15 @@ apiTest.describe(
 
     // A page token is the 16-byte page saved object id and the 32-byte secret, as base64url.
     const PAGE_OBJECT_ID_BYTES = 16;
-    const tokenBytes = (path: string) => Buffer.from(path.split('/pages/')[1], 'base64url');
+    // A default-space path starts with `pages/`, a space path with `s/{space}/pages/`.
+    const tokenOf = (path: string) => path.split('pages/')[1];
+    const tokenBytes = (path: string) => Buffer.from(tokenOf(path), 'base64url');
     /** A token with the page of one URL and the secret of another. */
     const mixTokens = (pagePath: string, secretPath: string) =>
       Buffer.concat([
         tokenBytes(pagePath).subarray(0, PAGE_OBJECT_ID_BYTES),
         tokenBytes(secretPath).subarray(PAGE_OBJECT_ID_BYTES),
       ]).toString('base64url');
-    const tokenOf = (path: string) => path.split('/pages/')[1];
     /** The token of a page URL with one secret byte changed. */
     const withWrongSecret = (path: string) => {
       const bytes = tokenBytes(path);

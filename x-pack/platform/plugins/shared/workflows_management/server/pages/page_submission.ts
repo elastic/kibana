@@ -173,23 +173,47 @@ const resolveField = (schema: unknown, root: RootSchema, seen = new Set<string>(
   return target ? resolveField({ ...target, ...siblings }, root, new Set([...seen, ref])) : schema;
 };
 
-const isPasswordWithDefault = (schema: unknown): boolean =>
-  isRecord(schema) &&
-  schema.type === 'string' &&
-  schema.format === 'password' &&
-  schema.default !== undefined;
+/** The schemas inside a schema: only keywords that hold schemas, never data. */
+const childSchemas = (schema: Record<string, unknown>): unknown[] => [
+  ...SCHEMA_MAP_KEYS.flatMap((key) => (isRecord(schema[key]) ? Object.values(schema[key]) : [])),
+  ...SCHEMA_KEYS.flatMap((key) => schema[key] ?? []),
+  ...SCHEMA_LIST_KEYS.flatMap((key) => (Array.isArray(schema[key]) ? schema[key] : [])),
+];
+
+/** True when the schema is a password field or holds one, through refs too. */
+const hasPassword = (schema: unknown, root: RootSchema, seen = new Set<string>()): boolean => {
+  if (!isRecord(schema)) {
+    return false;
+  }
+  const { $ref: ref, format } = schema;
+  if (typeof ref === 'string' && !seen.has(ref)) {
+    if (hasPassword(resolveRef(ref, root), root, new Set([...seen, ref]))) {
+      return true;
+    }
+  }
+  return (
+    format === 'password' || childSchemas(schema).some((child) => hasPassword(child, root, seen))
+  );
+};
+
+/** True when the field has a default that can hold a password value: the page must not send it. */
+const isPasswordWithDefault = (schema: unknown, root: RootSchema): boolean => {
+  const field = resolveField(schema, root);
+  return isRecord(field) && field.default !== undefined && hasPassword(field, root);
+};
 
 /**
- * Removes the `default` of every password field. The run still applies it, so a required field
- * with a default leaves `required`: the visitor may leave it empty. Only keywords that hold
- * schemas are walked, so data in `default`, `enum`, or `const` stays as it is.
+ * Removes every `default` that can hold a password value: of a password field, and of an object or
+ * array that holds one. The run still applies it, so a required field with a removed default
+ * leaves `required`: the visitor may leave it empty. Only keywords that hold schemas are walked, so
+ * data in `default`, `enum`, or `const` stays as it is.
  */
 const omitPasswordDefaults = (schema: unknown, root: RootSchema): unknown => {
   if (!isRecord(schema)) {
     return schema;
   }
   const { default: defaultValue, ...rest } = schema;
-  const result: Record<string, unknown> = isPasswordWithDefault(resolveField(schema, root))
+  const result: Record<string, unknown> = isPasswordWithDefault(schema, root)
     ? rest
     : { ...rest, ...(defaultValue === undefined ? {} : { default: defaultValue }) };
   for (const key of SCHEMA_MAP_KEYS) {
@@ -216,9 +240,7 @@ const omitPasswordDefaults = (schema: unknown, root: RootSchema): unknown => {
   }
   const { properties, required } = schema;
   if (isRecord(properties) && Array.isArray(required)) {
-    result.required = required.filter(
-      (name) => !isPasswordWithDefault(resolveField(properties[name], root))
-    );
+    result.required = required.filter((name) => !isPasswordWithDefault(properties[name], root));
   }
   return result;
 };

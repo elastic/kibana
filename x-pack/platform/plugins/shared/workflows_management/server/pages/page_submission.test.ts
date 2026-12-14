@@ -156,6 +156,45 @@ describe('toPageDefinition', () => {
     expect(definition.inputs?.properties?.name).toEqual({ type: 'string', default: 'Ada' });
   });
 
+  it('never sends a parent default that holds a password value, or a nullable password default', () => {
+    const definition = toPageDefinition({
+      type: 'page',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: {
+          auth: {
+            type: 'object',
+            properties: { token: { type: 'string', format: 'password' } },
+            default: { token: 'object-secret' },
+          },
+          pins: {
+            type: 'array',
+            items: { type: 'string', format: 'password' },
+            default: ['array-secret'],
+          },
+          optional: { type: ['string', 'null'], format: 'password', default: 'nullable-secret' },
+          plain: {
+            type: 'object',
+            properties: { name: { type: 'string' } },
+            default: { name: 'Ada' },
+          },
+        },
+        required: ['auth', 'plain'],
+      },
+    } as PageTrigger);
+
+    const json = JSON.stringify(definition);
+    expect(json).not.toContain('object-secret');
+    expect(json).not.toContain('array-secret');
+    expect(json).not.toContain('nullable-secret');
+    expect(definition.inputs?.properties?.plain).toEqual(
+      expect.objectContaining({ default: { name: 'Ada' } })
+    );
+    expect(definition.inputs?.required).toEqual(['plain']);
+  });
+
   it('follows a ref for a password default and its required entry', () => {
     const definition = toPageDefinition({
       type: 'page',

@@ -91,8 +91,8 @@ const isChoiceList = (schema: JSONSchema7): boolean =>
   isSchemaObject(schema.items as JSONSchema7Definition) &&
   isChoice(schema.items as JSONSchema7);
 
-const isPassword = (schema: JSONSchema7): boolean =>
-  schema.type === 'string' && schema.format === 'password';
+// `format` is the only signal, so a nullable password (`type: ['string', 'null']`) stays masked.
+const isPassword = (schema: JSONSchema7): boolean => schema.format === 'password';
 
 const defaultWidgetFor = (schema: JSONSchema7): Widget | undefined => {
   // A password stays masked, also when it lists its allowed values.
