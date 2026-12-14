@@ -273,6 +273,7 @@ export class AgentsService {
       removeSkillRefsFromAgents,
       getAgentsUsingSkills,
       getAiIndexResolver: () => this.aiIndexResolver,
+      getAgentType: (typeId: string) => this.typeRegistry.get(typeId),
     };
   }
 }

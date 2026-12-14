@@ -11,7 +11,9 @@ import type {
   RunCommandParams,
   RunCommandResult,
   FileMetadata,
+  ListDirectoryParams,
   ReadFileResult,
+  SandboxFileEntry,
   WriteFileResult,
 } from './grpc_client';
 import type { SandboxRpcResult } from './rpc';
@@ -68,6 +70,9 @@ export interface SandboxSession {
    */
   readonly isReset: boolean;
 
+  /** Monotonic counter incremented on every pod eviction (`UNAVAILABLE`). */
+  readonly generation?: number;
+
   /** Runs a shell command inside the sandbox pod and streams stdout/stderr. */
   runCommand(params: RunCommandParams): Promise<SandboxRpcResult<RunCommandResult>>;
 
@@ -86,6 +91,9 @@ export interface SandboxSession {
 
   /** Returns metadata (existence, size, type) for paths inside the sandbox pod. */
   statFiles(paths: string[]): Promise<SandboxRpcResult<FileMetadata[]>>;
+
+  /** Lists entries under a directory inside the sandbox pod. */
+  listDirectory?(params: ListDirectoryParams): Promise<SandboxRpcResult<SandboxFileEntry[]>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -113,6 +121,10 @@ export class SandboxSessionImpl implements SandboxSession {
     return this._isReset;
   }
 
+  public get generation(): number {
+    return this._generation;
+  }
+
   async runCommand(params: RunCommandParams): Promise<SandboxRpcResult<RunCommandResult>> {
     return this.execute(() => this.apiClient.runCommand(this.sessionId, params));
   }
@@ -135,6 +147,10 @@ export class SandboxSessionImpl implements SandboxSession {
 
   async statFiles(paths: string[]): Promise<SandboxRpcResult<FileMetadata[]>> {
     return this.execute(() => this.apiClient.statFiles(this.sessionId, paths));
+  }
+
+  async listDirectory(params: ListDirectoryParams): Promise<SandboxRpcResult<SandboxFileEntry[]>> {
+    return this.execute(() => this.apiClient.listDirectory(this.sessionId, params));
   }
 
   private async execute<T>(fn: () => Promise<T>): Promise<T> {

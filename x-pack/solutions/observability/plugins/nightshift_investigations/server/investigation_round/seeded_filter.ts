@@ -45,6 +45,7 @@ const WIKI_BUCKET_NAMES = new Set<string>(
 );
 
 export const FILE_TOOL_IDS = new Set<string>([
+  internalTools.readFile,
   SANDBOX_VIEW_FILE_TOOL_ID,
   SANDBOX_STR_REPLACE_TOOL_ID,
   SANDBOX_WRITE_FILE_TOOL_ID,

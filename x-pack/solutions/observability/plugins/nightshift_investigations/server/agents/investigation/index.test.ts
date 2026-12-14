@@ -19,13 +19,11 @@ import {
 import { TIME_CONVERTER_TOOL_ID } from '../../tools/time_converter/tool';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
-import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
 import { SANDBOX_STR_REPLACE_TOOL_ID } from '../../tools/sandbox_bash/str_replace_tool';
 import { SANDBOX_WRITE_FILE_TOOL_ID } from '../../tools/sandbox_bash/write_file_tool';
 
 const SANDBOX_TOOL_IDS = [
   SANDBOX_BASH_TOOL_ID,
-  SANDBOX_VIEW_FILE_TOOL_ID,
   SANDBOX_STR_REPLACE_TOOL_ID,
   SANDBOX_WRITE_FILE_TOOL_ID,
 ];
@@ -81,7 +79,7 @@ describe('Nightshift investigation agent type', () => {
     expect(base.instructions).toContain('KNOWLEDGE WIKI');
     expect(base.instructions).toContain('/workspace/wiki/README.md');
     expect(base.instructions).toContain(
-      'Read its pages with `nightshift_sandbox_view_file`, and search or list it with `grep` or `ls` through `nightshift_sandbox_bash`.'
+      'Read its pages with `read_file`, list directories with `list_files`, and search with `grep` through `nightshift_sandbox_bash`.'
     );
     expect(base.instructions).not.toContain('{{knowledge_wiki_section}}');
   });
@@ -124,7 +122,7 @@ describe('Nightshift investigation agent type', () => {
     ]);
     expect(base.instructions).toContain('/workspace/memories/.index.json');
     expect(base.instructions).toContain(
-      'Read them with `nightshift_sandbox_view_file`, and search or list `/workspace/memories/` with `grep` or `ls` through `nightshift_sandbox_bash`.'
+      'Read them with `read_file`, list `/workspace/memories/` with `list_files`, and search with `grep` through `nightshift_sandbox_bash`.'
     );
   });
 

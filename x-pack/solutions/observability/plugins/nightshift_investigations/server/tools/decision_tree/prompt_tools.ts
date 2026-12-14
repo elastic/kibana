@@ -6,8 +6,8 @@
  */
 
 import type { DecisionTreePromptTools } from '@kbn/nightshift-decision-trees';
+import { internalTools } from '@kbn/agent-builder-common';
 import { SANDBOX_STR_REPLACE_TOOL_ID } from '../sandbox_bash/str_replace_tool';
-import { SANDBOX_VIEW_FILE_TOOL_ID } from '../sandbox_bash/view_file_tool';
 import { SANDBOX_WRITE_FILE_TOOL_ID } from '../sandbox_bash/write_file_tool';
 import {
   RECORD_REMEDIATION_TOOL_ID,
@@ -18,7 +18,7 @@ import { DECISION_TREE_SUBMIT_TOOL_ID } from './submit_optimizer_result_tool';
 
 /** Tool ids the reinforcement prompts interpolate — the same strings Agent Builder registers. */
 export const DECISION_TREE_PROMPT_TOOLS: DecisionTreePromptTools = {
-  viewFileTool: SANDBOX_VIEW_FILE_TOOL_ID,
+  viewFileTool: internalTools.readFile,
   strReplaceTool: SANDBOX_STR_REPLACE_TOOL_ID,
   writeFileTool: SANDBOX_WRITE_FILE_TOOL_ID,
   submitTool: DECISION_TREE_SUBMIT_TOOL_ID,

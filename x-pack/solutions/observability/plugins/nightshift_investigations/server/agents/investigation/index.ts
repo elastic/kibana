@@ -34,7 +34,6 @@ import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
 import knowledgeWikiSection from './instructions/knowledge_wiki.text';
 import semanticMemorySection from './instructions/semantic_memory.text';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
-import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
 import { SANDBOX_STR_REPLACE_TOOL_ID } from '../../tools/sandbox_bash/str_replace_tool';
 import { SANDBOX_WRITE_FILE_TOOL_ID } from '../../tools/sandbox_bash/write_file_tool';
 
@@ -43,7 +42,6 @@ export const NIGHTSHIFT_INVESTIGATION_AGENT_TYPE_ID = 'platform.nightshift.inves
 
 export const SANDBOX_TOOL_IDS = [
   SANDBOX_BASH_TOOL_ID,
-  SANDBOX_VIEW_FILE_TOOL_ID,
   SANDBOX_STR_REPLACE_TOOL_ID,
   SANDBOX_WRITE_FILE_TOOL_ID,
 ] as const;
@@ -112,6 +110,8 @@ export interface InvestigationAgentTypeOptions {
    * agents share the single allow list users edit on the investigator.
    */
   getInheritedConnectorIds?: (ctx: AgentConfigContext) => Promise<string[]>;
+  /** External workspace filesystem backing Agent Builder's unified `read_file`/`list_files`. */
+  getExternalWorkspaceFs?: AgentTypeDefinition['getExternalWorkspaceFs'];
   logger?: Logger;
 }
 
@@ -297,6 +297,7 @@ export const buildNightshiftAgentConfiguration = ({
  */
 export const getInvestigationAgentType = ({
   decisionTreesEnabled = false,
+  getExternalWorkspaceFs,
   ...options
 }: InvestigationAgentTypeOptions): AgentTypeDefinition => ({
   id: NIGHTSHIFT_INVESTIGATION_AGENT_TYPE_ID,
@@ -313,6 +314,7 @@ export const getInvestigationAgentType = ({
       includeMemory: options.sandboxEnabled && (options.memoryEnabled ?? false),
     }),
   }),
+  ...(getExternalWorkspaceFs ? { getExternalWorkspaceFs } : {}),
 });
 
 export const registerInvestigationAgentType = (

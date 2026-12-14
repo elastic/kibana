@@ -6,10 +6,10 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { internalTools } from '@kbn/agent-builder-common';
 import type { AuditedSandboxSession } from '../sandbox_audit';
 import { stripInvestigationMessageFraming } from '../client/build_investigation_message';
 import { formatHydrateNotification } from '../lib/hydrate_notification';
-import { SANDBOX_VIEW_FILE_TOOL_ID } from '../tools/sandbox_bash/view_file_tool';
 import { formatPageRefs, previewText } from './log_format';
 import type { MemoryPageStore } from './page_store';
 import {
@@ -64,9 +64,9 @@ Past investigation observations and learnings. Historical — independently veri
 all claims against current data before relying on them.
 
 Each file name names the memory. The conversation catalog is \`.index.json\`
-(\`entries\` of \`path\`, \`updated_at\`). Read it with \`${SANDBOX_VIEW_FILE_TOOL_ID}\` or
+(\`entries\` of \`path\`, \`updated_at\`). Read it with \`${internalTools.readFile}\` or
 \`jq\`. This turn's new pages also arrive in \`<system_update>\`. Open the page files with
-\`${SANDBOX_VIEW_FILE_TOOL_ID}\`. This README is not a catalog. Do not edit these pages
+\`${internalTools.readFile}\`. This README is not a catalog. Do not edit these pages
 yourself — a parallel optimizer evaluates useful pages after the run.
 `;
 

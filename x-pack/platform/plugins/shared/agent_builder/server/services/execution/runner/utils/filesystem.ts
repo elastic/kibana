@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ExperimentalFeatures } from '@kbn/agent-builder-server';
+import type { ExperimentalFeatures, ExternalWorkspaceFs } from '@kbn/agent-builder-server';
 import type { FilesystemService } from '../../filesystem';
 import type { BashService } from '../../run_agent/bash';
 import { WorkspaceClient, createWorkspaceStorage } from '../../../workspaces';
@@ -22,25 +22,40 @@ export const createFilesystemServices = async ({
   workspaceId,
   persistWorkspace,
   spaceId,
+  externalWorkspaceFs,
 }: {
   manager: RunnerManager;
   experimentalFeatures: ExperimentalFeatures;
   workspaceId?: string;
   persistWorkspace: boolean;
   spaceId: string;
+  externalWorkspaceFs?: ExternalWorkspaceFs;
 }): Promise<{
   filesystemService: FilesystemService;
   bashService?: BashService;
 }> => {
   const { elasticsearch, request, logger, resultStore, skillsStore } = manager.deps;
 
+  // The filesystem barrel imports just-bash; load it only for an agent run.
+  const { FilesystemService, WorkspaceVolume } = await import('../../filesystem');
+
+  if (externalWorkspaceFs) {
+    // External workspace agents (e.g. Nightshift sandbox) own `/workspace` outside Agent Builder:
+    // skip creating/loading the ES WorkspaceVolume and skip VFS bash entirely.
+    const filesystemService = new FilesystemService({
+      externalWorkspaceFs,
+      toolResultsSource: resultStore,
+      skillsSource: skillsStore,
+    });
+    await filesystemService.init();
+    return { filesystemService };
+  }
+
   const workspaceStorage = createWorkspaceStorage({
     logger,
     esClient: elasticsearch.client.asScoped(request).asInternalUser,
   });
   const workspaceClient = new WorkspaceClient({ storage: workspaceStorage, space: spaceId });
-  // The filesystem barrel imports just-bash; load it only for an agent run.
-  const { FilesystemService, WorkspaceVolume } = await import('../../filesystem');
   const workspaceVolume = new WorkspaceVolume({
     workspaceClient,
     initialWorkspaceId: workspaceId,

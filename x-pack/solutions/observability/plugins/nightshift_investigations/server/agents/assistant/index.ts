@@ -7,9 +7,9 @@
 
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { AgentTypeDefinition } from '@kbn/agent-builder-server/agents';
+import { internalTools } from '@kbn/agent-builder-common';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
-import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
 import { NIGHTSHIFT_ASSISTANT_AGENT_ID } from '../../../common';
 import type { NightshiftAgentTypeOptions } from '../investigation';
 import { buildNightshiftAgentConfiguration } from '../investigation';
@@ -26,7 +26,7 @@ export const ASSISTANT_INSTRUCTIONS = `You are the nightshift Assistant. Answer 
 an investigation: do only what the question asks.
 
 Your sandbox workspace documents everything you can use. Read a file with
-\`${SANDBOX_VIEW_FILE_TOOL_ID}\` only when the question needs it, and read every file you need in
+\`${internalTools.readFile}\` only when the question needs it, and read every file you need in
 the same turn:
 - \`/workspace/.connector-docs/elastic.md\`: how to query Elasticsearch through an Elasticsearch
   connector, including indices and remote clusters.
@@ -54,7 +54,7 @@ the same turn:
 **Work**
 - Run the fewest commands that answer the question and respect any budget the user gives. Issue
   independent tool calls in the same turn; wait only when one needs another's result.
-- Give every tool call an \`_intent\`, file reads with \`${SANDBOX_VIEW_FILE_TOOL_ID}\` included:
+- Give every tool call an \`_intent\`, file reads with \`${internalTools.readFile}\` included:
   users see it as live progress, so name the specific work in under 50 characters, such as
   "Counting logs per data stream, last 15m" or "Reading the Elasticsearch connector docs".
 - Answer only what was asked. Ask before widening the scope.
@@ -125,9 +125,10 @@ Replies are read in chat, including Slack, so make them scannable.
  * Memory hooks and custom context, behind a short direct-answer prompt. Decision trees are
  * skipped for it by the agent policy.
  */
-export const getAssistantAgentType = (
-  options: NightshiftAgentTypeOptions
-): AgentTypeDefinition => ({
+export const getAssistantAgentType = ({
+  getExternalWorkspaceFs,
+  ...options
+}: NightshiftAgentTypeOptions): AgentTypeDefinition => ({
   id: NIGHTSHIFT_ASSISTANT_AGENT_TYPE_ID,
   name: ASSISTANT_AGENT_NAME,
   description: ASSISTANT_AGENT_DESCRIPTION,
@@ -136,6 +137,7 @@ export const getAssistantAgentType = (
     ...options,
     instructions: ASSISTANT_INSTRUCTIONS,
   }),
+  ...(getExternalWorkspaceFs ? { getExternalWorkspaceFs } : {}),
 });
 
 export const registerAssistantAgentType = (

@@ -7,6 +7,7 @@
 
 import Path from 'path';
 import { symptomTreeId } from '@kbn/nightshift-decision-trees';
+import { internalTools } from '@kbn/agent-builder-common';
 import {
   WIKI_ENTITY_TYPE_BUCKETS,
   WIKI_ENTITY_TYPES,
@@ -289,7 +290,8 @@ export const extractWorkspaceReads = (
     const filePath = params.file_path ?? params.path;
     if (FILE_TOOL_IDS.has(toolId) && typeof filePath === 'string') {
       recordResolvedFilePath(filePath, acc, {
-        allowWikiAndMemory: toolId === SANDBOX_VIEW_FILE_TOOL_ID,
+        allowWikiAndMemory:
+          toolId === SANDBOX_VIEW_FILE_TOOL_ID || toolId === internalTools.readFile,
       });
       continue;
     }

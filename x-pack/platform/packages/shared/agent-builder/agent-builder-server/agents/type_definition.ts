@@ -6,8 +6,15 @@
  */
 
 import type { MaybePromise } from '@kbn/utility-types';
+import type { AgentConfiguration } from '@kbn/agent-builder-common';
+import type { ExternalWorkspaceFs } from '../runner/filesystem_service';
 import type { AgentConfigContext } from './builtin_definition';
 import type { AgentBaseConfiguration } from './merge_configuration';
+
+export interface ExternalWorkspaceFsContext extends AgentConfigContext {
+  conversationId?: string;
+  agentConfiguration: AgentConfiguration;
+}
 
 /**
  * An agent type, registered in code via the agents setup contract.
@@ -41,6 +48,14 @@ export interface AgentTypeDefinition {
   baseConfiguration:
     | AgentBaseConfiguration
     | ((ctx: AgentConfigContext) => MaybePromise<AgentBaseConfiguration>);
+  /**
+   * Optional external workspace filesystem (e.g. a remote sandbox pod). When this returns a
+   * backend, Agent Builder does not mount its built-in ES `/workspace` volume and routes
+   * `read_file`/`list_files` for non-store paths directly to it.
+   */
+  getExternalWorkspaceFs?: (
+    ctx: ExternalWorkspaceFsContext
+  ) => MaybePromise<ExternalWorkspaceFs | undefined>;
 }
 
 /**
