@@ -292,7 +292,7 @@ describe('renderFlakySuiteIssueBody', () => {
           '| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)]' +
           `(${testHistoryUrl(suite.tests[0].testId)}) | ` +
           '`creates default alert, triggers on down status, and recovers` | **Top 1** | ' +
-          '**5** of 7 | 🔴 **49** of 509 (10%) · `kibana-on-merge` |\n\n**Owners** '
+          '**5** of last 7 | 🔴 **49** of 509 (10%) · `kibana-on-merge` |\n\n**Owners** '
       )
     ).toBe(true);
 
@@ -320,14 +320,14 @@ describe('renderFlakySuiteIssueBody', () => {
       [
         '`reverts breakdown, interval, and visibility on a saved session`',
         '**Top 1**',
-        '**5** of 7',
+        '**5** of last 7',
         '🔴 **49** of 509 (10%) · `kibana-on-merge`',
       ],
       // its errors were seen on pull requests only: no pipeline of the report scope to name
       [
         '`persists hide/show of the histogram on a saved session`',
         '**Top 1**',
-        '**5** of 7',
+        '**5** of last 7',
         '🔴 **49** of 509 (10%)',
       ],
     ]);
@@ -346,7 +346,7 @@ describe('renderFlakySuiteIssueBody', () => {
       [
         '`creates default alert, triggers on down status, and recovers`',
         '**Top 5**',
-        '**5** of 7',
+        '**5** of last 7',
         '🔴 **49** of 509 (10%) · `kibana-on-merge`',
       ],
     ]);
@@ -499,8 +499,8 @@ describe('renderFlakySuiteIssueBody', () => {
       const at = header.indexOf('Days failed');
       return at === -1 ? undefined : values[at];
     };
-    expect(daysOf({ failedDaysAgo: [0, 1, 2, 3, 4, 5, 6] })).toBe('**7** of 7');
-    expect(daysOf({ failedDaysAgo: [0, 3] })).toBe('**2** of 7');
+    expect(daysOf({ failedDaysAgo: [0, 1, 2, 3, 4, 5, 6] })).toBe('**7** of last 7');
+    expect(daysOf({ failedDaysAgo: [0, 3] })).toBe('**2** of last 7');
     // a report written before the days were recorded
     expect(daysOf({ failedDaysAgo: undefined, ranDaysAgo: undefined })).toBeUndefined();
   });
@@ -779,7 +779,7 @@ describe('renderFlakySuiteIssueBody', () => {
     // the days of the test are those of its branches: the pull requests are the file's
     expect(testsOf(body)[1].slice(1)).toEqual([
       '**Top 1**',
-      '**5** of 7',
+      '**5** of last 7',
       '🔴 **49** of 509 (10%) · `kibana-on-merge`',
     ]);
   });
@@ -1481,7 +1481,7 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
     expect(body).toContain(
       '|  | Test | Rank on `main` | Days failed | Failed builds on `main` with FIPS |'
     );
-    expect(body).toContain(' | **Top 1** | **5** of 7 | **4** of 14 (29%) · `kibana-fips` |');
+    expect(body).toContain(' | **Top 1** | **5** of last 7 | **4** of 14 (29%) · `kibana-fips` |');
     expect(body).toMatch(
       /\n\| `main` with FIPS \| [^|]+ \| \*\*4\*\*&nbsp;of&nbsp;14&nbsp;\(29%\) \|/
     );

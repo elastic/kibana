@@ -134,10 +134,10 @@ The body leads with numbers and tables to scan, in words that need no knowledge 
 It opens, under no heading, with a link to the suite's file and a table of its tests, a row each
 with the test's own numbers:
 
-|          | Test              | Rank on `main` | Days failed | Failed builds on `main`                    |
-| -------- | ----------------- | -------------- | ----------- | ------------------------------------------ |
-| (button) | `sorts by status` | **Top 5**      | **6** of 7  | 🔴 **49** of 509 (10%) · `kibana-on-merge` |
-| (button) | `filters by tag`  | -              | **2** of 7  | **12** of 509 (2%) · `kibana-on-merge`     |
+|          | Test              | Rank on `main` | Days failed     | Failed builds on `main`                    |
+| -------- | ----------------- | -------------- | --------------- | ------------------------------------------ |
+| (button) | `sorts by status` | **Top 5**      | **6** of last 7 | 🔴 **49** of 509 (10%) · `kibana-on-merge` |
+| (button) | `filters by tag`  | -              | **2** of last 7 | **12** of 509 (2%) · `kibana-on-merge`     |
 
 - a button to its
   [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history);

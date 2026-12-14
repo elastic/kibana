@@ -795,7 +795,7 @@ const testsTable = (suite: FlakySuite, report: FlakyTestReport): string => {
       dashboardButton(test.testId),
       inlineCode(test.title),
       ...(withRank ? [rank !== undefined ? `**Top ${rank}**` : '-'] : []),
-      ...(withDays ? [days !== undefined ? `**${days}** of ${lookbackDays}` : '-'] : []),
+      ...(withDays ? [days !== undefined ? `**${days}** of last ${lookbackDays}` : '-'] : []),
       ...(branches.length > 0
         ? [branch ? failedBuildsCell(test, branch, report, shared === undefined) : '-']
         : []),

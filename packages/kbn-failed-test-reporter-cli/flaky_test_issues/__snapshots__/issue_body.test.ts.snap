@@ -6,8 +6,8 @@ exports[`renderFlakySuiteIssueBody renders a multi-test suite with distinct fail
 |  | Test | Rank on \`main\` | Days failed | Failed builds on \`main\` |
 |---|---|---|---|---|
 | [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22a%22'))) | \`does not keep a hidden histogram after visiting Dashboard\` | - | - | **20** of 200 (10%) · \`kibana-on-merge\` |
-| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22b%22'))) | \`reverts breakdown, interval, and visibility on a saved session\` | **Top 1** | **5** of 7 | 🔴 **49** of 509 (10%) · \`kibana-on-merge\` |
-| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22c%22'))) | \`persists hide/show of the histogram on a saved session\` | **Top 1** | **5** of 7 | 🔴 **49** of 509 (10%) |
+| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22b%22'))) | \`reverts breakdown, interval, and visibility on a saved session\` | **Top 1** | **5** of last 7 | 🔴 **49** of 509 (10%) · \`kibana-on-merge\` |
+| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22c%22'))) | \`persists hide/show of the histogram on a saved session\` | **Top 1** | **5** of last 7 | 🔴 **49** of 509 (10%) |
 
 **Owners** \`elastic/obs-signals-logs-team\`, \`elastic/kibana-data-discovery\`, \`elastic/other-team\`
 
@@ -67,7 +67,7 @@ exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
 
 |  | Test | Rank on \`main\` | Days failed | Failed builds on \`main\` |
 |---|---|---|---|---|
-| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22playwright%3Adefault_status_alert%3Acreates%20default%20alert%22'))) | \`creates default alert, triggers on down status, and recovers\` | **Top 1** | **5** of 7 | 🔴 **49** of 509 (10%) · \`kibana-on-merge\` |
+| [![Dashboard](https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white)](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history?_g=(time%3A(from%3Anow-30d%2Cto%3Anow))&_a=(query%3A(language%3Akuery%2Cquery%3A'test.id%20%3A%20%22playwright%3Adefault_status_alert%3Acreates%20default%20alert%22'))) | \`creates default alert, triggers on down status, and recovers\` | **Top 1** | **5** of last 7 | 🔴 **49** of 509 (10%) · \`kibana-on-merge\` |
 
 **Owners** \`elastic/obs-signals-logs-team\`
 
