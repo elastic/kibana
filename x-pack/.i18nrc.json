@@ -158,6 +158,7 @@
     "xpack.painlessLab": "platform/plugins/private/painless_lab",
     "xpack.alertzero": ["solutions/security/plugins/alertzero", "solutions/security/packages/kbn-alertzero-common"],
     "xpack.queryActivity": "platform/plugins/shared/query_activity",
+    "xpack.queryLogs": "platform/plugins/shared/query_logs",
     "xpack.profiling": ["solutions/observability/plugins/profiling"],
     "xpack.reindexService": "platform/plugins/private/reindex_service",
     "xpack.remoteClusters": "platform/plugins/private/remote_clusters",

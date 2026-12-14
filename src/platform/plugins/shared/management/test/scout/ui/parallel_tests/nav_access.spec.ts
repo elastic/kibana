@@ -39,7 +39,7 @@ test.describe('Stack Management — nav link access', { tag: tags.stateful.class
         'maintenanceWindows',
       ]);
       const clusterPerfSection = sections.find((s) => s.sectionId === 'clusterPerformance');
-      expect(clusterPerfSection?.sectionLinks).toStrictEqual(['queryActivity']);
+      expect(clusterPerfSection?.sectionLinks).toStrictEqual(['queryActivity', 'queryLogs']);
       const modelMgmtSection = sections.find((s) => s.sectionId === 'modelManagement');
       expect(modelMgmtSection?.sectionLinks).toStrictEqual([
         'elastic_inference_service',
