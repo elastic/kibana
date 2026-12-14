@@ -65,6 +65,6 @@ export const parseReasonTemplate = (template: string): ReasonTemplateParseResult
 export const formatReasonTemplateError = (message: string): string =>
   i18n.translate('xpack.alertingV2.ruleForm.reasonInvalidTemplateError', {
     defaultMessage:
-      'The reason template has a syntax error. Fix it and save again. Details: {message}',
+      'The reason template has a syntax error. Fix it to continue. Details: {message}',
     values: { message },
   });
