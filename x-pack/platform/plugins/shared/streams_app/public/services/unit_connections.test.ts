@@ -277,6 +277,29 @@ describe('unit connections', () => {
     ]);
   });
 
+  it('keeps a route rule unconnected when its only destination is deleted', () => {
+    const routed = unitWith([
+      {
+        id: 'main',
+        supported_telemetry: ['logs'],
+        config: [
+          { name: 'sources', value: ['otlp-input'] },
+          {
+            name: 'routes',
+            value: [{ when: 'body["service.name"] == "nginx"', destinations: ['es-logs'] }],
+          },
+        ],
+      },
+    ]);
+
+    const next = removeComponentFromPipelines(routed, 'es-logs');
+
+    expect(next.unit.pipelines.map(({ id }) => id)).toEqual(['main']);
+    expect(routesOf(next, 'main')).toEqual([
+      { when: 'body["service.name"] == "nginx"', destinations: [] },
+    ]);
+  });
+
   it('unhooks one line and leaves the source pipeline when another destination remains', () => {
     const connected = connectSourceToDestination(
       connectSourceToDestination(unitWith([]), 'otlp-input', 'es-logs'),
