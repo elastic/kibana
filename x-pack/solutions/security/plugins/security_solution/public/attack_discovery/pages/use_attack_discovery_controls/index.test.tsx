@@ -214,7 +214,10 @@ describe('useAttackDiscoveryControls', () => {
       (useSpaceId as jest.Mock).mockReturnValue(undefined);
       (useLocalStorage as jest.Mock).mockImplementation((key: string) => {
         if (key.includes('connectorId')) {
-          return [key.endsWith('.custom-space') ? 'custom-connector' : 'default-connector', jest.fn()];
+          return [
+            key.endsWith('.custom-space') ? 'custom-connector' : 'default-connector',
+            jest.fn(),
+          ];
         }
         return ['test-id', jest.fn()];
       });
