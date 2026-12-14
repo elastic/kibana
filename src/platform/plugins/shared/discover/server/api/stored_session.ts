@@ -140,7 +140,9 @@ export const updateStoredDiscoverSession = async (
   requestContext: RequestHandlerContext,
   id: string,
   { attributes, references }: StoredDiscoverSession,
-  existing: SavedObject<DiscoverSessionAttributes>
+  existing: SavedObject<DiscoverSessionAttributes>,
+  /** The version this write restores, recorded in the history event. */
+  restoredFrom?: number
 ): Promise<SavedObject<DiscoverSessionAttributes>> => {
   const { core } = await requestContext.resolve(['core']);
   const spaceId = core.savedObjects.client.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
@@ -182,6 +184,7 @@ export const updateStoredDiscoverSession = async (
         previousSnapshot: getHistorySnapshot(existing),
         sequence: newSequence,
         timestamp: updated.updated_at ?? new Date().toISOString(),
+        restoredFrom,
       });
     }
   }

@@ -263,7 +263,8 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
           config,
           kibanaVersion,
           extensions,
-          Tracker
+          Tracker,
+          fleetStart.addIntegrationModal
         );
 
         return () => {

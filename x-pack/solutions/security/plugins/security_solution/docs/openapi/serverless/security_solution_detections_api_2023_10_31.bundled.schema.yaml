@@ -2308,6 +2308,17 @@ paths:
                     end_date: '2025-03-10T23:59:59.999Z'
                     start_date: '2025-03-01T00:00:00.000Z'
             schema:
+              discriminator:
+                mapping:
+                  delete: '#/components/schemas/BulkDeleteRules'
+                  disable: '#/components/schemas/BulkDisableRules'
+                  duplicate: '#/components/schemas/BulkDuplicateRules'
+                  edit: '#/components/schemas/BulkEditRules'
+                  enable: '#/components/schemas/BulkEnableRules'
+                  export: '#/components/schemas/BulkExportRules'
+                  fill_gaps: '#/components/schemas/BulkManualRuleFillGaps'
+                  run: '#/components/schemas/BulkManualRuleRun'
+                propertyName: action
               oneOf:
                 - $ref: '#/components/schemas/BulkDeleteRules'
                 - $ref: '#/components/schemas/BulkDisableRules'
@@ -3667,10 +3678,16 @@ paths:
         - Rule preview API
   /api/detection_engine/signals/assignees:
     post:
-      description: |
+      description: >
         Assign users to detection alerts, and unassign them from alerts.
+
         > info
+
         > You cannot add and remove the same assignee in the same request.
+
+
+        Select the alerts with `ids` or with a `query`. Send exactly one of the
+        two.
       operationId: SetAlertAssignees
       requestBody:
         content:
@@ -3678,11 +3695,14 @@ paths:
             examples:
               add:
                 $ref: '#/components/examples/SetAlertAssigneesBodyAdd'
+              byQuery:
+                $ref: '#/components/examples/SetAlertAssigneesBodyQuery'
               remove:
                 $ref: '#/components/examples/SetAlertAssigneesBodyRemove'
             schema:
               $ref: '#/components/schemas/SetAlertAssigneesBody'
-        description: User profile IDs to add or remove on each listed alert document ID.
+        description: User profile IDs to add or remove on alerts. Select the alerts by
+          document ID or by query.
         required: true
       responses:
         '200':
@@ -4164,6 +4184,17 @@ components:
           remove: []
         ids:
           - 681c2a707335aa7df5f349b70013d87254746191712ecf0ced9b3e2d538503a6
+    SetAlertAssigneesBodyQuery:
+      value:
+        assignees:
+          add:
+            - u_MxY0jbrft7EcfC6iNZSUGeI_n6iYrSwZj5mWF5EqmSU_0
+          remove: []
+        query:
+          bool:
+            filter:
+              - match_phrase:
+                  kibana.alert.workflow_status: open
     SetAlertAssigneesBodyRemove:
       value:
         assignees:
@@ -4324,12 +4355,28 @@ components:
         - $ref: '#/components/schemas/BulkActionEditPayloadTimeline'
         - $ref: '#/components/schemas/BulkActionEditPayloadRuleActions'
         - $ref: '#/components/schemas/BulkActionEditPayloadSchedule'
-        - $ref: '#/components/schemas/BulkActionEditPayloadAlertSuppression'
-    BulkActionEditPayloadAlertSuppression:
-      anyOf:
         - $ref: '#/components/schemas/BulkActionEditPayloadSetAlertSuppression'
         - $ref: '#/components/schemas/BulkActionEditPayloadSetAlertSuppressionForThreshold'
         - $ref: '#/components/schemas/BulkActionEditPayloadDeleteAlertSuppression'
+      discriminator:
+        mapping:
+          add_index_patterns: '#/components/schemas/BulkActionEditPayloadIndexPatterns'
+          add_investigation_fields: '#/components/schemas/BulkActionEditPayloadInvestigationFields'
+          add_rule_actions: '#/components/schemas/BulkActionEditPayloadRuleActions'
+          add_tags: '#/components/schemas/BulkActionEditPayloadTags'
+          delete_alert_suppression: '#/components/schemas/BulkActionEditPayloadDeleteAlertSuppression'
+          delete_index_patterns: '#/components/schemas/BulkActionEditPayloadIndexPatterns'
+          delete_investigation_fields: '#/components/schemas/BulkActionEditPayloadInvestigationFields'
+          delete_tags: '#/components/schemas/BulkActionEditPayloadTags'
+          set_alert_suppression: '#/components/schemas/BulkActionEditPayloadSetAlertSuppression'
+          set_alert_suppression_for_threshold: '#/components/schemas/BulkActionEditPayloadSetAlertSuppressionForThreshold'
+          set_index_patterns: '#/components/schemas/BulkActionEditPayloadIndexPatterns'
+          set_investigation_fields: '#/components/schemas/BulkActionEditPayloadInvestigationFields'
+          set_rule_actions: '#/components/schemas/BulkActionEditPayloadRuleActions'
+          set_schedule: '#/components/schemas/BulkActionEditPayloadSchedule'
+          set_tags: '#/components/schemas/BulkActionEditPayloadTags'
+          set_timeline: '#/components/schemas/BulkActionEditPayloadTimeline'
+        propertyName: type
     BulkActionEditPayloadDeleteAlertSuppression:
       type: object
       properties:
@@ -9555,6 +9602,12 @@ components:
             - severity
         - $ref: '#/components/schemas/SavedQueryRuleCreateFields'
     SetAlertAssigneesBody:
+      description: Select the alerts either by explicit `ids` or by a `query`. A
+        request must contain exactly one of the two.
+      oneOf:
+        - $ref: '#/components/schemas/SetAlertAssigneesByIds'
+        - $ref: '#/components/schemas/SetAlertAssigneesByQuery'
+    SetAlertAssigneesByIds:
       type: object
       properties:
         assignees:
@@ -9565,6 +9618,29 @@ components:
       required:
         - assignees
         - ids
+    SetAlertAssigneesByQuery:
+      type: object
+      properties:
+        assignees:
+          $ref: '#/components/schemas/AlertAssignees'
+          description: Details about the assignees to assign and unassign. A request can
+            add or remove at most 100 assignees.
+        conflicts:
+          default: proceed
+          description: How to handle version conflicts. `abort` stops at the first
+            conflict. `proceed` counts the conflict and continues.
+          enum:
+            - abort
+            - proceed
+          type: string
+        query:
+          additionalProperties: true
+          description: An Elasticsearch query DSL object. Kibana assigns and unassigns the
+            users on all alerts that match it.
+          type: object
+      required:
+        - assignees
+        - query
     SetAlertsStatusByIds:
       discriminator:
         mapping:

@@ -9,14 +9,13 @@ import { esql } from '@elastic/esql';
 import { DURATION, OTEL_EVENT_NAME, SERVICE_NAME, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { cleanedValue, esqlEnvironmentCondition } from '../../../../common/esql_values';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import {
   BROWSER_SDK_LANGUAGE,
   ENVIRONMENT_FIELDS,
   EVENT_EXCEPTION,
   EVENT_NAVIGATION_TIMING,
-  OTEL_TELEMETRY_LOGS_INDEX,
-  OTEL_TRACES_INDEX,
 } from '../../../../common/otel_data';
 import {
   SOURCE_LOAD_EVENT_END_FIELD,
@@ -41,6 +40,8 @@ export interface DiscoverScope {
   filters: OverviewFilters;
   /** The Overview's KQL query as typed. */
   kuery?: string;
+  /** The index expressions Discover reads: the remote clusters' too, so it shows what the tile counts. */
+  indices: DigitalExperienceIndices;
 }
 
 /** Discover fills `?_tstart` and `?_tend` with its time range; the end is exclusive, as here. */
@@ -90,7 +91,7 @@ const NEEDS_HTTP_EVALS: readonly DiscoverTile[] = [
 
 const discoverQueryOf = (
   tile: DiscoverTile,
-  { serviceName, environment, filters, kuery }: DiscoverScope
+  { serviceName, environment, filters, kuery, indices }: DiscoverScope
 ): string => {
   const { condition, sort } = TILE_EVENTS[tile];
   const filterEvals = esqlFilterEvals(filters);
@@ -109,7 +110,7 @@ const discoverQueryOf = (
   const documentConditions = esqlDocumentConditions(filters);
 
   const query = [
-    `FROM ${OTEL_TELEMETRY_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
+    `FROM ${indices.telemetryLogs}, ${indices.traces}`,
     `| WHERE ${SERVICE_NAME} == ${escapeStringValue(
       serviceName
     )} AND ${TELEMETRY_SDK_LANGUAGE} == ${escapeStringValue(

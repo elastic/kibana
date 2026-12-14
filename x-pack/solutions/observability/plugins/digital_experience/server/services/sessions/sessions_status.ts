@@ -24,6 +24,7 @@ import {
 import {
   BROWSER_SESSIONS_PLATFORM,
   MOBILE_SESSIONS_PLATFORM,
+  sessionsWaitSecondsOf,
   type SessionsPlatform,
 } from './sessions_platforms';
 import type { SessionsTaskState } from './sessions_task';
@@ -40,6 +41,7 @@ const missingStatusOf = ({ version }: SessionsPlatform): SessionsStatus => ({
   summarizedUntil: null,
   lastRunAt: null,
   lastSuccessAt: null,
+  lastWriteAt: null,
   lastError: null,
   retentionError: null,
   enabledBy: null,
@@ -127,6 +129,7 @@ export const getSessionsStatus = async ({
     summarizedUntil,
     lastRunAt: state.lastRunAt ?? null,
     lastSuccessAt: state.lastSuccessAt ?? null,
+    lastWriteAt: state.lastWriteAt ?? null,
     enabledBy: canManage ? (task.userScope?.userName ?? null) : null,
   };
   // Turned off on purpose: neither rebuilding nor failing, as the task doesn't run.
@@ -154,7 +157,7 @@ export const getSessionsStatus = async ({
   const lagging =
     !rebuilding &&
     lagSeconds !== null &&
-    lagSeconds > sessionsLagThresholdSeconds(settings.frequency);
+    lagSeconds > sessionsLagThresholdSeconds(settings.frequency, sessionsWaitSecondsOf(platform));
 
   return {
     ...shared,

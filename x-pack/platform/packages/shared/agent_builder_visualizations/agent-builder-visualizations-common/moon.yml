@@ -18,6 +18,10 @@ project:
   sourceRoot: x-pack/platform/packages/shared/agent_builder_visualizations/agent-builder-visualizations-common
 dependsOn:
   - '@kbn/vega-constants'
+  - '@kbn/agent-builder-browser'
+  - '@kbn/agent-builder-common'
+  - '@kbn/lens-embeddable-utils'
+  - '@kbn/lens-common'
 tags:
   - shared-common
   - package

@@ -15,14 +15,24 @@ import {
   SESSIONS_SYNC_DELAY_SECONDS,
   sessionsIndexFor,
 } from '../../../common/sessions';
-import { stringsOf } from '../../lib/helpers/values';
+import { numberOr, stringOrNull, stringsOf } from '../../lib/helpers/values';
 import { hashRanges } from './hash_ranges';
-import type { SessionsPlatform, SummaryDocument } from './sessions_platforms';
+import type {
+  BulkPlacement,
+  PlacedDocument,
+  SessionsCompanion,
+  SessionsPlatform,
+  SummaryDocument,
+} from './sessions_platforms';
 import {
   ESQL_MAX_ROWS,
+  PAGE_KEY_COLUMN,
   SESSION_IDS_COLUMN,
+  bucketEventCountsQuery,
+  anyEventQuery,
   changedSessionIdsQuery,
   changedSessionsCountQuery,
+  newestEventQuery,
   type ChangedWindow,
   type RebuildWindow,
   type SessionEvents,
@@ -78,6 +88,19 @@ export interface SummarizeSessionsParams {
   /** Summarizes no event from it on; the sync delay bounds it either way. */
   until?: number;
   /**
+   * Summarizes up to now rather than the sync delay before it, but returns a checkpoint no later
+   * than the delay: the events inside it may still be arriving, so the next run summarizes them
+   * again, from the checkpoint, and rewrites these summaries. For the sessions nobody could see
+   * otherwise, as every session summarized twice would double the work of a run.
+   */
+  reachNow?: boolean;
+  /**
+   * With `reachNow`, the checkpoint goes no further than it either: where the events have landed,
+   * from `syncWatermark`, so a lagging ingest pipeline's events are still summarized as they land.
+   * Never before the checkpoint the run started from.
+   */
+  settledUntil?: number;
+  /**
    * Rebuilds the sessions from their events up to it rather than up to their window's end: a
    * reconcile pass must not drop the events the regular pass has summarized past the window.
    */
@@ -96,14 +119,39 @@ export interface SummarizeSessionsParams {
   logger: Logger;
   /** Rows a response of this cluster holds, from `esqlMaxRows`. */
   maxRows?: number;
+  /**
+   * When set, records per-bucket raw event counts observed before fetching changed session IDs
+   * for windows overlapping the last `horizonMs`, so late arrivals can be detected without
+   * `event.ingested`.
+   */
+  bucketTracking?: { bucketMs: number; horizonMs: number };
+  /**
+   * Windows ending after this write their summaries with `refresh=wait_for`: a probe later in the
+   * run diffs against them, and Elasticsearch shows a write to searches only once it refreshes.
+   */
+  waitForRefreshAfter?: number;
+  /**
+   * Whether the window that ends the run writes with `refresh=wait_for`, so a caught up run saves
+   * a state that readers can trust. A run that is already slow leaves it out: the wait is up to a
+   * refresh interval for each round of the window, which for a window that spans the whole run
+   * adds to what makes it slow. Defaults to true.
+   */
+  waitForRefreshAtEnd?: boolean;
 }
 
 export interface SummarizeSessionsResult {
+  /**
+   * Where this run started: the lookback for a run with no checkpoint, the checkpoint otherwise.
+   * The task records it as where the summaries start after a first run or a rebuild.
+   */
+  from: string;
   checkpoint: string;
   windowMs: number;
   /** True when every event up to the sync delay is summarized. */
   caughtUp: boolean;
   sessions: number;
+  /** Per-bucket raw event counts observed in completed windows when `bucketTracking` is set. */
+  observedBucketCounts?: Record<string, number>;
 }
 
 const iso = (time: number): string => new Date(time).toISOString();
@@ -114,7 +162,7 @@ export const lookbackStart = (now: number): number => {
   return Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
 };
 
-const queryEsql = (
+export const queryEsql = (
   esClient: ElasticsearchClient,
   { query, params }: SummaryQuery,
   signal: AbortSignal
@@ -122,43 +170,128 @@ const queryEsql = (
   // A shard that fails fails the query, so a failure never writes partial summaries.
   esClient.esql.query({ query, params, allow_partial_results: false }, { signal });
 
-const runEsql = async (
+export const runEsql = async (
   esClient: ElasticsearchClient,
   query: SummaryQuery,
   signal: AbortSignal
 ): Promise<EsqlRow[]> => toEsqlRows(await queryEsql(esClient, query, signal));
 
 /**
- * The bulk lines writing the summaries: an action keyed by the session, then the summary. Each
- * one names the index of the week the session started, so a rewrite always lands on the same
- * document, and a session whose events straddle a week also clears the copy under the later one.
+ * Where the regular pass may summarize up to: the sync delay, but no further than just past the
+ * newest event Elasticsearch has, so events a lagging ingest pipeline still holds are summarized as
+ * they land instead of being passed by and left to the probes. Never further back than `maxLagMs`:
+ * with no event that recent, the application may just be quiet. An event within the sync delay
+ * says the pipeline keeps up, which one `LIMIT 1` query finds on most runs; only without one does
+ * it read the newest event's time.
  */
-const toBulkLines = (indexBase: string, documents: SummaryDocument[]): string =>
+export const syncWatermark = async (
+  esClient: ElasticsearchClient,
+  events: SessionEvents,
+  now: number,
+  maxLagMs: number,
+  signal: AbortSignal
+): Promise<number> => {
+  const ceiling = now - SESSIONS_SYNC_DELAY_SECONDS * 1000;
+  const floor = Math.min(ceiling, now - maxLagMs);
+  const [recent] = await runEsql(
+    esClient,
+    anyEventQuery({ changedFrom: iso(ceiling), changedTo: iso(now) }, events),
+    signal
+  );
+  if (recent) {
+    return ceiling;
+  }
+  const [row] = await runEsql(
+    esClient,
+    newestEventQuery({ changedFrom: iso(floor), changedTo: iso(ceiling) }, events),
+    signal
+  );
+  const newest = Date.parse(stringOrNull(row?.newest) ?? '');
+  return Number.isFinite(newest) ? Math.min(ceiling, Math.max(floor, newest + 1)) : floor;
+};
+
+/** Queries per-bucket raw event counts for `window`, keyed by epoch-ms bucket start string. */
+export const queryBucketEventCounts = async (
+  esClient: ElasticsearchClient,
+  window: ChangedWindow,
+  events: SessionEvents,
+  bucketMs: number,
+  signal: AbortSignal,
+  maxRows: number = ESQL_MAX_ROWS
+): Promise<Record<string, number>> => {
+  const rows = await runEsql(
+    esClient,
+    bucketEventCountsQuery(window, events, bucketMs, maxRows),
+    signal
+  );
+  const counts: Record<string, number> = {};
+  for (const row of rows) {
+    const bucketIso = stringOrNull(row.bucket);
+    const eventsCount = numberOr(row.events, 0);
+    if (!bucketIso || eventsCount <= 0) {
+      continue;
+    }
+    const startMs = Date.parse(bucketIso);
+    if (Number.isFinite(startMs)) {
+      const key = String(Math.floor(startMs / bucketMs) * bucketMs);
+      counts[key] = (counts[key] ?? 0) + eventsCount;
+    }
+  }
+  return counts;
+};
+
+/**
+ * The bulk lines writing the summaries: an action keyed by the document's id, then the summary.
+ * Each one names the index of the week of its `start`, so a rewrite always lands on the same
+ * document, and one whose times straddle a week also clears the copy under the later one.
+ */
+const toWeeklyBulkLines = <T extends object>(
+  indexBase: string,
+  documents: T[],
+  placementOf: (document: T) => BulkPlacement,
+  bodyOf: (document: T) => object = (document) => document
+): string =>
   documents
     .map((document) => {
-      const _id = sessionDocumentId(document.service.name, document.session.id);
-      const _index = sessionsIndexFor(indexBase, document.start_time);
-      // A session's start is the earliest event seen so far, so a late earlier event can move it
-      // back over a week boundary and strand the copy written under the later week. Only a session
-      // whose events straddle the boundary can have one, so only those pay for the delete.
-      const ended = sessionsIndexFor(indexBase, document.end_time);
+      const { _id, start, end } = placementOf(document);
+      const _index = sessionsIndexFor(indexBase, start);
+      // The start is the earliest event seen so far, so a late earlier event can move it back over
+      // a week boundary and strand the copy written under the later week. Only a document whose
+      // times straddle the boundary can have one, so only those pay for the delete.
+      const ended = sessionsIndexFor(indexBase, end);
       const stranded =
         ended === _index ? '' : `${JSON.stringify({ delete: { _index: ended, _id } })}\n`;
       return `${stranded}${JSON.stringify({ index: { _index, _id } })}\n${JSON.stringify(
-        document
+        bodyOf(document)
       )}\n`;
     })
     .join('');
+
+const toBulkLines = (indexBase: string, documents: SummaryDocument[]): string =>
+  toWeeklyBulkLines(indexBase, documents, (document) => ({
+    _id: sessionDocumentId(document.service.name, document.session.id),
+    start: document.start_time,
+    end: document.end_time,
+  }));
+
+/** The bulk lines writing a companion's summaries, each where its companion places it. */
+const toCompanionBulkLines = (indexBase: string, placed: PlacedDocument[]): string =>
+  toWeeklyBulkLines(
+    indexBase,
+    placed,
+    ({ placement }) => placement,
+    ({ document }) => document
+  );
 
 /**
  * The bulk body of a summary query's rows, built `ROWS_PER_TICK` rows at a time between event loop
  * turns, so a batch never holds all its summaries nor its whole body. Counts the summaries in
  * `written` as it yields them; a chunk without any yields nothing.
  */
-async function* toBulkBody(
-  indexBase: string,
+async function* toBulkBody<T>(
   { columns, values }: estypes.EsqlEsqlResult,
-  toDocuments: SessionsPlatform['toDocuments'],
+  toDocuments: (rows: EsqlRow[]) => T[],
+  toLines: (documents: T[]) => string,
   written: { summaries: number }
 ): AsyncGenerator<string> {
   for (let start = 0; start < values.length; start += ROWS_PER_TICK) {
@@ -168,7 +301,7 @@ async function* toBulkBody(
     );
     if (documents.length > 0) {
       written.summaries += documents.length;
-      yield toBulkLines(indexBase, documents);
+      yield toLines(documents);
     }
   }
 }
@@ -178,7 +311,7 @@ async function* startingWith(first: string, rest: AsyncGenerator<string>): Async
   yield* rest;
 }
 
-const countChangedSessions = async (
+export const countChangedSessions = async (
   esClient: ElasticsearchClient,
   window: ChangedWindow,
   events: SessionEvents,
@@ -230,16 +363,20 @@ const isNothingToClear = ({ error }: BulkItem): boolean =>
  * three times as long. A batch holds at most one ES|QL response's rows (`esqlMaxRows`, 10,000), and
  * its body is streamed as it is built rather than held whole with every summary: that took a batch
  * of 5,000 browser sessions from about 16 MB of Kibana memory to 8 (see `query_performance.md`).
+ * With `waitForRefresh` the answer comes once the summaries are searchable, which takes up to the
+ * index's refresh interval; only a window that ends a run asks for it (see `summarizeSessions`).
  */
-const writeSessions = async (
+const writeSummaries = async <T>(
   esClient: ElasticsearchClient,
-  { indexBase, toDocuments }: SessionsPlatform,
   rows: estypes.EsqlEsqlResult,
+  toDocuments: (rows: EsqlRow[]) => T[],
+  toLines: (documents: T[]) => string,
   signal: AbortSignal,
-  logger: Logger
+  logger: Logger,
+  waitForRefresh: boolean
 ): Promise<number> => {
   const written = { summaries: 0 };
-  const body = toBulkBody(indexBase, rows, toDocuments, written);
+  const body = toBulkBody(rows, toDocuments, toLines, written);
   // Elasticsearch refuses a bulk without any action, so rows that make no summary write nothing.
   const first = await body.next();
   if (first.done) {
@@ -252,7 +389,10 @@ const writeSessions = async (
     {
       method: 'POST',
       path: '/_bulk',
-      querystring: { filter_path: BULK_FILTER_PATH },
+      querystring: {
+        filter_path: BULK_FILTER_PATH,
+        ...(waitForRefresh ? { refresh: 'wait_for' } : {}),
+      },
       // `Readable.from` reads a chunk ahead at most, so a slow Elasticsearch never queues it all here.
       bulkBody: Readable.from(startingWith(first.value, body)),
       meta: { name: 'bulk' },
@@ -304,7 +444,7 @@ const writeSessions = async (
  * returns all of its ids, so events that arrive after the count make a range larger and are
  * summarized too, rather than left out.
  */
-async function* changedSessionIds(
+export async function* changedSessionIds(
   esClient: ElasticsearchClient,
   window: ChangedWindow,
   events: SessionEvents,
@@ -325,6 +465,32 @@ async function* changedSessionIds(
   }
 }
 
+/**
+ * A companion's rows for a batch of one session, which has no smaller batch to split into: page
+ * after page, while a page fills the response, each written before the next is read.
+ */
+async function* companionPages(
+  esClient: ElasticsearchClient,
+  companion: SessionsCompanion,
+  window: RebuildWindow,
+  batch: string[],
+  first: estypes.EsqlEsqlResult,
+  signal: AbortSignal,
+  maxRows: number
+): AsyncGenerator<estypes.EsqlEsqlResult> {
+  const keyIndex = first.columns.findIndex(({ name }) => name === PAGE_KEY_COLUMN);
+  let page = first;
+  yield page;
+  while (page.values.length >= maxRows) {
+    const after = page.values[page.values.length - 1][keyIndex];
+    if (typeof after !== 'string') {
+      throw new Error(`The ${companion.name} rows of session ${batch[0]} have no page key.`);
+    }
+    page = await queryEsql(esClient, companion.summaryQuery(window, batch, maxRows, after), signal);
+    yield page;
+  }
+}
+
 /** The sessions written, or the two halves of a batch whose rows filled the ES|QL response. */
 type BatchResult = { written: number } | { halves: [string[], string[]] };
 
@@ -335,14 +501,53 @@ const summarizeBatch = async (
   batch: string[],
   signal: AbortSignal,
   logger: Logger,
-  maxRows: number
+  maxRows: number,
+  waitForRefresh: boolean
 ): Promise<BatchResult> => {
-  const response = await queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal);
-  if (response.values.length >= maxRows && batch.length > 1) {
+  const { companions } = platform;
+  const [response, ...companionResponses] = await Promise.all([
+    queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal),
+    ...companions.map((companion) =>
+      queryEsql(esClient, companion.summaryQuery(window, batch, maxRows), signal)
+    ),
+  ]);
+  // Any query filling its response may have left rows out, so the batch is split for all of them.
+  const filled = [response, ...companionResponses].some(({ values }) => values.length >= maxRows);
+  if (filled && batch.length > 1) {
     const half = Math.ceil(batch.length / 2);
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
-  return { written: await writeSessions(esClient, platform, response, signal, logger) };
+  const written = await writeSummaries(
+    esClient,
+    response,
+    platform.toDocuments,
+    (documents) => toBulkLines(platform.indexBase, documents),
+    signal,
+    logger,
+    waitForRefresh
+  );
+  for (const [index, companion] of companions.entries()) {
+    for await (const page of companionPages(
+      esClient,
+      companion,
+      window,
+      batch,
+      companionResponses[index],
+      signal,
+      maxRows
+    )) {
+      await writeSummaries(
+        esClient,
+        page,
+        companion.toPlacedDocuments,
+        (placed) => toCompanionBulkLines(companion.indexBase, placed),
+        signal,
+        logger,
+        waitForRefresh
+      );
+    }
+  }
+  return { written };
 };
 
 /**
@@ -352,9 +557,10 @@ const summarizeBatch = async (
  * a window holds about one range of ids rather than all of them (320,000 ids took 19.5 MB), and
  * every round but the last is full. A failed batch fails the window once the others of its round
  * are done. Starts no round after `stopAt`, and then reports the window unfinished; a window whose
- * last round ended past `stopAt` is still finished.
+ * last round ended past `stopAt` is still finished. With `waitForRefresh`, each write returns once
+ * Elasticsearch shows it to searches, about a second, rather than right away.
  */
-const summarizeSessionIds = async (
+export const summarizeSessionIds = async (
   platform: SessionsPlatform,
   esClient: ElasticsearchClient,
   window: RebuildWindow,
@@ -363,7 +569,8 @@ const summarizeSessionIds = async (
   concurrency: number,
   logger: Logger,
   maxRows: number,
-  stopAt: number
+  stopAt: number,
+  { waitForRefresh = false }: { waitForRefresh?: boolean } = {}
 ): Promise<{ written: number; finished: boolean }> => {
   const batchSize = sessionsPerQuery(maxRows);
   const roundSize = Math.max(1, concurrency);
@@ -403,7 +610,7 @@ const summarizeSessionIds = async (
     }
     const results = await Promise.allSettled(
       round.map((batch) =>
-        summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows)
+        summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows, waitForRefresh)
       )
     );
     for (const result of results) {
@@ -447,8 +654,14 @@ export const summarizeSessions = async ({
   concurrency,
   logger,
   maxRows = ESQL_MAX_ROWS,
+  reachNow = false,
+  settledUntil = Infinity,
+  bucketTracking,
+  waitForRefreshAfter = Infinity,
+  waitForRefreshAtEnd = true,
 }: SummarizeSessionsParams): Promise<SummarizeSessionsResult> => {
-  const until = Math.min(untilParam, now - SESSIONS_SYNC_DELAY_SECONDS * 1000);
+  const settledAt = now - SESSIONS_SYNC_DELAY_SECONDS * 1000;
+  const until = Math.min(untilParam, reachNow ? now : settledAt);
   const earliest = Math.max(lookbackStart(now), earliestParam ?? 0);
   const started = Date.now();
   const deadline = started + budgetMs;
@@ -456,8 +669,18 @@ export const summarizeSessions = async ({
   const maxSessions = maxSessionsPerWindow(maxRows);
   let from = Math.max(checkpoint ? Date.parse(checkpoint) : earliest, earliest);
   const runFrom = from;
+  const checkpointAt = (time: number): string =>
+    iso(reachNow ? Math.max(runFrom, Math.min(time, settledAt, settledUntil)) : time);
   let size = Math.min(Math.max(windowMs, MIN_WINDOW_MS), MAX_WINDOW_MS);
   let sessions = 0;
+  const trackFromMs = bucketTracking
+    ? Math.max(
+        earliest,
+        Math.floor((until - bucketTracking.horizonMs) / bucketTracking.bucketMs) *
+          bucketTracking.bucketMs
+      )
+    : Infinity;
+  const observedBucketCounts: Record<string, number> | undefined = bucketTracking ? {} : undefined;
 
   while (from < until && Date.now() < deadline) {
     const to = Math.min(until, from + size);
@@ -466,7 +689,20 @@ export const summarizeSessions = async ({
     if (changed > maxSessions && to - from > MIN_WINDOW_MS) {
       size = Math.max(MIN_WINDOW_MS, Math.floor((to - from) / 2));
     } else {
+      let windowCounts: Record<string, number> | undefined;
       if (changed > 0) {
+        if (bucketTracking && to > trackFromMs) {
+          // Count before fetching changed session IDs so an event arriving in between can never
+          // inflate the baseline without being summarized (zero false negatives).
+          windowCounts = await queryBucketEventCounts(
+            esClient,
+            { changedFrom: iso(Math.max(from, trackFromMs)), changedTo: iso(to) },
+            platform.events,
+            bucketTracking.bucketMs,
+            signal,
+            maxRows
+          );
+        }
         const { written, finished } = await summarizeSessionIds(
           platform,
           esClient,
@@ -479,7 +715,15 @@ export const summarizeSessions = async ({
           concurrency,
           logger,
           maxRows,
-          stopAt
+          stopAt,
+          {
+            // The window that ends the run: a run that is caught up saves its state next, which tells
+            // readers the sessions are there, so they must be searchable by then. One refresh shows
+            // every write before it, and waiting on every window would slow a backfill by up to the
+            // refresh interval for each batch. The ones inside the probes' horizon wait too, as a
+            // probe later in the run diffs against them.
+            waitForRefresh: (waitForRefreshAtEnd && to >= until) || to > waitForRefreshAfter,
+          }
         );
         sessions += written;
         if (!finished) {
@@ -487,10 +731,12 @@ export const summarizeSessions = async ({
           // before it stay done, and the next run starts on it with all of the limit.
           if (from !== runFrom) {
             return {
-              checkpoint: iso(from),
+              from: iso(runFrom),
+              checkpoint: checkpointAt(from),
               windowMs: Math.max(MIN_WINDOW_MS, to - from),
               caughtUp: false,
               sessions,
+              observedBucketCounts,
             };
           }
           if (to - from <= MIN_WINDOW_MS) {
@@ -499,11 +745,18 @@ export const summarizeSessions = async ({
           // The checkpoint stays, and the next run starts at once on half the window. The
           // summaries this run wrote are rebuilt again, which only costs the work.
           return {
-            checkpoint: iso(from),
+            from: iso(runFrom),
+            checkpoint: checkpointAt(from),
             windowMs: Math.max(MIN_WINDOW_MS, Math.floor((to - from) / 2)),
             caughtUp: false,
             sessions,
+            observedBucketCounts,
           };
+        }
+      }
+      if (observedBucketCounts && windowCounts) {
+        for (const [key, count] of Object.entries(windowCounts)) {
+          observedBucketCounts[key] = (observedBucketCounts[key] ?? 0) + count;
         }
       }
       from = to;
@@ -513,5 +766,12 @@ export const summarizeSessions = async ({
     }
   }
 
-  return { checkpoint: iso(from), windowMs: size, caughtUp: from >= until, sessions };
+  return {
+    from: iso(runFrom),
+    checkpoint: checkpointAt(from),
+    windowMs: size,
+    caughtUp: from >= until,
+    sessions,
+    observedBucketCounts,
+  };
 };

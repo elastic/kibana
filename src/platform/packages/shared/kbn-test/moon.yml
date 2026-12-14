@@ -37,6 +37,7 @@ dependsOn:
   - '@kbn/scout-reporting'
   - '@kbn/scout-info'
   - '@kbn/apm-utils'
+  - '@kbn/jest'
 tags:
   - shared-common
   - package
