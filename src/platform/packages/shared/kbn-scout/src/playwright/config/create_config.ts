@@ -58,6 +58,18 @@ const resolveRetries = (): number => {
   return parsed;
 };
 
+/** CDP port chrome-devtools-mcp attaches to when SCOUT_WEBMCP=true (`--browserUrl=http://127.0.0.1:<port>`). */
+export const SCOUT_WEBMCP_DEBUGGING_PORT = 9222;
+
+/** Browser channel for the WebMCP flow: the installed Google Chrome, not Playwright's bundled Chromium. */
+export const WEBMCP_BROWSER_CHANNEL = 'chrome';
+
+/** Chromium switches that expose WebMCP and a debugging port for the `webmcp` dev-only flow. */
+export const WEBMCP_CHROMIUM_ARGS = [
+  '--enable-features=WebMCP',
+  `--remote-debugging-port=${SCOUT_WEBMCP_DEBUGGING_PORT}`,
+];
+
 export function createPlaywrightConfig(options: ScoutPlaywrightOptions): PlaywrightTestConfig {
   /**
    * Playwright loads the config file multiple times, so we need to generate a unique run id
@@ -152,6 +164,12 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
   // Citadel's per-job authenticated proxy URL. Keep only the browser direct;
   // the Playwright runner and the rest of the job remain proxied.
   // The headless shell ignores --no-proxy-server, so hide the proxy variables from it.
+  // SCOUT_WEBMCP=true turns on the browser's WebMCP API (document.modelContext) and opens a
+  // CDP debugging port so an external agent (chrome-devtools-mcp --browserUrl) can attach to the
+  // browser Scout drives. Dev-only; pair it with the `webmcp` server config set.
+  if (process.env.SCOUT_WEBMCP === 'true') {
+    chromiumArgs.push(...WEBMCP_CHROMIUM_ARGS);
+  }
   const browserEnv = getBrowserEnvWithoutProxy();
   const launchOptions = {
     ...(chromiumArgs.length > 0 ? { args: chromiumArgs } : {}),
@@ -199,6 +217,8 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
       timezoneId: 'GMT',
       ignoreHTTPSErrors: true,
       ...(Object.keys(launchOptions).length > 0 ? { launchOptions } : {}),
+      // Playwright's bundled Chromium (153) has no WebMCP implementation; the installed Chrome does.
+      ...(process.env.SCOUT_WEBMCP === 'true' ? { channel: WEBMCP_BROWSER_CHANNEL } : {}),
     },
 
     // Timeout for each test, includes test, hooks and fixtures

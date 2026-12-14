@@ -37,7 +37,13 @@ export const persistentContextFixture = coreWorkerFixtures.extend<
     async ({ log, debuggingPort }, use) => {
       const userDataDir = os.tmpdir();
       const context = await chromium.launchPersistentContext(userDataDir, {
-        args: [`--remote-debugging-port=${debuggingPort}`],
+        // Bundled Chromium has no WebMCP implementation; use the installed Chrome for that flow.
+        ...(process.env.SCOUT_WEBMCP === 'true' ? { channel: 'chrome' } : {}),
+        args: [
+          `--remote-debugging-port=${debuggingPort}`,
+          // Same as the Playwright config: expose WebMCP for the dev-only `webmcp` flow.
+          ...(process.env.SCOUT_WEBMCP === 'true' ? ['--enable-features=WebMCP'] : []),
+        ],
         // Same as the Playwright config: Chromium cannot authenticate to Citadel.
         env: getBrowserEnvWithoutProxy(),
       });

@@ -1,0 +1,16 @@
+{
+  "artifactSha256": "a3559a3edfb903e377c23c90d2e399b4daed9c1348e6fcbf9f1bcd1694aeee14",
+  "pagePath": "/s/webmcp-p0/app/discover",
+  "nativeSyntheticDiscoveryAndJsonExecution": "pass",
+  "authoredErrorAndExceptionObserved": "pass",
+  "registrationDisposalAndReplacement": "pass",
+  "mcpCancellationReachesHandler": "fail",
+  "clientCancellationElapsedMs": [
+    151,
+    150
+  ],
+  "browserDirectCancellationAfterSettle": "pass",
+  "navigation": "context lost and tools disappeared; no destination-read success claimed",
+  "pilotToolImplementation": "not run",
+  "fullG0": "blocked; see RESULTS.md"
+}

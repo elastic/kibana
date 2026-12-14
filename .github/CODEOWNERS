@@ -632,6 +632,7 @@ src/platform/packages/shared/kbn-esql-composer @elastic/obs-signals-metrics-team
 src/platform/packages/shared/kbn-esql-resource-browser @elastic/kibana-management
 src/platform/packages/shared/kbn-esql-resource-browser-storybook-config @elastic/kibana-management
 src/platform/packages/shared/kbn-eval-kql @elastic/workflows-eng
+src/platform/packages/shared/kbn-evals-suite-webmcp @elastic/appex-sharedux
 src/platform/packages/shared/kbn-evals-suite-workflows @elastic/workflows-eng
 src/platform/packages/shared/kbn-event-annotation-common @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-event-annotation-components @elastic/kibana-dashboards
@@ -971,6 +972,7 @@ src/platform/plugins/shared/usage_collection @elastic/kibana-core
 src/platform/plugins/shared/vis_types/timeseries @elastic/kibana-dashboards
 src/platform/plugins/shared/visualization_listing @elastic/kibana-dashboards
 src/platform/plugins/shared/visualizations @elastic/kibana-dashboards
+src/platform/plugins/shared/webmcp @elastic/appex-sharedux
 src/platform/test
 src/platform/test_plugins/analytics/analytics_ftr_helpers @elastic/kibana-core
 src/platform/test_plugins/analytics/analytics_plugin_a @elastic/kibana-core

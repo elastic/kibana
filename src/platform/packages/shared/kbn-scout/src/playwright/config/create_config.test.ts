@@ -43,6 +43,7 @@ describe('createPlaywrightConfig', () => {
   const originalUseCitadelProxy = process.env.USE_CITADEL_PROXY;
   const originalIpv6Only = process.env.KIBANA_TEST_IPV6_ONLY;
   const originalHttpsProxy = process.env.HTTPS_PROXY;
+  const originalWebmcp = process.env.SCOUT_WEBMCP;
 
   const restoreEnvVar = (name: string, value: string | undefined) => {
     if (value === undefined) {
@@ -62,6 +63,7 @@ describe('createPlaywrightConfig', () => {
     delete process.env.USE_CITADEL_PROXY;
     delete process.env.KIBANA_TEST_IPV6_ONLY;
     delete process.env.HTTPS_PROXY;
+    delete process.env.SCOUT_WEBMCP;
   });
 
   afterAll(() => {
@@ -71,6 +73,7 @@ describe('createPlaywrightConfig', () => {
     restoreEnvVar('USE_CITADEL_PROXY', originalUseCitadelProxy);
     restoreEnvVar('KIBANA_TEST_IPV6_ONLY', originalIpv6Only);
     restoreEnvVar('HTTPS_PROXY', originalHttpsProxy);
+    restoreEnvVar('SCOUT_WEBMCP', originalWebmcp);
   });
 
   it('should return a valid default Playwright configuration', () => {
@@ -341,6 +344,16 @@ describe('createPlaywrightConfig', () => {
       process.env.USE_CITADEL_PROXY = 'false';
       const config = createPlaywrightConfig({ testDir: './my_tests' });
       expect(config.use).not.toHaveProperty('launchOptions');
+    });
+
+    it('exposes WebMCP and a debugging port when SCOUT_WEBMCP is true', () => {
+      process.env.SCOUT_WEBMCP = 'true';
+      const config = createPlaywrightConfig({ testDir: './my_tests' });
+      expect(config.use?.launchOptions?.args).toEqual([
+        '--enable-features=WebMCP',
+        '--remote-debugging-port=9222',
+      ]);
+      expect(config.use?.channel).toBe('chrome');
     });
 
     it('combines the IPv6-only arg with the Citadel environment', () => {

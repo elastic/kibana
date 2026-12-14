@@ -69,6 +69,7 @@ import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { AlertingV2PublicStart } from '@kbn/alerting-v2-plugin/public';
 import type { SearchSessionsManagementPluginStart } from '@kbn/search-sessions-management-plugin/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
+import type { WebmcpStart } from '@kbn/webmcp-plugin/public';
 import type { DiscoverStartPlugins } from './types';
 import type { DiscoverContextAppLocator } from './application/context/services/locator';
 import type { DiscoverSingleDocLocator } from './application/doc/locator';
@@ -109,6 +110,7 @@ export interface DiscoverFeatureFlags {
 
 export interface DiscoverServices {
   agentBuilder?: AgentBuilderPluginStart;
+  webmcp?: WebmcpStart;
   aiops?: AiopsPluginStart;
   alertingVTwo?: AlertingV2PublicStart;
   application: ApplicationStart;
@@ -233,6 +235,7 @@ export const buildServices = ({
 
   return {
     agentBuilder: plugins.agentBuilder,
+    webmcp: plugins.webmcp,
     aiops: plugins.aiops,
     alertingVTwo: plugins.alertingVTwo,
     application: core.application,

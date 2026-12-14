@@ -152,6 +152,7 @@
     "@kbn/agent-builder-server",
     "@kbn/agent-builder-common",
     "@kbn/agent-builder-browser",
+    "@kbn/webmcp-plugin",
     "@kbn/alerting-v2-plugin",
     "@kbn/alerting-v2-utils",
     "@kbn/cps-utils",
