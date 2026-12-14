@@ -11,6 +11,10 @@ import { expect } from '@kbn/scout-oblt/ui';
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
+import type { SavedViewsResponse } from '../../../../common/saved_views';
+
+const SAVED_VIEWS_PATH = '/internal/digital_experience/views';
+const SAVED_VIEW_NAME_PREFIX = 'Scout UI view';
 
 /** The `filters` param of the URL: Kibana filters as rison, `negate:!t` for an excluded value. */
 const filtersParam = (page: ScoutPage) => new URL(page.url()).searchParams.get('filters') ?? '';
@@ -481,87 +485,101 @@ test.describe(
       });
     });
 
-    test('saves the filters as a view, applies it from the Views menu, and deletes it', async ({
-      browserAuth,
-      page,
-      pageObjects: { digitalExperience },
-    }) => {
-      // Saving needs the privilege to change the views: the viewer only reads them.
-      await browserAuth.loginAsAdmin();
-      const name = `Safari ${Date.now()}`;
-      await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
-        ...testData.TIME_RANGE,
-        source: 'otel',
-      });
-      await expect(digitalExperience.otelOverviewPageLoads).toContainText(
-        testData.OTEL_SHOP_PAGE_LOADS
-      );
-      const views = page.getByTestId('digitalExperienceOverviewSavedViews');
-      const apply = page.getByTestId(`digitalExperienceSavedViewApply-${name}`);
-
-      await test.step('saves the Overview as a view', async () => {
-        await digitalExperience.selectOverviewFilter('browser', 'Safari');
-        await expect(digitalExperience.otelOverviewPageLoads).toContainText(
-          testData.OTEL_SHOP_SAFARI_PAGE_LOADS
+    test.describe('saved views', () => {
+      test.afterEach(async ({ kbnClient }) => {
+        const {
+          data: { views },
+        } = await kbnClient.request<SavedViewsResponse>({ method: 'GET', path: SAVED_VIEWS_PATH });
+        await Promise.all(
+          views
+            .filter(({ name }) => name.startsWith(SAVED_VIEW_NAME_PREFIX))
+            .map(({ id }) =>
+              kbnClient.request({ method: 'DELETE', path: `${SAVED_VIEWS_PATH}/${id}` })
+            )
         );
-
-        await views.click();
-        await page.getByTestId('digitalExperienceSavedViewName').fill(name);
-        await page.getByTestId('digitalExperienceSavedViewSave').click();
-
-        await expect(apply).toBeVisible();
-        await expect(page.getByTestId('digitalExperienceSavedViewName')).toHaveValue('');
       });
 
-      await test.step('refuses a second view with the same name', async () => {
-        await page.getByTestId('digitalExperienceSavedViewName').fill(name.toLowerCase());
-        await page.getByTestId('digitalExperienceSavedViewSave').click();
-
-        await expect(page.getByTestId('digitalExperienceSavedViewError')).toContainText('exists');
-        await page.keyboard.press('Escape');
-      });
-
-      await test.step('applies the view in place of the filters of the moment', async () => {
-        await digitalExperience.overviewClearFilters.click();
+      test('saves the filters as a view, applies it from the Views menu, and deletes it', async ({
+        browserAuth,
+        page,
+        pageObjects: { digitalExperience },
+      }) => {
+        // Saving needs the privilege to change the views: the viewer only reads them.
+        await browserAuth.loginAsAdmin();
+        const name = `${SAVED_VIEW_NAME_PREFIX} ${Date.now()}`;
+        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+          ...testData.TIME_RANGE,
+          source: 'otel',
+        });
         await expect(digitalExperience.otelOverviewPageLoads).toContainText(
           testData.OTEL_SHOP_PAGE_LOADS
         );
+        const views = page.getByTestId('digitalExperienceOverviewSavedViews');
+        const apply = page.getByTestId(`digitalExperienceSavedViewApply-${name}`);
 
-        await views.click();
-        await apply.click();
+        await test.step('saves the Overview as a view', async () => {
+          await digitalExperience.selectOverviewFilter('browser', 'Safari');
+          await expect(digitalExperience.otelOverviewPageLoads).toContainText(
+            testData.OTEL_SHOP_SAFARI_PAGE_LOADS
+          );
 
-        await expect(digitalExperience.overviewPill('browser')).toContainText('Browser: Safari');
-        await expect(digitalExperience.otelOverviewPageLoads).toContainText(
-          testData.OTEL_SHOP_SAFARI_PAGE_LOADS
-        );
+          await views.click();
+          await page.getByTestId('digitalExperienceSavedViewName').fill(name);
+          await page.getByTestId('digitalExperienceSavedViewSave').click();
+
+          await expect(apply).toBeVisible();
+          await expect(page.getByTestId('digitalExperienceSavedViewName')).toHaveValue('');
+        });
+
+        await test.step('refuses a second view with the same name', async () => {
+          await page.getByTestId('digitalExperienceSavedViewName').fill(name.toLowerCase());
+          await page.getByTestId('digitalExperienceSavedViewSave').click();
+
+          await expect(page.getByTestId('digitalExperienceSavedViewError')).toContainText('exists');
+          await page.keyboard.press('Escape');
+        });
+
+        await test.step('applies the view in place of the filters of the moment', async () => {
+          await digitalExperience.overviewClearFilters.click();
+          await expect(digitalExperience.otelOverviewPageLoads).toContainText(
+            testData.OTEL_SHOP_PAGE_LOADS
+          );
+
+          await views.click();
+          await apply.click();
+
+          await expect(digitalExperience.overviewPill('browser')).toContainText('Browser: Safari');
+          await expect(digitalExperience.otelOverviewPageLoads).toContainText(
+            testData.OTEL_SHOP_SAFARI_PAGE_LOADS
+          );
+        });
+
+        await test.step('deletes the view after asking', async () => {
+          await views.click();
+          await page.getByTestId(`digitalExperienceSavedViewDelete-${name}`).click();
+          await page.getByTestId(`digitalExperienceSavedViewConfirmDelete-${name}`).click();
+
+          await expect(apply).toBeHidden();
+        });
       });
 
-      await test.step('lists the view for someone who can only read it, without a way to change it', async () => {
-        await page.goto('about:blank');
-        await browserAuth.loginAsViewer();
+      test('lists a view for someone who can only read it, without a way to change it', async ({
+        kbnClient,
+        page,
+        pageObjects: { digitalExperience },
+      }) => {
+        const name = `${SAVED_VIEW_NAME_PREFIX} ${Date.now()}`;
+        await kbnClient.request({ method: 'POST', path: SAVED_VIEWS_PATH, body: { name } });
+
         await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
           ...testData.TIME_RANGE,
           source: 'otel',
         });
-        await views.click();
+        await page.getByTestId('digitalExperienceOverviewSavedViews').click();
 
-        await expect(apply).toBeVisible();
+        await expect(page.getByTestId(`digitalExperienceSavedViewApply-${name}`)).toBeVisible();
         await expect(page.getByTestId('digitalExperienceSavedViewName')).toBeHidden();
         await expect(page.getByTestId(`digitalExperienceSavedViewDelete-${name}`)).toBeHidden();
-      });
-
-      await test.step('deletes the view after asking', async () => {
-        await page.goto('about:blank');
-        await browserAuth.loginAsAdmin();
-        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
-          ...testData.TIME_RANGE,
-          source: 'otel',
-        });
-        await views.click();
-        await page.getByTestId(`digitalExperienceSavedViewDelete-${name}`).click();
-        await page.getByTestId(`digitalExperienceSavedViewConfirmDelete-${name}`).click();
-
-        await expect(apply).toBeHidden();
       });
     });
 
