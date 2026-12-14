@@ -15,7 +15,11 @@ import type { Agent } from '../../../../types';
 const FLEET_NAMESPACE = 'fleet';
 const AGENT_LIST_SESSION_STORAGE_KEY = 'agentListState';
 
+export type AgentListViewMode = 'list' | 'byVersion';
+
 interface AgentListTableState {
+  /** Stored sessions from before this field existed have none: read it with a fallback. */
+  viewMode?: AgentListViewMode;
   search: string;
   selectedAgentPolicies: string[];
   selectedStatus: string[];
@@ -31,13 +35,15 @@ interface AgentListTableState {
   };
 }
 
-type SessionAgentListState = AgentListTableState & {
+type SessionAgentListState = Omit<AgentListTableState, 'viewMode'> & {
+  viewMode: AgentListViewMode;
   clearFilters: () => void;
   updateTableState: (partialState: Partial<AgentListTableState>) => void;
   onTableChange: (changes: Partial<CriteriaWithPagination<Agent>>) => void;
 };
 
 export const defaultAgentListState: AgentListTableState = {
+  viewMode: 'list',
   search: '',
   selectedAgentPolicies: [],
   selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],
@@ -122,6 +128,7 @@ export const useSessionAgentListState = (): SessionAgentListState => {
 
   return {
     // Current state
+    viewMode: sessionState.viewMode ?? 'list',
     search: sessionState.search,
     selectedAgentPolicies: sessionState.selectedAgentPolicies,
     selectedStatus: sessionState.selectedStatus,

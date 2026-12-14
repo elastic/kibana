@@ -44,6 +44,38 @@ describe('useSessionAgentListState', () => {
     });
   });
 
+  describe('viewMode', () => {
+    it('defaults to the list view', () => {
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.viewMode).toBe('list');
+    });
+
+    it('falls back to the list view for a stored session that has no view mode', () => {
+      const { viewMode: _viewMode, ...storedState } = defaultAgentListState;
+      mockSessionState.mockReturnValue(storedState);
+
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.viewMode).toBe('list');
+    });
+
+    it('updates the view mode and keeps it when filters are cleared', () => {
+      mockSessionState.mockReturnValue({ ...defaultAgentListState, viewMode: 'byVersion' });
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.viewMode).toBe('byVersion');
+
+      act(() => {
+        result.current.clearFilters();
+      });
+
+      expect(mockSetSessionState).toHaveBeenCalledWith(
+        expect.objectContaining({ viewMode: 'byVersion' })
+      );
+    });
+  });
+
   describe('updateTableState', () => {
     it('should update search state', () => {
       const { result } = renderHook(() => useSessionAgentListState());
@@ -346,6 +378,7 @@ describe('useSessionAgentListState', () => {
       const result = defaultAgentListState;
 
       expect(result).toEqual({
+        viewMode: 'list',
         search: '',
         selectedAgentPolicies: [],
         selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],

@@ -11,7 +11,9 @@ import { useHistory } from 'react-router-dom';
 import { useQuery } from '@kbn/react-query';
 
 import { agentStatusesToSummary } from '../../../../../../../common/services';
+import { AgentStatuses } from '../../../../../../../common/constants';
 
+import type { AgentStatus } from '../../../../../../../common/types';
 import type { AgentPolicy } from '../../../../types';
 import type { RequestError } from '../../../../hooks';
 import {
@@ -27,6 +29,7 @@ import {
   sendBulkGetAgentPoliciesForRq,
   useAgentlessResources,
   useRestartAgentAction,
+  useAgentListOverview,
 } from '../../../../hooks';
 import { AgentStatusKueryHelper } from '../../../../services';
 import {
@@ -40,7 +43,11 @@ import { getKuery } from '../utils/get_kuery';
 import { removeVersionSuffixFromPolicyId } from '../../../../../../../common/services/version_specific_policies_utils';
 import { isScheduledAction } from '../utils/is_scheduled_action';
 
-import { useSessionAgentListState, defaultAgentListState } from './use_session_agent_list_state';
+import {
+  useSessionAgentListState,
+  defaultAgentListState,
+  type AgentListViewMode,
+} from './use_session_agent_list_state';
 
 const REFRESH_INTERVAL_MS = 30000;
 const MAX_AGENT_ACTIONS = 100;
@@ -128,9 +135,12 @@ export function useFetchAgentsData() {
   const urlHasInactive = (urlParams.showInactive as string) === 'true';
   const isUsingParams = defaultKuery || urlHasInactive;
 
+  const { isAgentListOverviewEnabled } = useAgentListOverview();
+
   // Extract state from session storage hook
   const sessionState = useSessionAgentListState();
   const {
+    viewMode: storedViewMode,
     search,
     selectedAgentPolicies,
     selectedStatus,
@@ -140,6 +150,13 @@ export function useFetchAgentsData() {
     page,
     updateTableState,
   } = sessionState;
+
+  // The "By version" view is part of the agent list overview: without it the list is always shown.
+  const viewMode = isAgentListOverviewEnabled ? storedViewMode : 'list';
+  // The "By version" view shows no table, so the list request skips what only the table needs (the
+  // page of agents, the status summary, metrics and the managed agents). Large fleets then do not
+  // pay for the status summary twice.
+  const isLightweight = viewMode === 'byVersion';
 
   // If URL params are used, reset the table state to defaults with the param options
   useEffect(() => {
@@ -196,6 +213,22 @@ export function useFetchAgentsData() {
 
   const setSelectedTags = useCallback(
     (value: string[]) => updateTableState({ selectedTags: value }),
+    [updateTableState]
+  );
+
+  // Switch to the list with a new search in one update: two updates in a row would overwrite each other.
+  const showAgentsInList = useCallback(
+    (newSearch: string) =>
+      updateTableState({
+        viewMode: 'list',
+        search: newSearch,
+        page: { ...page, index: 0 },
+      }),
+    [updateTableState, page]
+  );
+
+  const setViewMode = useCallback(
+    (value: AgentListViewMode) => updateTableState({ viewMode: value }),
     [updateTableState]
   );
 
@@ -319,7 +352,7 @@ export function useFetchAgentsData() {
     data,
     refetch,
   } = useQuery({
-    queryKey: ['get-agents-list', queryKeyFilters, queryKeyPagination],
+    queryKey: ['get-agents-list', queryKeyFilters, queryKeyPagination, isLightweight],
     keepPreviousData: true, // Keep previous data to avoid flashing when going through pages
     queryFn: async () => {
       try {
@@ -330,17 +363,17 @@ export function useFetchAgentsData() {
           agentTagsResponse,
         ] = await Promise.all([
           sendGetAgentsForRq({
-            page: page.index + 1,
-            perPage: page.size,
+            page: isLightweight ? 1 : page.index + 1,
+            perPage: isLightweight ? 0 : page.size,
             kuery: kuery && kuery !== '' ? kuery : undefined,
             sortField: getSortFieldForAPI(sort.field),
             sortOrder: sort.direction,
             showAgentless,
             showInactive,
             showUpgradeable,
-            getStatusSummary: true,
-            withMetrics: true,
-            withPendingRestart: isRestartAgentActionEnabled,
+            getStatusSummary: !isLightweight,
+            withMetrics: !isLightweight,
+            withPendingRestart: !isLightweight && isRestartAgentActionEnabled,
           }),
           sendGetAgentStatus({
             kuery: AgentStatusKueryHelper.buildKueryForInactiveAgents(),
@@ -364,7 +397,12 @@ export function useFetchAgentsData() {
           throw new Error(managedAgentPoliciesResponse.error.message);
         }
 
-        const statusSummary = agentsResponse.statusSummary;
+        const statusSummary = isLightweight
+          ? (Object.fromEntries(AgentStatuses.map((status) => [status, 0])) as Record<
+              AgentStatus,
+              number
+            >)
+          : agentsResponse.statusSummary;
 
         if (!statusSummary) {
           throw new Error('Invalid GET /agents response - no status summary');
@@ -395,7 +433,7 @@ export function useFetchAgentsData() {
 
         let totalManagedAgentIds: string[] = [];
         let managedAgentsOnCurrentPage = 0;
-        if (managedAgentPolicies.length !== 0) {
+        if (!isLightweight && managedAgentPolicies.length !== 0) {
           // Find all the agents that have managed policies
           // to the correct ids we need to build the kuery applying the same filters as the global ones
           const managedPoliciesKuery = getKuery({
@@ -514,6 +552,11 @@ export function useFetchAgentsData() {
     managedAgentsOnCurrentPage,
     showUpgradeable,
     setShowUpgradeable,
+    viewMode,
+    setViewMode,
+    showAgentsInList,
+    showInactive,
+    showAgentless,
     search,
     setSearch,
     selectedAgentPolicies,

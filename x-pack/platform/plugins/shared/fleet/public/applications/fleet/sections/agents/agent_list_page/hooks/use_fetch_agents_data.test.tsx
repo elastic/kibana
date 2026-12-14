@@ -9,13 +9,18 @@ import React from 'react';
 import { act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 
-import { useStartServices } from '../../../../hooks';
+import {
+  sendGetAgentsForRq as mockedSendGetAgentsForRq,
+  useAgentListOverview,
+  useStartServices,
+} from '../../../../hooks';
 
 import { ExperimentalFeaturesService } from '../../../../services';
 import { createFleetTestRendererMock } from '../../../../../../mock';
 
 import { FLEET_PAGE_SIZE_OPTIONS } from '../../../../constants';
 
+import { useSessionAgentListState } from './use_session_agent_list_state';
 import { useFetchAgentsData } from './use_fetch_agents_data';
 
 jest.mock('../../../../../../services/experimental_features');
@@ -127,6 +132,7 @@ jest.mock('../../../../hooks', () => ({
     data: { dataViews: { getFieldsForWildcard: jest.fn() } },
   }),
   useRestartAgentAction: jest.fn().mockReturnValue({ isRestartAgentActionEnabled: true }),
+  useAgentListOverview: jest.fn().mockReturnValue({ isAgentListOverviewEnabled: false }),
 }));
 
 describe('useFetchAgentsData', () => {
@@ -143,6 +149,70 @@ describe('useFetchAgentsData', () => {
     const { sendGetAgentTagsForRq, sendGetActionStatus } = jest.requireMock('../../../../hooks');
     sendGetAgentTagsForRq.mockReturnValue({ items: ['tag1', 'tag2'] });
     sendGetActionStatus.mockResolvedValue({ data: { items: [] } });
+  });
+
+  describe('by version view', () => {
+    const mockViewMode = (viewMode: 'list' | 'byVersion', isOverviewEnabled: boolean) => {
+      jest.mocked(useAgentListOverview).mockReturnValue({
+        isAgentListOverviewEnabled: isOverviewEnabled,
+      });
+      jest.mocked(useSessionAgentListState).mockReturnValue({
+        ...defaultState,
+        viewMode,
+        updateTableState: jest.fn(),
+        onTableChange: jest.fn(),
+        clearFilters: jest.fn(),
+      } as any);
+    };
+
+    let originalSessionStateImplementation: ReturnType<
+      typeof jest.mocked<typeof useSessionAgentListState>
+    >['getMockImplementation'] extends () => infer R
+      ? R
+      : never;
+
+    beforeEach(() => {
+      originalSessionStateImplementation = jest
+        .mocked(useSessionAgentListState)
+        .getMockImplementation();
+    });
+
+    afterEach(() => {
+      jest.mocked(useAgentListOverview).mockReturnValue({ isAgentListOverviewEnabled: false });
+      jest.mocked(useSessionAgentListState).mockImplementation(originalSessionStateImplementation!);
+    });
+
+    it('requests no page of agents and no status summary', async () => {
+      mockViewMode('byVersion', true);
+      jest.mocked(mockedSendGetAgentsForRq).mockClear();
+
+      const renderer = createFleetTestRendererMock();
+      const { result } = renderer.renderHook(() => useFetchAgentsData());
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.viewMode).toBe('byVersion');
+      expect(mockedSendGetAgentsForRq).toHaveBeenCalledWith(
+        expect.objectContaining({ perPage: 0, getStatusSummary: false, withMetrics: false })
+      );
+    });
+
+    it('keeps the list view when the agent list overview is disabled', async () => {
+      mockViewMode('byVersion', false);
+      jest.mocked(mockedSendGetAgentsForRq).mockClear();
+
+      const renderer = createFleetTestRendererMock();
+      const { result } = renderer.renderHook(() => useFetchAgentsData());
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.viewMode).toBe('list');
+      expect(mockedSendGetAgentsForRq).toHaveBeenCalledWith(
+        expect.objectContaining({ perPage: 20, getStatusSummary: true })
+      );
+    });
   });
 
   it('should fetch agents and agent policies data', async () => {

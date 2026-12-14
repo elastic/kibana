@@ -1,0 +1,277 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  EuiButtonEmpty,
+  EuiEmptyPrompt,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLoadingSpinner,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+
+import type { AgentPolicy } from '../../../../../types';
+import { useAgentVersionSummary } from '../../hooks/use_agent_version_summary';
+
+import { MinorVersionSection } from './minor_version_section';
+
+/** Minor groups rendered before "Show more". Only reached in the rare case of very many versions. */
+const INITIAL_VISIBLE_GROUPS = 100;
+/** Patch tables kept open at once: each one polls the agents of its version. */
+export const MAX_OPEN_PATCH_TABLES = 5;
+
+export const AgentVersionGroupedView: React.FC<{
+  kuery?: string;
+  showInactive: boolean;
+  showAgentless: boolean;
+  showUpgradeable: boolean;
+  agentPoliciesIndexedById: Record<string, AgentPolicy>;
+  /** Called with a KQL clause to add to the search, to list the agents of one version group. */
+  onShowInList: (versionKuery: string) => void;
+}> = ({
+  kuery,
+  showInactive,
+  showAgentless,
+  showUpgradeable,
+  agentPoliciesIndexedById,
+  onShowInList,
+}) => {
+  const { groups, latestVersion, totalAgents, otherAgents, isLoading, isError } =
+    useAgentVersionSummary({ kuery, showInactive, showAgentless });
+
+  const [openMinorKeys, setOpenMinorKeys] = useState<string[]>([]);
+  const [openPatchKeys, setOpenPatchKeys] = useState<string[]>([]);
+  const [visibleGroups, setVisibleGroups] = useState(INITIAL_VISIBLE_GROUPS);
+
+  const shownGroups = useMemo(() => groups.slice(0, visibleGroups), [groups, visibleGroups]);
+  const listedAgents = useMemo(() => groups.reduce((sum, group) => sum + group.total, 0), [groups]);
+
+  const onToggleMinor = useCallback((key: string, isOpen: boolean) => {
+    setOpenMinorKeys((keys) =>
+      isOpen ? [...keys.filter((k) => k !== key), key] : keys.filter((k) => k !== key)
+    );
+  }, []);
+
+  const onTogglePatch = useCallback((key: string, isOpen: boolean) => {
+    setOpenPatchKeys((keys) => {
+      const without = keys.filter((k) => k !== key);
+      // Opening one more than the maximum closes the one opened first.
+      return isOpen ? [...without, key].slice(-MAX_OPEN_PATCH_TABLES) : without;
+    });
+  }, []);
+
+  // "Expand all" only opens the minor groups: opening every patch table at once would send a
+  // request per version.
+  const expandAll = useCallback(
+    () => setOpenMinorKeys(shownGroups.map((group) => group.key)),
+    [shownGroups]
+  );
+  const collapseAll = useCallback(() => {
+    setOpenMinorKeys([]);
+    setOpenPatchKeys([]);
+  }, []);
+
+  if (isLoading) {
+    return (
+      <EuiFlexGroup justifyContent="center" data-test-subj="agentVersionViewLoading">
+        <EuiFlexItem grow={false}>
+          <EuiLoadingSpinner size="xl" />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    );
+  }
+
+  if (isError) {
+    return (
+      <KbnDangerCallout
+        announceOnMount
+        data-test-subj="agentVersionViewError"
+        title={i18n.translate('xpack.fleet.agentList.versionView.errorTitle', {
+          defaultMessage: 'Unable to load the agent versions',
+        })}
+        text={
+          <p>
+            <FormattedMessage
+              id="xpack.fleet.agentList.versionView.errorText"
+              defaultMessage="Check your search and filters, then try again."
+            />
+          </p>
+        }
+      />
+    );
+  }
+
+  if (groups.length === 0) {
+    return (
+      <EuiEmptyPrompt
+        data-test-subj="agentVersionViewEmpty"
+        iconType="magnify"
+        title={
+          <h3>
+            {i18n.translate('xpack.fleet.agentList.versionView.emptyTitle', {
+              defaultMessage: 'No agents match the search and filters',
+            })}
+          </h3>
+        }
+      />
+    );
+  }
+
+  return (
+    <>
+      {showUpgradeable && (
+        <>
+          <KbnInfoCallout
+            data-test-subj="agentVersionViewUpgradeableNote"
+            title={i18n.translate('xpack.fleet.agentList.versionView.upgradeableNoteTitle', {
+              defaultMessage: 'The "Upgrade available" filter does not apply to this view',
+            })}
+            text={
+              <p>
+                <FormattedMessage
+                  id="xpack.fleet.agentList.versionView.upgradeableNoteText"
+                  defaultMessage="Every version is listed, and versions behind the latest one are marked."
+                />
+              </p>
+            }
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
+      {otherAgents > 0 && (
+        <>
+          <KbnWarningCallout
+            announceOnMount
+            data-test-subj="agentVersionViewOtherAgentsCallout"
+            title={i18n.translate('xpack.fleet.agentList.versionView.otherAgentsTitle', {
+              defaultMessage: "Some versions aren't shown",
+            })}
+            text={
+              <p>
+                <FormattedMessage
+                  id="xpack.fleet.agentList.versionView.otherAgentsText"
+                  defaultMessage="This view lists up to 1,000 versions. {count, plural, one {# agent runs} other {# agents run}} other versions and {count, plural, one {isn't} other {aren't}} included in the groups below. Use the search or filters to narrow the list."
+                  values={{ count: otherAgents }}
+                />
+              </p>
+            }
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
+      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" wrap responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiText size="s" color="subdued" data-test-subj="agentVersionViewSummary">
+            <FormattedMessage
+              id="xpack.fleet.agentList.versionView.summary"
+              defaultMessage="Showing {agents} across {versions}.{latest}"
+              values={{
+                agents: (
+                  <strong>
+                    {otherAgents > 0
+                      ? i18n.translate('xpack.fleet.agentList.versionView.summaryPartialAgents', {
+                          defaultMessage: '{listed} of {total} agents',
+                          values: {
+                            listed: listedAgents.toLocaleString(),
+                            total: (listedAgents + otherAgents).toLocaleString(),
+                          },
+                        })
+                      : i18n.translate('xpack.fleet.agentList.versionView.summaryAgents', {
+                          defaultMessage: '{count, plural, one {# agent} other {# agents}}',
+                          values: { count: totalAgents },
+                        })}
+                  </strong>
+                ),
+                versions: (
+                  <strong>
+                    {i18n.translate('xpack.fleet.agentList.versionView.summaryVersions', {
+                      defaultMessage: '{count, plural, one {# version} other {# versions}}',
+                      values: { count: groups.length },
+                    })}
+                  </strong>
+                ),
+                latest: latestVersion ? (
+                  <>
+                    {' '}
+                    <FormattedMessage
+                      id="xpack.fleet.agentList.versionView.summaryLatest"
+                      defaultMessage="Latest available version: {version}"
+                      values={{ version: <strong>{latestVersion}</strong> }}
+                    />
+                  </>
+                ) : (
+                  ''
+                ),
+              }}
+            />
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup gutterSize="s" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="s"
+                data-test-subj="agentVersionViewExpandAll"
+                onClick={expandAll}
+              >
+                {i18n.translate('xpack.fleet.agentList.versionView.expandAll', {
+                  defaultMessage: 'Expand all',
+                })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="s"
+                data-test-subj="agentVersionViewCollapseAll"
+                onClick={collapseAll}
+              >
+                {i18n.translate('xpack.fleet.agentList.versionView.collapseAll', {
+                  defaultMessage: 'Collapse all',
+                })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiSpacer size="m" />
+      {shownGroups.map((group) => (
+        <React.Fragment key={group.key}>
+          <MinorVersionSection
+            group={group}
+            baseKuery={kuery}
+            isOpen={openMinorKeys.includes(group.key)}
+            onToggle={(isOpen) => onToggleMinor(group.key, isOpen)}
+            openPatchKeys={openPatchKeys}
+            onTogglePatch={onTogglePatch}
+            onShowInList={onShowInList}
+            showInactive={showInactive}
+            showAgentless={showAgentless}
+            agentPoliciesIndexedById={agentPoliciesIndexedById}
+          />
+          <EuiSpacer size="s" />
+        </React.Fragment>
+      ))}
+      {groups.length > shownGroups.length && (
+        <EuiButtonEmpty
+          size="s"
+          data-test-subj="agentVersionViewShowMoreGroups"
+          onClick={() => setVisibleGroups((count) => count + INITIAL_VISIBLE_GROUPS)}
+        >
+          {i18n.translate('xpack.fleet.agentList.versionView.showMoreGroups', {
+            defaultMessage: 'Show {count} more versions',
+            values: { count: groups.length - shownGroups.length },
+          })}
+        </EuiButtonEmpty>
+      )}
+    </>
+  );
+};
