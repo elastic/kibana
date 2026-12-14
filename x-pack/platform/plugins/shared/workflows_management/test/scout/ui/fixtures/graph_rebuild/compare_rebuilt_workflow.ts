@@ -79,14 +79,18 @@ const sortKeys = (value: YamlValue): YamlValue => {
 /**
  * Makes two values that mean the same thing compare equal: `steps['a-b']` and `steps.a-b`, `{{ x }}` and `{{x}}`,
  * and white space around a value. The delimiter is kept: `${{ x }}` keeps the type of `x`, `{{ x }}` is always text.
- * White space inside a value is kept too, so a lost line break is a difference.
+ * White space inside a value is kept too, so a lost line break is a difference; `\r\n` and `\n` are the same line break.
  */
 const normalizeValue = (value: YamlValue): YamlValue => {
   if (typeof value === 'string') {
-    return value
-      .replace(/\[\s*(['"])(.*?)\1\s*\]/g, '.$2')
-      .replace(/\{\{\s*([\s\S]*?)\s*\}\}/g, '{{$1}}')
-      .trim();
+    return (
+      value
+        // How the editor ends a line (the editor the text was typed in decides it) is not what the workflow says.
+        .replace(/\r\n/g, '\n')
+        .replace(/\[\s*(['"])(.*?)\1\s*\]/g, '.$2')
+        .replace(/\{\{\s*([\s\S]*?)\s*\}\}/g, '{{$1}}')
+        .trim()
+    );
   }
   if (Array.isArray(value)) return value.map(normalizeValue);
   if (isObject(value)) {
