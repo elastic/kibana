@@ -483,7 +483,7 @@ export const AdvancedPolicySchema: AdvancedPolicySchemaType[] = [
     documentation: i18n.translate(
       'xpack.securitySolution.endpoint.policy.advanced.linux.advanced.ransomware.canary',
       {
-        defaultMessage: 'Enable diagnostic ransomware canary protection. Default: true.',
+        defaultMessage: 'Enable ransomware canary protection. Default: true.',
       }
     ),
   },
