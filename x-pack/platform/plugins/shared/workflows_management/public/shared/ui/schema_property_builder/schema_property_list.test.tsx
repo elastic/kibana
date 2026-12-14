@@ -374,6 +374,18 @@ describe('SchemaPropertyList', () => {
       expect(screen.getByTestId('schemaProperty-description-host')).toBeInTheDocument();
     });
 
+    it('opens the first question to show what one holds, and keeps the others closed', () => {
+      const second = createEmptyQuestion({ id: 'port', name: 'port', title: 'Port' });
+      renderForm(jest.fn(), [host, second]);
+
+      const isOpen = (id: string) =>
+        within(screen.getByTestId(`schemaProperty-row-${id}`))
+          .queryAllByRole('button', { expanded: true })
+          .some((button) => button.classList.contains('euiAccordion__button'));
+      expect(isOpen('host')).toBe(true);
+      expect(isOpen('port')).toBe(false);
+    });
+
     it('takes the help text away again, and clears what was typed in it', async () => {
       const onChange = renderForm(jest.fn(), [{ ...host, description: 'Be brief' }]);
       expect(screen.getByTestId('schemaProperty-description-host')).toHaveValue('Be brief');

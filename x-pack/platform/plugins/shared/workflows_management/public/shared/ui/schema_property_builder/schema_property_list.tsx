@@ -92,8 +92,11 @@ const PropertyEditor = ({
   dragHandleProps,
   readOnly,
   mode,
+  isFirst,
 }: {
   readonly mode: 'schema' | 'form';
+  /** The first of the list: in the form builder it starts open, to show what a question holds. */
+  readonly isFirst: boolean;
   readonly field: SchemaPropertyField;
   readonly siblings: readonly SchemaPropertyField[];
   readonly depth: number;
@@ -187,8 +190,9 @@ const PropertyEditor = ({
     <EuiPanel hasBorder paddingSize="s" css={{ marginBottom: euiTheme.size.s }}>
       <EuiAccordion
         id={accordionId}
-        // A question opens while it has no label, as when just added; the others start closed.
-        initialIsOpen={!isForm || !field.title?.trim()}
+        // The first question opens to show what one holds, and so does one with no label, as when
+        // just added; the others start closed.
+        initialIsOpen={!isForm || (isFirst && depth === 0) || !field.title?.trim()}
         paddingSize="s"
         buttonContent={buttonContent}
         extraAction={
@@ -752,6 +756,7 @@ export function SchemaPropertyList({
                   dragHandleProps={provided.dragHandleProps ?? undefined}
                   readOnly={readOnly}
                   mode={mode}
+                  isFirst={index === 0}
                 />
               )}
             </EuiDraggable>
