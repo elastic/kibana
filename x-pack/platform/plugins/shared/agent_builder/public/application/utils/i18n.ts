@@ -3035,36 +3035,6 @@ export const labels = {
         'xpack.agentBuilder.agents.form.accessControlModeDefaultAgentReason',
         { defaultMessage: 'The default agent is always accessible to all users.' }
       ),
-      accessLegendPublicLabel: i18n.translate(
-        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPublicLabel',
-        { defaultMessage: 'Public:' }
-      ),
-      accessLegendPublicDescription: i18n.translate(
-        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPublicDescription',
-        { defaultMessage: 'Anyone can view and edit.' }
-      ),
-      accessLegendSharedLabel: i18n.translate(
-        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningSharedLabel',
-        { defaultMessage: 'Shared:' }
-      ),
-      accessLegendSharedDescription: i18n.translate(
-        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningSharedDescription',
-        {
-          defaultMessage:
-            'Anyone can view. Only the owner, an administrator, or people you explicitly grant access to can edit.',
-        }
-      ),
-      accessLegendPrivateLabel: i18n.translate(
-        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPrivateLabel',
-        { defaultMessage: 'Private:' }
-      ),
-      accessLegendPrivateDescription: i18n.translate(
-        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPrivateDescription',
-        {
-          defaultMessage:
-            'Only the owner, an administrator, or people you explicitly grant access to can view and edit.',
-        }
-      ),
       cancelButton: i18n.translate('xpack.agentBuilder.overview.editDetails.cancelButton', {
         defaultMessage: 'Cancel',
       }),
@@ -3074,18 +3044,6 @@ export const labels = {
     },
   },
   aiIndices: {
-    sectionTitle: i18n.translate('xpack.agentBuilder.aiIndices.sectionTitle', {
-      defaultMessage: 'AI Indices',
-    }),
-    sectionDescription: i18n.translate('xpack.agentBuilder.aiIndices.sectionDescription', {
-      defaultMessage: 'Choose which AI Indices this agent retrieves from.',
-    }),
-    notAffectedByElasticCapabilities: i18n.translate(
-      'xpack.agentBuilder.aiIndices.notAffectedByElasticCapabilities',
-      {
-        defaultMessage: 'Not affected by Elastic capabilities; retrieval is configured only here.',
-      }
-    ),
     defaultIndicesLabel: i18n.translate('xpack.agentBuilder.aiIndices.defaultIndicesLabel', {
       defaultMessage: 'Default indices',
     }),

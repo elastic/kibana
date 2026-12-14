@@ -21,27 +21,38 @@ jest.mock('../../../hooks/use_is_context_engine_enabled', () => ({
 jest.mock('../../../hooks/ai_indices/use_list_ai_indices', () => ({
   useListAiIndices: () => ({
     aiIndices: mockAvailableAiIndices,
-    isLoading: false,
-    error: undefined,
+    isLoading: mockListLoading,
+    error: mockListError,
   }),
 }));
 jest.mock('../../../hooks/ai_indices/use_agent_ai_indices_by_id', () => ({
   useAgentAiIndicesById: () => ({
     aiIndices: mockAgentAiIndices,
     isLoading: false,
-    error: undefined,
+    error: mockAgentAiIndicesError,
   }),
 }));
 
 const AGENT_ID = 'my-agent';
+const LONG_ID =
+  'sales-outreach-emails-call-notes-and-meeting-summaries-for-every-account-owned-by-field-sales';
+const LONG_DESCRIPTION =
+  'Outreach emails, call notes and meeting summaries for every account owned by the field sales ' +
+  'organisation, refreshed nightly and enriched with opportunity stage, renewal date and owner.';
 
 let mockIsContextEngineEnabled = true;
 let mockAgentAiIndices: Array<{ id: string; is_default: boolean }> = [];
+let mockAgentAiIndicesError: Error | undefined;
 let mockAvailableAiIndices: Array<{ id: string; description?: string; managed: boolean }> = [];
+let mockListError: Error | undefined;
+let mockListLoading = false;
 
 const onSubmit = jest.fn();
 
-const TestForm: React.FC<{ assignedIds?: string[] }> = ({ assignedIds = [] }) => {
+const TestForm: React.FC<{ assignedIds?: string[]; isDisabled?: boolean }> = ({
+  assignedIds = [],
+  isDisabled = false,
+}) => {
   const form = useForm<AgentSettingsFormValues>({
     defaultValues: { configuration: { ai_indices: assignedIds } },
   });
@@ -49,7 +60,7 @@ const TestForm: React.FC<{ assignedIds?: string[] }> = ({ assignedIds = [] }) =>
   return (
     <FormProvider {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)}>
-        <AiIndicesSection agentId={AGENT_ID} />
+        <AiIndicesSection agentId={AGENT_ID} isDisabled={isDisabled} />
         <button type="submit">submit</button>
       </form>
     </FormProvider>
@@ -65,6 +76,16 @@ const renderSection = (props: Parameters<typeof TestForm>[0] = {}) =>
     </EuiProvider>
   );
 
+const comboBox = () => screen.getByTestId('agentBuilderAdditionalAiIndices');
+const openList = async () => {
+  await userEvent.click(within(comboBox()).getByTestId('comboBoxToggleListButton'));
+  return screen.findByRole('listbox');
+};
+const optionFor = (id: string) => screen.getByTestId(`agentBuilderAiIndexOption-${id}`);
+const removePill = async (id: string) =>
+  userEvent.click(
+    within(screen.getByTestId(`agentBuilderSelectedAiIndex-${id}`)).getByRole('button')
+  );
 const submittedAiIndices = () => onSubmit.mock.calls[0][0].configuration.ai_indices;
 
 describe('AiIndicesSection', () => {
@@ -72,7 +93,14 @@ describe('AiIndicesSection', () => {
     jest.clearAllMocks();
     mockIsContextEngineEnabled = true;
     mockAgentAiIndices = [];
-    mockAvailableAiIndices = [{ id: 'sales-outreach', managed: false }];
+    mockAgentAiIndicesError = undefined;
+    mockListError = undefined;
+    mockListLoading = false;
+    mockAvailableAiIndices = [
+      { id: 'elastic-ai-index', description: 'Ready', managed: false },
+      { id: 'sales-outreach', description: 'Ready', managed: false },
+      { id: 'nightshift', managed: true },
+    ];
   });
 
   it('renders nothing when the Context Engine is off', () => {
@@ -83,39 +111,209 @@ describe('AiIndicesSection', () => {
     expect(screen.queryByTestId('agentSettingsAiIndicesSection')).not.toBeInTheDocument();
   });
 
-  it('renders the panel when the Context Engine is on', () => {
+  it('renders the section when the Context Engine is on', () => {
     renderSection();
 
     expect(screen.getByTestId('agentSettingsAiIndicesSection')).toBeInTheDocument();
   });
 
-  it('lists the AI indices the agent type contributes', () => {
-    mockAgentAiIndices = [{ id: 'sig-events', is_default: true }];
+  it('shows a callout when the AI Indices list failed to load', () => {
+    mockListError = new Error('boom');
 
     renderSection();
 
-    expect(screen.getByTestId('agentBuilderDefaultAiIndex-sig-events')).toBeInTheDocument();
+    expect(screen.getByTestId('agentBuilderAiIndicesLoadError')).toBeInTheDocument();
   });
 
-  it('submits the AI indices the user picks', async () => {
+  it('shows a callout when the default AI Indices failed to load', () => {
+    mockAgentAiIndicesError = new Error('boom');
+
     renderSection();
 
-    await userEvent.click(
-      within(screen.getByTestId('agentBuilderAdditionalAiIndices')).getByTestId(
-        'comboBoxToggleListButton'
-      )
-    );
-    await userEvent.click(await screen.findByTestId('agentBuilderAiIndexOption-sales-outreach'));
-    await userEvent.click(screen.getByText('submit'));
-
-    expect(submittedAiIndices()).toEqual(['sales-outreach']);
+    expect(screen.getByTestId('agentBuilderAiIndicesLoadError')).toBeInTheDocument();
   });
 
-  it('keeps the assigned AI indices when nothing is changed', async () => {
-    renderSection({ assignedIds: ['sales-outreach'] });
+  describe('default indices', () => {
+    it('are listed as badges', () => {
+      mockAgentAiIndices = [{ id: 'sig-events', is_default: true }];
 
-    await userEvent.click(screen.getByText('submit'));
+      renderSection();
 
-    expect(submittedAiIndices()).toEqual(['sales-outreach']);
+      expect(screen.getByTestId('agentBuilderDefaultAiIndex-sig-events')).toHaveTextContent(
+        'sig-events (default)'
+      );
+    });
+
+    it('are hidden when the agent type contributes none', () => {
+      renderSection();
+
+      expect(screen.queryByTestId('agentBuilderDefaultAiIndices')).not.toBeInTheDocument();
+    });
+
+    // The runtime prompt omits a default the user cannot see, so the badge alone would mislead.
+    it('are flagged when not listed for this user', () => {
+      mockAgentAiIndices = [
+        { id: 'sig-events', is_default: true },
+        { id: 'elastic-ai-index', is_default: true },
+      ];
+
+      renderSection();
+
+      expect(screen.getByTestId('agentBuilderDefaultAiIndex-sig-events')).toBeInTheDocument();
+      expect(screen.getByTestId('agentBuilderUnavailableDefaultAiIndices')).toHaveTextContent(
+        'Not available to you in this space: sig-events'
+      );
+    });
+
+    it('are not flagged while the list is loading', () => {
+      mockAgentAiIndices = [{ id: 'sig-events', is_default: true }];
+      mockListLoading = true;
+
+      renderSection();
+
+      expect(
+        screen.queryByTestId('agentBuilderUnavailableDefaultAiIndices')
+      ).not.toBeInTheDocument();
+    });
+
+    // They already apply, so offering them again would let the user store a redundant id whose
+    // removal changes nothing on screen.
+    it('are not offered as additional indices', async () => {
+      mockAgentAiIndices = [{ id: 'sig-events', is_default: true }];
+      mockAvailableAiIndices = [...mockAvailableAiIndices, { id: 'sig-events', managed: true }];
+
+      renderSection();
+      await openList();
+
+      expect(screen.queryByTestId('agentBuilderAiIndexOption-sig-events')).not.toBeInTheDocument();
+    });
+
+    it('are never written back onto the agent', async () => {
+      mockAgentAiIndices = [{ id: 'sig-events', is_default: true }];
+
+      renderSection({ assignedIds: ['sales-outreach'] });
+
+      await userEvent.click(screen.getByText('submit'));
+
+      expect(submittedAiIndices()).toEqual(['sales-outreach']);
+    });
+
+    // An id in both layers has no pill of its own, so an edit must not silently drop it from the
+    // agent's configuration: it would stop applying if the type ever stops contributing it.
+    it('survive on the agent when the selection changes, if also assigned', async () => {
+      mockAgentAiIndices = [{ id: 'sig-events', is_default: true }];
+
+      renderSection({ assignedIds: ['sig-events', 'sales-outreach'] });
+      await removePill('sales-outreach');
+      await userEvent.click(screen.getByText('submit'));
+
+      expect(submittedAiIndices()).toEqual(['sig-events']);
+    });
+  });
+
+  describe('additional indices', () => {
+    it('submits the id list when one is picked', async () => {
+      renderSection();
+      await openList();
+
+      await userEvent.click(optionFor('sales-outreach'));
+      await userEvent.click(screen.getByText('submit'));
+
+      expect(submittedAiIndices()).toEqual(['sales-outreach']);
+    });
+
+    it('shows the assigned ones as pills, not as options', async () => {
+      renderSection({ assignedIds: ['sales-outreach'] });
+
+      expect(screen.getByTestId('agentBuilderSelectedAiIndex-sales-outreach')).toBeInTheDocument();
+
+      await openList();
+
+      expect(
+        screen.queryByTestId('agentBuilderAiIndexOption-sales-outreach')
+      ).not.toBeInTheDocument();
+    });
+
+    it('submits without the id when its pill is removed', async () => {
+      renderSection({ assignedIds: ['sales-outreach', 'elastic-ai-index'] });
+
+      await removePill('sales-outreach');
+      await userEvent.click(screen.getByText('submit'));
+
+      expect(submittedAiIndices()).toEqual(['elastic-ai-index']);
+    });
+
+    it('describes each option in the list', async () => {
+      renderSection();
+      await openList();
+
+      expect(screen.getAllByText('Ready').length).toBe(2);
+    });
+
+    // A description rendered beside the name squeezes it out of the row once it grows long enough,
+    // so both must live in the same stacked block.
+    it('keeps the name readable next to a long description', async () => {
+      mockAvailableAiIndices = [
+        { id: 'sales-outreach', description: LONG_DESCRIPTION, managed: false },
+      ];
+
+      renderSection();
+      await openList();
+
+      const option = within(optionFor('sales-outreach'));
+      expect(option.getByTestId('agentBuilderAiIndexOptionName-sales-outreach')).toHaveTextContent(
+        'sales-outreach'
+      );
+      expect(
+        option.getByTestId('agentBuilderAiIndexOptionDescription-sales-outreach')
+      ).toHaveTextContent(LONG_DESCRIPTION);
+    });
+
+    // Rows size to their content and the list is capped at 200px, so without a clamp one verbose
+    // index fills the dropdown. jsdom drops `-webkit-line-clamp`; the wrapper is the only proxy.
+    it('clamps a long name and description so one option cannot fill the dropdown', async () => {
+      mockAvailableAiIndices = [{ id: LONG_ID, description: LONG_DESCRIPTION, managed: false }];
+
+      renderSection();
+      await openList();
+
+      const option = within(optionFor(LONG_ID));
+      const name = option.getByTestId(`agentBuilderAiIndexOptionName-${LONG_ID}`);
+      const description = option.getByTestId(`agentBuilderAiIndexOptionDescription-${LONG_ID}`);
+
+      expect(name).toHaveClass('euiTextBlockTruncate');
+      expect(description).toHaveClass('euiTextBlockTruncate');
+      // What the clamp hides stays reachable on hover.
+      expect(name).toHaveAttribute('title', LONG_ID);
+      expect(description).toHaveAttribute('title', LONG_DESCRIPTION);
+    });
+
+    it('is disabled when the user cannot edit the agent', () => {
+      renderSection({ isDisabled: true });
+
+      expect(within(comboBox()).getByTestId('comboBoxSearchInput')).toBeDisabled();
+    });
+
+    // The API does not validate stored ids, so an agent can reference an index that was deleted.
+    // Dropping those on save would lose configuration.
+    it('keeps assigned ids the Context Engine does not know about and flags them', async () => {
+      renderSection({ assignedIds: ['deleted-index', 'sales-outreach'] });
+
+      expect(screen.getByTestId('agentBuilderSelectedAiIndex-deleted-index')).toBeInTheDocument();
+      expect(screen.getByTestId('agentBuilderUnavailableAiIndices')).toHaveTextContent(
+        'Not available to you in this space: deleted-index'
+      );
+
+      await userEvent.click(screen.getByText('submit'));
+
+      expect(submittedAiIndices()).toEqual(['deleted-index', 'sales-outreach']);
+    });
+
+    it('does not flag anything while the list is loading', () => {
+      mockListLoading = true;
+      renderSection({ assignedIds: ['sales-outreach'] });
+
+      expect(screen.queryByTestId('agentBuilderUnavailableAiIndices')).not.toBeInTheDocument();
+    });
   });
 });

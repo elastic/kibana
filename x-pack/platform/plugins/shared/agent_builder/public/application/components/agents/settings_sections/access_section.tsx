@@ -11,7 +11,6 @@ import {
   EuiFlexItem,
   EuiFormRow,
   EuiIcon,
-  EuiSpacer,
   EuiSuperSelect,
   EuiText,
 } from '@elastic/eui';
@@ -117,12 +116,6 @@ const accessControlModeOptions = [
   },
 ];
 
-const legendRows = [
-  [sectionLabels.accessLegendPublicLabel, sectionLabels.accessLegendPublicDescription],
-  [sectionLabels.accessLegendSharedLabel, sectionLabels.accessLegendSharedDescription],
-  [sectionLabels.accessLegendPrivateLabel, sectionLabels.accessLegendPrivateDescription],
-];
-
 export const AccessSection: React.FC<AccessSectionProps> = ({
   canChangeAccessControlMode,
   agentId,
@@ -166,21 +159,6 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
           )}
         />
       </EuiFormRow>
-      <EuiSpacer size="s" />
-      <EuiFlexGroup
-        direction="column"
-        gutterSize="xs"
-        responsive={false}
-        data-test-subj="agentSettingsAccessLegend"
-      >
-        {legendRows.map(([label, description]) => (
-          <EuiFlexItem key={label} grow={false}>
-            <EuiText size="s" color="subdued">
-              <strong>{label}</strong> {description}
-            </EuiText>
-          </EuiFlexItem>
-        ))}
-      </EuiFlexGroup>
       {children}
     </AgentSettingsSection>
   );
