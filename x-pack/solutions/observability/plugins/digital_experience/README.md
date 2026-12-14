@@ -335,6 +335,25 @@ on serverless and stateful.
   retry, and the toolbar's refresh reloads it. Start and end points differ between tools, so these
   numbers won't match the Play Console's or Xcode Organizer's, and an SDK started late in the app's
   launch shortens cold starts or turns them into warm ones.
+- **Request KPIs.** The Health summary also has the browser's **Failed HTTP requests** (the share of
+  requests with a known outcome that failed, `SUM(http_failed_request_count) /
+  SUM(http_request_count)`) and **Avg request latency** (`SUM(http_request_duration.sum_ms) /
+  SUM(http_request_duration.count)`), each null without requests, compared with the previous period.
+  Like every tile they read the session summaries, so a session that overlaps the range counts all
+  of its requests. The summaries count requests as the Network tab classifies them (a 4xx or 5xx
+  status, or no status with an error span status), each span once, so a retried export doesn't
+  weigh twice: the counts by distinct `span.id`, and the duration from a second query of the batch
+  (`mobileSessionRequestDurationQuery`, a `SessionsPlatform.supplementQueries` entry) that takes one
+  duration per trace and span id before summing per session, and whose row per session joins the
+  summary row by `service` and `session`; it reads only the client spans of the traces of the
+  sessions the summary query returned, passed as a Query DSL `terms` filter so its statement does
+  not grow with the batch, and a negative duration counts as none. Requests the SDKs
+  mark as cancelled (`HTTP_CANCELLED_ERROR_TYPES`, empty until the marker is agreed) are left out.
+  The tiles and the tab use the same definition, but needn't match: the tab counts each request at
+  its own time. Mobile summaries stay at version 1 while the feature is in preview, so summaries
+  written before a change to what a field means keep the old values until they're rebuilt; locally,
+  reset the `digital-experience-sessions-mobile-*` indices, their template and the sessions task's
+  state. Outside preview, such a change needs a version bump.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
   health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
   ANR, which EDOT Android reports when the main thread doesn't respond within the system's
@@ -1432,6 +1451,8 @@ uppercase ids), and the query filters each id as sent, lowercased and uppercased
 (by `elastic.error.kind`), `hang_duration_bins` (hangs per `HANG_DURATION_BINS` bin, from
 `elastic.error.duration`), `hang_thresholds_ms` (the distinct `elastic.error.threshold` of its hangs)
 and `app_start.cold` / `app_start.warm` (`sum_ms` and `count` of starts within `MAX_APP_START_MS`).
+`http_request_duration` (`sum_ms` and `count` of the HTTP request spans that report a duration, each
+span once) is shaped like `app_start.<type>`.
 
 #### Companions
 

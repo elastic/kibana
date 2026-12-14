@@ -81,6 +81,8 @@ const KPIS: MobileKpisResponse = {
   crashFreeSessions: { value: 0.995, previous: 0.985, delta: 0.01 },
   crashFreeUsers: { value: 0.975, previous: 0.99, delta: -0.015 },
   errorRate: { value: 0.5, previous: 0.25, delta: 0.25 },
+  failedHttpRequests: { value: 0.04, previous: 0.02, delta: 0.02 },
+  requestLatency: { value: 350, previous: 500, delta: -150 },
   coldStart: { value: 2000, previous: 1500, delta: 500, count: 3, previousCount: 2 },
   warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
   platforms: ['android', 'ios'],
