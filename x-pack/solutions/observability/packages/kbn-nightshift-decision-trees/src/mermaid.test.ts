@@ -8,6 +8,7 @@
 import {
   applyEvidenceMetadata,
   extractMermaid,
+  findDisconnectedNodeIds,
   parseEdgeCondition,
   parseMermaidDecisionTree,
   parseStoredDecisionTree,
@@ -168,6 +169,19 @@ describe('parseMermaidDecisionTree', () => {
     );
 
     expect(tree.nodes.find((node) => node.node_id === 'S1')?.label).toBe('Checkout latency');
+  });
+});
+
+describe('findDisconnectedNodeIds', () => {
+  it('returns the nodes parseMermaidDecisionTree would prune', () => {
+    const text = `flowchart TD
+    S1([First]) --> E1[Step]
+    S3([Isolated]) --> E6[Other]`;
+    expect(findDisconnectedNodeIds(text).sort()).toEqual(['E6', 'S3']);
+  });
+
+  it('returns nothing for a connected graph', () => {
+    expect(findDisconnectedNodeIds('flowchart TD\n  S1([A]) --> E1[B]')).toEqual([]);
   });
 });
 

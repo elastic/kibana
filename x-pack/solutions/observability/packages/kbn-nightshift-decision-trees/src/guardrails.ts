@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { parseMermaidDecisionTree } from './mermaid';
+import { findDisconnectedNodeIds, parseMermaidDecisionTree } from './mermaid';
 import type { DecisionTreeView } from './types';
 
 /** A submission may drop at most this share of the original node IDs. */
@@ -192,6 +192,29 @@ export const enforceMinimumGraph = (tree: DecisionTreeView): void => {
       `New decision tree ${tree.tree_id} must include a symptom node, an end node, and at least one edge`
     );
   }
+};
+
+/**
+ * Rejects a submission with more than one connected component. The parser keeps only the
+ * component of the first symptom root, so anything else would be dropped silently on persist.
+ */
+export const enforceConnectedGraph = ({
+  treeId,
+  newMermaid,
+}: {
+  treeId: string;
+  newMermaid: string;
+}): void => {
+  const disconnected = findDisconnectedNodeIds(newMermaid);
+  if (disconnected.length === 0) {
+    return;
+  }
+  throw new DecisionTreeValidationError(
+    treeId,
+    `Decision tree ${treeId} has nodes that are not connected to the main graph: ` +
+      `${disconnected.join(', ')}. Connect them to the existing graph (for example by linking ` +
+      `the branch into a shared node) or remove them; disconnected branches are not saved.`
+  );
 };
 
 /** Rejects evidence metadata that still carries raw `MEM_*` handles. */
