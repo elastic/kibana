@@ -279,4 +279,57 @@ describe('bundleSpec', () => {
 
     await expect(bundleSpec(document, { url: ROOT, load })).rejects.toThrow(message);
   });
+
+  it('points a ref to a missing file at the component of the same name', async () => {
+    // Zendesk's bundled spec keeps `$ref: ResourceCollectionAutomationDefinition.yaml` next to
+    // the component it was inlined as; the file itself isn't published.
+    const document = {
+      openapi: '3.0.3',
+      paths: {
+        '/a': { get: { responses: { '200': ok({ $ref: '#/components/schemas/Payload' }) } } },
+      },
+      components: {
+        schemas: {
+          Definition: { type: 'string' },
+          Payload: {
+            type: 'object',
+            properties: {
+              items: { type: 'object', additionalProperties: { $ref: 'Definition.yaml' } },
+            },
+          },
+        },
+      },
+    };
+
+    const bundled = await bundleSpec(document, { url: ROOT, load: loaderFor({}) });
+
+    expect(bundled.components).toEqual({
+      schemas: {
+        Definition: { type: 'string' },
+        Payload: {
+          type: 'object',
+          properties: {
+            items: {
+              type: 'object',
+              additionalProperties: { $ref: '#/components/schemas/Definition' },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('loads a file that exists even when a component has its name', async () => {
+    const document = {
+      openapi: '3.0.3',
+      paths: { '/a': { get: { responses: { '200': ok({ $ref: 'Definition.yaml' }) } } } },
+      components: { schemas: { Definition: { type: 'string' } } },
+    };
+    const load = loaderFor({ 'https://example.com/api/Definition.yaml': { type: 'integer' } });
+
+    const bundled = await bundleSpec(document, { url: ROOT, load });
+
+    expect(bundled.components).toHaveProperty(['schemas', 'Definition'], { type: 'string' });
+    expect(bundled.components).toHaveProperty(['schemas', 'api_Definition'], { type: 'integer' });
+  });
 });

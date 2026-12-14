@@ -196,6 +196,32 @@ export const bundleSpec = async (
     return componentRef;
   };
 
+  /**
+   * A bundled spec can keep a ref to the file a component came from (Zendesk's
+   * `$ref: ResourceCollectionAutomationDefinition.yaml`) after inlining that file as a
+   * component of the same name. When such a file can't be loaded, the ref points at that
+   * component instead.
+   */
+  const ownComponentFor = async (
+    target: RefTarget,
+    trail: readonly string[]
+  ): Promise<string | undefined> => {
+    const container = containerOf(swagger2, sectionFor(trail));
+    if (target.tokens.length > 0 || container === undefined || isPathItem(trail)) {
+      return undefined;
+    }
+    const name = fileStem(target.url);
+    if (getAtTokens(document, [...container, name]) === undefined) {
+      return undefined;
+    }
+    try {
+      await loadDocument(target.url);
+      return undefined;
+    } catch {
+      return `#${toPointer([...container, name])}`;
+    }
+  };
+
   const bundle = async (
     node: unknown,
     base: string,
@@ -223,6 +249,10 @@ export const bundleSpec = async (
         ...bundledSiblings,
         $ref: base === rootUrl ? ref : `#${toPointer(target.tokens)}`,
       };
+    }
+    const ownComponent = await ownComponentFor(target, trail);
+    if (ownComponent !== undefined) {
+      return { ...bundledSiblings, $ref: ownComponent };
     }
     const componentRef = isPathItem(trail) ? undefined : await componentRefFor(target, ref, trail);
     if (componentRef === undefined) {
