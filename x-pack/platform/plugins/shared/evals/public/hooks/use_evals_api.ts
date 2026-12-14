@@ -16,6 +16,7 @@ import {
   EVALS_EXPERIMENT_SCORES_URL,
   EVALS_EXPERIMENT_DATASET_EXAMPLES_URL,
   EVALS_EXPERIMENT_EXAMPLE_DETAILS_URL,
+  EVALS_EXPERIMENT_EXAMPLE_TRANSCRIPT_URL,
   EVALS_EXPERIMENTS_COMPARE_URL,
   EVALS_EXAMPLE_SCORES_URL,
   EVALS_TRACE_URL,
@@ -28,6 +29,7 @@ import {
   EVALS_DATASET_EXAMPLE_URL,
   API_VERSIONS,
   type DatasetMaturity,
+  type GetEvaluationExperimentExampleTranscriptResponse,
   type GetEvaluationDatasetsResponse,
   type GetEvaluationDatasetsRequestQuery,
   type GetEvaluationDatasetResponse,
@@ -676,6 +678,48 @@ export const useExperimentExampleDetails = (
       }
       return services.http!.get<GetEvaluationExperimentExampleDetailsResponse>(url, {
         query,
+        version: API_VERSIONS.internal.v1,
+      });
+    },
+    enabled:
+      (options.enabled ?? false) &&
+      experimentId.length > 0 &&
+      datasetId.length > 0 &&
+      exampleId.length > 0,
+    staleTime: Infinity,
+    refetchInterval: false,
+  });
+};
+
+/** The stored transcript of a multi-turn example repetition and the scores of its turns. */
+export const useExampleTranscript = (
+  experimentId: string,
+  datasetId: string,
+  exampleId: string,
+  repetitionIndex: number,
+  executionId?: string,
+  options: ExperimentExampleDetailsOptions = {}
+) => {
+  const { services } = useKibana();
+
+  return useQuery({
+    queryKey: queryKeys.experiments.exampleTranscript(
+      experimentId,
+      datasetId,
+      exampleId,
+      repetitionIndex,
+      executionId
+    ),
+    queryFn: async (): Promise<GetEvaluationExperimentExampleTranscriptResponse> => {
+      const url = EVALS_EXPERIMENT_EXAMPLE_TRANSCRIPT_URL.replace(
+        '{experimentId}',
+        encodeURIComponent(experimentId)
+      )
+        .replace('{datasetId}', encodeURIComponent(datasetId))
+        .replace('{exampleId}', encodeURIComponent(exampleId))
+        .replace('{repetitionIndex}', String(repetitionIndex));
+      return services.http!.get<GetEvaluationExperimentExampleTranscriptResponse>(url, {
+        query: executionId ? { execution_id: executionId } : {},
         version: API_VERSIONS.internal.v1,
       });
     },

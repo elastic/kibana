@@ -38,7 +38,13 @@ import type {
   EvaluationExperimentExamplePreview,
   EvaluationScoreDocument,
 } from '@kbn/evals-common';
-import { useExperimentExampleDetails } from '../../hooks/use_evals_api';
+import { useExampleTranscript, useExperimentExampleDetails } from '../../hooks/use_evals_api';
+import {
+  TranscriptFlyout,
+  TurnScoresTable,
+  getCombinedTurnScores,
+  type ExampleRepetitionRef,
+} from '../transcript_view';
 import * as i18n from './translations';
 
 const formatScore = (score: number | null | undefined) =>
@@ -412,6 +418,67 @@ const PreviewJsonDetail: React.FC<{
   );
 };
 
+/**
+ * Multi-turn examples store a transcript instead of the task output, so a repetition with no
+ * output preview checks for one and offers it in place of the output.
+ */
+const OutputCell: React.FC<{
+  detailsContext: ExampleDetailsContext;
+  previews?: EvaluationExperimentExamplePreview[];
+  onOpenTranscript: (example: ExampleRepetitionRef) => void;
+}> = ({ detailsContext, previews, onOpenTranscript }) => {
+  const { experimentId, datasetId, executionId, exampleId, repetitionIndex } = detailsContext;
+  const hasOutputPreview = Boolean(
+    previews?.find((preview) => preview.repetition_index === repetitionIndex)?.output
+  );
+  const { data, isLoading } = useExampleTranscript(
+    experimentId,
+    datasetId,
+    exampleId,
+    repetitionIndex,
+    executionId,
+    { enabled: !hasOutputPreview }
+  );
+  const transcript = data?.transcript;
+
+  if (!hasOutputPreview && isLoading) {
+    return <EuiLoadingSpinner size="s" />;
+  }
+
+  if (!transcript) {
+    return <PreviewJsonDetail field="output" previews={previews} detailsContext={detailsContext} />;
+  }
+
+  const turnCount = transcript.conversations.reduce((total, { turns }) => total + turns.length, 0);
+  return (
+    <EuiFlexGroup direction="column" gutterSize="xs" alignItems="flexStart">
+      <EuiFlexItem grow={false}>
+        <EuiText size="xs">
+          {i18n.getTranscriptSummary(turnCount, transcript.conversations.length)}
+        </EuiText>
+      </EuiFlexItem>
+      {transcript.failure && (
+        <EuiFlexItem grow={false}>
+          <EuiBadge color="danger">
+            {i18n.getTranscriptFailedBadge(transcript.failure.phase)}
+          </EuiBadge>
+        </EuiFlexItem>
+      )}
+      <EuiFlexItem grow={false}>
+        <EuiButtonEmpty
+          size="xs"
+          flush="left"
+          iconType="comment"
+          onClick={() => onOpenTranscript(detailsContext)}
+          data-test-subj="evalsViewTranscriptButton"
+        >
+          {i18n.VIEW_TRANSCRIPT}
+        </EuiButtonEmpty>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+};
+
 const EvaluatorScoreAccordion: React.FC<{
   score: EvaluationScoreDocument;
   exampleId: string;
@@ -426,6 +493,7 @@ const EvaluatorScoreAccordion: React.FC<{
   const hasExplanation = evaluator.explanation != null && evaluator.explanation.length > 0;
   const hasMetadata = hasNonEmptyMetadata(evaluator.metadata);
   const hasTraceId = evaluator.trace_id != null && evaluator.trace_id.length > 0;
+  const turnScores = getCombinedTurnScores(evaluator.metadata);
   const hasDetails = hasExplanation || hasMetadata || hasTraceId;
 
   const buttonContent = (
@@ -475,6 +543,15 @@ const EvaluatorScoreAccordion: React.FC<{
               <strong>{i18n.EVALUATOR_EXPLANATION}</strong>
             </EuiText>
             <EuiText size="xs">{evaluator.explanation}</EuiText>
+            <EuiSpacer size="xs" />
+          </>
+        )}
+        {turnScores && (
+          <>
+            <EuiText size="xs" color="subdued">
+              <strong>{i18n.EVALUATOR_TURN_SCORES}</strong>
+            </EuiText>
+            <TurnScoresTable turns={turnScores} />
             <EuiSpacer size="xs" />
           </>
         )}
@@ -605,6 +682,7 @@ export const ExampleScoresTable: React.FC<ExampleScoresTableProps> = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const [selectedRepetitions, setSelectedRepetitions] = useState<Record<string, number>>({});
+  const [openTranscript, setOpenTranscript] = useState<ExampleRepetitionRef | null>(null);
 
   const selectedRowClassName = useMemo(
     () =>
@@ -775,9 +853,8 @@ export const ExampleScoresTable: React.FC<ExampleScoresTableProps> = ({
         _scoresByRepetition: ExampleScoreRow['scoresByRepetition'],
         row: ExampleScoreRow
       ) => (
-        <PreviewJsonDetail
+        <OutputCell
           key={`output-${row.exampleId}-${getSelectedRepetitionIndex(row)}`}
-          field="output"
           previews={row.previews}
           detailsContext={{
             experimentId,
@@ -786,6 +863,7 @@ export const ExampleScoresTable: React.FC<ExampleScoresTableProps> = ({
             exampleId: row.exampleId,
             repetitionIndex: getSelectedRepetitionIndex(row),
           }}
+          onOpenTranscript={setOpenTranscript}
         />
       ),
     },
@@ -856,21 +934,33 @@ export const ExampleScoresTable: React.FC<ExampleScoresTableProps> = ({
   ];
 
   return (
-    <EuiBasicTable
-      items={rows}
-      itemId="exampleId"
-      itemIdToExpandedRowMap={itemIdToExpandedRowMap}
-      columns={columns}
-      tableLayout="auto"
-      noItemsMessage={i18n.EMPTY_TABLE_MESSAGE}
-      tableCaption={i18n.TABLE_CAPTION}
-      rowProps={(row) => ({
-        id: `evalsExampleRow-${row.exampleId}`,
-        className:
-          selectedExampleId && row.exampleId === selectedExampleId
-            ? selectedRowClassName
-            : undefined,
-      })}
-    />
+    <>
+      <EuiBasicTable
+        items={rows}
+        itemId="exampleId"
+        itemIdToExpandedRowMap={itemIdToExpandedRowMap}
+        columns={columns}
+        tableLayout="auto"
+        noItemsMessage={i18n.EMPTY_TABLE_MESSAGE}
+        tableCaption={i18n.TABLE_CAPTION}
+        rowProps={(row) => ({
+          id: `evalsExampleRow-${row.exampleId}`,
+          className:
+            selectedExampleId && row.exampleId === selectedExampleId
+              ? selectedRowClassName
+              : undefined,
+        })}
+      />
+      {openTranscript && (
+        <TranscriptFlyout
+          example={openTranscript}
+          onClose={() => setOpenTranscript(null)}
+          onTraceClick={(traceId) => {
+            setOpenTranscript(null);
+            onTraceClick(traceId, openTranscript.exampleId);
+          }}
+        />
+      )}
+    </>
   );
 };
