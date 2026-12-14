@@ -8,6 +8,7 @@
 import { distance } from 'fastest-levenshtein';
 import { isVisibleSearchSource } from '@kbn/agent-builder-common';
 import type { ESQLCallbacks } from '@kbn/esql-types';
+import { matchWildcardPattern } from '@kbn/std';
 
 /** Above this many names, the prompt shows data streams by family instead of one by one. */
 export const MAX_LISTED_SOURCES = 500;
@@ -16,10 +17,25 @@ const MAX_LISTED_SIBLINGS = 100;
 /** `{type}-{dataset}-{namespace}` data streams, grouped by type and the dataset's first word. */
 const DATA_STREAM_FAMILY = /^((?:logs|metrics|traces|synthetics|profiling)-[^.-]+)/;
 const NAME_END = /[^-._]*$/;
+const NAME_WORD = /[a-z0-9]+/g;
+/** Words this short say little about which data a request is about. */
+const MIN_WORD_LENGTH = 3;
+/** Shorter words must match exactly; longer ones may differ in ending ("metric", "metrics"). */
+const MIN_PREFIX_LENGTH = 4;
 
 /**
- * Lists the names of every source the user can query: indices, aliases, data streams, and
- * views and datasets when included. Returns undefined when the sources cannot be listed.
+ * The names a query may switch to: visible sources (system dot-sources only when allow-listed)
+ * on the local cluster, once each. The prompt lists the same names, so the model is never
+ * accepted for a source it could not be shown.
+ */
+export const getSwitchableSources = (names: string[]): string[] => [
+  ...new Set(names.filter((name) => !name.includes(':') && isVisibleSearchSource(name))),
+];
+
+/**
+ * Lists the names of every source the user can query and the model may switch to: indices,
+ * aliases, data streams, and views and datasets when included, filtered by
+ * {@link getSwitchableSources}. Returns undefined when the sources cannot be listed.
  */
 export const listSourceNames = async ({
   callbacks,
@@ -39,13 +55,11 @@ export const listSourceNames = async ({
       includeViews && callbacks.getViews ? callbacks.getViews() : undefined,
       includeDatasets && callbacks.getDatasets ? callbacks.getDatasets() : undefined,
     ]);
-    return [
-      ...new Set([
-        ...sources.map(({ name }) => name),
-        ...(views?.views ?? []).map(({ name }) => name),
-        ...(datasets?.datasets ?? []).map(({ name }) => name),
-      ]),
-    ];
+    return getSwitchableSources([
+      ...sources.map(({ name }) => name),
+      ...(views?.views ?? []).map(({ name }) => name),
+      ...(datasets?.datasets ?? []).map(({ name }) => name),
+    ]);
   } catch {
     return undefined;
   }
@@ -67,6 +81,27 @@ const getFamilyPrefixes = (currentTarget: string): string[] =>
     .filter(Boolean);
 
 /**
+ * The pattern that reads exactly the members of a family among all visible names, e.g.
+ * `logs-nginx.*-*` for `logs-nginx.access-default` and `logs-nginx.error-default`, which does not
+ * read `logs-nginx_ingress_controller.*`. Undefined when no such pattern exists.
+ */
+const getFamilyPattern = (
+  family: string,
+  members: string[],
+  visible: string[]
+): string | undefined => {
+  const separators = new Set(members.map((member) => member[family.length]));
+  if (separators.size !== 1) {
+    return undefined;
+  }
+  const pattern = separators.has('.') ? `${family}.*-*` : `${family}-*`;
+  const matches = visible.filter((name) => matchWildcardPattern({ pattern, str: name }));
+  return matches.length === members.length && members.every((member) => matches.includes(member))
+    ? pattern
+    : undefined;
+};
+
+/**
  * The source names to show the model, so it can switch sources without inventing names. Every
  * visible local name is listed while there are at most {@link MAX_LISTED_SOURCES}. Above that,
  * the current source's family is listed one by one (the closest names first, e.g. `logs-feb` for
@@ -78,9 +113,7 @@ export const listSourcesForPrompt = (
   currentTarget: string,
   limit = MAX_LISTED_SOURCES
 ): string[] => {
-  const visible = [
-    ...new Set(names.filter((name) => !name.includes(':') && isVisibleSearchSource(name))),
-  ].sort();
+  const visible = getSwitchableSources(names).sort();
   if (visible.length <= limit) {
     return visible;
   }
@@ -99,18 +132,55 @@ export const listSourcesForPrompt = (
   const others: string[] = [];
   for (const name of visible.filter((candidate) => !siblingSet.has(candidate))) {
     const family = DATA_STREAM_FAMILY.exec(name)?.[1];
-    if (family) {
-      families.set(family, [...(families.get(family) ?? []), name]);
-    } else {
+    if (!family) {
       others.push(name);
+      continue;
+    }
+    const members = families.get(family);
+    if (members) {
+      members.push(name);
+    } else {
+      families.set(family, [name]);
     }
   }
-  const collapsed = [...families.entries()].flatMap(([family, members]) =>
-    members.length > 1 ? [`${family}* (${members.length} sources)`] : members
-  );
+  const collapsed = [...families.entries()].flatMap(([family, members]) => {
+    const pattern = members.length > 1 ? getFamilyPattern(family, members, visible) : undefined;
+    return pattern ? [`${pattern} (${members.length} sources)`] : members;
+  });
 
   const listed = [...siblings, ...[...collapsed, ...others].sort()];
   return listed.length <= limit
     ? listed
     : [...listed.slice(0, limit), `[and ${listed.length - limit} more]`];
+};
+
+const getNameWords = (text: string): string[] =>
+  (text.toLowerCase().match(NAME_WORD) ?? []).filter((word) => word.length >= MIN_WORD_LENGTH);
+
+const isSameWord = (a: string, b: string): boolean =>
+  a === b ||
+  (a.length >= MIN_PREFIX_LENGTH &&
+    b.length >= MIN_PREFIX_LENGTH &&
+    (a.startsWith(b) || b.startsWith(a)));
+
+/**
+ * Whether an instruction asks for the data of `switchedTarget` rather than of `currentTarget`:
+ * it must contain a word of the new sources' names that the current sources' names lack. "now
+ * show CPU" over `logs-jan` allows `metrics-system.cpu-default`; "only errors" does not allow
+ * `logs-feb`.
+ */
+export const isSwitchRequested = ({
+  instruction,
+  currentTarget,
+  switchedTarget,
+}: {
+  instruction: string;
+  currentTarget: string;
+  switchedTarget: string;
+}): boolean => {
+  const currentWords = new Set(getNameWords(currentTarget));
+  const instructionWords = getNameWords(instruction);
+  return getNameWords(switchedTarget)
+    .filter((word) => !currentWords.has(word))
+    .some((word) => instructionWords.some((instructionWord) => isSameWord(word, instructionWord)));
 };

@@ -172,14 +172,36 @@ describe('registerSuggestFixRoute', () => {
         execute: 'none',
         includeDatasets: true,
         includeViews: true,
-        // The failing query's sources are kept for the fix
+        // The failing query's sources and source command are kept for the fix
         currentQuery: 'FROM kibana_sample_data_flights | SORT avg DESCENGING',
         sourceResolution: 'cascade',
-        allowSourceCommandChange: true,
+        allowSourceCommandChange: false,
+        sourceSwitching: false,
       })
     );
     expect(response.ok).toHaveBeenCalledWith({
       body: { content: 'FROM kibana_sample_data_flights | SORT avg DESC' },
     });
+  });
+
+  it.each([
+    'aggregate function [RATE(bytes)] can only be used with the TS command',
+    'time_series aggregate[rate(bytes)] can only be used in a time-series query',
+    'Function BUCKET is not supported in time series (TS) pipelines',
+  ])('lets the fix change the source command for "%s"', async (errorMessage) => {
+    const { router, handler, requestHandlerContext, request, response, getStartServices, context } =
+      buildMocks();
+    registerSuggestFixRoute(router, getStartServices, context);
+
+    resolveConnectorId.mockResolvedValue('connector-1');
+    createScopedModel.mockResolvedValue({});
+    generateEsql.mockResolvedValue({ query: 'TS metrics-* | STATS RATE(bytes)' });
+
+    request.body = { queryString: 'FROM metrics-* | STATS RATE(bytes)', errorMessage };
+    await handler(requestHandlerContext, request, response);
+
+    expect(generateEsql).toHaveBeenCalledWith(
+      expect.objectContaining({ allowSourceCommandChange: true, sourceSwitching: false })
+    );
   });
 });

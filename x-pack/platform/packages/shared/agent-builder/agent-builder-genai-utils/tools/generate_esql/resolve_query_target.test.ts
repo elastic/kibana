@@ -58,7 +58,17 @@ describe('extractQueryTarget', () => {
     expect(extractQueryTarget('FROM remote:logs-*, local')?.target).toBe('remote:logs-*,local');
     expect(extractQueryTarget('FROM logs-*::failures')?.target).toBe('logs-*::failures');
     expect(extractQueryTarget('FROM $.logs.otel')?.target).toBe('$.logs.otel');
-    expect(extractQueryTarget('FROM a, (FROM b | WHERE x > 1)')?.target).toBe('a,b');
+    expect(extractQueryTarget('FROM a, (FROM b | WHERE x > 1)')).toEqual({
+      target: 'a,b',
+      sourceCommand: 'FROM',
+      hasSubqueries: true,
+    });
+  });
+
+  it('keeps the sources of nested subqueries', () => {
+    expect(
+      extractQueryTarget('FROM a, (FROM b, (FROM c, -c-old | KEEP x) | KEEP y) | LIMIT 10')?.target
+    ).toBe('a,b,c,-c-old');
   });
 
   it('works on a query with a syntax error after the source (EX-5)', () => {
@@ -104,7 +114,12 @@ describe('resolveQueryTarget', () => {
       projectRouting: '_alias:*',
     });
     expect(resolveResourceMock).toHaveBeenCalledWith(
-      expect.objectContaining({ resourceName: 'logs-*', includeDatasets: true, includeViews: true })
+      expect.objectContaining({
+        resourceName: 'logs-*',
+        includeDatasets: true,
+        includeViews: true,
+        projectRouting: '_alias:*',
+      })
     );
   });
 

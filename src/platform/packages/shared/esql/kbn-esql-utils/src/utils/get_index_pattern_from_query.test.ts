@@ -13,6 +13,8 @@ import {
   getSourceCommandFromESQLQuery,
   getSourceCommandQueryFromESQLQuery,
   getAnySourceCommandFromESQLQuery,
+  getSourceTreeFromESQLQuery,
+  flattenESQLSourceTree,
 } from './get_index_pattern_from_query';
 
 describe('getIndexPatternFromESQLQuery', () => {
@@ -343,5 +345,38 @@ describe('getAnySourceCommandFromESQLQuery', () => {
         'PROMQL index=metrics step=1m start=?_tstart end=?_tend (avg(cpu_usage))'
       )
     ).toBe('PROMQL');
+  });
+});
+
+describe('getSourceTreeFromESQLQuery', () => {
+  it('keeps the sources of each subquery, at any depth', () => {
+    const tree = getSourceTreeFromESQLQuery(
+      'FROM a, -a-old, (FROM b, (FROM c, -c-old | KEEP x) | KEEP y) | LIMIT 10'
+    );
+    expect(tree).toEqual({
+      sources: ['a', '-a-old'],
+      subqueries: [{ sources: ['b'], subqueries: [{ sources: ['c', '-c-old'], subqueries: [] }] }],
+    });
+    expect(tree && flattenESQLSourceTree(tree)).toEqual(['a', '-a-old', 'b', 'c', '-c-old']);
+  });
+
+  it('reads TS sources and the PROMQL index, which defaults to metrics-*', () => {
+    expect(getSourceTreeFromESQLQuery('TS metrics-a | STATS max(cpu)')).toEqual({
+      sources: ['metrics-a'],
+      subqueries: [],
+    });
+    expect(
+      getSourceTreeFromESQLQuery(
+        'PROMQL index=metrics-a step=1m start=?_tstart end=?_tend (avg(cpu))'
+      )
+    ).toEqual({ sources: ['metrics-a'], subqueries: [] });
+    expect(
+      getSourceTreeFromESQLQuery('PROMQL step=1m start=?_tstart end=?_tend (avg(cpu))')
+    ).toEqual({ sources: ['metrics-*'], subqueries: [] });
+  });
+
+  it('returns nothing without a source command', () => {
+    expect(getSourceTreeFromESQLQuery('ROW a = 1')).toBeUndefined();
+    expect(getSourceTreeFromESQLQuery('')).toBeUndefined();
   });
 });

@@ -116,6 +116,63 @@ export function getIndexPatternsFromESQLQuery(esql?: string): ESQLIndexPatterns 
   };
 }
 
+/** The index pattern a PROMQL command reads when it has no `index` parameter. */
+export const PROMQL_DEFAULT_INDEX_PATTERN = 'metrics-*';
+
+/** The sources a FROM or TS command reads, with the sources of each subquery nested under it. */
+export interface ESQLSourceTree {
+  /** Source names as written, with exclusions, `cluster:` prefixes and `::` selectors. */
+  sources: string[];
+  subqueries: ESQLSourceTree[];
+}
+
+function buildSourceTree(sourceCommand: ESQLCommand): ESQLSourceTree {
+  return {
+    sources: sourceCommand.args
+      .filter((arg): arg is ESQLSource => isSource(arg) && arg.sourceType === 'index')
+      .map(({ name }) => name),
+    subqueries: sourceCommand.args.filter(isSubQuery).flatMap((subquery) => {
+      const subqueryCommand = subquery.child.commands.find(({ name }) =>
+        INDEX_SOURCE_COMMANDS.has(name.toUpperCase())
+      );
+      return subqueryCommand ? [buildSourceTree(subqueryCommand)] : [];
+    }),
+  };
+}
+
+/**
+ * Returns the sources of the query's FROM or TS command as a tree, so subqueries at any depth
+ * keep their own sources and exclusions. For PROMQL, the sources of its `index` parameter, or
+ * {@link PROMQL_DEFAULT_INDEX_PATTERN} without one. Undefined when the query has no source command.
+ */
+export function getSourceTreeFromESQLQuery(esql?: string): ESQLSourceTree | undefined {
+  if (!esql?.trim()) {
+    return undefined;
+  }
+
+  const { root } = parseEsqlCached(esql);
+  const sourceCommand = root.commands.find(({ name }) =>
+    INDEX_SOURCE_COMMANDS.has(name.toUpperCase())
+  );
+  if (sourceCommand) {
+    return buildSourceTree(sourceCommand);
+  }
+
+  if (!root.commands.some(({ name }) => name === 'promql')) {
+    return undefined;
+  }
+  const [promqlIndex] = getPromQLSources(root.commands);
+  return {
+    sources: promqlIndex ? promqlIndex.split(',') : [PROMQL_DEFAULT_INDEX_PATTERN],
+    subqueries: [],
+  };
+}
+
+/** Every source of a {@link ESQLSourceTree}, once, the outer command's first. */
+export function flattenESQLSourceTree({ sources, subqueries }: ESQLSourceTree): string[] {
+  return [...new Set([...sources, ...subqueries.flatMap(flattenESQLSourceTree)])];
+}
+
 /**
  * Retrieves the index pattern from an ES|QL query using AST parsing.
  * Handles both main queries and subqueries within FROM/TS commands.

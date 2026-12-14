@@ -57,3 +57,52 @@ export function getProjectRoutingFromEsqlQuery(queryString: string): string | un
   }
   return undefined;
 }
+
+const isProjectRoutingInstruction = (
+  instruction: NonNullable<EsqlQuery['ast']['header']>[number]
+): boolean =>
+  instruction.args.find(isFunctionExpression)?.args.find(isIdentifier)?.name.toLowerCase() ===
+  SettingNames.PROJECT_ROUTING;
+
+/**
+ * Whether the query starts with any `SET` instruction, including ones
+ * {@link getProjectRoutingFromEsqlQuery} cannot read, such as a misspelled `SET Project_Routing`.
+ */
+export function hasSetInstructions(queryString: string): boolean {
+  try {
+    return (EsqlQuery.fromSrc(queryString).ast.header ?? []).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns the query with its `SET project_routing` instructions (in any letter case) replaced by
+ * one with the given value, or removed when the value is undefined. The rest of the text is kept
+ * as written.
+ */
+export function setProjectRoutingInEsqlQuery(
+  queryString: string,
+  projectRouting: string | undefined
+): string {
+  let withoutRouting = queryString;
+  try {
+    const routingInstructions = (EsqlQuery.fromSrc(queryString).ast.header ?? []).filter(
+      isProjectRoutingInstruction
+    );
+    // Remove from the end, so earlier locations stay valid. Locations include the semicolon.
+    for (const { location } of [...routingInstructions].reverse()) {
+      withoutRouting =
+        withoutRouting.slice(0, location.min) +
+        withoutRouting.slice(location.max + 1).replace(/^\s*/, '');
+    }
+  } catch {
+    return queryString;
+  }
+
+  if (projectRouting === undefined) {
+    return withoutRouting.replace(/^\s*/, '');
+  }
+  const value = projectRouting.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return `SET ${SettingNames.PROJECT_ROUTING} = "${value}";\n${withoutRouting.replace(/^\s*/, '')}`;
+}

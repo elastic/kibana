@@ -27,6 +27,7 @@ export const resolveResourceForEsqlWithSamplingStats = async ({
   includeDatasets = false,
   includeViews = false,
   includeFrozen = false,
+  projectRouting,
   resolve,
 }: {
   resourceName: string;
@@ -35,6 +36,8 @@ export const resolveResourceForEsqlWithSamplingStats = async ({
   includeDatasets?: boolean;
   includeViews?: boolean;
   includeFrozen?: boolean;
+  /** CPS project routing for resolution and sampling. */
+  projectRouting?: string;
   resolve?: (resourceName: string) => Promise<ResolveResourceResponse>;
 }) => {
   const resource = resolve
@@ -45,12 +48,19 @@ export const resolveResourceForEsqlWithSamplingStats = async ({
         includeDatasets,
         includeViews,
         includeFrozen,
+        projectRouting,
       });
   // datasets and views are not searchable via `_search`, so skip sampling entirely for them
   const stats =
     resource.type === EsResourceType.dataset || resource.type === EsResourceType.view
       ? createStatsFromSamples({ samples: [] })
-      : await getSampleDocs({ esClient, index: resourceName, size: samplingSize, includeFrozen })
+      : await getSampleDocs({
+          esClient,
+          index: resourceName,
+          size: samplingSize,
+          includeFrozen,
+          projectRouting,
+        })
           .then(({ samples }) => createStatsFromSamples({ samples }))
           .catch(() => createStatsFromSamples({ samples: [] }));
 

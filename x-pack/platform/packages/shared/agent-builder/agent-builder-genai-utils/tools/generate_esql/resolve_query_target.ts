@@ -8,15 +8,13 @@
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { Logger } from '@kbn/logging';
 import {
+  flattenESQLSourceTree,
   getAnySourceCommandFromESQLQuery,
-  getIndexPatternFromESQLQuery,
   getProjectRoutingFromEsqlQuery,
+  getSourceTreeFromESQLQuery,
 } from '@kbn/esql-utils';
 import type { ResolveResourceResponse } from '../utils/resources';
 import { resolveResourceForEsql } from '../utils/resources';
-
-/** PROMQL without `index=` reads `metrics-*`. */
-const PROMQL_DEFAULT_TARGET = 'metrics-*';
 
 type SourceCommand = 'FROM' | 'TS' | 'PROMQL';
 
@@ -25,16 +23,19 @@ export interface ExtractedQueryTarget {
   target: string;
   sourceCommand?: SourceCommand;
   projectRouting?: string;
+  /** Set when the source command has subqueries, whose sources are part of the target. */
+  hasSubqueries?: true;
 }
 
 const isSourceCommand = (command: string): command is SourceCommand =>
   command === 'FROM' || command === 'TS' || command === 'PROMQL';
 
 /**
- * Extracts the sources of a query's source command (`FROM`, `TS` or `PROMQL`), with exclusions,
- * `cluster:` prefixes, `::` selectors and subquery sources kept as written, plus the
- * `SET project_routing` value. Works on queries with syntax errors after the source command.
- * Returns undefined when the query has no sources (`ROW`, `SHOW`, an empty or comment-only text).
+ * Extracts the sources of a query's source command (`FROM`, `TS` or `PROMQL`, which reads
+ * `metrics-*` without `index=`), with exclusions, `cluster:` prefixes, `::` selectors and the
+ * sources of subqueries at any depth kept as written, plus the `SET project_routing` value. Works
+ * on queries with syntax errors after the source command. Returns undefined when the query has no
+ * sources (`ROW`, `SHOW`, an empty or comment-only text).
  */
 export const extractQueryTarget = (query?: string): ExtractedQueryTarget | undefined => {
   if (!query?.trim()) {
@@ -43,8 +44,8 @@ export const extractQueryTarget = (query?: string): ExtractedQueryTarget | undef
   try {
     const command = getAnySourceCommandFromESQLQuery(query);
     const projectRouting = getProjectRoutingFromEsqlQuery(query);
-    const target =
-      getIndexPatternFromESQLQuery(query) || (command === 'PROMQL' ? PROMQL_DEFAULT_TARGET : '');
+    const tree = getSourceTreeFromESQLQuery(query);
+    const target = tree ? flattenESQLSourceTree(tree).join(',') : '';
     if (!target) {
       return undefined;
     }
@@ -52,6 +53,7 @@ export const extractQueryTarget = (query?: string): ExtractedQueryTarget | undef
       target,
       ...(isSourceCommand(command) ? { sourceCommand: command } : {}),
       ...(projectRouting ? { projectRouting } : {}),
+      ...(tree && tree.subqueries.length > 0 ? { hasSubqueries: true as const } : {}),
     };
   } catch {
     return undefined;
@@ -73,10 +75,12 @@ export interface QueryTargetResult {
   resource: ResolveResourceResponse;
   sourceCommand?: SourceCommand;
   projectRouting?: string;
+  hasSubqueries?: true;
 }
 
 /**
- * Chooses the current query's sources as the source of a generated query, and resolves them.
+ * Chooses the current query's sources as the source of a generated query, and resolves them
+ * with the query's `SET project_routing`.
  * Returns undefined when the query has no sources or they cannot be resolved, so the caller
  * discovers a source instead.
  */
@@ -101,6 +105,7 @@ export const resolveQueryTarget = async ({
       includeDatasets,
       includeViews,
       includeFrozen,
+      projectRouting: current.projectRouting,
     });
   } catch (e) {
     logger?.debug(
@@ -115,5 +120,6 @@ export const resolveQueryTarget = async ({
     resource,
     ...(current.sourceCommand ? { sourceCommand: current.sourceCommand } : {}),
     ...(current.projectRouting ? { projectRouting: current.projectRouting } : {}),
+    ...(current.hasSubqueries ? { hasSubqueries: true as const } : {}),
   };
 };

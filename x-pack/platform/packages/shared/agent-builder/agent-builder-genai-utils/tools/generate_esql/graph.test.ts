@@ -7,6 +7,7 @@
 
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import type { SourcePin } from './graph';
 import { createNlToEsqlGraph } from './graph';
 import type { EsqlLoadedDocumentation } from './documentation';
 import type { RequestDocumentationAction } from './actions';
@@ -424,11 +425,7 @@ describe('createNlToEsqlGraph — execute_query node', () => {
 describe('createNlToEsqlGraph — source pin', () => {
   const buildPinnedGraph = (
     chatModel: ReturnType<typeof createMockModel>['chatModel'],
-    sourcePin: {
-      sourceCommand?: string;
-      projectRouting?: string | null;
-      availableSources?: string[];
-    } = {},
+    sourcePin: SourcePin = {},
     sourceGuidance?: { target: string; availableSources?: string[] }
   ) =>
     createNlToEsqlGraph({
@@ -586,6 +583,74 @@ describe('createNlToEsqlGraph — source pin', () => {
 
     expect(mockResolveResource).toHaveBeenCalledWith(
       expect.objectContaining({ resourceName: 'logs-test', resolve: resolveResource })
+    );
+  });
+
+  describe('a fix that needs another source command', () => {
+    const RATE_INPUT = {
+      ...BASE_INPUT,
+      nlQuery: 'Fix the following ES|QL query. Return only the corrected query.',
+      target: 'metrics-*',
+      maxRetries: 1,
+    };
+
+    it('accepts a TS rewrite that keeps the pinned sources', async () => {
+      const { chatModel } = createMockModel('```esql\nTS metrics-* | STATS RATE(bytes)\n```');
+      const graph = buildPinnedGraph(chatModel, {
+        referenceQuery: 'FROM metrics-* | STATS RATE(bytes)',
+        projectRouting: null,
+      });
+
+      const result = await graph.invoke(RATE_INPUT, { recursionLimit: 25 });
+
+      expect(result.error).toBeFalsy();
+      expect(result.query).toContain('TS metrics-*');
+    });
+
+    it('rejects a TS rewrite over other sources', async () => {
+      const { chatModel } = createMockModel('```esql\nTS logs-* | STATS RATE(bytes)\n```');
+      const graph = buildPinnedGraph(chatModel, {
+        referenceQuery: 'FROM metrics-* | STATS RATE(bytes)',
+        projectRouting: null,
+      });
+
+      const result = await graph.invoke(RATE_INPUT, { recursionLimit: 25 });
+
+      expect(result.error).toContain('reads from "logs-*"');
+    });
+
+    it('rejects a PROMQL rewrite without an index, which reads all of metrics-*', async () => {
+      const { chatModel } = createMockModel(
+        '```esql\nPROMQL step=1m start=?_tstart end=?_tend (rate(bytes[5m]))\n```'
+      );
+      const graph = buildPinnedGraph(chatModel, { projectRouting: null });
+
+      const result = await graph.invoke(
+        { ...RATE_INPUT, target: 'metrics-app-*' },
+        { recursionLimit: 25 }
+      );
+
+      expect(result.error).toContain('reads from "metrics-*"');
+    });
+  });
+
+  it('resolves and samples the target with the project routing', async () => {
+    const { chatModel } = createMockModel();
+    const graph = createNlToEsqlGraph({
+      model: { chatModel } as unknown as ScopedModel,
+      esClient: {} as ElasticsearchClient,
+      docBase: createDocBase() as any,
+      documentation: {
+        getDocContent: jest.fn().mockReturnValue(''),
+      } as unknown as EsqlLoadedDocumentation,
+      esqlCallbacks: {} as any,
+      projectRouting: '_alias:_origin',
+    });
+
+    await graph.invoke(BASE_INPUT, { recursionLimit: 25 });
+
+    expect(mockResolveResource).toHaveBeenCalledWith(
+      expect.objectContaining({ projectRouting: '_alias:_origin' })
     );
   });
 });

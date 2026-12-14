@@ -15,7 +15,13 @@ import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { EsqlDocumentBase } from '@kbn/inference-plugin/server/tasks/nl_to_esql/doc_base';
 import type { ToolEventEmitter } from '@kbn/agent-builder-server';
 import { buildServerESQLCallbacks } from '@kbn/esql-server-utils';
+import {
+  getProjectRoutingFromEsqlQuery,
+  hasSetInstructions,
+  setProjectRoutingInEsqlQuery,
+} from '@kbn/esql-utils';
 import type { EsqlResponse } from '../utils/esql';
+import { validateEsqlQuery } from '../utils/esql';
 import type { ResolveResourceResponse } from '../utils/resources';
 import type { SourcePin } from './graph';
 import { checkSourcePin, createNlToEsqlGraph, requestDocumentationSchema } from './graph';
@@ -25,7 +31,7 @@ import { loadDocumentation } from './documentation';
 import { createRequestDocumentationPromptNoResource } from './prompts';
 import { withPromqlKeyword } from './promql_keyword';
 import { resolveQueryTarget } from './resolve_query_target';
-import { listSourceNames, listSourcesForPrompt } from './source_list';
+import { isSwitchRequested, listSourceNames, listSourcesForPrompt } from './source_list';
 import { resolveResourceForEsql } from '../utils/resources';
 
 export const DEFAULT_EXECUTION_TIMEOUT_MS = 30_000;
@@ -164,35 +170,51 @@ export interface GenerateEsqlOptions {
    * How the target is chosen when `index` is not given.
    * - `'llm_picker'` (default): a model picks one source from the catalog; no pick throws
    *   {@link GenerateEsqlNoDataError}.
-   * - `'cascade'`: the current query's sources. The model keeps them unless the instruction
-   *   asks for other data; it may then switch to sources that exist (it is shown their names),
-   *   and the query is generated again over them. Without usable current sources, or when the
-   *   final query still breaks these rules, the model picks one as with `'llm_picker'`.
+   * - `'cascade'`: the current query's sources. The model keeps them, with their subquery
+   *   structure, source command and `SET project_routing`, unless the instruction asks for other
+   *   data; it may then switch to sources that exist (it is shown their names), and the query is
+   *   generated again over them. A final query whose only fault is its routing gets the original
+   *   routing back. Without usable current sources, or when the final query still breaks these
+   *   rules, the model picks one as with `'llm_picker'`. All passes share one `maxRetries`
+   *   budget; discovery after the cascade gets at least one generation.
    */
   sourceResolution?: 'llm_picker' | 'cascade';
   /**
    * With `sourceResolution: 'cascade'`, lets the generated query use another source command than
-   * the current query. Fix with AI sets it, since a fix can need one (`RATE` needs `TS`).
+   * the current query. Fix with AI sets it when the error needs one (`RATE` needs `TS`).
    * Otherwise the command may change only when the instruction names another one.
    */
   allowSourceCommandChange?: boolean;
+  /**
+   * With `sourceResolution: 'cascade'`, whether the model may switch the current query to other
+   * sources when the instruction asks for other data. Defaults to true; Fix with AI turns it off,
+   * since a fix keeps the data it was given.
+   */
+  sourceSwitching?: boolean;
 }
 
 export type GenerateEsqlParams = GenerateEsqlOptions & GenerateEsqlDeps;
 
+/** A command named after a switch verb, in any case: "switch to ts", "rewrite using PromQL". */
+const COMMAND_SWITCH_PHRASE = /\b(?:to|use|using|with|into|as)\s+(ts|from|promql)\b/gi;
+
 /**
  * Whether the instruction names a source command other than the current one, which is then not
- * pinned. `FROM` and `TS` count only in capitals, so "sort the time series" or "errors from
- * nginx" keep the command pinned.
+ * pinned. `FROM` and `TS` count in capitals, or in any case after a switch verb ("switch from
+ * FROM to ts"), so "sort the time series" or "errors from nginx" keep the command pinned.
  */
 const requestsOtherSourceCommand = (nlQuery: string, current: string): boolean => {
   const named = [
     ...(/\bFROM\b/.test(nlQuery) ? ['FROM'] : []),
     ...(/\bTS\b/.test(nlQuery) ? ['TS'] : []),
     ...(/\bpromql\b/i.test(nlQuery) ? ['PROMQL'] : []),
+    ...[...nlQuery.matchAll(COMMAND_SWITCH_PHRASE)].map(([, command]) => command.toUpperCase()),
   ];
   return named.some((command) => command !== current);
 };
+
+/** How a cascade attempt ended: with a response, or with the generations it used before giving up. */
+type CurrentQueryOutcome = { response: GenerateEsqlResponse } | { usedTries: number };
 
 /**
  * Fetches the source lists of the validation callbacks at most once per call, since the cascade
@@ -246,6 +268,7 @@ export const generateEsql = async ({
   currentQuery,
   sourceResolution = 'llm_picker',
   allowSourceCommandChange = false,
+  sourceSwitching = true,
 }: GenerateEsqlParams): Promise<GenerateEsqlResponse> => {
   const model = modelProvider
     ? await modelProvider.selectModel({ effortLevel: EffortLevels.low })
@@ -253,9 +276,16 @@ export const generateEsql = async ({
   const timeRange = inputTimeRange ?? { from: 'now-24h', to: 'now' };
   const docBase = await EsqlDocumentBase.load();
   const documentation = await loadDocumentation();
+  // The current query's routing scopes the source lists, so validation and switching see the
+  // projects the query reads.
+  const currentRouting =
+    sourceResolution === 'cascade' && currentQuery
+      ? getProjectRoutingFromEsqlQuery(currentQuery)
+      : undefined;
   const serverCallbacks = buildServerESQLCallbacks({
     esClient: { asCurrentUser: esClient, asInternalUser: internalEsClient ?? esClient },
     logger,
+    projectRouting: currentRouting,
   });
   // In cascade mode the source names are listed for the model; validation reuses that fetch.
   const esqlCallbacks =
@@ -264,7 +294,7 @@ export const generateEsql = async ({
   const createGraph = (
     extra: Pick<
       Parameters<typeof createNlToEsqlGraph>[0],
-      'resolveResource' | 'sourcePin' | 'sourceGuidance'
+      'resolveResource' | 'sourcePin' | 'sourceGuidance' | 'projectRouting'
     > = {}
   ) =>
     createNlToEsqlGraph({
@@ -311,14 +341,15 @@ export const generateEsql = async ({
   const invokeGraph = (
     graph: ReturnType<typeof createNlToEsqlGraph>,
     target: string,
-    actions: RequestDocumentationAction[]
+    actions: RequestDocumentationAction[],
+    tries: number = maxRetries
   ) =>
     graph.invoke(
       {
         nlQuery,
         target,
         execute,
-        maxRetries,
+        maxRetries: tries,
         additionalInstructions,
         additionalContext,
         rowLimit,
@@ -338,10 +369,13 @@ export const generateEsql = async ({
     );
 
   /**
-   * The cascade path: when the current query has sources, generate a query pinned to them.
-   * Returns undefined when it has none, so the caller discovers a source.
+   * The cascade path: when the current query has sources, generate a query pinned to them, or,
+   * when the instruction asks for other data, switched to other existing sources. Returns the
+   * generations it used instead of a response when there are no usable current sources or the
+   * final query still breaks the rules, so the caller discovers a source with the rest of the
+   * budget.
    */
-  const generateFromCurrentQuery = async (): Promise<GenerateEsqlResponse | undefined> => {
+  const generateFromCurrentQuery = async (): Promise<CurrentQueryOutcome> => {
     const current = await resolveQueryTarget({
       currentQuery,
       esClient,
@@ -350,33 +384,46 @@ export const generateEsql = async ({
       includeViews,
       includeFrozen,
     });
-    if (!current) {
-      return undefined;
+    if (!current || !currentQuery) {
+      return { usedTries: 0 };
     }
 
-    const { resource, sourceCommand } = current;
+    const { resource, sourceCommand, projectRouting } = current;
     const keepsSourceCommand =
       sourceCommand &&
       !allowSourceCommandChange &&
       !requestsOtherSourceCommand(nlQuery, sourceCommand);
     const exactPin: SourcePin = {
       ...(keepsSourceCommand ? { sourceCommand } : {}),
-      // Without routing in the current query, none may be added either.
-      projectRouting: current.projectRouting ?? null,
+      // Without routing in the current query, none may be added either. A `SET` header that
+      // cannot be read as routing (e.g. misspelled) leaves routing unchecked, so it can be fixed.
+      projectRouting: projectRouting ?? (hasSetInstructions(currentQuery) ? undefined : null),
     };
-    // Without a list of sources, switching is not possible and the current sources are pinned.
-    const availableSources = await listSourceNames({
-      callbacks: esqlCallbacks,
-      includeViews,
-      includeDatasets,
-    });
+    // Switching is offered for instructions only, and not for queries with subqueries, where
+    // which part to switch is ambiguous. Without a list of sources, the sources stay pinned.
+    const availableSources =
+      sourceSwitching && !current.hasSubqueries
+        ? await listSourceNames({ callbacks: esqlCallbacks, includeViews, includeDatasets })
+        : undefined;
 
-    let target = resource.name;
-    let sourcePin: SourcePin = availableSources ? { ...exactPin, availableSources } : exactPin;
+    const currentTarget = resource.name;
+    let target = currentTarget;
+    let sourcePin: SourcePin = {
+      ...exactPin,
+      referenceQuery: currentQuery,
+      ...(availableSources
+        ? {
+            availableSources,
+            allowSwitch: (switchedTarget: string) =>
+              isSwitchRequested({ instruction: nlQuery, currentTarget, switchedTarget }),
+          }
+        : {}),
+    };
     let outState = await invokeGraph(
       createGraph({
         resolveResource: async () => resource,
         sourcePin,
+        projectRouting,
         sourceGuidance: {
           target,
           ...(availableSources
@@ -387,9 +434,10 @@ export const generateEsql = async ({
       target,
       []
     );
+    let usedTries = outState.currentTry;
 
-    // The model switched to other sources, which exist. Its query used the old sources' fields,
-    // so generate again over the new ones, pinned to them.
+    // The model switched to other sources, which exist and were asked for. Its query used the old
+    // sources' fields, so generate again over the new ones, pinned to them, with the tries left.
     if (outState.switchedTarget) {
       logger.debug(`Source switched from "${target}" to "${outState.switchedTarget}"`);
       let switchedResource: ResolveResourceResponse;
@@ -400,10 +448,11 @@ export const generateEsql = async ({
           includeDatasets,
           includeViews,
           includeFrozen,
+          projectRouting,
         });
       } catch (e) {
         logger.debug(`Could not resolve the switched sources, discovering a source: ${e.message}`);
-        return undefined;
+        return { usedTries };
       }
       target = switchedResource.name;
       sourcePin = exactPin;
@@ -411,33 +460,56 @@ export const generateEsql = async ({
         createGraph({
           resolveResource: async () => switchedResource,
           sourcePin,
+          projectRouting,
           sourceGuidance: { target },
         }),
         target,
-        []
+        [],
+        Math.max(1, maxRetries - usedTries)
       );
+      usedTries += outState.currentTry;
     } else {
       logger.debug('Source kept');
     }
 
-    // Retries ran out on a query that still breaks the rules: it is not a valid edit, so
-    // discover a source as without the cascade.
-    const sourceCheck = outState.query
-      ? checkSourcePin({ query: outState.query, target, sourcePin })
-      : undefined;
-    if (sourceCheck?.status === 'invalid') {
-      logger.debug(
-        `The generated query breaks the source rules, discovering a source instead: ${sourceCheck.error}`
-      );
-      return undefined;
-    }
-
-    return {
+    const response: GenerateEsqlResponse = {
       error: outState.error,
       answer: outState.answer,
       query: outState.query,
       results: outState.results,
     };
+    const sourceCheck = outState.query
+      ? checkSourcePin({ query: outState.query, target, sourcePin })
+      : undefined;
+    if (!outState.query || sourceCheck?.status !== 'invalid') {
+      return { response };
+    }
+
+    // Only the routing is wrong: put the original routing back rather than discard it by
+    // discovering a source without the pin.
+    if (sourceCheck.rules.every((rule) => rule === 'routing')) {
+      const repaired = setProjectRoutingInEsqlQuery(
+        outState.query,
+        sourcePin.projectRouting ?? undefined
+      );
+      if (checkSourcePin({ query: repaired, target, sourcePin }).status !== 'invalid') {
+        logger.debug('Restored the project routing of the current query');
+        return {
+          response: {
+            ...response,
+            query: repaired,
+            error: await validateEsqlQuery(repaired, esqlCallbacks),
+          },
+        };
+      }
+    }
+
+    // Retries ran out on a query that still reads other sources or uses another source command:
+    // it is not a valid edit, so discover a source as without the cascade.
+    logger.debug(
+      `The generated query breaks the source rules, discovering a source instead: ${sourceCheck.error}`
+    );
+    return { usedTries };
   };
 
   return withActiveInferenceSpan(
@@ -453,11 +525,14 @@ export const generateEsql = async ({
           ? `${nlQuery.trim()}\n\n${additionalContext.trim()}`
           : nlQuery.trim();
 
+        // One generation budget per call: discovery gets what the cascade left, at least one.
+        let tries = maxRetries;
         if (sourceResolution === 'cascade' && !index) {
-          const fromCurrentQuery = await generateFromCurrentQuery();
-          if (fromCurrentQuery) {
-            return fromCurrentQuery;
+          const outcome = await generateFromCurrentQuery();
+          if ('response' in outcome) {
+            return outcome.response;
           }
+          tries = outcome.usedTries > 0 ? Math.max(1, maxRetries - outcome.usedTries) : maxRetries;
         }
 
         let selectedTarget = index;
@@ -497,7 +572,8 @@ export const generateEsql = async ({
         const outState = await invokeGraph(
           createGraph(),
           selectedTarget,
-          precomputedDocAction ? [precomputedDocAction] : []
+          precomputedDocAction ? [precomputedDocAction] : [],
+          tries
         );
 
         return {

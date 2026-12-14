@@ -109,6 +109,22 @@ describe('validateQueryTarget', () => {
     ).toBeUndefined();
   });
 
+  it('counts the sources of nested subqueries', () => {
+    const error = validateQueryTarget({
+      query: 'FROM a, (FROM b, (FROM d | KEEP x) | KEEP y) | LIMIT 10',
+      target: 'a,b,c',
+    });
+    expect(error).toContain('reads from "d"');
+  });
+
+  it('treats a PROMQL query without an index as reading metrics-*', () => {
+    const query = 'PROMQL step=1m start=?_tstart end=?_tend (avg(cpu))';
+    expect(validateQueryTarget({ query, target: 'metrics-app-*' })).toContain(
+      'reads from "metrics-*"'
+    );
+    expect(validateQueryTarget({ query, target: 'metrics-*' })).toBeUndefined();
+  });
+
   it('rejects an added project routing when none is pinned', () => {
     const query = 'SET project_routing = "_alias:*"; FROM logs-* | LIMIT 10';
     expect(validateQueryTarget({ query, target: 'logs-*', projectRouting: null })).toContain(
@@ -183,6 +199,7 @@ describe('checkQuerySources', () => {
       status: 'invalid',
       error:
         '"mtrics-*" matches no source. Read only sources from the list of available sources, or keep reading "logs-jan".',
+      rules: ['sources'],
     });
   });
 
@@ -195,6 +212,7 @@ describe('checkQuerySources', () => {
     expect(check).toEqual({
       status: 'invalid',
       error: expect.stringContaining('drops the exclusion "-logs-feb"'),
+      rules: ['sources'],
     });
   });
 
@@ -202,6 +220,7 @@ describe('checkQuerySources', () => {
     expect(checkQuerySources({ query: 'FROM logs-feb | LIMIT 10', target: 'logs-jan' })).toEqual({
       status: 'invalid',
       error: expect.stringContaining('reads from "logs-feb"'),
+      rules: ['sources'],
     });
   });
 
@@ -213,7 +232,11 @@ describe('checkQuerySources', () => {
         availableSources,
         sourceCommand: 'TS',
       })
-    ).toEqual({ status: 'invalid', error: expect.stringContaining('TS source command') });
+    ).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('TS source command'),
+      rules: ['command'],
+    });
     expect(
       checkQuerySources({
         query: 'SET project_routing = "_alias:*"; FROM logs-feb | LIMIT 10',
@@ -224,6 +247,118 @@ describe('checkQuerySources', () => {
     ).toEqual({
       status: 'invalid',
       error: expect.stringContaining('must not set project_routing'),
+      rules: ['routing'],
+    });
+  });
+
+  it('reports a routing-only violation as such', () => {
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-jan | LIMIT 10',
+        target: 'logs-jan',
+        projectRouting: '_alias:*',
+      })
+    ).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('SET project_routing = "_alias:*"'),
+      rules: ['routing'],
+    });
+  });
+
+  it('rejects a switch the request does not ask for', () => {
+    const allowSwitch = jest.fn().mockReturnValue(false);
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-feb | LIMIT 10',
+        target: 'logs-jan',
+        availableSources,
+        allowSwitch,
+      })
+    ).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('does not ask for other data'),
+      rules: ['sources'],
+    });
+    expect(allowSwitch).toHaveBeenCalledWith('logs-feb');
+  });
+
+  it('accepts a switch the request asks for', () => {
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-feb | LIMIT 10',
+        target: 'logs-jan',
+        availableSources,
+        allowSwitch: () => true,
+      })
+    ).toEqual({ status: 'switched', target: 'logs-feb' });
+  });
+
+  it('rejects an exclusion moved out of the subquery it constrains', () => {
+    const check = checkQuerySources({
+      query: 'FROM metrics-*,-logs-test*, (FROM logs-*) | LIMIT 10',
+      target: 'metrics-*,logs-*,-logs-test*',
+      referenceQuery: 'FROM metrics-*, (FROM logs-*,-logs-test*) | LIMIT 10',
+    });
+    expect(check).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('moves sources or exclusions'),
+      rules: ['sources'],
+    });
+    expect(check.status === 'invalid' && check.error).toContain(
+      '"FROM metrics-*, (FROM logs-*, -logs-test*)"'
+    );
+  });
+
+  it('keeps a query that reorders sources within the same places', () => {
+    expect(
+      checkQuerySources({
+        query: 'FROM (FROM -logs-test*, logs-*), metrics-* | STATS c = COUNT(*)',
+        target: 'metrics-*,logs-*,-logs-test*',
+        referenceQuery: 'FROM metrics-*, (FROM logs-*,-logs-test*) | LIMIT 10',
+      })
+    ).toEqual({ status: 'kept' });
+  });
+
+  it('rejects a changed source in a nested subquery', () => {
+    expect(
+      checkQuerySources({
+        query: 'FROM a, (FROM b, (FROM d | KEEP x) | KEEP y) | LIMIT 10',
+        target: 'a,b,c',
+        referenceQuery: 'FROM a, (FROM b, (FROM c | KEEP x) | KEEP y) | LIMIT 10',
+      })
+    ).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('reads from "d"'),
+      rules: ['sources'],
+    });
+  });
+
+  it('checks a PROMQL query without an index against the default pattern', () => {
+    expect(
+      checkQuerySources({
+        query: 'PROMQL step=1m start=?_tstart end=?_tend (rate(requests[5m]))',
+        target: 'metrics-app-*',
+      })
+    ).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('reads from "metrics-*"'),
+      rules: ['sources'],
+    });
+  });
+
+  it('matches generated wildcard patterns without backtracking', () => {
+    const names = Array.from({ length: 5000 }, (_, i) => `${'a'.repeat(200)}${i}`);
+    const pattern = `${'a*'.repeat(20)}b`;
+    expect(
+      checkQuerySources({
+        query: `FROM ${pattern} | LIMIT 10`,
+        target: 'logs-jan',
+        availableSources: names,
+      })
+    ).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('matches no source'),
+      rules: ['sources'],
     });
   });
 

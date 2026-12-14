@@ -94,13 +94,18 @@ export type StateType = typeof StateAnnotation.State;
 
 /**
  * Pins the generated query to its target: every candidate must read exactly the target's sources
- * and exclusions, or, when `availableSources` is set, may switch to other sources that all exist.
- * `sourceCommand` and `projectRouting`, when set, must be kept too (a `null` routing: none may be
- * added). A mismatch is fed back to the model as a validation error; a switch ends the pass.
+ * and exclusions (with `referenceQuery`, in the same places), or, when `availableSources` is set,
+ * may switch to other sources that all exist and that `allowSwitch` accepts. `sourceCommand` and
+ * `projectRouting`, when set, must be kept too (a `null` routing: none may be added). A mismatch
+ * is fed back to the model as a validation error; a switch ends the pass.
  */
 export interface SourcePin {
-  /** The names of every source the user can query; when set, the query may switch to them. */
+  /** The query being edited, whose subquery structure must be kept. */
+  referenceQuery?: string;
+  /** The names of the sources the query may switch to; without it, no switch is allowed. */
   availableSources?: string[];
+  /** Decides whether a switch to the given sources was asked for. */
+  allowSwitch?: (target: string) => boolean;
   sourceCommand?: string;
   projectRouting?: string | null;
 }
@@ -130,6 +135,7 @@ export const createNlToEsqlGraph = ({
   resolveResource,
   sourcePin,
   sourceGuidance,
+  projectRouting,
 }: {
   model: ScopedModel;
   esClient: ElasticsearchClient;
@@ -147,6 +153,8 @@ export const createNlToEsqlGraph = ({
   sourcePin?: SourcePin;
   /** When set, the generation prompt says which sources to read and which may replace them. */
   sourceGuidance?: SourceGuidance;
+  /** CPS project routing for resolving and sampling the target. */
+  projectRouting?: string;
 }) => {
   const resolveTarget = async (state: StateType) => {
     const resolvedResource = await resolveResourceForEsqlWithSamplingStats({
@@ -156,6 +164,7 @@ export const createNlToEsqlGraph = ({
       includeViews,
       includeFrozen,
       esClient,
+      projectRouting,
       resolve: resolveResource,
     });
 
