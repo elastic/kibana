@@ -465,6 +465,59 @@ describe('#maxSize', () => {
   });
 });
 
+test('rejects arrays whose prototype is Object.prototype', () => {
+  const type = schema.recordOf(schema.string(), schema.string());
+  const value = Object.setPrototypeOf(['foo'], Object.prototype);
+  expect(() => type.validate(value)).toThrowErrorMatchingInlineSnapshot(
+    `"expected value of type [object] but got [Array]"`
+  );
+});
+
+describe('recursive values', () => {
+  const node = schema.object(
+    { name: schema.string(), children: schema.maybe(schema.arrayOf(schema.lazy('node'))) },
+    { meta: { id: 'node' } }
+  );
+  const type = schema.recordOf(schema.string(), node);
+
+  test('validates values using schema.lazy', () => {
+    const value = { a: { name: 'x', children: [{ name: 'y' }] } };
+    expect(type.validate(value)).toEqual(value);
+  });
+
+  test('reports unresolvable links as entry validation errors', () => {
+    const invalid = schema.recordOf(
+      schema.string(),
+      schema.object({ child: schema.maybe(schema.lazy('missing')) })
+    );
+    expect(() => invalid.validate({ a: { child: {} } })).toThrowErrorMatchingInlineSnapshot(
+      `"[a]: \\"child\\" contains link reference \\"ref:local:missing\\" which is outside of schema boundaries"`
+    );
+  });
+
+  test('resolves links against the value schema when another schema shares its id', () => {
+    const extended = node.extends({ extra: schema.string() });
+    const withBoth = schema.object({ a: node, r: schema.recordOf(schema.string(), extended) });
+
+    expect(() =>
+      withBoth.validate({
+        a: { name: 'a', children: [{ name: 'b' }] },
+        r: { k: { name: 'c', extra: 'e', children: [{ name: 'd' }] } },
+      })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[r.k.children.0.extra]: expected value of type [string] but got [undefined]"`
+    );
+  });
+
+  test('reports the full path of errors in nested values', () => {
+    expect(() =>
+      type.validate({ a: { name: 'x', children: [{ name: 1 }] } })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[a.children.0.name]: expected value of type [string] but got [number]"`
+    );
+  });
+});
+
 test('handles references', () => {
   const type = schema.recordOf(
     schema.string(),
