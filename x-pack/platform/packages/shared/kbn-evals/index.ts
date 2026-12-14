@@ -129,6 +129,8 @@ export type { DefaultEvaluators, EvaluatorKind, ReportDisplayOptions } from './s
 export type { Direction } from '@kbn/evals-common';
 export type { EvaluationCriterion, EvaluationCriterionStructured } from './src/evaluators/criteria';
 export { createCriteriaEvaluator } from './src/evaluators/criteria';
+export { withScope } from './src/evaluators/with_scope';
+export type { WithScopeOptions } from './src/evaluators/with_scope';
 export { createPlaywrightEvalsConfig } from './src/config/create_playwright_eval_config';
 export type {
   Example,
@@ -141,6 +143,9 @@ export type {
   EvalsExecutorClient,
   EvaluationCompleteEvent,
   OnEvaluationComplete,
+  TaskCompleteEvent,
+  OnTaskComplete,
+  TurnEvaluationResult,
   ExperimentStartEvent,
   OnExperimentStart,
   ExperimentCompleteEvent,

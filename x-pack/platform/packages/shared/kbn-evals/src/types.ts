@@ -7,7 +7,14 @@
 
 import type { BoundInferenceClient, Model } from '@kbn/inference-common';
 import type { HttpHandler } from '@kbn/core/public';
-import type { DatasetMaturity, Direction, Model as ScoreModel, RunKey } from '@kbn/evals-common';
+import type {
+  DatasetMaturity,
+  Direction,
+  EvaluatorScope,
+  EvaluatorScopeConfig,
+  Model as ScoreModel,
+  RunKey,
+} from '@kbn/evals-common';
 import type { EsClient, ScoutWorkerFixtures } from '@kbn/scout';
 import type { EvalConnector } from './utils/eval_connector';
 import type { EvaluationCriterion } from './evaluators/criteria';
@@ -121,6 +128,14 @@ export interface Evaluator<
   getModel?: () => ScoreModel | undefined;
   /** Resolved evaluator version, read after `evaluate` for API-backed evaluators. */
   getVersion?: () => string | undefined;
+  /**
+   * What the evaluator grades when the task returns a multi-turn transcript: the final turn
+   * (the default), each turn summed (trace metrics), or the whole conversation. Ignored for
+   * single-turn outputs.
+   */
+  defaultScope?: EvaluatorScope;
+  /** A scope the suite chose with `withScope`; the score then gets a derived name. */
+  scope?: EvaluatorScopeConfig;
 }
 export interface DefaultEvaluators {
   criteria: (criteria: EvaluationCriterion[]) => Evaluator;
@@ -211,6 +226,17 @@ export interface EvaluationRun {
   kind?: EvaluatorKind;
   /** Model the evaluator judged with; absent for CODE evaluators. */
   model?: ScoreModel;
+  /** The individual turn results combined into `result`, for evaluators graded per turn. */
+  turnResults?: TurnEvaluationResult[];
+}
+
+/** One turn's result of an evaluator graded per turn or summed over turns. */
+export interface TurnEvaluationResult {
+  conversationId: string;
+  turnId: string;
+  turnIndex: number;
+  traceIds: string[];
+  result: EvaluationResult;
 }
 
 export interface DatasetRunResult {
@@ -261,6 +287,18 @@ export interface EvaluationCompleteEvent {
 }
 
 export type OnEvaluationComplete = (event: EvaluationCompleteEvent) => Promise<void>;
+
+/** Emitted once per task run, before its evaluators, even when none of them scores it. */
+export interface TaskCompleteEvent {
+  experimentId: string;
+  experimentName: string;
+  datasetId: string;
+  datasetName: string;
+  taskRun: TaskRun;
+  exampleId: string;
+}
+
+export type OnTaskComplete = (event: TaskCompleteEvent) => Promise<void>;
 
 export interface ReportDisplayOptions {
   /**

@@ -20,6 +20,7 @@ import type { Model } from '@kbn/inference-common';
 import type { SomeDevLog } from '@kbn/some-dev-log';
 import type { EvaluationDataset, Evaluator } from '../types';
 import { getCurrentTraceId, withEvaluatorSpan, withTaskSpan } from '../utils/tracing';
+import { withScope } from '../evaluators/with_scope';
 import { KibanaEvalsClient } from './client';
 
 describe('KibanaEvalsClient', () => {
@@ -122,6 +123,119 @@ describe('KibanaEvalsClient', () => {
       exampleIndex: 1,
       repetition: 0,
       runKey: { execution_id: 'build-run-1', model: 'gpt-4', example_id: '1', repetition: 0 },
+    });
+  });
+
+  describe('multi-turn transcripts', () => {
+    const transcript = {
+      conversations: [
+        {
+          id: 'default',
+          turns: ['t1', 't2'].map((id, index) => ({
+            id,
+            index,
+            conversation_id: 'default',
+            message: `message ${id}`,
+            reply: `reply ${id}`,
+            trace_ids: [`trace-${id}`],
+            status: 'completed' as const,
+          })),
+        },
+      ],
+    };
+    const dataset: EvaluationDataset = {
+      name: 'multi-turn',
+      description: '',
+      examples: [
+        {
+          id: 'example-1',
+          input: { turns: [{ id: 't1', message: 'message t1' }] },
+          output: { expected: 'final', turns: [{ id: 't1', expected: 'first' }] },
+        },
+      ],
+    };
+    const judge: Evaluator = {
+      name: 'correctness',
+      kind: 'LLM',
+      direction: 'maximize',
+      evaluate: async ({ output }) => ({ score: (output as { id: string }).id === 't2' ? 1 : 0.5 }),
+    };
+    const tokens: Evaluator = {
+      name: 'input_tokens',
+      kind: 'CODE',
+      direction: 'minimize',
+      defaultScope: 'summed',
+      evaluate: async () => ({ score: 100 }),
+    };
+
+    it('grades each evaluator at its scope and reports the transcript once', async () => {
+      const onTaskComplete = jest.fn();
+      const onEvaluationComplete = jest.fn();
+      const client = createClient({ onTaskComplete, onEvaluationComplete });
+
+      const [result] = await client.runExperiment(
+        { datasets: [dataset], task: async () => transcript },
+        [judge, withScope(judge, 'turn'), tokens]
+      );
+
+      expect(onTaskComplete).toHaveBeenCalledTimes(1);
+      expect(onTaskComplete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          exampleId: 'example-1',
+          taskRun: expect.objectContaining({ output: transcript }),
+        })
+      );
+      expect(
+        result.evaluationRuns.map(({ name, result: { score } = {}, turnResults }) => [
+          name,
+          score,
+          turnResults?.length,
+        ])
+      ).toEqual([
+        ['correctness', 1, undefined],
+        ['correctness (per turn)', 0.75, 2],
+        ['input_tokens', 200, 2],
+      ]);
+      expect(onEvaluationComplete).toHaveBeenCalledTimes(3);
+    });
+
+    it('fails the run when a multi-turn example got no score', async () => {
+      const client = createClient();
+      const unscored: Evaluator = { ...judge, evaluate: async () => ({ score: null }) };
+
+      await expect(
+        client.runExperiment({ datasets: [dataset], task: async () => transcript }, [unscored])
+      ).rejects.toThrow('Coverage check failed for experiment "multi-turn"');
+    });
+
+    it('does not fail single-turn runs without a score', async () => {
+      const client = createClient();
+      const unscored: Evaluator = { ...judge, evaluate: async () => ({ score: null }) };
+
+      await expect(
+        client.runExperiment({ datasets: [dataset], task: async () => ({ answer: 'x' }) }, [
+          unscored,
+        ])
+      ).resolves.toHaveLength(1);
+      expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('got no score'));
+    });
+
+    it('evaluates single-turn outputs exactly as before', async () => {
+      const client = createClient();
+      const evaluate = jest.fn().mockResolvedValue({ score: 1 });
+
+      await client.runExperiment(
+        { datasets: [dataset], task: async () => ({ answer: 'x', traceId: 'task-trace' }) },
+        [{ ...tokens, evaluate }]
+      );
+
+      expect(evaluate).toHaveBeenCalledTimes(1);
+      expect(evaluate).toHaveBeenCalledWith({
+        input: dataset.examples[0].input,
+        output: { answer: 'x', traceId: 'task-trace' },
+        expected: dataset.examples[0].output,
+        metadata: {},
+      });
     });
   });
 

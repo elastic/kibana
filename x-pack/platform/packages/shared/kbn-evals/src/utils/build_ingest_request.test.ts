@@ -419,4 +419,146 @@ describe('buildIngestRequest', () => {
     expect(requests).toEqual([]);
     expect(log.warning).toHaveBeenCalledWith('Skipped 2 score(s) due to missing model id');
   });
+
+  describe('multi-turn results', () => {
+    const transcript = {
+      conversations: [
+        {
+          id: 'default',
+          turns: [
+            {
+              id: 't1',
+              index: 0,
+              conversation_id: 'default',
+              message: 'hi',
+              reply: 'hello',
+              trace_ids: ['trace-t1'],
+              status: 'completed' as const,
+            },
+          ],
+        },
+      ],
+    };
+    const baseArgs = {
+      taskModel,
+      evaluatorModel,
+      repetitions: 1,
+      hostName: 'host-a',
+      gitMetadata: { branch: null, commitSha: null },
+    };
+    const multiTurnEvent = createEvent({
+      taskRun: { ...createEvent().taskRun, output: transcript },
+      evaluationRun: {
+        ...createEvent().evaluationRun,
+        name: 'groundedness (per turn)',
+        kind: 'LLM',
+        result: { score: 0.5 },
+        turnResults: [
+          {
+            conversationId: 'default',
+            turnId: 't1',
+            turnIndex: 0,
+            traceIds: ['trace-t1'],
+            result: { score: 0.5, explanation: 'partly grounded' },
+          },
+        ],
+      },
+    });
+
+    it('omits the transcript from score documents and sends the turn scores', () => {
+      const [request] = buildIngestRequest({
+        ...baseArgs,
+        source: { kind: 'event', event: multiTurnEvent },
+      });
+
+      expect(request.scores[0].task).toEqual({ repetition_index: 0, trace_id: 'trace-task-1' });
+      expect(request.scores[0].evaluator.name).toBe('groundedness (per turn)');
+      expect(request.turn_scores).toEqual([
+        {
+          example: { id: 'example-1', index: 0, dataset: { id: 'dataset-1', name: 'Dataset 1' } },
+          task: { repetition_index: 0 },
+          conversation: { key: 'default' },
+          turn: { id: 't1', index: 0, trace_ids: ['trace-t1'] },
+          evaluator: {
+            name: 'groundedness (per turn)',
+            score: 0.5,
+            explanation: 'partly grounded',
+            direction: 'maximize',
+            kind: 'llm',
+          },
+        },
+      ]);
+      expect(request.transcripts).toBeUndefined();
+    });
+
+    it('sends a transcript once per task run, without scores', () => {
+      const requests = buildIngestRequest({
+        ...baseArgs,
+        source: {
+          kind: 'task',
+          event: {
+            experimentId: 'exp-1',
+            experimentName: 'test-experiment',
+            datasetId: 'dataset-1',
+            datasetName: 'Dataset 1',
+            taskRun: multiTurnEvent.taskRun,
+            exampleId: 'example-1',
+          },
+        },
+      });
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toMatchObject({
+        scores: [],
+        transcripts: [
+          {
+            example: { id: 'example-1', index: 0 },
+            task: { repetition_index: 0, trace_id: 'trace-task-1' },
+            transcript,
+          },
+        ],
+      });
+    });
+
+    it('sends nothing for task runs that are not multi-turn', () => {
+      expect(
+        buildIngestRequest({
+          ...baseArgs,
+          source: {
+            kind: 'task',
+            event: {
+              experimentId: 'exp-1',
+              experimentName: 'test-experiment',
+              datasetId: 'dataset-1',
+              datasetName: 'Dataset 1',
+              taskRun: createEvent().taskRun,
+              exampleId: 'example-1',
+            },
+          },
+        })
+      ).toEqual([]);
+    });
+
+    it('exports transcripts and turn scores of finished experiments', () => {
+      const experiment: DatasetRunResult = {
+        id: 'exp-1',
+        experimentName: 'test-experiment',
+        datasetId: 'dataset-1',
+        datasetName: 'Dataset 1',
+        runs: { 'run-1': multiTurnEvent.taskRun },
+        evaluationRuns: [multiTurnEvent.evaluationRun],
+      };
+
+      const [request] = buildIngestRequest({
+        ...baseArgs,
+        source: { kind: 'experiments', experiments: [experiment] },
+      });
+
+      expect(request.scores).toHaveLength(1);
+      expect(request.turn_scores).toHaveLength(1);
+      expect(request.transcripts).toEqual([
+        expect.objectContaining({ example: expect.objectContaining({ id: 'example-1' }) }),
+      ]);
+    });
+  });
 });

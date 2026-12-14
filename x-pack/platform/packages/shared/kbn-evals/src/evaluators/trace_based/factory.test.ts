@@ -248,4 +248,67 @@ describe('createTraceBasedEvaluator', () => {
     expect(result.label).toBe('error');
     expect(result.explanation).toContain('Failed to retrieve Test Evaluator');
   });
+
+  describe('multi-turn', () => {
+    const SECOND_TRACE_ID = '1bf7651916cd43dd8448eb211c80319d';
+
+    it('defaults to summing over turns', () => {
+      const evaluator = createTraceBasedEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        config: mockConfig,
+      });
+      expect(evaluator.defaultScope).toBe('summed');
+    });
+
+    it('adds up the traces of a turn resumed after a prompt', async () => {
+      const evaluator = createTraceBasedEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        config: mockConfig,
+      });
+      (mockEsClient.esql.query as jest.Mock).mockImplementation(async ({ query }) => ({
+        columns: [{ name: 'result', type: 'number' }],
+        values: [[query.includes(VALID_TRACE_ID) ? 30 : 12]],
+      }));
+
+      const result = await evaluator.evaluate({
+        input: {},
+        output: { traceId: SECOND_TRACE_ID, traceIds: [VALID_TRACE_ID, SECOND_TRACE_ID] },
+        expected: {},
+        metadata: {},
+      });
+
+      expect(result).toEqual({
+        score: 42,
+        metadata: {
+          traces: [
+            { trace_id: VALID_TRACE_ID, score: 30 },
+            { trace_id: SECOND_TRACE_ID, score: 12 },
+          ],
+        },
+      });
+    });
+
+    it('returns the first unscored trace instead of a partial sum', async () => {
+      const evaluator = createTraceBasedEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        config: mockConfig,
+      });
+      (mockEsClient.esql.query as jest.Mock).mockResolvedValue({
+        columns: [{ name: 'result', type: 'number' }],
+        values: [[5]],
+      });
+
+      const result = await evaluator.evaluate({
+        input: {},
+        output: { traceIds: [VALID_TRACE_ID, 'not-a-trace'] },
+        expected: {},
+        metadata: {},
+      });
+
+      expect(result).toMatchObject({ score: null, label: 'error' });
+    });
+  });
 });
