@@ -9,8 +9,8 @@
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
 import {
-  convertAglioReference,
   convertDiscovery,
+  convertHtmlReference,
   convertSmithy,
   convertSwagger2,
   isDiscoveryDocument,
@@ -20,7 +20,7 @@ import { bundleSpec } from './bundle_spec';
 import { isJsonObject } from '../json_pointer';
 import { loadMarkdownReference } from './load_markdown_reference';
 import type { ManifestSource } from '../manifest';
-import { isAglioFormat, isMarkdownFormat } from '../manifest';
+import { isHtmlFormat, isMarkdownFormat } from '../manifest';
 import { parseSpecText } from './parse_spec_text';
 
 export interface LoadedVendorSpec {
@@ -44,7 +44,7 @@ const apiVersionOf = ({ info }: OpenApiDocument): { apiVersion?: string } => {
 };
 
 /** The version in the page's file name (`…_v6.16.0.html`), not elsewhere in its URL. */
-const aglioVersionOf = (url: string): string | undefined => {
+const htmlVersionOf = (url: string): string | undefined => {
   const { pathname } = new URL(url);
   const fileName = pathname.slice(pathname.lastIndexOf('/') + 1);
   return /[_-]v(\d+(?:\.\d+)+)/.exec(fileName)?.[1];
@@ -52,7 +52,7 @@ const aglioVersionOf = (url: string): string | undefined => {
 
 /**
  * Fetches a vendor spec and turns it into one OpenAPI 3.x document: Google Discovery, Smithy,
- * Swagger 2.0 and Markdown references are converted, external `$ref`s are bundled.
+ * Swagger 2.0, Markdown and HTML references are converted, external `$ref`s are bundled.
  */
 export const loadVendorSpec = async (
   url: string,
@@ -65,13 +65,13 @@ export const loadVendorSpec = async (
       document: await loadMarkdownReference({ format: declaredFormat, url, pages, fetchText }),
     };
   }
-  if (isAglioFormat(declaredFormat)) {
-    // The page states no version of its own; vendors put it in the file's name (`…_v6.16.0.html`).
-    const apiVersion = aglioVersionOf(url);
+  if (isHtmlFormat(declaredFormat)) {
+    // Vendors that version their page put the version in the file's name (`…_v6.16.0.html`).
+    const apiVersion = htmlVersionOf(url);
     return {
       format: declaredFormat,
       ...(apiVersion ? { apiVersion } : {}),
-      document: convertAglioReference({
+      document: convertHtmlReference({
         format: declaredFormat,
         html: await fetchText(url),
         version: apiVersion,

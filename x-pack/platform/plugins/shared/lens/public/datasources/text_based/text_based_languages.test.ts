@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-import { coreMock } from '@kbn/core/public/mocks';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
 import type { Datatable } from '@kbn/expressions-plugin/public';
 import { expressionsPluginMock } from '@kbn/expressions-plugin/public/mocks';
 import type {
@@ -17,7 +15,6 @@ import type {
   FramePublicAPI,
 } from '@kbn/lens-common';
 import { LENS_METRIC_GROUP_ID } from '@kbn/lens-common';
-import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { getTextBasedDatasource } from './text_based_languages';
 import { generateId } from '../../id_generator';
@@ -124,10 +121,6 @@ describe('Textbased Data Source', () => {
 
   beforeEach(() => {
     TextBasedDatasource = getTextBasedDatasource({
-      storage: {} as IStorageWrapper,
-      core: coreMock.createStart(),
-      data: dataPluginMock.createStartContract(),
-      dataViews: dataViewPluginMocks.createStartContract(),
       expressions: expressionsPluginMock.createStartContract(),
     });
 

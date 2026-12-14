@@ -28,7 +28,7 @@ const DescribeStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps) =
     value: trimmedDescription,
     maxLength: MAX_AI_INDEX_DESCRIPTION_LENGTH,
   });
-  // An empty field shows no error, because the button says Skip there.
+  // An empty field shows no error.
   const isOnlySpaces = description.length > 0 && trimmedDescription.length === 0;
 
   return (

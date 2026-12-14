@@ -124,6 +124,8 @@ interface CreateDestinationModalProps {
     DestinationsController,
     | 'createDestination'
     | 'unitDefinition'
+    | 'reservedUnitDefinition'
+    | 'reservedIds'
     | 'isUnitSaving'
     | 'apiKeyError'
     | 'persistenceError'
@@ -137,6 +139,8 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
   const {
     createDestination,
     unitDefinition,
+    reservedUnitDefinition,
+    reservedIds,
     isUnitSaving,
     persistenceError,
     apiKeyError,
@@ -167,7 +171,11 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
     formData: { storageKind },
     formErrors: validationErrors,
     canSubmit,
-  } = useDestinationCreationForm({ unitDefinition });
+  } = useDestinationCreationForm({
+    unitDefinition: reservedUnitDefinition,
+    mapUnitDefinition: unitDefinition,
+    reservedIds,
+  });
   // The destination being saved is already in the unit, so its own name would read as taken.
   const formErrors = isCreatingDestination ? {} : validationErrors;
   const { destinationName: destinationNameError } = formErrors;

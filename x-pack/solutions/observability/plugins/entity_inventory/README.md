@@ -27,11 +27,11 @@ No body and no parameters. It returns one entry per registered definition that h
       "columns": [
         { "name": "entity.id", "kind": "id", "label": "ID" },
         { "name": "kubernetes.namespace", "kind": "identity", "label": "Namespace" },
-        { "name": "kubernetes.deployment.name", "kind": "identity" },
+        { "name": "kubernetes.deployment.name", "kind": "identity", "label": "Deployment" },
         { "name": "k8s.cluster.name", "kind": "attribute", "label": "Cluster" },
-        { "name": "k8s.deployment.paused", "kind": "attribute" },
-        { "name": "k8s.deployment.label.app", "kind": "attribute" },
-        { "name": "k8s.deployment.uid", "kind": "attribute" },
+        { "name": "k8s.deployment.paused", "kind": "attribute", "label": "Paused" },
+        { "name": "k8s.deployment.label.app", "kind": "attribute", "label": "App" },
+        { "name": "k8s.deployment.uid", "kind": "attribute", "label": "UID" },
         { "name": "k8s.deployment.available", "kind": "metric", "agg": "last", "unit": "count" },
         { "name": "k8s.deployment.desired", "kind": "metric", "agg": "last", "unit": "count" },
         { "name": "k8s.container.restarts", "kind": "metric", "agg": "max", "unit": "count" },
@@ -44,13 +44,16 @@ No body and no parameters. It returns one entry per registered definition that h
           "filter": "metricset.name == \"state_deployment\""
         },
         { "indexPattern": "metrics-k8sclusterreceiver.otel-*" }
-      ]
+      ],
+      "defaultColumns": ["kubernetes.deployment.name", "kubernetes.namespace", "k8s.cluster.name", "k8s.deployment.available", "last_seen"]
     }
   ]
 }
 ```
 
 A column's optional `label` is its user-facing text. It comes from the definition's `dynamic.displayLabels` (a list of `{ name, label }`, where `name` is an identity field or an attribute), with built-in defaults for `entity.id` ("ID") and `last_seen` ("Last seen"). A column with no label is shown by its `name`. Only this route returns labels; the `_list` response columns stay `{ name, kind }`.
+
+`defaultColumns` comes from the definition's `dynamic` block as declared: the columns visible by default, in display order, which may include `last_seen`. The route fills in no default and leaves the field out when the definition does, so the app can tell a type without it and show every column. The first column leads the row and names the entity; when it has no value for an entity, the app falls back to the first non-null identity field.
 
 ### `POST /internal/entity_inventory/entities/{type}/_list`
 
@@ -122,6 +125,68 @@ Response:
 | `queries` | One entry per plan query `_list` would send, in plan order: `indexPattern`, `engine` (`TS` or `FROM`) and `request`. A source whose probe failed has none, as in `_list`. |
 
 Each `request` is the body to send to Elasticsearch's `POST /_query` unchanged: `query`, `params` (the named parameters, never interpolated) and `include_execution_metadata: true`. A probe that fails carries its `error` and never fails the request. The request errors and their statuses are those of `_list`.
+
+### `POST /internal/entity_inventory/entities/{type}/_details`
+
+Returns a bucketed series per requested entity and metric over the window, for the rows a client already has from `_list`. Metrics only: no attributes and no `last_seen`.
+
+Body, strict (an unknown key is a 400):
+
+| key          |          |                                                                                                                                                                                                          |
+| ------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from`, `to` | required | As in `_list`                                                                                                                                                                                            |
+| `entities`   | required | 1 to 100 entities. Each maps identity fields (1 to 512 characters, at most 8) to the raw value of a `_list` row: a string of 1 to 1,024 characters, a number, a boolean or null. A missing field counts as null |
+
+```json
+{
+  "from": "2026-12-03T08:00:00.000Z",
+  "to": "2026-12-03T10:00:00.000Z",
+  "entities": [{ "kubernetes.namespace": "default", "kubernetes.deployment.name": "checkout" }]
+}
+```
+
+Response:
+
+| key | |
+| --- | --- |
+| `timeseries` | Keyed by the `_list` row's `entity.id`, then by metric column name, so a cell reads `timeseries[row['entity.id']]?.[column]`. Each series is `{ x, y }` in ascending `x`: `x` the bucket start as an ISO timestamp, `y` the metric value in that bucket, with scale and offset applied as in `_list`. A bucket without a value has no point; an entity without a value for any metric is absent, and a metric without a value is absent from its entity |
+| `truncated` | True when a details query returned 10,000 rows, its `LIMIT`, so later rows may be missing. 100 entities with all 100 buckets filled is exactly 10,000 rows, so it can be true with nothing lost |
+| `queries` | One entry per details query sent, in plan order, as on `_list` |
+| `probes` | As on `_list` |
+| `timings` | As on `_list` |
+| `unsupportedMetrics` | As on `_list`, for every plan of a source whose probe did not fail |
+
+Example response, diagnostics left out:
+
+```json
+{
+  "timeseries": {
+    "k8s.deployment:default/checkout": {
+      "k8s.deployment.available": [
+        { "x": "2026-12-03T08:00:00.000Z", "y": 3 },
+        { "x": "2026-12-03T08:01:00.000Z", "y": 3 }
+      ],
+      "k8s.deployment.desired": [{ "x": "2026-12-03T08:00:00.000Z", "y": 3 }]
+    }
+  },
+  "truncated": false
+}
+```
+
+How it runs: one details query per plan that has a metric its engine can compute, after the same probes as `_list`, run concurrently. Each query asks for at most 100 buckets over the window (`TBUCKET(100, ?from, ?to)`; Elasticsearch picks the interval and the response does not state it). Per entity and metric, the first plan in plan order with any value supplies the whole series; plans are never mixed within a series. A failed probe or query degrades the result as on `_list` and never fails the request.
+
+Errors that fail the request:
+
+| request                                                                                                     | status |
+| ----------------------------------------------------------------------------------------------------------- | ------ |
+| The type has no entity definition, or has no `dynamic` block                                                | 404    |
+| `type` is not a valid type name                                                                             | 400    |
+| `from` or `to` is missing or not an ISO 8601 instant, or `from >= to`                                       | 400    |
+| `entities` is empty or has more than 100 entries, or an entity breaks the bounds above                      | 400    |
+| An entity names a field that is not an identity field of the type, or has no non-null identity value        | 400    |
+| The type's identity is the `entity.id` field itself, so a `_list` row carries no raw value to send          | 400    |
+| An unknown body key                                                                                         | 400    |
+| The definition cannot be turned into queries                                                                | 400    |
 
 ### `POST /internal/entity_inventory/filters/_values`
 
@@ -204,6 +269,8 @@ registers them.
 | `probe_query.ts`            | The probe deciding whether a source gets a `TS` plan.                                                                                                                                                                                                                        |
 | `attribute_filters.ts`      | The other dropdowns' selections as one ES\|QL predicate per plan: each column read from the field the plan's source declares, each label matched against every raw value that reads as it, values as named parameters. A plan that cannot match the selections gets none.    |
 | `attribute_values_query.ts` | One values query per plan: the distinct values of an attribute among the documents of the type in the window that pass the selections, with value labels applied before the sort and the limit, and empty or over-long values dropped.                                       |
+| `details_entity_identity_filter.ts` | The `_details` entities as one `WHERE` filter on the raw identity fields: per entity its fields joined with `AND` (`IS NULL` for a null or missing value), the entities joined with `OR`, values as named parameters. |
+| `details_query.ts` | One details query per plan with a computable metric: the metrics of the requested entities per time bucket. |
 
 Attributes only for now; metrics, detail and the document filter are later phases.
 
@@ -219,6 +286,7 @@ FROM <index pattern> METADATA _index_mode     -- FROM plan
     AND] `@timestamp` >= ?from AND `@timestamp` < ?to
     [AND (<plan filter>)]
     AND <identity present>
+    [AND (`<metric field>` IS NOT NULL OR ...)] -- plan with metrics
 | STATS `<attr>` = LAST(`<field>`, `@timestamp`) WHERE `<field>` IS NOT NULL, ...,
         `last_seen` = MAX(`@timestamp`)
     BY <identity fields>
@@ -229,7 +297,29 @@ FROM <index pattern> METADATA _index_mode     -- FROM plan
 | LIMIT <limit>
 ```
 
-The source keyword is the plan's engine and both name the pattern. `TS` reads only the time-series indices behind it and the `FROM` plan excludes them, a predicate resolved at planning, so no index is read twice and no time-series shard is opened by `FROM`. `METADATA _index_mode` is bare, since Elasticsearch rejects a quoted name there. Attributes are never `BY` keys. Identity is grouped on the raw fields and the id is computed on the aggregated rows. When the identity includes `entity.id`, which the id evaluation overwrites, the grouped column is first copied into `raw:entity.id`, so its raw value and type survive, under a name no author-supplied column can take since field paths contain no `:`.
+The source keyword is the plan's engine and both name the pattern. `TS` reads only the time-series indices behind it and the `FROM` plan excludes them, a predicate resolved at planning, so no index is read twice and no time-series shard is opened by `FROM`. `METADATA _index_mode` is bare, since Elasticsearch rejects a quoted name there. A plan with metrics keeps only documents carrying at least one of its metric fields, whatever the aggregation (counts and rates included); every metric aggregation ignores its own field's nulls, so each metric keeps the value it has over all of the plan's documents. Attributes are never `BY` keys. Identity is grouped on the raw fields and the id is computed on the aggregated rows. When the identity includes `entity.id`, which the id evaluation overwrites, the grouped column is first copied into `raw:entity.id`, so its raw value and type survive, under a name no author-supplied column can take since field paths contain no `:`.
+
+**Details query**, one per plan with a metric its engine can compute, for `_details`:
+
+```
+SET unmapped_fields="nullify";
+TS <index pattern>                            -- TS plan
+FROM <index pattern> METADATA _index_mode     -- FROM plan
+| WHERE [`_index_mode` != "time_series"        -- FROM plan only
+    AND] `@timestamp` >= ?from AND `@timestamp` < ?to
+    [AND (<plan filter>)]
+    AND <identity present>
+    AND (`<metric field>` IS NOT NULL OR ...)
+    AND ((`<identity field>` == ?id_0_0 AND ...) OR ...)  -- the requested entities
+| STATS `<metric>` = <agg>, ...
+    BY `bucket` = TBUCKET(100, ?from, ?to), <identity fields>
+| EVAL [<metric scale and offset>,] <entity.id, from the store's id compiler>
+| KEEP `entity.id`, <identity fields>, <this plan's metrics>, `bucket`
+| SORT `entity.id` ASC, `bucket` ASC
+| LIMIT 10000
+```
+
+The list query without attributes and `last_seen`, grouped by bucket as well. The entity filter is on the raw identity fields in the first `WHERE`, not on `entity.id`, which exists only after the `EVAL`, so Elasticsearch reads only the requested entities' documents. A type whose identity is the `entity.id` field itself gets no details query: the route answers 400.
 
 **Probe query**, one per distinct pattern, run by the executor:
 
@@ -257,9 +347,10 @@ The executor reads the type of the `@timestamp` column to decide whether the sou
 | `esql_client.ts` | Runs one generated query with its named parameters and `include_execution_metadata`, returning rows as objects keyed by column name (multi-values stay arrays) with `took`, documents found, values loaded and the row count. `drop_null_columns` stays off so every plan returns the same columns. |
 | `errors/source_error.ts` | Flattens a thrown error to the `{ status, reason }` of a `failed` error; never a stack or the raw body. |
 | `value_labels.ts` | Maps an attribute's raw values to its `valueLabels` per plan, before the merge; an unmapped value passes through stringified. |
-| `merge.ts` | One row per `entity.id` across plans: attributes from the row with the newest `last_seen`, metrics, identity fields and `entity.id` first non-null in plan order, `last_seen` newest, a null never replacing a value; `provenance` names the source pattern behind each attribute and metric value. |
+| `merge.ts` | One row per `entity.id` across plans: attributes from the row with the newest `last_seen`, metrics, identity fields and `entity.id` first non-null in plan order, `last_seen` newest, a null never replacing a value; `provenance` names the source pattern behind each attribute and metric value. A `count` or `count_distinct` is 0, not null, for an entity a plan returns without the counted field, so that 0 wins over a later plan's count like any other value; an entity the plan does not return has no value from it. |
 | `plan_result.ts` | Reads from a plan's column types whether it is usable and which of its attribute and metric columns no index maps, one entry per column. |
 | `output.ts` | Orders by `last_seen` descending with ties on `entity.id`, takes the limit from the front, sets each plan's `LIMIT` one above the request, derives `truncated` from plan cuts and the limit (there is no count query), and fills every row with every column. |
+| `metric_series.ts` | One series per entity and metric from the details query rows, taken whole from the first plan in plan order with a value for it; rows without a string `entity.id` or `bucket` are dropped. |
 
 No metadata API is called and no concrete index is named: the executor learns everything from ES\|QL results.
 

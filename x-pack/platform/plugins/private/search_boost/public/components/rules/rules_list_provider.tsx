@@ -11,7 +11,7 @@ import type { ActiveFilters, ContentListItem, FindItemsParams } from '@kbn/conte
 import { isDefaultRule } from '../../../common/rules';
 import type { BoostRuleListItem } from '../../../common/types';
 import { InMemoryListProvider } from '../in_memory_list_provider';
-import { useItemActions } from '../item_actions';
+import { EDIT_ACTION, useItemActions } from '../item_actions';
 import { createItemLookup, toItemsById } from '../item_lookup';
 import { matchesIncludeExclude, matchesSearch } from '../list_matchers';
 import { getUsage } from '../usage';
@@ -21,7 +21,23 @@ import {
   ProfileNamesProvider,
   createProfileFieldDefinition,
 } from './profile_filter';
-import { RULES_LIST_LABELS } from '../../translations';
+import {
+  PROFILE_NAME_LABEL,
+  RULE_COLUMNS,
+  RULES_LIST_LABELS,
+  STORAGE_SIZE_LABEL,
+} from '../../translations';
+
+const SORTING = {
+  fields: [
+    { field: 'title', name: RULE_COLUMNS.name },
+    { field: 'boost_profile', name: PROFILE_NAME_LABEL },
+    { field: 'index_pattern', name: RULE_COLUMNS.targets },
+    { field: 'priority', name: RULE_COLUMNS.priority },
+    { field: 'appliesTo', name: RULE_COLUMNS.appliesTo },
+    { field: 'storageSizeInBytes', name: STORAGE_SIZE_LABEL },
+  ],
+};
 
 type RuleItem = ContentListItem &
   BoostRuleListItem & {
@@ -67,6 +83,7 @@ export interface RulesListProviderProps {
   initialProfileName?: string;
   searchesProfileNames?: boolean;
   canEdit?: boolean;
+  /** Custom rules only. */
   onEdit?: (rule: BoostRuleListItem) => void;
   /** Custom rules only. */
   onDuplicate?: (rule: BoostRuleListItem) => void;
@@ -112,6 +129,7 @@ export const RulesListProvider = ({
     onEdit,
     onDuplicate,
     onDelete,
+    editActionId: EDIT_ACTION,
   });
 
   return (
@@ -121,6 +139,7 @@ export const RulesListProvider = ({
       labels={RULES_LIST_LABELS}
       matches={matchesRule}
       fields={fields}
+      sorting={SORTING}
       initialSearch={
         initialProfileName && `${PROFILE_FIELD}:"${escapeQueryValue(initialProfileName)}"`
       }

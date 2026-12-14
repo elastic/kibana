@@ -105,6 +105,7 @@ describe('TaskPollingLifecycle', () => {
         interval: 10000,
       },
       execution_control: {
+        paused_task_ids: [],
         poll_interval: 5000,
       },
       kibanas_per_partition: 2,
@@ -395,6 +396,37 @@ describe('TaskPollingLifecycle', () => {
       expect(taskClaimingGetCapacity()).toEqual(80);
       expect(taskClaimingGetCapacity('report')).toEqual(10);
       expect(taskClaimingGetCapacity('quickReport')).toEqual(10);
+    });
+  });
+
+  describe('paused task ids', () => {
+    test('passes the configured task ids to TaskClaiming', () => {
+      new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        config: {
+          ...taskManagerOpts.config,
+          execution_control: {
+            ...taskManagerOpts.config.execution_control,
+            paused_task_ids: ['held-1', 'held-2'],
+          },
+        },
+        elasticsearchAndSOAvailability$: new Subject<boolean>(),
+      });
+
+      expect(
+        (TaskClaiming as jest.Mock<TaskClaimingClass>).mock.calls[0][0].excludedTaskIds
+      ).toEqual(['held-1', 'held-2']);
+    });
+
+    test('passes an empty list to TaskClaiming when no task ids are configured', () => {
+      new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        elasticsearchAndSOAvailability$: new Subject<boolean>(),
+      });
+
+      expect(
+        (TaskClaiming as jest.Mock<TaskClaimingClass>).mock.calls[0][0].excludedTaskIds
+      ).toEqual([]);
     });
   });
 

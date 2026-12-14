@@ -11,7 +11,11 @@ import { i18n } from '@kbn/i18n';
 import type { MobileReleasesResponse } from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { MobileSection } from '../mobile_section';
-import { ReleaseAdoptionChart, ReleaseErrorRateChart } from './release_charts';
+import {
+  ReleaseAdoptionChart,
+  ReleaseCrashRateChart,
+  ReleaseErrorRateChart,
+} from './release_charts';
 import { getReleaseColors } from './release_colors';
 import { DEFAULT_RELEASE_SORT, ReleaseTable, type ReleaseSort } from './release_table';
 import type { MobileReleasesState } from './use_mobile_releases';
@@ -32,12 +36,14 @@ const NO_RELEASES = i18n.translate('xpack.digitalExperience.mobile.releases.empt
   defaultMessage: 'No release reported sessions in the selected time range',
 });
 
-type SelectRelease = (release: string | undefined) => void;
-
 interface ReleaseFilterProps {
-  selectedRelease: string | undefined;
-  onSelectRelease: SelectRelease;
-  /** Every release with data, whatever the filter, so colours don't change when filtering. */
+  /** The releases the page's filter includes. */
+  selectedReleases: readonly string[];
+  /** Adds a release to the filter, or takes it off. */
+  onToggleRelease: (release: string) => void;
+  /** Whether the release filter takes another value; a full one only lets releases off. */
+  canAddRelease: boolean;
+  /** Every release with data, whatever the release filter, so colours don't change when filtering. */
   rankedReleases: readonly string[];
 }
 
@@ -49,8 +55,9 @@ interface ContentProps extends ReleaseFilterProps {
 
 const ReleaseHealthContent = React.memo(function ReleaseHealthContent({
   response: { releases, series, markers, histogram },
-  selectedRelease,
-  onSelectRelease,
+  selectedReleases,
+  onToggleRelease,
+  canAddRelease,
   rankedReleases,
   sort,
   onSort,
@@ -71,25 +78,31 @@ const ReleaseHealthContent = React.memo(function ReleaseHealthContent({
       <ReleaseTable
         releases={releases}
         colors={colors}
-        selectedRelease={selectedRelease}
-        onSelectRelease={onSelectRelease}
+        selectedReleases={selectedReleases}
+        onToggleRelease={onToggleRelease}
+        canAddRelease={canAddRelease}
         sort={sort}
         onSort={onSort}
       />
       <EuiSpacer size="m" />
       <EuiFlexGrid columns={2} gutterSize="m">
         <EuiFlexItem>
-          <ReleaseErrorRateChart releases={releases} {...chartProps} />
+          <ReleaseCrashRateChart releases={releases} {...chartProps} />
         </EuiFlexItem>
         <EuiFlexItem>
-          <ReleaseAdoptionChart {...chartProps} />
+          <ReleaseErrorRateChart releases={releases} {...chartProps} />
         </EuiFlexItem>
       </EuiFlexGrid>
+      <EuiSpacer size="m" />
+      <ReleaseAdoptionChart {...chartProps} />
     </>
   );
 });
 
-/** The release health of the application: its releases in a table, and over time in two charts. */
+/**
+ * The release health of the application: its releases in a table, then over time with the crash
+ * and error rate charts side by side and the adoption chart full width below.
+ */
 export function ReleaseHealth({
   releasesState: { releases: response, ...state },
   ...releaseFilter

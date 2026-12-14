@@ -192,7 +192,8 @@ export interface ServerlessOptions extends EsClusterExecOptions, BaseOptions {
   uiamOAuth?: boolean;
   /**
    * ISO-8601 lifetime of the ephemeral tokens UIAM issues, such as service account exchange tokens
-   * (UIAM accepts PT1M to PT5M, default PT5M). Shorten it to exercise token renewal in tests.
+   * (UIAM accepts PT1M to PT72H, default 3 days, but rejects a token that local ES presents with its
+   * shared secret 5 minutes after issue). Shorten it to exercise token renewal in tests.
    */
   uiamEphemeralTokenExpiration?: string;
   /**

@@ -25,12 +25,16 @@ import type {
 } from './types';
 
 // Brave Search's API reference (api-dashboard.search.brave.com/llms.txt) has a page per
-// endpoint: `METHOD` `/path` and a base URL, then tables of parameters (Name, Location, Type,
-// Required, Constraints, Description) and flat tables of body and response fields whose names
-// encode nesting (`results[].thumbnail.src`). A type ending in `?` is optional.
+// endpoint: `METHOD https://host/base/path` (earlier `METHOD` `/path` and a base URL), then
+// tables of parameters (Name, Location, Type, Required, Constraints, Description) and flat
+// tables of body and response fields whose names encode nesting (`results[].thumbnail.src`).
+// A type ending in `?` is optional.
 
 const METHOD_LINE = /^`(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)` `(\/[^`\s]*)`$/;
+const METHOD_URL_LINE = /^`(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) (https?:\/\/[^`\s]+)`$/;
 const BASE_URL = /^\*\*Base URL:\*\* `([^`]+)`$/;
+// Paths start at the API version (`/res/v1/web/search` is served from `/res`)
+const VERSION_SEGMENT = /\/v\d+(?:\/|$)/;
 const RANGE = /^`(-?[\d.]+)`-`(-?[\d.]+)`$/;
 const VALUES = /^`[^`]*`(?:,\s*`[^`]*`)*$/;
 
@@ -179,16 +183,45 @@ const readSecurity = (lines: readonly string[]): ReferenceSecurity[] =>
       : [];
   });
 
+/** Splits an endpoint URL into its server URL and a path starting at the API version. */
+const splitEndpointUrl = (endpointUrl: string): { serverUrl: string; path: string } => {
+  const { origin, pathname } = new URL(endpointUrl);
+  const versionIndex = pathname.search(VERSION_SEGMENT);
+  const baseLength = versionIndex === -1 ? 0 : versionIndex;
+  return {
+    serverUrl: `${origin}${pathname.slice(0, baseLength)}`,
+    path: pathname.slice(baseLength) || '/',
+  };
+};
+
+interface MethodLine {
+  readonly method: string;
+  readonly path: string;
+  readonly serverUrl?: string;
+}
+
+const readMethodLine = (line: string): MethodLine | undefined => {
+  const [, method, path] = METHOD_LINE.exec(line) ?? [];
+  if (method) {
+    return { method, path };
+  }
+  const [, urlMethod, endpointUrl] = METHOD_URL_LINE.exec(line) ?? [];
+  return urlMethod ? { method: urlMethod, ...splitEndpointUrl(endpointUrl) } : undefined;
+};
+
 /** Reads one page of Brave Search's Markdown API reference: an endpoint, or nothing. */
 export const parseBravePage = (url: string, markdown: string): ParsedPage => {
   const page = readMarkdownPage(markdown);
   const intro = page.intro.map((line) => line.trim());
-  const methodIndex = intro.findIndex((line) => METHOD_LINE.test(line));
-  if (methodIndex === -1) {
+  const methodLines = intro.map(readMethodLine);
+  const methodIndex = methodLines.findIndex((line) => line !== undefined);
+  const methodLine = methodLines[methodIndex];
+  if (!methodLine) {
     return undefined;
   }
-  const [, method, path] = METHOD_LINE.exec(intro[methodIndex]) ?? [];
-  const serverUrl = intro.map((line) => BASE_URL.exec(line)?.[1]).find(Boolean);
+  const { method, path } = methodLine;
+  const serverUrl =
+    methodLine.serverUrl ?? intro.map((line) => BASE_URL.exec(line)?.[1]).find(Boolean);
   const description = toDescription(
     intro.slice(methodIndex + 1).filter((line) => !BASE_URL.test(line))
   );

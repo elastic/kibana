@@ -27,7 +27,6 @@ import {
   type OnConnectStart,
   type OnNodesDelete,
   type OnReconnect,
-  type XYPosition,
 } from '@xyflow/react';
 import type { ResolvedDestinationIndex } from '@kbn/streams-plugin/common';
 import { useKibana } from '../../../../hooks/use_kibana';
@@ -61,10 +60,11 @@ import { usePendingConnection } from './use_pending_connection';
 import { CanvasToolbar } from './canvas_toolbar';
 import { CanvasReadOnlyProvider } from './canvas_read_only_context';
 import { UnitReadOnlyCallout } from '../../../streams_layout/unit_read_only_callout';
-import { applyLayout, getConnectedNodeIds } from './layout';
-import { getGraphNodeIds, syncCanvasNodeMetadata, syncCanvasEdgeData } from './sync_graph_nodes';
+import { applyLayout } from './layout';
 import { useCanvasKeyboardShortcuts } from './use_canvas_a11y';
 import { useCanvasHistory } from './use_canvas_history';
+import { useCloseRemovedDestinationFlyout } from './use_close_removed_destination_flyout';
+import { useSyncCanvasGraph } from './use_sync_canvas_graph';
 import { useStagedSourceConnectedDestinationIds } from './use_staged_source_connected_destination_ids';
 import { useSyncStatsWithSavedUnit } from './use_sync_stats_with_saved_unit';
 import { IndexInspectFlyout } from '../../../index_inspect/index_inspect_flyout';
@@ -88,8 +88,7 @@ import {
   useCanvasHasUnsavedChanges,
   useCanvasIsInitializing,
   useCanvasIsSaving,
-  useCanvasIsSavingProcessing,
-  useCanvasRoutingStagedUnit,
+  useCanvasFlyoutStagedUnit,
   useCanvasIsUnitUnavailable,
   useCanvasNodePositions,
   useCanvasUnitDefinition,
@@ -101,6 +100,7 @@ import {
   useCanvasRoutingFlyout,
   useCanvasProcessingFlyout,
 } from './state_management';
+import type { CanvasEditSnapshot } from './state_management/types';
 import {
   useSourceApiKeyGenerationDeps,
   useSourceEnvironmentLoader,
@@ -124,7 +124,10 @@ import type {
   DestinationViewModel,
   ElasticsearchDestinationViewModel,
 } from '../../../streams_layout/destinations/types';
-import { DESTINATION_SIGNAL_LABELS } from '../../../streams_layout/destinations/destination_type_config';
+import {
+  DESTINATION_SIGNAL_LABELS,
+  getDestinationTypeIcon,
+} from '../../../streams_layout/destinations/destination_type_config';
 import {
   getDestinationIndices,
   getUnitDestinations,
@@ -231,8 +234,7 @@ function StreamsCanvasInner() {
   const hasUnsavedChanges = useCanvasHasUnsavedChanges();
   usePageLeavePrompt({ hasUnsavedChanges: hasUnsavedChanges && !readOnly });
   const isSaving = useCanvasIsSaving();
-  const isSavingProcessing = useCanvasIsSavingProcessing();
-  const routingStagedUnit = useCanvasRoutingStagedUnit();
+  const flyoutStagedUnit = useCanvasFlyoutStagedUnit();
   const isInitializing = useCanvasIsInitializing();
   const isUnitUnavailable = useCanvasIsUnitUnavailable();
   const nodePositions = useCanvasNodePositions();
@@ -380,7 +382,7 @@ function StreamsCanvasInner() {
     },
     [changeUnitConnection, nodePositions, restoreNodePositions, unitDefinition]
   );
-  const { record, hold, reset, discard, undo, redo, canUndo, canRedo } = useCanvasHistory({
+  const { record, reset, rebase, undo, redo, canUndo, canRedo, restoreCount } = useCanvasHistory({
     nodes,
     edges,
     extra: {
@@ -391,9 +393,7 @@ function StreamsCanvasInner() {
     setEdges,
     onRestore: restoreHistory,
   });
-  // The machine holds this canvas when a create save starts, then resets the
-  // stack on persist success so undo cannot restore a destination / source whose key was revoked.
-  useBindCanvasCreateHistory({ hold, reset, discard });
+  useBindCanvasCreateHistory({ record, reset, rebase });
 
   // The unit an edit on this canvas last staged, until the graph sync below sees
   // it. This is how the sync tells a node the user just placed from one that
@@ -408,102 +408,18 @@ function StreamsCanvasInner() {
     [changeUnitConnection, record]
   );
 
-  // The routing flyout stages its rules in the machine, not through stageUserEdit.
-  // Each staged unit counts as an edit once, so undo or redo back to it does not.
-  const seenRoutingStagedUnitRef = useRef<Unit>();
-
-  const graphNodeIdsRef = useRef('');
-  const graphEdgeIdsRef = useRef('');
-  const knownNodeIdsRef = useRef<ReadonlySet<string>>(new Set());
-
-  useEffect(() => {
-    const isRoutingStage =
-      routingStagedUnit === unitDefinition &&
-      seenRoutingStagedUnitRef.current !== routingStagedUnit;
-    if (isRoutingStage) {
-      seenRoutingStagedUnitRef.current = routingStagedUnit;
-    }
-    const isUserEdit = userEditUnitRef.current === unitDefinition || isRoutingStage;
-    if (userEditUnitRef.current === unitDefinition) {
-      userEditUnitRef.current = undefined;
-    }
-    const nextNodeIds = getGraphNodeIds(graph.nodes);
-    const nextEdgeIds = graph.edges.map((edge) => edge.id).join('\n');
-    if (graphNodeIdsRef.current === nextNodeIds) {
-      setNodes((current) => syncCanvasNodeMetadata(current, graph.nodes));
-      if (graphEdgeIdsRef.current !== nextEdgeIds) {
-        graphEdgeIdsRef.current = nextEdgeIds;
-        setEdges(graph.edges);
-      } else {
-        setEdges((current) => syncCanvasEdgeData(current, graph.edges));
-      }
-      return;
-    }
-    graphNodeIdsRef.current = nextNodeIds;
-    graphEdgeIdsRef.current = nextEdgeIds;
-
-    const knownNodeIds = knownNodeIdsRef.current;
-    knownNodeIdsRef.current = new Set(graph.nodes.map((node) => node.id));
-
-    const positionedNodes = graph.nodes.map((node) => {
-      const storedPosition = nodePositionsRef.current[node.id];
-      return storedPosition ? { ...node, position: storedPosition } : node;
-    });
-    setEdges(graph.edges);
-
-    // A routing or processing node placed on a line makes that flow one column
-    // longer, so tidy the flow it joined as "Tidy up selection" would with that
-    // flow selected. Other flows keep their positions. Only an edit on this canvas
-    // or a routing or processing flyout save places a node: one that the initial load, undo,
-    // redo or a reload brings in keeps its stored position.
-    const placedNodeIds = new Set(
-      isUserEdit || isSavingProcessing
-        ? graph.nodes
-            .filter(
-              ({ id, type }) =>
-                (type === ROUTING_NODE_TYPE || type === PROCESSING_NODE_TYPE) &&
-                !knownNodeIds.has(id)
-            )
-            .map(({ id }) => id)
-        : []
-    );
-    if (placedNodeIds.size === 0) {
-      setNodes(positionedNodes);
-      return;
-    }
-
-    // Tidy from where the nodes are on screen right now, as the menu action does.
-    const liveNodesById = new Map(liveNodesRef.current.map((node) => [node.id, node]));
-    const liveNodes = positionedNodes.map((node) => {
-      const liveNode = liveNodesById.get(node.id);
-      return liveNode
-        ? { ...node, position: liveNode.position, measured: liveNode.measured }
-        : node;
-    });
-    const flowNodeIds = getConnectedNodeIds(placedNodeIds, graph.edges);
-    // The placed node is not on screen yet, so keep the flow where its other nodes are.
-    const tidiedNodes = applyLayout(liveNodes, graph.edges, {
-      onlyIds: flowNodeIds,
-      anchorIds: new Set([...flowNodeIds].filter((id) => !placedNodeIds.has(id))),
-    });
-    setNodes(tidiedNodes);
-    // Store the tidied positions so the next graph change does not undo them.
-    updateNodePositions(
-      Object.fromEntries(
-        tidiedNodes
-          .filter(({ id }) => flowNodeIds.has(id))
-          .map(({ id, position }) => [id, position])
-      )
-    );
-  }, [
+  useSyncCanvasGraph({
     graph,
     unitDefinition,
-    isSavingProcessing,
-    routingStagedUnit,
+    flyoutStagedUnit,
+    restoreCount,
+    nodePositionsRef,
+    liveNodesRef,
+    userEditUnitRef,
     setNodes,
     setEdges,
     updateNodePositions,
-  ]);
+  });
 
   // Tracks whether a pointer drag is in progress so we snapshot each gesture
   // exactly once.
@@ -688,6 +604,16 @@ function StreamsCanvasInner() {
     ]
   );
 
+  const stageComponentDeletes = useCallback(
+    (sourceIds: readonly string[], destinationIds: readonly string[]): void => {
+      if (isSaving || (sourceIds.length === 0 && destinationIds.length === 0)) {
+        return;
+      }
+      stageUserEdit(withoutDeletedComponents(unitDefinition, sourceIds, destinationIds));
+    },
+    [isSaving, stageUserEdit, unitDefinition]
+  );
+
   const onNodesDelete = useCallback<OnNodesDelete<ClassicCanvasNode>>(
     (deletedNodes) => {
       const removedSourceIds: string[] = [];
@@ -701,17 +627,9 @@ function StreamsCanvasInner() {
           removedDestinationIds.push(node.data.destinationId);
         }
       }
-      if (removedSourceIds.length === 0 && removedDestinationIds.length === 0) {
-        return;
-      }
-      stageUserEdit(
-        withoutDeletedComponents(unitDefinition, removedSourceIds, removedDestinationIds)
-      );
-      if (flyoutName && removedDestinationIds.includes(flyoutName)) {
-        closeFlyout();
-      }
+      stageComponentDeletes(removedSourceIds, removedDestinationIds);
     },
-    [closeFlyout, flyoutName, stageUserEdit, unitDefinition]
+    [stageComponentDeletes]
   );
 
   const onNodeClick = useCallback<NodeMouseHandler<ClassicCanvasNode>>(
@@ -832,6 +750,14 @@ function StreamsCanvasInner() {
     onEnter,
   });
 
+  const stagedDestinationIds = useMemo(() => destinations.map(({ id }) => id), [destinations]);
+  const resolvedFlyoutKind = useCloseRemovedDestinationFlyout({
+    flyoutName,
+    flyoutKind,
+    destinationIds: stagedDestinationIds,
+    closeFlyout,
+  });
+
   // Hold the spinner until the unit, the source environment, and the first
   // unit.loaded sync have settled. Resolved indices refresh in the background.
   const isCanvasLoading =
@@ -857,15 +783,10 @@ function StreamsCanvasInner() {
   }
 
   const flyoutDestination =
-    flyoutName && flyoutKind !== 'index'
+    resolvedFlyoutKind === 'destination'
       ? destinations.find((destination) => destination.id === flyoutName)
       : undefined;
-  const flyoutIndexName =
-    flyoutName && flyoutKind === 'index'
-      ? flyoutName
-      : flyoutName && !flyoutKind && !flyoutDestination
-        ? flyoutName
-        : undefined;
+  const flyoutIndexName = resolvedFlyoutKind === 'index' ? flyoutName : null;
 
   return (
     <div css={canvasColumnStyles}>
@@ -981,10 +902,7 @@ function StreamsCanvasInner() {
                   isDeleteDisabled={isSaving}
                   readOnly={readOnly}
                   onIndexClick={openIndexFlyout}
-                  onDelete={() => {
-                    destinationsController.deleteDestination(flyoutDestination.id);
-                    closeFlyout();
-                  }}
+                  onDelete={() => stageComponentDeletes([], [flyoutDestination.id])}
                 />
               ) : (
                 flyoutIndexName && (
@@ -1001,6 +919,8 @@ function StreamsCanvasInner() {
                   sources={sourcesController}
                   source={selectedSource}
                   onClose={closeSourceFlyout}
+                  onDelete={(id) => stageComponentDeletes([id], [])}
+                  isDeleteDisabled={isSaving}
                   readOnly={readOnly}
                 />
               )}
@@ -1131,6 +1051,8 @@ export const buildConfiguredDestinationNode = (
     'xpack.streams.canvas.configuredDestinationNode.noSourceLabel',
     { defaultMessage: 'No source' }
   );
+  // On its own line, so the description stays visible while the destination waits for a source.
+  const notice = hasConnectedSource ? {} : { notice: noSourceLabel };
   if (destination.type !== 'elasticsearch') {
     const location =
       destination.type === 's3'
@@ -1159,16 +1081,15 @@ export const buildConfiguredDestinationNode = (
       data: {
         destinationId: destination.id,
         destinationType: destination.type,
+        iconType: getDestinationTypeIcon(destination.type),
         hasSavedSource,
         signals: destination.signals,
         ...location,
         title: destination.name,
-        subtitle: !hasConnectedSource
-          ? noSourceLabel
-          : destination.description ||
-            (destination.type === 's3'
-              ? destination.bucket
-              : getEndpointHost(destination.endpoint)),
+        subtitle:
+          destination.description ||
+          (destination.type === 's3' ? destination.bucket : getEndpointHost(destination.endpoint)),
+        ...notice,
       },
     };
   }
@@ -1199,23 +1120,18 @@ export const buildConfiguredDestinationNode = (
     data: {
       destinationId: destination.id,
       destinationType: destination.type,
+      iconType: getDestinationTypeIcon(destination.type),
       hasSavedSource,
       signals: destination.signals,
       streamName: getDestinationIndices(destination).join(' ') || undefined,
       indexCount: targetedIndexNames.length,
       targetedIndexNames,
       title: destination.name,
-      subtitle: !hasConnectedSource
-        ? noSourceLabel
-        : destination.description || getDestinationSubtitle(destination),
+      subtitle: destination.description || getDestinationSubtitle(destination),
+      ...notice,
     },
   };
 };
-
-interface CanvasEditSnapshot {
-  unit: Unit;
-  nodePositions: Record<string, XYPosition>;
-}
 
 const withoutDeletedComponents = (
   unit: Unit,

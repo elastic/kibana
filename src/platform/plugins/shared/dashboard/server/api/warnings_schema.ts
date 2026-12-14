@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 import { referenceSchema } from '@kbn/content-management-utils/zod';
 
 const droppedPanelWarningSchema = z
@@ -55,10 +55,12 @@ const droppedDashboardProperty = z
       'A dashboard property that failed validation. The response leaves out `time_range`, `refresh_interval`, `project_routing`, and `query`, leaves out invalid entries in `filters`, and returns `title`, `description`, `tags`, and `options` with their default values.',
   });
 
-export const warningsSchema = z
-  .array(z.union([droppedPanelWarningSchema, droppedDashboardProperty]))
-  .max(100)
-  .meta({
-    description:
-      'A list of warnings returned by the Dashboards API. Present only when the response leaves out one or more panels that the API does not support or cannot return, or leaves out or resets one or more dashboard properties that failed validation.',
-  });
+export const warningsSchema = lazySchema(() =>
+  z
+    .array(z.union([droppedPanelWarningSchema, droppedDashboardProperty]))
+    .max(100)
+    .meta({
+      description:
+        'Parts of the dashboard that the API cannot return as stored. The response leaves out a panel when the API does not support its type yet or cannot read its configuration. It leaves out a property, or resets it to its default value, when the property fails validation. Each warning includes the original panel configuration or property value. The response includes `warnings` only when it drops at least one panel or property.',
+    })
+);

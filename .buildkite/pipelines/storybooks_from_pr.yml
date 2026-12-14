@@ -16,7 +16,7 @@ steps:
       machineType: n4-standard-16
       diskType: hyperdisk-balanced
       preemptible: true
-      spotZones: asia-south2-a,asia-south2-b,asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c
+      spotZones: asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c
     timeout_in_minutes: 50
     retry:
       automatic:

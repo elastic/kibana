@@ -10,6 +10,7 @@ import type { Condition } from '@kbn/streamlang';
 import { MAX_DYNAMIC_IDENTITY_FIELDS, type DynamicBlock } from './dynamic_block_schema';
 import { isNotEmptyCondition } from '../common_fields';
 import {
+  DEFAULT_COLUMN_RULE,
   DISPLAY_LABEL_RULE,
   METRIC_CONSISTENCY_RULE,
   METRIC_NAME_RULE,
@@ -461,6 +462,59 @@ describe('dynamic definition rules', () => {
         withSuggestedFilters(hostIdentity, ['os_name', 'missing']),
         ['dynamic', 'suggestedFilters', 1],
         SUGGESTED_FILTER_RULE
+      );
+    });
+  });
+
+  describe('defaultColumns are attributes or identity fields', () => {
+    const withColumns = (identityField: EntityIdentity, names: string[]) =>
+      definition(identityField, { dynamic: { ...dynamic, defaultColumns: names } });
+
+    it('accepts an attribute of a source', () => {
+      expectAccepted(withColumns(hostIdentity, ['os_name']));
+    });
+
+    it('accepts the single identity field', () => {
+      expectAccepted(withColumns({ singleField: 'k8s.pod.uid' }, ['k8s.pod.uid']));
+    });
+
+    it('accepts fields of a ranking and an attribute together', () => {
+      expectAccepted(withColumns(hostIdentity, ['host.name', 'os_name', 'host.id']));
+    });
+
+    it('accepts the generated last_seen column beside identity fields and attributes', () => {
+      expectAccepted(withColumns(hostIdentity, ['host.name', 'os_name', RESERVED_LAST_SEEN_FIELD]));
+    });
+
+    it('accepts a metric of a source, which is a column of the output', () => {
+      expectAccepted(
+        definition(hostIdentity, {
+          dynamic: {
+            sources: [
+              {
+                indexPattern: 'metrics-a-*',
+                metrics: [{ name: 'cpu', field: 'system.cpu.utilization', agg: 'last' }],
+              },
+            ],
+            defaultColumns: ['host.name', 'cpu', RESERVED_LAST_SEEN_FIELD],
+          },
+        })
+      );
+    });
+
+    it('rejects the entity id, even when it is the identity field', () => {
+      expectRejected(
+        withColumns({ singleField: 'entity.id' }, ['entity.id']),
+        ['dynamic', 'defaultColumns', 0],
+        DEFAULT_COLUMN_RULE
+      );
+    });
+
+    it('rejects a name that is neither an attribute nor an identity field', () => {
+      expectRejected(
+        withColumns(hostIdentity, ['os_name', 'missing']),
+        ['dynamic', 'defaultColumns', 1],
+        DEFAULT_COLUMN_RULE
       );
     });
   });

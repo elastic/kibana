@@ -5,18 +5,6 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod';
-import { createResultSchema, updateOptionsSchema } from '@kbn/content-management-utils/zod';
-
-import { lensItemAttributesSchemaV2, lensSavedObjectSchemaV2 } from './common';
+import { updateOptionsSchema } from '@kbn/content-management-utils/zod';
 
 export const lensCMUpdateOptionsSchema = updateOptionsSchema.pick({ references: true }).strict();
-
-export const lensCMUpdateBodySchema = z
-  .object({
-    options: lensCMUpdateOptionsSchema,
-    data: lensItemAttributesSchemaV2,
-  })
-  .strict();
-
-export const lensCMUpdateResultSchema = createResultSchema(lensSavedObjectSchemaV2);

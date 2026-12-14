@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { from } from 'rxjs';
-import type { IStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IStorage } from '@kbn/kibana-utils-browser';
 
 import type { Services, TagListProps } from './services';
 

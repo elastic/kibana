@@ -15,13 +15,12 @@ import type {
 import type { EntityAnalyticsMigrationsParams } from '../../migrations';
 import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
 import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
-import { PRIVILEGED_USER_MODIFIER } from '../../risk_score/modifiers/privileged_users';
 import {
   getPrebuiltEntitySourceSavedObjectId,
   getPrivilegedUserWatchlistSavedObjectId,
+  PRIVILEGED_USER_MODIFIER,
   PRIVILEGED_USER_WATCHLIST_NAME,
 } from '../../../../../common/entity_analytics/watchlists/constants';
-import { getStreamPatternFor } from '../../privilege_monitoring/data_sources/constants';
 import type { WatchlistConfigClient } from '../management/watchlist_config';
 import { WatchlistConfigClient as WatchlistConfigClientClass } from '../management/watchlist_config';
 import {
@@ -29,10 +28,12 @@ import {
   watchlistEntitySourceTypeName,
   getLastFullSyncMarkersIndex,
 } from '../entity_sources/infra';
+import { getStreamPatternFor } from '../entity_sources/infra/constants';
 import { watchlistConfigTypeName } from '../management/saved_object/watchlist_config_type';
 import type { StartPlugins } from '../../../../plugin';
 import { generateWatchlistEntityIndexMappings } from '../entities/mappings';
 import { ENTITY_ANALYTICS_WATCHLISTS_PREFIX } from '../entities/utils';
+import { installWatchlistIndex } from '../entities/ensure_watchlist_index';
 
 // Bump this when PREBUILT_WATCHLISTS definitions change
 export const PREBUILT_WATCHLISTS_VERSION = 3;
@@ -463,10 +464,7 @@ const backfillSyncMarkerIndex = async ({
     return;
   }
 
-  await sourceClient.update({
-    id: existing.id,
-    integrations: { syncMarkerIndex: expectedSyncMarkerIndex },
-  });
+  await sourceClient.setSyncMarkerIndex(existing.id, expectedSyncMarkerIndex);
   logger.info(
     `Backfilled missing integrations.syncMarkerIndex on entity source '${entitySourceInput.name}'`
   );
@@ -516,10 +514,18 @@ export const installPrebuiltWatchlists = async ({
     const watchlistClient = new WatchlistConfigClientClass({
       soClient,
       esClient,
-      internalEsClient: esClient,
       namespace,
       logger,
     });
+
+    try {
+      await installWatchlistIndex({ esClient, logger, namespace });
+    } catch (err) {
+      // A failure in one space must not block the remaining spaces.
+      logger.error(
+        `Failed to install watchlist index for namespace '${namespace}': ${err.message}`
+      );
+    }
 
     // Needed as part of the fix for https://github.com/elastic/security-team/issues/21204
     // Previously entity sources had a non deterministic ID leaving the uniqueness check on
