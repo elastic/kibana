@@ -13,7 +13,7 @@ import { EntityType } from '../../domain/definitions/entity_schema';
 
 export const ESQL_QUERY_STEP_ID = 'entityStore.esqlQuery' as const;
 
-/** Room for one `?` placeholder per value of a 3,500-actor page that is keyed by two fields. */
+/** Room for one `?` placeholder per value of a page of actors that is keyed by two fields. */
 const MAX_QUERY_PART_LENGTH = 100_000;
 const MAX_ENTITY_IDS = 10;
 const MAX_COLUMN_LENGTH = 64;

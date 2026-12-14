@@ -244,14 +244,12 @@ describe.each(WORKFLOWS)(
     });
 
     it('reads each relationship from its column of the targets query', () => {
-      expect(getStepInput('postprocess').fields).toEqual({
-        entity_id: '${{ item[0] }}',
-        relationships: Object.fromEntries(
-          relationships.map((relationship, position) => [
-            relationship,
-            `\${{ item[${position + 1}] | concat }}`,
-          ])
-        ),
+      expect(getStepInput('query_targets').commands).toContain(
+        `| KEEP actorUserId, ${relationships.join(', ')}`
+      );
+      expect(getStepInput('update')).toMatchObject({
+        columns: '${{ steps.query_targets.output.columns }}',
+        values: '${{ steps.query_targets.output.values }}',
       });
     });
   }

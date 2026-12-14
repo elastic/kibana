@@ -229,15 +229,12 @@ describe('relationship workflow supervises_workday.yaml', () => {
   });
 
   it('writes the workers of a manager that are in the store', () => {
-    expect(getStepInput('postprocess').fields).toEqual({
-      entity_id: '${{ item[0] }}',
-      relationships: { supervises: '${{ item[1] | concat }}' },
-    });
     expect(getStepInput('update')).toEqual({
       entity_source: '{{ consts.integration_id }}',
       lookback_window: '',
       validate_target_ids: true,
-      records: '${{ steps.postprocess.output }}',
+      columns: '${{ steps.query_targets.output.columns }}',
+      values: '${{ steps.query_targets.output.values }}',
     });
   });
 });

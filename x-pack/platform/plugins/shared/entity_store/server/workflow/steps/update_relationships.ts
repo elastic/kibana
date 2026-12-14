@@ -32,7 +32,8 @@ import type { BulkObject } from '../../domain/crud/crud_client';
 import { formatBulkDropSummary } from '../../infra/elasticsearch/bulk_drop_aggregator';
 import type { EntityStoreStartContract } from '../../types';
 
-type RelationshipRecord = z.infer<typeof updateRelationshipsInputSchema>['records'][number];
+type UpdateRelationshipsInput = z.infer<typeof updateRelationshipsInputSchema>;
+type TargetsCell = UpdateRelationshipsInput['values'][number][number];
 type MergedRelationships = Map<RelationshipKind, Set<string>>;
 type UpdateRelationshipsStage = 'entity-write' | 'metadata-write';
 
@@ -74,28 +75,42 @@ const getEntityType = (entityId: string): EntityType => {
   return parsed.data;
 };
 
-/** Merges the targets of every record by entity and relationship type, dropping empty ones. */
-const mergeRecords = async (
-  records: RelationshipRecord[],
+const toTargets = (cell: TargetsCell): string[] => {
+  if (cell === null) {
+    return [];
+  }
+  return Array.isArray(cell) ? cell : [cell];
+};
+
+/**
+ * Merges the targets of every row by entity and relationship type, dropping empty ones. A row is
+ * the entity id, then one cell per relationship column; `VALUES()` returns no targets as null and
+ * a single target as a string. The input schema checks the column names and the row shape.
+ */
+const mergeRows = async (
+  { columns, values }: Pick<UpdateRelationshipsInput, 'columns' | 'values'>,
   abortSignal: AbortSignal
 ): Promise<Map<string, MergedRelationships>> => {
+  const kinds = columns
+    .slice(1)
+    .map(({ name }) => RELATIONSHIP_KINDS.find((kind) => kind === name));
   const merged = new Map<string, MergedRelationships>();
-  for (const { entity_id: entityId, relationships } of records) {
+  for (const [entityId, ...cells] of values) {
     await yieldToEventLoop();
     if (abortSignal.aborted) {
       throw new ExecutionError({ type: 'AbortError', message: 'Operation was aborted' });
     }
-    for (const kind of RELATIONSHIP_KINDS) {
-      const targets = relationships[kind];
-      if (targets && targets.length > 0) {
-        const entityRelationships =
-          merged.get(entityId) ?? new Map<RelationshipKind, Set<string>>();
-        const mergedTargets = entityRelationships.get(kind) ?? new Set<string>();
-        targets.forEach((target) => mergedTargets.add(target));
-        entityRelationships.set(kind, mergedTargets);
-        merged.set(entityId, entityRelationships);
+    kinds.forEach((kind, position) => {
+      const targets = toTargets(cells[position]);
+      if (!kind || typeof entityId !== 'string' || targets.length === 0) {
+        return;
       }
-    }
+      const entityRelationships = merged.get(entityId) ?? new Map<RelationshipKind, Set<string>>();
+      const mergedTargets = entityRelationships.get(kind) ?? new Set<string>();
+      targets.forEach((target) => mergedTargets.add(target));
+      entityRelationships.set(kind, mergedTargets);
+      merged.set(entityId, entityRelationships);
+    });
   }
   return merged;
 };
@@ -245,7 +260,8 @@ export const getUpdateRelationshipsStepDefinition = ({
       const {
         entity_source: entitySource,
         lookback_window: lookbackWindow,
-        records,
+        columns,
+        values,
         validate_target_ids: validateTargetIds,
       } = context.input;
       const { workflow, execution } = context.contextManager.getContext();
@@ -269,7 +285,7 @@ export const getUpdateRelationshipsStepDefinition = ({
       }
 
       const scopedEsClient = context.contextManager.getScopedEsClient();
-      const merged = await mergeRecords(records, context.abortSignal);
+      const merged = await mergeRows({ columns, values }, context.abortSignal);
       const targetIdsNotInStore = validateTargetIds
         ? await runStage('entity-write', () =>
             dropTargetsNotInStore(merged, scopedEsClient, workflow.spaceId, context.abortSignal)

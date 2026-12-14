@@ -173,14 +173,11 @@ FROM ${INDEX}
   });
 
   it('writes the devices of an owner without checking that they are in the store', () => {
-    expect(getStepInput('postprocess').fields).toEqual({
-      entity_id: '${{ item[0] }}',
-      relationships: { owns: '${{ item[1] | concat }}' },
-    });
     expect(getStepInput('update')).toEqual({
       entity_source: '{{ consts.integration_id }}',
       lookback_window: '{{ consts.lookback_window }}',
-      records: '${{ steps.postprocess.output }}',
+      columns: '${{ steps.query_targets.output.columns }}',
+      values: '${{ steps.query_targets.output.values }}',
     });
   });
 });

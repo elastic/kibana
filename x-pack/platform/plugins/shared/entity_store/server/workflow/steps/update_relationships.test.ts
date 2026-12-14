@@ -23,13 +23,38 @@ const scopedEsClient = { search: jest.fn() };
 const internalEsClient = { internal: true };
 const STARTED_AT = '2026-01-02T03:04:05.000Z';
 
+interface TestRecord {
+  entity_id: string;
+  relationships: Record<string, string[]>;
+}
+
+/** The ES|QL result a query returns for these records: the entity id, then a column per type. */
+const toEsqlResult = (records: TestRecord[]) => {
+  const kinds = Array.from(
+    new Set(records.flatMap(({ relationships }) => Object.keys(relationships)))
+  );
+  return {
+    columns: [{ name: 'actorUserId' }, ...kinds.map((name) => ({ name }))],
+    values: records.map(({ entity_id: entityId, relationships }) => [
+      entityId,
+      ...kinds.map((kind) => relationships[kind] ?? null),
+    ]),
+  };
+};
+
 const createMockContext = (
-  records: unknown[],
+  records: TestRecord[],
+  abortSignal: AbortSignal = new AbortController().signal,
+  options: { validate_target_ids?: boolean } = {}
+) => createMockContextFromResult(toEsqlResult(records), abortSignal, options);
+
+const createMockContextFromResult = (
+  { columns, values }: { columns: Array<{ name: string }>; values: unknown[][] },
   abortSignal: AbortSignal = new AbortController().signal,
   options: { validate_target_ids?: boolean } = {}
 ) =>
   ({
-    input: { entity_source: 'jamf_pro', lookback_window: 'now-30d', records, ...options },
+    input: { entity_source: 'jamf_pro', lookback_window: 'now-30d', columns, values, ...options },
     config: {},
     rawInput: {},
     contextManager: {
@@ -151,7 +176,7 @@ describe('updateRelationshipsStepDefinition', () => {
     });
   });
 
-  it('merges the records of one entity and drops empty relationships', async () => {
+  it('merges the rows of one entity and drops empty relationships', async () => {
     await stepDefinition.handler(
       createMockContext([
         { entity_id: 'user:alice@okta', relationships: { communicates_with: ['host:a'] } },
@@ -225,7 +250,7 @@ describe('updateRelationshipsStepDefinition', () => {
     });
   });
 
-  it('writes nothing when no record has a relationship', async () => {
+  it('writes nothing when no row has a relationship', async () => {
     const result = await stepDefinition.handler(
       createMockContext([
         { entity_id: 'user:alice@okta', relationships: { communicates_with: [] } },
@@ -258,7 +283,7 @@ describe('updateRelationshipsStepDefinition', () => {
         })
       );
 
-    const validate = (records: unknown[]) =>
+    const validate = (records: TestRecord[]) =>
       stepDefinition.handler(
         createMockContext(records, new AbortController().signal, { validate_target_ids: true })
       );
@@ -460,29 +485,90 @@ describe('updateRelationshipsStepDefinition', () => {
     expect(bulkUpdateEntity).not.toHaveBeenCalled();
   });
 
+  it('reads a null cell as no targets and a single string as one target', async () => {
+    await expect(
+      stepDefinition.handler(
+        createMockContextFromResult({
+          columns: [
+            { name: 'actorUserId' },
+            { name: 'accesses_frequently' },
+            { name: 'accesses_infrequently' },
+          ],
+          values: [
+            ['user:alice@okta', 'host:a', null],
+            ['user:bob@okta', null, null],
+          ],
+        })
+      )
+    ).resolves.toMatchObject({ output: { updated: 1 } });
+    expect(bulkUpdateEntity).toHaveBeenCalledWith({
+      objects: [
+        {
+          type: 'user',
+          doc: {
+            entity: {
+              id: 'user:alice@okta',
+              relationships: { accesses_frequently: { ids: ['host:a'] } },
+            },
+          },
+        },
+      ],
+      force: true,
+    });
+  });
+
   describe('input schema', () => {
     const validInput = {
       entity_source: 'jamf_pro',
       lookback_window: 'now-30d',
-      records: [{ entity_id: 'user:alice@okta', relationships: { communicates_with: ['host:a'] } }],
+      columns: [
+        { name: 'actorUserId', type: 'keyword' },
+        { name: 'communicates_with', type: 'keyword' },
+      ],
+      values: [
+        ['user:alice@okta', ['host:a', 'host:b']],
+        ['user:bob@okta', 'host:c'],
+        ['user:carol@okta', null],
+      ],
     };
 
-    it('accepts relationship records', () => {
+    it('accepts an ES|QL result with a column per relationship type', () => {
       expect(updateRelationshipsInputSchema.safeParse(validInput).success).toBe(true);
     });
 
-    it('rejects an unknown relationship type', () => {
+    it('rejects a column that is not a relationship type', () => {
       const result = updateRelationshipsInputSchema.safeParse({
         ...validInput,
-        records: [{ entity_id: 'user:alice@okta', relationships: { befriends: ['host:a'] } }],
+        columns: [{ name: 'actorUserId' }, { name: 'befriends' }],
       });
       expect(result.success).toBe(false);
     });
 
-    it('rejects a target that is not a list', () => {
+    it('rejects a relationship type with two columns', () => {
       const result = updateRelationshipsInputSchema.safeParse({
         ...validInput,
-        records: [{ entity_id: 'user:alice@okta', relationships: { communicates_with: 'host:a' } }],
+        columns: [
+          { name: 'actorUserId' },
+          { name: 'communicates_with' },
+          { name: 'communicates_with' },
+        ],
+        values: [['user:alice@okta', 'host:a', 'host:b']],
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('rejects a row whose length differs from the columns', () => {
+      const result = updateRelationshipsInputSchema.safeParse({
+        ...validInput,
+        values: [['user:alice@okta', 'host:a', 'host:b']],
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('rejects a row without an entity id', () => {
+      const result = updateRelationshipsInputSchema.safeParse({
+        ...validInput,
+        values: [[null, 'host:a']],
       });
       expect(result.success).toBe(false);
     });
