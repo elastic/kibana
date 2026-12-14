@@ -46,6 +46,18 @@ const SESSIONS_DESCRIPTION = i18n.translate(
   }
 );
 
+const ADOPTION_TITLE = i18n.translate('xpack.digitalExperience.versionsDashboard.adoption.title', {
+  defaultMessage: 'Version adoption',
+});
+
+const ADOPTION_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.versionsDashboard.adoption.description',
+  {
+    defaultMessage:
+      'The share of the sessions in each interval that each version has: how fast traffic moves to a new release. A session that spans a release counts for both versions, and long-lived tabs keep an old version going for days.',
+  }
+);
+
 const ERRORS_TITLE = i18n.translate('xpack.digitalExperience.versionsDashboard.errors.title', {
   defaultMessage: 'JS errors per page load by version',
 });
@@ -122,7 +134,7 @@ const versionSeriesPanel = (
     valueLabel,
     format,
   }: {
-    type: 'bar_stacked' | 'line';
+    type: 'bar_stacked' | 'area_percentage' | 'line';
     valueColumn: string;
     valueLabel: string;
     format?: typeof durationFormat | typeof decimalFormat | typeof ratioFormat;
@@ -168,15 +180,24 @@ export const versionsSectionConfigs = (params: VersionsQueryParams): LensSection
         SESSIONS_TITLE,
         SESSIONS_DESCRIPTION,
         sessionsByVersionQuery(params),
-        { x: 0, y: 0, w: 24 },
+        { x: 0, y: 0, w: 16 },
         { type: 'bar_stacked', valueColumn: 'sessions', valueLabel: SESSIONS_LABEL }
+      ),
+      // The same sessions, as each version's share of every interval
+      versionSeriesPanel(
+        'versions-adoption',
+        ADOPTION_TITLE,
+        ADOPTION_DESCRIPTION,
+        sessionsByVersionQuery(params),
+        { x: 16, y: 0, w: 16 },
+        { type: 'area_percentage', valueColumn: 'sessions', valueLabel: SESSIONS_LABEL }
       ),
       versionSeriesPanel(
         'versions-js-errors',
         ERRORS_TITLE,
         ERRORS_DESCRIPTION,
         jsErrorsByVersionQuery(params),
-        { x: 24, y: 0, w: 24 },
+        { x: 32, y: 0, w: 16 },
         {
           type: 'line',
           valueColumn: 'errors_per_load',

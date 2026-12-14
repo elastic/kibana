@@ -989,8 +989,8 @@ is built like the Frustration page above:
   menu's inspect, maximize and **Explore in Discover / Lens**. Two open sections, each with a
   by-value markdown panel:
   - **Versions:** the sessions with a page view or a page load by version over time, stacked, which
-    is how a release spreads and the one before it fades; and the JS errors per page load by
-    version over time.
+    is how a release spreads and the one before it fades; the same sessions as each version's share
+    of every interval (version adoption); and the JS errors per page load by version over time.
   - **Core Web Vitals:** the 75th percentile of LCP, INP and CLS by version over time.
 - **Save as dashboard:** a header action, with the privilege to save dashboards, as the
   Frustration page has it, titled `{application} versions`; it keeps the application and

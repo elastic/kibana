@@ -42,9 +42,10 @@ describe('versions panels', () => {
     });
   });
 
-  it('has a panel for the versions, their sessions and errors, and each core web vital', () => {
+  it('has a panel for the versions, their sessions, adoption and errors, and each core web vital', () => {
     expect(panels().map(({ id }) => id)).toEqual([
       'versions-sessions',
+      'versions-adoption',
       'versions-js-errors',
       'versions-lcp',
       'versions-inp',
@@ -54,6 +55,7 @@ describe('versions panels', () => {
 
   it('reads each panel from its query', () => {
     expect(queryOf('versions-sessions')).toBe(sessionsByVersionQuery(params));
+    expect(queryOf('versions-adoption')).toBe(sessionsByVersionQuery(params));
     expect(queryOf('versions-js-errors')).toBe(jsErrorsByVersionQuery(params));
     expect(queryOf('versions-lcp')).toBe(vitalByVersionQuery(params, 'lcp'));
     expect(queryOf('versions-inp')).toBe(vitalByVersionQuery(params, 'inp'));
@@ -100,8 +102,17 @@ describe('versions panels', () => {
     const types = sections.map(({ panels: sectionPanels }) =>
       sectionPanels.map((panel) => ('type' in panel ? panel.type : undefined))
     );
-    expect(types[0]).toEqual(['markdown', 'lens', 'lens']);
+    expect(types[0]).toEqual(['markdown', 'lens', 'lens', 'lens']);
     expect(types[1]).toEqual(['markdown', 'lens', 'lens', 'lens']);
+  });
+
+  it('shows the adoption as each version’s share of the sessions', () => {
+    const config = panels().find(({ id }) => id === 'versions-adoption')?.config;
+
+    expect(config?.type === 'xy' && config.layers[0]).toMatchObject({
+      type: 'area_percentage',
+      y: [{ column: 'sessions' }],
+    });
   });
 
   it('keeps the newest time bucket on charts over time', () => {
