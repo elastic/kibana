@@ -15,3 +15,7 @@ export const ANIMALS_DATA_VIEW_TITLE = 'animals-*';
 
 // Serverless side nav items set aria-posinset/aria-setsize on links (appex-sharedux-owned)
 export const SIDE_NAV_A11Y_EXCLUDE = '[data-test-subj="kbnChromeNav-primaryNavigation"]';
+
+// EuiSelectable's list scrolls without being focusable once it overflows (https://github.com/elastic/eui/issues/9517)
+export const DATA_VIEW_PICKER_LIST_A11Y_EXCLUDE =
+  '[data-test-subj="data-view-picker-popover"] .euiSelectableList__list';

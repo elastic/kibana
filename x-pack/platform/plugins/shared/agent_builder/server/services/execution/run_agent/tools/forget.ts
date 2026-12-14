@@ -23,14 +23,14 @@ const schema = lazySchema(() =>
       .min(1)
       .max(MAX_SESSION_MEMORY_FORGET_IDS)
       .describe(
-        `The ids of the memories to forget, as returned by the ${internalTools.remember} tool.`
+        `The ids of the memories to forget, as returned by the ${internalTools.remember} tool or in session_memory results of the ${internalTools.recall} tool.`
       ),
   })
 );
 
-const description = `Forget session memories of the current user in this space, so dreaming does not promote them. Knowledge already promoted into an AI Index is not removed.
+const description = `Forget session memories of the current user in this space, so the ${internalTools.recall} tool stops returning them and dreaming does not promote them. Knowledge already promoted into an AI Index is not removed, and the ${internalTools.recall} tool still returns it.
 
-Provide the ids returned by the ${internalTools.remember} tool. Each id gets an outcome: forgotten, already_forgotten, not_found, or failed. A memory written moments ago may report not_found.`;
+Provide the ids returned by the ${internalTools.remember} tool, or the ids of session_memory results from the ${internalTools.recall} tool. Each id gets an outcome: forgotten, already_forgotten, not_found, or failed. A memory written moments ago may report not_found.`;
 
 export const createForgetTool = ({
   contextEngine,

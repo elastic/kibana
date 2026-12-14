@@ -187,13 +187,13 @@
   "sources": {
     "associations_v3": {
       "apiVersion": "v3",
-      "fetchedAt": "2026-11-23T11:11:26.841Z",
+      "fetchedAt": "2026-12-07T11:15:06.908Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/HubSpot/HubSpot-public-api-spec-collection/main/PublicApiSpecs/CRM/Associations/Rollouts/120891/v3/associations.json"
     },
     "associations_v4": {
       "apiVersion": "v4",
-      "fetchedAt": "2026-11-23T11:11:26.923Z",
+      "fetchedAt": "2026-12-07T11:15:06.970Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/HubSpot/HubSpot-public-api-spec-collection/main/PublicApiSpecs/CRM/Associations/Rollouts/130902/v4/associations.json"
     },
@@ -223,7 +223,7 @@
     },
     "pipelines_v3": {
       "apiVersion": "v3",
-      "fetchedAt": "2026-11-23T11:11:27.314Z",
+      "fetchedAt": "2026-12-07T11:15:07.256Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/HubSpot/HubSpot-public-api-spec-collection/main/PublicApiSpecs/CRM/Pipelines/Rollouts/145896/v3/pipelines.json"
     }

@@ -48,6 +48,7 @@ export const CASE_RULES_SAVED_OBJECT = 'cases-rules' as const;
 export const CASE_ID_INCREMENTER_SAVED_OBJECT = 'cases-incrementing-id' as const;
 export const CASE_TEMPLATE_SAVED_OBJECT = 'cases-templates' as const;
 export const CASE_FIELD_DEFINITION_SAVED_OBJECT = 'cases-field-definition' as const;
+export const CASE_OBSERVABLE_SAVED_OBJECT = 'cases-observables' as const;
 
 /**
  * If more values are added here please also add them here: x-pack/test/cases_api_integration/common/plugins
@@ -227,6 +228,8 @@ export const MAX_CUSTOM_FIELD_TEXT_VALUE_LENGTH = 160 as const;
 export const MAX_TEMPLATE_KEY_LENGTH = 36 as const; // uuidv4 length
 export const MAX_CASE_ID_LENGTH = 512 as const; // ES `_id` upper bound; connector-generated case ids are 64-char SHA-256 digests and bulk_create accepts arbitrary ids
 export const MAX_TEMPLATE_VERSION_STRING_LENGTH = 10 as const;
+/** Sentinel stored in `templateVersion` of a case action so it always resolves the newest template version. */
+export const LATEST_TEMPLATE_VERSION = 'latest' as const;
 export const MAX_TEMPLATE_NAME_LENGTH = 50 as const;
 export const MAX_TEMPLATE_DESCRIPTION_LENGTH = 1000 as const;
 export const MAX_TEMPLATE_DEFINITION_LENGTH = 30000 as const;
@@ -418,6 +421,8 @@ export const NO_ASSIGNEES_FILTERING_KEYWORD = 'none';
 export const NO_ACTION_SOURCE_FILTERING_KEYWORD = 'none';
 export const KIBANA_SYSTEM_USERNAME = 'elastic/kibana';
 export const MAX_OBSERVABLES_PER_CASE = 50;
+/** Safety limit on the observables a case holds across the case field and `cases-observables`. */
+export const MAX_STORED_OBSERVABLES_PER_CASE = 10_000;
 
 /**
  * Delays
@@ -506,6 +511,12 @@ export const OBSERVABLE_ID_MAX_LENGTH = 36;
 export const MAX_OBSERVABLE_VALUE_LENGTH = 1024;
 
 export const MAX_OBSERVABLE_DESCRIPTION_LENGTH = 2048;
+
+/**
+ * Source attachment ids on one stored observable. Older nodes read newer observables through this
+ * bound, so a later writer's cap must stay at or below it.
+ */
+export const MAX_OBSERVABLE_SOURCE_ATTACHMENT_IDS = 10000;
 
 export const MIN_BULK_DELETE_OBSERVABLE_IDS = 1;
 

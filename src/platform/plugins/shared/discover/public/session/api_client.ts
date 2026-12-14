@@ -9,7 +9,7 @@
 
 import { buildPath, isHttpFetchError, type IHttpFetchError } from '@kbn/core-http-browser';
 import type { HttpStart } from '@kbn/core/public';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import { SavedSearchType, type DiscoverSession } from '@kbn/saved-search-plugin/common';
 import {
   DISCOVER_SESSION_INTERNAL_API_BASE_PATH,

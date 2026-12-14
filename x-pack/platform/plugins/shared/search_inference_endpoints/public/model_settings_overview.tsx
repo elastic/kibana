@@ -8,7 +8,7 @@
 import React from 'react';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 
-import { ModelSettings } from './components/settings/model_settings';
+import { ModelSettings } from './components/feature_settings/model_settings';
 import { useBreadcrumbs } from './hooks/use_breadcrumbs';
 import { InferenceEndpointsProvider } from './providers/inference_endpoints_provider';
 import { MODEL_SETTINGS_BREADCRUMB } from './translations';

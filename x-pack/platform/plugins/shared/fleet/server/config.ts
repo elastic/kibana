@@ -406,6 +406,13 @@ export const config: PluginConfigDescriptor = {
         // bundled-package guards) AND asset privilege authz. Do not set in production deployments —
         // it disables the security checks that prevent unprivileged users from uploading gated assets.
         skipUploadPackageValidation: schema.boolean({ defaultValue: false }),
+        // Controls the post-install check that ES assets recorded in installed_es exist.
+        // 'enforce' fails installs that leave assets missing, 'warn' only logs them, 'off' skips the check.
+        // Escape hatch for false positives, including installs run by Fleet setup.
+        assetVerification: schema.oneOf(
+          [schema.literal('enforce'), schema.literal('warn'), schema.literal('off')],
+          { defaultValue: 'enforce' }
+        ),
         // Injected by project-controller/kibana-controller when PrivateLink is enabled for this project.
         privateFleetServerHost: schema.maybe(schema.uri({ scheme: ['https'] })),
         privateElasticsearchHost: schema.maybe(schema.uri({ scheme: ['https'] })),

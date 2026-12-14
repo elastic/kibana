@@ -18,8 +18,5 @@ export type MapCrudTypes = ContentManagementCrudTypes<
   MapAttributes,
   Pick<SavedObjectCreateOptions, 'references'>,
   Pick<SavedObjectUpdateOptions, 'references'>,
-  {
-    /** Flag to indicate to only search the text on the "title" field */
-    onlyTitle?: boolean;
-  }
+  object
 >;

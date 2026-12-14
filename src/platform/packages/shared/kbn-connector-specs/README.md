@@ -184,7 +184,7 @@ UI metadata extension system that enables:
 - Field-level UI hints (sensitive fields, widgets, sections, ordering)
 - Conditional field visibility
 - Dynamic option loading from actions
-- Pre-configured schema helpers (`UISchemas.secret()`, `UISchemas.textarea()`, etc.)
+- Pre-configured schema helpers (`UISchemas.secret()`, `UISchemas.url()`, etc.)
 
 #### `specs/`
 Directory containing actual connector implementations
@@ -506,11 +506,8 @@ import { withUIMeta, UISchemas } from '../connector_spec_ui';
 // Sensitive field (password/token)
 apiKey: UISchemas.secret('sk-...').describe('API Key')
 
-// Multi-line text
-message: UISchemas.textarea({ rows: 5 }).describe('Message')
-
-// JSON editor
-config: UISchemas.json().describe('Configuration')
+// URL field
+serverUrl: UISchemas.url('https://example.com').describe('Server URL')
 
 // With custom metadata
 field: withUIMeta(z.string(), {

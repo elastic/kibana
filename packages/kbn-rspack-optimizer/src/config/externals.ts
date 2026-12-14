@@ -51,7 +51,11 @@ export function getExternals(): Record<string, string> {
     // Native MySQL driver — keep out of the browser bundle (mirrors webpack).
     mysql2: 'commonjs mysql2',
     'mysql2/promise': 'commonjs mysql2/promise',
+    // Native Oracle (TNS) driver, Thin mode — server-only, keep out of the browser bundle.
+    oracledb: 'commonjs oracledb',
     // Redis client (RESP protocol) — server-only, keep out of the browser bundle.
     ioredis: 'commonjs ioredis',
+    // LDAP client — server-only, keep out of the browser bundle.
+    ldapts: 'commonjs ldapts',
   };
 }

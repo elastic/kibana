@@ -6,12 +6,19 @@
  */
 
 import { expect } from '@kbn/scout-oblt/ui';
-import { test, testData } from '../fixtures';
-import { BUSY_RELEASE, MOBILE_APPS } from '../../common/fixtures/mobile_data';
+import { test } from '../fixtures';
+import {
+  SUMMARIES_APP,
+  SUMMARIES_BUSY_APP,
+  SUMMARIES_BUSY_RELEASE,
+  SUMMARIES_EXPECTED,
+  SUMMARIES_TIME_RANGE,
+} from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
-const { TIME_RANGE } = testData;
+/** A range whose previous period is always older than the summaries, so it has no comparison. */
+const NO_COMPARISON_TIME_RANGE = { rangeFrom: 'now-20d', rangeTo: 'now' };
 
 test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENCE_TAGS }, () => {
   test.beforeAll(async ({ apiServices }) => {
@@ -31,15 +38,13 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     pageObjects: { digitalExperience },
   }) => {
     await test.step('lists a row per application on the Mobile tab, with its platforms', async () => {
-      // Picks the Web tab, whose tabs show even without web rows: EDOT Browser rows come from
-      // sessions, which are never built for this range, and serverless has no Classic RUM data.
-      await digitalExperience.gotoApplications({ ...TIME_RANGE, applicationType: 'web' });
+      await digitalExperience.gotoApplications({ ...SUMMARIES_TIME_RANGE, applicationType: 'web' });
       await digitalExperience.mobileTab.click();
       await expect(page).toHaveURL(/applicationType=mobile/);
 
       await expect(digitalExperience.mobileApplicationsTable.locator).toBeVisible();
       await expect(digitalExperience.applicationsTable.rows).toHaveCount(0);
-      const row = digitalExperience.mobileApplicationRow(MOBILE_APPS.reactNative);
+      const row = digitalExperience.mobileApplicationRow(SUMMARIES_APP);
       await expect(row).toHaveCount(1);
       await expect(row.getByTestId('digitalExperiencePlatformBadge')).toHaveText([
         'Android',
@@ -53,18 +58,18 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
 
     await test.step('narrows the rows to the platform picked in the Platform filter', async () => {
-      const androidOnly = digitalExperience.mobileApplicationLink(MOBILE_APPS.android);
+      const androidOnly = digitalExperience.mobileApplicationLink(SUMMARIES_BUSY_APP);
       await expect(androidOnly).toBeVisible();
 
       await digitalExperience.selectPlatform('iOS');
 
       await expect(page).toHaveURL(/platformFilter=ios/);
-      await expect(digitalExperience.mobileApplicationLink(MOBILE_APPS.reactNative)).toBeVisible();
+      await expect(digitalExperience.mobileApplicationLink(SUMMARIES_APP)).toBeVisible();
       await expect(androidOnly).toBeHidden();
     });
 
     await test.step('opens the mobile page, which keeps its EDOT source and type on reload', async () => {
-      await digitalExperience.mobileApplicationLink(MOBILE_APPS.reactNative).click();
+      await digitalExperience.mobileApplicationLink(SUMMARIES_APP).click();
 
       await expect(page).toHaveURL(/applicationType=mobile/);
       await expect(page).toHaveURL(/source=otel/);
@@ -75,8 +80,12 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
 
     await test.step('shows the KPIs of every platform', async () => {
-      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('4');
-      await expect(digitalExperience.mobileKpiValue('Users')).toHaveText('3');
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(
+        String(SUMMARIES_EXPECTED.sessions)
+      );
+      await expect(digitalExperience.mobileKpiValue('Users')).toHaveText(
+        String(SUMMARIES_EXPECTED.users)
+      );
       await expect(digitalExperience.mobileKpiValue('CrashRate')).toHaveText(/^\d+\.\d{2}%$/);
       await expect(digitalExperience.mobileKpiValue('CrashFreeSessions')).toHaveText(
         /^\d+\.\d{2}%$/
@@ -93,27 +102,38 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     await test.step('narrows the KPIs to an OS, kept in the URL, without moving the page', async () => {
       const kpisBefore = await digitalExperience.mobileKpis.boundingBox();
 
-      await digitalExperience.selectMobileOs('iPadOS');
-      await expect(page).toHaveURL(/osName=iPadOS/);
-      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
+      await digitalExperience.selectMobileOs('iOS');
+      await expect(page).toHaveURL(/osName=iOS/);
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
 
       // The picked OS lives in its capped button, so the toolbar keeps its height.
       expect((await digitalExperience.mobileKpis.boundingBox())?.y).toBe(kpisBefore?.y);
     });
 
-    await test.step('compares to the previous period only with Compare on, kept across a reload', async () => {
-      await expect(digitalExperience.mobileKpiChange('Sessions')).toBeHidden();
+    await test.step('explains a missing comparison only with Compare on, kept across a reload', async () => {
+      // Whether the summaries hold the last day's previous period depends on the weekday.
+      await digitalExperience.gotoApplication(SUMMARIES_APP, {
+        ...NO_COMPARISON_TIME_RANGE,
+        source: 'otel',
+        applicationType: 'mobile',
+      });
+      const noComparison = page.getByTestId('digitalExperienceMobileSummariesNoComparison');
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(
+        String(SUMMARIES_EXPECTED.sessions)
+      );
+      await expect(noComparison).toBeHidden();
 
       await digitalExperience.toggleMobileCompare();
       await expect(page).toHaveURL(/compare=true/);
-      await expect(digitalExperience.mobileKpiPrevious('Sessions')).toBeVisible();
+      await expect(noComparison).toBeVisible();
+      await expect(digitalExperience.mobileKpiChange('Sessions')).toBeHidden();
 
       await page.reload();
-      await expect(digitalExperience.mobileKpiPrevious('Sessions')).toBeVisible();
+      await expect(noComparison).toBeVisible();
 
       await digitalExperience.toggleMobileCompare();
       await expect(page).not.toHaveURL(/compare=/);
-      await expect(digitalExperience.mobileKpiPrevious('Sessions')).toBeHidden();
+      await expect(noComparison).toBeHidden();
     });
   });
 
@@ -121,8 +141,8 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     page,
     pageObjects: { digitalExperience },
   }) => {
-    await digitalExperience.gotoApplication(MOBILE_APPS.busyAndroid, {
-      ...TIME_RANGE,
+    await digitalExperience.gotoApplication(SUMMARIES_BUSY_APP, {
+      ...SUMMARIES_TIME_RANGE,
       source: 'otel',
       applicationType: 'mobile',
     });
@@ -130,7 +150,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     await test.step('lists the release in the table, with its error rate', async () => {
       await expect(digitalExperience.mobileReleaseHealth).toBeVisible();
       await expect(
-        digitalExperience.mobileReleaseTable.getByText(BUSY_RELEASE, { exact: true })
+        digitalExperience.mobileReleaseTable.getByText(SUMMARIES_BUSY_RELEASE, { exact: true })
       ).toBeVisible();
     });
 
@@ -140,7 +160,9 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
         digitalExperience.mobileReleaseErrorRateChart,
         digitalExperience.mobileReleaseAdoptionChart,
       ]) {
-        await expect(digitalExperience.mobileChartSeries(chart, BUSY_RELEASE)).toBeVisible();
+        await expect(
+          digitalExperience.mobileChartSeries(chart, SUMMARIES_BUSY_RELEASE)
+        ).toBeVisible();
       }
       await expect(digitalExperience.mobileStability).toBeVisible();
       await expect(
@@ -179,8 +201,8 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     page,
     pageObjects: { digitalExperience },
   }) => {
-    await digitalExperience.gotoApplication(MOBILE_APPS.freezesMobile, {
-      ...TIME_RANGE,
+    await digitalExperience.gotoApplication(SUMMARIES_APP, {
+      ...SUMMARIES_TIME_RANGE,
       source: 'otel',
       applicationType: 'mobile',
     });
@@ -197,7 +219,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
 
     await test.step('shows the ANR rate, the hang shares and the hang durations', async () => {
-      // Three Android users and two iOS users and sessions, below the users and sessions a rate needs
+      // Two Android users and two iOS users and sessions, below the users and sessions a rate needs
       for (const tile of [
         digitalExperience.mobileAnrRate,
         digitalExperience.mobileHangUserRate,
@@ -217,29 +239,64 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
   });
 
+  test('explains a mobile page whose summaries are not set up', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    // The suite sets the summaries up, so the status says they aren't, as for a user who can't.
+    await page.route('**/internal/digital_experience/sessions/status', async (route) => {
+      const response = await route.fetch();
+      const status = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...status,
+          mobile: {
+            ...status.mobile,
+            installed: false,
+            rebuilding: false,
+            health: 'missing',
+            canEnable: false,
+            autoEnable: false,
+            setUpBlocker: null,
+          },
+        },
+      });
+    });
+
+    await digitalExperience.gotoApplication(SUMMARIES_APP, {
+      ...SUMMARIES_TIME_RANGE,
+      source: 'otel',
+      applicationType: 'mobile',
+    });
+
+    await expect(page.getByTestId('digitalExperienceMobileSummariesNotSetUp')).toBeVisible();
+  });
+
   test('filters the page by a release from its table, and takes the filter off', async ({
     page,
     pageObjects: { digitalExperience },
   }) => {
-    await digitalExperience.gotoApplication(MOBILE_APPS.android, {
-      ...TIME_RANGE,
+    await digitalExperience.gotoApplication(SUMMARIES_APP, {
+      ...SUMMARIES_TIME_RANGE,
       source: 'otel',
       applicationType: 'mobile',
     });
-    await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
+    const allSessions = String(SUMMARIES_EXPECTED.sessions);
+    await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
 
     await test.step('narrows the URL and the data to the release', async () => {
-      await digitalExperience.mobileReleaseFilter('2.9.0').click();
-      await expect(page).toHaveURL(/release=2\.9\.0/);
-      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
-      await expect(digitalExperience.mobileReleaseFilterRemove('2.9.0')).toBeVisible();
+      await digitalExperience.mobileReleaseFilter('2.0.0').click();
+      await expect(page).toHaveURL(/release=2\.0\.0/);
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
+      await expect(digitalExperience.mobileReleaseFilterRemove('2.0.0')).toBeVisible();
     });
 
     await test.step('takes the filter off from its pill', async () => {
-      await digitalExperience.mobileReleaseFilterRemove('2.9.0').click();
+      await digitalExperience.mobileReleaseFilterRemove('2.0.0').click();
       await expect(page).not.toHaveURL(/release=/);
-      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
-      await expect(digitalExperience.mobileReleaseFilter('2.9.0')).toBeVisible();
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
+      await expect(digitalExperience.mobileReleaseFilter('2.0.0')).toBeVisible();
     });
   });
 });

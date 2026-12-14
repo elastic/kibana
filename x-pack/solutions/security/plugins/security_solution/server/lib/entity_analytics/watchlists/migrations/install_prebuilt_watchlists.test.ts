@@ -28,14 +28,14 @@ const mockWatchlistCreate = jest.fn();
 const mockAddEntitySourceReference = jest.fn();
 const mockEntitySourceCreate = jest.fn();
 const mockEntitySourceList = jest.fn();
-const mockEntitySourceUpdate = jest.fn();
+const mockSetSyncMarkerIndex = jest.fn();
 
 jest.mock('../entity_sources/infra', () => ({
   watchlistEntitySourceTypeName: 'watchlist-entity-source',
   WatchlistEntitySourceClient: jest.fn().mockImplementation(() => ({
     create: (...args: unknown[]) => mockEntitySourceCreate(...args),
     list: (...args: unknown[]) => mockEntitySourceList(...args),
-    update: (...args: unknown[]) => mockEntitySourceUpdate(...args),
+    setSyncMarkerIndex: (...args: unknown[]) => mockSetSyncMarkerIndex(...args),
   })),
   getLastFullSyncMarkersIndex: (namespace: string, integration: string) =>
     integration === 'entityanalytics_ad'
@@ -120,7 +120,7 @@ describe('installPrebuiltWatchlists', function () {
     });
     mockEntitySourceCreate.mockResolvedValue({ id: 'entity-source-id' });
     mockEntitySourceList.mockResolvedValue({ sources: [] });
-    mockEntitySourceUpdate.mockResolvedValue({ id: 'entity-source-id' });
+    mockSetSyncMarkerIndex.mockResolvedValue({ id: 'entity-source-id' });
     mockAddEntitySourceReference.mockResolvedValue(undefined);
     // Mirror core `find` behavior: the hidden `space` type is only queryable when
     // it is explicitly passed via `includedHiddenTypes`; otherwise `find` returns
@@ -457,10 +457,10 @@ describe('installPrebuiltWatchlists', function () {
       await callInstall();
 
       expect(mockEntitySourceCreate).not.toHaveBeenCalled();
-      expect(mockEntitySourceUpdate).toHaveBeenCalledWith({
-        id: 'existing-okta-source-id',
-        integrations: { syncMarkerIndex: 'logs-entityanalytics_okta.entity-default' },
-      });
+      expect(mockSetSyncMarkerIndex).toHaveBeenCalledWith(
+        'existing-okta-source-id',
+        'logs-entityanalytics_okta.entity-default'
+      );
       expect(mockLogger.info).toHaveBeenCalledWith(
         expect.stringContaining(
           "Backfilled missing integrations.syncMarkerIndex on entity source 'okta'"
@@ -486,10 +486,11 @@ describe('installPrebuiltWatchlists', function () {
 
       await callInstall();
 
-      expect(mockEntitySourceUpdate).toHaveBeenCalledWith({
-        id: 'existing-okta-source-id',
-        integrations: { syncMarkerIndex: 'logs-entityanalytics_okta.entity-default' },
-      });
+      // Only the marker index is handed to the client, which writes nothing else
+      expect(mockSetSyncMarkerIndex).toHaveBeenCalledWith(
+        'existing-okta-source-id',
+        'logs-entityanalytics_okta.entity-default'
+      );
     });
 
     it('does not backfill when syncMarkerIndex is already set', async () => {
@@ -510,7 +511,7 @@ describe('installPrebuiltWatchlists', function () {
 
       await callInstall();
 
-      expect(mockEntitySourceUpdate).not.toHaveBeenCalled();
+      expect(mockSetSyncMarkerIndex).not.toHaveBeenCalled();
     });
   });
 

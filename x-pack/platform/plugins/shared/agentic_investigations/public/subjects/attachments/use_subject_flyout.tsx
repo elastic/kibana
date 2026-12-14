@@ -23,6 +23,11 @@ export interface SubjectFlyout {
    * own link. A new-tab or new-window click keeps the browser's own behavior.
    */
   onClick: (event: React.MouseEvent) => void;
+  /**
+   * Opens the flyout without a row click (for example from a ⋯ menu item). Pass the persistent
+   * control that opened it so focus can return there on close.
+   */
+  open: (openerElement?: HTMLElement | null) => void;
   /** The open flyout, to render next to the element that was clicked; `null` while closed. */
   flyout: React.ReactNode;
   canOpenFlyout: boolean;
@@ -85,6 +90,17 @@ export const useSubjectFlyout = (
     [canOpen, onLinkClick]
   );
 
+  const open = useCallback(
+    (openerElement?: HTMLElement | null) => {
+      if (!canOpen()) {
+        return;
+      }
+      opener.current = openerElement ?? null;
+      setIsOpen(true);
+    },
+    [canOpen]
+  );
+
   const flyout =
     isOpen && subject ? (
       <React.Suspense fallback={null}>
@@ -99,5 +115,5 @@ export const useSubjectFlyout = (
       </React.Suspense>
     ) : null;
 
-  return { onClick, flyout, canOpenFlyout: canOpen() };
+  return { onClick, open, flyout, canOpenFlyout: canOpen() };
 };

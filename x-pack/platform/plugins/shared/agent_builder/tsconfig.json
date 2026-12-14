@@ -162,5 +162,7 @@
     "@kbn/projects-solutions-groups",
     "@kbn/flyout-template",
     "@kbn/context-engine-common",
+    "@kbn/core-user-profile-server",
+    "@kbn/core-user-profile-server-mocks",
   ]
 }

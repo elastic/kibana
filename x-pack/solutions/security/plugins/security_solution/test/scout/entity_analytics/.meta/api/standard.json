@@ -1,5 +1,5 @@
 {
-  "sha1": "6192513cfcd77f7232c91753556d567b8e78b821",
+  "sha1": "913bd65c654d515dd6424a33c337ec648c0e188f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -3271,6 +3271,76 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/risk_score/risk_inputs_ranking.spec.ts",
         "line": 132,
         "column": 11
+      }
+    },
+    {
+      "id": "49edc49899110d8-f73941d955c8531",
+      "title": "Watchlists - updating an entity source rejects every change to a managed source and leaves it as it was",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/entity_source_update.spec.ts",
+        "line": 126,
+        "column": 28
+      }
+    },
+    {
+      "id": "49edc49899110d8-897c2b89ea38258",
+      "title": "Watchlists - updating an entity source rejects pointing an integration source of a custom watchlist at another index",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/entity_source_update.spec.ts",
+        "line": 161,
+        "column": 11
+      }
+    },
+    {
+      "id": "49edc49899110d8-21c94acaddb76e0",
+      "title": "Watchlists - updating an entity source rejects turning a store source into an integration source",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/entity_source_update.spec.ts",
+        "line": 189,
+        "column": 17
+      }
+    },
+    {
+      "id": "49edc49899110d8-0bcc08089cd3ebd",
+      "title": "Watchlists - updating an entity source updates a store source of a custom watchlist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/entity_source_update.spec.ts",
+        "line": 209,
+        "column": 16
+      }
+    },
+    {
+      "id": "49edc49899110d8-b63062dbb1936be",
+      "title": "Watchlists - updating an entity source creates an index source for a custom watchlist and updates it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/watchlists/entity_source_update.spec.ts",
+        "line": 227,
+        "column": 31
       }
     },
     {

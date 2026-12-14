@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { mapValues } from 'lodash';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { MemoryRouter } from 'react-router-dom';
@@ -147,6 +147,22 @@ describe('useRuleDetailsBadges', () => {
     });
     expect(startMlJobsIfNeeded).not.toHaveBeenCalled();
     expect(onRuleEnabledChange).toHaveBeenCalledWith(false);
+  });
+
+  it('shows the "Enabled" badge as loading while the rule is being disabled', async () => {
+    let finish: (value: unknown) => void = () => {};
+    executeBulkAction.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    renderHeader({ rule: { ...mockRule('rule-id'), enabled: true } });
+
+    await userEvent.click(screen.getByTestId('ruleDetailsEnabledBadge'));
+    await waitForEuiPopoverOpen();
+    await userEvent.click(await screen.findByTestId('ruleDetailsDisableRule'));
+
+    expect(screen.getByTestId('ruleDetailsEnabledBadge')).toHaveAttribute('aria-busy', 'true');
+
+    await act(async () => finish(undefined));
+
+    expect(screen.getByTestId('ruleDetailsEnabledBadge')).not.toHaveAttribute('aria-busy');
   });
 
   it('enables a disabled rule from the "Disabled" badge menu', async () => {

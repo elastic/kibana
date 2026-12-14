@@ -503,6 +503,7 @@ const ChartItem = React.memo(
       >
         <Chart
           id={metricItem.metricName}
+          embeddableId={`${metricItem.metricName}-${metricItem.indexName}`}
           isSelected={isSelected}
           lensConfig={lensConfig}
           // Chart does not know which configs are heatmaps. Click-to-filter is

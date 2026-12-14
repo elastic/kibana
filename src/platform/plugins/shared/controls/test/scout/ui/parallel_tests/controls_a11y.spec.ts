@@ -13,6 +13,7 @@ import {
   ANIMALS_DATA_VIEW_TITLE,
   CONTROLS_DASHBOARD_ARCHIVE,
   CONTROLS_DASHBOARD_TITLE,
+  DATA_VIEW_PICKER_LIST_A11Y_EXCLUDE,
   SIDE_NAV_A11Y_EXCLUDE,
 } from '../constants';
 
@@ -52,7 +53,9 @@ spaceTest.describe('Controls - accessibility', { tag: tags.deploymentAgnostic },
 
       await spaceTest.step('data view picker open', async () => {
         await controls.editor.openDataViewPicker();
-        const { violations } = await page.checkA11y({ exclude: [SIDE_NAV_A11Y_EXCLUDE] });
+        const { violations } = await page.checkA11y({
+          exclude: [SIDE_NAV_A11Y_EXCLUDE, DATA_VIEW_PICKER_LIST_A11Y_EXCLUDE],
+        });
         expect(violations).toStrictEqual([]);
         await controls.editor.selectDataView(ANIMALS_DATA_VIEW_TITLE);
       });

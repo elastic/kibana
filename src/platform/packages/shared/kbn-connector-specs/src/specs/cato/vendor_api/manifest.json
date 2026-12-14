@@ -1,0 +1,104 @@
+{
+  "operations": {
+    "addDestination": [
+      {
+        "name": "mutation container",
+        "source": "cato"
+      }
+    ],
+    "addStoryComment": [
+      {
+        "name": "mutation xdr",
+        "source": "cato"
+      }
+    ],
+    "createContainer": [
+      {
+        "name": "mutation container",
+        "source": "cato"
+      }
+    ],
+    "getStory": [
+      {
+        "name": "query xdr",
+        "source": "cato"
+      }
+    ],
+    "listContainers": [
+      {
+        "name": "query container",
+        "source": "cato"
+      }
+    ],
+    "listDestinations": [
+      {
+        "name": "query container",
+        "source": "cato"
+      }
+    ],
+    "listEvents": [
+      {
+        "name": "query eventsFeed",
+        "source": "cato"
+      }
+    ],
+    "listFirewallRules": [
+      {
+        "name": "query policy",
+        "source": "cato"
+      }
+    ],
+    "listSites": [
+      {
+        "name": "query entityLookup",
+        "source": "cato"
+      }
+    ],
+    "listStories": [
+      {
+        "name": "query xdr",
+        "source": "cato"
+      }
+    ],
+    "lookupUser": [
+      {
+        "name": "query user",
+        "source": "cato"
+      }
+    ],
+    "publishPolicy": [
+      {
+        "name": "mutation policy",
+        "source": "cato"
+      }
+    ],
+    "removeDestination": [
+      {
+        "name": "mutation container",
+        "source": "cato"
+      }
+    ],
+    "revokeUserSession": [
+      {
+        "name": "mutation user",
+        "source": "cato"
+      }
+    ],
+    "updateRuleSource": [
+      {
+        "name": "mutation policy",
+        "source": "cato"
+      }
+    ]
+  },
+  "sources": {
+    "cato": {
+      "endpoints": [
+        "https://api.catonetworks.com/api/v1/graphql2"
+      ],
+      "fetchedAt": "2026-12-03T12:49:04.889Z",
+      "format": "graphql",
+      "url": "https://api.catonetworks.com/api/schema"
+    }
+  }
+}

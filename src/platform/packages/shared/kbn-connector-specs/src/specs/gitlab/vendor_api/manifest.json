@@ -482,7 +482,7 @@
   "sources": {
     "v4": {
       "apiVersion": "19.7",
-      "fetchedAt": "2026-11-23T11:13:39.222Z",
+      "fetchedAt": "2026-12-07T11:17:05.840Z",
       "format": "openapi",
       "url": "https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc/api/openapi/openapi_v3.yaml"
     }

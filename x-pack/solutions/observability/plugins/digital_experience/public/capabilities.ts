@@ -40,3 +40,7 @@ export const canScheduleReports = (capabilities: Capabilities): boolean =>
   Boolean(
     canManageReports(capabilities) && capabilities.actions?.show && capabilities.actions?.execute
   );
+
+/** Whether the user can create connectors, which scheduling a report lets them do without leaving. */
+export const canCreateConnectors = (capabilities: Capabilities): boolean =>
+  Boolean(capabilities.actions?.save);

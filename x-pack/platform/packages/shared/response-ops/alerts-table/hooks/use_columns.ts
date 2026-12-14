@@ -10,12 +10,15 @@ import { useCallback, useMemo } from 'react';
 import type { EuiDataGridColumn, EuiDataGridOnColumnResizeData } from '@elastic/eui';
 import type { BrowserField, BrowserFields } from '@kbn/alerting-types';
 import { isEmpty } from 'lodash';
+import { isDataViewFieldSubtypeNested } from '@kbn/es-query';
 import { ALERT_CASE_IDS, ALERT_MAINTENANCE_WINDOW_IDS } from '@kbn/rule-data-utils';
 import { createKbnFieldTypes } from '@kbn/field-types/src/kbn_field_types_factory';
 import { toggleColumn, toggleVisibleColumn } from '../utils/toggle_column';
 import * as i18n from '../translations';
 
 const registeredKbnTypes = createKbnFieldTypes();
+
+const UNFETCHABLE_FIELDS = new Set(['_source']);
 
 const fieldTypeToDataGridColumnTypeMapper = (fieldType: string | undefined) => {
   if (fieldType === 'date') return 'datetime';
@@ -75,7 +78,12 @@ const euiColumnFactory = (
   const sortingData = registeredKbnTypes.find((t) => t.name === browserFieldsProps?.type);
   return {
     ...column,
-    isSortable: (sortingData?.sortable && browserFieldsProps?.aggregatable) ?? false,
+    // Sorting on a nested field requires a `nested.path` in the sort clause, which is not supported
+    isSortable:
+      (sortingData?.sortable &&
+        browserFieldsProps?.aggregatable &&
+        !isDataViewFieldSubtypeNested(browserFieldsProps)) ??
+      false,
     schema: fieldTypeToDataGridColumnTypeMapper(browserFieldsProps.type),
   };
 };
@@ -216,7 +224,12 @@ export const useColumns = ({
   );
 
   const fieldsToFetch = useMemo(
-    () => [...columns.map((col) => ({ field: col.id, include_unmapped: true }))],
+    () =>
+      columns
+        // ES cannot fetch values for the internal `_source` field through the `fields` API
+        // and fails the whole search, so it must never be requested.
+        .filter((col) => !UNFETCHABLE_FIELDS.has(col.id))
+        .map((col) => ({ field: col.id, include_unmapped: true })),
     [columns]
   );
 

@@ -58,6 +58,7 @@ const setupPlugin = () => {
     attachments: { registerType: jest.fn() },
     tools: { register: jest.fn() },
     skills: { register: jest.fn() },
+    conversations: { onConversationDeleted: jest.fn() },
   };
 
   plugin.setup(
@@ -208,6 +209,39 @@ describe('ProposalsPlugin', () => {
       startPlugin(plugin);
 
       expect(initializeManagedWorkflows).toHaveBeenCalledTimes(1);
+    });
+
+    it('deletes the proposals of a deleted conversation through the registered listener, passing the request', async () => {
+      const { plugin, agentBuilder } = setupPlugin();
+      const { contract } = startPlugin(plugin);
+      const deleteByConversation = jest
+        .spyOn(contract.getProposalsService(), 'deleteByConversation')
+        .mockResolvedValue(undefined);
+      const [[listener]] = agentBuilder.conversations.onConversationDeleted.mock.calls;
+      const request = { id: 'request' };
+
+      await listener(request, { conversationId: 'conversation-1', spaceId: 'space-a' });
+
+      expect(deleteByConversation).toHaveBeenCalledTimes(1);
+      expect(deleteByConversation).toHaveBeenCalledWith('conversation-1', 'space-a', request);
+    });
+
+    it('swallows a proposal cleanup failure so the conversation delete is unaffected', async () => {
+      const logger = loggerMock.create();
+      const createLogger = jest.spyOn(loggerMock, 'create').mockReturnValueOnce(logger);
+      const { plugin, agentBuilder } = setupPlugin();
+      createLogger.mockRestore();
+      const { contract } = startPlugin(plugin);
+      jest
+        .spyOn(contract.getProposalsService(), 'deleteByConversation')
+        .mockRejectedValue(new Error('boom'));
+      const [[listener]] = agentBuilder.conversations.onConversationDeleted.mock.calls;
+
+      await expect(
+        listener({}, { conversationId: 'conversation-2', spaceId: 'default' })
+      ).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('conversation-2'));
     });
 
     it('exposes the proposals service for in-process callers', () => {

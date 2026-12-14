@@ -162,6 +162,14 @@ describe('registerInternalTools - subagents', () => {
     expect(addedToolIds(toolManager)).not.toEqual(expect.arrayContaining(['run_subagent']));
   });
 
+  it('does not register the subagent tools in a thread', async () => {
+    const { context, toolManager } = createContext();
+
+    await register(context, ['other-agent'], { isThread: true });
+
+    expect(addedToolIds(toolManager)).not.toEqual(expect.arrayContaining(['run_subagent']));
+  });
+
   it('does not register the subagent tools in standalone mode', async () => {
     const { context, toolManager } = createContext({
       executionMode: AgentExecutionMode.standalone,

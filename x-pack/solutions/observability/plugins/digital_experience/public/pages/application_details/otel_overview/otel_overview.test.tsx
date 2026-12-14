@@ -159,6 +159,7 @@ const NO_VITAL = { p75Ms: null, sampleCount: 0, ratings: null };
 const USAGE_RESPONSE: ApplicationUsageResponse = {
   serviceName: 'shop',
   environments: [],
+  summariesQuery: null,
   topPages: [
     {
       url: 'https://shop.example.com/',

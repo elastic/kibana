@@ -78,6 +78,14 @@ export interface EdotBrowserReplayOptions {
 }
 
 /** A shape of page for each path, so pages of the same kind look the same in every session. */
+const ELASTIC_ORIGIN_PATTERN = /^https?:\/\/(?:www\.)?elastic\.example\b/i;
+const ELASTIC_PAGE_RULES: ReadonlyArray<readonly [pattern: RegExp, page: ReplayPageName]> = [
+  [/^\/pricing\b/i, 'elasticPricing'],
+  [/^\/observability\b/i, 'elasticObservability'],
+  [/^\/security\b/i, 'elasticSecurity'],
+  [/^\/elasticsearch\b/i, 'elasticSearch'],
+  [/^\/cloud\b/i, 'elasticCloud'],
+];
 const PAGE_RULES: ReadonlyArray<readonly [pattern: RegExp, page: ReplayPageName]> = [
   [/checkout|cart|payment|\/new\b|password|account|login/i, 'checkout'],
   [/orders|tickets|api-reference|search/i, 'dataTable'],
@@ -86,7 +94,11 @@ const PAGE_RULES: ReadonlyArray<readonly [pattern: RegExp, page: ReplayPageName]
 ];
 const FALLBACK_PAGES: readonly ReplayPageName[] = ['shopList', 'article', 'dataTable', 'errorPage'];
 
-const pageFor = (path: string): ReplayPageName => {
+const pageFor = (path: string, url: string): ReplayPageName => {
+  if (ELASTIC_ORIGIN_PATTERN.test(url)) {
+    const elasticRule = ELASTIC_PAGE_RULES.find(([pattern]) => pattern.test(path));
+    return elasticRule ? elasticRule[1] : 'elasticHome';
+  }
   const rule = PAGE_RULES.find(([pattern]) => pattern.test(path));
   if (rule) {
     return rule[1];
@@ -196,7 +208,7 @@ export const replaySession = ({
     const segmentId = uuid(random);
     const viewport = client.isMobile ? MOBILE_VIEWPORT : desktopViewport;
     const rrwebEvents = buildSegmentEvents({
-      page: pageFor(document.path),
+      page: pageFor(document.path, document.url),
       url: document.url,
       viewport,
       start,

@@ -16,6 +16,7 @@ import {
   ConcurrencySettingsSchema,
   DataSetStepSchema,
   DEFAULT_PARALLEL_MAX_CONCURRENCY,
+  DEPRECATED_WORKFLOW_SETTINGS_KEYS,
   DurationSchema,
   DYNAMIC_TIMEOUT_TEMPLATE_MAX_LENGTH,
   DynamicTimeoutSchema,
@@ -611,6 +612,23 @@ describe('ConcurrencySettingsSchema', () => {
 });
 
 describe('WorkflowSettingsSchema', () => {
+  describe('timezone', () => {
+    it('still accepts the deprecated setting so existing workflows keep parsing', () => {
+      const result = WorkflowSettingsSchema.safeParse({ timezone: 'Europe/Rome' });
+      expect(result.success).toBe(true);
+    });
+
+    it('lists exactly the settings flagged as deprecated in the JSON schema', () => {
+      const { properties = {} } = z.toJSONSchema(WorkflowSettingsSchema, { io: 'input' });
+      const flaggedKeys = Object.entries(properties)
+        .filter(([, property]) => typeof property === 'object' && property.deprecated === true)
+        .map(([key]) => key);
+
+      expect(flaggedKeys).toContain('timezone');
+      expect([...DEPRECATED_WORKFLOW_SETTINGS_KEYS].sort()).toEqual(flaggedKeys.sort());
+    });
+  });
+
   describe('concurrency', () => {
     it('should accept valid concurrency settings', () => {
       const result = WorkflowSettingsSchema.safeParse({

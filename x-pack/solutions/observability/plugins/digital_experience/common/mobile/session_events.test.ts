@@ -52,9 +52,10 @@ describe('sessionEventsBefore', () => {
   });
 
   it("computes each kind's timeline fields", () => {
-    expect(query).toContain(
-      'name = COALESCE(CASE(event_kind == "request", `attributes.http.request.method`'
-    );
+    expect(query).toContain('http_method = TO_STRING(`attributes.http.request.method`)');
+    expect(query).toContain('http_status_code = TO_LONG(`attributes.http.response.status_code`)');
+    expect(query).toContain('name = COALESCE(CASE(event_kind == "request", http_method');
+    expect(query).toContain('status_code = CASE(event_kind == "request", http_status_code, NULL)');
     expect(query).toContain('detail = CASE(event_kind == "request", `attributes.url.full`');
     expect(query).toContain(
       'duration_ms = CASE(event_kind == "request", duration / 1000000.0, NULL)'
@@ -63,7 +64,7 @@ describe('sessionEventsBefore', () => {
 
   it('lists requests, screens, taps, handled errors and logs', () => {
     expect(query).toContain(
-      'kind == "Client" AND `attributes.http.request.method` IS NOT NULL, "request"'
+      'kind == "Client" AND TO_STRING(`attributes.http.request.method`) IS NOT NULL, "request"'
     );
     expect(query).toContain(
       '`scope.name` == "UIViewController" OR name == "elastic.app.screen.load", "screen"'

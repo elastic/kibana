@@ -100,8 +100,7 @@ const FIRST_RECORD_PAGINATION = {
 /**
  * Standalone service details flyout content (for use with the entity flyout API).
  *
- * Runs the same data hooks as the v1 `ServicePanel`, but without the expandable-flyout navigation
- * or preview-mode handling. Detail panels (risk inputs, graph view, resolution) open as separate
+ * Detail panels (risk inputs, graph view, resolution) open as separate
  * system flyouts via `useFlyoutApi`.
  */
 export const Service: FC<ServiceProps> = memo(function Service({

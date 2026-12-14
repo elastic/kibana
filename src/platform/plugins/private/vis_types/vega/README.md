@@ -19,3 +19,22 @@ discard unsaved edits.
 
 `visTypeVega` registers a server embeddable schema for `type: vega`, so Dashboard's public REST API
 and generated OpenAPI include `vega` and validate its config.
+
+## Legacy Vega panel migration
+
+The `vega.legacyPanelMigration` feature flag (off by default) converts by-value legacy Vega
+visualization panels (`legacy_vis` panels with a `vega` `savedVis`) into `vega` panels when a
+dashboard is read, through the public REST API and the Dashboard app. The stored dashboard is not
+changed.
+
+- Specs that parse as a JSON object become `{ format: 'json', value }`; any other spec is kept as
+  text with `{ format: 'hjson', value }`.
+- The visualization's query and filters become the panel `query` and `filters`.
+- The panel title and description fall back to the visualization's, so the rendered title does not
+  change.
+- By-reference legacy Vega panels are not migrated and stay `legacy_vis`.
+- A working panel that a `vega` panel cannot represent stays `legacy_vis`, and Kibana logs a warning
+  with the reason: an HJSON spec over 1,000,000 characters, or more than 100 filters.
+- A filter that cannot be converted, or a query stored as Elasticsearch DSL, is dropped with a
+  warning log, as other panel types drop filters they cannot convert.
+- A panel with no spec cannot render, so the dashboard drops it with a `dropped_panel` warning.

@@ -224,9 +224,11 @@ function mergedFieldStats(idFieldName: string, fields: EntityField[]): string {
 
       switch (retention.operation) {
         case 'collect_values':
-          return `${dest} = MV_SLICE(MV_UNION(${recentDest}, ${dest}), 0, ${
+          // No new values leaves the column null, so the write skips it and a longer list
+          // written by a maintainer or the API is not cut to the cap.
+          return `${dest} = CASE(${recentDest} IS NOT NULL, MV_SLICE(MV_UNION(${recentDest}, ${dest}), 0, ${
             MAX_COLLECTED_VALUES_PER_FIELD - 1
-          })`;
+          }))`;
         case 'prefer_newest_value':
           return `${dest} = COALESCE(${recentDest}, ${dest})`;
         case 'prefer_oldest_value':

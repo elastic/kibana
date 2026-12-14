@@ -10,7 +10,7 @@ import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-t
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { omit } from 'lodash';
 import { emptyFrustration } from '../../../common/frustration';
-import { SESSIONS_INDEX_PATTERN, SESSIONS_LOOKBACK_DAYS } from '../../../common/sessions';
+import { SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import {
   buildListSessionsRequest,
   listSessions,
@@ -38,7 +38,7 @@ const scopeFilters = [
 ];
 
 const sessionDoc: StoredSessionDocument = {
-  session: { id: 'abc' },
+  session: { id: 'abc', sampling_rate: 1 },
   service: { name: 'checkout-web' },
   start_time: '2026-10-20T10:00:00.000Z',
   end_time: '2026-10-20T10:05:00.000Z',
@@ -155,6 +155,35 @@ describe('buildListSessionsRequest', () => {
     ]);
   });
 
+  it.each(['anonymous', ' Anonymous '])(
+    'also lists the sessions without a user when searching for %j',
+    (query) => {
+      const request = buildListSessionsRequest({ ...baseParams, query });
+      expect(request.query?.bool?.filter).toEqual([
+        ...scopeFilters,
+        { match_all: {} },
+        {
+          bool: {
+            should: [
+              { wildcard: { search: { value: '*anonymous*' } } },
+              { bool: { must_not: { exists: { field: 'user.key' } } } },
+            ],
+            minimum_should_match: 1,
+          },
+        },
+      ]);
+    }
+  );
+
+  it('does not widen a search that only contains the anonymous term', () => {
+    const request = buildListSessionsRequest({ ...baseParams, query: 'anonymous-user' });
+    expect(request.query?.bool?.filter).toEqual([
+      ...scopeFilters,
+      { match_all: {} },
+      { wildcard: { search: { value: '*anonymous-user*' } } },
+    ]);
+  });
+
   it.each(['', '   '])('does not search for %j', (query) => {
     expect(buildListSessionsRequest({ ...baseParams, query }).query?.bool?.filter).toHaveLength(4);
   });
@@ -214,10 +243,31 @@ describe('buildListSessionsRequest', () => {
     ).toEqual({ bool: { filter: [{ range: { http_failed_request_count: { gte: 1 } } }] } });
   });
 
+  it('filters to sessions with a recording', () => {
+    const request = buildListSessionsRequest({ ...baseParams, filters: { withReplay: true } });
+    expect(request.post_filter).toEqual({
+      bool: { filter: expect.arrayContaining([{ term: { has_replay: true } }]) },
+    });
+    expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
+  });
+
+  it('does not filter on recordings when the filter is off', () => {
+    const request = buildListSessionsRequest({ ...baseParams, filters: { withReplay: false } });
+    expect(JSON.stringify(request.post_filter)).not.toContain('has_replay');
+  });
+
   it('filters to sessions with a frustration signal', () => {
     const request = buildListSessionsRequest({ ...baseParams, filters: { withFrustration: true } });
     expect(request.post_filter).toEqual({
       bool: { filter: expect.arrayContaining([{ range: { frustration_count: { gte: 1 } } }]) },
+    });
+    expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
+  });
+
+  it('filters to the sessions without a user', () => {
+    const request = buildListSessionsRequest({ ...baseParams, filters: { withoutUser: true } });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [{ bool: { must_not: { exists: { field: 'user.key' } } } }] },
     });
     expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
   });
@@ -272,6 +322,8 @@ describe('buildListSessionsRequest', () => {
         with_js_errors: { filter: { range: { js_error_count: { gte: 1 } } } },
         with_failed_requests: { filter: { range: { http_failed_request_count: { gte: 1 } } } },
         with_frustration: { filter: { range: { frustration_count: { gte: 1 } } } },
+        with_replay: { filter: { term: { has_replay: true } } },
+        without_user: { filter: { bool: { must_not: { exists: { field: 'user.key' } } } } },
         vital_lcp: { percentiles: { field: 'web_vitals.lcp', percents: [75], keyed: false } },
       })
     );
@@ -323,13 +375,16 @@ describe('toSessionSummary', () => {
   });
 
   it('reads missing frustration counts as 0', () => {
-    expect(toSessionSummary({ session: { id: 's' }, service: { name: 'a' } }).frustration).toEqual(
-      emptyFrustration()
-    );
+    expect(
+      toSessionSummary({ session: { id: 's', sampling_rate: 1 }, service: { name: 'a' } })
+        .frustration
+    ).toEqual(emptyFrustration());
   });
 
   it('defaults the fields a document lacks', () => {
-    expect(toSessionSummary({ session: { id: 'abc' }, service: { name: 'web' } })).toEqual({
+    expect(
+      toSessionSummary({ session: { id: 'abc', sampling_rate: 1 }, service: { name: 'web' } })
+    ).toEqual({
       sessionId: 'abc',
       serviceName: 'web',
       startTime: '',
@@ -396,6 +451,8 @@ describe('parseListSessionsResponse', () => {
           with_js_errors: { doc_count: 5 },
           with_failed_requests: { doc_count: 7 },
           with_frustration: { doc_count: 4 },
+          with_replay: { doc_count: 2 },
+          without_user: { doc_count: 30 },
           vital_lcp: { values: [{ key: 75, value: 2100 }] },
           vital_inp: { values: [{ key: 75, value: null }] },
           vital_cls: { values: [] },
@@ -412,7 +469,6 @@ describe('parseListSessionsResponse', () => {
       total: 120,
       page: 2,
       perPage: 25,
-      retentionDays: SESSIONS_LOOKBACK_DAYS,
       facets: {
         browsers: [{ key: 'Chrome', count: 80 }],
         os: [],
@@ -428,6 +484,8 @@ describe('parseListSessionsResponse', () => {
         sessionsWithJsErrors: 5,
         sessionsWithFailedRequests: 7,
         sessionsWithFrustration: 4,
+        sessionsWithReplay: 2,
+        sessionsWithoutUser: 30,
         webVitals: { lcp: 2100, inp: null, cls: null, fcp: null, ttfb: null },
       },
     });
@@ -449,6 +507,8 @@ describe('parseListSessionsResponse', () => {
           with_js_errors: { doc_count: 0 },
           with_failed_requests: { doc_count: 0 },
           with_frustration: { doc_count: 0 },
+          with_replay: { doc_count: 0 },
+          without_user: { doc_count: 0 },
           vital_lcp: { values: [] },
           vital_inp: { values: [] },
           vital_cls: { values: [] },
@@ -469,13 +529,16 @@ describe('parseListSessionsResponse', () => {
         total: { value: 3, relation: 'eq' },
         hits: [
           { _index: 'x', _source: sessionDoc },
-          { _index: 'x', _source: { ...sessionDoc, session: { id: '' } } },
+          { _index: 'x', _source: { ...sessionDoc, session: { id: '', sampling_rate: 1 } } },
           { _index: 'x', _source: omit(sessionDoc, 'service') },
         ],
       },
     });
 
-    const { sessions } = parseListSessionsResponse(response, { page: 0, perPage: 25 });
+    const { sessions } = parseListSessionsResponse(response, {
+      page: 0,
+      perPage: 25,
+    });
     expect(sessions.map(({ sessionId }) => sessionId)).toEqual(['abc']);
   });
 
@@ -487,7 +550,6 @@ describe('parseListSessionsResponse', () => {
       total: 0,
       page: 0,
       perPage: 25,
-      retentionDays: SESSIONS_LOOKBACK_DAYS,
       facets: { browsers: [], os: [], countries: [], entryPages: [] },
       kpis: {
         totalSessions: 0,
@@ -497,6 +559,8 @@ describe('parseListSessionsResponse', () => {
         sessionsWithJsErrors: 0,
         sessionsWithFailedRequests: 0,
         sessionsWithFrustration: 0,
+        sessionsWithReplay: 0,
+        sessionsWithoutUser: 0,
         webVitals: { lcp: null, inp: null, cls: null, fcp: null, ttfb: null },
       },
     });

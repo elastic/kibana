@@ -47,6 +47,7 @@ import {
 } from '../../../utils/describe_session';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import { pickSessionsListQuery } from '../../../utils/sessions_list_query';
+import { ReplayDurationButton } from '../../sessions/components/replay_duration_button';
 import { MAX_LISTED_SESSIONS } from '../../sessions/components/sessions_table';
 import { useSessionsList } from '../../sessions/hooks/sessions_list_request';
 import {
@@ -135,11 +136,14 @@ function JourneyBar({ journey }: { journey: string[] }) {
 const RailItem = React.memo(function RailItem({
   session,
   href,
+  replayHref,
   selected,
   timeZone,
 }: {
   session: SessionSummary;
   href: string;
+  /** The session's page with the player in focus; only a session with a replay has one. */
+  replayHref?: string;
   selected: boolean;
   timeZone: string;
 }) {
@@ -165,79 +169,115 @@ const RailItem = React.memo(function RailItem({
     locationOf(session),
   ].filter(Boolean);
 
+  const duration = formatSessionDuration(session.durationMs);
+
   return (
-    <a
-      ref={ref}
-      href={href}
-      aria-current={selected ? 'page' : undefined}
-      data-test-subj={`digitalExperienceSessionsRailItem-${session.sessionId}`}
-      {...getEbtProps({
-        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSION,
-        element: SESSIONS_EBT_ELEMENTS.RAIL_SESSION,
-      })}
-      css={css({
-        display: 'block',
-        padding: `${euiTheme.size.s} ${euiTheme.size.m}`,
-        borderBottom: euiTheme.border.thin,
-        borderLeft: `${euiTheme.size.xs} solid ${
-          selected ? euiTheme.colors.primary : 'transparent'
-        }`,
-        background: selected ? euiTheme.colors.backgroundBasePrimary : undefined,
-        color: euiTheme.colors.textParagraph,
-        '&:hover, &:focus-visible': {
-          background: selected
-            ? euiTheme.colors.backgroundBasePrimary
-            : euiTheme.colors.backgroundBaseSubdued,
-          textDecoration: 'none',
-        },
-      })}
-    >
-      <EuiFlexGroup gutterSize="s" responsive={false} alignItems="baseline">
-        <EuiFlexItem css={css({ minWidth: 0 })}>
-          <EuiText
-            size="s"
-            className="eui-textTruncate"
-            data-test-subj="digitalExperienceSessionsRailItemTitle"
-            css={titleIsJourney ? css({ fontFamily: euiTheme.font.familyCode }) : undefined}
-          >
-            <strong>{title}</strong>
-          </EuiText>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiText size="xs" color="subdued">
-            {formatSessionDuration(session.durationMs)}
-          </EuiText>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiFlexGroup gutterSize="s" responsive={false} alignItems="baseline">
-        <EuiFlexItem css={css({ minWidth: 0 })}>
-          <EuiText size="xs" color="subdued" className="eui-textTruncate">
-            {details.join(' · ')}
-          </EuiText>
-        </EuiFlexItem>
-        {/* To match a session against an ID from a ticket, a log or the breadcrumb. */}
-        <EuiFlexItem grow={false}>
-          <EuiText
-            size="xs"
-            color="subdued"
-            data-test-subj="digitalExperienceSessionsRailItemId"
-            css={css({ fontFamily: euiTheme.font.familyCode })}
-          >
-            {shortSessionId(session.sessionId)}
-          </EuiText>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {session.journey.length > 0 && <JourneyBar journey={session.journey} />}
-      {signals.length > 0 && (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap css={css({ marginTop: 4 })}>
-          {signals.map((signal) => (
-            <EuiFlexItem grow={false} key={signal.id}>
-              <EuiBadge color={signal.color}>{signalLabel(signal)}</EuiBadge>
-            </EuiFlexItem>
-          ))}
+    // The replay button sits beside the row's link, as a link cannot hold another.
+    <div css={css({ position: 'relative' })}>
+      <a
+        ref={ref}
+        href={href}
+        aria-current={selected ? 'page' : undefined}
+        data-test-subj={`digitalExperienceSessionsRailItem-${session.sessionId}`}
+        {...getEbtProps({
+          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSION,
+          element: SESSIONS_EBT_ELEMENTS.RAIL_SESSION,
+        })}
+        css={css({
+          display: 'block',
+          padding: `${euiTheme.size.s} ${euiTheme.size.m}`,
+          borderBottom: euiTheme.border.thin,
+          borderLeft: `${euiTheme.size.xs} solid ${
+            selected ? euiTheme.colors.primary : 'transparent'
+          }`,
+          background: selected ? euiTheme.colors.backgroundBasePrimary : undefined,
+          color: euiTheme.colors.textParagraph,
+          '&:hover, &:focus-visible': {
+            background: selected
+              ? euiTheme.colors.backgroundBasePrimary
+              : euiTheme.colors.backgroundBaseSubdued,
+            textDecoration: 'none',
+          },
+        })}
+      >
+        <EuiFlexGroup gutterSize="s" responsive={false} alignItems="baseline">
+          <EuiFlexItem css={css({ minWidth: 0 })}>
+            <EuiText
+              size="s"
+              className="eui-textTruncate"
+              data-test-subj="digitalExperienceSessionsRailItemTitle"
+              css={titleIsJourney ? css({ fontFamily: euiTheme.font.familyCode }) : undefined}
+            >
+              <strong>{title}</strong>
+            </EuiText>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            {/* With a replay, the button is drawn over this; the hidden text keeps its room. */}
+            <EuiText
+              size="xs"
+              color="subdued"
+              aria-hidden={replayHref ? true : undefined}
+              css={
+                replayHref
+                  ? css({
+                      visibility: 'hidden',
+                      // The button's padding, icon and gap, which its text sits after.
+                      paddingInlineStart: `calc(${euiTheme.size.xl} + ${euiTheme.size.xs})`,
+                    })
+                  : undefined
+              }
+            >
+              {duration}
+            </EuiText>
+          </EuiFlexItem>
         </EuiFlexGroup>
+        <EuiFlexGroup gutterSize="s" responsive={false} alignItems="baseline">
+          <EuiFlexItem css={css({ minWidth: 0 })}>
+            <EuiText size="xs" color="subdued" className="eui-textTruncate">
+              {details.join(' · ')}
+            </EuiText>
+          </EuiFlexItem>
+          {/* To match a session against an ID from a ticket, a log or the breadcrumb. */}
+          <EuiFlexItem grow={false}>
+            <EuiText
+              size="xs"
+              color="subdued"
+              data-test-subj="digitalExperienceSessionsRailItemId"
+              css={css({ fontFamily: euiTheme.font.familyCode })}
+            >
+              {shortSessionId(session.sessionId)}
+            </EuiText>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        {session.journey.length > 0 && <JourneyBar journey={session.journey} />}
+        {signals.length > 0 && (
+          <EuiFlexGroup gutterSize="xs" responsive={false} wrap css={css({ marginTop: 4 })}>
+            {signals.map((signal) => (
+              <EuiFlexItem grow={false} key={signal.id}>
+                <EuiBadge color={signal.color}>{signalLabel(signal)}</EuiBadge>
+              </EuiFlexItem>
+            ))}
+          </EuiFlexGroup>
+        )}
+      </a>
+      {replayHref && (
+        <div
+          css={css({
+            position: 'absolute',
+            top: euiTheme.size.xs,
+            insetInlineEnd: euiTheme.size.m,
+          })}
+        >
+          <ReplayDurationButton
+            compact
+            serviceName={session.serviceName}
+            sessionId={session.sessionId}
+            duration={duration}
+            href={replayHref}
+          />
+        </div>
       )}
-    </a>
+    </div>
   );
 });
 
@@ -275,10 +315,16 @@ export function SessionsRail({
   const [search, setSearch] = useDebouncedText(state.search, applySearch);
 
   // Each link is built by the router, which is far from free, and the list is 25 rows long.
-  const hrefs = useMemo(
+  const links = useMemo(
     () =>
       new Map(
-        (response?.sessions ?? []).map(({ sessionId: id }) => [id, sessionHref(id, sessionsQuery)])
+        (response?.sessions ?? []).map(({ sessionId: id, hasReplay }) => [
+          id,
+          {
+            href: sessionHref(id, sessionsQuery),
+            replayHref: hasReplay === true ? sessionHref(id, sessionsQuery, 'replay') : undefined,
+          },
+        ])
       ),
     [response, sessionHref, sessionsQuery]
   );
@@ -416,7 +462,8 @@ export function SessionsRail({
             <RailItem
               key={session.sessionId}
               session={session}
-              href={hrefs.get(session.sessionId) ?? ''}
+              href={links.get(session.sessionId)?.href ?? ''}
+              replayHref={links.get(session.sessionId)?.replayHref}
               selected={session.sessionId === sessionId}
               timeZone={timeZone}
             />

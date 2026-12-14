@@ -100,18 +100,27 @@ describe('usageSearch', () => {
     });
   });
 
+  it('leaves the breakdowns and their segments out when the session summaries give them', () => {
+    const { pageLoads, segmentSignals } = inEnvironment(
+      usageSearch({ ...SEGMENT_PARAMS, withBreakdowns: false })
+    ).aggs;
+
+    expect(Object.keys(pageLoads.aggs)).toEqual(['topPages']);
+    expect(segmentSignals).toBeUndefined();
+  });
+
   it('reads the breakdowns from the fields the filters read, so a row is a value to filter on', () => {
     const { pageLoads } = inEnvironment(usageSearch(SEGMENT_PARAMS)).aggs;
 
-    expect(pageLoads.aggs.browsers.terms).toEqual({
+    expect(pageLoads.aggs.browsers?.terms).toEqual({
       field: 'digital_experience_filter_browser',
       size: 10,
     });
-    expect(pageLoads.aggs.operatingSystems.terms).toEqual({
+    expect(pageLoads.aggs.operatingSystems?.terms).toEqual({
       field: 'digital_experience_filter_os',
       size: 10,
     });
-    expect(pageLoads.aggs.devices.terms).toEqual({
+    expect(pageLoads.aggs.devices?.terms).toEqual({
       field: 'digital_experience_filter_device',
       size: 10,
     });

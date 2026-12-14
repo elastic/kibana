@@ -48,7 +48,7 @@ export interface EntityStoreModifierSource {
     attributes?: { watchlists?: unknown };
     relationships?: { resolution?: { resolved_to?: unknown } };
   };
-  asset?: RiskScoreModifierEntity['asset'] | null;
+  asset?: { criticality?: unknown } | null;
 }
 
 /** Shared scored page shape used across scoring loops. */

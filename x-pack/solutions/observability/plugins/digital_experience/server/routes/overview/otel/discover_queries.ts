@@ -67,8 +67,8 @@ const TILE_EVENTS: Record<DiscoverTile, { condition?: string; sort: string }> = 
   loadTime: {
     condition: `${OTEL_EVENT_NAME} == ${escapeStringValue(
       EVENT_NAVIGATION_TIMING
-    )} AND ${SOURCE_LOAD_EVENT_END_FIELD} IS NOT NULL`,
-    sort: `${SOURCE_LOAD_EVENT_END_FIELD} DESC`,
+    )} AND TO_DOUBLE(${SOURCE_LOAD_EVENT_END_FIELD}) IS NOT NULL`,
+    sort: `TO_DOUBLE(${SOURCE_LOAD_EVENT_END_FIELD}) DESC`,
   },
   jsErrors: { condition: IS_JS_ERROR, sort: '@timestamp DESC' },
   failedHttpRequests: {

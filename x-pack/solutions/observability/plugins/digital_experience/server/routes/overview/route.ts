@@ -16,6 +16,7 @@ import type {
 } from '../../../common/types/overview';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { kueryToQuery } from '../../lib/helpers/kuery';
+import { getSummariesReach } from '../../services/sessions/summaries_reach';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -72,13 +73,22 @@ const overviewRoute = createDigitalExperienceServerRoute({
         .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
     })
   ),
-  handler: async ({ params, context, request }): Promise<ApplicationOverviewResponse> => {
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    getSessionsServices,
+  }): Promise<ApplicationOverviewResponse> => {
     const { serviceName } = params.path;
     const { environment, filters, percentile, kuery, timeZone } = params.query;
     const start = Date.parse(params.query.start);
     const end = Date.parse(params.query.end);
 
-    const { elasticsearch } = await context.core;
+    const [{ elasticsearch }, summaries] = await Promise.all([
+      context.core,
+      getSessionsServices().then(({ taskManager }) => getSummariesReach(taskManager, logger)),
+    ]);
     const esClient = elasticsearch.client.asCurrentUser;
     const signal = getRequestAbortedSignal(request.events.aborted$);
 
@@ -93,6 +103,7 @@ const overviewRoute = createDigitalExperienceServerRoute({
       kuery: kueryToQuery(kuery),
       histogram: { interval: getHistogramInterval(start, end), timeZone },
       signal,
+      summaries,
     });
   },
 });
@@ -110,12 +121,24 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
         .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
     })
   ),
-  handler: async ({ params, context, request, logger }): Promise<ApplicationOverviewKpisResponse> =>
-    getOtelOverviewKpis({
-      ...(await toApplicationSearch({ params, context, request, logger })),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    getSessionsServices,
+  }): Promise<ApplicationOverviewKpisResponse> => {
+    const [search, summaries] = await Promise.all([
+      toApplicationSearch({ params, context, request, logger }),
+      getSessionsServices().then(({ taskManager }) => getSummariesReach(taskManager, logger)),
+    ]);
+    return getOtelOverviewKpis({
+      ...search,
       percentile: params.query.percentile,
       kueryText: params.query.kuery,
-    }),
+      summaries,
+    });
+  },
 });
 
 /**

@@ -71,6 +71,8 @@ export {
   type ConversationWithPermissions,
   type ConversationWithoutRoundsWithPermissions,
   type ConversationListResult,
+  type Thread,
+  type ThreadListResult,
   type ConversationRoundStepMixin,
   type ToolCallStep,
   type ConversationRoundStep,
@@ -146,7 +148,7 @@ export {
   type SteerMessageEvent,
   type SteerStatus,
 } from './steering';
-export { canStartThreadAt, threadCutAt } from './threads';
+export { canStartThreadAt } from './threads';
 export {
   ChatEventType,
   type ChatEventBase,

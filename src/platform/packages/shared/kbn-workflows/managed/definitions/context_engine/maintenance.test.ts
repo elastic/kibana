@@ -105,6 +105,15 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     ]);
   });
 
+  it('sets the step size and Liquid limits itself rather than taking the engine defaults', () => {
+    expect(render().settings).toEqual(
+      expect.objectContaining({
+        'max-step-size': '10mb',
+        liquid: { parseLimit: 150000, renderLimit: 2000, memoryLimit: 30000000 },
+      })
+    );
+  });
+
   it('builds as an execution graph, as the workflow engine runs it', () => {
     expect(() => convertToWorkflowGraph(render())).not.toThrow();
   });
@@ -225,12 +234,25 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     expect(findStep(batchStepList, 'maintain')['on-failure']).toEqual({
       retry: { 'max-attempts': 2, delay: '30s' },
     });
-    expect(findStep(batchStepList, 'plan_batch').with).toEqual({
+    const planBatch = findStep(batchStepList, 'plan_batch').with;
+    expect(planBatch).toEqual({
       ai_index_id: '{{ consts.ai_index_id }}',
       batch: '${{ foreach.item }}',
       changes: '${{ steps.maintain.output.content }}',
       plan_only: true,
+      planned_ids: "${{ variables.changes | concat: variables.needs_review | map: 'id' }}",
     });
+    expect(
+      renderWith(
+        { planned_ids: planBatch?.planned_ids },
+        {
+          variables: {
+            changes: [{ id: 'fact-2', change: 'superseded', reason: 'Same' }],
+            needs_review: [{ id: 'fact-3', change: 'needs_review', reason: 'Edited' }],
+          },
+        }
+      )
+    ).toEqual({ planned_ids: ['fact-2', 'fact-3'] });
 
     const change = { id: 'fact-2', change: 'superseded', reason: 'Same' };
     const plan = { batch, changes: { merges: [] } };
@@ -280,6 +302,15 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       `RELATIONSHIPS (one per line, none when empty):\n${JSON.stringify(batch.relationships[0])}`
     );
     expect(rendered).toContain('person_edited true was edited by a person: never absorb it');
+    expect(rendered).toContain(
+      'access_patterns show how to query an item. Use them to tell items apart, but never put them in a title or content: maintenance keeps them.'
+    );
+    expect(rendered).toContain(
+      'An item with lost_source_ids can only be rewritten or summarized: never merge it or name it in a contradiction.'
+    );
+    expect(rendered).toContain(
+      'when they still state all of it, give its content unchanged, so the lost memories are let go.'
+    );
     expect(rendered).toContain(
       'An entity with lost_source_ids lost some of the memories it came from: sum up its FACTS ABOUT and remaining_memories only, not its own content.'
     );
@@ -345,6 +376,19 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       batch: '${{ foreach.item.batch }}',
       changes: '${{ foreach.item.changes }}',
     });
+    const planRejection = { item: 'merge into fact-1', reason: 'fact-2 is already changed' };
+    const applyRejection = { item: 'summary of entity-1', reason: 'entity-1 changed' };
+    expect(
+      renderWith(findStep(plans.steps ?? [], 'tally_applied').with, {
+        foreach: { item: { batch, changes: { merges: [] }, rejected: [planRejection] } },
+        variables: { written: 0, changes: [], needs_review: [], rejected: [] },
+        steps: {
+          apply_batch: {
+            output: { written: 0, changes: [], needs_review: [], rejected: [applyRejection] },
+          },
+        },
+      })
+    ).toEqual(expect.objectContaining({ rejected: [planRejection, applyRejection] }));
     expect(findStep(steps(), 'record').with?.mode).toBe('apply');
     expect(findStep(steps(), 'output_result').with).toEqual(
       expect.objectContaining({

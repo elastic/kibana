@@ -7,7 +7,7 @@
 
 import type { CoreStart } from '@kbn/core/public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../common';
+import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../common/constants/cloud_connector';
 
 /** Mirrors the Fleet kill switch for AWS identity federation; defaults to enabled. */
 export const useAwsIdentityFederationEnabled = (): boolean => {

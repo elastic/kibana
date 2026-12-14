@@ -7,30 +7,68 @@
 
 import React from 'react';
 import { createMemoryHistory } from 'history';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
+import { APP_HEADER_TEST_SUBJECTS, APP_MENU_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { contentListQueryClient } from '@kbn/content-list-provider';
-import { httpServiceMock } from '@kbn/core/public/mocks';
+import { coreMock, httpServiceMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { Router } from '@kbn/shared-ux-router';
-import { PROFILES_API_PATH, RULES_API_PATH } from '../../common/constants';
+import { PROFILES_API_PATH, RULES_API_PATH, SIMULATE_API_PATH } from '../../common/constants';
+import { getProfileDeletedRulesApiPath, getRuleFallbacksApiPath } from '../../common/api_paths';
+import type { GetProfileDeletedRulesResponse, GetRuleFallbacksResponse } from '../../common/types';
 import type { DatastreamFlyoutProps } from '@kbn/index-management-shared-types';
 import { isDefaultRule } from '../../common/rules';
 import type { BoostRuleListItem } from '../../common/types';
+import { SearchBoostServicesProvider } from '../services_context';
 import type { IndexManagementServices } from '../types';
+import { showErrorToast } from './error_details/show_error_toast';
+import { createFetchError } from './test_utils/create_fetch_error';
 import { mockProfiles, mockRules } from './test_utils/mock_boost_data';
 import { SearchBoostPage } from './search_boost_page';
 
+jest.mock('./error_details/show_error_toast', () => ({ showErrorToast: jest.fn() }));
+
+const showErrorToastMock = jest.mocked(showErrorToast);
+
+const CATALOG_FALLBACKS: GetRuleFallbacksResponse = {
+  fallbacks: [
+    {
+      name: 'catalog-products',
+      nextRuleName: 'default_indices',
+      nextProfileName: 'default_indices',
+    },
+  ],
+};
+
+const CATALOG_FAST_DELETED_RULES: GetProfileDeletedRulesResponse = {
+  rules: [{ name: 'catalog', fallbacks: CATALOG_FALLBACKS.fallbacks }],
+};
+
+const PERIOD_SIZES = { recent: 2_147_483_648, standard: 524_288_000, background: 0 };
+
 const createHttp = ({ rules = mockRules }: { rules?: BoostRuleListItem[] } = {}) => {
   const http = httpServiceMock.createStartContract();
-  http.get.mockImplementation(async (path: unknown) =>
-    path === PROFILES_API_PATH ? { profiles: mockProfiles } : { rules }
-  );
+  http.get.mockImplementation(async (path: unknown) => {
+    switch (path) {
+      case PROFILES_API_PATH:
+        return { profiles: mockProfiles };
+      case getRuleFallbacksApiPath('catalog'):
+        return CATALOG_FALLBACKS;
+      case getProfileDeletedRulesApiPath('catalog-fast'):
+        return CATALOG_FAST_DELETED_RULES;
+      default:
+        return { rules };
+    }
+  });
+  http.post.mockResolvedValue({ periodSizes: PERIOD_SIZES, storageSizes: {} });
   return http;
 };
+
+const getRuleListRequests = (http: ReturnType<typeof createHttp>) =>
+  http.get.mock.calls.filter(([path]: unknown[]) => path === RULES_API_PATH);
 
 // Failed queries are expected here, so react-query doesn't need to log them.
 const createQueryClient = () =>
@@ -72,23 +110,25 @@ const renderPage = ({
   canOpenIndexManagement = true,
 }: RenderPageOptions = {}) => {
   const history = createMemoryHistory({ initialEntries: [initialPath] });
+  const services = { ...coreMock.createStart(), http };
   const indexManagement = createIndexManagement();
   const { unmount } = render(
     <MockAppHeaderProvider>
       <I18nProvider>
-        <QueryClientProvider client={createQueryClient()}>
-          <Router history={history}>
-            <SearchBoostPage
-              http={http}
-              canEdit={canEdit}
-              indexManagement={canOpenIndexManagement ? indexManagement.services : undefined}
-            />
-          </Router>
-        </QueryClientProvider>
+        <SearchBoostServicesProvider services={services}>
+          <QueryClientProvider client={createQueryClient()}>
+            <Router history={history}>
+              <SearchBoostPage
+                canEdit={canEdit}
+                indexManagement={canOpenIndexManagement ? indexManagement.services : undefined}
+              />
+            </Router>
+          </QueryClientProvider>
+        </SearchBoostServicesProvider>
       </I18nProvider>
     </MockAppHeaderProvider>
   );
-  return { http, history, unmount, locator: indexManagement.locator };
+  return { http, services, history, unmount, locator: indexManagement.locator };
 };
 
 const fetchError = (body: object) => Object.assign(new Error('Request failed'), { body });
@@ -236,6 +276,82 @@ describe('SearchBoostPage', () => {
     expect(history.location.search).toBe('?profile=catalog-fast');
   });
 
+  it('simulates the rule to show the data in each period on its details page', async () => {
+    const http = createHttp();
+    renderPage({ http, initialPath: '/rules/web-logs' });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('2 GB')
+    );
+    expect(http.post).toHaveBeenCalledWith(SIMULATE_API_PATH, {
+      body: JSON.stringify({
+        rule: {
+          name: 'web-logs',
+          index_pattern: 'logs-*',
+          boost_profile: 'logs-recent-week',
+          priority: 5,
+        },
+      }),
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('simulates the profile to show the data in each period on its details page', async () => {
+    const http = createHttp();
+    renderPage({ http, initialPath: '/profiles/logs-recent-week' });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('2 GB')
+    );
+    expect(http.post).toHaveBeenCalledWith(SIMULATE_API_PATH, {
+      body: JSON.stringify({
+        profile: mockProfiles.find(({ name }) => name === 'logs-recent-week'),
+      }),
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('keeps the timeline when the data in each period cannot be loaded', async () => {
+    const http = createHttp();
+    http.post.mockRejectedValue(new Error('Forbidden'));
+    renderPage({ http, initialPath: '/rules/web-logs' });
+
+    expect(await screen.findByTestId('searchBoostTimeline')).toBeInTheDocument();
+    await waitFor(() => expect(http.post).toHaveBeenCalled());
+    expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('—');
+  });
+
+  it('takes the storage size of each match from the simulation, not from the list', async () => {
+    const http = createHttp();
+    http.post.mockResolvedValue({
+      storageSizes: { 'catalog-products': 1_048_576, 'catalog-reviews': 2_097_152 },
+    });
+    renderPage({ http, initialPath: '/rules/catalog' });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('searchBoostSetting-storageSize')).toHaveTextContent('3 MB')
+    );
+    expect(http.post).toHaveBeenCalledWith(SIMULATE_API_PATH, {
+      body: JSON.stringify({
+        rule: {
+          name: 'catalog',
+          index_pattern: 'catalog-*',
+          boost_profile: 'catalog-fast',
+          priority: 10,
+        },
+      }),
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('shows no storage size while the simulation loads', async () => {
+    const http = createHttp();
+    http.post.mockReturnValue(new Promise(() => {}));
+    renderPage({ http, initialPath: '/rules/catalog' });
+
+    expect(await screen.findByTestId('searchBoostSetting-storageSize')).toHaveTextContent('—');
+  });
+
   it('opens a rule from the rules using a profile', async () => {
     const { history } = renderPage({ initialPath: '/profiles/logs-recent-week' });
 
@@ -336,10 +452,12 @@ describe('SearchBoostPage', () => {
     await userEvent.click(getFlyoutButton('Close'));
     expect(screen.queryByTestId('dataStreamFlyout')).not.toBeInTheDocument();
     expect(http.get).toHaveBeenCalledTimes(2);
+    expect(http.post).toHaveBeenCalledTimes(1);
 
     await userEvent.click(link);
     await userEvent.click(getFlyoutButton('Delete'));
     await waitFor(() => expect(http.get).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(http.post).toHaveBeenCalledTimes(2));
   });
 
   it('hides the old matches once loading again after a data stream change fails', async () => {
@@ -422,5 +540,215 @@ describe('SearchBoostPage', () => {
     const error = await screen.findByTestId('searchBoostLoadError');
     expect(error).toHaveTextContent('Unable to load boost settings');
     expect(error).toHaveTextContent('boost profile API is not enabled');
+  });
+
+  describe('deleting', () => {
+    beforeEach(() => {
+      showErrorToastMock.mockClear();
+    });
+
+    // Delete is each row's only action for now, so it isn't in an "All actions" menu.
+    const openDelete = async (name: string, testId: string) => {
+      const row = (await screen.findByRole('link', { name })).closest('tr')!;
+      await userEvent.click(within(row).getByTestId(testId));
+    };
+
+    const openHeaderDelete = async (testId: string) => {
+      await userEvent.click(await screen.findByTestId(APP_MENU_TEST_SUBJECTS.overflowButton));
+      return screen.findByTestId(testId);
+    };
+
+    it('deletes a rule after showing what its indices fall back to', async () => {
+      const { http, services } = renderPage({ initialPath: '/rules', canEdit: true });
+
+      await openDelete('catalog', 'searchBoostDeleteRule');
+
+      const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
+      expect(
+        await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow')
+      ).toHaveTextContent('catalog-productsdefault_indicesdefault_indices');
+
+      await userEvent.click(within(modal).getByRole('button', { name: 'Delete rule' }));
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('searchBoostDeleteRuleModal')).not.toBeInTheDocument()
+      );
+      expect(http.delete).toHaveBeenCalledWith('/internal/search_boost/rules/catalog');
+      expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith(
+        'Deleted boost rule "catalog"'
+      );
+      await waitFor(() => expect(getRuleListRequests(http)).toHaveLength(2));
+    });
+
+    it('takes the deleted rule off the table while the lists load again', async () => {
+      const { http } = renderPage({ initialPath: '/rules', canEdit: true });
+
+      await openDelete('catalog', 'searchBoostDeleteRule');
+      const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
+      await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow');
+      http.get.mockImplementation(() => new Promise(() => {}));
+      await userEvent.click(within(modal).getByRole('button', { name: 'Delete rule' }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('link', { name: 'catalog' })).not.toBeInTheDocument()
+      );
+      expect(screen.getByRole('link', { name: 'web-logs' })).toBeInTheDocument();
+      expect(getRuleListRequests(http)).toHaveLength(2);
+    });
+
+    it('deletes a profile along with the rules that use it', async () => {
+      const { http, services } = renderPage({ initialPath: '/profiles', canEdit: true });
+
+      await openDelete('catalog-fast', 'searchBoostDeleteProfile');
+
+      const modal = await screen.findByTestId('searchBoostDeleteProfileModal');
+      expect(await within(modal).findByTestId('searchBoostDeletedRule')).toHaveTextContent(
+        'catalog'
+      );
+      await userEvent.click(
+        within(modal).getByRole('button', { name: 'Delete 1 profile and 1 rule' })
+      );
+
+      await waitFor(() =>
+        expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith(
+          'Deleted boost profile "catalog-fast"'
+        )
+      );
+      expect(http.delete).toHaveBeenCalledWith('/internal/search_boost/profiles/catalog-fast', {
+        body: JSON.stringify({ ruleNames: ['catalog'] }),
+      });
+      expect(screen.queryByTestId('searchBoostDeleteProfileModal')).not.toBeInTheDocument();
+    });
+
+    it('deletes a rule from its details page and goes back to the rules', async () => {
+      const { http, history } = renderPage({ initialPath: '/rules/catalog', canEdit: true });
+
+      await userEvent.click(await openHeaderDelete('searchBoostDetailsDeleteRule'));
+      const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
+      await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow');
+      await userEvent.click(within(modal).getByRole('button', { name: 'Delete rule' }));
+
+      await waitFor(() => expect(history.location.pathname).toBe('/rules'));
+      expect(http.delete).toHaveBeenCalledWith('/internal/search_boost/rules/catalog');
+    });
+
+    it('deletes a profile from its details page and goes back to the profiles', async () => {
+      const { http, history } = renderPage({
+        initialPath: '/profiles/catalog-fast',
+        canEdit: true,
+      });
+
+      await userEvent.click(await openHeaderDelete('searchBoostDetailsDeleteProfile'));
+      const modal = await screen.findByTestId('searchBoostDeleteProfileModal');
+      await within(modal).findByTestId('searchBoostDeletedRule');
+      await userEvent.click(
+        within(modal).getByRole('button', { name: 'Delete 1 profile and 1 rule' })
+      );
+
+      await waitFor(() => expect(history.location.pathname).toBe('/profiles'));
+      expect(http.delete).toHaveBeenCalledWith('/internal/search_boost/profiles/catalog-fast', {
+        body: JSON.stringify({ ruleNames: ['catalog'] }),
+      });
+    });
+
+    it.each([
+      ['goes back to the rules when the user is still on the page', undefined, '/rules'],
+      ['stays where the user went meanwhile', '/profiles', '/profiles'],
+    ])(
+      'deletes a rule again from the error toast of its details page and %s',
+      async (_, pathMeanwhile, expectedPath) => {
+        const http = createHttp();
+        http.delete.mockRejectedValueOnce(
+          createFetchError({
+            response: new Response(null, { status: 500, statusText: 'Internal Server Error' }),
+            body: { message: 'Something broke' },
+          })
+        );
+        const { history, services } = renderPage({
+          http,
+          initialPath: '/rules/catalog',
+          canEdit: true,
+        });
+
+        await userEvent.click(await openHeaderDelete('searchBoostDetailsDeleteRule'));
+        const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
+        await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow');
+        await userEvent.click(within(modal).getByRole('button', { name: 'Delete rule' }));
+        await waitFor(() => expect(showErrorToastMock).toHaveBeenCalledTimes(1));
+        expect(history.location.pathname).toBe('/rules/catalog');
+
+        if (pathMeanwhile) {
+          act(() => history.push(pathMeanwhile));
+        }
+        const [[, { onRetry }]] = showErrorToastMock.mock.calls;
+        await act(async () => {
+          await onRetry?.();
+        });
+
+        expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith(
+          'Deleted boost rule "catalog"'
+        );
+        expect(history.location.pathname).toBe(expectedPath);
+      }
+    );
+
+    it('stays on the profile after deleting one of its rules', async () => {
+      const { http, history } = renderPage({
+        initialPath: '/profiles/catalog-fast',
+        canEdit: true,
+      });
+
+      await openDelete('catalog', 'searchBoostDeleteRule');
+      const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
+      await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow');
+      await userEvent.click(within(modal).getByRole('button', { name: 'Delete rule' }));
+
+      await waitFor(() =>
+        expect(http.delete).toHaveBeenCalledWith('/internal/search_boost/rules/catalog')
+      );
+      expect(history.location.pathname).toBe('/profiles/catalog-fast');
+    });
+
+    it.each([
+      ['a default rule', '/rules/default_indices', 'searchBoostRuleSettings', true],
+      [
+        'an Elastic-managed profile',
+        '/profiles/default_indices',
+        'searchBoostProfileSettings',
+        true,
+      ],
+      ['a rule to users who cannot edit', '/rules/catalog', 'searchBoostRuleSettings', false],
+    ])(
+      "doesn't offer deleting %s from its details page",
+      async (_, path, settingsTestId, canEdit) => {
+        renderPage({ initialPath: path, canEdit });
+
+        expect(await screen.findByTestId(settingsTestId)).toBeInTheDocument();
+        expect(screen.queryByTestId(APP_MENU_TEST_SUBJECTS.overflowButton)).not.toBeInTheDocument();
+      }
+    );
+
+    it('offers deleting a custom rule once its details load', async () => {
+      renderPage({ initialPath: '/rules/catalog', canEdit: true });
+
+      expect(await openHeaderDelete('searchBoostDetailsDeleteRule')).toBeEnabled();
+    });
+
+    it('disables deleting a profile that a default rule uses', async () => {
+      const http = createHttp();
+      const rules = [{ ...mockRules[0], boost_profile: 'catalog-fast' }];
+      http.get.mockImplementation(async (path: unknown) =>
+        path === PROFILES_API_PATH ? { profiles: mockProfiles } : { rules }
+      );
+      renderPage({ http, initialPath: '/profiles/catalog-fast', canEdit: true });
+
+      const deleteItem = await openHeaderDelete('searchBoostDetailsDeleteProfile');
+      expect(deleteItem).toBeDisabled();
+
+      fireEvent.mouseOver(deleteItem);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        "The default rule for indices uses this profile, so it can't be deleted."
+      );
+    });
   });
 });

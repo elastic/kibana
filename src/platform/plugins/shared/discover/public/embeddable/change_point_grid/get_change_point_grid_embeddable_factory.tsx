@@ -14,7 +14,7 @@ import type { DataView } from '@kbn/data-views-plugin/common';
 import type { AggregateQuery } from '@kbn/es-query';
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
-import type { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import type { AbortReason } from '@kbn/kibana-utils-common';
 import {
   apiPublishesDataLoading,
   combineCompatibleChildrenApis,

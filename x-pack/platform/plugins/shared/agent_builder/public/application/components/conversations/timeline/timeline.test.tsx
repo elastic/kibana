@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
 import type { TimelineItem } from './types';
 import { createUserMessageEvent } from './items/user_message_event.factory';
 import { createAttachmentAddedEvent } from './items/attachment_added_event.factory';
@@ -14,6 +15,9 @@ import { createAttachmentItem, createCustomEventItem } from './items/timeline_it
 import { Timeline } from './timeline';
 
 jest.mock('./items/user_message_event', () => ({ UserMessageEvent: () => null }));
+jest.mock('./thread_started_divider', () => ({
+  ThreadStartedDivider: () => <div data-test-subj="threadStartedDivider" />,
+}));
 jest.mock('./items/attachment_event', () => ({
   AttachmentEvent: () => <div data-test-subj="attachmentEvent" />,
 }));
@@ -105,6 +109,60 @@ describe('Timeline', () => {
       );
 
       expect(resumingFlags()).toEqual(['true']);
+    });
+  });
+
+  describe('thread started marker', () => {
+    const threadStarted: TimelineItem = {
+      kind: 'threadStarted',
+      key: 'thread-started-1',
+      event: {
+        id: 'thread-started-1',
+        type: TimelineEventType.threadStarted,
+        created_at: '2025-01-01T09:00:00.000Z',
+        actor: { type: EventActorType.user, id: 'user-1' },
+        data: {},
+      },
+    };
+
+    it('replaces the date divider, so the marker is the first thing on the page', () => {
+      const { container } = render(
+        <Timeline
+          items={[
+            threadStarted,
+            {
+              kind: 'userMessage',
+              key: 'u1',
+              event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-01T10:00:00.000Z' }),
+            },
+          ]}
+        />
+      );
+
+      expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+      const children = Array.from(container.querySelector('.euiFlexGroup')!.children);
+      expect(children.map((el) => el.getAttribute('data-timeline-item-key'))).toEqual([
+        'thread-started-1',
+        'u1',
+      ]);
+      expect(screen.getByTestId('threadStartedDivider')).toBeInTheDocument();
+    });
+
+    it('still draws a divider for a later day', () => {
+      render(
+        <Timeline
+          items={[
+            threadStarted,
+            {
+              kind: 'userMessage',
+              key: 'u1',
+              event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-03T10:00:00.000Z' }),
+            },
+          ]}
+        />
+      );
+
+      expect(screen.getAllByRole('separator')).toHaveLength(1);
     });
   });
 

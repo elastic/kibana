@@ -215,25 +215,34 @@ export const getBaseScoreWithStoreJoinESQL = (
   pageSize: number,
   index: string,
   entityStoreIndex: string
-): string => {
-  const baseQuery = getBaseScoreESQL(entityType, bounds, sampleSize, pageSize, index);
-  return `${baseQuery.trimEnd()}${buildStoreJoinClause(entityStoreIndex)}\n  `;
-};
+): string =>
+  appendStoreJoin(
+    getBaseScoreESQL(entityType, bounds, sampleSize, pageSize, index),
+    entityStoreIndex,
+    'entity_id',
+    BASE_SCORE_ROW_COLUMNS
+  );
 
 /** The join follows the page `LIMIT`, so it looks up one page of entities and not every alert group. */
-function buildStoreJoinClause(entityStoreIndex: string): string {
+function appendStoreJoin(
+  query: string,
+  entityStoreIndex: string,
+  groupKey: string,
+  columns: readonly string[]
+): string {
   assertValidEsqlSourceIndex(entityStoreIndex);
 
-  return `
-    | RENAME entity_id AS entity.id
+  return `${query.trimEnd()}
+    | RENAME ${groupKey} AS entity.id
     | LOOKUP JOIN ${entityStoreIndex} ON entity.id
-    | KEEP ${BASE_SCORE_ROW_COLUMNS.join(', ')}`;
+    | KEEP ${columns.join(', ')}
+  `;
 }
 
 /**
- * `LOOKUP JOIN` returns no match flag, so a null value in this column marks an entity without a
- * store document. Every entity store write path sets `@timestamp`, and the base query renames the
- * alert timestamp to `time`, so no other column is named `@timestamp` at the join.
+ * The join does not report whether it found a match. If this column is empty, the entity has no
+ * store document. The alert timestamp is gone before the join, so this column can only come from
+ * the store.
  */
 export const STORE_PRESENCE_FIELD = '@timestamp';
 
@@ -250,6 +259,18 @@ export const BASE_SCORE_ROW_COLUMNS = [
   'source_alert_counts',
   'entity.id',
   ...STORE_JOIN_FIELDS,
+] as const;
+
+export const RESOLUTION_SCORE_ROW_COLUMNS = [
+  'alert_count',
+  'scores',
+  'risk_inputs',
+  'contributing_entities_raw',
+  'entity.id',
+  ...STORE_JOIN_FIELDS,
+  // This column should always be empty, because a target never points to another target. It is
+  // read anyway in case that ever happens.
+  'entity.relationships.resolution.resolved_to',
 ] as const;
 
 export const getResolutionCompositeQuery = (
@@ -374,6 +395,54 @@ export const getResolutionScoreESQLByRange = (
     lookupIndex,
   });
 };
+
+export const getResolutionScoreWithTargetJoinESQLByIds = (
+  entityType: EntityType,
+  resolutionTargetIds: string[],
+  sampleSize: number,
+  pageSize: number,
+  alertsIndex: string,
+  lookupIndex: string,
+  entityStoreIndex: string
+): string =>
+  appendStoreJoin(
+    getResolutionScoreESQLByIds(
+      entityType,
+      resolutionTargetIds,
+      sampleSize,
+      pageSize,
+      alertsIndex,
+      lookupIndex
+    ),
+    entityStoreIndex,
+    'resolution_target_id',
+    RESOLUTION_SCORE_ROW_COLUMNS
+  );
+
+export const getResolutionScoreWithTargetJoinESQLByRange = (
+  entityType: EntityType,
+  bounds: { lower?: string; upper: string },
+  calculationRunId: string,
+  sampleSize: number,
+  pageSize: number,
+  alertsIndex: string,
+  lookupIndex: string,
+  entityStoreIndex: string
+): string =>
+  appendStoreJoin(
+    getResolutionScoreESQLByRange(
+      entityType,
+      bounds,
+      calculationRunId,
+      sampleSize,
+      pageSize,
+      alertsIndex,
+      lookupIndex
+    ),
+    entityStoreIndex,
+    'resolution_target_id',
+    RESOLUTION_SCORE_ROW_COLUMNS
+  );
 
 const buildResolutionScoreESQL = ({
   entityType,

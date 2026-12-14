@@ -72,7 +72,7 @@
   "sources": {
     "v3": {
       "apiVersion": "v3",
-      "fetchedAt": "2026-11-23T11:10:27.047Z",
+      "fetchedAt": "2026-12-07T11:14:05.843Z",
       "format": "discovery",
       "url": "https://calendar-json.googleapis.com/$discovery/rest?version=v3"
     }

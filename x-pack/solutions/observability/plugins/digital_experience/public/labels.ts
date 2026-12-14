@@ -246,3 +246,11 @@ export const valueWithShareLabel = (value: string, share: string): string =>
 export const OTHER_RELEASE_LABEL = i18n.translate('xpack.digitalExperience.mobile.releases.other', {
   defaultMessage: 'Other',
 });
+
+/** A click, as named when it has no element to name it by. */
+export const CLICK_LABEL = i18n.translate(
+  'xpack.digitalExperience.sessionDetail.journey.clickLabel',
+  {
+    defaultMessage: 'Click',
+  }
+);

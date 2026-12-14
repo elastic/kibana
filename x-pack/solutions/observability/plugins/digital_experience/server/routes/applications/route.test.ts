@@ -6,6 +6,7 @@
  */
 
 import { NEVER } from 'rxjs';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
@@ -71,6 +72,8 @@ const runHandler = ({
     isServerless,
     isUxEnabled,
     logger: loggingSystemMock.createLogger(),
+    // No task manager, so no summaries coverage: the mobile comparisons are left out
+    getSessionsServices: async () => ({ taskManager: undefined }),
   });
   return { result, getApmIndices };
 };
@@ -223,10 +226,10 @@ describe('GET /internal/digital_experience/applications', () => {
       'traces-apm*',
     ]);
     expect(classicCheck.ignoredPatterns).toEqual(['logs-*.otel-*', 'traces-*.otel-*']);
-    await expect(mobileCheck.getIndices()).resolves.toEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    await expect(mobileCheck.getIndices()).resolves.toEqual([MOBILE_SESSIONS_READ_PATTERN]);
     expect(getApmIndices).toHaveBeenCalledTimes(1);
     expect(response.partiallyAvailableSources).toEqual(['otel', 'classic']);
-    // Mobile applications read the raw OTel indices, but aren't a source.
+    // Mobile applications read the mobile session summaries, but aren't a source.
     expect(response.mobileAvailability).toBe('partial');
   });
 

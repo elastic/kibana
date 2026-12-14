@@ -20,7 +20,6 @@ export { ACTION_EDIT_PANEL } from './ui_actions/edit_panel_action/constants';
 export { ACTION_INSPECT_PANEL } from './ui_actions/inspect_panel_action/constants';
 export { ACTION_REMOVE_PANEL } from './ui_actions/remove_panel_action/constants';
 export {
-  isMultiValueClickTriggerContext,
   isRangeSelectTriggerContext,
   isRowClickTriggerContext,
   isValueClickTriggerContext,

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isEqual } from 'lodash';
 import {
   LAST_SEEN_AT_ATTRIBUTE,
   OCCURRENCES_ATTRIBUTE,
@@ -23,6 +24,7 @@ import {
   accessPatternsOf,
   renderContent,
   withoutAccessPatternAttributes,
+  withoutPatternsSection,
 } from '../dreaming/access_patterns';
 import {
   addReferences,
@@ -36,9 +38,9 @@ import {
   type DreamedKi,
   type DreamedKiReference,
 } from '../dreaming/dreamed_ki';
-import { relationshipId, relationshipKey } from '../dreaming/ids';
+import { memoryUri, relationshipId, relationshipKey } from '../dreaming/ids';
 import { derivedPermissions, isVisibleInSpace, samePermissions } from '../dreaming/permissions';
-import { audienceOf, isUserScoped, parseRelationship } from './gather';
+import { audienceOf, isUserScoped, parseRelationship, toMaintenanceItem } from './gather';
 
 /** The writes of one change, in order: they stand or fall together. */
 export interface MaintenanceGroup {
@@ -60,7 +62,46 @@ export interface ResolveMaintenanceContext {
   /** The relationships that link each item, by item id. */
   links: ReadonlyMap<string, readonly DreamedKi[]>;
   spaceId: string;
+  /** Items earlier batches of the run already change. */
+  plannedIds?: ReadonlySet<string>;
 }
+
+/** Leaves out merges, contradictions and relationship removals that name only items earlier batches already change. */
+export const withoutRepeats = (
+  changeSet: MaintenanceChangeSet,
+  plannedIds: ReadonlySet<string>
+): MaintenanceChangeSet => {
+  const isNew = (ids: readonly string[]) => ids.some((id) => !plannedIds.has(id));
+  return {
+    ...changeSet,
+    merges: changeSet.merges.filter(({ survivor, absorbed }) => isNew([survivor, ...absorbed])),
+    contradictions: changeSet.contradictions.filter(({ ids }) => isNew(ids)),
+    relationships: changeSet.relationships.filter(({ id }) => isNew([id])),
+  };
+};
+
+const changesNaming = (
+  changeSet: MaintenanceChangeSet,
+  keep: (ids: readonly string[]) => boolean
+): MaintenanceChangeSet => ({
+  merges: changeSet.merges.filter(({ survivor, absorbed }) => keep([survivor, ...absorbed])),
+  contradictions: changeSet.contradictions.filter(({ ids }) => keep(ids)),
+  rewrites: changeSet.rewrites.filter(({ id }) => keep([id])),
+  summaries: changeSet.summaries.filter(({ id }) => keep([id])),
+  relationships: changeSet.relationships.filter(({ id }) => keep([id])),
+});
+
+/** Splits off the changes that name an item earlier batches already change. */
+export const splitByPlanned = (
+  changeSet: MaintenanceChangeSet,
+  plannedIds: ReadonlySet<string>
+): { unplanned: MaintenanceChangeSet; overlapping: MaintenanceChangeSet } => {
+  const isUnplanned = (ids: readonly string[]) => ids.every((id) => !plannedIds.has(id));
+  return {
+    unplanned: changesNaming(changeSet, isUnplanned),
+    overlapping: changesNaming(changeSet, (ids) => !isUnplanned(ids)),
+  };
+};
 
 export interface ResolvedMaintenance {
   groups: MaintenanceGroup[];
@@ -87,10 +128,16 @@ const latestSeen = (kis: readonly DreamedKi[]): string | undefined => {
   return newest > 0 ? new Date(newest).toISOString() : undefined;
 };
 
-const withText = (current: DreamedKi, { title, description, content }: Text) => ({
+const withText = (
+  current: DreamedKi,
+  { title, description, content }: Text,
+  patterns = accessPatternsOf(current)
+) => ({
   ...(title !== undefined && { title }),
   ...(description !== undefined && { description }),
-  ...(content !== undefined && { content: renderContent(content, accessPatternsOf(current)) }),
+  ...(content !== undefined && {
+    content: renderContent(withoutPatternsSection(content, accessPatternsOf(current)), patterns),
+  }),
 });
 
 const sameText = (a: Text, b: Text): boolean =>
@@ -159,10 +206,14 @@ const rewrite =
     if (!current) {
       return undefined;
     }
-    const lost = new Set(lostIds.map(kiUri));
+    if (lostIds.length === 0) {
+      return { ...current, ...withText(current, text) };
+    }
+    const lost = new Set(lostIds.map(memoryUri));
     return {
       ...current,
-      ...withText(current, text),
+      ...withText(current, text, []),
+      attributes: withoutAccessPatternAttributes(current.attributes),
       references: (current.references ?? []).filter(
         ({ uri, relation }) => !(relation === 'derived_from' && lost.has(uri))
       ),
@@ -172,14 +223,14 @@ const rewrite =
 /** Resolves a maintenance change set against the batch it was proposed for. */
 export const resolveMaintenanceChanges = (
   changeSet: MaintenanceChangeSet,
-  { batch, kis, links, spaceId }: ResolveMaintenanceContext
+  { batch, kis, links, spaceId, plannedIds = new Set() }: ResolveMaintenanceContext
 ): ResolvedMaintenance => {
   const groups: MaintenanceGroup[] = [];
   const needsReview: MaintenanceChange[] = [];
   const rejected: Array<{ item: string; reason: string }> = [];
   const reviewed = new Map(batch.items.map((item) => [item.id, item]));
   const shown = new Map([...batch.items, ...batch.neighbors].map((item) => [item.id, item]));
-  const claimed = new Set<string>();
+  const claimed = new Set<string>(plannedIds);
 
   const problemWith = (ids: readonly string[]): string | undefined => {
     for (const id of ids) {
@@ -205,7 +256,11 @@ export const resolveMaintenanceChanges = (
       if (isUserScoped(ki)) {
         return `${id} belongs to one user`;
       }
-      if (!sameText(ki, shownItem)) {
+      const current = toMaintenanceItem(ki);
+      if (
+        !sameText(current, shownItem) ||
+        !isEqual(current.access_patterns, shownItem.access_patterns)
+      ) {
         return `${id} changed after it was reviewed`;
       }
     }
@@ -216,6 +271,10 @@ export const resolveMaintenanceChanges = (
       return 'it names none of the reviewed items';
     }
     return undefined;
+  };
+  const lostMemoriesIn = (ids: readonly string[]): string | undefined => {
+    const id = ids.find((itemId) => reviewed.get(itemId)?.lost_source_ids);
+    return id && `${id} lost memories, so it can only be rewritten or summarized`;
   };
 
   const kiOf = (id: string): DreamedKi => kis.get(id) as DreamedKi;
@@ -324,7 +383,7 @@ export const resolveMaintenanceChanges = (
   for (const { survivor: survivorId, absorbed: absorbedIds, reason, ...text } of changeSet.merges) {
     const item = `merge into ${survivorId}`;
     const ids = [survivorId, ...absorbedIds];
-    const problem = problemWith(ids);
+    const problem = problemWith(ids) ?? lostMemoriesIn(ids);
     if (problem) {
       rejected.push({ item, reason: problem });
       continue;
@@ -355,7 +414,7 @@ export const resolveMaintenanceChanges = (
 
   for (const { ids, label, content, reason } of changeSet.contradictions) {
     const item = `contradiction between ${ids[0]} and ${ids[1]}`;
-    const problem = problemWith(ids);
+    const problem = problemWith(ids) ?? lostMemoriesIn(ids);
     if (problem) {
       rejected.push({ item, reason: problem });
       continue;
@@ -475,6 +534,7 @@ export const resolveMaintenanceChanges = (
       (other) =>
         other.id !== id &&
         !removed.has(other.id) &&
+        !plannedIds.has(other.id) &&
         isLive(other.id) &&
         pairOf(other) === pairOf(link)
     );

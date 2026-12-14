@@ -254,6 +254,51 @@ Not covered: the Overview queries. `overviewKpisQuery` filters on `event_name` o
 filter is set, so without one it reads every replay event: 383,000 rows against 57,000 for one
 application over 3 hours, with the same results.
 
+### Kibana memory per batch (December 3, 2026)
+
+While it wrote, a batch held its ES|QL response, every summary, the bulk operations and the NDJSON
+body the Elasticsearch client serializes from them. It now builds the body `ROWS_PER_TICK` rows at
+a time and streams it (`transport.request` with a `Readable` bulk body), so a batch holds its
+response and a chunk or two of body.
+
+Peak live memory over the run's baseline, sampled every 20 ms after a forced GC (`--expose-gc`),
+with Kibana's connection class (`HttpConnection`), on a laptop against a local 9.7 snapshot. Two
+hours of synthtrace data at scale 10: 19,855 sessions in batches of 5,000, 6 alternating runs
+each:
+
+| Batches in flight | Before | Streamed | Run, median |
+| --- | --- | --- | --- |
+| 1 (concurrency 1) | 14.8–17.0 MB | 7.6–8.1 MB | 2.99 s / 2.98 s |
+| 4 (concurrency 4) | 79.5–80.2 MB | 26.5–29.6 MB | 1.85 s / 1.98 s |
+
+Both wrote the same 19,855 summaries, identical by id and source.
+
+- What is left is mostly the parsed response, about 6.5 MB for 5,000 rows of 53 columns. Dropping
+  each chunk of its rows once written gained nothing more in a prototype.
+- A batch reaches 10,000 rows when applications share session ids, and memory grows with rows:
+  about twice this at worst.
+- The transport never retries a streamed body. A connection error fails the window, and the next
+  run summarizes it again. A mapping error halfway through the body fails it the same way.
+- **Session ids.** A window held every changed session id while it summarized them: 320,000 ids,
+  the most a window takes, held 19.5 MB, and 2.5 MB more once split into batches. A window now
+  queries an id range of `IDS_PER_QUERY` only once fewer than a round of batches is left, so it
+  holds about one range (100,000 ids, 6 MB) and a round. A batch takes the ids left of a range
+  with the first of the next, so rounds stay full: the same queries, in a different order.
+- **Task Manager cost.** It was 50 MB per summary query in flight, which made the default of two
+  `Large` and four `ExtraLarge`. It is now 10 MB for the ids and 20 MB per query, the most a
+  10,000-row batch holds, so one or two are `Normal` and three or four `Large`.
+- **Arrow responses** (`helpers.esql().toArrowReader()`), on the same data, with identical
+  documents. Each cell decoded to what the JSON format has, so the summaries are built the same:
+
+  | | JSON, streamed body | Arrow, read whole | Arrow, written as it arrives |
+  | --- | --- | --- | --- |
+  | 1 batch | 8.1–8.2 MB | 12.2–19.5 MB | 13.1–14.0 MB |
+  | 4 batches | 23.0–29.6 MB | 37.8–39.7 MB | 30.3–31.5 MB |
+  | Kibana CPU a run, 1 / 4 batches | 404 / 362 ms | 707 / 790 ms | 619 / 621 ms |
+
+  The response is mostly strings, which Arrow holds as UTF-8 but the summaries need as JS strings,
+  and decoding cell by cell costs more than `JSON.parse`. Dropped.
+
 ## Tried and dropped
 
 On the 5 minute window of the Elastic Cloud node, against the `FORK` query, identical rows unless

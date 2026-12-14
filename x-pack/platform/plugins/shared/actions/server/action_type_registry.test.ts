@@ -7,6 +7,7 @@
 
 import { TaskCost } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import type { ConnectorSpec } from '@kbn/connector-specs';
 import { z } from '@kbn/zod/v4';
 import type { ActionTypeRegistryOpts } from './action_type_registry';
 import { ActionTypeRegistry } from './action_type_registry';
@@ -1190,6 +1191,79 @@ describe('actionTypeRegistry', () => {
         );
 
         expect(actionTypeRegistry.getSpec('catalog-type')).toBeUndefined();
+      });
+    });
+  });
+
+  describe('list() with spec-backed types', () => {
+    const spec = {
+      metadata: {
+        id: 'spec-backed',
+        displayName: 'Spec backed',
+        description: 'A spec type',
+        minimumLicense: 'basic',
+        supportedFeatureIds: [],
+      },
+      auth: null,
+      schema: null,
+      actions: { listThings: { isTool: true, input: z.object({}), handler: async () => ({}) } },
+      test: { handler: async () => ({}), enabled: false },
+    } as unknown as ConnectorSpec;
+
+    const setup = () => {
+      mockedLicenseState.isLicenseValidForActionType.mockReturnValue({ isValid: true });
+      const registry = new ActionTypeRegistry(actionTypeRegistryParams);
+      registry.register(getConnectorType({ id: 'spec-backed', spec }));
+      registry.register(getConnectorType({ id: 'stack-type' }));
+      return registry;
+    };
+
+    it('attaches a summary to spec-backed types only', () => {
+      const types = setup().list();
+
+      expect(types.find(({ id }) => id === 'spec-backed')?.specSummary).toEqual(
+        expect.objectContaining({
+          id: 'spec-backed',
+          displayName: 'Spec backed',
+          actions: [{ name: 'listThings', isTool: true, scope: 'read' }],
+        })
+      );
+      expect(types.find(({ id }) => id === 'stack-type')?.specSummary).toBeUndefined();
+    });
+
+    describe('with versioned specs', () => {
+      const versionedSpec = (id: string, displayName: string) =>
+        ({ ...spec, metadata: { ...spec.metadata, id, displayName } }) as unknown as ConnectorSpec;
+
+      const setupVersioned = (catalogEnabled: boolean) => {
+        (actionTypeRegistryParams.actionsConfigUtils.isCatalogEnabled as jest.Mock).mockReturnValue(
+          catalogEnabled
+        );
+        mockedLicenseState.isLicenseValidForActionType.mockReturnValue({ isValid: true });
+        const registry = new ActionTypeRegistry(actionTypeRegistryParams);
+        registry.register(
+          getConnectorType({
+            id: 'versioned',
+            specs: new Map([
+              ['1.0', versionedSpec('versioned', 'v1.0')],
+              ['1.2', versionedSpec('versioned', 'v1.2')],
+              ['2.0', versionedSpec('versioned', 'v2.0')],
+            ]),
+          })
+        );
+        return registry;
+      };
+
+      it('summarizes a type with only versioned specs using the latest minor of the default major', () => {
+        const [type] = setupVersioned(true).list();
+
+        expect(type.specSummary?.displayName).toBe('v1.2');
+      });
+
+      it('has no summary for a versioned-only type when the catalog is disabled', () => {
+        const [type] = setupVersioned(false).list();
+
+        expect(type.specSummary).toBeUndefined();
       });
     });
   });

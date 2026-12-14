@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';
 import { getOtelOverview } from './get_otel_overview';
 
 // A vital whose first `good` samples are good and the rest poor, none between the thresholds.
@@ -91,6 +93,7 @@ const PARAMS = {
   start: 10,
   end: 20,
   histogram: { interval: { value: 1, unit: 's' as const }, timeZone: 'UTC' },
+  summaries: null,
 };
 
 describe('getOtelOverview', () => {
@@ -326,5 +329,149 @@ describe('getOtelOverview', () => {
     await expect(getOtelOverview({ esClient, ...PARAMS })).rejects.toThrow(
       'search_phase_execution_exception'
     );
+  });
+
+  describe('with the session summaries', () => {
+    const MINUTE = 60_000;
+    const HOUR = 60 * MINUTE;
+    const DAY = 24 * HOUR;
+    const NOW = Date.UTC(2026, 10, 20, 12);
+    // A day that ended before the summaries' checkpoint.
+    const PERIOD = { ...PARAMS, start: NOW - 2 * DAY, end: NOW - DAY };
+    const summaries = {
+      until: NOW - 2 * MINUTE,
+      lagThresholdMs: 5 * MINUTE,
+      from: NOW - SESSIONS_LOOKBACK_DAYS * DAY,
+    };
+
+    // A summed vital whose `good` samples are good and the rest poor, `crossing` of its samples
+    // from the sessions crossing the period's edges.
+    const summedVital = (
+      name: string,
+      p75: number | null,
+      samples: number,
+      good = samples,
+      crossing = 0
+    ) => ({
+      [`${name}_samples`]: samples,
+      [`${name}_good`]: good,
+      [`${name}_needs_improvement`]: 0,
+      [`${name}_p75`]: p75,
+      [`${name}_crossing_samples`]: crossing,
+    });
+
+    /** The summaries' ES|QL answer: one row of columns and values. */
+    const sessionsResult = (sessions: number, lcpCrossing = 0) => {
+      const row = {
+        recorded_sessions: sessions,
+        ...summedVital('lcp', 2100, 100, 100, lcpCrossing),
+        ...summedVital('inp', 150, 4, 2),
+        ...summedVital('cls', 0.05, 9),
+        ...summedVital('fcp', 900, 10),
+        ...summedVital('ttfb', null, 0),
+      };
+      return {
+        columns: Object.keys(row).map((name) => ({ name, type: 'double' })),
+        values: [Object.values(row)],
+      };
+    };
+
+    beforeEach(() => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    /** The summaries answer the ES|QL query, and the logs the search. */
+    const setupWithSessions = (sessions: unknown) => {
+      const esClient = setup({ logs: logsAggregations({ vitals: { lcp: vital(3000, 5) } }) });
+      esClient.esql.query.mockResolvedValue(sessions as never);
+      return esClient;
+    };
+
+    it('reads the web vitals from the summaries and leaves them out of the logs search', async () => {
+      const esClient = setupWithSessions(sessionsResult(3));
+
+      const { overview } = await getOtelOverview({ esClient, ...PERIOD, summaries });
+
+      expect(overview.webVitals.lcp).toEqual({ p75Ms: 2100, sampleCount: 100, ratings: ALL_GOOD });
+      expect(overview.webVitals.inp).toEqual({
+        p75Ms: 150,
+        sampleCount: 4,
+        ratings: { good: 0.5, needsImprovement: 0, poor: 0.5 },
+      });
+      expect(overview.webVitals.cls).toEqual({ p75: 0.05, sampleCount: 9, ratings: ALL_GOOD });
+      expect(overview.webVitals.ttfb).toEqual(NO_VITAL);
+      const [[{ query, filter }]] = esClient.esql.query.mock.calls;
+      expect(query).toContain('FROM digital-experience-sessions-browser-*');
+      // The sessions' histograms merge, cast for ES|QL's PERCENTILE.
+      expect(query).toContain('lcp_p75 = PERCENTILE(web_vital_histograms.lcp::tdigest, 75)');
+      expect(JSON.stringify(filter)).toContain('{"term":{"service.name":"shop"}}');
+      const [[logsRequest]] = esClient.search.mock.calls;
+      expect(Object.keys(logsRequest?.aggs?.inEnvironment?.aggs ?? {})).not.toContain('lcp');
+    });
+
+    it('reads the web vitals from the logs when the sessions crossing its edges hold more than 2% of a vital', async () => {
+      // 3 of the 100 LCP samples.
+      const esClient = setupWithSessions(sessionsResult(3, 3));
+
+      const { overview } = await getOtelOverview({ esClient, ...PERIOD, summaries });
+
+      expect(overview.webVitals.lcp.p75Ms).toBe(3000);
+      const [[{ query }]] = esClient.esql.query.mock.calls;
+      expect(query).toContain(
+        'lcp_crossing_samples = SUM(web_vital_samples.lcp.count) WHERE is_crossing'
+      );
+      const [[logsRequest]] = esClient.search.mock.calls;
+      expect(Object.keys(logsRequest?.aggs?.inEnvironment?.aggs ?? {})).toContain('lcp');
+    });
+
+    it('reads the web vitals from the logs when the period has no session', async () => {
+      const esClient = setupWithSessions(sessionsResult(0));
+
+      const { overview } = await getOtelOverview({ esClient, ...PERIOD, summaries });
+
+      expect(overview.webVitals.lcp.p75Ms).toBe(3000);
+      const [[logsRequest]] = esClient.search.mock.calls;
+      expect(Object.keys(logsRequest?.aggs?.inEnvironment?.aggs ?? {})).toContain('lcp');
+    });
+
+    it('reads the web vitals from the logs when the user cannot read the summaries', async () => {
+      const esClient = setupWithSessions(undefined);
+      esClient.esql.query.mockRejectedValue(
+        new errors.ResponseError({
+          statusCode: 403,
+          body: { error: { type: 'security_exception', reason: 'unauthorized' } },
+          headers: {},
+          meta: {} as never,
+          warnings: [],
+        })
+      );
+
+      const { overview } = await getOtelOverview({ esClient, ...PERIOD, summaries });
+
+      expect(overview.webVitals.lcp.p75Ms).toBe(3000);
+    });
+
+    it.each([
+      ['a KQL query', { kuery: { term: { 'user.id': 'u-1' } } }],
+      ['a page filter', { filters: { pageUrl: [{ value: '/cart', exclude: false }] } }],
+      ['a range shorter than 6 hours', { start: NOW - 2 * DAY, end: NOW - 2 * DAY + 5 * HOUR }],
+      [
+        'summaries that lag more than 1% of a range up to now',
+        { start: NOW - DAY, end: NOW, summaries: { ...summaries, until: NOW - 20 * MINUTE } },
+      ],
+      ['summaries that are not there or are rebuilt', { summaries: null }],
+    ])('reads the web vitals from the logs alone with %s', async (_name, narrowing) => {
+      const esClient = setup({ logs: logsAggregations({ vitals: { lcp: vital(3000, 5) } }) });
+
+      const { overview } = await getOtelOverview({ esClient, ...PERIOD, summaries, ...narrowing });
+
+      expect(esClient.esql.query).not.toHaveBeenCalled();
+      expect(esClient.search).toHaveBeenCalledTimes(1);
+      expect(overview.webVitals.lcp.p75Ms).toBe(3000);
+    });
   });
 });

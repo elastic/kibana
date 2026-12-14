@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { NO_CONCLUSION_ERROR } from '@kbn/nightshift-investigation-evaluators';
 import { setTimeout } from 'timers/promises';
 import type { HttpHandler } from '@kbn/core/public';
 import { ConversationRoundStatus } from '@kbn/agent-builder-common';
@@ -26,7 +27,7 @@ import type {
 /** Matches the investigation workflow's `investigate` step timeout. */
 export const INVESTIGATION_TIMEOUT_MS = 30 * 60_000;
 /** The execution error of a run that ended without a `verdict`; judges still grade its hypotheses. */
-export const NO_CONCLUSION_ERROR = 'Investigation finished without recording a conclusion';
+export { NO_CONCLUSION_ERROR };
 /** Starts the execution error of an investigation that outlived its timeout. */
 export const STILL_IN_PROGRESS_ERROR_PREFIX = 'Investigation was still in progress after ';
 /** Starts the execution error of a round the agent failed. */
@@ -288,8 +289,8 @@ export const runInvestigation = async (
       }
     };
     investigation = await readSnapshot();
-    // A pending proposal ends `in_progress` while the agent's round is still running, so the run is
-    // only over once that round has finished too. A transient conversation read is retried on its
+    // `in_progress` can end before the agent's round is persisted, so the run is only over once that
+    // round has finished too. A transient conversation read is retried on its
     // own; an unfinished round goes back to the investigation, whose verdict may have landed.
     while (!investigation || investigation.in_progress || !isPersisted(conversation)) {
       output.workflow_status = 'running';

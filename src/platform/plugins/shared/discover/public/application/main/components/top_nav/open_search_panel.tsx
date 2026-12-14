@@ -7,12 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { hasActiveModifierKey } from '@kbn/shared-ux-utility';
 import {
   EuiButton,
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyout,
@@ -25,90 +26,135 @@ import {
 import { SavedSearchType, SavedSearchTypeDisplayName } from '@kbn/saved-search-plugin/common';
 import { SavedObjectFinder } from '@kbn/saved-objects-finder-plugin/public';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
+import { ImportDiscoverSessionJsonFlyoutContent } from './import_discover_session/json_flyout_content';
 
 interface OpenSearchPanelProps {
   onClose: () => void;
   onOpenSavedSearch: (id: string) => void;
 }
 
-export function OpenSearchPanel(props: OpenSearchPanelProps) {
+export function OpenSearchPanel({ onClose, onOpenSavedSearch }: OpenSearchPanelProps) {
   const modalTitleId = useGeneratedHtmlId();
-  const { addBasePath, capabilities, savedObjectsTagging, contentClient, uiSettings } =
-    useDiscoverServices();
+  const {
+    addBasePath,
+    capabilities,
+    savedObjectsTagging,
+    contentClient,
+    notifications,
+    uiSettings,
+  } = useDiscoverServices();
+  const [isImportView, setIsImportView] = useState(false);
   const hasSavedObjectPermission =
     capabilities.savedObjectsManagement?.edit || capabilities.savedObjectsManagement?.delete;
+  const canImport = Boolean(capabilities.discover_v2.save);
+
+  const onImportSuccess = (id: string, title: string) => {
+    notifications.toasts.addSuccess(
+      i18n.translate('discover.topNav.openSearchPanel.importSuccessToast', {
+        defaultMessage: 'Discover session "{title}" imported successfully.',
+        values: { title },
+      })
+    );
+    onOpenSavedSearch(id);
+  };
 
   return (
     <EuiFlyout
       aria-labelledby={modalTitleId}
       ownFocus
-      onClose={props.onClose}
+      onClose={onClose}
       data-test-subj="loadSearchForm"
     >
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m">
-          <h2 id={modalTitleId}>
-            <FormattedMessage
-              id="discover.topNav.openSearchPanel.openSearchTitle"
-              defaultMessage="Open Discover session"
-            />
-          </h2>
-        </EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <SavedObjectFinder
-          id="discoverOpenSearch"
-          services={{
-            savedObjectsTagging,
-            contentClient,
-            uiSettings,
-          }}
-          noItemsMessage={
-            <FormattedMessage
-              id="discover.topNav.openSearchPanel.noSearchesFoundDescription"
-              defaultMessage="No matching Discover sessions found."
-            />
-          }
-          savedObjectMetaData={[
-            {
-              type: SavedSearchType,
-              getIconForSavedObject: () => 'discoverApp',
-              name: i18n.translate('discover.savedSearch.savedObjectName', {
-                defaultMessage: 'Discover session',
-              }),
-            },
-          ]}
-          onChoose={(id) => {
-            props.onOpenSavedSearch(id);
-            props.onClose();
-          }}
-          showFilter={true}
+      {isImportView ? (
+        <ImportDiscoverSessionJsonFlyoutContent
+          closeFlyout={onClose}
+          onImportSuccess={onImportSuccess}
+          titleId={modalTitleId}
         />
-      </EuiFlyoutBody>
-      {hasSavedObjectPermission && (
-        <EuiFlyoutFooter>
-          <EuiFlexGroup justifyContent="flexEnd">
-            <EuiFlexItem grow={false}>
-              {/* eslint-disable-next-line @elastic/eui/href-or-on-click */}
-              <EuiButton
-                fill
-                onClick={(e: React.MouseEvent) => {
-                  if (hasActiveModifierKey(e)) return;
-                  props.onClose();
-                }}
-                data-test-subj="manageSearchesBtn"
-                href={addBasePath(
-                  `/app/management/kibana/objects?initialQuery=type:("${SavedSearchTypeDisplayName}")`
-                )}
-              >
+      ) : (
+        <>
+          <EuiFlyoutHeader hasBorder>
+            <EuiTitle size="m">
+              <h2 id={modalTitleId}>
                 <FormattedMessage
-                  id="discover.topNav.openSearchPanel.manageSearchesButtonLabel"
-                  defaultMessage="Manage Discover sessions"
+                  id="discover.topNav.openSearchPanel.openSearchTitle"
+                  defaultMessage="Open Discover session"
                 />
-              </EuiButton>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlyoutFooter>
+              </h2>
+            </EuiTitle>
+          </EuiFlyoutHeader>
+          <EuiFlyoutBody>
+            <SavedObjectFinder
+              id="discoverOpenSearch"
+              services={{
+                savedObjectsTagging,
+                contentClient,
+                uiSettings,
+              }}
+              noItemsMessage={
+                <FormattedMessage
+                  id="discover.topNav.openSearchPanel.noSearchesFoundDescription"
+                  defaultMessage="No matching Discover sessions found."
+                />
+              }
+              savedObjectMetaData={[
+                {
+                  type: SavedSearchType,
+                  getIconForSavedObject: () => 'discoverApp',
+                  name: i18n.translate('discover.savedSearch.savedObjectName', {
+                    defaultMessage: 'Discover session',
+                  }),
+                },
+              ]}
+              onChoose={(id) => {
+                onOpenSavedSearch(id);
+                onClose();
+              }}
+              showFilter={true}
+            />
+          </EuiFlyoutBody>
+          {(canImport || hasSavedObjectPermission) && (
+            <EuiFlyoutFooter>
+              <EuiFlexGroup justifyContent="spaceBetween">
+                <EuiFlexItem grow={false}>
+                  {canImport && (
+                    <EuiButtonEmpty
+                      iconType="upload"
+                      onClick={() => setIsImportView(true)}
+                      data-test-subj="importDiscoverSessionBtn"
+                    >
+                      <FormattedMessage
+                        id="discover.topNav.openSearchPanel.importSessionButtonLabel"
+                        defaultMessage="Import session"
+                      />
+                    </EuiButtonEmpty>
+                  )}
+                </EuiFlexItem>
+                {hasSavedObjectPermission && (
+                  <EuiFlexItem grow={false}>
+                    {/* eslint-disable-next-line @elastic/eui/href-or-on-click */}
+                    <EuiButton
+                      fill
+                      onClick={(e: React.MouseEvent) => {
+                        if (hasActiveModifierKey(e)) return;
+                        onClose();
+                      }}
+                      data-test-subj="manageSearchesBtn"
+                      href={addBasePath(
+                        `/app/management/kibana/objects?initialQuery=type:("${SavedSearchTypeDisplayName}")`
+                      )}
+                    >
+                      <FormattedMessage
+                        id="discover.topNav.openSearchPanel.manageSearchesButtonLabel"
+                        defaultMessage="Manage Discover sessions"
+                      />
+                    </EuiButton>
+                  </EuiFlexItem>
+                )}
+              </EuiFlexGroup>
+            </EuiFlyoutFooter>
+          )}
+        </>
       )}
     </EuiFlyout>
   );

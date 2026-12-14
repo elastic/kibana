@@ -390,7 +390,7 @@ Ground first: make sure the target index exists and every field you reference is
               esqlQueries: readAttachmentQueries(existingData),
               template: existingTemplate,
             },
-            timeRange: requestedTimeRange,
+            timeRange: requestedTimeRange ?? existingData?.time_range,
             modelProvider,
             logger,
             events,

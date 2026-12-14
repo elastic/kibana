@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { definePrimitive, definePrimitivePack } from '@elastic/isomer-sdk';
 import { md } from '@elastic/isomer-sdk/markdown';
 import type { SlackBlock } from '@elastic/isomer-sdk/slack';
-import { classNames, isomerDistillery } from '@kbn/isomer-theme';
+import { classNames, isomerDistillery, isomerPackDistillery } from '@kbn/isomer-theme';
 import { z } from '@kbn/zod';
 import type { Composition } from '..';
 import { CompositionValidationError, createKibanaIsomerRuntime } from '..';
@@ -181,6 +181,28 @@ describe('createKibanaIsomerRuntime', () => {
       );
 
       expect(markup).toBe('<p class="host-class">All services are healthy.</p>');
+    });
+
+    it("keep the runtime's live context, which writes a pack's styles into a shadow root", async () => {
+      const host = document.createElement('div');
+      const root = host.attachShadow({ mode: 'open' });
+      const { createLiveRenderContext } = createKibanaIsomerRuntime({
+        packs: [
+          definePrimitivePack({
+            id: 'distilled',
+            primitives: [notice],
+            distillery: isomerPackDistillery,
+          }),
+        ],
+      }).surfaces.react;
+
+      const className = createLiveRenderContext?.(root).resolveClassName?.(
+        noticeStyles.handles.root
+      );
+      await Promise.resolve();
+
+      expect(className).toBe('testKibanaNotice-root');
+      expect(root.querySelector('style')?.textContent).toMatch(/\.testKibanaNotice-root\{/);
     });
   });
 });

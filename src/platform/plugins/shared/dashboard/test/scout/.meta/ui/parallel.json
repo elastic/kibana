@@ -1,6 +1,8 @@
 {
-  "sha1": "38a0eee94e30490ee31c8c8ee79ebe3f1d76d1b8",
-  "testChannels": ["ci-on-commit"],
+  "sha1": "2e003ad1425a310e4abb3a681e2d5e254ad8e26e",
+  "testChannels": [
+    "ci-on-commit"
+  ],
   "tests": [
     {
       "id": "98600d12651f127-aa69b48f5334963",
@@ -386,6 +388,26 @@
       }
     },
     {
+      "id": "2f77c8a4f7b7d8f-b8725518ab43ed8",
+      "title": "Panel messages (dashboard) each panel shows the message for its state",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_panel_messages.spec.ts",
+        "line": 98,
+        "column": 74
+      }
+    },
+    {
       "id": "579fb4d652e44e3-9c99619b0d1abfb",
       "title": "Saved search panels (dashboard) cloning saved search creates by-value panel",
       "expectedStatus": "passed",
@@ -533,7 +555,10 @@
       "id": "5e76aeeb49b5555-a908f3956402041",
       "title": "Controls migration smoke (8.0.0) imports and renders controls without regressions",
       "expectedStatus": "passed",
-      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/migration_smoke_tests/controls_migration_smoke.spec.ts",
         "line": 28,
@@ -544,7 +569,10 @@
       "id": "6fbda44a8475b5e-586724ffdbd7874",
       "title": "Lens migration smoke (7.12.1) imports and renders Lens panels without regressions",
       "expectedStatus": "passed",
-      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/migration_smoke_tests/lens_migration_smoke.spec.ts",
         "line": 52,
@@ -555,7 +583,10 @@
       "id": "113a8b79dff09fd-ff4a41e8adc5adf",
       "title": "TSVB migration smoke (7.12.1) imports and renders TSVB panels without regressions",
       "expectedStatus": "passed",
-      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/migration_smoke_tests/tsvb_migration_smoke_7_12_1.spec.ts",
         "line": 48,
@@ -566,7 +597,10 @@
       "id": "c01713ab1acee60-2cac93c3f207981",
       "title": "TSVB migration smoke (7.13.3) imports and renders TSVB panels without regressions",
       "expectedStatus": "passed",
-      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/migration_smoke_tests/tsvb_migration_smoke_7_13_3.spec.ts",
         "line": 36,
@@ -577,7 +611,10 @@
       "id": "3733bb317aa8327-215da8ad4735c34",
       "title": "Visualize migration smoke (7.12.1) imports and renders Visualize panels without regressions",
       "expectedStatus": "passed",
-      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/migration_smoke_tests/visualize_migration_smoke.spec.ts",
         "line": 50,
@@ -888,7 +925,10 @@
       "id": "4c7eddb36386f93-a65eea7c8ca621e",
       "title": "Dashboard pinned panels reorder moving a pinned panel from a wrapped row to the start of the first row saves the new order",
       "expectedStatus": "passed",
-      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/pinned_panels_reorder.spec.ts",
         "line": 88,
@@ -899,7 +939,10 @@
       "id": "4c7eddb36386f93-2ef70fcd5eda0d6",
       "title": "Dashboard pinned panels reorder moving a pinned panel from the first row into a wrapped row saves the new order",
       "expectedStatus": "passed",
-      "tags": ["@local-stateful-classic", "@cloud-stateful-classic"],
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/pinned_panels_reorder.spec.ts",
         "line": 119,

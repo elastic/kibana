@@ -15,9 +15,10 @@ describe('vitalTrendQuery', () => {
     expect(query).toContain('FROM logs-*.otel-*');
     expect(query).toContain('resource.attributes.service.name == "shop"');
     expect(query).toContain('event_name == "browser.web_vital"');
-    expect(query).toContain('TO_LOWER(attributes.browser.web_vital.name) == "lcp"');
+    expect(query).toContain('TO_LOWER(TO_STRING(attributes.browser.web_vital.name)) == "lcp"');
+    expect(query).toContain('TO_DOUBLE(attributes.browser.web_vital.value) IS NOT NULL');
     expect(query).toContain(
-      'STATS p75 = PERCENTILE(attributes.browser.web_vital.value, 75) BY time = BUCKET(@timestamp, 50, ?_tstart, ?_tend)'
+      'STATS p75 = PERCENTILE(TO_DOUBLE(attributes.browser.web_vital.value), 75) BY time = BUCKET(@timestamp, 50, ?_tstart, ?_tend)'
     );
   });
 

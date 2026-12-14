@@ -25,6 +25,7 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   lastRunAt: null,
   lastSuccessAt: null,
   lastError: null,
+  retentionError: null,
   enabledBy: null,
   retentionDays: 30,
   canEnable: false,
@@ -34,9 +35,13 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   ...overrides,
 });
 
-const mockStatus = (state: Partial<ReturnType<typeof useSessionsStatus>>) =>
+/** The browser status the source is read from, with the same for mobile, which it doesn't read. */
+const mockStatus = ({
+  status: browser,
+  ...state
+}: Omit<Partial<ReturnType<typeof useSessionsStatus>>, 'status'> & { status?: SessionsStatus }) =>
   jest.mocked(useSessionsStatus).mockReturnValue({
-    status: undefined,
+    status: browser && { ...browser, mobile: browser },
     loading: false,
     error: undefined,
     refresh: jest.fn(),

@@ -1,9 +1,425 @@
 {
-  "sha1": "19002ab703409748aff6b2cf086985ef05f5b66d",
+  "sha1": "14c3dbc2f9714520cde93402deaf04da30944ee0",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "33c338f018e8d9c-7418b93d33783d4",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: two alerts that the model calls true positives [true-positive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-2c5fe6258e8d7d5",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: two alerts that the model calls true positives [true-positive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-fc3adfc97a5c612",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: two alerts that the model calls false positives [false-positive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-b2f18db01eecad4",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: two alerts that the model calls false positives [false-positive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-3089cd86b7c3fca",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: two alerts that the model cannot decide [inconclusive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-60e2243f3faa6a2",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: two alerts that the model cannot decide [inconclusive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-75549a8eb6f99ab",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: one alert of each classification in one call [mixed-batch]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-48a32f8ef8abc40",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: one alert of each classification in one call [mixed-batch]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-4e7f98ec2246c0e",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: false positives below, at and above the minimum, and a true positive [auto-close-thresholds]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-466eecaee5dd86e",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: false positives below, at and above the minimum, and a true positive [auto-close-thresholds]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-8345db715100271",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: a minimum of 0.5 and a maximum of 0.8, with confidence on both sides of the maximum [auto-close-range]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-43dd1254bda1001",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: a minimum of 0.5 and a maximum of 0.8, with confidence on both sides of the maximum [auto-close-range]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-25fb9cbaa9c4857",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: a confident false positive while auto-close is off [auto-close-off]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-5a63520d6461db2",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: a confident false positive while auto-close is off [auto-close-off]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-e63ad4409726f1d",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: a custom tag prefix with auto-close on [custom-prefix]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-5248e420da6252a",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: a custom tag prefix with auto-close on [custom-prefix]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-86ff0fde03cdb81",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: 51 alerts, which the workflow splits into two model calls [large-batch]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-76d86e54a535e8a",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: 51 alerts, which the workflow splits into two model calls [large-batch]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-a9f3bb89c7c971e",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the reply repeats one id and adds an id that was not asked about [reply-with-extra-ids]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-e7315dd239ca7b4",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the reply repeats one id and adds an id that was not asked about [reply-with-extra-ids]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-9d5f7ab0fb35298",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the reply leaves out one of the two alerts [missing-verdict]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-8ea51913a534ca3",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the reply leaves out one of the two alerts [missing-verdict]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-8e1b692167f2fc8",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the model fails once, and the workflow retries and gets a verdict [model-error-then-success]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-c85de89ad156554",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the model fails once, and the workflow retries and gets a verdict [model-error-then-success]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-fc6eca29dc072c5",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the model fails on every attempt [model-error-exhausted]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-471abbd8103d03e",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the model fails on every attempt [model-error-exhausted]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-2cea3d6a4bc3844",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: one alert already has the analysis tag and one does not [already-analyzed]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-3a21872145b9c08",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: one alert already has the analysis tag and one does not [already-analyzed]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-91665934205a538",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the workflow is switched off in the configuration [workflow-disabled]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-f13e6ab38888d52",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the workflow is switched off in the configuration [workflow-disabled]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-bf40d8d93007fe9",
+      "title": "Alert Analysis workflow contract (mocked model) original standalone: the configuration has no connector [no-connector]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-f2c4f40c31c8824",
+      "title": "Alert Analysis workflow contract (mocked model) original worker: the configuration has no connector [no-connector]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 90,
+        "column": 16
+      }
+    },
     {
       "id": "a8b69efd19fc2c2-67fc0a7e5a14a6e",
       "title": "Alert Analysis managed workflow — caller alerts gates skip-path run without calledByWorker completes and does not hit the empty-alerts fail gate",

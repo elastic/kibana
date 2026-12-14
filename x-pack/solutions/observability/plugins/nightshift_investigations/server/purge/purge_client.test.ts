@@ -32,9 +32,11 @@ const indexNotFound = () =>
 const setup = ({
   conversations,
   deleteConversation,
+  signal,
 }: {
   conversations?: Array<ReturnType<typeof conversation>>;
   deleteConversation?: jest.Mock;
+  signal?: AbortSignal;
 } = {}) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
@@ -44,6 +46,7 @@ const setup = ({
     esClient,
     logger,
     spaceId: 'marketing',
+    signal,
     getConversations: async () =>
       conversations === undefined
         ? undefined
@@ -181,6 +184,53 @@ describe('createKnowledgePurgeClient', () => {
       const result = await client.purge(SINCE);
 
       expect(result.deleted.investigations).toBe(1);
+    });
+
+    it('skips every later scope once the run is aborted during an earlier one', async () => {
+      const controller = new AbortController();
+      const deleteConversation = jest.fn().mockResolvedValue(true);
+      const { client, esClient } = setup({
+        conversations: [conversation('inv-a', '2026-01-11T00:00:00.000Z')],
+        deleteConversation,
+        signal: controller.signal,
+      });
+      esClient.deleteByQuery.mockImplementationOnce(async () => {
+        controller.abort();
+        return { deleted: 2 } as never;
+      });
+
+      const result = await client.purge(SINCE);
+
+      expect(esClient.deleteByQuery).toHaveBeenCalledTimes(1);
+      expect(deleteConversation).not.toHaveBeenCalled();
+      expect(result.deleted.memory_pages).toBe(2);
+      expect(result.failures.map(({ scope }) => scope)).toEqual([
+        'wiki_pages',
+        'decision_trees',
+        'investigations',
+      ]);
+    });
+
+    it('stops deleting investigations once the run is aborted and reports the scope as failed', async () => {
+      const controller = new AbortController();
+      const deleteConversation = jest.fn().mockImplementation(async () => {
+        controller.abort();
+        return true;
+      });
+      const { client, esClient } = setup({
+        conversations: [
+          conversation('inv-a', '2026-01-11T00:00:00.000Z'),
+          conversation('inv-b', '2026-01-12T00:00:00.000Z'),
+        ],
+        deleteConversation,
+        signal: controller.signal,
+      });
+      esClient.deleteByQuery.mockResolvedValue({ deleted: 0 } as never);
+
+      const result = await client.purge(SINCE);
+
+      expect(deleteConversation).toHaveBeenCalledTimes(1);
+      expect(result.failures.map(({ scope }) => scope)).toEqual(['investigations']);
     });
   });
 });

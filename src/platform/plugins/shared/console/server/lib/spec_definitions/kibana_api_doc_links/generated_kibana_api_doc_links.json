@@ -1341,6 +1341,13 @@
   "/api/ml/saved_objects/update_trained_models_spaces": {
     "post": "mlUpdateTrainedModelsSpaces"
   },
+  "/api/model_management/feature_settings": {
+    "get": "get-model-management-feature-settings",
+    "put": "put-model-management-feature-settings"
+  },
+  "/api/model_management/feature_settings/{feature_id}": {
+    "put": "put-model-management-feature-settings-feature-id"
+  },
   "/api/note": {
     "get": "GetNotes",
     "delete": "DeleteNote",
@@ -1348,6 +1355,10 @@
   },
   "/api/observability_ai_assistant/chat/complete": {
     "post": "observability-ai-assistant-chat-complete"
+  },
+  "/api/observability/slo_settings/global": {
+    "get": "getSloGlobalSettingsOp",
+    "put": "updateSloGlobalSettingsOp"
   },
   "/api/observability/slos": {
     "get": "findSlosOp",

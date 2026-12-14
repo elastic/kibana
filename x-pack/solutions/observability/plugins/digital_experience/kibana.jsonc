@@ -21,7 +21,8 @@
       "actions",
       "licensing",
       "workflowsExtensions",
-      "workflowsManagement"
+      "workflowsManagement",
+      "triggersActionsUi"
     ],
     "requiredBundles": ["kibanaReact", "fieldFormats", "observability", "charts"]
   }

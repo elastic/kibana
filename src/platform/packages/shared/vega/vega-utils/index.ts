@@ -13,4 +13,12 @@ export {
   specFromEditor,
   getEsqlQueriesFromSpec,
   toHjsonSpec,
+  specFromText,
 } from './spec';
+export { migrateLegacyVegaPanel } from './migrate_legacy_vega_panel';
+export type {
+  LegacyVegaPanelMigrationResult,
+  LegacyVegaSavedVis,
+  MigratedVegaPanelConfig,
+  VegaPanelSettings,
+} from './migrate_legacy_vega_panel';

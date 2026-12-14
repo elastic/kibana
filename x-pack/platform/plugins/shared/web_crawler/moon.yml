@@ -19,6 +19,10 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/config-schema'
+  - '@kbn/task-manager-plugin'
+  - '@kbn/core-security-server'
+  - '@kbn/core-security-common'
+  - '@kbn/storage-adapter'
 tags:
   - plugin
   - prod

@@ -470,7 +470,7 @@ describe('AlertsTable', () => {
       render(
         <AlertsTable
           {...casesTableProps}
-          casesConfiguration={{ featureId: 'test-feature-id', owner: ['cases'] }}
+          casesConfiguration={{ owner: ['cases'] }}
           columns={[
             {
               id: AlertsField.name,
@@ -490,12 +490,7 @@ describe('AlertsTable', () => {
     });
 
     it('calls canUseCases with the case owner if defined', async () => {
-      render(
-        <AlertsTable
-          {...casesTableProps}
-          casesConfiguration={{ featureId: 'test-feature-id', owner: ['cases'] }}
-        />
-      );
+      render(<AlertsTable {...casesTableProps} casesConfiguration={{ owner: ['cases'] }} />);
       expect(mockCaseService.helpers.canUseCases).toHaveBeenCalledWith(['cases']);
     });
 
@@ -503,12 +498,7 @@ describe('AlertsTable', () => {
       const CasesContextMock = jest.fn().mockReturnValue(null);
       mockCaseService.ui.getCasesContext = jest.fn().mockReturnValue(CasesContextMock);
 
-      render(
-        <AlertsTable
-          {...casesTableProps}
-          casesConfiguration={{ featureId: 'test-feature-id', owner: ['cases'] }}
-        />
-      );
+      render(<AlertsTable {...casesTableProps} casesConfiguration={{ owner: ['cases'] }} />);
 
       expect(CasesContextMock).toHaveBeenCalledWith(
         {
