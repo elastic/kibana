@@ -455,8 +455,7 @@ export class AlertService {
   /**
    * Authorizes alert attachments through alerting RBAC and rejects alerts whose space ids exclude
    * the case's space, which the case's alerts table would never show even though they count
-   * towards its total. The space check is a realtime internal read of the pairs RBAC just
-   * authorized, with a search fallback only for references `mget` cannot resolve.
+   * towards its total.
    */
   public async ensureAlertsAuthorized({
     alerts,
@@ -491,19 +490,15 @@ export class AlertService {
   /**
    * Rejects alerts whose `kibana.space_ids` lists neither the case's space nor `*` (all spaces).
    *
-   * Reads the exact (id, index) pairs that rule_registry's authorization check just `mget`-ed, with
-   * the internal client and the same realtime semantics, so no document is read that check did not
-   * already authorize and a caller without index privileges cannot skip the check. A scoped
-   * `search` would 403 for such a caller and miss alerts that are not yet refreshed.
+   * Reads, with the internal client and a realtime `mget`, the exact pairs rule_registry's
+   * authorization check just read, so callers without index privileges cannot skip the check and
+   * unrefreshed alerts are still seen.
    *
-   * References `mget` cannot resolve (for example the alerts alias once it spans several indices,
-   * where single-document operations fail) fall back to an internal `search` per index. rule_registry
-   * does not authorize those references, so the search reads only `kibana.space_ids` of the
-   * referenced ids, and every hit is authorized as the caller against its concrete `_index` before
-   * any space result is used. The response therefore does not depend on the space of an alert the
-   * caller cannot read. The fallback search is not realtime; that is acceptable because it only
-   * covers references RBAC itself skips. Alerts that cannot be found, and alerts without space ids,
-   * whose visibility the document does not decide, are left alone, matching rule_registry.
+   * References `mget` cannot resolve (e.g. an alias spanning several indices) fall back to an
+   * internal `search` of `kibana.space_ids`. rule_registry skips those, so every hit is authorized
+   * on its concrete `_index` before its space is used; otherwise the response would reveal the space
+   * of an alert the caller cannot read. That search is not realtime, which only affects these
+   * references. Missing alerts and alerts without space ids are left alone, as in rule_registry.
    */
   private async rejectAlertsOutsideSpace(alerts: AlertInfo[], spaceId: string): Promise<void> {
     const pairs = new Map<string, AlertInfo>();
