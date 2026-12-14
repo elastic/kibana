@@ -32,6 +32,7 @@ import type {
   ConversationStateManager,
   PluginsService,
   ConnectorSkillsService,
+  ContextEngineService,
   PromptManager,
   SkillsService,
   ToolManager,
@@ -83,6 +84,7 @@ export type SkillServiceStartMock = jest.Mocked<SkillServiceStart>;
 export type PluginsServiceStartMock = jest.Mocked<PluginsServiceStart>;
 export type PluginsServiceMock = jest.Mocked<PluginsService>;
 export type ConnectorSkillsServiceMock = jest.Mocked<ConnectorSkillsService>;
+export type ContextEngineServiceMock = jest.Mocked<ContextEngineService>;
 
 export const createToolProviderMock = (): ToolProviderMock => {
   return {
@@ -256,6 +258,15 @@ export const createConnectorSkillsServiceMock = (): ConnectorSkillsServiceMock =
   };
 };
 
+export const createContextEngineServiceMock = (): ContextEngineServiceMock => {
+  return {
+    isAvailable: jest.fn().mockReturnValue(false),
+    recall: jest.fn().mockResolvedValue([]),
+    remember: jest.fn().mockResolvedValue({ id: 'memory-id' }),
+    forget: jest.fn().mockResolvedValue([]),
+  };
+};
+
 export const createSkillRegistryMock = (): SkillRegistryMock => {
   return {
     has: jest.fn().mockResolvedValue(false),
@@ -346,6 +357,7 @@ export interface AgentHandlerContextMock extends AgentHandlerContext {
   skills: SkillsServiceMock;
   plugins: PluginsServiceMock;
   connectorSkills: ConnectorSkillsServiceMock;
+  contextEngine: ContextEngineServiceMock;
   toolManager: ToolManagerMock;
   conversationEvents: jest.Mocked<ConversationEventTypesService>;
 }
@@ -389,11 +401,12 @@ export const createAgentHandlerContextMock = (): AgentHandlerContextMock => {
     skills: createSkillsServiceMock(),
     plugins: createPluginsServiceMock(),
     connectorSkills: createConnectorSkillsServiceMock(),
+    contextEngine: createContextEngineServiceMock(),
     conversationTemplates: createInMemoryConversationTemplates(),
     toolManager: createToolManagerMock(),
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
@@ -475,7 +488,7 @@ export const createToolHandlerContextMock = (): ToolHandlerContextMock => {
     runContext: { runId: 'mock-run-id', stack: [] },
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
@@ -504,13 +517,20 @@ export const createHooksServiceStartMock = (): jest.Mocked<HooksServiceStart> =>
   };
 };
 
+/** The core mock leaves the global client undefined; runs read one global setting through it. */
+const createUiSettingsStartMock = () => {
+  const uiSettings = uiSettingsServiceMock.createStartContract();
+  uiSettings.globalAsScopedToClient.mockReturnValue(uiSettingsServiceMock.createClient());
+  return uiSettings;
+};
+
 export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
   return {
     elasticsearch: elasticsearchServiceMock.createStart(),
     http: httpServiceMock.createStartContract(),
     security: securityServiceMock.createStart(),
     savedObjects: savedObjectsServiceMock.createStartContract(),
-    uiSettings: uiSettingsServiceMock.createStartContract(),
+    uiSettings: createUiSettingsStartMock(),
     deductiveRegister: false,
     deploymentInfo: createDeploymentInfoMock(),
     spaces: spacesMock.createStart(),
@@ -537,7 +557,7 @@ export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
     toolManager: createToolManagerMock(),
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
@@ -565,7 +585,7 @@ export const createRunnerDepsMock = (): CreateRunnerDepsMock => {
     http: httpServiceMock.createStartContract(),
     security: securityServiceMock.createStart(),
     savedObjects: savedObjectsServiceMock.createStartContract(),
-    uiSettings: uiSettingsServiceMock.createStartContract(),
+    uiSettings: createUiSettingsStartMock(),
     deductiveRegister: false,
     deploymentInfo: createDeploymentInfoMock(),
     spaces: spacesMock.createStart(),

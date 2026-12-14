@@ -2339,6 +2339,18 @@ describe('UiamService', () => {
       expect(headers).not.toHaveProperty(ES_CLIENT_AUTHENTICATION_HEADER);
     });
 
+    it('passes the signal on to the request', async () => {
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => mockResponse });
+      const signal = new AbortController().signal;
+
+      await uiamService.getServiceAccount('service-account-id', { signal });
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://uiam.service/uiam/api/v1/service-accounts/service-account-id',
+        expect.objectContaining({ signal })
+      );
+    });
+
     it('URL-encodes the service account id', async () => {
       fetchSpy.mockResolvedValue({ ok: true, json: async () => mockResponse });
 
@@ -2350,7 +2362,28 @@ describe('UiamService', () => {
       );
     });
 
-    it('resolves `null` for a 404, logging it at debug only', async () => {
+    it('resolves `null` for the 404 UIAM sends when the account disappears before the read, logging it at debug only', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 404,
+        headers: new Headers(),
+        json: async () => ({
+          error: {
+            code: UIAM_ERROR_CODES.SA_NOT_FOUND,
+            type: 'DATA',
+            message: 'Service account [missing] not found',
+          },
+        }),
+      });
+
+      await expect(uiamService.getServiceAccount('missing')).resolves.toBeNull();
+      expect(uiamServiceLogger.error).not.toHaveBeenCalled();
+      expect(uiamServiceLogger.debug).toHaveBeenCalledWith(
+        'Service account [missing] was not found.'
+      );
+    });
+
+    it('rejects a 404 that carries any other UIAM error code', async () => {
       fetchSpy.mockResolvedValue({
         ok: false,
         status: 404,
@@ -2364,11 +2397,24 @@ describe('UiamService', () => {
         }),
       });
 
-      await expect(uiamService.getServiceAccount('missing')).resolves.toBeNull();
-      expect(uiamServiceLogger.error).not.toHaveBeenCalled();
-      expect(uiamServiceLogger.debug).toHaveBeenCalledWith(
-        'Service account [missing] was not found.'
-      );
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+      expect(uiamServiceLogger.error).toHaveBeenCalled();
+    });
+
+    it('rejects a 404 that carries no UIAM error code, which may come from a gateway', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 404,
+        headers: new Headers(),
+        json: async () => ({ ok: false, message: 'Unknown resource.' }),
+      });
+
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+      expect(uiamServiceLogger.error).toHaveBeenCalled();
     });
 
     it('resolves `null` for the 403 UIAM sends for an unknown account, logging it at debug only', async () => {
@@ -2415,6 +2461,29 @@ describe('UiamService', () => {
       await expect(uiamService.getServiceAccount('service-account-id')).rejects.toThrow(
         'socket hang up'
       );
+    });
+
+    it('rejects a 204, which says nothing about the account', async () => {
+      fetchSpy.mockResolvedValue({ ok: true, status: 204 });
+
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toThrow(
+        'UIAM answered with an unexpected response'
+      );
+      expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a `null` body', null],
+      ['an account without an `id`', { ...mockResponse, id: undefined }],
+      ['an account whose `revoked` is not a boolean', { ...mockResponse, revoked: 'false' }],
+      ['an account without `revoked`', { ...mockResponse, revoked: undefined }],
+    ])('rejects a 200 with %s', async (_, body) => {
+      fetchSpy.mockResolvedValue({ ok: true, status: 200, json: async () => body });
+
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toThrow(
+        'UIAM answered with an unexpected response'
+      );
+      expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
     });
   });
 

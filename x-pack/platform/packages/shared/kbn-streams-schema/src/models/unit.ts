@@ -210,7 +210,12 @@ export const streamsUnitStatsComponentRefSchema = lazySchema(() =>
       include: z.strictObject({ delivery_series: z.boolean().optional() }).optional(),
     }),
     z.strictObject({ kind: z.literal('processor'), id: streamsUnitIdentifierSchema }),
-    z.strictObject({ kind: z.literal('source'), id: streamsUnitIdentifierSchema }),
+    z.strictObject({
+      kind: z.literal('source'),
+      id: streamsUnitIdentifierSchema,
+      /** `requests_series` adds `requests.series`, which costs an extra query. */
+      include: z.strictObject({ requests_series: z.boolean().optional() }).optional(),
+    }),
   ])
 );
 
@@ -339,6 +344,39 @@ export const streamsUnitStatsDeliverySeriesSchema = lazySchema(() =>
   })
 );
 
+const statsSourceFailureClassSchema = lazySchema(() =>
+  z.object({
+    rate: statsRateSchema,
+    percentage: statsPercentageSchema,
+  })
+);
+
+const statsSourceFailureStatusSchema = lazySchema(() =>
+  z.object({
+    status_code: z.number().int(),
+    rate: statsRateSchema,
+    percentage: statsPercentageSchema,
+  })
+);
+
+/** Request counts per bucket. A bucket with no requests has no point. */
+export const streamsUnitStatsSourceRequestSeriesSchema = lazySchema(() =>
+  z.object({
+    bucket_ms: z.number(),
+    unit: z.string(),
+    points: z.array(
+      z.object({
+        start: z.string(),
+        total: z.number(),
+        failed: z.number(),
+        authentication: z.number(),
+        authorization: z.number(),
+        throttled: z.number(),
+      })
+    ),
+  })
+);
+
 export const streamsUnitStatsDestinationResultSchema = lazySchema(() =>
   z.object({
     error: streamsUnitStatsErrorSchema.optional(),
@@ -415,6 +453,25 @@ export const streamsUnitStatsSourceResultSchema = lazySchema(() =>
        */
       accepted: z.object({ rate: statsRateSchema }),
     }),
+    /**
+     * Completed requests per second. `authentication` (401), `authorization` (403) and `throttled`
+     * (429) are parts of `failed`, and `breakdown` lists the top failed statuses.
+     */
+    requests: z
+      .object({
+        rate: statsRateSchema,
+        failed: z.object({
+          rate: statsRateSchema,
+          percentage: statsPercentageSchema,
+          authentication: statsSourceFailureClassSchema,
+          authorization: statsSourceFailureClassSchema,
+          throttled: statsSourceFailureClassSchema,
+          breakdown: z.array(statsSourceFailureStatusSchema).optional(),
+        }),
+        /** Only when asked for. Covers `meta.window`. */
+        series: streamsUnitStatsSourceRequestSeriesSchema.optional(),
+      })
+      .optional(),
   })
 );
 
@@ -438,6 +495,26 @@ export const streamsUnitStatsResponseSchema = lazySchema(() =>
       sources: z.record(z.string(), streamsUnitStatsSourceResultSchema),
     }),
     meta: streamsUnitStatsMetaSchema,
+  })
+);
+
+/**
+ * Whether a unit is up, from the heartbeat its collector reports. It is read relative to now, so it
+ * does not depend on a time range or a config hash.
+ * - `up`: the newest heartbeat is recent.
+ * - `down`: the unit is not new and its newest heartbeat is too old, and `last_seen` is that
+ *   heartbeat. It is also `down` with a null `last_seen` when the unit was first published within
+ *   the lookback and never sent a heartbeat.
+ * - `no_heartbeat`: not `down`. The unit may be new and still coming up, or may have been silent
+ *   longer than the lookback, or may never have been published.
+ */
+export const streamsUnitHealthResponseSchema = lazySchema(() =>
+  z.object({
+    liveness: z.object({
+      state: z.enum(['up', 'down', 'no_heartbeat']),
+      /** `@timestamp` of the newest heartbeat within the lookback. Null when there is none. */
+      last_seen: z.string().nullable(),
+    }),
   })
 );
 
@@ -488,8 +565,12 @@ export namespace StreamsUnit {
   export type StatsProcessorInstance = z.infer<typeof streamsUnitStatsProcessorInstanceSchema>;
   export type StatsProcessorResult = z.infer<typeof streamsUnitStatsProcessorResultSchema>;
   export type StatsSourceResult = z.infer<typeof streamsUnitStatsSourceResultSchema>;
+  export type StatsSourceRequests = NonNullable<StatsSourceResult['requests']>;
+  export type StatsSourceRequestSeries = z.infer<typeof streamsUnitStatsSourceRequestSeriesSchema>;
   export type StatsMeta = z.infer<typeof streamsUnitStatsMetaSchema>;
   export type StatsResponse = z.infer<typeof streamsUnitStatsResponseSchema>;
+  export type HealthResponse = z.infer<typeof streamsUnitHealthResponseSchema>;
+  export type LivenessState = HealthResponse['liveness']['state'];
   export type ComponentValidationRequest = z.infer<typeof streamsComponentValidationRequestSchema>;
   export interface ConfigurationSavedObjectAttributes {
     unit_id: Identifier;

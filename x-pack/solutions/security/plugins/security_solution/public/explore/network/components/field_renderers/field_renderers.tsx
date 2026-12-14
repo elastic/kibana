@@ -23,7 +23,7 @@ import { CellActionsRenderer } from '../../../../common/components/cell_actions/
 import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { ReputationLink, WhoIsLink } from '../../../../common/components/links';
 import * as i18n from '../details/translations';
-import { FLYOUT_LINK_TEST_ID } from '../../../../flyout/shared/components/test_ids';
+import { FLYOUT_LINK_TEST_ID } from '../../../../flyout_v2/shared/components/test_ids';
 import { OpenFlyoutLink } from '../../../../flyout_v2/shared/components/open_flyout_link';
 
 /**

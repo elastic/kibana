@@ -6,8 +6,8 @@
  */
 
 import type { EmbeddableSetup } from '@kbn/embeddable-plugin/server';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
-import { mergeMigrationFunctionMaps } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
+import { mergeMigrationFunctionMaps } from '@kbn/kibana-utils-common';
 import { MAP_SAVED_OBJECT_TYPE } from '../../common/constants';
 import { extract } from './extract';
 import { inject } from './inject';
@@ -19,7 +19,7 @@ export function setupEmbeddable(
   getFilterMigrations: () => MigrateFunctionsObject,
   getDataViewMigrations: () => MigrateFunctionsObject
 ) {
-  embeddable.registerEmbeddableFactory({
+  embeddable.registerLegacyPersistableState({
     id: MAP_SAVED_OBJECT_TYPE,
     migrations: () => {
       return mergeMigrationFunctionMaps(

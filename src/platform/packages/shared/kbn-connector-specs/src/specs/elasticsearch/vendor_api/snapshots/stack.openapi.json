@@ -1868,25 +1868,9 @@
                 ]
               },
               "fields": {
-                "oneOf": [
+                "allOf": [
                   {
-                    "additionalProperties": {
-                      "$ref": "#/components/schemas/_global.search._types.HighlightField"
-                    },
-                    "maxProperties": 1,
-                    "minProperties": 1,
-                    "type": "object"
-                  },
-                  {
-                    "items": {
-                      "additionalProperties": {
-                        "$ref": "#/components/schemas/_global.search._types.HighlightField"
-                      },
-                      "maxProperties": 1,
-                      "minProperties": 1,
-                      "type": "object"
-                    },
-                    "type": "array"
+                    "$ref": "#/components/schemas/_global.search._types.HighlightFields"
                   }
                 ]
               }
@@ -2029,6 +2013,27 @@
               }
             },
             "type": "object"
+          }
+        ]
+      },
+      "_global.search._types.HighlightFields": {
+        "oneOf": [
+          {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/_global.search._types.HighlightField"
+            },
+            "type": "object"
+          },
+          {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/_global.search._types.HighlightField"
+              },
+              "maxProperties": 1,
+              "minProperties": 1,
+              "type": "object"
+            },
+            "type": "array"
           }
         ]
       },
@@ -3596,6 +3601,16 @@
         "oneOf": [
           {
             "type": "boolean"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      },
+      "_spec_utils.Stringifiedinteger": {
+        "oneOf": [
+          {
+            "type": "number"
           },
           {
             "type": "string"
@@ -5528,6 +5543,10 @@
           },
           {
             "properties": {
+              "allow_rerank_failures": {
+                "default": false,
+                "type": "boolean"
+              },
               "chunk_rescorer": {
                 "allOf": [
                   {
@@ -8169,18 +8188,22 @@
         "properties": {
           "char_filter": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/_types.analysis.CharFilter"
             },
             "type": "array"
           },
           "filter": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/_types.analysis.TokenFilter"
             },
             "type": "array"
           },
           "tokenizer": {
-            "type": "string"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/_types.analysis.Tokenizer"
+              }
+            ]
           }
         },
         "type": "object"
@@ -13656,47 +13679,2981 @@
           }
         ]
       },
-      "_types.analysis.StopWordLanguage": {
+      "_types.analysis.ApostropheTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "apostrophe"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ArabicNormalizationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "arabic_normalization"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ArabicStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "arabic_stem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.AsciiFoldingTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "preserve_original": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedboolean"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "asciifolding"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.BengaliNormalizationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "bengali_normalization"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.BrazilianStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "brazilian_stem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.CharFilter": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.CharFilterDefinition"
+          }
+        ]
+      },
+      "_types.analysis.CharFilterBase": {
+        "properties": {
+          "version": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/_types.VersionString"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "_types.analysis.CharFilterDefinition": {
+        "discriminator": {
+          "mapping": {
+            "html_strip": "#/components/schemas/_types.analysis.HtmlStripCharFilter",
+            "icu_normalizer": "#/components/schemas/_types.analysis.IcuNormalizationCharFilter",
+            "kuromoji_iteration_mark": "#/components/schemas/_types.analysis.KuromojiIterationMarkCharFilter",
+            "mapping": "#/components/schemas/_types.analysis.MappingCharFilter",
+            "pattern_replace": "#/components/schemas/_types.analysis.PatternReplaceCharFilter"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.HtmlStripCharFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.MappingCharFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PatternReplaceCharFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.IcuNormalizationCharFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KuromojiIterationMarkCharFilter"
+          }
+        ]
+      },
+      "_types.analysis.CharGroupTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "max_token_length": {
+                "type": "number"
+              },
+              "tokenize_on_chars": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "char_group"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "tokenize_on_chars"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.CjkBigramIgnoredScript": {
         "enum": [
-          "_arabic_",
-          "_armenian_",
-          "_basque_",
-          "_bengali_",
-          "_brazilian_",
-          "_bulgarian_",
-          "_catalan_",
-          "_cjk_",
-          "_czech_",
-          "_danish_",
-          "_dutch_",
-          "_english_",
-          "_estonian_",
-          "_finnish_",
-          "_french_",
-          "_galician_",
-          "_german_",
-          "_greek_",
-          "_hindi_",
-          "_hungarian_",
-          "_indonesian_",
-          "_irish_",
-          "_italian_",
-          "_latvian_",
-          "_lithuanian_",
-          "_norwegian_",
-          "_persian_",
-          "_portuguese_",
-          "_romanian_",
-          "_russian_",
-          "_serbian_",
-          "_sorani_",
-          "_spanish_",
-          "_swedish_",
-          "_thai_",
-          "_turkish_",
-          "_none_"
+          "han",
+          "hangul",
+          "hiragana",
+          "katakana"
         ],
         "type": "string"
+      },
+      "_types.analysis.CjkBigramTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "ignored_scripts": {
+                "items": {
+                  "$ref": "#/components/schemas/_types.analysis.CjkBigramIgnoredScript"
+                },
+                "type": "array"
+              },
+              "output_unigrams": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [
+                  "cjk_bigram"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.CjkWidthTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "cjk_width"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ClassicTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "classic"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ClassicTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "max_token_length": {
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "classic"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.CommonGramsTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "common_words": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "common_words_path": {
+                "type": "string"
+              },
+              "ignore_case": {
+                "type": "boolean"
+              },
+              "query_mode": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [
+                  "common_grams"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.CompoundWordTokenFilterBase": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "max_subword_size": {
+                "type": "number"
+              },
+              "min_subword_size": {
+                "type": "number"
+              },
+              "min_word_size": {
+                "type": "number"
+              },
+              "only_longest_match": {
+                "type": "boolean"
+              },
+              "word_list": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "word_list_path": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ConditionTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "filter": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "script": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.Script"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "condition"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "filter",
+              "script"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.CzechStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "czech_stem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.DecimalDigitTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "decimal_digit"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.DelimitedPayloadEncoding": {
+        "enum": [
+          "int",
+          "float",
+          "identity"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.DelimitedPayloadTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "delimiter": {
+                "type": "string"
+              },
+              "encoding": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.DelimitedPayloadEncoding"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "delimited_payload"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.DictionaryDecompounderTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.CompoundWordTokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "dictionary_decompounder"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.DutchStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "dutch_stem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.EdgeNGramSide": {
+        "enum": [
+          "front",
+          "back"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.EdgeNGramTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "max_gram": {
+                "type": "number"
+              },
+              "min_gram": {
+                "type": "number"
+              },
+              "preserve_original": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedboolean"
+                  }
+                ]
+              },
+              "side": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.EdgeNGramSide"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "edge_ngram"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.EdgeNGramTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "custom_token_chars": {
+                "type": "string"
+              },
+              "max_gram": {
+                "type": "number"
+              },
+              "min_gram": {
+                "type": "number"
+              },
+              "token_chars": {
+                "default": [],
+                "items": {
+                  "$ref": "#/components/schemas/_types.analysis.TokenChar"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "edge_ngram"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ElisionTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "articles": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "articles_case": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedboolean"
+                  }
+                ]
+              },
+              "articles_path": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "elision"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.FingerprintTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "max_output_size": {
+                "type": "number"
+              },
+              "separator": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "fingerprint"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.FlattenGraphTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "flatten_graph"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.FrenchStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "french_stem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.GermanNormalizationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "german_normalization"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.GermanStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "german_stem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.HindiNormalizationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "hindi_normalization"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.HtmlStripCharFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.CharFilterBase"
+          },
+          {
+            "properties": {
+              "escaped_tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "html_strip"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.HunspellTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "dedup": {
+                "type": "boolean"
+              },
+              "dictionary": {
+                "type": "string"
+              },
+              "locale": {
+                "type": "string"
+              },
+              "longest_only": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [
+                  "hunspell"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "locale"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.HyphenationDecompounderTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.CompoundWordTokenFilterBase"
+          },
+          {
+            "properties": {
+              "hyphenation_patterns_path": {
+                "type": "string"
+              },
+              "no_overlapping_matches": {
+                "type": "boolean"
+              },
+              "no_sub_matches": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [
+                  "hyphenation_decompounder"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "hyphenation_patterns_path"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.IcuCollationAlternate": {
+        "enum": [
+          "shifted",
+          "non-ignorable"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.IcuCollationCaseFirst": {
+        "enum": [
+          "lower",
+          "upper"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.IcuCollationDecomposition": {
+        "enum": [
+          "no",
+          "identical"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.IcuCollationStrength": {
+        "enum": [
+          "primary",
+          "secondary",
+          "tertiary",
+          "quaternary",
+          "identical"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.IcuCollationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "alternate": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.IcuCollationAlternate"
+                  }
+                ]
+              },
+              "caseFirst": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.IcuCollationCaseFirst"
+                  }
+                ]
+              },
+              "caseLevel": {
+                "type": "boolean"
+              },
+              "country": {
+                "type": "string"
+              },
+              "decomposition": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.IcuCollationDecomposition"
+                  }
+                ]
+              },
+              "hiraganaQuaternaryMode": {
+                "type": "boolean"
+              },
+              "language": {
+                "type": "string"
+              },
+              "numeric": {
+                "type": "boolean"
+              },
+              "rules": {
+                "type": "string"
+              },
+              "strength": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.IcuCollationStrength"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "icu_collation"
+                ],
+                "type": "string"
+              },
+              "variableTop": {
+                "type": "string"
+              },
+              "variant": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.IcuFoldingTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "icu_folding"
+                ],
+                "type": "string"
+              },
+              "unicode_set_filter": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "unicode_set_filter"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.IcuNormalizationCharFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.CharFilterBase"
+          },
+          {
+            "properties": {
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.IcuNormalizationMode"
+                  }
+                ]
+              },
+              "name": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.IcuNormalizationType"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "icu_normalizer"
+                ],
+                "type": "string"
+              },
+              "unicode_set_filter": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.IcuNormalizationMode": {
+        "enum": [
+          "decompose",
+          "compose"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.IcuNormalizationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "name": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.IcuNormalizationType"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "icu_normalizer"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.IcuNormalizationType": {
+        "enum": [
+          "nfc",
+          "nfkc",
+          "nfkc_cf"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.IcuTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "rule_files": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "icu_tokenizer"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "rule_files"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.IcuTransformDirection": {
+        "enum": [
+          "forward",
+          "reverse"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.IcuTransformTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "dir": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.IcuTransformDirection"
+                  }
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "icu_transform"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.IndicNormalizationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "indic_normalization"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.JaStopTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "stopwords": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.StopWords"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "ja_stop"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "kstem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KeepTypesMode": {
+        "enum": [
+          "include",
+          "exclude"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.KeepTypesTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.KeepTypesMode"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "keep_types"
+                ],
+                "type": "string"
+              },
+              "types": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "type",
+              "types"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KeepWordsTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "keep_words": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "keep_words_case": {
+                "type": "boolean"
+              },
+              "keep_words_path": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "keep"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KeywordMarkerTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "ignore_case": {
+                "type": "boolean"
+              },
+              "keywords": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "keywords_path": {
+                "type": "string"
+              },
+              "keywords_pattern": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "keyword_marker"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KeywordRepeatTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "keyword_repeat"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KeywordTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "buffer_size": {
+                "default": 256,
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "keyword"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KuromojiIterationMarkCharFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.CharFilterBase"
+          },
+          {
+            "properties": {
+              "normalize_kana": {
+                "type": "boolean"
+              },
+              "normalize_kanji": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [
+                  "kuromoji_iteration_mark"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "normalize_kana",
+              "normalize_kanji"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KuromojiPartOfSpeechTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "stoptags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "kuromoji_part_of_speech"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "stoptags"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KuromojiReadingFormTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "kuromoji_readingform"
+                ],
+                "type": "string"
+              },
+              "use_romaji": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "use_romaji"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KuromojiStemmerTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "minimum_length": {
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "kuromoji_stemmer"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "minimum_length"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.KuromojiTokenizationMode": {
+        "enum": [
+          "normal",
+          "search",
+          "extended"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.KuromojiTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "discard_compound_token": {
+                "type": "boolean"
+              },
+              "discard_punctuation": {
+                "type": "boolean"
+              },
+              "lenient": {
+                "default": false,
+                "type": "boolean"
+              },
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.KuromojiTokenizationMode"
+                  }
+                ]
+              },
+              "nbest_cost": {
+                "type": "number"
+              },
+              "nbest_examples": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "kuromoji_tokenizer"
+                ],
+                "type": "string"
+              },
+              "user_dictionary": {
+                "type": "string"
+              },
+              "user_dictionary_rules": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "type",
+              "mode"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.LengthTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "max": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "length"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.LetterTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "letter"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.LimitTokenCountTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "consume_all_tokens": {
+                "type": "boolean"
+              },
+              "max_token_count": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedinteger"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "limit"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.LowercaseTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "language": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.LowercaseTokenFilterLanguages"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "lowercase"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.LowercaseTokenFilterLanguages": {
+        "enum": [
+          "greek",
+          "irish",
+          "turkish"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.LowercaseTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "lowercase"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.MappingCharFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.CharFilterBase"
+          },
+          {
+            "properties": {
+              "mappings": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "mappings_path": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "mapping"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.MinHashTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "bucket_count": {
+                "type": "number"
+              },
+              "hash_count": {
+                "type": "number"
+              },
+              "hash_set_size": {
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "min_hash"
+                ],
+                "type": "string"
+              },
+              "with_rotation": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.MultiplexerTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "filters": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "preserve_original": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedboolean"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "multiplexer"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "filters"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.NGramTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "max_gram": {
+                "type": "number"
+              },
+              "min_gram": {
+                "type": "number"
+              },
+              "preserve_original": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedboolean"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "ngram"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.NGramTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "custom_token_chars": {
+                "type": "string"
+              },
+              "max_gram": {
+                "type": "number"
+              },
+              "min_gram": {
+                "type": "number"
+              },
+              "token_chars": {
+                "default": [],
+                "items": {
+                  "$ref": "#/components/schemas/_types.analysis.TokenChar"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "ngram"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.NoriDecompoundMode": {
+        "enum": [
+          "discard",
+          "none",
+          "mixed"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.NoriPartOfSpeechTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "stoptags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "nori_part_of_speech"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.NoriTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "decompound_mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.NoriDecompoundMode"
+                  }
+                ]
+              },
+              "discard_punctuation": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [
+                  "nori_tokenizer"
+                ],
+                "type": "string"
+              },
+              "user_dictionary": {
+                "type": "string"
+              },
+              "user_dictionary_rules": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PathHierarchyTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "buffer_size": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedinteger"
+                  }
+                ]
+              },
+              "delimiter": {
+                "type": "string"
+              },
+              "replacement": {
+                "type": "string"
+              },
+              "reverse": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedboolean"
+                  }
+                ]
+              },
+              "skip": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedinteger"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "path_hierarchy"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PatternCaptureTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "patterns": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "preserve_original": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedboolean"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "pattern_capture"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "patterns"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PatternReplaceCharFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.CharFilterBase"
+          },
+          {
+            "properties": {
+              "flags": {
+                "type": "string"
+              },
+              "pattern": {
+                "type": "string"
+              },
+              "replacement": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "pattern_replace"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "pattern"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PatternReplaceTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "all": {
+                "type": "boolean"
+              },
+              "flags": {
+                "type": "string"
+              },
+              "pattern": {
+                "type": "string"
+              },
+              "replacement": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "pattern_replace"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "pattern"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PatternTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "flags": {
+                "type": "string"
+              },
+              "group": {
+                "type": "number"
+              },
+              "pattern": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "pattern"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PersianNormalizationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "persian_normalization"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PersianStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "persian_stem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PhoneticEncoder": {
+        "enum": [
+          "metaphone",
+          "double_metaphone",
+          "soundex",
+          "refined_soundex",
+          "caverphone1",
+          "caverphone2",
+          "cologne",
+          "nysiis",
+          "koelnerphonetik",
+          "haasephonetik",
+          "beider_morse",
+          "daitch_mokotoff"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.PhoneticLanguage": {
+        "enum": [
+          "any",
+          "common",
+          "cyrillic",
+          "english",
+          "french",
+          "german",
+          "hebrew",
+          "hungarian",
+          "polish",
+          "romanian",
+          "russian",
+          "spanish"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.PhoneticNameType": {
+        "enum": [
+          "generic",
+          "ashkenazi",
+          "sephardic"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.PhoneticRuleType": {
+        "enum": [
+          "approx",
+          "exact"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.PhoneticTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "encoder": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.PhoneticEncoder"
+                  }
+                ]
+              },
+              "languageset": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.PhoneticLanguage"
+                  },
+                  {
+                    "items": {
+                      "$ref": "#/components/schemas/_types.analysis.PhoneticLanguage"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "max_code_len": {
+                "type": "number"
+              },
+              "name_type": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.PhoneticNameType"
+                  }
+                ]
+              },
+              "replace": {
+                "type": "boolean"
+              },
+              "rule_type": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.PhoneticRuleType"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "phonetic"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "encoder"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PolishStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "polish_stem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PolishStopTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "ignore_case": {
+                "default": false,
+                "type": "boolean"
+              },
+              "remove_trailing": {
+                "default": true,
+                "type": "boolean"
+              },
+              "stopwords": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.StopWords"
+                  }
+                ],
+                "default": "_polish_"
+              },
+              "stopwords_path": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "polish_stop"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PorterStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "porter_stem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.PredicateTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "script": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.Script"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "predicate_token_filter"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "script"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.RemoveDuplicatesTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "remove_duplicates"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ReverseTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "reverse"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.RussianStemTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "russian_stem"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ScandinavianFoldingTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "scandinavian_folding"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ScandinavianNormalizationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "scandinavian_normalization"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SerbianNormalizationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "serbian_normalization"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ShingleTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "filler_token": {
+                "type": "string"
+              },
+              "max_shingle_size": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedinteger"
+                  }
+                ]
+              },
+              "min_shingle_size": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedinteger"
+                  }
+                ]
+              },
+              "output_unigrams": {
+                "type": "boolean"
+              },
+              "output_unigrams_if_no_shingles": {
+                "type": "boolean"
+              },
+              "token_separator": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "shingle"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SimplePatternSplitTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "pattern": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "simple_pattern_split"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SimplePatternTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "pattern": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "simple_pattern"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SmartcnSentenceTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "smartcn_sentence"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SmartcnStopTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "ignore_case": {
+                "default": false,
+                "type": "boolean"
+              },
+              "remove_trailing": {
+                "default": true,
+                "type": "boolean"
+              },
+              "stopwords": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.StopWords"
+                  }
+                ],
+                "default": "_smartcn_"
+              },
+              "stopwords_path": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "smartcn_stop"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SmartcnTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "smartcn_tokenizer"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SmartcnWordTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "smartcn_word"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SnowballLanguage": {
+        "enum": [
+          "Arabic",
+          "Armenian",
+          "Basque",
+          "Catalan",
+          "Danish",
+          "Dutch",
+          "English",
+          "Estonian",
+          "Finnish",
+          "French",
+          "German",
+          "German2",
+          "Hungarian",
+          "Italian",
+          "Irish",
+          "Kp",
+          "Lithuanian",
+          "Lovins",
+          "Norwegian",
+          "Porter",
+          "Portuguese",
+          "Romanian",
+          "Russian",
+          "Serbian",
+          "Spanish",
+          "Swedish",
+          "Turkish"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.SnowballTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "language": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.SnowballLanguage"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "snowball"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SoraniNormalizationTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "sorani_normalization"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.StandardTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "max_token_length": {
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "standard"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.StemmerOverrideTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "rules": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "rules_path": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "stemmer_override"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.StemmerTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "language": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "stemmer"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.StopTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "ignore_case": {
+                "type": "boolean"
+              },
+              "remove_trailing": {
+                "type": "boolean"
+              },
+              "stopwords": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.StopWords"
+                  }
+                ]
+              },
+              "stopwords_path": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "stop"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.StopWordLanguage": {
+        "anyOf": [
+          {
+            "enum": [
+              "_arabic_",
+              "_armenian_",
+              "_basque_",
+              "_bengali_",
+              "_brazilian_",
+              "_bulgarian_",
+              "_catalan_",
+              "_czech_",
+              "_danish_",
+              "_dutch_",
+              "_english_",
+              "_estonian_",
+              "_finnish_",
+              "_french_",
+              "_galician_",
+              "_german_",
+              "_greek_",
+              "_hindi_",
+              "_hungarian_",
+              "_indonesian_",
+              "_irish_",
+              "_italian_",
+              "_latvian_",
+              "_lithuanian_",
+              "_norwegian_",
+              "_persian_",
+              "_portuguese_",
+              "_romanian_",
+              "_russian_",
+              "_serbian_",
+              "_sorani_",
+              "_spanish_",
+              "_swedish_",
+              "_thai_",
+              "_turkish_",
+              "_none_"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ]
       },
       "_types.analysis.StopWords": {
         "oneOf": [
@@ -13708,6 +16665,842 @@
               "type": "string"
             },
             "type": "array"
+          }
+        ]
+      },
+      "_types.analysis.SynonymFormat": {
+        "enum": [
+          "solr",
+          "wordnet"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.SynonymGraphTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.SynonymTokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "synonym_graph"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SynonymTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.SynonymTokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "synonym"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.SynonymTokenFilterBase": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "expand": {
+                "type": "boolean"
+              },
+              "format": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_types.analysis.SynonymFormat"
+                  }
+                ]
+              },
+              "lenient": {
+                "type": "boolean"
+              },
+              "synonyms": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "synonyms_path": {
+                "type": "string"
+              },
+              "synonyms_set": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ]
+              },
+              "tokenizer": {
+                "deprecated": true,
+                "type": "string"
+              },
+              "updateable": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.ThaiTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "thai"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.TokenChar": {
+        "enum": [
+          "letter",
+          "digit",
+          "whitespace",
+          "punctuation",
+          "symbol",
+          "custom"
+        ],
+        "type": "string"
+      },
+      "_types.analysis.TokenFilter": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterDefinition"
+          }
+        ]
+      },
+      "_types.analysis.TokenFilterBase": {
+        "properties": {
+          "version": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/_types.VersionString"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "_types.analysis.TokenFilterDefinition": {
+        "discriminator": {
+          "mapping": {
+            "apostrophe": "#/components/schemas/_types.analysis.ApostropheTokenFilter",
+            "arabic_normalization": "#/components/schemas/_types.analysis.ArabicNormalizationTokenFilter",
+            "arabic_stem": "#/components/schemas/_types.analysis.ArabicStemTokenFilter",
+            "asciifolding": "#/components/schemas/_types.analysis.AsciiFoldingTokenFilter",
+            "bengali_normalization": "#/components/schemas/_types.analysis.BengaliNormalizationTokenFilter",
+            "brazilian_stem": "#/components/schemas/_types.analysis.BrazilianStemTokenFilter",
+            "cjk_bigram": "#/components/schemas/_types.analysis.CjkBigramTokenFilter",
+            "cjk_width": "#/components/schemas/_types.analysis.CjkWidthTokenFilter",
+            "classic": "#/components/schemas/_types.analysis.ClassicTokenFilter",
+            "common_grams": "#/components/schemas/_types.analysis.CommonGramsTokenFilter",
+            "condition": "#/components/schemas/_types.analysis.ConditionTokenFilter",
+            "czech_stem": "#/components/schemas/_types.analysis.CzechStemTokenFilter",
+            "decimal_digit": "#/components/schemas/_types.analysis.DecimalDigitTokenFilter",
+            "delimited_payload": "#/components/schemas/_types.analysis.DelimitedPayloadTokenFilter",
+            "dictionary_decompounder": "#/components/schemas/_types.analysis.DictionaryDecompounderTokenFilter",
+            "dutch_stem": "#/components/schemas/_types.analysis.DutchStemTokenFilter",
+            "edge_ngram": "#/components/schemas/_types.analysis.EdgeNGramTokenFilter",
+            "elision": "#/components/schemas/_types.analysis.ElisionTokenFilter",
+            "fingerprint": "#/components/schemas/_types.analysis.FingerprintTokenFilter",
+            "flatten_graph": "#/components/schemas/_types.analysis.FlattenGraphTokenFilter",
+            "french_stem": "#/components/schemas/_types.analysis.FrenchStemTokenFilter",
+            "german_normalization": "#/components/schemas/_types.analysis.GermanNormalizationTokenFilter",
+            "german_stem": "#/components/schemas/_types.analysis.GermanStemTokenFilter",
+            "hindi_normalization": "#/components/schemas/_types.analysis.HindiNormalizationTokenFilter",
+            "hunspell": "#/components/schemas/_types.analysis.HunspellTokenFilter",
+            "hyphenation_decompounder": "#/components/schemas/_types.analysis.HyphenationDecompounderTokenFilter",
+            "icu_collation": "#/components/schemas/_types.analysis.IcuCollationTokenFilter",
+            "icu_folding": "#/components/schemas/_types.analysis.IcuFoldingTokenFilter",
+            "icu_normalizer": "#/components/schemas/_types.analysis.IcuNormalizationTokenFilter",
+            "icu_transform": "#/components/schemas/_types.analysis.IcuTransformTokenFilter",
+            "indic_normalization": "#/components/schemas/_types.analysis.IndicNormalizationTokenFilter",
+            "ja_stop": "#/components/schemas/_types.analysis.JaStopTokenFilter",
+            "keep": "#/components/schemas/_types.analysis.KeepWordsTokenFilter",
+            "keep_types": "#/components/schemas/_types.analysis.KeepTypesTokenFilter",
+            "keyword_marker": "#/components/schemas/_types.analysis.KeywordMarkerTokenFilter",
+            "keyword_repeat": "#/components/schemas/_types.analysis.KeywordRepeatTokenFilter",
+            "kstem": "#/components/schemas/_types.analysis.KStemTokenFilter",
+            "kuromoji_part_of_speech": "#/components/schemas/_types.analysis.KuromojiPartOfSpeechTokenFilter",
+            "kuromoji_readingform": "#/components/schemas/_types.analysis.KuromojiReadingFormTokenFilter",
+            "kuromoji_stemmer": "#/components/schemas/_types.analysis.KuromojiStemmerTokenFilter",
+            "length": "#/components/schemas/_types.analysis.LengthTokenFilter",
+            "limit": "#/components/schemas/_types.analysis.LimitTokenCountTokenFilter",
+            "lowercase": "#/components/schemas/_types.analysis.LowercaseTokenFilter",
+            "min_hash": "#/components/schemas/_types.analysis.MinHashTokenFilter",
+            "multiplexer": "#/components/schemas/_types.analysis.MultiplexerTokenFilter",
+            "ngram": "#/components/schemas/_types.analysis.NGramTokenFilter",
+            "nori_part_of_speech": "#/components/schemas/_types.analysis.NoriPartOfSpeechTokenFilter",
+            "pattern_capture": "#/components/schemas/_types.analysis.PatternCaptureTokenFilter",
+            "pattern_replace": "#/components/schemas/_types.analysis.PatternReplaceTokenFilter",
+            "persian_normalization": "#/components/schemas/_types.analysis.PersianNormalizationTokenFilter",
+            "persian_stem": "#/components/schemas/_types.analysis.PersianStemTokenFilter",
+            "phonetic": "#/components/schemas/_types.analysis.PhoneticTokenFilter",
+            "polish_stem": "#/components/schemas/_types.analysis.PolishStemTokenFilter",
+            "polish_stop": "#/components/schemas/_types.analysis.PolishStopTokenFilter",
+            "porter_stem": "#/components/schemas/_types.analysis.PorterStemTokenFilter",
+            "predicate_token_filter": "#/components/schemas/_types.analysis.PredicateTokenFilter",
+            "remove_duplicates": "#/components/schemas/_types.analysis.RemoveDuplicatesTokenFilter",
+            "reverse": "#/components/schemas/_types.analysis.ReverseTokenFilter",
+            "russian_stem": "#/components/schemas/_types.analysis.RussianStemTokenFilter",
+            "scandinavian_folding": "#/components/schemas/_types.analysis.ScandinavianFoldingTokenFilter",
+            "scandinavian_normalization": "#/components/schemas/_types.analysis.ScandinavianNormalizationTokenFilter",
+            "serbian_normalization": "#/components/schemas/_types.analysis.SerbianNormalizationTokenFilter",
+            "shingle": "#/components/schemas/_types.analysis.ShingleTokenFilter",
+            "smartcn_stop": "#/components/schemas/_types.analysis.SmartcnStopTokenFilter",
+            "smartcn_word": "#/components/schemas/_types.analysis.SmartcnWordTokenFilter",
+            "snowball": "#/components/schemas/_types.analysis.SnowballTokenFilter",
+            "sorani_normalization": "#/components/schemas/_types.analysis.SoraniNormalizationTokenFilter",
+            "stemmer": "#/components/schemas/_types.analysis.StemmerTokenFilter",
+            "stemmer_override": "#/components/schemas/_types.analysis.StemmerOverrideTokenFilter",
+            "stop": "#/components/schemas/_types.analysis.StopTokenFilter",
+            "synonym": "#/components/schemas/_types.analysis.SynonymTokenFilter",
+            "synonym_graph": "#/components/schemas/_types.analysis.SynonymGraphTokenFilter",
+            "trim": "#/components/schemas/_types.analysis.TrimTokenFilter",
+            "truncate": "#/components/schemas/_types.analysis.TruncateTokenFilter",
+            "unique": "#/components/schemas/_types.analysis.UniqueTokenFilter",
+            "uppercase": "#/components/schemas/_types.analysis.UppercaseTokenFilter",
+            "word_delimiter": "#/components/schemas/_types.analysis.WordDelimiterTokenFilter",
+            "word_delimiter_graph": "#/components/schemas/_types.analysis.WordDelimiterGraphTokenFilter"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.ApostropheTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ArabicStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ArabicNormalizationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.AsciiFoldingTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.BengaliNormalizationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.BrazilianStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.CjkBigramTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.CjkWidthTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ClassicTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.CommonGramsTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ConditionTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.CzechStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.DecimalDigitTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.DelimitedPayloadTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.DutchStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.EdgeNGramTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ElisionTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.FingerprintTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.FlattenGraphTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.FrenchStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.GermanNormalizationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.GermanStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.HindiNormalizationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.HunspellTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.HyphenationDecompounderTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.IndicNormalizationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KeepTypesTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KeepWordsTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KeywordMarkerTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KeywordRepeatTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.LengthTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.LimitTokenCountTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.LowercaseTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.MinHashTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.MultiplexerTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.NGramTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.NoriPartOfSpeechTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PatternCaptureTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PatternReplaceTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PersianNormalizationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PersianStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PorterStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PredicateTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.RemoveDuplicatesTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ReverseTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.RussianStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ScandinavianFoldingTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ScandinavianNormalizationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SerbianNormalizationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ShingleTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SnowballTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SoraniNormalizationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.StemmerOverrideTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.StemmerTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.StopTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SynonymGraphTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SynonymTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.TrimTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.TruncateTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.UniqueTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.UppercaseTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.WordDelimiterGraphTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.WordDelimiterTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.JaStopTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KuromojiStemmerTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KuromojiReadingFormTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KuromojiPartOfSpeechTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.IcuCollationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.IcuFoldingTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.IcuNormalizationTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.IcuTransformTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PhoneticTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PolishStemTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PolishStopTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.DictionaryDecompounderTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SmartcnStopTokenFilter"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SmartcnWordTokenFilter"
+          }
+        ]
+      },
+      "_types.analysis.Tokenizer": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerDefinition"
+          }
+        ]
+      },
+      "_types.analysis.TokenizerBase": {
+        "properties": {
+          "version": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/_types.VersionString"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "_types.analysis.TokenizerDefinition": {
+        "discriminator": {
+          "mapping": {
+            "char_group": "#/components/schemas/_types.analysis.CharGroupTokenizer",
+            "classic": "#/components/schemas/_types.analysis.ClassicTokenizer",
+            "edge_ngram": "#/components/schemas/_types.analysis.EdgeNGramTokenizer",
+            "icu_tokenizer": "#/components/schemas/_types.analysis.IcuTokenizer",
+            "keyword": "#/components/schemas/_types.analysis.KeywordTokenizer",
+            "kuromoji_tokenizer": "#/components/schemas/_types.analysis.KuromojiTokenizer",
+            "letter": "#/components/schemas/_types.analysis.LetterTokenizer",
+            "lowercase": "#/components/schemas/_types.analysis.LowercaseTokenizer",
+            "ngram": "#/components/schemas/_types.analysis.NGramTokenizer",
+            "nori_tokenizer": "#/components/schemas/_types.analysis.NoriTokenizer",
+            "path_hierarchy": "#/components/schemas/_types.analysis.PathHierarchyTokenizer",
+            "pattern": "#/components/schemas/_types.analysis.PatternTokenizer",
+            "simple_pattern": "#/components/schemas/_types.analysis.SimplePatternTokenizer",
+            "simple_pattern_split": "#/components/schemas/_types.analysis.SimplePatternSplitTokenizer",
+            "smartcn_sentence": "#/components/schemas/_types.analysis.SmartcnSentenceTokenizer",
+            "smartcn_tokenizer": "#/components/schemas/_types.analysis.SmartcnTokenizer",
+            "standard": "#/components/schemas/_types.analysis.StandardTokenizer",
+            "thai": "#/components/schemas/_types.analysis.ThaiTokenizer",
+            "uax_url_email": "#/components/schemas/_types.analysis.UaxEmailUrlTokenizer",
+            "whitespace": "#/components/schemas/_types.analysis.WhitespaceTokenizer"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.CharGroupTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ClassicTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.EdgeNGramTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KeywordTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.LetterTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.LowercaseTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.NGramTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PathHierarchyTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.PatternTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SimplePatternTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SimplePatternSplitTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.StandardTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.ThaiTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.UaxEmailUrlTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.WhitespaceTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.IcuTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.KuromojiTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.NoriTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SmartcnTokenizer"
+          },
+          {
+            "$ref": "#/components/schemas/_types.analysis.SmartcnSentenceTokenizer"
+          }
+        ]
+      },
+      "_types.analysis.TrimTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "trim"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.TruncateTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "length": {
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "truncate"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.UaxEmailUrlTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "max_token_length": {
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "uax_url_email"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.UniqueTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "only_on_same_position": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [
+                  "unique"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.UppercaseTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "uppercase"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.WhitespaceTokenizer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenizerBase"
+          },
+          {
+            "properties": {
+              "max_token_length": {
+                "type": "number"
+              },
+              "type": {
+                "enum": [
+                  "whitespace"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.WordDelimiterGraphTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.WordDelimiterTokenFilterBase"
+          },
+          {
+            "properties": {
+              "adjust_offsets": {
+                "type": "boolean"
+              },
+              "ignore_keywords": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": [
+                  "word_delimiter_graph"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.WordDelimiterTokenFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.WordDelimiterTokenFilterBase"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "word_delimiter"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "_types.analysis.WordDelimiterTokenFilterBase": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/_types.analysis.TokenFilterBase"
+          },
+          {
+            "properties": {
+              "catenate_all": {
+                "type": "boolean"
+              },
+              "catenate_numbers": {
+                "type": "boolean"
+              },
+              "catenate_words": {
+                "type": "boolean"
+              },
+              "generate_number_parts": {
+                "type": "boolean"
+              },
+              "generate_word_parts": {
+                "type": "boolean"
+              },
+              "preserve_original": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/_spec_utils.Stringifiedboolean"
+                  }
+                ]
+              },
+              "protected_words": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "protected_words_path": {
+                "type": "string"
+              },
+              "split_on_case_change": {
+                "type": "boolean"
+              },
+              "split_on_numerics": {
+                "type": "boolean"
+              },
+              "stem_english_possessive": {
+                "type": "boolean"
+              },
+              "type_table": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type_table_path": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         ]
       },
@@ -13739,9 +17532,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "max_chunk_size"
-        ],
         "type": "object"
       },
       "_types.mapping.CompositeSubField": {
@@ -15892,11 +19682,10 @@
                 ]
               },
               "stop_words": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/_types.analysis.StopWords"
-                  }
-                ]
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "unlike": {
                 "oneOf": [
@@ -19194,6 +22983,28 @@
         ],
         "type": "object"
       },
+      "esql._types.EsqlExemplars": {
+        "oneOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "$ref": "#/components/schemas/esql._types.EsqlExemplarsSettings"
+          }
+        ]
+      },
+      "esql._types.EsqlExemplarsSettings": {
+        "properties": {
+          "include_timeseries": {
+            "default": false,
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "esql._types.EsqlFormat": {
         "enum": [
           "csv",
@@ -19224,8 +23035,31 @@
             ],
             "default": false
           },
+          "exemplars": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/esql._types.EsqlExemplars"
+              }
+            ]
+          },
           "time_zone": {
             "type": "string"
+          },
+          "unmapped_fields": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/esql._types.EsqlUnmappedFields"
+              }
+            ],
+            "default": "DEFAULT"
+          },
+          "wildcards_match_datasets": {
+            "default": false,
+            "type": "boolean"
+          },
+          "wildcards_match_views": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -19337,6 +23171,15 @@
           "total"
         ],
         "type": "object"
+      },
+      "esql._types.EsqlUnmappedFields": {
+        "enum": [
+          "DEFAULT",
+          "NULLIFY",
+          "LOAD",
+          "LOAD_ALL"
+        ],
+        "type": "string"
       },
       "esql._types.NamedParameterValue": {
         "oneOf": [

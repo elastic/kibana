@@ -68,12 +68,16 @@ const finishLabel = i18n.translate('xpack.contextEngine.setupWizard.finish', {
 interface SetupWizardStepLayoutProps extends SetupWizardStepLayoutControls {
   /** Left out: the step's own title. */
   title?: string;
-  /** Left out: Continue works once the step is done, or right away for an optional or intro step. */
+  /** False: the changes can't be saved, so Continue is off. */
   canContinue?: boolean;
-  /** True once the user changed something in the step, so the primary button saves it. */
+  /** True: Continue saves the changes first. */
   hasChanges?: boolean;
+  /** False: the wizard can't tell when the step is done, so Continue shows instead of Skip. */
+  canBeDone?: boolean;
   /** Saves the step's changes on Continue. Resolves false when saving failed. */
   onSave?: () => Promise<boolean>;
+  continueLabel?: string;
+  description?: ReactNode;
   children: ReactNode;
 }
 
@@ -86,22 +90,33 @@ export const SetupWizardStepLayout = ({
   isLastStep,
   isBusy,
   onBack,
-  onSkip,
   onExit,
   onContinue,
   title,
-  canContinue = isDone || step.isOptional === true || step.isIntro === true,
+  canContinue = true,
   hasChanges = false,
+  canBeDone = true,
   onSave,
+  continueLabel: continueLabelOverride,
+  description,
   children,
 }: SetupWizardStepLayoutProps) => {
   const {
     services: { docLinks },
   } = useKibana();
   const { id, texts, isOptional, isIntro } = step;
-  // One primary button: Skip while the step is untouched and not done, else Continue. An intro step
-  // has nothing to skip.
-  const isSkipping = !isIntro && !isDone && !hasChanges;
+  // Skip while a click saves nothing and the step is not done. An intro step has nothing to skip.
+  const isSkipping = !isIntro && canBeDone && !isDone && !hasChanges;
+  const ebtActionByKind = isLastStep
+    ? { skip: ebtAction.SKIP_AND_FINISH, save: ebtAction.SAVE_AND_FINISH, move: ebtAction.FINISH }
+    : { skip: ebtAction.SKIP, save: ebtAction.SAVE_AND_CONTINUE, move: ebtAction.CONTINUE };
+  const buttonEbtAction = isSkipping
+    ? ebtActionByKind.skip
+    : hasChanges
+      ? ebtActionByKind.save
+      : ebtActionByKind.move;
+  const skipButtonLabel = isLastStep ? skipAndFinishLabel : skipLabel;
+  const continueButtonLabel = continueLabelOverride ?? (isLastStep ? finishLabel : continueLabel);
 
   return (
     <EuiPanel hasBorder paddingSize="none" data-test-subj={`contextSetupWizardPanel-${id}`}>
@@ -125,7 +140,7 @@ export const SetupWizardStepLayout = ({
         <EuiSpacer size="s" />
         <EuiText size="s" color="subdued">
           <p>
-            {texts.description}{' '}
+            {description ?? texts.description}{' '}
             <EuiLink
               href={step.getDocsLink(docLinks.links.contextEngine)}
               target="_blank"
@@ -170,36 +185,16 @@ export const SetupWizardStepLayout = ({
             </EuiFlexItem>
           )}
           <EuiFlexItem grow={false}>
-            {isSkipping ? (
-              <EuiButton
-                fill
-                onClick={onSkip}
-                isDisabled={isBusy}
-                data-test-subj="contextSetupWizardSkip"
-                {...getEbtProps({
-                  element: ebtElement,
-                  action: isLastStep ? ebtAction.SKIP_AND_FINISH : ebtAction.SKIP,
-                  detail: id,
-                })}
-              >
-                {isLastStep ? skipAndFinishLabel : skipLabel}
-              </EuiButton>
-            ) : (
-              <EuiButton
-                fill
-                onClick={() => onContinue(hasChanges ? onSave : undefined)}
-                isDisabled={!canContinue}
-                isLoading={isBusy}
-                data-test-subj="contextSetupWizardContinue"
-                {...getEbtProps({
-                  element: ebtElement,
-                  action: isLastStep ? ebtAction.FINISH : ebtAction.CONTINUE,
-                  detail: id,
-                })}
-              >
-                {isLastStep ? finishLabel : continueLabel}
-              </EuiButton>
-            )}
+            <EuiButton
+              fill
+              onClick={() => onContinue(hasChanges ? onSave : undefined)}
+              isDisabled={hasChanges && !canContinue}
+              isLoading={isBusy}
+              data-test-subj={isSkipping ? 'contextSetupWizardSkip' : 'contextSetupWizardContinue'}
+              {...getEbtProps({ element: ebtElement, action: buttonEbtAction, detail: id })}
+            >
+              {isSkipping ? skipButtonLabel : continueButtonLabel}
+            </EuiButton>
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiPanel>

@@ -7,10 +7,10 @@ still need manual verification before merge. It is a checklist, not just a repor
 
 ## Format
 
-An `## Actions` section comes first and says why the connector has these actions:
+An `## Connector actions` section comes first and says why the connector has these actions:
 
 ```markdown
-## Actions
+## Connector actions
 
 <Whether the user confirmed the set, gave it, or it is the agent's unconfirmed proposal.>
 

@@ -8,14 +8,14 @@
 import { randomUUID } from 'crypto';
 import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import {
-  MAX_RECALL_SESSION_IDS,
-  MAX_SESSION_MEMORY_FORGET_IDS,
-  MAX_SESSION_MEMORY_SEARCH_SIZE,
-} from '../../common/constants';
+import type { ESQLSearchResponse } from '@kbn/es-types';
+import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
+import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
+  ListSessionMemoriesInput,
   SearchSessionMemoriesInput,
   SessionMemory,
   SessionMemoryScope,
@@ -48,10 +48,55 @@ const toErrorMessage = ({ type, reason, caused_by: cause }: ErrorCause): string 
   return cause?.reason ? `${message}: ${cause.reason}` : message;
 };
 
-const isTombstone = (revision: StoredSessionMemory): revision is StoredTombstone =>
+const assertReadSpace = (space: string): void => {
+  if (space.trim() === '') {
+    throw new Error('Reading session memories requires a non-empty space');
+  }
+};
+
+const afterCursor = (since: string, after: string | undefined): QueryDslQueryContainer => ({
+  bool: {
+    should: [
+      { range: { '@timestamp': { gt: since } } },
+      ...(after
+        ? [
+            {
+              bool: {
+                filter: [{ term: { '@timestamp': since } }, { range: { id: { gt: after } } }],
+              },
+            },
+          ]
+        : []),
+    ],
+    minimum_should_match: 1,
+  },
+});
+
+/**
+ * Lists the live memories in scope, newest first. `INLINE STATS` finds the newest revision of each
+ * id among every revision in scope, in any session, before the tombstone and session checks run.
+ * Running those checks first would bring back an older revision of a forgotten or moved memory.
+ * The whole revision is read from `_source` because `attributes` is a flattened field.
+ */
+const listQuery = (sessionId: string | undefined): string =>
+  [
+    `FROM ${SESSION_MEMORY_DATA_STREAM} METADATA _source`,
+    '| WHERE space == ?space AND user_id == ?user_id',
+    '| INLINE STATS latest = MAX(@timestamp) BY id',
+    `| WHERE @timestamp == latest AND deleted_at IS NULL${
+      sessionId !== undefined ? ' AND session_id == ?session_id' : ''
+    }`,
+    '| SORT @timestamp DESC, id ASC',
+    '| LIMIT ?size',
+    '| KEEP _source',
+  ].join('\n');
+
+/** Whether a revision is the tombstone forget writes. */
+export const isTombstone = (revision: StoredSessionMemory): revision is StoredTombstone =>
   revision.deleted_at !== undefined;
 
-const toSessionMemory = (revision: StoredMemoryRevision): SessionMemory => ({
+/** The memory a revision written by remember holds. */
+export const toSessionMemory = (revision: StoredMemoryRevision): SessionMemory => ({
   id: revision.id,
   sessionId: revision.session_id,
   userId: revision.user_id,
@@ -83,6 +128,25 @@ const toForgetResult = (
     return { id, outcome: 'not_found' };
   }
   return { id, outcome: isTombstone(latest) ? 'already_forgotten' : 'forgotten' };
+};
+
+const latestRevisionsOf = async (
+  esClient: ElasticsearchClient,
+  space: string,
+  ids: readonly string[]
+): Promise<StoredSessionMemory[]> => {
+  const latest = await esClient.search<StoredSessionMemory>({
+    index: SESSION_MEMORY_DATA_STREAM,
+    ignore_unavailable: true,
+    allow_partial_search_results: false,
+    size: ids.length,
+    query: {
+      bool: { filter: [{ term: { space } }, { terms: { id: [...ids] } }] },
+    },
+    collapse: { field: 'id' },
+    sort: [{ '@timestamp': 'desc' }],
+  });
+  return latest.hits.hits.flatMap(({ _source }) => _source ?? []);
 };
 
 const validateSearchInput = ({ query, sessionIds, size }: SearchSessionMemoriesInput): string[] => {
@@ -284,6 +348,39 @@ export const createSessionMemoryService = (
       .slice(0, size);
   },
 
+  list: async (scope, { sessionId, size }: ListSessionMemoriesInput) => {
+    assertScope(scope);
+    let response: ESQLSearchResponse;
+    try {
+      // A failed shard could hold the newest revision of a memory, so a partial result is an error.
+      response = (await esClient.esql.query({
+        query: listQuery(sessionId),
+        params: [
+          { space: scope.space },
+          { user_id: scope.userId },
+          ...(sessionId !== undefined ? [{ session_id: sessionId }] : []),
+          { size },
+        ],
+        allow_partial_results: false,
+      })) as unknown as ESQLSearchResponse;
+    } catch (error) {
+      // Elasticsearch creates the data stream on the first write. Before that there is nothing to list.
+      if (isEsqlUnknownIndexError(error)) {
+        return [];
+      }
+      throw error;
+    }
+
+    // Two revisions of one memory written in the same millisecond are both its newest. The first wins.
+    const memories = new Map<string, SessionMemory>();
+    for (const [revision] of response.values as Array<[StoredMemoryRevision]>) {
+      if (!memories.has(revision.id)) {
+        memories.set(revision.id, toSessionMemory(revision));
+      }
+    }
+    return [...memories.values()];
+  },
+
   hasAny: async (scope, aiIndexId) => {
     assertScope(scope);
     const response = await esClient.search<StoredSessionMemory>({
@@ -303,15 +400,7 @@ export const createSessionMemoryService = (
   },
 
   readRevised: async ({ space, aiIndexId, since, after, size }) => {
-    if (space.trim() === '') {
-      throw new Error('Reading session memories requires a non-empty space');
-    }
-    const afterCursor: QueryDslQueryContainer[] = [{ range: { '@timestamp': { gt: since } } }];
-    if (after) {
-      afterCursor.push({
-        bool: { filter: [{ term: { '@timestamp': since } }, { range: { id: { gt: after } } }] },
-      });
-    }
+    assertReadSpace(space);
     const found = await esClient.search<StoredSessionMemory>({
       index: SESSION_MEMORY_DATA_STREAM,
       ignore_unavailable: true,
@@ -325,7 +414,7 @@ export const createSessionMemoryService = (
           filter: [
             { term: { space } },
             { term: { ai_index_id: aiIndexId } },
-            { bool: { should: afterCursor, minimum_should_match: 1 } },
+            afterCursor(since, after),
           ],
         },
       },
@@ -338,18 +427,11 @@ export const createSessionMemoryService = (
     const next =
       candidates.length === size ? { revisedAt: last['@timestamp'], id: last.id } : undefined;
 
-    const latest = await esClient.search<StoredSessionMemory>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size: candidates.length,
-      query: {
-        bool: { filter: [{ term: { space } }, { terms: { id: candidates.map((c) => c.id) } }] },
-      },
-      collapse: { field: 'id' },
-      sort: [{ '@timestamp': 'desc' }],
-    });
-    const revisions = latest.hits.hits.flatMap(({ _source }) => _source ?? []);
+    const revisions = await latestRevisionsOf(
+      esClient,
+      space,
+      candidates.map((c) => c.id)
+    );
     const byId = new Map(revisions.map((revision) => [revision.id, revision]));
     // A memory revised again past this read's cursor is left for the read that reaches that
     // revision, so that one read does not return it a second time.
@@ -366,5 +448,87 @@ export const createSessionMemoryService = (
         : [];
     });
     return { memories, ...(next && { next }) };
+  },
+
+  readForgotten: async ({ space, aiIndexId, since, after, size }) => {
+    assertReadSpace(space);
+    const found = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size,
+      sort: [{ '@timestamp': 'asc' }, { id: 'asc' }],
+      collapse: { field: 'id' },
+      _source: ['@timestamp', 'id'],
+      query: {
+        bool: {
+          filter: [
+            { term: { space } },
+            { term: { ai_index_id: aiIndexId } },
+            afterCursor(since, after),
+            { exists: { field: 'deleted_at' } },
+          ],
+        },
+      },
+    });
+    const candidates = found.hits.hits.flatMap(({ _source }) => _source ?? []);
+    const last = candidates.at(-1);
+    if (!last) {
+      return { forgotten: [] };
+    }
+    const revisions = await latestRevisionsOf(
+      esClient,
+      space,
+      candidates.map(({ id }) => id)
+    );
+    const forgottenIds = new Set(
+      revisions
+        .filter((revision) => isTombstone(revision) && revision.ai_index_id.includes(aiIndexId))
+        .map(({ id }) => id)
+    );
+    return {
+      forgotten: candidates.flatMap(({ id, '@timestamp': forgottenAt }) =>
+        forgottenIds.has(id) ? [{ id, forgottenAt }] : []
+      ),
+      ...(candidates.length === size && { next: { forgottenAt: last['@timestamp'], id: last.id } }),
+    };
+  },
+
+  readLatest: async ({ space, ids }) => {
+    assertReadSpace(space);
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) {
+      return new Map();
+    }
+    const revisions = await latestRevisionsOf(esClient, space, uniqueIds);
+    return new Map(revisions.map((revision) => [revision.id, revision]));
+  },
+
+  readByIds: async ({ space, aiIndexId, ids }) => {
+    if (space.trim() === '') {
+      throw new Error('Reading session memories requires a non-empty space');
+    }
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) {
+      return [];
+    }
+    const latest = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: uniqueIds.length,
+      query: { bool: { filter: [{ term: { space } }, { terms: { id: uniqueIds } }] } },
+      collapse: { field: 'id' },
+      sort: [{ '@timestamp': 'desc' }],
+    });
+    const byId = new Map(
+      latest.hits.hits.flatMap(({ _source }) => (_source ? [[_source.id, _source] as const] : []))
+    );
+    return uniqueIds.flatMap((id) => {
+      const revision = byId.get(id);
+      return revision && !isTombstone(revision) && revision.ai_index_id.includes(aiIndexId)
+        ? [toSessionMemory(revision)]
+        : [];
+    });
   },
 });

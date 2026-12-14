@@ -18,10 +18,12 @@ import type { ReactElement } from 'react';
 export enum AppMenuActionId {
   new = 'new',
   open = 'open',
+  deleteSession = 'deleteSession',
   share = 'share',
   export = 'export',
   alerts = 'alerts',
   inspect = 'inspect',
+  history = 'history',
   switchLanguageMode = 'switchLanguageMode',
   createRule = 'createRule',
   backgroundsearch = 'backgroundSearch',

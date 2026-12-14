@@ -186,7 +186,11 @@ describe('describeAiIndex', () => {
 
     const response = await describeAiIndex({
       ...params,
-      aiIndex: { ...aiIndex, memory_enabled: true },
+      aiIndex: {
+        ...aiIndex,
+        managed: false,
+        dreaming: { enabled: true, facts: [{ type: 'preference' }] },
+      },
       includeMemory: true,
     });
 
@@ -209,6 +213,16 @@ describe('describeAiIndex', () => {
     expect(response.endsWith(memoryAwareExampleQueriesBlock)).toBe(true);
   });
 
+  it('shows memory capability for a managed AI index with dreaming turned on', async () => {
+    const response = await describeAiIndex({
+      ...params,
+      aiIndex: { ...aiIndex, dreaming: { enabled: true, facts: [{ type: 'preference' }] } },
+      includeMemory: true,
+    });
+
+    expect(response).toContain('\nMemory\nThis AI index takes memories.');
+  });
+
   it('omits memory capability when memory writes are disabled', async () => {
     const response = await describeAiIndex(params);
 
@@ -227,7 +241,11 @@ describe('describeAiIndex', () => {
   it('omits memory capability when the memory feature flag is disabled', async () => {
     const response = await describeAiIndex({
       ...params,
-      aiIndex: { ...aiIndex, memory_enabled: true },
+      aiIndex: {
+        ...aiIndex,
+        managed: false,
+        dreaming: { enabled: true, facts: [{ type: 'preference' }] },
+      },
     });
 
     expect(response).not.toContain('\nMemory\n');

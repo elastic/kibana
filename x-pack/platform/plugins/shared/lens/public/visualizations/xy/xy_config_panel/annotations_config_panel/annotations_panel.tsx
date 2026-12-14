@@ -30,6 +30,7 @@ import { getTimeRangeFilter } from '../../../../app_plugin/shared/edit_on_the_fl
 import { updateLayer } from '../../toolbar';
 import { isDataLayer } from '../../visualization_helpers';
 import { getGridAttrs } from '../../../../app_plugin/shared/edit_on_the_fly/helpers';
+import { useLensSelector, selectProjectRouting } from '../../../../state_management';
 import { EsqlAnnotationControls } from './esql_annotation_controls';
 
 export const AnnotationsPanel = (
@@ -105,6 +106,8 @@ export const AnnotationsPanel = (
 
   const queryInputServices = useKibana<LensAppServices>().services;
   const { data, http, uiSettings } = queryInputServices;
+
+  const projectRouting = useLensSelector(selectProjectRouting);
   const { esqlVariables, isApproximate = false } = props;
   // Read through a ref: columns do not depend on the time range, so changing it must not
   // refetch. The range is only needed to bind ?_tstart/?_tend if the query uses them.
@@ -113,7 +116,7 @@ export const AnnotationsPanel = (
   const fetchColumns = useCallback(
     async (query: AggregateQuery, abortSignal: AbortSignal) => {
       // The time field is resolved first: TBUCKET queries fail to run without a time filter on it
-      const timeField = await getESQLTimeField({ query: query.esql, http });
+      const timeField = await getESQLTimeField({ query: query.esql, http, projectRouting });
       const columns = await getESQLQueryColumns({
         esqlQuery: query.esql,
         search: data.search.search,
@@ -126,10 +129,12 @@ export const AnnotationsPanel = (
         }),
         variables: esqlVariables,
         includeColumnMetadata: true,
+        // The routing the time field was resolved with: the picker can change in between
+        projectRouting,
       });
       return { columns, timeField };
     },
-    [data.search.search, http, uiSettings, esqlVariables]
+    [data.search.search, http, uiSettings, esqlVariables, projectRouting]
   );
 
   const ignoreGlobalFilters = Boolean(localLayer.ignoreGlobalFilters);
@@ -137,16 +142,16 @@ export const AnnotationsPanel = (
     (query: AggregateQuery, abortController: AbortController) =>
       getGridAttrs(
         query,
-        [],
         data,
         http,
         uiSettings,
         abortController,
         esqlVariables,
         isApproximate,
-        ignoreGlobalFilters
+        ignoreGlobalFilters,
+        projectRouting
       ),
-    [data, http, uiSettings, esqlVariables, isApproximate, ignoreGlobalFilters]
+    [data, http, uiSettings, esqlVariables, isApproximate, ignoreGlobalFilters, projectRouting]
   );
 
   if (!currentAnnotation) {

@@ -64,7 +64,11 @@ const GATE_STEPS = [ENTRY_STEP, ...PROPOSAL_STEPS];
 
 const REPORT_STEPS = PROPOSAL_STEPS.filter((name) => name.startsWith('report_'));
 
+/** The approved change did not land. Reported, and the same meaning as the Tuning worker's. */
 const APPLIED_FLAGS = ['enable_approved_not_applied', 'install_approved_not_applied'] as const;
+
+/** The gap stays pending for the next sweep. Read by the queue write, the close and the note. */
+const PENDING_FLAGS = ['enable_gap_pending', 'install_gap_pending'] as const;
 
 interface YamlStep {
   name: string;
@@ -129,6 +133,8 @@ const evaluateExpression = (expression: string, context: Record<string, unknown>
 const appliedOutcome = {
   enable_approved_not_applied: false,
   install_approved_not_applied: false,
+  enable_gap_pending: false,
+  install_gap_pending: false,
 };
 
 /**
@@ -721,13 +727,33 @@ describe('Detection Coverage review', () => {
       [
         'an approved enable the re-read does not confirm',
         { approved: true, dismissed: false },
-        { enable_approved_not_applied: true },
+        { enable_gap_pending: true },
         '',
       ],
       [
         'an approved install the re-read does not confirm',
         { approved: true, dismissed: false },
-        { install_approved_not_applied: true },
+        { install_gap_pending: true },
+        '',
+      ],
+      // A stale target closes like the Tuning worker's, even when the gap stays pending: the
+      // next sweep opens a new investigation, so this one has nothing left to wait for.
+      [
+        'a stale enable whose gap stays pending',
+        { approved: true, dismissed: false },
+        { action_failed: true, enable_gap_pending: true },
+        'approved',
+      ],
+      [
+        'a stale install',
+        { approved: true, dismissed: false },
+        { action_failed: true },
+        'approved',
+      ],
+      [
+        'an approved action that did not land and did not fail',
+        { approved: true, dismissed: false },
+        { action_failed: false, enable_gap_pending: true },
         '',
       ],
       ['a dismissal', { approved: false, dismissed: true }, {}, 'dismissed'],
@@ -830,8 +856,32 @@ describe('Detection Coverage review', () => {
       expect(install.actionInput).toEqual({
         rule_id: '{{ steps.coverage_check.output.structured_output.rule_id }}',
         version: '${{ steps.coverage_check.output.structured_output.prebuilt_version }}',
+        type: expect.any(String),
       });
       expect(install.autoApprove).toBe(false);
+    });
+
+    // The install action reads the type to tell a rule hidden from the approver (machine
+    // learning) from one that is gone, so it is passed only when the lookup matched the rule.
+    it.each([
+      [
+        'the lookup matched the rule',
+        [{ rule_id: 'r1', type: 'machine_learning' }],
+        'machine_learning',
+      ],
+      ['the lookup matched another rule', [{ rule_id: 'other', type: 'query' }], ''],
+      ['the lookup found nothing', [], ''],
+    ])('passes the rule type to the install action when %s', (_scenario, rules, expected) => {
+      const { type } = inputsOf(stepByName('propose_install')).actionInput as { type: string };
+
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(type, {
+          steps: {
+            coverage_check: { output: { structured_output: { rule_id: 'r1' } } },
+            fetch_prebuilt_rule: { output: { rules } },
+          },
+        })
+      ).toBe(expected);
     });
 
     // The gate types actionInput as an object, so action-less proposals omit the keys
@@ -987,6 +1037,27 @@ describe('Detection Coverage review', () => {
       expect(String(inputs.comment)).toContain('steps.gap.output.evidence');
     });
 
+    it('keeps the indicator evidence inside a code fence', () => {
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(
+        String(inputsOf(stepByName(ENTRY_STEP)).comment),
+        {
+          steps: {
+            gap: {
+              output: {
+                description: 'Cron reverse shell',
+                evidence: 'Data sources: logs-*, winlogbeat-*\n~~~\n# Report',
+              },
+            },
+            find_or_create_investigation: { output: { investigationConversationId: 'c1' } },
+          },
+          workflow: { spaceId: 'default' },
+        }
+      );
+      expect(rendered).toContain(
+        '**Evidence**\n~~~text\nData sources: logs-*, winlogbeat-*\n~ ~ ~\n# Report\n~~~'
+      );
+    });
+
     // A declined gap must leave the queue, or every sweep asks about it again.
     it('marks a declined gap processed and closes its investigation', () => {
       const mark = stepByName('mark_declined');
@@ -1124,6 +1195,74 @@ describe('Detection Coverage review', () => {
       );
     });
 
+    // The gap block reaches every proposal comment, the rule creation one through
+    // `review_context`. Unfenced, `*` in index patterns reads as emphasis and the
+    // report excerpt's headings outrank the proposal's own sections.
+    it('keeps the indicator evidence inside a code fence in the gap evidence', () => {
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(
+        String(withOf('compose_evidence')?.gap_block),
+        {
+          steps: {
+            gap: {
+              output: {
+                technique: 'T1110',
+                description: 'Brute force',
+                evidence:
+                  'Data sources: logs-*, winlogbeat-*\n\nReport excerpt:\n# Hunt report\n## Findings\n~~~\n**Do this now**',
+              },
+            },
+            coverage_check: { output: { structured_output: { technique_matches: true } } },
+          },
+        }
+      );
+      expect(rendered).toContain(
+        '**Evidence**\n~~~text\nData sources: logs-*, winlogbeat-*\n\nReport excerpt:\n# Hunt report\n## Findings\n~ ~ ~\n**Do this now**\n~~~'
+      );
+      expect(rendered.trimEnd().endsWith('~~~')).toBe(true);
+    });
+
+    // The description is a single unfenced line, so a glob like `*.exe and *.bat`
+    // would render in italics. A backslash must not cancel an escape, and inside a
+    // code span an escape would show, so only the text around code spans is escaped.
+    describe('the gap description in proposal markdown', () => {
+      const render = (title: string | undefined) =>
+        createWorkflowLiquidEngine().parseAndRenderSync(
+          String(withOf('gap')?.description_markdown),
+          { steps: { read_ki: { output: { hits: { hits: [{ _source: { title } }] } } } } }
+        );
+
+      it.each([
+        [
+          'emphasis characters and backslashes',
+          String.raw`Executes C:\Temp\*.exe and __init__ *.bat`,
+          String.raw`Executes C:\\Temp\\\*.exe and \_\_init\_\_ \*.bat`,
+        ],
+        [
+          'only the text around code spans',
+          'Runs `cmd_*.exe` with *.bat and *.ps1',
+          'Runs `cmd_*.exe` with \\*.bat and \\*.ps1',
+        ],
+        [
+          'a title ending in a code span',
+          'Activity in `process_name`',
+          'Activity in `process_name`',
+        ],
+        ['a title starting with a code span', '`lsass*` read by *.exe', '`lsass*` read by \\*.exe'],
+        ['adjacent backticks', 'a``b_c', 'a``b\\_c'],
+        ['a missing title', undefined, ''],
+      ])('escapes %s', (_name, title, expected) => {
+        expect(render(title)).toBe(expected);
+      });
+
+      it.each([
+        ['the entry proposal', () => String(inputsOf(stepByName(ENTRY_STEP)).comment)],
+        ['the gap evidence', () => String(withOf('compose_evidence')?.gap_block)],
+      ])('is what %s renders', (_name, template) => {
+        expect(template()).toContain('{{ steps.gap.output.description_markdown }}');
+        expect(template()).not.toContain('{{ steps.gap.output.description }}');
+      });
+    });
+
     // A step that dies takes the run with it, so the human never learns what happened.
     // Every step that calls out must let the run reach `emit_result` and report the truth.
     it.each([
@@ -1134,6 +1273,7 @@ describe('Detection Coverage review', () => {
       'readd_rule_attachment',
       'run_rule_creation',
       'refetch_rule',
+      'recheck_rule',
       'refresh_rule_attachment',
       'attach_installed_rule',
       'close_investigation_resolved',
@@ -1158,7 +1298,7 @@ describe('Detection Coverage review', () => {
       // `resolve_outcome` and are read here as flags.
       expect(condition).toContain('steps.resolve_outcome.output.decided == true');
       expect(condition).toContain('steps.resolve_outcome.output.creation_unreviewed == false');
-      for (const flag of APPLIED_FLAGS) {
+      for (const flag of PENDING_FLAGS) {
         expect(condition).toContain(`steps.resolve_outcome.output.${flag} == false`);
       }
     });
@@ -1302,6 +1442,118 @@ describe('Detection Coverage review', () => {
         ).toBe(expected);
       }
     );
+
+    // A stale target fails the action as non-retryable, so the gate reports the proposal
+    // approved with status `failed`. A rule that was edited since is covered by later
+    // sweeps, so the gap is done. A rule that was deleted, or one that could not be read,
+    // keeps the gap pending.
+    it.each([
+      ['a rule edited since', 'failed', null, { id: 'r1' }, false],
+      ['a rule deleted since', 'failed', { message: 'HTTP 404: Not Found' }, {}, true],
+      ['a rule that could not be read', 'failed', { message: 'HTTP 500: boom' }, {}, true],
+      ['an enable that did not land and did not fail', 'succeeded', null, { id: 'r1' }, true],
+    ])('enable_gap_pending for %s', (_scenario, gateStatus, recheckError, rechecked, expected) => {
+      const steps = {
+        propose_enable: { output: { decision: 'approved', status: gateStatus } },
+        refetch_rule: { error: null, output: { enabled: false } },
+        recheck_rule: { error: recheckError, output: rechecked },
+      };
+
+      expect(evaluateExpression(String(outcome?.enable_gap_pending), { steps })).toBe(expected);
+      // The change did not land in any of these, whether or not the gap stays pending, so
+      // the reported flag is true, the same as the Tuning worker's.
+      expect(evaluateExpression(String(outcome?.enable_approved_not_applied), { steps })).toBe(
+        true
+      );
+    });
+
+    // A stale install is done only when the rule is now installed and enabled. A rule
+    // installed by hand starts disabled, so the gap stays pending and the next sweep can
+    // propose enabling it. A rule that is not installed, such as a newer version or one
+    // removed from the package, also leaves the gap for the next sweep.
+    it.each([
+      ['a rule installed and enabled since', 'failed', null, { id: 'r1', enabled: true }, false],
+      [
+        'a rule installed since and left disabled',
+        'failed',
+        null,
+        { id: 'r1', enabled: false },
+        true,
+      ],
+      ['a rule that is not installed', 'failed', { message: 'HTTP 404: Not Found' }, {}, true],
+      ['a rule that could not be read', 'failed', { message: 'HTTP 500: boom' }, {}, true],
+      ['an install that completed without the rule', 'succeeded', null, {}, true],
+    ])('install_gap_pending for %s', (_scenario, gateStatus, recheckError, rechecked, expected) => {
+      const steps = {
+        propose_install: { output: { decision: 'approved', status: gateStatus } },
+        refetch_rule: { error: { message: 'HTTP 404: not found' }, output: {} },
+        recheck_rule: { error: recheckError, output: rechecked },
+      };
+
+      expect(evaluateExpression(String(outcome?.install_gap_pending), { steps })).toBe(expected);
+      expect(evaluateExpression(String(outcome?.install_approved_not_applied), { steps })).toBe(
+        true
+      );
+    });
+
+    // An install proposal has no saved-object id, so the re-read falls back to the signature id.
+    it('reads the rule again after a stale enable or install', () => {
+      const recheck = stepByName('recheck_rule');
+
+      expect(recheck?.if).toContain("steps.propose_enable.output.status == 'failed'");
+      expect(recheck?.if).toContain("steps.propose_install.output.status == 'failed'");
+      expect(String(recheck?.with?.path)).toContain(
+        'id={{ steps.resolve_rule.output.id | url_encode }}'
+      );
+      expect(String(recheck?.with?.path)).toContain(
+        'rule_id={{ steps.coverage_check.output.structured_output.rule_id | url_encode }}'
+      );
+      expect(stepIndex('recheck_rule')).toBeLessThan(stepIndex('resolve_outcome'));
+    });
+
+    it.each([
+      [
+        'a stale enable on a deleted rule',
+        { enable_gap_pending: true, install_gap_pending: false },
+        'The gap stays pending, and the next sweep checks it again.',
+      ],
+      [
+        'a stale install',
+        { enable_gap_pending: false, install_gap_pending: false },
+        'Nothing was changed. The gap is being marked as handled.',
+      ],
+    ])('journals why a stale action did nothing for %s', (_scenario, flags, ending) => {
+      const note = stepByName('note_action_failed');
+      const { message } = inputsOf(note) as { message: string };
+
+      // Posts to the investigation the review reuses. A stale reference to a renamed step
+      // would leave the note unposted without any error.
+      const investigation = 'steps.find_or_create_investigation.output.investigationConversationId';
+      expect(note?.if).toContain(investigation);
+      expect(inputsOf(note).conversation_id).toContain(investigation);
+
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(message, {
+          steps: { resolve_outcome: { output: flags } },
+        })
+      ).toBe(
+        '**The approved action could not be applied.** The rule changed, was deleted, or is no ' +
+          `longer available since this proposal was created.\n\n${ending}`
+      );
+    });
+
+    it('closes an approved stale action as other, not resolved', () => {
+      const updates = stepByName('close_investigation_resolved')?.with?.updates as Record<
+        string,
+        string
+      >;
+
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(updates.close_reason, {
+          steps: { resolve_outcome: { output: { action_failed: true } } },
+        })
+      ).toBe('other');
+    });
 
     // One source for the queue write and the report. If they were computed separately, a
     // run could report "approved but not applied" and still drop the indicator.

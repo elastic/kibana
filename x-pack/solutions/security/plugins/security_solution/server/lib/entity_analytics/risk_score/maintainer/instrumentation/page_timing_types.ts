@@ -77,6 +77,7 @@ export type PageCounter =
   | 'entityFetchFailures'
   | 'scoresCalculated'
   | 'scoresMissingFromStore'
+  | 'targetsMissingFromStore'
   | 'scoresDroppedNotInStore'
   | 'entitiesCreated'
   | 'entityCreationsSkipped'

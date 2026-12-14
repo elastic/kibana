@@ -12,8 +12,12 @@ import type {
   WorkflowExecutionDto,
   WorkflowExecutionListDto,
 } from '@kbn/workflows';
+import { executionIoId } from '@kbn/workflows/server';
 import type { ChildWorkflowExecutionItem } from '@kbn/workflows/types/v1';
-import type { LogSearchResult } from '@kbn/workflows-execution-engine/server';
+import type {
+  GetStepExecutionsByIdsOptions,
+  LogSearchResult,
+} from '@kbn/workflows-execution-engine/server';
 import { bulkUpdaterItem, getBulkUpdaterWriteResult } from '@kbn/workflows-execution-engine/server';
 import type {
   ExecutionLogsParams,
@@ -33,6 +37,7 @@ import { WORKFLOWS_INDEX } from '../../common';
 import { buildTimeRangeFilter } from '../api/lib/build_time_range_filter';
 import {
   buildManagedWorkflowExecutionsFilter,
+  buildUnmanagedWorkflowExecutionsFilter,
   buildWorkflowDocumentFilter,
   buildWorkflowExecutionsSpaceFilter,
 } from '../api/lib/build_workflow_executions_search_query';
@@ -43,6 +48,7 @@ import {
   type GetExecutionStepExecutionsResult,
 } from '../api/lib/get_execution_step_executions';
 import { getWorkflowExecution } from '../api/lib/get_workflow_execution';
+import { hydrateExecutionIo } from '../api/lib/hydrate_execution_io';
 import {
   searchStepExecutions,
   type StepExecutionListResult,
@@ -60,7 +66,13 @@ import type {
 
 const DEFAULT_PAGE_SIZE = 100;
 
-/** Max completed steps fetched per page when resolving predecessor `output.reasoning`. */
+/** Step payloads live on the IO stream, never on the step document. */
+const STEP_PAYLOAD_SOURCE_EXCLUDES: NonNullable<GetStepExecutionsByIdsOptions['sourceExcludes']> = [
+  'input',
+  'output',
+];
+
+/** Max completed steps fetched when resolving predecessor reasoning from output documents. */
 const PREDECESSOR_REASONING_MAX_HITS = 1000;
 
 const PROCESSED_WAIT_FOR_INPUT_SHOULD: estypes.QueryDslQueryContainer[] = [
@@ -90,8 +102,8 @@ interface WaitForInputListOptions {
 
 /**
  * Result of the cross-workflow `waitForInput` listings. `reasoningByStepId`
- * contains any `output.reasoning` object found on the step that immediately
- * preceded each wait step.
+ * contains any `reasoning` object from the output document of the step that
+ * immediately preceded each wait step.
  *
  * `deletedWorkflowIds` lists the parent workflow ids in `results` that no
  * longer resolve to an alive workflow (soft-deleted, or hard-deleted and
@@ -138,6 +150,16 @@ export type WorkflowExecutionStatusCounts = Record<
   Partial<Record<ExecutionStatus, number>>
 >;
 
+export interface DescendantExecutionStatusCountsParams {
+  executionIds: string[];
+  statuses?: ExecutionStatus[];
+  accessControlFilter?: estypes.QueryDslQueryContainer;
+}
+
+interface DescendantStatusCountsAggs {
+  byAncestor: StatusCountsAggs['byWorkflow'];
+}
+
 interface StatusCountsAggs {
   byWorkflow: estypes.AggregationsMultiBucketAggregateBase<
     estypes.AggregationsStringTermsBucketKeys & {
@@ -157,6 +179,7 @@ export class WorkflowExecutionQueryService {
     return getWorkflowExecution({
       workflowExecutionsDataClient: this.deps.workflowExecutionsDataClient,
       stepExecutionsDataClient: this.deps.stepExecutionsDataClient,
+      executionsIoDataClient: this.deps.executionsIoDataClient,
       logger: this.deps.logger,
       workflowExecutionId: executionId,
       spaceId,
@@ -220,6 +243,7 @@ export class WorkflowExecutionQueryService {
       ...(documentFilter ? [documentFilter] : []),
       buildWorkflowExecutionsSpaceFilter(spaceId),
       ...(params.accessControlFilter ? [params.accessControlFilter] : []),
+      ...(params.excludeManagedExecutions ? [buildUnmanagedWorkflowExecutionsFilter()] : []),
     ];
 
     if (params.statuses) {
@@ -361,26 +385,60 @@ export class WorkflowExecutionQueryService {
         },
       })) as unknown as estypes.SearchResponse<unknown, StatusCountsAggs>;
 
-      const workflowBuckets = response.aggregations?.byWorkflow.buckets ?? [];
-      return Object.fromEntries(
-        (Array.isArray(workflowBuckets) ? workflowBuckets : []).map((workflowBucket) => {
-          const statusBuckets = workflowBucket.byStatus.buckets;
-          return [
-            String(workflowBucket.key),
-            Object.fromEntries(
-              (Array.isArray(statusBuckets) ? statusBuckets : []).map((statusBucket) => [
-                String(statusBucket.key),
-                statusBucket.doc_count,
-              ])
-            ),
-          ];
-        })
-      );
+      return toStatusCounts(response.aggregations?.byWorkflow.buckets);
     } catch (error) {
       if (isIndexNotFoundError(error)) {
         return {};
       }
       this.deps.logger.error(`Failed to count workflow executions by status: ${error}`);
+      throw error;
+    }
+  }
+
+  /**
+   * For each given execution, the runs below it in a sub-workflow chain (`workflow.execute` or
+   * `workflow.executeAsync`, at any depth), counted by status. Runs created before
+   * `executionChain` was recorded have no chain and are left out.
+   */
+  async getDescendantExecutionStatusCounts(
+    { executionIds, statuses, accessControlFilter }: DescendantExecutionStatusCountsParams,
+    spaceId: string
+  ): Promise<WorkflowExecutionStatusCounts> {
+    const ids = [...new Set(executionIds)];
+    if (ids.length === 0) {
+      return {};
+    }
+    try {
+      const response = (await this.deps.workflowExecutionsDataClient.search({
+        size: 0,
+        track_total_hits: false,
+        query: {
+          bool: {
+            must: [
+              { terms: { 'executionChain.executionId': ids } },
+              buildWorkflowExecutionsSpaceFilter(spaceId),
+              ...(accessControlFilter ? [accessControlFilter] : []),
+              ...(statuses ? [{ terms: { status: statuses } }] : []),
+            ],
+            must_not: [{ exists: { field: 'stepId' } }],
+          },
+        },
+        aggs: {
+          byAncestor: {
+            terms: { field: 'executionChain.executionId', include: ids, size: ids.length },
+            aggs: {
+              byStatus: { terms: { field: 'status', size: Object.values(ExecutionStatus).length } },
+            },
+          },
+        },
+      })) as unknown as estypes.SearchResponse<unknown, DescendantStatusCountsAggs>;
+
+      return toStatusCounts(response.aggregations?.byAncestor.buckets);
+    } catch (error) {
+      if (isIndexNotFoundError(error)) {
+        return {};
+      }
+      this.deps.logger.error(`Failed to count descendant workflow executions by status: ${error}`);
       throw error;
     }
   }
@@ -475,7 +533,9 @@ export class WorkflowExecutionQueryService {
       workflowExecutionId: params.executionId,
       additionalQuery: { term: { id: params.id } },
       spaceId,
+      sourceExcludes: STEP_PAYLOAD_SOURCE_EXCLUDES,
     });
+    await this.attachStepPayloads(searchResult.results, { input: true, output: true });
     return searchResult.results;
   }
 
@@ -483,17 +543,14 @@ export class WorkflowExecutionQueryService {
     params: SearchStepExecutionsParams,
     spaceId: string
   ): Promise<StepExecutionListResult> {
-    const sourceExcludes: string[] = [];
-    if (!params.includeInput) sourceExcludes.push('input');
-    if (!params.includeOutput) sourceExcludes.push('output');
-
+    const payloads = payloadSourceRequest(params);
     // An explicitly empty array means "no runs", so the clause is built whenever the caller
     // supplied one at all — an empty `terms` matches nothing, which is what was asked for.
     const workflowRunFilter = params.workflowExecutionIds && {
       terms: { workflowRunId: params.workflowExecutionIds },
     };
 
-    return searchStepExecutions({
+    const result = await searchStepExecutions({
       stepExecutionsDataClient: this.deps.stepExecutionsDataClient,
       logger: this.deps.logger,
       workflowId: params.workflowUid ? undefined : params.workflowId,
@@ -502,13 +559,19 @@ export class WorkflowExecutionQueryService {
       stepType: params.stepType,
       additionalQuery: workflowRunFilter || undefined,
       spaceId,
-      sourceExcludes: sourceExcludes.length > 0 ? sourceExcludes : undefined,
-      sourceIncludes: params.sourceIncludes,
+      sourceExcludes: STEP_PAYLOAD_SOURCE_EXCLUDES,
+      sourceIncludes: payloads.sourceIncludes,
       page: params.page,
       size: params.size,
       startedAfter: params.startedAfter,
       startedBefore: params.startedBefore,
     });
+    await this.attachStepPayloads(result.results, {
+      input: payloads.includeInput,
+      output: payloads.includeOutput,
+      payloadPaths: payloads.payloadPaths,
+    });
+    return result;
   }
 
   async getExecutionLogs(params: ExecutionLogsParams): Promise<LogSearchResult> {
@@ -565,6 +628,7 @@ export class WorkflowExecutionQueryService {
         from,
         size: perPage,
         track_total_hits: true,
+        _source: { excludes: STEP_PAYLOAD_SOURCE_EXCLUDES },
       });
     } catch (error) {
       if (isIndexNotFoundError(error)) {
@@ -596,6 +660,8 @@ export class WorkflowExecutionQueryService {
         deletedWorkflowIds: new Set(),
       };
     }
+
+    await this.attachStepPayloads(allResults, { input: true, output: false });
 
     const distinctWorkflowIds = Array.from(
       new Set(
@@ -683,6 +749,7 @@ export class WorkflowExecutionQueryService {
         from,
         size: perPage,
         track_total_hits: true,
+        _source: { excludes: STEP_PAYLOAD_SOURCE_EXCLUDES },
       });
     } catch (error) {
       if (isIndexNotFoundError(error)) {
@@ -714,6 +781,8 @@ export class WorkflowExecutionQueryService {
         deletedWorkflowIds: new Set(),
       };
     }
+
+    await this.attachStepPayloads(allResults, { input: true, output: true });
 
     const distinctWorkflowIds = Array.from(
       new Set(
@@ -804,8 +873,8 @@ export class WorkflowExecutionQueryService {
   }
 
   /**
-   * Best-effort lookup of `output.reasoning` from the completed step that
-   * finished immediately before each wait step started.
+   * Best-effort lookup of reasoning from the output document of the completed
+   * step that finished immediately before each wait step started.
    */
   private async resolvePredecessorReasoning(
     steps: EsWorkflowStepExecution[],
@@ -851,9 +920,8 @@ export class WorkflowExecutionQueryService {
           { workflowRunId: { order: 'asc' } },
           { finishedAt: { order: 'desc', missing: '_last' } },
         ],
-        // Fetch only the reasoning sub-object, not the full (potentially
-        // large) step `output` blob — most predecessors carry no reasoning.
-        _source: { includes: ['workflowRunId', 'finishedAt', 'output.reasoning'] },
+        // Metadata only. The output document id is output: plus the step _id.
+        _source: { includes: ['workflowRunId', 'finishedAt'] },
         size: PREDECESSOR_REASONING_MAX_HITS,
         track_total_hits: false,
       });
@@ -867,31 +935,50 @@ export class WorkflowExecutionQueryService {
     }
 
     const hits = response?.hits?.hits ?? [];
-    const completedByRun = new Map<string, Array<{ finishedAt?: string; output?: unknown }>>();
+    const completedByRun = new Map<string, Array<{ finishedAt?: string; outputId: string }>>();
     for (const hit of hits) {
       const source = hit._source;
-      if (source?.workflowRunId) {
+      if (source?.workflowRunId && hit._id) {
         const forRun = completedByRun.get(source.workflowRunId) ?? [];
-        forRun.push({ finishedAt: source.finishedAt, output: source.output });
+        forRun.push({
+          finishedAt: source.finishedAt,
+          outputId: executionIoId('output', hit._id),
+        });
         completedByRun.set(source.workflowRunId, forRun);
       }
     }
 
+    const predecessorOutputIdByStepId = new Map<string, string>();
     for (const step of steps) {
-      const { id, workflowRunId, startedAt } = step;
-      const candidates =
-        id && workflowRunId && startedAt ? completedByRun.get(workflowRunId) : undefined;
-      if (candidates && id && startedAt) {
-        // Candidates are finishedAt-desc within a run; the first that finished
-        // at or before the wait step started is its immediate predecessor.
-        const predecessor = candidates.find(
-          (candidate) =>
-            typeof candidate.finishedAt === 'string' && candidate.finishedAt <= startedAt
-        );
-        const reasoning = extractReasoning(predecessor?.output);
-        if (reasoning) {
-          reasoningByStepId.set(id, reasoning);
+      const outputId = immediatePredecessorOutputId(step, completedByRun);
+      if (step.id && outputId) {
+        predecessorOutputIdByStepId.set(step.id, outputId);
+      }
+    }
+
+    const reasoningByOutputId = new Map<string, Record<string, unknown>>();
+    const outputIds = [...new Set(predecessorOutputIdByStepId.values())];
+    if (outputIds.length > 0) {
+      try {
+        const { items } = await this.deps.executionsIoDataClient.getByIds(outputIds, {
+          sourceIncludes: ['value.reasoning'],
+        });
+        for (const item of items) {
+          const reasoning = extractReasoning(item.document.value);
+          if (reasoning) {
+            reasoningByOutputId.set(item.document.id, reasoning);
+          }
         }
+      } catch (error) {
+        this.deps.logger.warn(`Failed to resolve predecessor reasoning: ${error}`);
+        return reasoningByStepId;
+      }
+    }
+
+    for (const [stepId, outputId] of predecessorOutputIdByStepId) {
+      const reasoning = reasoningByOutputId.get(outputId);
+      if (reasoning) {
+        reasoningByStepId.set(stepId, reasoning);
       }
     }
 
@@ -956,14 +1043,26 @@ export class WorkflowExecutionQueryService {
       if (execution.stepExecutionIds?.length) {
         const { items: steps } = await this.deps.stepExecutionsDataClient.getByIds(
           execution.stepExecutionIds,
-          { sourceIncludes: ['id', 'spaceId', 'workflowRunId', 'stepType', 'status', 'finishedAt'] }
+          {
+            sourceIncludes: [
+              'id',
+              'spaceId',
+              'workflowRunId',
+              'stepType',
+              'status',
+              'finishedAt',
+              'state',
+            ],
+          }
         );
         return (
           steps.findLast(
             ({ document: step }) =>
               step.spaceId === spaceId &&
               step.workflowRunId === executionId &&
-              (step.stepType === 'waitForInput' || step.stepType === 'waitForApproval') &&
+              (step.stepType === 'waitForInput' ||
+                step.stepType === 'waitForApproval' ||
+                step.state?.breakpointPaused === true) &&
               step.status === 'waiting_for_input' &&
               !step.finishedAt
           )?.document.id ?? null
@@ -1009,7 +1108,9 @@ export class WorkflowExecutionQueryService {
     // reads the translog.
     let stepExecution: EsWorkflowStepExecution | undefined;
     try {
-      const { items } = await this.deps.stepExecutionsDataClient.getByIds([id]);
+      const { items } = await this.deps.stepExecutionsDataClient.getByIds([id], {
+        sourceExcludes: STEP_PAYLOAD_SOURCE_EXCLUDES,
+      });
       stepExecution = items[0]?.document;
     } catch (error) {
       if (isIndexNotFoundError(error)) {
@@ -1026,6 +1127,7 @@ export class WorkflowExecutionQueryService {
       return null;
     }
 
+    await this.attachStepPayloads([stepExecution], { input: true, output: true });
     return stepExecution;
   }
 
@@ -1036,20 +1138,22 @@ export class WorkflowExecutionQueryService {
    * missing, belongs to another space or to an execution other than
    * `executionId`, is not a HITL wait step, has already settled (terminal
    * status or `finishedAt` set), or was already claimed. Unexpected ES
-   * failures are rethrown.
+   * failures are rethrown. `refreshImmediately` forces a refresh instead of
+   * waiting for the next scheduled one (5s on Serverless).
    */
   async markStepAsResponded(
     stepExecutionId: string,
     executionId: string,
     audit: { respondedBy: string; respondedAt: string; channel?: string },
-    spaceId: string
+    spaceId: string,
+    { refreshImmediately = false }: { refreshImmediately?: boolean } = {}
   ): Promise<HitlStepClaim | null> {
     const claimUpdater = createMarkStepAsRespondedUpdater(audit, spaceId, executionId);
     // The bulk helper re-runs the updater after a version conflict and only the last patch can land.
     let claimedSource: MarkStepAsRespondedCurrent | undefined;
     try {
       const { items } = await this.deps.stepExecutionsDataClient.bulk({
-        refresh: 'wait_for',
+        refresh: refreshImmediately ? true : 'wait_for',
         items: [
           bulkUpdaterItem<
             EsWorkflowStepExecution,
@@ -1137,6 +1241,28 @@ export class WorkflowExecutionQueryService {
       throw error;
     }
   }
+
+  /** Drops any payload copied from the step document, then fills the requested sides from IO. */
+  private async attachStepPayloads(
+    steps: EsWorkflowStepExecution[],
+    {
+      input,
+      output,
+      payloadPaths,
+    }: { input: boolean; output: boolean; payloadPaths?: readonly string[] }
+  ): Promise<void> {
+    omitEmbeddedStepPayloads(steps);
+    if (!input && !output) {
+      return;
+    }
+    await hydrateExecutionIo({
+      executionsIoDataClient: this.deps.executionsIoDataClient,
+      stepExecutions: steps,
+      includeInput: input,
+      includeOutput: output,
+      payloadPaths,
+    });
+  }
 }
 
 /**
@@ -1177,6 +1303,84 @@ function buildHistoryFilterClauses({
   return filterMust;
 }
 
+function isStepPayloadSourcePath(path: string): boolean {
+  return (
+    path === 'input' || path === 'output' || path.startsWith('input.') || path.startsWith('output.')
+  );
+}
+
+/**
+ * `sourceIncludes` wins over the include flags. Payload paths in that list are not sent to the
+ * step index; they are passed through as `payloadPaths` so hydrate can project each IO side
+ * separately. A bare `input` or `output` loads that side's full document without clearing the
+ * other side's field list.
+ */
+function payloadSourceRequest(params: {
+  sourceIncludes?: string[];
+  includeInput?: boolean;
+  includeOutput?: boolean;
+}): {
+  sourceIncludes?: string[];
+  includeInput: boolean;
+  includeOutput: boolean;
+  payloadPaths?: string[];
+} {
+  if (!params.sourceIncludes?.length) {
+    return {
+      includeInput: Boolean(params.includeInput),
+      includeOutput: Boolean(params.includeOutput),
+    };
+  }
+
+  const includeInput = params.sourceIncludes.some(
+    (path) => path === 'input' || path.startsWith('input.')
+  );
+  const includeOutput = params.sourceIncludes.some(
+    (path) => path === 'output' || path.startsWith('output.')
+  );
+  const payloadPaths = params.sourceIncludes.filter(isStepPayloadSourcePath);
+  const sourceIncludes = params.sourceIncludes.filter((path) => !isStepPayloadSourcePath(path));
+  if (includeInput && !sourceIncludes.includes('inputId')) {
+    sourceIncludes.push('inputId');
+  }
+  if (includeOutput && !sourceIncludes.includes('outputId')) {
+    sourceIncludes.push('outputId');
+  }
+  return {
+    sourceIncludes,
+    includeInput,
+    includeOutput,
+    payloadPaths,
+  };
+}
+
+function omitEmbeddedStepPayloads(steps: EsWorkflowStepExecution[]): void {
+  for (const step of steps) {
+    delete step.input;
+    delete step.output;
+  }
+}
+
+/**
+ * The completed step that finished at or before `startedAt`. Candidates are
+ * already ordered finishedAt-desc within the run.
+ */
+function immediatePredecessorOutputId(
+  step: EsWorkflowStepExecution,
+  completedByRun: ReadonlyMap<string, Array<{ finishedAt?: string; outputId: string }>>
+): string | undefined {
+  const { id, workflowRunId, startedAt } = step;
+  const candidates =
+    id && workflowRunId && startedAt ? completedByRun.get(workflowRunId) : undefined;
+  if (!candidates || !startedAt) {
+    return undefined;
+  }
+  const predecessor = candidates.find(
+    (candidate) => typeof candidate.finishedAt === 'string' && candidate.finishedAt <= startedAt
+  );
+  return predecessor?.outputId;
+}
+
 /**
  * Pull a plain-object `reasoning` value out of a step output, when present.
  */
@@ -1205,3 +1409,21 @@ function bucketsToFacet(
     }))
     .filter((entry) => entry.value.length > 0);
 }
+
+const toStatusCounts = (
+  buckets: StatusCountsAggs['byWorkflow']['buckets'] | undefined
+): WorkflowExecutionStatusCounts =>
+  Object.fromEntries(
+    (Array.isArray(buckets) ? buckets : []).map((bucket) => {
+      const statusBuckets = bucket.byStatus.buckets;
+      return [
+        String(bucket.key),
+        Object.fromEntries(
+          (Array.isArray(statusBuckets) ? statusBuckets : []).map((statusBucket) => [
+            String(statusBucket.key),
+            statusBucket.doc_count,
+          ])
+        ),
+      ];
+    })
+  );

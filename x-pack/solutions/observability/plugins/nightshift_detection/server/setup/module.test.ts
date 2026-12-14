@@ -17,12 +17,16 @@ import type { DetectionSignal } from '../../common/detection_signal';
 import { NIGHTSHIFT_DETECTION_TIERED_FEATURES } from '../../common/constants';
 import { module } from '..';
 import { AvailabilityService } from '../lib/availability/availability_service';
+import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
+import { DependencyMap } from '../lib/dependency_map/tokens';
+import { AccountScope } from '../lib/engine/account_scope';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
 import { ScopedTickRunner } from '../lib/engine/scoped_tick_runner';
 import { ScopedReconcileRunner } from '../lib/reconcile/scoped_reconcile_runner';
 import { SpaceReconcileLock } from '../lib/reconcile/space_reconcile_lock';
 import { getStrategyTag, MANAGED_RULE_TAG } from '../lib/rules/rule_identity';
+import { MaxRunsPerMinute } from '../lib/rules/tokens';
 import { EngineHealthService } from '../lib/health/engine_health_service';
 import { DetectionAccountService } from '../lib/service_account/detection_account';
 import { DetectionSetupService } from '../lib/service_account/setup_service';
@@ -53,9 +57,12 @@ function createContainer() {
   container.bind(CoreStart('pricing')).toConstantValue(core.pricing);
   container.bind(CoreStart('security')).toConstantValue(core.security);
   container.bind(CoreSetup('security')).toConstantValue(coreSetup.security);
-  container
-    .bind(PluginInitializer('env'))
-    .toConstantValue(coreMock.createPluginInitializerContext().env);
+  const initializerContext = coreMock.createPluginInitializerContext({
+    enabled: true,
+    rules: { maxRunsPerMinute: 123 },
+  });
+  container.bind(PluginInitializer('env')).toConstantValue(initializerContext.env);
+  container.bind(PluginInitializer('config')).toConstantValue(initializerContext.config);
   container.bind(Request).toConstantValue(httpServerMock.createKibanaRequest());
   const createSignalEvent = jest.fn().mockResolvedValue({ group_hash: 'hash' });
   const alerting = {
@@ -80,6 +87,17 @@ function createContainer() {
     getKnowledgeIndicatorReader: () => ({
       listQueries: async () => [],
       listFeatures: async () => [],
+    }),
+    getTopologySnapshotReader: () => ({
+      get: async () => ({
+        built_at: '2026-01-01T00:00:00.000Z',
+        source_ids: [],
+        nodes: [],
+        edges: [],
+        node_count: 0,
+        edge_count: 0,
+        truncated: false,
+      }),
     }),
   });
   container.bind(PluginStart('workflowsExtensions')).toConstantValue({});
@@ -108,7 +126,10 @@ describe('module', () => {
   it('resolves every token the module binds and registers the pricing feature', () => {
     const { container, core, coreSetup } = createContainer();
 
+    // The rule budget comes from the plugin config, not from a constant in the binding.
+    expect(container.get(MaxRunsPerMinute)).toBe(123);
     container.get(AvailabilityService);
+    expect(container.get(DependencyMapCache)).toBe(container.get(DependencyMapCache));
     container.get(StrategyCatalog);
     container.get(DetectionSignalStore);
     container.get(DetectionStateClient);
@@ -138,6 +159,24 @@ describe('module', () => {
     );
   });
 
+  it('resolves the dependency map in a forked scope, over the cache the module shares', async () => {
+    const { container, core } = createContainer();
+    core.dataStreams.initializeClient.mockResolvedValue({ create: jest.fn() } as never);
+
+    const edges = await container.get(AccountScope).run({
+      accountRequest: httpServerMock.createKibanaRequest(),
+      spaceId: 'default',
+      runId: 'map-run',
+      // No source is listed, so the map is unavailable, which reaches the cache and the lister.
+      fn: (scope) => scope.get(DependencyMap).edgesOf({ service: 'web', sourceId: 'src-1' }),
+    });
+
+    expect(edges).toEqual({ edges: [], coverage: 'unavailable' });
+    expect(container.get(DependencyMapCache).get('default', 'src-1')).toEqual(
+      expect.objectContaining({ unlisted: true })
+    );
+  });
+
   // The runner is bound in a scope forked per tick, which no route test reaches, so this is where a
   // missing token between the runner and the module shows up.
   /** A container that runs ticks through the real scope, with the given lock and a stored-entries spy. */
@@ -158,23 +197,33 @@ describe('module', () => {
     await container.unbind(SpaceRunLock);
     container.bind(SpaceRunLock).toConstantValue(lock as unknown as SpaceRunLock);
 
+    const onRunnerStart = jest.fn();
     const runTick = () =>
       container.get(ScopedTickRunner).run({
         accountRequest: httpServerMock.createKibanaRequest(),
         spaceId: 'default',
+        runId: 'tick-run',
         skipBacklog: false,
         abortSignal: new AbortController().signal,
+        onRunnerStart,
       });
 
-    return { runTick, create };
+    return { runTick, create, onRunnerStart };
   };
 
   it('runs a tick through a forked scope', async () => {
-    const { runTick, create } = await createTickContainer({
+    const { runTick, create, onRunnerStart } = await createTickContainer({
       run: async ({ callback }) => ({ ran: true, result: await callback() }),
     });
 
     const result = await runTick();
+
+    // The route stores no summary of a failure after this call, since the runner stores its own. It
+    // has to come before the runner's first write, or a runner failure would also count as refused.
+    expect(onRunnerStart).toHaveBeenCalledTimes(1);
+    expect(onRunnerStart.mock.invocationCallOrder[0]).toBeLessThan(
+      create.mock.invocationCallOrder[0]
+    );
 
     // Known failures is due on a first tick and finds nothing: no managed rule, no knowledge.
     expect(result).toMatchObject({
@@ -226,6 +275,7 @@ describe('module', () => {
           {
             id: 'orphan',
             enabled: true,
+            schedule: { every: '5m' },
             created_at: '2026-11-13T10:00:00.000Z',
             metadata: { name: 'Gone: orphan', tags: [MANAGED_RULE_TAG, getStrategyTag('gone')] },
           },

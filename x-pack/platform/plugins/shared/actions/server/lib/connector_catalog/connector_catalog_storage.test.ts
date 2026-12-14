@@ -105,10 +105,16 @@ describe('createConnectorCatalogStorage', () => {
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
         _id: 'manifest',
         found: true,
+        _seq_no: 0,
+        _primary_term: 1,
         _source: { type: 'manifest', raw: '{"connectors":[]}' },
       });
 
-      await expect(storage.getManifest()).resolves.toEqual({ raw: '{"connectors":[]}' });
+      await expect(storage.getManifest()).resolves.toEqual({
+        raw: '{"connectors":[]}',
+        seqNo: 0,
+        primaryTerm: 1,
+      });
       expect(esClient.get).toHaveBeenCalledWith(
         { index: CONNECTOR_TYPE_CATALOG_INDEX, id: 'manifest' },
         { signal: undefined }
@@ -221,6 +227,79 @@ describe('createConnectorCatalogStorage', () => {
     });
   });
 
+  describe.each([
+    {
+      name: 'getMissingDefinitions',
+      inputs: [
+        { id: '.a', version: '1.0' },
+        { id: '.b', version: '2.0' },
+      ],
+      ids: ['definition:.a@1.0', 'definition:.b@2.0'],
+    },
+    { name: 'getMissingAssets', inputs: ['abc', 'def'], ids: ['asset:abc', 'asset:def'] },
+  ] as const)('$name', ({ name, inputs, ids }) => {
+    const readMissing = (signal?: AbortSignal) =>
+      name === 'getMissingDefinitions'
+        ? storage.getMissingDefinitions([...inputs], { signal })
+        : storage.getMissingAssets([...inputs], { signal });
+
+    it('does not call Elasticsearch for an empty list', async () => {
+      await expect(storage[name]([])).resolves.toEqual([]);
+      expect(esClient.mget).not.toHaveBeenCalled();
+    });
+
+    it('checks all ids in 1 mget without sources and returns only missing entries', async () => {
+      esClient.mget.mockResolvedValue({
+        docs: [
+          { _index: CONNECTOR_TYPE_CATALOG_INDEX, _id: ids[0], found: true },
+          { _index: CONNECTOR_TYPE_CATALOG_INDEX, _id: ids[1], found: false },
+        ],
+      });
+      const { signal } = new AbortController();
+
+      await expect(readMissing(signal)).resolves.toEqual([inputs[1]]);
+      expect(esClient.mget).toHaveBeenCalledTimes(1);
+      expect(esClient.mget).toHaveBeenCalledWith(
+        { index: CONNECTOR_TYPE_CATALOG_INDEX, ids, _source: false },
+        { signal }
+      );
+    });
+
+    it('returns all entries when mget reports the index missing on each document', async () => {
+      esClient.mget.mockResolvedValue({
+        docs: ids.map((_id) => ({
+          _index: CONNECTOR_TYPE_CATALOG_INDEX,
+          _id,
+          error: { type: 'index_not_found_exception' },
+        })),
+      });
+
+      await expect(readMissing()).resolves.toEqual(inputs);
+    });
+
+    it('returns all entries when mget throws a 404 for the index', async () => {
+      esClient.mget.mockRejectedValue(createResponseError(404, 'index_not_found_exception'));
+
+      await expect(readMissing()).resolves.toEqual(inputs);
+    });
+
+    it('rejects with the id when mget returns another per-document error', async () => {
+      esClient.mget.mockResolvedValue({
+        docs: [
+          {
+            _index: CONNECTOR_TYPE_CATALOG_INDEX,
+            _id: ids[0],
+            error: { type: 'no_shard_available_action_exception', reason: 'shard is down' },
+          },
+        ],
+      });
+
+      await expect(readMissing()).rejects.toThrow(
+        `${ids[0]}": no_shard_available_action_exception: shard is down`
+      );
+    });
+  });
+
   describe('create-only writes', () => {
     it('createDefinition uses op_type create', async () => {
       esClient.index.mockResolvedValue({
@@ -273,7 +352,7 @@ describe('createConnectorCatalogStorage', () => {
   });
 
   describe('replaceManifest', () => {
-    it('overwrites the document with the fixed id', async () => {
+    it('updates the manifest with the version observed by the caller', async () => {
       esClient.index.mockResolvedValue({
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
         _id: 'manifest',
@@ -284,18 +363,47 @@ describe('createConnectorCatalogStorage', () => {
         _primary_term: 1,
       });
 
-      await storage.replaceManifest({ raw: '{"connectors":[]}' });
+      await expect(
+        storage.replaceManifest({ raw: '{"connectors":[]}' }, { seqNo: 0, primaryTerm: 1 })
+      ).resolves.toEqual({ replaced: true });
 
       expect(esClient.index).toHaveBeenCalledWith(
         expect.objectContaining({
           index: CONNECTOR_TYPE_CATALOG_INDEX,
           id: 'manifest',
           document: { type: 'manifest', raw: '{"connectors":[]}' },
+          if_seq_no: 0,
+          if_primary_term: 1,
         })
       );
       expect(esClient.index).not.toHaveBeenCalledWith(
         expect.objectContaining({ op_type: 'create' })
       );
     });
+
+    it('creates the manifest only if it was absent', async () => {
+      esClient.index.mockResolvedValue({} as never);
+
+      await expect(storage.replaceManifest({ raw: '{}' })).resolves.toEqual({ replaced: true });
+
+      expect(esClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'manifest', op_type: 'create' })
+      );
+    });
+
+    it.each([undefined, { seqNo: 0, primaryTerm: 1 }])(
+      'does not retry a manifest write after a conflict with expected version %j',
+      async (expected) => {
+        esClient.index.mockRejectedValue(
+          createResponseError(409, 'version_conflict_engine_exception')
+        );
+
+        await expect(storage.replaceManifest({ raw: '{}' }, expected)).resolves.toEqual({
+          replaced: false,
+        });
+
+        expect(esClient.index).toHaveBeenCalledTimes(1);
+      }
+    );
   });
 });

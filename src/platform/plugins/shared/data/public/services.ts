@@ -8,7 +8,7 @@
  */
 
 import type { CoreStart, HttpStart, ThemeServiceStart } from '@kbn/core/public';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 import type { DataViewsContract } from '@kbn/data-views-plugin/common';
 import type { DataPublicPluginStart } from './types';
 

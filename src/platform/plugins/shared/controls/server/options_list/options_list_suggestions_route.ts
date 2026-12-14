@@ -13,7 +13,7 @@ import type { SearchRequest } from '@elastic/elasticsearch/lib/api/types';
 import { schema } from '@kbn/config-schema';
 import type { CoreSetup, ElasticsearchClient } from '@kbn/core/server';
 import { UI_SETTINGS } from '@kbn/data-plugin/common';
-import { getKbnServerError, reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { getKbnServerError, reportServerError } from '@kbn/kibana-utils-server';
 import type { ISearchMethods } from '@kbn/search-types';
 import type { PluginSetup as KqlPluginSetup } from '@kbn/kql/server';
 

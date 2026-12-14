@@ -27,6 +27,7 @@ const TIMELESS_SAVED_SEARCH_WITH_QUERY = 'fc3e8ff0-9844-11ed-8e25-6b737289a7c8';
 export default ({ getService }: FtrProviderContext) => {
   const es = getService('es');
   const supertest = getService('supertest');
+  const supertestWithoutAuth = getService('supertestWithoutAuth');
   const kibanaServer = getService('kibanaServer');
   const esArchiver = getService('esArchiver');
   const reportingAPI = getService('reportingAPI');
@@ -379,6 +380,104 @@ export default ({ getService }: FtrProviderContext) => {
           });
         });
 
+        describe('ad hoc data view (data view spec)', () => {
+          const ecommerceSpec = {
+            id: 'ad-hoc-ecommerce',
+            title: 'ecommerce',
+            timeFieldName: 'order_date',
+          };
+          const getRows = (csvFile: string) => csvFile.trim().split('\n').slice(1);
+
+          it('exports the same rows as the data view with the same index pattern', async () => {
+            const params = {
+              columns: ['category', 'currency', 'order_id'],
+              sort: [
+                ['order_date', 'asc'],
+                ['order_id', 'asc'],
+              ],
+              query: { language: 'kuery', query: 'currency:EUR' },
+              timeRange,
+            };
+            const withDataViewId = await generateCsv({ ...params, dataViewId: ECOM_DATA_VIEW_ID });
+            const withDataViewSpec = await generateCsv({ ...params, dataViewSpec: ecommerceSpec });
+
+            expect(getRows(withDataViewSpec.csvFile).length).to.be.greaterThan(1);
+            expect(withDataViewSpec.csvFile).to.eql(withDataViewId.csvFile);
+            // there is no saved search, so the title is the name of the data view
+            expect(withDataViewSpec.job.payload.title).to.eql('ecommerce');
+          });
+
+          describe('as a user that only has access to the ecommerce index', () => {
+            const logstashSpec = {
+              id: 'ad-hoc-logstash',
+              title: 'logstash-*',
+              timeFieldName: '@timestamp',
+            };
+            const logstashTimeRange = {
+              from: '2015-09-19T00:00:00.000Z',
+              to: '2015-09-24T00:00:00.000Z',
+            };
+
+            const generateCsvAsReportingUser = async (
+              params: JobParamsCsvFromSavedObject['locatorParams'][number]['params']
+            ) => {
+              const { REPORTING_USER_USERNAME: username, REPORTING_USER_PASSWORD: password } =
+                reportingAPI;
+              const jobParams = rison.encode({
+                browserTimezone: 'UTC',
+                objectType: 'search',
+                version: '8.7.0',
+                title: 'ad hoc data view',
+                locatorParams: [{ id: DISCOVER_APP_LOCATOR, version: 'reporting', params }],
+              });
+              const { text, status } = await supertestWithoutAuth
+                .post('/api/reporting/generate/csv_v2')
+                .auth(username, password)
+                .set('kbn-xsrf', 'xxx')
+                .send({ jobParams });
+              expect(status).to.eql(200);
+
+              const { path }: { path: string } = JSON.parse(text);
+              await reportingAPI.waitForJobToFinish(path, true, username, password);
+
+              const download = await supertestWithoutAuth.get(path).auth(username, password);
+              const info = await supertestWithoutAuth
+                .get(path.replace('/api/reporting/jobs/download', '/internal/reporting/jobs/info'))
+                .auth(username, password);
+              return {
+                status: info.body.status,
+                csvFile: download.status === 200 ? download.text : '',
+              };
+            };
+
+            it('exports an index pattern that the user can read', async () => {
+              const { status, csvFile } = await generateCsvAsReportingUser({
+                dataViewSpec: ecommerceSpec,
+                columns: ['category', 'order_id'],
+                timeRange,
+              });
+
+              expect(status).to.eql('completed');
+              expect(getRows(csvFile).length).to.be.greaterThan(1);
+            });
+
+            it('does not export an index pattern that the user can not read', async () => {
+              const params = {
+                dataViewSpec: logstashSpec,
+                columns: ['message'],
+                timeRange: logstashTimeRange,
+              };
+
+              // the index pattern has rows, but they can only be read with more privileges
+              const { csvFile: allRows } = await generateCsv(params);
+              expect(getRows(allRows).length).to.be.greaterThan(1);
+
+              const { csvFile } = await generateCsvAsReportingUser(params);
+              expect(getRows(csvFile)).to.eql([]);
+            });
+          });
+        });
+
         describe('filters of the locator params, over the ones of the saved search', () => {
           const savedSearchWithFilterId = 'csv-v2-saved-search-with-filter';
           const genderFilter = (gender: 'MALE' | 'FEMALE') => ({
@@ -498,6 +597,140 @@ export default ({ getService }: FtrProviderContext) => {
             });
 
             expect(getGenders(csvFile)).to.eql(new Set(['FEMALE']));
+          });
+        });
+
+        describe('tabs of a Discover session', () => {
+          const sessionId = 'csv-v2-session-with-tabs';
+          const genderFilter = (gender: 'MALE' | 'FEMALE', tabId: string) => ({
+            meta: {
+              alias: null,
+              disabled: false,
+              negate: false,
+              key: 'customer_gender',
+              params: { query: gender },
+              type: 'phrase',
+              indexRefName: `tab_${tabId}.kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index`,
+            },
+            query: { match_phrase: { customer_gender: gender } },
+          });
+          const createTab = (id: string, columns: string[], gender: 'MALE' | 'FEMALE') => ({
+            id,
+            label: `Tab ${id}`,
+            attributes: {
+              columns,
+              sort: [['order_id', 'asc']],
+              kibanaSavedObjectMeta: {
+                searchSourceJSON: JSON.stringify({
+                  query: { query: '', language: 'kuery' },
+                  filter: [genderFilter(gender, id)],
+                  indexRefName: `tab_${id}.kibanaSavedObjectMeta.searchSourceJSON.index`,
+                }),
+              },
+            },
+          });
+          const tabReferences = ['tab-1', 'tab-2'].flatMap((id) =>
+            ['index', 'filter[0].meta.index'].map((name) => ({
+              id: ECOM_DATA_VIEW_ID,
+              name: `tab_${id}.kibanaSavedObjectMeta.searchSourceJSON.${name}`,
+              type: 'index-pattern',
+            }))
+          );
+
+          const getGenders = (csvFile: string) => {
+            const [header, ...rows] = csvFile.trim().split('\n');
+            const genderIndex = header.split(',').indexOf('customer_gender');
+            return new Set(rows.map((row) => row.split(',')[genderIndex]));
+          };
+          const getHeader = (csvFile: string) => csvFile.trim().split('\n')[0];
+
+          before(async () => {
+            await kibanaServer.savedObjects.create({
+              type: 'search',
+              id: sessionId,
+              overwrite: true,
+              attributes: {
+                title: 'Ecommerce with tabs',
+                description: '',
+                tabs: [
+                  createTab('tab-1', ['customer_gender', 'order_id'], 'MALE'),
+                  createTab('tab-2', ['customer_gender', 'category'], 'FEMALE'),
+                  {
+                    id: 'tab-esql',
+                    label: 'ES|QL',
+                    attributes: {
+                      columns: [],
+                      sort: [],
+                      isTextBasedQuery: true,
+                      kibanaSavedObjectMeta: {
+                        searchSourceJSON: JSON.stringify({
+                          query: { esql: 'FROM ecommerce | WHERE customer_gender == "MALE"' },
+                        }),
+                      },
+                    },
+                  },
+                ],
+              },
+              references: tabReferences,
+            });
+          });
+
+          after(async () => {
+            await kibanaServer.savedObjects.delete({ type: 'search', id: sessionId });
+          });
+
+          it('uses the first tab by default', async () => {
+            const { csvFile } = await generateCsv({ savedSearchId: sessionId, timeRange });
+
+            expect(getHeader(csvFile)).to.eql('order_date,customer_gender,order_id');
+            expect(getGenders(csvFile)).to.eql(new Set(['MALE']));
+          });
+
+          it('uses the tab of the locator params', async () => {
+            const { csvFile } = await generateCsv({
+              savedSearchId: sessionId,
+              tab: { id: 'tab-2' },
+              timeRange,
+            });
+
+            // the columns and the filter of the second tab
+            expect(getHeader(csvFile)).to.eql('order_date,customer_gender,category');
+            expect(getGenders(csvFile)).to.eql(new Set(['FEMALE']));
+          });
+
+          it('uses the first tab if the session does not have the tab', async () => {
+            const { csvFile } = await generateCsv({
+              savedSearchId: sessionId,
+              tab: { id: 'a-tab-that-is-not-saved' },
+              timeRange,
+            });
+
+            expect(getHeader(csvFile)).to.eql('order_date,customer_gender,order_id');
+            expect(getGenders(csvFile)).to.eql(new Set(['MALE']));
+          });
+
+          it('fails for an ES|QL tab, instead of exporting documents of its data view', async () => {
+            const { text, status } = await requestCsvFromSavedSearch({
+              locatorParams: [
+                {
+                  id: DISCOVER_APP_LOCATOR,
+                  version: 'reporting',
+                  params: { savedSearchId: sessionId, tab: { id: 'tab-esql' }, timeRange },
+                },
+              ],
+            });
+            expect(status).to.eql(200);
+
+            const { path }: { path: string } = JSON.parse(text);
+            await reportingAPI.waitForJobToFinish(path, true);
+            const info = await supertest.get(
+              path.replace('/api/reporting/jobs/download', '/internal/reporting/jobs/info')
+            );
+
+            expect(info.body.status).to.eql('failed');
+            expect(JSON.stringify(info.body.output.warnings)).to.contain(
+              'can only be exported with its query in the locator params'
+            );
           });
         });
       });

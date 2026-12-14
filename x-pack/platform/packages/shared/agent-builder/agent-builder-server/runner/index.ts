@@ -60,6 +60,7 @@ export type { AttachmentsService } from './attachments_service';
 export type { SkillsService, SkillRegistryListOptions } from './skills_service';
 export type { PluginsService } from './plugins_service';
 export type { ConnectorSkillsService } from './connector_skills_service';
+export type { ContextEngineService } from './context_engine_service';
 export type { RenderersService } from './renderers_service';
 export type { ConversationEventTypesService } from './conversation_event_types_service';
 export type { ConversationTemplatesService } from './conversation_templates_service';

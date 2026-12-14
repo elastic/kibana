@@ -145,7 +145,12 @@ export function SessionsStatusCallout({
   onEnable,
   enabling,
   enableError,
-}: EnableProps & { status: SessionsStatus }) {
+  onOpenSettings,
+}: EnableProps & {
+  status: SessionsStatus;
+  /** Opens the session summaries settings, offered when sessions are behind. */
+  onOpenSettings?: () => void;
+}) {
   if (status.disabled) {
     return (
       <>
@@ -279,6 +284,24 @@ export function SessionsStatusCallout({
               'Sessions from the last {minutes, plural, one {minute} other {# minutes}} may be missing or incomplete.',
             values: { minutes: Math.max(1, Math.round((status.lagSeconds ?? 0) / 60)) },
           })}
+          actionProps={
+            onOpenSettings
+              ? {
+                  primary: {
+                    children: i18n.translate(
+                      'xpack.digitalExperience.sessions.status.laggingSettingsButtonLabel',
+                      { defaultMessage: 'Change settings' }
+                    ),
+                    'data-test-subj': 'digitalExperienceSessionsLaggingSettings',
+                    ...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_SESSIONS_SETTINGS,
+                      element: SESSIONS_EBT_ELEMENTS.LAGGING_SETTINGS,
+                    }),
+                    onClick: onOpenSettings,
+                  },
+                }
+              : undefined
+          }
         />
         <EuiSpacer size="m" />
       </>
@@ -311,6 +334,42 @@ export function SessionsFreshness({
         values: { time: formatDate(status.summarizedUntil) },
       })}
     </EuiText>
+  );
+}
+
+/**
+ * Shown while the expired summaries cannot be deleted. On its own, as every other callout reads
+ * the run that builds the summaries, which is working: it is retention alone that is not met, and
+ * a deployment that turned it on to meet a policy would otherwise have nothing to go on.
+ */
+export function SessionsRetentionErrorCallout({ status }: { status: SessionsStatus }) {
+  const { retentionError } = status;
+  if (!retentionError) {
+    return null;
+  }
+  return (
+    <>
+      <KbnWarningCallout
+        data-test-subj="digitalExperienceSessionsRetentionError"
+        size="s"
+        title={i18n.translate('xpack.digitalExperience.sessions.status.retentionErrorTitle', {
+          defaultMessage: 'Sessions past the retention period are not being deleted',
+        })}
+        text={
+          // Filled in only for users who may see Elasticsearch details, as a failed run's is.
+          retentionError.message
+            ? i18n.translate('xpack.digitalExperience.sessions.status.retentionErrorReason', {
+                defaultMessage: 'Deleting them failed: {error}',
+                values: { error: retentionError.message },
+              })
+            : i18n.translate('xpack.digitalExperience.sessions.status.retentionErrorAskAdmin', {
+                defaultMessage:
+                  'Deleting them failed. An administrator with the Manage session summaries privilege can see why.',
+              })
+        }
+      />
+      <EuiSpacer size="m" />
+    </>
   );
 }
 

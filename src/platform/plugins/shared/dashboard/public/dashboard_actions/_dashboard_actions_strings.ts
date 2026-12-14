@@ -112,22 +112,6 @@ export const dashboardUnlinkFromLibraryActionStrings = {
     }),
 };
 
-export const dashboardLibraryNotificationStrings = {
-  getDisplayName: () =>
-    i18n.translate('dashboard.panel.LibraryNotification', {
-      defaultMessage: 'Library Notification',
-    }),
-  getTooltip: () =>
-    i18n.translate('dashboard.panel.libraryNotification.toolTip', {
-      defaultMessage:
-        'Editing this panel might affect other dashboards. To change this panel only, unlink it from the library.',
-    }),
-  getPopoverAriaLabel: () =>
-    i18n.translate('dashboard.panel.libraryNotification.ariaLabel', {
-      defaultMessage: 'View library information and unlink this panel',
-    }),
-};
-
 export const dashboardFilterNotificationActionStrings = {
   getDisplayName: () =>
     i18n.translate('dashboard.panel.filters', {
