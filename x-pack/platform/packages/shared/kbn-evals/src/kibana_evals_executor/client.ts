@@ -247,7 +247,16 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
                 },
                 async () => {
                   const _traceId = getCurrentTraceId();
-                  const _taskOutput = await task(example);
+                  const _taskOutput = await task(example, {
+                    exampleIndex,
+                    repetition: rep,
+                    runKey: {
+                      execution_id: this.options.executionId ?? experimentId,
+                      model: this.options.model.id ?? 'unknown',
+                      example_id: example.id ?? String(exampleIndex),
+                      repetition: rep,
+                    },
+                  });
                   return {
                     taskOutput: _taskOutput,
                     traceId: _traceId,
