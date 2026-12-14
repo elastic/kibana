@@ -82,6 +82,14 @@ describe('isParkedAtGate', () => {
 
 describe('readGenerationCalls', () => {
   const log = { warning: jest.fn() } as unknown as ToolingLog;
+  // The read sleeps between attempts; fake timers keep the retry tests instant.
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  const read = async (args: Parameters<typeof readGenerationCalls>[0]) => {
+    const pending = readGenerationCalls(args);
+    await jest.runAllTimersAsync();
+    return pending;
+  };
   const spanDoc = (id: string, outcome: string, errors = 0) => ({
     _source: {
       name: 'attack_discovery.graph',
@@ -95,12 +103,11 @@ describe('readGenerationCalls', () => {
 
   it('joins spans to the run by execution id, not by time', async () => {
     const search = jest.fn().mockResolvedValue({ hits: { hits: [spanDoc('a', 'ok', 2)] } });
-    const result = await readGenerationCalls({
+    const result = await read({
       traceEsClient: { search } as never,
       executionIds: ['a'],
       expected: 1,
       log,
-      delayMs: 0,
     });
     expect(result.records).toEqual([{ executionId: 'a', outcome: 'ok', parseErrors: 2 }]);
     const body = JSON.stringify(search.mock.calls[0][0]);
@@ -113,13 +120,12 @@ describe('readGenerationCalls', () => {
       .fn()
       .mockResolvedValueOnce({ hits: { hits: [spanDoc('a', 'ok')] } })
       .mockResolvedValueOnce({ hits: { hits: [spanDoc('a', 'ok'), spanDoc('b', 'refused')] } });
-    const result = await readGenerationCalls({
+    const result = await read({
       traceEsClient: { search } as never,
       executionIds: ['a', 'b'],
       expected: 2,
       log,
       attempts: 3,
-      delayMs: 0,
     });
     expect(search).toHaveBeenCalledTimes(2);
     expect(result.records.map(({ outcome }) => outcome)).toEqual(['ok', 'refused']);
@@ -130,13 +136,12 @@ describe('readGenerationCalls', () => {
       .fn()
       .mockRejectedValueOnce(new Error('boom'))
       .mockResolvedValueOnce({ hits: { hits: [spanDoc('a', 'ok')] } });
-    const result = await readGenerationCalls({
+    const result = await read({
       traceEsClient: { search } as never,
       executionIds: ['a'],
       expected: 1,
       log,
       attempts: 3,
-      delayMs: 0,
     });
     expect(search).toHaveBeenCalledTimes(2);
     expect(result.records).toHaveLength(1);
@@ -145,13 +150,12 @@ describe('readGenerationCalls', () => {
 
   it('reports unavailable when every attempt throws', async () => {
     const search = jest.fn().mockRejectedValue(new Error('down'));
-    const result = await readGenerationCalls({
+    const result = await read({
       traceEsClient: { search } as never,
       executionIds: ['a'],
       expected: 1,
       log,
       attempts: 2,
-      delayMs: 0,
     });
     expect(search).toHaveBeenCalledTimes(2);
     expect(result.unavailable).toBe('down');
@@ -159,13 +163,12 @@ describe('readGenerationCalls', () => {
 
   it('gives up after the attempt budget and returns what it has', async () => {
     const search = jest.fn().mockResolvedValue({ hits: { hits: [spanDoc('a', 'ok')] } });
-    const result = await readGenerationCalls({
+    const result = await read({
       traceEsClient: { search } as never,
       executionIds: ['a', 'b'],
       expected: 2,
       log,
       attempts: 3,
-      delayMs: 0,
     });
     expect(search).toHaveBeenCalledTimes(3);
     expect(result.records).toHaveLength(1);
@@ -173,23 +176,22 @@ describe('readGenerationCalls', () => {
 
   it('says tracing may not be exported when no span is found', async () => {
     const search = jest.fn().mockResolvedValue({ hits: { hits: [] } });
-    const result = await readGenerationCalls({
+    const result = await read({
       traceEsClient: { search } as never,
       executionIds: ['a'],
       expected: 1,
       log,
       attempts: 2,
-      delayMs: 0,
     });
     expect(result.unavailable).toMatch(/is tracing exported \(TRACING_ES_URL/);
   });
 
   it('reports unavailable without a trace client or when the query throws', async () => {
-    expect((await readGenerationCalls({ executionIds: ['a'], expected: 1, log })).unavailable).toBe(
+    expect((await read({ executionIds: ['a'], expected: 1, log })).unavailable).toBe(
       'no trace client'
     );
     const search = jest.fn().mockRejectedValue(new Error('boom'));
-    const failed = await readGenerationCalls({
+    const failed = await read({
       traceEsClient: { search } as never,
       executionIds: ['a'],
       expected: 1,

@@ -832,14 +832,12 @@ export const readGenerationCalls = async ({
   expected,
   log,
   attempts = SPAN_READ_ATTEMPTS,
-  delayMs = SPAN_READ_DELAY_MS,
 }: {
   traceEsClient?: Client;
   executionIds: readonly string[];
   expected?: number;
   log: ToolingLog;
   attempts?: number;
-  delayMs?: number;
 }): Promise<GenerationCalls> => {
   if (!traceEsClient) return { expected, records: [], unavailable: 'no trace client' };
   if (executionIds.length === 0) return { expected, records: [] };
@@ -878,7 +876,7 @@ export const readGenerationCalls = async ({
     } catch (error) {
       lastError = error;
     }
-    if (attempt < attempts) await sleep(delayMs);
+    if (attempt < attempts) await sleep(SPAN_READ_DELAY_MS);
   }
   if (lastError !== undefined) {
     log.warning(`[ad-worker] could not read generation call markers: ${errorMessage(lastError)}`);
