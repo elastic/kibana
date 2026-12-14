@@ -45,6 +45,7 @@ if (showHelp) {
         --docker-push                        {dim Enable pushing after building each docker image}
         --docker-tag                         {dim Specify the tag to use for the images, default is version}
         --docker-tag-qualifier               {dim Qualifier to append to the docker tag}
+        --docker-upgrade-base-packages       {dim Upgrade all base image packages (microdnf/apk) during docker builds}
         --epr-registry                       {dim Specify the EPR registry to use for Fleet packages, 'production' or 'snapshot'}
         --force-node-pointer-compression     {dim Bundle and run only the pointer compression Node.js variant on Linux}
         --no-debug                           {dim Turn off debug logging}
