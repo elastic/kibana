@@ -12,7 +12,8 @@ import { EuiBadge, EuiBasicTable, EuiHealth, EuiLink, EuiPanel, EuiToolTip } fro
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import { MAX_RELEASE_LENGTH } from '../../../../../common/filter_lengths';
+import { codePointLength, MAX_RELEASE_LENGTH } from '../../../../../common/filter_lengths';
+import { FILTER_LIMIT_TEXT } from '../../../../components/filter_limit_note';
 import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../../../common/mobile/freezes';
 import { MIN_RELEASE_SESSIONS } from '../../../../../common/mobile/releases';
 import type { MobileReleaseRow } from '../../../../../common/types/mobile';
@@ -165,7 +166,7 @@ export const sortReleases = (
     ['asc', 'asc', direction, 'desc']
   );
 
-// Without a total, e.g. filtered to one release, the share would always read 100%
+// Without a total, e.g. filtered to some releases, the share would be of those only
 const formatSessions = (
   sessions: number,
   totalSessions: number | undefined,
@@ -179,14 +180,16 @@ const releaseColumns = ({
   colors,
   formatters,
   totalSessions,
-  selectedRelease,
-  onSelectRelease,
+  selectedReleases,
+  onToggleRelease,
+  canAddRelease,
 }: {
   colors: ReadonlyMap<string, string>;
   formatters: Formatters;
   totalSessions: number | undefined;
-  selectedRelease: string | undefined;
-  onSelectRelease: (release: string | undefined) => void;
+  selectedReleases: readonly string[];
+  onToggleRelease: (release: string) => void;
+  canAddRelease: boolean;
 }): Array<EuiBasicTableColumn<MobileReleaseRow>> => [
   {
     field: 'release',
@@ -197,18 +200,18 @@ const releaseColumns = ({
         return <EuiHealth color={colors.get(release)}>{OTHER_RELEASE_LABEL}</EuiHealth>;
       }
       // Longer than the URL and the routes accept, as the release picker leaves it out
-      if (release.length > MAX_RELEASE_LENGTH) {
+      if (codePointLength(release) > MAX_RELEASE_LENGTH) {
         return <EuiHealth color={colors.get(release)}>{release}</EuiHealth>;
       }
       // A removable pill, so it's clear a click takes the filter off
-      if (release === selectedRelease) {
+      if (selectedReleases.includes(release)) {
         return (
           <EuiHealth color={colors.get(release)}>
             <EuiBadge
               color="hollow"
               iconType="cross"
               iconSide="right"
-              onClick={() => onSelectRelease(undefined)}
+              onClick={() => onToggleRelease(release)}
               onClickAriaLabel={filterLabel(release, true)}
               data-test-subj="digitalExperienceMobileReleaseFilterLink"
               {...getEbtProps({
@@ -221,12 +224,23 @@ const releaseColumns = ({
           </EuiHealth>
         );
       }
+      if (!canAddRelease) {
+        return (
+          <EuiHealth color={colors.get(release)}>
+            <EuiToolTip content={FILTER_LIMIT_TEXT}>
+              <span tabIndex={0} data-test-subj="digitalExperienceMobileReleaseFilterFull">
+                {release}
+              </span>
+            </EuiToolTip>
+          </EuiHealth>
+        );
+      }
       return (
         <EuiHealth color={colors.get(release)}>
           <EuiLink
             color="text"
             aria-label={filterLabel(release, false)}
-            onClick={() => onSelectRelease(release)}
+            onClick={() => onToggleRelease(release)}
             data-test-subj="digitalExperienceMobileReleaseFilterLink"
             {...getEbtProps({
               action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
@@ -351,24 +365,31 @@ const releaseColumns = ({
   },
 ];
 
-/** The releases with their sessions, users, rates and cold start; a release filters the page by it. */
+/**
+ * The releases with their sessions, users, rates and cold start; a release adds itself to the
+ * page's release filter, or takes itself off it.
+ */
 export function ReleaseTable({
   releases,
   colors,
-  selectedRelease,
-  onSelectRelease,
+  selectedReleases,
+  onToggleRelease,
+  canAddRelease,
   sort,
   onSort,
 }: {
   releases: MobileReleaseRow[];
   colors: ReadonlyMap<string, string>;
-  selectedRelease: string | undefined;
-  onSelectRelease: (release: string | undefined) => void;
+  /** The releases the page's filter includes. */
+  selectedReleases: readonly string[];
+  onToggleRelease: (release: string) => void;
+  /** Whether the release filter takes another value; a full one only lets releases off. */
+  canAddRelease: boolean;
   sort: ReleaseSort;
   onSort: (sort: ReleaseSort) => void;
 }) {
   const formatters = useFormatters();
-  const totalSessions = selectedRelease === undefined ? sumBy(releases, 'sessions') : undefined;
+  const totalSessions = selectedReleases.length === 0 ? sumBy(releases, 'sessions') : undefined;
   const items = useMemo(() => sortReleases(releases, sort), [releases, sort]);
 
   const onChange = ({ sort: nextSort }: Criteria<MobileReleaseRow>) => {
@@ -390,8 +411,9 @@ export function ReleaseTable({
           colors,
           formatters,
           totalSessions,
-          selectedRelease,
-          onSelectRelease,
+          selectedReleases,
+          onToggleRelease,
+          canAddRelease,
         })}
         sorting={{ sort }}
         onChange={onChange}
