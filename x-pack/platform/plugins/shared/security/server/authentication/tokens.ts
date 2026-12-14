@@ -133,9 +133,7 @@ export class Tokens {
     if (refreshToken) {
       let invalidatedTokensCount;
       try {
-        invalidatedTokensCount = (
-          await this.options.client.security.invalidateToken({ refresh_token: refreshToken })
-        ).invalidated_tokens;
+        invalidatedTokensCount = await this.invalidateToken({ refresh_token: refreshToken });
       } catch (err) {
         this.logger.debug(
           () => `Failed to invalidate refresh token: ${getDetailedErrorMessage(err)}`
@@ -165,9 +163,7 @@ export class Tokens {
     if (accessToken) {
       let invalidatedTokensCount;
       try {
-        invalidatedTokensCount = (
-          await this.options.client.security.invalidateToken({ token: accessToken })
-        ).invalidated_tokens;
+        invalidatedTokensCount = await this.invalidateToken({ token: accessToken });
       } catch (err) {
         this.logger.debug(
           () => `Failed to invalidate access token: ${getDetailedErrorMessage(err)}`
@@ -196,6 +192,15 @@ export class Tokens {
     if (invalidationError) {
       throw invalidationError;
     }
+  }
+
+  private async invalidateToken(params: { token: string } | { refresh_token: string }) {
+    const { error_count: errorCount, invalidated_tokens: invalidatedTokens } =
+      await this.options.client.security.invalidateToken(params);
+    if (errorCount > 0) {
+      throw new Error('Elasticsearch reported a token invalidation error.');
+    }
+    return invalidatedTokens;
   }
 
   /**

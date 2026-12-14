@@ -129,6 +129,27 @@ describe('Tokens', () => {
   });
 
   describe('invalidate()', () => {
+    it.each(['refresh', 'access'])(
+      'attempts both tokens and rejects when Elasticsearch reports an error invalidating the %s token',
+      async (failedToken) => {
+        const tokenPair = { refreshToken: 'bar', accessToken: 'foo' };
+        const success = { invalidated_tokens: 1, previously_invalidated_tokens: 0, error_count: 0 };
+        const failure = { invalidated_tokens: 0, previously_invalidated_tokens: 0, error_count: 1 };
+        const invalidateToken = mockElasticsearchClient.security.invalidateToken;
+        invalidateToken
+          .mockResponseOnce(failedToken === 'refresh' ? failure : success)
+          .mockResponseOnce(failedToken === 'access' ? failure : success);
+
+        await expect(tokens.invalidate(tokenPair)).rejects.toThrow(
+          'Elasticsearch reported a token invalidation error.'
+        );
+        expect(invalidateToken).toHaveBeenNthCalledWith(1, {
+          refresh_token: tokenPair.refreshToken,
+        });
+        expect(invalidateToken).toHaveBeenNthCalledWith(2, { token: tokenPair.accessToken });
+      }
+    );
+
     for (const [description, failureReason] of [
       [
         'an unknown error',
