@@ -14,6 +14,7 @@ export default createTestConfig('security_and_spaces', {
   testFiles: [
     require.resolve('./tests/trial/internal/observables_type_writes'),
     require.resolve('./tests/trial/internal/get_observables_workflow_step'),
+    require.resolve('./tests/trial/internal/bulk_delete_observables_workflow_step'),
   ],
   kbnServerArgs: ['--xpack.cases.observablesTypeWrites.enabled=true'],
 });
