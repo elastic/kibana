@@ -8,6 +8,7 @@
 import { Builder, esql } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLBinaryExpression, ESQLColumn } from '@elastic/esql/types';
 import {
+  ERROR_TYPE,
   EXCEPTION_MESSAGE,
   EXCEPTION_TYPE,
   HTTP_REQUEST_METHOD,
@@ -86,6 +87,7 @@ export const MOBILE_FIELDS = {
   httpMethod: attributeField(HTTP_REQUEST_METHOD),
   httpStatusCode: attributeField(HTTP_RESPONSE_STATUS_CODE),
   urlFull: attributeField('url.full'),
+  errorType: attributeField(ERROR_TYPE),
   /** The connection an event was sent on, e.g. `wifi` or `cell`; `exception` span events have none. */
   networkConnectionType: attributeField('network.connection.type'),
   /** From GeoIP at ingest, on the event or its resource, as the session summaries read it. */
@@ -172,6 +174,8 @@ export const RESULT_COLUMNS = {
   coldStarts: 'cold_starts',
   warmStart: 'warm_start',
   warmStarts: 'warm_starts',
+  failedHttpRequests: 'failed_http_requests',
+  requestLatency: 'request_latency',
   freezes: 'freezes',
   kind: 'kind',
   anrUser: 'anr_user',

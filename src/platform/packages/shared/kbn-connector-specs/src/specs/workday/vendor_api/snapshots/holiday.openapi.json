@@ -137,6 +137,22 @@
         "parameters": [
           {
             "in": "query",
+            "name": "effectiveAsOfDay",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effectiveAsOfMoment",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "fromDate",
             "schema": {
               "format": "date",
