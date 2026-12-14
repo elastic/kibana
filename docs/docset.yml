@@ -6,6 +6,7 @@ exclude:
   - development/plugins/expressions/public/kibana-plugin-plugins-expressions-public.createdefaultinspectoradapters.md
   - action-type-template.md
   - AGENTS.md
+  - CLAUDE.md
 cross_links:
   - apm-agent-nodejs
   - apm-agent-rum-js
