@@ -75,7 +75,7 @@ exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
 
 | Branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
 |---|---|---|---|
-| Pull requests · \`main\`, 63 PRs | - | **70**&nbsp;of&nbsp;661&nbsp;(11%) | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |
+| Pull requests · \`main\`, 1 PR | - | **70**&nbsp;of&nbsp;661&nbsp;(11%) | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |
 | \`main\` | 🟥⁠🟩⁠🟥⁠🟥⁠🟩⁠🟥⁠🟥 | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
 
 > 🟩 no failures · 🟥 failed · ⬜ didn't run · one square per day, oldest first
@@ -88,7 +88,7 @@ exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
 | 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |
 
 <details>
-<summary>Other pipelines it ran on</summary>
+<summary>Other pipelines it failed on</summary>
 
 | Pipeline · branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
 |---|---|---|---|

@@ -265,6 +265,10 @@ describe('formatFailedBranches', () => {
   });
 
   it('falls back to the count without names', () => {
+    // the pull requests of a suite, of those of its file
+    expect(
+      formatFailedBranches({ failedBranches: 3, failedBranchNames: ['a:one', 'b:two', 'main'] }, 1)
+    ).toBe('`main`, 1 PR');
     expect(formatFailedBranches({ failedBranches: 7 })).toBe('7');
     expect(formatFailedBranches({ failedBranches: 1, failedBranchNames: [] })).toBe('1');
     expect(formatFailedBranches({ failedBranches: 0, failedBranchNames: [] })).toBe('-');

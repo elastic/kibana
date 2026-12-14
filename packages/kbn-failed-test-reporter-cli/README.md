@@ -159,14 +159,18 @@ Two tables follow, with the runs the suite failed in and its latest failing buil
 
 - **By branch**: a row for the pull requests, by the counts of the file on the pipeline that
   builds them (`files[].byPipeline[]`), and a row per branch of the report scope, by the counts of
-  the suite's worst test (`byBranch[]`). The pipelines judged together share the row of their
+  the suite's worst test (`byBranch[]`). The row of the pull requests says how many the suite's
+  own tests failed in, the count 🔴 and the label go by, rather than the file's, which also covers
+  its other suites. The pipelines judged together share the row of their
   branch, a pipeline judged on its own has its own ("`main` with FIPS"). The branches it ran on
   without failing are summed up in one row when there are several ("4 other branches, e.g. …"),
   and a branch every test of the suite is skipped on is marked "⏭️ skipped". Each row has a square
   per day of the window, oldest first: 🟩 for a day it only passed on, 🟨 for a day every failure
   passed on a retry, 🟥 for a day it failed on every attempt, retries included, ⬜ for one it
   didn't run on. The days come from `failedDaysAgo`, `ranDaysAgo` and `unrecoveredDaysAgo`;
-  reports written before those were recorded get no squares, or no 🟨.
+  reports written before those were recorded get no squares, or no 🟨. There is no 🟨 either when
+  a row that failed doesn't know its `unrecoveredDaysAgo`, as for a test the report left unchecked
+  for breakages: every day it failed on is then 🟥 on all rows, and the legend says so.
 - **By environment**: a row per Scout target (`byTarget[]`), in words ("Stateful, on CI with
   FIPS", "Serverless Security (complete), local simulation on CI", "Stateful, on Elastic Cloud
   (ECH)"). Those it failed on come first, marked 🟡. Those it didn't are marked 🟢, the ones that
@@ -175,8 +179,9 @@ Two tables follow, with the runs the suite failed in and its latest failing buil
   simulation, as it is not a serverless project. A suite of a framework without Scout targets has
   no such table.
 
-The pipelines outside the report scope the file ran on are under them, collapsed ("Other pipelines
-it ran on"), a row each with the branches it failed on.
+The pipelines outside the report scope the file failed on are under them, collapsed ("Other
+pipelines it failed on"), a row each with the branches it failed on. The report leaves out the
+pipelines the file only passed on.
 
 **Errors** shows the suite's most common error in full and the next ones collapsed, each with its
 share of the failed runs and its latest build: the newest on a pipeline of the report scope when

@@ -436,19 +436,23 @@ export const isPullRequestRef = (branch: string): boolean =>
 /**
  * `` `main`, `8.19`, `9.4` ``, `57 PRs`, or `` `main`, 3 PRs `` for a mixed pipeline: the branches
  * a pipeline failed on, `main` first then sorted, at most four named before `+N more`. Falls back
- * to the count for reports written before the names were recorded.
+ * to the count for reports written before the names were recorded. `pullRequests` replaces the
+ * count of the pull requests among them.
  */
-export const formatFailedBranches = ({
-  failedBranches,
-  failedBranchNames,
-}: Pick<FlakyTestPipelineStats, 'failedBranches' | 'failedBranchNames'>): string => {
+export const formatFailedBranches = (
+  {
+    failedBranches,
+    failedBranchNames,
+  }: Pick<FlakyTestPipelineStats, 'failedBranches' | 'failedBranchNames'>,
+  pullRequests?: number
+): string => {
   if (!failedBranchNames) {
     return String(failedBranches);
   }
   const branches = failedBranchNames
     .filter((branch) => !isPullRequestRef(branch))
     .sort((a, b) => Number(b === 'main') - Number(a === 'main') || a.localeCompare(b));
-  const pullRequests = failedBranchNames.length - branches.length;
+  pullRequests ??= failedBranchNames.length - branches.length;
   const parts = branches.slice(0, MAX_BRANCH_NAMES).map(inlineCode);
   if (branches.length > MAX_BRANCH_NAMES) {
     parts.push(`+${branches.length - MAX_BRANCH_NAMES} more`);

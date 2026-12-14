@@ -509,18 +509,20 @@ const scopePlaces = (suite: FlakySuite, report: FlakyTestReport): Place[] => {
 };
 
 /**
- * `Pull requests · 183 PRs`: the pull requests the suite's file failed in, by the counts of the
- * file on the pipelines that build them. Marked when the pull requests the suite's tests failed
- * in make it high impact.
+ * `Pull requests · 183 PRs`: the pull requests the suite's tests failed in, marked when they make
+ * it high impact, with the runs of the file on the pipeline that builds them. The count is the one
+ * the mark goes by, not the file's, which also covers the other suites of the file. It can't be
+ * told apart by pipeline, so each of several pipelines that build pull requests has the file's.
  */
 const pullRequestPlaces = (suite: FlakySuite, report: FlakyTestReport): Place[] => {
   const pipelines = pullRequestPipelines(suite);
-  const highImpact = isHighImpactPullRequests(failedPullRequests(suite));
+  const pullRequests = failedPullRequests(suite);
+  const ofSuite = pipelines.length === 1 && pullRequests > 0 ? pullRequests : undefined;
   return pipelines.map((stats): Place => ({
     label: [
-      `${highImpact ? `${HIGH_IMPACT_MARK} ` : ''}Pull requests`,
+      `${isHighImpactPullRequests(pullRequests) ? `${HIGH_IMPACT_MARK} ` : ''}Pull requests`,
       ...(pipelines.length > 1 ? [inlineCode(stats.pipeline)] : []),
-      formatFailedBranches(stats),
+      formatFailedBranches(stats, ofSuite),
     ].join(' · '),
     counts: stats,
     latest: stats,
@@ -574,8 +576,9 @@ const judgedTogether = ({ scope }: FlakyTestReport): string[] =>
   scope.judgedTogether ?? scope.pipelines;
 
 /**
- * Where the suite's file ran other than on the branches of the report scope and the pull requests
- * it failed in, by pipeline, with the branches it failed on in each.
+ * Where the suite's file failed other than on the branches of the report scope and in pull
+ * requests, by pipeline, with the branches it failed on in each. The report has no pipeline the
+ * file only passed on.
  */
 const otherPipelinePlaces = (suite: FlakySuite, report: FlakyTestReport): Place[] => {
   const scopes = branchRows(suite).map(({ worst }) => worst.pipeline);
@@ -585,12 +588,9 @@ const otherPipelinePlaces = (suite: FlakySuite, report: FlakyTestReport): Place[
     ...pullRequestPipelines(suite).map(({ pipeline }) => pipeline),
   ]);
   return suite.byPipeline
-    .filter(({ pipeline }) => !byBranch.has(pipeline))
+    .filter(({ pipeline, failedBuilds }) => failedBuilds > 0 && !byBranch.has(pipeline))
     .map((stats): Place => ({
-      label:
-        stats.failedBuilds > 0
-          ? `${inlineCode(stats.pipeline)} · ${formatFailedBranches(stats)}`
-          : inlineCode(stats.pipeline),
+      label: `${inlineCode(stats.pipeline)} · ${formatFailedBranches(stats)}`,
       counts: stats,
       latest: stats,
       days: daysOf([stats], report.window.lookbackDays),
@@ -870,12 +870,24 @@ const placesTable = (
     ])
   );
 
-/** What the squares mean. The retries are left out when no row that failed knows them. */
-const dayLegend = (rows: readonly Place[]): string => {
-  const withRetries = rows.some(
-    (place) => hasFailed(place) && place.days?.unrecovered !== undefined
-  );
-  return [
+/**
+ * Whether the squares can tell the days a retry rescued apart: every row that failed knows its
+ * days no retry rescued. A test left unchecked for breakages has none on its branches.
+ */
+const knowRetries = (rows: readonly Place[]): boolean => {
+  const failed = rows.filter((place) => hasFailed(place) && place.days !== undefined);
+  return failed.length > 0 && failed.every(({ days }) => days?.unrecovered !== undefined);
+};
+
+/** A place without the days no retry rescued: every day it failed on is then red. */
+const withoutRetries = ({ days, ...place }: Place): Place => ({
+  ...place,
+  ...(days ? { days: { failed: days.failed, ran: days.ran } } : {}),
+});
+
+/** What the squares mean, with or without the retries. */
+const dayLegend = (withRetries: boolean): string =>
+  [
     '🟩 no failures',
     ...(withRetries
       ? ['🟨 failed, then passed on a retry', '🟥 failed, even after retries']
@@ -883,7 +895,6 @@ const dayLegend = (rows: readonly Place[]): string => {
     "⬜ didn't run",
     'one square per day, oldest first',
   ].join(' · ');
-};
 
 /**
  * The headings of the tables. That of the branches is the first of the issue, right after its
@@ -891,19 +902,23 @@ const dayLegend = (rows: readonly Place[]): string => {
  */
 export const BY_BRANCH = '### By branch';
 const BY_ENVIRONMENT = '### By environment';
-const OTHER_PIPELINES = 'Other pipelines it ran on';
+const OTHER_PIPELINES = 'Other pipelines it failed on';
 
 /**
  * Where the suite failed, in tables to scan: by branch, pull requests included, with a strip of
  * its days on each and a note when its latest run was skipped, then by environment. The pipelines
- * outside the report scope follow, collapsed.
+ * outside the report scope follow, collapsed. The strips tell the retries apart on every row or on
+ * none, so that one legend is true of them all.
  */
 const whereItFailed = (suite: FlakySuite, report: FlakyTestReport): string | undefined => {
   const skipped = skippedNote(suite);
   const { lookbackDays } = report.window;
-  const branches = branchPlaces(suite, report);
+  const allBranches = branchPlaces(suite, report);
+  const allOthers = otherPipelinePlaces(suite, report);
+  const withRetries = knowRetries([...allBranches, ...allOthers]);
+  const branches = withRetries ? allBranches : allBranches.map(withoutRetries);
+  const others = withRetries ? allOthers : allOthers.map(withoutRetries);
   const environments = environmentPlaces(suite);
-  const others = otherPipelinePlaces(suite, report);
   const withDays = [...branches, ...others];
   const parts = [
     ...(branches.length > 0
@@ -912,7 +927,9 @@ const whereItFailed = (suite: FlakySuite, report: FlakyTestReport): string | und
           ...(skipped ? [skipped] : []),
           placesTable('Branch', branches, { lookbackDays, bold: true }),
           // nothing to explain in a report written before the days were recorded
-          ...(withDays.some(({ days }) => days !== undefined) ? [`> ${dayLegend(withDays)}`] : []),
+          ...(withDays.some(({ days }) => days !== undefined)
+            ? [`> ${dayLegend(withRetries)}`]
+            : []),
         ]
       : []),
     ...(environments.length > 0

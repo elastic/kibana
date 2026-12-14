@@ -460,33 +460,48 @@ describe('renderFlakySuiteIssueBody', () => {
     });
   });
 
-  it('marks the pull requests it failed in when they make it high impact', () => {
-    const pullRequests = (count: number) => {
-      const names = Array.from({ length: count }, (_, index) => `someone:branch-${index}`);
+  it('counts and marks the pull requests its own tests failed in, not those of the whole file', () => {
+    const names = (count: number) =>
+      Array.from({ length: count }, (_, index) => `someone:branch-${index}`);
+    const pullRequests = (
+      ofSuite: number,
+      ofFile = ofSuite,
+      pipelines = ['kibana-pull-request']
+    ) => {
       const report = flakyReport(
-        [flakyTest({ errors: [{ ...flakyTest().errors[0], branches: names }] })],
+        [flakyTest({ errors: [{ ...flakyTest().errors[0], branches: names(ofSuite) }] })],
         [
           {
             filePath: SUITE_PATH,
             framework: 'playwright',
             testIds: [flakyTest().testId],
-            byPipeline: [
+            byPipeline: pipelines.map((pipeline) =>
               pipelineStats({
-                pipeline: 'kibana-pull-request',
-                failedBranches: count,
-                failedBranchNames: names,
-              }),
-            ],
+                pipeline,
+                failedBranches: ofFile,
+                failedBranchNames: names(ofFile),
+              })
+            ),
           },
         ]
       );
       const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky, report.files)[0], {
         report,
       });
-      return placesOf(body, 'Branch')[0];
+      return placesOf(body, 'Branch').filter((place) => place.includes('Pull requests'));
     };
-    expect(pullRequests(99)).toBe('Pull requests · 99 PRs');
-    expect(pullRequests(100)).toBe('🔴 Pull requests · 100 PRs');
+    expect(pullRequests(99)).toEqual(['Pull requests · 99 PRs']);
+    expect(pullRequests(100)).toEqual(['🔴 Pull requests · 100 PRs']);
+    // the file failed in more, with its other suites: the row has the count the mark goes by
+    expect(pullRequests(99, 130)).toEqual(['Pull requests · 99 PRs']);
+    expect(pullRequests(100, 130)).toEqual(['🔴 Pull requests · 100 PRs']);
+    // no error of the suite names a pull request: the file's count is all there is
+    expect(pullRequests(0, 12)).toEqual(['Pull requests · 12 PRs']);
+    // the suite's can't be told apart by pipeline
+    expect(pullRequests(100, 130, ['kibana-pull-request', 'kibana-other-pull-request'])).toEqual([
+      '🔴 Pull requests · `kibana-pull-request` · 130 PRs',
+      '🔴 Pull requests · `kibana-other-pull-request` · 130 PRs',
+    ]);
   });
 
   it('says on how many days of the window a test failed, when the report records them', () => {
@@ -528,7 +543,8 @@ describe('renderFlakySuiteIssueBody', () => {
         '| Branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |',
         '|---|---|---|---|',
         // its pull requests are the file's, on the pipeline that builds them
-        '| Pull requests · `main`, 63 PRs | - | **70**&nbsp;of&nbsp;661&nbsp;(11%) | ' +
+        // the pull request its error names, with the runs of the file there
+        '| Pull requests · `main`, 1 PR | - | **70**&nbsp;of&nbsp;661&nbsp;(11%) | ' +
           '[#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |',
         // a branch of the report scope, by the counts of the worst test
         `| \`main\` | ${strip} | **49**&nbsp;of&nbsp;509&nbsp;(10%) | ` +
@@ -546,7 +562,7 @@ describe('renderFlakySuiteIssueBody', () => {
         '| 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |',
         '',
         '<details>',
-        '<summary>Other pipelines it ran on</summary>',
+        '<summary>Other pipelines it failed on</summary>',
         '',
         '| Pipeline · branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |',
         '|---|---|---|---|',
@@ -742,20 +758,15 @@ describe('renderFlakySuiteIssueBody', () => {
               ranDaysAgo: [0, 1, 2],
               unrecoveredDaysAgo: [],
             }),
-            // a pipeline it ran on without failing
+            // a pipeline outside the report scope
             pipelineStats({
               pipeline: 'kibana-elasticsearch-serverless-verify-and-promote',
               builds: 65,
-              failedBuilds: 0,
-              buildFailRate: 0,
-              failedBranches: 0,
-              failedBranchNames: [],
-              lastFailedAt: undefined,
-              lastFailedBuildUrl: undefined,
-              lastFailedJobId: undefined,
-              failedDaysAgo: [],
+              failedBuilds: 2,
+              buildFailRate: 2 / 65,
+              failedDaysAgo: [3],
               ranDaysAgo: [0, 1, 2, 3, 4, 5, 6],
-              unrecoveredDaysAgo: [],
+              unrecoveredDaysAgo: [3],
             }),
           ],
         },
@@ -771,10 +782,10 @@ describe('renderFlakySuiteIssueBody', () => {
       '> 🟩 no failures · 🟨 failed, then passed on a retry · 🟥 failed, even after retries · ' +
         "⬜ didn't run · one square per day, oldest first"
     );
-    expect(body).toContain(`| Pull requests · 2 PRs | ${pullRequests} |`);
+    expect(body).toContain(`| Pull requests · 1 PR | ${pullRequests} |`);
     expect(body).toContain(
-      '| `kibana-elasticsearch-serverless-verify-and-promote` | ' +
-        `${strip(Array.from({ length: 7 }, () => '🟩'))} | 0&nbsp;of&nbsp;65 | - |`
+      '| `kibana-elasticsearch-serverless-verify-and-promote` · `main` | ' +
+        `${strip(['🟩', '🟩', '🟩', '🟥', '🟩', '🟩', '🟩'])} | 2&nbsp;of&nbsp;65&nbsp;(3%) | `
     );
     // the days of the test are those of its branches: the pull requests are the file's
     expect(testsOf(body)[1].slice(1)).toEqual([
@@ -782,6 +793,42 @@ describe('renderFlakySuiteIssueBody', () => {
       '**5** of last 7',
       '🔴 **49** of 509 (10%) · `kibana-on-merge`',
     ]);
+  });
+
+  it('tells no retries apart when a row that failed does not know them, so the legend is true of every row', () => {
+    const [main] = flakyTest().byBranch;
+    const report = flakyReport(
+      // a test left unchecked for breakages: its branches have no days no retry rescued
+      [flakyTest({ byBranch: [{ ...main, unrecoveredDaysAgo: undefined }] })],
+      [
+        {
+          filePath: SUITE_PATH,
+          framework: 'playwright',
+          testIds: [flakyTest().testId],
+          byPipeline: [
+            pipelineStats({
+              pipeline: 'kibana-pull-request',
+              failedBranchNames: ['a:x', 'b:y'],
+              failedDaysAgo: [1, 2],
+              ranDaysAgo: [0, 1, 2],
+              unrecoveredDaysAgo: [],
+            }),
+          ],
+        },
+      ]
+    );
+    const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky, report.files)[0], {
+      report,
+    });
+    const strip = (squares: string[]) => squares.join('\u2060');
+    expect(body).toContain(
+      "> 🟩 no failures · 🟥 failed · ⬜ didn't run · one square per day, oldest first"
+    );
+    expect(body).not.toContain('🟨');
+    // the pull requests know a retry rescued them, yet are told like the branch
+    expect(body).toContain(
+      `| Pull requests · 1 PR | ${strip(['⬜', '⬜', '⬜', '⬜', '🟥', '🟥', '🟩'])} |`
+    );
   });
 
   it('has a row for the branches it ran on without failing, and marks the branches it is skipped on', () => {
