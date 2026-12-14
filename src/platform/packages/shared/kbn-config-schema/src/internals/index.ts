@@ -31,7 +31,13 @@ function isMap<K, V>(o: any): o is Map<K, V> {
   return o instanceof Map;
 }
 
-const sizeLimitSchema = Joi.number().integer().min(0).required();
+const sizeLimitSchema = Joi.number().integer().min(0).strict().required();
+
+const assertSizeBounds = (minSize: number | undefined, maxSize: number | undefined) => {
+  if (minSize !== undefined && maxSize !== undefined && minSize > maxSize) {
+    throw new Error(`minSize [${minSize}] cannot be greater than maxSize [${maxSize}]`);
+  }
+};
 
 /**
  * `min` / `max` store the entry-count bounds as flags, checked by `checkSize` in the type's base
@@ -41,12 +47,14 @@ const sizeRules = {
   min: {
     method(this: AnySchema, limit: number) {
       Joi.assert(limit, sizeLimitSchema, 'minSize');
+      assertSizeBounds(limit, this.$_getFlag('maxSize'));
       return this.$_setFlag('minSize', limit);
     },
   },
   max: {
     method(this: AnySchema, limit: number) {
       Joi.assert(limit, sizeLimitSchema, 'maxSize');
+      assertSizeBounds(this.$_getFlag('minSize'), limit);
       return this.$_setFlag('maxSize', limit);
     },
   },

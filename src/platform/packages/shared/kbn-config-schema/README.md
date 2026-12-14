@@ -318,6 +318,7 @@ const valueSchema = schema.recordOf(schema.string(), schema.number());
 __Notes:__
 * You can use a union of literal types as a record's key schema to restrict record to a specific set of keys, e.g. `schema.oneOf([schema.literal('isEnabled'), schema.literal('name')])`.
 * `schema.recordOf()` also supports a json string as input if it can be safely parsed using `JSON.parse` and if the resulting value is a plain object.
+* `minSize` and `maxSize` must be non-negative integers, and `minSize` cannot be greater than `maxSize`. Invalid limits throw when the schema is built.
 
 ### `schema.mapOf()`
 
@@ -340,6 +341,7 @@ const valueSchema = schema.mapOf(schema.string(), schema.number());
 __Notes:__
 * You can use a union of literal types as a record's key schema to restrict record to a specific set of keys, e.g. `schema.oneOf([schema.literal('isEnabled'), schema.literal('name')])`.
 * `schema.mapOf()` also supports a json string as input if it can be safely parsed using `JSON.parse` and if the resulting value is a plain object.
+* `minSize` and `maxSize` must be non-negative integers, and `minSize` cannot be greater than `maxSize`. Invalid limits throw when the schema is built.
 * `minSize` and `maxSize` count the entries in the input. If the key schema coerces distinct input keys to the same value (e.g. `"1"` and `"01"` with `schema.number()`), the resulting map can have fewer entries than `minSize`.
 
 ### `schema.intersection()` / `schema.allOf()`

@@ -427,6 +427,24 @@ describe('#maxSize', () => {
     expect(() => type.validate({ a: 'foo', b: 'bar' })).toThrow();
     expect(validateValue).not.toHaveBeenCalled();
   });
+
+  test('rejects a numeric string limit when building the schema', () => {
+    const options = JSON.parse('{ "maxSize": "2" }');
+    expect(() => schema.mapOf(schema.string(), schema.string(), options).getSchema()).toThrow(
+      /maxSize/
+    );
+  });
+
+  test('rejects minSize greater than maxSize when building the schema', () => {
+    expect(() =>
+      schema.mapOf(schema.string(), schema.string(), { minSize: 2, maxSize: 1 }).getSchema()
+    ).toThrowErrorMatchingInlineSnapshot(`"minSize [2] cannot be greater than maxSize [1]"`);
+  });
+
+  test('accepts equal minSize and maxSize', () => {
+    const type = schema.mapOf(schema.string(), schema.string(), { minSize: 1, maxSize: 1 });
+    expect(type.validate({ a: 'foo' })).toEqual(new Map([['a', 'foo']]));
+  });
 });
 
 test('handles references', () => {

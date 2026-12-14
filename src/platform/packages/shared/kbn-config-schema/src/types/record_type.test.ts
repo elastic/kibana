@@ -424,6 +424,27 @@ describe('#maxSize', () => {
     ).toThrow(/minSize/);
   });
 
+  test('rejects a numeric string limit when building the schema', () => {
+    const options = JSON.parse('{ "maxSize": "2" }');
+    expect(() => schema.recordOf(schema.string(), schema.string(), options).getSchema()).toThrow(
+      /maxSize/
+    );
+  });
+
+  test('rejects minSize greater than maxSize when building the schema', () => {
+    expect(() =>
+      schema.recordOf(schema.string(), schema.string(), { minSize: 2, maxSize: 1 }).getSchema()
+    ).toThrowErrorMatchingInlineSnapshot(`"minSize [2] cannot be greater than maxSize [1]"`);
+  });
+
+  test('accepts equal minSize and maxSize', () => {
+    const type = schema.recordOf(schema.string(), schema.string(), { minSize: 0, maxSize: 0 });
+    expect(type.validate({})).toEqual({});
+    expect(() => type.validate({ a: 'foo' })).toThrowErrorMatchingInlineSnapshot(
+      `"record size is [1], but cannot be greater than [0]"`
+    );
+  });
+
   test('applies to records parsed from a JSON string', () => {
     expect(() =>
       schema
