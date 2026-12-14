@@ -40,4 +40,26 @@ describe('listSourceMapsRoute params', () => {
   it('rejects a non-numeric page', () => {
     expectParseError(listSourceMapsRoute.params!.safeParse({ query: { page: 'not-a-number' } }));
   });
+
+  it('rejects a perPage above the maximum', () => {
+    expectParseError(listSourceMapsRoute.params!.safeParse({ query: { perPage: '10000' } }));
+  });
+
+  it('accepts the maximum perPage', () => {
+    expectParseSuccess(listSourceMapsRoute.params!.safeParse({ query: { perPage: '25' } }));
+  });
+
+  it('rejects a non-positive or non-integer perPage', () => {
+    expectParseError(listSourceMapsRoute.params!.safeParse({ query: { perPage: '0' } }));
+    expectParseError(listSourceMapsRoute.params!.safeParse({ query: { perPage: '-1' } }));
+    expectParseError(listSourceMapsRoute.params!.safeParse({ query: { perPage: '1.5' } }));
+  });
+
+  it('rejects a non-integer page', () => {
+    expectParseError(listSourceMapsRoute.params!.safeParse({ query: { page: '1.5' } }));
+  });
+
+  it('rejects a non-positive page', () => {
+    expectParseError(listSourceMapsRoute.params!.safeParse({ query: { page: '0' } }));
+  });
 });

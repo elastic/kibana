@@ -37,6 +37,13 @@ export function throwMappedSourceMapRouteError(error: unknown, fallbackMessage: 
     throw error;
   }
 
+  if ((error as NodeJS.ErrnoException)?.code === 'ERR_BUFFER_TOO_LARGE') {
+    throw Boom.internal(
+      'A stored source map exceeds the maximum supported size and cannot be listed',
+      error instanceof Error ? error : undefined
+    );
+  }
+
   if (isESClientError(error)) {
     throw boomifyWithStatus(error, error.meta.statusCode, fallbackMessage);
   }

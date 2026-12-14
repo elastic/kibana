@@ -1063,15 +1063,18 @@
             "in": "query",
             "description": "Page number",
             "schema": {
-              "type": "number"
+              "type": "number",
+              "minimum": 1
             }
           },
           {
             "name": "perPage",
             "in": "query",
-            "description": "Number of records per page",
+            "description": "Number of records per page (maximum 25)",
             "schema": {
-              "type": "number"
+              "type": "number",
+              "minimum": 1,
+              "maximum": 25
             }
           }
         ],
@@ -1161,7 +1164,7 @@
       },
       "post": {
         "summary": "Upload a source map",
-        "description": "Upload a source map for a specific service and version. You must have `all` Kibana privileges for the APM and User Experience feature.\nThe maximum payload size is `1mb`. If you attempt to upload a source map that exceeds the maximum payload size, you will get a 413 error. Before uploading source maps that exceed this default, change the maximum payload size allowed by Kibana with the `server.maxPayload` variable.\n",
+        "description": "Upload a source map for a specific service and version. You must have `all` Kibana privileges for the APM and User Experience feature.\nThe maximum payload size is `1mb`. If you attempt to upload a source map that exceeds the maximum payload size, you will get a 413 error. Before uploading source maps that exceed this default, change the maximum payload size allowed by Kibana with the `server.maxPayload` variable. Raising `server.maxPayload` also raises the memory Kibana may need when it processes stored source maps, so increase it only as far as needed, especially on small Kibana instances.\n",
         "operationId": "uploadSourceMap",
         "tags": [
           "APM sourcemaps"

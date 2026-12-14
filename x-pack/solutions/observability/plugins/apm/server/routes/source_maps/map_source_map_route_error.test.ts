@@ -152,6 +152,18 @@ describe('throwMappedSourceMapRouteError', () => {
     );
   });
 
+  it('maps oversized artifacts to a clear Boom.internal 500', () => {
+    const tooLarge = Object.assign(new RangeError('too large'), { code: 'ERR_BUFFER_TOO_LARGE' });
+    try {
+      throwMappedSourceMapRouteError(tooLarge, fallbackMessage);
+      fail('expected throw');
+    } catch (error) {
+      expect(Boom.isBoom(error)).toBe(true);
+      expect((error as Boom.Boom).output.statusCode).toBe(500);
+      expect((error as Boom.Boom).message).toContain('exceeds the maximum supported size');
+    }
+  });
+
   it('wraps unexpected errors as Boom.internal 500', () => {
     try {
       throwMappedSourceMapRouteError(new Error('boom'), fallbackMessage);
