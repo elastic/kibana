@@ -23,7 +23,7 @@ const managedBy = (packageName: string) => ({
 });
 
 const policyResponse = (name: string, meta?: Record<string, unknown>) =>
-  ({ [name]: { version: 1, policy: { phases: {}, ...(meta ? { _meta: meta } : {}) } } } as any);
+  ({ [name]: { version: 1, policy: { phases: {}, ...(meta ? { _meta: meta } : {}) } } }) as any;
 
 describe('deleteIlms', () => {
   let esClient: ReturnType<typeof elasticsearchServiceMock.createInternalClient>;

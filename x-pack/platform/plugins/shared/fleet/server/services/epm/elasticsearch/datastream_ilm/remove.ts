@@ -17,8 +17,7 @@ import { MAX_CONCURRENT_ILM_POLICIES_OPERATIONS } from '../../../../constants';
 const isPolicyOfPackage = (
   policy: { _meta?: Record<string, any> } | undefined,
   packageName: string
-): boolean =>
-  policy?._meta?.managed_by === 'fleet' && policy?._meta?.package?.name === packageName;
+): boolean => policy?._meta?.managed_by === 'fleet' && policy?._meta?.package?.name === packageName;
 
 const isNotFoundError = (error: unknown): boolean =>
   (error as { meta?: { statusCode?: number } } | undefined)?.meta?.statusCode === 404;

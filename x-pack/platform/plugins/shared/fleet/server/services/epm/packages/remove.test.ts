@@ -697,28 +697,28 @@ describe('deleteESAsset', () => {
       jest.mocked(deleteIlms).mockClear();
     });
 
-    it.each([ElasticsearchAssetType.ilmPolicy, ElasticsearchAssetType.dataStreamIlmPolicy] as const)(
-      'passes the package name when deleting a %s',
-      async (type) => {
-        const esClient = elasticsearchServiceMock.createInternalClient();
+    it.each([
+      ElasticsearchAssetType.ilmPolicy,
+      ElasticsearchAssetType.dataStreamIlmPolicy,
+    ] as const)('passes the package name when deleting a %s', async (type) => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
 
-        await deleteESAsset({ id: 'policy-1', type }, esClient, 'my_package');
+      await deleteESAsset({ id: 'policy-1', type }, esClient, 'my_package');
 
-        expect(deleteIlms).toHaveBeenCalledWith(esClient, ['policy-1'], 'my_package');
-      }
-    );
+      expect(deleteIlms).toHaveBeenCalledWith(esClient, ['policy-1'], 'my_package');
+    });
 
-    it.each([ElasticsearchAssetType.ilmPolicy, ElasticsearchAssetType.dataStreamIlmPolicy] as const)(
-      'refuses to delete a %s without the name of the package',
-      async (type) => {
-        const esClient = elasticsearchServiceMock.createInternalClient();
+    it.each([
+      ElasticsearchAssetType.ilmPolicy,
+      ElasticsearchAssetType.dataStreamIlmPolicy,
+    ] as const)('refuses to delete a %s without the name of the package', async (type) => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
 
-        await expect(deleteESAsset({ id: 'policy-1', type }, esClient)).rejects.toThrow(
-          `Cannot delete ${type} policy-1 without the name of its package`
-        );
-        expect(deleteIlms).not.toHaveBeenCalled();
-      }
-    );
+      await expect(deleteESAsset({ id: 'policy-1', type }, esClient)).rejects.toThrow(
+        `Cannot delete ${type} policy-1 without the name of its package`
+      );
+      expect(deleteIlms).not.toHaveBeenCalled();
+    });
 
     it('deleteESAssets passes the package name on to every asset', async () => {
       const esClient = elasticsearchServiceMock.createInternalClient();
