@@ -13,6 +13,10 @@ import { monaco } from '@kbn/code-editor';
 import { ReasonField, validateReasonTemplate } from './reason_field';
 import { createFormWrapper } from '../../test_utils';
 import { formatReasonTemplateError, parseReasonTemplate } from './parse_reason_template';
+import { useQueryColumns } from '../hooks/use_query_columns';
+
+jest.mock('../hooks/use_query_columns');
+const mockUseQueryColumns = jest.mocked(useQueryColumns);
 
 const mockContentListener = { dispose: jest.fn() };
 const mockEditor = {
@@ -69,6 +73,9 @@ describe('ReasonField', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseQueryColumns.mockReturnValue({ data: [] } as unknown as ReturnType<
+      typeof useQueryColumns
+    >);
     mockEditor.getModel.mockReturnValue(createModel(''));
     setModelMarkers = jest.spyOn(monaco.editor, 'setModelMarkers').mockImplementation();
     registerProvider = jest
@@ -229,6 +236,63 @@ describe('ReasonField', () => {
 
       expect(mockContentListener.dispose).toHaveBeenCalledTimes(1);
       expect(setModelMarkers).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('variables the query does not return', () => {
+    const mockColumns = (names: string[]) =>
+      mockUseQueryColumns.mockReturnValue({
+        data: names.map((name) => ({ name, type: 'keyword' })),
+      } as unknown as ReturnType<typeof useQueryColumns>);
+
+    it('warns about a variable that is not a column, without making the field invalid', () => {
+      mockColumns(['host.name']);
+      render(<ReasonField />, {
+        wrapper: createFormWrapper({ reason: { template: '{{ data.host.name }} {{ data.p95 }}' } }),
+      });
+
+      expect(screen.getByTestId('ruleReasonUnknownVariablesWarning')).toHaveTextContent('data.p95');
+      expect(screen.getByTestId('ruleReasonUnknownVariablesWarning')).not.toHaveTextContent(
+        'data.host.name'
+      );
+      expect(screen.getByTestId('ruleReasonInput')).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('warns about a variable outside the data and rule namespaces', () => {
+      mockColumns(['host.name']);
+      render(<ReasonField />, {
+        wrapper: createFormWrapper({ reason: { template: '{{ flight.delay }}' } }),
+      });
+
+      expect(screen.getByTestId('ruleReasonUnknownVariablesWarning')).toHaveTextContent(
+        'flight.delay'
+      );
+    });
+
+    it('does not warn when every variable is a column', () => {
+      mockColumns(['host.name', 'p95']);
+      render(<ReasonField />, {
+        wrapper: createFormWrapper({ reason: { template: '{{ data.host.name }} {{ data.p95 }}' } }),
+      });
+
+      expect(screen.queryByTestId('ruleReasonUnknownVariablesWarning')).not.toBeInTheDocument();
+    });
+
+    it('does not warn while the columns are not known', () => {
+      mockColumns([]);
+      render(<ReasonField />, {
+        wrapper: createFormWrapper({ reason: { template: '{{ data.p95 }}' } }),
+      });
+
+      expect(screen.queryByTestId('ruleReasonUnknownVariablesWarning')).not.toBeInTheDocument();
+    });
+
+    it('reads the columns without dropping the ones with no values', () => {
+      render(<ReasonField />, { wrapper: createFormWrapper() });
+
+      expect(mockUseQueryColumns).toHaveBeenCalledWith(
+        expect.objectContaining({ dropNullColumns: false })
+      );
     });
   });
 });

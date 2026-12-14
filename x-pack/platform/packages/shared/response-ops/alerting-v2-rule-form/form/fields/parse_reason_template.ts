@@ -61,6 +61,33 @@ export const parseReasonTemplate = (template: string): ReasonTemplateParseResult
   }
 };
 
+/** A variable the template reads: its root (`data`, `rule`...) and the rest of the path, dot-joined. */
+export interface ReasonTemplateReference {
+  root: string;
+  path: string;
+}
+
+/**
+ * The variables the template reads that it does not define itself (`assign` and `for` locals are
+ * left out), so `data.host.name` gives `{ root: 'data', path: 'host.name' }`. References the engine
+ * cannot resolve statically, like the `name` in `data[name]`, come back as their own variable. A
+ * template that does not parse has none.
+ */
+export const getReasonTemplateReferences = (template: string): ReasonTemplateReference[] => {
+  try {
+    return getEngine()
+      .globalVariableSegmentsSync(template)
+      .flatMap(([root, ...rest]) =>
+        typeof root === 'string' &&
+        rest.every((segment) => typeof segment === 'string' || typeof segment === 'number')
+          ? [{ root, path: rest.join('.') }]
+          : []
+      );
+  } catch {
+    return [];
+  }
+};
+
 /** Tells the user what to do about a parse error and keeps the engine message as the detail. */
 export const formatReasonTemplateError = (message: string): string =>
   i18n.translate('xpack.alertingV2.ruleForm.reasonInvalidTemplateError', {
