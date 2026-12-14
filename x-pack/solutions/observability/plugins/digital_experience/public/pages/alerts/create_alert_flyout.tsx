@@ -42,7 +42,6 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
   buildAlertRuleData,
   getAlertTemplateDefaults,
-  getErrorGroupId,
   isMobileAlertTemplate,
 } from '../../../common/alert_templates';
 import { CORE_WEB_VITAL_THRESHOLDS } from '../../../common/core_web_vitals';
@@ -189,18 +188,12 @@ export function CreateAlertFlyout({
   const [name, setName] = useState<string>(prefill.name ?? '');
   const [routingTags, setRoutingTags] = useState<string[]>([DIGITAL_EXPERIENCE_ALERT_TAG]);
   const [includeErrorGroupScope, setIncludeErrorGroupScope] = useState<boolean>(
-    prefill.errorType !== undefined || prefill.errorStacktrace !== undefined
+    prefill.errorType !== undefined || prefill.errorGroupId !== undefined
   );
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const errorGroupId = useMemo(
-    () =>
-      prefill.errorStacktrace !== undefined
-        ? getErrorGroupId(prefill.errorType ?? '', prefill.errorStacktrace)
-        : undefined,
-    [prefill.errorType, prefill.errorStacktrace]
-  );
+  const { errorGroupId } = prefill;
 
   const applyTemplateDefaults = useCallback(
     (

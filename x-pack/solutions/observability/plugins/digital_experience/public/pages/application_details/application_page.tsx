@@ -38,6 +38,7 @@ import { SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
 import { AlertsTab } from '../alerts/alerts_tab';
 import type { CreateAlertPrefill } from '../alerts/create_alert_context';
 import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
+import { useCreateSloMenuItem } from '../slos/use_create_slo_menu_item';
 import { ErrorsTab } from '../errors/errors_tab';
 import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
@@ -271,6 +272,9 @@ function WebApplicationPage({
         }
       : undefined
   );
+  const createSloMenuItem = useCreateSloMenuItem(
+    source === APPLICATION_SOURCE.otel && !isUnsupportedTab ? { serviceName } : undefined
+  );
   useEffect(() => {
     if (isUnsupportedTab) {
       history.replace(overviewPath);
@@ -361,11 +365,12 @@ function WebApplicationPage({
             ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
           },
           ...(createAlertMenuItem ? [createAlertMenuItem] : []),
+          ...(createSloMenuItem ? [createSloMenuItem] : []),
           ...settingsItems,
         ],
       };
     }
-    const items = [createAlertMenuItem, ...settingsItems].filter(
+    const items = [createAlertMenuItem, createSloMenuItem, ...settingsItems].filter(
       (item): item is NonNullable<typeof item> => item !== undefined
     );
     return items.length > 0 ? { items } : undefined;

@@ -29,6 +29,9 @@ import { getSchemaForAuthType } from '../../lib';
 import { sampleAuthSecrets } from '../sample_auth_secrets';
 import type { FieldUse } from './field_use';
 import { markReturned, recordSentFields, trackFieldUse } from './field_use';
+import { trackGraphQLFieldUse } from './graphql_field_use';
+import { isGraphQLOperation, matchedOperationOf } from './matched_operation';
+import { recordedActionsOf } from './recorded_actions';
 
 export interface ContractContextOptions extends EmulatorOptions {
   readonly connector: ConnectorSpec;
@@ -101,6 +104,20 @@ const parseJsonBody = (data: unknown): unknown => {
   }
 };
 
+// A GraphQL request carries its query in the body of a POST, and in the URL of a GET, with the
+// variables as JSON.
+const graphQLRequestOf = (method: string | undefined, body: unknown, url: URL): unknown => {
+  if (method?.toLowerCase() !== 'get') {
+    return body;
+  }
+  const variables = url.searchParams.get('variables');
+  return {
+    query: url.searchParams.get('query') ?? undefined,
+    operationName: url.searchParams.get('operationName') ?? undefined,
+    variables: variables === null ? undefined : parseJsonBody(variables),
+  };
+};
+
 // Not a jest mock, so the vendor API recorder can run outside jest.
 const silentLogger: Logger = {
   trace: () => {},
@@ -147,6 +164,39 @@ const holdWeakly = (target: Emulator): typeof fetch => {
     return held.fetch(input, init);
   };
 };
+
+// AWS STS speaks the awsQuery protocol, which the mock has no spec model for. AssumeRole only
+// authenticates the run, like a token request, so it is answered here rather than recorded.
+const STS_HOST_PATTERN = /^sts(\.[a-z0-9-]+)?\.amazonaws\.com$/;
+const STS_ASSUME_ROLE_RESPONSE = `<AssumeRoleResponse><AssumeRoleResult><Credentials>
+  <AccessKeyId>ASIACONTRACTMOCK</AccessKeyId>
+  <SecretAccessKey>contract-mock-temporary-secret</SecretAccessKey>
+  <SessionToken>contract-mock-session-token</SessionToken>
+  <Expiration>2999-01-01T00:00:00Z</Expiration>
+</Credentials></AssumeRoleResult></AssumeRoleResponse>`;
+
+// STS takes its action in the form body, so only an AssumeRole request gets the canned answer; any other
+// STS call goes on to the mock like every other request.
+const isAssumeRole = async (
+  input: Request | string | URL,
+  init?: RequestInit
+): Promise<boolean> => {
+  const body = input instanceof Request ? await input.clone().text() : init?.body;
+  return typeof body === 'string' && new URLSearchParams(body).get('Action') === 'AssumeRole';
+};
+
+const withStsAssumeRole =
+  (next: typeof fetch): typeof fetch =>
+  async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (STS_HOST_PATTERN.test(new URL(url).hostname) && (await isAssumeRole(input, init))) {
+      return new Response(STS_ASSUME_ROLE_RESPONSE, {
+        status: 200,
+        headers: { 'content-type': 'text/xml' },
+      });
+    }
+    return next(input, init);
+  };
 
 let guards = 0;
 let globalFetch: typeof fetch | undefined;
@@ -216,7 +266,7 @@ export const createContractContext = async ({
   const streamed = new WeakSet<object>();
   const client = axios.create({
     adapter: 'fetch',
-    env: { fetch: holdWeakly(mock) },
+    env: { fetch: withStsAssumeRole(holdWeakly(mock)) },
   });
   // Registered first, so it runs after the interceptors that connectors add.
   client.interceptors.request.use(async (requestConfig) => {
@@ -240,10 +290,25 @@ export const createContractContext = async ({
       return response;
     }
     // The operation this very request matched, recorded while it was in flight.
-    const matched =
-      response.request instanceof Request ? matchedOf.get(response.request) : undefined;
-    if (!matched || !('method' in matched)) {
+    const matched = matchedOperationOf(
+      response.request instanceof Request ? matchedOf.get(response.request) : undefined
+    );
+    if (!matched) {
       return response;
+    }
+    // A GraphQL response answers each root field the query selects, under its alias.
+    if (isGraphQLOperation(matched)) {
+      const request = graphQLRequestOf(
+        response.config.method,
+        parseJsonBody(response.config.data),
+        new URL(client.getUri(response.config))
+      );
+      return {
+        ...response,
+        data: trackGraphQLFieldUse(response.data, request, (field) =>
+          trackFields({ ...field, source: matched.source })
+        ),
+      };
     }
     const use = trackFields(matched);
     recordSentFields(parseJsonBody(response.config.data), use);
@@ -274,7 +339,7 @@ export const createContractContext = async ({
   };
 
   const runAction = async (name: string, input: unknown): Promise<unknown> => {
-    const action = connector.actions[name];
+    const action = recordedActionsOf(connector)[name];
     if (!action) {
       throw new Error(`${connector.metadata.id} has no action ${name}`);
     }

@@ -96,6 +96,7 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
         <JsErrorsPanel
           errors={response?.errors ?? []}
           hasMoreErrors={response?.hasMoreErrors}
+          histogramRange={response?.histogramRange}
           isLoading={isLoading}
           alertContext={{ serviceName, environment, filters: errorFilters }}
         />
