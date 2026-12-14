@@ -265,7 +265,6 @@ export default function (providerContext: FtrProviderContext) {
 
         await uploadAs(testUsers.fleet_all_int_all_manage_ilm, buf).expect(200);
       });
-
     });
 
     it('allows upload of package with security_rule asset for user with Fleet + SIEM all — 200', async () => {

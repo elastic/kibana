@@ -1725,9 +1725,9 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
       });
 
       const [, payload] = checker(security).atSpaces.mock.calls[0];
-      expect(payload.kibana.filter((action: string) => action === 'api:ml:canCreateJob')).toHaveLength(
-        1
-      );
+      expect(
+        payload.kibana.filter((action: string) => action === 'api:ml:canCreateJob')
+      ).toHaveLength(1);
     });
 
     it('gates an upgrade by the ML modules already installed', async () => {
