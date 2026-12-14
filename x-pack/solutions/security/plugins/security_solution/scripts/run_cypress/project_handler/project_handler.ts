@@ -62,6 +62,46 @@ export class ProjectHandler {
     });
   }
 
+  // Builds the image overrides for a new project from the environment variables set by the MKI pipelines.
+  protected getImageOverrides(commit?: string): ProductOverrides | undefined {
+    // When the quality gate runs there are no image overrides, unless it is running for the daily monitoring.
+    // The tests will be executed against the images which are already promoted to QA.
+    const monitoringQualityGate = process.env.KIBANA_MKI_QUALITY_GATE_MONITORING === '1';
+    const qualityGate = process.env.KIBANA_MKI_QUALITY_GATE === '1' && !monitoringQualityGate;
+    if (qualityGate) {
+      return undefined;
+    }
+
+    const overrides: ProductOverrides = {};
+
+    // KIBANA_DOCKER_IMAGE takes highest priority -- it is a fully qualified image tag.
+    const kibanaImageOverride = process.env.KIBANA_DOCKER_IMAGE;
+    const commitOverride = commit && commit !== '' ? commit : process.env.KIBANA_MKI_IMAGE_COMMIT;
+
+    if (kibanaImageOverride) {
+      this.log.info(`Overriding Kibana image with KIBANA_DOCKER_IMAGE: ${kibanaImageOverride}`);
+      overrides.kibana = { docker_image: kibanaImageOverride };
+    } else if (commitOverride) {
+      const shortCommit = commitOverride.substring(0, 12);
+      const kibanaImageFromCommit = `docker.elastic.co/kibana-ci/kibana-serverless:git-${shortCommit}`;
+      this.log.info(`Kibana Image Commit under test: ${process.env.KIBANA_MKI_IMAGE_COMMIT}!`);
+      this.log.info(`Overriding Kibana image in the MKI with ${kibanaImageFromCommit}`);
+      overrides.kibana = { docker_image: kibanaImageFromCommit };
+    }
+
+    // ELASTICSEARCH_DOCKER_IMAGE is a fully qualified image tag, applied independently of the Kibana image.
+    const elasticsearchImageOverride = process.env.ELASTICSEARCH_DOCKER_IMAGE;
+
+    if (elasticsearchImageOverride) {
+      this.log.info(
+        `Overriding Elasticsearch image with ELASTICSEARCH_DOCKER_IMAGE: ${elasticsearchImageOverride}`
+      );
+      overrides.elasticsearch = { docker_image: elasticsearchImageOverride };
+    }
+
+    return Object.keys(overrides).length > 0 ? overrides : undefined;
+  }
+
   // Method to invoke the create project API for serverless.
   async createSecurityProject(
     projectName: string,
