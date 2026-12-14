@@ -53,6 +53,7 @@ const runHandler = (endpoint: Endpoint, params?: unknown) => {
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    isCrossProjectSearch: () => false,
   });
 };
 

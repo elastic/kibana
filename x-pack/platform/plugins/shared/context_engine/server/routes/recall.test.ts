@@ -328,6 +328,18 @@ describe('recall routes', () => {
       expect(response.ok).toHaveBeenCalledWith({ body: emptyYamlResponse });
     });
 
+    it('passes no userId to the client when user_id is left out, so it recalls for the caller', async () => {
+      await callRoute({ query: 'Why is checkout slow?', include: ['ai_index:*'] });
+
+      expect(recallInput()).toEqual({
+        query: 'Why is checkout slow?',
+        userId: undefined,
+        include: ['ai_index:*'],
+        format: 'yaml',
+      });
+      expect(response.ok).toHaveBeenCalledWith({ body: emptyYamlResponse });
+    });
+
     it('forwards explicit yaml format to the client', async () => {
       const yamlResponse: RecallYamlResponse = {
         context:
@@ -482,6 +494,10 @@ describe('recall routes', () => {
       expect(validateBody(valid)).toEqual({ ...valid, format: 'yaml' });
     });
 
+    it('accepts a request without user_id', () => {
+      expect(() => validateBody({ query: 'q', include: ['session_events'] })).not.toThrow();
+    });
+
     it.each([
       [MIN_RECALL_TOKEN_BUDGET, 'yaml'],
       [MAX_RECALL_TOKEN_BUDGET, 'json'],
@@ -504,7 +520,6 @@ describe('recall routes', () => {
       ['a missing query', { user_id: 'u1', include: ['session_events'] }],
       ['a blank query', { ...valid, query: '   ' }],
       ['an over-long query', { ...valid, query: tooLong(MAX_RECALL_QUERY_LENGTH) }],
-      ['a missing user_id', { query: 'q', include: ['session_events'] }],
       ['a blank user_id', { ...valid, user_id: ' ' }],
       ['an over-long user_id', { ...valid, user_id: tooLong(MAX_MEMORY_USER_ID_LENGTH) }],
       ['a missing include', { query: 'q', user_id: 'u1' }],

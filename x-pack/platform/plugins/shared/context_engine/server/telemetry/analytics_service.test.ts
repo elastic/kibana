@@ -271,4 +271,104 @@ describe('ContextEngineAnalyticsService', () => {
       expect(logger.debug).toHaveBeenCalled();
     });
   });
+
+  describe('reportListMemories', () => {
+    it('reports a list memories event with the expected fields', () => {
+      service.reportListMemories({
+        outcome: 'success',
+        totalMs: 42,
+        sessionScoped: true,
+        memoriesReturned: 3,
+        limitReached: false,
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+      expect(analytics.reportEvent).toHaveBeenCalledWith(CONTEXT_ENGINE_EVENT_TYPES.ListMemories, {
+        outcome: 'success',
+        total_ms: 42,
+        session_scoped: true,
+        memories_returned: 3,
+        limit_reached: false,
+      });
+    });
+
+    it('omits the counts on failure', () => {
+      service.reportListMemories({
+        outcome: 'failure',
+        totalMs: 42,
+        sessionScoped: false,
+        errorType: 'Forbidden',
+      });
+
+      const [, payload] = analytics.reportEvent.mock.calls[0];
+      expect(payload).toEqual({
+        outcome: 'failure',
+        total_ms: 42,
+        session_scoped: false,
+        error_type: 'Forbidden',
+      });
+    });
+
+    it('does not propagate a throwing reportEvent', () => {
+      analytics.reportEvent.mockImplementation(() => {
+        throw new Error('EBT unavailable');
+      });
+
+      expect(() =>
+        service.reportListMemories({ outcome: 'success', totalMs: 42, sessionScoped: false })
+      ).not.toThrow();
+      expect(logger.debug).toHaveBeenCalled();
+    });
+  });
+
+  describe('reportAiIndexExport', () => {
+    it('reports an export event with the expected fields', () => {
+      service.reportAiIndexExport({
+        aiIndexId: 'my-index',
+        managed: false,
+        outcome: 'success',
+        totalMs: 42,
+        itemsWritten: 2,
+        bytesWritten: 512,
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+      expect(analytics.reportEvent).toHaveBeenCalledWith(CONTEXT_ENGINE_EVENT_TYPES.AiIndexExport, {
+        ai_index_id: 'my-index',
+        managed: false,
+        outcome: 'success',
+        total_ms: 42,
+        items_written: 2,
+        bytes_written: 512,
+      });
+    });
+
+    it('omits what is unknown when the export failed before its response started', () => {
+      service.reportAiIndexExport({
+        aiIndexId: 'my-index',
+        outcome: 'failure',
+        totalMs: 42,
+        errorType: 'AiIndexNotFoundError',
+      });
+
+      const [, payload] = analytics.reportEvent.mock.calls[0];
+      expect(payload).toEqual({
+        ai_index_id: 'my-index',
+        outcome: 'failure',
+        total_ms: 42,
+        error_type: 'AiIndexNotFoundError',
+      });
+    });
+
+    it('does not propagate a throwing reportEvent', () => {
+      analytics.reportEvent.mockImplementation(() => {
+        throw new Error('EBT unavailable');
+      });
+
+      expect(() =>
+        service.reportAiIndexExport({ aiIndexId: 'my-index', outcome: 'success', totalMs: 42 })
+      ).not.toThrow();
+      expect(logger.debug).toHaveBeenCalled();
+    });
+  });
 });

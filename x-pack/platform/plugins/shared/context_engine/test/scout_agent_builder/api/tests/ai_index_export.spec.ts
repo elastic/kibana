@@ -110,12 +110,14 @@ const revision = (id: string, timestamp: string, extra: Record<string, unknown> 
 });
 
 /** A data stream keeps every revision of a Knowledge Indicator; an export carries the latest. */
-const REVISION_DOCS = [
+const REVISION_DOCS: Array<Record<string, unknown>> = [
   revision('revised', '2026-09-01T00:00:00Z', { title: 'revised-v1' }),
   revision('revised', '2026-09-02T00:00:00Z', { title: 'revised-v2' }),
   revision('retired', '2026-09-01T00:00:00Z'),
   revision('retired', '2026-09-02T00:00:00Z', { governance: { lifecycle: { status: 'deleted' } } }),
   revision('single', '2026-09-01T00:00:00Z'),
+  // An export is keyed by the `id` field, so a document without one is left out.
+  { '@timestamp': '2026-09-01T00:00:00Z', type: 'index_metadata', title: 'no-id' },
 ];
 
 /** The documented caller: `contextEngine:read` plus ES `read` on the backing indices. */
@@ -309,7 +311,8 @@ apiTest.describe('context engine AI index export API', { tag: tags.stateful.clas
       );
 
       expect(header.snapshot.ai_index).toBe(DATA_STREAM_AI_INDEX_ID);
-      // `retired` was deleted by its latest revision, and `revised` is exported once.
+      // `retired` was deleted by its latest revision, `revised` is exported once, and the document
+      // without an `id` is left out.
       expect(items.map(({ id }) => id)).toStrictEqual(['revised', 'single']);
       expect(items[0]).toMatchObject({ id: 'revised', title: 'revised-v2' });
       expect(end).toStrictEqual({ end: { items: 2 } });

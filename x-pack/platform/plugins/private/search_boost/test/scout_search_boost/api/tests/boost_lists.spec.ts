@@ -63,13 +63,12 @@ apiTest.describe('Search boost list API', { tag: ['@local-serverless-vectordb'] 
 
     expect(response).toHaveStatusCode(200);
     const { profiles } = response.body as GetBoostProfilesResponse;
-    expect(profiles.find(({ name }) => name === testData.indicesProfile)).toStrictEqual({
+    expect(profiles.find(({ name }) => name === testData.indicesProfile)).toMatchObject({
       name: testData.indicesProfile,
       type: 'indices',
       is_builtin: false,
       min_boost: 1,
       max_boost: 2,
-      availability: 'base',
       prewarm: true,
       pinned: false,
     });

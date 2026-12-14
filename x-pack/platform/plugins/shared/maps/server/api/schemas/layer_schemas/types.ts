@@ -10,6 +10,7 @@ import type {
   attributionSchema,
   EMSVectorTileLayerSchema,
   heatmapLayerSchema,
+  joinSchema,
   layerGroupSchema,
   rasterLayerSchema,
   vectorLayerSchema,
@@ -18,6 +19,7 @@ import type {
 export type Attribution = z.output<typeof attributionSchema>;
 export type StoredEMSVectorTileLayer = z.output<typeof EMSVectorTileLayerSchema>;
 export type StoredHeatmapLayer = z.output<typeof heatmapLayerSchema>;
+export type StoredJoin = z.output<typeof joinSchema>;
 export type StoredLayerGroup = z.output<typeof layerGroupSchema>;
 export type StoredRasterLayer = z.output<typeof rasterLayerSchema>;
 export type StoredVectorLayer = z.output<typeof vectorLayerSchema>;

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { EuiThemeComputed } from '@elastic/eui';
 import {
   EuiButton,
@@ -33,6 +33,7 @@ import type {
   BoostProfile,
   BoostProfileType,
   BoostRule,
+  BoostRuleInput,
   BoostRuleListItem,
   BoostRuleMatch,
 } from '../../../common/types';
@@ -64,29 +65,45 @@ import {
   getPriorityTieError,
 } from './translations';
 
-export type BoostRuleInput = Pick<
-  BoostRule,
-  'name' | 'index_pattern' | 'boost_profile' | 'priority'
->;
+export type { BoostRuleInput } from '../../../common/types';
+
+/** What the rule flyout knows when "Create profile" is clicked. */
+export interface CreateProfileForRuleContext {
+  /** The type of the rule's selected profile, which the new profile starts with. */
+  type?: BoostProfileType;
+  /** Set when the rule can't switch types, so the new profile can't either. */
+  isRuleTypeLocked: boolean;
+  /** The rule's name, left out while a new rule has none. */
+  ruleName?: string;
+}
 
 export interface RuleFlyoutProps {
   /** The rule to edit. Without one, the flyout creates a rule. */
   rule?: BoostRule;
+  /** The profile a new rule starts with. */
+  initialProfileName?: string;
   profiles: readonly BoostProfile[];
   /** Every existing rule, to catch a duplicate name. */
   rules: readonly BoostRuleListItem[];
   /** The indices and data streams a rule can target, per type. */
   targets: Readonly<Record<BoostProfileType, readonly BoostRuleMatch[]>>;
   isSaving?: boolean;
+  /** Passed when saving finds that a boost rule already has the name. */
+  isNameTaken?: boolean;
   /** Passed when Elasticsearch rejects the current rule for a tie on save. */
   tiedRuleName?: string;
   /**
-   * Opens the profile flyout, with the type fixed when given. Resolves with the name of the profile
-   * it creates, which then gets selected.
+   * Opens the profile form. Resolves with the name of the profile it creates, which then gets
+   * selected, and focus returns to the "Create profile" link.
    */
-  onCreateProfile: (type?: BoostProfileType) => Promise<string | undefined>;
+  onCreateProfile: (context: CreateProfileForRuleContext) => Promise<string | undefined>;
   onSave: (rule: BoostRuleInput) => void;
   onClose: () => void;
+}
+
+export interface RuleFlyoutContentProps extends RuleFlyoutProps {
+  /** The id of the title, which labels the flyout the content is in. */
+  titleId: string;
 }
 
 interface RuleFormValues {
@@ -104,30 +121,38 @@ const getPriorityStyles = ({ base }: EuiThemeComputed) => css`
   width: ${base * 9}px;
 `;
 
-export const RuleFlyout = ({
+/**
+ * The header, body, and footer of the rule flyout, to show in a flyout that can also show the
+ * profile form in their place.
+ */
+export const RuleFlyoutContent = ({
   rule,
+  initialProfileName,
   profiles,
   rules,
   targets,
   isSaving = false,
+  isNameTaken = false,
   tiedRuleName,
+  titleId,
   onCreateProfile,
   onSave,
   onClose,
-}: RuleFlyoutProps) => {
+}: RuleFlyoutContentProps) => {
   const { euiTheme } = useEuiTheme();
-  const titleId = useGeneratedHtmlId({ prefix: 'searchBoostRuleFlyoutTitle' });
+  const createProfileLinkRef = useRef<HTMLAnchorElement | HTMLButtonElement>(null);
+  const [profileCreationCount, setProfileCreationCount] = useState(0);
   // The rule's type also comes from the rules list, in case its profile is gone.
   const lockedType = rule
     ? (profiles.find(({ name }) => name === rule.boost_profile)?.type ??
       rules.find(({ name }) => name === rule.name)?.type)
     : undefined;
 
-  const { control, handleSubmit, setError } = useForm<RuleFormValues>({
+  const { control, handleSubmit, setError, trigger } = useForm<RuleFormValues>({
     mode: 'onTouched',
     defaultValues: {
       name: rule?.name ?? '',
-      profileName: rule?.boost_profile ?? '',
+      profileName: rule?.boost_profile ?? initialProfileName ?? '',
       indexPattern: rule?.index_pattern ?? '',
       priority: String(rule?.priority ?? 0),
     },
@@ -160,6 +185,15 @@ export const RuleFlyout = ({
     },
   });
 
+  // A profile the user just created is selected before the list has it, so it fails the check
+  // until the list loads again.
+  const isProfileTouched = profileState.isTouched;
+  useEffect(() => {
+    if (isProfileTouched) {
+      trigger('profileName');
+    }
+  }, [profiles, isProfileTouched, trigger]);
+
   const { field: indexPatternField, fieldState: indexPatternState } = useController({
     control,
     name: 'indexPattern',
@@ -186,6 +220,19 @@ export const RuleFlyout = ({
     }
   }, [tiedRuleName, isSaving, setError]);
 
+  useEffect(() => {
+    if (isNameTaken && !isSaving && !rule) {
+      setError('name', { type: 'taken', message: NAME_TAKEN_ERROR }, { shouldFocus: true });
+    }
+  }, [isNameTaken, isSaving, rule, setError]);
+
+  // After the profile form closes, which can hide this content until the next render.
+  useEffect(() => {
+    if (profileCreationCount > 0) {
+      createProfileLinkRef.current?.focus();
+    }
+  }, [profileCreationCount]);
+
   const selectedProfile = profiles.find(({ name }) => name === profileField.value);
   const type = selectedProfile?.type;
 
@@ -201,10 +248,16 @@ export const RuleFlyout = ({
   );
 
   const createProfile = async () => {
-    const createdProfileName = await onCreateProfile(lockedType);
+    const ruleName = rule?.name ?? nameField.value.trim();
+    const createdProfileName = await onCreateProfile({
+      type: lockedType ?? type,
+      isRuleTypeLocked: lockedType !== undefined,
+      ruleName: ruleName || undefined,
+    });
     if (createdProfileName) {
       profileField.onChange(createdProfileName);
     }
+    setProfileCreationCount((count) => count + 1);
   };
 
   const save = ({ name, profileName, indexPattern, priority }: RuleFormValues) =>
@@ -216,12 +269,7 @@ export const RuleFlyout = ({
     });
 
   return (
-    <EuiFlyout
-      size="m"
-      aria-labelledby={titleId}
-      onClose={onClose}
-      data-test-subj="searchBoostRuleFlyout"
-    >
+    <>
       <EuiFlyoutHeader hasBorder>
         <EuiTitle size="s">
           <h2 id={titleId}>{rule ? getEditTitle(rule.name) : CREATE_TITLE}</h2>
@@ -258,6 +306,7 @@ export const RuleFlyout = ({
           labelAppend={
             <EuiText size="xs">
               <EuiLink
+                ref={createProfileLinkRef}
                 disabled={isSaving}
                 onClick={createProfile}
                 data-test-subj="searchBoostRuleFlyoutCreateProfile"
@@ -349,6 +398,7 @@ export const RuleFlyout = ({
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
               flush="left"
+              isDisabled={isSaving}
               onClick={onClose}
               data-test-subj="searchBoostRuleFlyoutCancel"
             >
@@ -367,6 +417,23 @@ export const RuleFlyout = ({
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutFooter>
+    </>
+  );
+};
+
+/** Creates or edits a boost rule, in a flyout of its own. */
+export const RuleFlyout = (props: RuleFlyoutProps) => {
+  const { onClose } = props;
+  const titleId = useGeneratedHtmlId({ prefix: 'searchBoostRuleFlyoutTitle' });
+
+  return (
+    <EuiFlyout
+      size="m"
+      aria-labelledby={titleId}
+      onClose={onClose}
+      data-test-subj="searchBoostRuleFlyout"
+    >
+      <RuleFlyoutContent {...props} titleId={titleId} />
     </EuiFlyout>
   );
 };
