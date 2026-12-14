@@ -684,7 +684,7 @@ describe('reportFlakySuiteIssues', () => {
       await run(github, { report: flakyReport([trackedTest()]), ...replacing });
 
       const [[, { body }]] = github.editIssue.mock.calls;
-      expect(body).toContain('`**.\n\nPreviously tracked in #43.\n\n### CI impact\n\n');
+      expect(body).toContain(' days.\n\nPreviously tracked in #43.\n\n### CI impact\n\n');
     });
 
     it('names a per-test issue it replaces in a comment right away, even when none is due', async () => {

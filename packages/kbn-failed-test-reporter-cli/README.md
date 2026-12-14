@@ -132,17 +132,17 @@ The body has three sections. **Summary** names the test and links the suite's fi
 tests, each with its
 [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)),
 with the rank of its worst test among the report's flaky tests by failed builds on `main` (when in
-the top 10): "We identified **`sorts by status`** in `Default status alert` as the **top 5 flaky
-test on `main`**." Under it, on one line, come the owners, the test's failure history and the
+the top 10) and the days of the window it failed on, on a branch of the report scope or a pull
+request: "We identified **`sorts by status`** in `Default status alert` as the **top 5 flaky
+test on `main`**, with failures on each of the last 7 days." The days are left out when a place it
+failed on records none. Under it, on one line, come the owners, the test's failure history and the
 issues it replaces ("Previously tracked in #N").
 
 **CI impact** says what the suite cost and where, in a sentence or two, for a reader who doesn't
 know the pipelines:
 
-- the pull requests its tests failed in and the branch builds they failed, by branch, and the days
-  of the window it failed on anywhere: "It failed in **183 pull requests** and **61 branch builds**
-  (`main` 42, `9.6` 19), on each of the last 7 days." The days are left out when a place it
-  failed on records none.
+- the pull requests its tests failed in and the branch builds they failed, by branch: "It failed
+  in **183 pull requests** and **61 branch builds** (`main` 42, `9.6` 19)."
 - for a suite that ran on several Scout targets, the environment it fails on, and where it ran
   without failing: "Almost all failures are on **stateful** (63 of 700 runs, against 2 of 454 on
   the local Serverless Security simulation), and none on Elastic Cloud or `9.5`." An environment

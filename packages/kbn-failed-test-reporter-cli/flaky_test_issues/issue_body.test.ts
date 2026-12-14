@@ -292,13 +292,12 @@ describe('renderFlakySuiteIssueBody', () => {
       )!;
       return renderFlakySuiteIssueBody(suite, { report });
     };
-    expect(rendered(4)).toContain(') as the **top 5 flaky test on `main`**.\n\n');
-    expect(rendered(10)).toContain(') as flaky.\n\n');
+    expect(rendered(4)).toContain(') as the **top 5 flaky test on `main`**, with failures on ');
+    expect(rendered(10)).toContain(') as flaky, with failures on ');
   });
 
-  it('says what it cost CI: the pull requests and the branch builds it failed in, and on how many days', () => {
+  it('says what it cost CI: the pull requests and the branch builds it failed in', () => {
     const { suite, report } = singleTestReport();
-    // the pull request pipeline of the fixture records no days, so the days are left out
     expect(renderFlakySuiteIssueBody(suite, { report })).toContain(
       '\n\n### CI impact\n\nIt failed in **1 pull request** and **49 builds** on `main`. '
     );
@@ -309,35 +308,59 @@ describe('renderFlakySuiteIssueBody', () => {
       'They failed in **4 pull requests** and **52 branch builds** (`main` 49, `9.2` 3). '
     );
 
-    const [main] = flakyTest().byBranch;
-    const failedOn = (failedDaysAgo: number[], branches = [main]) => {
-      const days = flakyReport([
-        flakyTest({
-          byBranch: branches.map((stats) => ({ ...stats, failedDaysAgo })),
-          errors: [{ ...flakyTest().errors[0], branches: ['main'] }],
-        }),
-      ]);
-      return renderFlakySuiteIssueBody(groupIntoSuites(days.flaky)[0], { report: days });
-    };
-    expect(failedOn([0, 1, 2, 3, 4, 5, 6])).toContain(
-      'It failed in **49 builds** on `main`, on each of the last 7 days. '
-    );
-    expect(failedOn([0, 3])).toContain(
-      'It failed in **49 builds** on `main`, on 2 of the last 7 days. '
-    );
     // more branches than the sentence names
+    const [main] = flakyTest().byBranch;
     const branch = (name: string, failedBuilds: number) => ({
       ...main,
       branch: name,
       failedBuilds,
     });
+    const branches = flakyReport([
+      flakyTest({
+        byBranch: [
+          branch('main', 9),
+          branch('9.6', 7),
+          branch('9.5', 5),
+          branch('9.4', 3),
+          branch('8.19', 1),
+        ],
+        errors: [{ ...flakyTest().errors[0], branches: ['main'] }],
+      }),
+    ]);
     expect(
-      failedOn(
-        [0],
-        [branch('main', 9), branch('9.6', 7), branch('9.5', 5), branch('9.4', 3), branch('8.19', 1)]
-      )
-    ).toContain(
-      'It failed in **25 branch builds** (`main` 9, `9.6` 7, `9.5` 5, +2 more), on 1 of the last 7 days. '
+      renderFlakySuiteIssueBody(groupIntoSuites(branches.flaky)[0], { report: branches })
+    ).toContain('It failed in **25 branch builds** (`main` 9, `9.6` 7, `9.5` 5, +2 more). ');
+  });
+
+  it('says in the summary on how many days of the window it failed, when the report records them', () => {
+    const [main] = flakyTest().byBranch;
+    const failedOn = (failedDaysAgo: number[] | undefined, count = 0) => {
+      const report = flakyReport([
+        ...others(count, 50),
+        flakyTest({ byBranch: [{ ...main, failedDaysAgo }] }),
+      ]);
+      const suite = groupIntoSuites(report.flaky).find(
+        (candidate) => candidate.filePath === SUITE_PATH
+      )!;
+      return renderFlakySuiteIssueBody(suite, { report });
+    };
+    expect(failedOn([0, 1, 2, 3, 4, 5, 6])).toContain(
+      ') as the **top 1 flaky test on `main`**, with failures on each of the last 7 days.\n\n'
+    );
+    expect(failedOn([0, 3])).toContain(
+      ') as the **top 1 flaky test on `main`**, with failures on 2 of the last 7 days.\n\n'
+    );
+    // below the ranks the summary names
+    expect(failedOn([0, 3], 10)).toContain(
+      ') as flaky, with failures on 2 of the last 7 days.\n\n'
+    );
+    // a report written before the days were recorded
+    expect(failedOn(undefined)).toContain(') as the **top 1 flaky test on `main`**.\n\n');
+
+    // the pull request pipeline of the fixture records no days, so the days are left out
+    const single = singleTestReport();
+    expect(renderFlakySuiteIssueBody(single.suite, { report: single.report })).toContain(
+      ') as the **top 1 flaky test on `main`**.\n\n'
     );
   });
 
@@ -363,7 +386,7 @@ describe('renderFlakySuiteIssueBody', () => {
     ) => {
       const report = flakyReport([flakyTest({ byTarget, byBranch })]);
       const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report });
-      return body.match(/ days\.(?: ([^\n]*))?\n\n<details>/)?.[1];
+      return body.match(/\nIt failed in [^\n]*? on `main`\.(?: ([^\n]*))?\n\n<details>/)?.[1];
     };
 
     // FIPS runs the same local targets; Elastic Cloud is named once when none of its targets failed
@@ -627,7 +650,9 @@ describe('renderFlakySuiteIssueBody', () => {
         `${strip(Array.from({ length: 7 }, () => '🟩'))} | 0&nbsp;of&nbsp;65 | - |`
     );
     // every place it failed on records its days: `main` on 5 of them, the pull requests on one more
-    expect(body).toContain('**49 builds** on `main`, on 6 of the last 7 days. ');
+    expect(body).toContain(
+      '**top 1 flaky test on `main`**, with failures on 6 of the last 7 days.'
+    );
   });
 
   it('has a row for the branches it ran on without failing, and marks the branches it is skipped on', () => {
@@ -1321,8 +1346,7 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
     const body = renderFlakySuiteIssueBody(suite, { report });
 
     expect(body).toContain(
-      'It failed in **1 pull request** and **5 branch builds** (`main` in `kibana-fips` 4, `main` 1), ' +
-        'on 5 of the last 7 days.'
+      'It failed in **1 pull request** and **5 branch builds** (`main` in `kibana-fips` 4, `main` 1).'
     );
     expect(body).toMatch(
       /\n\| `kibana-fips` · `main` \| [^|]+ \| 4&nbsp;of&nbsp;14&nbsp;\(29%\) \|/
