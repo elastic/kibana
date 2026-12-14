@@ -72,9 +72,7 @@ export const edotSDKSettings: RawSettingDefinition[] = [
         'An entry span is renamed to the first pattern that matches its entire name. ' +
         'Use `*` to match zero or more characters and `?` to match one character.',
     }),
-    includeAgents: [
-      'opentelemetry/python/elastic',
-    ],
+    includeAgents: ['opentelemetry/python/elastic'],
   },
   {
     key: 'infer_spans',
@@ -241,8 +239,6 @@ export const edotSDKSettings: RawSettingDefinition[] = [
         'Use the HTTP method and URL path to name HTTP server spans whose name contains only the method and whose route is unavailable. ' +
         'Use entry span name groups to consolidate names for paths that contain identifiers.',
     }),
-    includeAgents: [
-      'opentelemetry/python/elastic',
-    ],
+    includeAgents: ['opentelemetry/python/elastic'],
   },
 ];
