@@ -4015,8 +4015,11 @@ components:
               tags:
                 description: |
                   The words and phrases that help categorize cases. The array replaces the existing tags of the case, so include every tag that the case should keep. It can be an empty array.
-                allOf:
-                  - $ref: '#/components/schemas/case_tags'
+                type: array
+                maxItems: 200
+                items:
+                  type: string
+                  maxLength: 256
               title:
                 $ref: '#/components/schemas/case_title'
               closeReason:
