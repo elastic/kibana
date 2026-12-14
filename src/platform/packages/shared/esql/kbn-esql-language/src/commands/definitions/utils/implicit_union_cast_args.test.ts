@@ -24,6 +24,21 @@ const buildColumn = (name: string, originalTypes: string[]): ESQLColumnData => (
 const columns = new Map<string, ESQLColumnData>([
   ['metric', buildColumn('metric', ['aggregate_metric_double', 'double'])],
   ['mixed', buildColumn('mixed', ['aggregate_metric_double', 'long', 'integer'])],
+  [
+    'allNumeric',
+    buildColumn('allNumeric', [
+      'aggregate_metric_double',
+      'long',
+      'integer',
+      'unsigned_long',
+      'double',
+      'short',
+      'byte',
+      'float',
+      'half_float',
+      'scaled_float',
+    ]),
+  ],
   ['withKeyword', buildColumn('withKeyword', ['aggregate_metric_double', 'keyword'])],
   ['withCounter', buildColumn('withCounter', ['aggregate_metric_double', 'counter_double'])],
   ['onlyMetric', buildColumn('onlyMetric', ['aggregate_metric_double'])],
@@ -49,6 +64,7 @@ describe('implicit union casts', () => {
       ['count(metric)', 'long'],
       ['AVG(metric)', 'double'],
       ['avg(mixed)', 'double'],
+      ['avg(allNumeric)', 'double'],
     ])('types %s as %s', (query, expected) => {
       expect(getExpressionType(parseFunction(query), columns)).toBe(expected);
     });

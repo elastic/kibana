@@ -9,35 +9,23 @@
 
 import { isColumn, isIdentifier } from '@elastic/esql';
 import type { ESQLAstItem, ESQLColumn, ESQLIdentifier } from '@elastic/esql/types';
+import { castEsToKbnFieldTypeName, KBN_FIELD_TYPES } from '@kbn/field-types';
 import { implicitUnionCasts } from '@elastic/esql-definitions/implicit-union-casts';
 import type { ESQLColumnData } from '../../registry/types';
+import { comparisonFunctions } from '../all_operators';
+import { EsqlFunctionNames } from '../generated/function_names';
 import { isFieldType, type SupportedDataType } from '../types';
 import { getColumnForASTNode } from './shared';
 
-const NUMERIC_ORIGINAL_TYPES: ReadonlySet<string> = new Set([
-  'long',
-  'integer',
-  'unsigned_long',
-  'double',
-  'short',
-  'byte',
-  'float',
-  'half_float',
-  'scaled_float',
-]);
-
-const OPERATOR_FUNCTION_NAMES: Readonly<Record<string, string>> = {
-  '==': 'equals',
-  '!=': 'not_equals',
-  '>': 'greater_than',
-  '>=': 'greater_than_or_equal',
-  '<': 'less_than',
-  '<=': 'less_than_or_equal',
-};
-
-const COMPARISON_FUNCTION_NAMES: ReadonlySet<string> = new Set(
-  Object.values(OPERATOR_FUNCTION_NAMES)
+const COMPARISON_FUNCTION_NAMES: ReadonlyMap<string, string> = new Map(
+  comparisonFunctions.map(({ name }) => {
+    const [enumKey] = Object.entries(EsqlFunctionNames).find(([, value]) => value === name) ?? [];
+    return [name, (enumKey ?? name).toLowerCase()];
+  })
 );
+
+const isNumericOriginalType = (type: string): boolean =>
+  castEsToKbnFieldTypeName(type) === KBN_FIELD_TYPES.NUMBER;
 
 /**
  * Returns the type Elasticsearch reads a conflicting column as when `functionName` is called on it,
@@ -55,9 +43,10 @@ const getImplicitUnionCastType = (
   }
 
   const lowerCased = functionName.toLowerCase();
-  const name = OPERATOR_FUNCTION_NAMES[lowerCased] ?? lowerCased;
+  const comparisonName = COMPARISON_FUNCTION_NAMES.get(lowerCased);
+  const name = comparisonName ?? lowerCased;
 
-  if (argIndex !== 0 && !COMPARISON_FUNCTION_NAMES.has(name)) {
+  if (argIndex !== 0 && comparisonName === undefined) {
     return undefined;
   }
 
@@ -70,7 +59,7 @@ const getImplicitUnionCastType = (
 
     const others = originalTypes.filter((type) => type !== inputType);
 
-    return others.length > 0 && others.every((type) => NUMERIC_ORIGINAL_TYPES.has(type));
+    return others.length > 0 && others.every(isNumericOriginalType);
   });
 
   return isFieldType(cast?.unionType) ? cast?.unionType : undefined;
