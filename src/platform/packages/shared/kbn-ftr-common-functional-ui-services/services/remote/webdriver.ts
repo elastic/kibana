@@ -244,8 +244,7 @@ async function attemptToCreateCommand(
         // only set here, where the driver being resolved is chromedriver.
         if (process.env.TEST_CHROMEDRIVER_MIRROR_URL) {
           process.env.SE_DRIVER_MIRROR_URL = process.env.TEST_CHROMEDRIVER_MIRROR_URL;
-          // Selenium Manager fails rather than falling back when a mirror is unreachable, so this
-          // line is also the record that the driver came from the cache.
+          // Recorded so a run shows whether the driver came from the proxy cache or upstream.
           log.info(`[webdriver] chromedriver mirror: ${process.env.SE_DRIVER_MIRROR_URL}`);
         }
 

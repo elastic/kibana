@@ -21,11 +21,7 @@ import {
   getColumnTimeShiftWarnings,
 } from '../time_shift_utils';
 
-export function setTimeShift(
-  columnId: string,
-  layer: FormBasedLayer,
-  timeShift: string | undefined
-) {
+function setTimeShift(columnId: string, layer: FormBasedLayer, timeShift: string | undefined) {
   const trimmedTimeShift = timeShift?.trim();
   const currentColumn = layer.columns[columnId];
   const label = currentColumn.customLabel

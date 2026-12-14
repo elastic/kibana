@@ -54,6 +54,7 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'withFailedRequests',
   'withFrustration',
   'withReplay',
+  'withoutUser',
   'frustrationTarget',
   'frustrationPage',
   'duration',
@@ -116,6 +117,13 @@ const pathOf = ({ serviceName, tab, report }: DigitalExperienceLocatorParams): s
   return tab === 'reports' && isReport(report)
     ? `${application}/reports/${report}`
     : `${application}/${tab}`;
+};
+
+/** Relative `/app/...` path of a Digital Experience location, matching `DigitalExperienceLocatorDefinition`. */
+export const buildDigitalExperienceAppPath = (params: DigitalExperienceLocatorParams): string => {
+  const search = qs.stringify(pickLocatorQuery(params));
+  const path = search ? `${pathOf(params)}?${search}` : pathOf(params);
+  return `/app/${DIGITAL_EXPERIENCE_FEATURE_ID}${path}`;
 };
 
 export class DigitalExperienceLocatorDefinition implements LocatorDefinition<DigitalExperienceLocatorParams> {

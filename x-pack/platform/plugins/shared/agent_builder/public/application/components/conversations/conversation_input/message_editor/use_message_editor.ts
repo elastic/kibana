@@ -18,6 +18,7 @@ import { serializeEditorContent } from './serialize';
 import {
   createImagePlaceholderElement,
   getPlaceholderNamesFromElement,
+  insertImagePlaceholderChip,
   removePlaceholderByName as removePlaceholderByNameFromDom,
 } from './image_placeholder';
 import { getTextBeforeCursor } from './command_menu/utils/get_text_before_cursor';
@@ -54,10 +55,22 @@ export interface MessageEditorController {
   setContent: (text: string) => void;
   clear: () => void;
   insertText: (text: string) => void;
+  /** Inserts an image placeholder chip at the caret, or at the end when the caret is outside */
+  insertImagePlaceholder: (label: string) => void;
   isEmpty: boolean;
   getPlaceholderNames: () => string[];
   removePlaceholderByName: (name: string) => void;
 }
+
+// Focuses the editor without losing the caret: when it was outside the editor, it goes to the end.
+const focusEditorKeepingCaret = (editor: HTMLDivElement): void => {
+  // Checked before focus(), because focus() moves the caret to the start of the editor
+  const isCaretInside = editor.contains(window.getSelection()?.anchorNode ?? null);
+  editor.focus();
+  if (!isCaretInside) {
+    placeCursorAtEnd(editor);
+  }
+};
 
 // The limit applies to what is sent, and image placeholders and command badges serialize to
 // markdown links longer than the text they display. Falls back to the displayed length for a
@@ -258,15 +271,19 @@ const useMessageEditorController = ({
         if (!editor) {
           return;
         }
-        // Checked before focus(), because focus() moves the caret to the start of the editor
-        const isCaretInside = editor.contains(window.getSelection()?.anchorNode ?? null);
-        editor.focus();
-        if (!isCaretInside) {
-          placeCursorAtEnd(editor);
-        }
+        focusEditorKeepingCaret(editor);
         const textBefore = getTextBeforeCursor(editor);
         const needsSpace = !isAtWordBoundary(textBefore, textBefore.length);
         insertNodeAtCursor(document.createTextNode(`${needsSpace ? ' ' : ''}${text}`));
+        notifyInput();
+      },
+      insertImagePlaceholder: (label: string) => {
+        const editor = ref.current;
+        if (!editor) {
+          return;
+        }
+        focusEditorKeepingCaret(editor);
+        insertImagePlaceholderChip(label);
         notifyInput();
       },
       getPlaceholderNames: () => (ref.current ? getPlaceholderNamesFromElement(ref.current) : []),
