@@ -25,6 +25,18 @@ export interface FieldPopoverProps extends EuiPopoverProps {
   renderFooter?: () => React.ReactNode;
 }
 
+// Render callbacks can use hooks. Call them from a child so those hooks belong to
+// this component, which mounts only while the popover is open.
+const PopoverSlot = ({ render }: { render: () => React.ReactNode }) => {
+  try {
+    return <>{render()}</>;
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error(error);
+    return null;
+  }
+};
+
 export const FieldPopover: React.FC<FieldPopoverProps> = ({
   isOpen,
   closePopover,
@@ -63,32 +75,17 @@ export const FieldPopover: React.FC<FieldPopoverProps> = ({
     };
   }, [closePopover, isOpen]);
 
-  let header: React.ReactNode | null = null;
-  let content: React.ReactNode | null = null;
-  let footer: React.ReactNode | null = null;
-
-  if (isOpen) {
-    try {
-      header = renderHeader?.() || null;
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error(error);
-    }
-
-    try {
-      content = renderContent?.() || null;
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error(error);
-    }
-
-    try {
-      footer = renderFooter?.() || null;
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error(error);
-    }
-  }
+  const header = renderHeader ? (
+    renderContent ? (
+      <EuiPopoverTitle>
+        <PopoverSlot render={renderHeader} />
+      </EuiPopoverTitle>
+    ) : (
+      <PopoverSlot render={renderHeader} />
+    )
+  ) : null;
+  const content = renderContent ? <PopoverSlot render={renderContent} /> : null;
+  const footer = renderFooter ? <PopoverSlot render={renderFooter} /> : null;
 
   return (
     <EuiPopover
@@ -107,19 +104,13 @@ export const FieldPopover: React.FC<FieldPopoverProps> = ({
     >
       {isOpen && (
         <EuiFlexGroup gutterSize="none" direction="column" css={styles.popoverContentContainer}>
-          {Boolean(header) && (
-            <EuiFlexItem grow={false}>
-              {content ? <EuiPopoverTitle>{header}</EuiPopoverTitle> : header}
-            </EuiFlexItem>
-          )}
-          {content ? (
+          {header && <EuiFlexItem grow={false}>{header}</EuiFlexItem>}
+          {content && (
             <EuiFlexItem className="eui-yScrollWithShadows" css={styles.popoverContent}>
               {content}
             </EuiFlexItem>
-          ) : (
-            content
           )}
-          {Boolean(footer) && <EuiFlexItem grow={false}>{footer}</EuiFlexItem>}
+          {footer && <EuiFlexItem grow={false}>{footer}</EuiFlexItem>}
         </EuiFlexGroup>
       )}
     </EuiPopover>
