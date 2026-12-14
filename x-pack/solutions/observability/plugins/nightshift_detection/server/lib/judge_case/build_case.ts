@@ -249,6 +249,8 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
       return {
         event: plan.summary,
         relation: candidate.relation,
+        via: candidate.via,
+        minutes_apart: candidate.minutes_apart,
         score: candidate.score,
         reasons: candidate.reasons.slice(0, MAX_REASONS).map(cutFreeText),
       };

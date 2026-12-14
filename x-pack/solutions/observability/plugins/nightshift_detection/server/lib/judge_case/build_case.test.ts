@@ -70,6 +70,7 @@ const member = (hash: string, title = `member ${hash}`): CaseMember => ({
   group_hash: hash,
   title,
   evidence_esql: `FROM ${hash}`,
+  source_id: 'source-1',
   entity: { type: 'service', name: hash },
   strategy: 'known_failures',
   unit: 'count',
@@ -88,7 +89,9 @@ const event = (id: string, members: CaseMember[], extra: Partial<CaseEvent> = {}
 const candidate = (ev: CaseEvent, reasons: string[] = ['same service']): CaseCandidate => ({
   event: ev,
   relation: 'same_entity',
-  score: 0.9,
+  via: 'checkout',
+  minutes_apart: 4,
+  score: 4,
   reasons,
 });
 
@@ -169,7 +172,9 @@ describe('buildCase', () => {
     ]);
     expect(candidates[0]).toMatchObject({
       relation: 'same_entity',
-      score: 0.9,
+      via: 'checkout',
+      minutes_apart: 4,
+      score: 4,
       reasons: ['same service'],
     });
     expect(JSON.stringify(candidates)).not.toContain('evidence_esql');
