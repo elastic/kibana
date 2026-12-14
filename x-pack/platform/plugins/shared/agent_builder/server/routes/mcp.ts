@@ -160,7 +160,7 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
         let transport: KibanaMcpHttpTransport | undefined;
         let server: McpServer | undefined;
 
-        const { tools: toolService, spaces, auditLogService } = getInternalServices();
+        const { tools: toolService, auditLogService } = getInternalServices();
 
         const isToolCall = isToolCallRequest(request.body);
         const startTime = performance.now();
@@ -274,7 +274,7 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
             return mcpResponse;
           };
 
-          const spaceId = getCurrentSpaceId({ request, spaces });
+          const spaceId = getCurrentSpaceId({ request });
           const { uiSettings } = await ctx.core;
           const privacySettings = await loadTracingPrivacySettings({
             uiSettingsClient: uiSettings.client,

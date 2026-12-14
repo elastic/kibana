@@ -101,6 +101,7 @@ describe('MCP route — tool calls', () => {
       path: '/api/agent_builder/mcp',
       headers: { 'content-type': 'application/json', 'user-agent': USER_AGENT, ...headers },
       body,
+      spaceId: SPACE_ID,
     });
 
   const handle = async (
@@ -274,7 +275,6 @@ describe('MCP route — tool calls', () => {
       getInternalServices: () => ({
         auditLogService: { logMcpToolCall },
         tools: { getRegistry: jest.fn().mockResolvedValue(registry) },
-        spaces: { spacesService: { getSpaceId: () => SPACE_ID } },
       }),
     } as unknown as RouteDependencies);
   });
