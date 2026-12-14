@@ -23,8 +23,10 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import type { ObservabilityOnboardingAppServices } from '../..';
+import { ApiEndpointId } from '../../../common/api_endpoints';
 import { LogoIcon } from '../shared/logo_icon';
 import { ApiKeyField } from './api_key_field';
 import { EndpointField } from './endpoint_field';
@@ -40,6 +42,20 @@ const MANAGED_INPUTS_DOCS_LINK = 'https://ela.st/managed-inputs';
 
 const API_ENDPOINTS_SECTION_ID = 'apiEndpoints';
 const TITLE_ID = `${API_ENDPOINTS_SECTION_ID}Title`;
+
+/**
+ * Reads the deep link params set by the onboarding locator:
+ * `?section=apiEndpoints[&endpoint=<id>]`.
+ */
+function useDeepLinkParams() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const isSectionRequested = params.get('section') === API_ENDPOINTS_SECTION_ID;
+  return {
+    isSectionRequested,
+    requestedEndpointId: isSectionRequested ? params.get('endpoint') ?? undefined : undefined,
+  };
+}
 
 export interface ApiEndpointsProps {
   /** Heading tag for the section title. Defaults to `h3`, V2 passes `h2`. */
@@ -65,6 +81,19 @@ export const ApiEndpoints = ({ titleTag: TitleTag = 'h3' }: ApiEndpointsProps) =
   const canCreateApiKey = Boolean(application.capabilities.api_keys?.save);
   const [selectedEndpointId, setSelectedEndpointId] = useState<string | undefined>(undefined);
   const [apiKeysManagementUrl, setApiKeysManagementUrl] = useState<string | undefined>(undefined);
+  const { isSectionRequested, requestedEndpointId } = useDeepLinkParams();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const hasFocusedFromDeepLink = useRef(false);
+  const hasEndpoints = endpoints.length > 0;
+
+  useEffect(() => {
+    if (!isSectionRequested || !hasEndpoints || hasFocusedFromDeepLink.current) {
+      return;
+    }
+    hasFocusedFromDeepLink.current = true;
+    titleRef.current?.scrollIntoView?.({ block: 'start' });
+    titleRef.current?.focus({ preventScroll: true });
+  }, [isSectionRequested, hasEndpoints]);
 
   useEffect(() => {
     const locator = share.url.locators.get('MANAGEMENT_APP_LOCATOR');
@@ -75,8 +104,29 @@ export const ApiEndpoints = ({ titleTag: TitleTag = 'h3' }: ApiEndpointsProps) =
     return null;
   }
 
+  // A deep-linked endpoint selects its tab, or the tab that lists it (vendor endpoints).
+  const deepLinkedTab = requestedEndpointId
+    ? endpoints.find(
+        (endpoint) =>
+          endpoint.id === requestedEndpointId ||
+          endpoint.additionalEndpoints.some((vendor) => vendor.id === requestedEndpointId)
+      )
+    : undefined;
+  const isDeepLinkedEndpointInPopover = popoverEndpoints.some(
+    (vendor) => vendor.id === requestedEndpointId
+  );
+  const showDeepLinkUnavailable =
+    Boolean(requestedEndpointId) &&
+    !deepLinkedTab &&
+    !isDeepLinkedEndpointInPopover &&
+    selectedEndpointId === undefined;
+
   const selectedEndpoint =
-    endpoints.find((endpoint) => endpoint.id === selectedEndpointId) ?? endpoints[0];
+    endpoints.find((endpoint) => endpoint.id === selectedEndpointId) ??
+    deepLinkedTab ??
+    endpoints[0];
+  const isManagedBulkEndpoint =
+    selectedEndpoint.id === ApiEndpointId.Elasticsearch && selectedEndpoint.usesManagedInput;
 
   const selectedEndpointUsesManagedInput = selectedEndpoint.usesManagedInput;
   const openInApiKeysLabel = i18n.translate(
@@ -103,7 +153,7 @@ export const ApiEndpoints = ({ titleTag: TitleTag = 'h3' }: ApiEndpointsProps) =
       <EuiHorizontalRule margin="xl" />
       <section id={API_ENDPOINTS_SECTION_ID} aria-labelledby={TITLE_ID}>
         <EuiTitle size="s">
-          <TitleTag id={TITLE_ID}>
+          <TitleTag id={TITLE_ID} ref={titleRef} tabIndex={-1}>
             {i18n.translate('xpack.observability_onboarding.apiEndpoints.title', {
               defaultMessage: 'Connect directly to the endpoint',
             })}
@@ -213,6 +263,24 @@ export const ApiEndpoints = ({ titleTag: TitleTag = 'h3' }: ApiEndpointsProps) =
               />
             </>
           )}
+          {showDeepLinkUnavailable && (
+            <>
+              <EuiSpacer size="m" />
+              <EuiCallOut
+                color="primary"
+                iconType="info"
+                size="s"
+                title={i18n.translate(
+                  'xpack.observability_onboarding.apiEndpoints.deepLinkUnavailableTitle',
+                  {
+                    defaultMessage:
+                      "The endpoint in your link isn't available for this project. Choose one of the endpoints above.",
+                  }
+                )}
+                data-test-subj="observabilityOnboardingApiEndpointsDeepLinkUnavailable"
+              />
+            </>
+          )}
           <SecurityCallout
             wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[selectedEndpoint.id])}
             hasApiKey={Boolean(encodedApiKeys[selectedEndpoint.id])}
@@ -222,7 +290,29 @@ export const ApiEndpoints = ({ titleTag: TitleTag = 'h3' }: ApiEndpointsProps) =
           <EuiSpacer size="m" />
           <EuiFlexGroup direction={isMobile ? 'column' : 'row'} gutterSize="s" responsive={false}>
             <EuiFlexItem>
-              <EndpointField url={selectedEndpoint.url} isLoading={isLoading} />
+              <EndpointField
+                url={selectedEndpoint.url}
+                isLoading={isLoading}
+                label={
+                  isManagedBulkEndpoint
+                    ? i18n.translate(
+                        'xpack.observability_onboarding.apiEndpoints.managedBulkEndpointLabel',
+                        { defaultMessage: 'Managed bulk endpoint' }
+                      )
+                    : undefined
+                }
+                helpText={
+                  isManagedBulkEndpoint
+                    ? i18n.translate(
+                        'xpack.observability_onboarding.apiEndpoints.managedBulkEndpointHelpText',
+                        {
+                          defaultMessage:
+                            'Bulk writes to logs, metrics and traces. Accepted into a queue, then indexed, so data can take a moment to appear.',
+                        }
+                      )
+                    : undefined
+                }
+              />
             </EuiFlexItem>
             <EuiFlexItem>
               <ApiKeyField

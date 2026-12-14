@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { I18nProvider } from '@kbn/i18n-react';
+import { MemoryRouter } from 'react-router-dom';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { ApiEndpointId } from '../../../common/api_endpoints';
 import { ApiEndpoints } from './api_endpoints';
@@ -53,11 +54,13 @@ const mockUseApiEndpoints = useApiEndpoints as jest.MockedFunction<typeof useApi
 const mockUseApiKeys = useApiKeys as jest.MockedFunction<typeof useApiKeys>;
 const mockUseKibana = useKibana as jest.MockedFunction<typeof useKibana>;
 
-const renderApiEndpoints = () =>
+const renderApiEndpoints = (initialEntry = '/') =>
   render(
-    <I18nProvider>
-      <ApiEndpoints />
-    </I18nProvider>
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <I18nProvider>
+        <ApiEndpoints />
+      </I18nProvider>
+    </MemoryRouter>
   );
 
 describe('ApiEndpoints', () => {
@@ -122,9 +125,11 @@ describe('ApiEndpoints', () => {
 
   it('renders the section title as an h2 when titleTag="h2" is passed, for the V2 page', () => {
     render(
-      <I18nProvider>
-        <ApiEndpoints titleTag="h2" />
-      </I18nProvider>
+      <MemoryRouter>
+        <I18nProvider>
+          <ApiEndpoints titleTag="h2" />
+        </I18nProvider>
+      </MemoryRouter>
     );
 
     expect(
@@ -416,5 +421,101 @@ describe('ApiEndpoints', () => {
     expect(screen.getByTestId('endpointFieldStub-vercel-popover')).toBeInTheDocument();
     expect(screen.getByTestId('apiKeyFieldStub-supabase-popover')).toBeInTheDocument();
     expect(screen.getByTestId('apiKeyFieldStub-vercel-popover')).toBeInTheDocument();
+  });
+
+  describe('deep link', () => {
+    const threeTabs = {
+      endpoints: [
+        {
+          id: ApiEndpointId.Prometheus,
+          label: 'Prometheus',
+          url: 'https://otlp.example.com/sources/prometheus-remote-write/_default_/api/v1/write',
+          usesManagedInput: true,
+          additionalEndpoints: [],
+        },
+        {
+          id: ApiEndpointId.OpenTelemetry,
+          label: 'OpenTelemetry',
+          url: 'https://otlp.example.com',
+          usesManagedInput: true,
+          additionalEndpoints: [
+            {
+              id: ApiEndpointId.Supabase,
+              cardTitle: 'Supabase',
+              fieldLabel: 'Supabase logs endpoint',
+              url: 'https://otlp.example.com/sources/supabase',
+            },
+          ],
+        },
+        {
+          id: ApiEndpointId.Elasticsearch,
+          label: 'Elasticsearch',
+          euiIconType: 'logoElasticsearch',
+          url: 'https://otlp.example.com:443/_es',
+          usesManagedInput: true,
+          additionalEndpoints: [],
+        },
+      ],
+      popoverEndpoints: [],
+      isLoading: false,
+      isError: false,
+      isForbidden: false,
+    } as unknown as ReturnType<typeof useApiEndpoints>;
+
+    beforeEach(() => {
+      mockUseApiEndpoints.mockReturnValue(threeTabs);
+    });
+
+    it('focuses the section heading when the link names the section', () => {
+      renderApiEndpoints('/?section=apiEndpoints');
+
+      expect(
+        screen.getByRole('heading', { name: 'Connect directly to the endpoint' })
+      ).toHaveFocus();
+    });
+
+    it('does not move focus without the section param', () => {
+      renderApiEndpoints('/');
+
+      expect(
+        screen.getByRole('heading', { name: 'Connect directly to the endpoint' })
+      ).not.toHaveFocus();
+    });
+
+    it('selects the linked endpoint tab', () => {
+      renderApiEndpoints('/?section=apiEndpoints&endpoint=elasticsearch');
+
+      expect(
+        screen.getByTestId(`observabilityOnboardingApiEndpointTab-${ApiEndpointId.Elasticsearch}`)
+      ).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('selects the tab that lists a linked vendor endpoint', () => {
+      renderApiEndpoints('/?section=apiEndpoints&endpoint=supabase');
+
+      expect(
+        screen.getByTestId(`observabilityOnboardingApiEndpointTab-${ApiEndpointId.OpenTelemetry}`)
+      ).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('explains when the linked endpoint is not available', () => {
+      renderApiEndpoints('/?section=apiEndpoints&endpoint=vercel');
+
+      expect(
+        screen.getByTestId('observabilityOnboardingApiEndpointsDeepLinkUnavailable')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId(`observabilityOnboardingApiEndpointTab-${ApiEndpointId.Prometheus}`)
+      ).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('labels the managed _bulk endpoint as the managed bulk endpoint', () => {
+      renderApiEndpoints('/?section=apiEndpoints&endpoint=elasticsearch');
+
+      expect(screen.getByTestId('endpointFieldStub')).toHaveAttribute(
+        'data-label',
+        'Managed bulk endpoint'
+      );
+    });
   });
 });
