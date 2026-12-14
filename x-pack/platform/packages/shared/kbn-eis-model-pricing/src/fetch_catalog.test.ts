@@ -73,6 +73,18 @@ describe('fetchEisPriceCatalog', () => {
     ).rejects.toThrow('too large');
   });
 
+  it('releases the response body when the catalog is rejected before it is read', async () => {
+    const cancel = jest.fn(async () => {});
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    await expect(
+      fetchEisPriceCatalog({
+        fetchFn: async () => ({ ok: false, status: 503, headers: { get: () => null }, body }),
+        now,
+      })
+    ).rejects.toThrow('status 503');
+    expect(cancel).toHaveBeenCalled();
+  });
+
   it('counts the body limit in bytes rather than characters', async () => {
     // Three characters but four bytes past the catalog, as "é" is two bytes in UTF-8.
     const body = `${JSON.stringify(catalog)}  é`;

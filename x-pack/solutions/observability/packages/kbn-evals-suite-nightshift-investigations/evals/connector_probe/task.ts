@@ -69,13 +69,16 @@ export const runConnectorProbe = async (
       ({ type }) =>
         type === ChatEventType.conversationCreated || type === ChatEventType.conversationUpdated
     )?.data?.conversation_id;
-    const traceIds = typeof round.trace_id === 'string' ? [round.trace_id] : (round.trace_id ?? []);
+    const traceIds = (
+      typeof round.trace_id === 'string' ? [round.trace_id] : (round.trace_id ?? [])
+    ).filter(Boolean);
     return {
       case_id: caseId,
       query: question,
       response: round.response.message,
       conversation_id: conversationId,
-      traceId: traceIds.filter(Boolean).at(-1),
+      traceId: traceIds.at(-1),
+      traceIds,
       duration_ms: Date.now() - started,
       tool_call_trajectory: extractToolCallTrajectory([{ steps: round.steps }]).map((step) => ({
         ...step,

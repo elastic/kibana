@@ -121,13 +121,22 @@ const parseRow = (row: unknown, effectiveMs: number, warn: (message: string) => 
 
 /**
  * The rows of the latest generation (start date) for one model and operation, by tier kind, so
- * a superseded flat price never mixes with a newer tiered one.
+ * a superseded flat price never mixes with a newer tiered one. When a generation lists one tier
+ * twice (the same id, or `cache-write` next to `cache-write-5m`), the last row wins with a warning.
  */
-const latestGeneration = (rows: CatalogRow[]): Map<Tier['kind'], CatalogRow> => {
+const latestGeneration = (
+  rows: CatalogRow[],
+  onDuplicate: (tier: Tier['kind']) => void
+): Map<Tier['kind'], CatalogRow> => {
   const latestStartMs = Math.max(...rows.map(({ startMs }) => startMs));
-  return new Map(
-    rows.filter(({ startMs }) => startMs === latestStartMs).map((row) => [row.tier.kind, row])
-  );
+  const latest = new Map<Tier['kind'], CatalogRow>();
+  for (const row of rows.filter(({ startMs }) => startMs === latestStartMs)) {
+    if (latest.has(row.tier.kind)) {
+      onDuplicate(row.tier.kind);
+    }
+    latest.set(row.tier.kind, row);
+  }
+  return latest;
 };
 
 type TierShape = 'flat' | 'tiered' | 'incomplete' | 'mixed';
@@ -148,7 +157,16 @@ const buildModelPrice = (
 ): ModelPrice | null => {
   const byOperation = new Map<Operation, Map<Tier['kind'], CatalogRow>>();
   for (const operation of new Set(rows.map((row) => row.operation))) {
-    byOperation.set(operation, latestGeneration(rows.filter((row) => row.operation === operation)));
+    byOperation.set(
+      operation,
+      latestGeneration(
+        rows.filter((row) => row.operation === operation),
+        (tier) =>
+          warn(
+            `Model "${modelKey}" lists more than one ${operation} price for its ${tier} tier; using the last one`
+          )
+      )
+    );
   }
 
   const inputTiers = byOperation.get('input');
@@ -175,7 +193,11 @@ const buildModelPrice = (
     const tiers = byOperation.get(operation);
     return tiers?.get('flat') ?? tiers?.get('lower');
   };
-  const upper = (operation: Operation) => byOperation.get(operation)?.get('upper');
+  // A flat cache price on a tiered model applies to both tiers.
+  const upper = (operation: Operation) => {
+    const tiers = byOperation.get(operation);
+    return tiers?.get('upper') ?? tiers?.get('flat');
+  };
 
   const rates = (pick: (operation: Operation) => CatalogRow | undefined): TokenRates | null => {
     const inputRow = pick('input');

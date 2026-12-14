@@ -76,14 +76,20 @@ export const run = async (): Promise<void> => {
     return;
   }
   const version = readFlag('date') ?? new Date().toISOString().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(version)) {
-    throw new Error(`--date must be YYYY-MM-DD, got "${version}"`);
+  const effectiveAt = new Date(`${version}T23:59:59Z`);
+  // Date rolls impossible days over (2026-02-30 becomes March 2), so the round trip catches them.
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(version) ||
+    Number.isNaN(effectiveAt.getTime()) ||
+    effectiveAt.toISOString().slice(0, 10) !== version
+  ) {
+    throw new Error(`--date must be a calendar date as YYYY-MM-DD, got "${version}"`);
   }
 
   const catalog = await loadCatalog(readFlag('input'));
   const warnings: string[] = [];
   const prices = parseEisPriceCatalog(catalog, {
-    effectiveAt: new Date(`${version}T23:59:59Z`),
+    effectiveAt,
     onWarning: (message) => warnings.push(message),
   });
 

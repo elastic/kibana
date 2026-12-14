@@ -191,6 +191,7 @@ export function createEstimatedCostEvaluator({
       name: ESTIMATED_COST_EVALUATOR_NAME,
       direction: 'minimize',
       emptyResponseIsIncomplete: true,
+      requiresEveryTrace: true,
       // Sums every trace the task reported, so multi-round tasks are priced in full.
       buildQuery: async (_traceId, traceIds) =>
         buildCostQuery(traceIds, await getCacheColumns(traceEsClient)),

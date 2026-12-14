@@ -127,6 +127,42 @@ describe('parseEisPriceCatalog', () => {
     });
   });
 
+  it('applies a flat cache price to both tiers of a model priced by prompt size', () => {
+    const prices = parseEisPriceCatalog(
+      [
+        row('input_openai-gpt-6-luna_0-272k', 0.3),
+        row('input_openai-gpt-6-luna_272k-inf', 0.6),
+        row('output_openai-gpt-6-luna_0-272k', 1.68),
+        row('output_openai-gpt-6-luna_272k-inf', 2.52),
+        row('cache-read_openai-gpt-6-luna', 0.03),
+      ],
+      { effectiveAt }
+    );
+
+    expect(prices['openai-gpt-6-luna']).toMatchObject({
+      cachedInput: 0.03,
+      longContext: { aboveInputTokens: 272_000, input: 0.6, cachedInput: 0.03 },
+    });
+  });
+
+  it('warns when one generation lists the same price twice, keeping the last row', () => {
+    const warnings: string[] = [];
+    const prices = parseEisPriceCatalog(
+      [
+        row('input_anthropic-claude-5-5-haiku', 1),
+        row('output_anthropic-claude-5-5-haiku', 5),
+        row('cache-write_anthropic-claude-5-5-haiku', 1.2),
+        row('cache-write-5m_anthropic-claude-5-5-haiku', 1.25),
+      ],
+      { effectiveAt, onWarning: (message) => warnings.push(message) }
+    );
+
+    expect(prices['anthropic-claude-5-5-haiku'].cacheWrite).toBe(1.25);
+    expect(warnings).toEqual([
+      expect.stringContaining('"anthropic-claude-5-5-haiku" lists more than one cacheWrite price'),
+    ]);
+  });
+
   it('skips models whose latest input or output prices are an incomplete or mixed tier set', () => {
     const warnings: string[] = [];
     const prices = parseEisPriceCatalog(

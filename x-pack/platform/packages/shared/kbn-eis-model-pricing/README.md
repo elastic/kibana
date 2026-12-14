@@ -21,6 +21,7 @@ Builder requests; models that price the 1 hour TTL separately also carry `cacheW
 node x-pack/platform/packages/shared/kbn-eis-model-pricing/scripts/generate_snapshot
 ```
 
-This rewrites `src/snapshot.ts` from the live catalog and sets `PRICE_TABLE_VERSION` to today.
-`--date <YYYY-MM-DD>` prices the catalog as of another date, and `--input <file>` reads a saved
-catalog instead of fetching it.
+This rebuilds the prices from the live catalog. When any price changed, it rewrites
+`src/snapshot.ts` and sets `PRICE_TABLE_VERSION` to today; otherwise it leaves the file alone, so
+the version is the date of the last price change. `--date <YYYY-MM-DD>` prices the catalog as of
+another date, and `--input <file>` reads a saved catalog instead of fetching it.

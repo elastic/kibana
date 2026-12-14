@@ -47,6 +47,9 @@ export interface TraceBasedEvaluatorConfig {
   // For queries grouped with BY, no rows means no matching spans yet rather than a failed query,
   // so it ends like an ungrouped query's null row: retried, then potentially incomplete.
   emptyResponseIsIncomplete?: boolean;
+  // For metrics summed over every reported trace: a reported trace id that is not a valid id
+  // cannot be queried, so the score is marked potentially incomplete rather than complete.
+  requiresEveryTrace?: boolean;
   // Context attached to a scored or unreported result, e.g. why it could not be scored.
   describeResult?: (response: EsqlResponse) => Pick<EvaluationResult, 'explanation' | 'metadata'>;
   /**
@@ -93,6 +96,7 @@ export function createTraceBasedEvaluator({
     describeResult,
     direction,
     emptyResponseIsIncomplete,
+    requiresEveryTrace,
   } = config;
 
   return {
@@ -123,13 +127,11 @@ export function createTraceBasedEvaluator({
       const validTraceIds = traceIds.filter(
         (id): id is string => typeof id === 'string' && isValidTraceId(id)
       );
-      if (validTraceIds.length !== traceIds.length) {
-        log.warning(
-          `Ignoring invalid extra trace ids for ${name}: ${traceIds
-            .filter((id) => !validTraceIds.includes(id as string))
-            .map(String)
-            .join(', ')}`
-        );
+      const invalidTraceIds = traceIds
+        .filter((id) => !validTraceIds.includes(id as string))
+        .map(String);
+      if (invalidTraceIds.length > 0) {
+        log.warning(`Ignoring invalid extra trace ids for ${name}: ${invalidTraceIds.join(', ')}`);
       }
 
       let lastResult: number | null | undefined;
@@ -225,6 +227,20 @@ export function createTraceBasedEvaluator({
             label: 'unavailable',
             explanation: `${name} was not reported for trace ${traceId}`,
             ...description,
+          };
+        }
+
+        if (requiresEveryTrace && invalidTraceIds.length > 0) {
+          const incompleteExplanation = `${name} leaves out ${invalidTraceIds.length} reported trace ${
+            invalidTraceIds.length === 1 ? 'id that is' : 'ids that are'
+          } not valid`;
+          return {
+            score,
+            label: 'potentially_incomplete',
+            explanation: description?.explanation
+              ? `${incompleteExplanation}. ${description.explanation}`
+              : incompleteExplanation,
+            metadata: { ...description?.metadata, incomplete: true, invalidTraceIds },
           };
         }
 

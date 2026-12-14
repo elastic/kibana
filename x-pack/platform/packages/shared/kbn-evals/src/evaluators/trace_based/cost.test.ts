@@ -183,12 +183,17 @@ describe('createEstimatedCostEvaluator', () => {
       expect(result.metadata?.incomplete).toBe(true);
     });
 
-    it('leaves out an invalid extra trace id instead of failing', async () => {
+    it('prices the valid rounds but marks the cost incomplete when a trace id is invalid', async () => {
       mockResponse([chat(SOL, { input: 1_000_000 })]);
 
       const result = await evaluateRounds(['not-a-trace-id', VALID_TRACE_ID]);
 
       expect(result.score).toBeCloseTo(7.5);
+      expect(result.label).toBe('potentially_incomplete');
+      expect(result.metadata).toMatchObject({
+        incomplete: true,
+        invalidTraceIds: ['not-a-trace-id'],
+      });
       expect(queryMock().mock.calls[0][0].query).toContain(`trace.id == "${VALID_TRACE_ID}"`);
       expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('not-a-trace-id'));
     });

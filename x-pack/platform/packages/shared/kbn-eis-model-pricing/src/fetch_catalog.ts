@@ -40,7 +40,8 @@ const readBoundedBody = async (
   }
 
   const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
+  let text = '';
   let received = 0;
   try {
     for (let next = await reader.read(); !next.done; next = await reader.read()) {
@@ -49,12 +50,21 @@ const readBoundedBody = async (
         await reader.cancel();
         throw new PriceCatalogError(TOO_LARGE);
       }
-      chunks.push(next.value);
+      text += decoder.decode(next.value, { stream: true });
     }
   } finally {
     reader.releaseLock();
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return text + decoder.decode();
+};
+
+/** Releases an unread or partly read body, so a rejected response does not hold its connection. */
+const cancelBody = async (body: ReadableStream<Uint8Array> | null): Promise<void> => {
+  try {
+    await body?.cancel();
+  } catch {
+    // The body is already closed or errored, so there is nothing left to release.
+  }
 };
 
 export interface FetchEisModelPricesOptions {
@@ -80,8 +90,9 @@ export const fetchEisPriceCatalog = async ({
   onWarning,
 }: FetchEisModelPricesOptions = {}): Promise<ModelPriceTable> => {
   const deadline = timeoutSignal(timeoutMs);
+  let response: Awaited<ReturnType<CatalogFetch>> | undefined;
   try {
-    const response = await fetchFn(url, { signal: deadline });
+    response = await fetchFn(url, { signal: deadline });
     if (!response.ok) {
       throw new PriceCatalogError(
         `The price catalog request failed with status ${response.status}`
@@ -89,6 +100,9 @@ export const fetchEisPriceCatalog = async ({
     }
     const body = await readBoundedBody(response, maxBodyBytes);
     return parseEisPriceCatalog(JSON.parse(body), { effectiveAt: now, onWarning });
+  } catch (error) {
+    await cancelBody(response?.body ?? null);
+    throw error;
   } finally {
     deadline.dispose();
   }
