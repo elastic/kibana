@@ -126,7 +126,7 @@ const basicLogin = {
   path: '/api/login',
   token: 'test.header.signature',
 };
-// Cisco FMC delegates the first request's login to the platform token store (#309587).
+// Cisco FMC exchanges credentials through the supplied client before the first request (#309587, #310730).
 const basicHeaderLogin = {
   path: '/api/fmc_platform/v1/auth/generatetoken',
   tokenHeader: 'X-auth-access-token',
@@ -135,6 +135,7 @@ const basicHeaderLogin = {
 const testOrigin = 'https://connector-auth.invalid';
 const vendorUrl = `${testOrigin}/`;
 const loginUrl = `${testOrigin}${basicLogin.path}`;
+const headerLoginUrl = `${testOrigin}${basicHeaderLogin.path}`;
 
 describe('auth type network contract', () => {
   it('uses the supplied clients for network requests', () => {
@@ -196,9 +197,7 @@ describe('auth type network contract', () => {
           : {}),
         ...(authType.id === 'kubernetes_eks' ? { region: 'us-east-1' } : {}),
       });
-      const getToken = jest.fn(async () =>
-        usesHeaderLogin ? basicHeaderLogin.token : 'Bearer test-token'
-      );
+      const getToken = jest.fn(async () => 'Bearer test-token');
       const ctx: AuthContext = {
         getCustomHostSettings: () => undefined,
         getToken,
@@ -217,7 +216,10 @@ describe('auth type network contract', () => {
             : {},
         status: 200,
         statusText: 'OK',
-        headers: {},
+        headers:
+          usesHeaderLogin && config.url === headerLoginUrl
+            ? { [basicHeaderLogin.tokenHeader]: basicHeaderLogin.token }
+            : {},
         config,
       }));
       const client = axios.create({ adapter });
@@ -240,7 +242,7 @@ describe('auth type network contract', () => {
       expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
 
       await configuredClient.get(vendorUrl);
-      const expectedClientRequests = configureRequests + (usesBasicLogin ? 2 : 1);
+      const expectedClientRequests = configureRequests + (usesBasicLogin || usesHeaderLogin ? 2 : 1);
       expect(adapter).toHaveBeenCalledTimes(expectedClientRequests);
       if (usesBasicLogin) {
         expect(adapter).toHaveBeenNthCalledWith(
@@ -256,17 +258,17 @@ describe('auth type network contract', () => {
           })
         );
       }
-      expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests + Number(usesHeaderLogin));
+      expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
       if (usesHeaderLogin) {
-        expect(getToken).toHaveBeenCalledWith(
-          expect.objectContaining({
-            authType: 'basic_login_header_token',
-            loginUrl: `${testOrigin}${basicHeaderLogin.path}`,
-            tokenHeader: basicHeaderLogin.tokenHeader,
-          })
+        expect(adapter).toHaveBeenNthCalledWith(
+          1,
+          expect.objectContaining({ method: 'post', url: headerLoginUrl, maxRedirects: 0 })
         );
-        expect(adapter).toHaveBeenCalledWith(
+        expect(adapter).toHaveBeenNthCalledWith(
+          2,
           expect.objectContaining({
+            method: 'get',
+            url: vendorUrl,
             headers: expect.objectContaining({
               [basicHeaderLogin.tokenHeader]: basicHeaderLogin.token,
             }),
