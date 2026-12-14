@@ -111,7 +111,9 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
     // connectors other suites create in parallel do not change the result.
     const connectorsResponse = await apiClient.get(getConnectorsUrl(), { headers: writerHeaders });
     expect(connectorsResponse).toHaveStatusCode(200);
-    expect(connectorsResponse.body.filter(({ name }) => name === rejectedName)).toHaveLength(0);
+    expect(
+      connectorsResponse.body.filter(({ name }: { name: string }) => name === rejectedName)
+    ).toHaveLength(0);
   });
 
   apiTest('should return 400 when the type is missing', async ({ apiClient }) => {

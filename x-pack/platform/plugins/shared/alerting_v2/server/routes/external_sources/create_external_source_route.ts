@@ -35,7 +35,7 @@ export class CreateExternalSourceRoute extends BaseAlertingRoute {
     access: 'internal' as const,
     summary: 'Create an import',
     description:
-      'Creates an import. You can supply your own `id`; if you omit it, Kibana generates one. If an import with that `id` already exists, the request fails with HTTP 409 and the existing import is not changed.',
+      'Creates an import. You can supply your own `id`; if you omit it, Kibana generates one. If an import with that `id` already exists, the request fails with HTTP 409 and the existing import is not changed. Creating the import also creates its connector as the requesting user, so the request needs privileges to create connectors.',
   } as const;
   static schemas = {
     request: {
