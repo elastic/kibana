@@ -79,6 +79,13 @@ describe('createRecallReranker', () => {
   });
 
   describe('endpoint selection', () => {
+    it('reranks with the given inference ID without listing endpoints', async () => {
+      await reranker.rerank({ query: QUERY, candidates: CANDIDATES, inferenceId: 'my-reranker' });
+
+      expect(esClient.inference.get).not.toHaveBeenCalled();
+      expect(rerankedWith()).toEqual(['my-reranker']);
+    });
+
     it('lists only rerank endpoints', async () => {
       await rerank();
 

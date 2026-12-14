@@ -609,6 +609,17 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
     type: 'boolean',
     _meta: { description: 'Whether the Context Engine is enabled.' },
   },
+  'contextEngine:recallRerankerEnabled': {
+    type: 'boolean',
+    _meta: { description: 'Whether Context Engine recall reranks its candidates.' },
+  },
+  'contextEngine:recallRerankerInferenceId': {
+    type: 'keyword',
+    _meta: {
+      description:
+        'Rerank inference endpoint used by Context Engine recall (value is redacted; the setting is sensitive).',
+    },
+  },
   'agentBuilder:tracing:enabled': {
     type: 'boolean',
     _meta: {

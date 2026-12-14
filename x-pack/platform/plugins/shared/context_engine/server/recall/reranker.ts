@@ -10,7 +10,11 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { RecallResult } from '@kbn/context-engine-common';
 
 export interface RecallReranker {
-  rerank(params: { query: string; candidates: readonly RecallResult[] }): Promise<RecallResult[]>;
+  rerank(params: {
+    query: string;
+    candidates: readonly RecallResult[];
+    inferenceId?: string;
+  }): Promise<RecallResult[]>;
 }
 
 const PREFERRED_ELASTIC_IDS = [
@@ -28,17 +32,17 @@ const selectEndpointId = (
     )
   );
 
-/** Reranks candidates against a query with the highest-priority supported EIS rerank endpoint. */
+/** Reranks candidates against a query with `inferenceId`, else the highest-priority supported EIS rerank endpoint. */
 export const createRecallReranker = (esClient: ElasticsearchClient): RecallReranker => ({
-  rerank: async ({ query, candidates }) => {
+  rerank: async ({ query, candidates, inferenceId: configuredInferenceId }) => {
     if (candidates.length <= 1) {
       return [...candidates];
     }
-    const { endpoints } = await esClient.inference.get({
-      inference_id: '_all',
-      task_type: 'rerank',
-    });
-    const inferenceId = selectEndpointId(endpoints);
+    const inferenceId =
+      configuredInferenceId ??
+      selectEndpointId(
+        (await esClient.inference.get({ inference_id: '_all', task_type: 'rerank' })).endpoints
+      );
     if (!inferenceId) {
       throw new Error(
         'Recall needs a supported EIS rerank inference endpoint, and Elasticsearch has none'
