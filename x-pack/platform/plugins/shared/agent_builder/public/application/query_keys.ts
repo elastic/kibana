@@ -17,11 +17,9 @@ export const queryKeys = {
     list: ({
       agentId,
       pinned,
-      includeThreads,
     }: {
       agentId?: string;
       pinned?: boolean;
-      includeThreads?: boolean;
     } = {}) =>
       [
         'conversations',
@@ -29,7 +27,6 @@ export const queryKeys = {
         {
           agentId: agentId ?? null,
           pinned: pinned ?? null,
-          includeThreads: Boolean(includeThreads),
         },
       ] as const,
     search: (query: string, opts: { agentId?: string } = {}) =>

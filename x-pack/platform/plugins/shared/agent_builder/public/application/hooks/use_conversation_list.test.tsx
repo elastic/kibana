@@ -10,11 +10,18 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { MAX_CONVERSATION_SEARCH_PER_PAGE } from '../../../common/constants';
 import { queryKeys } from '../query_keys';
+import { useIsThreadsEnabled } from './threads/use_is_threads_enabled';
 import { useConversationList } from './use_conversation_list';
 
 const mockAddError = jest.fn();
 const mockList = jest.fn();
 const mockSearch = jest.fn();
+
+jest.mock('./threads/use_is_threads_enabled', () => ({
+  useIsThreadsEnabled: jest.fn(),
+}));
+
+const mockUseIsThreadsEnabled = jest.mocked(useIsThreadsEnabled);
 
 jest.mock('./use_kibana', () => ({
   useKibana: () => ({
@@ -57,6 +64,7 @@ describe('useConversationList', () => {
     mockAddError.mockClear();
     mockList.mockReset();
     mockSearch.mockReset();
+    mockUseIsThreadsEnabled.mockReturnValue(false);
 
     // Default to empty pages so tests that don't care about list data don't hang.
     mockList.mockResolvedValue(emptyListPage);
@@ -103,7 +111,45 @@ describe('useConversationList', () => {
       expect(result.current.conversations[0].id).toBe('conv-1');
     });
 
-    it('forwards includeThreads to the list service and separates cache keys', async () => {
+    it.each([false, true])(
+      'forwards includeThreads=%s from useIsThreadsEnabled to the list service',
+      async (threadsEnabled) => {
+        mockUseIsThreadsEnabled.mockReturnValue(threadsEnabled);
+        const queryClient = new QueryClient({
+          defaultOptions: { queries: { retry: false } },
+        });
+        const Wrapper = ({ children }: { children: React.ReactNode }) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        );
+
+        mockList.mockResolvedValueOnce({
+          pagination: { total: 1, page: 1, per_page: 50 },
+          results: [{ id: 'conv-1', title: 'Chat' }],
+        });
+
+        const { result } = renderHook(
+          () => useConversationList({ agentId: 'agent-1', pinned: false }),
+          { wrapper: Wrapper }
+        );
+        await waitFor(() => expect(result.current.conversations).toHaveLength(1));
+
+        expect(mockList).toHaveBeenCalledWith({
+          agentId: 'agent-1',
+          pinned: false,
+          includeThreads: threadsEnabled,
+          page: 1,
+          perPage: 50,
+        });
+        expect(
+          queryClient.getQueryData(
+            queryKeys.conversations.list({ agentId: 'agent-1', pinned: false })
+          )
+        ).toBeDefined();
+      }
+    );
+
+    it('keys agent-less lists under queryKeys.conversations.list()', async () => {
+      mockUseIsThreadsEnabled.mockReturnValue(true);
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false } },
       });
@@ -111,96 +157,22 @@ describe('useConversationList', () => {
         <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
       );
 
-      mockList
-        .mockResolvedValueOnce({
-          pagination: { total: 1, page: 1, per_page: 50 },
-          results: [{ id: 'conv-without-threads', title: 'Without threads' }],
-        })
-        .mockResolvedValueOnce({
-          pagination: { total: 1, page: 1, per_page: 50 },
-          results: [{ id: 'conv-with-threads', title: 'With threads' }],
-        });
-
-      const withoutThreads = renderHook(
-        () => useConversationList({ agentId: 'agent-1', pinned: false, includeThreads: false }),
-        { wrapper: Wrapper }
-      );
-      await waitFor(() => expect(withoutThreads.result.current.conversations).toHaveLength(1));
-
-      const withThreads = renderHook(
-        () => useConversationList({ agentId: 'agent-1', pinned: false, includeThreads: true }),
-        { wrapper: Wrapper }
-      );
-      await waitFor(() => expect(withThreads.result.current.conversations).toHaveLength(1));
-
-      expect(mockList).toHaveBeenNthCalledWith(1, {
-        agentId: 'agent-1',
-        pinned: false,
-        includeThreads: false,
-        page: 1,
-        perPage: 50,
+      mockList.mockResolvedValueOnce({
+        pagination: { total: 1, page: 1, per_page: 50 },
+        results: [{ id: 'conv-1', title: 'Chat' }],
       });
-      expect(mockList).toHaveBeenNthCalledWith(2, {
-        agentId: 'agent-1',
-        pinned: false,
-        includeThreads: true,
-        page: 1,
-        perPage: 50,
-      });
-      expect(withoutThreads.result.current.conversations[0].id).toBe('conv-without-threads');
-      expect(withThreads.result.current.conversations[0].id).toBe('conv-with-threads');
-    });
 
-    it('uses separate list cache keys when agentId is omitted', async () => {
-      const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-      });
-      const Wrapper = ({ children }: { children: React.ReactNode }) => (
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-      );
+      const { result } = renderHook(() => useConversationList(), { wrapper: Wrapper });
+      await waitFor(() => expect(result.current.conversations).toHaveLength(1));
 
-      mockList
-        .mockResolvedValueOnce({
-          pagination: { total: 1, page: 1, per_page: 50 },
-          results: [{ id: 'all-without-threads', title: 'Without threads' }],
-        })
-        .mockResolvedValueOnce({
-          pagination: { total: 1, page: 1, per_page: 50 },
-          results: [{ id: 'all-with-threads', title: 'With threads' }],
-        });
-
-      const withoutThreads = renderHook(() => useConversationList({ includeThreads: false }), {
-        wrapper: Wrapper,
-      });
-      await waitFor(() => expect(withoutThreads.result.current.conversations).toHaveLength(1));
-
-      const withThreads = renderHook(() => useConversationList({ includeThreads: true }), {
-        wrapper: Wrapper,
-      });
-      await waitFor(() => expect(withThreads.result.current.conversations).toHaveLength(1));
-
-      expect(mockList).toHaveBeenNthCalledWith(1, {
-        agentId: undefined,
-        pinned: undefined,
-        includeThreads: false,
-        page: 1,
-        perPage: 50,
-      });
-      expect(mockList).toHaveBeenNthCalledWith(2, {
+      expect(mockList).toHaveBeenCalledWith({
         agentId: undefined,
         pinned: undefined,
         includeThreads: true,
         page: 1,
         perPage: 50,
       });
-      expect(withoutThreads.result.current.conversations[0].id).toBe('all-without-threads');
-      expect(withThreads.result.current.conversations[0].id).toBe('all-with-threads');
-      expect(
-        queryClient.getQueryData(queryKeys.conversations.list({ includeThreads: false }))
-      ).toBeDefined();
-      expect(
-        queryClient.getQueryData(queryKeys.conversations.list({ includeThreads: true }))
-      ).toBeDefined();
+      expect(queryClient.getQueryData(queryKeys.conversations.list())).toBeDefined();
     });
   });
 

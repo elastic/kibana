@@ -136,7 +136,6 @@ describe('createConversationActions execution lifecycle', () => {
     const listKey = queryKeys.conversations.list({
       agentId: 'agent-1',
       pinned: false,
-      includeThreads: true,
     });
 
     queryClient.setQueryData<InfiniteData<ListConversationsResponse>>(listKey, {
@@ -202,7 +201,6 @@ describe('createConversationActions execution lifecycle', () => {
     const listKey = queryKeys.conversations.list({
       agentId: 'agent-1',
       pinned: false,
-      includeThreads: true,
     });
 
     queryClient.setQueryData<InfiniteData<ListConversationsResponse>>(listKey, {

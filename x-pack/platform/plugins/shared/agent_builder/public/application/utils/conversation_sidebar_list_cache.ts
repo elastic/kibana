@@ -16,8 +16,6 @@ import { queryKeys } from '../query_keys';
 
 type ConversationListCache = InfiniteData<ListConversationsResponse>;
 
-const INCLUDE_THREADS_VARIANTS = [false, true] as const;
-
 const isSingleConversationQueryKey = (queryKey: readonly unknown[]): boolean =>
   queryKey.length === 2 &&
   queryKey[0] === queryKeys.conversations.all[0] &&
@@ -131,28 +129,24 @@ const isListedBefore = (
   return item.created_at > other.created_at;
 };
 
-const movePinnedConversationForVariant = ({
+export const movePinnedConversationBetweenLists = ({
   queryClient,
   agentId,
   conversationId,
   pinned,
-  includeThreads,
 }: {
   queryClient: QueryClient;
   agentId: string;
   conversationId: string;
   pinned: boolean;
-  includeThreads: boolean;
 }) => {
   const sourceKey = queryKeys.conversations.list({
     agentId,
     pinned: !pinned,
-    includeThreads,
   });
   const targetKey = queryKeys.conversations.list({
     agentId,
     pinned,
-    includeThreads,
   });
 
   const hasSourceCache = queryClient.getQueryData<ConversationListCache>(sourceKey) !== undefined;
@@ -215,33 +209,6 @@ const movePinnedConversationForVariant = ({
           page.results.splice(insertIndex, 0, row);
         }
       });
-    });
-  });
-};
-
-/**
- * Move a conversation between the pinned and unpinned list caches.
- * Called optimistically when the user pins or unpins a conversation.
- */
-export const movePinnedConversationBetweenLists = ({
-  queryClient,
-  agentId,
-  conversationId,
-  pinned,
-}: {
-  queryClient: QueryClient;
-  agentId: string;
-  conversationId: string;
-  /** The new pinned state. */
-  pinned: boolean;
-}) => {
-  INCLUDE_THREADS_VARIANTS.forEach((includeThreads) => {
-    movePinnedConversationForVariant({
-      queryClient,
-      agentId,
-      conversationId,
-      pinned,
-      includeThreads,
     });
   });
 };

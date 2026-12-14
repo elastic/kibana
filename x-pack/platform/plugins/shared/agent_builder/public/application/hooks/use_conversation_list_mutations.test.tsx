@@ -117,7 +117,6 @@ describe('useConversationListMutations', () => {
       const listKey = queryKeys.conversations.list({
         agentId,
         pinned: false,
-        includeThreads: true,
       });
 
       queryClient.setQueryData<InfiniteData<ListConversationsResponse>>(listKey, {
@@ -197,7 +196,6 @@ describe('useConversationListMutations', () => {
       const listKey = queryKeys.conversations.list({
         agentId,
         pinned: false,
-        includeThreads: true,
       });
 
       queryClient.setQueryData<InfiniteData<ListConversationsResponse>>(listKey, {

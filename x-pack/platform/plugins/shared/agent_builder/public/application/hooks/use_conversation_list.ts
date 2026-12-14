@@ -13,6 +13,7 @@ import { i18n } from '@kbn/i18n';
 import { MAX_CONVERSATION_SEARCH_PER_PAGE } from '../../../common/constants';
 import { queryKeys } from '../query_keys';
 import { dedupeById, getNextConversationPageParam } from '../utils/conversation_pagination';
+import { useIsThreadsEnabled } from './threads/use_is_threads_enabled';
 import { useAgentBuilderServices } from './use_agent_builder_service';
 import { useKibana } from './use_kibana';
 
@@ -26,13 +27,11 @@ const searchErrorToastTitle = i18n.translate('xpack.agentBuilder.conversationSea
 export const useConversationList = ({
   agentId,
   pinned,
-  includeThreads,
   perPage,
   query,
 }: {
   agentId?: string;
   pinned?: boolean;
-  includeThreads?: boolean;
   perPage?: number;
   /**
    * When provided, the hook switches into server-side search mode (debounced, relevance-ranked).
@@ -42,6 +41,7 @@ export const useConversationList = ({
 } = {}) => {
   const { services } = useKibana();
   const { conversationsService } = useAgentBuilderServices();
+  const isThreadsEnabled = useIsThreadsEnabled();
 
   // --- search mode -------------------------------------------------------
   const debouncedQuery = useDebouncedValue(query ?? '', SEARCH_DEBOUNCE_MS);
@@ -81,7 +81,7 @@ export const useConversationList = ({
   }, [isError, searchIsLoading, error, services.notifications.toasts]);
 
   // --- list mode ---------------------------------------------------------
-  const listQueryKey = queryKeys.conversations.list({ agentId, pinned, includeThreads });
+  const listQueryKey = queryKeys.conversations.list({ agentId, pinned });
 
   const {
     data: listData,
@@ -96,7 +96,7 @@ export const useConversationList = ({
       conversationsService.list({
         agentId,
         pinned,
-        includeThreads,
+        includeThreads: isThreadsEnabled,
         page: pageParam ?? 1,
         perPage: perPage ?? DEFAULT_CONVERSATIONS_PAGE_SIZE,
       }),

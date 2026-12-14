@@ -155,13 +155,8 @@ describe('conversation_sidebar_list_cache', () => {
 
     it('patches a nested thread inside results[].threads without modifying sibling threads', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const threadsKey = queryKeys.conversations.list({
-        agentId,
-        pinned: false,
-        includeThreads: true,
-      });
       queryClient.setQueryData<ConversationListCache>(
-        threadsKey,
+        unpinnedKey,
         buildCache(
           buildPage([
             buildItem('parent-1', agentId, 'Parent', {
@@ -184,7 +179,7 @@ describe('conversation_sidebar_list_cache', () => {
         values: { title: 'Renamed thread', read: true },
       });
 
-      const cached = queryClient.getQueryData<ConversationListCache>(threadsKey);
+      const cached = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
       const threads = cached?.pages[0].results[0].threads?.results;
       expect(threads?.[0].title).toBe('Renamed thread');
       expect(threads?.[0].read).toBe(true);
@@ -194,13 +189,8 @@ describe('conversation_sidebar_list_cache', () => {
 
     it('preserves cache reference when patching a nested thread with unchanged values', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const threadsKey = queryKeys.conversations.list({
-        agentId,
-        pinned: false,
-        includeThreads: true,
-      });
       queryClient.setQueryData<ConversationListCache>(
-        threadsKey,
+        unpinnedKey,
         buildCache(
           buildPage([
             buildItem('parent-1', agentId, 'Parent', {
@@ -212,7 +202,7 @@ describe('conversation_sidebar_list_cache', () => {
           ])
         )
       );
-      const before = queryClient.getQueryData<ConversationListCache>(threadsKey);
+      const before = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
 
       patchConversationList({
         queryClient,
@@ -221,20 +211,15 @@ describe('conversation_sidebar_list_cache', () => {
         values: { title: 'Same title', read: true },
       });
 
-      expect(queryClient.getQueryData<ConversationListCache>(threadsKey)).toBe(before);
+      expect(queryClient.getQueryData<ConversationListCache>(unpinnedKey)).toBe(before);
     });
 
-    it('patches agent-less list caches with and without threads', () => {
+    it('patches agent-less list caches', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const agentlessWithoutThreadsKey = queryKeys.conversations.list({ includeThreads: false });
-      const agentlessWithThreadsKey = queryKeys.conversations.list({ includeThreads: true });
+      const agentlessKey = queryKeys.conversations.list();
 
       queryClient.setQueryData<ConversationListCache>(
-        agentlessWithoutThreadsKey,
-        buildCache(buildPage([buildItem('A', agentId, 'Old title')]))
-      );
-      queryClient.setQueryData<ConversationListCache>(
-        agentlessWithThreadsKey,
+        agentlessKey,
         buildCache(buildPage([buildItem('A', agentId, 'Old title')]))
       );
 
@@ -245,12 +230,7 @@ describe('conversation_sidebar_list_cache', () => {
       });
 
       expect(
-        queryClient.getQueryData<ConversationListCache>(agentlessWithoutThreadsKey)?.pages[0]
-          .results[0].title
-      ).toBe('Updated title');
-      expect(
-        queryClient.getQueryData<ConversationListCache>(agentlessWithThreadsKey)?.pages[0]
-          .results[0].title
+        queryClient.getQueryData<ConversationListCache>(agentlessKey)?.pages[0].results[0].title
       ).toBe('Updated title');
     });
   });
@@ -459,33 +439,20 @@ describe('conversation_sidebar_list_cache', () => {
       expect(queryClient.getQueryData<ConversationListCache>(unpinnedKey)).toBe(sourceCache);
     });
 
-    it('moves a parent row with its threads intact in includeThreads list caches', () => {
+    it('moves a parent row with its threads intact between pinned and unpinned caches', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const unpinnedWithThreadsKey = queryKeys.conversations.list({
-        agentId,
-        pinned: false,
-        includeThreads: true,
-      });
-      const pinnedWithThreadsKey = queryKeys.conversations.list({
-        agentId,
-        pinned: true,
-        includeThreads: true,
-      });
       const parentThreads = {
         results: [buildThread('thread-1', 'Nested thread')],
         total: 1,
       };
 
       queryClient.setQueryData<ConversationListCache>(
-        unpinnedWithThreadsKey,
+        unpinnedKey,
         buildCache(
           buildPage([buildItem('parent-1', agentId, 'Parent', { threads: parentThreads })])
         )
       );
-      queryClient.setQueryData<ConversationListCache>(
-        pinnedWithThreadsKey,
-        buildCache(buildPage([], 1, 0))
-      );
+      queryClient.setQueryData<ConversationListCache>(pinnedKey, buildCache(buildPage([], 1, 0)));
 
       movePinnedConversationBetweenLists({
         queryClient,
@@ -494,8 +461,8 @@ describe('conversation_sidebar_list_cache', () => {
         pinned: true,
       });
 
-      const unpinned = queryClient.getQueryData<ConversationListCache>(unpinnedWithThreadsKey);
-      const pinned = queryClient.getQueryData<ConversationListCache>(pinnedWithThreadsKey);
+      const unpinned = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
+      const pinned = queryClient.getQueryData<ConversationListCache>(pinnedKey);
       expect(unpinned?.pages[0].results).toHaveLength(0);
       expect(pinned?.pages[0].results).toHaveLength(1);
       expect(pinned?.pages[0].results[0].id).toBe('parent-1');
@@ -508,14 +475,9 @@ describe('conversation_sidebar_list_cache', () => {
   describe('collectCachedThreadIds', () => {
     it('collects thread IDs from both list caches and single-conversation caches', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const threadsKey = queryKeys.conversations.list({
-        agentId,
-        pinned: false,
-        includeThreads: true,
-      });
 
       queryClient.setQueryData<ConversationListCache>(
-        threadsKey,
+        unpinnedKey,
         buildCache(
           buildPage([
             buildItem('parent-1', agentId, 'Parent 1', {
