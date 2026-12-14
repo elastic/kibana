@@ -8,10 +8,10 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
+import type { PackagePolicyValidationResults } from '@kbn/fleet-plugin/common/services';
 import type {
   NewPackagePolicy,
   NewPackagePolicyInput,
-  PackageInfo,
   RegistryVarsEntry,
 } from '@kbn/fleet-plugin/common';
 import { AwsRegionsField } from './aws_regions_field';
@@ -20,16 +20,22 @@ import { useCloudSetup } from '../hooks/use_cloud_setup_context';
 import { createAwsCloudSetupMock } from '../test/cloud_setup_mocks';
 
 // Stand-in for Fleet's multi-value text field: one input per value, or one empty input when
-// there is none. Editing a row reports the whole list without empty rows, like Fleet's field.
+// there is none. Editing a row reports the whole list, dropping only a trailing empty row, like
+// Fleet's MultiTextInput. Errors show when forceShowErrors is set, like Fleet's field before the
+// user has touched it.
 jest.mock('@kbn/fleet-plugin/public', () => ({
   LazyPackagePolicyInputVarField: ({
     varDef,
     value,
     onChange,
+    errors,
+    forceShowErrors,
   }: {
     varDef: RegistryVarsEntry;
     value: string[];
     onChange: (newValue: string[]) => void;
+    errors?: string[] | null;
+    forceShowErrors?: boolean;
   }) => {
     const rows = value.length > 0 ? value : [''];
     return (
@@ -44,10 +50,11 @@ jest.mock('@kbn/fleet-plugin/public', () => ({
             onChange={(event) => {
               const nextRows = [...rows];
               nextRows[index] = event.target.value;
-              onChange(nextRows.filter((nextRow) => nextRow !== ''));
+              onChange(nextRows[nextRows.length - 1] === '' ? nextRows.slice(0, -1) : nextRows);
             }}
           />
         ))}
+        {forceShowErrors && errors?.map((error) => <span key={error}>{error}</span>)}
       </div>
     );
   },
@@ -61,6 +68,9 @@ const mockUpdatePolicy = jest.fn();
 const AWS_POLICY_TYPE = 'cloudbeat/cis_aws';
 const REGIONS_TITLE = 'Regions to scan';
 const REGIONS_DESCRIPTION = 'AWS regions to scan, for example eu-west-1.';
+const FINDINGS_DATASET = 'cloud_security_posture.findings';
+const QUOTE_STRING_ERROR =
+  'Strings starting with special YAML characters like * or & need to be enclosed in double quotes.';
 
 const regionsVarDef: RegistryVarsEntry = {
   name: AWS_REGIONS_VAR_NAME,
@@ -71,34 +81,25 @@ const regionsVarDef: RegistryVarsEntry = {
   required: false,
 };
 
-const packageInfoWithoutRegions = {
-  name: 'cloud_security_posture',
-  version: '3.0.0',
-  data_streams: [
-    {
-      streams: [
-        {
-          input: AWS_POLICY_TYPE,
-          vars: [{ name: 'aws.account_type', type: 'text', title: 'Account type' }],
-        },
-      ],
-    },
-  ],
-} as unknown as PackageInfo;
+const createValidationResults = (
+  inputs: PackagePolicyValidationResults['inputs']
+): PackagePolicyValidationResults => ({
+  name: null,
+  description: null,
+  namespace: null,
+  additional_datastreams_permissions: null,
+  condition: null,
+  inputs,
+});
 
-const packageInfoWithRegions = {
-  ...packageInfoWithoutRegions,
-  data_streams: [
-    {
-      streams: [
-        {
-          input: AWS_POLICY_TYPE,
-          vars: [{ name: 'aws.account_type', type: 'text', title: 'Account type' }, regionsVarDef],
-        },
-      ],
+// Fleet's results for the AWS input; only the AWS stream declares aws.regions.
+const awsInputResults = (regionsErrors: string[] | null) => ({
+  streams: {
+    [FINDINGS_DATASET]: {
+      vars: { 'aws.account_type': null, [AWS_REGIONS_VAR_NAME]: regionsErrors },
     },
-  ],
-} as unknown as PackageInfo;
+  },
+});
 
 const createInput = (regions?: string[]): NewPackagePolicyInput => ({
   type: AWS_POLICY_TYPE,
@@ -107,7 +108,7 @@ const createInput = (regions?: string[]): NewPackagePolicyInput => ({
   streams: [
     {
       enabled: true,
-      data_stream: { type: 'logs', dataset: 'cloud_security_posture.findings' },
+      data_stream: { type: 'logs', dataset: FINDINGS_DATASET },
       vars: {
         'aws.account_type': { value: 'single-account', type: 'text' },
         ...(regions && { [AWS_REGIONS_VAR_NAME]: { value: regions, type: 'text' } }),
@@ -126,9 +127,14 @@ const createPolicy = (input: NewPackagePolicyInput): NewPackagePolicy => ({
 });
 
 const renderField = ({
-  packageInfo = packageInfoWithRegions,
+  isRegionsDeclared = true,
   regions,
-}: { packageInfo?: PackageInfo; regions?: string[] } = {}) => {
+  validationResults,
+}: {
+  isRegionsDeclared?: boolean;
+  regions?: string[];
+  validationResults?: PackagePolicyValidationResults;
+} = {}) => {
   const input = createInput(regions);
   return render(
     <I18nProvider>
@@ -136,7 +142,8 @@ const renderField = ({
         input={input}
         newPolicy={createPolicy(input)}
         updatePolicy={mockUpdatePolicy}
-        packageInfo={packageInfo}
+        regionsVarDef={isRegionsDeclared ? regionsVarDef : undefined}
+        validationResults={validationResults}
       />
     </I18nProvider>
   );
@@ -149,7 +156,7 @@ describe('AwsRegionsField', () => {
   });
 
   it('renders nothing when the package does not declare aws.regions', () => {
-    renderField({ packageInfo: packageInfoWithoutRegions });
+    renderField({ isRegionsDeclared: false });
 
     expect(screen.queryByTestId(AWS_REGIONS_FIELD_TEST_SUBJ)).not.toBeInTheDocument();
   });
@@ -185,5 +192,56 @@ describe('AwsRegionsField', () => {
     expect(updatedPolicy.inputs[0].streams[0].vars['aws.account_type'].value).toBe(
       'single-account'
     );
+  });
+
+  it('writes a blank row in the middle of the list to the policy as is', async () => {
+    renderField({ regions: ['eu-west-1', 'us-east-1'] });
+
+    fireEvent.change(await screen.findByDisplayValue('eu-west-1'), { target: { value: '' } });
+
+    expect(mockUpdatePolicy).toHaveBeenCalledTimes(1);
+    const { updatedPolicy } = mockUpdatePolicy.mock.calls[0][0];
+    expect(updatedPolicy.inputs[0].streams[0].vars[AWS_REGIONS_VAR_NAME].value).toEqual([
+      '',
+      'us-east-1',
+    ]);
+  });
+
+  it("shows Fleet's validation errors for aws.regions", async () => {
+    renderField({
+      regions: ['*-west-1'],
+      validationResults: createValidationResults({
+        [`cspm-${AWS_POLICY_TYPE}`]: awsInputResults([QUOTE_STRING_ERROR]),
+      }),
+    });
+
+    expect(await screen.findByText(QUOTE_STRING_ERROR)).toBeInTheDocument();
+  });
+
+  it('finds the aws.regions errors when another input has results for the same dataset', async () => {
+    renderField({
+      regions: ['*-west-1'],
+      validationResults: createValidationResults({
+        // GCP shares the findings dataset but its stream does not declare aws.regions.
+        'cspm-cloudbeat/cis_gcp': {
+          streams: { [FINDINGS_DATASET]: { vars: { 'gcp.account_type': null } } },
+        },
+        [`cspm-${AWS_POLICY_TYPE}`]: awsInputResults([QUOTE_STRING_ERROR]),
+      }),
+    });
+
+    expect(await screen.findByText(QUOTE_STRING_ERROR)).toBeInTheDocument();
+  });
+
+  it('shows no error when Fleet reports none for aws.regions', async () => {
+    renderField({
+      regions: ['eu-west-1'],
+      validationResults: createValidationResults({
+        [`cspm-${AWS_POLICY_TYPE}`]: awsInputResults(null),
+      }),
+    });
+
+    expect(await screen.findByDisplayValue('eu-west-1')).toBeInTheDocument();
+    expect(screen.queryByText(QUOTE_STRING_ERROR)).not.toBeInTheDocument();
   });
 });

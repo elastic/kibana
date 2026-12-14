@@ -137,7 +137,10 @@ const CloudIntegrationSetup = memo<CloudIntegrationSetupProps>(
 
     const namespaceSupportEnabled = config.namespaceSupportEnabled;
     const isAwsSelected = selectedProvider === AWS_PROVIDER;
-    const showAwsRegions = isAwsSelected && !!findVariableDef(packageInfo, AWS_REGIONS_VAR_NAME);
+    const awsRegionsVarDef = isAwsSelected
+      ? findVariableDef(packageInfo, AWS_REGIONS_VAR_NAME)
+      : undefined;
+    const showAwsRegions = !!awsRegionsVarDef;
     const showAdvancedOptions = namespaceSupportEnabled || showAwsRegions;
 
     const { euiTheme } = useEuiTheme();
@@ -242,14 +245,13 @@ const CloudIntegrationSetup = memo<CloudIntegrationSetupProps>(
                 />
               )}
               {namespaceSupportEnabled && showAwsRegions && <EuiSpacer size="m" />}
-              {isAwsSelected && (
-                <AwsRegionsField
-                  input={input}
-                  newPolicy={newPolicy}
-                  updatePolicy={updatePolicy}
-                  packageInfo={packageInfo}
-                />
-              )}
+              <AwsRegionsField
+                input={input}
+                newPolicy={newPolicy}
+                updatePolicy={updatePolicy}
+                regionsVarDef={awsRegionsVarDef}
+                validationResults={validationResults}
+              />
             </EuiAccordion>
           </>
         )}

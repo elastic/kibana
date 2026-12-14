@@ -17,6 +17,7 @@ import type {
 import { SetupTechnology } from '@kbn/fleet-plugin/public';
 import type { CloudSetup as ICloudSetup } from '@kbn/cloud-plugin/public';
 import type { IUiSettingsClient } from '@kbn/core/public';
+import type { PackagePolicyValidationResults } from '@kbn/fleet-plugin/common/services';
 import {
   ADVANCED_OPTION_ACCORDION_TEST_SUBJ,
   NAMESPACE_INPUT_TEST_SUBJ,
@@ -40,8 +41,19 @@ jest.mock('@kbn/fleet-plugin/public', () => ({
     <div data-test-subj={dataTestSubj} />
   ),
   SetupTechnologySelector: () => null,
-  LazyPackagePolicyInputVarField: ({ varDef }: { varDef: RegistryVarsEntry }) => (
-    <span>{varDef.title}</span>
+  LazyPackagePolicyInputVarField: ({
+    varDef,
+    errors,
+  }: {
+    varDef: RegistryVarsEntry;
+    errors?: string[] | null;
+  }) => (
+    <>
+      <span>{varDef.title}</span>
+      {errors?.map((error) => (
+        <span key={error}>{error}</span>
+      ))}
+    </>
   ),
 }));
 
@@ -149,10 +161,12 @@ const renderCloudSetup = ({
   provider,
   namespaceSupportEnabled,
   packageInfo,
+  validationResults,
 }: {
   provider: CloudProviders;
   namespaceSupportEnabled: boolean;
   packageInfo: PackageInfo;
+  validationResults?: PackagePolicyValidationResults;
 }) => {
   const config = { namespaceSupportEnabled } as CloudSetupConfig;
   mockUseCloudSetup.mockReturnValue(createCloudSetupMock({ config }));
@@ -177,6 +191,7 @@ const renderCloudSetup = ({
         newPolicy={newPolicy}
         updatePolicy={jest.fn()}
         packageInfo={packageInfo}
+        validationResults={validationResults}
       />
     </I18nProvider>
   );
@@ -210,6 +225,35 @@ describe('CloudSetup Advanced options', () => {
     expect(screen.getByTestId(ADVANCED_OPTION_ACCORDION_TEST_SUBJ)).toBeInTheDocument();
     expect(screen.getByTestId(NAMESPACE_INPUT_TEST_SUBJ)).toBeInTheDocument();
     expect(await screen.findByTestId(AWS_REGIONS_FIELD_TEST_SUBJ)).toBeInTheDocument();
+  });
+
+  it("passes Fleet's validation errors for aws.regions to the regions field", async () => {
+    const regionsError =
+      'Strings starting with special YAML characters like * or & need to be enclosed in double quotes.';
+    renderCloudSetup({
+      provider: AWS_PROVIDER,
+      namespaceSupportEnabled: false,
+      packageInfo: packageInfoWithRegions,
+      validationResults: {
+        name: null,
+        description: null,
+        namespace: null,
+        additional_datastreams_permissions: null,
+        condition: null,
+        // This test package has a single policy template, so Fleet keys the input by its type.
+        inputs: {
+          'cloudbeat/cis_aws': {
+            streams: {
+              'cloud_security_posture.findings': {
+                vars: { [AWS_REGIONS_VAR_NAME]: [regionsError] },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    expect(await screen.findByText(regionsError)).toBeInTheDocument();
   });
 
   it('hides the accordion for AWS when the package does not declare aws.regions and namespaces are off', () => {
