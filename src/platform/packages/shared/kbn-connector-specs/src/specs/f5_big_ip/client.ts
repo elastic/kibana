@@ -9,7 +9,13 @@
 
 import type { AxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
-import { LOGIN_PATH, TOKEN_HEADER, TOKENS_PATH } from './constants';
+import {
+  LOGIN_PATH,
+  LOGIN_PROVIDER,
+  SESSION_LIFETIME_SEC,
+  TOKEN_HEADER,
+  TOKENS_PATH,
+} from './constants';
 
 export type Params = Record<string, string | number | boolean | undefined>;
 type JsonObject = Record<string, unknown>;
@@ -48,10 +54,24 @@ export const withBigIpMessage = (action: string, error: unknown): unknown => {
   return error;
 };
 
+const signIn = async (ctx: ActionContext, origin: string): Promise<string> => {
+  const login = await ctx.client.post(`${origin}${LOGIN_PATH}`, {
+    username: ctx.secrets?.username,
+    password: ctx.secrets?.password,
+    loginProviderName: LOGIN_PROVIDER,
+  });
+  const token = objectOf(objectOf(login.data).token).token;
+  if (typeof token !== 'string' || token === '') {
+    throw new Error('BIG-IP sign-in returned no token');
+  }
+  return token;
+};
+
 /**
- * Runs one action: signs in with the configured username and password, sends the token in the
- * X-F5-Auth-Token header on every call of this run, and ends the token at the end. A failed
- * sign-out does not change the result: BIG-IP expires the token on its own after 20 minutes.
+ * Runs one action with a BIG-IP token sent in the X-F5-Auth-Token header on every call. With
+ * `ctx.sessionCache` the token is shared by all runs of the connector and kept for 15 minutes
+ * (BIG-IP ends it after 20); a 401 drops the rejected token so the next run signs in again.
+ * Without it (a test of an unsaved connector) the run signs in and ends its token at the end.
  */
 export const withBigIp = async <T>(
   ctx: ActionContext,
@@ -59,18 +79,14 @@ export const withBigIp = async <T>(
   run: (bigIp: BigIpSession) => Promise<T>
 ): Promise<T> => {
   const origin = getOrigin(ctx);
+  const { sessionCache } = ctx;
   let token: string | undefined;
   try {
-    const login = await ctx.client.post(`${origin}${LOGIN_PATH}`, {
-      username: ctx.secrets?.username,
-      password: ctx.secrets?.password,
-      loginProviderName: 'tmos',
-    });
-    const value = objectOf(objectOf(login.data).token).token;
-    if (typeof value !== 'string' || value === '') {
-      throw new Error('BIG-IP sign-in returned no token');
+    token = (await sessionCache?.get()) ?? undefined;
+    if (!token) {
+      token = await signIn(ctx, origin);
+      await sessionCache?.set(token, { expiresInSec: SESSION_LIFETIME_SEC });
     }
-    token = value;
     const headers = { [TOKEN_HEADER]: token };
     return await run({
       get: async (path, params) =>
@@ -81,9 +97,12 @@ export const withBigIp = async <T>(
         objectOf((await ctx.client.patch(`${origin}${path}`, body, { headers, params })).data),
     });
   } catch (error) {
+    if (sessionCache && token && statusOf(error) === 401) {
+      await sessionCache.delete(token);
+    }
     throw withBigIpMessage(action, error);
   } finally {
-    if (token) {
+    if (!sessionCache && token) {
       const headers = { [TOKEN_HEADER]: token };
       await ctx.client
         .delete(`${origin}${TOKENS_PATH}/${encodeURIComponent(token)}`, { headers })

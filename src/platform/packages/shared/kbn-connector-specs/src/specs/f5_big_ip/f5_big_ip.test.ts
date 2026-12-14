@@ -160,6 +160,68 @@ describe('F5 BIG-IP connector', () => {
     await expect(run('getDeviceInfo', {})).resolves.toEqual({ items: [device] });
   });
 
+  describe('with the connector session cache', () => {
+    const sessionCache = { get: jest.fn(), set: jest.fn(), delete: jest.fn() };
+    const cachedCtx = { ...ctx, sessionCache } as ActionContext;
+    const runCached = async (name: string, input: Record<string, unknown>) => {
+      const action = F5BigIp.actions[name];
+      return action.handler(cachedCtx, action.input.parse(input));
+    };
+
+    it('uses the cached token without signing in or ending it', async () => {
+      sessionCache.get.mockResolvedValueOnce(TOKEN);
+      mockClient.get.mockResolvedValueOnce({ data: { items: [device] } });
+      await expect(runCached('getDeviceInfo', {})).resolves.toEqual({ items: [device] });
+      expect(mockClient.post).not.toHaveBeenCalled();
+      expect(mockClient.get).toHaveBeenCalledWith(DEVICE_URL, {
+        ...HEADERS,
+        params: DEVICE_PARAMS,
+      });
+      expect(sessionCache.set).not.toHaveBeenCalled();
+      expect(mockClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('signs in when no token is cached, caches it for 15 minutes and keeps it', async () => {
+      sessionCache.get.mockResolvedValueOnce(null);
+      signIn();
+      mockClient.get.mockResolvedValueOnce({ data: { items: [device] } });
+      await runCached('getDeviceInfo', {});
+      expect(mockClient.post).toHaveBeenCalledTimes(1);
+      expect(sessionCache.set).toHaveBeenCalledWith(TOKEN, { expiresInSec: 900 });
+      expect(mockClient.get).toHaveBeenCalledWith(DEVICE_URL, {
+        ...HEADERS,
+        params: DEVICE_PARAMS,
+      });
+      expect(mockClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('drops the rejected token on a 401 and throws it as is', async () => {
+      sessionCache.get.mockResolvedValueOnce(TOKEN);
+      mockClient.get.mockRejectedValueOnce(httpError(401));
+      await expect(runCached('getDeviceInfo', {})).rejects.toThrow(
+        /^getDeviceInfo failed: Request failed with status code 401$/
+      );
+      expect(sessionCache.delete).toHaveBeenCalledWith(TOKEN);
+      expect(mockClient.post).not.toHaveBeenCalled();
+      expect(mockClient.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the token on other errors', async () => {
+      sessionCache.get.mockResolvedValueOnce(TOKEN);
+      mockClient.get.mockRejectedValueOnce(httpError(404));
+      await expect(runCached('getDeviceInfo', {})).rejects.toThrow('status code 404');
+      expect(sessionCache.delete).not.toHaveBeenCalled();
+    });
+
+    it('caches nothing when the sign-in is refused', async () => {
+      sessionCache.get.mockResolvedValueOnce(null);
+      mockClient.post.mockRejectedValueOnce(httpError(401));
+      await expect(runCached('getDeviceInfo', {})).rejects.toThrow('status code 401');
+      expect(sessionCache.set).not.toHaveBeenCalled();
+      expect(sessionCache.delete).not.toHaveBeenCalled();
+    });
+  });
+
   describe('test', () => {
     it('reports the device it connected to', async () => {
       signIn();

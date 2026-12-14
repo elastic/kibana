@@ -13,8 +13,9 @@
  * AFM address lists and firewall rules, LTM pools and pool members, and ASM (WAF) IP exceptions
  * of one BIG-IP device, through the iControl REST API (/mgmt/tm) of its management interface.
  *
- * Auth: the BIG-IP username and password sign in at the start of every action run; the token is
- * sent in the X-F5-Auth-Token header and ended when the run is done.
+ * Auth: basic_with_tls. The BIG-IP username and password sign in at /mgmt/shared/authn/login and
+ * the token, sent in the X-F5-Auth-Token header, is kept in ctx.sessionCache, so all runs of the
+ * connector share one session.
  */
 
 import { i18n } from '@kbn/i18n';
@@ -128,7 +129,7 @@ export const F5BigIp: ConnectorSpec = {
     enabled: true,
     description: i18n.translate('connectorSpecs.f5BigIp.test.description', {
       defaultMessage:
-        'Signs in, reads the device list and ends the session: checks the URL, the certificate settings, the credentials and that the password is not expired.',
+        'Signs in, or uses the session of the connector, and reads the device list: checks the URL, the certificate settings, the credentials and that the password is not expired.',
     }),
     handler: async (ctx) =>
       withBigIp(ctx, 'test', async (bigIp) => {
