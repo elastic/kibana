@@ -43,7 +43,7 @@ const createConversation = (
   updated_at: '2026-10-01T10:00:00.000Z',
   rounds: [],
   access_control: accessControl,
-  permissions: { rename: true, delete: true, update_access_control: true },
+  permissions: { rename: true, delete: true, update_access_control: true, feedback: true },
 });
 
 const createMember = (id: string) => ({
