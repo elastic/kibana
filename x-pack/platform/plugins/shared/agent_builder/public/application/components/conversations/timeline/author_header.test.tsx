@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { ConversationOriginType } from '@kbn/agent-builder-common';
 import moment from 'moment';
+import { i18n } from '@kbn/i18n';
 import { AuthorHeader, formatMessageTime } from './author_header';
 
 describe('AuthorHeader', () => {
@@ -102,10 +103,41 @@ describe('AuthorHeader', () => {
       );
     });
 
-    it('shows the date for older messages', () => {
-      expect(formatMessageTime(moment('2020-11-29T16:32:00').toISOString())).toBe(
-        'Nov 29th at 04:32 PM'
+    it('adds the year for a message from another year', () => {
+      expect(formatMessageTime(moment('2019-11-29T16:32:00').toISOString())).toBe(
+        'Nov 29, 2019 at 04:32 PM'
       );
+    });
+
+    it('keeps the 24-hour clock of a locale that uses it', () => {
+      moment.defineLocale('en-24h', {
+        parentLocale: 'en',
+        longDateFormat: {
+          LT: 'HH:mm',
+          LTS: 'HH:mm:ss',
+          L: 'DD/MM/YYYY',
+          LL: 'D MMMM YYYY',
+          LLL: 'D MMMM YYYY HH:mm',
+          LLLL: 'dddd, D MMMM YYYY HH:mm',
+        },
+      });
+      moment.locale('en');
+      jest.spyOn(i18n, 'getLocale').mockReturnValue('en-24h');
+
+      expect(formatMessageTime(moment().hour(16).minute(32).toISOString())).toBe('Today at 16:32');
+
+      jest.restoreAllMocks();
+      moment.updateLocale('en-24h', null);
+    });
+
+    it('shows the date without the year for older messages of this year', () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-06-15T12:00:00'));
+
+      expect(formatMessageTime(moment('2026-03-04T16:32:00').toISOString())).toBe(
+        'Mar 4th at 04:32 PM'
+      );
+
+      jest.useRealTimers();
     });
   });
 });

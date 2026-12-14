@@ -159,7 +159,7 @@ describe('UserMessage', () => {
     const footer = screen.getByTestId('agentBuilderUserMessageFooter');
     const header = screen.getByTestId('agentBuilderUserMessageAvatar').parentElement;
 
-    expect(footer).toHaveTextContent(/Mar 4th at \d{2}:\d{2} (AM|PM)/);
+    expect(footer).toHaveTextContent(/Mar 4, 2020 at \d{2}:\d{2} (AM|PM)/);
     expect(header).not.toHaveTextContent(/\d{2}:\d{2}/);
   });
 

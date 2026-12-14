@@ -37,13 +37,18 @@ const labels = {
     }),
 };
 
-/** Formats a message time as "Today at 10:48 AM", "Yesterday at 10:48 AM" or "Nov 29th at 04:32 PM". */
+/**
+ * Formats a message time as "Today at 10:48 AM", "Yesterday at 10:48 AM" or "Nov 29th at 04:32 PM",
+ * with the year added for another year. Locales with a 24-hour clock keep it.
+ */
 export const formatMessageTime = (startedAt: string): string => {
   const m = moment(startedAt).locale(i18n.getLocale());
-  const time = m.format('hh:mm A');
+  const uses12HourClock = /a/i.test(m.localeData().longDateFormat('LT'));
+  const time = uses12HourClock ? m.format('hh:mm A') : m.format('LT');
   if (m.isSame(moment(), 'day')) return labels.today(time);
   if (m.isSame(moment().subtract(1, 'day'), 'day')) return labels.yesterday(time);
-  return labels.otherDay(m.format('MMM Do'), time);
+  const date = m.isSame(moment(), 'year') ? m.format('MMM Do') : m.format('ll');
+  return labels.otherDay(date, time);
 };
 
 const AuthorName: React.FC<{ name?: string; isActive: boolean }> = ({ name, isActive }) => {
@@ -146,23 +151,26 @@ const AuthorTime: React.FC<{ startedAt: string }> = ({ startedAt }) => {
   );
 };
 
-/** The time of a message, shown in its footer row. */
+/** The time of a message, shown in its footer row; the tooltip has the full date. */
 export const MessageTime: React.FC<{ startedAt: string }> = ({ startedAt }) => {
   const { euiTheme } = useEuiTheme();
   const { fontSize, lineHeight } = useEuiFontSize('xs');
 
   return (
-    <time
-      dateTime={startedAt}
-      css={css`
-        font-size: ${fontSize};
-        line-height: ${lineHeight};
-        color: ${euiTheme.colors.textDisabled};
-        white-space: nowrap;
-      `}
-    >
-      {formatMessageTime(startedAt)}
-    </time>
+    <EuiToolTip content={moment(startedAt).locale(i18n.getLocale()).format('LLL')}>
+      <time
+        dateTime={startedAt}
+        tabIndex={0}
+        css={css`
+          font-size: ${fontSize};
+          line-height: ${lineHeight};
+          color: ${euiTheme.colors.textDisabled};
+          white-space: nowrap;
+        `}
+      >
+        {formatMessageTime(startedAt)}
+      </time>
+    </EuiToolTip>
   );
 };
 

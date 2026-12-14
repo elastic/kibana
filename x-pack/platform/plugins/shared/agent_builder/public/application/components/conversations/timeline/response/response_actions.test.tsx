@@ -218,15 +218,15 @@ describe('ResponseActions', () => {
       <ResponseActions content="hi" isVisible startedAt="2020-03-04T10:48:00.000Z" />
     );
 
-    const time = screen.getByText(/Mar 4th at \d{2}:\d{2} (AM|PM)/);
+    const time = screen.getByText(/Mar 4, 2020 at \d{2}:\d{2} (AM|PM)/);
     expect(time).toBeInTheDocument();
-    expect(time.parentElement).toHaveStyleRule('opacity', '0');
+    expect(screen.getByTestId('responseActionsTime')).toHaveStyleRule('opacity', '0');
 
     rerender(
       <ResponseActions content="hi" isVisible startedAt="2020-03-04T10:48:00.000Z" isTimeVisible />
     );
 
-    expect(screen.getByText(/Mar 4th at/).parentElement).toHaveStyleRule('opacity', '1');
+    expect(screen.getByTestId('responseActionsTime')).toHaveStyleRule('opacity', '1');
   });
 
   it('shows no time without a start time', () => {

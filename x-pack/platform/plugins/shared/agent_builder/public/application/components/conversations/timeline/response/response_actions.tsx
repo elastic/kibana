@@ -175,7 +175,11 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
         </EuiFlexItem>
       )}
       {startedAt && (
-        <EuiFlexItem grow={false} css={timeStyles(isTimeVisible)}>
+        <EuiFlexItem
+          grow={false}
+          css={timeStyles(isTimeVisible)}
+          data-test-subj="responseActionsTime"
+        >
           <MessageTime startedAt={startedAt} />
         </EuiFlexItem>
       )}

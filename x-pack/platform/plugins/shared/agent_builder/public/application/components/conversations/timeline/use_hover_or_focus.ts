@@ -8,6 +8,16 @@
 import type { FocusEvent } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 
+// Focus from a mouse click on a button should not keep an element active after the pointer leaves.
+const isKeyboardFocus = (target: EventTarget): boolean => {
+  try {
+    return target instanceof Element && target.matches(':focus-visible');
+  } catch {
+    // Browsers that do not know the selector: treat every focus as keyboard focus.
+    return true;
+  }
+};
+
 /** Tracks whether an element is hovered or has keyboard focus inside it; spread `handlers` on it. */
 export const useHoverOrFocus = () => {
   const [isHovering, setIsHovering] = useState(false);
@@ -23,7 +33,7 @@ export const useHoverOrFocus = () => {
     () => ({
       onMouseEnter: () => setIsHovering(true),
       onMouseLeave: () => setIsHovering(false),
-      onFocus: () => setIsFocused(true),
+      onFocus: (event: FocusEvent<HTMLElement>) => setIsFocused(isKeyboardFocus(event.target)),
       onBlur: handleBlur,
     }),
     [handleBlur]

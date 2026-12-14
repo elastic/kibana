@@ -11,6 +11,16 @@ import type { TimelineItem } from './types';
 export const itemDate = (item: TimelineItem): string =>
   item.kind === 'agentTurn' ? item.startedAt : item.event.created_at;
 
+const findPreviousPersonOrThreadStart = (
+  items: TimelineItem[],
+  index: number
+): TimelineItem | undefined => {
+  for (let i = index - 1; i >= 0; i--) {
+    if (items[i].kind === 'userMessage' || items[i].kind === 'threadStarted') return items[i];
+  }
+  return undefined;
+};
+
 /**
  * The date line goes before a person's message that is sent on a different day than the previous
  * person's message (or the start of the thread). Replies and other events never get one.
@@ -19,9 +29,7 @@ export const showsDateDivider = (items: TimelineItem[], index: number): boolean 
   const item = items[index];
   if (item.kind !== 'userMessage') return false;
 
-  const previous = items
-    .slice(0, index)
-    .findLast(({ kind }) => kind === 'userMessage' || kind === 'threadStarted');
+  const previous = findPreviousPersonOrThreadStart(items, index);
   return !previous || !moment(itemDate(item)).isSame(moment(itemDate(previous)), 'day');
 };
 
