@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useFormContext, useFormState } from 'react-hook-form';
 import { Parser, isColumn } from '@elastic/esql';
 import { useQuery } from '@kbn/react-query';
@@ -26,6 +26,7 @@ interface AlertConditionStepProps {
   dispatch: React.Dispatch<ComposeDiscoverAction>;
   services: RuleFormServices;
   preserveInitialGrouping: boolean;
+  lastGroupingQueryRef: React.MutableRefObject<string | null>;
 }
 
 export function AlertConditionStep({
@@ -33,6 +34,7 @@ export function AlertConditionStep({
   dispatch,
   services,
   preserveInitialGrouping,
+  lastGroupingQueryRef,
 }: AlertConditionStepProps) {
   const { setValue, watch } = useFormContext<FormValues>();
   // Rules are registered by always-mounted QueryFieldRules in ComposeDiscoverForm.
@@ -88,15 +90,12 @@ export function AlertConditionStep({
     keepPreviousData: true,
   });
 
-  // Empty grouping can be intentional, including after clearing the field and navigating back.
-  const autoPopulatedForRef = useRef<string | null>(null);
-  if (preserveInitialGrouping && autoPopulatedForRef.current === null && committedQuery) {
-    autoPopulatedForRef.current = committedQuery;
-  }
   useEffect(() => {
-    if (!state.queryCommitted || !committedQuery) return;
-    if (autoPopulatedForRef.current === committedQuery) return;
-    autoPopulatedForRef.current = committedQuery;
+    if (!committedQuery || lastGroupingQueryRef.current === committedQuery) return;
+    const isFirstQuery = lastGroupingQueryRef.current === null;
+    lastGroupingQueryRef.current = committedQuery;
+    if (isFirstQuery && preserveInitialGrouping) return;
+
     try {
       const { root } = Parser.parse(committedQuery);
       const statsCmd = [...root.commands].reverse().find((c) => c.name === 'stats');
@@ -113,7 +112,7 @@ export function AlertConditionStep({
     } catch {
       // Non-parseable query -- skip auto-populate
     }
-  }, [state.queryCommitted, committedQuery, setValue]);
+  }, [committedQuery, lastGroupingQueryRef, preserveInitialGrouping, setValue]);
 
   return (
     <>

@@ -40,6 +40,7 @@ export interface StepRenderProps {
   onKindChange: (kind: 'signal' | 'alert') => void;
   isEditing: boolean;
   preserveInitialGrouping: boolean;
+  lastGroupingQueryRef: React.MutableRefObject<string | null>;
   renderCustomRecovery?: (props: CustomRecoveryRenderProps) => React.ReactNode;
 }
 

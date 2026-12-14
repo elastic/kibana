@@ -16,6 +16,7 @@ import { createInitialState } from '../use_compose_discover_state';
 import type { ComposeDiscoverState } from '../types';
 import type { FormValues, RuleQuery } from '../../../form/types';
 import { AlertConditionStep } from './alert_condition_step';
+import { ComposeDiscoverForm } from './compose_discover_form';
 import { QueryFieldRules } from './query_field_rules';
 
 jest.mock('@kbn/esql-utils', () => ({
@@ -108,6 +109,7 @@ const renderStep = (
       dispatch={dispatch}
       services={services}
       preserveInitialGrouping={preserveInitialGrouping}
+      lastGroupingQueryRef={{ current: null }}
     />
   );
   const { rerender } = render(step, {
@@ -320,6 +322,40 @@ describe('AlertConditionStep', () => {
   });
 
   describe('group-by auto-population in tracking mode', () => {
+    it('keeps a manual subset of inferred fields across Next and Back until the query changes', () => {
+      const services = createMockServices();
+      const formRef: { current: UseFormReturn<FormValues> | null } = { current: null };
+      const query = {
+        ...SPLIT_QUERY,
+        base: 'FROM logs-* | STATS count = COUNT(*) BY service.name, host.name',
+      };
+      const formAt = (step: number) => (
+        <ComposeDiscoverForm
+          state={createState({ step, queryCommitted: true })}
+          dispatch={jest.fn()}
+          services={services}
+          onRecoveryTypeChange={jest.fn()}
+          onKindChange={jest.fn()}
+          isEditing={false}
+          preserveInitialGrouping={false}
+        />
+      );
+      const { rerender } = render(formAt(0), {
+        wrapper: createComposeFormWrapper({ query }, services, formRef),
+      });
+
+      expect(formRef.current?.getValues('grouping')?.fields).toEqual(['service.name', 'host.name']);
+      act(() =>
+        formRef.current?.setValue('grouping', { fields: ['service.name'] }, { shouldDirty: true })
+      );
+      rerender(formAt(1));
+      rerender(formAt(0));
+      expect(formRef.current?.getValues('grouping')?.fields).toEqual(['service.name']);
+
+      act(() => formRef.current?.setValue('query', SPLIT_QUERY));
+      expect(formRef.current?.getValues('grouping')?.fields).toEqual(['host.name']);
+    });
+
     it('does not infer grouping for a prefilled query with no group fields', () => {
       const { formRef } = renderStep(
         {},
@@ -418,6 +454,7 @@ describe('AlertConditionStep', () => {
       };
 
       const Harness = ({ queryCommitted }: { queryCommitted: boolean }) => {
+        const lastGroupingQueryRef = React.useRef<string | null>(null);
         const form = useForm<FormValues>({
           defaultValues: {
             ...BASE_COMPOSE_VALUES,
@@ -437,6 +474,7 @@ describe('AlertConditionStep', () => {
                     dispatch={jest.fn()}
                     services={services}
                     preserveInitialGrouping
+                    lastGroupingQueryRef={lastGroupingQueryRef}
                   />
                 </RuleFormProvider>
               </FormProvider>
