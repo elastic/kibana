@@ -85,6 +85,7 @@
     ".monday_com",
     ".mongodb",
     ".mysql",
+    ".netskope",
     ".new_relic",
     ".notion",
     ".okta",
@@ -1246,6 +1247,17 @@
     "mysql.listTables",
     "mysql.query",
     "mysql.searchRows",
+    "netskope.appendToUrlList",
+    "netskope.deleteUrlList",
+    "netskope.deployUrlLists",
+    "netskope.listAlerts",
+    "netskope.listEvents",
+    "netskope.listIncidents",
+    "netskope.listScimUsers",
+    "netskope.listUrlLists",
+    "netskope.updateIncident",
+    "netskope.updateScimGroupMembership",
+    "netskope.updateUrlList",
     "new_relic.acknowledgeIssue",
     "new_relic.createAlertPolicy",
     "new_relic.createDeploymentMarker",
@@ -1943,11 +1955,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "f589144ae2af929c39db46669c75b6f3351b2be0abd8b3d2c7dbd57e4c5b45bc"
+      "sha256": "af27f4f85286095512261cf56705222b403bd953f3a23a5f812dd0f65d6b1081"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "45bffd2ec01a12ddd653b7eac60e5419ba9e1e5b4a0f8724283aa519b4271eea"
+      "sha256": "a198a1fc26c9d926aed4e1b15e6973300f6fa69d6634465749e8d70eb18221cd"
     }
   }
 }

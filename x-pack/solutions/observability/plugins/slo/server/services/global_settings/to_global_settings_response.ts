@@ -7,8 +7,10 @@
 
 import type { GetSLOGlobalSettingsResponse } from '@kbn/slo-schema';
 import { getSLOGlobalSettingsResponseSchema } from '@kbn/slo-schema';
-import type { SLOGlobalSettings, SliRetention } from '../../domain/models';
+import type { SLOGlobalSettings, SliIndexRounding, SliRetention } from '../../domain/models';
 import { DEFAULT_SLI_RETENTION, getEffectiveSliRetention } from './get_effective_sli_retention';
+
+export const DEFAULT_SLI_INDEX_ROUNDING: Readonly<SliIndexRounding> = { rounding: 'monthly' };
 
 interface Params {
   stored: SLOGlobalSettings;
@@ -20,7 +22,7 @@ export const toGlobalSettingsResponse = ({
   stored,
   override,
 }: Params): GetSLOGlobalSettingsResponse => {
-  const { sliRetention } = stored;
+  const { sliRetention, sliIndexRounding } = stored;
   const { enabled, periodDays } = sliRetention ?? DEFAULT_SLI_RETENTION;
 
   return getSLOGlobalSettingsResponseSchema.encode({
@@ -30,5 +32,12 @@ export const toGlobalSettingsResponse = ({
       updatedAt: sliRetention?.updatedAt ?? null,
       effective: getEffectiveSliRetention({ stored: sliRetention, override }),
     },
+    sliIndexRounding: sliIndexRounding
+      ? {
+          rounding: sliIndexRounding.rounding,
+          source: 'settings',
+          updatedAt: sliIndexRounding.updatedAt,
+        }
+      : { ...DEFAULT_SLI_INDEX_ROUNDING, source: 'default', updatedAt: null },
   });
 };

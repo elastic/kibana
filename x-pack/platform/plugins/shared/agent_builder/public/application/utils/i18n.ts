@@ -2583,13 +2583,6 @@ export const labels = {
         defaultMessage: 'Combine prompts and tools into reusable logic your agent can invoke.',
       }
     ),
-    skillsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.skillsOnboardingDescription',
-      {
-        defaultMessage:
-          "Turn your agent into a specialist. Skills let you define exactly how your agent approaches specific tasks, so it follows your team's process every time instead of giving generic answers.",
-      }
-    ),
     addSkill: i18n.translate('xpack.agentBuilder.overview.capabilities.addSkill', {
       defaultMessage: 'Add a skill',
     }),
@@ -2603,49 +2596,27 @@ export const labels = {
           'Add packaged sets of skills from external sources to quickly extend your agent.',
       }
     ),
-    pluginsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.pluginsOnboardingDescription',
-      {
-        defaultMessage:
-          'Extend your agent in one step. Plugins are ready-made packages that add a set of related skills to your agent, so you can get up and running without building each capability individually.',
-      }
-    ),
     addPlugin: i18n.translate('xpack.agentBuilder.overview.capabilities.addPlugin', {
       defaultMessage: 'Add a plugin',
     }),
     customizePlugins: i18n.translate('xpack.agentBuilder.overview.capabilities.customizePlugins', {
       defaultMessage: 'Customize',
     }),
-    toolsCapabilityLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.tools', {
-        defaultMessage: '{count, plural, one {Tool} other {Tools}}',
-        values: { count },
-      }),
+    toolsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.toolsTitle', {
+      defaultMessage: 'Tools',
+    }),
     toolsDescription: i18n.translate('xpack.agentBuilder.overview.capabilities.toolsDescription', {
       defaultMessage:
         'Expose callable functions and integrations your agent can use while responding.',
     }),
-    toolsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.toolsOnboardingDescription',
-      {
-        defaultMessage:
-          'Give your agent ways to act. Tools let it search data, run workflows, and reach connected services instead of answering from memory alone.',
-      }
-    ),
     customizeTools: i18n.translate('xpack.agentBuilder.overview.capabilities.customizeTools', {
       defaultMessage: 'Customize',
     }),
     connectorsDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.connectorsDescription',
-      {
-        defaultMessage: 'Connect external services to give your agent access to data and actions.',
-      }
-    ),
-    connectorsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.connectorsOnboardingDescription',
+      'xpack.agentBuilder.overview.capabilities.connectorsCardDescription',
       {
         defaultMessage:
-          'Bring your data into the conversation. Connectors let your agent reach into external systems like Slack, Jira, and PagerDuty, so responses are grounded in real data from your environment.',
+          'Connect external systems like Slack, Jira, and PagerDuty so responses use real data.',
       }
     ),
     addConnector: i18n.translate('xpack.agentBuilder.overview.capabilities.addConnector', {
@@ -2712,21 +2683,15 @@ export const labels = {
     copyIdAriaLabel: i18n.translate('xpack.agentBuilder.overview.copyIdAriaLabel', {
       defaultMessage: 'Copy agent ID',
     }),
-    skillsLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.skills', {
-        defaultMessage: '{count, plural, one {Skill} other {Skills}}',
-        values: { count },
-      }),
-    pluginsLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.plugins', {
-        defaultMessage: '{count, plural, one {Plugin} other {Plugins}}',
-        values: { count },
-      }),
-    connectorsLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.connectors', {
-        defaultMessage: '{count, plural, one {Connector} other {Connectors}}',
-        values: { count },
-      }),
+    skillsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.skillsTitle', {
+      defaultMessage: 'Skills',
+    }),
+    pluginsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.pluginsTitle', {
+      defaultMessage: 'Plugins',
+    }),
+    connectorsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.connectorsTitle', {
+      defaultMessage: 'Connectors',
+    }),
     customizationsTitle: i18n.translate('xpack.agentBuilder.overview.customizations.title', {
       defaultMessage: 'Customizations',
     }),
@@ -2742,46 +2707,37 @@ export const labels = {
         defaultMessage: 'Shape how the agent responds to questions and tasks.',
       }
     ),
-    addInstructionsLink: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.addInstructionsLink',
-      {
-        defaultMessage: 'Add instructions',
-      }
-    ),
-    agentSettingsCardTitle: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.agentSettingsTitle',
-      {
-        defaultMessage: 'Agent settings',
-      }
-    ),
-    agentSettingsCardSubtitle: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.agentSettingsSubtitle',
-      {
-        defaultMessage: 'Control how your agent behaves.',
-      }
-    ),
-    autoIncludeInfoTooltip: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.autoIncludeInfoTooltip',
-      {
-        defaultMessage:
-          'Automatically include all current and future Elastic-built skills, plugins, and tools. Turn off to manage them manually.',
-      }
-    ),
     enabledBadge: i18n.translate('xpack.agentBuilder.overview.customizations.enabledBadge', {
       defaultMessage: 'Enabled',
     }),
     notSetBadge: i18n.translate('xpack.agentBuilder.overview.customizations.notSetBadge', {
       defaultMessage: 'Not set',
     }),
-    aiIndicesTitle: i18n.translate('xpack.agentBuilder.agentOverview.aiIndicesTitle', {
-      defaultMessage: 'AI Indices',
+    contextTitle: i18n.translate('xpack.agentBuilder.overview.context.title', {
+      defaultMessage: 'Context',
     }),
-    aiIndicesTooltip: i18n.translate('xpack.agentBuilder.agentOverview.aiIndicesTooltip', {
-      defaultMessage: 'The AI Indices this agent retrieves from.',
+    aiIndicesCardTitle: i18n.translate('xpack.agentBuilder.overview.context.aiIndicesCardTitle', {
+      defaultMessage: 'AI indices',
     }),
+    aiIndicesCardDescription: i18n.translate(
+      'xpack.agentBuilder.overview.context.aiIndicesCardDescription',
+      { defaultMessage: 'Data prepared ahead of time so the agent can answer from it.' }
+    ),
+    noInstructionsSet: i18n.translate(
+      'xpack.agentBuilder.overview.customizations.noInstructionsSet',
+      { defaultMessage: 'No custom instructions are set' }
+    ),
     preExecutionWorkflowTitle: i18n.translate(
       'xpack.agentBuilder.overview.customizations.preExecutionWorkflowTitle',
       { defaultMessage: 'Pre-execution workflows' }
+    ),
+    preExecutionWorkflowDescription: i18n.translate(
+      'xpack.agentBuilder.overview.customizations.preExecutionWorkflowDescription',
+      { defaultMessage: 'Runs when the agent starts, to prepare context.' }
+    ),
+    postExecutionWorkflowDescription: i18n.translate(
+      'xpack.agentBuilder.overview.customizations.postExecutionWorkflowDescription',
+      { defaultMessage: "Runs after the agent responds. Can't change the response." }
     ),
     postExecutionWorkflowTitle: i18n.translate(
       'xpack.agentBuilder.overview.customizations.postExecutionWorkflowTitle',

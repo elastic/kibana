@@ -6,12 +6,10 @@
  */
 
 import type { ElasticsearchServiceStart, KibanaRequest, Logger } from '@kbn/core/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID } from '@kbn/workflows/managed';
@@ -47,7 +45,6 @@ const connectorSnapshotSchema = lazySchema(() =>
 
 export interface OnboardingClientDeps {
   workflowsManagement?: WorkflowsServerPluginSetup;
-  spaces?: SpacesPluginStart;
   agentBuilder?: AgentBuilderPluginStart;
   agentAvailability?: AgentAvailabilityConfig;
   /** The investigator is hidden from the picker while the assistant is enabled. */
@@ -119,8 +116,7 @@ export const createOnboardingClient = ({
   getDeps: () => OnboardingClientDeps;
   logger: Logger;
 }): OnboardingClient => {
-  const getSpaceId = (request: KibanaRequest): string =>
-    getDeps().spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+  const getSpaceId = (request: KibanaRequest): string => request.spaceId;
 
   const getWorkflowsManagement = (): WorkflowsServerPluginSetup => {
     const { workflowsManagement } = getDeps();

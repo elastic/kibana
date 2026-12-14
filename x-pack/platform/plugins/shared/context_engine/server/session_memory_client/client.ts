@@ -13,7 +13,6 @@ import {
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { CheckPrivilegesResponse, SecurityPluginStart } from '@kbn/security-plugin/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type {
   ForgetSessionMemoryResult,
   RememberSessionMemoryResponse,
@@ -137,7 +136,6 @@ export interface SessionMemoryClient {
 export interface SessionMemoryClientDeps {
   core: Pick<CoreStart, 'uiSettings' | 'savedObjects' | 'userProfile' | 'security'>;
   authz: Pick<SecurityPluginStart['authz'], 'checkPrivilegesDynamicallyWithRequest' | 'actions'>;
-  spaces?: SpacesPluginStart;
   aiIndexService: Pick<AiIndexService, 'get'>;
   sessionEvents: Pick<SessionEventsService, 'saveEvents'>;
   sessionMemory: Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny' | 'list'>;
@@ -207,7 +205,6 @@ export const createSessionMemoryClient = (
   {
     core,
     authz,
-    spaces,
     aiIndexService,
     sessionEvents,
     sessionMemory,
@@ -217,7 +214,7 @@ export const createSessionMemoryClient = (
   }: SessionMemoryClientDeps,
   request: KibanaRequest
 ): SessionMemoryClient => {
-  const space = resolveSpaceId(spaces, request);
+  const space = resolveSpaceId(request);
   const auditLogger = core.security.audit.asScoped(request);
   const readAction = authz.actions.api.get(apiPrivileges.readContextEngine);
   const writeAction = authz.actions.api.get(apiPrivileges.writeContextEngine);
