@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import { CORE_WEB_VITAL_THRESHOLDS } from '../../../common/core_web_vitals';
 import { MAX_WORST_PAGE_LENGTH, MAX_WORST_PAGES } from '../../../common/types/scorecard';
 import type { ApplicationSearch } from '../../routes/application_tab_route';
@@ -15,7 +16,12 @@ import {
   type WorstPagesAggregations,
 } from './worst_pages_search';
 
-const search = { serviceName: 'shop', start: 1000, end: 2000 } as ApplicationSearch;
+const search = {
+  serviceName: 'shop',
+  start: 1000,
+  end: 2000,
+  indices: LOCAL_INDICES,
+} as ApplicationSearch;
 
 describe('worstPagesSearch', () => {
   const request = worstPagesSearch(search);

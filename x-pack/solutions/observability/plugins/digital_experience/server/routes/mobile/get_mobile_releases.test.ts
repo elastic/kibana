@@ -11,6 +11,7 @@ import {
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getMobileReleases } from './get_mobile_releases';
+import { LOCAL_INDICES } from '../../../common/indices';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -67,6 +68,7 @@ const setup = ({
   const run = (release?: string, osName?: string) =>
     getMobileReleases({
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'shop-mobile', release, osName },
       ...range,
       environment: 'production',

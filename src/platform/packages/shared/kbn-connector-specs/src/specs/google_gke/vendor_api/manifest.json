@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/v1/projects/{projectsId}/locations/{locationsId}/clusters",
+        "source": "v1"
+      }
+    ],
     "cancelOperation": [
       {
         "method": "post",

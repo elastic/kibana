@@ -7,6 +7,7 @@
 
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import type { DashboardPanel } from '@kbn/as-code-dashboard-schema';
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { LensConfigBuilder, lensApiConfigSchemaESQL } from '@kbn/lens-embeddable-utils';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import {
@@ -40,6 +41,7 @@ const params: FrustrationQueryParams = {
   serviceName: 'media-portal-web',
   environment: ENVIRONMENT_ALL_VALUE,
   sessionSource: 'events',
+  indices: LOCAL_INDICES,
 };
 
 const colors: FrustrationColors = { rage: '#bd271e', dead: '#f5a700', error: '#6092c0' };
