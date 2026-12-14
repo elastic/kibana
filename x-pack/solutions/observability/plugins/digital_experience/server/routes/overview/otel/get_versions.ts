@@ -136,7 +136,8 @@ const getFirstSeen = async (search: ApplicationSearch): Promise<VersionIdentity[
     periodFilter({ ...search, kuery: undefined }, start - VERSION_FIRST_SEEN_LOOKBACK_MS, end)
   );
   return markBaselineVersions(
-    rows.map((row) => ({ version: row.app_version, firstSeen: Date.parse(row.first_seen) }))
+    rows.map((row) => ({ version: row.app_version, firstSeen: Date.parse(row.first_seen) })),
+    start - VERSION_FIRST_SEEN_LOOKBACK_MS
   );
 };
 

@@ -8,7 +8,7 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
-import { cleanedValue } from '../../../../common/esql_values';
+import { APP_VERSION_ESQL, cleanedValue } from '../../../../common/esql_values';
 import {
   JS_ERROR_FIELDS,
   JS_ERROR_STACK_COLUMNS,
@@ -28,10 +28,7 @@ import {
   EVENT_NAVIGATION,
   EVENT_NAVIGATION_TIMING,
 } from '../../../../common/otel_data';
-import {
-  SOURCE_APP_VERSION_FIELDS,
-  SOURCE_SESSION_ID_FIELD,
-} from '../../../../common/otel_source_fields';
+import { SOURCE_SESSION_ID_FIELD } from '../../../../common/otel_source_fields';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import { JS_ERROR_HISTOGRAM_BUCKETS } from '../../../../common/types/errors';
 import { applicationDocuments, inEnvironmentFilter } from '../../../lib/otel/queries';
@@ -277,7 +274,7 @@ export const jsErrorImpactQuery = (
     load_views = COUNT(*) WHERE ${OTEL_EVENT_NAME} == ${load},
     ${bucketCounts.join(', ')} BY is_current`;
 
-  const versions = `EVAL app_version = COALESCE(${SOURCE_APP_VERSION_FIELDS.map(cleanedValue).join(', ')})
+  const versions = `EVAL app_version = ${APP_VERSION_ESQL}
     | WHERE app_version IS NOT NULL
     | STATS first_seen = MIN(@timestamp) BY app_version
     | EVAL is_current = TO_DATETIME(first_seen) >= TO_DATETIME(${start})

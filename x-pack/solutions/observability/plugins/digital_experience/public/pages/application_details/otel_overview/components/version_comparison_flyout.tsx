@@ -37,6 +37,7 @@ import {
   type VersionVerdict,
 } from '../../../../../common/versions';
 import { LoadErrorPrompt } from '../../../../components/load_error_prompt';
+import { WebVitalValue } from '../../../../components/web_vital_badges';
 import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
@@ -45,7 +46,11 @@ import { useApplicationData } from '../../../../hooks/use_application_data';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { EVENTS_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../../labels';
 import { metricColumnPreset } from '../../../../utils/column_presets';
-import { VERSION_METRIC_LABELS, useVersionMetricFormat } from '../utils/version_metrics';
+import {
+  VERSION_METRIC_LABELS,
+  isVitalMetric,
+  useVersionMetricFormat,
+} from '../utils/version_metrics';
 import { versionComparisonRequestOf } from '../utils/versions_request';
 
 const MIN_FLYOUT_WIDTH = 480;
@@ -124,10 +129,7 @@ const FIRST_VERSION_BODY = i18n.translate(
   }
 );
 
-const VERDICT_BADGES: Record<
-  Exclude<VersionVerdict, 'unknown'>,
-  { color: string; label: string }
-> = {
+const VERDICT_BADGES: Partial<Record<VersionVerdict, { color: string; label: string }>> = {
   better: {
     color: 'success',
     label: i18n.translate('xpack.digitalExperience.overview.versions.verdict.better', {
@@ -140,7 +142,7 @@ const VERDICT_BADGES: Record<
       defaultMessage: 'Worse',
     }),
   },
-  same: {
+  unchanged: {
     color: 'hollow',
     label: i18n.translate('xpack.digitalExperience.overview.versions.verdict.same', {
       defaultMessage: 'About the same',
@@ -386,8 +388,21 @@ function ComparisonTable({
   const items: ComparisonRow[] = compareVersionMetrics(version, baselineMetrics).map(
     (comparison) => ({ ...comparison, label: VERSION_METRIC_LABELS[comparison.metric] })
   );
-  const valueCell = (row: ComparisonRow, value: number | null) =>
-    value === null ? <EmptyCellValue /> : formatMetric(row.metric, value);
+  const valueCell = (row: ComparisonRow, value: number | null, which: 'version' | 'baseline') => {
+    if (value === null) {
+      return <EmptyCellValue />;
+    }
+    // The vitals are colored by their rating, as on the Overview
+    return isVitalMetric(row.metric) ? (
+      <WebVitalValue
+        vital={row.metric}
+        value={value}
+        data-test-subj={`digitalExperienceOverviewVersionVital-${which}-${row.metric}`}
+      />
+    ) : (
+      formatMetric(row.metric, value)
+    );
+  };
 
   const columns: Array<EuiBasicTableColumn<ComparisonRow>> = [
     { field: 'label', name: METRIC_LABEL },
@@ -395,22 +410,23 @@ function ComparisonTable({
       field: 'value',
       name: version.version,
       ...metricColumnPreset<ComparisonRow>(),
-      render: (value: number | null, row: ComparisonRow) => valueCell(row, value),
+      render: (value: number | null, row: ComparisonRow) => valueCell(row, value, 'version'),
     },
     {
       field: 'baseline',
       name: baselineName,
       ...metricColumnPreset<ComparisonRow>(),
-      render: (baseline: number | null, row: ComparisonRow) => valueCell(row, baseline),
+      render: (baseline: number | null, row: ComparisonRow) => valueCell(row, baseline, 'baseline'),
     },
     {
       name: CHANGE_LABEL,
       render: (row: ComparisonRow) => {
         const change = formatChange(row);
-        if (row.verdict === 'unknown') {
+        const badge = VERDICT_BADGES[row.verdict];
+        if (!badge) {
           return change ?? <EmptyCellValue />;
         }
-        const { color, label } = VERDICT_BADGES[row.verdict];
+        const { color, label } = badge;
         // A change from zero has no share to show, but its verdict still does: errors that a
         // release brings into an error-free baseline are the regression that matters.
         return (

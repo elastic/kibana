@@ -9,7 +9,7 @@ import { esql, type ComposerQuery } from '@elastic/esql';
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
-import { cleanedValue } from '../../../../common/esql_values';
+import { APP_VERSION_ESQL } from '../../../../common/esql_values';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { JS_ERROR_FIELDS, JS_ERROR_STACK_COLUMNS } from '../../../../common/js_error_fingerprint';
 import {
@@ -18,7 +18,6 @@ import {
   PAGE_VIEW_EVENTS,
 } from '../../../../common/otel_data';
 import {
-  SOURCE_APP_VERSION_FIELDS,
   SOURCE_EVENT_NAME_FIELD,
   SOURCE_WEB_VITAL_NAME_FIELD,
   SOURCE_WEB_VITAL_VALUE_FIELD,
@@ -91,10 +90,7 @@ export interface NewErrorGroupRow {
 const withUnmappedAsNull = (query: string): ComposerQuery =>
   esql(query).addSetCommand('unmapped_fields', 'nullify');
 
-/** The version of a document: the resource attribute's, else the attribute's; `null` without one. */
-const versionEval = `${VERSION_COLUMN} = COALESCE(${SOURCE_APP_VERSION_FIELDS.map(
-  cleanedValue
-).join(', ')})`;
+const versionEval = `${VERSION_COLUMN} = ${APP_VERSION_ESQL}`;
 
 /** The documents that have a version, and are of `versions` when given. */
 const versionConditions = (versions: readonly string[] | undefined): string => {
@@ -145,7 +141,8 @@ export const versionVitalsQuery = (
 ): ComposerQuery => {
   const filterEvals = esqlFilterEvals(filters);
   const conditions = [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)];
-  const vitalOf = (vital: string) => `PERCENTILE(vital_value, 75) WHERE vital == "${vital}"`;
+  const vitalOf = (vital: string) =>
+    `PERCENTILE(vital_value, 75) WHERE vital == ${escapeStringValue(vital)}`;
   return withUnmappedAsNull(
     [
       `FROM ${indices.telemetryLogs}`,

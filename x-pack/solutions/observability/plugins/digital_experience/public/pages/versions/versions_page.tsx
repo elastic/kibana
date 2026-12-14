@@ -7,17 +7,14 @@
 
 import React, { lazy, Suspense, useMemo, useState } from 'react';
 import { EuiEmptyPrompt, EuiLoadingChart, EuiPageSection, EuiSpacer } from '@elastic/eui';
-import { AppHeader } from '@kbn/app-header';
 import type { DashboardApi } from '@kbn/dashboard-plugin/public';
 import { i18n } from '@kbn/i18n';
-import { APPLICATION_SOURCE } from '../../../common/application_source';
 import type { ApplicationSource } from '../../../common/types/applications';
-import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
+import { ApplicationDashboardPage } from '../../components/application_dashboard_page';
 import { ApplicationTabToolbar } from '../../components/application_tab_toolbar';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../ebt_constants';
 import { useApplicationData } from '../../hooks/use_application_data';
-import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useFrustrationDashboardAvailable } from '../../hooks/use_frustration_dashboard_available';
 import { useLastEnvironments } from '../../hooks/use_last_environments';
@@ -25,7 +22,6 @@ import { useTimeRange } from '../../hooks/use_time_range';
 import { VersionComparisonFlyout } from '../application_details/otel_overview/components/version_comparison_flyout';
 import { VersionsPanel } from '../application_details/otel_overview/components/versions_panel';
 import { versionsRequestOf } from '../application_details/otel_overview/utils/versions_request';
-import { useSaveAsDashboardMenu } from '../frustration/use_save_as_dashboard_menu';
 import { VERSIONS_DESCRIPTION } from './versions_description';
 
 // Loaded on this page only: the dashboard bundle belongs to an optional plugin.
@@ -185,27 +181,19 @@ export function VersionsPage({
   serviceName: string;
   source: ApplicationSource;
 }) {
-  const { overviewHref } = useApplicationLinks(serviceName, source);
-  const [dashboardApi, setDashboardApi] = useState<DashboardApi | undefined>();
-  const menu = useSaveAsDashboardMenu(dashboardApi, 'digitalExperienceVersionsSaveAsDashboard');
-
-  useRouteBreadcrumb([{ text: serviceName, href: overviewHref }, { text: VERSIONS_LABEL }]);
-
   return (
-    <>
-      <AppHeader
-        title={VERSIONS_LABEL}
-        description={VERSIONS_DESCRIPTION}
-        back={{ href: overviewHref, label: serviceName }}
-        menu={menu}
-      />
-      {source === APPLICATION_SOURCE.otel ? (
-        <EuiPageSection paddingSize="m" restrictWidth={false}>
-          <VersionsBody serviceName={serviceName} onDashboardApiChange={setDashboardApi} />
-        </EuiPageSection>
-      ) : (
-        classicUnavailablePrompt
+    <ApplicationDashboardPage
+      serviceName={serviceName}
+      source={source}
+      title={VERSIONS_LABEL}
+      description={VERSIONS_DESCRIPTION}
+      breadcrumbLabel={VERSIONS_LABEL}
+      saveAsDashboardTestId="digitalExperienceVersionsSaveAsDashboard"
+      classicUnavailable={classicUnavailablePrompt}
+    >
+      {(onDashboardApiChange) => (
+        <VersionsBody serviceName={serviceName} onDashboardApiChange={onDashboardApiChange} />
       )}
-    </>
+    </ApplicationDashboardPage>
   );
 }

@@ -7,20 +7,17 @@
 
 import { escapeStringValue } from '@kbn/esql-utils';
 import type { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
-import { TIME_BUCKETS, cleanedValue } from '../../../../common/esql_values';
+import { APP_VERSION_ESQL, TIME_BUCKETS, cleanedValue } from '../../../../common/esql_values';
+import { vitalTrendQuery } from '../../../../common/vitals_trend_esql';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import {
   EVENT_EXCEPTION,
   EVENT_NAVIGATION_TIMING,
-  EVENT_WEB_VITAL,
   PAGE_VIEW_EVENTS,
 } from '../../../../common/otel_data';
 import {
-  SOURCE_APP_VERSION_FIELDS,
   SOURCE_EVENT_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
-  SOURCE_WEB_VITAL_NAME_FIELD,
-  SOURCE_WEB_VITAL_VALUE_FIELD,
 } from '../../../../common/otel_source_fields';
 import { applicationEvents } from '../../frustration/utils/frustration_esql';
 
@@ -40,11 +37,8 @@ export interface VersionsQueryParams {
 const SERIES_ROWS = 10000;
 
 /** The version of a document, as the Overview reads it: the resource attribute's, else the event's. */
-const VERSION_EVAL = `version = COALESCE(${SOURCE_APP_VERSION_FIELDS.map(cleanedValue).join(', ')})`;
+const VERSION_EVAL = `version = ${APP_VERSION_ESQL}`;
 const SESSION_EVAL = `session = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`;
-const VITAL_EVALS = `vital = TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})),
-       vital_value = TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD})`;
-
 const isEvent = (event: string): string =>
   `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(event)}`;
 
@@ -68,16 +62,15 @@ export const sessionsByVersionQuery = (params: VersionsQueryParams): string =>
 
 /** The 75th percentile of one core web vital per version and bucket of the time range. */
 export const vitalByVersionQuery = (
-  params: VersionsQueryParams,
+  { serviceName, environment, indices }: VersionsQueryParams,
   vital: typeof CORE_WEB_VITAL.lcp | typeof CORE_WEB_VITAL.inp | typeof CORE_WEB_VITAL.cls
 ): string =>
-  `${applicationEvents(params)}
-  AND ${isEvent(EVENT_WEB_VITAL)}
-| EVAL ${VERSION_EVAL}, ${VITAL_EVALS}
-| WHERE version IS NOT NULL AND vital == "${vital}" AND vital_value IS NOT NULL
-| STATS p75 = PERCENTILE(vital_value, 75) BY ${TIME_BUCKET}, version
-| SORT time
-| LIMIT ${SERIES_ROWS}`;
+  vitalTrendQuery(vital, {
+    serviceName,
+    environment,
+    indices,
+    breakdown: { column: 'version', expression: APP_VERSION_ESQL },
+  });
 
 /** The JS errors per page load of each version and bucket of the time range. */
 export const jsErrorsByVersionQuery = (params: VersionsQueryParams): string =>

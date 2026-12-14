@@ -77,6 +77,9 @@ describe('ordering versions', () => {
 });
 
 describe('markBaselineVersions', () => {
+  // The data may reach back past the start of the window: its earliest sighting is right after it
+  const WINDOW_START = 0;
+
   it('marks the versions first seen within a day of the earliest sighting as the baseline', () => {
     const versions = [
       version('1.9.0', 1 * 60 * 1000),
@@ -84,18 +87,24 @@ describe('markBaselineVersions', () => {
       version('2.0.0', 3 * DAY),
     ];
 
-    expect(markBaselineVersions(versions).map(({ isBaseline }) => isBaseline)).toEqual([
-      true,
-      true,
-      false,
-    ]);
+    expect(
+      markBaselineVersions(versions, WINDOW_START).map(({ isBaseline }) => isBaseline)
+    ).toEqual([true, true, false]);
+  });
+
+  it('marks none when the application started well after the window did: its first sightings are releases', () => {
+    const versions = [version('1.0.0', 10 * DAY), version('1.1.0', 10 * DAY + 3 * 60 * 60 * 1000)];
+
+    expect(
+      markBaselineVersions(versions, WINDOW_START).map(({ isBaseline }) => isBaseline)
+    ).toEqual([false, false]);
   });
 
   it('has nothing to mark without versions, and does not change the list it is given', () => {
-    expect(markBaselineVersions([])).toEqual([]);
+    expect(markBaselineVersions([], WINDOW_START)).toEqual([]);
     const versions = [version('a', 0)];
 
-    markBaselineVersions(versions);
+    markBaselineVersions(versions, WINDOW_START);
 
     expect(versions[0]).not.toHaveProperty('isBaseline');
   });
@@ -105,11 +114,14 @@ describe('ordering the baseline', () => {
   it('orders the versions that were already running by their names, not by their first sighting', () => {
     // Both ran before the lookback began: their first documents in it are minutes apart, in
     // an order that says nothing about which came first
-    const versions = markBaselineVersions([
-      version('1.10.0', 5 * 60 * 1000),
-      version('1.9.0', 1 * 60 * 1000),
-      version('2.0.0', 3 * DAY),
-    ]);
+    const versions = markBaselineVersions(
+      [
+        version('1.10.0', 5 * 60 * 1000),
+        version('1.9.0', 1 * 60 * 1000),
+        version('2.0.0', 3 * DAY),
+      ],
+      0
+    );
 
     expect(sortByFirstSeen(versions).map(({ version: name }) => name)).toEqual([
       '1.9.0',
@@ -119,7 +131,7 @@ describe('ordering the baseline', () => {
   });
 
   it('puts the baseline before any version that came after it', () => {
-    const versions = markBaselineVersions([version('1.0.0', 0), version('0.5.0', 40 * DAY)]);
+    const versions = markBaselineVersions([version('1.0.0', 0), version('0.5.0', 40 * DAY)], 0);
 
     expect(sortByFirstSeen(versions).map(({ version: name }) => name)).toEqual(['1.0.0', '0.5.0']);
   });
@@ -218,7 +230,7 @@ describe('compareVersionMetrics', () => {
     );
 
     // 1.3% against 1.0%: 0.3 points is noise, though 30% more
-    expect(comparisons.failedHttpRatio.verdict).toBe('same');
+    expect(comparisons.failedHttpRatio.verdict).toBe('unchanged');
     expect(
       byMetric(
         compareVersionMetrics(
@@ -234,7 +246,7 @@ describe('compareVersionMetrics', () => {
       compareVersionMetrics(metrics({ lcp: 2010 }), metrics({ lcp: 2000 }))
     );
 
-    expect(comparisons.lcp.verdict).toBe('same');
+    expect(comparisons.lcp.verdict).toBe('unchanged');
   });
 
   it('gives no verdict while either version has too few sessions, but still the values', () => {

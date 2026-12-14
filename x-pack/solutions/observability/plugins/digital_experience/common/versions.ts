@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { isNegligibleChange, type ChangeUnit } from './negligible_change';
+import { getDirection, type ChangeVerdict } from './change_direction';
+import type { ChangeUnit } from './negligible_change';
 import { isRolloutAfter } from './release_markers';
 import { TOP_ROWS } from './top_rows';
 import type { VersionMetrics } from './types/versions';
@@ -47,14 +48,19 @@ export const compareByFirstSeen = (a: VersionIdentity, b: VersionIdentity): numb
  * ones first seen no more than `RELEASE_MARKER_MIN_GAP_MS` after the earliest sighting, as for
  * mobile releases. Their first sighting is when they were first read, not their release, so they
  * are ordered by their names and not by it.
+ *
+ * Only when the data may reach back past `windowStart`: an earliest sighting well after it is the
+ * application's own start, and the first sightings after it are releases.
  */
 export const markBaselineVersions = <TVersion extends VersionIdentity>(
-  versions: readonly TVersion[]
+  versions: readonly TVersion[],
+  windowStart: number
 ): Array<TVersion & { isBaseline: boolean }> => {
   const earliest = Math.min(...versions.map(({ firstSeen }) => firstSeen));
+  const isCut = !isRolloutAfter(earliest, windowStart);
   return versions.map((version) => ({
     ...version,
-    isBaseline: !isRolloutAfter(version.firstSeen, earliest),
+    isBaseline: isCut && !isRolloutAfter(version.firstSeen, earliest),
   }));
 };
 
@@ -98,7 +104,7 @@ export const VERSION_COMPARED_METRICS = [
 export type VersionComparedMetric = (typeof VERSION_COMPARED_METRICS)[number];
 
 /** How each compared metric's change is read; all of them are better when lower. */
-const METRIC_CHANGE_UNITS: Record<VersionComparedMetric, ChangeUnit> = {
+export const VERSION_METRIC_CHANGE_UNITS: Record<VersionComparedMetric, ChangeUnit> = {
   lcp: 'relative',
   inp: 'relative',
   cls: 'relative',
@@ -128,10 +134,11 @@ const metricValueOf = (metrics: VersionMetrics, metric: VersionComparedMetric): 
 };
 
 /**
- * `unknown` when a value is missing or a side has too few sessions to tell, `same` for a change
- * that is noise.
+ * `unknown` when a value is missing or a side has too few sessions to tell, `unchanged` for a change
+ * that is noise: the verdicts of the scorecard (`getDirection`), of which all of these metrics are
+ * better when lower.
  */
-export type VersionVerdict = 'better' | 'worse' | 'same' | 'unknown';
+export type VersionVerdict = ChangeVerdict;
 
 export interface VersionMetricComparison {
   metric: VersionComparedMetric;
@@ -147,15 +154,10 @@ const verdictOf = (
   value: number | null,
   baseline: number | null,
   hasEnoughSessions: boolean
-): VersionVerdict => {
-  if (value === null || baseline === null || !hasEnoughSessions) {
-    return 'unknown';
-  }
-  if (isNegligibleChange(value, baseline, METRIC_CHANGE_UNITS[metric])) {
-    return 'same';
-  }
-  return value < baseline ? 'better' : 'worse';
-};
+): VersionVerdict =>
+  hasEnoughSessions
+    ? getDirection('lower', value, baseline, VERSION_METRIC_CHANGE_UNITS[metric])
+    : 'unknown';
 
 /**
  * Each compared metric of `selected` against `baseline`. A verdict needs `MIN_VERSION_SESSIONS` on

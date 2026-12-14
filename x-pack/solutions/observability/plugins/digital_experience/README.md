@@ -808,9 +808,10 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   HTTP requests, and when it was first and last seen. It is the web counterpart of the mobile
   release health. The first time a version shows up acts as its deploy marker, so versions are
   ordered by it, never by their text (`10.0.0` is newer than `9.0.0` only if it came after), and the
-  newest come first. The versions first seen within a day of the earliest sighting were already
-  running when the data starts, so their first sighting is when they were first read and not their
-  release: they are the baseline (`markBaselineVersions`, the rule mobile release markers use,
+  newest come first. When the earliest sighting is right after the start of the 30 day lookback,
+  the data may reach further back, and the versions first seen within a day of it were already
+  running: their first sighting is when they were first read and not their release, so they are
+  the baseline (`markBaselineVersions`, the rule mobile release markers use,
   `common/release_markers.ts`), ordered by their names, and their first seen reads "or earlier". The panel keeps the 10 busiest versions and the 3 first seen last, so a canary
   with little traffic shows (`selectVersions`, `common/versions.ts`). It reads the events, with the
   Overview's filters and query but not the app version filter, as it compares versions. The counts

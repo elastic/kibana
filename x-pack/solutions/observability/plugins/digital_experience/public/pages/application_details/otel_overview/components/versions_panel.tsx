@@ -20,6 +20,7 @@ import {
   type VersionComparedMetric,
 } from '../../../../../common/versions';
 import { DataPanel } from '../../../../components/data_panel';
+import { WebVitalValue } from '../../../../components/web_vital_badges';
 import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
@@ -35,7 +36,11 @@ import {
 } from '../../../../labels';
 import { renderLastSeen } from '../../../../utils/render_last_seen';
 import { metricColumnPreset, timeColumnPreset } from '../../../../utils/column_presets';
-import { VERSION_METRIC_LABELS, useVersionMetricFormat } from '../utils/version_metrics';
+import {
+  VERSION_METRIC_LABELS,
+  isVitalMetric,
+  useVersionMetricFormat,
+} from '../utils/version_metrics';
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.versions.title', {
   defaultMessage: 'Versions',
@@ -122,8 +127,21 @@ export function VersionsPanel({
     name: VERSION_METRIC_LABELS[metric],
     'data-test-subj': `digitalExperienceOverviewVersionsColumn-${metric}`,
     ...metricColumnPreset<VersionTableRow>(),
-    render: (value: number | null) =>
-      value === null ? <EmptyCellValue /> : formatMetric(metric, value),
+    render: (value: number | null) => {
+      if (value === null) {
+        return <EmptyCellValue />;
+      }
+      // The vitals are colored by their rating, as in the Overview's top pages
+      return isVitalMetric(metric) ? (
+        <WebVitalValue
+          vital={metric}
+          value={value}
+          data-test-subj={`digitalExperienceOverviewVersionVital-${metric}`}
+        />
+      ) : (
+        formatMetric(metric, value)
+      );
+    },
   });
 
   const columns: Array<EuiBasicTableColumn<VersionTableRow>> = [
@@ -186,11 +204,14 @@ export function VersionsPanel({
         const seen = renderSeen(new Date(firstSeen).toISOString());
         // Already running when the data starts: when it was first read is not its release.
         return isBaseline ? (
-          <FormattedMessage
-            id="xpack.digitalExperience.overview.versions.baselineFirstSeen"
-            defaultMessage="{time} or earlier"
-            values={{ time: seen }}
-          />
+          // In one element: a text node beside the cell's elements loses its space in the cell's flex
+          <span>
+            <FormattedMessage
+              id="xpack.digitalExperience.overview.versions.baselineFirstSeen"
+              defaultMessage="{time} or earlier"
+              values={{ time: seen }}
+            />
+          </span>
         ) : (
           seen
         );

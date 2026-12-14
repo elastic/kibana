@@ -11,6 +11,7 @@ import {
   SERVICE_ENVIRONMENT,
 } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
+import { SOURCE_APP_VERSION_FIELDS } from './otel_source_fields';
 
 /** The buckets of an ES|QL chart over its time range, as many as the app's other charts draw. */
 export const TIME_BUCKETS = 50;
@@ -39,3 +40,9 @@ export const esqlEnvironmentCondition = (
 /** A field's value as the session summaries keep it: trimmed, and empty or `null` as missing. */
 export const cleanedValue = (field: string): string =>
   `CASE(TRIM(TO_STRING(${field})) IN ("", "null"), null, TRIM(TO_STRING(${field})))`;
+
+/**
+ * A document's app version: the resource attribute's, else the event's, trimmed; `null` without
+ * one. The one expression every query reads it with.
+ */
+export const APP_VERSION_ESQL = `COALESCE(${SOURCE_APP_VERSION_FIELDS.map(cleanedValue).join(', ')})`;

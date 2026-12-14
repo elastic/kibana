@@ -27,8 +27,16 @@ import {
 /** The columns of `vitalTrendQuery`'s rows. */
 export const VITAL_TREND_COLUMNS = { time: 'time', p75: 'p75' } as const;
 
+/**
+ * The most rows a trend split by a column reads: ES|QL cuts a query without a `LIMIT` to 1,000
+ * rows, and sorted by time that drops the latest buckets once there are many series.
+ */
+const BREAKDOWN_ROWS = 10000;
+
 export interface VitalTrendQueryParams extends ApplicationQueryParams {
   filters?: OverviewFilters;
+  /** A series per value of `expression`, as `column`, e.g. per app version; none without one. */
+  breakdown?: { column: string; expression: string };
   /** The index expressions the query reads, remote clusters' included. */
   indices: DigitalExperienceIndices;
 }
@@ -54,7 +62,7 @@ export const vitalEventConditions = (
  */
 export const vitalTrendQuery = (
   vital: CoreWebVital,
-  { serviceName, environment, filters = {}, indices }: VitalTrendQueryParams
+  { serviceName, environment, filters = {}, indices, breakdown }: VitalTrendQueryParams
 ): string => {
   const conditions = vitalEventConditions(vital, { serviceName, environment });
   const filterEvals = esqlFilterEvals(filters);
@@ -68,7 +76,16 @@ export const vitalTrendQuery = (
     `| WHERE ${conditions.join(' AND ')}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
-    `| STATS ${p75} = PERCENTILE(TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD}), 75) BY ${time} = BUCKET(@timestamp, ${TIME_BUCKETS}, ?_tstart, ?_tend)`,
+    ...(breakdown
+      ? [
+          `| EVAL ${breakdown.column} = ${breakdown.expression}`,
+          `| WHERE ${breakdown.column} IS NOT NULL`,
+        ]
+      : []),
+    `| STATS ${p75} = PERCENTILE(TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD}), 75) BY ${time} = BUCKET(@timestamp, ${TIME_BUCKETS}, ?_tstart, ?_tend)${
+      breakdown ? `, ${breakdown.column}` : ''
+    }`,
     `| SORT ${time}`,
+    ...(breakdown ? [`| LIMIT ${BREAKDOWN_ROWS}`] : []),
   ].join('\n');
 };

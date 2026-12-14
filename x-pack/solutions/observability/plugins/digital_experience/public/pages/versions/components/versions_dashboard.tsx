@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo } from 'react';
 import { EuiLoadingChart } from '@elastic/eui';
-import type { DashboardApi, DashboardCreationOptions } from '@kbn/dashboard-plugin/public';
-import { DashboardRenderer } from '@kbn/dashboard-plugin/public';
+import type { DashboardApi } from '@kbn/dashboard-plugin/public';
 import { i18n } from '@kbn/i18n';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import { PortableDashboard } from '../../../components/portable_dashboard';
 import { useIndices } from '../../../hooks/use_indices';
 import type { TimeRange } from '../../../hooks/use_time_range';
 import { VERSIONS_DESCRIPTION } from '../versions_description';
@@ -33,14 +32,11 @@ const savedTitleOf = (serviceName: string, environment: string | undefined): str
 
 const toError = (error: unknown): Error => (error instanceof Error ? error : new Error(`${error}`));
 
-/**
- * The versions panels of one application in a dashboard, which is mounted anew for another
- * service or environment since their queries embed them.
- */
+/** The versions panels of one application in a dashboard. */
 export function VersionsDashboard({
   serviceName,
   environment,
-  timeRange: { rangeFrom, rangeTo },
+  timeRange,
   refreshCount,
   onApiChange,
 }: {
@@ -53,10 +49,6 @@ export function VersionsDashboard({
   /** Called with the dashboard's API once it loads, and with `undefined` when it goes away. */
   onApiChange?: (api: DashboardApi | undefined) => void;
 }) {
-  const [dashboard, setDashboard] = useState<DashboardApi | undefined>();
-  const [handledRefreshCount, setHandledRefreshCount] = useState(refreshCount);
-  // The dashboard the published API belongs to: a late cleanup of a replaced one must not clear it.
-  const publishedForRef = useRef<string | undefined>();
   const { indices, isLoading: isIndicesLoading } = useIndices();
 
   const result = useMemo(() => {
@@ -68,53 +60,6 @@ export function VersionsDashboard({
       return { error: toError(buildError) };
     }
   }, [serviceName, environment, indices]);
-  const panels = 'panels' in result ? result.panels : undefined;
-  const buildError = 'error' in result ? result.error : undefined;
-  const dashboardKey = [serviceName, environment ?? '', indices.logs].join('|');
-
-  useEffect(() => {
-    dashboard?.setTimeRange({ from: rangeFrom, to: rangeTo });
-  }, [dashboard, rangeFrom, rangeTo]);
-
-  useEffect(() => {
-    if (!dashboard || handledRefreshCount === refreshCount) {
-      return;
-    }
-    setHandledRefreshCount(refreshCount);
-    dashboard.forceRefresh();
-  }, [dashboard, refreshCount, handledRefreshCount]);
-
-  const onApiAvailable = useCallback(
-    (api: DashboardApi) => {
-      // A dashboard without a saved object starts in edit mode whatever its initial input says.
-      api.setViewMode('view');
-      publishedForRef.current = dashboardKey;
-      setDashboard(api);
-      onApiChange?.(api);
-    },
-    [dashboardKey, onApiChange]
-  );
-
-  const onApiCleanup = useCallback(() => {
-    if (publishedForRef.current === dashboardKey) {
-      setDashboard(undefined);
-      onApiChange?.(undefined);
-    }
-  }, [dashboardKey, onApiChange]);
-
-  const getCreationOptions = useCallback(
-    async (): Promise<DashboardCreationOptions> => ({
-      useControlsIntegration: false,
-      getInitialInput: () => ({
-        panels,
-        time_range: { from: rangeFrom, to: rangeTo },
-        // The defaults of the save modal, which saves the panels as a dashboard.
-        title: savedTitleOf(serviceName, environment),
-        description: VERSIONS_DESCRIPTION,
-      }),
-    }),
-    [panels, rangeFrom, rangeTo, serviceName, environment]
-  );
 
   // The panels' queries embed the indices, so the dashboard waits for them instead of being
   // mounted on this cluster's alone and again once the remote clusters arrive.
@@ -122,23 +67,18 @@ export function VersionsDashboard({
     return <EuiLoadingChart size="l" />;
   }
 
-  if (buildError || !panels) {
-    return (
-      <KbnDangerCallout
-        announceOnMount
-        title={LOAD_FAILURE_TITLE}
-        text={buildError?.message}
-        data-test-subj="digitalExperienceVersionsDashboardError"
-      />
-    );
-  }
-
   return (
-    <DashboardRenderer
-      key={dashboardKey}
-      getCreationOptions={getCreationOptions}
-      onApiAvailable={onApiAvailable}
-      onApiCleanup={onApiCleanup}
+    <PortableDashboard
+      dashboardKey={[serviceName, environment ?? '', indices.logs].join('|')}
+      panels={'panels' in result ? result.panels : undefined}
+      buildError={'error' in result ? result.error : undefined}
+      title={savedTitleOf(serviceName, environment)}
+      description={VERSIONS_DESCRIPTION}
+      timeRange={timeRange}
+      refreshCount={refreshCount}
+      onApiChange={onApiChange}
+      errorTitle={LOAD_FAILURE_TITLE}
+      errorTestSubj="digitalExperienceVersionsDashboardError"
     />
   );
 }
