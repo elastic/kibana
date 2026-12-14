@@ -8,6 +8,7 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
+import { cleanedValue } from '../../../../common/esql_values';
 import {
   JS_ERROR_FIELDS,
   JS_ERROR_STACK_COLUMNS,
@@ -22,7 +23,15 @@ import {
   esqlLogConditions,
 } from '../../../../common/overview_filters_esql';
 import type { OverviewFilters } from '../../../../common/overview_filters';
-import { EVENT_EXCEPTION } from '../../../../common/otel_data';
+import {
+  EVENT_EXCEPTION,
+  EVENT_NAVIGATION,
+  EVENT_NAVIGATION_TIMING,
+} from '../../../../common/otel_data';
+import {
+  SOURCE_APP_VERSION_FIELDS,
+  SOURCE_SESSION_ID_FIELD,
+} from '../../../../common/otel_source_fields';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import { JS_ERROR_HISTOGRAM_BUCKETS } from '../../../../common/types/errors';
 import { applicationDocuments, inEnvironmentFilter } from '../../../lib/otel/queries';
@@ -42,8 +51,12 @@ const COLUMNS = {
 /** The column of a group's errors in bucket `index` of the range. */
 export const histogramColumn = (index: number): `bucket_${number}` => `bucket_${index}`;
 
+export interface HistogramRow {
+  [bucketColumn: `bucket_${number}`]: number | null | undefined;
+}
+
 /** The row of `jsErrorGroupsQuery`: one group of JS errors, by its fingerprint. */
-export interface JsErrorGroupRow {
+export interface JsErrorGroupRow extends HistogramRow {
   [COLUMNS.fingerprint]: string;
   [COLUMNS.events]: number;
   [COLUMNS.lastSeen]: string;
@@ -51,8 +64,22 @@ export interface JsErrorGroupRow {
   [COLUMNS.type]?: string | null;
   [COLUMNS.message]?: string | null;
   [COLUMNS.stacktrace]?: string | null;
-  /** The errors per bucket of the range: `bucket_0` to `bucket_23`, see `histogramColumn`. */
-  [bucketColumn: `bucket_${number}`]: number | null | undefined;
+  sessions?: number;
+  previous_count?: number;
+  first_seen?: string;
+}
+
+export interface JsErrorSummaryRow extends HistogramRow {
+  fingerprint?: null;
+  is_current: boolean;
+  groups?: number | null;
+  total?: number | null;
+  sessions?: number | null;
+  total_sessions?: number | null;
+  app_version?: string | null;
+  first_seen?: string | null;
+  nav_views?: number | null;
+  load_views?: number | null;
 }
 
 /**
@@ -66,23 +93,25 @@ export const errorsGroupsFilter = ({
   bool: { filter: [...applicationDocuments(application), inEnvironmentFilter(environment)] },
 });
 
-/**
- * The exception events of the application's browser documents, which the request's `filter` keeps,
- * narrowed by the Overview's filters as the Errors tab always has: the page too, which errors carry
- * as the route they were thrown on, but not the URL text.
- */
-const errorDocuments = (filters: OverviewFilters, logsIndex: string): string[] => {
+const isException = `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_EXCEPTION)}`;
+
+const errorDocuments = (
+  filters: OverviewFilters,
+  logsIndex: string,
+  eventCondition: string
+): ComposerQuery => {
   const filterEvals = esqlFilterEvals(filters);
   const conditions = [
-    `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_EXCEPTION)}`,
+    eventCondition,
     ...esqlDocumentConditions(filters),
     ...esqlLogConditions(filters),
   ];
-  return [
+  const commands = [
     `FROM ${logsIndex}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     `| WHERE ${conditions.join(' AND ')}`,
   ];
+  return esql(commands.join('\n')).addSetCommand('unmapped_fields', 'nullify');
 };
 
 /**
@@ -90,6 +119,27 @@ const errorDocuments = (filters: OverviewFilters, logsIndex: string): string[] =
  * ones were left out.
  */
 export const ERROR_GROUPS_LIMIT = ERROR_GROUPS_ROWS + 1;
+
+// One earlier observation establishes a baseline for up to five timeline markers.
+const VERSION_ROWS = 5 + 1;
+
+const histogramIndexes = Array.from({ length: JS_ERROR_HISTOGRAM_BUCKETS }, (_, index) => index);
+const bucketCounts = histogramIndexes.map(
+  (index) => `${histogramColumn(index)} = COUNT(*) WHERE ${COLUMNS.bucket} == ${index}`
+);
+const [type, message, stacktrace] = [
+  JS_ERROR_FIELDS.type,
+  JS_ERROR_FIELDS.message,
+  JS_ERROR_FIELDS.stacktrace,
+].map((field) => `\`${field}\``);
+
+const errorInputs = (query: ComposerQuery) => {
+  const { storedFingerprint, stackBody, noFramesMessage } = JS_ERROR_STACK_COLUMNS;
+  const inputs = jsErrorGroupingInputs();
+  return query.pipe`EVAL ${esql.col(storedFingerprint)} = ${inputs.storedFingerprint}`
+    .pipe`EVAL ${esql.col(stackBody)} = ${inputs.stackBody}`
+    .pipe`EVAL ${esql.col(noFramesMessage)} = ${inputs.noFramesMessage}`;
+};
 
 /**
  * The JS errors by fingerprint (the type and the frames of the stack trace, as `jsErrorFingerprint`
@@ -118,49 +168,100 @@ export const jsErrorGroupsQuery = (
   const { fingerprint, bucket } = COLUMNS;
   const { storedFingerprint, stackBody, stackOutline, stackFrames, noFramesMessage } =
     JS_ERROR_STACK_COLUMNS;
-  const inputs = jsErrorGroupingInputs();
   const stored = esql.col(storedFingerprint);
   const body = esql.col(stackBody);
   const outline = esql.col(stackOutline);
   const fallback = jsErrorFingerprint(esql.col(stackFrames), esql.col(noFramesMessage));
-  const histogramIndexes = Array.from({ length: JS_ERROR_HISTOGRAM_BUCKETS }, (_, index) => index);
-  const bucketCounts = histogramIndexes.map(
-    (index) => `${histogramColumn(index)} = COUNT(*) WHERE ${bucket} == ${index}`
-  );
   const bucketSums = histogramIndexes.map(
     (index) => `${histogramColumn(index)} = SUM(${histogramColumn(index)})`
   );
-  // The columns are quoted: the attributes' names have dots.
-  const [type, message, stacktrace] = [
-    JS_ERROR_FIELDS.type,
-    JS_ERROR_FIELDS.message,
-    JS_ERROR_FIELDS.stacktrace,
-  ].map((field) => `\`${field}\``);
-  return (
-    // The OTel attributes an index doesn't map read as null instead of failing the query.
-    esql(errorDocuments(filters, indices.logs).join('\n')).addSetCommand(
-      'unmapped_fields',
-      'nullify'
-    ).pipe`EVAL ${stored} = ${inputs.storedFingerprint}`.pipe`EVAL ${body} = ${inputs.stackBody}`
-      .pipe`EVAL ${esql.col(noFramesMessage)} = ${inputs.noFramesMessage},
-        ${esql.col(bucket)} = ${histogramBucket(start, end)}`.pipe(
-      `STATS events = COUNT(*), last_seen = MAX(@timestamp),
+  const query = errorInputs(errorDocuments(filters, indices.logs, isException));
+  return query.pipe`EVAL ${esql.col(bucket)} = ${histogramBucket(start, end)}`.pipe(
+    `STATS events = COUNT(*), last_seen = MAX(@timestamp),
           ${message} = LAST(${message}, @timestamp), ${stacktrace} = LAST(${stacktrace}, @timestamp),
           ${bucketCounts.join(', ')}
           BY ${type}, ${storedFingerprint}, ${stackBody}, ${noFramesMessage}`
-    ).pipe`EVAL ${outline} = ${jsErrorStackOutline(body)}`.pipe(
-      `STATS events = SUM(events), last_seen = MAX(last_seen),
+  ).pipe`EVAL ${outline} = ${jsErrorStackOutline(body)}`.pipe(
+    `STATS events = SUM(events), last_seen = MAX(last_seen),
           ${message} = LAST(${message}, last_seen), ${stacktrace} = LAST(${stacktrace}, last_seen),
           ${bucketSums.join(', ')}
           BY ${type}, ${storedFingerprint}, ${stackOutline}, ${noFramesMessage}`
-    ).pipe`EVAL ${esql.col(stackFrames)} = ${jsErrorOutlineFrames(outline)}`
-      .pipe`EVAL ${esql.col(fingerprint)} = COALESCE(${stored}, ${fallback})`.pipe(
-      `STATS events = SUM(events), last_seen = MAX(last_seen),
+  ).pipe`EVAL ${esql.col(stackFrames)} = ${jsErrorOutlineFrames(outline)}`
+    .pipe`EVAL ${esql.col(fingerprint)} = COALESCE(${stored}, ${fallback})`.pipe(
+    `STATS events = SUM(events), last_seen = MAX(last_seen),
           type = LAST(${type}, last_seen), message = LAST(${message}, last_seen),
           stacktrace = LAST(${stacktrace}, last_seen), ${bucketSums.join(', ')}
           BY ${fingerprint}`
-    ).pipe`SORT events DESC, last_seen DESC, fingerprint`.pipe`LIMIT ${ERROR_GROUPS_LIMIT}`
+  ).pipe`SORT events DESC, last_seen DESC, fingerprint`.pipe`LIMIT ${ERROR_GROUPS_LIMIT}`;
+};
+
+const withFingerprint = (query: ComposerQuery): ComposerQuery => {
+  const { storedFingerprint, stackBody, stackOutline, stackFrames, noFramesMessage } =
+    JS_ERROR_STACK_COLUMNS;
+  const fallback = jsErrorFingerprint(esql.col(stackFrames), esql.col(noFramesMessage));
+  return query.pipe`EVAL ${esql.col(stackOutline)} = ${jsErrorStackOutline(esql.col(stackBody))}`
+    .pipe`EVAL ${esql.col(stackFrames)} = ${jsErrorOutlineFrames(esql.col(stackOutline))}`
+    .pipe`EVAL fingerprint = COALESCE(${esql.col(storedFingerprint)}, ${fallback})`;
+};
+
+const sessionId = `EVAL session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`;
+
+/** Keep individual events for session and browser breakdowns. */
+export const fingerprintedErrorDocuments = (
+  filters: OverviewFilters,
+  logsIndex: string
+): ComposerQuery =>
+  withFingerprint(errorInputs(errorDocuments(filters, logsIndex, isException))).pipe(sessionId);
+
+const exceptionInputs = () => errorInputs(esql(`WHERE ${isException}`));
+
+/** Count distinct sessions on the events: one session can span stacks, builds and fingerprints. */
+export const jsErrorImpactQuery = (
+  filters: OverviewFilters,
+  { indices, start, end }: Pick<ApplicationSearchParams, 'indices' | 'start' | 'end'>
+): ComposerQuery => {
+  const navigation = escapeStringValue(EVENT_NAVIGATION);
+  const load = escapeStringValue(EVENT_NAVIGATION_TIMING);
+  const events = `${OTEL_EVENT_NAME} IN (${escapeStringValue(EVENT_EXCEPTION)}, ${navigation}, ${load})`;
+  const sort = 'SORT events DESC, last_seen DESC, fingerprint';
+
+  const groups = `${withFingerprint(exceptionInputs()).toRequest().query}
+    | STATS events = COUNT(*) WHERE is_current, previous_count = COUNT(*) WHERE NOT is_current,
+        sessions = COUNT_DISTINCT(session_id) WHERE is_current,
+        first_seen = MIN(@timestamp) WHERE is_current,
+        last_seen = MAX(@timestamp) WHERE is_current,
+        type = LAST(${type}, @timestamp) WHERE is_current,
+        message = LAST(${message}, @timestamp) WHERE is_current,
+        stacktrace = LAST(${stacktrace}, @timestamp) WHERE is_current,
+        ${bucketCounts.join(', ')} BY fingerprint
+    | WHERE events > 0 | ${sort} | LIMIT ${ERROR_GROUPS_LIMIT}`;
+  // Only the group totals can discard session IDs and collapse repeated stacks before normalization.
+  const { storedFingerprint, stackBody, noFramesMessage } = JS_ERROR_STACK_COLUMNS;
+  const distinctStacks = exceptionInputs().pipe(
+    `STATS BY ${type}, ${storedFingerprint}, ${stackBody}, ${noFramesMessage}, is_current`
   );
+  const groupCounts = `${withFingerprint(distinctStacks).toRequest().query}
+    | STATS BY fingerprint, is_current
+    | STATS groups = COUNT(*) BY is_current`;
+  const totals = `STATS total = COUNT(*) WHERE ${isException},
+    sessions = COUNT_DISTINCT(session_id) WHERE ${isException},
+    total_sessions = COUNT_DISTINCT(session_id),
+    nav_views = COUNT(*) WHERE ${OTEL_EVENT_NAME} == ${navigation},
+    load_views = COUNT(*) WHERE ${OTEL_EVENT_NAME} == ${load},
+    ${bucketCounts.join(', ')} BY is_current`;
+
+  const versions = `EVAL app_version = COALESCE(${SOURCE_APP_VERSION_FIELDS.map(cleanedValue).join(', ')})
+    | WHERE app_version IS NOT NULL
+    | STATS first_seen = MIN(@timestamp) BY app_version
+    | EVAL is_current = TO_DATETIME(first_seen) >= TO_DATETIME(${start})
+    | SORT first_seen DESC, app_version | LIMIT ${VERSION_ROWS}`;
+
+  // FORK does not preserve order; keep the version rows and two summary rows per period.
+  return errorDocuments(filters, indices.logs, events).pipe(sessionId)
+    .pipe`EVAL is_current = TO_DATETIME(@timestamp) >= TO_DATETIME(${start})`
+    .pipe`EVAL bucket = CASE(is_current AND ${esql.col(OTEL_EVENT_NAME)} == ${EVENT_EXCEPTION}, ${histogramBucket(start, end)}, NULL)`
+    .pipe(`FORK (${groups}) (${groupCounts}) (${totals}) (${versions})`)
+    .pipe(sort).pipe`LIMIT ${ERROR_GROUPS_LIMIT + 4 + VERSION_ROWS}`;
 };
 
 /**
