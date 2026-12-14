@@ -7,21 +7,28 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import {
+  ESQL_CONTROL,
+  OPTIONS_LIST_CONTROL,
+  RANGE_SLIDER_CONTROL,
+  TIME_SLIDER_CONTROL,
+} from '@kbn/controls-constants';
+
 export function transformControlType(type: string): string {
   if (type === 'timeSlider') {
-    return 'time_slider_control';
+    return TIME_SLIDER_CONTROL;
   }
 
   if (type === 'rangeSliderControl') {
-    return 'range_slider_control';
+    return RANGE_SLIDER_CONTROL;
   }
 
   if (type === 'optionsListControl') {
-    return 'options_list_control';
+    return OPTIONS_LIST_CONTROL;
   }
 
   if (type === 'esqlControl') {
-    return 'esql_control';
+    return ESQL_CONTROL;
   }
 
   return type;
