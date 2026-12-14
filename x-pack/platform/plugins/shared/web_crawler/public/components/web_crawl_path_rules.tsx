@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiFieldText, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFieldText, EuiFlexGroup, EuiFlexItem, EuiFormRow } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 export const INVALID_PATHS_MESSAGE = i18n.translate('xpack.webCrawler.pathRules.invalid', {
@@ -33,43 +33,61 @@ export const WebCrawlPathRules = ({
   onExcludePathsChange,
   isDisabled = false,
   compressed = false,
-}: WebCrawlPathRulesProps) => (
-  <EuiFlexGroup gutterSize="s">
-    <EuiFlexItem>
-      <EuiFieldText
-        fullWidth
-        compressed={compressed}
-        prepend={i18n.translate('xpack.webCrawler.pathRules.include', {
-          defaultMessage: 'Only paths',
-        })}
-        aria-label={i18n.translate('xpack.webCrawler.pathRules.includeAriaLabel', {
-          defaultMessage: 'Only crawl pages under these paths, separated by commas',
-        })}
-        placeholder="/docs, /blog"
-        value={includePaths}
-        onChange={(event) => onIncludePathsChange(event.target.value)}
-        isInvalid={isIncludeInvalid}
-        disabled={isDisabled}
-        data-test-subj="webCrawlIncludePaths"
-      />
-    </EuiFlexItem>
-    <EuiFlexItem>
-      <EuiFieldText
-        fullWidth
-        compressed={compressed}
-        prepend={i18n.translate('xpack.webCrawler.pathRules.exclude', {
-          defaultMessage: 'Skip paths',
-        })}
-        aria-label={i18n.translate('xpack.webCrawler.pathRules.excludeAriaLabel', {
-          defaultMessage: 'Do not crawl pages under these paths, separated by commas',
-        })}
-        placeholder="/tags, /search"
-        value={excludePaths}
-        onChange={(event) => onExcludePathsChange(event.target.value)}
-        isInvalid={isExcludeInvalid}
-        disabled={isDisabled}
-        data-test-subj="webCrawlExcludePaths"
-      />
-    </EuiFlexItem>
-  </EuiFlexGroup>
-);
+}: WebCrawlPathRulesProps) => {
+  const display = compressed ? 'rowCompressed' : 'row';
+
+  return (
+    <EuiFlexGroup gutterSize="s">
+      <EuiFlexItem>
+        <EuiFormRow
+          fullWidth
+          display={display}
+          isInvalid={isIncludeInvalid}
+          error={INVALID_PATHS_MESSAGE}
+        >
+          <EuiFieldText
+            fullWidth
+            compressed={compressed}
+            prepend={i18n.translate('xpack.webCrawler.pathRules.include', {
+              defaultMessage: 'Only paths',
+            })}
+            aria-label={i18n.translate('xpack.webCrawler.pathRules.includeAriaLabel', {
+              defaultMessage: 'Only crawl pages under these paths, separated by commas',
+            })}
+            placeholder="/docs, /blog"
+            value={includePaths}
+            onChange={(event) => onIncludePathsChange(event.target.value)}
+            isInvalid={isIncludeInvalid}
+            disabled={isDisabled}
+            data-test-subj="webCrawlIncludePaths"
+          />
+        </EuiFormRow>
+      </EuiFlexItem>
+      <EuiFlexItem>
+        <EuiFormRow
+          fullWidth
+          display={display}
+          isInvalid={isExcludeInvalid}
+          error={INVALID_PATHS_MESSAGE}
+        >
+          <EuiFieldText
+            fullWidth
+            compressed={compressed}
+            prepend={i18n.translate('xpack.webCrawler.pathRules.exclude', {
+              defaultMessage: 'Skip paths',
+            })}
+            aria-label={i18n.translate('xpack.webCrawler.pathRules.excludeAriaLabel', {
+              defaultMessage: 'Do not crawl pages under these paths, separated by commas',
+            })}
+            placeholder="/tags, /search"
+            value={excludePaths}
+            onChange={(event) => onExcludePathsChange(event.target.value)}
+            isInvalid={isExcludeInvalid}
+            disabled={isDisabled}
+            data-test-subj="webCrawlExcludePaths"
+          />
+        </EuiFormRow>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+};

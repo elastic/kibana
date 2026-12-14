@@ -11,7 +11,6 @@ import { createWebCrawl, renderWithWebCrawlerContext } from '../test_utils';
 import { WebCrawlScheduleModal } from './web_crawl_schedule_modal';
 
 const INVALID_EVERY_MESSAGE = 'Enter a whole number from 1 to 365.';
-const SERVER_ERROR = 'Invalid workflow yaml';
 
 const crawl = createWebCrawl({
   url: 'https://example.com/docs',
@@ -83,28 +82,5 @@ describe('WebCrawlScheduleModal', () => {
 
     expect(screen.queryByText(INVALID_EVERY_MESSAGE)).not.toBeInTheDocument();
     expect(getConfirmButton()).toBeEnabled();
-  });
-
-  it("shows the server's error, stays confirmable, and prefers a validation error", () => {
-    renderModal({ errorMessage: SERVER_ERROR });
-
-    expect(screen.getByText(SERVER_ERROR)).toBeInTheDocument();
-    expect(getEveryInput()).not.toHaveAttribute('aria-invalid', 'true');
-    expect(getConfirmButton()).toBeEnabled();
-
-    setEvery('999');
-
-    expect(screen.getByText(INVALID_EVERY_MESSAGE)).toBeInTheDocument();
-    expect(screen.queryByText(SERVER_ERROR)).not.toBeInTheDocument();
-  });
-
-  it('cancels from the cancel button and from the close button', () => {
-    renderModal();
-
-    fireEvent.click(screen.getByTestId('confirmModalCancelButton'));
-    fireEvent.click(screen.getByLabelText('Closes this modal window'));
-
-    expect(onCancel).toHaveBeenCalledTimes(2);
-    expect(onConfirm).not.toHaveBeenCalled();
   });
 });

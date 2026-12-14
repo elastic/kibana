@@ -252,7 +252,7 @@ export const WebCrawlsTable = ({
             defaultMessage: 'Stop',
           }),
           description: i18n.translate('xpack.webCrawler.crawls.actions.stopHint', {
-            defaultMessage: 'Stop this crawl and keep the pages it indexed',
+            defaultMessage: 'Stop this crawl',
           }),
           icon: 'stop',
           type: 'icon',
@@ -292,7 +292,7 @@ export const WebCrawlsTable = ({
             defaultMessage: 'Delete',
           }),
           description: i18n.translate('xpack.webCrawler.crawls.actions.deleteHint', {
-            defaultMessage: 'Remove this crawl from the history. The index is kept.',
+            defaultMessage: 'Remove this crawl from the history. Does not delete the indexed pages',
           }),
           icon: 'trash',
           color: 'danger',
@@ -318,7 +318,7 @@ export const WebCrawlsTable = ({
         defaultMessage: 'Running and past web crawls',
       })}
       noItemsMessage={i18n.translate('xpack.webCrawler.crawls.noCrawls', {
-        defaultMessage: 'No crawls yet. Enter a URL above to start one.',
+        defaultMessage: 'No crawls yet.',
       })}
       data-test-subj="webCrawlsTable"
     />

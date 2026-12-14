@@ -86,8 +86,7 @@ export const WebCrawlsPage = () => {
           defaultMessage: 'Web crawls',
         })}
         description={i18n.translate('xpack.webCrawler.crawls.description', {
-          defaultMessage:
-            'Crawl websites into indices for full-text and semantic search. Crawls of different sites run side by side.',
+          defaultMessage: 'Crawl public websites into indices for full-text and semantic search.',
         })}
       />
       <EuiSpacer size="l" />
@@ -173,8 +172,7 @@ export const WebCrawlsPage = () => {
             ) : schedules.length === 0 ? (
               <EuiText size="s" color="subdued" data-test-subj="webCrawlsNoSchedules">
                 {i18n.translate('xpack.webCrawler.crawls.noSchedules', {
-                  defaultMessage:
-                    'No recurring crawls. Use the schedule action of a crawl to repeat it.',
+                  defaultMessage: 'No recurring crawls.',
                 })}
               </EuiText>
             ) : (

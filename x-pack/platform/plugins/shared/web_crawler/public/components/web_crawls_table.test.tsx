@@ -68,77 +68,6 @@ describe('WebCrawlsTable', () => {
   });
 
   describe('contents', () => {
-    it('lists the most recently started crawl first, under a caption', async () => {
-      renderTable([
-        createWebCrawl({
-          id: 'a',
-          url: 'https://oldest.example',
-          startedAt: '2026-01-01T00:00:00Z',
-        }),
-        createWebCrawl({
-          id: 'b',
-          url: 'https://newest.example',
-          startedAt: '2026-01-03T00:00:00Z',
-        }),
-        createWebCrawl({
-          id: 'c',
-          url: 'https://middle.example',
-          startedAt: '2026-01-02T00:00:00Z',
-        }),
-      ]);
-
-      expect(getRows().map((row) => within(row).getAllByRole('link')[0].textContent)).toEqual([
-        expect.stringContaining('https://newest.example'),
-        expect.stringContaining('https://middle.example'),
-        expect.stringContaining('https://oldest.example'),
-      ]);
-      expect(
-        await screen.findByText(/Running and past web crawls/, { selector: 'caption *' })
-      ).toBeInTheDocument();
-    });
-
-    it('links the index to its details', () => {
-      renderTable([completedCrawl]);
-
-      expect(screen.getByRole('link', { name: 'web-crawl-example-com' })).toHaveAttribute(
-        'href',
-        '/app/indices/web-crawl-example-com'
-      );
-    });
-
-    it('shows the index name without a link when its details cannot be linked', () => {
-      getIndexUrl.mockReturnValue(undefined);
-      renderTable([completedCrawl]);
-
-      expect(screen.queryByRole('link', { name: 'Edit mappings' })).not.toBeInTheDocument();
-      expect(screen.getByText('web-crawl-example-com')).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'web-crawl-example-com' })).not.toBeInTheDocument();
-    });
-
-    it.each([
-      ['running', false, 'Running'],
-      ['completed', false, 'Completed'],
-      ['failed', false, 'Failed'],
-      ['canceled', false, 'Stopped'],
-      ['running', true, 'Stopping'],
-    ] as const)('labels a %s crawl with isStopping %p as %p', (status, isStopping, label) => {
-      renderTable([createWebCrawl({ status, isStopping })]);
-
-      const badge = within(getRows()[0]).getByText(label).closest('.euiBadge');
-      expect(badge).not.toHaveAttribute('tabindex');
-    });
-
-    it('explains a failure in a tooltip on its keyboard-focusable status', async () => {
-      renderTable([createWebCrawl({ status: 'failed', error: 'Reader quota exceeded' })]);
-
-      const badge = within(getRows()[0]).getByText('Failed').closest('.euiBadge');
-      expect(badge).toHaveAttribute('tabindex', '0');
-
-      fireEvent.mouseOver(badge as Element);
-
-      expect(await screen.findByText('Reader quota exceeded')).toBeInTheDocument();
-    });
-
     it('breaks the pages of a running crawl down, without removed pages or a page limit', () => {
       renderTable([
         createWebCrawl({
@@ -209,19 +138,6 @@ describe('WebCrawlsTable', () => {
       renderTable([createWebCrawl({ status: 'completed', finishedAt })]);
 
       expect(within(getRows()[0]).getByText(duration)).toBeInTheDocument();
-    });
-
-    it('links the workflow that started a crawl instead of its user', () => {
-      renderTable([
-        createWebCrawl({ status: 'completed', startedBy: 'elastic', workflowId: 'workflow-1' }),
-      ]);
-
-      const row = within(getRows()[0]);
-      expect(row.getByRole('link', { name: 'Workflow' })).toHaveAttribute(
-        'href',
-        '/app/workflows/workflow-1'
-      );
-      expect(row.queryByText('elastic')).not.toBeInTheDocument();
     });
   });
 

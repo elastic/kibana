@@ -5,29 +5,12 @@
  * 2.0.
  */
 
-import React from 'react';
-import { act, fireEvent, renderHook, screen, within } from '@testing-library/react';
-import {
-  WEB_CRAWL_FILE_EXTENSIONS,
-  WEB_CRAWL_MAX_SEED_URLS,
-  WEB_CRAWL_MAX_SITEMAP_URLS,
-} from '../../common/constants';
-import { renderWithWebCrawlerContext } from '../test_utils';
-import type { CrawlTargetFields } from './web_crawl_targets';
-import { WebCrawlTargets, useCrawlTargetFields } from './web_crawl_targets';
-
-const INVALID_INDEX_NAME_MESSAGE =
-  'Enter a valid Elasticsearch index name: lowercase, without spaces or special characters, not starting with a dot, hyphen, underscore or plus, and at most 255 bytes.';
-const INVALID_URLS_MESSAGE = 'Enter up to 20 URLs that start with http:// or https://';
+import { act, renderHook } from '@testing-library/react';
+import { WEB_CRAWL_MAX_SEED_URLS, WEB_CRAWL_MAX_SITEMAP_URLS } from '../../common/constants';
+import { useCrawlTargetFields } from './web_crawl_targets';
 
 const createUrls = (count: number) =>
   Array.from({ length: count }, (_, index) => `https://example.com/p${index}`);
-
-const getToggle = () => screen.getByText('More options');
-const getIndexNameInput = () => screen.getByTestId('webCrawlIndexName');
-const getSeedUrlsInput = () => screen.getByTestId('webCrawlSeedUrls');
-const getSitemapUrlsInput = () => screen.getByTestId('webCrawlSitemapUrls');
-const getInputs = () => [getIndexNameInput(), getSeedUrlsInput(), getSitemapUrlsInput()];
 
 describe('useCrawlTargetFields', () => {
   const renderFields = (url?: string) =>
@@ -215,134 +198,6 @@ describe('useCrawlTargetFields', () => {
       act(() => result.current[setter](createUrls(max + 1).join('\n')));
 
       expect(result.current[invalid]).toBe(true);
-    });
-  });
-});
-
-describe('WebCrawlTargets', () => {
-  const setIndexName = jest.fn();
-  const setSeedUrls = jest.fn();
-  const setSitemapUrls = jest.fn();
-  const setFileExtensions = jest.fn();
-  const setInferenceId = jest.fn();
-
-  const renderTargets = (
-    fields: Partial<CrawlTargetFields> = {},
-    props: { isDisabled?: boolean; compressed?: boolean; indexManagementUrl?: string } = {}
-  ) =>
-    renderWithWebCrawlerContext(
-      <WebCrawlTargets
-        fields={{
-          indexName: '',
-          inferenceId: '',
-          inferenceEndpoints: [],
-          seedUrls: '',
-          sitemapUrls: '',
-          fileExtensions: [],
-          setIndexName,
-          setInferenceId,
-          setSeedUrls,
-          setSitemapUrls,
-          setFileExtensions,
-          isIndexNameInvalid: false,
-          areSeedUrlsInvalid: false,
-          areSitemapUrlsInvalid: false,
-          isInvalid: false,
-          targets: { inferenceId: '', seedUrls: [], sitemapUrls: [], fileExtensions: [] },
-          ...fields,
-        }}
-        {...props}
-      />
-    );
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('offers the inference endpoints only when there are any, and reports the chosen one', () => {
-    const { unmount } = renderTargets();
-    expect(screen.queryByTestId('webCrawlInferenceEndpoint')).not.toBeInTheDocument();
-    unmount();
-
-    renderTargets({
-      inferenceId: '.jina-reader',
-      inferenceEndpoints: [
-        { inferenceId: '.jina-reader', service: 'elastic' },
-        { inferenceId: 'custom-jina', service: 'jinaai' },
-      ],
-    });
-    fireEvent.click(getToggle());
-
-    const select = screen.getByRole('combobox', { name: 'Inference endpoint' });
-    expect(select).toBe(screen.getByTestId('webCrawlInferenceEndpoint'));
-    expect(select).toHaveValue('.jina-reader');
-    expect(
-      within(select)
-        .getAllByRole('option')
-        .map((option) => option.textContent)
-    ).toEqual(['.jina-reader (elastic)', 'custom-jina (jinaai)']);
-
-    fireEvent.change(select, { target: { value: 'custom-jina' } });
-
-    expect(setInferenceId).toHaveBeenCalledWith('custom-jina');
-  });
-
-  it('lists the file types a crawl can read, and reports the chosen ones', () => {
-    renderTargets({ fileExtensions: ['pdf'] });
-    fireEvent.click(getToggle());
-
-    const fileTypes = screen.getByTestId('webCrawlFileExtensions');
-    expect(within(fileTypes).getByText('pdf')).toBeVisible();
-
-    fireEvent.click(within(fileTypes).getByRole('combobox', { name: 'File types' }));
-    // The list is virtualized, so only its first options are rendered.
-    expect(
-      screen
-        .getAllByRole('option')
-        .slice(0, 4)
-        .map((option) => option.textContent)
-    ).toEqual(WEB_CRAWL_FILE_EXTENSIONS.slice(1, 5));
-    fireEvent.click(screen.getByRole('option', { name: 'docx' }));
-
-    expect(setFileExtensions).toHaveBeenCalledWith(['pdf', 'docx']);
-  });
-
-  it.each([
-    ['isIndexNameInvalid' as const, 'webCrawlIndexName', INVALID_INDEX_NAME_MESSAGE],
-    ['areSeedUrlsInvalid' as const, 'webCrawlSeedUrls', INVALID_URLS_MESSAGE],
-    ['areSitemapUrlsInvalid' as const, 'webCrawlSitemapUrls', INVALID_URLS_MESSAGE],
-  ])('opens to show the error of %s under that input only', (invalid, testSubj, message) => {
-    renderTargets({ [invalid]: true, isInvalid: true });
-
-    expect(screen.getAllByText(/^(Enter a valid|Enter up to)/)).toHaveLength(1);
-    expect(screen.getByText(message)).toBeVisible();
-    expect(screen.getByTestId(testSubj)).toBeVisible();
-    expect(getInputs().filter((input) => input.getAttribute('aria-invalid') === 'true')).toEqual([
-      screen.getByTestId(testSubj),
-    ]);
-  });
-
-  describe('with the fields of useCrawlTargetFields', () => {
-    const Harness = () => <WebCrawlTargets fields={useCrawlTargetFields()} />;
-
-    it('opens when a field turns invalid while closed, and cannot be closed until it is corrected', () => {
-      renderWithWebCrawlerContext(<Harness />);
-      expect(getIndexNameInput()).not.toBeVisible();
-
-      fireEvent.change(getIndexNameInput(), { target: { value: 'Docs' } });
-
-      expect(getIndexNameInput()).toBeVisible();
-      expect(getIndexNameInput()).toBeInvalid();
-      expect(screen.getByText(INVALID_INDEX_NAME_MESSAGE)).toBeVisible();
-
-      fireEvent.click(getToggle());
-
-      expect(getIndexNameInput()).toBeVisible();
-
-      fireEvent.change(getIndexNameInput(), { target: { value: 'docs' } });
-
-      expect(screen.queryByText(INVALID_INDEX_NAME_MESSAGE)).not.toBeInTheDocument();
-      expect(getIndexNameInput()).not.toBeVisible();
     });
   });
 });

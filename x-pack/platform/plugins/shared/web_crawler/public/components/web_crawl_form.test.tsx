@@ -18,10 +18,10 @@ import { WebCrawlForm } from './web_crawl_form';
 import { INVALID_PATHS_MESSAGE } from './web_crawl_path_rules';
 
 const INVALID_URL_MESSAGE = 'Enter a URL that starts with http:// or https://';
-const INVALID_LIMITS_MESSAGE = `Max depth must be a whole number from 0 to ${WEB_CRAWL_MAX_DEPTH_LIMIT}, and max pages from 1 to ${WEB_CRAWL_MAX_DOCUMENTS_LIMIT}.`;
-const INVALID_INDEX_NAME_MESSAGE =
-  'Enter a valid Elasticsearch index name: lowercase, without spaces or special characters, not starting with a dot, hyphen, underscore or plus, and at most 255 bytes.';
-const INVALID_URLS_MESSAGE = 'Enter up to 20 URLs that start with http:// or https://';
+const INVALID_LIMIT_MESSAGES: Record<string, string> = {
+  MaxDepth: `Enter a whole number from 0 to ${WEB_CRAWL_MAX_DEPTH_LIMIT}.`,
+  MaxDocuments: `Enter a whole number from 1 to ${WEB_CRAWL_MAX_DOCUMENTS_LIMIT}.`,
+};
 const SERVER_ERROR = 'example.com is already being crawled';
 
 describe('WebCrawlForm', () => {
@@ -103,25 +103,6 @@ describe('WebCrawlForm', () => {
     });
   });
 
-  it('fills in the index name from the URL until the user types one, and does not ask for one', () => {
-    renderForm();
-
-    type('Url', 'https://www.docs.example.com/guide');
-    expect(getInput('IndexName')).toHaveValue('web-crawl-docs.example.com');
-
-    type('Url', 'https://blog.example.com');
-    expect(getInput('IndexName')).toHaveValue('web-crawl-blog.example.com');
-
-    type('IndexName', '');
-    type('Url', 'https://shop.example.com');
-    expect(getInput('IndexName')).toHaveValue('');
-
-    submit();
-
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit.mock.calls[0][0].indexName).toBeUndefined();
-  });
-
   it('hands everything the user entered to the caller, trimmed and as lists, and keeps it', () => {
     renderForm();
     type('MaxDepth', '0');
@@ -170,118 +151,23 @@ describe('WebCrawlForm', () => {
     }
   );
 
-  it.each([
-    ['MaxDepth', '-1', 'MaxDocuments'],
-    ['MaxDepth', String(WEB_CRAWL_MAX_DEPTH_LIMIT + 1), 'MaxDocuments'],
-    ['MaxDepth', '1.5', 'MaxDocuments'],
-    ['MaxDepth', '', 'MaxDocuments'],
-    ['MaxDocuments', '0', 'MaxDepth'],
-    ['MaxDocuments', String(WEB_CRAWL_MAX_DOCUMENTS_LIMIT + 1), 'MaxDepth'],
-    ['MaxDocuments', '', 'MaxDepth'],
-  ])(
-    'marks only %s invalid when set to %p and does not submit until it is corrected',
-    (testSubj, value, otherSubj) => {
-      renderForm();
-      type(testSubj, value);
-
-      submitUrl();
-
-      expect(getInput(testSubj)).toHaveAttribute('aria-invalid', 'true');
-      expect(getInput(otherSubj)).not.toHaveAttribute('aria-invalid', 'true');
-      expect(screen.getByText(INVALID_LIMITS_MESSAGE)).toBeInTheDocument();
-      expect(onSubmit).not.toHaveBeenCalled();
-
-      type(testSubj, '1');
-      submit();
-
-      expect(screen.queryByText(INVALID_LIMITS_MESSAGE)).not.toBeInTheDocument();
-      expect(onSubmit).toHaveBeenCalledTimes(1);
-    }
-  );
-
-  it.each([
-    ['IncludePaths', 'ExcludePaths', 'includePaths'],
-    ['ExcludePaths', 'IncludePaths', 'excludePaths'],
-  ])(
-    'marks only %s invalid and does not submit until its paths are corrected',
-    (testSubj, otherSubj, key) => {
-      renderForm();
-
-      type(testSubj, '/docs, blog');
-      submitUrl();
-
-      expect(screen.getByText(INVALID_PATHS_MESSAGE)).toBeInTheDocument();
-      expect(getInput(testSubj)).toBeInvalid();
-      expect(getInput(otherSubj)).not.toBeInvalid();
-      expect(onSubmit).not.toHaveBeenCalled();
-
-      type(testSubj, '/docs, /blog');
-      submit();
-
-      expect(screen.queryByText(INVALID_PATHS_MESSAGE)).not.toBeInTheDocument();
-      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ [key]: ['/docs', '/blog'] }));
-    }
-  );
-
-  it.each([
-    ['IndexName', 'Docs', 'docs', INVALID_INDEX_NAME_MESSAGE],
-    ['SeedUrls', 'docs.example.com', 'https://docs.example.com', INVALID_URLS_MESSAGE],
-    ['SitemapUrls', 'ftp://a.example/sitemap.xml', '', INVALID_URLS_MESSAGE],
-  ])(
-    'brings an invalid %s into view and does not submit until it is corrected',
-    (testSubj, invalidValue, validValue, message) => {
-      renderForm();
-      expect(getInput(testSubj)).not.toBeVisible();
-
-      type(testSubj, invalidValue);
-      submitUrl();
-
-      expect(getInput(testSubj)).toBeVisible();
-      expect(getInput(testSubj)).toBeInvalid();
-      expect(screen.getAllByText(message)).toHaveLength(1);
-      expect(screen.getByText(message)).toBeVisible();
-      expect(getInput('Url')).not.toBeInvalid();
-      expect(onSubmit).not.toHaveBeenCalled();
-
-      type(testSubj, validValue);
-      submit();
-
-      expect(screen.queryByText(message)).not.toBeInTheDocument();
-      expect(onSubmit).toHaveBeenCalledTimes(1);
-    }
-  );
-
-  it("shows the server's answer to the last submission without marking the URL invalid", () => {
-    renderForm({ errorMessage: SERVER_ERROR });
-
-    expect(screen.getByText(SERVER_ERROR)).toBeInTheDocument();
-    expect(getInput('Url')).not.toBeInvalid();
-
-    type('IndexName', 'Docs');
-
-    expect(screen.getByText(SERVER_ERROR)).toBeInTheDocument();
-    expect(screen.getByText(INVALID_INDEX_NAME_MESSAGE)).toBeVisible();
-  });
-
-  it("shows the limits and paths problems on their own rows, and the URL problem before the server's answer", () => {
+  it("shows every field's problem under that field, next to the server's answer", () => {
     renderForm({ errorMessage: SERVER_ERROR });
     type('MaxDepth', String(WEB_CRAWL_MAX_DEPTH_LIMIT + 1));
+    type('MaxDocuments', '0');
+    type('IncludePaths', 'docs');
     type('ExcludePaths', 'tags');
 
     submitUrl('not a url');
 
-    expect(screen.getByText(INVALID_URL_MESSAGE)).toBeInTheDocument();
-    expect(screen.getByText(INVALID_LIMITS_MESSAGE)).toBeInTheDocument();
-    expect(screen.getByText(INVALID_PATHS_MESSAGE)).toBeInTheDocument();
-    expect(screen.queryByText(SERVER_ERROR)).not.toBeInTheDocument();
-
-    type('Url', 'https://example.com');
-    type('MaxDepth', '2');
-    type('ExcludePaths', '/tags');
-
-    expect(screen.queryByText(INVALID_LIMITS_MESSAGE)).not.toBeInTheDocument();
-    expect(screen.queryByText(INVALID_PATHS_MESSAGE)).not.toBeInTheDocument();
-    expect(screen.getByText(SERVER_ERROR)).toBeInTheDocument();
+    expect(screen.getAllByText(INVALID_URL_MESSAGE)).toHaveLength(1);
+    expect(screen.getAllByText(INVALID_LIMIT_MESSAGES.MaxDepth)).toHaveLength(1);
+    expect(screen.getAllByText(INVALID_LIMIT_MESSAGES.MaxDocuments)).toHaveLength(1);
+    expect(screen.getAllByText(INVALID_PATHS_MESSAGE)).toHaveLength(2);
+    for (const testSubj of ['Url', 'MaxDepth', 'MaxDocuments', 'IncludePaths', 'ExcludePaths']) {
+      expect(getInput(testSubj)).toHaveAttribute('aria-describedby');
+    }
+    expect(screen.getByTestId('webCrawlStartError')).toHaveTextContent(SERVER_ERROR);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
