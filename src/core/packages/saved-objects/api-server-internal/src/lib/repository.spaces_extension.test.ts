@@ -1335,10 +1335,6 @@ describe('SavedObjectsRepository Spaces Extension', () => {
     describe(`#update`, () => {
       it('calls encryptAttributes with the current namespace', async () => {
         mockEncryptionExt.isEncryptableType.mockReturnValue(true);
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: false,
-          encryptRequirement: 'post-merge',
-        });
         mockEncryptionExt.decryptOrStripResponseAttributes.mockResolvedValue({
           ...encryptedSO,
           ...decryptedStrippedAttributes,
@@ -1359,8 +1355,9 @@ describe('SavedObjectsRepository Spaces Extension', () => {
         expect(mockSpacesExt.getCurrentNamespace).toHaveBeenCalledTimes(1);
         expect(mockSpacesExt.getCurrentNamespace).toHaveBeenCalledWith(undefined);
         expect(client.index).toHaveBeenCalledTimes(1);
-        expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(3); // (no upsert) getUpdateEncryptionRequirements, optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
+        expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // (no upsert) optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
         expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+        expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
           {
@@ -1387,10 +1384,6 @@ describe('SavedObjectsRepository Spaces Extension', () => {
 
       it(`calls encryptAttributes with the current namespace`, async () => {
         mockEncryptionExt.isEncryptableType.mockImplementation((type) => type === encryptedSO.type);
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: false,
-          encryptRequirement: 'post-merge',
-        });
         await bulkUpdateSuccess(
           client,
           repository,
@@ -1403,11 +1396,12 @@ describe('SavedObjectsRepository Spaces Extension', () => {
         expect(mockSpacesExt.getCurrentNamespace).toHaveBeenCalledTimes(1);
         expect(mockSpacesExt.getCurrentNamespace).toHaveBeenCalledWith(undefined);
         expect(mockSpacesExt.getSearchableNamespaces).not.toHaveBeenCalled();
-        // 3x getUpdateEncryptionRequirements, 1x optionallyEncryptAttributes, 3x optionallyDecryptAndRedactSingleResult
-        expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(7);
+        // 3x optionallyEncryptAttributes, 3x optionallyDecryptAndRedactSingleResult
+        expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(6);
         expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(obj1.type);
         expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
         expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(obj2.type);
+        expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
           {

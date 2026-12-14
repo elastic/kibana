@@ -28,7 +28,6 @@ import {
   type ISavedObjectsEncryptionExtension,
   type SavedObjectsRawDocSource,
   type SavedObjectBulkResult,
-  type SavedObjectsUpdateEncryptionRequirements,
 } from '@kbn/core-saved-objects-server';
 import {
   bulkCreateSuccess,
@@ -380,9 +379,9 @@ describe('SavedObjectsRepository Encryption Extension', () => {
         }
       );
       expect(client.index).toHaveBeenCalledTimes(1);
-      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // (no upsert) getUpdateEncryptionRequirements, optionallyDecryptAndRedactSingleResult
+      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // (no upsert) optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(nonEncryptedSO.type);
-      expect(mockEncryptionExt.getUpdateEncryptionRequirements).not.toHaveBeenCalled();
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).not.toHaveBeenCalled();
       expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
       expect(mockEncryptionExt.decryptOrStripResponseAttributes).not.toHaveBeenCalled();
@@ -414,41 +413,8 @@ describe('SavedObjectsRepository Encryption Extension', () => {
         mockEncryptionExt.decryptOrStripResponseAttributes.mockImplementation(async (so) => so);
       });
 
-      it('merges without encrypting or decrypting if no encryption is required', async () => {
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: false,
-          encryptRequirement: 'none',
-        });
-        const partialAttributes = { attrThree: 'updated' };
-        await updateSuccess(
-          client,
-          repository,
-          registry,
-          encryptedSO.type,
-          encryptedSO.id,
-          partialAttributes,
-          { namespace }
-        );
-
-        expect(mockEncryptionExt.getUpdateEncryptionRequirements).toHaveBeenCalledWith(
-          ENCRYPTED_TYPE,
-          {
-            updatedAttributes: partialAttributes,
-            storedAttributes: encryptedSO.attributes,
-            mergedAttributes: { ...encryptedSO.attributes, attrThree: 'updated' },
-          }
-        );
-        expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
-        expect(mockEncryptionExt.encryptAttributes).not.toHaveBeenCalled();
-        expect(getIndexedAttributes()).toEqual({ ...encryptedSO.attributes, attrThree: 'updated' });
-      });
-
-      it('never decrypts the stored attributes if the merged attributes are not encrypted', async () => {
-        // the type does not allow these requirements, they would store the decrypted attributes
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: true,
-          encryptRequirement: 'none',
-        } as unknown as SavedObjectsUpdateEncryptionRequirements);
+      it('keeps the stored encrypted attributes as they are if the AAD does not change', async () => {
+        mockEncryptionExt.hasSameAAD.mockReturnValue(true);
         await updateSuccess(
           client,
           repository,
@@ -459,16 +425,29 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           { namespace }
         );
 
+        // the stored ciphertext is not passed to encryption again
+        const { attrSecret, attrNotSoSecret, ...storedPublicAttributes } = encryptedSO.attributes;
+        const expectedMergedAttributes = { ...storedPublicAttributes, attrThree: 'updated' };
+        expect(mockEncryptionExt.hasSameAAD).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.hasSameAAD).toHaveBeenCalledWith(
+          ENCRYPTED_TYPE,
+          encryptedSO.attributes,
+          expectedMergedAttributes
+        );
         expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
-        expect(mockEncryptionExt.encryptAttributes).not.toHaveBeenCalled();
-        expect(getIndexedAttributes()).toEqual({ ...encryptedSO.attributes, attrThree: 'updated' });
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          descriptor,
+          expectedMergedAttributes
+        );
+        expect(getIndexedAttributes()).toEqual({
+          ...encryptedSO.attributes,
+          attrThree: 'updated',
+          encrypted: true,
+        });
       });
 
       it('encrypts the merged attributes without decrypting if all encrypted attributes are replaced', async () => {
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: false,
-          encryptRequirement: 'post-merge',
-        });
         // the stored values of the replaced attributes must not survive the merge
         const partialAttributes = { attrSecret: 'new-secret', attrNotSoSecret: null };
         await updateSuccess(
@@ -488,6 +467,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           attrSecret: 'new-secret',
           attrNotSoSecret: null,
         };
+        expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
         expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
@@ -498,10 +478,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       });
 
       it('encrypts only the supplied encrypted attributes if the stored attributes are not decrypted', async () => {
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: false,
-          encryptRequirement: 'post-merge',
-        });
+        mockEncryptionExt.hasSameAAD.mockReturnValue(true);
         await updateSuccess(
           client,
           repository,
@@ -531,10 +508,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       });
 
       it('decrypts the stored attributes and encrypts the merged attributes if required', async () => {
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: true,
-          encryptRequirement: 'post-merge',
-        });
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
           attributes: { ...attrs, attrSecret: 'secret', attrNotSoSecret: 'not-so-secret' },
         }));
@@ -569,10 +543,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       });
 
       it('does not decrypt the stored value of an encrypted attribute that is replaced', async () => {
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: true,
-          encryptRequirement: 'post-merge',
-        });
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
           attributes: { ...attrs, attrNotSoSecret: 'not-so-secret' },
         }));
@@ -604,10 +575,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       });
 
       it('does not change the structure of a supplied encrypted attribute', async () => {
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: true,
-          encryptRequirement: 'post-merge',
-        });
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
           attributes: { ...attrs, attrNotSoSecret: 'not-so-secret' },
         }));
@@ -636,10 +604,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       });
 
       it('writes the update and keeps the stored encrypted attributes if they cannot be decrypted', async () => {
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: true,
-          encryptRequirement: 'post-merge',
-        });
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
           attributes: attrs,
           error: new Error('Failed to decrypt attributes'),
@@ -670,10 +635,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       });
 
       it('encrypts the supplied attributes and keeps the other stored encrypted attributes if they cannot be decrypted', async () => {
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: true,
-          encryptRequirement: 'post-merge',
-        });
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
           attributes: attrs,
           error: new Error('Failed to decrypt attributes'),
@@ -703,10 +665,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       });
 
       it('fails without writing if decryption throws', async () => {
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: true,
-          encryptRequirement: 'post-merge',
-        });
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
         mockEncryptionExt.decryptAttributes.mockRejectedValue(new Error('Unexpected failure'));
         client.get.mockResponseOnce(
           getMockGetResponse(registry, { type: encryptedSO.type, id: encryptedSO.id }, namespace),
@@ -735,7 +694,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           { namespace, mergeAttributes: false }
         );
 
-        expect(mockEncryptionExt.getUpdateEncryptionRequirements).not.toHaveBeenCalled();
+        expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
         expect(mockEncryptionExt.decryptAttributes).not.toHaveBeenCalled();
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
@@ -751,10 +710,6 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       mockEncryptionExt.getEncryptedAttributes.mockReturnValue(
         new Set(['attrSecret', 'attrNotSoSecret'])
       );
-      mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-        decryptCurrent: false,
-        encryptRequirement: 'post-merge',
-      });
       mockEncryptionExt.decryptOrStripResponseAttributes.mockResolvedValue({
         ...encryptedSO,
         ...decryptedStrippedAttributes,
@@ -772,8 +727,9 @@ describe('SavedObjectsRepository Encryption Extension', () => {
         }
       );
       expect(client.index).toHaveBeenCalledTimes(1);
-      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(3); // (no upsert) getUpdateEncryptionRequirements, optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
+      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // (no upsert) optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
         {
@@ -943,10 +899,6 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       mockEncryptionExt.getEncryptedAttributes.mockReturnValue(
         new Set(['attrSecret', 'attrNotSoSecret'])
       );
-      mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-        decryptCurrent: false,
-        encryptRequirement: 'post-merge',
-      });
     });
 
     it(`only attempts to encrypt and decrypt attributes for types that are encryptable`, async () => {
@@ -955,9 +907,10 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       await bulkUpdateSuccess(client, repository, registry, [nonEncryptedSO, encryptedSO]);
       expect(client.bulk).toHaveBeenCalledTimes(1);
 
-      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(5); // 2x getUpdateEncryptionRequirements, optionallyEncryptAttributes, 2x optionallyDecryptAndRedactSingleResult
+      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(4); // 2x optionallyEncryptAttributes, 2x optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(nonEncryptedSO.type);
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
         expect.objectContaining({ type: encryptedSO.type }),
@@ -982,8 +935,9 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       );
       expect(client.bulk).toHaveBeenCalledTimes(1);
 
-      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(3); // getUpdateEncryptionRequirements, optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
+      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
         { id: encryptedSO.id, type: encryptedSO.type, namespace: undefined },
@@ -1004,8 +958,9 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       );
       expect(client.bulk).toHaveBeenCalledTimes(1);
 
-      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(3); // getUpdateEncryptionRequirements, optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
+      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
         { id: encryptedSO.id, type: encryptedSO.type, namespace: usedNamespace },
@@ -1026,8 +981,9 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       );
       expect(client.bulk).toHaveBeenCalledTimes(1);
 
-      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(3); // getUpdateEncryptionRequirements, optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
+      expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
       expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+      expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
       expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
         { id: encryptedSO.id, type: encryptedSO.type, namespace: usedNamespace },
@@ -1043,10 +999,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
 
       beforeEach(() => {
         mockEncryptionExt.isEncryptableType.mockReturnValue(true);
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: true,
-          encryptRequirement: 'post-merge',
-        });
+        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
         mockEncryptionExt.encryptAttributes.mockImplementation(async (desc, attrs) => ({
           ...attrs,
           encrypted: true,
@@ -1063,13 +1016,10 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           { type: encryptedSO.type, id: encryptedSO.id, attributes: { attrOne: 'updated' } },
         ]);
 
-        expect(mockEncryptionExt.getUpdateEncryptionRequirements).toHaveBeenCalledWith(
+        expect(mockEncryptionExt.hasSameAAD).toHaveBeenCalledWith(
           ENCRYPTED_TYPE,
-          {
-            updatedAttributes: { attrOne: 'updated' },
-            storedAttributes: expect.any(Object),
-            mergedAttributes: expect.objectContaining({ attrOne: 'updated' }),
-          }
+          expect.any(Object),
+          expect.objectContaining({ attrOne: 'updated' })
         );
         expect(mockEncryptionExt.decryptAttributes).toHaveBeenCalledTimes(1);
         const expectedMergedAttributes = {
@@ -1113,10 +1063,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       });
 
       it('encrypts only the supplied encrypted attributes if the stored attributes are not decrypted', async () => {
-        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
-          decryptCurrent: false,
-          encryptRequirement: 'post-merge',
-        });
+        mockEncryptionExt.hasSameAAD.mockReturnValue(true);
 
         await bulkUpdateSuccess(client, repository, registry, [
           {

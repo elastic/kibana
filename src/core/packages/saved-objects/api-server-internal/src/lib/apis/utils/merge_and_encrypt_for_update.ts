@@ -34,8 +34,9 @@ interface MergeAndEncryptForUpdateParams {
  * Encrypted attributes are bound to other attributes of the object (AAD). When the supplied
  * attributes are merged into the stored ones, they are therefore encrypted against the merged
  * attributes, not against the partial ones supplied to the update. The stored encrypted attributes
- * that the update does not replace are kept as they are stored if the merge does not change what
- * they are bound to. Otherwise they are decrypted first, and encrypted again after the merge.
+ * that the update does not replace are kept as they are stored if the merge does not change the
+ * AAD. Otherwise they are decrypted first, and encrypted again together with the merged attributes.
+ * If they cannot be decrypted, they are kept as they are stored. Any other error fails the update.
  */
 export const mergeAndEncryptForUpdate = async ({
   encryptionHelper,
@@ -92,21 +93,8 @@ export const mergeAndEncryptForUpdate = async ({
 
   Object.assign(mergedAttributes, suppliedEncryptedAttributes);
 
-  // The requirements depend on what the merge changes, so they are only known after the merge.
-  const requirements = encryptionHelper.getUpdateEncryptionRequirements(type, {
-    updatedAttributes: updatedAttributes as Record<string, unknown>,
-    storedAttributes,
-    mergedAttributes,
-  });
-
-  if (requirements.encryptRequirement !== 'post-merge') {
-    // The merged attributes are stored as they are. Return before anything is decrypted, so that
-    // decrypted attributes can never be stored.
-    return mergedAttributes;
-  }
-
   // The stored encrypted attributes that the update does not replace. They are ciphertext, so they
-  // are kept out of the encryption, and written back exactly as they are stored.
+  // are kept out of the encryption.
   const retainedEncryptedAttributes: Record<string, unknown> = {};
   for (const attributeName of encryptedAttributeNames) {
     if (
@@ -118,7 +106,12 @@ export const mergeAndEncryptForUpdate = async ({
     }
   }
 
-  if (requirements.decryptCurrent) {
+  // The retained ciphertext is bound to the stored attributes (AAD). It stays valid unless the
+  // merge changes what it is bound to.
+  if (
+    Object.keys(retainedEncryptedAttributes).length > 0 &&
+    !encryptionHelper.hasSameAAD(type, storedAttributes, mergedAttributes)
+  ) {
     // The stored encrypted attributes are bound to the stored attributes, so they are decrypted
     // against those, without the ones that the update replaces.
     const storedAttributesToDecrypt = { ...storedAttributes };
@@ -145,6 +138,7 @@ export const mergeAndEncryptForUpdate = async ({
     // kept as stored. The encryption extension logs the attribute that it failed to decrypt.
   }
 
+  // Decrypted values only ever go into `mergedAttributes`, and those are always encrypted here.
   return {
     ...(await encryptionHelper.optionallyEncryptAttributes(type, id, namespace, mergedAttributes)),
     ...retainedEncryptedAttributes,
