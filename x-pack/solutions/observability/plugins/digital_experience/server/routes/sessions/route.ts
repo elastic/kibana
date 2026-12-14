@@ -23,6 +23,7 @@ import {
   SESSION_ACTIVITY_KINDS,
   SESSION_SORT_FIELDS,
   SESSION_VISITS_MAX_PER_REQUEST,
+  SESSIONS_ENABLE_MODES,
   type SessionDetailResponse,
   type SessionListResponse,
   type SessionReplayEventsResponse,
@@ -34,8 +35,8 @@ import {
 import {
   NO_ENCRYPTION_KEY_MESSAGE,
   SessionsEnableError,
-  canEnableSessions,
   enableSessions,
+  enableableSelectionOf,
   type SessionsEnableStep,
 } from '../../services/sessions/enable_sessions';
 import { disableSessions } from '../../services/sessions/disable_sessions';
@@ -49,11 +50,18 @@ import { SessionsPrivilegesError } from '../../services/sessions/sessions_privil
 import { SessionsRestrictedReadError } from '../../services/sessions/sessions_restricted_read_error';
 import {
   BROWSER_SESSIONS_PLATFORM,
+  MOBILE_REQUESTS_ROLLUPS,
   MOBILE_SESSIONS_PLATFORM,
   SESSIONS_PLATFORMS,
-  type SessionsPlatform,
+  fullSetUpOf,
+  selectsSummaries,
+  type SessionsSetUpSelection,
 } from '../../services/sessions/sessions_platforms';
-import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
+import {
+  getSessionsStatusResponse,
+  retentionTaskNeedsSetUp,
+  sessionsTurnedOff,
+} from '../../services/sessions/sessions_status';
 import { MAX_ENVIRONMENT_LENGTH } from '../../lib/constants';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { describeError } from '../../lib/helpers/errors';
@@ -167,22 +175,40 @@ const toEnableError = (error: unknown, logger: Logger) => {
   return internal(ENABLE_FAILED_MESSAGE);
 };
 
+/** Whether a selection sets up anything at all. */
+const selectsAny = (selection: SessionsSetUpSelection): boolean =>
+  selectsSummaries(selection) || selection.retention;
+
 const needsSetUp = ({ installed, apiKeyInvalid, disabled }: SessionsStatus): boolean =>
   !installed || (apiKeyInvalid && !disabled);
 
 /**
- * The platforms any reader may set up: those not set up yet, or whose key no longer works. None
- * once sessions were turned off, which only managers turn back on.
+ * The tasks any reader may set up: each platform's summaries task, rollups' task, and with
+ * `retention` the retention task, that is not set up yet or whose key no longer works. Tasks that
+ * work keep their keys and schedules, as changing whose access they run with is for managers.
+ * Nothing once sessions were turned off, which only managers turn back on.
  */
-const platformsToSetUp = (status: SessionsStatusResponse): SessionsPlatform[] => {
-  if (status.disabled) {
-    return [];
+const selectionToSetUp = (
+  status: SessionsStatusResponse,
+  retention: boolean = false
+): SessionsSetUpSelection => {
+  if (sessionsTurnedOff(status)) {
+    return { platforms: [], rollups: [], retention: false };
   }
-  const statuses: Record<string, SessionsStatus> = {
+  const platformStatuses: Record<string, SessionsStatus> = {
     [BROWSER_SESSIONS_PLATFORM.name]: status,
     [MOBILE_SESSIONS_PLATFORM.name]: status.mobile,
   };
-  return SESSIONS_PLATFORMS.filter(({ name }) => needsSetUp(statuses[name]));
+  const rollupStatuses: Record<string, SessionsStatus> = {
+    [MOBILE_REQUESTS_ROLLUPS.name]: status.mobileRequests,
+  };
+  return {
+    platforms: SESSIONS_PLATFORMS.filter(({ name }) => needsSetUp(platformStatuses[name])),
+    rollups: SESSIONS_PLATFORMS.flatMap(({ rollups }) => rollups).filter(({ name }) =>
+      needsSetUp(rollupStatuses[name])
+    ),
+    retention,
+  };
 };
 
 const statusRoute = createDigitalExperienceServerRoute({
@@ -227,22 +253,48 @@ const statusRoute = createDigitalExperienceServerRoute({
         : await hasPlatformsSourceData(client, logger, [MOBILE_SESSIONS_PLATFORM]);
     const withMobileEvents = (response: SessionsStatusResponse): SessionsStatusResponse =>
       mobileHasEvents === undefined ? response : { ...response, mobileHasEvents };
-    if (platformsToSetUp(status).length === 0) {
+    // What setting up would do, each producer and the retention task on its own.
+    let toSetUp: SessionsSetUpSelection;
+    try {
+      toSetUp = selectionToSetUp(
+        status,
+        taskManager ? await retentionTaskNeedsSetUp(taskManager) : false
+      );
+    } catch (error) {
+      logger.error(`Could not read the sessions retention task: ${describeError(error)}`);
+      throw internal(LOAD_FAILED_MESSAGE);
+    }
+    if (!selectsAny(toSetUp)) {
       return withMobileEvents(status);
     }
-    // Mirrored on the mobile status when it is one of the platforms being set up.
-    const mobileNeedsSetUp = platformsToSetUp(status).some(
-      ({ name }) => name === MOBILE_SESSIONS_PLATFORM.name
-    );
+    // Mirrored on the mobile statuses when their tasks are among those being set up: the mobile
+    // platform's when its summaries or its rollups are, the rollups' when theirs is.
+    const mobileSelected = (selection: SessionsSetUpSelection) =>
+      selection.platforms.includes(MOBILE_SESSIONS_PLATFORM) ||
+      selection.rollups.some((rollups) => MOBILE_SESSIONS_PLATFORM.rollups.includes(rollups));
+    const mobileRequestsSelected = (selection: SessionsSetUpSelection) =>
+      selection.rollups.includes(MOBILE_REQUESTS_ROLLUPS);
+    const { mobileRequests } = status;
     if (!taskManager || !canEncrypt) {
       const setUpBlocker = taskManager ? 'encryptionKey' : 'taskManager';
       return withMobileEvents({
         ...status,
         setUpBlocker,
-        mobile: mobileNeedsSetUp ? { ...mobile, setUpBlocker } : mobile,
+        mobile: mobileSelected(toSetUp) ? { ...mobile, setUpBlocker } : mobile,
+        mobileRequests: mobileRequestsSelected(toSetUp)
+          ? { ...mobileRequests, setUpBlocker }
+          : mobileRequests,
       });
     }
-    const canEnable = await canEnableSessions({ client, canEncrypt, isServerless, logger });
+    // The tasks this user can set up, as the app's repair sets up exactly those.
+    const enableable = await enableableSelectionOf({
+      client,
+      canEncrypt,
+      isServerless,
+      logger,
+      selection: toSetUp,
+    });
+    const canEnable = selectsAny(enableable);
     // Only set up by itself with events to summarize, and not again on every visit while it fails.
     const autoEnable =
       canEnable &&
@@ -261,8 +313,13 @@ const statusRoute = createDigitalExperienceServerRoute({
       autoEnable,
       mobile: {
         ...mobile,
-        canEnable: mobileNeedsSetUp && canEnable,
-        autoEnable: mobileNeedsSetUp && autoEnable,
+        canEnable: mobileSelected(enableable),
+        autoEnable: mobileSelected(enableable) && autoEnable,
+      },
+      mobileRequests: {
+        ...mobileRequests,
+        canEnable: mobileRequestsSelected(enableable),
+        autoEnable: mobileRequestsSelected(enableable) && autoEnable,
       },
     });
   },
@@ -316,8 +373,14 @@ const enableRoute = createDigitalExperienceServerRoute({
       extendedPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manageSessions],
     },
   },
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({ mode: z.enum(SESSIONS_ENABLE_MODES).optional() }).optional(),
+    })
+  ),
   handler: async ({
     context,
+    params,
     request,
     getSessionsSettings,
     getSessionsServices,
@@ -344,12 +407,34 @@ const enableRoute = createDigitalExperienceServerRoute({
       }
     };
 
-    // Anyone can set sessions up or give them a working key again. Turning them back on, or
-    // changing whose access a working task runs with, is for managers.
+    // Anyone can set up a missing task or give one a working key again, which is all a repair
+    // does, the app's own included. Turning sessions back on, or changing whose access a working
+    // task runs with, is for managers, and only when they ask for it.
+    const mode = canManage && params?.body?.mode === 'all' ? 'all' : 'repair';
     const current = await getStatus();
-    const platforms = canManage ? SESSIONS_PLATFORMS : platformsToSetUp(current);
-    if (platforms.length === 0) {
-      if (current.disabled) {
+    let selection: SessionsSetUpSelection;
+    if (mode === 'all') {
+      selection = fullSetUpOf();
+    } else {
+      let toSetUp: SessionsSetUpSelection;
+      try {
+        toSetUp = selectionToSetUp(current, await retentionTaskNeedsSetUp(taskManager));
+      } catch (error) {
+        throw toReadError(error, logger, 'the sessions retention task');
+      }
+      // The tasks the status offered to set up; with none of them allowed, all of them, so the
+      // privilege check says what is missing.
+      const enableable = await enableableSelectionOf({
+        client: elasticsearch.client.asCurrentUser,
+        canEncrypt,
+        isServerless,
+        logger,
+        selection: toSetUp,
+      });
+      selection = selectsAny(enableable) ? enableable : toSetUp;
+    }
+    if (!selectsAny(selection)) {
+      if (sessionsTurnedOff(current)) {
         throw forbidden(TURNED_OFF_MESSAGE);
       }
       // Set up by someone else since the app asked, as when two users open it at once.
@@ -366,7 +451,8 @@ const enableRoute = createDigitalExperienceServerRoute({
         settings,
         isServerless,
         logger,
-        platforms,
+        selection,
+        mode,
       });
     } catch (error) {
       audit.log('failure', error);
@@ -380,8 +466,18 @@ const enableRoute = createDigitalExperienceServerRoute({
     sessionsSetUpBackoff.succeeded();
     audit.log('success');
     logger.info(`Sessions enabled by [${audit.username}]`);
+    let enabled = await getStatus();
+    // Turned off by a manager while a repair created a missing task: off it goes too.
+    if (mode === 'repair' && sessionsTurnedOff(enabled)) {
+      try {
+        await disableSessions({ taskManager, request });
+      } catch (error) {
+        throw toEnableError(error, logger);
+      }
+      enabled = await getStatus();
+    }
     // The app replaces its status with this one, so it keeps the Mobile tab while it builds.
-    return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, await getStatus());
+    return withMobileEventsOf(elasticsearch.client.asCurrentUser, logger, enabled);
   },
 });
 

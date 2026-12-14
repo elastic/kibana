@@ -23,13 +23,14 @@ import {
 } from '../../../common/sessions';
 import {
   BROWSER_SESSIONS_PLATFORM,
+  MOBILE_REQUESTS_ROLLUPS,
   MOBILE_SESSIONS_PLATFORM,
   sessionsWaitSecondsOf,
   type SessionsPlatform,
 } from './sessions_platforms';
 import type { SessionsTaskState } from './sessions_task';
 
-const missingStatusOf = ({ version }: SessionsPlatform): SessionsStatus => ({
+const missingStatusOf = ({ version }: Pick<SessionsPlatform, 'version'>): SessionsStatus => ({
   installed: false,
   disabled: false,
   health: 'missing',
@@ -39,6 +40,7 @@ const missingStatusOf = ({ version }: SessionsPlatform): SessionsStatus => ({
   apiKeyInvalid: false,
   lagSeconds: null,
   summarizedUntil: null,
+  summarizedFrom: null,
   lastRunAt: null,
   lastSuccessAt: null,
   lastWriteAt: null,
@@ -66,6 +68,49 @@ export const getSessionsTask = async (
     throw error;
   }
 };
+
+/**
+ * Whether a task's key no longer does its work: it has none, Elasticsearch rejected the one it
+ * has, or (the retention task's) it lacks a privilege a family of indices needs. A failure
+ * recorded for a key the task no longer has was the replaced key's.
+ */
+const hasInvalidKey = (task: ConcreteTaskInstance): boolean => {
+  const state: {
+    apiKeyInvalid?: boolean;
+    keyLacksPrivileges?: boolean;
+    failedApiKeyId?: string | null;
+  } = task.state;
+  if (!task.userScope) {
+    return true;
+  }
+  return (
+    (state.apiKeyInvalid === true || state.keyLacksPrivileges === true) &&
+    (!state.failedApiKeyId || state.failedApiKeyId === task.userScope.apiKeyId)
+  );
+};
+
+/**
+ * Whether a task needs setting up: it is missing, or its key no longer does its work. Never once it
+ * was turned off, which only managers undo.
+ */
+export const taskNeedsSetUp = (task: ConcreteTaskInstance | undefined): boolean =>
+  !task || (task.enabled !== false && hasInvalidKey(task));
+
+/** Whether the retention task needs setting up, as `taskNeedsSetUp` tells. */
+export const retentionTaskNeedsSetUp = async (
+  taskManager: TaskManagerStartContract
+): Promise<boolean> =>
+  taskNeedsSetUp(await getSessionsTask(taskManager, { taskId: SESSIONS_RETENTION_TASK_ID }));
+
+/**
+ * Whether a manager turned sessions off: turning off stops every task that is there, so any one
+ * of them being off says so, even when a task an upgrade added is still missing.
+ */
+export const sessionsTurnedOff = ({
+  disabled,
+  mobile,
+  mobileRequests,
+}: SessionsStatusResponse): boolean => disabled || mobile.disabled || mobileRequests.disabled;
 
 /** Health, the worst first: an unusable key, a failing run, then one that is behind. */
 const healthOf = ({
@@ -104,7 +149,10 @@ export const getSessionsStatus = async ({
   canManage = false,
   now = Date.now(),
   retentionError: recordedRetentionError = null,
-}: SessionsStatusParams & { platform: SessionsPlatform }): Promise<SessionsStatus> => {
+}: SessionsStatusParams & {
+  /** A platform, or rollups, whose task records the same state fields. */
+  platform: Pick<SessionsPlatform, 'taskId' | 'version' | 'bucketReconcile'>;
+}): Promise<SessionsStatus> => {
   const missingStatus = { ...missingStatusOf(platform), canManage };
   const task = taskManager ? await getSessionsTask(taskManager, platform) : undefined;
   if (!task) {
@@ -127,6 +175,7 @@ export const getSessionsStatus = async ({
     retentionDays: sessionsRetentionDays(Number.isNaN(oldestWeek) ? null : oldestWeek, now),
     lagSeconds,
     summarizedUntil,
+    summarizedFrom: state.summarizedFrom ?? null,
     lastRunAt: state.lastRunAt ?? null,
     lastSuccessAt: state.lastSuccessAt ?? null,
     lastWriteAt: state.lastWriteAt ?? null,
@@ -169,7 +218,10 @@ export const getSessionsStatus = async ({
   };
 };
 
-/** The browser sessions status, as the app reads it, with the mobile one under `mobile`. */
+/**
+ * The browser sessions status, as the app reads it, with the mobile one under `mobile` and the
+ * mobile request rollups' under `mobileRequests`.
+ */
 export const getSessionsStatusResponse = async (
   params: SessionsStatusParams
 ): Promise<SessionsStatusResponse> => {
@@ -178,9 +230,10 @@ export const getSessionsStatusResponse = async (
     : undefined;
   const retentionState: { lastError?: SessionsRunError | null } = retentionTask?.state ?? {};
   const withRetention = { ...params, retentionError: retentionState.lastError ?? null };
-  const [browser, mobile] = await Promise.all([
+  const [browser, mobile, mobileRequests] = await Promise.all([
     getSessionsStatus({ ...withRetention, platform: BROWSER_SESSIONS_PLATFORM }),
     getSessionsStatus({ ...withRetention, platform: MOBILE_SESSIONS_PLATFORM }),
+    getSessionsStatus({ ...withRetention, platform: MOBILE_REQUESTS_ROLLUPS }),
   ]);
-  return { ...browser, mobile };
+  return { ...browser, mobile, mobileRequests };
 };

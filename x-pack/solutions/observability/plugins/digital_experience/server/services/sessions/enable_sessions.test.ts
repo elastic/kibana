@@ -6,13 +6,19 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   MOBILE_CRASH_GROUPS_INDEX_BASE,
   MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  MOBILE_REQUESTS_INDEX_BASE,
+  MOBILE_REQUESTS_INDEX_TEMPLATE_NAME,
+  MOBILE_REQUESTS_TASK_ID,
+  MOBILE_REQUESTS_TASK_TYPE,
   MOBILE_SESSIONS_INDEX_BASE,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
@@ -31,9 +37,16 @@ import {
   SessionsEnableError,
   canEnableSessions,
   enableSessions,
+  enableableSelectionOf,
   type SessionsEnableStep,
 } from './enable_sessions';
-import { MOBILE_SESSIONS_PLATFORM } from './sessions_platforms';
+import {
+  BROWSER_SESSIONS_PLATFORM,
+  MOBILE_REQUESTS_ROLLUPS,
+  MOBILE_SESSIONS_PLATFORM,
+  fullSetUpOf,
+  type SessionsSetUpSelection,
+} from './sessions_platforms';
 import { checkSessionsPrivileges } from './sessions_privileges';
 import { SessionsPrivilegesError } from './sessions_privileges_error';
 import { SessionsRestrictedReadError } from './sessions_restricted_read_error';
@@ -53,6 +66,14 @@ const esError = (statusCode: number, type: string) =>
     warnings: null,
     meta: {} as never,
   });
+
+const withKey = (id: string) =>
+  taskManagerMock.createTask({
+    id,
+    userScope: { apiKeyId: `${id}-key`, apiKeyCreatedByUser: false, spaceId: DEFAULT_SPACE_ID },
+  });
+
+const notFound = (id: string) => SavedObjectsErrorHelpers.createGenericNotFoundError('task', id);
 
 describe('enableSessions', () => {
   let esClient: ScopedClient;
@@ -82,6 +103,8 @@ describe('enableSessions', () => {
   beforeEach(() => {
     esClient = elasticsearchServiceMock.createScopedClusterClient();
     taskManager = taskManagerMock.createStart();
+    // Every task is there with a working key unless a test says otherwise.
+    taskManager.get.mockImplementation(async (id) => withKey(id));
     taskManager.bulkEnable.mockResolvedValue({ tasks: [], errors: [] });
     logger = loggingSystemMock.createLogger();
     jest.mocked(checkSessionsPrivileges).mockResolvedValue();
@@ -96,6 +119,7 @@ describe('enableSessions', () => {
 
     expect(checkSessionsPrivileges).toHaveBeenCalledWith(esClient.asCurrentUser, {
       isServerless: true,
+      selection: fullSetUpOf(),
     });
     // Kibana owns the template; the index is the user's, like the summaries the task writes.
     expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledWith(
@@ -127,7 +151,12 @@ describe('enableSessions', () => {
     );
     // A no-op unless sessions were turned off.
     expect(taskManager.bulkEnable).toHaveBeenCalledWith(
-      [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID],
+      [
+        SESSIONS_TASK_ID,
+        MOBILE_SESSIONS_TASK_ID,
+        MOBILE_REQUESTS_TASK_ID,
+        SESSIONS_RETENTION_TASK_ID,
+      ],
       false,
       { request }
     );
@@ -165,6 +194,28 @@ describe('enableSessions', () => {
     expect(taskManager.runSoon).toHaveBeenCalledWith(MOBILE_SESSIONS_TASK_ID);
   });
 
+  it('sets the mobile request rollups up with the mobile sessions', async () => {
+    await enable();
+
+    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: MOBILE_REQUESTS_INDEX_TEMPLATE_NAME }),
+      expect.anything()
+    );
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
+      { index: sessionsIndexFor(MOBILE_REQUESTS_INDEX_BASE, Date.now()) },
+      expect.anything()
+    );
+    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: MOBILE_REQUESTS_TASK_ID,
+        taskType: MOBILE_REQUESTS_TASK_TYPE,
+        schedule: { interval: '1m' },
+      }),
+      { request, regenerateApiKey: true, includeRunningTasks: true }
+    );
+    expect(taskManager.runSoon).toHaveBeenCalledWith(MOBILE_REQUESTS_TASK_ID);
+  });
+
   it('sets every platform up at once, as the user waits for each round trip', async () => {
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => {
@@ -177,14 +228,15 @@ describe('enableSessions', () => {
 
     const enabling = enable();
     await new Promise((resolve) => setImmediate(resolve));
-    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(2);
-    // Both templates are on their way, and the index step has not started.
+    // The browser's, the mobile's, the crash groups' and the rollups' templates are on their way,
+    // and the index step has not started.
+    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(4);
     expect(esClient.asCurrentUser.indices.create).not.toHaveBeenCalled();
 
     release();
     await enabling;
-    // The browser's, the mobile's and the mobile crash groups' indices.
-    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(3);
+    // The browser's, the mobile's, the mobile crash groups' and the request rollups' indices.
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(4);
   });
 
   it('fails only once every platform has settled, so a retry never overlaps with one still writing', async () => {
@@ -218,7 +270,7 @@ describe('enableSessions', () => {
     expect(outcome).toBe('failed');
   });
 
-  it('puts the mobile crash groups template and creates their week’s index, and the browser has none', async () => {
+  it('puts the mobile crash groups and request rollups templates and creates their week’s indices, and the browser has none', async () => {
     await enable();
 
     const templates = esClient.asInternalUser.indices.putIndexTemplate.mock.calls.map(
@@ -228,44 +280,174 @@ describe('enableSessions', () => {
       SESSIONS_INDEX_TEMPLATE_NAME,
       MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
       MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+      MOBILE_REQUESTS_INDEX_TEMPLATE_NAME,
     ]);
     expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
       { index: sessionsIndexFor(MOBILE_CRASH_GROUPS_INDEX_BASE, Date.now()) },
       expect.anything()
     );
-    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(3);
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(4);
   });
 
-  it('sets up only the given platforms', async () => {
-    await enableSessions({
-      esClient,
-      request,
-      taskManager,
-      canEncrypt: true,
-      settings,
-      isServerless: true,
-      logger,
-      platforms: [MOBILE_SESSIONS_PLATFORM],
+  describe('with a selection', () => {
+    const enableSelection = (selection: SessionsSetUpSelection) =>
+      enableSessions({
+        esClient,
+        request,
+        taskManager,
+        canEncrypt: true,
+        settings,
+        isServerless: true,
+        logger,
+        selection,
+      });
+
+    it('sets up only the rollups an upgrade added, leaving the working tasks and their keys alone', async () => {
+      const selection = { platforms: [], rollups: [MOBILE_REQUESTS_ROLLUPS], retention: false };
+
+      await enableSelection(selection);
+
+      expect(checkSessionsPrivileges).toHaveBeenCalledWith(esClient.asCurrentUser, {
+        isServerless: true,
+        selection,
+      });
+      expect(
+        esClient.asInternalUser.indices.putIndexTemplate.mock.calls.map(([{ name }]) => name)
+      ).toEqual([MOBILE_REQUESTS_INDEX_TEMPLATE_NAME]);
+      expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(1);
+      expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
+        { index: sessionsIndexFor(MOBILE_REQUESTS_INDEX_BASE, Date.now()) },
+        expect.anything()
+      );
+      // Neither the mobile summaries task nor the retention task gets a new key.
+      expect(taskManager.ensureScheduled).toHaveBeenCalledTimes(1);
+      expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+        expect.objectContaining({ id: MOBILE_REQUESTS_TASK_ID }),
+        { request, regenerateApiKey: true, includeRunningTasks: true }
+      );
+      expect(taskManager.bulkEnable).toHaveBeenCalledWith([MOBILE_REQUESTS_TASK_ID], false, {
+        request,
+      });
+      expect(taskManager.runSoon.mock.calls).toEqual([[MOBILE_REQUESTS_TASK_ID]]);
     });
 
-    // The mobile sessions' template and its crash groups'.
-    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(2);
-    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
-      { index: sessionsIndexFor(MOBILE_SESSIONS_INDEX_BASE, Date.now()) },
-      expect.anything()
-    );
-    // The platform asked for, and the retention task, which serves every platform.
-    expect(taskManager.ensureScheduled).toHaveBeenCalledTimes(2);
-    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
-      expect.objectContaining({ id: MOBILE_SESSIONS_TASK_ID }),
-      expect.anything()
-    );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(
-      [MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID],
-      false,
-      { request }
-    );
-    expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+    it('sets up a platform with its companions, without its rollups unless they are selected', async () => {
+      await enableSelection({
+        platforms: [MOBILE_SESSIONS_PLATFORM],
+        rollups: [],
+        retention: false,
+      });
+
+      expect(
+        esClient.asInternalUser.indices.putIndexTemplate.mock.calls.map(([{ name }]) => name)
+      ).toEqual([MOBILE_SESSIONS_INDEX_TEMPLATE_NAME, MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME]);
+      expect(taskManager.ensureScheduled.mock.calls.map(([{ id }]) => id)).toEqual([
+        MOBILE_SESSIONS_TASK_ID,
+      ]);
+      expect(taskManager.bulkEnable).toHaveBeenCalledWith([MOBILE_SESSIONS_TASK_ID], false, {
+        request,
+      });
+    });
+
+    it('repairs only the retention task when only its key is gone', async () => {
+      await enableSelection({ platforms: [], rollups: [], retention: true });
+
+      expect(esClient.asInternalUser.indices.putIndexTemplate).not.toHaveBeenCalled();
+      expect(esClient.asCurrentUser.indices.create).not.toHaveBeenCalled();
+      expect(taskManager.ensureScheduled.mock.calls.map(([{ id }]) => id)).toEqual([
+        SESSIONS_RETENTION_TASK_ID,
+      ]);
+      expect(taskManager.bulkEnable).toHaveBeenCalledWith([SESSIONS_RETENTION_TASK_ID], false, {
+        request,
+      });
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+    });
+
+    it('repairs the browser task alone, with the browser privileges only', async () => {
+      const selection = { platforms: [BROWSER_SESSIONS_PLATFORM], rollups: [], retention: false };
+
+      await enableSelection(selection);
+
+      expect(checkSessionsPrivileges).toHaveBeenCalledWith(esClient.asCurrentUser, {
+        isServerless: true,
+        selection,
+      });
+      expect(taskManager.ensureScheduled.mock.calls.map(([{ id }]) => id)).toEqual([
+        SESSIONS_TASK_ID,
+      ]);
+    });
+  });
+
+  describe('as a repair', () => {
+    const repair = (selection: SessionsSetUpSelection) =>
+      enableSessions({
+        esClient,
+        request,
+        taskManager,
+        canEncrypt: true,
+        settings,
+        isServerless: true,
+        logger,
+        selection,
+        mode: 'repair',
+      });
+
+    // A manager opening the app after an upgrade gets the missing task and nothing else.
+    it('creates the missing rollups task, leaving the working tasks’ keys and schedules alone', async () => {
+      taskManager.get.mockImplementation(async (id) => {
+        if (id === MOBILE_REQUESTS_TASK_ID) {
+          throw notFound(id);
+        }
+        return withKey(id);
+      });
+
+      await repair({
+        platforms: [MOBILE_SESSIONS_PLATFORM],
+        rollups: [MOBILE_REQUESTS_ROLLUPS],
+        retention: true,
+      });
+
+      expect(taskManager.schedule).toHaveBeenCalledTimes(1);
+      expect(taskManager.schedule).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: MOBILE_REQUESTS_TASK_ID,
+          taskType: MOBILE_REQUESTS_TASK_TYPE,
+        }),
+        { request }
+      );
+      expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+      // A repair never turns a task back on.
+      expect(taskManager.bulkEnable).not.toHaveBeenCalled();
+    });
+
+    it('gives a new key only to the task whose key no longer works', async () => {
+      taskManager.get.mockImplementation(async (id) =>
+        id === SESSIONS_TASK_ID
+          ? { ...withKey(id), state: { apiKeyInvalid: true, failedApiKeyId: `${id}-key` } }
+          : withKey(id)
+      );
+
+      await repair(fullSetUpOf());
+
+      expect(taskManager.ensureScheduled.mock.calls.map(([{ id }]) => id)).toEqual([
+        SESSIONS_TASK_ID,
+      ]);
+      expect(taskManager.schedule).not.toHaveBeenCalled();
+    });
+
+    it('leaves a task alone that was turned off since it was selected', async () => {
+      taskManager.get.mockImplementation(async (id) => ({
+        ...withKey(id),
+        enabled: false,
+        state: { apiKeyInvalid: true, failedApiKeyId: `${id}-key` },
+      }));
+
+      await repair({ platforms: [BROWSER_SESSIONS_PLATFORM], rollups: [], retention: false });
+
+      expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+      expect(taskManager.schedule).not.toHaveBeenCalled();
+      expect(taskManager.bulkEnable).not.toHaveBeenCalled();
+    });
   });
 
   it('checks the privileges first, then runs the steps in order', async () => {
@@ -357,6 +539,42 @@ describe('enableSessions', () => {
   });
 });
 
+describe('enableableSelectionOf', () => {
+  afterEach(() => {
+    jest.resetAllMocks();
+  });
+
+  // A user with the browser grants can repair the browser task while the rollups need one they lack.
+  it('keeps each task the user can set up, checked on its own', async () => {
+    jest.mocked(checkSessionsPrivileges).mockImplementation(async (_client, { selection }) => {
+      if (selection?.rollups.length) {
+        throw new SessionsPrivilegesError([
+          'index:digital-experience-sessions-requests-mobile-*:index',
+        ]);
+      }
+    });
+
+    const enableable = await enableableSelectionOf({
+      client: elasticsearchServiceMock.createElasticsearchClient(),
+      canEncrypt: true,
+      isServerless: false,
+      logger: loggingSystemMock.createLogger(),
+      selection: {
+        platforms: [BROWSER_SESSIONS_PLATFORM],
+        rollups: [MOBILE_REQUESTS_ROLLUPS],
+        retention: true,
+      },
+    });
+
+    expect(enableable).toEqual({
+      platforms: [BROWSER_SESSIONS_PLATFORM],
+      rollups: [],
+      retention: true,
+    });
+    expect(checkSessionsPrivileges).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('canEnableSessions', () => {
   const client = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
@@ -372,7 +590,23 @@ describe('canEnableSessions', () => {
     jest.mocked(checkSessionsPrivileges).mockResolvedValue();
 
     expect(await canEnable()).toBe(true);
-    expect(checkSessionsPrivileges).toHaveBeenCalledWith(client, { isServerless: false });
+    expect(checkSessionsPrivileges).toHaveBeenCalledWith(client, {
+      isServerless: false,
+      selection: fullSetUpOf(),
+    });
+  });
+
+  it('checks the privileges of what would be set up', async () => {
+    jest.mocked(checkSessionsPrivileges).mockResolvedValue();
+    const selection = { platforms: [], rollups: [MOBILE_REQUESTS_ROLLUPS], retention: false };
+
+    expect(
+      await canEnableSessions({ client, canEncrypt: true, isServerless: false, logger, selection })
+    ).toBe(true);
+    expect(checkSessionsPrivileges).toHaveBeenCalledWith(client, {
+      isServerless: false,
+      selection,
+    });
   });
 
   it('is false without checking the user when Kibana cannot store the API key', async () => {

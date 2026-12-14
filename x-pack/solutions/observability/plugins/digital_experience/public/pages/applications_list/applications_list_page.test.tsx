@@ -129,6 +129,7 @@ const HEALTHY_SESSIONS: SessionsStatus = {
   apiKeyInvalid: false,
   lagSeconds: 30,
   summarizedUntil: '2026-10-20T10:05:00.000Z',
+  summarizedFrom: null,
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
   lastWriteAt: null,
@@ -149,15 +150,17 @@ const NOT_SET_UP: SessionsStatus = {
   installedVersion: null,
   lagSeconds: null,
   summarizedUntil: null,
+  summarizedFrom: null,
 };
 
 const enableSessions = jest.fn();
 const refreshSessionsStatus = jest.fn();
 
-/** The browser status, with healthy mobile summaries unless it says otherwise. */
+/** The browser status, with healthy mobile summaries and request rollups unless it says otherwise. */
 const withMobile = (
   status: SessionsStatus | SessionsStatusResponse | undefined
-): SessionsStatusResponse | undefined => status && { mobile: HEALTHY_SESSIONS, ...status };
+): SessionsStatusResponse | undefined =>
+  status && { mobile: HEALTHY_SESSIONS, mobileRequests: HEALTHY_SESSIONS, ...status };
 
 const mockSessionsStatus = (
   overrides: Omit<Partial<SessionsStatusState>, 'status'> & {

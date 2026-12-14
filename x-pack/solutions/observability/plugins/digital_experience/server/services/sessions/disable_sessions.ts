@@ -12,9 +12,10 @@ import { SESSIONS_PLATFORMS } from './sessions_platforms';
 import { getSessionsTask } from './sessions_status';
 
 /**
- * Turns sessions off: every platform's summaries task stops running, keeping its state, its API
- * key and the summaries built so far. Enabling again replaces the keys and carries on from the
- * checkpoints. Resolves to false when sessions were never set up.
+ * Turns sessions off: every summaries task, the rollups' included, and the retention task stop
+ * running, keeping their state, their API keys and the summaries built so far. Enabling again
+ * replaces the keys and carries on from the checkpoints. Resolves to false when no task that
+ * builds summaries was ever set up.
  */
 export const disableSessions = async ({
   taskManager,
@@ -23,15 +24,17 @@ export const disableSessions = async ({
   taskManager: TaskManagerStartContract;
   request: KibanaRequest;
 }): Promise<boolean> => {
-  const [retention, ...platformTasks] = await Promise.all([
+  const producers = SESSIONS_PLATFORMS.flatMap((platform) => [platform, ...platform.rollups]);
+  const [retention, ...tasks] = await Promise.all([
     getSessionsTask(taskManager, { taskId: SESSIONS_RETENTION_TASK_ID }),
-    ...SESSIONS_PLATFORMS.map((platform) => getSessionsTask(taskManager, platform)),
+    ...producers.map((producer) => getSessionsTask(taskManager, producer)),
   ]);
-  // Only a platform's task says sessions were set up: the retention one deletes what they built.
-  if (platformTasks.every((task) => task === undefined)) {
+  // Any task that builds summaries says sessions were set up, even one a failed set up left alone;
+  // the retention task only deletes what they built.
+  if (tasks.every((task) => task === undefined)) {
     return false;
   }
-  const installed = [...platformTasks, retention].filter((task) => task !== undefined);
+  const installed = [...tasks, retention].filter((task) => task !== undefined);
   const enabledIds = installed.filter(({ enabled }) => enabled !== false).map(({ id }) => id);
   if (enabledIds.length === 0) {
     return true;

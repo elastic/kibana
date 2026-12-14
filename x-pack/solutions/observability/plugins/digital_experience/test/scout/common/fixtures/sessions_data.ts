@@ -9,6 +9,9 @@ import type { EsClient, KbnClient } from '@kbn/scout-oblt';
 import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  MOBILE_REQUESTS_INDEX_PATTERN,
+  MOBILE_REQUESTS_INDEX_TEMPLATE_NAME,
+  MOBILE_REQUESTS_TASK_ID,
   MOBILE_SESSIONS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
@@ -18,7 +21,7 @@ import {
   SESSIONS_INDEX_TEMPLATE_NAME,
   SESSIONS_RETENTION_TASK_ID,
   SESSIONS_TASK_ID,
-  type SessionsStatus,
+  type SessionsStatusResponse,
 } from '../../../../common/sessions';
 import { OTEL_APPS, SERVICE_NAME, STAGING_ENVIRONMENT } from './constants';
 
@@ -261,24 +264,25 @@ export const runSessionsTask = async (kbnClient: KbnClient) => {
 };
 
 /** Whether sessions are set up: the summaries task is scheduled, as the route reads it. */
-const areSessionsInstalled = async (kbnClient: KbnClient): Promise<boolean> => {
-  const { data } = await kbnClient.request<SessionsStatus>({
+const readSessionsStatus = async (kbnClient: KbnClient): Promise<SessionsStatusResponse> => {
+  const { data } = await kbnClient.request<SessionsStatusResponse>({
     method: 'GET',
     path: '/internal/digital_experience/sessions/status',
     headers: { 'x-elastic-internal-origin': 'kibana' },
   });
-  return data.installed;
+  return data;
 };
 
 /**
- * Removes the browser and mobile summaries tasks and the retention task, which also invalidates
- * their API keys; a missing task is fine.
+ * Removes the browser and mobile summaries tasks, the mobile requests task and the retention task,
+ * which also invalidates their API keys; a missing task is fine.
  */
 export const removeSessionsTask = async (
   kbnClient: KbnClient,
   taskIds: readonly string[] = [
     SESSIONS_TASK_ID,
     MOBILE_SESSIONS_TASK_ID,
+    MOBILE_REQUESTS_TASK_ID,
     SESSIONS_RETENTION_TASK_ID,
   ]
 ) => {
@@ -302,27 +306,45 @@ export const resetSessionsSettings = async (kbnClient: KbnClient) => {
   });
 };
 
-/** Deletes the summaries indices under `patterns`, by default every platform's. */
-export const deleteSessionsIndices = async (
+const SESSIONS_INDEX_PATTERNS = [
+  SESSIONS_INDEX_PATTERN,
+  MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_REQUESTS_INDEX_PATTERN,
+];
+
+const SESSIONS_INDEX_TEMPLATE_NAMES = [
+  SESSIONS_INDEX_TEMPLATE_NAME,
+  MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
+  MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  MOBILE_REQUESTS_INDEX_TEMPLATE_NAME,
+];
+
+/** The names of the summaries indices under `patterns`, by default every platform's. */
+const sessionsIndexNames = async (
   esClient: EsClient,
-  patterns: string[] = [
-    SESSIONS_INDEX_PATTERN,
-    MOBILE_SESSIONS_INDEX_PATTERN,
-    MOBILE_CRASH_GROUPS_INDEX_PATTERN,
-  ]
-) => {
+  patterns: readonly string[] = SESSIONS_INDEX_PATTERNS
+): Promise<string[]> => {
   // No pattern would read every index.
   if (patterns.length === 0) {
-    return;
+    return [];
   }
-  // Test clusters refuse wildcard deletes (`action.destructive_requires_name`), so by name.
-  const indices = Object.keys(
+  return Object.keys(
     await esClient.indices.get({
-      index: patterns,
+      index: [...patterns],
       ignore_unavailable: true,
       allow_no_indices: true,
     })
   );
+};
+
+/** Deletes the summaries indices under `patterns`, by default every platform's. */
+export const deleteSessionsIndices = async (
+  esClient: EsClient,
+  patterns: string[] = SESSIONS_INDEX_PATTERNS
+) => {
+  // Test clusters refuse wildcard deletes (`action.destructive_requires_name`), so by name.
+  const indices = await sessionsIndexNames(esClient, patterns);
   if (indices.length > 0) {
     await esClient.indices.delete({ index: indices });
   }
@@ -331,11 +353,7 @@ export const deleteSessionsIndices = async (
 /** Deletes the summaries index templates of `names`, by default every platform's. */
 export const deleteSessionsTemplate = async (
   esClient: EsClient,
-  names: readonly string[] = [
-    SESSIONS_INDEX_TEMPLATE_NAME,
-    MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
-    MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
-  ]
+  names: readonly string[] = SESSIONS_INDEX_TEMPLATE_NAMES
 ) => {
   for (const name of names) {
     await esClient.indices.deleteIndexTemplate({ name }, { ignore: [404] });
@@ -368,39 +386,131 @@ const ownedSessionIds = ({ idPrefix, count }: OwnedSessions): string[] => {
   });
 };
 
-/** What `setUpOwnedSessions` created, so `deleteOwnedSessions` removes only that. */
+/** Task Manager's index of task documents, which the system user can read. */
+const TASK_MANAGER_INDEX = '.kibana_task_manager';
+
+const SESSIONS_TASK_IDS = [
+  SESSIONS_TASK_ID,
+  MOBILE_SESSIONS_TASK_ID,
+  MOBILE_REQUESTS_TASK_ID,
+  SESSIONS_RETENTION_TASK_ID,
+];
+
+/** Each family of summaries indices with the task that writes it. */
+const PRODUCER_OF_PATTERN: ReadonlyArray<[string, string]> = [
+  [SESSIONS_INDEX_PATTERN, SESSIONS_TASK_ID],
+  [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_SESSIONS_TASK_ID],
+  [MOBILE_CRASH_GROUPS_INDEX_PATTERN, MOBILE_SESSIONS_TASK_ID],
+  [MOBILE_REQUESTS_INDEX_PATTERN, MOBILE_REQUESTS_TASK_ID],
+];
+
+/** The sessions tasks that are scheduled now. */
+const existingSessionsTaskIds = async (esClient: EsClient): Promise<string[]> =>
+  (
+    await Promise.all(
+      SESSIONS_TASK_IDS.map(async (taskId) =>
+        (await esClient.exists({ index: TASK_MANAGER_INDEX, id: `task:${taskId}` })) ? [taskId] : []
+      )
+    )
+  ).flat();
+
+/** The sessions index templates that are there now. */
+const existingSessionsTemplates = async (esClient: EsClient): Promise<string[]> =>
+  (
+    await Promise.all(
+      SESSIONS_INDEX_TEMPLATE_NAMES.map(async (name) =>
+        (await esClient.indices.existsIndexTemplate({ name })) ? [name] : []
+      )
+    )
+  ).flat();
+
+/**
+ * What `setUpOwnedSessions` created, so `deleteOwnedSessions` removes only that: nothing when
+ * sessions were already set up, as their tasks, and the weeks they write meanwhile, are another's.
+ */
 export interface OwnedSessionsSetup {
   createdTask: boolean;
+  /** The tasks this run's setup created, read before and after it. */
+  createdTaskIds: string[];
   /**
-   * The index patterns that matched nothing before, so every week under them is this run's.
-   * Deleting resolves them to names: Elasticsearch refuses a wildcard delete by default.
+   * The index families only a task this run created writes: an index under them that wasn't
+   * there before is this run's. A family whose task was there already is left alone.
    */
-  createdPatterns: string[];
-  createdTemplate: boolean;
+  ownedIndexPatterns: string[];
+  /** The summaries indices there before this run set sessions up. */
+  preexistingIndices: string[];
+  /** The index templates this run's setup put, read before and after it. */
+  createdTemplates: string[];
 }
 
-/** Sets sessions up when they aren't, resolving to what it created for `deleteOwnedSessions`. */
+const NOTHING_CREATED: OwnedSessionsSetup = {
+  createdTask: false,
+  createdTaskIds: [],
+  ownedIndexPatterns: [],
+  preexistingIndices: [],
+  createdTemplates: [],
+};
+
+/** Removes what `setup` says this run created: its tasks first, then their indices and templates. */
+const removeOwnedSetup = async (
+  esClient: EsClient,
+  kbnClient: KbnClient,
+  setup: OwnedSessionsSetup
+): Promise<void> => {
+  // The tasks first, so none writes a week after its indices are listed.
+  await removeSessionsTask(kbnClient, setup.createdTaskIds);
+  const preexisting = new Set(setup.preexistingIndices);
+  const created = (await sessionsIndexNames(esClient, setup.ownedIndexPatterns)).filter(
+    (index) => !preexisting.has(index)
+  );
+  if (created.length > 0) {
+    await esClient.indices.delete({ index: created });
+  }
+  if (setup.createdTemplates.length > 0) {
+    await deleteSessionsTemplate(esClient, setup.createdTemplates);
+  }
+};
+
+/**
+ * Sets sessions up when they aren't, resolving to what it created for `deleteOwnedSessions`. A
+ * setup that fails partway removes what it created before failing.
+ */
 export const setUpOwnedSessions = async (
   esClient: EsClient,
   kbnClient: KbnClient
 ): Promise<OwnedSessionsSetup> => {
-  const setup: OwnedSessionsSetup = {
-    createdTask: !(await areSessionsInstalled(kbnClient)),
-    createdPatterns: (
-      await Promise.all(
-        [SESSIONS_INDEX_PATTERN, MOBILE_SESSIONS_INDEX_PATTERN].map(async (index) =>
-          (await esClient.indices.exists({ index })) ? [] : [index]
-        )
-      )
-    ).flat(),
-    createdTemplate: !(await esClient.indices.existsIndexTemplate({
-      name: SESSIONS_INDEX_TEMPLATE_NAME,
-    })),
-  };
-  if (setup.createdTask) {
-    await enableSessions(kbnClient);
+  const status = await readSessionsStatus(kbnClient);
+  if (status.installed) {
+    return NOTHING_CREATED;
   }
-  return setup;
+  const [tasksBefore, templatesBefore, preexistingIndices] = await Promise.all([
+    existingSessionsTaskIds(esClient),
+    existingSessionsTemplates(esClient),
+    sessionsIndexNames(esClient),
+  ]);
+  const created = async (): Promise<OwnedSessionsSetup> => {
+    const [tasksAfter, templatesAfter] = await Promise.all([
+      existingSessionsTaskIds(esClient),
+      existingSessionsTemplates(esClient),
+    ]);
+    const createdTaskIds = tasksAfter.filter((taskId) => !tasksBefore.includes(taskId));
+    return {
+      createdTask: createdTaskIds.length > 0,
+      createdTaskIds,
+      ownedIndexPatterns: PRODUCER_OF_PATTERN.filter(([, taskId]) =>
+        createdTaskIds.includes(taskId)
+      ).map(([pattern]) => pattern),
+      preexistingIndices,
+      createdTemplates: templatesAfter.filter((name) => !templatesBefore.includes(name)),
+    };
+  };
+  try {
+    await enableSessions(kbnClient);
+  } catch (error) {
+    await removeOwnedSetup(esClient, kbnClient, await created());
+    throw error;
+  }
+  return created();
 };
 
 const indexOwnedSessions = async (
@@ -481,13 +591,8 @@ export const deleteOwnedSessions = async (
     refresh: true,
     ignore_unavailable: true,
   });
-  if (setup?.createdTask) {
-    await removeSessionsTask(kbnClient);
+  if (!setup) {
+    return;
   }
-  if (setup && setup.createdPatterns.length > 0) {
-    await deleteSessionsIndices(esClient, setup.createdPatterns);
-  }
-  if (setup?.createdTemplate) {
-    await deleteSessionsTemplate(esClient);
-  }
+  await removeOwnedSetup(esClient, kbnClient, setup);
 };

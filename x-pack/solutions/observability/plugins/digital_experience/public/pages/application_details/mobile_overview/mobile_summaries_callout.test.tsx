@@ -34,6 +34,7 @@ const HEALTHY: SessionsStatus = {
   apiKeyInvalid: false,
   lagSeconds: 30,
   summarizedUntil: '2026-10-20T10:05:00.000Z',
+  summarizedFrom: null,
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
   lastWriteAt: '2026-10-20T10:05:30.000Z',
@@ -54,6 +55,7 @@ const NOT_SET_UP: SessionsStatus = {
   installedVersion: null,
   lagSeconds: null,
   summarizedUntil: null,
+  summarizedFrom: null,
 };
 
 const enable = jest.fn();

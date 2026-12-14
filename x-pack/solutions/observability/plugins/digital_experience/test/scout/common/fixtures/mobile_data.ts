@@ -13,6 +13,10 @@ import {
 import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  MOBILE_REQUESTS_INDEX_PATTERN,
+  MOBILE_REQUESTS_INDEX_TEMPLATE_NAME,
+  MOBILE_REQUESTS_READ_PATTERN,
+  MOBILE_REQUESTS_TASK_ID,
   MOBILE_SESSIONS_INDEX_PATTERN,
   MOBILE_SESSIONS_READ_PATTERN,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
@@ -525,7 +529,7 @@ const FREEZE_EXCEPTION_TYPES = { anr: 'ApplicationNotResponding', hang: 'AppHang
 const logFieldsOf = (doc: MobileDocument) =>
   doc.freeze ? { severity_text: 'ERROR', severity_number: 17 } : { event_name: eventNameOf(doc) };
 
-const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
+const eventDocuments = MOBILE_DOCUMENTS.map((doc, index) => ({
   id: `dx-mobile-${index}`,
   index: doc.isSpan ? TRACES_INDEX : LOGS_INDEX,
   document: {
@@ -578,11 +582,222 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
   },
 }));
 
+/** The app of the HTTP client spans below, which no other suite uses. */
+export const MOBILE_NETWORK_APP = 'scout-network-mobile';
+
+/** The host every request of `MOBILE_NETWORK_APP` goes to. */
+export const MOBILE_NETWORK_HOST = 'api.example.com';
+
+/** The trace of the slowest request of the orders endpoint. */
+export const MOBILE_NETWORK_SLOWEST_TRACE_ID = 'a'.repeat(32);
+
+/**
+ * When the requests of `MOBILE_NETWORK_APP` happen after the start of `indexMobileSummariesFixture`,
+ * and the slowest one of the orders endpoint a few minutes after them, in a later rollup minute.
+ */
+const MOBILE_NETWORK_OFFSET_MS = 5 * 60_000;
+const MOBILE_NETWORK_SLOWEST_OFFSET_MS = 3 * 60_000;
+
+/** When the slowest request of the orders endpoint started, for a fixture that started at `startMs`. */
+export const mobileNetworkSlowestStart = (startMs: number): string =>
+  new Date(startMs + MOBILE_NETWORK_OFFSET_MS + MOBILE_NETWORK_SLOWEST_OFFSET_MS).toISOString();
+
+/**
+ * What the Network route answers for `MOBILE_NETWORK_APP` over `SUMMARIES_TIME_RANGE`, once the
+ * mobile requests task has rolled up the requests `indexMobileSummariesFixture` writes. The search endpoint
+ * has the most requests and the orders one has the failures; the reports one has the fewest
+ * requests but the slowest, so it ranks first by p95 and the search endpoint first by time spent.
+ */
+export const MOBILE_NETWORK_EXPECTED = {
+  search: {
+    endpoint: '/api/search',
+    count: 100,
+    iosCount: 50,
+    durationMs: 100,
+    timeSpentMs: 10_000,
+  },
+  reports: { endpoint: '/api/reports', count: 4, durationMs: 2000, timeSpentMs: 8000 },
+  orders: {
+    endpoint: '/api/orders/{id}/items',
+    count: 11,
+    /** One request has neither a status nor an error: a request, but not in the failure rate. */
+    withOutcome: 10,
+    clientErrors: 1,
+    serverErrors: 1,
+    networkFailures: 1,
+    failureRate: 0.3,
+    slowestDurationMs: 300,
+    /** The requests on iOS: a UUID, a token and the 404. */
+    iosCount: 3,
+    iosClientErrors: 1,
+    iosFailureRate: 1 / 3,
+  },
+  /**
+   * The requests by connection type and carrier, by count. Wifi has no carrier and has the orders'
+   * 404 and the request without an outcome; the orders' 503 and transport error are on the first
+   * carrier; the reports report no connection at all.
+   */
+  connections: [
+    { connectionType: 'wifi', carrier: null, count: 69, p95Ms: 100, failureRate: 1 / 68 },
+    { connectionType: 'cellular', carrier: 'Orange', count: 22, p95Ms: 100, failureRate: 2 / 22 },
+    { connectionType: 'cellular', carrier: 'Vodafone', count: 20, p95Ms: 100, failureRate: 0 },
+    { connectionType: null, carrier: null, count: 4, p95Ms: 2000, failureRate: 0 },
+  ],
+} as const;
+
+/** The ids of every kind the normalization replaces, in the paths of the orders endpoint. */
+const ORDER_IDS = [
+  '12345',
+  '3f2a9c1e-8b7d-4e2f-9a6b-1c2d3e4f5a6b',
+  '9f86d081884c7d659a2feaa0c55ad015',
+  'AbC123xYz456QwE789rTy012',
+  '678',
+  '9',
+  '1011',
+  '1213',
+  '1415',
+  '1617',
+];
+
+interface NetworkRequest {
+  os: 'Android' | 'iOS';
+  path: string;
+  /** Android sends only `url.full`, with a query; iOS sends `url.path` and the server. */
+  query?: string;
+  status?: number;
+  /** A span the SDK marked as failed. */
+  isError?: boolean;
+  durationMs: number;
+  /** After the other requests, which all start together. */
+  offsetMs?: number;
+  traceId?: string;
+  /** What the SDK reports of the network; the carrier only on cellular. */
+  connectionType?: 'wifi' | 'cellular';
+  carrier?: string;
+}
+
+/** The search requests on wifi, and on each of the two carriers after them. */
+const SEARCH_WIFI_COUNT = 60;
+const SEARCH_CARRIER_COUNT = 20;
+
+const searchConnection = (index: number): Pick<NetworkRequest, 'connectionType' | 'carrier'> => {
+  if (index < SEARCH_WIFI_COUNT) {
+    return { connectionType: 'wifi' };
+  }
+  return {
+    connectionType: 'cellular',
+    carrier: index < SEARCH_WIFI_COUNT + SEARCH_CARRIER_COUNT ? 'Orange' : 'Vodafone',
+  };
+};
+
+const NETWORK_REQUESTS: NetworkRequest[] = [
+  ...Array.from({ length: MOBILE_NETWORK_EXPECTED.search.count }, (_, index): NetworkRequest => ({
+    os: index % 2 === 0 ? 'Android' : 'iOS',
+    path: '/api/search',
+    query: `?q=boots-${index}`,
+    status: 200,
+    durationMs: MOBILE_NETWORK_EXPECTED.search.durationMs,
+    ...searchConnection(index),
+  })),
+  ...Array.from({ length: MOBILE_NETWORK_EXPECTED.reports.count }, (): NetworkRequest => ({
+    os: 'Android',
+    path: '/api/reports',
+    status: 200,
+    durationMs: MOBILE_NETWORK_EXPECTED.reports.durationMs,
+  })),
+  ...ORDER_IDS.map((id, index): NetworkRequest => {
+    const base: NetworkRequest = {
+      // A UUID, a token and the 404 are on iOS; the other requests on Android.
+      os: [1, 3, 7].includes(index) ? 'iOS' : 'Android',
+      path: `/api/orders/${id}/items`,
+      durationMs: 50,
+      // The 503 and the transport error are on cellular, the rest on wifi.
+      ...(index >= 8
+        ? { connectionType: 'cellular' as const, carrier: 'Orange' }
+        : { connectionType: 'wifi' as const }),
+    };
+    // The 404, the 503, and a transport error that never got a status.
+    if (index === 7) {
+      return { ...base, status: 404 };
+    }
+    if (index === 8) {
+      return { ...base, status: 503 };
+    }
+    if (index === 9) {
+      return { ...base, isError: true };
+    }
+    return {
+      ...base,
+      status: 200,
+      ...(index === 2
+        ? {
+            durationMs: MOBILE_NETWORK_EXPECTED.orders.slowestDurationMs,
+            offsetMs: MOBILE_NETWORK_SLOWEST_OFFSET_MS,
+            traceId: MOBILE_NETWORK_SLOWEST_TRACE_ID,
+          }
+        : {}),
+    };
+  }),
+  // A request the SDK recorded neither a status nor an error for.
+  {
+    os: 'Android',
+    path: '/api/orders/1819/items',
+    durationMs: 50,
+    connectionType: 'wifi',
+  },
+];
+
+/** The requests of `MOBILE_NETWORK_APP`, which the mobile requests task rolls up. */
+export const MOBILE_NETWORK_REQUEST_COUNT = NETWORK_REQUESTS.length;
+
+/**
+ * HTTP client spans, as the EDOT SDKs export them: `url.full` on Android, `url.path` on iOS. They
+ * are hours old with the summaries fixture, since the rollups only cover the lookback.
+ */
+const networkSpans = (startMs: number) =>
+  NETWORK_REQUESTS.map((request, index) => {
+    const isIos = request.os === 'iOS';
+    const spanNumber = 0x10000 + index;
+    return {
+      '@timestamp': new Date(
+        startMs + MOBILE_NETWORK_OFFSET_MS + (request.offsetMs ?? 0)
+      ).toISOString(),
+      trace_id: request.traceId ?? spanNumber.toString(16).padStart(32, 'b'),
+      span_id: spanNumber.toString(16).padStart(16, '0'),
+      kind: 'Client',
+      name: 'GET',
+      duration: request.durationMs * 1_000_000,
+      ...(request.isError ? { status: { code: 'Error' } } : {}),
+      resource: {
+        attributes: {
+          'service.name': MOBILE_NETWORK_APP,
+          'service.version': EDOT_MOBILE.version,
+          'telemetry.distro.name': EDOT_MOBILE.distroName,
+          'telemetry.sdk.name': 'opentelemetry',
+          'telemetry.sdk.language': isIos ? 'swift' : 'java',
+          'os.name': request.os,
+          'app.installation.id': `installation-network-${request.os}`,
+        },
+      },
+      attributes: {
+        'session.id': `network-${request.os}`,
+        'http.request.method': 'GET',
+        ...(isIos
+          ? { 'url.path': request.path, 'server.address': MOBILE_NETWORK_HOST }
+          : { 'url.full': `https://${MOBILE_NETWORK_HOST}${request.path}${request.query ?? ''}` }),
+        ...(request.connectionType ? { 'network.connection.type': request.connectionType } : {}),
+        ...(request.carrier ? { 'network.carrier.name': request.carrier } : {}),
+        ...(request.status === undefined ? {} : { 'http.response.status_code': request.status }),
+        ...(request.isError ? { 'error.type': 'java.net.SocketTimeoutException' } : {}),
+      },
+    };
+  });
+
 /** Deletes the mobile documents by their ids, leaving the rest of the data streams. */
 export const deleteMobileData = async (esClient: EsClient): Promise<void> => {
   await esClient.deleteByQuery({
     index: [LOGS_INDEX, TRACES_INDEX],
-    query: { ids: { values: documents.map(({ id }) => id) } },
+    query: { ids: { values: eventDocuments.map(({ id }) => id) } },
     refresh: true,
     ignore_unavailable: true,
   });
@@ -594,7 +809,7 @@ export const ingestMobileData = async (esClient: EsClient): Promise<void> => {
   await deleteMobileData(esClient);
   const { errors, items } = await esClient.bulk({
     refresh: 'wait_for',
-    operations: documents.flatMap(({ id, index, document }) => [
+    operations: eventDocuments.flatMap(({ id, index, document }) => [
       { create: { _index: index, _id: id } },
       document,
     ]),
@@ -1049,7 +1264,9 @@ export const SUMMARIES_SERVICES = [
 export const deleteMobileSummariesEvents = async (esClient: EsClient): Promise<void> => {
   await esClient.deleteByQuery({
     index: [LOGS_INDEX, TRACES_INDEX],
-    query: { terms: { 'resource.attributes.service.name': SUMMARIES_SERVICES } },
+    query: {
+      terms: { 'resource.attributes.service.name': [...SUMMARIES_SERVICES, MOBILE_NETWORK_APP] },
+    },
     refresh: true,
     ignore_unavailable: true,
   });
@@ -1091,10 +1308,25 @@ const hasFixtureSummaries = async (esClient: EsClient): Promise<boolean> => {
   return services?.buckets.length === SUMMARIES_SERVICES.length;
 };
 
+/** Whether the mobile requests task has rolled up every request of `MOBILE_NETWORK_APP` yet. */
+const hasFixtureRollups = async (esClient: EsClient): Promise<boolean> => {
+  const response = await esClient.search({
+    index: MOBILE_REQUESTS_READ_PATTERN,
+    size: 0,
+    query: { term: { 'service.name': MOBILE_NETWORK_APP } },
+    aggs: { requests: { sum: { field: 'count' } } },
+    ignore_unavailable: true,
+    allow_no_indices: true,
+  });
+  const requests = response.aggregations?.requests as { value: number | null } | undefined;
+  return requests?.value === MOBILE_NETWORK_REQUEST_COUNT;
+};
+
 /**
- * Writes the raw events a few hours back, sets the sessions up and runs the mobile summaries task
- * until it has summarized them, resolving to when the first session starts. The mobile sessions
- * must not be set up before it: their task would have run past the events.
+ * Writes the raw events a few hours back, with the requests of `MOBILE_NETWORK_APP`, sets the
+ * sessions up and runs the mobile summaries and requests tasks until they have summarized and
+ * rolled them up, resolving to when the first session starts. The mobile sessions must not be set
+ * up before it: their tasks would have run past the events.
  */
 export const indexMobileSummariesFixture = async (
   esClient: EsClient,
@@ -1109,7 +1341,7 @@ export const indexMobileSummariesFixture = async (
         { create: { _index: LOGS_INDEX } },
         document,
       ]),
-      ...summariesSpans(startMs).flatMap((document) => [
+      ...[...summariesSpans(startMs), ...networkSpans(startMs)].flatMap((document) => [
         { create: { _index: TRACES_INDEX } },
         document,
       ]),
@@ -1135,29 +1367,51 @@ export const indexMobileSummariesFixture = async (
   // The newest record is the crash report sent ten minutes in.
   const newestEventMs = startMs + 10 * MINUTE_MS;
   const deadline = Date.now() + SUMMARIZE_TIMEOUT_MS;
+  let summarized = false;
+  let rolledUp = false;
   while (Date.now() < deadline) {
-    await kbnClient.request({
-      ...internalRequest,
-      method: 'POST',
-      path: `/internal/ftr/task_manager/${encodeURIComponent(MOBILE_SESSIONS_TASK_ID)}/run_soon`,
-    });
+    for (const [taskId, done] of [
+      [MOBILE_SESSIONS_TASK_ID, summarized],
+      [MOBILE_REQUESTS_TASK_ID, rolledUp],
+    ] as const) {
+      if (!done) {
+        await kbnClient.request({
+          ...internalRequest,
+          method: 'POST',
+          path: `/internal/ftr/task_manager/${encodeURIComponent(taskId)}/run_soon`,
+        });
+      }
+    }
     const { data } = await kbnClient.request<SessionsStatusResponse>({
       ...internalRequest,
       method: 'GET',
       path: '/internal/digital_experience/sessions/status',
     });
     const { summarizedUntil } = data.mobile;
-    if (summarizedUntil !== null && Date.parse(summarizedUntil) > newestEventMs) {
+    if (!summarized && summarizedUntil !== null && Date.parse(summarizedUntil) > newestEventMs) {
       await esClient.indices.refresh({
         index: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
       });
-      if (await hasFixtureSummaries(esClient)) {
-        return startMs;
-      }
+      summarized = await hasFixtureSummaries(esClient);
+    }
+    if (!rolledUp) {
+      await esClient.indices.refresh({
+        index: MOBILE_REQUESTS_INDEX_PATTERN,
+        ignore_unavailable: true,
+        allow_no_indices: true,
+      });
+      rolledUp = await hasFixtureRollups(esClient);
+    }
+    if (summarized && rolledUp) {
+      return startMs;
     }
     await sleep(SUMMARIZE_POLL_MS);
   }
-  throw new Error('The mobile summaries were not built in time');
+  throw new Error(
+    summarized
+      ? 'The mobile requests were not rolled up in time'
+      : 'The mobile summaries were not built in time'
+  );
 };
 
 /**
@@ -1172,12 +1426,16 @@ export const deleteMobileSummariesFixture = async (
   const { createdBrowser = false, createdMobile = false } = setup ?? {};
   await removeSessionsTask(kbnClient, [
     ...(createdBrowser ? [SESSIONS_TASK_ID] : []),
-    ...(createdMobile ? [MOBILE_SESSIONS_TASK_ID] : []),
+    ...(createdMobile ? [MOBILE_SESSIONS_TASK_ID, MOBILE_REQUESTS_TASK_ID] : []),
     ...(createdBrowser && createdMobile ? [SESSIONS_RETENTION_TASK_ID] : []),
   ]);
   await esClient.deleteByQuery({
-    index: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
-    query: { terms: { 'service.name': SUMMARIES_SERVICES } },
+    index: [
+      MOBILE_SESSIONS_INDEX_PATTERN,
+      MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+      MOBILE_REQUESTS_INDEX_PATTERN,
+    ],
+    query: { terms: { 'service.name': [...SUMMARIES_SERVICES, MOBILE_NETWORK_APP] } },
     refresh: true,
     ignore_unavailable: true,
     allow_no_indices: true,
@@ -1185,12 +1443,22 @@ export const deleteMobileSummariesFixture = async (
   await deleteMobileSummariesEvents(esClient);
   await deleteSessionsIndices(esClient, [
     ...(createdBrowser ? [SESSIONS_INDEX_PATTERN] : []),
-    ...(createdMobile ? [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN] : []),
+    ...(createdMobile
+      ? [
+          MOBILE_SESSIONS_INDEX_PATTERN,
+          MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+          MOBILE_REQUESTS_INDEX_PATTERN,
+        ]
+      : []),
   ]);
   await deleteSessionsTemplate(esClient, [
     ...(createdBrowser ? [SESSIONS_INDEX_TEMPLATE_NAME] : []),
     ...(createdMobile
-      ? [MOBILE_SESSIONS_INDEX_TEMPLATE_NAME, MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME]
+      ? [
+          MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
+          MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+          MOBILE_REQUESTS_INDEX_TEMPLATE_NAME,
+        ]
       : []),
   ]);
 };

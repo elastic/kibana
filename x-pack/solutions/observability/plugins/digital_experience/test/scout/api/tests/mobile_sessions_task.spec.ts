@@ -9,6 +9,8 @@ import { apiTest, type ApiClientFixture, type EsClient, type KbnClient } from '@
 import { expect } from '@kbn/scout-oblt/api';
 import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_REQUESTS_INDEX_PATTERN,
+  MOBILE_REQUESTS_TASK_ID,
   MOBILE_SESSIONS_INDEX_PATTERN,
   MOBILE_SESSIONS_TASK_ID,
   type SessionsStatusResponse,
@@ -268,6 +270,43 @@ const runMobileSessionsTask = (kbnClient: KbnClient) =>
     headers: { 'x-elastic-internal-origin': 'kibana' },
   });
 
+/** The fields of a request rollup the tests read. */
+interface RequestRollup {
+  '@timestamp': string;
+  count: number;
+  with_outcome: number;
+  successes: number;
+  server_errors: number;
+  duration: { sum_ms: number; count: number; histogram: { values: number[]; counts: number[] } };
+  slowest_failed: { duration_ms: number; trace_id: string } | null;
+  raw_spans: number;
+}
+
+/** Runs the mobile requests task now instead of at its next interval. */
+const runMobileRequestsTask = (kbnClient: KbnClient) =>
+  kbnClient.request({
+    method: 'POST',
+    path: `/internal/ftr/task_manager/${encodeURIComponent(MOBILE_REQUESTS_TASK_ID)}/run_soon`,
+    headers: { 'x-elastic-internal-origin': 'kibana' },
+  });
+
+/** The request rollups of an application, by minute. */
+const getRollups = async (esClient: EsClient, serviceName: string) => {
+  await esClient.indices.refresh({
+    index: MOBILE_REQUESTS_INDEX_PATTERN,
+    ignore_unavailable: true,
+    allow_no_indices: true,
+  });
+  const { hits } = await esClient.search<RequestRollup>({
+    index: MOBILE_REQUESTS_INDEX_PATTERN,
+    ignore_unavailable: true,
+    allow_no_indices: true,
+    query: { term: { 'service.name': serviceName } },
+    sort: [{ '@timestamp': 'asc' }],
+  });
+  return hits.hits.flatMap(({ _source }) => (_source ? [_source] : []));
+};
+
 const getSummary = async (esClient: EsClient, sessionId: string) => {
   const { hits } = await esClient.search<Record<string, unknown>>({
     index: MOBILE_SESSIONS_INDEX_PATTERN,
@@ -479,6 +518,91 @@ apiTest.describe(
             { timeout: SUMMARIZE_TIMEOUT_MS, intervals: [POLL_MS] }
           )
           .toStrictEqual({ health: 'healthy', rebuilding: false });
+      }
+    );
+
+    // Runs after the test above, which ingests the requests and sets sessions up.
+    apiTest(
+      'rolls the requests up by minute, endpoint and connection, each span once',
+      async ({ apiClient, esClient, kbnClient }) => {
+        apiTest.setTimeout(2 * SUMMARIZE_TIMEOUT_MS);
+        const countOf = (rollups: RequestRollup[]) =>
+          rollups.reduce((total, { count }) => total + count, 0);
+
+        // The two requests of the iOS session; the other applications send none.
+        await expect
+          .poll(
+            async () => {
+              await runMobileRequestsTask(kbnClient);
+              return countOf(await getRollups(esClient, IOS_APP));
+            },
+            { timeout: SUMMARIZE_TIMEOUT_MS, intervals: [POLL_MS] }
+          )
+          .toBe(2);
+
+        // Two seconds apart, so in one minute or two.
+        const rollups = await getRollups(esClient, IOS_APP);
+        rollups.forEach((rollup) => {
+          expect(rollup).toMatchObject({
+            service: { name: IOS_APP },
+            environment_name: ENVIRONMENT,
+            os: { name: 'iOS' },
+            release: '2.3.0',
+            http: { method: 'GET' },
+            host: 'api.example.com',
+            endpoint: '/cart',
+            network: { connection_type: null, carrier: null },
+          });
+          // At the start of its minute, which Lens and the time filter read.
+          expect(Date.parse(rollup['@timestamp']) % MINUTE_MS).toBe(0);
+        });
+        const sum = (pick: (rollup: RequestRollup) => number) =>
+          rollups.reduce((total, rollup) => total + pick(rollup), 0);
+        expect({
+          withOutcome: sum(({ with_outcome: value }) => value),
+          successes: sum(({ successes }) => successes),
+          serverErrors: sum(({ server_errors: value }) => value),
+          durationSumMs: sum(({ duration }) => duration.sum_ms),
+          durationCount: sum(({ duration }) => duration.count),
+          histogramCount: sum(({ duration }) =>
+            duration.histogram.counts.reduce((total, count) => total + count, 0)
+          ),
+          rawSpans: sum(({ raw_spans: value }) => value),
+        }).toStrictEqual({
+          withOutcome: 2,
+          successes: 1,
+          serverErrors: 1,
+          // Two requests of 10 ms each.
+          durationSumMs: 20,
+          durationCount: 2,
+          histogramCount: 2,
+          rawSpans: 2,
+        });
+        rollups.forEach(({ duration }) => {
+          expect(duration.histogram.values.every((value) => value === 10)).toBe(true);
+        });
+        // The 503, the third span the session sent.
+        const failed = rollups.flatMap(({ slowest_failed: sample }) => (sample ? [sample] : []));
+        expect(failed).toHaveLength(1);
+        expect(failed[0]).toMatchObject({
+          duration_ms: 10,
+          trace_id: '3'.padStart(16, '0').repeat(2),
+        });
+
+        // Running again rewrites the same minutes instead of adding to them.
+        await runMobileRequestsTask(kbnClient);
+        await expect
+          .poll(
+            async () => {
+              const { health, rebuilding } = (await getStatus(apiClient)).mobileRequests;
+              return { health, rebuilding };
+            },
+            { timeout: SUMMARIZE_TIMEOUT_MS, intervals: [POLL_MS] }
+          )
+          .toStrictEqual({ health: 'healthy', rebuilding: false });
+        const again = await getRollups(esClient, IOS_APP);
+        expect(again).toHaveLength(rollups.length);
+        expect(countOf(again)).toBe(2);
       }
     );
   }

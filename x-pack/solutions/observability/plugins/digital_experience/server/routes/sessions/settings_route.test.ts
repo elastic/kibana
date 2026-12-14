@@ -194,10 +194,11 @@ describe('sessions settings routes', () => {
       expect(logger.info).toHaveBeenCalledWith(
         'Session summaries settings changed by [ana]: frequency [5m], concurrency [4]'
       );
-      // Every platform's task runs with the settings.
+      // Every platform's task runs with the settings, its rollups' included.
       expect(jest.mocked(services.taskManager?.runSoon)?.mock.calls).toEqual([
         ['digital_experience:sessions-summaries'],
         ['digital_experience:mobile-sessions-summaries'],
+        ['digital_experience:mobile-requests-rollups'],
       ]);
     });
 
@@ -221,7 +222,7 @@ describe('sessions settings routes', () => {
         { id: ID, overwrite: true }
       );
       // A new frequency against kibana.yml's 1m.
-      expect(services.taskManager?.runSoon).toHaveBeenCalledTimes(2);
+      expect(services.taskManager?.runSoon).toHaveBeenCalledTimes(3);
     });
 
     // Otherwise nothing is deleted until the hour is out, and turning it on looks like it did
@@ -250,9 +251,10 @@ describe('sessions settings routes', () => {
 
       await result;
 
-      expect(services.taskManager?.ensureScheduled).toHaveBeenCalledWith(
+      // Created with a key of the user's, as nobody's key is replaced.
+      expect(services.taskManager?.schedule).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'digital_experience:sessions-retention' }),
-        expect.objectContaining({ regenerateApiKey: true })
+        expect.objectContaining({ request: expect.anything() })
       );
     });
 
@@ -265,7 +267,7 @@ describe('sessions settings routes', () => {
 
       await result;
 
-      expect(services.taskManager?.ensureScheduled).toHaveBeenCalled();
+      expect(services.taskManager?.schedule).toHaveBeenCalled();
     });
 
     it('schedules nothing for a change that does not touch deleting', async () => {
@@ -276,7 +278,7 @@ describe('sessions settings routes', () => {
 
       await result;
 
-      expect(services.taskManager?.ensureScheduled).not.toHaveBeenCalled();
+      expect(services.taskManager?.schedule).not.toHaveBeenCalled();
     });
 
     it('schedules nothing when deleting is turned off', async () => {
@@ -287,7 +289,7 @@ describe('sessions settings routes', () => {
 
       await result;
 
-      expect(services.taskManager?.ensureScheduled).not.toHaveBeenCalled();
+      expect(services.taskManager?.schedule).not.toHaveBeenCalled();
     });
 
     // The field is not shown while it is off, so the period says nothing about what is deleted.

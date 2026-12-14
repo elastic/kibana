@@ -19,6 +19,7 @@ import {
 } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
+  MOBILE_REQUESTS_VERSION,
   MOBILE_SESSIONS_VERSION,
   SESSIONS_RETENTION_INTERVAL,
   SESSIONS_RETENTION_TASK_ID,
@@ -29,13 +30,13 @@ import { dropSessionsIndices } from './sessions_index';
 import {
   BROWSER_SESSIONS_PLATFORM,
   MOBILE_CRASH_GROUPS_COMPANION,
+  MOBILE_REQUESTS_ROLLUPS,
   MOBILE_SESSIONS_PLATFORM,
 } from './sessions_platforms';
 import {
   ensureSessionsRetentionTask,
   registerSessionsRetentionTask,
   runSessionsRetentionTask,
-  scheduleSessionsRetentionTask,
   type SessionsRetentionTaskState,
 } from './sessions_retention_task';
 import { getSessionsTask } from './sessions_status';
@@ -70,19 +71,23 @@ describe('runSessionsRetentionTask', () => {
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
   const { signal } = new AbortController();
 
-  /** Both platforms' summaries current, unless a test says otherwise. */
+  /** Both platforms' summaries and the mobile request rollups current, unless a test says otherwise. */
   const withSummaries = (
     browser: SessionsTaskState | undefined,
     mobile: SessionsTaskState | undefined = current(MOBILE_SESSIONS_VERSION),
-    { enabled = true }: { enabled?: boolean } = {}
+    {
+      enabled = true,
+      rollups = current(MOBILE_REQUESTS_VERSION),
+    }: { enabled?: boolean; rollups?: SessionsTaskState } = {}
   ) =>
-    jest
-      .mocked(getSessionsTask)
-      .mockImplementation(async (_taskManager, { taskId }) =>
-        taskId === BROWSER_SESSIONS_PLATFORM.taskId
-          ? browser && ({ enabled, state: browser } as never)
-          : mobile && ({ enabled, state: mobile } as never)
-      );
+    jest.mocked(getSessionsTask).mockImplementation(async (_taskManager, { taskId }) => {
+      const state = {
+        [BROWSER_SESSIONS_PLATFORM.taskId]: browser,
+        [MOBILE_SESSIONS_PLATFORM.taskId]: mobile,
+        [MOBILE_REQUESTS_ROLLUPS.taskId]: rollups,
+      }[taskId];
+      return state && ({ enabled, state } as never);
+    });
 
   const run = (
     state: SessionsRetentionTaskState = {},
@@ -136,6 +141,7 @@ describe('runSessionsRetentionTask', () => {
       lastSuccessAt: AT,
       lastError: null,
       apiKeyInvalid: false,
+      keyLacksPrivileges: false,
       failedApiKeyId: null,
     });
   });
@@ -149,9 +155,56 @@ describe('runSessionsRetentionTask', () => {
       expect.objectContaining({ marginMs: MOBILE_SESSIONS_PLATFORM.rebuildHours * HOUR_MS }),
       signal
     );
-    // The browser has none.
-    expect(dropSessionsIndices).toHaveBeenCalledTimes(3);
+    // The browser has none; the fourth is the mobile request rollups'.
+    expect(dropSessionsIndices).toHaveBeenCalledTimes(4);
   });
+
+  it('drops the mobile request rollups’ weeks by their own task, with their own margin', async () => {
+    jest
+      .mocked(dropSessionsIndices)
+      .mockImplementation(async (_client, index) =>
+        index === MOBILE_REQUESTS_ROLLUPS
+          ? ['digital-experience-sessions-requests-mobile-1-2026.09.07']
+          : []
+      );
+
+    await run();
+
+    expect(dropSessionsIndices).toHaveBeenCalledWith(
+      esClient,
+      MOBILE_REQUESTS_ROLLUPS,
+      { now: NOW, retention: RETENTION, marginMs: MOBILE_REQUESTS_ROLLUPS.rebuildHours * HOUR_MS },
+      signal
+    );
+    // Its task records the weeks left; the mobile sessions' dropped nothing.
+    expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+    expect(taskManager.runSoon).toHaveBeenCalledWith(MOBILE_REQUESTS_ROLLUPS.taskId);
+  });
+
+  it.each([
+    ['are still being built', { ...current(MOBILE_REQUESTS_VERSION), caughtUp: false }],
+    ['belong to another version', current(MOBILE_REQUESTS_VERSION + 1)],
+  ])(
+    'leaves the mobile request rollups alone while they %s, still dropping the sessions',
+    async (_name, rollups) => {
+      withSummaries(current(SESSIONS_VERSION), current(MOBILE_SESSIONS_VERSION), { rollups });
+
+      await run();
+
+      expect(dropSessionsIndices).not.toHaveBeenCalledWith(
+        esClient,
+        MOBILE_REQUESTS_ROLLUPS,
+        expect.anything(),
+        signal
+      );
+      expect(dropSessionsIndices).toHaveBeenCalledWith(
+        esClient,
+        MOBILE_SESSIONS_PLATFORM,
+        expect.anything(),
+        signal
+      );
+    }
+  );
 
   // Nothing is deleted for age until a deployment says so, but an older version's weeks still go.
   it('runs with retention off, as an older version is cleaned up either way', async () => {
@@ -258,18 +311,101 @@ describe('runSessionsRetentionTask', () => {
 
     const { state } = await run();
 
+    // Every family had its turn, each naming its own failure: a companion's apart from its sessions'.
+    const message = [
+      BROWSER_SESSIONS_PLATFORM.label,
+      MOBILE_REQUESTS_ROLLUPS.label,
+      MOBILE_SESSIONS_PLATFORM.label,
+      `${MOBILE_SESSIONS_PLATFORM.label} (${MOBILE_CRASH_GROUPS_COMPANION.name})`,
+    ]
+      .map((label) => `${label}: index_not_found_exception`)
+      .join('; ');
     expect(state).toMatchObject({
       lastRunAt: AT,
-      lastError: { message: 'index_not_found_exception', at: AT },
+      lastError: { message, at: AT },
       apiKeyInvalid: false,
     });
     expect(logger.warn).toHaveBeenCalledWith(
-      'Deleting the expired session summaries failed: index_not_found_exception'
+      `Deleting the expired session summaries failed: ${message}`
     );
 
     logger.warn.mockClear();
     await run(state);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('still drops the mobile sessions’ weeks when the rollups’ cannot be listed, and reports the rollups', async () => {
+    jest.mocked(dropSessionsIndices).mockImplementation(async (_client, index) => {
+      if (index === MOBILE_REQUESTS_ROLLUPS) {
+        throw new Error('cannot list the rollups');
+      }
+      return index === MOBILE_SESSIONS_PLATFORM
+        ? ['digital-experience-sessions-mobile-1-2026.09.07']
+        : [];
+    });
+
+    const { state } = await run();
+
+    expect(dropSessionsIndices).toHaveBeenCalledWith(
+      esClient,
+      MOBILE_SESSIONS_PLATFORM,
+      expect.anything(),
+      signal
+    );
+    expect(dropSessionsIndices).toHaveBeenCalledWith(
+      esClient,
+      MOBILE_CRASH_GROUPS_COMPANION,
+      expect.anything(),
+      signal
+    );
+    expect(taskManager.runSoon).toHaveBeenCalledWith(MOBILE_SESSIONS_PLATFORM.taskId);
+    expect(state).toMatchObject({
+      lastError: { message: `${MOBILE_REQUESTS_ROLLUPS.label}: cannot list the rollups`, at: AT },
+      apiKeyInvalid: false,
+    });
+  });
+
+  it('still drops the crash groups’ weeks when the mobile sessions’ cannot be listed', async () => {
+    jest.mocked(dropSessionsIndices).mockImplementation(async (_client, index) => {
+      if (index === MOBILE_SESSIONS_PLATFORM) {
+        throw new Error('cannot list the mobile sessions');
+      }
+      return index === MOBILE_CRASH_GROUPS_COMPANION
+        ? ['digital-experience-sessions-crashes-mobile-1-2026.09.07']
+        : [];
+    });
+
+    const { state } = await run();
+
+    expect(dropSessionsIndices).toHaveBeenCalledWith(
+      esClient,
+      MOBILE_CRASH_GROUPS_COMPANION,
+      expect.anything(),
+      signal
+    );
+    expect(taskManager.runSoon).toHaveBeenCalledWith(MOBILE_SESSIONS_PLATFORM.taskId);
+    expect(state.lastError?.message).toBe(
+      `${MOBILE_SESSIONS_PLATFORM.label}: cannot list the mobile sessions`
+    );
+  });
+
+  // A key granted before a family existed works, but can't delete that family's weeks: setting
+  // sessions up again gives the task one that can, without touching the summaries tasks.
+  it('records that its key lacks a privilege when a family answers 403, with its id', async () => {
+    jest.mocked(dropSessionsIndices).mockImplementation(async (_client, index) => {
+      if (index === MOBILE_REQUESTS_ROLLUPS) {
+        throw esError(403);
+      }
+      return [];
+    });
+
+    const { state } = await run();
+
+    expect(state).toMatchObject({
+      apiKeyInvalid: false,
+      keyLacksPrivileges: true,
+      failedApiKeyId: 'key-1',
+    });
   });
 
   it('marks its API key invalid when Elasticsearch rejects it, with its id', async () => {
@@ -391,26 +527,6 @@ describe('registerSessionsRetentionTask', () => {
   });
 });
 
-describe('scheduleSessionsRetentionTask', () => {
-  it('schedules it hourly, with a key of its own granted for the request', async () => {
-    const taskManager = taskManagerMock.createStart();
-    const request = httpServerMock.createKibanaRequest();
-
-    await scheduleSessionsRetentionTask({ taskManager, request });
-
-    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
-      {
-        id: SESSIONS_RETENTION_TASK_ID,
-        taskType: SESSIONS_RETENTION_TASK_TYPE,
-        schedule: { interval: SESSIONS_RETENTION_INTERVAL },
-        params: {},
-        state: {},
-      },
-      { request, regenerateApiKey: true, includeRunningTasks: true }
-    );
-  });
-});
-
 // Enabling sessions grants this task its key, and that no longer happens once both platform
 // tasks are healthy, so a deployment set up before the task existed would never delete.
 describe('ensureSessionsRetentionTask', () => {
@@ -421,14 +537,20 @@ describe('ensureSessionsRetentionTask', () => {
     jest.clearAllMocks();
   });
 
-  it('schedules it when there is none', async () => {
+  it('schedules it hourly when there is none, with a key of its own granted for the request', async () => {
     jest.mocked(getSessionsTask).mockResolvedValue(undefined);
 
     await ensureSessionsRetentionTask({ taskManager, request });
 
-    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
-      expect.objectContaining({ id: SESSIONS_RETENTION_TASK_ID }),
-      expect.objectContaining({ request })
+    expect(taskManager.schedule).toHaveBeenCalledWith(
+      {
+        id: SESSIONS_RETENTION_TASK_ID,
+        taskType: SESSIONS_RETENTION_TASK_TYPE,
+        schedule: { interval: SESSIONS_RETENTION_INTERVAL },
+        params: {},
+        state: {},
+      },
+      { request }
     );
   });
 
@@ -440,6 +562,7 @@ describe('ensureSessionsRetentionTask', () => {
 
     await ensureSessionsRetentionTask({ taskManager, request });
 
+    expect(taskManager.schedule).not.toHaveBeenCalled();
     expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
   });
 });

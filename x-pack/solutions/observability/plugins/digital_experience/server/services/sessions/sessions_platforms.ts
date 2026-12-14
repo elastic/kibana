@@ -7,7 +7,12 @@
 
 import {
   MOBILE_CRASH_GROUPS_INDEX_BASE,
+  MOBILE_REQUESTS_INDEX_BASE,
+  MOBILE_REQUESTS_TASK_ID,
+  MOBILE_REQUESTS_TASK_TYPE,
+  MOBILE_REQUESTS_VERSION,
   MOBILE_SESSIONS_INDEX_BASE,
+  MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_TASK_ID,
   MOBILE_SESSIONS_TASK_TYPE,
   MOBILE_SESSIONS_VERSION,
@@ -21,6 +26,7 @@ import {
 import { crashGroupDocumentId, toMobileCrashGroupDocuments } from './mobile_crash_group_documents';
 import { mobileCrashGroupSummaryQuery } from './mobile_crash_group_queries';
 import { mobileCrashGroupsIndexTemplate } from './mobile_crash_groups_index';
+import { mobileRequestsIndexTemplate } from './mobile_requests_index';
 import { mobileSessionsIndexTemplate } from './mobile_sessions_index';
 import { toMobileSessionDocuments } from './mobile_summary_documents';
 import {
@@ -169,6 +175,39 @@ export const MOBILE_CRASH_GROUPS_COMPANION = sessionsCompanion({
   }),
 });
 
+/**
+ * Summaries a task of their own rolls up over fixed time windows rather than sessions, next to a
+ * platform's sessions: enabling, turning off, retention and the status take them along with it.
+ */
+export interface SessionsRollups extends SessionsIndex {
+  name: string;
+  /** Names the rollups in logs, e.g. `Digital Experience mobile request rollups`. */
+  label: string;
+  /** The version of the rollups this Kibana builds; another one rebuilds them all. */
+  version: number;
+  taskType: string;
+  taskId: string;
+  taskTitle: string;
+  taskDescription: string;
+  /** How long after its time an event is still rolled up, which retention keeps past its period. */
+  rebuildHours: number;
+}
+
+/** The mobile HTTP requests per minute, endpoint and connection, which the Network tab reads. */
+export const MOBILE_REQUESTS_ROLLUPS: SessionsRollups = {
+  name: 'mobileRequests',
+  label: 'Digital Experience mobile request rollups',
+  version: MOBILE_REQUESTS_VERSION,
+  indexBase: MOBILE_REQUESTS_INDEX_BASE,
+  indexTemplate: mobileRequestsIndexTemplate,
+  taskType: MOBILE_REQUESTS_TASK_TYPE,
+  taskId: MOBILE_REQUESTS_TASK_ID,
+  taskTitle: 'Digital Experience mobile request rollups',
+  taskDescription:
+    'Rolls the mobile HTTP requests up per minute, endpoint and connection into the Digital Experience mobile requests index.',
+  rebuildHours: MOBILE_SESSIONS_RECONCILE_HOURS,
+};
+
 /** A platform whose sessions a task of its own summarizes into an index of its own. */
 export interface SessionsPlatform extends SessionsIndex {
   name: string;
@@ -198,6 +237,8 @@ export interface SessionsPlatform extends SessionsIndex {
   rebuildHours: number;
   /** Summaries written from each batch beside the sessions'; none for most platforms. */
   companions: readonly SessionsCompanion[];
+  /** Rollups their own tasks build beside the sessions'; none for most platforms. */
+  rollups: readonly SessionsRollups[];
 }
 
 /**
@@ -235,6 +276,7 @@ export const BROWSER_SESSIONS_PLATFORM: SessionsPlatform = {
   bucketReconcile: BROWSER_RECONCILE_CONFIG,
   rebuildHours: SESSIONS_MAX_SESSION_HOURS,
   companions: [],
+  rollups: [],
 };
 
 export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
@@ -255,9 +297,49 @@ export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
   reconcile: true,
   rebuildHours: MOBILE_REBUILD_HOURS,
   companions: [MOBILE_CRASH_GROUPS_COMPANION],
+  rollups: [MOBILE_REQUESTS_ROLLUPS],
 };
 
 export const SESSIONS_PLATFORMS: readonly SessionsPlatform[] = [
   BROWSER_SESSIONS_PLATFORM,
   MOBILE_SESSIONS_PLATFORM,
+];
+
+/**
+ * The tasks enabling schedules: platforms' summaries tasks, with their companions' indices, the
+ * rollups' tasks, and whether the shared retention task. A reader sets up only what is missing or
+ * has a key that no longer works; a manager sets everything up again.
+ */
+export interface SessionsSetUpSelection {
+  platforms: readonly SessionsPlatform[];
+  rollups: readonly SessionsRollups[];
+  retention: boolean;
+}
+
+/** Every task of `platforms`, their rollups' and the retention task, as a manager enables them. */
+export const fullSetUpOf = (
+  platforms: readonly SessionsPlatform[] = SESSIONS_PLATFORMS
+): SessionsSetUpSelection => ({
+  platforms,
+  rollups: platforms.flatMap(({ rollups }) => rollups),
+  retention: true,
+});
+
+/** Whether the selection schedules a task that writes summaries, not just the retention one. */
+export const selectsSummaries = ({ platforms, rollups }: SessionsSetUpSelection): boolean =>
+  platforms.length > 0 || rollups.length > 0;
+
+/** The ids of the summaries tasks the selection schedules: platforms', then rollups'. */
+export const selectedTaskIdsOf = ({ platforms, rollups }: SessionsSetUpSelection): string[] => [
+  ...platforms.map(({ taskId }) => taskId),
+  ...rollups.map(({ taskId }) => taskId),
+];
+
+/** The indices the selection's summaries tasks write: platforms' with companions', and rollups'. */
+export const selectedIndicesOf = ({
+  platforms,
+  rollups,
+}: SessionsSetUpSelection): SessionsIndex[] => [
+  ...platforms.flatMap((platform) => [platform, ...platform.companions]),
+  ...rollups,
 ];

@@ -14,6 +14,11 @@ import {
   indexPatternCovers,
   indexPatternsOverlap,
 } from './sessions_privileges';
+import {
+  BROWSER_SESSIONS_PLATFORM,
+  MOBILE_REQUESTS_ROLLUPS,
+  MOBILE_SESSIONS_PLATFORM,
+} from './sessions_platforms';
 import { SessionsPrivilegesError } from './sessions_privileges_error';
 import { SessionsRestrictedReadError } from './sessions_restricted_read_error';
 
@@ -65,17 +70,32 @@ const grantAll = (client: Client) => {
   mockReadPrivileges(client, [{}]);
 };
 
-/** What the summaries task does with the user's API key: read the events, manage the summaries. */
+const ALL_DESTINATIONS = [
+  'digital-experience-sessions-browser-*',
+  'digital-experience-sessions-mobile-*',
+  'digital-experience-sessions-crashes-mobile-*',
+  'digital-experience-sessions-requests-mobile-*',
+];
+const SOURCE_PRIVILEGES = { names: SOURCE_INDICES, privileges: ['read', 'view_index_metadata'] };
+const DEST_PRIVILEGES = [
+  'read',
+  'view_index_metadata',
+  'index',
+  'create_index',
+  'delete',
+  'delete_index',
+];
+/** What the retention task's key does: list every family's weeks and drop the expired ones. */
+const RETENTION_PRIVILEGES = {
+  names: ALL_DESTINATIONS,
+  privileges: ['view_index_metadata', 'delete_index'],
+};
+
+/** What every task does with the user's API key: read the events, manage the summaries. */
 const requestedIndexPrivileges = [
-  { names: SOURCE_INDICES, privileges: ['read', 'view_index_metadata'] },
-  {
-    names: [
-      'digital-experience-sessions-browser-*',
-      'digital-experience-sessions-mobile-*',
-      'digital-experience-sessions-crashes-mobile-*',
-    ],
-    privileges: ['read', 'view_index_metadata', 'index', 'create_index', 'delete', 'delete_index'],
-  },
+  SOURCE_PRIVILEGES,
+  { names: ALL_DESTINATIONS, privileges: DEST_PRIVILEGES },
+  RETENTION_PRIVILEGES,
 ];
 
 describe('sessions privileges', () => {
@@ -104,6 +124,20 @@ describe('sessions privileges', () => {
       ]);
     });
 
+    it('asks to write the mobile request rollups the user enables', async () => {
+      client.security.hasPrivileges.mockResolvedValue({
+        has_all_requested: false,
+        cluster: {},
+        index: { 'digital-experience-sessions-requests-mobile-*': { index: false } },
+        application: {},
+        username: 'reader',
+      });
+
+      expect(await getMissingSessionsPrivileges(client, { isServerless: false })).toEqual([
+        'index:digital-experience-sessions-requests-mobile-*:index',
+      ]);
+    });
+
     it('needs no cluster privilege on stateful, as the internal user puts the template', async () => {
       grantAll(client);
 
@@ -111,6 +145,65 @@ describe('sessions privileges', () => {
       expect(client.security.hasPrivileges).toHaveBeenCalledWith({
         cluster: [],
         index: requestedIndexPrivileges,
+      });
+    });
+
+    it('repairs the browser task without the mobile families, as a narrowly scoped role can', async () => {
+      grantAll(client);
+
+      await getMissingSessionsPrivileges(client, {
+        isServerless: false,
+        selection: { platforms: [BROWSER_SESSIONS_PLATFORM], rollups: [], retention: false },
+      });
+
+      expect(client.security.hasPrivileges).toHaveBeenCalledWith({
+        cluster: [],
+        index: [
+          SOURCE_PRIVILEGES,
+          { names: ['digital-experience-sessions-browser-*'], privileges: DEST_PRIVILEGES },
+        ],
+      });
+    });
+
+    it('asks for the mobile families only for the mobile platform and its rollups', async () => {
+      grantAll(client);
+
+      await getMissingSessionsPrivileges(client, {
+        isServerless: false,
+        selection: {
+          platforms: [MOBILE_SESSIONS_PLATFORM],
+          rollups: [MOBILE_REQUESTS_ROLLUPS],
+          retention: false,
+        },
+      });
+
+      expect(client.security.hasPrivileges).toHaveBeenCalledWith({
+        cluster: [],
+        index: [
+          SOURCE_PRIVILEGES,
+          {
+            names: [
+              'digital-experience-sessions-mobile-*',
+              'digital-experience-sessions-crashes-mobile-*',
+              'digital-experience-sessions-requests-mobile-*',
+            ],
+            privileges: DEST_PRIVILEGES,
+          },
+        ],
+      });
+    });
+
+    it('asks for the retention task’s deletes on every family when it is set up', async () => {
+      grantAll(client);
+
+      await getMissingSessionsPrivileges(client, {
+        isServerless: false,
+        selection: { platforms: [], rollups: [], retention: true },
+      });
+
+      expect(client.security.hasPrivileges).toHaveBeenCalledWith({
+        cluster: [],
+        index: [SOURCE_PRIVILEGES, RETENTION_PRIVILEGES],
       });
     });
 

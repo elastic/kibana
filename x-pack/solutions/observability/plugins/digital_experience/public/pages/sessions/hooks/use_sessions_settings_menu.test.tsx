@@ -42,6 +42,7 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   apiKeyInvalid: false,
   lagSeconds: 30,
   summarizedUntil: '2026-10-20T10:05:00.000Z',
+  summarizedFrom: null,
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
   lastWriteAt: null,

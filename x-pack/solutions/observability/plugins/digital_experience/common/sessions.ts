@@ -60,6 +60,28 @@ export const MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME = MOBILE_CRASH_GROUPS_BASE_
 export const MOBILE_SESSIONS_TASK_TYPE = 'digital_experience:mobile-sessions-summaries';
 export const MOBILE_SESSIONS_TASK_ID = 'digital_experience:mobile-sessions-summaries';
 
+/**
+ * Bump when the mobile request rollup document or its mappings change: its task then rebuilds every
+ * window into a new index and retention deletes the older one. Kept at 1 while mobile is behind
+ * the feature flag, bump only after release.
+ */
+export const MOBILE_REQUESTS_VERSION = 1;
+const MOBILE_REQUESTS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}requests-mobile`;
+/**
+ * The mobile HTTP requests rolled up per minute, endpoint and connection, one index per week. They
+ * match `ALL_SESSIONS_INDEX_PATTERN` but not `MOBILE_SESSIONS_INDEX_PATTERN`.
+ */
+export const MOBILE_REQUESTS_INDEX_BASE = `${MOBILE_REQUESTS_BASE_NAME}-${MOBILE_REQUESTS_VERSION}`;
+export const MOBILE_REQUESTS_INDEX_PATTERN = `${MOBILE_REQUESTS_BASE_NAME}-*`;
+/** The request rollups of this version only, so a rebuild never counts a minute twice. */
+export const MOBILE_REQUESTS_READ_PATTERN = `${MOBILE_REQUESTS_INDEX_BASE}-*`;
+export const MOBILE_REQUESTS_INDEX_TEMPLATE_NAME = MOBILE_REQUESTS_BASE_NAME;
+
+export const MOBILE_REQUESTS_TASK_TYPE = 'digital_experience:mobile-requests-rollups';
+export const MOBILE_REQUESTS_TASK_ID = 'digital_experience:mobile-requests-rollups';
+/** The time a rollup document covers; trends can't be finer than it. */
+export const MOBILE_REQUESTS_WINDOW_MINUTES = 1;
+
 /** One task deletes what every platform has kept long enough, apart from the ones building it. */
 export const SESSIONS_RETENTION_TASK_TYPE = 'digital_experience:sessions-retention';
 export const SESSIONS_RETENTION_TASK_ID = 'digital_experience:sessions-retention';
@@ -346,6 +368,11 @@ export interface SessionsStatus {
   /** How far the summaries are behind, in seconds: every event before `summarizedUntil` is in. */
   lagSeconds: number | null;
   summarizedUntil: string | null;
+  /**
+   * Where the summaries start, after a rebuild or a gap: no event before it is in, so a range
+   * before it has no summaries rather than none to summarize. `null` before a run recorded it.
+   */
+  summarizedFrom: string | null;
   lastRunAt: string | null;
   lastSuccessAt: string | null;
   /**
@@ -392,9 +419,20 @@ export interface SessionsStatus {
 
 export type SessionsSetUpBlocker = 'taskManager' | 'encryptionKey';
 
+/**
+ * How enabling treats the tasks that are there: `repair` creates the missing ones and gives a
+ * working key only to those whose key no longer works, never turning one back on, as the app does
+ * by itself; `all` gives every task a new key and turns it back on, which only a manager can ask
+ * for, from the app's explicit action.
+ */
+export const SESSIONS_ENABLE_MODES = ['repair', 'all'] as const;
+export type SessionsEnableMode = (typeof SESSIONS_ENABLE_MODES)[number];
+
 /** The browser sessions status, and that of the mobile sessions, which their own task builds. */
 export interface SessionsStatusResponse extends SessionsStatus {
   mobile: SessionsStatus;
+  /** The mobile HTTP request rollups behind the Network tab, which their own task builds. */
+  mobileRequests: SessionsStatus;
   /**
    * Whether the user can read mobile events to build summaries from, only while the mobile
    * summaries aren't ready: the applications list then opens on Mobile for an app without web data.

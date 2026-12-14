@@ -370,7 +370,7 @@ const isNothingToClear = ({ error }: BulkItem): boolean =>
  * With `waitForRefresh` the answer comes once the summaries are searchable, which takes up to the
  * index's refresh interval; only a window that ends a run asks for it (see `summarizeSessions`).
  */
-const writeSummaries = async <T>(
+const writeSummaries = <T>(
   esClient: ElasticsearchClient,
   rows: estypes.EsqlEsqlResult,
   toDocuments: (rows: EsqlRow[]) => T[],
@@ -380,7 +380,65 @@ const writeSummaries = async <T>(
   waitForRefresh: boolean
 ): Promise<number> => {
   const written = { summaries: 0 };
-  const body = toBulkBody(rows, toDocuments, toLines, written);
+  return writeBulk(
+    esClient,
+    toBulkBody(rows, toDocuments, toLines, written),
+    written,
+    signal,
+    logger,
+    waitForRefresh
+  );
+};
+
+/** The bulk body of placed summaries, built `ROWS_PER_TICK` at a time between event loop turns. */
+async function* toPlacedBulkBody(
+  indexBase: string,
+  placed: PlacedDocument[],
+  written: { summaries: number }
+): AsyncGenerator<string> {
+  for (let start = 0; start < placed.length; start += ROWS_PER_TICK) {
+    await yieldToEventLoop();
+    const chunk = placed.slice(start, start + ROWS_PER_TICK);
+    written.summaries += chunk.length;
+    yield toCompanionBulkLines(indexBase, chunk);
+  }
+}
+
+/**
+ * Writes summaries already built from a whole response, each where it is placed, in one bulk
+ * request as `writeSummaries` does, and returns how many: for summaries that take several rows
+ * each, which a response's chunks could split. Strict: any document Elasticsearch rejects fails
+ * the write, as its writer marks what it wrote as covered and would never write it again.
+ */
+export const writePlacedDocuments = (
+  esClient: ElasticsearchClient,
+  indexBase: string,
+  placed: PlacedDocument[],
+  signal: AbortSignal,
+  logger: Logger,
+  waitForRefresh: boolean
+): Promise<number> => {
+  const written = { summaries: 0 };
+  return writeBulk(
+    esClient,
+    toPlacedBulkBody(indexBase, placed, written),
+    written,
+    signal,
+    logger,
+    waitForRefresh,
+    true
+  );
+};
+
+const writeBulk = async (
+  esClient: ElasticsearchClient,
+  body: AsyncGenerator<string>,
+  written: { summaries: number },
+  signal: AbortSignal,
+  logger: Logger,
+  waitForRefresh: boolean,
+  strict = false
+): Promise<number> => {
   // Elasticsearch refuses a bulk without any action, so rows that make no summary write nothing.
   const first = await body.next();
   if (first.done) {
@@ -407,7 +465,7 @@ const writeSummaries = async <T>(
     return written.summaries;
   }
   const failures = response.items.flatMap((item) => (item.index?.error ? [item.index] : []));
-  const retryable = failures.find(isRetryable);
+  const retryable = strict ? failures[0] : failures.find(isRetryable);
   if (retryable) {
     const { type, reason } = retryable.error ?? {};
     throw new Error(`Writing session summaries failed: ${type ?? 'unknown'}: ${reason ?? ''}`);

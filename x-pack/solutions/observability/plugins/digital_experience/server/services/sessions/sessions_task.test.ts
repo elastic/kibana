@@ -6,6 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import {
   coreMock,
   elasticsearchServiceMock,
@@ -14,10 +15,12 @@ import {
 } from '@kbn/core/server/mocks';
 import { TaskCost, type TaskDefinitionRegistry } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   MOBILE_CRASH_GROUPS_INDEX_BASE,
-  MOBILE_SESSIONS_TASK_ID,
-  MOBILE_SESSIONS_TASK_TYPE,
+  MOBILE_REQUESTS_TASK_ID,
+  MOBILE_REQUESTS_TASK_TYPE,
   MOBILE_SESSIONS_VERSION,
   SESSIONS_INDEX_BASE,
   SESSIONS_TASK_ID,
@@ -48,7 +51,7 @@ import {
   runSessionsTask,
   newerVersionMessage,
   taskCostOf,
-  scheduleSessionsTask,
+  setUpSessionsTask,
   type RunSessionsTaskParams,
   type SessionsTaskState,
 } from './sessions_task';
@@ -1492,18 +1495,83 @@ describe('withConfiguredInterval', () => {
   });
 });
 
-describe('scheduleSessionsTask', () => {
-  it('schedules the task with a new API key of the requesting user, at the configured interval', async () => {
-    const taskManager = taskManagerMock.createStart();
-    const request = httpServerMock.createKibanaRequest();
+describe('setUpSessionsTask', () => {
+  const definition = { id: SESSIONS_TASK_ID, taskType: SESSIONS_TASK_TYPE, interval: '5m' };
+  const notFound = () =>
+    SavedObjectsErrorHelpers.createGenericNotFoundError('task', SESSIONS_TASK_ID);
+  const task = (overrides: Partial<ConcreteTaskInstance> = {}): ConcreteTaskInstance =>
+    ({
+      id: SESSIONS_TASK_ID,
+      taskType: SESSIONS_TASK_TYPE,
+      schedule: { interval: '1m' },
+      params: { kept: true },
+      state: { checkpoint: '2026-11-10T11:00:00.000Z', caughtUp: true },
+      stateVersion: 1,
+      enabled: true,
+      userScope: { apiKeyId: 'key-1', apiKeyCreatedByUser: false, spaceId: DEFAULT_SPACE_ID },
+      ...overrides,
+    }) as ConcreteTaskInstance;
 
-    await scheduleSessionsTask({
-      platform: BROWSER_SESSIONS_PLATFORM,
+  let taskManager: ReturnType<typeof taskManagerMock.createStart>;
+  const request = httpServerMock.createKibanaRequest();
+  const setUp = (rotate: boolean, overrides: Partial<typeof definition> = {}) =>
+    setUpSessionsTask({
       taskManager,
       request,
-      settings: { frequency: '5m', concurrency: 2, retention: { enabled: false, periodDays: 30 } },
+      definition: { ...definition, ...overrides },
+      rotate,
     });
 
+  beforeEach(() => {
+    taskManager = taskManagerMock.createStart();
+  });
+
+  it('creates a missing task with a key of the requesting user, at the configured interval', async () => {
+    taskManager.get.mockRejectedValue(notFound());
+
+    await setUp(false);
+
+    expect(taskManager.schedule).toHaveBeenCalledWith(
+      {
+        ...{ id: SESSIONS_TASK_ID, taskType: SESSIONS_TASK_TYPE },
+        schedule: { interval: '5m' },
+        params: {},
+        state: {},
+      },
+      { request }
+    );
+    expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+  });
+
+  it('schedules the mobile request rollups task the same way', async () => {
+    taskManager.get.mockRejectedValue(notFound());
+
+    await setUp(false, { id: MOBILE_REQUESTS_TASK_ID, taskType: MOBILE_REQUESTS_TASK_TYPE });
+
+    expect(taskManager.schedule).toHaveBeenCalledWith(
+      expect.objectContaining({ id: MOBILE_REQUESTS_TASK_ID, taskType: MOBILE_REQUESTS_TASK_TYPE }),
+      { request }
+    );
+  });
+
+  it('leaves a task someone else created meanwhile as it is, key included', async () => {
+    taskManager.get.mockRejectedValue(notFound());
+    taskManager.schedule.mockRejectedValue(
+      SavedObjectsErrorHelpers.createConflictError('task', SESSIONS_TASK_ID)
+    );
+
+    await expect(setUp(false)).resolves.toBeUndefined();
+    expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+  });
+
+  it('leaves a task whose key works alone, unless asked to give it a new one', async () => {
+    taskManager.get.mockResolvedValue(task());
+
+    await setUp(false);
+    expect(taskManager.schedule).not.toHaveBeenCalled();
+    expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+
+    await setUp(true);
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
       {
         id: SESSIONS_TASK_ID,
@@ -1516,38 +1584,78 @@ describe('scheduleSessionsTask', () => {
     );
   });
 
-  it('schedules the mobile task as its own', async () => {
-    const taskManager = taskManagerMock.createStart();
+  it('gives a task whose key Elasticsearch rejected a new one, keeping its state', async () => {
+    taskManager.get.mockResolvedValue(
+      task({ state: { apiKeyInvalid: true, failedApiKeyId: 'key-1' } })
+    );
 
-    await scheduleSessionsTask({
-      platform: MOBILE_SESSIONS_PLATFORM,
-      taskManager,
-      request: httpServerMock.createKibanaRequest(),
-      settings: { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } },
-    });
+    await setUp(false);
 
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
-      expect.objectContaining({ id: MOBILE_SESSIONS_TASK_ID, taskType: MOBILE_SESSIONS_TASK_TYPE }),
-      expect.anything()
+      expect.objectContaining({ id: SESSIONS_TASK_ID }),
+      { request, regenerateApiKey: true, includeRunningTasks: true }
     );
   });
 
-  it('fails when Task Manager cannot schedule it', async () => {
-    const taskManager = taskManagerMock.createStart();
+  it('leaves a task that was given a working key since its key failed', async () => {
+    taskManager.get.mockResolvedValue(
+      task({ state: { apiKeyInvalid: true, failedApiKeyId: 'key-0' } })
+    );
+
+    await setUp(false);
+
+    expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+  });
+
+  it('never repairs a task that was turned off', async () => {
+    taskManager.get.mockResolvedValue(task({ enabled: false, userScope: undefined }));
+
+    await setUp(false);
+
+    expect(taskManager.removeIfExists).not.toHaveBeenCalled();
+    expect(taskManager.schedule).not.toHaveBeenCalled();
+    expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+  });
+
+  it('schedules a task without a key again with its state, as Task Manager only replaces a key a task has', async () => {
+    const keyless = task({ userScope: undefined });
+    taskManager.get
+      .mockResolvedValueOnce(keyless)
+      .mockResolvedValueOnce(
+        task({
+          userScope: { apiKeyId: 'key-2', apiKeyCreatedByUser: false, spaceId: DEFAULT_SPACE_ID },
+        })
+      );
+
+    await setUp(false);
+
+    expect(taskManager.removeIfExists).toHaveBeenCalledWith(SESSIONS_TASK_ID);
+    expect(taskManager.schedule).toHaveBeenCalledWith(
+      {
+        id: SESSIONS_TASK_ID,
+        taskType: SESSIONS_TASK_TYPE,
+        schedule: keyless.schedule,
+        params: keyless.params,
+        state: keyless.state,
+        stateVersion: keyless.stateVersion,
+        enabled: true,
+      },
+      { request }
+    );
+    expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+  });
+
+  it('fails a repair that left the task without a key', async () => {
+    taskManager.get.mockResolvedValue(task({ userScope: undefined }));
+
+    await expect(setUp(false)).rejects.toThrow('has no API key after it was scheduled again');
+  });
+
+  it('fails when Task Manager cannot give the task a key', async () => {
+    taskManager.get.mockResolvedValue(task());
     taskManager.ensureScheduled.mockRejectedValue(new Error('unable to grant an API key'));
 
-    await expect(
-      scheduleSessionsTask({
-        platform: BROWSER_SESSIONS_PLATFORM,
-        taskManager,
-        request: httpServerMock.createKibanaRequest(),
-        settings: {
-          frequency: '1m',
-          concurrency: 2,
-          retention: { enabled: false, periodDays: 30 },
-        },
-      })
-    ).rejects.toThrow('unable to grant an API key');
+    await expect(setUp(true)).rejects.toThrow('unable to grant an API key');
   });
 });
 

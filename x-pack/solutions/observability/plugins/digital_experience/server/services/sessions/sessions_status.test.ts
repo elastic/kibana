@@ -9,16 +9,25 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
+  MOBILE_REQUESTS_TASK_ID,
+  MOBILE_REQUESTS_VERSION,
   MOBILE_SESSIONS_TASK_ID,
   MOBILE_SESSIONS_VERSION,
   SESSIONS_LOOKBACK_DAYS,
+  SESSIONS_RETENTION_TASK_ID,
   SESSIONS_TASK_ID,
   SESSIONS_VERSION,
   type SessionsRunError,
   type SessionsStatus,
+  type SessionsStatusResponse,
 } from '../../../common/sessions';
 import { BROWSER_SESSIONS_PLATFORM } from './sessions_platforms';
-import { getSessionsStatus, getSessionsStatusResponse } from './sessions_status';
+import {
+  getSessionsStatus,
+  getSessionsStatusResponse,
+  retentionTaskNeedsSetUp,
+  sessionsTurnedOff,
+} from './sessions_status';
 import type { SessionsTaskState } from './sessions_task';
 
 type TaskUserScope = NonNullable<ConcreteTaskInstance['userScope']>;
@@ -56,6 +65,7 @@ const MISSING: SessionsStatus = {
   apiKeyInvalid: false,
   lagSeconds: null,
   summarizedUntil: null,
+  summarizedFrom: null,
   lastRunAt: null,
   lastSuccessAt: null,
   lastWriteAt: null,
@@ -192,11 +202,18 @@ describe('getSessionsStatus', () => {
       installedVersion: SESSIONS_VERSION,
       lagSeconds: 90,
       summarizedUntil: healthyState.checkpoint,
+      summarizedFrom: null,
       lastRunAt: healthyState.lastRunAt,
       lastSuccessAt: healthyState.lastSuccessAt,
       enabledBy: 'ana',
       canManage: true,
     });
+  });
+
+  // The Network tab bounds its coverage by it, as a range before it has no summaries.
+  it('reports where the summaries start, from the task state', async () => {
+    const from = secondsAgo(3600);
+    expect((await statusOf({ ...healthyState, summarizedFrom: from })).summarizedFrom).toBe(from);
   });
 
   it('reports healthy, caught-up summaries and who enabled them', async () => {
@@ -233,6 +250,7 @@ describe('getSessionsStatus', () => {
         rebuilding: true,
         lagSeconds: null,
         summarizedUntil: null,
+        summarizedFrom: null,
         lastRunAt: null,
         lastSuccessAt: null,
       })
@@ -456,4 +474,111 @@ describe('getSessionsStatusResponse', () => {
     expect(taskManager.get).toHaveBeenCalledWith(SESSIONS_TASK_ID);
     expect(taskManager.get).toHaveBeenCalledWith(MOBILE_SESSIONS_TASK_ID);
   });
+
+  it('reports the mobile request rollups from their own task, apart from the mobile sessions', async () => {
+    const taskManager = taskManagerMock.createStart();
+    taskManager.get.mockImplementation(async (id) => {
+      if (id === MOBILE_REQUESTS_TASK_ID) {
+        throw SavedObjectsErrorHelpers.createGenericNotFoundError('task', id);
+      }
+      return taskManagerMock.createTask({
+        id,
+        state: { ...healthyState, version: MOBILE_SESSIONS_VERSION },
+        userScope,
+      });
+    });
+
+    const response = await getSessionsStatusResponse({ taskManager, settings, now: NOW });
+
+    expect(response.mobile).toEqual(expect.objectContaining({ installed: true }));
+    expect(response.mobileRequests).toEqual({
+      ...MISSING,
+      currentVersion: MOBILE_REQUESTS_VERSION,
+    });
+    expect(taskManager.get).toHaveBeenCalledWith(MOBILE_REQUESTS_TASK_ID);
+  });
+});
+
+describe('retentionTaskNeedsSetUp', () => {
+  let taskManager: ReturnType<typeof taskManagerMock.createStart>;
+
+  const mockRetention = (overrides: Partial<ConcreteTaskInstance> | undefined) =>
+    taskManager.get.mockImplementation(async (id) => {
+      if (!overrides) {
+        throw SavedObjectsErrorHelpers.createGenericNotFoundError('task', id);
+      }
+      return taskManagerMock.createTask({
+        id: SESSIONS_RETENTION_TASK_ID,
+        state: {},
+        userScope,
+        ...overrides,
+      });
+    });
+
+  beforeEach(() => {
+    taskManager = taskManagerMock.createStart();
+  });
+
+  it('is true when the task is missing', async () => {
+    mockRetention(undefined);
+
+    expect(await retentionTaskNeedsSetUp(taskManager)).toBe(true);
+  });
+
+  it('is false for a task whose key works', async () => {
+    mockRetention({});
+
+    expect(await retentionTaskNeedsSetUp(taskManager)).toBe(false);
+  });
+
+  it('is true when Elasticsearch rejected the key the task has, or it has none', async () => {
+    mockRetention({ state: { apiKeyInvalid: true, failedApiKeyId: 'key-1' } });
+    expect(await retentionTaskNeedsSetUp(taskManager)).toBe(true);
+
+    mockRetention({ userScope: undefined });
+    expect(await retentionTaskNeedsSetUp(taskManager)).toBe(true);
+  });
+
+  // A key granted before a family existed can't delete its weeks; one granted now can.
+  it('is true when the key the task has lacks a privilege a family needs', async () => {
+    mockRetention({ state: { keyLacksPrivileges: true, failedApiKeyId: 'key-1' } });
+    expect(await retentionTaskNeedsSetUp(taskManager)).toBe(true);
+
+    mockRetention({ state: { keyLacksPrivileges: true, failedApiKeyId: 'old-key' } });
+    expect(await retentionTaskNeedsSetUp(taskManager)).toBe(false);
+  });
+
+  it('is false when the rejected key was replaced since', async () => {
+    mockRetention({ state: { apiKeyInvalid: true, failedApiKeyId: 'old-key' } });
+
+    expect(await retentionTaskNeedsSetUp(taskManager)).toBe(false);
+  });
+
+  it('is false once sessions were turned off', async () => {
+    mockRetention({ enabled: false, userScope: undefined });
+
+    expect(await retentionTaskNeedsSetUp(taskManager)).toBe(false);
+  });
+});
+
+describe('sessionsTurnedOff', () => {
+  const response = (
+    disabled: Partial<Record<'browser' | 'mobile' | 'mobileRequests', boolean>>
+  ): SessionsStatusResponse => ({
+    ...MISSING,
+    disabled: disabled.browser ?? false,
+    mobile: { ...MISSING, disabled: disabled.mobile ?? false },
+    mobileRequests: { ...MISSING, disabled: disabled.mobileRequests ?? false },
+  });
+
+  it('is false while every task runs', () => {
+    expect(sessionsTurnedOff(response({}))).toBe(false);
+  });
+
+  it.each(['browser', 'mobile', 'mobileRequests'] as const)(
+    'is true when the %s task was turned off, even with another still missing',
+    (task) => {
+      expect(sessionsTurnedOff(response({ [task]: true }))).toBe(true);
+    }
+  );
 });

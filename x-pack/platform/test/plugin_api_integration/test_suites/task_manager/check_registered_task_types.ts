@@ -193,6 +193,7 @@ export default function ({ getService }: FtrProviderContext) {
         'cloud_security_posture-stats_task',
         'contextEngine:signalGenerator',
         'dashboard_telemetry',
+        'digital_experience:mobile-requests-rollups',
         'digital_experience:mobile-sessions-summaries',
         'digital_experience:sessions-retention',
         'digital_experience:sessions-summaries',

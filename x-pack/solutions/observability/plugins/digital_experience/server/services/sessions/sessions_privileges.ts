@@ -14,11 +14,18 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { escapeRegExp } from 'lodash';
 import {
+  MOBILE_CRASH_GROUPS_INDEX_BASE,
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_REQUESTS_INDEX_BASE,
+  MOBILE_REQUESTS_INDEX_PATTERN,
+  MOBILE_SESSIONS_INDEX_BASE,
   MOBILE_SESSIONS_INDEX_PATTERN,
+  SESSIONS_INDEX_BASE,
   SESSIONS_INDEX_PATTERN,
   SESSIONS_SOURCE_INDICES,
 } from '../../../common/sessions';
+import type { SessionsIndex } from './sessions_index';
+import { fullSetUpOf, selectedIndicesOf, type SessionsSetUpSelection } from './sessions_platforms';
 import { SessionsPrivilegesError } from './sessions_privileges_error';
 import { SessionsRestrictedReadError } from './sessions_restricted_read_error';
 
@@ -36,25 +43,60 @@ export const REQUIRED_DEST_INDEX_PRIVILEGES = [
   'delete_index',
 ] as const;
 
+/** What the retention task does with its key: list every family's weeks and drop the expired ones. */
+export const REQUIRED_RETENTION_INDEX_PRIVILEGES = ['view_index_metadata', 'delete_index'] as const;
+
+/** Each family of summaries indices by its base, as one pattern across its versions. */
+const DESTINATION_PATTERNS: Readonly<Record<string, string>> = {
+  [SESSIONS_INDEX_BASE]: SESSIONS_INDEX_PATTERN,
+  [MOBILE_SESSIONS_INDEX_BASE]: MOBILE_SESSIONS_INDEX_PATTERN,
+  [MOBILE_CRASH_GROUPS_INDEX_BASE]: MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  [MOBILE_REQUESTS_INDEX_BASE]: MOBILE_REQUESTS_INDEX_PATTERN,
+};
+
+const ALL_DESTINATION_PATTERNS = Object.values(DESTINATION_PATTERNS);
+
+const destinationPatternOf = ({ indexBase }: SessionsIndex): string => {
+  const pattern = DESTINATION_PATTERNS[indexBase];
+  if (!pattern) {
+    throw new Error(`No index pattern is known for the summaries index ${indexBase}.`);
+  }
+  return pattern;
+};
+
+/**
+ * The index privileges setting up `selection` needs: reading every source, the summaries tasks'
+ * on the indices they write, and, when the retention task is set up, its own on every family, as
+ * its one key deletes for all of them.
+ */
+export const requiredSessionsIndexPrivileges = (
+  selection: SessionsSetUpSelection
+): Array<{ names: string[]; privileges: string[] }> => {
+  const destinations = [...new Set(selectedIndicesOf(selection).map(destinationPatternOf))];
+  return [
+    { names: [...SESSIONS_SOURCE_INDICES], privileges: [...REQUIRED_SOURCE_INDEX_PRIVILEGES] },
+    ...(destinations.length > 0
+      ? [{ names: destinations, privileges: [...REQUIRED_DEST_INDEX_PRIVILEGES] }]
+      : []),
+    ...(selection.retention
+      ? [{ names: ALL_DESTINATION_PATTERNS, privileges: [...REQUIRED_RETENTION_INDEX_PRIVILEGES] }]
+      : []),
+  ];
+};
+
+/** The privileges the user lacks to set up `selection`, every task by default. */
 export const getMissingSessionsPrivileges = async (
   client: ElasticsearchClient,
-  { isServerless }: { isServerless: boolean }
+  {
+    isServerless,
+    selection = fullSetUpOf(),
+  }: { isServerless: boolean; selection?: SessionsSetUpSelection }
 ): Promise<string[]> => {
   const response = await client.security.hasPrivileges({
     // On Serverless, checking the source read for document- and field-level security reads the
     // user's roles, which needs `read_security`.
     cluster: isServerless ? ['read_security'] : [],
-    index: [
-      { names: [...SESSIONS_SOURCE_INDICES], privileges: [...REQUIRED_SOURCE_INDEX_PRIVILEGES] },
-      {
-        names: [
-          SESSIONS_INDEX_PATTERN,
-          MOBILE_SESSIONS_INDEX_PATTERN,
-          MOBILE_CRASH_GROUPS_INDEX_PATTERN,
-        ],
-        privileges: [...REQUIRED_DEST_INDEX_PRIVILEGES],
-      },
-    ],
+    index: requiredSessionsIndexPrivileges(selection),
   });
   if (response.has_all_requested) {
     return [];
@@ -242,15 +284,21 @@ export const getRestrictedSourceIndices = async (
 };
 
 /**
- * Throws unless the user can set sessions up: the privileges the summaries task needs, and
- * unrestricted reads of the source data, as every reader of the summaries sees what it read. Runs
- * as the user, as an API key with role descriptors can't answer the read check.
+ * Throws unless the user can set `selection` up, every task by default: the privileges its tasks
+ * need, and unrestricted reads of the source data, as every reader of the summaries sees what it
+ * read. Runs as the user, as an API key with role descriptors can't answer the read check.
  */
 export const checkSessionsPrivileges = async (
   client: ElasticsearchClient,
-  { isServerless }: { isServerless: boolean }
+  {
+    isServerless,
+    selection = fullSetUpOf(),
+  }: { isServerless: boolean; selection?: SessionsSetUpSelection }
 ): Promise<void> => {
-  const missingPrivileges = await getMissingSessionsPrivileges(client, { isServerless });
+  const missingPrivileges = await getMissingSessionsPrivileges(client, {
+    isServerless,
+    selection,
+  });
   if (missingPrivileges.length > 0) {
     throw new SessionsPrivilegesError(missingPrivileges);
   }

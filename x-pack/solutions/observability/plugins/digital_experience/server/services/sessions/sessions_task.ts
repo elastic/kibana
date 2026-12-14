@@ -6,11 +6,18 @@
  */
 
 import { schema, type TypeOf } from '@kbn/config-schema';
-import type { CoreSetup, ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
+import {
+  SavedObjectsErrorHelpers,
+  type CoreSetup,
+  type ElasticsearchClient,
+  type KibanaRequest,
+  type Logger,
+} from '@kbn/core/server';
 import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
 import { isResponseError } from '@kbn/es-errors';
 import { TaskCost, decodeStoredApiKey } from '@kbn/task-manager-plugin/server';
 import type {
+  TaskInstance,
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
@@ -30,6 +37,7 @@ import {
   sessionsIndexTemplateExists,
 } from './sessions_index';
 import { withKibanaUrl, type SessionsPlatform } from './sessions_platforms';
+import { getSessionsTask, taskNeedsSetUp } from './sessions_status';
 import {
   floorToBucket,
   isHourlyProbeDue,
@@ -659,8 +667,8 @@ export const runSessionsTask = async ({
  * The run's result, with the configured interval when it differs from the task's: a changed
  * `frequency` then applies from the next run. Not while the task runs again right away.
  */
-export const withConfiguredInterval = (
-  result: { state: SessionsTaskState; runAt?: Date },
+export const withConfiguredInterval = <State>(
+  result: { state: State; runAt?: Date },
   scheduledInterval: string | undefined,
   frequency: string
 ) =>
@@ -761,30 +769,81 @@ export const registerSessionsTask = ({
   });
 };
 
+/** A task the sessions schedule: its id, type and interval. */
+export interface SessionsTaskDefinition {
+  id: string;
+  taskType: string;
+  interval: string;
+}
+
+/** Creates a missing task with a key; one someone else created meanwhile is left as it is. */
+const scheduleMissingTask = async (
+  taskManager: TaskManagerStartContract,
+  request: KibanaRequest,
+  task: Omit<TaskInstance, 'id'> & { id: string }
+): Promise<void> => {
+  try {
+    await taskManager.schedule(task, { request });
+  } catch (error) {
+    if (!SavedObjectsErrorHelpers.isConflictError(error)) {
+      throw error;
+    }
+  }
+};
+
 /**
- * Schedules a platform's task with an API key granted on behalf of `request`'s user, or gives an
- * existing task a new key, which keeps its state and so its checkpoint. The previous key is
- * invalidated.
+ * Sets a task up with an API key granted on behalf of `request`'s user. A missing task is created,
+ * idempotently. An existing one gets a new key in place of its old one, keeping its state and so
+ * its checkpoint, when `rotate`, or when its key no longer works and it isn't turned off: one that
+ * works, or was given a working key meanwhile, is left as it is. Task Manager only replaces a key
+ * a task has, so a task without one is removed and scheduled again with its state, then read back
+ * to make sure it has a key.
  */
-export const scheduleSessionsTask = async ({
-  platform,
+export const setUpSessionsTask = async ({
   taskManager,
   request,
-  settings,
+  definition: { id, taskType, interval },
+  rotate,
 }: {
-  platform: SessionsPlatform;
   taskManager: TaskManagerStartContract;
   request: KibanaRequest;
-  settings: SessionsSettings;
+  definition: SessionsTaskDefinition;
+  rotate: boolean;
 }): Promise<void> => {
-  await taskManager.ensureScheduled(
-    {
-      id: platform.taskId,
-      taskType: platform.taskType,
-      schedule: { interval: settings.frequency },
+  const existing = await getSessionsTask(taskManager, { taskId: id });
+  if (!existing) {
+    await scheduleMissingTask(taskManager, request, {
+      id,
+      taskType,
+      schedule: { interval },
       params: {},
       state: {},
-    },
+    });
+    return;
+  }
+  if (!rotate && !taskNeedsSetUp(existing)) {
+    return;
+  }
+  if (!existing.userScope) {
+    const { schedule, params, state, stateVersion, enabled } = existing;
+    await taskManager.removeIfExists(id);
+    await scheduleMissingTask(taskManager, request, {
+      id,
+      taskType,
+      schedule: schedule ?? { interval },
+      params,
+      state,
+      stateVersion,
+      enabled,
+    });
+    const scheduled = await getSessionsTask(taskManager, { taskId: id });
+    if (!scheduled?.userScope) {
+      throw new Error(`The ${id} task has no API key after it was scheduled again.`);
+    }
+    return;
+  }
+  await taskManager.ensureScheduled(
+    { id, taskType, schedule: { interval }, params: {}, state: {} },
     // Also while it runs: Task Manager otherwise skips a running task, keeping the old key.
     { request, regenerateApiKey: true, includeRunningTasks: true }
   );

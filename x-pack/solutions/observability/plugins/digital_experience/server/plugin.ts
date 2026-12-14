@@ -48,6 +48,7 @@ import { settingsSavedObjectType } from './saved_objects/settings';
 import { SESSIONS_PLATFORMS } from './services/sessions/sessions_platforms';
 import { createSessionsSetUpBackoff } from './services/sessions/sessions_set_up_backoff';
 import { createSessionsSettingsGetter } from './services/sessions/sessions_settings';
+import { registerMobileRequestsTask } from './services/sessions/mobile_requests_task';
 import { registerSessionsRetentionTask } from './services/sessions/sessions_retention_task';
 import { registerSessionsTask } from './services/sessions/sessions_task';
 import { getScorecardReportStepDefinition } from './step_types/get_scorecard_report_step';
@@ -223,6 +224,13 @@ export class Plugin implements PluginType<
           getSettings: getSessionsSettings,
         })
       );
+      // The mobile request rollups behind the Network tab, which their own task builds.
+      registerMobileRequestsTask({
+        core,
+        logger: this.logger,
+        taskManager,
+        getSettings: getSessionsSettings,
+      });
       // One for every platform: deleting is the same work whichever built the week.
       registerSessionsRetentionTask({
         core,

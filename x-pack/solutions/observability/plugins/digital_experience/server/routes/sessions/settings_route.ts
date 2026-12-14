@@ -78,14 +78,17 @@ const runRetentionSoon = async (
 };
 
 /**
- * Runs every platform's task now, so each reads a changed frequency instead of waiting out the
+ * Runs every platform's tasks now, its rollups' included, so each reads a changed frequency instead of waiting out the
  * previous one. A running task, or none when sessions aren't set up, reads it at its next run.
  */
 const runSoon = async (taskManager: TaskManagerStartContract | undefined, logger: Logger) => {
   if (!taskManager) {
     return;
   }
-  for (const { name, taskId } of SESSIONS_PLATFORMS) {
+  for (const { name, taskId } of SESSIONS_PLATFORMS.flatMap((platform) => [
+    platform,
+    ...platform.rollups,
+  ])) {
     try {
       await taskManager.runSoon(taskId);
     } catch (error) {

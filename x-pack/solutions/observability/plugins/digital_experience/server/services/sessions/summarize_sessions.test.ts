@@ -11,6 +11,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import {
   MOBILE_CRASH_GROUPS_INDEX_BASE,
+  MOBILE_REQUESTS_INDEX_BASE,
   MOBILE_SESSIONS_INDEX_BASE,
   SESSIONS_INDEX_BASE,
   sessionsIndexFor,
@@ -38,6 +39,7 @@ import {
   supplementSessionIdsOf,
   syncWatermark,
   windowTooLargeMessage,
+  writePlacedDocuments,
 } from './summarize_sessions';
 import { crashGroupDocumentId } from './mobile_crash_group_documents';
 import { sessionDocumentId, toEsqlRows, toSessionDocuments } from './summary_documents';
@@ -1421,6 +1423,130 @@ describe('syncWatermark', () => {
 
   it('waits no more than 3 minutes when no event that recent has landed', async () => {
     expect(await watermark([], null).until).toBe(NOW - 3 * MINUTE);
+  });
+});
+
+describe('writePlacedDocuments', () => {
+  const signal = new AbortController().signal;
+  const WINDOW = '2026-11-11T10:00:00.000Z';
+
+  const placed = (id: string, start = WINDOW, end = start) => ({
+    document: { '@timestamp': start, count: 1 },
+    placement: { _id: id, start, end },
+  });
+
+  it('writes each document into the week it is placed in, with its id, and counts them', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    answerBulks(esClient, async () => BULK_OK);
+
+    const written = await writePlacedDocuments(
+      esClient,
+      MOBILE_REQUESTS_INDEX_BASE,
+      [placed('a'), placed('b')],
+      signal,
+      logger,
+      false
+    );
+
+    const index = sessionsIndexFor(MOBILE_REQUESTS_INDEX_BASE, WINDOW);
+    expect(written).toBe(2);
+    expect(bulksOf(esClient)).toEqual([
+      [
+        { index: { _index: index, _id: 'a' } },
+        { '@timestamp': WINDOW, count: 1 },
+        { index: { _index: index, _id: 'b' } },
+        { '@timestamp': WINDOW, count: 1 },
+      ],
+    ]);
+    expect(esClient.transport.request.mock.calls[0][0].querystring).toEqual({
+      filter_path: BULK_FILTER_PATH,
+    });
+  });
+
+  it('sends every document in one request, however many chunks it takes', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    answerBulks(esClient, async () => BULK_OK);
+    const many = Array.from({ length: ROWS_PER_TICK + 1 }, (_, index) => placed(`id-${index}`));
+
+    const written = await writePlacedDocuments(
+      esClient,
+      MOBILE_REQUESTS_INDEX_BASE,
+      many,
+      signal,
+      logger,
+      true
+    );
+
+    expect(written).toBe(ROWS_PER_TICK + 1);
+    expect(esClient.transport.request).toHaveBeenCalledTimes(1);
+    expect(bulksOf(esClient)[0]).toHaveLength(2 * (ROWS_PER_TICK + 1));
+    expect(esClient.transport.request.mock.calls[0][0].querystring).toEqual(
+      expect.objectContaining({ refresh: 'wait_for' })
+    );
+  });
+
+  it('sends nothing when there is nothing to write', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+
+    expect(
+      await writePlacedDocuments(esClient, MOBILE_REQUESTS_INDEX_BASE, [], signal, logger, false)
+    ).toBe(0);
+    expect(esClient.transport.request).not.toHaveBeenCalled();
+  });
+
+  it('fails when Elasticsearch rejects a write it may retry', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    answerBulks(esClient, async () => ({
+      errors: true,
+      items: [
+        {
+          index: {
+            status: 429,
+            error: { type: 'es_rejected_execution_exception', reason: 'busy' },
+          },
+        },
+      ],
+    }));
+
+    await expect(
+      writePlacedDocuments(
+        esClient,
+        MOBILE_REQUESTS_INDEX_BASE,
+        [placed('a')],
+        signal,
+        logger,
+        false
+      )
+    ).rejects.toThrow('Writing session summaries failed: es_rejected_execution_exception');
+  });
+
+  it('fails when Elasticsearch rejects any document, even one it would not retry', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    answerBulks(esClient, async () => ({
+      errors: true,
+      items: [
+        { index: { status: 201 } },
+        {
+          index: {
+            status: 400,
+            error: { type: 'document_parsing_exception', reason: 'bad histogram' },
+          },
+        },
+      ],
+    }));
+
+    await expect(
+      writePlacedDocuments(
+        esClient,
+        MOBILE_REQUESTS_INDEX_BASE,
+        [placed('a'), placed('b')],
+        signal,
+        logger,
+        false
+      )
+    ).rejects.toThrow(
+      'Writing session summaries failed: document_parsing_exception: bad histogram'
+    );
   });
 });
 

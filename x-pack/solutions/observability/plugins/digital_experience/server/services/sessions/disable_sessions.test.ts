@@ -9,7 +9,12 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import { MOBILE_SESSIONS_TASK_ID, SESSIONS_TASK_ID } from '../../../common/sessions';
+import {
+  MOBILE_REQUESTS_TASK_ID,
+  MOBILE_SESSIONS_TASK_ID,
+  SESSIONS_RETENTION_TASK_ID,
+  SESSIONS_TASK_ID,
+} from '../../../common/sessions';
 import { disableSessions } from './disable_sessions';
 
 describe('disableSessions', () => {
@@ -40,6 +45,45 @@ describe('disableSessions', () => {
       false,
       { request }
     );
+  });
+
+  it('disables the request rollups task with its platform, and the retention task', async () => {
+    mockTasks({
+      [SESSIONS_TASK_ID]: {},
+      [MOBILE_SESSIONS_TASK_ID]: {},
+      [MOBILE_REQUESTS_TASK_ID]: {},
+      [SESSIONS_RETENTION_TASK_ID]: {},
+    });
+
+    expect(await disable()).toBe(true);
+    expect(taskManager.bulkDisable).toHaveBeenCalledWith(
+      [
+        SESSIONS_TASK_ID,
+        MOBILE_SESSIONS_TASK_ID,
+        MOBILE_REQUESTS_TASK_ID,
+        SESSIONS_RETENTION_TASK_ID,
+      ],
+      false,
+      { request }
+    );
+  });
+
+  it('disables the rollups a failed set up left without their platform tasks', async () => {
+    mockTasks({ [MOBILE_REQUESTS_TASK_ID]: {}, [SESSIONS_RETENTION_TASK_ID]: {} });
+
+    expect(await disable()).toBe(true);
+    expect(taskManager.bulkDisable).toHaveBeenCalledWith(
+      [MOBILE_REQUESTS_TASK_ID, SESSIONS_RETENTION_TASK_ID],
+      false,
+      { request }
+    );
+  });
+
+  it('is false when only the retention task is scheduled, as it builds nothing', async () => {
+    mockTasks({ [SESSIONS_RETENTION_TASK_ID]: {} });
+
+    expect(await disable()).toBe(false);
+    expect(taskManager.bulkDisable).not.toHaveBeenCalled();
   });
 
   it('disables only the tasks that are scheduled and still running', async () => {

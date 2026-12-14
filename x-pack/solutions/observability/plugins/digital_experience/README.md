@@ -1509,6 +1509,78 @@ them.
   not checked, as retention empties the crash groups of an app that stopped crashing.
 - **Enabling:** the `template` and `index` steps also put this template and create its current week.
 
+#### Request rollups
+
+A third mobile index, not a companion: `digital-experience-sessions-requests-mobile-<MOBILE_REQUESTS_VERSION>-<week>`
+(`MOBILE_REQUESTS_INDEX_BASE`; template `digital-experience-sessions-requests-mobile`), written by
+its own task, `digital_experience:mobile-requests-rollups` (`mobile_requests_task.ts`, descriptor
+`MOBILE_REQUESTS_ROLLUPS` in `SessionsPlatform.rollups`). A request is a span, not a session, so the
+rollups are keyed by time instead: one document per minute (`MOBILE_REQUESTS_WINDOW_MINUTES`) and
+service, `deployment.environment`, `deployment.environment.name`, OS, release, method, host,
+normalized endpoint, connection type and carrier. One document per request wouldn't scale, and a
+session key would split a busy endpoint over thousands of rows; a minute keeps the trends' smallest
+bucket. On synthetic data that is 1.8× fewer documents than spans; real traffic, with more
+requests per key, rolls up further.
+
+- **Query:** `mobileRequestRollupQuery` classifies the spans as the tab and the summaries do
+  (`classifyMobileHttpRequests`), dedupes them by trace and span id (retried exports count once;
+  spans without a span id are skipped), and groups them by key, minute and whole millisecond. A
+  range whose response fills is split in halves, as the sessions batches are, down to one minute;
+  only a minute that still fills is read page by page (sorted on a length-prefixed `page_key` and
+  the millisecond, each page from after the last row's), with a key's rows held until they end, so
+  every rollup is written once from all its rows.
+- **Fields:** `@timestamp` (the minute's start, so Lens and the time filter read it as any time
+  series), the key, `count`, `with_outcome`, `successes`, `redirects`, `client_errors`,
+  `server_errors`, `network_failures`, `duration.sum_ms` and `duration.count`, `duration.histogram`
+  (an Elasticsearch `histogram`: each whole millisecond with how many requests took it), the
+  `slowest` and `slowest_failed` request (duration, trace and start) and `raw_spans` (every copy
+  read), and the `generation` of the rebuild that wrote it. `_id` is a SHA-256 of the key, so a
+  rerun overwrites a minute. A histogram over 10,000
+  distinct milliseconds is rounded to fewer significant digits and flagged `duration.histogram_rounded`;
+  its counts and samples stay exact.
+- **Writes:** any document the bulk request rejects fails the range, so the checkpoint and the
+  minutes' span counts don't move and the next run writes it again. Every bulk waits until it is
+  searchable (`wait_for`), so the checkpoint never runs ahead of the rollups.
+- **Rebuilds:** each rebuild of a window writes one `generation`. Its spans are counted before and
+  after; a window whose count changed while it was read is rolled up again, and once windows are
+  whole their older generations are deleted (`deleteByQuery`), never after a partial rebuild. A
+  window the run's budget cuts short goes on from its last written rollup in the next run
+  (`resume`); three runs in a row out of time without progress show as a failure.
+- **Percentiles:** the tables' p95 is an Elasticsearch `percentiles` aggregation with HDR (5
+  significant digits) over the rollups' duration histograms, one `filters` bucket per row, in one
+  search. ES|QL can't read a `histogram` field, so Lens reads it cast to `tdigest`, an approximation.
+- **Late spans:** the task keeps each recent minute's span count in its state and recounts:
+  the last 30 minutes every 5 minutes, the last 24 hours (`LATE_HORIZON_MS`) every hour. A minute
+  whose count changed, grown or shrunk, is rolled up again. Recounts run in slices of at most the
+  row limit's minutes, and a slice that fails changes no count. The recent probe runs on its own;
+  the full one goes on across runs (`fullProbeFrom`), and recounting takes at most half a run's
+  budget, leaving the rest for repairs.
+- **Schedule:** from its checkpoint to the sync delay, in ranges that halve when a page fills and
+  double when quiet, up to 45 seconds a run (checked before every page), running again right away
+  while behind. A range that fails or runs out of time keeps the ranges before it and halves the
+  next; late repairs are capped to the same range size. Its first run,
+  and a new `MOBILE_REQUESTS_VERSION`, start from the lookback. While in preview the version stays
+  1: rollups written by earlier builds of this branch are replaced as their windows are rebuilt; to
+  reset them locally, delete the `digital-experience-sessions-requests-mobile-*` indices and the
+  `digital-experience-sessions-requests-mobile` template, and remove the
+  `digital_experience:mobile-requests-rollups` task.
+- **Retention:** the retention task drops its weeks by the same dates as the mobile sessions', once
+  the task has written its current version; missing weeks rebuild it. Each index family is cleaned
+  up on its own (mobile sessions and crash groups too), so a failure in one doesn't hold the others
+  back. A 403 marks the retention key as lacking a privilege, and the next repair replaces that key
+  alone, without touching the summaries tasks.
+- **Enabling:** the app sets sessions up by itself as a repair (`mode: 'repair'`, the default): it
+  creates missing tasks (a 409 means another user just did) and gives a new key only to tasks whose
+  key no longer works, never rotating a working one or turning a task back on, for managers too.
+  So on an upgraded deployment the next user who can adds this task alone. A task without a key is
+  removed and scheduled again with its state, then read back. Only a manager's explicit action
+  (`mode: 'all'`) gives every task a new key and turns it back on. A failed automatic setup shows
+  its error and a retry instead of "Building". Its status is
+  `mobileRequests` in `/sessions/status`, with its own `canEnable`, `autoEnable` and `setUpBlocker`.
+- **Privileges:** the index matches `digital-experience-sessions-*`, so the documented privileges
+  cover it; readers need `read` on it, not on the traces. Enabling checks the destination
+  privileges of the tasks being set up only, so repairing the browser task doesn't need this index.
+
 #### Reading mobile summaries
 
 Mobile views read the summaries only, through the shared queries in `server/lib/mobile/summary_queries.ts`:
@@ -1674,16 +1746,19 @@ After the checks, enabling runs these steps, and a failure answers 500 naming th
 (`attributes.data.step`) with its details in the server log:
 
 1. `credentials`: Kibana can store an API key, so `xpack.encryptedSavedObjects.encryptionKey` is set.
-2. `template`: puts the `digital-experience-sessions-browser`, `digital-experience-sessions-mobile`
-   and `digital-experience-sessions-crashes-mobile` index templates, as Kibana's internal user.
-3. `index`: creates the browser and mobile sessions indices and the mobile crash groups index, as
-   the user.
-4. `task`: schedules the browser and mobile summaries tasks with API keys that Task Manager grants on
-   the user's behalf, turns them back on if they were turned off, and runs them right away.
+2. `template`: puts the `digital-experience-sessions-browser`, `digital-experience-sessions-mobile`,
+   `digital-experience-sessions-crashes-mobile` and `digital-experience-sessions-requests-mobile`
+   index templates, as Kibana's internal user.
+3. `index`: creates the browser and mobile sessions indices, the mobile crash groups index and the
+   mobile request rollups index, as the user.
+4. `task`: schedules the browser and mobile summaries tasks and the mobile requests task with API
+   keys that Task Manager grants on the user's behalf, turns them back on if they were turned off,
+   and runs them right away.
 
 Every step is safe to repeat, and the steps before a failed one are harmless on their own, so
-enabling again retries from where it failed. Enabling again also gives the task a new key, granted
-on behalf of whoever enabled it last, and Task Manager invalidates the previous one. The task keeps
+enabling again retries from where it failed. A manager enabling again with `mode: 'all'` also gives
+every task a new key, granted on behalf of that manager, and Task Manager invalidates the previous
+one; a repair only replaces keys that no longer work. The task keeps
 its state, so its summaries are kept. The task never runs as the Kibana internal user: only the
 index template is the internal user's. Each enable writes a `digital_experience_sessions_enable`
 audit event, successful or not. Status reports who last enabled sessions, and why the last run
@@ -1700,14 +1775,15 @@ new key on their behalf; while that user lacks the Elasticsearch privileges, the
 
 `POST /internal/digital_experience/sessions/disable` turns sessions off for every space. It
 requires `manage_digital_experience_sessions` in all spaces, answers 404 when sessions aren't set
-up, and writes a `digital_experience_sessions_disable` audit event. It disables the browser and
-mobile summaries tasks, keeping their state, their keys and the sessions indices, so readers still
+up (none of the summaries or rollup tasks exists), and writes a `digital_experience_sessions_disable` audit event. It disables the browser and
+mobile summaries tasks and the mobile requests task, keeping their state, their keys and the sessions indices, so readers still
 see the summaries built so far,
 marked as turned off (`disabled`, health `disabled`). The app never sets turned-off sessions up by
 itself, and enabling them answers 403 to anyone who doesn't manage sessions in all spaces. Turning
 them back on grants new keys, Task Manager invalidates the old ones, and each task carries on from
 its checkpoint, rebuilding what it missed within the lookback. Removing a task
-(`digital_experience:sessions-summaries`, `digital_experience:mobile-sessions-summaries`) with the
+(`digital_experience:sessions-summaries`, `digital_experience:mobile-sessions-summaries`,
+`digital_experience:mobile-requests-rollups`) with the
 Task Manager API also stops it and invalidates its key.
 
 `POST /internal/digital_experience/sessions/run` runs the browser summaries task now instead of at its
@@ -1913,7 +1989,8 @@ logged and answer 500 without Elasticsearch details:
   whether the current user can set them up (`canEnable`) and whether the app should do it for them
   (`autoEnable`), what keeps anyone from
   setting them up (`setUpBlocker`), and whether the user manages them in all spaces (`canManage`),
-  with the same for the mobile task under `mobile`.
+  with the same for the mobile task under `mobile` and the mobile requests task under
+  `mobileRequests`.
 - `GET /internal/digital_experience/applications/{serviceName}/sessions`: search, facets (browser,
   OS, country, entry page), the `environment`, `withJsErrors`, `withFailedRequests`, `withoutUser` (sessions with no user) and
   `minDurationMs` / `maxDurationMs` filters, sorting, pagination, KPIs, and how many days sessions

@@ -22,16 +22,22 @@ import {
   SessionsEnableError,
   canEnableSessions,
   enableSessions,
+  enableableSelectionOf,
   type SessionsEnableStep,
 } from '../../services/sessions/enable_sessions';
 import { SessionsPrivilegesError } from '../../services/sessions/sessions_privileges_error';
 import { SessionsRestrictedReadError } from '../../services/sessions/sessions_restricted_read_error';
 import {
   BROWSER_SESSIONS_PLATFORM,
+  MOBILE_REQUESTS_ROLLUPS,
   MOBILE_SESSIONS_PLATFORM,
   SESSIONS_PLATFORMS,
+  fullSetUpOf,
 } from '../../services/sessions/sessions_platforms';
-import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
+import {
+  getSessionsStatusResponse,
+  retentionTaskNeedsSetUp,
+} from '../../services/sessions/sessions_status';
 import {
   hasPlatformsSourceData,
   hasSessionsSourceData,
@@ -65,7 +71,11 @@ jest.mock('./session_replay', () => ({
   getSessionReplayEvents: jest.fn(),
 }));
 jest.mock('./list_sessions');
-jest.mock('../../services/sessions/sessions_status');
+jest.mock('../../services/sessions/sessions_status', () => ({
+  ...jest.requireActual('../../services/sessions/sessions_status'),
+  getSessionsStatusResponse: jest.fn(),
+  retentionTaskNeedsSetUp: jest.fn(),
+}));
 jest.mock('../../services/sessions/disable_sessions');
 jest.mock('../../services/sessions/run_sessions_soon');
 jest.mock('../../services/sessions/has_sessions_source_data');
@@ -74,7 +84,20 @@ jest.mock('../../services/sessions/enable_sessions', () => ({
   ...jest.requireActual('../../services/sessions/enable_sessions'),
   enableSessions: jest.fn(),
   canEnableSessions: jest.fn(),
+  // The whole selection when the user can set it up, as `canEnableSessions` says; a test about
+  // tasks checked one by one mocks it.
+  enableableSelectionOf: jest.fn(),
 }));
+
+/** `enableableSelectionOf` as the whole selection when `canEnableSessions` allows it. */
+const enableableAsWhole = () =>
+  jest
+    .mocked(enableableSelectionOf)
+    .mockImplementation(async ({ selection, ...params }) =>
+      (await canEnableSessions({ ...params, selection }))
+        ? selection
+        : { platforms: [], rollups: [], retention: false }
+    );
 
 type Endpoint = keyof typeof sessionsRouteRepository;
 
@@ -90,6 +113,7 @@ const browserStatus: SessionsStatus = {
   apiKeyInvalid: false,
   lagSeconds: 90,
   summarizedUntil: '2026-10-27T11:58:30.000Z',
+  summarizedFrom: null,
   lastRunAt: '2026-10-27T11:59:30.000Z',
   lastSuccessAt: '2026-10-27T11:59:30.000Z',
   lastWriteAt: null,
@@ -105,11 +129,22 @@ const browserStatus: SessionsStatus = {
 const withMobile = (browser: SessionsStatus): SessionsStatusResponse => ({
   ...browser,
   mobile: { ...browserStatus, health: 'lagging' },
+  mobileRequests: browserStatus,
 });
 const missingStatus: SessionsStatus = { ...browserStatus, installed: false, health: 'missing' };
 const status = withMobile(browserStatus);
-const notSetUp: SessionsStatusResponse = { ...missingStatus, mobile: missingStatus };
-const mobileMissing: SessionsStatusResponse = { ...browserStatus, mobile: missingStatus };
+const notSetUp: SessionsStatusResponse = {
+  ...missingStatus,
+  mobile: missingStatus,
+  mobileRequests: missingStatus,
+};
+const mobileMissing: SessionsStatusResponse = {
+  ...browserStatus,
+  mobile: missingStatus,
+  mobileRequests: missingStatus,
+};
+/** Mobile sessions set up before an upgrade added the request rollups. */
+const rollupsMissing: SessionsStatusResponse = { ...status, mobileRequests: missingStatus };
 const turnedOff = withMobile({ ...browserStatus, disabled: true, health: 'disabled' });
 const keyInvalid = withMobile({ ...browserStatus, apiKeyInvalid: true, health: 'degraded' });
 const asManager = { manage_digital_experience_sessions: true };
@@ -204,6 +239,8 @@ describe('sessions routes', () => {
     jest.mocked(getSessionsStatusResponse).mockResolvedValue(status);
     jest.mocked(enableSessions).mockResolvedValue();
     jest.mocked(hasSessionsSourceData).mockResolvedValue(true);
+    jest.mocked(retentionTaskNeedsSetUp).mockResolvedValue(false);
+    enableableAsWhole();
   });
 
   afterEach(() => {
@@ -282,6 +319,7 @@ describe('sessions routes', () => {
           const { result, coreContext, logger } = runHandler(SESSIONS_STATUS_ENDPOINT);
 
           const mobileNeedsSetUp = sessionsStatus.mobile.installed === false;
+          const mobileRequestsNeedSetUp = sessionsStatus.mobileRequests.installed === false;
           expect(await result).toEqual({
             ...sessionsStatus,
             canEnable,
@@ -291,12 +329,18 @@ describe('sessions routes', () => {
               canEnable: mobileNeedsSetUp && canEnable,
               autoEnable: mobileNeedsSetUp && canEnable,
             },
+            mobileRequests: {
+              ...sessionsStatus.mobileRequests,
+              canEnable: mobileRequestsNeedSetUp && canEnable,
+              autoEnable: mobileRequestsNeedSetUp && canEnable,
+            },
           });
           expect(canEnableSessions).toHaveBeenCalledWith({
             client: coreContext.elasticsearch.client.asCurrentUser,
             canEncrypt: true,
             isServerless: true,
             logger,
+            selection: expect.objectContaining({ retention: false }),
           });
         }
       );
@@ -361,6 +405,89 @@ describe('sessions routes', () => {
           canEnable: true,
           autoEnable: true,
           mobile: { ...missingStatus, canEnable: true, autoEnable: true },
+          mobileRequests: { ...missingStatus, canEnable: true, autoEnable: true },
+        });
+      });
+
+      it('offers to set up the request rollups alone when only they are missing, checking only their privileges', async () => {
+        jest.mocked(getSessionsStatusResponse).mockResolvedValue(rollupsMissing);
+        jest.mocked(canEnableSessions).mockResolvedValue(true);
+        const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        // The rollups' own status says they need setting up, apart from being built.
+        expect(await result).toMatchObject({
+          canEnable: true,
+          mobile: { canEnable: true },
+          mobileRequests: { installed: false, canEnable: true, autoEnable: true },
+        });
+        expect(canEnableSessions).toHaveBeenCalledWith(
+          expect.objectContaining({
+            selection: { platforms: [], rollups: [MOBILE_REQUESTS_ROLLUPS], retention: false },
+          })
+        );
+      });
+
+      it('checks the retention task’s privileges too when it needs a key', async () => {
+        jest.mocked(getSessionsStatusResponse).mockResolvedValue(rollupsMissing);
+        jest.mocked(retentionTaskNeedsSetUp).mockResolvedValue(true);
+        jest.mocked(canEnableSessions).mockResolvedValue(true);
+        const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        await result;
+
+        expect(canEnableSessions).toHaveBeenCalledWith(
+          expect.objectContaining({
+            selection: { platforms: [], rollups: [MOBILE_REQUESTS_ROLLUPS], retention: true },
+          })
+        );
+      });
+
+      // A retention key granted before a family existed can't delete its weeks: it is offered on
+      // its own, leaving the healthy summaries tasks alone.
+      it('offers to repair the retention task alone when every producer is healthy', async () => {
+        jest.mocked(getSessionsStatusResponse).mockResolvedValue(status);
+        jest.mocked(retentionTaskNeedsSetUp).mockResolvedValue(true);
+        jest.mocked(canEnableSessions).mockResolvedValue(true);
+        const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        expect(await result).toMatchObject({
+          canEnable: true,
+          autoEnable: true,
+          mobile: { canEnable: false, autoEnable: false },
+          mobileRequests: { canEnable: false, autoEnable: false },
+        });
+        expect(canEnableSessions).toHaveBeenCalledWith(
+          expect.objectContaining({ selection: { platforms: [], rollups: [], retention: true } })
+        );
+      });
+
+      it('offers each task the user can set up on its own, the others not', async () => {
+        jest.mocked(getSessionsStatusResponse).mockResolvedValue({
+          ...keyInvalid,
+          mobile: status.mobile,
+          mobileRequests: missingStatus,
+        });
+        jest.mocked(enableableSelectionOf).mockResolvedValue({
+          platforms: [BROWSER_SESSIONS_PLATFORM],
+          rollups: [],
+          retention: false,
+        });
+        const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        expect(await result).toMatchObject({
+          canEnable: true,
+          mobileRequests: { canEnable: false, autoEnable: false },
+        });
+      });
+
+      it('tells the request rollups apart when nobody can set them up', async () => {
+        jest.mocked(getSessionsStatusResponse).mockResolvedValue(rollupsMissing);
+        const { result } = runHandler(SESSIONS_STATUS_ENDPOINT, {
+          services: { taskManager: undefined, canEncrypt: true, authz: undefined },
+        });
+
+        expect(await result).toMatchObject({
+          mobileRequests: { installed: false, setUpBlocker: 'taskManager' },
         });
       });
 
@@ -375,6 +502,7 @@ describe('sessions routes', () => {
           canEnable: true,
           autoEnable: false,
           mobile: { ...missingStatus, canEnable: true, autoEnable: false },
+          mobileRequests: { ...missingStatus, canEnable: true, autoEnable: false },
         });
         expect(hasSessionsSourceData).toHaveBeenCalledWith(
           coreContext.elasticsearch.client.asCurrentUser,
@@ -438,6 +566,7 @@ describe('sessions routes', () => {
           canEnable: true,
           autoEnable: false,
           mobile: { ...missingStatus, canEnable: true, autoEnable: false },
+          mobileRequests: { ...missingStatus, canEnable: true, autoEnable: false },
         });
         expect(hasSessionsSourceData).not.toHaveBeenCalled();
       });
@@ -449,6 +578,17 @@ describe('sessions routes', () => {
         const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
 
         expect(await result).toMatchObject({ autoEnable: false });
+        expect(canEnableSessions).not.toHaveBeenCalled();
+      });
+
+      it('sets nothing up by itself when only the request rollups were turned off by a partial set up', async () => {
+        jest.mocked(getSessionsStatusResponse).mockResolvedValue({
+          ...notSetUp,
+          mobileRequests: { ...browserStatus, disabled: true, health: 'disabled' },
+        });
+        const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
+
+        expect(await result).toMatchObject({ autoEnable: false, mobile: { autoEnable: false } });
         expect(canEnableSessions).not.toHaveBeenCalled();
       });
 
@@ -474,6 +614,7 @@ describe('sessions routes', () => {
             ...notSetUp,
             setUpBlocker: blocker,
             mobile: { ...notSetUp.mobile, setUpBlocker: blocker },
+            mobileRequests: { ...notSetUp.mobileRequests, setUpBlocker: blocker },
           });
           expect(canEnableSessions).not.toHaveBeenCalled();
         }
@@ -501,6 +642,7 @@ describe('sessions routes', () => {
     });
 
     it('enables sessions for the current user, audits it and returns the status', async () => {
+      jest.mocked(retentionTaskNeedsSetUp).mockResolvedValue(true);
       const { result, coreContext, request, logger, services } =
         runHandler(SESSIONS_ENABLE_ENDPOINT);
       // The handler reads the user after awaiting the request context.
@@ -515,7 +657,12 @@ describe('sessions routes', () => {
         settings,
         isServerless: true,
         logger,
-        platforms: SESSIONS_PLATFORMS,
+        selection: {
+          platforms: SESSIONS_PLATFORMS,
+          rollups: [MOBILE_REQUESTS_ROLLUPS],
+          retention: true,
+        },
+        mode: 'repair',
       });
       expect(getSessionsStatusResponse).toHaveBeenCalledWith({
         taskManager: services.taskManager,
@@ -571,7 +718,9 @@ describe('sessions routes', () => {
 
       expect(await result).toEqual(status);
       expect(enableSessions).toHaveBeenCalledWith(
-        expect.objectContaining({ platforms: [BROWSER_SESSIONS_PLATFORM] })
+        expect.objectContaining({
+          selection: { platforms: [BROWSER_SESSIONS_PLATFORM], rollups: [], retention: false },
+        })
       );
     });
 
@@ -582,8 +731,55 @@ describe('sessions routes', () => {
 
       expect(await result).toEqual(status);
       expect(enableSessions).toHaveBeenCalledWith(
-        expect.objectContaining({ platforms: [MOBILE_SESSIONS_PLATFORM] })
+        expect.objectContaining({
+          selection: {
+            platforms: [MOBILE_SESSIONS_PLATFORM],
+            rollups: [MOBILE_REQUESTS_ROLLUPS],
+            retention: false,
+          },
+        })
       );
+    });
+
+    // An upgrade with healthy mobile summaries and retention: their keys and schedules stay.
+    it('sets up only the request rollups an upgrade added, for any reader', async () => {
+      jest.mocked(getSessionsStatusResponse).mockReset().mockResolvedValueOnce(rollupsMissing);
+      jest.mocked(getSessionsStatusResponse).mockResolvedValue(status);
+      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT);
+
+      expect(await result).toEqual(status);
+      expect(enableSessions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          selection: { platforms: [], rollups: [MOBILE_REQUESTS_ROLLUPS], retention: false },
+        })
+      );
+    });
+
+    it('gives the retention task alone a working key again for any reader', async () => {
+      jest.mocked(getSessionsStatusResponse).mockReset().mockResolvedValue(status);
+      jest.mocked(retentionTaskNeedsSetUp).mockResolvedValue(true);
+      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT);
+
+      await result;
+
+      expect(enableSessions).toHaveBeenCalledWith(
+        expect.objectContaining({ selection: { platforms: [], rollups: [], retention: true } })
+      );
+    });
+
+    it('answers 403 to a reader once a partial set up was turned off, setting nothing up', async () => {
+      jest
+        .mocked(getSessionsStatusResponse)
+        .mockReset()
+        .mockResolvedValue({
+          ...notSetUp,
+          mobileRequests: { ...browserStatus, disabled: true, health: 'disabled' },
+        });
+      jest.mocked(retentionTaskNeedsSetUp).mockResolvedValue(true);
+      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT);
+
+      expect(await clientErrorOf(result)).toEqual(expect.objectContaining({ statusCode: 403 }));
+      expect(enableSessions).not.toHaveBeenCalled();
     });
 
     it('leaves working sessions as they are for a user who does not manage them', async () => {
@@ -595,15 +791,89 @@ describe('sessions routes', () => {
       expect(enableSessions).not.toHaveBeenCalled();
     });
 
-    it('lets a manager in all spaces replace the API key of working sessions', async () => {
+    it('lets a manager in all spaces replace the API key of working sessions when they ask', async () => {
       jest.mocked(getSessionsStatusResponse).mockReset().mockResolvedValue(status);
       jest.mocked(canManageSessionsInAllSpaces).mockResolvedValue(true);
-      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT, { authzResult: asManager });
+      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT, {
+        authzResult: asManager,
+        params: { body: { mode: 'all' } },
+      });
 
       await result;
 
       expect(enableSessions).toHaveBeenCalledWith(
-        expect.objectContaining({ platforms: SESSIONS_PLATFORMS })
+        expect.objectContaining({ selection: fullSetUpOf(), mode: 'all' })
+      );
+    });
+
+    // The app sets sessions up by itself as a repair, so a manager opening it rotates no key.
+    it("repairs only what is missing for a manager who didn't ask for every task", async () => {
+      jest.mocked(getSessionsStatusResponse).mockReset().mockResolvedValueOnce(rollupsMissing);
+      jest.mocked(getSessionsStatusResponse).mockResolvedValue(status);
+      jest.mocked(canManageSessionsInAllSpaces).mockResolvedValue(true);
+      jest.mocked(canEnableSessions).mockResolvedValue(true);
+      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT, {
+        authzResult: asManager,
+        params: { body: { mode: 'repair' } },
+      });
+
+      await result;
+
+      expect(enableSessions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          selection: { platforms: [], rollups: [MOBILE_REQUESTS_ROLLUPS], retention: false },
+          mode: 'repair',
+        })
+      );
+    });
+
+    it('treats a reader asking for every task as a repair', async () => {
+      jest.mocked(getSessionsStatusResponse).mockReset().mockResolvedValue(status);
+      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT, {
+        params: { body: { mode: 'all' } },
+      });
+
+      expect(await result).toEqual(status);
+      expect(enableSessions).not.toHaveBeenCalled();
+    });
+
+    // A manager turned sessions off while the repair created a missing task: it goes off too.
+    it('turns off what a repair created when sessions were turned off meanwhile', async () => {
+      jest.mocked(getSessionsStatusResponse).mockReset().mockResolvedValueOnce(rollupsMissing);
+      jest.mocked(getSessionsStatusResponse).mockResolvedValue(turnedOff);
+      const { result, services } = runHandler(SESSIONS_ENABLE_ENDPOINT);
+
+      await result;
+
+      expect(disableSessions).toHaveBeenCalledWith(
+        expect.objectContaining({ taskManager: services.taskManager })
+      );
+    });
+
+    // A narrowly scoped user can repair the browser task while the rollups need a grant they lack.
+    it('sets up only the tasks the user can, each checked on its own', async () => {
+      jest
+        .mocked(getSessionsStatusResponse)
+        .mockReset()
+        .mockResolvedValueOnce({
+          ...keyInvalid,
+          mobileRequests: notSetUp.mobileRequests,
+        });
+      jest.mocked(getSessionsStatusResponse).mockResolvedValue(status);
+      jest.mocked(enableableSelectionOf).mockResolvedValue({
+        platforms: [BROWSER_SESSIONS_PLATFORM],
+        rollups: [],
+        retention: false,
+      });
+      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT);
+
+      await result;
+
+      expect(enableSessions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          selection: { platforms: [BROWSER_SESSIONS_PLATFORM], rollups: [], retention: false },
+          mode: 'repair',
+        })
       );
     });
 
@@ -620,14 +890,17 @@ describe('sessions routes', () => {
       expect(enableSessions).not.toHaveBeenCalled();
     });
 
-    it('turns sessions back on for a manager in all spaces', async () => {
+    it('turns sessions back on for a manager in all spaces who asks for it', async () => {
       jest.mocked(getSessionsStatusResponse).mockReset().mockResolvedValueOnce(turnedOff);
       jest.mocked(getSessionsStatusResponse).mockResolvedValue(status);
       jest.mocked(canManageSessionsInAllSpaces).mockResolvedValue(true);
-      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT, { authzResult: asManager });
+      const { result } = runHandler(SESSIONS_ENABLE_ENDPOINT, {
+        authzResult: asManager,
+        params: { body: { mode: 'all' } },
+      });
 
       expect(await result).toEqual(status);
-      expect(enableSessions).toHaveBeenCalled();
+      expect(enableSessions).toHaveBeenCalledWith(expect.objectContaining({ mode: 'all' }));
     });
 
     it('passes on whether Kibana can store the API key', async () => {

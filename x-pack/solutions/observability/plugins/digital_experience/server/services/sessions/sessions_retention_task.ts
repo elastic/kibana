@@ -24,7 +24,13 @@ import { describeError } from '../../lib/helpers/errors';
 import { dropSessionsIndices } from './sessions_index';
 import { SESSIONS_PLATFORMS, type SessionsPlatform } from './sessions_platforms';
 import { getSessionsTask } from './sessions_status';
-import { NO_API_KEY_MESSAGE, apiKeyIdOf, type SessionsTaskState } from './sessions_task';
+import {
+  NO_API_KEY_MESSAGE,
+  apiKeyIdOf,
+  setUpSessionsTask,
+  type SessionsTaskDefinition,
+  type SessionsTaskState,
+} from './sessions_task';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -37,6 +43,11 @@ const stateSchemaV1 = schema.object({
   ),
   /** True when Elasticsearch rejected the task's API key, so it was invalidated or expired. */
   apiKeyInvalid: schema.maybe(schema.boolean()),
+  /**
+   * True when the key works but lacks a privilege a family of indices needs, as one granted before
+   * that family existed: setting sessions up again gives the task a key that has it.
+   */
+  keyLacksPrivileges: schema.maybe(schema.boolean()),
   failedApiKeyId: schema.maybe(schema.nullable(schema.string())),
 });
 
@@ -49,12 +60,25 @@ export type SessionsRetentionTaskState = TypeOf<typeof stateSchemaV1>;
  */
 const summariesAreCurrent = (
   task: { enabled?: boolean; state: SessionsTaskState } | undefined,
-  { version }: SessionsPlatform
+  { version }: Pick<SessionsPlatform, 'version'>
 ): boolean =>
   !!task &&
   task.enabled !== false &&
   task.state.version === version &&
   task.state.caughtUp === true;
+
+/** Runs a summaries task soon, so it records the weeks left; failing that, its interval does. */
+const runSoonQuietly = async (
+  taskManager: TaskManagerStartContract,
+  { name, taskId }: Pick<SessionsPlatform, 'name' | 'taskId'>,
+  logger: Logger
+): Promise<void> => {
+  try {
+    await taskManager.runSoon(taskId);
+  } catch (error) {
+    logger.debug(`Could not run the ${name} sessions task right away: ${describeError(error)}`);
+  }
+};
 
 interface RunParams {
   state: SessionsRetentionTaskState;
@@ -89,7 +113,7 @@ export const runSessionsRetentionTask = async ({
   retention,
 }: RunParams): Promise<{ state: SessionsRetentionTaskState }> => {
   const at = new Date(now).toISOString();
-  const failed = (message: string, apiKeyInvalid = false) => {
+  const failed = (message: string, { apiKeyInvalid = false, keyLacksPrivileges = false } = {}) => {
     if (state.lastError?.message !== message) {
       logger.warn(`Deleting the expired session summaries failed: ${message}`);
     }
@@ -99,7 +123,8 @@ export const runSessionsRetentionTask = async ({
         lastRunAt: at,
         lastError: { message, at },
         apiKeyInvalid,
-        failedApiKeyId: apiKeyInvalid ? apiKeyId : null,
+        keyLacksPrivileges,
+        failedApiKeyId: apiKeyInvalid || keyLacksPrivileges ? apiKeyId : null,
       },
     };
   };
@@ -109,43 +134,85 @@ export const runSessionsRetentionTask = async ({
   if (!taskManager) {
     return failed('Task Manager is not available, so the summaries cannot be checked first.');
   }
-  try {
-    for (const platform of SESSIONS_PLATFORMS) {
+  // Narrowed for the callbacks below.
+  const client: ElasticsearchClient = esClient;
+  const tasks: TaskManagerStartContract = taskManager;
+  // Each family of indices on its own: one that can't be listed or dropped leaves the others'
+  // expired weeks to be dropped all the same, and is reported once every family had its turn.
+  const failures: Array<{ label: string; error: unknown }> = [];
+  const family = async (label: string, drop: () => Promise<void>): Promise<void> => {
+    try {
+      await drop();
+    } catch (error) {
+      failures.push({ label, error });
+    }
+  };
+  for (const platform of SESSIONS_PLATFORMS) {
+    // Rollups expire on their own once their task is current, past the late events' horizon.
+    for (const rollups of platform.rollups) {
       // Kibana is shutting down, or the run took too long. The weeks left are still expired, and
       // the next run drops them: reporting it would tell a deployment retention had failed.
       if (signal.aborted) {
         return { state: { ...state, lastRunAt: at } };
       }
-      const task = await getSessionsTask(taskManager, platform);
-      if (!summariesAreCurrent(task, platform)) {
-        continue;
+      await family(rollups.label, async () => {
+        if (!summariesAreCurrent(await getSessionsTask(tasks, rollups), rollups)) {
+          return;
+        }
+        const plan = { now, retention, marginMs: rollups.rebuildHours * HOUR_MS };
+        const dropped = await dropSessionsIndices(client, rollups, plan, signal);
+        if (dropped.length > 0) {
+          logger.debug(`Dropped ${dropped.join(', ')} of the ${rollups.label}.`);
+          await runSoonQuietly(tasks, rollups, logger);
+        }
+      });
+    }
+    if (signal.aborted) {
+      return { state: { ...state, lastRunAt: at } };
+    }
+    let current = false;
+    await family(platform.label, async () => {
+      current = summariesAreCurrent(await getSessionsTask(tasks, platform), platform);
+    });
+    if (!current) {
+      continue;
+    }
+    const plan = { now, retention, marginMs: platform.rebuildHours * HOUR_MS };
+    // The sessions and each companion, whose weeks expire with the sessions they summarize, as
+    // families of their own: one that can't be listed or dropped doesn't hold the others back.
+    const dropped: string[] = [];
+    for (const index of [platform, ...platform.companions]) {
+      if (signal.aborted) {
+        return { state: { ...state, lastRunAt: at } };
       }
-      const plan = { now, retention, marginMs: platform.rebuildHours * HOUR_MS };
-      const dropped = await dropSessionsIndices(esClient, platform, plan, signal);
-      // A companion's weeks expire with the sessions they summarize.
-      for (const companion of platform.companions) {
-        dropped.push(...(await dropSessionsIndices(esClient, companion, plan, signal)));
-      }
-      if (dropped.length === 0) {
-        continue;
-      }
+      await family(
+        index === platform ? platform.label : `${platform.label} (${index.name})`,
+        async () => {
+          dropped.push(...(await dropSessionsIndices(client, index, plan, signal)));
+        }
+      );
+    }
+    if (dropped.length > 0) {
       logger.debug(`Dropped ${dropped.join(', ')} of the ${platform.label}.`);
       // The summaries task records how far back its weeks reach, which readers bound their ranges
       // by: running it now moves that bound off the weeks just dropped, rather than at its own
       // interval, which can be an hour.
-      try {
-        await taskManager.runSoon(platform.taskId);
-      } catch (error) {
-        logger.debug(
-          `Could not run the ${platform.name} sessions task right away: ${describeError(error)}`
-        );
+      await runSoonQuietly(tasks, platform, logger);
+    }
+  }
+  if (signal.aborted) {
+    return { state: { ...state, lastRunAt: at } };
+  }
+  if (failures.length > 0) {
+    const statusOf = ({ error }: { error: unknown }) =>
+      isResponseError(error) ? error.statusCode : undefined;
+    return failed(
+      failures.map(({ label, error }) => `${label}: ${describeError(error)}`).join('; '),
+      {
+        apiKeyInvalid: failures.some((failure) => statusOf(failure) === 401),
+        keyLacksPrivileges: failures.some((failure) => statusOf(failure) === 403),
       }
-    }
-  } catch (error) {
-    if (signal.aborted) {
-      return { state: { ...state, lastRunAt: at } };
-    }
-    return failed(describeError(error), isResponseError(error) && error.statusCode === 401);
+    );
   }
   if (state.lastError) {
     logger.info('Deleting the expired session summaries works again.');
@@ -156,6 +223,7 @@ export const runSessionsRetentionTask = async ({
       lastSuccessAt: at,
       lastError: null,
       apiKeyInvalid: false,
+      keyLacksPrivileges: false,
       failedApiKeyId: null,
     },
   };
@@ -217,6 +285,13 @@ export const registerSessionsRetentionTask = ({
   });
 };
 
+/** The retention task, as setting sessions up schedules it. */
+export const SESSIONS_RETENTION_TASK_DEFINITION: SessionsTaskDefinition = {
+  id: SESSIONS_RETENTION_TASK_ID,
+  taskType: SESSIONS_RETENTION_TASK_TYPE,
+  interval: SESSIONS_RETENTION_INTERVAL,
+};
+
 /**
  * Schedules the retention task when it is missing, leaving one that is there alone, key included.
  * Enabling sessions is what grants its key, and that does not happen again once both platform
@@ -233,26 +308,10 @@ export const ensureSessionsRetentionTask = async ({
   if (await getSessionsTask(taskManager, { taskId: SESSIONS_RETENTION_TASK_ID })) {
     return;
   }
-  await scheduleSessionsRetentionTask({ taskManager, request });
-};
-
-/** Schedules the retention task, with an API key granted on behalf of the requesting user. */
-export const scheduleSessionsRetentionTask = async ({
-  taskManager,
-  request,
-}: {
-  taskManager: TaskManagerStartContract;
-  request: KibanaRequest;
-}): Promise<void> => {
-  await taskManager.ensureScheduled(
-    {
-      id: SESSIONS_RETENTION_TASK_ID,
-      taskType: SESSIONS_RETENTION_TASK_TYPE,
-      schedule: { interval: SESSIONS_RETENTION_INTERVAL },
-      params: {},
-      state: {},
-    },
-    // Also while it runs: Task Manager otherwise skips a running task, keeping the old key.
-    { request, regenerateApiKey: true, includeRunningTasks: true }
-  );
+  await setUpSessionsTask({
+    taskManager,
+    request,
+    definition: SESSIONS_RETENTION_TASK_DEFINITION,
+    rotate: false,
+  });
 };
