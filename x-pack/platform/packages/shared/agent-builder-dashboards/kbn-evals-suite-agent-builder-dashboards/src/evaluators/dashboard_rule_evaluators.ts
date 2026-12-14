@@ -7,7 +7,7 @@
 
 import type { DashboardAttachmentData } from '@kbn/agent-builder-dashboards-common';
 import { getLeafPanels } from '../dashboard_panels';
-import type { DashboardAgentEvaluator, DashboardDatasetExample } from '../types';
+import type { DashboardAgentEvaluator, DashboardDatasetExample, PanelEditGold } from '../types';
 import { noDashboardResult, skippedResult } from '../evaluator_utils';
 import {
   COLOR_FORMAT_RULES,
@@ -139,13 +139,35 @@ export const dashboardPanelTitlesEvaluator = createRuleEvaluator(
   TITLE_RULES.filter((rule) => getRuleTarget(rule) !== 'dashboard')
 );
 
+/** True when every panel the violation names has `panelEdits` gold that `asks`. */
+const isAskedOfEveryPanel = (
+  { panelIds }: DashboardRuleViolation,
+  expected: DashboardDatasetExample['output'],
+  asks: (gold: PanelEditGold) => boolean
+): boolean =>
+  panelIds.length > 0 &&
+  panelIds.every((id) => expected?.panelEdits?.some((gold) => gold.panel === id && asks(gold)));
+
 /**
  * Gradient area fills, xy legends outside at the bottom with a visibility set,
- * pie legends left to Lens, and metrics that color the value, not the background.
+ * pie legends left to Lens, metrics that color the value, not the background,
+ * and tables with at most one decorated column, none of them grouped by and
+ * none left without a color, which leaves the colors to Lens's defaults. A
+ * table whose decorations the prompt asks for is scored by Dashboard Panel
+ * Edits instead.
  */
 export const dashboardChartStylingEvaluator = createRuleEvaluator(
   DASHBOARD_CHART_STYLING_EVALUATOR_NAME,
-  STYLING_RULES
+  STYLING_RULES,
+  {
+    isRequested: (violation, expected) =>
+      violation.rule === 'table_decoration' &&
+      isAskedOfEveryPanel(
+        violation,
+        expected,
+        ({ decoratedTableColumns }) => decoratedTableColumns !== undefined
+      ),
+  }
 );
 
 /**
@@ -158,12 +180,9 @@ export const dashboardColorFormatEvaluator = createRuleEvaluator(
   DASHBOARD_COLOR_FORMAT_EVALUATOR_NAME,
   COLOR_FORMAT_RULES,
   {
-    isRequested: ({ rule, panelIds }, expected) =>
-      rule === 'static_color_override' &&
-      panelIds.length > 0 &&
-      panelIds.every((id) =>
-        expected?.panelEdits?.some(({ panel, color }) => panel === id && color !== undefined)
-      ),
+    isRequested: (violation, expected) =>
+      violation.rule === 'static_color_override' &&
+      isAskedOfEveryPanel(violation, expected, ({ color }) => color !== undefined),
   }
 );
 

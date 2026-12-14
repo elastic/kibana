@@ -28,6 +28,11 @@ export interface SampleRequest {
    * Discover when APM can't open the trace. `null` when it can, or without a count.
    */
   traceIndices: string | null;
+  /**
+   * The remote cluster the request's rollup was read from, whose indices its trace is looked for
+   * in; unset for this cluster's requests.
+   */
+  cluster?: string;
 }
 
 /** The requests of one method and URL. */
