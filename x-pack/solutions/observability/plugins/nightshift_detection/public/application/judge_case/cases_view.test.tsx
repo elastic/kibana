@@ -19,13 +19,37 @@ const diagnostics: CaseDiagnostics = {
   skipped_evidence: { query_cap: 2, case_budget: 1 },
 };
 
+const signalView = {
+  status: 'breached',
+  details: {},
+  measure: { unit: 'count' },
+  window: { from: '2026-12-14T16:02:00.000Z', to: '2026-12-14T16:03:00.000Z' },
+};
+
 const judgeCase = {
   kind: 'new_event',
   evidence: [],
-  signal: { status: 'breached' },
+  signal: signalView,
 } as unknown as JudgeCase;
 
-const noDataCase = { ...judgeCase, signal: { status: 'no_data' } } as unknown as JudgeCase;
+const noDataCase = {
+  ...judgeCase,
+  signal: { ...signalView, status: 'no_data' },
+} as unknown as JudgeCase;
+
+const caseOfCheck = ({
+  check,
+  value,
+  meaning,
+}: {
+  check: string;
+  value: number;
+  meaning: string;
+}): JudgeCase =>
+  ({
+    ...judgeCase,
+    signal: { ...signalView, details: { check }, measure: { unit: 'count', value, meaning } },
+  }) as unknown as JudgeCase;
 
 /** Opens the details of the case row at `index`. */
 const openRow = (index = 0) =>
@@ -237,6 +261,7 @@ describe('CasesView', () => {
       size_chars: 100,
     };
     const standIn = (title: string, outcome: JoinReplayOutcome) => ({
+      group_hash: `series-${title}`,
       title,
       strategy: 'known_failures',
       entity: { type: 'service', name: title.toLowerCase() },
@@ -291,7 +316,7 @@ describe('CasesView', () => {
     expect(screen.getByText('1 · best KI edge')).toBeInTheDocument();
     openRow(0);
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsCount')).toHaveTextContent(
-      '1 of 4 other breached signals is a candidate'
+      '1 of 4 other breached signals is a candidate for'
     );
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsTopology')).toHaveTextContent(
       'Partial (stale)'
@@ -305,6 +330,52 @@ describe('CasesView', () => {
     openRow(1);
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsSkipped')).toHaveTextContent(
       'It is recovered.'
+    );
+  });
+
+  it('tells two cases of one title apart by their check, measure and minute', () => {
+    const base = {
+      bucket_start: 1,
+      title: 'Error-Level Log Events',
+      age_minutes: 5,
+      diagnostics,
+      evidence_status: { found: 1, empty: 0, error: 0, skipped: 0 },
+      size_chars: 1_000,
+    };
+    render(
+      <CasesView
+        result={{
+          reader: READER,
+          cases: [
+            {
+              ...base,
+              group_hash: 'a',
+              case: caseOfCheck({
+                check: 'unusual_minute',
+                value: 8162,
+                meaning: 'matches in the minute',
+              }),
+            },
+            {
+              ...base,
+              group_hash: 'b',
+              case: caseOfCheck({
+                check: 'lasting_rise',
+                value: 7524,
+                meaning: 'median matches per minute over the last 15 minutes',
+              }),
+            },
+          ],
+        }}
+      />
+    );
+
+    const [first, second] = screen.getAllByTestId('nightshiftDetectionCaseCheck');
+    expect(first).toHaveTextContent(
+      'unusual minute · 8,162 matches in the minute · until 16:03:00Z'
+    );
+    expect(second).toHaveTextContent(
+      'lasting rise · 7,524 median matches per minute over the last 15 minutes · until 16:03:00Z'
     );
   });
 

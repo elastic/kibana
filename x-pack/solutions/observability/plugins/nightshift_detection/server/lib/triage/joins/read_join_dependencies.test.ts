@@ -55,6 +55,27 @@ const fakeMap = (answers: Record<string, Partial<DependencyEdges>>) => {
 };
 
 describe('readJoinDependencies', () => {
+  it('reads every node of a signal about the source, and is in the topology if any node is', async () => {
+    const { map, asked } = fakeMap({
+      checkout: { edges: [edge('checkout', 'payment')], in_topology: true },
+      'not-a-node': { in_topology: false },
+    });
+
+    const result = await readJoinDependencies({
+      map,
+      signal: {
+        source_id: SOURCE,
+        entity: { type: 'source', name: SOURCE },
+        nodes: ['checkout', 'not-a-node'],
+        bucket_end: 1,
+      },
+      openEvents: [],
+    });
+
+    expect([...asked].sort()).toEqual(['checkout', 'not-a-node', 'payment']);
+    expect(result).toEqual(expect.objectContaining({ coverage: 'complete', in_topology: true }));
+  });
+
   it('reads the signal, the same-source member services and the signal targets, once each', async () => {
     const { map, asked } = fakeMap({
       checkout: { edges: [edge('checkout', 'redis')], in_topology: true },

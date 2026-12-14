@@ -12,10 +12,12 @@ import type { DetectionSignal } from './detection_signal';
  * How a signal relates to an open event, strongest first. Every relation is an exact check on what
  * the engine holds: an entity, a source, an edge of the dependency map. Relations that need
  * reading log text, such as shared request ids or a service named in a row, are the judge's.
- * - `same_entity`: a member is about the same service or dependency, in the same source.
- * - `ki_edge`: a member's service and the signal's service are one edge apart, in either direction.
- * - `shared_dependency`: both services depend on the same target. A shared caller is not one.
- * - `same_source`: a member and the signal are both about the source itself, the same one.
+ * - `same_entity`: a member is about the same entity, or names a topology node the signal names, in
+ *   the same source.
+ * - `ki_edge`: a node of a member and a node of the signal are one edge apart, in either direction.
+ * - `shared_dependency`: a node of each depends on the same target. A shared caller is not one.
+ * - `same_source`: a member and the signal are both about the source itself and name no node, so
+ *   nothing finer links them.
  */
 export const JOIN_RELATIONS = [
   'same_entity',
@@ -32,6 +34,13 @@ type JoinEntity = DetectionSignal['data']['entity'];
 export interface JoinSignal {
   source_id: string;
   entity: JoinEntity;
+  /**
+   * Names of the topology nodes the signal is about, as the topology names them; the topology does
+   * not say what a node is. A signal whose entity has several (a knowledge indicator linking more
+   * than one) has the source as entity, so this is what the topology relations run on. The
+   * entity's name also counts when it is a `service`.
+   */
+  nodes?: readonly string[];
   /** Epoch milliseconds; the time every window and the age limit are measured at. */
   bucket_end: number;
 }
@@ -40,6 +49,8 @@ export interface JoinSignal {
 export interface JoinMember {
   source_id: string;
   entity: JoinEntity;
+  /** As on {@link JoinSignal}. */
+  nodes?: readonly string[];
   /** Epoch milliseconds. */
   last_seen: number;
 }
@@ -61,7 +72,7 @@ export interface JoinEvent {
 export interface JoinCandidate {
   event_id: string;
   relation: JoinRelation;
-  /** What the relation runs through: the entity, the other service or the shared target. */
+  /** What the relation runs through: the shared entity or node, the other node or the shared target. */
   via: string;
   /** Whole minutes from the event's last member activity to the signal, never negative. */
   minutes_apart: number;
@@ -70,11 +81,11 @@ export interface JoinCandidate {
   reasons: string[];
 }
 
-/** What the dependency map said about the signal's service. */
+/** What the dependency map said about the signal's nodes. */
 export interface JoinDependencies {
   /**
-   * Directed edges, `source` depends on `target`: the edges of the signal's service, of the
-   * services of the events' members and of the signal's own targets. Fan-in of a target is counted
+   * Directed edges, `source` depends on `target`: the edges of the signal's nodes, of the nodes
+   * of the events' members and of the signal's own targets. Fan-in of a target is counted
    * over these edges, so a target whose edges were not read looks like a small one.
    */
   edges: readonly DependencyEdge[];
@@ -84,6 +95,7 @@ export interface JoinDependencies {
    */
   coverage: DependencyCoverage;
   reason?: DependencyPartialReason;
+  /** Whether at least one of the signal's nodes is in the topology under its exact name. */
   in_topology?: boolean;
 }
 
@@ -92,7 +104,7 @@ export interface JoinDependencies {
  * judge and the activity log can tell the two apart.
  */
 export type JoinTopology =
-  | { status: 'not_applicable'; reason: 'signal_not_about_a_service' | 'not_read' }
+  | { status: 'not_applicable'; reason: 'signal_names_no_node' | 'not_read' }
   | {
       status: 'read';
       coverage: DependencyCoverage;

@@ -66,6 +66,38 @@ describe('readReplayedDependencies', () => {
     });
   });
 
+  it('reads one merged graph over the nodes a source signal links, once per edge', async () => {
+    const { dependencyMap, neighborhoodOf, logger } = setup();
+    neighborhoodOf.mockImplementation(async ({ service }) => ({
+      ...GRAPH,
+      root: service,
+      // The shared edge is in both graphs; `unknown-id` is no topology node.
+      in_topology: service !== 'unknown-id',
+      coverage: service === 'cart' ? 'partial' : 'complete',
+      ...(service === 'cart' ? { reason: 'stale' as const } : {}),
+    }));
+    const signal = {
+      data: {
+        entity: { type: 'source', name: 'src-1' },
+        source_id: 'src-1',
+        details: { linked_feature_ids: ['checkout', 'cart', 'checkout', 'unknown-id'] },
+      },
+    } as unknown as DetectionSignal;
+
+    const [graph] = await readReplayedDependencies({ signals: [signal], dependencyMap, logger });
+
+    expect(neighborhoodOf).toHaveBeenCalledTimes(3);
+    expect(graph).toEqual(
+      expect.objectContaining({
+        root: 'cart, checkout, unknown-id',
+        edges: GRAPH.edges,
+        coverage: 'partial',
+        reason: 'stale',
+        in_topology: true,
+      })
+    );
+  });
+
   it('gives no result for a signal that is not about a service or names no source', async () => {
     const { dependencyMap, neighborhoodOf, logger } = setup();
     const result = await readReplayedDependencies({

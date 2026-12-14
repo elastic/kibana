@@ -16,17 +16,6 @@ import type { JoinRelation, JoinTopology } from './join_candidates';
 /** Path of `POST /internal/nightshift/detection/_judge_case_replay`. */
 export const JUDGE_CASE_REPLAY_PATH = `${DETECTION_ENGINE_API_PATH}/_judge_case_replay`;
 
-/** Most signals one replay takes. */
-export const JUDGE_CASE_REPLAY_MAX_LIMIT = 8;
-
-/** Signals a replay takes when the body leaves `limit` out. */
-export const JUDGE_CASE_REPLAY_DEFAULT_LIMIT = 5;
-
-/** Body of the replay route; the body and `limit` are optional. */
-export interface JudgeCaseReplayBody {
-  limit?: number;
-}
-
 /** Evidence items of a case, counted by status. */
 export interface EvidenceStatusCounts {
   found: number;
@@ -65,11 +54,15 @@ export type JoinReplayOutcome =
       minutes_apart: number;
       window_minutes: number;
     }
+  /** The stand-in is newer than the signal, which was processed before it existed. */
+  | { kind: 'newer' }
   | { kind: 'other_source' }
   | { kind: 'no_relation' };
 
 /** TEMPORARY (#2080): another breached signal of the replay, read as a one-member open event. */
 export interface JoinReplayStandIn {
+  /** The stand-in's series; two signals can share a title, and this tells them apart. */
+  group_hash: string;
   title: string;
   strategy: string;
   entity: { type: string; name: string };

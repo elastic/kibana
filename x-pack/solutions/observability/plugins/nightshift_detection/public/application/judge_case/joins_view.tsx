@@ -37,7 +37,8 @@ const OUTCOME_BADGE: Record<
 > = {
   candidate: { label: 'Candidate', color: 'success' },
   outside_window: { label: 'Outside window', color: 'warning' },
-  no_relation: { label: 'No relation', color: 'hollow' },
+  no_relation: { label: 'No known relation', color: 'hollow' },
+  newer: { label: 'Newer signal', color: 'hollow' },
   other_source: { label: 'Other source', color: 'hollow' },
 };
 
@@ -49,8 +50,10 @@ const getWhy = ({ outcome }: JoinReplayStandIn): string => {
       return `${RELATION_LABEL[outcome.relation]} applies, but the signals are ${outcome.minutes_apart} minutes apart and its window is ${outcome.window_minutes}.`;
     case 'other_source':
       return 'It is in another source. Events join only within their own source.';
+    case 'newer':
+      return 'It is newer than this signal, which was processed before it existed, so it could not have joined it.';
     case 'no_relation':
-      return 'Not the same entity, no dependency edge between the services, and no dependency they share.';
+      return 'No node in common, no known edge in the KI topology between their nodes, and no known dependency they share.';
   }
 };
 
@@ -62,20 +65,20 @@ const getTopologyInfo = (
       label: 'Not read',
       color: 'hollow',
       note:
-        topology.reason === 'signal_not_about_a_service'
-          ? 'The signal is not about a service, so no dependency relation can apply.'
+        topology.reason === 'signal_names_no_node'
+          ? 'The signal names no topology node, so no dependency relation can apply.'
           : 'The dependency map was not read.',
     };
   }
   const missing =
     topology.in_topology === false
-      ? ' The service has no node with this exact name in the KI topology.'
+      ? " None of the signal's nodes has this exact name in the KI topology."
       : '';
   if (topology.coverage === 'complete') {
     return {
       label: 'Complete',
       color: 'success',
-      note: `Edges of the signal's service, of the stand-in services and of its targets were read.${missing}`,
+      note: `Edges of the signal's nodes, of the stand-in nodes and of its targets were read.${missing}`,
     };
   }
   if (topology.coverage === 'partial') {
@@ -116,14 +119,18 @@ const COLUMNS: Array<EuiBasicTableColumn<JoinReplayStandIn>> = [
     },
   },
   {
-    name: 'Signal standing in as an event',
-    render: ({ title, entity, strategy }: JoinReplayStandIn) => (
-      <>
-        <strong>{title}</strong>
-        <EuiText size="xs" color="subdued">
-          {entity.type}: {entity.name} · {strategy}
-        </EuiText>
-      </>
+    name: 'Other signal (standing in as an open event)',
+    render: ({ title, entity, strategy, group_hash: groupHash }: JoinReplayStandIn) => (
+      <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <strong>{title}</strong>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiText size="xs" color="subdued">
+            {entity.type}: {entity.name} · {strategy} · series {groupHash.slice(0, 8)}
+          </EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
     ),
   },
   {
@@ -156,9 +163,11 @@ const COLUMNS: Array<EuiBasicTableColumn<JoinReplayStandIn>> = [
 
 interface JoinsViewProps {
   joins: JoinReplay;
+  /** Title of the signal this case is about, the one that would join an event. */
+  signalTitle: string;
 }
 
-export function JoinsView({ joins }: JoinsViewProps) {
+export function JoinsView({ joins, signalTitle }: JoinsViewProps) {
   if ('skipped' in joins) {
     return (
       <EuiText
@@ -178,9 +187,9 @@ export function JoinsView({ joins }: JoinsViewProps) {
   return (
     <div data-test-subj="nightshiftDetectionInspectorCaseJoins">
       <EuiText size="xs" color="subdued">
-        No engine events exist yet, so every other breached signal of this replay stands in as an
-        open event with one member. These are the events join scoring would list for this signal,
-        best first. The judge sees only the candidates.
+        The question: which open events could <strong>{signalTitle}</strong> join? No engine events
+        exist yet, so every other breached signal of this replay stands in as an open event with one
+        member. Candidates are what the judge would be shown; the rest are why a signal is not one.
       </EuiText>
       <EuiSpacer size="s" />
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
@@ -202,7 +211,7 @@ export function JoinsView({ joins }: JoinsViewProps) {
       <EuiText size="xs" data-test-subj="nightshiftDetectionInspectorCaseJoinsCount">
         <strong>
           {candidateCount} of {standIns.length} other breached signals{' '}
-          {candidateCount === 1 ? 'is a candidate' : 'are candidates'}
+          {candidateCount === 1 ? 'is a candidate' : 'are candidates'} for {signalTitle} to join
         </strong>
       </EuiText>
       <EuiSpacer size="xs" />

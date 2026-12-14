@@ -13,6 +13,7 @@ import type {
 } from '../../../../common/dependency_map';
 import type { JoinDependencies, JoinEvent, JoinSignal } from '../../../../common/join_candidates';
 import { joinKey } from '../../dependency_map/constants';
+import { getNodes } from './get_nodes';
 
 /** Higher is weaker. */
 const COVERAGE_WEAKNESS: Readonly<Record<DependencyCoverage, number>> = {
@@ -22,12 +23,13 @@ const COVERAGE_WEAKNESS: Readonly<Record<DependencyCoverage, number>> = {
 };
 
 /**
- * Reads what `scoreJoinCandidates` needs of the dependency map: the edges of the signal's service,
- * of the services of the open events' members in the signal's source, and of the signal's own
+ * Reads what `scoreJoinCandidates` needs of the dependency map: the edges of the signal's nodes,
+ * of the nodes of the open events' members in the signal's source, and of the signal's own
  * targets. The target reads are what make a shared target's fan-in real, so a hub such as a queue
  * looks as big as it is. `coverage` is the weakest of the reads, and `reason` is the first
- * non-complete read's, so one partial read never reads as `complete`. `in_topology` is the signal's
- * own service. A signal that is not about a service reads nothing and returns `undefined`.
+ * non-complete read's, so one partial read never reads as `complete`. `in_topology` is whether any
+ * of the signal's own nodes is in the topology. A signal that names no node reads nothing and
+ * returns `undefined`.
  */
 export const readJoinDependencies = async ({
   map,
@@ -38,28 +40,34 @@ export const readJoinDependencies = async ({
   signal: JoinSignal;
   openEvents: readonly JoinEvent[];
 }): Promise<JoinDependencies | undefined> => {
-  const { source_id: sourceId, entity } = signal;
-  if (entity.type !== 'service') {
+  const { source_id: sourceId } = signal;
+  const signalNodes = getNodes(signal);
+  if (signalNodes.length === 0) {
     return undefined;
   }
 
-  const own = await map.edgesOf({ service: entity.name, sourceId });
-  const targets = own.edges
-    .filter(({ source }) => source === entity.name)
+  // `edgesOf` names the node it reads `service`; the topology does not say what a node is.
+  const own = await Promise.all(
+    signalNodes.map((node) => map.edgesOf({ service: node, sourceId }))
+  );
+  const targets = own
+    .flatMap(({ edges: read }) => read)
+    .filter(({ source }) => signalNodes.includes(source))
     .map(({ target }) => target);
-  const memberServices = openEvents
+  const memberNodes = openEvents
     .flatMap(({ members }) => members)
-    .filter(({ source_id: memberSource, entity: member }) => {
-      return memberSource === sourceId && member.type === 'service';
-    })
-    .map(({ entity: member }) => member.name);
-  const others = [...new Set([...targets, ...memberServices])].filter(
-    (service) => service !== entity.name
+    .filter(({ source_id: memberSource }) => memberSource === sourceId)
+    .flatMap((member) => getNodes(member));
+  const others = [...new Set([...targets, ...memberNodes])].filter(
+    (node) => !signalNodes.includes(node)
   );
   const reads: DependencyEdges[] = [
-    own,
-    ...(await Promise.all(others.map((service) => map.edgesOf({ service, sourceId })))),
+    ...own,
+    ...(await Promise.all(others.map((node) => map.edgesOf({ service: node, sourceId })))),
   ];
+  const ownKnown = own.filter(({ in_topology: inTopology }) => inTopology !== undefined);
+  const inTopology =
+    ownKnown.length === 0 ? undefined : ownKnown.some((read) => read.in_topology === true);
 
   const edges = new Map<string, DependencyEdge>();
   for (const edge of reads.flatMap((read) => read.edges)) {
@@ -74,6 +82,6 @@ export const readJoinDependencies = async ({
     edges: [...edges.values()],
     coverage: weakest.coverage,
     ...(reason ? { reason } : {}),
-    ...(own.in_topology !== undefined ? { in_topology: own.in_topology } : {}),
+    ...(inTopology !== undefined ? { in_topology: inTopology } : {}),
   };
 };

@@ -217,6 +217,59 @@ describe('scoreJoinCandidates', () => {
     });
   });
 
+  // A knowledge indicator linking several nodes has the source as entity; the topology relations
+  // must still run on its nodes, whatever the topology says a node is.
+  describe('signals that name nodes', () => {
+    const sourceEntity = { type: 'source' as const, name: SOURCE };
+    const aboutNodes = (...nodes: string[]) => ({ entity: sourceEntity, nodes });
+
+    it.each([
+      {
+        name: 'a node both name is the same entity',
+        signal: aboutNodes('checkout', 'gateway'),
+        member: aboutNodes('gateway'),
+        edges: [],
+        expected: [{ eventId: 'a', relation: 'same_entity', via: 'gateway' }],
+      },
+      {
+        name: 'an edge between a node of each is a KI edge, either direction',
+        signal: aboutNodes('checkout', 'gateway'),
+        member: aboutNodes('tenant-router'),
+        edges: [edge('gateway', 'tenant-router')],
+        expected: [{ eventId: 'a', relation: 'ki_edge', via: 'tenant-router' }],
+      },
+      {
+        name: 'a target a node of each depends on is a shared dependency',
+        signal: aboutNodes('red-worker', 'report-cache'),
+        member: aboutNodes('blue-worker'),
+        edges: [edge('red-worker', 'store'), edge('blue-worker', 'store')],
+        expected: [{ eventId: 'a', relation: 'shared_dependency', via: 'store' }],
+      },
+      {
+        name: 'nodes that no edge connects are no relation',
+        signal: aboutNodes('red-worker'),
+        member: aboutNodes('tenant-router'),
+        edges: [edge('gateway', 'tenant-router')],
+        expected: [],
+      },
+      {
+        name: 'a signal with nodes and a member with none are not related by their source',
+        signal: aboutNodes('red-worker'),
+        member: { entity: sourceEntity },
+        edges: [],
+        expected: [],
+      },
+    ])('$name', ({ signal, member, edges, expected }) => {
+      expect(
+        joined({
+          signal: signalFor(signal),
+          openEvents: [eventOf('a', [memberOf('x', member)])],
+          dependencies: dependencies(edges),
+        })
+      ).toEqual(expected);
+    });
+  });
+
   describe('same_source', () => {
     const sourceEntity = { type: 'source' as const, name: SOURCE };
 
@@ -342,7 +395,7 @@ describe('scoreJoinCandidates', () => {
           signal: signalFor({ entity: { type: 'source', name: SOURCE } }),
           openEvents: [],
         }).topology
-      ).toEqual({ status: 'not_applicable', reason: 'signal_not_about_a_service' });
+      ).toEqual({ status: 'not_applicable', reason: 'signal_names_no_node' });
     });
 
     it('says the map was not read when no dependencies are given', () => {

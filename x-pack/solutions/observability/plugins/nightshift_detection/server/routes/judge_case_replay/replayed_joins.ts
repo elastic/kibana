@@ -24,6 +24,7 @@ import type {
 } from '../../../common/join_candidates';
 import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { JOIN_SETTINGS } from '../../lib/triage/joins/constants';
+import { getLinkedNodes } from '../../lib/triage/joins/get_nodes';
 import { readJoinDependencies } from '../../lib/triage/joins/read_join_dependencies';
 import { scoreJoinCandidates } from '../../lib/triage/joins/score_join_candidates';
 
@@ -42,20 +43,28 @@ const UNLIMITED_SETTINGS: JoinSettings = {
 const isBreachedInSource = (signal: DetectionSignal): boolean =>
   signal.status === 'breached' && Boolean(signal.data.source_id);
 
-const toJoinSignal = ({ data }: DetectionSignal): JoinSignal => ({
+/** The nodes of each signal by `group_hash`: its linked ids that the topology has. */
+type NodesByGroup = ReadonlyMap<string, string[]>;
+
+const toJoinSignal = (
+  { data, group_hash: groupHash }: DetectionSignal,
+  nodes: NodesByGroup
+): JoinSignal => ({
   source_id: data.source_id ?? '',
   entity: data.entity,
+  nodes: nodes.get(groupHash) ?? [],
   bucket_end: data.bucket_end,
 });
 
 /** The signal as an open event of one member, last seen in its own bucket. */
-const toJoinEvent = (signal: DetectionSignal): JoinEvent => ({
+const toJoinEvent = (signal: DetectionSignal, nodes: NodesByGroup): JoinEvent => ({
   event_id: signal.group_hash,
   created_at: signal.data.bucket_end,
   members: [
     {
       source_id: signal.data.source_id ?? '',
       entity: signal.data.entity,
+      nodes: nodes.get(signal.group_hash) ?? [],
       last_seen: signal.data.bucket_end,
     },
   ],
@@ -102,17 +111,27 @@ const OUTCOME_ORDER: Record<JoinReplayOutcome['kind'], number> = {
   candidate: 0,
   outside_window: 1,
   no_relation: 2,
-  other_source: 3,
+  newer: 3,
+  other_source: 4,
 };
+
+/**
+ * A signal joins the events that exist when it is processed, so a stand-in whose bucket ends after
+ * the signal's is not one; read as an event it would show 0 minutes apart and a false candidate.
+ */
+const isNewerThan = ({ signal, other }: { signal: DetectionSignal; other: DetectionSignal }) =>
+  other.data.bucket_end > signal.data.bucket_end;
 
 const replayJoinsOf = async ({
   signal,
   others,
+  nodes,
   dependencyMap,
   logger,
 }: {
   signal: DetectionSignal;
   others: DetectionSignal[];
+  nodes: NodesByGroup;
   dependencyMap: IDependencyMap;
   logger: Logger;
 }): Promise<JoinReplay> => {
@@ -123,8 +142,10 @@ const replayJoinsOf = async ({
     return { skipped: 'The signal has no source, and events join only within their source.' };
   }
 
-  const joinSignal = toJoinSignal(signal);
-  const openEvents = others.map(toJoinEvent);
+  const joinSignal = toJoinSignal(signal, nodes);
+  const openEvents = others
+    .filter((other) => !isNewerThan({ signal, other }))
+    .map((other) => toJoinEvent(other, nodes));
   let dependencies: JoinDependencies | undefined;
   try {
     dependencies = await readJoinDependencies({
@@ -145,17 +166,19 @@ const replayJoinsOf = async ({
     dependencies,
     settings: UNLIMITED_SETTINGS,
   });
-
   const order = new Map(scoring.candidates.map(({ event_id: id }, index) => [id, index]));
   const standIns = others
     .map((other): JoinReplayStandIn => {
       const { entity, strategy, title, source_id: sourceId } = other.data;
       return {
+        group_hash: other.group_hash,
         title,
         strategy,
         entity,
         source_id: sourceId ?? '',
-        outcome: getOutcome({ signal, other, scoring, unlimited }),
+        outcome: isNewerThan({ signal, other })
+          ? { kind: 'newer' }
+          : getOutcome({ signal, other, scoring, unlimited }),
       };
     })
     .map((standIn, index) => ({ standIn, index, rank: order.get(others[index].group_hash) }))
@@ -171,12 +194,10 @@ const replayJoinsOf = async ({
 };
 
 /**
- * What join scoring lists for each replayed signal, in order. No engine events exist yet, so every
- * other breached signal of the replay stands in as an open event of one member. The dependency
- * edges are read through the same helper the engine will use. A signal that cannot join has a
- * `skipped` reason instead.
+ * A linked id is a feature id, not always a topology node name. An id is kept unless the topology
+ * says it has no node of that name; an unreadable topology keeps every id.
  */
-export const replayJoins = ({
+const resolveNodes = async ({
   signals,
   dependencyMap,
   logger,
@@ -184,16 +205,63 @@ export const replayJoins = ({
   signals: DetectionSignal[];
   dependencyMap: IDependencyMap;
   logger: Logger;
-}): Promise<JoinReplay[]> =>
-  Promise.all(
+}): Promise<NodesByGroup> => {
+  const known = new Map<string, Promise<boolean>>();
+  const isInTopology = ({ node, sourceId }: { node: string; sourceId: string }) => {
+    const key = `${sourceId}\u0000${node}`;
+    const cached = known.get(key);
+    if (cached) {
+      return cached;
+    }
+    const read = dependencyMap
+      .edgesOf({ service: node, sourceId })
+      .then(({ in_topology: inTopology }) => inTopology !== false)
+      .catch((error) => {
+        logger.warn(`Could not look up "${node}" in the topology: ${getErrorMessage(error)}`);
+        return true;
+      });
+    known.set(key, read);
+    return read;
+  };
+
+  const entries = await Promise.all(
+    signals.map(async ({ group_hash: groupHash, data }): Promise<[string, string[]]> => {
+      const sourceId = data.source_id ?? '';
+      const linked = getLinkedNodes(data.details);
+      const kept = await Promise.all(linked.map((node) => isInTopology({ node, sourceId })));
+      return [groupHash, linked.filter((_, index) => kept[index])];
+    })
+  );
+  return new Map(entries);
+};
+
+/**
+ * What join scoring lists for each replayed signal, in order. No engine events exist yet, so every
+ * other breached signal of the replay stands in as an open event of one member. The dependency
+ * edges are read through the same helper the engine will use. A signal that cannot join has a
+ * `skipped` reason instead.
+ */
+export const replayJoins = async ({
+  signals,
+  dependencyMap,
+  logger,
+}: {
+  signals: DetectionSignal[];
+  dependencyMap: IDependencyMap;
+  logger: Logger;
+}): Promise<JoinReplay[]> => {
+  const nodes = await resolveNodes({ signals, dependencyMap, logger });
+  return Promise.all(
     signals.map((signal, index) =>
       replayJoinsOf({
         signal,
         others: signals.filter(
           (other, otherIndex) => otherIndex !== index && isBreachedInSource(other)
         ),
+        nodes,
         dependencyMap,
         logger,
       })
     )
   );
+};

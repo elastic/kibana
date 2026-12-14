@@ -229,6 +229,27 @@ const formatDependencies = (dependencies?: DependencyGraph): string =>
       } edges`
     : '-';
 
+type CaseSignal = Extract<JudgeCaseReplayEntry, { case: unknown }>['case']['signal'];
+
+/**
+ * What tells two cases of one title apart: the check that raised the signal (a strategy can raise
+ * several for one knowledge indicator), what it measured, and the minute it is about.
+ */
+const formatCheckLine = ({ details, measure, window }: CaseSignal): string | undefined => {
+  const { check } = details;
+  const { value, meaning } = measure;
+  const measured =
+    value === undefined
+      ? undefined
+      : [value.toLocaleString('en-US'), meaning].filter(Boolean).join(' ');
+  const parts = [
+    typeof check === 'string' ? check.replace(/_/g, ' ') : undefined,
+    measured,
+    `until ${window.to.slice(11, 19)}Z`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+};
+
 interface CaseDetailsProps {
   entry: JudgeCaseReplayEntry;
 }
@@ -308,7 +329,7 @@ function CaseDetails({ entry }: CaseDetailsProps) {
             <strong>Joins</strong> <EuiBadge color="hollow">what-if</EuiBadge>
           </EuiText>
           <EuiSpacer size="xs" />
-          <JoinsView joins={entry.joins} />
+          <JoinsView joins={entry.joins} signalTitle={entry.title} />
         </>
       )}
       <EuiSpacer size="s" />
@@ -347,10 +368,25 @@ export function CasesView({ result }: CasesViewProps) {
   const columns: Array<EuiBasicTableColumn<CaseItem>> = [
     {
       name: 'Case',
-      render: ({ entry }: CaseItem) =>
-        !('error' in entry) && entry.case.signal.status === 'no_data'
-          ? `${entry.title} · no_data`
-          : entry.title,
+      render: ({ entry }: CaseItem) => {
+        const title =
+          !('error' in entry) && entry.case.signal.status === 'no_data'
+            ? `${entry.title} · no_data`
+            : entry.title;
+        const checkLine = 'error' in entry ? undefined : formatCheckLine(entry.case.signal);
+        return (
+          <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
+            <EuiFlexItem grow={false}>{title}</EuiFlexItem>
+            {checkLine && (
+              <EuiFlexItem grow={false}>
+                <EuiText size="xs" color="subdued" data-test-subj="nightshiftDetectionCaseCheck">
+                  {checkLine}
+                </EuiText>
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+        );
+      },
     },
     {
       name: 'Kind',
