@@ -49,7 +49,7 @@ import type { SerializedVis, Vis } from '../../vis';
 import { getApplication, getExpressions, getUiActions } from '../../services';
 import { VIS_EVENT_TO_TRIGGER } from '../../embeddable/events';
 import { getSavedVisualization } from '../../utils/saved_visualize_utils';
-import { getVisTypeInspectorAdapters } from '../../utils/get_vis_type_inspector_adapters';
+import { getInitialInspectorAdapters } from '../../embeddable/get_initial_inspector_adapters';
 import type { VisSavedObject } from '../../types';
 import { toExpressionAst } from '../../embeddable/to_ast';
 import type { AttributeService } from './attribute_service';
@@ -193,7 +193,7 @@ export class VisualizeEmbeddable extends Embeddable<VisualizeInput, VisualizeOut
       })
     );
 
-    this.inspectorAdapters = getVisTypeInspectorAdapters(this.vis.type);
+    this.inspectorAdapters = getInitialInspectorAdapters(this.vis.type);
   }
 
   public reportsEmbeddableLoad() {

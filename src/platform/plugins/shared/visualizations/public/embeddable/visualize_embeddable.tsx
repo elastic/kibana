@@ -62,13 +62,13 @@ import { getInspector, getTheme, getUiActions, getUsageCollection } from '../ser
 import { ACTION_CONVERT_TO_LENS } from '../triggers';
 import type { SerializedVis, Vis } from '../vis';
 import { createVisInstance } from './create_vis_instance';
+import { getInitialInspectorAdapters } from './get_initial_inspector_adapters';
 import { getExpressionRendererProps } from './get_expression_renderer_props';
 import { saveToLibrary } from './save_to_library';
 import { deserializeState, serializeState } from './state';
 import type { VisualizeApi } from './types';
 import { initializeEditApi } from './initialize_edit_api';
 import { hasLibraryItemWithTitle } from '../utils/saved_objects_utils';
-import { getVisTypeInspectorAdapters } from '../utils/get_vis_type_inspector_adapters';
 
 export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
   VisualizeEmbeddableState,
@@ -198,7 +198,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       : undefined;
 
     const inspectorAdapters$ = new BehaviorSubject<Adapters>(
-      getVisTypeInspectorAdapters(initialVisInstance.type)
+      getInitialInspectorAdapters(initialVisInstance.type)
     );
 
     const dataLoading$ = new BehaviorSubject<boolean | undefined>(true);
