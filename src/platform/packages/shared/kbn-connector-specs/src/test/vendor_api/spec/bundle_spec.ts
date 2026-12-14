@@ -10,6 +10,7 @@
 import type { OpenApiDocument } from '@kbn/connector-emulate';
 import type { JsonObject } from '../json_pointer';
 import { getAtTokens, isJsonObject, setAtTokens, toPointer, toTokens } from '../json_pointer';
+import { isNotFound } from './http_status_error';
 
 /** Loads and parses the document at a URL (without fragment). */
 export type LoadDocument = (url: string) => Promise<unknown>;
@@ -199,8 +200,8 @@ export const bundleSpec = async (
   /**
    * A bundled spec can keep a ref to the file a component came from (Zendesk's
    * `$ref: ResourceCollectionAutomationDefinition.yaml`) after inlining that file as a
-   * component of the same name. When such a file can't be loaded, the ref points at that
-   * component instead.
+   * component of the same name. When such a file doesn't exist (HTTP 404 or 410), the ref points
+   * at that component instead; any other failure to load it is reported as usual.
    */
   const ownComponentFor = async (
     target: RefTarget,
@@ -217,8 +218,8 @@ export const bundleSpec = async (
     try {
       await loadDocument(target.url);
       return undefined;
-    } catch {
-      return `#${toPointer([...container, name])}`;
+    } catch (error) {
+      return isNotFound(error) ? `#${toPointer([...container, name])}` : undefined;
     }
   };
 

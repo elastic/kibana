@@ -44,6 +44,7 @@ import {
   SOURCE_NAME_PATTERN,
 } from '../src/test/vendor_api/manifest';
 import { createSpecCache } from '../src/test/vendor_api/spec/spec_cache';
+import { HttpStatusError } from '../src/test/vendor_api/spec/http_status_error';
 import { surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
 import { updateVendorApi } from '../src/test/vendor_api/record/update_vendor_api';
 import { errorMessage } from '../src/test/vendor_api/values';
@@ -124,7 +125,7 @@ const fetchText = async (url: string): Promise<string> => {
   try {
     const response = await fetch(url, { signal: deadline, headers: authorizationFor(url) });
     if (!response.ok) {
-      throw new Error(`${response.status} ${response.statusText}`);
+      throw new HttpStatusError(response.status, response.statusText);
     }
     return response.text();
   } finally {
