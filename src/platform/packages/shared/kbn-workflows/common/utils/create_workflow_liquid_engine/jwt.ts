@@ -114,11 +114,10 @@ const jsonEntrySize = (key: string, item: unknown): number => {
 
 const requireSecret = (secret: unknown): string => {
   const resolved: unknown = toValue(secret);
-  const secretText = resolved == null ? '' : String(resolved);
-  if (secretText.length === 0) {
+  if (typeof resolved !== 'string' || resolved.length === 0) {
     throw new Error('JWT secret is required');
   }
-  return secretText;
+  return resolved;
 };
 
 /** Registers HS256 jwt_sign and jwt_verify. Failures name the problem and never include the secret. */

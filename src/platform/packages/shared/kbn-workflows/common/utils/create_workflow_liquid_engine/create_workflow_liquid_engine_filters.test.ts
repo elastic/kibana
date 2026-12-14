@@ -100,6 +100,21 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       );
     });
 
+    it('rejects a secret that is not a string', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      for (const secretValue of [{ key: 'secret' }, ['secret'], 123]) {
+        expect(() =>
+          engine.evalValueSync('payload | jwt_sign: secret', {
+            payload: { sub: '123' },
+            secret: secretValue,
+          })
+        ).toThrow('JWT secret is required');
+        expect(() =>
+          engine.evalValueSync(`"${token}" | jwt_verify: secret`, { secret: secretValue })
+        ).toThrow('JWT secret is required');
+      }
+    });
+
     it('stops serializing a payload with shared references at the memory limit', () => {
       const engine = createWorkflowLiquidEngine({ memoryLimit: 1000 });
       let payload: unknown[] = ['leaf'];
