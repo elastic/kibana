@@ -33,6 +33,7 @@ import {
 import type { FlyoutPrevNextNavigation } from '../../../../common/flyout_prev_next_nav';
 import { FlyoutPrevNextNav } from '../../../../common/flyout_prev_next_nav';
 import { UpdatedByLabel } from '../../../common/components/updated_by_label';
+import { SummaryTab } from './tabs/summary';
 import * as i18n from './translations';
 
 export interface WorkflowMigrationDetailsFlyoutProps {
@@ -46,7 +47,6 @@ export interface WorkflowMigrationDetailsFlyoutProps {
 const TRANSLATION_TAB_ID = 'translation';
 const SUMMARY_TAB_ID = 'summary';
 
-/** Details of a translated workflow, the content of its tabs is not available yet */
 export const WorkflowMigrationDetailsFlyout = React.memo(function WorkflowMigrationDetailsFlyout({
   migrationWorkflow,
   closeFlyout,
@@ -65,10 +65,14 @@ export const WorkflowMigrationDetailsFlyout = React.memo(function WorkflowMigrat
         id: SUMMARY_TAB_ID,
         name: SUMMARY_TAB_LABEL,
         'data-test-subj': 'tabSummary',
-        content: <TabContentPadding />,
+        content: (
+          <TabContentPadding>
+            <SummaryTab migrationWorkflow={migrationWorkflow} />
+          </TabContentPadding>
+        ),
       },
     ],
-    []
+    [migrationWorkflow]
   );
 
   const [selectedTabId, setSelectedTabId] = useState<string>(TRANSLATION_TAB_ID);

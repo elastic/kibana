@@ -8,7 +8,11 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { WorkflowMigrationWorkflow } from '../../../../../common/siem_migrations/model/workflow_migration.gen';
-import { SiemMigrationTaskStatus } from '../../../../../common/siem_migrations/constants';
+import {
+  MigrationTranslationResult,
+  SIEM_MIGRATIONS_ASSISTANT_USER,
+  SiemMigrationTaskStatus,
+} from '../../../../../common/siem_migrations/constants';
 import { TestProviders } from '../../../../common/mock';
 import * as api from '../../api';
 import type { WorkflowMigrationStats } from '../../types';
@@ -339,6 +343,57 @@ describe('MigrationWorkflowsTable', () => {
   describe('details flyout navigation', () => {
     const openFirstWorkflow = async () =>
       fireEvent.click((await screen.findAllByTestId('workflowName'))[0]);
+
+    const comment = (message: string) => ({
+      message,
+      created_at: '2024-06-01T12:30:00Z',
+      created_by: SIEM_MIGRATIONS_ASSISTANT_USER,
+    });
+
+    it('should render the action-to-step mapping as a table on Summary', async () => {
+      const report = [
+        '## Action ↔ Steps',
+        '',
+        '| Tines Action | Workflow Step | Intent | Fidelity |',
+        '| --- | --- | --- | --- |',
+        '| Check sender | check_sender | Inspect the sender | Translated. |',
+      ].join('\n');
+      mockWorkflows([getWorkflow({ comments: [comment(report)] })]);
+      renderTable();
+      await openFirstWorkflow();
+      fireEvent.click(await screen.findByTestId('tabSummary'));
+
+      expect(await screen.findByRole('cell', { name: 'check_sender' })).toBeInTheDocument();
+    });
+
+    it('should update the summary and translation outcome when navigating workflows', async () => {
+      mockWorkflows([
+        getWorkflow({
+          translation_result: MigrationTranslationResult.PARTIAL,
+          comments: [comment('Configure the email connector.')],
+        }),
+        getWorkflow({
+          id: 'item-2',
+          translation_result: MigrationTranslationResult.UNTRANSLATABLE,
+          comments: [comment('## Untranslatable\n\nUnsupported trigger.')],
+        }),
+        getWorkflow({ id: 'item-3' }),
+      ]);
+      renderTable();
+      await openFirstWorkflow();
+      fireEvent.click(await screen.findByTestId('tabSummary'));
+      expect(await screen.findByText('created a final translation')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavNextButton'));
+      expect(await screen.findByText('failed to translate')).toBeInTheDocument();
+      expect(screen.getByText('Unsupported trigger.')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavNextButton'));
+      expect(screen.queryByText('Unsupported trigger.')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavPreviousButton'));
+      expect(await screen.findByText('Unsupported trigger.')).toBeInTheDocument();
+    });
 
     it('should go to the next workflow with the next button', async () => {
       renderTable();
