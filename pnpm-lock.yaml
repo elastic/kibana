@@ -749,9 +749,6 @@ importers:
       '@kbn/alertzero-common':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/kbn-alertzero-common
-      '@kbn/alertzero-perf':
-        specifier: workspace:*
-        version: link:x-pack/solutions/security/packages/kbn-alertzero-perf
       '@kbn/alertzero-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/security/plugins/alertzero
@@ -5349,6 +5346,9 @@ importers:
       '@kbn/alerting-api-integration-helpers':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/test/response_ops/alerting-api-integration-helpers
+      '@kbn/alertzero-perf':
+        specifier: workspace:*
+        version: link:x-pack/solutions/security/packages/kbn-alertzero-perf
       '@kbn/ambient-common-types':
         specifier: workspace:*
         version: link:src/platform/packages/private/kbn-ambient-common-types

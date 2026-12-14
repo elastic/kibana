@@ -5,13 +5,19 @@
  * 2.0.
  */
 
+import execa from 'execa';
 import { parse } from 'yaml';
+import { ToolingLog } from '@kbn/tooling-log';
 import {
   DEFAULT_GENEVE_CHART,
   assertFinishWithin,
+  cancelGeneve,
   parseObcLabels,
   renderGeneveSpec,
 } from './geneve';
+
+jest.mock('execa');
+const execaMock = execa as unknown as jest.Mock;
 
 const labels = { division: 'engineering', org: 'security', team: 'alertzero', project: 'perf' };
 
@@ -69,5 +75,37 @@ describe('assertFinishWithin', () => {
 
   it.each(['', '24', '1 day', 'forever'])('rejects "%s"', (value) => {
     expect(() => assertFinishWithin(value)).toThrow('finish within');
+  });
+});
+
+describe('cancelGeneve', () => {
+  const log = new ToolingLog();
+
+  beforeEach(() => {
+    execaMock.mockReset();
+  });
+
+  it('cancels a running execution', async () => {
+    execaMock.mockResolvedValueOnce({ stdout: JSON.stringify({ state: 'running' }) });
+    execaMock.mockResolvedValueOnce({ stdout: '' });
+
+    await cancelGeneve({ remote: 'obc', executionId: 'exec-1', log });
+
+    expect(execaMock).toHaveBeenLastCalledWith('obc', ['-r', 'obc', 'cancel', 'exec-1', '--yes']);
+  });
+
+  it('leaves an execution that reached its deadline alone', async () => {
+    execaMock.mockResolvedValueOnce({
+      stdout: JSON.stringify({
+        state: 'failed',
+        finished_at: '2026-12-14T18:53:48Z',
+        failure_reason: 'timeout',
+      }),
+    });
+
+    await cancelGeneve({ remote: 'obc', executionId: 'exec-1', log });
+
+    expect(execaMock).toHaveBeenCalledTimes(1);
+    expect(execaMock).toHaveBeenCalledWith('obc', ['-r', 'obc', 'status', 'exec-1', '-o', 'json']);
   });
 });

@@ -136,7 +136,11 @@ export const startGeneve = async ({
   return executionId;
 };
 
-/** Cancelling returns at once; obc tears the execution down in the background. */
+/**
+ * Cancelling returns at once; obc tears the execution down in the background. obc rejects
+ * cancelling an execution that already ended, which includes one that reached its
+ * `finish_within` deadline (reported as failed with reason `timeout`).
+ */
 export const cancelGeneve = async ({
   remote,
   executionId,
@@ -146,6 +150,17 @@ export const cancelGeneve = async ({
   executionId: string;
   log: ToolingLog;
 }): Promise<void> => {
+  const { stdout } = await execa('obc', ['-r', remote, 'status', executionId, '-o', 'json']);
+  const {
+    state,
+    finished_at: finishedAt,
+    failure_reason: failureReason,
+  } = JSON.parse(stdout) as { state?: string; finished_at?: string; failure_reason?: string };
+  if (finishedAt) {
+    const outcome = failureReason ? `${state}, ${failureReason}` : state;
+    log.info(`Geneve execution ${executionId} already ended at ${finishedAt} (${outcome})`);
+    return;
+  }
   await execa('obc', ['-r', remote, 'cancel', executionId, '--yes']);
   log.info(`Cancelled Geneve execution ${executionId}`);
 };

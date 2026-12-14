@@ -106,8 +106,9 @@ internet between runs. `up` generates a fresh API key, adds it as a version of
 `ALERTZERO_PERF_MOCK_LLM_SECRET`, and deploys with the key pinned to that version, so concurrent
 runs never read each other's keys. The service:
 
-- runs the image in `ALERTZERO_PERF_MOCK_LLM_IMAGE` as `alertzero-mock-llm@<gcp project>`, a
-  service account with no project roles that can only read the mock's secret;
+- runs the image in `ALERTZERO_PERF_MOCK_LLM_IMAGE`, pushed to the `alertzero-perf` Artifact
+  Registry repository, as `alertzero-mock-llm@<gcp project>`, a service account with no project
+  roles that can only read the mock's secret;
 - allows unauthenticated calls, because Kibana connectors cannot authenticate to Google; the API
   key, required on every route but `/health`, is the access control;
 - runs on at most one instance and scales to zero, and carries the obc cost labels plus
@@ -144,13 +145,15 @@ docker push <image>
 | `ALERTZERO_PERF_RESULTS_INDEX` | defaults to `alertzero-perf-results` |
 
 Starting Geneve also needs `gcloud` and `obc` installed and logged in
-(`go install github.com/elastic/obvious-controller/cmd/obc@latest`). Each obc user has its own
+(`gh auth setup-git && brew install elastic/obvious/obc`). Each obc user has its own
 principal (`obc -r obc auth status -o json` reports it as `actor_gcp_identity.principal`), and that
 principal needs `roles/secretmanager.secretAccessor` on the secret once. Each run references the
 exact version `up` added, so runs with load can share the secret.
 
 `--finish-within` takes a Go duration (`45m`, `24h`, `2d`) or `never`. A run with `never` keeps
-generating until `down` cancels it.
+generating until `down` cancels it. When the deadline passes, obc stops Geneve and reports the
+execution as `failed` with `failure_reason: timeout`; that is the normal end of a timed run, and
+`down` skips cancelling it.
 
 ## CI
 
@@ -168,8 +171,6 @@ secret.
   access creates the Worker service accounts and can run every query.
 - Without an API key, a project the runner creates falls back to the reset internal credentials,
   which UIAM refuses for service accounts, so `up` stops at the Workers step.
-- The mock's service account does not exist yet, so the Cloud Run deploy is untested end to end.
-  The `alertzero-perf` Artifact Registry repository in `sec-eng-prod` holds the image.
 - CPU and memory: serverless does not expose them to the project. Security Engineering
   Productivity is building a metrics source that will cover them; until it lands, runs record
   only the in-project metrics above.
