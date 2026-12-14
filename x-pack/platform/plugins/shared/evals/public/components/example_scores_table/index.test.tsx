@@ -11,12 +11,13 @@ import type {
   EvaluationExperimentDatasetExample,
   GetEvaluationExperimentExampleDetailsResponse,
 } from '@kbn/evals-common';
-import { useExperimentExampleDetails } from '../../hooks/use_evals_api';
+import { useExampleTranscript, useExperimentExampleDetails } from '../../hooks/use_evals_api';
 import { ExampleScoresTable, getVerdictBadgeColor } from '.';
 
 jest.mock('../../hooks/use_evals_api');
 
 const mockUseExperimentExampleDetails = jest.mocked(useExperimentExampleDetails);
+const mockUseExampleTranscript = jest.mocked(useExampleTranscript);
 
 const buildScore = ({
   timestamp = '2026-03-02T12:00:00.000Z',
@@ -117,6 +118,11 @@ describe('ExampleScoresTable', () => {
           error: null,
         }) as ReturnType<typeof useExperimentExampleDetails>
     );
+    mockUseExampleTranscript.mockReturnValue({
+      data: { turn_scores: [] },
+      isLoading: false,
+      error: null,
+    } as unknown as ReturnType<typeof useExampleTranscript>);
   });
 
   it('renders every example without an example paginator', () => {
@@ -385,6 +391,159 @@ describe('ExampleScoresTable', () => {
       expect(getVerdictBadgeColor('unavailable', 0)).toEqual('default');
       expect(getVerdictBadgeColor('N/A', 0)).toEqual('default');
       expect(getVerdictBadgeColor('fixture-error', null)).toEqual('default');
+    });
+  });
+  describe('multi-turn examples', () => {
+    const transcript = {
+      conversations: [
+        {
+          id: 'default',
+          turns: [
+            {
+              id: 't1',
+              index: 0,
+              conversation_id: 'default',
+              message: 'What is Elasticsearch?',
+              reply: 'A search engine.',
+              trace_ids: ['trace-t1'],
+              status: 'completed' as const,
+              steps: [{ type: 'tool_call', tool_id: 'search' }],
+            },
+            {
+              id: 't2',
+              index: 1,
+              conversation_id: 'default',
+              message: 'Who makes it?',
+              trace_ids: [],
+              status: 'failed' as const,
+            },
+          ],
+        },
+      ],
+      failure: { phase: 'agent_call' as const, message: 'HTTP 502', turn_id: 't2' },
+    };
+
+    const renderMultiTurn = (onTraceClick = jest.fn()) => {
+      mockUseExampleTranscript.mockReturnValue({
+        data: {
+          transcript,
+          turn_scores: [
+            {
+              conversation_key: 'default',
+              turn_id: 't1',
+              turn_index: 0,
+              evaluator: { name: 'groundedness (per turn)', score: 0.5, explanation: 'Half.' },
+            },
+          ],
+        },
+        isLoading: false,
+        error: null,
+      } as unknown as ReturnType<typeof useExampleTranscript>);
+      render(
+        <ExampleScoresTable
+          experimentId="experiment-1"
+          datasetId="dataset-1"
+          examples={[
+            {
+              example_id: 'example-1',
+              example_index: 0,
+              scores: [
+                buildScore({
+                  evaluatorName: 'groundedness (per turn)',
+                  evaluatorScore: 0.5,
+                  evaluatorMetadata: {
+                    scope: { scope: 'turn', combine: 'mean' },
+                    turns: [
+                      { turn_id: 't1', score: 0.5 },
+                      { turn_id: 't2', score: null },
+                    ],
+                  },
+                }),
+              ],
+            } as unknown as EvaluationExperimentDatasetExample,
+          ]}
+          onTraceClick={onTraceClick}
+        />
+      );
+      return { onTraceClick };
+    };
+
+    it('offers the transcript in place of the output', () => {
+      renderMultiTurn();
+
+      expect(screen.getByText('2 turns in 1 conversation')).toBeInTheDocument();
+      expect(screen.getByText('Failed calling the agent')).toBeInTheDocument();
+      expect(mockUseExampleTranscript).toHaveBeenCalledWith(
+        'experiment-1',
+        'dataset-1',
+        'example-1',
+        0,
+        undefined,
+        { enabled: true }
+      );
+    });
+
+    it('shows each turn with its reply, steps, scores and failure', () => {
+      const { onTraceClick } = renderMultiTurn();
+
+      fireEvent.click(screen.getByTestId('evalsViewTranscriptButton'));
+
+      const view = screen.getByTestId('evalsTranscriptView');
+      expect(within(view).getByTestId('evalsTranscriptFailure')).toHaveTextContent('HTTP 502');
+      const firstTurn = within(view).getByTestId('evalsTranscriptTurn-t1');
+      expect(firstTurn).toHaveTextContent('What is Elasticsearch?');
+      expect(firstTurn).toHaveTextContent('A search engine.');
+      expect(firstTurn).toHaveTextContent('1 step');
+      expect(firstTurn).toHaveTextContent('groundedness (per turn): 0.50');
+      expect(within(view).getByTestId('evalsTranscriptTurn-t2')).toHaveTextContent('Failed');
+
+      fireEvent.click(within(firstTurn).getByLabelText('View trace trace-t1'));
+      expect(onTraceClick).toHaveBeenCalledWith('trace-t1', 'example-1');
+    });
+
+    it('drills down from a combined score to its turn scores', () => {
+      renderMultiTurn();
+
+      fireEvent.click(screen.getByText('groundedness (per turn):'));
+
+      const table = screen.getByTestId('evalsTurnScoresTable');
+      expect(within(table).getByText('t1')).toBeInTheDocument();
+      expect(within(table).getByText('0.50')).toBeInTheDocument();
+      expect(within(table).getByText('t2')).toBeInTheDocument();
+    });
+
+    it('does not look for a transcript when the output has a preview', () => {
+      mockUseExampleTranscript.mockClear();
+      render(
+        <ExampleScoresTable
+          experimentId="experiment-1"
+          datasetId="dataset-1"
+          examples={[
+            {
+              example_id: 'example-1',
+              example_index: 0,
+              previews: [
+                {
+                  repetition_index: 0,
+                  output: { content: '{"answer":"x"}', truncated: false },
+                },
+              ],
+              scores: [buildScore({})],
+            } as unknown as EvaluationExperimentDatasetExample,
+          ]}
+          onTraceClick={jest.fn()}
+        />
+      );
+
+      expect(mockUseExampleTranscript).toHaveBeenCalledWith(
+        'experiment-1',
+        'dataset-1',
+        'example-1',
+        0,
+        undefined,
+        { enabled: false }
+      );
+      expect(screen.queryByTestId('evalsViewTranscriptButton')).not.toBeInTheDocument();
     });
   });
 });

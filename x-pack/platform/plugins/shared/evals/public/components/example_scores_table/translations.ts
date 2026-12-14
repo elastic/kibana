@@ -152,3 +152,26 @@ export const getDetailsLoadErrorMessage = (errorMessage: string) =>
     defaultMessage: 'Failed to load details: {errorMessage}',
     values: { errorMessage },
   });
+
+export const EVALUATOR_TURN_SCORES = i18n.translate(
+  'xpack.evals.exampleScoresTable.evaluatorTurnScores',
+  { defaultMessage: 'Turn scores' }
+);
+
+export const VIEW_TRANSCRIPT = i18n.translate('xpack.evals.exampleScoresTable.viewTranscript', {
+  defaultMessage: 'View transcript',
+});
+
+export const getTranscriptSummary = (turns: number, conversations: number) =>
+  i18n.translate('xpack.evals.exampleScoresTable.transcriptSummary', {
+    defaultMessage:
+      '{turns, plural, one {# turn} other {# turns}} in {conversations, plural, one {# conversation} other {# conversations}}',
+    values: { turns, conversations },
+  });
+
+export const getTranscriptFailedBadge = (phase: string) =>
+  i18n.translate('xpack.evals.exampleScoresTable.transcriptFailedBadge', {
+    defaultMessage:
+      '{phase, select, setup {Failed during setup} agent_call {Failed calling the agent} next_message {Failed choosing the next message} teardown {Failed in the after-example hook} other {Failed}}',
+    values: { phase },
+  });
