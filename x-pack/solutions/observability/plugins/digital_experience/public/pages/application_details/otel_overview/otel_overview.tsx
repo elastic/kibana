@@ -55,6 +55,7 @@ import { BreakdownsPanel } from './components/breakdowns_panel';
 import { EntryPagesPanel } from './components/entry_pages_panel';
 import { CoreWebVitalsPanel } from './components/core_web_vitals_panel';
 import { FrustrationPanel } from './components/frustration_panel';
+import { EventsCoverageCallout } from './components/events_coverage_callout';
 import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
 import { SegmentsPanel } from './components/segments_panel';
@@ -507,14 +508,17 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           onRetry={kpis.refresh}
         />
       ) : (
-        <OverviewKpis
-          kpis={kpis.isLoading ? undefined : kpis.response}
-          percentile={percentile}
-          discoverHrefs={discoverHrefs}
-          isComparing={compare === 'true'}
-          isLoading={kpis.isLoading}
-          alertContext={alertContext}
-        />
+        <>
+          {!kpis.isLoading && <EventsCoverageCallout coverage={kpis.response?.eventsCoverage} />}
+          <OverviewKpis
+            kpis={kpis.isLoading ? undefined : kpis.response}
+            percentile={percentile}
+            discoverHrefs={discoverHrefs}
+            isComparing={compare === 'true'}
+            isLoading={kpis.isLoading}
+            alertContext={alertContext}
+          />
+        </>
       )}
       {slos.length > 0 && (
         <>

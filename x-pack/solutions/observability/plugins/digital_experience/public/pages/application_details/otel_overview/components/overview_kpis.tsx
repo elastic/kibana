@@ -24,7 +24,10 @@ import { formatDurationMs } from '../../../../utils/format_duration';
 import type { CreateAlertPrefill } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 
-type Kpi = Exclude<keyof ApplicationOverviewKpisResponse, 'percentile' | 'counts' | 'discover'>;
+type Kpi = Exclude<
+  keyof ApplicationOverviewKpisResponse,
+  'percentile' | 'counts' | 'discover' | 'eventsCoverage'
+>;
 
 type KpiCounts = ApplicationOverviewKpisResponse['counts'];
 

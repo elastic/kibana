@@ -520,6 +520,26 @@ describe('OtelOverview', () => {
     expect(screen.getByTestId('digitalExperienceOverviewLoadTimeTrend')).toBeInTheDocument();
   });
 
+  it('says when the events of a query or page filter do not reach the time range', async () => {
+    fetch.mockImplementation(async (endpoint: string) =>
+      endpoint === KPIS_ENDPOINT
+        ? { ...kpisResponse(0), eventsCoverage: { from: Date.UTC(2021, 0, 10) } }
+        : respond(endpoint)
+    );
+    renderOverview();
+
+    expect(await screen.findByTestId('digitalExperienceOverviewEventsCoverage')).toHaveTextContent(
+      'Events only reach back to'
+    );
+  });
+
+  it('shows no coverage notice when the events cover the time range', async () => {
+    renderOverview();
+
+    await findPageLoads('1,533');
+    expect(screen.queryByTestId('digitalExperienceOverviewEventsCoverage')).not.toBeInTheDocument();
+  });
+
   it('asks for the application and the time range, and for all environments by default', async () => {
     renderOverview();
 

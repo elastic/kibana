@@ -1244,6 +1244,14 @@ when they reach further back and restore a comparison. Empty periods within a co
 are skipped in the average; missing coverage is not a measured zero. Missing history alone never
 triggers a regression report. Worst pages still require events.
 
+When a page filter or a KQL query makes a request read events although the summaries reach its
+range, the KPI route looks for the application's first event (without the query, as it says how
+far the events reach). If it is later than the start of the range, the response has
+`eventsCoverage.from`, and the Overview says that the values leave out the time before it. Without
+any event, `from` is `null` and the sessions, page loads and JS errors are `null`, not zero. Events
+reaching back to the start of the range, or summaries that don't reach it, add no field and no
+search. Only the KPI row carries this, and the notice covers the whole page.
+
 These panels read summaries of sessions that overlap the range (`summariesScopeQuery`):
 
 - The KPI row (`sessions_kpis.ts`): each summary counts as the `1 / session.sampling_rate` sessions

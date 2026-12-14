@@ -143,6 +143,40 @@ export const firstBrowserEvent = async (
   }
 };
 
+/**
+ * Where the events stand in for the summaries and fall short of them: a page filter or a KQL query
+ * reads events only, so the range can reach back beyond them. `from` is the first event of the
+ * application, `null` without any. Nothing when the events cover the range, or are all there is.
+ */
+const getEventsCoverage = async ({
+  esClient,
+  start,
+  end,
+  filters,
+  application,
+  summaries,
+}: KpisSearch): Promise<{ from: number | null } | undefined> => {
+  if (
+    canReadSummaries(filters, application.kuery) ||
+    !summariesCoverPeriod(start, end, retainedSummaries(summaries))
+  ) {
+    return undefined;
+  }
+  // The first event of the application, not of the query: it says how far the events reach.
+  const first = await firstBrowserEvent({ esClient, ...application, kuery: undefined }, end);
+  return first !== undefined && first <= start ? undefined : { from: first ?? null };
+};
+
+/** Without events there is nothing to count, which is not zero sessions, page loads or errors. */
+const withoutCounts = (
+  kpis: Omit<ApplicationOverviewKpisResponse, 'discover'>
+): Omit<ApplicationOverviewKpisResponse, 'discover'> => ({
+  ...kpis,
+  sessions: toComparedValue(null, null),
+  pageLoads: toComparedValue(null, null),
+  jsErrors: toComparedValue(null, null),
+});
+
 /** The KPIs of one period, `start` included and `end` not. */
 export type PeriodKpis = ReturnType<typeof toKpis>;
 
@@ -300,9 +334,14 @@ export const getOtelOverviewKpis = async ({
     previousPeriod,
     summaries,
   };
-  const { current, previous } = (await getSummariesKpis(search)) ?? (await getEventsKpis(search));
+  const [{ current, previous }, eventsCoverage] = await Promise.all([
+    getSummariesKpis(search).then((kpis) => kpis ?? getEventsKpis(search)),
+    getEventsCoverage(search),
+  ]);
+  const compared = comparePeriodKpis(current, previous, percentile);
   return {
-    ...comparePeriodKpis(current, previous, percentile),
+    ...(eventsCoverage?.from === null ? withoutCounts(compared) : compared),
+    ...(eventsCoverage && { eventsCoverage }),
     discover: overviewDiscoverQueries({
       serviceName: application.serviceName,
       environment: application.environment,

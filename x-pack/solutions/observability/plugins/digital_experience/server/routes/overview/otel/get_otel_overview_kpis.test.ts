@@ -136,7 +136,12 @@ const queriesOf = (client: ReturnType<typeof createTracedEsClientMock>['client']
   };
 };
 
-const setup = () => createTracedEsClientMock();
+/** The first event is at the start of time unless a test says otherwise: the events cover every range. */
+const setup = () => {
+  const mock = createTracedEsClientMock();
+  mock.client.search.mockResolvedValue({ hits: { hits: [{ sort: ['0'] }] } } as never);
+  return mock;
+};
 
 describe('getOtelOverviewKpis', () => {
   it('compares each KPI with the period of equal length before', async () => {
@@ -569,6 +574,86 @@ describe('getOtelOverviewKpis', () => {
       expect(kpis.sessions).toEqual({ value: 40, previous: null, delta: null });
       expect(kpis.loadTime).toEqual({ value: 2900, previous: null, delta: null });
       expect(kpis.counts.loadTimeSamples).toBe(100);
+    });
+
+    describe('when a query reads events', () => {
+      const QUERY = { term: { 'url.path': '/checkout' } };
+      const eventsRange = { ...DAY_RANGE, indices: LOCAL_INDICES, kuery: QUERY };
+      const EVENT_ROWS = {
+        currentCounts: [CURRENT_COUNTS],
+        previousCounts: [PREVIOUS_COUNTS],
+        current: [CURRENT_ROW],
+        previous: [PREVIOUS_ROW],
+      };
+
+      it('says where the events start when they do not reach the time range', async () => {
+        const { client, esClient } = setup();
+        client.search.mockResolvedValue({
+          hits: { hits: [{ sort: [String(2 * DAY + HOUR)] }] },
+        } as never);
+        mockKpis(client, EVENT_ROWS, DAY);
+
+        const kpis = await getOtelOverviewKpis({ esClient, ...eventsRange });
+
+        expect(kpis.eventsCoverage).toEqual({ from: 2 * DAY + HOUR });
+        expect(kpis.sessions).toEqual({ value: 40, previous: 32, delta: 8 });
+        // The first event of the application, not the first one that matches the query.
+        const [[probe]] = client.search.mock.calls;
+        expect(JSON.stringify(probe?.query)).not.toContain('/checkout');
+        expect(JSON.stringify(probe?.query)).toContain('storefront-web');
+      });
+
+      it('has no counts, not zeros, when there are no events at all', async () => {
+        const { client, esClient } = setup();
+        client.search.mockResolvedValue({ hits: { hits: [] } } as never);
+        mockKpis(client, {}, DAY);
+
+        const kpis = await getOtelOverviewKpis({ esClient, ...eventsRange });
+
+        expect(kpis.eventsCoverage).toEqual({ from: null });
+        expect(kpis.sessions).toEqual({ value: null, previous: null, delta: null });
+        expect(kpis.pageLoads).toEqual({ value: null, previous: null, delta: null });
+        expect(kpis.jsErrors).toEqual({ value: null, previous: null, delta: null });
+      });
+
+      it('says nothing when the events reach the start of the time range', async () => {
+        const { client, esClient } = setup();
+        client.search.mockResolvedValue({ hits: { hits: [{ sort: [String(2 * DAY)] }] } } as never);
+        mockKpis(client, EVENT_ROWS, DAY);
+
+        const kpis = await getOtelOverviewKpis({ esClient, ...eventsRange });
+
+        expect(kpis).not.toHaveProperty('eventsCoverage');
+        expect(kpis.sessions.value).toBe(40);
+      });
+
+      it('does not look for the events of a request the summaries answer', async () => {
+        const { client, esClient } = setup();
+        mockKpis(client, { summaries: SUMMARIES }, DAY);
+
+        const kpis = await getOtelOverviewKpis({
+          esClient,
+          ...DAY_RANGE,
+          indices: LOCAL_INDICES,
+        });
+
+        expect(client.search).not.toHaveBeenCalled();
+        expect(kpis).not.toHaveProperty('eventsCoverage');
+      });
+
+      it('does not say anything when the summaries do not reach the time range either', async () => {
+        const { client, esClient } = setup();
+        mockKpis(client, EVENT_ROWS, DAY);
+
+        const kpis = await getOtelOverviewKpis({
+          esClient,
+          ...eventsRange,
+          summaries: { ...reach(3 * DAY), from: 2 * DAY + HOUR },
+        });
+
+        expect(client.search).not.toHaveBeenCalled();
+        expect(kpis).not.toHaveProperty('eventsCoverage');
+      });
     });
 
     it.each([null, 100 * DAY + 1])(
