@@ -54,6 +54,8 @@ const APIS_TO_REDACT_IN_LOGS: ElasticsearchApiToRedactInLogs[] = [
   { method: 'PUT', path: '/_logstash/pipeline/' },
   { method: 'POST', path: '/_nodes/reload_secure_settings' },
   { method: 'POST', path: /\/_nodes\/.+\/reload_secure_settings/ },
+  // Fleet actions can carry credentials for the integration that runs them
+  { path: '/.fleet-actions/_create/' },
 ];
 
 function shouldRedactBodyInLogs(

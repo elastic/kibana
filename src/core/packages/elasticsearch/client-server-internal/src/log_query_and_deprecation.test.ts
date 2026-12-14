@@ -1049,6 +1049,16 @@ describe('instrumentQueryAndDeprecationLogger', () => {
             [redacted]"
           `);
         });
+
+        it('[*] /.fleet-actions/_create/', () => {
+          const response = createResponseWithPath('/.fleet-actions/_create/action-id', 'PUT');
+          client.diagnostic.emit('response', null, response);
+          expect(loggingSystemMock.collect(logger).debug[0][0]).toMatchInlineSnapshot(`
+            "200
+            PUT /.fleet-actions/_create/action-id?hello=dolly
+            [redacted]"
+          `);
+        });
       });
     });
   });
