@@ -167,6 +167,10 @@ export const CREATE_ALERT_LABEL = i18n.translate('xpack.digitalExperience.alerts
   defaultMessage: 'Create alert',
 });
 
+export const CREATE_SLO_LABEL = i18n.translate('xpack.digitalExperience.slos.createAction', {
+  defaultMessage: 'Create SLO',
+});
+
 /** The header action that opens a page's events in Discover. */
 export const OPEN_IN_DISCOVER_LABEL = i18n.translate(
   'xpack.digitalExperience.sessionDetail.openInDiscoverLabel',

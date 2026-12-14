@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { getHistogramInterval } from '../../../lib/helpers/time_series';
 import { MAX_APPLICATIONS_PER_SOURCE, MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
@@ -30,17 +31,30 @@ const aggregationsOf = (environment?: string) =>
     start: START,
     end: END,
     environment,
+    indices: LOCAL_INDICES,
     histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
   }).aggs as unknown as Record<string, Aggregation>;
 
 const inEnvironment = (environment?: string) => aggregationsOf(environment).inEnvironment;
 
 describe('sessionsSearch', () => {
+  it('reads the summaries of the remote clusters of the settings too', () => {
+    expect(
+      sessionsSearch({
+        start: START,
+        end: END,
+        indices: resolveIndices(['*']),
+        histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+      }).index
+    ).toBe('digital-experience-sessions-browser-*,*:digital-experience-sessions-browser-*');
+  });
+
   it('reads the sessions index without hits, failing rather than returning partial results', () => {
     expect(
       sessionsSearch({
         start: START,
         end: END,
+        indices: LOCAL_INDICES,
         histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
       })
     ).toMatchObject({
@@ -59,6 +73,7 @@ describe('sessionsSearch', () => {
       sessionsSearch({
         start: START,
         end: END,
+        indices: LOCAL_INDICES,
         histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
       }).query
     ).toEqual({
@@ -175,7 +190,7 @@ describe('sessionsVitalsSearch', () => {
   const range = { start: new Date(START).toISOString(), end: new Date(END).toISOString() };
 
   it('reads the same sessions as the metrics, failing rather than returning partial results', () => {
-    expect(sessionsVitalsSearch({ start: START, end: END })).toMatchObject({
+    expect(sessionsVitalsSearch({ start: START, end: END, indices: LOCAL_INDICES })).toMatchObject({
       index: 'digital-experience-sessions-browser-*',
       size: 0,
       track_total_hits: false,
@@ -187,7 +202,12 @@ describe('sessionsVitalsSearch', () => {
 
   it('narrows the sessions to the selected environment', () => {
     expect(
-      sessionsVitalsSearch({ start: START, end: END, environment: 'production' }).query
+      sessionsVitalsSearch({
+        start: START,
+        end: END,
+        environment: 'production',
+        indices: LOCAL_INDICES,
+      }).query
     ).toEqual({
       bool: {
         filter: [
@@ -199,8 +219,11 @@ describe('sessionsVitalsSearch', () => {
   });
 
   it('takes the p75 of the sessions p75 of each vital, for the applications the metrics list', () => {
-    const { applications } = sessionsVitalsSearch({ start: START, end: END })
-      .aggs as unknown as Record<string, Aggregation>;
+    const { applications } = sessionsVitalsSearch({
+      start: START,
+      end: END,
+      indices: LOCAL_INDICES,
+    }).aggs as unknown as Record<string, Aggregation>;
 
     expect(applications.terms).toEqual(inEnvironment().aggs.applications.terms);
     expect(applications.aggs).toEqual({

@@ -34,6 +34,8 @@ export class Report implements Partial<ReportSource & ReportDocumentHead> {
   public readonly jobtype: ReportSource['jobtype'];
   public readonly created_at: ReportSource['created_at'];
   public readonly created_by: ReportSource['created_by'];
+  public readonly created_by_id: ReportSource['created_by_id'];
+  public readonly created_by_api_key_id: ReportSource['created_by_api_key_id'];
   public readonly payload: ReportSource['payload'];
   public readonly space_id: ReportSource['space_id'];
 
@@ -94,6 +96,8 @@ export class Report implements Partial<ReportSource & ReportDocumentHead> {
     this.completed_at = opts.completed_at;
     this.created_at = opts.created_at || moment.utc().toISOString();
     this.created_by = opts.created_by || false;
+    this.created_by_id = opts.created_by_id;
+    this.created_by_api_key_id = opts.created_by_api_key_id;
     this.meta = opts.meta || { objectType: 'unknown' };
     this.metrics = opts.metrics;
 
@@ -132,6 +136,8 @@ export class Report implements Partial<ReportSource & ReportDocumentHead> {
       jobtype: this.jobtype,
       created_at: this.created_at,
       created_by: this.created_by,
+      ...(this.created_by_id?.length ? { created_by_id: this.created_by_id } : {}),
+      ...(this.created_by_api_key_id ? { created_by_api_key_id: this.created_by_api_key_id } : {}),
       payload: this.payload,
       meta: this.meta,
       timeout: this.timeout,

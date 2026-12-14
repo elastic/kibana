@@ -5,13 +5,17 @@
  * 2.0.
  */
 
-import { notFound, serverUnavailable } from '@hapi/boom';
+import { badRequest, notFound, serverUnavailable } from '@hapi/boom';
 import {
   ALERT_EVENTS_DATA_STREAM,
   ALERTING_V2_ENABLED_SETTING_ID,
 } from '@kbn/alerting-v2-constants';
 import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugin/server';
-import { getBreachEsqlQuery, type RuleResponse } from '@kbn/alerting-v2-schemas';
+import {
+  getBreachEsqlQuery,
+  MAX_ESQL_QUERY_LENGTH,
+  type RuleResponse,
+} from '@kbn/alerting-v2-schemas';
 import type {
   ElasticsearchClient,
   IUiSettingsClient,
@@ -383,6 +387,14 @@ export const listAlertRules = async ({
   return { available: true, rules: rules.map(toAlertRuleSummary) };
 };
 
+const buildSavableRule = (input: CreateAlertRuleInput, spaceId: string, publicBaseUrl?: string) => {
+  const rule = buildAlertRuleData(input, { spaceId, publicBaseUrl });
+  if (rule.query.base.length > MAX_ESQL_QUERY_LENGTH) {
+    throw badRequest('The alert query is too long. Remove some filters and try again.');
+  }
+  return rule;
+};
+
 /** Creates a Digital Experience alert rule on Universal Alerting. */
 export const createAlertRule = async ({
   services,
@@ -396,10 +408,7 @@ export const createAlertRule = async ({
   input: CreateAlertRuleInput;
 }): Promise<AlertRuleSummary> => {
   const client = await getRulesClient(services, request, globalUiSettings);
-  const ruleData = buildAlertRuleData(input, {
-    spaceId: request.spaceId,
-    publicBaseUrl: services.publicBaseUrl,
-  });
+  const ruleData = buildSavableRule(input, request.spaceId, services.publicBaseUrl);
   const created = await client.createRule({ data: ruleData });
   return toAlertRuleSummary(resolveRule(created));
 };
@@ -447,11 +456,13 @@ export const previewAlertRule = async ({
   esClient,
   request,
   input,
+  publicBaseUrl,
   now = new Date(),
 }: {
   esClient: ElasticsearchClient;
   request: KibanaRequest;
   input: CreateAlertRuleInput;
+  publicBaseUrl?: string;
   now?: Date;
 }): Promise<AlertRulePreviewResponse> => {
   const defaults = getAlertTemplateDefaults(input.templateId, {
@@ -469,7 +480,7 @@ export const previewAlertRule = async ({
   const lookback = input.lookback ?? defaults.lookback;
   const comparison = getAlertTemplateComparison(input.templateId);
 
-  const ruleData = buildAlertRuleData(input, { spaceId: request.spaceId });
+  const ruleData = buildSavableRule(input, request.spaceId, publicBaseUrl);
   const fullQuery = getBreachEsqlQuery(ruleData.query);
 
   const rangeTo = now.toISOString();
