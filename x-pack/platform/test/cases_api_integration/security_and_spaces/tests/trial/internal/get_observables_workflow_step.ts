@@ -6,7 +6,10 @@
  */
 
 import expect from '@kbn/expect';
-import { MAX_OBSERVABLES_PER_CASE } from '@kbn/cases-plugin/common/constants';
+import {
+  MAX_OBSERVABLES_PER_CASE,
+  MAX_OBSERVABLES_PER_EVENT,
+} from '@kbn/cases-plugin/common/constants';
 import type { Observable } from '@kbn/cases-plugin/common/types/domain';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import {
@@ -31,7 +34,8 @@ import {
 import { ipPost } from './observable_write_fixtures';
 
 const STEP_ID = 'get_observables';
-const ADDED_COUNT = MAX_OBSERVABLES_PER_CASE + 5;
+// One bulk create request can add this many, and one event carries them all.
+const ADDED_COUNT = MAX_OBSERVABLES_PER_EVENT;
 
 const getObservablesOutput = (output?: Record<string, unknown>): Observable[] =>
   (output?.observables as Observable[] | undefined) ?? [];
@@ -116,9 +120,12 @@ steps:
       case_id: \${{ event.caseId }}
       observable_ids: \${{ event.observableIds }}
 `);
-      const values = Array.from({ length: ADDED_COUNT }, (_, i) => `10.0.5.${i}`);
+      const values = Array.from(
+        { length: ADDED_COUNT },
+        (_, i) => `10.0.${Math.floor(i / 250)}.${i % 250}`
+      );
 
-      // One request adds all of them and emits one event for each group of 50.
+      // One request adds all of them and emits a single event.
       const { added } = await bulkCreateObservables({
         supertest,
         caseId: theCase.id,
@@ -132,25 +139,15 @@ steps:
           workflowId,
           stepId: STEP_ID,
         });
-        expect(results.map(({ status }) => status)).to.eql(['completed', 'completed']);
+        expect(results.map(({ status }) => status)).to.eql(['completed']);
         return results;
       });
 
-      const outputs = stepExecutions.map(({ output }) => getObservablesOutput(output));
-      expect(outputs.map((observables) => observables.length).sort((a, b) => a - b)).to.eql([
-        ADDED_COUNT - MAX_OBSERVABLES_PER_CASE,
-        MAX_OBSERVABLES_PER_CASE,
-      ]);
+      const [{ input, output }] = stepExecutions;
+      const observables = getObservablesOutput(output);
       // event.observableIds is passed as is, and the step keeps its order.
-      for (const { input, output } of stepExecutions) {
-        expect(getObservablesOutput(output).map(({ id }) => id)).to.eql(input?.observable_ids);
-      }
-      expect(
-        outputs
-          .flat()
-          .map(({ value }) => value)
-          .sort()
-      ).to.eql([...values].sort());
+      expect(observables.map(({ id }) => id)).to.eql(input?.observable_ids);
+      expect(observables.map(({ value }) => value)).to.eql(values);
 
       const listed = await getCase({ supertest, caseId: theCase.id });
       expect(listed.total_observables).to.be(ADDED_COUNT);

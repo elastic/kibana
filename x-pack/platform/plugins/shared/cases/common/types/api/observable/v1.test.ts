@@ -13,6 +13,7 @@ import {
   MAX_OBSERVABLES_FIND_PER_PAGE,
   MAX_OBSERVABLES_FIND_TYPE_KEYS,
   MAX_OBSERVABLES_PER_CASE,
+  MAX_OBSERVABLES_PER_EVENT,
   OBSERVABLE_ID_MAX_LENGTH,
 } from '../../../constants';
 import { parseErrors } from '../../../test_helpers/zod_schema_test_utils';
@@ -180,14 +181,14 @@ describe('BulkGetObservablesRequestSchema', () => {
     );
   });
 
-  it('rejects observableIds longer than MAX_OBSERVABLES_PER_CASE', () => {
+  it('rejects observableIds longer than MAX_OBSERVABLES_PER_EVENT', () => {
     expect(
       parseErrors(BulkGetObservablesRequestSchema, {
         caseId: 'case-1',
-        observableIds: new Array(MAX_OBSERVABLES_PER_CASE + 1).fill('obs-id'),
+        observableIds: new Array(MAX_OBSERVABLES_PER_EVENT + 1).fill('obs-id'),
       })
     ).toContain(
-      `The length of the field observableIds is too long. Array must be of length <= ${MAX_OBSERVABLES_PER_CASE}.`
+      `The length of the field observableIds is too long. Array must be of length <= ${MAX_OBSERVABLES_PER_EVENT}.`
     );
   });
 

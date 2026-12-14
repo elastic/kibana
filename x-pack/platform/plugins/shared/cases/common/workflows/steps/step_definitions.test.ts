@@ -7,7 +7,7 @@
 
 import {
   MAX_BULK_DELETE_ATTACHMENTS,
-  MAX_OBSERVABLES_PER_CASE,
+  MAX_OBSERVABLES_PER_EVENT,
   OBSERVABLE_ID_MAX_LENGTH,
 } from '../../constants';
 import { AddAlertsStepTypeId, addAlertsStepCommonDefinition } from './add_alerts';
@@ -272,13 +272,13 @@ describe('cases common step definitions', () => {
 
     expect(inputSchema.safeParse({ case_id: 'case-1', observable_ids: [] }).success).toBe(false);
     expect(
-      inputSchema.safeParse({ case_id: 'case-1', observable_ids: ids(MAX_OBSERVABLES_PER_CASE) })
+      inputSchema.safeParse({ case_id: 'case-1', observable_ids: ids(MAX_OBSERVABLES_PER_EVENT) })
         .success
     ).toBe(true);
     expect(
       inputSchema.safeParse({
         case_id: 'case-1',
-        observable_ids: ids(MAX_OBSERVABLES_PER_CASE + 1),
+        observable_ids: ids(MAX_OBSERVABLES_PER_EVENT + 1),
       }).success
     ).toBe(false);
     expect(

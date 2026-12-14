@@ -6,12 +6,12 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
 import type { CommonTriggerDefinition } from '@kbn/workflows-extensions/common';
 import { Owner as OwnerSchema } from '../../bundled-types.gen';
 import {
   MAX_OBSERVABLE_TYPE_KEY_LENGTH,
-  MAX_OBSERVABLES_PER_CASE,
+  MAX_OBSERVABLES_PER_EVENT,
   OBSERVABLE_ID_MAX_LENGTH,
   OBSERVABLE_TYPE_FILE_HASH,
   OBSERVABLE_TYPE_IPV4,
@@ -453,20 +453,22 @@ export const ObservablesAddedTriggerId = 'cases.observablesAdded' as const;
 // rather than silently forwarding case data into the trigger-events data stream.
 // Safe because trigger_event_handler validates the raw payload, not the augmented
 // eventContextForResolution (which adds timestamp/spaceId/eventChainDepth).
-const observablesAddedEventSchema = baseCaseEventSchema
-  .extend({
-    observableIds: z
-      .array(z.string().max(OBSERVABLE_ID_MAX_LENGTH))
-      .max(MAX_OBSERVABLES_PER_CASE)
-      .meta({ description: OBSERVABLES_ADDED_TRIGGER_EVENT_SCHEMA_OBSERVABLE_IDS_DESCRIPTION }),
-    observableTypeKeys: z
-      .array(z.string().max(MAX_OBSERVABLE_TYPE_KEY_LENGTH))
-      .max(MAX_OBSERVABLES_PER_CASE)
-      .meta({
-        description: OBSERVABLES_ADDED_TRIGGER_EVENT_SCHEMA_OBSERVABLE_TYPE_KEYS_DESCRIPTION,
-      }),
-  })
-  .strict();
+const observablesAddedEventSchema = lazySchema(() =>
+  baseCaseEventSchema
+    .extend({
+      observableIds: z
+        .array(z.string().max(OBSERVABLE_ID_MAX_LENGTH))
+        .max(MAX_OBSERVABLES_PER_EVENT)
+        .meta({ description: OBSERVABLES_ADDED_TRIGGER_EVENT_SCHEMA_OBSERVABLE_IDS_DESCRIPTION }),
+      observableTypeKeys: z
+        .array(z.string().max(MAX_OBSERVABLE_TYPE_KEY_LENGTH))
+        .max(MAX_OBSERVABLES_PER_EVENT)
+        .meta({
+          description: OBSERVABLES_ADDED_TRIGGER_EVENT_SCHEMA_OBSERVABLE_TYPE_KEYS_DESCRIPTION,
+        }),
+    })
+    .strict()
+);
 
 export type ObservablesAddedPayload = z.infer<typeof observablesAddedEventSchema>;
 
@@ -485,7 +487,7 @@ export const observablesAddedTriggerCommonDefinition: CommonTriggerDefinition = 
       defaultMessage: `Emitted after observables are added to a case from every path that persists an observable: manual add (UI or API), auto-extraction from alert/event attachments (when the case setting extractObservables is enabled), and the cases.addObservables workflow step.
 
 **Payload fields**
-- event.observableIds — IDs of the newly-persisted observables, in insertion order. An event carries at most 50 IDs; a request that adds more emits one event for each group of 50, in order.
+- event.observableIds — IDs of the newly-persisted observables, in insertion order. An event carries at most 1,000 IDs; a request that adds more emits one event for each group of 1,000, in order.
 - event.observableTypeKeys — type keys for the newly-persisted observables, one entry per observable, index-aligned with event.observableIds (e.g. "{ipv4Key}", "{fileHashKey}"). A type key repeats when several observables of the same type are added in one request. Custom observable types use a UUID key. Use this field in trigger conditions — KQL matches on any element.
 
 **Observable values are not included in the payload.** This preserves the invariant that users without Cases read access cannot observe case data through workflow triggers. To read the values after the trigger fires, pass event.caseId and event.observableIds to a cases.getObservables step. A cases.getCase step lists at most 50 observables of a case, so it can leave out the new ones.

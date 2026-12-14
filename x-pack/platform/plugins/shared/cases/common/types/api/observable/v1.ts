@@ -14,6 +14,7 @@ import {
   MAX_OBSERVABLES_FIND_PER_PAGE,
   MAX_OBSERVABLES_FIND_TYPE_KEYS,
   MAX_OBSERVABLES_PER_CASE,
+  MAX_OBSERVABLES_PER_EVENT,
   MIN_BULK_DELETE_OBSERVABLE_IDS,
   OBSERVABLE_ID_MAX_LENGTH,
   OBSERVABLE_SORT_FIELDS,
@@ -105,7 +106,7 @@ export const BulkGetObservablesRequestSchema = lazySchema(() =>
     observableIds: limitedArraySchema({
       codec: BoundedObservableIdSchema,
       min: 1,
-      max: MAX_OBSERVABLES_PER_CASE,
+      max: MAX_OBSERVABLES_PER_EVENT,
       fieldName: 'observableIds',
     }),
   })

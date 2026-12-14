@@ -10,7 +10,7 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { CaseObservable } from '../../bundled-types.gen';
 import * as i18n from '../translations';
-import { MAX_OBSERVABLES_PER_CASE, OBSERVABLE_ID_MAX_LENGTH } from '../../constants';
+import { MAX_OBSERVABLES_PER_EVENT, OBSERVABLE_ID_MAX_LENGTH } from '../../constants';
 import { CasesStepCaseIdSchema } from './shared';
 
 export const GetObservablesStepTypeId = 'cases.getObservables';
@@ -20,7 +20,7 @@ const ObservableIdsSchema = lazySchema(() =>
   z
     .array(z.string().min(1, 'observable_ids values are required').max(OBSERVABLE_ID_MAX_LENGTH))
     .min(1)
-    .max(MAX_OBSERVABLES_PER_CASE)
+    .max(MAX_OBSERVABLES_PER_EVENT)
 );
 
 const InputSchema = CasesStepCaseIdSchema.extend({
@@ -29,7 +29,7 @@ const InputSchema = CasesStepCaseIdSchema.extend({
 
 const OutputSchema = lazySchema(() =>
   z.object({
-    observables: z.array(CaseObservable).max(MAX_OBSERVABLES_PER_CASE),
+    observables: z.array(CaseObservable).max(MAX_OBSERVABLES_PER_EVENT),
   })
 );
 
