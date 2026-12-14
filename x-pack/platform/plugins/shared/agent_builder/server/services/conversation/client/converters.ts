@@ -12,6 +12,7 @@ import type {
   ConversationRound,
   ConversationRoundStep,
   ConversationAttachmentSummary,
+  ConversationListResult,
   ConversationWithoutRounds,
   CurrentUser,
   ToolResult,
@@ -35,10 +36,13 @@ import {
   isLegacyTodosStep,
   isTimelineEvent,
   normalizeConversationAccessControl,
+  createInternalError,
 } from '@kbn/agent-builder-common';
 import { TimelineEventType } from '@kbn/agent-builder-common/chat/timeline_events';
+import { isThread } from '@kbn/agent-builder-common';
 import { isInternalTool } from '@kbn/agent-builder-common/tools';
 import { getToolResultId } from '@kbn/agent-builder-server';
+import { MAX_RESULT_WINDOW } from '../../../../common/constants';
 import type { ExecutionPeek } from '../../execution/persistence';
 import type {
   ConversationPermissions,
@@ -47,6 +51,7 @@ import type {
 } from '../../../../common/http_api/conversations';
 import {
   hasConversationDeleteAccess,
+  hasConversationOwnerAccess,
   hasConversationRenameAccess,
   hasConversationUpdateAccessControlAccess,
 } from '../access_control';
@@ -288,8 +293,8 @@ export const fromEs = (
     existingAttachments && existingAttachments.length > 0
       ? existingAttachments
       : hasLegacyRoundAttachments
-      ? migrateRoundAttachments(deserializedRounds)
-      : [];
+        ? migrateRoundAttachments(deserializedRounds)
+        : [];
 
   const refsByRound =
     attachmentsForRefs.length > 0
@@ -324,21 +329,59 @@ export const fromEs = (
 const withPermissions = <T extends ConversationWithoutRounds>({
   conversation,
   user,
+  authorizingConversation = conversation,
 }: {
   conversation: T;
   user: CurrentUser;
+  authorizingConversation?: ConversationWithoutRounds;
 }): T & { permissions: ConversationPermissions } => {
+  const rename = hasConversationRenameAccess({ conversation: authorizingConversation, user });
+  const feedback = hasConversationOwnerAccess({ conversation, user });
+
+  if (isThread(conversation)) {
+    return {
+      ...conversation,
+      permissions: { rename, delete: false, update_access_control: false, feedback },
+    };
+  }
+
   return {
     ...conversation,
     permissions: {
-      rename: hasConversationRenameAccess({ conversation, user }),
+      rename,
       delete: hasConversationDeleteAccess({ conversation, user }),
-      update_access_control: hasConversationUpdateAccessControlAccess({
-        conversation,
-        user,
-      }),
+      update_access_control: hasConversationUpdateAccessControlAccess({ conversation, user }),
+      feedback,
     },
   };
+};
+
+const withParentOwner = <T extends ConversationWithoutRounds>(
+  conversation: T,
+  authorizingConversation?: ConversationWithoutRounds
+): T => {
+  const { parent_conversation: parentConversation } = conversation;
+
+  if (!isThread(conversation) || !parentConversation || !authorizingConversation) {
+    return conversation;
+  }
+
+  return {
+    ...conversation,
+    parent_conversation: { ...parentConversation, user: authorizingConversation.user },
+  };
+};
+
+const filterFeedback = <T extends ConversationWithoutRoundsWithPermissions>(
+  conversation: T
+): Omit<T, 'feedback'> => {
+  if (conversation.permissions.feedback) {
+    return conversation;
+  }
+
+  const { feedback: _feedback, ...conversationWithoutFeedback } = conversation;
+
+  return conversationWithoutFeedback;
 };
 
 /**
@@ -399,14 +442,19 @@ export const toResponseConversation = ({
   document,
   user,
   resolveTemplate,
+  authorizingConversation,
 }: {
   document: Document;
   user: CurrentUser;
   resolveTemplate: ConversationTemplateResolver;
+  authorizingConversation?: ConversationWithoutRounds;
 }): ConversationWithPermissions => {
-  const conversation = toConversationResponseFromDocument({ document, user, resolveTemplate });
+  const conversation = withParentOwner(
+    toConversationResponseFromDocument({ document, user, resolveTemplate }),
+    authorizingConversation
+  );
 
-  return withPermissions({ conversation, user });
+  return filterFeedback(withPermissions({ conversation, user, authorizingConversation }));
 };
 
 export const toResponseConversationWithoutRounds = ({
@@ -427,8 +475,50 @@ export const toResponseConversationWithoutRounds = ({
     resolveTemplate
   );
 
-  return withPermissions({ conversation, user });
+  return filterFeedback(withPermissions({ conversation, user }));
 };
+
+interface ConversationListEsResponse {
+  hits: {
+    total?: number | { value: number };
+    hits: Array<Partial<Document>>;
+  };
+}
+
+/** Maps a list or search response to `{ results, total }`. */
+export const toConversationListResult = ({
+  response,
+  user,
+  resolveTemplate,
+}: {
+  response: ConversationListEsResponse;
+  user: CurrentUser;
+  resolveTemplate: ConversationTemplateResolver;
+}): ConversationListResult => {
+  const hitsTotal = response.hits.total;
+  const total = Math.min(
+    typeof hitsTotal === 'number' ? hitsTotal : (hitsTotal?.value ?? 0),
+    MAX_RESULT_WINDOW
+  );
+
+  const results = response.hits.hits.map((hit) => {
+    if (!isConversationDocument(hit)) {
+      throw createInternalError('Conversation list search returned an incomplete hit');
+    }
+
+    return toResponseConversationWithoutRounds({ document: hit, user, resolveTemplate });
+  });
+
+  return { results, total };
+};
+
+/** Threads store no access control: their parent's decides. */
+const accessControlToEs = (
+  conversation: Pick<Conversation, 'access_control' | 'parent_conversation'>
+): Pick<ConversationProperties, 'access_control'> =>
+  isThread(conversation)
+    ? {}
+    : { access_control: normalizeConversationAccessControl(conversation.access_control) };
 
 export const toEs = (
   conversation: NormalizedConversation,
@@ -458,7 +548,7 @@ export const toEs = (
     pinned: undefined,
     pinned_by: conversation.pinned_by ?? [],
     read_only: conversation.read_only,
-    access_control: normalizeConversationAccessControl(conversation.access_control),
+    ...accessControlToEs(conversation),
     ...(conversation.origin ? { origin: conversation.origin } : {}),
     ...(conversation.workspace_id ? { workspace_id: conversation.workspace_id } : {}),
     ...(conversation.parent_conversation
@@ -594,7 +684,7 @@ export const createRequestToEs = ({
     read_by: [],
     pinned_by: [],
     read_only: conversation.read_only ?? false,
-    access_control: normalizeConversationAccessControl(conversation.access_control),
+    ...accessControlToEs(conversation),
     ...(conversation.origin ? { origin: conversation.origin } : {}),
     ...(conversation.workspace_id ? { workspace_id: conversation.workspace_id } : {}),
     // Cast metadata to storage type — see note in toEs.

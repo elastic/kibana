@@ -33,6 +33,9 @@ export const MIN_ZOOM = 0.2;
 /** Maximum zoom level the user can pan/zoom to */
 export const MAX_ZOOM = 3;
 
+/** Highest zoom when the view moves to a group that was just opened, so a small group is not blown up */
+export const OPENED_GROUP_MAX_ZOOM = 1;
+
 /** Duration of the fit view animation in milliseconds */
 export const FIT_VIEW_DURATION = 200;
 
@@ -50,6 +53,9 @@ export const DEFAULT_STROKE_WIDTH = 1;
 
 /** Width of the highlighted stroke */
 export const HIGHLIGHTED_STROKE_WIDTH = 2;
+
+/** Opacity of the calls between the services of an open group, until one of them is hovered or selected */
+export const FAINT_EDGE_OPACITY = 0.25;
 
 /** Default node size in pixels when measured dimensions are not available */
 export const DEFAULT_NODE_SIZE = 56;

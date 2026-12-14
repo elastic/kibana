@@ -24,6 +24,7 @@ export const McpCallToolParamsSchema = lazySchema(() =>
   z.object({
     name: z.string(),
     arguments: z.record(z.string(), z.any()).optional(),
+    includeMetadata: z.boolean().optional(),
   })
 );
 

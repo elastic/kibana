@@ -1,5 +1,5 @@
 {
-  "sha1": "0cb6386e89da5a7cb529e4b77c0dd0bb15797ea7",
+  "sha1": "e8926eabb55196078fad8ac55d7e2018ad334d5e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -71,6 +71,1210 @@
         "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/copy_integration.spec.ts",
         "line": 130,
         "column": 5
+      }
+    },
+    {
+      "id": "57114d849e1f975-cbb70278009f3c9",
+      "title": "Onboarding Authenticate and Deploy step policy cleanup same-package: removing a service updates the shared policy (PUT, not DELETE) for the surviving service — cleanup-only when survivor already deployed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_authenticate_and_deploy_step.spec.ts",
+        "line": 130,
+        "column": 20
+      }
+    },
+    {
+      "id": "57114d849e1f975-38c32bacf1bd50b",
+      "title": "Onboarding Authenticate and Deploy step agent-based cleanup: removing a service updates the shared package policy for the surviving service (PUT, not DELETE)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_authenticate_and_deploy_step.spec.ts",
+        "line": 227,
+        "column": 23
+      }
+    },
+    {
+      "id": "57114d849e1f975-8a982de270c8a77",
+      "title": "Onboarding Authenticate and Deploy step deploy fires POST /api/fleet/managed_integrations and shows success state",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_authenticate_and_deploy_step.spec.ts",
+        "line": 381,
+        "column": 8
+      }
+    },
+    {
+      "id": "57114d849e1f975-57aa2b50c5614a2",
+      "title": "Onboarding Authenticate and Deploy step ecf-only services: switching to agent-based warns first, then removes them on confirm",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_authenticate_and_deploy_step.spec.ts",
+        "line": 460,
+        "column": 11
+      }
+    },
+    {
+      "id": "57114d849e1f975-d4043bc05c92bda",
+      "title": "Onboarding Authenticate and Deploy step ecf-only services: switching back to managed does not bring back their ECF deployment",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_authenticate_and_deploy_step.spec.ts",
+        "line": 488,
+        "column": 24
+      }
+    },
+    {
+      "id": "57114d849e1f975-ca96ad2efdecf26",
+      "title": "Onboarding Authenticate and Deploy step ecf-only services: the deployment method cannot be changed when only they are selected",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_authenticate_and_deploy_step.spec.ts",
+        "line": 502,
+        "column": 24
+      }
+    },
+    {
+      "id": "6e5308a4d042c86-1fa71fd1e9b5e47",
+      "title": "Onboarding Authenticate and Deploy step — AWS identity federation flag OFF offers only access keys as an authentication method",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_aws_identity_federation_disabled.spec.ts",
+        "line": 39,
+        "column": 7
+      }
+    },
+    {
+      "id": "eec89c0fb3d82b2-d507e5e70302bb3",
+      "title": "Onboarding Authenticate and Deploy step — AWS identity federation flag ON offers identity federation as an authentication method",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_aws_identity_federation_enabled.spec.ts",
+        "line": 39,
+        "column": 7
+      }
+    },
+    {
+      "id": "21fb556afae7859-d796638c34e3e18",
+      "title": "Onboarding — dedicated index template for a custom dataset (managed integrations) turning the switch off sends the opt-out with the deploy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_dedicated_dataset_templates_mi.spec.ts",
+        "line": 61,
+        "column": 21
+      }
+    },
+    {
+      "id": "21fb556afae7859-a54ec2efd656ce9",
+      "title": "Onboarding — dedicated index template for a custom dataset (managed integrations) leaving the switch on says so in the request",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_dedicated_dataset_templates_mi.spec.ts",
+        "line": 74,
+        "column": 13
+      }
+    },
+    {
+      "id": "21fb556afae7859-59e669fe13270a6",
+      "title": "Onboarding — dedicated index template for a custom dataset (managed integrations) the switch is hidden for the generic dataset",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_dedicated_dataset_templates_mi.spec.ts",
+        "line": 84,
+        "column": 24
+      }
+    },
+    {
+      "id": "21fb556afae7859-a1d13d9b9bfcf41",
+      "title": "Onboarding — dedicated index template for a custom dataset (managed integrations) the choice survives closing and reopening the flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_dedicated_dataset_templates_mi.spec.ts",
+        "line": 92,
+        "column": 14
+      }
+    },
+    {
+      "id": "b0eae7801ceb4d5-5104cd94e33014e",
+      "title": "Onboarding — dedicated index templates for the global namespace (agent-based) the Next click that deploys also adds the namespace to the installed package",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_dedicated_namespace_templates_agent_based.spec.ts",
+        "line": 195,
+        "column": 71
+      }
+    },
+    {
+      "id": "b0eae7801ceb4d5-346f472573a964c",
+      "title": "Onboarding — dedicated index templates for the global namespace (agent-based) with the switch off, the deploy leaves the package alone",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_dedicated_namespace_templates_agent_based.spec.ts",
+        "line": 231,
+        "column": 15
+      }
+    },
+    {
+      "id": "ee7348c8984e1bc-6ca203ebee59e84",
+      "title": "Onboarding — dedicated index templates for the global namespace (managed integrations) a deploy with the switch on adds the namespace to the installed package",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_dedicated_namespace_templates_mi.spec.ts",
+        "line": 45,
+        "column": 15
+      }
+    },
+    {
+      "id": "ee7348c8984e1bc-8c50b2eae5eb343",
+      "title": "Onboarding — dedicated index templates for the global namespace (managed integrations) the switch survives going back to the settings step",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_dedicated_namespace_templates_mi.spec.ts",
+        "line": 73,
+        "column": 85
+      }
+    },
+    {
+      "id": "7c0b967765b7267-50a28b810a92189",
+      "title": "Onboarding drift detection and redeploy — agent-based agent-based dirty redeploy: service-var drift triggers package policy PUT and SO update",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_drift_agent_based.spec.ts",
+        "line": 80,
+        "column": 24
+      }
+    },
+    {
+      "id": "7c0b967765b7267-b506817b066e04d",
+      "title": "Onboarding drift detection and redeploy — agent-based agent-based clean return: no drift callout shown and Next enabled when session matches SO",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_drift_agent_based.spec.ts",
+        "line": 316,
+        "column": 7
+      }
+    },
+    {
+      "id": "7c0b967765b7267-7f05a389cd1e2a0",
+      "title": "Onboarding drift detection and redeploy — agent-based agent-based policy-selection drift: changed selectedAgentPolicyIds triggers callout and PUT carries new policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_drift_agent_based.spec.ts",
+        "line": 455,
+        "column": 18
+      }
+    },
+    {
+      "id": "2133bc461f052aa-da3974de9fdccf3",
+      "title": "Onboarding drift detection and redeploy — error handling drift check error: SO GET failure shows error callout, Retry re-fetches and recovers",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_drift_error.spec.ts",
+        "line": 96,
+        "column": 7
+      }
+    },
+    {
+      "id": "9b3bdda363de0aa-ddd157bc7d95bca",
+      "title": "Onboarding drift detection and redeploy — managed integrations service-var drift: callout shown and dirty redeploy fires PUT even when SO serviceVars was empty",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_drift_mi.spec.ts",
+        "line": 114,
+        "column": 26
+      }
+    },
+    {
+      "id": "9b3bdda363de0aa-809ece244e79d6d",
+      "title": "Onboarding drift detection and redeploy — managed integrations no drift on clean return: no callout shown, Next enabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_drift_mi.spec.ts",
+        "line": 258,
+        "column": 13
+      }
+    },
+    {
+      "id": "9b3bdda363de0aa-09fe40170377f69",
+      "title": "Onboarding drift detection and redeploy — managed integrations removing a deployed service does not trigger false drift",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_drift_mi.spec.ts",
+        "line": 318,
+        "column": 16
+      }
+    },
+    {
+      "id": "9b3bdda363de0aa-523282a35128e2d",
+      "title": "Onboarding drift detection and redeploy — managed integrations static-key replacement marks dirty immediately without SO re-fetch",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_drift_mi.spec.ts",
+        "line": 364,
+        "column": 25
+      }
+    },
+    {
+      "id": "9b3bdda363de0aa-dfd5e9b298881b5",
+      "title": "Onboarding drift detection and redeploy — managed integrations failed dirty redeploy keeps Retry visible and blocks Next",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_drift_mi.spec.ts",
+        "line": 529,
+        "column": 23
+      }
+    },
+    {
+      "id": "b3df4f0fd7c434d-917d88b3f6969ed",
+      "title": "Onboarding ECF Deployment Section pre-launch: ECF section is visible with launch button; no stack name field",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_ecf_deployment_section.spec.ts",
+        "line": 39,
+        "column": 8
+      }
+    },
+    {
+      "id": "b3df4f0fd7c434d-7e7ee2a63c9223c",
+      "title": "Onboarding ECF Deployment Section post-launch: accordion stays expanded with Done badge; stack name field is pre-filled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_ecf_deployment_section.spec.ts",
+        "line": 52,
+        "column": 24
+      }
+    },
+    {
+      "id": "b3df4f0fd7c434d-a180c0cddbd1be7",
+      "title": "Onboarding ECF Deployment Section post-launch: ECF version is displayed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_ecf_deployment_section.spec.ts",
+        "line": 81,
+        "column": 24
+      }
+    },
+    {
+      "id": "b3df4f0fd7c434d-be7cfaf857fe499",
+      "title": "Onboarding ECF Deployment Section post-launch: editing the stack name is written to session storage",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_ecf_deployment_section.spec.ts",
+        "line": 104,
+        "column": 22
+      }
+    },
+    {
+      "id": "b3df4f0fd7c434d-16c68e10f90f8d8",
+      "title": "Onboarding ECF Deployment Section post-launch: invalid stack name shows inline error; Next button stays enabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_ecf_deployment_section.spec.ts",
+        "line": 133,
+        "column": 5
+      }
+    },
+    {
+      "id": "912c75a64e81f04-cc5ebedbcad32a7",
+      "title": "Onboarding app — FF enabled renders the onboarding shell and navigates between steps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_ff_enabled.spec.ts",
+        "line": 16,
+        "column": 58
+      }
+    },
+    {
+      "id": "6f2d1873ccc86d2-35fabcf6bd8d405",
+      "title": "Onboarding — agent-based add a service to the existing package policy the added service goes into the first package policy with a PUT, not a new POST",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_policy_updates_agent_based.spec.ts",
+        "line": 39,
+        "column": 5
+      }
+    },
+    {
+      "id": "e86f82db66c6f5b-df9e267d31fd948",
+      "title": "Onboarding — managed integrations add a service to the existing package policy after a reload, the added service goes into the first policy with a PUT",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_policy_updates_mi.spec.ts",
+        "line": 23,
+        "column": 15
+      }
+    },
+    {
+      "id": "e86f82db66c6f5b-0359f2d9f65dda6",
+      "title": "Onboarding — managed integrations add a service to the existing package policy a failed update marks the deployment failed and Retry updates the same policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_policy_updates_mi.spec.ts",
+        "line": 46,
+        "column": 14
+      }
+    },
+    {
+      "id": "e86f82db66c6f5b-fdc284c7891dd2d",
+      "title": "Onboarding — managed integrations add a service to the existing package policy a duplicate with its own namespace gets its own policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_policy_updates_mi.spec.ts",
+        "line": 70,
+        "column": 13
+      }
+    },
+    {
+      "id": "e86f82db66c6f5b-166a9a3636d3a3e",
+      "title": "Onboarding — managed integrations add a service to the existing package policy changing the global namespace of a deployed flow updates the policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_policy_updates_mi.spec.ts",
+        "line": 92,
+        "column": 23
+      }
+    },
+    {
+      "id": "e86f82db66c6f5b-2ff2fa08bb6f90c",
+      "title": "Onboarding — managed integrations add a service to the existing package policy a duplicated service gets its own policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_policy_updates_mi.spec.ts",
+        "line": 111,
+        "column": 26
+      }
+    },
+    {
+      "id": "80a30f8a8393ac3-a53d3c997e401ad",
+      "title": "Onboarding Service Settings step — at least one source a stream-level var_group drives the log group fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_source_rule.spec.ts",
+        "line": 232,
+        "column": 26
+      }
+    },
+    {
+      "id": "80a30f8a8393ac3-0dc61bf45f30569",
+      "title": "Onboarding Service Settings step — at least one source CloudWatch logs input without a log group blocks Continue until one is set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_source_rule.spec.ts",
+        "line": 257,
+        "column": 63
+      }
+    },
+    {
+      "id": "80a30f8a8393ac3-d28c0b9314ba144",
+      "title": "Onboarding Service Settings step — at least one source a log group name prefix satisfies the CloudWatch source rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_source_rule.spec.ts",
+        "line": 291,
+        "column": 23
+      }
+    },
+    {
+      "id": "80a30f8a8393ac3-36265ae9268954f",
+      "title": "Onboarding Service Settings step — at least one source S3 toggle on requires a bucket ARN and keeps the manifest help text",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_source_rule.spec.ts",
+        "line": 312,
+        "column": 13
+      }
+    },
+    {
+      "id": "80a30f8a8393ac3-62c04cc1e2edd6d",
+      "title": "Onboarding Service Settings step — at least one source S3 toggle off requires a queue URL instead of the bucket ARN",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_source_rule.spec.ts",
+        "line": 287,
+        "column": 24
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-d690c39e0d1ddad",
+      "title": "Onboarding Service Settings step renders table with Service Name, Collects, Region columns",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 225,
+        "column": 11
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-f72710f03cf24bd",
+      "title": "Onboarding Service Settings step service count reflects selected services",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 251,
+        "column": 11
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-b378a963c4df4ed",
+      "title": "Onboarding Service Settings step search bar filters table rows by name",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 256,
+        "column": 13
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-2956b459ec7c36e",
+      "title": "Onboarding Service Settings step signal filter narrows table rows by signal type",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 268,
+        "column": 5
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-818859b95953429",
+      "title": "Onboarding Service Settings step global region shown in Region column; per-service override takes precedence",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 281,
+        "column": 11
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-ed15c4a849cdb2f",
+      "title": "Onboarding Service Settings step Continue is disabled without global region",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 314,
+        "column": 7
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-460531c01d3b8a9",
+      "title": "Onboarding Service Settings step region error shown only after touching and clearing the global region field",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 325,
+        "column": 5
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-bcb6047dcce319c",
+      "title": "Onboarding Service Settings step attention callout and badge shown when required flyout fields are empty",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 339,
+        "column": 7
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-f4a4ac0be8cbc8a",
+      "title": "Onboarding Service Settings step service with no required text vars shows no attention badge and does not block Continue",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 364,
+        "column": 20
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-1ed6de8ec7eda25",
+      "title": "Onboarding Service Settings step expand icon opens flyout for the correct service",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 370,
+        "column": 7
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-4b70180c407b02e",
+      "title": "Onboarding Service Settings step service name link also opens flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 394,
+        "column": 5
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-d7e7468ab70dac2",
+      "title": "Onboarding Service Settings step flyout shows transport toggle and required fields for dual-transport service",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 402,
+        "column": 11
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-1a46305fd2e1c43",
+      "title": "Onboarding Service Settings step flyout no longer shows AWS Region override field",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 435,
+        "column": 8
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-4d4709f0beee0fa",
+      "title": "Onboarding Service Settings step filling required field in flyout and saving unblocks Continue",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 447,
+        "column": 11
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-9057d3c5bb0a6fc",
+      "title": "Onboarding Service Settings step duplicate modal opens with correct service name in body copy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 486,
+        "column": 11
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-c6d0c8a9181be4a",
+      "title": "Onboarding Service Settings step duplicate modal pre-fills the name of the source policy plus \"[Duplicate]\"",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 497,
+        "column": 15
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-25d437bc50c6719",
+      "title": "Onboarding Service Settings step Cancel discards without adding a row or changing session storage",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 506,
+        "column": 24
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-ed1a6f74eb9d373",
+      "title": "Onboarding Service Settings step Add inserts a new row with the chosen name",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 522,
+        "column": 9
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-32562b2df667c0b",
+      "title": "Onboarding Service Settings step duplicate starts from the global namespace and keeps its own across reloads",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 560,
+        "column": 5
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-c914c823c45f006",
+      "title": "Onboarding Service Settings step duplicate row's config is independent from the original",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 602,
+        "column": 7
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-23966c6fe70d11e",
+      "title": "Onboarding Service Settings step duplicate row participates in attention callout and Continue readiness",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 630,
+        "column": 10
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-1c09b598260d274",
+      "title": "Onboarding Service Settings step Remove action is visible only on duplicate rows and removes the row",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 696,
+        "column": 5
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-87e5e55984bdd07",
+      "title": "Onboarding Service Settings step duplicate modal — Add is disabled until required fields are filled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 762,
+        "column": 24
+      }
+    },
+    {
+      "id": "8ee00d7945dd0a7-c59947b71a66577",
+      "title": "Onboarding Service Settings step duplicate modal — name collision shows error and blocks Add",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_service_settings_step.spec.ts",
+        "line": 790,
+        "column": 24
+      }
+    },
+    {
+      "id": "ab253b02d9453d2-fa1e9cfc4d4435c",
+      "title": "Onboarding services step renders step header, data schema cards and the service list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_services_step.spec.ts",
+        "line": 21,
+        "column": 14
+      }
+    },
+    {
+      "id": "ab253b02d9453d2-50a7d6b646f4edf",
+      "title": "Onboarding services step select and deselect a service",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_services_step.spec.ts",
+        "line": 36,
+        "column": 5
+      }
+    },
+    {
+      "id": "ab253b02d9453d2-7c841fb30b782af",
+      "title": "Onboarding services step select all and deselect all",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_services_step.spec.ts",
+        "line": 46,
+        "column": 74
+      }
+    },
+    {
+      "id": "ab253b02d9453d2-3cf6363f59cca14",
+      "title": "Onboarding services step Continue is disabled when no services are selected",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_services_step.spec.ts",
+        "line": 63,
+        "column": 24
+      }
+    },
+    {
+      "id": "ab253b02d9453d2-275006fe865896e",
+      "title": "Onboarding services step signal-type filter hides services with no matching signal",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_services_step.spec.ts",
+        "line": 73,
+        "column": 11
+      }
+    },
+    {
+      "id": "ab253b02d9453d2-6bd495d9301fbc2",
+      "title": "Onboarding services step ecf-only services: warns when one is selected",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_services_step.spec.ts",
+        "line": 94,
+        "column": 24
+      }
+    },
+    {
+      "id": "ab253b02d9453d2-7ef6e1241b16ce6",
+      "title": "Onboarding services step ecf-only services: cannot be selected while agent-based is the deployment method",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_services_step.spec.ts",
+        "line": 107,
+        "column": 11
+      }
+    },
+    {
+      "id": "22f34000b88a95b-c1d4903f431c19f",
+      "title": "Onboarding SO persistence Deploy fires SO POST with connector and provider, then navigates to detect-and-review",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_so_persist.spec.ts",
+        "line": 77,
+        "column": 22
+      }
+    },
+    {
+      "id": "22f34000b88a95b-2e1b1d68c38e79e",
+      "title": "Onboarding SO persistence ?deploymentId= resume lands on detect-and-review and keeps the param in the URL",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_so_persist.spec.ts",
+        "line": 163,
+        "column": 22
+      }
+    },
+    {
+      "id": "22f34000b88a95b-7e287296a5179c9",
+      "title": "Onboarding SO persistence static-keys ?deploymentId= resume renders the key form",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_so_persist.spec.ts",
+        "line": 195,
+        "column": 24
+      }
+    },
+    {
+      "id": "a03ab8c0e072895-aabe85f3646586c",
+      "title": "Onboarding — downstream step invalidation path 1 — service-settings indicator loses checkmark when selection changes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_step_invalidation.spec.ts",
+        "line": 48,
+        "column": 12
+      }
+    },
+    {
+      "id": "a03ab8c0e072895-2ff88bb5e118947",
+      "title": "Onboarding — downstream step invalidation path 2 — switching to agent-based marks service-settings incomplete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_step_invalidation.spec.ts",
+        "line": 70,
+        "column": 9
+      }
+    },
+    {
+      "id": "619dd8e08fd8807-3f20ef11fe76dae",
+      "title": "Onboarding resume with stored secrets — agent-based, static keys shows the stored keys and does not ask to re-enter credentials",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_stored_secrets_agent_based.spec.ts",
+        "line": 138,
+        "column": 7
+      }
+    },
+    {
+      "id": "619dd8e08fd8807-97f610f8aa28ffb",
+      "title": "Onboarding resume with stored secrets — agent-based, static keys replacing the stored keys makes Next redeploy with the new values",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_stored_secrets_agent_based.spec.ts",
+        "line": 144,
+        "column": 26
+      }
+    },
+    {
+      "id": "ae22daf04b90c2a-f73bee89d06d0ee",
+      "title": "Onboarding resume with stored secrets — managed integrations, static keys shows the stored keys as placeholders, not inputs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_stored_secrets_mi.spec.ts",
+        "line": 194,
+        "column": 20
+      }
+    },
+    {
+      "id": "ae22daf04b90c2a-885e7387eb6bbc3",
+      "title": "Onboarding resume with stored secrets — managed integrations, static keys a settings change redeploys without retyping and sends the stored refs back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_stored_secrets_mi.spec.ts",
+        "line": 209,
+        "column": 53
+      }
+    },
+    {
+      "id": "ae22daf04b90c2a-e8c096c72d81b38",
+      "title": "Onboarding resume with stored secrets — managed integrations, static keys replacing the keys alone redeploys, sending the new values",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_stored_secrets_mi.spec.ts",
+        "line": 232,
+        "column": 7
+      }
+    },
+    {
+      "id": "ae22daf04b90c2a-37c1e7946fe30f0",
+      "title": "Onboarding resume with stored secrets — managed integrations, static keys Keep the stored secrets goes back to the placeholders and clears the change",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_stored_secrets_mi.spec.ts",
+        "line": 279,
+        "column": 11
+      }
+    },
+    {
+      "id": "f1c3eb459a1dc64-56a3f1750542b4c",
+      "title": "Onboarding — adding a service in the same session reuses the stored keys the second service joins the first policy and keeps its secret refs, not typed keys",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding_stored_secrets_same_session.spec.ts",
+        "line": 69,
+        "column": 10
+      }
+    },
+    {
+      "id": "bc7b6d0428010be-96980b8d0419b2c",
+      "title": "Onboarding app — FF disabled (default) redirects away when onboarding feature flag is disabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout/ui/tests/ingest_hub/onboarding.spec.ts",
+        "line": 12,
+        "column": 14
       }
     },
     {

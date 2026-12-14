@@ -52,7 +52,8 @@ export const indexFleetEndpointPolicy = usageTracker.track(
     endpointPackageVersion?: string,
     agentPolicyName?: string,
     log?: ToolingLog,
-    spaceIds?: string[]
+    spaceIds?: string[],
+    monitoringEnabled: CreateAgentPolicyRequest['body']['monitoring_enabled'] = ['logs', 'metrics']
   ): Promise<IndexedFleetEndpointPolicyResponse> => {
     const response: IndexedFleetEndpointPolicyResponse = {
       integrationPolicies: [],
@@ -68,7 +69,7 @@ export const indexFleetEndpointPolicy = usageTracker.track(
         agentPolicyName || `Policy for ${policyName} (${Math.random().toString(36).substr(2, 5)})`,
       description: `Policy created with endpoint data generator (${policyName})`,
       namespace: spaceIds?.[0] ?? 'default',
-      monitoring_enabled: ['logs', 'metrics'],
+      monitoring_enabled: monitoringEnabled,
       space_ids: spaceIds,
     };
 

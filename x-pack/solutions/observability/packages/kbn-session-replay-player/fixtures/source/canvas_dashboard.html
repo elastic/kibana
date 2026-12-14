@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Shop: sales dashboard</title>
+  <style>
+    body { margin: 0; padding: 24px; font: 16px/1.4 system-ui, sans-serif; color: #1a1c21; }
+    .summary { color: #5a6270; margin: 4px 0 0; }
+    canvas { border: 1px solid #d3dae6; border-radius: 4px; display: block; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Sales dashboard</h1>
+  <p class="summary">Revenue per day, last seven days</p>
+  <canvas id="chart" width="360" height="180"></canvas>
+  <script>
+    var values = [30, 80, 55, 120, 90, 140, 70];
+    var context = document.getElementById('chart').getContext('2d');
+    context.fillStyle = '#0b64dd';
+    values.forEach(function (value, index) {
+      context.fillRect(20 + index * 48, 160 - value, 32, value);
+    });
+  </script>
+</body>
+</html>

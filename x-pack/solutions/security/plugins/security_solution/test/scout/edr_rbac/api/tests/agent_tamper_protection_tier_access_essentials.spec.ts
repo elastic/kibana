@@ -6,15 +6,10 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import {
-  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
-  agentPolicyRouteService,
-  type CreateAgentPolicyResponse,
-  type GetAgentPoliciesResponse,
-} from '@kbn/fleet-plugin/common';
+import { agentPolicyRouteService, type CreateAgentPolicyResponse } from '@kbn/fleet-plugin/common';
 import { PUBLIC_API_HEADERS } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import { apiTest, tags } from '../fixtures';
+import { apiTest, deleteAgentPoliciesNamed, tags } from '../fixtures';
 
 const NOT_ALLOWED_MESSAGE = 'Agent Tamper Protection is not allowed in current environment';
 
@@ -39,12 +34,7 @@ apiTest.describe(
     // Looked up by name so a policy that a regressed create request stored is removed as well.
     apiTest.afterEach(async ({ apiServices }) => {
       for (const name of policyNames.splice(0)) {
-        const { data } = await apiServices.fleet.agent_policies.get({
-          kuery: `${LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE}.name:"${name}"`,
-        });
-        for (const { id } of (data as GetAgentPoliciesResponse).items) {
-          await apiServices.fleet.agent_policies.delete(id);
-        }
+        await deleteAgentPoliciesNamed(apiServices, name);
       }
     });
 

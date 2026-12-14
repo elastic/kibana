@@ -6,10 +6,11 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { encode } from '@kbn/rison';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import type { ApplicationOverviewResponse } from '../../../common/types/overview';
+import { getSummariesReach } from '../../services/sessions/summaries_reach';
 import { getOtelOverview } from './otel/get_otel_overview';
 import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
 import {
@@ -20,6 +21,7 @@ import {
 
 jest.mock('./otel/get_otel_overview');
 jest.mock('./otel/get_otel_overview_kpis');
+jest.mock('../../services/sessions/summaries_reach');
 
 const mockedOtel = jest.mocked(getOtelOverview);
 
@@ -33,13 +35,47 @@ const RESPONSE = {
 
 const esClient = { search: jest.fn() };
 
+const REACH = {
+  until: Date.parse(END),
+  lagThresholdMs: 300_000,
+  from: Date.parse(START),
+  summarizedFrom: null,
+};
+
+/** A request context of a space whose settings select every remote cluster. */
+const remoteClustersCore = () => ({
+  elasticsearch: {
+    client: {
+      asCurrentUser: esClient,
+      asInternalUser: { cluster: { remoteInfo: jest.fn().mockResolvedValue({}) } },
+    },
+  },
+  savedObjects: {
+    client: {
+      get: jest.fn().mockResolvedValue({
+        attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+      }),
+    },
+  },
+  featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+});
+
+const withSummaries = { getSessionsServices: async () => ({ taskManager: {} }) };
+
 const include = (...values: string[]) => values.map((value) => ({ value, exclude: false }));
 const exclude = (...values: string[]) => values.map((value) => ({ value, exclude: true }));
 
 const runHandler = ({
   serviceName = 'shop',
   query = { start: START, end: END },
+  core = {
+    elasticsearch: { client: { asCurrentUser: esClient } },
+    featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+  },
+  sessionsServices = { getSessionsServices: async () => ({ taskManager: undefined }) },
 }: {
+  core?: object;
+  sessionsServices?: { getSessionsServices: () => Promise<{ taskManager: unknown }> };
   serviceName?: string;
   // As the schema parses it: the percentile is a number by now, and the time zone defaults to UTC.
   query?: { start: string; end: string; environment?: string; percentile?: number } & Partial<
@@ -51,17 +87,14 @@ const runHandler = ({
   ) => Promise<ApplicationOverviewResponse>;
   return handler({
     params: { path: { serviceName }, query: { timeZone: 'UTC', ...query } },
-    context: {
-      core: Promise.resolve({
-        elasticsearch: { client: { asCurrentUser: esClient } },
-        featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
-      }),
-    },
+    context: { core: Promise.resolve(core) },
     request: { events: { aborted$: NEVER } },
     plugins: {},
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    isCrossProjectSearch: () => false,
+    ...sessionsServices,
   });
 };
 
@@ -91,6 +124,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
   beforeEach(() => {
     jest.clearAllMocks();
     mockedOtel.mockResolvedValue(RESPONSE);
+    jest.mocked(getSummariesReach).mockResolvedValue(null);
   });
 
   it('searches the requested application with the current user and returns its Overview', async () => {
@@ -99,6 +133,34 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
     expect(mockedOtel).toHaveBeenCalledWith(
       expect.objectContaining({ serviceName: 'shop', esClient })
     );
+  });
+
+  it('reads the events alone when Task Manager is not there to tell how far the summaries reach', async () => {
+    await runHandler();
+
+    expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ summaries: null }));
+  });
+
+  it('reads the summaries as far as this cluster summaries task reaches', async () => {
+    jest.mocked(getSummariesReach).mockResolvedValue(REACH);
+
+    await runHandler({ sessionsServices: withSummaries });
+
+    expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ summaries: REACH }));
+  });
+
+  it("reads the events when remote clusters are searched, as this cluster's task says nothing of theirs", async () => {
+    jest.mocked(getSummariesReach).mockResolvedValue(REACH);
+
+    await runHandler({ core: remoteClustersCore(), sessionsServices: withSummaries });
+
+    expect(mockedOtel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        summaries: null,
+        indices: expect.objectContaining({ remoteClusters: ['*'] }),
+      })
+    );
+    expect(getSummariesReach).not.toHaveBeenCalled();
   });
 
   it('converts the ISO range to epoch milliseconds and passes an abort signal', async () => {
@@ -348,6 +410,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(getOtelOverviewKpis).mockResolvedValue({} as never);
+    jest.mocked(getSummariesReach).mockResolvedValue(null);
   });
 
   it('searches with the filters, the KQL and the percentile of the Overview', async () => {
@@ -374,6 +437,8 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
       },
       request: { events: { aborted$: NEVER } },
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
+      getSessionsServices: async () => ({ taskManager: undefined }),
     });
 
     expect(getOtelOverviewKpis).toHaveBeenCalledWith(
@@ -385,8 +450,38 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
         filters: { browser: include('Chrome'), pageUrl: exclude('/a') },
         kuery: expect.objectContaining({ bool: expect.anything() }),
         percentile: 95,
+        // Without Task Manager there are no summaries.
+        summaries: null,
       })
     );
+  });
+
+  const runKpis = (core: object, getSessionsServices: () => Promise<{ taskManager: unknown }>) =>
+    (route.handler as unknown as (resources: unknown) => Promise<unknown>)({
+      params: { path: { serviceName: 'shop' }, query: { start: START, end: END } },
+      context: { core: Promise.resolve(core) },
+      request: { events: { aborted$: NEVER } },
+      logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
+      getSessionsServices,
+    });
+
+  it('reads the summaries as far as this cluster summaries task reaches', async () => {
+    jest.mocked(getSummariesReach).mockResolvedValue(REACH);
+    const { elasticsearch, featureFlags } = remoteClustersCore();
+
+    await runKpis({ elasticsearch, featureFlags }, async () => ({ taskManager: {} }));
+
+    expect(getOtelOverviewKpis).toHaveBeenCalledWith(expect.objectContaining({ summaries: REACH }));
+  });
+
+  it('reads the events when remote clusters are searched', async () => {
+    jest.mocked(getSummariesReach).mockResolvedValue(REACH);
+
+    await runKpis(remoteClustersCore(), async () => ({ taskManager: {} }));
+
+    expect(getOtelOverviewKpis).toHaveBeenCalledWith(expect.objectContaining({ summaries: null }));
+    expect(getSummariesReach).not.toHaveBeenCalled();
   });
 
   it('takes the percentiles the Overview offers, and the page filters', () => {

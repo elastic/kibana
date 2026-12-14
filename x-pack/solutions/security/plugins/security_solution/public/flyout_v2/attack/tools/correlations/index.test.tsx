@@ -23,20 +23,6 @@ jest.mock('react-router-dom', () => {
 jest.mock('../../../document/tools/correlations/hooks/use_paginated_alerts');
 jest.mock('../../../../detections/containers/detection_engine/alerts/use_alerts_privileges');
 jest.mock('../../../../common/hooks/is_in_security_app');
-jest.mock('@kbn/expandable-flyout', () => ({
-  useExpandableFlyoutApi: jest.fn().mockReturnValue({
-    openPreviewPanel: jest.fn(),
-    closeFlyout: jest.fn(),
-    openFlyout: jest.fn(),
-    openLeftPanel: jest.fn(),
-    openRightPanel: jest.fn(),
-    closeLeftPanel: jest.fn(),
-    closeRightPanel: jest.fn(),
-    closePreviewPanel: jest.fn(),
-    previousPreviewPanel: jest.fn(),
-    state: undefined,
-  }),
-}));
 jest.mock('../../../../common/components/user_privileges', () => ({
   useUserPrivileges: () => ({
     timelinePrivileges: { read: true },

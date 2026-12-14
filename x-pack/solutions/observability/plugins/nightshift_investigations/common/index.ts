@@ -21,6 +21,7 @@ export {
   EXTERNAL_ALERT_SOURCE,
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
 } from './automation_limits';
+export { isSlackChannelId, parseSlackChannelInput } from './slack_channel';
 export { isScheduleOnlyAutomation } from './automation_run';
 export { parsePresetSchedule, presetScheduleSchema } from './automation_schedule';
 export type { PresetSchedule } from './automation_schedule';
@@ -56,6 +57,7 @@ export {
   MAX_ALERTS_PER_INVESTIGATION,
   MAX_INVESTIGATION_NOTIFICATIONS,
   MAX_V2_ALERT_DATA_LENGTH,
+  notificationPhaseSchema,
   v2AlertSnapshotSchema,
 } from './schemas';
 
@@ -141,6 +143,9 @@ export interface StartInvestigationResponse {
 
 export const NIGHTSHIFT_INVESTIGATION_AGENT_ID = 'nightshift.investigation';
 
+export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID =
+  'significant-events.decision-tree-reinforcement';
+
 /** Answers one telemetry question from the sandbox without running an investigation. */
 export const NIGHTSHIFT_ASSISTANT_AGENT_ID = 'nightshift.assistant';
 
@@ -200,6 +205,12 @@ export {
   type PutSandboxAllowlistRequest,
   type PutSandboxAllowlistResponse,
 } from './sandbox_allowlist';
+export {
+  SANDBOX_SESSION_FINISH_API_PATH,
+  MAX_SANDBOX_FINISH_REASON_LENGTH,
+  type FinishSandboxSessionRequest,
+  type FinishSandboxSessionResponse,
+} from './sandbox_session';
 export {
   CUSTOM_CONTEXT_API_PATH,
   MAX_CUSTOM_CONTEXT_SNIPPET_LENGTH,
@@ -300,6 +311,8 @@ export {
   type KnowledgePurgePreview,
   type KnowledgePurgeResult,
   type KnowledgePurgeScope,
+  type KnowledgePurgeStatus,
+  KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES,
 } from './purge';
 
 export {

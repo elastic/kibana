@@ -13,6 +13,7 @@ import type {
 const createSetupMock: () => jest.Mocked<WorkflowsExtensionsPublicPluginSetup> = () => {
   return {
     registerStepDefinition: jest.fn(),
+    registerStepDefinitions: jest.fn(),
     registerTriggerDefinition: jest.fn(),
   };
 };

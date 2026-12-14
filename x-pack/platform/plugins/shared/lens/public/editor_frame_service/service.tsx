@@ -7,22 +7,14 @@
 
 import React from 'react';
 import type { CoreStart, IUiSettingsClient } from '@kbn/core/public';
-import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/public';
-import type { ExpressionsSetup, ExpressionsStart } from '@kbn/expressions-plugin/public';
-import type { EmbeddableSetup, EmbeddableStart } from '@kbn/embeddable-plugin/public';
-import type {
-  DataPublicPluginSetup,
-  DataPublicPluginStart,
-  TimefilterContract,
-} from '@kbn/data-plugin/public';
+import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
+import type { EmbeddableStart } from '@kbn/embeddable-plugin/public';
+import type { DataPublicPluginStart, TimefilterContract } from '@kbn/data-plugin/public';
 import type { DataViewsContract } from '@kbn/data-views-plugin/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { ChartsPluginSetup } from '@kbn/charts-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
-import type {
-  DataViewsPublicPluginSetup,
-  DataViewsPublicPluginStart,
-} from '@kbn/data-views-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
+import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { EventAnnotationServiceType } from '@kbn/event-annotation-plugin/public';
 import { css } from '@emotion/react';
 import type {
@@ -33,15 +25,6 @@ import type {
   EditorFrameInstance,
   EditorFrameStart,
 } from '@kbn/lens-common';
-
-export interface EditorFrameSetupPlugins {
-  data: DataPublicPluginSetup;
-  embeddable?: EmbeddableSetup;
-  expressions: ExpressionsSetup;
-  charts: ChartsPluginSetup;
-  usageCollection?: UsageCollectionSetup;
-  dataViews: DataViewsPublicPluginSetup;
-}
 
 export interface EditorFrameStartPlugins {
   uiActions: UiActionsStart;

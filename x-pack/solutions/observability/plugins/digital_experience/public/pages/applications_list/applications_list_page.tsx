@@ -10,15 +10,11 @@ import {
   EuiButton,
   EuiEmptyPrompt,
   EuiFieldSearch,
-  EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
-  EuiNotificationBadge,
   EuiPageSection,
   EuiSpacer,
-  EuiTab,
-  EuiTabs,
 } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
@@ -31,28 +27,38 @@ import type {
   ApplicationType,
   PageLoadsOverTime,
 } from '../../../common/types/applications';
+import { ApplicationTabToolbar } from '../../components/application_tab_toolbar';
 import { ColumnSelector } from '../../components/column_selector';
-import { EnvironmentFilter } from '../../components/environment_filter';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { MobileOnboardingPrompt } from '../../components/mobile_onboarding_prompt';
 import { MobileUnreadableDataPrompt } from '../../components/mobile_unreadable_data_prompt';
-import { TimeRangePicker } from '../../components/time_range_picker';
 import {
   APPLICATIONS_LIST_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
 } from '../../ebt_constants';
+import { MobileSummariesCallout } from '../application_details/mobile_overview/mobile_summaries_callout';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
+import { useCreateAlert } from '../alerts/create_alert_context';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useApplicationType } from '../../hooks/use_application_type';
 import { useEnvironment } from '../../hooks/use_environment';
+import { RemoteClustersCallout } from '../../components/remote_clusters/remote_clusters_callout';
 import { useFormatters } from '../../hooks/use_formatters';
+import { useRemoteClustersSettingsMenu } from '../../hooks/use_remote_clusters_settings_menu';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { usePlatformFilter } from '../../hooks/use_platform_filter';
 import { useSourceFilter } from '../../hooks/use_source_filter';
+import { useDateRange } from '../../hooks/use_date_range';
 import { useTimeRange } from '../../hooks/use_time_range';
-import { APPLICATIONS_LABEL } from '../../labels';
+import {
+  APPLICATIONS_LABEL,
+  INGEST_FAILED_LABEL,
+  INGEST_MISSING_PRIVILEGES_LABEL,
+  INGEST_REMOTE_LABEL,
+} from '../../labels';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { toTimeRangeQuery } from '../../utils/time_range_query';
+import type { IngestColumnState } from './components/ingest_column';
 import { MobileApplicationsTable } from './mobile/mobile_applications_table';
 import { MobileAvailabilityCallOut } from './mobile/mobile_availability_callout';
 import { PlatformFilter } from './mobile/platform_filter';
@@ -63,12 +69,15 @@ import {
   isWebApplication,
   mobileApplicationsMatching,
 } from './utils/filter_applications';
+import { ingestChartPoints, toIngestLookup, totalIngest } from './utils/ingest';
 import {
   pageLoadsOfSources,
   sessionsOfSource,
   summarizeApplications,
 } from './utils/summarize_applications';
+import type { IngestSummary } from './web/applications_summary_panel';
 import { ApplicationsSummaryPanel } from './web/applications_summary_panel';
+import { IngestChart } from './web/ingest_chart';
 import { PageLoadsChart } from './web/page_loads_chart';
 import { SessionsSourceStatus } from './web/sessions_source_status';
 import { SourceFilter } from './web/source_filter';
@@ -233,6 +242,22 @@ const SESSIONS_REBUILDING_MESSAGE = i18n.translate(
   { defaultMessage: 'EDOT Browser applications show up here as sessions are built.' }
 );
 
+const NO_MOBILE_SESSIONS_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.applications.noMobileSessions',
+  {
+    defaultMessage:
+      'EDOT Android and EDOT iOS applications show up here once mobile sessions are set up.',
+  }
+);
+
+const MOBILE_SESSIONS_REBUILDING_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.applications.mobileSessionsRebuilding',
+  {
+    defaultMessage:
+      'EDOT Android and EDOT iOS applications show up here as mobile sessions are built.',
+  }
+);
+
 const NO_PAGE_LOADS: Pick<PageLoadsOverTime, ApplicationSource> = { otel: [], classic: [] };
 
 const APPLICATION_TYPE_LABELS: Record<ApplicationType, string> = {
@@ -245,7 +270,9 @@ const APPLICATION_TYPE_LABELS: Record<ApplicationType, string> = {
 export function ApplicationsListPage() {
   const { ux } = useKibanaServices();
   const { timeRange, setTimeRange } = useTimeRange();
+  const { start: rangeStart } = useDateRange();
   const formatters = useFormatters();
+  const remoteClustersSettings = useRemoteClustersSettingsMenu();
   const { timeZone } = formatters;
   const { environment, setEnvironment } = useEnvironment();
   const { sourceFilter, setSourceFilter } = useSourceFilter();
@@ -274,41 +301,90 @@ export function ApplicationsListPage() {
   // Nothing has been fetched before the first request starts.
   const isLoading = loading || (!response && !error);
 
-  const hasWebApplications = response?.applications.some(isWebApplication) ?? false;
-  const hasMobileApplications = response?.applications.some(isMobileApplication) ?? false;
-  const unavailableSources = response?.unavailableSources ?? [];
-  const hasWebFailures = unavailableSources.length > 0;
-  const typeWithData =
-    !hasWebApplications && !hasWebFailures && hasMobileApplications
-      ? APPLICATION_TYPE.mobile
-      : APPLICATION_TYPE.web;
-  const selectedType = applicationType ?? typeWithData;
-  const isMobileTab = selectedType === APPLICATION_TYPE.mobile;
-
-  // Sessions are web only, so the Mobile tab the URL picks requests no status; the one the list
-  // opens by itself does, to fetch again once sessions are built
+  // Both tabs read sessions, so the status is requested on either.
   const {
     status: sessionsStatus,
     refresh: refreshSessionsStatus,
     enable: enableSessions,
     enabling: enablingSessions,
     enableError: enableSessionsError,
-  } = useSessionsStatus({ enabled: applicationType !== APPLICATION_TYPE.mobile });
+  } = useSessionsStatus();
   // Once sessions are set up and built, the list has applications it was fetched without.
   const sessionsReady = sessionsStatus
     ? sessionsStatus.installed && !sessionsStatus.rebuilding
     : undefined;
-  // Unknown on the Mobile tab the URL picks, where sessions may still need setting up
-  const mayNeedSessionsSetup =
-    sessionsReady === false ||
-    (sessionsReady === undefined && applicationType === APPLICATION_TYPE.mobile);
+  const mobileSessionsReady = sessionsStatus
+    ? sessionsStatus.mobile.installed && !sessionsStatus.mobile.rebuilding
+    : undefined;
+
+  const hasWebApplications = response?.applications.some(isWebApplication) ?? false;
+  const hasMobileApplications = response?.applications.some(isMobileApplication) ?? false;
+  const unavailableSources = response?.unavailableSources ?? [];
+  const hasWebFailures = unavailableSources.length > 0;
+  // Mobile apps are listed from their summaries, so before those are ready the mobile events say
+  // there are some.
+  const hasMobileData =
+    hasMobileApplications ||
+    (mobileSessionsReady === false && sessionsStatus?.mobileHasEvents === true);
+  const typeWithData =
+    !hasWebApplications && !hasWebFailures && hasMobileData
+      ? APPLICATION_TYPE.mobile
+      : APPLICATION_TYPE.web;
+  const selectedType = applicationType ?? typeWithData;
+  const isMobileTab = selectedType === APPLICATION_TYPE.mobile;
+
+  // Apart from the list, which shows its rows without waiting, and for the shown tab only: ingest
+  // counts every document of the time range. Each value keeps what it was fetched for, so the rows
+  // never show the estimates of another range, environment or tab while the next ones load.
+  const ingestKey = JSON.stringify([timeRange, environment, timeZone, selectedType]);
+  const {
+    value: ingestValue,
+    loading: ingestLoading,
+    error: ingestError,
+    refresh: refreshIngest,
+  } = useAbortableAsync(
+    async ({ signal }) => ({
+      key: ingestKey,
+      response: await apiClient.fetch('GET /internal/digital_experience/applications/ingest', {
+        signal,
+        params: {
+          query: {
+            ...toTimeRangeQuery(timeRange, environment, timeZone),
+            applicationType: selectedType,
+          },
+        },
+      }),
+    }),
+    [apiClient, ingestKey, timeRange, environment, timeZone, selectedType],
+    { unsetValueOnError: true }
+  );
+  const ingestResponse = ingestValue?.key === ingestKey ? ingestValue.response : undefined;
+  const isIngestLoading = ingestLoading || (!ingestResponse && !ingestError);
+  const ingestState = useMemo<IngestColumnState>(
+    () => ({
+      lookup: ingestResponse ? toIngestLookup(ingestResponse) : undefined,
+      isLoading: isIngestLoading,
+      notes: [
+        ...(ingestResponse?.missingPrivileges ? [INGEST_MISSING_PRIVILEGES_LABEL] : []),
+        ...(ingestResponse?.skippedRemoteIndices ? [INGEST_REMOTE_LABEL] : []),
+        ...(ingestError || ingestResponse?.hasFailures ? [INGEST_FAILED_LABEL] : []),
+      ],
+    }),
+    [ingestResponse, isIngestLoading, ingestError]
+  );
+
   const wereSessionsReady = useRef(sessionsReady);
+  const wereMobileSessionsReady = useRef(mobileSessionsReady);
   useEffect(() => {
-    if (wereSessionsReady.current === false && sessionsReady) {
+    const becameReady =
+      (wereSessionsReady.current === false && sessionsReady) ||
+      (wereMobileSessionsReady.current === false && mobileSessionsReady);
+    if (becameReady) {
       refresh();
     }
     wereSessionsReady.current = sessionsReady;
-  }, [sessionsReady, refresh]);
+    wereMobileSessionsReady.current = mobileSessionsReady;
+  }, [sessionsReady, mobileSessionsReady, refresh]);
 
   // Serverless has no ux plugin and no Classic RUM data; known on the first render, so the filter
   // row doesn't change once the data loads.
@@ -318,23 +394,23 @@ export function ApplicationsListPage() {
   // place of the setup docs or the environment's empty state, and of the partial access warning.
   const showsMobileUnreadableDataPrompt =
     mobileAvailability === 'partial' && !hasMobileApplications;
-  // Web and mobile applications have their own tab when both have something to show (web rows, a
-  // web retry or sessions maybe still to set up or build, and mobile rows), for the mobile retry or
-  // unreadable data prompt whatever the web, and
-  // when the URL picks the type without data, e.g. for the mobile setup docs, with a tab back. The
-  // type that alone has data shows no empty tab, e.g. back from a mobile application.
-  const showsTabs =
-    mobileAvailability === 'unavailable' ||
-    showsMobileUnreadableDataPrompt ||
-    ((hasWebApplications || hasWebFailures || mayNeedSessionsSetup) && hasMobileApplications) ||
-    (response !== undefined && applicationType !== undefined && applicationType !== typeWithData);
-  // A refresh checks the sessions status again, on the Web tab only: sessions are web only
+  const { canReadAlerts } = useCreateAlert();
+  const { value: activeAlertsResponse, refresh: refreshActiveAlerts } = useAbortableAsync(
+    async ({ signal }) =>
+      canReadAlerts
+        ? apiClient.fetch('GET /internal/digital_experience/alerts/active', { signal })
+        : undefined,
+    [apiClient, canReadAlerts],
+    { unsetValueOnError: true }
+  );
+  const activeAlertCounts = activeAlertsResponse?.countsByServiceName;
+
   const refreshAll = useCallback(() => {
     refresh();
-    if (!isMobileTab) {
-      refreshSessionsStatus();
-    }
-  }, [refresh, refreshSessionsStatus, isMobileTab]);
+    refreshIngest();
+    refreshActiveAlerts();
+    refreshSessionsStatus();
+  }, [refresh, refreshIngest, refreshActiveAlerts, refreshSessionsStatus]);
   // A filter in the URL is ignored where its control isn't shown, so it can't hide rows, narrow the
   // other tab's count or follow its links: the source only on the Web tab (and not on serverless),
   // the platform only on the Mobile tab, whatever a shared link or a link back carries.
@@ -367,16 +443,31 @@ export function ApplicationsListPage() {
 
   // The summary and the chart cover the same rows: every source's, without the search, which only
   // narrows the table.
-  const summary = useMemo(
+  const summarizedApplications = useMemo(
     () =>
-      summarizeApplications(
-        applicationsMatching({
-          applications: response?.applications ?? [],
-          source: selectedSource,
-          search: '',
-        })
-      ),
+      applicationsMatching({
+        applications: response?.applications ?? [],
+        source: selectedSource,
+        search: '',
+      }),
     [response, selectedSource]
+  );
+  const summary = useMemo(
+    () => summarizeApplications(summarizedApplications),
+    [summarizedApplications]
+  );
+  const ingestSummary = useMemo<IngestSummary>(
+    () => ({
+      // The Web tab's: mobile applications are EDOT data too, but have their own tab.
+      bytes: totalIngest(ingestState.lookup, summarizedApplications.filter(isWebApplication)),
+      isLoading: ingestState.isLoading,
+      notes: ingestState.notes,
+    }),
+    [ingestState, summarizedApplications]
+  );
+  const ingestChartData = useMemo(
+    () => (ingestResponse ? ingestChartPoints(ingestResponse.overTime, selectedSource) : []),
+    [ingestResponse, selectedSource]
   );
   const pageLoadsOfResponse = response?.pageLoadsOverTime ?? NO_PAGE_LOADS;
   const pageLoadsOverTime = useMemo(
@@ -472,6 +563,12 @@ export function ApplicationsListPage() {
     if (hasMobileApplications) {
       return NO_MOBILE_MATCHES_MESSAGE;
     }
+    // There are mobile events, but not their summaries yet: the callout above says why.
+    if (mobileSessionsReady === false && sessionsStatus?.mobileHasEvents === true) {
+      return sessionsStatus.mobile.installed
+        ? MOBILE_SESSIONS_REBUILDING_MESSAGE
+        : NO_MOBILE_SESSIONS_MESSAGE;
+    }
     if (showsMobileUnreadableDataPrompt) {
       return (
         <MobileUnreadableDataPrompt
@@ -498,42 +595,46 @@ export function ApplicationsListPage() {
     );
   };
 
+  // Both tabs show before the data is known, so the header keeps its height once it loads; a type
+  // without applications shows its setup docs.
+  const counts: Record<ApplicationType, number> = { web: items.length, mobile: mobileItems.length };
+  const tabs = APPLICATION_TYPES.map((type) => ({
+    id: type,
+    label: APPLICATION_TYPE_LABELS[type],
+    isSelected: type === selectedType,
+    onClick: () => setApplicationType(type),
+    badge: response ? counts[type] : undefined,
+    'data-test-subj': `digitalExperienceApplicationTypeTab-${type}`,
+  }));
+
   return (
     <>
-      <AppHeader title={APPLICATIONS_LABEL} />
+      <AppHeader
+        title={APPLICATIONS_LABEL}
+        tabs={tabs}
+        menu={
+          remoteClustersSettings.menuItem ? { items: [remoteClustersSettings.menuItem] } : undefined
+        }
+      />
+      {remoteClustersSettings.flyout}
       <EuiPageSection paddingSize="m" restrictWidth={false}>
-        <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <TimeRangePicker onRefresh={refreshAll} />
-          </EuiFlexItem>
-        </EuiFlexGroup>
+        {/* The environment and the source or platform narrow the summary and charts too. */}
+        <ApplicationTabToolbar
+          environments={response?.environments}
+          isLoading={isLoading}
+          onRefresh={refreshAll}
+          filters={
+            isMobileTab ? (
+              <PlatformFilter selected={platformFilter} onChange={setPlatformFilter} />
+            ) : (
+              canFilterBySource && (
+                <SourceFilter selected={sourceFilter} onChange={setSourceFilter} />
+              )
+            )
+          }
+        />
         <EuiSpacer size="m" />
-        {showsTabs && (
-          <>
-            <EuiTabs data-test-subj="digitalExperienceApplicationTypeTabs">
-              {APPLICATION_TYPES.map((type) => (
-                <EuiTab
-                  key={type}
-                  data-test-subj={`digitalExperienceApplicationTypeTab-${type}`}
-                  {...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-                    element: APPLICATIONS_LIST_EBT_ELEMENTS.APPLICATION_TYPE_TAB,
-                  })}
-                  isSelected={type === selectedType}
-                  onClick={() => setApplicationType(type)}
-                  append={
-                    <EuiNotificationBadge color="subdued">
-                      {type === APPLICATION_TYPE.mobile ? mobileItems.length : items.length}
-                    </EuiNotificationBadge>
-                  }
-                >
-                  {APPLICATION_TYPE_LABELS[type]}
-                </EuiTab>
-              ))}
-            </EuiTabs>
-            <EuiSpacer size="m" />
-          </>
-        )}
+        <RemoteClustersCallout />
         {showsSessionsStatus && (
           <SessionsSourceStatus
             status={sessionsStatus}
@@ -545,6 +646,9 @@ export function ApplicationsListPage() {
             enabling={enablingSessions}
             enableError={enableSessionsError}
           />
+        )}
+        {isMobileTab && (
+          <MobileSummariesCallout status={sessionsStatus?.mobile} rangeStart={rangeStart} />
         )}
         {!isMobileTab && unavailableSources.length > 0 && (
           <>
@@ -566,35 +670,36 @@ export function ApplicationsListPage() {
         )}
         {!isMobileTab && (
           <>
-            <ApplicationsSummaryPanel summary={summary} isLoading={isLoading} />
-            <EuiSpacer size="m" />
-            <PageLoadsChart
-              pageLoads={pageLoadsOverTime}
-              sessions={sessionsOverTime}
-              histogram={response?.pageLoadsOverTime.histogram}
+            <ApplicationsSummaryPanel
+              summary={summary}
               isLoading={isLoading}
-              onTimeRangeSelect={setTimeRange}
+              ingest={ingestSummary}
             />
+            <EuiSpacer size="m" />
+            <EuiFlexGroup gutterSize="m">
+              <EuiFlexItem>
+                <PageLoadsChart
+                  pageLoads={pageLoadsOverTime}
+                  sessions={sessionsOverTime}
+                  histogram={response?.pageLoadsOverTime.histogram}
+                  isLoading={isLoading}
+                  onTimeRangeSelect={setTimeRange}
+                />
+              </EuiFlexItem>
+              <EuiFlexItem>
+                <IngestChart
+                  points={ingestChartData}
+                  histogram={ingestResponse?.overTime.histogram}
+                  isLoading={isIngestLoading}
+                  notes={ingestState.notes}
+                  onTimeRangeSelect={setTimeRange}
+                />
+              </EuiFlexItem>
+            </EuiFlexGroup>
             <EuiSpacer size="m" />
           </>
         )}
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiFilterGroup>
-              <EnvironmentFilter
-                environments={response?.environments ?? []}
-                selected={environment}
-                onChange={setEnvironment}
-                isLoading={isLoading}
-              />
-              {!isMobileTab && canFilterBySource && (
-                <SourceFilter selected={sourceFilter} onChange={setSourceFilter} />
-              )}
-              {isMobileTab && (
-                <PlatformFilter selected={platformFilter} onChange={setPlatformFilter} />
-              )}
-            </EuiFilterGroup>
-          </EuiFlexItem>
           <EuiFlexItem>
             <EuiFieldSearch
               fullWidth
@@ -623,6 +728,8 @@ export function ApplicationsListPage() {
             searchTerm={searchTerm}
             isLoading={isLoading}
             noItemsMessage={getMobileNoItemsMessage()}
+            ingest={ingestState}
+            activeAlertCounts={activeAlertCounts}
           />
         ) : (
           <WebApplicationsTable
@@ -632,6 +739,8 @@ export function ApplicationsListPage() {
             noItemsMessage={getWebNoItemsMessage()}
             visibleColumns={visibleColumns}
             onShowClassicData={showClassicData}
+            ingest={ingestState}
+            activeAlertCounts={activeAlertCounts}
           />
         )}
       </EuiPageSection>
