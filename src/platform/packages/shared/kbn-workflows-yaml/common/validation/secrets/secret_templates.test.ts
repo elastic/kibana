@@ -44,6 +44,9 @@ describe('analyzeSecretsInText', () => {
     { text: '{{ secrets }}', names: [] },
     // A text that does not parse is searched for the names it writes.
     { text: '{{ secrets.token ', names: ['token'] },
+    // A quoted `}}`, or a whole expression in quotes, does not end the expression around it.
+    { text: '{{ "}}" | append: secrets.token | upcase }}', names: ['token'] },
+    { text: '{{ "}}{{ secrets.token }}" | append: secrets.token | upcase }}', names: ['token'] },
   ])('reports the secrets not used as they are in $text', ({ text, names }) => {
     expect(analyzeSecretsInText(text)).toEqual({ names, transformsSecrets: true });
   });

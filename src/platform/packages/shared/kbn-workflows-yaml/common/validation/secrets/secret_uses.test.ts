@@ -54,6 +54,30 @@ describe('findSecretUses', () => {
     expect(uses[0].problem).toBeUndefined();
   });
 
+  it('finds the fallback steps of the workflow as steps, and the rest of its settings as a section', () => {
+    const uses = findUses(`settings:
+  on-failure:
+    retry:
+      delay: "{{ secrets.token }}"
+    fallback:
+      - name: alert
+        type: http
+        with:
+          url: "{{ secrets.token }}"
+`);
+
+    expect(uses).toEqual([
+      expect.objectContaining({
+        place: { kind: 'section', section: 'settings' },
+        problem: 'misplaced',
+      }),
+      expect.objectContaining({
+        place: { kind: 'step-input', stepName: 'alert', stepType: 'http' },
+      }),
+    ]);
+    expect(uses[1].problem).toBeUndefined();
+  });
+
   it.each([
     {
       where: 'the inputs of a step that cannot use secrets',
@@ -122,6 +146,18 @@ describe('findSecretUses', () => {
 `);
 
     expect(uses).toEqual([expect.objectContaining({ problem: 'misplaced' })]);
+  });
+
+  it('ignores a text that only mentions the word, even next to a text that does not parse', () => {
+    const uses = findUses(`steps:
+  - name: log
+    type: console
+    with:
+      message: "{{ broken | }}"
+      note: "{{ inputs.secrets.token }} see secrets.yaml"
+`);
+
+    expect(uses).toEqual([]);
   });
 
   it('ignores keys, which are not rendered', () => {

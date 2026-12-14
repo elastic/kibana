@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { stringify } from 'yaml';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import {
   SECRET_NAME_MAX_LENGTH,
@@ -134,12 +135,15 @@ describe('loadWorkflowSecrets', () => {
 
   const load = ({
     steps,
+    yaml,
     secretsStart,
     spaceId = 'space-1',
     isTestRun = false,
     context = {},
   }: {
     steps: WorkflowYaml['steps'];
+    /** The YAML the definition was parsed from, when it is not written as the definition is. */
+    yaml?: string;
     secretsStart?: SecretsPluginStart;
     spaceId?: string;
     isTestRun?: boolean;
@@ -158,6 +162,7 @@ describe('loadWorkflowSecrets', () => {
         workflowId: 'workflow-1',
         spaceId,
         workflowDefinition,
+        yaml: yaml ?? stringify(workflowDefinition),
         isTestRun,
         context,
       },
@@ -230,6 +235,24 @@ describe('loadWorkflowSecrets', () => {
     ).rejects.toThrow('Secrets can only be used as they are');
     await expect(load({ steps: [httpStep('{{ secrets }}')], secretsStart })).rejects.toThrow(
       'Secrets can only be used as they are'
+    );
+    expect(secretsStart.getResolver).not.toHaveBeenCalled();
+  });
+
+  it('fails before reading when a secret is in a value marked with a YAML anchor', async () => {
+    const secretsStart = startOf(resolverOf({}));
+    const yaml = [
+      'steps:',
+      '  - name: call',
+      '    type: http',
+      '    with: &input',
+      "      url: '{{ secrets.token }}'",
+    ].join('\n');
+
+    await expect(
+      load({ steps: [httpStep('{{ secrets.token }}')], yaml, secretsStart })
+    ).rejects.toThrow(
+      'Secrets cannot be used in a value marked with a YAML anchor (&name), which an alias can repeat anywhere. They are used in: step "call" (http).'
     );
     expect(secretsStart.getResolver).not.toHaveBeenCalled();
   });

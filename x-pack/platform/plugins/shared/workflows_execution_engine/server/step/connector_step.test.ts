@@ -13,7 +13,6 @@ const createMocks = () => {
       renderValueAccordingToContext: jest.fn((v: unknown) => v),
       renderObjectAccordingToContextAsync: jest.fn(async (v: Record<string, unknown>) => v),
       getDependencies: jest.fn((): Record<string, unknown> => ({})),
-      getReferencedSecretNames: jest.fn((): string[] => []),
     },
     abortController: new AbortController(),
     node: { configuration: {} },
@@ -698,7 +697,6 @@ describe('ConnectorStepImpl', () => {
     contextManager.getDependencies.mockReturnValue({
       workflowSecrets: { values: new Map([['api_key', 'sup3r-s3cret']]) },
     });
-    contextManager.getReferencedSecretNames.mockReturnValue(['api_key']);
     contextManager.renderObjectAccordingToContextAsync
       .mockResolvedValueOnce(rendered)
       .mockResolvedValueOnce({ ...rendered, headers: { ...rendered.headers, 'X-Ts': '2' } });
@@ -756,7 +754,6 @@ describe('ConnectorStepImpl', () => {
     contextManager.getDependencies.mockReturnValue({
       workflowSecrets: { values: new Map([['api_key', 'sup3r-s3cret']]) },
     });
-    contextManager.getReferencedSecretNames.mockReturnValue(['api_key']);
     contextManager.renderObjectAccordingToContextAsync.mockResolvedValue(rendered);
     connectorExecutor.executeSystemConnector.mockResolvedValue({
       status: 'ok',

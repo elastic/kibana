@@ -1,7 +1,8 @@
 # Secrets in a workflow
 
 Where and how a workflow may use a secret, and where each rule is checked. One set of rules serves
-the editor and the server, so that a workflow the editor accepts is one the server saves as valid.
+the editor, the save and the run, so that a workflow the editor accepts is one the server saves as
+valid and runs.
 
 ## Rules
 
@@ -33,6 +34,11 @@ The server tells the browser that secrets are enabled with the `workflowsSecrets
 - **A workflow shared across all spaces:** saving one that uses a secret fails with a
   `WorkflowValidationError`, whether or not secrets are enabled, so that enabling them cannot break
   such a workflow. Managed workflows install there, so the install fails too.
+- **Run:** before any step runs, the execution engine checks the YAML of the run with
+  `findSecretUses`, and a broken rule fails the run. A workflow saved while secrets were disabled
+  can break one. Reading the secrets then fails on an invalid name, on too many names, and in a
+  workflow shared across all spaces. See
+  [secrets in workflow runs](../../../../../../../../x-pack/platform/plugins/shared/workflows_execution_engine/server/secrets/README.md).
 
 ## What only the editor does
 
