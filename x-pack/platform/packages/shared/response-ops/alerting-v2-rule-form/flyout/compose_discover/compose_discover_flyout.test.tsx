@@ -10,6 +10,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { getFlyoutManagerStore, type EuiFlyoutProps } from '@elastic/eui';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { QueryClientProvider } from '@kbn/react-query';
+import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
 import { ESQLVariableType } from '@kbn/esql-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
@@ -1483,6 +1484,60 @@ describe('ComposeDiscoverFlyout', () => {
       await waitFor(() => {
         expect(onCreateRule).toHaveBeenCalledTimes(1);
       });
+    });
+  });
+
+  describe('prefilled ES|QL creation', () => {
+    const initialRule = {
+      kind: 'alert',
+      enabled: false,
+      metadata: {
+        name: 'High latency',
+        description: 'Latency by service',
+        tags: ['performance'],
+        routing_tags: ['on-call'],
+      },
+      reason: { template: 'High latency' },
+      time_field: '@timestamp',
+      schedule: { every: '5m', lookback: '15m' },
+      query: {
+        base: 'FROM logs-* | STATS latency = MAX(duration) BY service',
+        breach: { segment: 'WHERE latency > 500' },
+      },
+      recovery: { strategy: 'condition', segment: 'WHERE latency <= 400' },
+      grouping: { fields: ['service'] },
+      no_data: { strategy: 'keep_last' },
+    } satisfies CreateRuleData;
+
+    it('seeds the sandbox with the split query and custom recovery', () => {
+      renderFlyout({ initialRule });
+      expect(getLatestFormProps().state.queryCommitted).toBe(true);
+      openSandbox();
+      expect(sandboxFlyoutProps?.query).toEqual(initialRule.query);
+      expect(readRecovery?.()).toMatchObject(initialRule.recovery);
+    });
+
+    it.each([false, true])('submits the prefilled rule (edited: %s)', async (editName) => {
+      const onCreateRule = jest.fn();
+      renderFlyout({ initialRule, onCreateRule });
+      if (editName) {
+        fireEvent.click(screen.getByTestId('mockMakeDirty'));
+      }
+      await clickComposeDiscoverNext();
+      await clickComposeDiscoverNext();
+      await clickComposeDiscoverNext();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('composeDiscoverSubmit'));
+      });
+      expect(onCreateRule).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ...initialRule,
+          metadata: {
+            ...initialRule.metadata,
+            name: editName ? 'changed' : initialRule.metadata.name,
+          },
+        })
+      );
     });
   });
 

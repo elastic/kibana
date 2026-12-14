@@ -30,6 +30,7 @@ import { useDebounceFn } from '@kbn/react-hooks';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
+import type { CreateRuleData, RuleResponse } from '@kbn/alerting-v2-schemas';
 import { recoveryStrategy } from '@kbn/alerting-v2-schemas';
 import { inlineEsqlVariables } from '../../utils/esql_rule_utils';
 import type { RuleFormServices } from '../../form/contexts/rule_form_context';
@@ -263,8 +264,9 @@ export const STACKED_FLYOUT_MIN_WIDTH = 480;
 export interface ComposeDiscoverFlyoutProps {
   historyKey: symbol;
   mode?: ComposeDiscoverMode;
-  /** The existing rule — provided when mode === 'edit'. Used to seed the RHF form. */
-  rule?: Parameters<typeof mapRuleToComposeFormValues>[0];
+  rule?: RuleResponse;
+  /** Structured defaults for a new ES|QL rule, without saved rule metadata. */
+  initialRule?: CreateRuleData;
   /** The ID of the rule being edited. Required when mode === 'edit'. */
   ruleId?: string;
   onClose: () => void;
@@ -365,7 +367,8 @@ const EMPTY_FORM_VALUES: FormValues = {
 export function ComposeDiscoverFlyout({
   historyKey,
   mode = 'create',
-  rule,
+  rule: existingRule,
+  initialRule: createDefaults,
   ruleId,
   onClose,
   onHistoryBack,
@@ -393,7 +396,9 @@ export function ComposeDiscoverFlyout({
    */
   const baseServices = services;
 
-  const initialMapped = rule ? mapRuleToComposeFormValues(rule) : undefined;
+  const initialRule = mode === 'create' && !existingRule ? createDefaults : undefined;
+  const rule = existingRule ?? initialRule;
+  const initialMapped = useMemo(() => rule && mapRuleToComposeFormValues(rule), [rule]);
   const initialKind = initialMapped?.kind ?? 'alert';
 
   /*
@@ -477,18 +482,17 @@ export function ComposeDiscoverFlyout({
 
   // ── Form values (submitted to the API) ──
   const defaultValues = useMemo<FormValues>(() => {
-    if (rule) {
-      const mapped = mapRuleToComposeFormValues(rule);
+    if (initialMapped) {
       if (mode === 'clone') {
         return {
-          ...mapped,
+          ...initialMapped,
           metadata: {
-            ...mapped.metadata,
-            name: `${mapped.metadata.name} (clone)`,
+            ...initialMapped.metadata,
+            name: `${initialMapped.metadata.name} (clone)`,
           },
         };
       }
-      return mapped;
+      return initialMapped;
     }
     const shouldSeedFromDiscover =
       initialQuery !== undefined && (!builderType || builderParsedFromDiscover);
@@ -499,7 +503,14 @@ export function ComposeDiscoverFlyout({
       };
     }
     return EMPTY_FORM_VALUES;
-  }, [rule, mode, initialQuery, discoverSplitQuery, builderType, builderParsedFromDiscover]);
+  }, [
+    initialMapped,
+    mode,
+    initialQuery,
+    discoverSplitQuery,
+    builderType,
+    builderParsedFromDiscover,
+  ]);
 
   const methods = useForm<FormValues>({ mode: 'onBlur', defaultValues });
   const [isConfirmCloseVisible, setIsConfirmCloseVisible] = useState(false);
@@ -1201,7 +1212,12 @@ export function ComposeDiscoverFlyout({
     }
 
     if (isCreate) {
-      onCreateRule(composeFormToCreateRequest(values, builderType));
+      // The compose form has no controls for the host's reason template or enabled state.
+      onCreateRule({
+        ...(values.kind === 'alert' && initialRule?.reason && { reason: initialRule.reason }),
+        ...(initialRule?.enabled !== undefined && { enabled: initialRule.enabled }),
+        ...composeFormToCreateRequest(values, builderType),
+      });
     } else if (ruleId && onUpdateRule) {
       onUpdateRule(ruleId, composeFormToUpdateRequest(values, builderType));
     }
