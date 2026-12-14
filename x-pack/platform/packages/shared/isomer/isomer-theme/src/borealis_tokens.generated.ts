@@ -14,7 +14,7 @@ export const borealisLight: BorealisTokenValues = {
     text: {
       paragraph: '#384861',
       heading: '#111C2C',
-      subdued: '#516381',
+      subdued: '#5A6D8C',
       inverse: '#FFFFFF',
       primary: '#1750BA',
       accent: '#A11262',
@@ -189,7 +189,7 @@ export const borealisDark: BorealisTokenValues = {
     text: {
       paragraph: '#B4C1D5',
       heading: '#E3E8F2',
-      subdued: '#98A8C3',
+      subdued: '#8E9FBC',
       inverse: '#07101F',
       primary: '#61A2FF',
       accent: '#EE72A6',

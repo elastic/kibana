@@ -39,7 +39,7 @@ exports[`Tls Table Component Rendering it renders the default Domains table 1`] 
 }
 
 .c2 .siemSubtitle__item {
-  color: #98A8C3;
+  color: #8E9FBC;
   font-size: 12px;
   line-height: 1.5;
 }
