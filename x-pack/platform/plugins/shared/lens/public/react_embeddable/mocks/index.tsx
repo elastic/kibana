@@ -38,6 +38,7 @@ import type { LensApi } from '@kbn/lens-common-2';
 import { createEmptyLensState } from '../helper';
 import { createMockDatasource, createMockVisualization, makeDefaultServices } from '../../mocks';
 import { initializeInternalApi } from '../initializers/initialize_internal_api';
+import { createXYOverlayProviderRegistry } from '../../xy_overlay_providers';
 import type { LensEmbeddableStartServices } from '../types';
 
 function getDefaultLensApiMock() {
@@ -59,6 +60,8 @@ function getDefaultLensApiMock() {
     getSavedVis: jest.fn(),
     getFullAttributes: jest.fn(),
     canViewUnderlyingData$: new BehaviorSubject<boolean>(false),
+    canOpenInDiscover$: new BehaviorSubject<boolean>(false),
+    getDiscoverParams: jest.fn(async () => undefined),
     loadViewUnderlyingData: jest.fn(),
     getViewUnderlyingDataArgs: jest.fn(() => ({
       dataViewSpec: { id: 'index-pattern-id' },
@@ -221,6 +224,7 @@ export function makeEmbeddableServices(
     capabilities: services.application.capabilities,
     expressionRenderer: jest.fn().mockReturnValue(null),
     documentToExpression: jest.fn(),
+    xyOverlayProviderRegistry: createXYOverlayProviderRegistry(),
     injectFilterReferences: services.data.query.filterManager.inject as jest.Mock,
     visualizationMap: mockVisualizationMap(visOverrides?.id, visOverrides),
     datasourceMap: mockDatasourceMap(dataOverrides?.id, dataOverrides),

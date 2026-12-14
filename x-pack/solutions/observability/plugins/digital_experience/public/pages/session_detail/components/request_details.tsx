@@ -13,6 +13,7 @@ import {
   EuiDescriptionList,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiSpacer,
   EuiText,
   euiPaletteColorBlind,
@@ -20,9 +21,14 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
-import type { SessionRequest, SessionRequestPhases } from '../../../../common/sessions';
+import type {
+  SessionRequest,
+  SessionRequestPhases,
+  SessionTimelineException,
+} from '../../../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { formatBytes } from '../../../utils/format_bytes';
+import { NOT_IN_APM_REASON, NO_BACKEND_REASONS } from '../../../utils/trace_messages';
 import { formatElapsed } from '../utils/visit_activity';
 
 const PHASES: ReadonlyArray<{ id: keyof SessionRequestPhases; label: string }> = [
@@ -89,9 +95,32 @@ const VIEW_TRACE_LABEL = i18n.translate(
   { defaultMessage: 'View trace' }
 );
 
+const viewTraceWithBackendLabel = (backendSpanCount: number) =>
+  i18n.translate('xpack.digitalExperience.sessionDetail.request.viewTraceWithBackendLabel', {
+    defaultMessage: 'View trace ({count} backend {count, plural, one {span} other {spans}})',
+    values: { count: backendSpanCount },
+  });
+
+const viewSpansInDiscoverLabel = (backendSpanCount: number) =>
+  i18n.translate('xpack.digitalExperience.sessionDetail.request.viewSpansInDiscoverLabel', {
+    defaultMessage:
+      'View spans in Discover ({count} backend {count, plural, one {span} other {spans}})',
+    values: { count: backendSpanCount },
+  });
+
+const NO_BACKEND_SPANS_LABEL = i18n.translate(
+  'xpack.digitalExperience.sessionDetail.request.noBackendSpansLabel',
+  { defaultMessage: 'No backend spans in its trace.' }
+);
+
 const YES = i18n.translate('xpack.digitalExperience.sessionDetail.request.yes', {
   defaultMessage: 'Yes',
 });
+
+const UNCAUGHT_ERROR_LABEL = i18n.translate(
+  'xpack.digitalExperience.sessionDetail.frustration.uncaughtErrorLabel',
+  { defaultMessage: 'Uncaught error' }
+);
 
 /** A bar of the request's phases, each as wide as its share of the duration. */
 function PhaseBar({ phases }: { phases: SessionRequestPhases }) {
@@ -157,20 +186,23 @@ export function RequestDetails({
   offsetMs,
   typeLabel,
   traceHref,
+  discoverTraceHref,
 }: {
   request: SessionRequest;
   offsetMs: number;
   typeLabel: string;
   traceHref: string | undefined;
+  /** Where to read the spans of the trace when APM can't open it; none where Discover is not. */
+  discoverTraceHref?: string;
 }) {
   const { euiTheme } = useEuiTheme();
   const note = request.cached
     ? CACHED_NOTE
     : request.timingWithheld
-    ? RESTRICTED_NOTE
-    : request.phases === null
-    ? NOT_TIMED_NOTE
-    : null;
+      ? RESTRICTED_NOTE
+      : request.phases === null
+        ? NOT_TIMED_NOTE
+        : null;
 
   const items = [
     {
@@ -267,46 +299,173 @@ export function RequestDetails({
           </EuiText>
         </>
       )}
-      {traceHref && (
-        <>
-          <EuiSpacer size="s" />
-          <EuiButtonEmpty
-            size="xs"
-            iconType="chartWaterfall"
-            href={traceHref}
-            flush="left"
-            data-test-subj="digitalExperienceRequestTraceLink"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_TRACE,
-              element: SESSIONS_EBT_ELEMENTS.TRACE_LINK,
-            })}
-          >
-            {VIEW_TRACE_LABEL}
-          </EuiButtonEmpty>
-        </>
-      )}
+      <TraceLink
+        href={traceHref}
+        discoverHref={discoverTraceHref}
+        backendSpanCount={request.backendSpanCount}
+        openableInApm={request.openableInApm}
+        data-test-subj="digitalExperienceRequestTraceLink"
+      />
     </div>
   );
 }
 
-/** The stack trace of an error, or why there is none. */
-export function ErrorDetails({ stacktrace }: { stacktrace: string | null }) {
-  return stacktrace ? (
-    <EuiCodeBlock
-      data-test-subj="digitalExperienceErrorStacktrace"
-      fontSize="s"
-      paddingSize="s"
-      overflowHeight={240}
-      isCopyable
-    >
-      {stacktrace}
-    </EuiCodeBlock>
-  ) : (
-    <EuiText size="xs" color="subdued" data-test-subj="digitalExperienceErrorNoStacktrace">
-      {i18n.translate('xpack.digitalExperience.sessionDetail.error.noStacktrace', {
-        defaultMessage:
-          'The browser reported no stack trace for this error, as for a rejected promise with a plain value.',
-      })}
-    </EuiText>
+/**
+ * The link to the trace of a request or an event, when there is one to open. A request whose trace
+ * has no span of a backend service has nothing to open: it says so, and why, instead of linking to
+ * a page of browser spans only. One whose backend has no transaction, which APM opens a trace by,
+ * links to its spans in Discover. One whose spans were not counted links to APM, as does an event.
+ */
+function TraceLink({
+  href,
+  discoverHref,
+  backendSpanCount,
+  openableInApm,
+  'data-test-subj': dataTestSubj,
+}: {
+  href: string | undefined;
+  /** Where to read the spans of a trace APM can't open. */
+  discoverHref?: string;
+  /** The spans of other services in the trace, when they were counted. */
+  backendSpanCount?: number;
+  /** Whether APM can open the trace, when the spans were counted. */
+  openableInApm?: boolean;
+  'data-test-subj': string;
+}) {
+  if (backendSpanCount === 0) {
+    if (!href) {
+      return null;
+    }
+    return (
+      <>
+        <EuiSpacer size="s" />
+        <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}NoBackend`}>
+          <EuiIcon type="minusCircle" size="s" aria-hidden={true} /> {NO_BACKEND_SPANS_LABEL}{' '}
+          {NO_BACKEND_REASONS}
+        </EuiText>
+      </>
+    );
+  }
+  if (backendSpanCount !== undefined && openableInApm === false) {
+    if (!discoverHref) {
+      return null;
+    }
+    return (
+      <>
+        <EuiSpacer size="s" />
+        <EuiButtonEmpty
+          size="xs"
+          iconType="productDiscover"
+          href={discoverHref}
+          flush="left"
+          title={NOT_IN_APM_REASON}
+          data-test-subj={`${dataTestSubj}Discover`}
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
+            element: SESSIONS_EBT_ELEMENTS.TRACE_DISCOVER_LINK,
+          })}
+        >
+          {viewSpansInDiscoverLabel(backendSpanCount)}
+        </EuiButtonEmpty>
+      </>
+    );
+  }
+  if (!href) {
+    return null;
+  }
+  return (
+    <>
+      <EuiSpacer size="s" />
+      <EuiButtonEmpty
+        size="xs"
+        iconType="chartWaterfall"
+        href={href}
+        flush="left"
+        data-test-subj={dataTestSubj}
+        {...getEbtProps({
+          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_TRACE,
+          element: SESSIONS_EBT_ELEMENTS.TRACE_LINK,
+        })}
+      >
+        {backendSpanCount === undefined
+          ? VIEW_TRACE_LABEL
+          : viewTraceWithBackendLabel(backendSpanCount)}
+      </EuiButtonEmpty>
+    </>
+  );
+}
+
+const Stacktrace = ({ stacktrace }: { stacktrace: string }) => (
+  <EuiCodeBlock
+    data-test-subj="digitalExperienceErrorStacktrace"
+    fontSize="s"
+    paddingSize="s"
+    overflowHeight={240}
+    isCopyable
+  >
+    {stacktrace}
+  </EuiCodeBlock>
+);
+
+/** The stack trace of an error, or why there is none, and its trace. */
+export function ErrorDetails({
+  stacktrace,
+  traceHref,
+}: {
+  stacktrace: string | null;
+  traceHref?: string;
+}) {
+  return (
+    <>
+      {stacktrace ? (
+        <Stacktrace stacktrace={stacktrace} />
+      ) : (
+        <EuiText size="xs" color="subdued" data-test-subj="digitalExperienceErrorNoStacktrace">
+          {i18n.translate('xpack.digitalExperience.sessionDetail.error.noStacktrace', {
+            defaultMessage:
+              'The browser reported no stack trace for this error, as for a rejected promise with a plain value.',
+          })}
+        </EuiText>
+      )}
+      <TraceLink href={traceHref} data-test-subj="digitalExperienceEventTraceLink" />
+    </>
+  );
+}
+
+/**
+ * The uncaught exception behind a frustration signal, as an error click names it, and its trace.
+ * The stack trace shows when the signal carries one; the exception's own event has it otherwise,
+ * so its absence here needs no note.
+ */
+export function FrustrationDetails({
+  exception,
+  traceHref,
+}: {
+  exception: SessionTimelineException | null;
+  traceHref?: string;
+}) {
+  return (
+    <div data-test-subj="digitalExperienceFrustrationDetails">
+      {exception && (
+        <EuiDescriptionList
+          type="column"
+          compressed
+          data-test-subj="digitalExperienceFrustrationException"
+          listItems={[
+            {
+              title: UNCAUGHT_ERROR_LABEL,
+              description: [exception.type, exception.message].filter(Boolean).join(': '),
+            },
+          ]}
+        />
+      )}
+      {exception?.stacktrace && (
+        <>
+          <EuiSpacer size="xs" />
+          <Stacktrace stacktrace={exception.stacktrace} />
+        </>
+      )}
+      <TraceLink href={traceHref} data-test-subj="digitalExperienceEventTraceLink" />
+    </div>
   );
 }

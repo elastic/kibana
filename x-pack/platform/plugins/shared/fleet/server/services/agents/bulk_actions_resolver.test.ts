@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-jest.mock('timers/promises');
-
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
@@ -27,6 +25,12 @@ import {
 } from './retry_helper';
 
 const logger = loggerMock.create();
+
+/** Flushes p-retry's backoff without sleeping on the real clock. */
+const settleRetries = async <T>(promise: Promise<T>): Promise<T> => {
+  const [result] = await Promise.all([promise, jest.runAllTimersAsync()]);
+  return result;
+};
 
 describe('BulkActionsResolver', () => {
   let taskManager: ReturnType<typeof taskManagerMock.createStart>;
@@ -75,12 +79,19 @@ describe('BulkActionsResolver', () => {
     });
 
     it('retries a transient Elasticsearch error instead of failing the caller', async () => {
-      taskManager.ensureScheduled
-        .mockRejectedValueOnce(new EsErrors.TimeoutError('Request timed out'))
-        .mockResolvedValue({} as any);
+      jest.useFakeTimers();
+      try {
+        taskManager.ensureScheduled
+          .mockRejectedValueOnce(new EsErrors.TimeoutError('Request timed out'))
+          .mockResolvedValue({} as any);
 
-      await expect(resolver.run({ kuery: '' }, {}, 'taskType', 'task1')).resolves.toEqual('task1');
-      expect(taskManager.ensureScheduled).toHaveBeenCalledTimes(2);
+        await expect(
+          settleRetries(resolver.run({ kuery: '' }, {}, 'taskType', 'task1'))
+        ).resolves.toEqual('task1');
+        expect(taskManager.ensureScheduled).toHaveBeenCalledTimes(2);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('does not throw when task manager is not started yet', async () => {
@@ -95,12 +106,17 @@ describe('BulkActionsResolver', () => {
 
   describe('removeIfExists', () => {
     it('retries a transient Elasticsearch error', async () => {
-      taskManager.removeIfExists
-        .mockRejectedValueOnce(new EsErrors.TimeoutError('Request timed out'))
-        .mockResolvedValue(undefined);
+      jest.useFakeTimers();
+      try {
+        taskManager.removeIfExists
+          .mockRejectedValueOnce(new EsErrors.TimeoutError('Request timed out'))
+          .mockResolvedValue(undefined);
 
-      await expect(resolver.removeIfExists('task1')).resolves.toBeUndefined();
-      expect(taskManager.removeIfExists).toHaveBeenCalledTimes(2);
+        await expect(settleRetries(resolver.removeIfExists('task1'))).resolves.toBeUndefined();
+        expect(taskManager.removeIfExists).toHaveBeenCalledTimes(2);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('propagates a non-transient error', async () => {
@@ -132,14 +148,19 @@ describe('BulkActionsResolver', () => {
     });
 
     it('retries a transient Elasticsearch error', async () => {
-      taskManager.bulkUpdateState
-        .mockRejectedValueOnce(new EsErrors.TimeoutError('Request timed out'))
-        .mockResolvedValue({ tasks: [], errors: [] } as any);
+      jest.useFakeTimers();
+      try {
+        taskManager.bulkUpdateState
+          .mockRejectedValueOnce(new EsErrors.TimeoutError('Request timed out'))
+          .mockResolvedValue({ tasks: [], errors: [] } as any);
 
-      await expect(
-        resolver.updateCheckTaskState('task1:check', { nbAgentsProcessed: 1 })
-      ).resolves.toBeUndefined();
-      expect(taskManager.bulkUpdateState).toHaveBeenCalledTimes(2);
+        await expect(
+          settleRetries(resolver.updateCheckTaskState('task1:check', { nbAgentsProcessed: 1 }))
+        ).resolves.toBeUndefined();
+        expect(taskManager.bulkUpdateState).toHaveBeenCalledTimes(2);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('throws when the update failed for the task', async () => {
@@ -246,7 +267,7 @@ describe('createRetryTask', () => {
       },
       state: {},
       ...overrides,
-    } as ConcreteTaskInstance);
+    }) as ConcreteTaskInstance;
 
   /** The liveness probe returns one hit when a batch landed within the interval. */
   const mockRecentBatch = (hasRecentBatch: boolean) => {

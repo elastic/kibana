@@ -22,8 +22,16 @@ export const OVERVIEW_FILTER_NAMES = [
 export type OverviewFilterName = (typeof OVERVIEW_FILTER_NAMES)[number];
 
 /**
- * The filters on the page, which narrow the page loads only: the web vitals, errors and clicks
- * carry no page URL yet. `pageContains` matches part of the URL, the others a whole URL.
+ * The filters on the URL text, which narrow the page loads and frustration signals only: the web
+ * vitals and JS errors carry no URL. `pageUrl`, which matches a page by its route (like
+ * `/products/{slug}`), or by its whole URL when the app reports no route, narrows every browser log
+ * like the other filters, since EDOT Browser adds the route to all of them.
+ */
+export const URL_FILTER_NAMES = ['pageContains'] as const satisfies readonly OverviewFilterName[];
+
+/**
+ * The filters on a page, which read single events: the session summaries keep no URL to match, so
+ * the entry pages leave them out.
  */
 export const PAGE_FILTER_NAMES = [
   'pageUrl',

@@ -45,6 +45,8 @@ describe('resolveDataQueries', () => {
         queries: ['FROM a', 'FROM b'],
         changed: [false, false],
         hasChanges: false,
+        removed: [],
+        moved: [],
       });
       expect(generate).not.toHaveBeenCalled();
     });
@@ -56,10 +58,10 @@ describe('resolveDataQueries', () => {
           existingQueries: ['FROM a', 'FROM b'],
           generate,
         })
-      ).toEqual({ queries: [], changed: [], hasChanges: true });
+      ).toEqual({ queries: [], changed: [], hasChanges: true, removed: [0, 1], moved: [] });
       expect(
         await resolveDataQueries({ removeAllQueries: true, existingQueries: [], generate })
-      ).toEqual({ queries: [], changed: [], hasChanges: false });
+      ).toEqual({ queries: [], changed: [], hasChanges: false, removed: [], moved: [] });
       expect(generate).not.toHaveBeenCalled();
     });
   });
@@ -155,6 +157,89 @@ describe('resolveDataQueries', () => {
 
   describe('an existing panel', () => {
     const existingQueries = ['FROM main', 'FROM second', 'FROM third'];
+
+    describe('removing queries', () => {
+      it('removes the query at a position, and the later ones move up unchanged', async () => {
+        const result = await resolveDataQueries({
+          dataQueries: [{}, { remove: true }],
+          existingQueries,
+          generate,
+        });
+
+        expect(result).toEqual({
+          queries: ['FROM main', 'FROM third'],
+          changed: [false, false],
+          hasChanges: true,
+          removed: [1],
+          moved: [{ from: 2, to: 1 }],
+        });
+        expect(generate).not.toHaveBeenCalled();
+      });
+
+      it('removes the main query, so the next one becomes the main one', async () => {
+        const { queries, removed, moved } = await resolveDataQueries({
+          dataQueries: [{ remove: true }],
+          existingQueries,
+          generate,
+        });
+
+        expect(queries).toEqual(['FROM second', 'FROM third']);
+        expect(removed).toEqual([0]);
+        expect(moved).toEqual([
+          { from: 1, to: 0 },
+          { from: 2, to: 1 },
+        ]);
+      });
+
+      it('compares a changed query with the stored one it replaces, not the one now at its position', async () => {
+        const { queries, changed } = await resolveDataQueries({
+          dataQueries: [{ remove: true }, {}, { esql: 'FROM third | LIMIT 5' }],
+          existingQueries,
+          generate,
+        });
+
+        expect(queries).toEqual(['FROM second', 'FROM third | LIMIT 5']);
+        expect(changed).toEqual([false, true]);
+      });
+
+      it('generates with the number of queries the panel ends up with', async () => {
+        await resolveDataQueries({
+          dataQueries: [{}, { remove: true }, { description: 'top hosts' }],
+          existingQueries,
+          generate,
+        });
+
+        expect(generate).toHaveBeenCalledWith(
+          expect.objectContaining({ storedQuery: 'FROM third', queryCount: 2 })
+        );
+      });
+
+      it('leaves a static panel when every query is removed one by one', async () => {
+        const result = await resolveDataQueries({
+          dataQueries: [{ remove: true }, { remove: true }, { remove: true }],
+          existingQueries,
+          generate,
+        });
+
+        expect(result).toEqual({
+          queries: [],
+          changed: [],
+          hasChanges: true,
+          removed: [0, 1, 2],
+          moved: [],
+        });
+      });
+
+      it('rejects removing a position the panel does not have', async () => {
+        await expect(
+          resolveDataQueries({
+            dataQueries: [{}, {}, {}, { remove: true }],
+            existingQueries,
+            generate,
+          })
+        ).rejects.toThrow('Data query 4 removes a query, but the panel has only 3');
+      });
+    });
 
     it('keeps the queries of empty data queries and of positions the list does not reach', async () => {
       const { queries, changed } = await resolveDataQueries({

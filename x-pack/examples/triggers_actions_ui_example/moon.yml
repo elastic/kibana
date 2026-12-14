@@ -45,6 +45,7 @@ tags:
   - prod
   - group-platform
   - private
+  - actions-registry-publisher
 fileGroups:
   src:
     - index.ts

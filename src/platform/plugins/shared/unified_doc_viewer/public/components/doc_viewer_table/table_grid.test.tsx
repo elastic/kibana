@@ -25,6 +25,7 @@ jest.mock('@elastic/eui', () => ({
 jest.mock('../../plugin', () => ({
   getUnifiedDocViewerServices: () => ({
     toasts: {},
+    core: { featureFlags: { useBooleanValue: (_flagName: string, fallback: boolean) => fallback } },
   }),
 }));
 
@@ -119,6 +120,31 @@ describe('TableGrid', () => {
     expect(grid.className).toContain('euiDataGrid--bordersNone');
     expect(grid.className).not.toContain('euiDataGrid--stripes');
     expect(grid.className).not.toContain('euiDataGrid--rowHoverHighlight');
+  });
+
+  describe('legacy column widths', () => {
+    const getFieldHeader = () => screen.getByRole('columnheader', { name: /Field/ });
+
+    it.each([
+      { containerWidth: 800, expectedWidth: '240px' },
+      { containerWidth: 400, expectedWidth: '150px' },
+      { containerWidth: 2000, expectedWidth: '350px' },
+    ])(
+      'sizes the field column to 30% of a $containerWidth px container, within 150–350 px',
+      ({ containerWidth, expectedWidth }) => {
+        render(<TableGrid {...defaultProps} containerWidth={containerWidth} />);
+
+        expect(getFieldHeader()).toHaveStyle({ width: expectedWidth });
+      }
+    );
+
+    it('resizes the field column when the container width changes', () => {
+      const { rerender } = render(<TableGrid {...defaultProps} containerWidth={800} />);
+
+      rerender(<TableGrid {...defaultProps} containerWidth={1000} />);
+
+      expect(getFieldHeader()).toHaveStyle({ width: '300px' });
+    });
   });
 
   it('does not render pin column control if hidePinColumn is true', () => {

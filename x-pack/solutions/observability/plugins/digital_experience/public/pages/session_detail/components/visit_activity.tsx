@@ -21,13 +21,15 @@ import { CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
 import type { SessionRequest, SessionTimelineEvent } from '../../../../common/sessions';
 import { WebVitalBadge } from '../../../components/web_vital_badges';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
-import { useTraceHref } from '../../../hooks/use_trace_href';
+import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
+import { CLICK_LABEL } from '../../../labels';
 import {
   ACTIVITY_ROW_LIMIT,
   IDLE_GAP_MS,
   axisPercent,
   displayUrl,
   formatElapsed,
+  frustrationLabelOf,
   originOf,
   requestFamilyOf,
   urlWithoutQuery,
@@ -35,7 +37,7 @@ import {
   type RequestFamily,
   type VisitActivity as Activity,
 } from '../utils/visit_activity';
-import { ErrorDetails, RequestDetails } from './request_details';
+import { ErrorDetails, FrustrationDetails, RequestDetails } from './request_details';
 
 const PALETTE = euiPaletteColorBlind();
 
@@ -103,6 +105,7 @@ const EVENT_ICONS: Partial<Record<SessionTimelineEvent['kind'], IconType>> = {
   page_view: 'document',
   click: 'clickLeft',
   error: 'error',
+  frustration: 'faceSad',
   web_vital: 'visGauge',
 };
 
@@ -110,9 +113,7 @@ const EVENT_LABELS: Partial<Record<SessionTimelineEvent['kind'], string>> = {
   page_view: i18n.translate('xpack.digitalExperience.sessionDetail.journey.pageViewLabel', {
     defaultMessage: 'Page view',
   }),
-  click: i18n.translate('xpack.digitalExperience.sessionDetail.journey.clickLabel', {
-    defaultMessage: 'Click',
-  }),
+  click: CLICK_LABEL,
 };
 
 const webVitalOf = ({ kind, name, detail }: SessionTimelineEvent) => {
@@ -259,8 +260,8 @@ function Row({
     tone === 'error'
       ? euiTheme.colors.backgroundBaseDanger
       : tone === 'click'
-      ? euiTheme.colors.backgroundBasePrimary
-      : undefined;
+        ? euiTheme.colors.backgroundBasePrimary
+        : undefined;
   const rowCss = [
     GRID_COLUMNS(euiTheme.size.s),
     css({
@@ -381,6 +382,7 @@ function RequestRow({
   onToggle: () => void;
 }) {
   const traceHref = useTraceHref();
+  const discoverTraceHref = useTraceDiscoverHref();
   const offsetMs = Date.parse(request.startTime) - axis.originMs;
   return (
     <Row
@@ -414,6 +416,7 @@ function RequestRow({
         offsetMs={offsetMs}
         typeLabel={FAMILY_LABELS[requestFamilyOf(request)]}
         traceHref={traceHref(request.traceId, request)}
+        discoverTraceHref={discoverTraceHref(request.traceId, request)}
       />
     </Row>
   );
@@ -536,21 +539,33 @@ function EventRow({
   onToggle: () => void;
 }) {
   const { euiTheme } = useEuiTheme();
+  const toTraceHref = useTraceHref();
   const isError = event.kind === 'error';
+  const isFrustration = event.kind === 'frustration';
+  const isDanger = isError || isFrustration;
+  const traceHref = isDanger
+    ? toTraceHref(event.traceId, { startTime: event.timestamp, durationMs: 0 })
+    : undefined;
+  const exception = event.exception ?? null;
+  const expandable = isError || (isFrustration && (exception !== null || traceHref !== undefined));
   const webVital = webVitalOf(event);
   const offsetMs = Date.parse(event.timestamp) - axis.originMs;
-  const markerColor = isError ? euiTheme.colors.danger : euiTheme.colors.primary;
-  const kindLabel = EVENT_LABELS[event.kind];
+  const markerColors: Partial<Record<typeof event.kind, string>> = {
+    error: euiTheme.colors.danger,
+    frustration: euiTheme.colors.warning,
+  };
+  const markerColor = markerColors[event.kind] ?? euiTheme.colors.primary;
+  const kindLabel = isFrustration ? frustrationLabelOf(event) : EVENT_LABELS[event.kind];
   return (
     <Row
       data-test-subj={`digitalExperienceSessionEvent-${event.kind}`}
       offsetMs={offsetMs}
-      tone={isError ? 'error' : event.kind === 'click' ? 'click' : undefined}
+      tone={isDanger ? 'error' : event.kind === 'click' ? 'click' : undefined}
       label={
         <>
           <EuiIcon
             type={EVENT_ICONS[event.kind] ?? 'dot'}
-            color={isError ? 'danger' : 'subdued'}
+            color={isDanger ? 'danger' : 'subdued'}
             aria-hidden={true}
           />
           {webVital ? (
@@ -559,14 +574,14 @@ function EventRow({
             <>
               <EuiText
                 size="xs"
-                color={isError ? 'danger' : undefined}
+                color={isDanger ? 'danger' : undefined}
                 css={css({ flexShrink: 0, fontWeight: euiTheme.font.weight.semiBold })}
               >
                 {kindLabel ?? event.name}
               </EuiText>
               {event.detail && (
                 <Truncated code={!isError} title={event.detail ?? undefined}>
-                  <span style={isError ? { color: euiTheme.colors.textDanger } : undefined}>
+                  <span style={isDanger ? { color: euiTheme.colors.textDanger } : undefined}>
                     {event.detail}
                   </span>
                 </Truncated>
@@ -590,9 +605,10 @@ function EventRow({
         </Track>
       }
       expanded={expanded}
-      onToggle={isError ? onToggle : undefined}
+      onToggle={expandable ? onToggle : undefined}
     >
-      {isError && <ErrorDetails stacktrace={event.stacktrace} />}
+      {isError && <ErrorDetails stacktrace={event.stacktrace} traceHref={traceHref} />}
+      {isFrustration && <FrustrationDetails exception={exception} traceHref={traceHref} />}
     </Row>
   );
 }

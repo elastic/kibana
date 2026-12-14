@@ -100,7 +100,8 @@ describe('reporting mode string fields still accept empty strings', () => {
           id: '',
           data_output_id: '',
           space_ids: [''],
-          global_data_tags: [{ name: '', value: 'value' }],
+          // Empty tag names are rejected by validateGlobalDataTagNames, so only the value is empty here.
+          global_data_tags: [{ name: 'tag', value: '' }],
         }),
     ],
     [
@@ -251,7 +252,8 @@ describe('reporting mode string fields report violations under their label', () 
     expect(reportStringLengthViolation).toHaveBeenCalledWith({
       helper,
       library: 'config-schema',
-      maxLength,
+      bound: 'max',
+      limit: maxLength,
       length: expect.any(Number),
       label,
     });

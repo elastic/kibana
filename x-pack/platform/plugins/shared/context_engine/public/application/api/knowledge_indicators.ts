@@ -11,8 +11,10 @@ import {
   AI_INDEX_INTERNAL_API_VERSION,
   AI_INDEX_KI_BY_ID_PATH,
   AI_INDEX_KI_GROUPS_PATH,
+  AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_LIST_PATH,
   AI_INDEX_KI_RESTORE_PATH,
+  AI_INDEX_KI_TYPE_COUNTS_PATH,
 } from '../../../common/constants';
 import type { KiLifecycleStatus } from '../../../common/step_types/ki';
 import type { KiStatus } from '../../../common/ki_lifecycle_status';
@@ -20,7 +22,9 @@ import type { KiListSort } from '../../../common/ki_list_sort';
 import type {
   DeleteKiResponse,
   GetKiResponse,
+  KiHistogramResponse,
   ListKiGroupsResponse,
+  ListKiTypeCountsResponse,
   ListKisResponse,
   RestoreKiResponse,
   UpdateKiBody,
@@ -53,6 +57,24 @@ export const listKis = (
       ...(query !== undefined ? { query } : {}),
       ...(status !== undefined ? { status } : {}),
       ...(sort !== undefined ? { sort } : {}),
+    },
+    ...(signal ? { signal } : {}),
+  });
+
+interface ListKiTypeCountsArgs {
+  aiIndexId: string;
+  types?: string[];
+  signal?: AbortSignal;
+}
+
+export const listKiTypeCounts = (
+  http: HttpStart,
+  { aiIndexId, types, signal }: ListKiTypeCountsArgs
+): Promise<ListKiTypeCountsResponse> =>
+  http.get<ListKiTypeCountsResponse>(buildPath(AI_INDEX_KI_TYPE_COUNTS_PATH, { aiIndexId }), {
+    version: AI_INDEX_INTERNAL_API_VERSION,
+    query: {
+      ...(types !== undefined && types.length > 0 ? { types } : {}),
     },
     ...(signal ? { signal } : {}),
   });
@@ -172,5 +194,14 @@ export const restoreKi = (
   http.post<RestoreKiResponse>(buildPath(AI_INDEX_KI_RESTORE_PATH, { aiIndexId, kiId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
     query: { index },
+    ...(signal ? { signal } : {}),
+  });
+
+export const getKiHistogram = (
+  http: HttpStart,
+  { aiIndexId, signal }: { aiIndexId: string; signal?: AbortSignal }
+): Promise<KiHistogramResponse> =>
+  http.get<KiHistogramResponse>(buildPath(AI_INDEX_KI_HISTOGRAM_PATH, { aiIndexId }), {
+    version: AI_INDEX_INTERNAL_API_VERSION,
     ...(signal ? { signal } : {}),
   });

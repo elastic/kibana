@@ -70,7 +70,7 @@ export interface CspFlyoutApi {
 
 /**
  * Developer-facing API to open the new (EUI-based) CSP finding flyouts, in the same mindset as
- * `useExpandableFlyoutApi`, `useIocFlyoutApi`, `useNetworkFlyoutApi`, etc. It encapsulates the
+ * `useDocumentFlyoutApi`, `useIocFlyoutApi`, `useNetworkFlyoutApi`, etc. It encapsulates the
  * provider wiring (`flyoutProviders` + `overlays.openSystemFlyout`, via `useOpenFlyout`) and the
  * flyout properties so call sites don't repeat them. `useOpenFlyout` also reports open/close
  * telemetry for every method below.

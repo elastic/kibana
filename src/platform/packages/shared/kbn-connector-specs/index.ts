@@ -43,11 +43,20 @@ export {
   connectorTypeIsInboundOnly,
 } from './src/is_inbound_only_connector_spec';
 export { isDualConnectorSpec, connectorTypeIsDual } from './src/is_dual_connector_spec';
+export {
+  OUTBOUND_ENABLED_CONFIG_KEY,
+  isConnectorOutboundActionsEnabled,
+  type ConnectorOutboundState,
+} from './src/outbound_actions';
 export { connectorTypePublishesKeys } from './src/connector_type_publishes_keys';
+export { getConnectorSetupGuide } from './src/get_connector_setup_guide';
 export {
   INBOUND_WEBHOOK_CONNECTOR_TYPE_ID,
   MAX_HANDSHAKE_CHALLENGE_LENGTH,
 } from './src/specs/inbound_webhook/constants';
+export { SLACK_MESSAGE_EVENT_ID } from './src/specs/slack/constants';
+export { toSlackPlainText } from './src/specs/slack/message_text';
+export { buildSlackThreadUrl } from './src/specs/slack/thread_url';
 export { isToolAction, TEST_CONNECTOR_SUB_ACTION, buildSkill } from './src/connector_spec';
 export type {
   ConnectorIngressContext,

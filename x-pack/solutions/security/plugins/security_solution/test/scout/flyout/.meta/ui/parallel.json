@@ -1,5 +1,5 @@
 {
-  "sha1": "5ca65caa2dcf253192de2bac23768891869d55c6",
+  "sha1": "1fd4b95c75faada90d1c2fc21873f19eda0dfb26",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -18,7 +18,7 @@
     {
       "id": "8e7d3ac6b5df63c-3916e4686fbd655",
       "title": "Expandable flyout state sync should test flyout url sync",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -27,14 +27,14 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ui/parallel_tests/alert_details_url_sync.spec.ts",
-        "line": 30,
-        "column": 7
+        "line": 37,
+        "column": 11
       }
     },
     {
       "id": "aa0820952880f6d-a065b8256c500ca",
       "title": "Document flyout v2 — alerts page entry header status badge: closing with a reason updates the badge to closed",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -43,14 +43,14 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ui/parallel_tests/flyout_v2/document/main/document_flyout.spec.ts",
-        "line": 37,
+        "line": 38,
         "column": 52
       }
     },
     {
       "id": "aa0820952880f6d-70420addcb3a02f",
       "title": "Document flyout v2 — alerts page entry assignees: assigning the current user shows the avatar in the flyout header",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -59,7 +59,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ui/parallel_tests/flyout_v2/document/main/document_flyout.spec.ts",
-        "line": 63,
+        "line": 64,
         "column": 9
       }
     },

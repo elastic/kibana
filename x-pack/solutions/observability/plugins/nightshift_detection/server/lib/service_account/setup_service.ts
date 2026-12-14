@@ -18,7 +18,20 @@ import type {
 } from '../../../common/service_account';
 import { EngineHttpError } from '../errors/engine_http_error';
 import { getStatusCode } from '../errors/get_status_code';
+import {
+  getConcurrentEnableMessage,
+  getRoleNotFoundMessage,
+  getServiceAccountNoCredentialMessage,
+  getServiceAccountNotFoundMessage,
+  getServiceAccountNotUsableMessage,
+  getServiceAccountsDisabledMessage,
+  getSetupInProgressMessage,
+  getSetupRequiresManageSecurityMessage,
+  getSpaceNotFoundMessage,
+} from '../error_messages';
+import { WorkflowInstaller } from '../workflows/workflow_installer';
 import { DetectionAccountService } from './detection_account';
+import { SpaceSetupLock } from './space_setup_lock';
 import { DETECTION_ENGINE_WORKLOAD_ID, DETECTION_ENGINE_WORKLOAD_TYPE } from './workload';
 
 const ACCOUNT_STATUS_FORBIDDEN = 403;
@@ -30,6 +43,9 @@ export class DetectionSetupService {
 
   constructor(
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
+    @inject(WorkflowInstaller)
+    private readonly workflows: Pick<WorkflowInstaller, 'install' | 'enable'>,
+    @inject(SpaceSetupLock) private readonly setupLock: Pick<SpaceSetupLock, 'run'>,
     @inject(CoreStartToken('security')) private readonly security: CoreStart['security'],
     @inject(CoreStartToken('elasticsearch'))
     private readonly elasticsearch: CoreStart['elasticsearch'],
@@ -55,23 +71,42 @@ export class DetectionSetupService {
     serviceAccountId: string;
   }): Promise<DetectionEngineEnableResponse> {
     if (!this.account.isEnabled()) {
-      throw new EngineHttpError(
-        'Service accounts are disabled. Set xpack.security.serviceAccounts.enabled: true.',
-        400
-      );
+      throw new EngineHttpError(getServiceAccountsDisabledMessage(), 400);
     }
 
     if (!(await this.account.canManageSecurity({ request }))) {
-      throw new EngineHttpError(
-        'Setting up the detection engine service account requires the manage_security cluster privilege.',
-        403
-      );
+      throw new EngineHttpError(getSetupRequiresManageSecurityMessage(), 403);
     }
 
     // Sequential on purpose: a missing space answers 404 before a missing role answers 400.
     await this.assertSpaceExists({ request, spaceId });
     await this.assertRoleExists({ request });
 
+    // One setup per space at a time: two calls for different accounts would otherwise bind and
+    // install the same space against each other, and the workflow could end up running as the
+    // account that lost the binding, which every tick refuses.
+    const outcome = await this.setupLock.run({
+      spaceId,
+      callback: () => this.setUpSpace({ request, spaceId, serviceAccountId }),
+    });
+
+    if (!outcome.ran) {
+      throw new EngineHttpError(getSetupInProgressMessage(spaceId), 409);
+    }
+
+    return outcome.result;
+  }
+
+  /** What `enable` does while it holds the space's setup lock. */
+  private async setUpSpace({
+    request,
+    spaceId,
+    serviceAccountId,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+    serviceAccountId: string;
+  }): Promise<DetectionEngineEnableResponse> {
     // Bound first, so what the engine does outside workflow runs is tied to the account before
     // any workflow is. Binding again with another account rebinds the space.
     const previousAccountId = await this.account.getDetectionEngineAccountId({ spaceId });
@@ -82,28 +117,41 @@ export class DetectionSetupService {
     });
 
     // The UI reads the binding alone to decide whether to offer setup, so a failed call must not
-    // leave a space that was never set up reading as set up.
+    // leave a space that was never set up reading as set up. Once the workflow install has
+    // started, the workflow runs as the new account: putting a rebound space back on its previous
+    // account would split the engine and its workflow across two accounts, so a rebound space keeps
+    // the new binding and a retry converges on it. A first install leaves the workflow off, so a
+    // space that was never set up has nothing running to undo.
+    let isInstallStarted = false;
+
     try {
       await this.assertBoundAccountIsDetectionAccount({ spaceId, serviceAccountId });
 
-      // The engine's bound workflow is installed here (added with the tick route).
+      isInstallStarted = true;
+      await this.workflows.install({ request, spaceId, serviceAccountId });
 
-      // A concurrent call for another account may have rebound the space after this one bound it.
+      // The setup lock keeps another `_enable` out, so this only catches a binding changed by
+      // something else, which a workflow bound to this account must not outlive.
       const currentAccountId = await this.account.getDetectionEngineAccountId({ spaceId });
 
       if (currentAccountId !== serviceAccountId) {
         throw new EngineHttpError(
-          `The detection engine of space [${spaceId}] is now bound to [${currentAccountId}] instead of [${serviceAccountId}], so a concurrent _enable replaced this one. Call _enable again with the account you want.`,
+          getConcurrentEnableMessage({ spaceId, currentAccountId, serviceAccountId }),
           409
         );
       }
+
+      // Last, so a call that failed or lost a race above never switches the workflow on.
+      await this.workflows.enable({ request, spaceId, serviceAccountId });
     } catch (error) {
-      await this.restorePreviousBinding({
-        request,
-        spaceId,
-        serviceAccountId,
-        previousAccountId,
-      });
+      if (!isInstallStarted || previousAccountId === undefined) {
+        await this.restorePreviousBinding({
+          request,
+          spaceId,
+          serviceAccountId,
+          previousAccountId,
+        });
+      }
 
       throw error;
     }
@@ -147,7 +195,7 @@ export class DetectionSetupService {
       await this.spaces.spacesService.createSpacesClient(request).get(spaceId);
     } catch (error) {
       if (isBoom(error) && error.output.statusCode === 404) {
-        throw new EngineHttpError(`Space [${spaceId}] does not exist.`, 404);
+        throw new EngineHttpError(getSpaceNotFoundMessage(spaceId), 404);
       }
 
       throw error;
@@ -163,10 +211,7 @@ export class DetectionSetupService {
       .asCurrentUser.security.queryRole({ query: { term: { name: this.role } }, size: 1 });
 
     if (total === 0) {
-      throw new EngineHttpError(
-        `The role [${this.role}] of the detection engine service account does not exist. Create it (see the plugin README, "Setting up a space"), then call _enable again.`,
-        400
-      );
+      throw new EngineHttpError(getRoleNotFoundMessage(this.role), 400);
     }
   }
 
@@ -262,7 +307,7 @@ export class DetectionSetupService {
 
     if (summary === null) {
       throw new EngineHttpError(
-        `Service account [${serviceAccountId}] does not exist. Use the id of the [${expectedName}] account.`,
+        getServiceAccountNotFoundMessage({ serviceAccountId, expectedName }),
         400
       );
     }
@@ -271,15 +316,18 @@ export class DetectionSetupService {
     // it would fail even though its name and state look right.
     if (summary.name === expectedName && summary.enabled) {
       throw new EngineHttpError(
-        `Service account [${serviceAccountId}] is [${expectedName}], but Kibana holds no credential to run as it. Create the account through the Kibana service accounts API and use its id.`,
+        getServiceAccountNoCredentialMessage({ serviceAccountId, expectedName }),
         400
       );
     }
 
     throw new EngineHttpError(
-      `Service account [${serviceAccountId}] is [${summary.name}]${
-        summary.enabled ? '' : ' and disabled'
-      }, not an enabled [${expectedName}] account. Use the id of the [${expectedName}] account.`,
+      getServiceAccountNotUsableMessage({
+        serviceAccountId,
+        expectedName,
+        name: summary.name,
+        enabled: summary.enabled,
+      }),
       400
     );
   }

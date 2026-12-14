@@ -41,7 +41,6 @@
       "discover",
       "esql",
       "kibanaReact",
-      "kibanaUtils",
       "observabilityAIAssistant",
       "esUiShared",
       "stackConnectors"

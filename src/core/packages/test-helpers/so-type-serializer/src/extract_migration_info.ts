@@ -67,7 +67,7 @@ export const extractMigrationInfo = (soType: SavedObjectsType): SavedObjectTypeM
   const modelVersionMap =
     typeof soType.modelVersions === 'function'
       ? soType.modelVersions()
-      : soType.modelVersions ?? {};
+      : (soType.modelVersions ?? {});
 
   const getModelVersionHash = (
     modelVersion: SavedObjectsModelVersion | SavedObjectsFullModelVersion
@@ -171,7 +171,7 @@ export const hashStoredSchema = (schema: false | string | Record<string, unknown
  * with a Joi-version-stable representation derived from `schema.describe()`.
  * Non-schema functions are left as-is and will be dropped by `JSON.stringify`.
  */
-export const normalizeForHash = (value: unknown): unknown => {
+const normalizeForHash = (value: unknown): unknown => {
   if (isConfigSchema(value)) return serializeConfigSchema(value);
   if (Array.isArray(value)) return value.map(normalizeForHash);
   if (value !== null && typeof value === 'object')

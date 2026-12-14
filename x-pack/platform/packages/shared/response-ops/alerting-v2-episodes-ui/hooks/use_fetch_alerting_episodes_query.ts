@@ -47,6 +47,7 @@ export interface UseFetchAlertingEpisodesQueryOptions {
   filterState?: EpisodesFilterState;
   sortState?: EpisodesSortState;
   timeRange?: TimeRange | null;
+  extraSourceFields?: readonly string[];
   services: UseAlertingEpisodesDataViewOptions['services'] & {
     expressions: ExpressionsStart;
     http: HttpStart;
@@ -66,6 +67,7 @@ export const useFetchAlertingEpisodesQuery = ({
   filterState,
   sortState = DEFAULT_SORT,
   timeRange,
+  extraSourceFields,
 }: UseFetchAlertingEpisodesQueryOptions) => {
   const additionalEpisodesDataSource = useAdditionalEpisodesDataSource();
   const queryV2Source = useQueryV2Source();
@@ -77,6 +79,14 @@ export const useFetchAlertingEpisodesQuery = ({
     return createSeverityRankResolver(toSeverityRegistryMap(entries));
   }, [additionalEpisodesDataSource?.severityExtensions]);
 
+  const normalizedExtraSourceFields = useMemo(() => {
+    if (!extraSourceFields?.length) {
+      return undefined;
+    }
+    const uniqueSorted = [...new Set(extraSourceFields.filter(Boolean))].sort();
+    return uniqueSorted.length > 0 ? uniqueSorted : undefined;
+  }, [extraSourceFields]);
+
   const queryKey = queryKeys.list(
     spaceId,
     pageSize,
@@ -84,7 +94,8 @@ export const useFetchAlertingEpisodesQuery = ({
     sortState,
     timeRange ?? undefined,
     additionalEpisodesDataSource?.id,
-    queryV2Source
+    queryV2Source,
+    normalizedExtraSourceFields
   );
 
   const query = useQuery<CombinedEpisodesResult>({
@@ -117,6 +128,9 @@ export const useFetchAlertingEpisodesQuery = ({
               filterState,
               sortState,
               timeRange,
+              ...(normalizedExtraSourceFields
+                ? { extraSourceFields: normalizedExtraSourceFields }
+                : {}),
             })
             .then((episodes) => episodes.map((episode) => ({ ...episode, source_id: source.id }))),
         queryV2Source: sourceQueries.queryV2Source,
