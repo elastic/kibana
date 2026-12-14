@@ -120,6 +120,13 @@ export const loadProtocolSpec = async ({
   return { format, sdl: normalizeSdl(sdl), endpoints };
 };
 
+/**
+ * A snapshot's schema. Vendor schemas apply directives they don't define, so SDL is built without
+ * validating it, as `normalizeSdl` does.
+ */
+export const buildSnapshotSchema = (sdl: string): GraphQLSchema =>
+  buildSchema(sdl, { assumeValidSDL: true });
+
 /** The spec a committed snapshot holds. */
 export const parseProtocolSnapshot = (
   format: ProtocolFormat,
@@ -493,7 +500,16 @@ const enumOf = ({ enum: values }: Record<string, unknown>): unknown[] | undefine
 
 const stringsOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
-const COMPARED_KEYWORDS = new Set(['type', 'enum', 'required', 'properties', 'items']);
+const COMBINATORS = ['oneOf', 'anyOf', 'allOf'] as const;
+
+const COMPARED_KEYWORDS = new Set<string>([
+  'type',
+  'enum',
+  'required',
+  'properties',
+  'items',
+  ...COMBINATORS,
+]);
 
 const diffSchema = (
   base: unknown,
@@ -593,6 +609,25 @@ const diffSchema = (
   }
   if (base.items !== undefined || current.items !== undefined) {
     diffSchema(base.items, current.items, direction, `${at}[]`, report);
+  }
+  // Branches are compared in order while there are as many; otherwise any change gets a look.
+  // So does any change to an input's `oneOf`: an input must match exactly one branch, so widening
+  // one can make an input that matched one branch match two, and the server reject it.
+  for (const keyword of COMBINATORS) {
+    const [before, after] = [base[keyword], current[keyword]];
+    const exclusive = keyword === 'oneOf' && direction === 'input';
+    if (
+      !exclusive &&
+      Array.isArray(before) &&
+      Array.isArray(after) &&
+      before.length === after.length
+    ) {
+      before.forEach((branch, index) =>
+        diffSchema(branch, after[index], direction, `${at} ${keyword}[${index}]`, report)
+      );
+    } else if (!isEqual(before, after)) {
+      report('breaking', `mcp-${direction}-schema-changed`, `${at} ${keyword} changed`);
+    }
   }
   // Bounds, patterns, combinators and so on: not worth a rule each, so any change gets a look.
   const others = new Set(

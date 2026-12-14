@@ -32,6 +32,7 @@ export {
   getPromqlBracketsToClose,
   getRecommendedQueriesTemplates,
   getReferencedNamedSubqueries,
+  getUnmappedFieldsStrategy,
   inlineCastsMapping,
   isFunctionAvailableAtLocation,
   isNumericType,
@@ -42,6 +43,7 @@ export {
   shouldBeQuotedSource,
 } from './src/commands';
 export type {
+  ESQLColumnData,
   ESQLCommandSummary,
   ESQLCommandSummaryContext,
   ESQLMessage,
@@ -50,6 +52,7 @@ export type {
   FunctionDefinition,
   FunctionParameter,
   FunctionParameterType,
+  IAdditionalFields,
   NamedSubquery,
   PromQLESFunctionDefinition,
   QueryTemplate,

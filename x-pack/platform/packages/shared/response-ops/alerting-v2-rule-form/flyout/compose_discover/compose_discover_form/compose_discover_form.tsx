@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useWatch } from 'react-hook-form';
@@ -40,6 +40,7 @@ interface Props {
   onRecoveryTypeChange: (strategy: RecoveryStrategy) => void;
   onKindChange: (kind: 'signal' | 'alert') => void;
   isEditing: boolean;
+  preserveInitialGrouping: boolean;
   builderType?: string;
   builderDefinition?: RuleBuilderDefinition;
 }
@@ -55,7 +56,8 @@ const STEP_REGISTRY: Record<StepDefinition['id'], StepDefinition> = {
         state={props.state}
         dispatch={props.dispatch}
         services={props.services}
-        isEditing={props.isEditing}
+        preserveInitialGrouping={props.preserveInitialGrouping}
+        lastGroupingQueryRef={props.lastGroupingQueryRef}
       />
     ),
     fields: ['query'],
@@ -175,10 +177,13 @@ export const ComposeDiscoverForm = ({
   onRecoveryTypeChange,
   onKindChange,
   isEditing,
+  preserveInitialGrouping,
   builderType,
   builderDefinition,
 }: Props) => {
   const isAlert = useWatch<FormValues, 'kind'>({ name: 'kind' }) === 'alert';
+  // The condition step remounts on Back, but the user's grouping still belongs to this query.
+  const lastGroupingQueryRef = useRef<string | null>(null);
   const { steps, renderCustomRecovery } = useMemo(
     () => getSteps(isAlert, builderType, builderDefinition),
     [isAlert, builderType, builderDefinition]
@@ -193,6 +198,8 @@ export const ComposeDiscoverForm = ({
     onRecoveryTypeChange,
     onKindChange,
     isEditing,
+    preserveInitialGrouping,
+    lastGroupingQueryRef,
     renderCustomRecovery,
   });
 

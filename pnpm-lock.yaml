@@ -258,11 +258,11 @@ overrides:
   '@babel/plugin-transform-typescript': 7.24.7
   '@bufbuild/protobuf': 2.5.2
   '@elastic/elasticsearch@9>@elastic/transport': 9.4.0
-  '@elastic/esql-definitions': 4.47.0
-  '@elastic/esql-grammar': 4.47.0
-  '@elastic/esql-promql-grammar': 4.47.0
-  '@elastic/esql-types': 4.47.0
-  '@elastic/pretty-printer': 4.47.0
+  '@elastic/esql-definitions': 4.49.0
+  '@elastic/esql-grammar': 4.49.0
+  '@elastic/esql-promql-grammar': 4.49.0
+  '@elastic/esql-types': 4.49.0
+  '@elastic/pretty-printer': 4.49.0
   '@emnapi/core': 1.11.1
   '@emnapi/runtime': 1.11.1
   '@paulirish/trace_engine>legacy-javascript': 0.0.3
@@ -371,6 +371,9 @@ importers:
       '@codemirror/view':
         specifier: 6.43.15
         version: 6.43.15
+      '@configcat/sdk':
+        specifier: 1.1.0
+        version: 1.1.0
       '@dagrejs/dagre':
         specifier: 3.1.4
         version: 3.1.4
@@ -405,11 +408,11 @@ importers:
         specifier: 8.8.1
         version: 8.8.1
       '@elastic/esql':
-        specifier: 4.47.0
-        version: 4.47.0
+        specifier: 4.49.0
+        version: 4.49.0
       '@elastic/esql-definitions':
-        specifier: 4.47.0
-        version: 4.47.0
+        specifier: 4.49.0
+        version: 4.49.0
       '@elastic/eui':
         specifier: 124.0.0
         version: 124.0.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
@@ -438,8 +441,8 @@ importers:
         specifier: 2.0.2
         version: 2.0.2
       '@elastic/monaco-esql':
-        specifier: 4.47.0
-        version: 4.47.0(monaco-editor@0.57.0)
+        specifier: 4.49.0
+        version: 4.49.0(monaco-editor@0.57.0)
       '@elastic/node-crypto':
         specifier: 1.2.3
         version: 1.2.3
@@ -4370,6 +4373,12 @@ importers:
       '@moonrepo/cli':
         specifier: 2.6.2
         version: 2.6.2
+      '@openfeature/config-cat-core':
+        specifier: 0.2.2
+        version: 0.2.2(@openfeature/core@1.12.0)
+      '@openfeature/config-cat-provider':
+        specifier: 0.8.0
+        version: 0.8.0(@configcat/sdk@1.1.0)(@openfeature/core@1.12.0)(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))
       '@openfeature/core':
         specifier: 1.12.0
         version: 1.12.0
@@ -4481,6 +4490,9 @@ importers:
       '@smithy/util-utf8':
         specifier: 4.5.2
         version: 4.5.2
+      '@spotify-confidence/openfeature-server-provider-local':
+        specifier: 0.25.0
+        version: 0.25.0(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)
       '@swc/helpers':
         specifier: 0.5.19
         version: 0.5.19
@@ -4869,8 +4881,8 @@ importers:
         specifier: 3.26.0
         version: 3.26.0(@types/node@24.10.13)
       node-diff3:
-        specifier: 3.2.1
-        version: 3.2.1
+        specifier: 4.0.0
+        version: 4.0.0
       node-fetch:
         specifier: 2.7.0
         version: 2.7.0
@@ -6236,7 +6248,7 @@ importers:
         version: link:packages/kbn-yarn-lock-validator
       '@msw/serve':
         specifier: 0.11.0
-        version: 0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.19)(msw@3.0.7(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))
+        version: 0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))
       '@octokit/rest':
         specifier: 22.0.1
         version: 22.0.1
@@ -6874,8 +6886,8 @@ importers:
         specifier: 5.5.0
         version: 5.5.0
       msw:
-        specifier: 3.0.7
-        version: 3.0.7(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
+        specifier: 3.0.8
+        version: 3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
       nock:
         specifier: 14.0.17
         version: 14.0.17
@@ -11180,6 +11192,9 @@ packages:
     resolution: {integrity: sha512-dTmUJzXSuayBK+hZydEaXd2mhx61qWQwkwaBBY6LyEOVx/L9aQU5ac8eFNEsd9nrD1+zb9zvDCphLSe8g1F4Qw==}
     engines: {node: '>=0.1.90'}
 
+  '@configcat/sdk@1.1.0':
+    resolution: {integrity: sha512-oSueg7jIk6in+XreRjnV+U6lQfgu5W2w6TqtO1CjEcyR2zRrVC7fLLZoySHnRlPwExXrvbp4olDYWEbfj1zL0A==}
+
   '@csstools/color-helpers@5.1.0':
     resolution: {integrity: sha512-S11EXWJyy0Mz5SYvRmY8nJYTFFd1LCNV+7cXyAgQtOOuzb4EsgfqDufL+9esx72/eLhsRdGZwaldu/h+E4t4BA==}
     engines: {node: '>=18'}
@@ -11378,29 +11393,29 @@ packages:
       eslint: ^8.57.0 || ^9.0.0
       typescript: 6.0.3
 
-  '@elastic/esql-ast@4.47.0':
-    resolution: {integrity: sha512-FsUQXLBK5LAlYNIAYdmAY5/xsTM9IvofP2/+SKTLCcjkvVXpUIrCVLcHbjodMaFmBrecyIehoKHalMKu1I1J6A==}
+  '@elastic/esql-ast@4.49.0':
+    resolution: {integrity: sha512-Ddf35Iz0Bwx+SjiW//bZ3LHWLaH1E0p8tvw/x7UmxQKRwa8uUvZ+7Clu6EwlAHhtpVzeY4+ZIJU1vSJmP4EvBw==}
 
-  '@elastic/esql-definitions@4.47.0':
-    resolution: {integrity: sha512-YZMBU0EFARSvEEc+oXkaoTYU+DgvN50+gx2JP39t/aWeqm0VmXSoGragrWTMkwZ4eIA4zbVAUjXfzVlUuiu5YQ==}
+  '@elastic/esql-definitions@4.49.0':
+    resolution: {integrity: sha512-E7RHUo8XXppUuPeaeDAcRYIJzG0jEWksrV15DmcjbYfwp/xVXOrItjv9r0kFsjw1V0F6MgHXd4zqIDVf9tjFKg==}
 
-  '@elastic/esql-grammar@4.47.0':
-    resolution: {integrity: sha512-vaL6uX+rI3wZzOLUr9ZeTYnr1knYGfdaRanhD8tYW/P1pjFZGDzLIgbF21BVPC+/snH2iYGQ2lPEQsSuZFkqrA==}
+  '@elastic/esql-grammar@4.49.0':
+    resolution: {integrity: sha512-iTs0sKGOtRXCf5zLHb5AVgNNvHLAXGCJ1NBDRoyEEswQaoiFlGwnauCd1ELF5/eXgcPuRzygpoGn6e1wRv5shg==}
 
-  '@elastic/esql-parser@4.47.0':
-    resolution: {integrity: sha512-w9Gcm2pTYe7iArLS8eQmiKTQkqPwO8x8H9ZQ60/WoV5+fXks6UWD7AqOSxBZKIBYXZplMGrtjYvQIsU6VWp/qg==}
+  '@elastic/esql-parser@4.49.0':
+    resolution: {integrity: sha512-XZHjKHzf6G19hcIkKg6x40mVKEXrV7icf5dpwN546uqTJaAeO+M+d3jNVuAOVIgDUfoEll6xJEWz/zNahupKlA==}
 
-  '@elastic/esql-promql-grammar@4.47.0':
-    resolution: {integrity: sha512-fbe/GhcX/gPOs7XvetWta1yx24hFlceR4PFrxk3XYdyjR0/3dxUIynLlFdGngVgfDj9ZlduylkLt5MJxBnAavw==}
+  '@elastic/esql-promql-grammar@4.49.0':
+    resolution: {integrity: sha512-uX4z/u0/L28w5lOa2BHvDvUbKpO/iImtP5CkRoqPoiSBVw9bhcV8EVJ6GjuYVJkHXjHgXC6hQwyJF0NG7wPaLw==}
 
-  '@elastic/esql-traversal@4.47.0':
-    resolution: {integrity: sha512-I6O4A8rmO3XyThOPb/8pdJTRNsEYxas/GCDSc2NbJAY6A0XiL7RJMY/TWxbeqVMrZZTI2FLHGn7q/z+oCd0XSQ==}
+  '@elastic/esql-traversal@4.49.0':
+    resolution: {integrity: sha512-+mDT9c49RHze4a4yngkKpylxsspZO4JaicQycvpH9B6WF7FWdMy6Xf3db02lq+wTwiS3zw1+BteXp5pnQaSlqg==}
 
-  '@elastic/esql-types@4.47.0':
-    resolution: {integrity: sha512-ZV0XBQNYCZvZ7nSt5ONdFCUWG9f2nOlFdvZfF1w9TRAxd5yq6RIfe7MLzpOtRoO8Fg/qghfp9Yahg1xvZigpIw==}
+  '@elastic/esql-types@4.49.0':
+    resolution: {integrity: sha512-wCOLr6M6CTtMHaEZ7UuB3Rw79S2ENLXGGEG88pFfweGvEFubc9N4IPqaq/YTcgIfrlyPt0wuLa7T6jTs4Dzoyw==}
 
-  '@elastic/esql@4.47.0':
-    resolution: {integrity: sha512-4zkr2rSF+6VtmjcAyUEMJ4d87b9tLQobBOLFz0A/lN6KYZuQNSoWePhgEpS3js2WanmvIkwyP8bAnjNmhnYYfg==}
+  '@elastic/esql@4.49.0':
+    resolution: {integrity: sha512-R31ym02phK4CpYdJdoNJNxdm1+URCBXCzjkPWMfsBhoWGnVdYX0/UgLXwao0yd9WErnUscPCCUXVnhFbtSpYXw==}
 
   '@elastic/eui-illustrations@1.1.0':
     resolution: {integrity: sha512-xqOf5dcFmB0WylGy7w2aTJfHMIOjGxW1xops2WkxsfWEpqSFz4r0y4QCpGW+zEhRBVemWcB/lr3S+GoFqm+AFQ==}
@@ -11472,8 +11487,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@elastic/monaco-esql@4.47.0':
-    resolution: {integrity: sha512-C/Xfa68qhMBwbExUeVU2HwsdYbEXdn36YnZ3cSu59G2SbHQAO7tNtJg+Kun3wLI5cuSacNtfSDGcf2+cjfubYA==}
+  '@elastic/monaco-esql@4.49.0':
+    resolution: {integrity: sha512-IWdJfQ+xZ7g5s81haJGFG4fg4J2w1QeVWKvNyn0PjgJEe18Y9WtdxVYvEHVvVcLGqz1fZLVKVMJ871yzAqmtew==}
     peerDependencies:
       monaco-editor: '>=0.30.0'
 
@@ -11487,8 +11502,8 @@ packages:
   '@elastic/opentelemetry-browser@1.0.0':
     resolution: {integrity: sha512-mJulIWreG0UITlPBRUGyV6IIpQ09ifPP4GxyrYqBKwwZzQfEXZW/Lor7I5/wuejLxUSSQBkop8L1GePFYzPGFA==}
 
-  '@elastic/pretty-printer@4.47.0':
-    resolution: {integrity: sha512-mCvc8McxG5ATVk8diGXQti8Vpt3nKtHv2g3rjukLxFeaE5PmuvF1+OHkZqYs5U7aVsT8V6kUDgNAAPx6SJidfg==}
+  '@elastic/pretty-printer@4.49.0':
+    resolution: {integrity: sha512-G6Htkb+DPUDjnKMmYrKFYAwz9Lup3FbqSizq9I0fkQ+04PzQayVNrhe09xEsPo+sFXntpIBWPpgRm+WPwuzizQ==}
 
   '@elastic/prismjs-esql@4.28.0':
     resolution: {integrity: sha512-nl0x5VIZu1/duqOpcAYofBJBuqzuBJL3szSIytHtiNCDl4xgndnV5FR5D37r8OZmGY4M1nOYhKk2rZ/Iwl7XPA==}
@@ -12967,6 +12982,17 @@ packages:
 
   '@open-draft/until@3.0.1':
     resolution: {integrity: sha512-s7/9ELP4aP9YZtW7RJaa0Xf3RISaRH9+EFN18FtykJYRHGNrl8f9ymvoNXzjhrjmftFvkQudtuDU9RYhk0xs3A==}
+
+  '@openfeature/config-cat-core@0.2.2':
+    resolution: {integrity: sha512-J7MrKEy6ByVok+t/hTdi9QXteljZztJ5JXRo730rOp3jji6uYSKj/2SOfBfdipYRqVP7L1lS+0qN81gBo1AwiQ==}
+    peerDependencies:
+      '@openfeature/core': ^1.6.0
+
+  '@openfeature/config-cat-provider@0.8.0':
+    resolution: {integrity: sha512-jZzkONaquZ2Pi/+0Ewv9QFWkrEJ46GsbE/SrhvdPph+jOdIyCddmS4UjBnjgKOHcqRBoFdawnw1eMclMj9K0Pg==}
+    peerDependencies:
+      '@configcat/sdk': ^1.0.1
+      '@openfeature/server-sdk': ^1.13.5
 
   '@openfeature/core@1.12.0':
     resolution: {integrity: sha512-7PCPzyd1OC19begz30+CRknFB0ChtyaZUhk7YWrk+Bov1fpVw0HYkTXtoxxsvPfDZB9P9WsT7uixN+Z8f9+bcA==}
@@ -14450,6 +14476,23 @@ packages:
 
   '@socket.io/component-emitter@3.1.2':
     resolution: {integrity: sha512-9BCxFwvbGg/RsZK9tjXd8s4UcwR0MWeFQ1XEKIQVVvAGJyINdrqKMcTRyLoK8Rse1GjzLV9cwjWV1olXRWEXVA==}
+
+  '@spotify-confidence/openfeature-server-provider-local@0.25.0':
+    resolution: {integrity: sha512-RDi2/HiBx3Vgi7ZaXlGXauO+gl+bEmK8Kw2pfDBRLGIHdlm+V35DsZVvkFdjWYLFmTUZEHuCPDZHdP8AjFHQcg==}
+    peerDependencies:
+      '@openfeature/core': ^1.0.0
+      debug: ^4.4.3
+      next: '>=13.0.0'
+      react: ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@openfeature/core':
+        optional: true
+      debug:
+        optional: true
+      next:
+        optional: true
+      react:
+        optional: true
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -19211,8 +19254,8 @@ packages:
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
 
-  hono@4.13.19:
-    resolution: {integrity: sha512-KmXvQAXwcAHV+muzbIwoJ23niEB5nMoDVr9WcRkU8mvjUECm/1+7v4Jgp7P7a+H6MLFrh+vXrGonGrGS+RQfkA==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   hosted-git-info@2.8.9:
@@ -21235,8 +21278,8 @@ packages:
     engines: {node: '>=18.19.0'}
     hasBin: true
 
-  msw@3.0.7:
-    resolution: {integrity: sha512-e9BmzG3HN2J8VOUbEYU7OJQ7tgNS7GfPmG86jv3hKZks0iiFA0sh1colqLVjPEckU+QLWjWNximsLzykVdINgQ==}
+  msw@3.0.8:
+    resolution: {integrity: sha512-impdVoyKxfwDM1v9gr9wAsAPYbPgt+xv58pHduptDEA6pPERX8bNRqEyvv+7CWObpqVDUg2PWeitdvj7Xk22Fw==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -21338,8 +21381,8 @@ packages:
     resolution: {integrity: sha512-VijLXbi3UACN69I0JVXJsX4tjACjNoQDgv2gTF6sx2wWEi8tkSg2eX8p5gSIFi8z2+DL3oHmY6OyKce38SDolg==}
     engines: {node: ^18 || ^20 || >= 21}
 
-  node-diff3@3.2.1:
-    resolution: {integrity: sha512-eKZcJ8RtMQ3cIaA15EgmtwG927fYnRlhtdA4Q9HAcCpAZPQhhU2XptnTH9GeAkMiX2bAXxlJSAFa9shFbztPgw==}
+  node-diff3@4.0.0:
+    resolution: {integrity: sha512-U6ROYD85/70rtvHRa3mmB2PUHNT9R+K3Oo5WLnCtVl3aZ2GPY+lgB+vrIfwy5P/fr+Avng+loYDgk+MglPgwMQ==}
     engines: {bun: '>=1.3.10'}
 
   node-domexception@1.0.0:
@@ -26882,6 +26925,8 @@ snapshots:
 
   '@colors/colors@1.6.1': {}
 
+  '@configcat/sdk@1.1.0': {}
+
   '@csstools/color-helpers@5.1.0': {}
 
   '@csstools/css-calc@2.1.4(@csstools/css-parser-algorithms@3.0.5(@csstools/css-tokenizer@3.0.4))(@csstools/css-tokenizer@3.0.4)':
@@ -27124,56 +27169,56 @@ snapshots:
       - '@typescript/native'
       - supports-color
 
-  '@elastic/esql-ast@4.47.0':
+  '@elastic/esql-ast@4.49.0':
     dependencies:
-      '@elastic/esql-definitions': 4.47.0
-      '@elastic/esql-grammar': 4.47.0
-      '@elastic/esql-promql-grammar': 4.47.0
-      '@elastic/esql-types': 4.47.0
+      '@elastic/esql-definitions': 4.49.0
+      '@elastic/esql-grammar': 4.49.0
+      '@elastic/esql-promql-grammar': 4.49.0
+      '@elastic/esql-types': 4.49.0
       tslib: 2.8.1
 
-  '@elastic/esql-definitions@4.47.0': {}
+  '@elastic/esql-definitions@4.49.0': {}
 
-  '@elastic/esql-grammar@4.47.0':
+  '@elastic/esql-grammar@4.49.0':
     dependencies:
       antlr4: 4.13.2
       tslib: 2.8.1
 
-  '@elastic/esql-parser@4.47.0':
+  '@elastic/esql-parser@4.49.0':
     dependencies:
-      '@elastic/esql-ast': 4.47.0
-      '@elastic/esql-definitions': 4.47.0
-      '@elastic/esql-grammar': 4.47.0
-      '@elastic/esql-promql-grammar': 4.47.0
-      '@elastic/esql-traversal': 4.47.0
-      '@elastic/esql-types': 4.47.0
+      '@elastic/esql-ast': 4.49.0
+      '@elastic/esql-definitions': 4.49.0
+      '@elastic/esql-grammar': 4.49.0
+      '@elastic/esql-promql-grammar': 4.49.0
+      '@elastic/esql-traversal': 4.49.0
+      '@elastic/esql-types': 4.49.0
       antlr4: 4.13.2
       tslib: 2.8.1
 
-  '@elastic/esql-promql-grammar@4.47.0':
+  '@elastic/esql-promql-grammar@4.49.0':
     dependencies:
       antlr4: 4.13.2
       tslib: 2.8.1
 
-  '@elastic/esql-traversal@4.47.0':
+  '@elastic/esql-traversal@4.49.0':
     dependencies:
-      '@elastic/esql-ast': 4.47.0
-      '@elastic/esql-types': 4.47.0
+      '@elastic/esql-ast': 4.49.0
+      '@elastic/esql-types': 4.49.0
       tree-dump: 1.1.0(tslib@2.8.1)
       tslib: 2.8.1
 
-  '@elastic/esql-types@4.47.0': {}
+  '@elastic/esql-types@4.49.0': {}
 
-  '@elastic/esql@4.47.0':
+  '@elastic/esql@4.49.0':
     dependencies:
-      '@elastic/esql-ast': 4.47.0
-      '@elastic/esql-definitions': 4.47.0
-      '@elastic/esql-grammar': 4.47.0
-      '@elastic/esql-parser': 4.47.0
-      '@elastic/esql-promql-grammar': 4.47.0
-      '@elastic/esql-traversal': 4.47.0
-      '@elastic/esql-types': 4.47.0
-      '@elastic/pretty-printer': 4.47.0
+      '@elastic/esql-ast': 4.49.0
+      '@elastic/esql-definitions': 4.49.0
+      '@elastic/esql-grammar': 4.49.0
+      '@elastic/esql-parser': 4.49.0
+      '@elastic/esql-promql-grammar': 4.49.0
+      '@elastic/esql-traversal': 4.49.0
+      '@elastic/esql-types': 4.49.0
+      '@elastic/pretty-printer': 4.49.0
       antlr4: 4.13.2
       tree-dump: 1.1.0(tslib@2.8.1)
       tslib: 2.8.1
@@ -27290,9 +27335,9 @@ snapshots:
 
   '@elastic/micro-jq@2.0.2': {}
 
-  '@elastic/monaco-esql@4.47.0(monaco-editor@0.57.0)':
+  '@elastic/monaco-esql@4.49.0(monaco-editor@0.57.0)':
     dependencies:
-      '@elastic/esql-definitions': 4.47.0
+      '@elastic/esql-definitions': 4.49.0
       monaco-editor: 0.57.0
 
   '@elastic/node-crypto@1.2.3': {}
@@ -27306,14 +27351,14 @@ snapshots:
       '@opentelemetry/browser-sdk': 0.9.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/core': 3.1.1(@opentelemetry/api@1.10.0)
 
-  '@elastic/pretty-printer@4.47.0':
+  '@elastic/pretty-printer@4.49.0':
     dependencies:
       tree-dump: 1.1.0(tslib@2.8.1)
       tslib: 2.8.1
 
   '@elastic/prismjs-esql@4.28.0':
     dependencies:
-      '@elastic/esql-definitions': 4.47.0
+      '@elastic/esql-definitions': 4.49.0
 
   '@elastic/react-search-ui-views@1.24.2(@types/react@18.2.79)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)':
     dependencies:
@@ -28090,9 +28135,9 @@ snapshots:
 
   '@hey-api/types@0.1.2': {}
 
-  '@hono/node-server@2.1.8(hono@4.13.19)':
+  '@hono/node-server@2.1.8(hono@4.13.26)':
     dependencies:
-      hono: 4.13.19
+      hono: 4.13.26
 
   '@humanwhocodes/config-array@0.11.14(supports-color@10.2.2)':
     dependencies:
@@ -28828,7 +28873,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 2.1.8(hono@4.13.19)
+      '@hono/node-server': 2.1.8(hono@4.13.26)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
@@ -28838,7 +28883,7 @@ snapshots:
       eventsource-parser: 3.0.6
       express: 5.2.1(supports-color@10.2.2)
       express-rate-limit: 8.7.4(express@5.2.1(supports-color@10.2.2))(supports-color@10.2.2)
-      hono: 4.13.19
+      hono: 4.13.26
       jose: 6.2.12
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -28893,13 +28938,13 @@ snapshots:
   '@moonrepo/core-windows-x64-msvc@2.6.2':
     optional: true
 
-  '@msw/serve@0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.19)(msw@3.0.7(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))':
+  '@msw/serve@0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))':
     dependencies:
-      msw: 3.0.7(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
+      msw: 3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
       ws: 8.23.1
     optionalDependencies:
       express: 5.2.1(supports-color@10.2.2)
-      hono: 4.13.19
+      hono: 4.13.26
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -29142,6 +29187,19 @@ snapshots:
   '@open-draft/until@2.1.0': {}
 
   '@open-draft/until@3.0.1': {}
+
+  '@openfeature/config-cat-core@0.2.2(@openfeature/core@1.12.0)':
+    dependencies:
+      '@configcat/sdk': 1.1.0
+      '@openfeature/core': 1.12.0
+
+  '@openfeature/config-cat-provider@0.8.0(@configcat/sdk@1.1.0)(@openfeature/core@1.12.0)(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))':
+    dependencies:
+      '@configcat/sdk': 1.1.0
+      '@openfeature/config-cat-core': 0.2.2(@openfeature/core@1.12.0)
+      '@openfeature/server-sdk': 1.23.0(@openfeature/core@1.12.0)
+    transitivePeerDependencies:
+      - '@openfeature/core'
 
   '@openfeature/core@1.12.0': {}
 
@@ -30358,6 +30416,14 @@ snapshots:
       text-hex: 1.0.0
 
   '@socket.io/component-emitter@3.1.2': {}
+
+  '@spotify-confidence/openfeature-server-provider-local@0.25.0(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)':
+    dependencies:
+      '@bufbuild/protobuf': 2.5.2
+    optionalDependencies:
+      '@openfeature/core': 1.12.0
+      debug: 4.4.3(supports-color@10.2.2)
+      react: 18.2.0
 
   '@standard-schema/spec@1.1.0': {}
 
@@ -36008,7 +36074,7 @@ snapshots:
     dependencies:
       react-is: 16.13.1
 
-  hono@4.13.19: {}
+  hono@4.13.26: {}
 
   hosted-git-info@2.8.9: {}
 
@@ -38548,7 +38614,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  msw@3.0.7(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3):
+  msw@3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3):
     dependencies:
       '@inquirer/confirm': 6.4.1(@types/node@24.10.13)
       '@msw/url': 0.1.3
@@ -38654,7 +38720,7 @@ snapshots:
   node-addon-api@8.9.2:
     optional: true
 
-  node-diff3@3.2.1: {}
+  node-diff3@4.0.0: {}
 
   node-domexception@1.0.0: {}
 

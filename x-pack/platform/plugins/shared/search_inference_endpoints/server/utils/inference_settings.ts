@@ -45,6 +45,15 @@ export const validateInferenceSettings = (attrs: InferenceSettingsAttributes): s
   }
 
   for (const feature of attrs.features) {
+    if (feature.endpoints.length === 0) {
+      errors.push(
+        i18n.translate('xpack.searchInferenceEndpoints.settings.emptyEndpoints', {
+          defaultMessage: 'Feature "{featureId}" must have at least one endpoint',
+          values: { featureId: feature.feature_id },
+        })
+      );
+    }
+
     const endpointIds = feature.endpoints.map((e) => e.id);
     const duplicateEndpointIds = endpointIds.filter(
       (id, index) => endpointIds.indexOf(id) !== index
