@@ -16,13 +16,6 @@ import { getValidatorForObservableType } from './validators';
 import type { SharedValidationFunction } from './validators';
 import { compileValuePattern } from './value_pattern';
 
-export const getIPType = (ip: string): 'IPV4' | 'IPV6' => {
-  if (ip.includes(':')) {
-    return 'IPV6';
-  }
-  return 'IPV4';
-};
-
 export type Maybe<T> = T | null;
 export interface FlattedEcsData {
   field: string;

@@ -110,7 +110,6 @@ const startPlugin = (plugin: AgenticInvestigationsPlugin) => {
     coreStart as never,
     {
       agentBuilder,
-      spaces: undefined,
       security: undefined,
     } as never
   );

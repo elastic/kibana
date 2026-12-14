@@ -173,8 +173,8 @@ describe('createPlaywrightConfig', () => {
     const local = config.projects!.find((p) => p.name === 'local');
 
     // Cloud projects (ech/mki) need extra time: cloud SAML auth hits a real service and is slower than the local mock.
-    expect(mki).toHaveProperty('timeout', 90_000);
-    expect(ech).toHaveProperty('timeout', 90_000);
+    expect(mki).toHaveProperty('timeout', 180_000);
+    expect(ech).toHaveProperty('timeout', 180_000);
     // local falls back to the global 60 s default (no per-project override)
     expect(local).not.toHaveProperty('timeout');
   });
@@ -229,7 +229,7 @@ describe('createPlaywrightConfig', () => {
       expect(main).toBeDefined();
       expect(main).toHaveProperty('dependencies', [`setup-${projectName}`]);
       if (projectName === 'mki' || projectName === 'ech') {
-        expect(main).toHaveProperty('timeout', 90_000);
+        expect(main).toHaveProperty('timeout', 180_000);
       } else {
         expect(main).not.toHaveProperty('timeout');
       }

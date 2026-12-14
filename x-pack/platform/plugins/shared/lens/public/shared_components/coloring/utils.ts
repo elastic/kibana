@@ -18,8 +18,6 @@ import type {
 } from '@kbn/coloring';
 import {
   getFallbackDataBounds,
-  reversePalette,
-  getPaletteStops,
   CUSTOM_PALETTE,
   getColorsFromMapping,
   DEFAULT_FALLBACK_PALETTE,
@@ -32,7 +30,7 @@ import type { DataType, DatasourcePublicAPI, OperationDescriptor } from '@kbn/le
 /**
  * Determines if a data type is numeric.
  */
-export const isDataTypeNumeric = (dataType?: string): boolean => dataType === 'number';
+const isDataTypeNumeric = (dataType?: string): boolean => dataType === 'number';
 
 /**
  * Returns array of colors for provided palette or colorMapping
@@ -53,7 +51,7 @@ export function getPaletteDisplayColors(
           .getCategoricalColors(palette?.params?.steps || 10, palette);
 }
 
-export function getAccessorTypeFromOperation(
+function getAccessorTypeFromOperation(
   operation: Pick<OperationDescriptor, 'isBucketed' | 'dataType' | 'hasArraySupport'> | null,
   dataTypeFallback?: DataType | DatatableColumnType,
   isTextBased?: boolean
@@ -132,25 +130,8 @@ export function getContrastColor(
   return isColorDark(...finalColor.rgb()) ? lightColor : darkColor;
 }
 
-export function getNumericValue(rowValue?: unknown) {
+function getNumericValue(rowValue?: unknown) {
   return typeof rowValue === 'number' ? rowValue : undefined;
-}
-
-export function applyPaletteParams<T extends PaletteOutput<CustomPaletteParams>>(
-  palettes: PaletteRegistry,
-  activePalette: T,
-  dataBounds: DataBounds
-) {
-  // make a copy of it as they have to be manipulated later on
-  const displayStops = getPaletteStops(palettes, activePalette?.params || {}, {
-    dataBounds,
-    defaultPaletteName: activePalette?.name,
-  });
-
-  if (activePalette?.params?.reverse && activePalette?.params?.name !== CUSTOM_PALETTE) {
-    return reversePalette(displayStops);
-  }
-  return displayStops;
 }
 
 export const findMinMaxByColumnId = (columnIds: string[], table: Datatable | undefined) => {

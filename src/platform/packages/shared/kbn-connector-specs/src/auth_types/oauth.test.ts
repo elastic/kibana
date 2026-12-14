@@ -44,6 +44,12 @@ describe('OAuth (client credentials)', () => {
     expect(OAuth.id).toBe('oauth_client_credentials');
   });
 
+  it('keeps the audience optional and hidden', () => {
+    expect(OAuth.schema.safeParse(SECRETS).success).toBe(true);
+    expect(OAuth.schema.shape.audience.meta()).toMatchObject({ hidden: true });
+    expect(OAuth.schema.safeParse({ ...SECRETS, audience: '' }).success).toBe(false);
+  });
+
   describe('configure', () => {
     it('calls ctx.getToken and sets the Authorization default', async () => {
       const ctx = createMockContext();
@@ -52,6 +58,15 @@ describe('OAuth (client credentials)', () => {
 
       expect(ctx.getToken).toHaveBeenCalledWith(EXPECTED_TOKEN_OPTS);
       expect(result.defaults.headers.common.Authorization).toBe(ACCESS_TOKEN);
+    });
+
+    it('sends no additional token fields when no audience is set', async () => {
+      const ctx = createMockContext();
+
+      await OAuth.configure(ctx, createMockAxiosInstance(), SECRETS);
+
+      const [opts] = (ctx.getToken as jest.Mock).mock.calls[0];
+      expect(opts).toStrictEqual(EXPECTED_TOKEN_OPTS);
     });
 
     it('throws when getToken resolves to null', async () => {
@@ -86,6 +101,27 @@ describe('OAuth (client credentials)', () => {
         ...EXPECTED_TOKEN_OPTS,
         tokenEndpointAuthMethod: 'client_secret_basic',
         tokenType: 'Bearer',
+      });
+    });
+
+    it('passes the same token options as before when no audience is set', async () => {
+      const ctx = createMockContext();
+
+      await OAuth.getAuthHeaders?.(ctx, SECRETS);
+
+      const [opts] = (ctx.getToken as jest.Mock).mock.calls[0];
+      expect(opts).toStrictEqual(EXPECTED_TOKEN_OPTS);
+      expect(opts).not.toHaveProperty('additionalFields');
+    });
+
+    it('sends a configured audience as an additional token request field', async () => {
+      const ctx = createMockContext();
+
+      await OAuth.getAuthHeaders?.(ctx, { ...SECRETS, audience: 'https://api.example.com' });
+
+      expect(ctx.getToken).toHaveBeenCalledWith({
+        ...EXPECTED_TOKEN_OPTS,
+        additionalFields: { audience: 'https://api.example.com' },
       });
     });
 

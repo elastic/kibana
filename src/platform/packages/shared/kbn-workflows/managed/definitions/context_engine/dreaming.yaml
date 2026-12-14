@@ -9,6 +9,11 @@ tags:
   - scheduled
 settings:
   timeout: '30m'
+  max-step-size: '10mb'
+  liquid:
+    parseLimit: 150000
+    renderLimit: 2000
+    memoryLimit: 30000000
   concurrency:
     key: __CONCURRENCY_KEY__
     strategy: queue
@@ -20,6 +25,7 @@ consts:
   batch_workflow_id: __BATCH_WORKFLOW_ID__
   drain_budget_seconds: 1440
   batch_size: 100
+  checkpoint_delay_seconds: 30
 outputs:
   - name: memories
     type: number
@@ -51,6 +57,10 @@ triggers:
           type: string
           maxLength: 64
           description: Read the memories updated since this ISO 8601 time, instead of since the last successful run.
+        after:
+          type: string
+          maxLength: 512
+          description: 'With `since`: where the read that stopped at `since` stopped within it, the id of the last memory read. Without it, the read starts after everything saved at `since`.'
 steps:
   - name: status
     type: context-engine.getDreamingStatus
@@ -68,30 +78,44 @@ steps:
           memories: 0
           reason: '{{ steps.status.output.reason }}'
 
-  - name: last_run
-    type: workflow.getLastRun
+  # The cursor a page of an earlier run saved, which a run that did not finish leaves ahead of the
+  # last successful run.
+  - name: saved_cursor
+    type: context-engine.getDreamingCursor
     with:
-      default_hours: 168
+      ai_index_id: '{{ consts.ai_index_id }}'
+      source: memories
       max_hours: 720
 
-  - name: resume
+  # History is read only when neither a given time nor a saved cursor says where to start.
+  - name: history
     type: if
-    condition: '${{ inputs.since == blank and steps.last_run.output.last_success.execution_id != blank }}'
+    condition: '${{ inputs.since == blank and steps.saved_cursor.output.found != true }}'
     steps:
-      - name: last_output
-        type: kibana.request
+      - name: last_run
+        type: workflow.getLastRun
         with:
-          method: GET
-          path: '/s/{{ workflow.spaceId }}/api/workflows/executions/{{ steps.last_run.output.last_success.execution_id }}'
-          query:
-            includeOutput: true
-            omitStepExecutions: true
+          default_hours: 168
+          max_hours: 720
+
+      - name: resume
+        type: if
+        condition: '${{ inputs.since == blank and steps.last_run.output.last_success.execution_id != blank }}'
+        steps:
+          - name: last_output
+            type: kibana.request
+            with:
+              method: GET
+              path: '/s/{{ workflow.spaceId }}/api/workflows/executions/{{ steps.last_run.output.last_success.execution_id }}'
+              query:
+                includeOutput: true
+                omitStepExecutions: true
 
   - name: init
     type: data.set
     with:
-      resume_from: '{{ inputs.since | default: steps.last_output.output.context.output.resume_from | default: steps.last_run.output.since }}'
-      resume_after_id: '{% if inputs.since == blank %}{{ steps.last_output.output.context.output.resume_after_id }}{% endif %}'
+      resume_from: '{{ inputs.since | default: steps.saved_cursor.output.from | default: steps.last_output.output.context.output.resume_from | default: steps.last_run.output.since }}'
+      resume_after_id: '{% if inputs.since != blank %}{{ inputs.after }}{% else %}{% if steps.saved_cursor.output.found %}{{ steps.saved_cursor.output.after }}{% else %}{{ steps.last_output.output.context.output.resume_after_id }}{% endif %}{% endif %}'
       started_at: '${{ execution.startedAt | date: "%s" }}'
       elapsed_s: 0
       slowest_page_s: 0
@@ -119,6 +143,13 @@ steps:
     condition: '${{ variables.resume_after_id != blank and variables.cursor != variables.previous_cursor and inputs.dry_run != true and variables.projected_s < consts.drain_budget_seconds }}'
     max-iterations: 100
     steps:
+      # A memory written just before a read may not be searchable yet: a checkpoint that ends a
+      # page within this delay of the read time stays behind it.
+      - name: read_clock
+        type: data.set
+        with:
+          read_boundary: '${{ "now" | date: "%s" | minus: consts.checkpoint_delay_seconds }}'
+
       - name: read_memories
         type: context-engine.readSessionMemoryBatches
         with:
@@ -144,6 +175,7 @@ steps:
         steps:
           - name: batches
             type: parallel
+            mode: fail-fast
             foreach: '{{ variables.batches | json }}'
             concurrency: 4
             steps:
@@ -160,6 +192,7 @@ steps:
 
           - name: tally
             type: foreach
+            max-iterations: 100
             foreach: '{{ steps.batches.output.results | json }}'
             steps:
               - name: add_batch
@@ -170,6 +203,42 @@ steps:
                   deleted: '${{ variables.deleted | plus: foreach.item.output.deleted }}'
                   rejected: '${{ variables.rejected | plus: foreach.item.output.rejected }}'
                   would_write: '${{ variables.would_write | concat: foreach.item.output.would_write }}'
+
+      # The page is written: a failure or timeout from here on starts the next run after it.
+      - name: checkpoint
+        type: if
+        condition: '${{ inputs.dry_run != true and inputs.since == blank }}'
+        steps:
+          - name: last_position
+            type: data.set
+            with:
+              resume_from_s: '${{ variables.resume_from | date: "%s" | plus: 0 }}'
+
+          - name: late_page
+            type: if
+            condition: '${{ variables.resume_after_id == blank or variables.resume_from_s > variables.read_boundary }}'
+            steps:
+              # A page that read everything visible, or ended within the delay of its read, leaves
+              # the cursor at the read time minus the delay. With no tie-breaker a read starts after
+              # everything saved at that time, so it is a time the page has passed, not its last memory.
+              - name: save_boundary
+                type: context-engine.setDreamingCursor
+                with:
+                  ai_index_id: '{{ consts.ai_index_id }}'
+                  source: memories
+                  from: '{{ variables.read_boundary | date: "%Y-%m-%dT%H:%M:%S.000Z", "UTC" }}'
+
+          - name: settled_page
+            type: if
+            condition: '${{ variables.resume_after_id != blank and variables.resume_from_s <= variables.read_boundary }}'
+            steps:
+              - name: save_cursor
+                type: context-engine.setDreamingCursor
+                with:
+                  ai_index_id: '{{ consts.ai_index_id }}'
+                  source: memories
+                  from: '{{ variables.resume_from }}'
+                  after: '{{ variables.resume_after_id }}'
 
       - name: clock
         type: data.set
@@ -196,7 +265,9 @@ steps:
           method: POST
           path: '/s/{{ workflow.spaceId }}/api/workflows/workflow/{{ workflow.id }}/run'
           body:
-            inputs: {}
+            inputs:
+              since: '{% if inputs.since != blank %}{{ variables.resume_from }}{% endif %}'
+              after: '{% if inputs.since != blank %}{{ variables.resume_after_id }}{% endif %}'
 
   - name: dry_run_result
     type: if

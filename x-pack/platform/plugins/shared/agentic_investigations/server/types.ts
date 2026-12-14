@@ -6,7 +6,6 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { AgentBuilderPluginSetup, AgentBuilderPluginStart } from '@kbn/agent-builder-server';
@@ -53,7 +52,6 @@ export interface AgenticInvestigationsStartDependencies {
    * checks fail closed when it is absent.
    */
   security?: SecurityPluginStart;
-  spaces?: SpacesPluginStart;
   proposals?: ProposalsPluginStart;
   /**
    * Names pills with Entity Store `entity.name`, the same field the entity flyout titles with.

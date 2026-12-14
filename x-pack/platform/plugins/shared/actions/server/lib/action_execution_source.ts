@@ -90,11 +90,13 @@ export function asBackgroundTaskExecutionSource(
 }
 
 export function asAgentBuilderExecutionSource(
-  source: AgentBuilderSource
+  source: AgentBuilderSource,
+  meta?: Record<string, unknown>
 ): AgentBuilderExecutionSource {
   return {
     type: ActionExecutionSourceType.AGENT_BUILDER,
     source,
+    meta,
   };
 }
 

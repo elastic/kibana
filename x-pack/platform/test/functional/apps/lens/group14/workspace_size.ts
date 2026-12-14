@@ -28,7 +28,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       y: number;
     };
 
-    const DEFAULT_WINDOW_SIZE = [1400, 900];
+    const DEFAULT_VIEWPORT_SIZE = [1400, 763];
     const VERTICAL_16_9 = 16 / 9;
     const outerWorkspaceDimensions = { width: 704, height: 410 };
     let UNCONSTRAINED = outerWorkspaceDimensions.width / outerWorkspaceDimensions.height;
@@ -36,16 +36,16 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
     before(async () => {
       originalWindowSize = await browser.getWindowSize();
       log.debug(
-        `Changing browser window size to ${DEFAULT_WINDOW_SIZE[0]}x${DEFAULT_WINDOW_SIZE[1]}`
+        `Changing browser viewport size to ${DEFAULT_VIEWPORT_SIZE[0]}x${DEFAULT_VIEWPORT_SIZE[1]}`
       );
-      await browser.setWindowSize(DEFAULT_WINDOW_SIZE[0], DEFAULT_WINDOW_SIZE[1]);
-      const { width, height } = await browser.getWindowSize();
-      log.debug(`Current browser window size set to ${width}x${height}`);
+      await browser.setScreenshotSize(DEFAULT_VIEWPORT_SIZE[0], DEFAULT_VIEWPORT_SIZE[1]);
+      const { width, height } = await browser.getWindowInnerSize();
+      log.debug(`Current browser viewport size set to ${width}x${height}`);
 
       await visualize.navigateToNewVisualization();
       await visualize.clickVisType('lens');
       // Detect here if the Chrome bug is present, and adjust the aspect ratio accordingly if not
-      if (!within(width, DEFAULT_WINDOW_SIZE[0]) || !within(height, DEFAULT_WINDOW_SIZE[1])) {
+      if (!within(width, DEFAULT_VIEWPORT_SIZE[0]) || !within(height, DEFAULT_VIEWPORT_SIZE[1])) {
         const { width: containerWidth, height: containerHeight } =
           await lens.getWorkspaceVisContainerDimensions();
 

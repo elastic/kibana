@@ -18,6 +18,9 @@ const WORD_SEPARATOR = /[^a-zа-яё0-9\-']+/i;
 const toWords = (text: string): string[] =>
   text.toLocaleLowerCase().trim().split(WORD_SEPARATOR).filter(Boolean);
 
+/** Whether a query has any words to search for: one made only of separators (`!!`) has none. */
+export const hasSearchWords = (query: string): boolean => toWords(query).length > 0;
+
 type SearchablePackage = Pick<PackageListItem, 'id' | 'name' | 'title' | 'description'> & {
   searchableContent?: string;
 };
