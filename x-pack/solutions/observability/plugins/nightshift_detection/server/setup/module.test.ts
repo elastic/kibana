@@ -172,7 +172,9 @@ describe('module', () => {
     });
 
     expect(edges).toEqual({ edges: [], coverage: 'unavailable' });
-    expect(container.get(DependencyMapCache).get('default', 'src-1')).toBeDefined();
+    expect(container.get(DependencyMapCache).get('default', 'src-1')).toEqual(
+      expect.objectContaining({ unlisted: true })
+    );
   });
 
   // The runner is bound in a scope forked per tick, which no route test reaches, so this is where a

@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import type { DependencyEdge } from '../../../common/dependency_map';
-import { getNeighborhood, getReachedEdges, type ReachDirection } from './reached_edges';
+import type { DependencyDirection, DependencyEdge } from '../../../common/dependency_map';
+import { getNeighborhood, getReachedEdges } from './reached_edges';
 
 /** An edge from a `source>target` pair. */
 const edge = (pair: string): DependencyEdge => {
@@ -24,7 +24,7 @@ const EDGES = [
   'search>recommendations',
 ].map(edge);
 
-const reach = (service: string, depth: number, direction: ReachDirection, edges = EDGES) =>
+const reach = (service: string, depth: number, direction: DependencyDirection, edges = EDGES) =>
   pairs(getReachedEdges({ edges, service, depth, direction }));
 
 describe('getReachedEdges', () => {
@@ -56,7 +56,7 @@ describe('getReachedEdges', () => {
     });
   });
 
-  it.each<ReachDirection>(['downstream', 'upstream'])(
+  it.each<DependencyDirection>(['downstream', 'upstream'])(
     'gives nothing for an unknown service or a depth of 0, %s',
     (direction) => {
       expect(reach('ghost', 3, direction)).toEqual([]);
@@ -69,7 +69,7 @@ describe('getReachedEdges', () => {
     expect(reach('edge', 3, 'upstream')).toEqual([]);
   });
 
-  it.each<ReachDirection>(['downstream', 'upstream'])(
+  it.each<DependencyDirection>(['downstream', 'upstream'])(
     'ends on a cycle, returning the edge that closes it once, %s',
     (direction) => {
       const cycle = ['a>b', 'b>c', 'c>a'].map(edge);
@@ -83,7 +83,7 @@ describe('getReachedEdges', () => {
     expect(reach('e', 10, 'upstream', diamond)).toEqual(['d>e', 'b>d', 'c>d', 'a>b', 'a>c']);
   });
 
-  it.each<[ReachDirection, string]>([
+  it.each<[DependencyDirection, string]>([
     ['downstream', 's0'],
     ['upstream', 's50000'],
   ])('walks a long chain without recursing, %s', (direction, service) => {
@@ -126,8 +126,8 @@ describe('getNeighborhood', () => {
     ]);
   });
 
-  it('returns an edge a cycle makes reachable both ways once, as downstream', () => {
+  it('returns an edge a cycle makes reachable both ways once, from the nearer walk', () => {
     const cycle = ['a>b', 'b>c', 'c>a'].map(edge);
-    expect(tagged('a', 5, cycle)).toEqual(['downstream:a>b', 'downstream:b>c', 'downstream:c>a']);
+    expect(tagged('a', 5, cycle)).toEqual(['downstream:a>b', 'upstream:c>a', 'downstream:b>c']);
   });
 });

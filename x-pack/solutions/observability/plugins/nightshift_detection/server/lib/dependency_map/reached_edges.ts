@@ -5,9 +5,11 @@
  * 2.0.
  */
 
-import type { DependencyEdge, DependencyGraphEdge } from '../../../common/dependency_map';
-
-export type ReachDirection = 'downstream' | 'upstream';
+import type {
+  DependencyDirection,
+  DependencyEdge,
+  DependencyGraphEdge,
+} from '../../../common/dependency_map';
 
 interface ReachedEdge {
   edge: DependencyEdge;
@@ -24,7 +26,7 @@ const walk = ({
   edges: readonly DependencyEdge[];
   service: string;
   depth: number;
-  direction: ReachDirection;
+  direction: DependencyDirection;
 }): ReachedEdge[] => {
   const isDownstream = direction === 'downstream';
   const from = (edge: DependencyEdge) => (isDownstream ? edge.source : edge.target);
@@ -69,12 +71,12 @@ export const getReachedEdges = (params: {
   edges: readonly DependencyEdge[];
   service: string;
   depth: number;
-  direction: ReachDirection;
+  direction: DependencyDirection;
 }): DependencyEdge[] => walk(params).map(({ edge }) => edge);
 
 /**
  * Edges of `service` nearest first, downstream before upstream at the same hop. An edge both walks
- * reach is returned once, as `downstream`.
+ * reach is returned once, from the walk that reaches it in fewer hops, as `downstream` on a tie.
  */
 export const getNeighborhood = ({
   edges,
@@ -86,14 +88,17 @@ export const getNeighborhood = ({
   depth: number;
 }): DependencyGraphEdge[] => {
   const downstream = walk({ edges, service, depth, direction: 'downstream' });
-  const seen = new Set(downstream.map(({ edge }) => edge));
-  const upstream = walk({ edges, service, depth, direction: 'upstream' }).filter(
-    ({ edge }) => !seen.has(edge)
+  const upstream = walk({ edges, service, depth, direction: 'upstream' });
+  const upstreamHop = new Map(upstream.map(({ edge, hop }) => [edge, hop]));
+  const keptDownstream = downstream.filter(
+    ({ edge, hop }) => hop <= (upstreamHop.get(edge) ?? Infinity)
   );
+  const taken = new Set(keptDownstream.map(({ edge }) => edge));
+  const keptUpstream = upstream.filter(({ edge }) => !taken.has(edge));
   // The sort is stable, so a tie keeps downstream first.
   return [
-    ...downstream.map((reached) => ({ ...reached, direction: 'downstream' as const })),
-    ...upstream.map((reached) => ({ ...reached, direction: 'upstream' as const })),
+    ...keptDownstream.map((reached) => ({ ...reached, direction: 'downstream' as const })),
+    ...keptUpstream.map((reached) => ({ ...reached, direction: 'upstream' as const })),
   ]
     .sort((a, b) => a.hop - b.hop)
     .map(({ edge, direction }) => ({ ...edge, direction }));

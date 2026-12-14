@@ -30,12 +30,10 @@ export interface KiEdgesResult {
 /** Builds `ki` edges (never corroborated) between the topology's named `service` nodes. */
 export const buildKiEdges = ({ topology }: { topology: KiTopology }): KiEdgesResult => {
   const nameByNodeId = new Map<string, string>();
-  let namedNodes = 0;
   for (const { node_id: nodeId, name, subtype } of topology.nodes) {
     if (!name) {
       continue;
     }
-    namedNodes += 1;
     if (isTopologyServiceSubtype(subtype)) {
       nameByNodeId.set(nodeId, name);
     }
@@ -68,7 +66,7 @@ export const buildKiEdges = ({ topology }: { topology: KiTopology }): KiEdgesRes
     services: [...new Set(nameByNodeId.values())],
     truncated: topology.truncated,
     skippedDependencies,
-    noServiceNodes: nameByNodeId.size === 0 && namedNodes > 0 && dependencies > 0,
+    noServiceNodes: nameByNodeId.size === 0 && topology.nodes.length > 0 && dependencies > 0,
     emptyTopology: topology.nodes.length === 0,
   };
 };

@@ -148,4 +148,16 @@ describe('buildKiEdges', () => {
         .noServiceNodes
     ).toBe(false);
   });
+
+  it('flags a topology whose nodes all lack a name when it has dependencies', () => {
+    const result = buildKiEdges({
+      topology: {
+        nodes: [node('a', undefined, 'service'), node('b', undefined, 'service')],
+        edges: [dependency('a', 'b')],
+        truncated: false,
+      },
+    });
+    expect(result.edges).toEqual([]);
+    expect(result.noServiceNodes).toBe(true);
+  });
 });
