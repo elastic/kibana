@@ -61,8 +61,16 @@ const summaryRow = (session: string) => [
   '2026-11-11T11:50:00.000Z',
   '2026-11-11T11:55:00.000Z',
   3,
+  'wifi',
 ];
-const SUMMARY_COLUMNS = ['service', 'session', 'start_time', 'end_time', 'page_view_count'];
+const SUMMARY_COLUMNS = [
+  'service',
+  'session',
+  'start_time',
+  'end_time',
+  'page_view_count',
+  'attribute_network_connection_type',
+];
 
 const crashGroupRow = (session: string, fingerprint: string) => [
   'app',
@@ -914,6 +922,44 @@ describe('summarizeSessions', () => {
     expect(esClient.transport.request).not.toHaveBeenCalled();
   });
 
+  describe('waiting for the summaries to be searchable', () => {
+    /** The `refresh` of each bulk request, `undefined` for one that doesn't wait. */
+    const refreshesOf = (esClient: ReturnType<typeof setUp>) =>
+      esClient.transport.request.mock.calls.map(
+        ([{ querystring }]) => (querystring as { refresh?: string } | undefined)?.refresh
+      );
+
+    it('waits for the refresh when the window reaches the sync delay, so a caught up task state is true', async () => {
+      const esClient = setUp();
+
+      const progress = await run(esClient);
+
+      expect(progress.caughtUp).toBe(true);
+      expect(refreshesOf(esClient)).toEqual(['wait_for']);
+    });
+
+    it('leaves the wait for the end of the run out when asked, as a slow run does', async () => {
+      const esClient = setUp();
+
+      await run(esClient, { waitForRefreshAtEnd: false });
+
+      expect(refreshesOf(esClient)).toEqual([undefined]);
+    });
+
+    it('waits only for the last window of a backfill, not for each of its batches', async () => {
+      // Hour-long windows that double: only the last one ends at the end of the run.
+      const esClient = setUp();
+
+      const progress = await run(esClient, {
+        checkpoint: new Date(UNTIL - 5 * HOUR).toISOString(),
+        windowMs: HOUR,
+      });
+
+      expect(progress.caughtUp).toBe(true);
+      expect(refreshesOf(esClient)).toEqual([undefined, undefined, 'wait_for']);
+    });
+  });
+
   it('keeps windows between a minute and a day', async () => {
     const esClient = setUp({ changed: () => 0 });
 
@@ -947,6 +993,64 @@ describe('summarizeSessions', () => {
       { filter_path: BULK_FILTER_PATH },
       { filter_path: BULK_FILTER_PATH, refresh: 'wait_for' },
     ]);
+  });
+
+  describe('reaching now', () => {
+    it('goes up to now instead of the sync delay, with the checkpoint at the delay', async () => {
+      const esClient = setUp({ changed: () => 0 });
+
+      const progress = await run(esClient, {
+        checkpoint: new Date(UNTIL).toISOString(),
+        reachNow: true,
+      });
+
+      // Caught up with now, but the events inside the delay are for the next run to summarize again.
+      expect(progress).toMatchObject({ checkpoint: new Date(UNTIL).toISOString(), caughtUp: true });
+      const [{ params }] = esClient.esql.query.mock.calls[0];
+      expect(paramOf(params as estypes.EsqlNamedValue[], 'changed_to')).toBe(
+        new Date(NOW).toISOString()
+      );
+    });
+
+    it('holds the checkpoint at where the events have landed, when that is before the delay', async () => {
+      const esClient = setUp({ changed: () => 0 });
+      const settledUntil = UNTIL - 2 * MINUTE;
+
+      const progress = await run(esClient, {
+        checkpoint: new Date(UNTIL - 5 * MINUTE).toISOString(),
+        reachNow: true,
+        settledUntil,
+      });
+
+      expect(progress).toMatchObject({ checkpoint: new Date(settledUntil).toISOString() });
+      // The pass itself still goes up to now.
+      const [{ params }] = esClient.esql.query.mock.calls[0];
+      expect(paramOf(params as estypes.EsqlNamedValue[], 'changed_to')).toBe(
+        new Date(NOW).toISOString()
+      );
+    });
+
+    it('never moves the checkpoint back for events that landed before it', async () => {
+      const esClient = setUp({ changed: () => 0 });
+      const checkpoint = new Date(UNTIL - 2 * MINUTE).toISOString();
+
+      const progress = await run(esClient, {
+        checkpoint,
+        reachNow: true,
+        settledUntil: UNTIL - 3 * MINUTE,
+      });
+
+      expect(progress).toMatchObject({ checkpoint });
+    });
+
+    it('keeps an earlier checkpoint when it stopped before the delay', async () => {
+      const esClient = setUp({ changed: () => 0 });
+      const checkpoint = new Date(UNTIL - 2 * HOUR).toISOString();
+
+      const progress = await run(esClient, { checkpoint, reachNow: true, budgetMs: 0 });
+
+      expect(progress).toMatchObject({ checkpoint, caughtUp: false });
+    });
   });
 
   it('stops at `until` when it is before the sync delay, and is caught up there', async () => {
@@ -1015,6 +1119,21 @@ describe('summarizeSessions', () => {
       expect.objectContaining({ session: { id: 'a' }, fingerprint: 'one', count: 2 }),
       { index: { _index: CRASH_GROUPS_WEEK, _id: crashGroupIdOf('a', 'two') } },
       expect.objectContaining({ session: { id: 'a' }, fingerprint: 'two', count: 2 }),
+    ]);
+  });
+
+  it("gives the crash groups their session's network, from the batch's session rows", async () => {
+    const esClient = setUp({
+      summaryRows: () => [summaryRow('a'), [...summaryRow('b').slice(0, 5), 'cell']],
+      crashGroupRows: () => [crashGroupRow('a', 'one'), crashGroupRow('b', 'one')],
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    const [, groups] = bulksOf(esClient);
+    expect(groups.filter((line) => 'session' in line)).toEqual([
+      expect.objectContaining({ session: { id: 'a' }, network: { connection_type: 'wifi' } }),
+      expect.objectContaining({ session: { id: 'b' }, network: { connection_type: 'cell' } }),
     ]);
   });
 

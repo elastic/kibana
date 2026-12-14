@@ -10,6 +10,7 @@ import {
   ALERTING_V2_API_PRIVILEGES,
   DIGITAL_EXPERIENCE_API_PRIVILEGES,
 } from '../../../common/feature';
+import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import { MAX_ALERT_GROUPS } from '../../../common/types/alerts';
 import {
   ALERT_RULES_ACTIVE_ENDPOINT,
@@ -172,6 +173,21 @@ describe('alertsRouteRepository', () => {
     ).toBe(true);
   });
 
+  it('counts a release in code points for preview and creation, as the mobile filters do', () => {
+    const boundaryRelease = `${'v'.repeat(MAX_RELEASE_LENGTH - 1)}😀`;
+    const longRelease = `${'v'.repeat(MAX_RELEASE_LENGTH)}😀`;
+
+    for (const endpoint of [ALERT_RULES_PREVIEW_ENDPOINT, ALERT_RULES_CREATE_ENDPOINT] as const) {
+      const parse = (release: string) =>
+        alertsRouteRepository[endpoint].params.safeParse({
+          body: { templateId: 'mobile_crash_free_sessions', serviceName: 'shop-mobile', release },
+        }).success;
+
+      expect(parse(boundaryRelease)).toBe(true);
+      expect(parse(longRelease)).toBe(false);
+    }
+  });
+
   it('returns status from getAlertsServices when feature flag is enabled', async () => {
     const handler = alertsRouteRepository[ALERT_RULES_STATUS_ENDPOINT].handler as unknown as (
       resources: unknown
@@ -179,6 +195,7 @@ describe('alertsRouteRepository', () => {
 
     const result = await handler({
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
       context: {
         core: Promise.resolve({
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
@@ -192,6 +209,7 @@ describe('alertsRouteRepository', () => {
 
     const disabledResult = await handler({
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
       context: {
         core: Promise.resolve({
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
@@ -213,6 +231,7 @@ describe('alertsRouteRepository', () => {
       params: {},
       request: {},
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
       context: {
         core: Promise.resolve({
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },

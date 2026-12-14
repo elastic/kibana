@@ -49923,6 +49923,38 @@
         "title": "PageURL",
         "type": "object"
       },
+      "PaginatedErrorTrackingIssueReadList": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previous": {
+            "format": "uri",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorTrackingIssueRead"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "results"
+        ],
+        "type": "object"
+      },
       "PaginatedFeatureFlagList": {
         "properties": {
           "count": {
@@ -97592,6 +97624,51 @@
           {
             "PersonalAPIKeyAuth": [
               "error_tracking:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/projects/{project_id}/error_tracking/issues/": {
+      "get": {
+        "operationId": "error_tracking_issues_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 1000,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProjectIdPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedErrorTrackingIssueReadList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "PersonalAPIKeyAuth": [
+              "error_tracking:read"
             ]
           }
         ]

@@ -60,6 +60,7 @@ dependsOn:
   - '@kbn/trace-latency-map'
   - '@kbn/search-errors'
   - '@kbn/datemath'
+  - '@kbn/metrics-exemplars-common'
 tags:
   - shared-browser
   - package

@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { compact } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { toAppStart, type StartType } from '../../../common/mobile/app_starts';
 import { crashFreeShareOf, crashRateOf } from '../../../common/mobile/crash_rate';
@@ -17,16 +16,19 @@ import { runEsql } from '../../lib/esql';
 import {
   mobileEnvironmentsQuery,
   mobileKpiQuery,
-  mobileOsNamesQuery,
-  mobileReleasesQuery,
+  mobilePlatformsQuery,
+  mobileSessionSummaries,
   mobileSummariesScopeQuery,
   previousPeriodInSummaries,
+  type MobileSummaryIndices,
 } from '../../lib/mobile/summary_queries';
-import { toEnvironments, toOsNames, toPlatforms, toReleases } from '../../lib/mobile/rows';
-import type { EnvironmentRow, OsRow, ReleaseRow } from '../../lib/mobile/rows';
+import { toEnvironments, toPlatforms } from '../../lib/mobile/rows';
+import type { EnvironmentRow, PlatformsRow } from '../../lib/mobile/rows';
 
 export interface GetMobileKpisParams {
   esClient: TracedElasticsearchClient;
+  /** The mobile summaries the KPIs read, remote clusters' included. */
+  indices: MobileSummaryIndices;
   filters: MobilePanelFilters;
   start: number;
   end: number;
@@ -78,6 +80,7 @@ const comparedAppStart = (
  */
 export const getMobileKpis = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -85,43 +88,36 @@ export const getMobileKpis = async ({
   summariesFrom,
 }: GetMobileKpisParams): Promise<Omit<MobileKpisResponse, 'isPartial'>> => {
   const previous = previousPeriodInSummaries(start, end, summariesFrom);
-  const { release, osName, ...application } = filters;
-  const scope = { ...application, start, end, overlap: true };
+  const { serviceName } = filters;
+  // The environments and platforms of the application, whatever the filters
+  const application = { serviceName, start, end, overlap: true };
 
-  // The pickers list what the application reported, whatever their own filter: the releases on the
-  // selected OS, the OS names on any release.
-  const [[current], [before], releaseRows, osRows, environmentRows] = await Promise.all([
+  const [[current], [before], [platformRow], environmentRows] = await Promise.all([
     runEsql<KpiRow>(
       esClient,
       'get_mobile_kpis',
-      mobileKpiQuery(),
-      mobileSummariesScopeQuery({ ...scope, osName, release, environment })
+      mobileKpiQuery(indices),
+      mobileSummariesScopeQuery({ ...application, ...filters, environment })
     ),
     previous
       ? runEsql<KpiRow>(
           esClient,
           'get_mobile_kpis_previous',
-          mobileKpiQuery(),
-          mobileSummariesScopeQuery({ ...scope, ...previous, osName, release, environment })
+          mobileKpiQuery(indices),
+          mobileSummariesScopeQuery({ ...application, ...filters, ...previous, environment })
         )
       : Promise.resolve([]),
-    runEsql<ReleaseRow>(
+    runEsql<PlatformsRow>(
       esClient,
-      'get_mobile_releases',
-      mobileReleasesQuery(),
-      mobileSummariesScopeQuery({ ...scope, osName, environment })
-    ),
-    runEsql<OsRow>(
-      esClient,
-      'get_mobile_os_names',
-      mobileOsNamesQuery(),
-      mobileSummariesScopeQuery({ ...scope, environment })
+      'get_mobile_platforms',
+      mobilePlatformsQuery(indices),
+      mobileSummariesScopeQuery(application)
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_application_environments',
-      mobileEnvironmentsQuery(),
-      mobileSummariesScopeQuery(scope)
+      mobileEnvironmentsQuery(mobileSessionSummaries(indices)),
+      mobileSummariesScopeQuery(application)
     ),
   ]);
 
@@ -144,11 +140,7 @@ export const getMobileKpis = async ({
     errorRate: toComparedValue(errorRateOf(current), errorRateOf(before)),
     coldStart: comparedAppStart(current, before, 'cold'),
     warmStart: comparedAppStart(current, before, 'warm'),
-    releases: toReleases(releaseRows),
-    osNames: toOsNames(osRows),
-    platforms: toPlatforms(
-      compact(osRows.map(({ [RESULT_COLUMNS.platform]: platform }) => platform))
-    ),
+    platforms: toPlatforms(platformRow?.[RESULT_COLUMNS.platforms]),
     environments: toEnvironments(environmentRows),
   };
 };

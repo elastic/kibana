@@ -26,11 +26,16 @@ dependsOn:
   - '@kbn/core-http-server-utils'
   - '@kbn/core-security-server'
   - '@kbn/mock-idp-utils'
+  - '@kbn/actions-plugin'
+  - '@kbn/alerting-plugin'
+  - '@kbn/features-plugin'
+  - '@kbn/zod'
 tags:
   - plugin
   - prod
   - group-platform
   - private
+  - actions-registry-publisher
 fileGroups:
   src:
     - '**/*.ts'

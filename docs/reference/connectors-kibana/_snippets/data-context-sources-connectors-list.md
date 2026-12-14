@@ -1,5 +1,6 @@
 **Third-party search**
 
+- [Amazon DynamoDB](/reference/connectors-kibana/amazon-dynamodb-action-type.md): List tables, describe schemas, and query or scan items in Amazon DynamoDB.
 - [Amazon EKS](/reference/connectors-kibana/aws-eks-action-type.md): Discover EKS clusters and node groups, scale node groups, manage cluster access entries, and mint Kubernetes tokens.
 - [Amazon S3](/reference/connectors-kibana/amazon-s3-action-type.md): List and download content from AWS S3 buckets.
 - [Ansible Control Server](/reference/connectors-kibana/ansible-controller-action-type.md): Launch and monitor Ansible Automation Controller / AWX jobs.
@@ -115,6 +116,7 @@
 - [Cisco ISE](/reference/connectors-kibana/cisco-ise-action-type.md): Look up network sessions, quarantine endpoints with ANC policies, disconnect or re-authenticate sessions, and read endpoints, groups, and network devices in Cisco Identity Services Engine.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
+- [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
 
 **Threat intelligence**
 

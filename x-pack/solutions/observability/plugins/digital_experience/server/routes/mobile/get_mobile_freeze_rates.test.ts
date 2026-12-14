@@ -10,6 +10,7 @@ import {
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getMobileFreezeRates } from './get_mobile_freeze_rates';
+import { LOCAL_INDICES } from '../../../common/indices';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -51,7 +52,14 @@ const setup = (
   const run = () =>
     getMobileFreezeRates({
       esClient,
-      filters: { serviceName: 'shop-mobile', osName: 'Android', release: '2.0.0' },
+      indices: LOCAL_INDICES,
+      filters: {
+        serviceName: 'shop-mobile',
+        filters: {
+          os: [{ value: 'Android', exclude: false }],
+          release: [{ value: '2.0.0', exclude: false }],
+        },
+      },
       start,
       end,
       environment: 'production',
@@ -70,8 +78,8 @@ const day = (index: number) => new Date(START + index * DAY).toISOString();
 const sessionsScope = (start: number, end: number, overlap: boolean) => {
   const filters: object[] = [
     { term: { 'service.name': 'shop-mobile' } },
-    { term: { 'os.name': 'Android' } },
-    { term: { 'app.version': '2.0.0' } },
+    { terms: { 'os.name': ['Android'] } },
+    { terms: { 'app.version': ['2.0.0'] } },
     ...(overlap
       ? []
       : [{ range: { start_time: { gte: start, lt: end, format: 'epoch_millis' } } }]),
