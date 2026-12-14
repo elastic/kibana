@@ -10,6 +10,7 @@ import {
   EuiButtonGroup,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLoadingChart,
   EuiPanel,
   EuiSpacer,
   EuiText,
@@ -21,6 +22,8 @@ import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../../common/core_web_
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
 import { vitalTrendQuery } from '../../../../../common/vitals_trend_esql';
 import { useEnvironment } from '../../../../hooks/use_environment';
+import { useIndices } from '../../../../hooks/use_indices';
+import { useProjectRouting } from '../../../../hooks/use_project_routing';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
@@ -75,6 +78,8 @@ export function VitalsTrendPanel({
   lastReloadRequestTime?: number;
 }) {
   const { lens } = useKibanaServices();
+  const projectRouting = useProjectRouting();
+  const { indices, isLoading: isIndicesLoading } = useIndices();
   const { euiTheme } = useEuiTheme();
   const { environment } = useEnvironment();
   const { filters } = useOverviewFilters();
@@ -94,7 +99,7 @@ export function VitalsTrendPanel({
         vitalTrendConfig({
           vital,
           title: chartTitle(vital),
-          query: vitalTrendQuery(vital, { serviceName, environment, filters }),
+          query: vitalTrendQuery(vital, { serviceName, environment, filters, indices }),
           colors: {
             line: euiTheme.colors.vis.euiColorVis0,
             good: euiTheme.colors.success,
@@ -102,7 +107,7 @@ export function VitalsTrendPanel({
           },
         })
       ),
-    [vital, serviceName, environment, filters, euiTheme]
+    [vital, serviceName, environment, filters, indices, euiTheme]
   );
   const query = useMemo(() => ({ language: 'kuery', query: kuery ?? '' }), [kuery]);
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
@@ -137,18 +142,23 @@ export function VitalsTrendPanel({
         </EuiFlexGroup>
         <EuiSpacer size="s" />
         {/* Mounted anew for another vital: the embeddable keeps the title it was mounted with. */}
-        <EmbeddableComponent
-          key={vital}
-          id={`digitalExperienceOverviewVitalTrend-${vital}`}
-          attributes={attributes}
-          timeRange={timeRange}
-          lastReloadRequestTime={lastReloadRequestTime}
-          query={query}
-          viewMode="view"
-          withDefaultActions
-          noPadding
-          style={{ height: CHART_HEIGHT }}
-        />
+        {isIndicesLoading ? (
+          <EuiLoadingChart size="l" />
+        ) : (
+          <EmbeddableComponent
+            projectRouting={projectRouting}
+            key={vital}
+            id={`digitalExperienceOverviewVitalTrend-${vital}`}
+            attributes={attributes}
+            timeRange={timeRange}
+            lastReloadRequestTime={lastReloadRequestTime}
+            query={query}
+            viewMode="view"
+            withDefaultActions
+            noPadding
+            style={{ height: CHART_HEIGHT }}
+          />
+        )}
       </EuiPanel>
     </>
   );

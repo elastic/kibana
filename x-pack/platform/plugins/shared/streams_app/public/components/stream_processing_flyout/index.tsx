@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiButtonEmpty,
@@ -13,15 +13,16 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyout,
-  EuiFlyoutBody,
   EuiFlyoutFooter,
   EuiFlyoutHeader,
   EuiLoadingSpinner,
+  EuiResizableContainer,
   EuiSpacer,
   EuiTitle,
   EuiToolTip,
   useEuiTheme,
   useGeneratedHtmlId,
+  useIsWithinMaxBreakpoint,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -31,6 +32,7 @@ import { SUPPORTED_COMPONENT_CATALOGUE_SCHEMA_VERSIONS } from '@kbn/streams-sche
 import { useDiscardConfirm } from '../../hooks/use_discard_confirm';
 import { useKibana } from '../../hooks/use_kibana';
 import { createComponentChecker, useComponentCatalogue } from '../../services/component_catalogue';
+import { isolateSourceLine } from '../../services/unit_connections';
 import { usedComponentIds } from '../../services/unit_pipeline';
 import { getSharedProcessorIds, type DraftProcessor } from '../../services/unit_processing';
 import type { ComponentReferenceOption } from '../component_definition_form';
@@ -47,6 +49,10 @@ import {
   discardProcessingChangesPromptOptions,
 } from './prompt_options';
 import { ApplyToMapButton } from './apply_to_map_button';
+import { SAMPLE_FAILURE_KIND } from '../../services/unit_preview_client/sample_failure';
+import { SamplePreviewPane } from './preview/sample_preview_pane';
+import type { UnitPreviewSession } from './preview/state_management/unit_sample_machine';
+import { WithUnitPreview } from './preview/unit_preview_client_provider';
 
 const deleteAllLabel = i18n.translate('xpack.streams.processingFlyout.deleteAll', {
   defaultMessage: 'Delete all processors',
@@ -54,19 +60,73 @@ const deleteAllLabel = i18n.translate('xpack.streams.processingFlyout.deleteAll'
 
 const noop = () => {};
 
+// The widths of the design: the processors start at a fixed column and the preview takes the
+// rest. The separator between them can be dragged, down to the least width of each side.
+const FLYOUT_MAX_WIDTH = 1200;
+const PROCESSOR_PANE_WIDTH = 500;
+const PROCESSOR_PANE_MIN_WIDTH = 300;
+const PREVIEW_PANE_MIN_WIDTH = 300;
+// The share of the processors when the width of the flyout cannot be measured.
+const PROCESSOR_PANE_DEFAULT_SHARE = (PROCESSOR_PANE_WIDTH / FLYOUT_MAX_WIDTH) * 100;
+
+/**
+ * The share of the body the processors start with, in percent: their width in the design, less
+ * when the preview would get under its least width, and never under their own.
+ */
+const getProcessorPaneShare = (bodyWidth: number): number => {
+  if (bodyWidth <= 0) {
+    return PROCESSOR_PANE_DEFAULT_SHARE;
+  }
+  const width = Math.max(
+    PROCESSOR_PANE_MIN_WIDTH,
+    Math.min(PROCESSOR_PANE_WIDTH, bodyWidth - PREVIEW_PANE_MIN_WIDTH)
+  );
+  return Math.min(100, (width / bodyWidth) * 100);
+};
+// The height the preview keeps when the two columns stack on a narrow screen.
+const STACKED_PREVIEW_MIN_HEIGHT = 480;
+
 const closeLabel = i18n.translate('xpack.streams.processingFlyout.close', {
   defaultMessage: 'Close',
 });
 
-export function ProcessingFlyout({
-  flyout,
-  readOnly = false,
-}: {
+interface ProcessingFlyoutProps {
   flyout: CanvasProcessingFlyout;
   /** Lists the processors without editing, for users without the V2 manage privilege. */
   readOnly?: boolean;
-}) {
+}
+
+export function ProcessingFlyout(props: ProcessingFlyoutProps) {
+  return (
+    <WithUnitPreview>
+      {({ session }) => <ProcessingFlyoutContent {...props} previewSession={session} />}
+    </WithUnitPreview>
+  );
+}
+
+function ProcessingFlyoutContent({
+  flyout,
+  readOnly = false,
+  previewSession,
+}: ProcessingFlyoutProps & { previewSession: UnitPreviewSession }) {
   const { euiTheme } = useEuiTheme();
+  // Without a preview service the flyout is the list of processors alone, at the width it had.
+  // TODO: remove once `xpack.streams.preview.url` is set everywhere. The first sample of a page
+  // finds out (a 503) and the session remembers it, so later flyouts open without the preview.
+  const [hasPreview, setHasPreview] = useState(
+    () => previewSession.getStopped()?.kind !== SAMPLE_FAILURE_KIND.notConfigured
+  );
+  const hidePreview = useCallback(() => setHasPreview(false), []);
+  const isNarrow = useIsWithinMaxBreakpoint('m');
+  const isStacked = isNarrow || !hasPreview;
+  // The panels take their first size in percent, so the width of the body is read before they
+  // are drawn.
+  const [bodyWidth, setBodyWidth] = useState<number>();
+  const measureBody = useCallback((body: HTMLDivElement | null) => {
+    if (body) {
+      setBodyWidth(body.getBoundingClientRect().width);
+    }
+  }, []);
   const headerId = useGeneratedHtmlId();
   const { closeProcessingFlyout } = useCanvasEvents();
   const unit = useCanvasUnitDefinition();
@@ -103,6 +163,22 @@ export function ProcessingFlyout({
     () => new Set([...usedComponentIds(unit), ...usedComponentIds(savedUnit)]),
     [unit, savedUnit]
   );
+  // A line that shares its pipeline with other lines gets a pipeline of its own when processing
+  // is applied. Until then that pipeline is not in the staged unit, so the preview samples the
+  // unit as applying would make it, which is the one the slot of the flyout points into.
+  const { line, slot } = flyout;
+  const previewUnit = useMemo(() => {
+    if (!line) {
+      return unit;
+    }
+    const isolated = isolateSourceLine(
+      unit,
+      line.sourceId,
+      line.destinationId,
+      usedComponentIds(savedUnit)
+    );
+    return isolated?.pipelineId === slot.pipelineId ? isolated.unit : unit;
+  }, [unit, savedUnit, line, slot]);
 
   const isCatalogueUnsupported = unsupportedVersion !== undefined;
   const canEdit = editable && !isCatalogueUnsupported && !readOnly;
@@ -215,9 +291,112 @@ export function ProcessingFlyout({
     );
   };
 
+  const processors = (
+    <>
+      {!editable ? (
+        <>
+          <KbnInfoCallout
+            announceOnMount
+            size="s"
+            title={i18n.translate('xpack.streams.processingFlyout.readOnlyCallout', {
+              defaultMessage:
+                'This processing uses telemetry-specific processor lists. Edit it in the YAML configuration.',
+            })}
+          />
+          <EuiSpacer size="m" />
+        </>
+      ) : null}
+      {stale && listCatalogue ? (
+        <>
+          <KbnWarningCallout
+            size="s"
+            title={i18n.translate('xpack.streams.processingFlyout.staleCatalogueTitle', {
+              defaultMessage: 'The list of available processors may be out of date',
+            })}
+            text={i18n.translate('xpack.streams.processingFlyout.staleCatalogueText', {
+              defaultMessage:
+                'The configuration service could not be reached, so this is the last list Kibana received.',
+            })}
+            actionProps={{
+              primary: {
+                children: i18n.translate('xpack.streams.processingFlyout.staleCatalogueRetry', {
+                  defaultMessage: 'Try again',
+                }),
+                onClick: refresh,
+              },
+            }}
+            data-test-subj="streamsProcessingFlyoutStaleCatalogue"
+          />
+          <EuiSpacer size="m" />
+        </>
+      ) : null}
+      {unsupportedVersion !== undefined ? (
+        <>
+          <KbnWarningCallout
+            announceOnMount
+            size="s"
+            title={i18n.translate('xpack.streams.processingFlyout.unsupportedCatalogueTitle', {
+              defaultMessage: 'This version of Kibana cannot edit this processing',
+            })}
+            text={i18n.translate('xpack.streams.processingFlyout.unsupportedCatalogueText', {
+              defaultMessage:
+                'The configuration service describes processors in catalogue version {version}, and this Kibana supports {supported}. You can still view the processors, or edit them in the YAML configuration.',
+              values: {
+                version: unsupportedVersion,
+                supported: SUPPORTED_COMPONENT_CATALOGUE_SCHEMA_VERSIONS.join(', '),
+              },
+            })}
+            data-test-subj="streamsProcessingFlyoutUnsupportedCatalogue"
+          />
+          <EuiSpacer size="m" />
+        </>
+      ) : null}
+      {saveError ? (
+        <>
+          <KbnDangerCallout
+            announceOnMount
+            title={i18n.translate('xpack.streams.processingFlyout.applyErrorTitle', {
+              defaultMessage: 'Unable to apply processing to the map',
+            })}
+            data-test-subj="streamsProcessingFlyoutSaveError"
+            text={saveError}
+          />
+          <EuiSpacer size="m" />
+        </>
+      ) : null}
+      {validationSkipped ? (
+        <>
+          <KbnWarningCallout
+            announceOnMount
+            size="s"
+            title={i18n.translate('xpack.streams.processingFlyout.validationSkippedTitle', {
+              defaultMessage: 'Some processors could not be checked',
+            })}
+            text={i18n.translate('xpack.streams.processingFlyout.validationSkippedText', {
+              defaultMessage:
+                'The configuration service could not be reached. Your changes will be validated when you save the map.',
+            })}
+            data-test-subj="streamsProcessingFlyoutValidationSkipped"
+          />
+          <EuiSpacer size="m" />
+        </>
+      ) : null}
+      {renderProcessors()}
+    </>
+  );
+  const preview = (
+    <SamplePreviewPane
+      unit={previewUnit}
+      slot={flyout.slot}
+      readOnly={readOnly}
+      onNotConfigured={hidePreview}
+    />
+  );
+
   return (
     <EuiFlyout
-      size="m"
+      size={hasPreview ? 'l' : 'm'}
+      maxWidth={hasPreview ? FLYOUT_MAX_WIDTH : undefined}
       aria-labelledby={headerId}
       onClose={requestClose}
       data-test-subj="streamsProcessingFlyout"
@@ -280,103 +459,77 @@ export function ProcessingFlyout({
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <div
-          css={css`
-            padding: ${euiTheme.size.l};
-          `}
-        >
-          {!editable ? (
-            <>
-              <KbnInfoCallout
-                announceOnMount
-                size="s"
-                title={i18n.translate('xpack.streams.processingFlyout.readOnlyCallout', {
-                  defaultMessage:
-                    'This processing uses telemetry-specific processor lists. Edit it in the YAML configuration.',
-                })}
-              />
-              <EuiSpacer size="m" />
-            </>
-          ) : null}
-          {stale && listCatalogue ? (
-            <>
-              <KbnWarningCallout
-                size="s"
-                title={i18n.translate('xpack.streams.processingFlyout.staleCatalogueTitle', {
-                  defaultMessage: 'The list of available processors may be out of date',
-                })}
-                text={i18n.translate('xpack.streams.processingFlyout.staleCatalogueText', {
-                  defaultMessage:
-                    'The configuration service could not be reached, so this is the last list Kibana received.',
-                })}
-                actionProps={{
-                  primary: {
-                    children: i18n.translate('xpack.streams.processingFlyout.staleCatalogueRetry', {
-                      defaultMessage: 'Try again',
-                    }),
-                    onClick: refresh,
-                  },
-                }}
-                data-test-subj="streamsProcessingFlyoutStaleCatalogue"
-              />
-              <EuiSpacer size="m" />
-            </>
-          ) : null}
-          {unsupportedVersion !== undefined ? (
-            <>
-              <KbnWarningCallout
-                announceOnMount
-                size="s"
-                title={i18n.translate('xpack.streams.processingFlyout.unsupportedCatalogueTitle', {
-                  defaultMessage: 'This version of Kibana cannot edit this processing',
-                })}
-                text={i18n.translate('xpack.streams.processingFlyout.unsupportedCatalogueText', {
-                  defaultMessage:
-                    'The configuration service describes processors in catalogue version {version}, and this Kibana supports {supported}. You can still view the processors, or edit them in the YAML configuration.',
-                  values: {
-                    version: unsupportedVersion,
-                    supported: SUPPORTED_COMPONENT_CATALOGUE_SCHEMA_VERSIONS.join(', '),
-                  },
-                })}
-                data-test-subj="streamsProcessingFlyoutUnsupportedCatalogue"
-              />
-              <EuiSpacer size="m" />
-            </>
-          ) : null}
-          {saveError ? (
-            <>
-              <KbnDangerCallout
-                announceOnMount
-                title={i18n.translate('xpack.streams.processingFlyout.applyErrorTitle', {
-                  defaultMessage: 'Unable to apply processing to the map',
-                })}
-                data-test-subj="streamsProcessingFlyoutSaveError"
-                text={saveError}
-              />
-              <EuiSpacer size="m" />
-            </>
-          ) : null}
-          {validationSkipped ? (
-            <>
-              <KbnWarningCallout
-                announceOnMount
-                size="s"
-                title={i18n.translate('xpack.streams.processingFlyout.validationSkippedTitle', {
-                  defaultMessage: 'Some processors could not be checked',
-                })}
-                text={i18n.translate('xpack.streams.processingFlyout.validationSkippedText', {
-                  defaultMessage:
-                    'The configuration service could not be reached. Your changes will be validated when you save the map.',
-                })}
-                data-test-subj="streamsProcessingFlyoutValidationSkipped"
-              />
-              <EuiSpacer size="m" />
-            </>
-          ) : null}
-          {renderProcessors()}
-        </div>
-      </EuiFlyoutBody>
+      <div
+        ref={measureBody}
+        css={css`
+          display: flex;
+          flex: 1 1 auto;
+          flex-direction: ${isStacked ? 'column' : 'row'};
+          min-height: 0;
+          overflow-y: ${isStacked ? 'auto' : 'hidden'};
+        `}
+        data-test-subj="streamsProcessingFlyoutBody"
+      >
+        {isStacked ? (
+          <>
+            <div
+              css={css`
+                padding: ${euiTheme.size.l};
+              `}
+              data-test-subj="streamsProcessingFlyoutProcessors"
+            >
+              {processors}
+            </div>
+            {hasPreview ? (
+              <div
+                css={css`
+                  min-height: ${STACKED_PREVIEW_MIN_HEIGHT}px;
+                  border-top: ${euiTheme.border.thin};
+                `}
+              >
+                {preview}
+              </div>
+            ) : null}
+          </>
+        ) : bodyWidth === undefined ? null : (
+          <EuiResizableContainer
+            css={css`
+              width: 100%;
+              height: 100%;
+            `}
+          >
+            {(EuiResizablePanel, EuiResizableButton) => {
+              const processorShare = getProcessorPaneShare(bodyWidth);
+              return (
+                <>
+                  <EuiResizablePanel
+                    initialSize={processorShare}
+                    minSize={`${PROCESSOR_PANE_MIN_WIDTH}px`}
+                    paddingSize="l"
+                    tabIndex={0}
+                    data-test-subj="streamsProcessingFlyoutProcessors"
+                  >
+                    {processors}
+                  </EuiResizablePanel>
+                  <EuiResizableButton
+                    indicator="border"
+                    data-test-subj="streamsProcessingFlyoutResize"
+                  />
+                  <EuiResizablePanel
+                    initialSize={100 - processorShare}
+                    minSize={`${PREVIEW_PANE_MIN_WIDTH}px`}
+                    paddingSize="none"
+                    scrollable={false}
+                    data-test-subj="streamsProcessingFlyoutPreview"
+                  >
+                    {preview}
+                  </EuiResizablePanel>
+                </>
+              );
+            }}
+          </EuiResizableContainer>
+        )}
+      </div>
       <EuiFlyoutFooter>
         <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
           <EuiFlexItem grow={false}>
