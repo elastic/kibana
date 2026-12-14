@@ -72,158 +72,177 @@ export function createTraceBasedEvaluator({
     emptyResponseIsIncomplete,
   } = config;
 
-  return {
-    direction,
-    evaluate: async ({ output }) => {
-      const traceId = (output as any)?.traceId;
+  const evaluateTrace = async (candidateTraceId: unknown): Promise<EvaluationResult> => {
+    if (!candidateTraceId) {
+      return {
+        score: null,
+        label: 'unavailable',
+        explanation: `No traceId available for ${name} evaluation`,
+        metadata: undefined,
+      };
+    }
 
-      if (!traceId) {
-        return {
-          score: null,
-          label: 'unavailable',
-          explanation: `No traceId available for ${name} evaluation`,
-          metadata: undefined,
-        };
+    if (typeof candidateTraceId !== 'string' || !isValidTraceId(candidateTraceId)) {
+      log.error(`Invalid traceId for ${name} (traceId: ${candidateTraceId})`);
+      return {
+        score: null,
+        label: 'error',
+        explanation: 'Invalid traceId',
+        metadata: undefined,
+      };
+    }
+    const traceId = candidateTraceId;
+
+    let lastResult: number | null | undefined;
+    let lastResponse: EsqlResponse | undefined;
+    // The response `lastResult` came from, so an incomplete result is described consistently.
+    let lastResultResponse: EsqlResponse | undefined;
+
+    async function runQuery(query: string): Promise<EsqlResponse> {
+      return (await traceEsClient.esql.query({ query })) as unknown as EsqlResponse;
+    }
+
+    // Anything the probe cannot vouch for stays a failure, so real query errors still surface.
+    async function probeNotReported(error: unknown): Promise<typeof NOT_REPORTED> {
+      if (!notReportedProbe?.matchesQueryError(error)) {
+        throw error;
       }
 
-      const isTraceIdValid = typeof traceId === 'string' && isValidTraceId(traceId);
-      if (!isTraceIdValid) {
-        log.error(`Invalid traceId for ${name} (traceId: ${traceId})`);
-        return {
-          score: null,
-          label: 'error',
-          explanation: 'Invalid traceId',
-          metadata: undefined,
-        };
+      let probeResponse: EsqlResponse;
+      try {
+        probeResponse = await runQuery(notReportedProbe.buildQuery(traceId));
+      } catch {
+        // Probe failed too, so nothing can be concluded about the trace.
+        throw error;
       }
 
-      let lastResult: number | null | undefined;
-      let lastResponse: EsqlResponse | undefined;
-      // The response `lastResult` came from, so an incomplete result is described consistently.
-      let lastResultResponse: EsqlResponse | undefined;
-
-      async function runQuery(query: string): Promise<EsqlResponse> {
-        return (await traceEsClient.esql.query({ query })) as unknown as EsqlResponse;
+      if (!probeResponse.values?.length || !notReportedProbe.isTraceComplete(probeResponse)) {
+        throw error;
       }
 
-      // Anything the probe cannot vouch for stays a failure, so real query errors still surface.
-      async function probeNotReported(error: unknown): Promise<typeof NOT_REPORTED> {
-        if (!notReportedProbe?.matchesQueryError(error)) {
-          throw error;
-        }
+      log.debug(
+        `${name} is not reported by this provider (column missing from the mapping), trace ${traceId} is otherwise complete`
+      );
+      return NOT_REPORTED;
+    }
 
-        let probeResponse: EsqlResponse;
-        try {
-          probeResponse = await runQuery(notReportedProbe.buildQuery(traceId));
-        } catch {
-          // Probe failed too, so nothing can be concluded about the trace.
-          throw error;
-        }
+    async function fetchStats(): Promise<number | typeof NOT_REPORTED> {
+      lastResponse = undefined;
 
-        if (!probeResponse.values?.length || !notReportedProbe.isTraceComplete(probeResponse)) {
-          throw error;
-        }
+      let response: EsqlResponse;
+      try {
+        response = await runQuery(await buildQuery(traceId));
+      } catch (error) {
+        return probeNotReported(error);
+      }
+      lastResponse = response;
 
-        log.debug(
-          `${name} is not reported by this provider (column missing from the mapping), trace ${traceId} is otherwise complete`
-        );
+      const { values } = response;
+
+      if (!values || values.length === 0) {
+        if (emptyResponseIsIncomplete && lastResult === undefined) {
+          lastResult = null;
+          lastResultResponse = response;
+        }
+        throw new Error(`No data found for trace`);
+      }
+
+      if (isNotReported?.(response)) {
         return NOT_REPORTED;
       }
 
-      async function fetchStats(): Promise<number | typeof NOT_REPORTED> {
-        lastResponse = undefined;
+      const result = extractResult(response);
+      lastResult = result;
+      lastResultResponse = response;
 
-        let response: EsqlResponse;
-        try {
-          response = await runQuery(await buildQuery(traceId));
-        } catch (error) {
-          return probeNotReported(error);
-        }
-        lastResponse = response;
-
-        const { values } = response;
-
-        if (!values || values.length === 0) {
-          if (emptyResponseIsIncomplete && lastResult === undefined) {
-            lastResult = null;
-            lastResultResponse = response;
-          }
-          throw new Error(`No data found for trace`);
-        }
-
-        if (isNotReported?.(response)) {
-          return NOT_REPORTED;
-        }
-
-        const result = extractResult(response);
-        lastResult = result;
-        lastResultResponse = response;
-
-        const valid = isResultValid ? isResultValid(result) : result !== null;
-        if (!valid) {
-          throw new Error(`${name} result looks incomplete (value: ${result}), retrying`);
-        }
-
-        return result as number;
+      const valid = isResultValid ? isResultValid(result) : result !== null;
+      if (!valid) {
+        throw new Error(`${name} result looks incomplete (value: ${result}), retrying`);
       }
 
-      try {
-        const score = await pRetry(fetchStats, {
-          retries: 5,
-          factor: 2,
-          minTimeout: 2000,
-          maxTimeout: 60000,
-          onFailedAttempt: (error) => {
-            log.debug(
-              `${name} query failed on attempt ${error.attemptNumber}, ${error.retriesLeft} retries left (traceId: ${traceId}): ${error.message}`
-            );
-          },
-        });
+      return result as number;
+    }
 
-        const description = lastResponse && describeResult?.(lastResponse);
+    try {
+      const score = await pRetry(fetchStats, {
+        retries: 5,
+        factor: 2,
+        minTimeout: 2000,
+        maxTimeout: 60000,
+        onFailedAttempt: (error) => {
+          log.debug(
+            `${name} query failed on attempt ${error.attemptNumber}, ${error.retriesLeft} retries left (traceId: ${traceId}): ${error.message}`
+          );
+        },
+      });
 
-        if (score === NOT_REPORTED) {
-          return {
-            score: null,
-            label: 'unavailable',
-            explanation: `${name} was not reported for trace ${traceId}`,
-            ...description,
-          };
-        }
+      const description = lastResponse && describeResult?.(lastResponse);
 
+      if (score === NOT_REPORTED) {
         return {
-          score,
+          score: null,
+          label: 'unavailable',
+          explanation: `${name} was not reported for trace ${traceId}`,
           ...description,
         };
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
+      }
 
-        // Exhausting the retry budget is not a suite failure while a usable value is still
-        // available, so this stays below `error` to keep genuine failures visible in CI output.
-        if (lastResult !== undefined) {
-          log.warning(
-            `${name} returning potentially incomplete result for trace ${traceId}: ${lastResult} (${errorMessage})`
-          );
-          const description = lastResultResponse && describeResult?.(lastResultResponse);
-          const incompleteExplanation = `${name} may be based on incomplete trace data`;
-          return {
-            score: lastResult,
-            label: 'potentially_incomplete',
-            explanation: description?.explanation
-              ? `${incompleteExplanation}. ${description.explanation}`
-              : incompleteExplanation,
-            metadata: { ...description?.metadata, incomplete: true },
-          };
-        }
+      return {
+        score,
+        ...description,
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
 
-        log.error(`Failed to evaluate ${name} for trace ${traceId}: ${errorMessage}`);
+      // Exhausting the retry budget is not a suite failure while a usable value is still
+      // available, so this stays below `error` to keep genuine failures visible in CI output.
+      if (lastResult !== undefined) {
+        log.warning(
+          `${name} returning potentially incomplete result for trace ${traceId}: ${lastResult} (${errorMessage})`
+        );
+        const description = lastResultResponse && describeResult?.(lastResultResponse);
+        const incompleteExplanation = `${name} may be based on incomplete trace data`;
         return {
-          label: 'error',
-          explanation: `Failed to retrieve ${name}: ${errorMessage}`,
+          score: lastResult,
+          label: 'potentially_incomplete',
+          explanation: description?.explanation
+            ? `${incompleteExplanation}. ${description.explanation}`
+            : incompleteExplanation,
+          metadata: { ...description?.metadata, incomplete: true },
         };
       }
+
+      log.error(`Failed to evaluate ${name} for trace ${traceId}: ${errorMessage}`);
+      return {
+        label: 'error',
+        explanation: `Failed to retrieve ${name}: ${errorMessage}`,
+      };
+    }
+  };
+
+  return {
+    direction,
+    evaluate: async ({ output }) => {
+      const traceIds = (output as { traceIds?: unknown })?.traceIds;
+      if (!Array.isArray(traceIds) || traceIds.length <= 1) {
+        return evaluateTrace((output as { traceId?: unknown })?.traceId);
+      }
+
+      // A turn resumed after a prompt spans several traces; its value is their sum.
+      const results = await Promise.all(traceIds.map(evaluateTrace));
+      const unscored = results.find(({ score }) => typeof score !== 'number');
+      if (unscored) {
+        return unscored;
+      }
+      return {
+        score: results.reduce((total, { score }) => total + (score as number), 0),
+        metadata: {
+          traces: results.map(({ score }, index) => ({ trace_id: traceIds[index], score })),
+        },
+      };
     },
     kind: 'CODE',
     name,
+    defaultScope: 'summed',
   };
 }
