@@ -47,7 +47,7 @@ const rememberBodySchema = schema.object({
       validate: validateNonBlank,
       meta: {
         description:
-          'The id of an existing memory to revise. The revision replaces the memory in full and returns 404 if the memory does not exist, was forgotten, or belongs to another user or space. Omit this field to generate a new id.',
+          'The id of an existing memory to revise. The revision replaces the memory in full, except that an omitted `occurred_at` keeps the date of the memory it revises. It returns 404 if the memory does not exist, was forgotten, or belongs to another user or space. Omit this field to generate a new id.',
       },
     })
   ),
@@ -218,7 +218,7 @@ export const registerSessionMemoryRoutes = ({
       access: 'public',
       summary: 'Remember a session memory',
       description: [
-        'Writes one memory to the session memory store. Pass `id` to revise an existing memory. The revision replaces the memory in full.',
+        'Writes one memory to the session memory store. Pass `id` to revise an existing memory. The revision replaces the memory in full, except that an omitted `occurred_at` keeps the date of the memory it revises.',
         'Returns 202 with the memory id and writes the memory in the background, because semantic indexing runs inside the write. The memory becomes searchable after the background write completes and Elasticsearch refreshes, so revising a memory immediately after creating it can return 404 until the write is visible.',
         'Requires the `contextEngine:write` privilege. Without `user_id`, the route writes the memory for the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.',
         'Each AI index in `ai_index_ids` must exist in this space, and the caller requires the Elasticsearch `write` privilege on its backing index. Otherwise, the route rejects the request and writes nothing.',
