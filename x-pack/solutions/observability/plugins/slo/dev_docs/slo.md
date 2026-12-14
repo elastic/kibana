@@ -154,7 +154,7 @@ The SLI rollup data of every SLO is written to dated SLI indices (`.slo-observab
 
 The default rounding is measured once, when the rounding schedule is created, stored in the global settings saved object as `internal.defaultRounding`, and not measured again: the documents written per day over the latest 7 complete UTC days, summed across the dated SLI indices of every `v3.x` version. Below 6M documents per day it is monthly, below 27M weekly, and daily above. When the volume cannot be measured, it is monthly.
 
-A rounding change applies from the next UTC day: the PUT runs the `slo:resources-reconcile-task` task soon, and its hourly run is the fallback. `GET /api/observability/slo_settings/global` returns the rounding schedule in `sliIndexRounding.schedule`.
+A rounding change applies from the next UTC day, or from the start of the pending segment when there is one (see [Rounding schedule](#rounding-schedule)): the PUT runs the `slo:resources-reconcile-task` task soon, and its hourly run is the fallback. `GET /api/observability/slo_settings/global` returns the rounding schedule in `sliIndexRounding.schedule`.
 
 ### Sizing guidance
 
