@@ -205,6 +205,11 @@ spaceTest.describe('Controls - chaining', { tag: tags.stateful.classic }, () => 
 
         await expectAvailableOptions(nameId, NON_DOG_NAMES);
         await expectAvailableOptions(soundId, { ...CAT_SOUNDS, woof: 1 });
+
+        // include again, since clearing the selections does not reset the mode
+        await optionsList.openPopover(animalId);
+        await optionsList.toggleExclude();
+        await optionsList.ensurePopoverIsClosed();
       });
 
       await spaceTest.step('a selection that no longer matches is flagged as invalid', async () => {

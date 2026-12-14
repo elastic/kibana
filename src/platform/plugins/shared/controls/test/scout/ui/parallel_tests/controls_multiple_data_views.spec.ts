@@ -23,25 +23,52 @@ const TIME_RANGE = { from: '2018-04-10T00:00:00.000Z', to: '2018-11-15T00:00:00.
 
 let dashboardId = '';
 
+type FilterSource = 'filterBar' | 'control';
+
 /**
- * Opens the dashboard and adds a filter on a field that only the flights data view has
+ * Opens the dashboard and filters on a field that only the flights data view has, either with a
+ * filter bar filter or by selecting an option in the flights control.
  * Returns the IDs of the two controls that are built on the logstash-* data view
  */
-const openDashboardWithFlightsFilter = async ({
-  controls,
-  dashboard,
-  filterBar,
-}: ScoutTestFixtures['pageObjects']) => {
+const openDashboardWithFlightsFilter = async (
+  { controls, dashboard, filterBar }: ScoutTestFixtures['pageObjects'],
+  source: FilterSource
+) => {
   await dashboard.openDashboardWithId(dashboardId);
   await expect(controls.frames).toHaveCount(4);
-  await filterBar.addFilter({
-    dataView: FLIGHTS_DATA_VIEW_TITLE,
-    field: 'Carrier',
-    operator: 'is',
-    value: 'Kibana Airlines',
-  });
+  const [carrierControlId, ticketPriceControlId, osControlId, bytesControlId] =
+    await controls.getControlIds();
 
-  const [, , osControlId, bytesControlId] = await controls.getControlIds();
+  if (source === 'filterBar') {
+    await filterBar.addFilter({
+      dataView: FLIGHTS_DATA_VIEW_TITLE,
+      field: 'Carrier',
+      operator: 'is',
+      value: 'Kibana Airlines',
+    });
+  } else {
+    await controls.optionsList.openPopover(carrierControlId);
+    await controls.optionsList.selectOption('Kibana Airlines', { search: false });
+    await controls.optionsList.ensurePopoverIsClosed();
+  }
+
+  // Wait for the filter to reach the flights controls, so that the assertions on the logstash-*
+  // controls and panel cannot pass on the render from before the filter was applied
+  await expect(controls.rangeSlider.getLowerBoundInput(ticketPriceControlId)).toHaveAttribute(
+    'placeholder',
+    '100'
+  );
+  await expect(controls.rangeSlider.getUpperBoundInput(ticketPriceControlId)).toHaveAttribute(
+    'placeholder',
+    '1196'
+  );
+  if (source === 'filterBar') {
+    // a control does not filter itself, so only a filter bar filter narrows the Carrier options
+    await controls.optionsList.openPopover(carrierControlId);
+    await expect(controls.optionsList.cardinalityLabel).toHaveText('1 option');
+    await controls.optionsList.ensurePopoverIsClosed();
+  }
+
   return { osControlId, bytesControlId };
 };
 
@@ -83,7 +110,23 @@ spaceTest.describe(
               config: { data_view_id: logstashDataView.id, field_name: 'bytes' },
             },
           ],
-          panels: [],
+          panels: [
+            {
+              type: 'discover_session',
+              grid: { x: 0, y: 0, w: 24, h: 15 },
+              config: {
+                title: 'logstash hits',
+                tabs: [
+                  {
+                    data_source: { type: 'data_view_reference', ref_id: logstashDataView.id },
+                    query: { language: 'kql', expression: '' },
+                    filters: [],
+                    sort: [{ name: '@timestamp', direction: 'desc' }],
+                  },
+                ],
+              },
+            },
+          ],
         },
         scoutSpace.id
       );
@@ -98,46 +141,74 @@ spaceTest.describe(
       await scoutSpace.savedObjects.cleanStandardList();
     });
 
-    spaceTest(
-      'ignores a filter on a field that the data view of the control does not have',
-      async ({ pageObjects, scoutSpace }) => {
-        const { controls } = pageObjects;
-        await scoutSpace.uiSettings.set({ [IGNORE_FILTER_SETTING]: true });
-        const { osControlId, bytesControlId } = await openDashboardWithFlightsFilter(pageObjects);
+    const SCENARIOS: Array<{ source: FilterSource; label: string }> = [
+      { source: 'filterBar', label: 'a filter bar filter' },
+      { source: 'control', label: 'a control filter' },
+    ];
 
-        // the logstash-* controls still see all of their documents
-        await expect(controls.rangeSlider.getLowerBoundInput(bytesControlId)).toHaveAttribute(
-          'placeholder',
-          '0'
-        );
-        await expect(controls.rangeSlider.getUpperBoundInput(bytesControlId)).toHaveAttribute(
-          'placeholder',
-          '19979'
-        );
-        await controls.optionsList.openPopover(osControlId);
-        await expect(controls.optionsList.cardinalityLabel).toHaveText('5 options');
-      }
-    );
+    for (const { source, label } of SCENARIOS) {
+      spaceTest(
+        `ignores ${label} on a field that the data view of the control or panel does not have`,
+        async ({ page, pageObjects, scoutSpace }) => {
+          const { controls } = pageObjects;
+          await scoutSpace.uiSettings.set({ [IGNORE_FILTER_SETTING]: true });
+          const { osControlId, bytesControlId } = await openDashboardWithFlightsFilter(
+            pageObjects,
+            source
+          );
 
-    spaceTest(
-      'applies a filter on a field that the data view of the control does not have',
-      async ({ pageObjects, scoutSpace }) => {
-        const { controls } = pageObjects;
-        await scoutSpace.uiSettings.set({ [IGNORE_FILTER_SETTING]: false });
-        const { osControlId, bytesControlId } = await openDashboardWithFlightsFilter(pageObjects);
+          // the logstash-* controls still see all of their documents
+          await expect(controls.rangeSlider.getLowerBoundInput(bytesControlId)).toHaveAttribute(
+            'placeholder',
+            '0'
+          );
+          await expect(controls.rangeSlider.getUpperBoundInput(bytesControlId)).toHaveAttribute(
+            'placeholder',
+            '19979'
+          );
+          await controls.optionsList.openPopover(osControlId);
+          await expect(controls.optionsList.cardinalityLabel).toHaveText('5 options');
+          await controls.optionsList.ensurePopoverIsClosed();
 
-        // no logstash-* document can match the filter, so its controls have nothing to offer
-        await expect(controls.rangeSlider.getLowerBoundInput(bytesControlId)).toHaveAttribute(
-          'placeholder',
-          '-Infinity'
-        );
-        await expect(controls.rangeSlider.getUpperBoundInput(bytesControlId)).toHaveAttribute(
-          'placeholder',
-          'Infinity'
-        );
-        await controls.optionsList.openPopover(osControlId);
-        await expect(controls.optionsList.cardinalityLabel).toHaveText('0 options');
-      }
-    );
+          // and so does the logstash-* panel
+          await expect(page.testSubj.locator('embeddedSavedSearchDocTable')).not.toHaveText(
+            'No results found'
+          );
+          await expect
+            .poll(() => pageObjects.dashboard.getSavedSearchRowCount())
+            .toBeGreaterThan(0);
+        }
+      );
+
+      spaceTest(
+        `applies ${label} on a field that the data view of the control or panel does not have`,
+        async ({ page, pageObjects, scoutSpace }) => {
+          const { controls } = pageObjects;
+          await scoutSpace.uiSettings.set({ [IGNORE_FILTER_SETTING]: false });
+          const { osControlId, bytesControlId } = await openDashboardWithFlightsFilter(
+            pageObjects,
+            source
+          );
+
+          // no logstash-* document can match the filter, so its controls have nothing to offer
+          await expect(controls.rangeSlider.getLowerBoundInput(bytesControlId)).toHaveAttribute(
+            'placeholder',
+            '-Infinity'
+          );
+          await expect(controls.rangeSlider.getUpperBoundInput(bytesControlId)).toHaveAttribute(
+            'placeholder',
+            'Infinity'
+          );
+          await controls.optionsList.openPopover(osControlId);
+          await expect(controls.optionsList.cardinalityLabel).toHaveText('0 options');
+          await controls.optionsList.ensurePopoverIsClosed();
+
+          // and neither does the logstash-* panel
+          await expect(page.testSubj.locator('embeddedSavedSearchDocTable')).toHaveText(
+            'No results found'
+          );
+        }
+      );
+    }
   }
 );
