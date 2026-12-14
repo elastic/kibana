@@ -5,19 +5,4 @@
  * 2.0.
  */
 
-import { ATTACK_DETAILS_REDIRECT_PATH } from '../constants';
-
-export const buildAttackDetailPath = ({
-  attackId,
-  index,
-  timestamp,
-}: {
-  attackId: string;
-  index: string;
-  timestamp?: string | null;
-}) => {
-  const timestampQuery = timestamp ? `&timestamp=${encodeURIComponent(timestamp)}` : '';
-  return `${ATTACK_DETAILS_REDIRECT_PATH}/${encodeURIComponent(
-    attackId
-  )}?index=${encodeURIComponent(index)}${timestampQuery}`;
-};
+export { buildAttackDetailPath } from '@kbn/elastic-assistant-common';

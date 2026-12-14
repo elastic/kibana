@@ -8,7 +8,6 @@
 export { convertAlertingRuleToSchedule } from './convert_alerting_rule_to_schedule';
 export { convertScheduleActionsToAlertingActions } from './convert_schedule_actions_to_alerting_actions';
 export { createScheduleExecutionSummary } from './create_schedule_execution_summary';
-export { getAttackDetailsUrl } from './get_attack_details_url';
 export {
   generateAttackDiscoveryAlertHash,
   getGenerationSourceHashSuffix,

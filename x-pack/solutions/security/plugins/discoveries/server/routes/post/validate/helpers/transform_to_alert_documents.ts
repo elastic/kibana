@@ -37,10 +37,8 @@ import {
   getOriginalAlertIds,
   replaceAnonymizedValuesWithOriginalValues,
 } from '@kbn/discoveries/impl/attack_discovery/anonymization';
-import {
-  getAttackDetailsUrl,
-  getGenerationSourceHashSuffix,
-} from '@kbn/attack-discovery-schedules-common';
+import { getGenerationSourceHashSuffix } from '@kbn/attack-discovery-schedules-common';
+import { getAttackDetailsUrl } from '@kbn/elastic-assistant-common';
 import {
   ALERT_ATTACK_DISCOVERY_ALERT_IDS,
   ALERT_ATTACK_DISCOVERY_ALERTS_CONTEXT_COUNT,

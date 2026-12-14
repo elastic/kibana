@@ -70,7 +70,6 @@ export {
   convertScheduleActionsToAlertingActions,
   createScheduleExecutionSummary,
   generateAttackDiscoveryAlertHash,
-  getAttackDetailsUrl,
   getGenerationSourceHashSuffix,
   transformToBaseAlertDocument,
 } from './impl/transforms';
