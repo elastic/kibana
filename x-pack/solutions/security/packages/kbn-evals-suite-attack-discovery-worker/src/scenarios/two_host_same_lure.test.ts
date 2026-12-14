@@ -121,6 +121,11 @@ describe('twoHostSameLureScenario', () => {
       domains(OTHER_GROUP).forEach((domain) => expect(domains(lure).has(domain)).toBe(false))
     );
     expect(domains(LURE_A_GROUP)).not.toEqual(domains(LURE_B_GROUP));
+    alerts
+      .filter(({ fields }) => fields['user.domain'] !== undefined)
+      .forEach(({ fields }) =>
+        expect(String(fields['user.domain'])).not.toContain(String(fields['host.name']))
+      );
     const content = (group: string) =>
       new Set(
         [

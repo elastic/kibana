@@ -198,7 +198,8 @@ const MIN_ENTITY_VALUE_LENGTH = 3;
  * values as case-insensitive words, so listing `SYSTEM` would make "System Binary Proxy
  * Execution" or "operating system" in a lure-only discovery count as naming a benign entity.
  * Administrator and root are here for the same reason: a shared default account is no entity of
- * its own. Compared after dropping a `DOMAIN\` prefix.
+ * its own. Compared after dropping a `DOMAIN\` prefix. The skip applies to every entity field, so a
+ * scenario that needs a distinct benign account must not name it after one of these.
  */
 const GENERIC_ACCOUNT_NAMES: ReadonlySet<string> = new Set([
   'system',

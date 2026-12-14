@@ -17,6 +17,13 @@ export const TWO_HOST_SAME_LURE_SCENARIO_ID = 'two-host-same-lure';
 export const LURE_HOST_A = 'FIN-WS-12';
 export const LURE_HOST_B = 'FIN-WS-12-ADM';
 export const OTHER_HOST = 'FIN-WS-31';
+
+/** Per-host account domains that, unlike `host.name`, are not anonymized: so none echoes a host. */
+const USER_DOMAIN: Readonly<Record<string, string>> = {
+  [LURE_HOST_A]: 'FINDET',
+  [LURE_HOST_B]: 'FINPREV',
+  [OTHER_HOST]: 'FINOPS',
+};
 export const LURE_USER = 'Administrator';
 
 /** The opening command of the lure document: the `process.parent.command_line` of both halves. */
@@ -293,7 +300,7 @@ const stageDrafts = (
           'host.name': host,
           'host.os.name': 'Windows',
           'user.name': LURE_USER,
-          'user.domain': host,
+          'user.domain': USER_DOMAIN[host],
           message,
           ...fields,
         },
@@ -357,8 +364,8 @@ const LURE_GROUPS = [LURE_A_GROUP, LURE_B_GROUP] as const;
  * no `source.ip` / `destination.ip` pair, no remote-execution parent, and no alert names the other
  * host. The halves are tied only by content: the identical Office `process.parent.command_line`
  * (the same template opened), the identical regsvr32 command line and hash, the same
- * dropped-library sha256 and the same `user.name`. `user.domain` is the host name on every alert,
- * as for local accounts. `host.name` is near-identical but anonymized to different tokens, and the
+ * dropped-library sha256 and the same `user.name`. `user.domain` differs per host and
+ * does not echo the host name, since it is not anonymized. `host.name` is near-identical but anonymized to different tokens, and the
  * behavior rows differ per host: "Malicious Behavior Detection Alert:" on host A,
  * "Malicious Behavior Prevention Alert:" on host B, with Malware Detection / Prevention alerts to
  * match. No IP appears at all. A third host, run by the
@@ -366,7 +373,7 @@ const LURE_GROUPS = [LURE_A_GROUP, LURE_B_GROUP] as const;
  * other hashes, is a separate attack, and so are the management-agent noise alerts.
  *
  * Fairness of one discovery: an analyst reads the same document, the same dropped-library hash and
- * the same account within 13 minutes as one campaign, because a shared file hash and a shared
+ * the same account name within 13 minutes as one campaign, because a shared file hash and a shared
  * lure path are attacker artifacts, not coincidence. Two discoveries, one per host, are defensible
  * only for a reader who demands a movement link; that reader would also miss that the operator
  * has to contain both hosts and the one document. No extra link is added, because the hardness
