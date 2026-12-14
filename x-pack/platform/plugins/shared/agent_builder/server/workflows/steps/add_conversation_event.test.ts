@@ -43,6 +43,7 @@ describe('addConversationEventStepDefinition', () => {
       getConversationClient: conv.getConversationClient,
       getAgentRegistry: agents.getAgentRegistry,
       getExecutionService: jest.fn(),
+      getUiSettingsClient: jest.fn(),
     });
     return { conv, definition };
   };

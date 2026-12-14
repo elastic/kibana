@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
+import type { IUiSettingsClient, KibanaRequest } from '@kbn/core/server';
 import type { ServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { AgentExecutionService } from '@kbn/agent-builder-server/execution';
 import type { ConversationClient } from '../services/conversation';
@@ -15,11 +15,13 @@ import { updateConversationMetadataStepDefinition } from './steps/update_convers
 import { createConversationStepDefinition } from './steps/create_conversation';
 import { addConversationEventStepDefinition } from './steps/add_conversation_event';
 import { addUserMessageStepDefinition } from './steps/add_user_message';
+import { createThreadStepDefinition } from './steps/create_thread';
 
 export interface ConversationStepDeps {
   getConversationClient: (request: KibanaRequest) => Promise<ConversationClient>;
   getAgentRegistry: (request: KibanaRequest) => Promise<AgentRegistry>;
   getExecutionService: () => AgentExecutionService;
+  getUiSettingsClient: (request: KibanaRequest) => Promise<IUiSettingsClient>;
 }
 
 type ConversationStepFactory = (deps: ConversationStepDeps) => ServerStepDefinition;
@@ -34,4 +36,5 @@ export const conversationStepRegistry: ConversationStepFactory[] = [
   createConversationStepDefinition,
   addConversationEventStepDefinition,
   addUserMessageStepDefinition,
+  createThreadStepDefinition,
 ];

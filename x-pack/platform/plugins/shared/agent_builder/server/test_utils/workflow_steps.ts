@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
+import type { IUiSettingsClient, KibanaRequest } from '@kbn/core/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import type { AttachmentPublicClient } from '@kbn/agent-builder-server';
 import type { AgentExecutionService } from '@kbn/agent-builder-server/execution';
@@ -59,6 +59,7 @@ export const createWorkflowStepConversationClientMock = (
     removeAccessControlEntries: jest.Mock;
     patchMetadata: jest.Mock;
     create: jest.Mock;
+    createThread: jest.Mock;
     exists: jest.Mock;
     addCustomEvents: jest.Mock;
   }> = {}
@@ -73,6 +74,7 @@ export const createWorkflowStepConversationClientMock = (
     overrides.removeAccessControlEntries ?? jest.fn().mockResolvedValue({});
   const patchMetadata = overrides.patchMetadata ?? jest.fn();
   const create = overrides.create ?? jest.fn();
+  const createThread = overrides.createThread ?? jest.fn();
   const exists = overrides.exists ?? jest.fn().mockResolvedValue(false);
   const addCustomEvents = overrides.addCustomEvents ?? jest.fn().mockResolvedValue([]);
   const getConversationClient = jest.fn().mockResolvedValue({
@@ -84,6 +86,7 @@ export const createWorkflowStepConversationClientMock = (
     removeAccessControlEntries,
     patchMetadata,
     create,
+    createThread,
     exists,
     addCustomEvents,
   } as unknown as ConversationClient);
@@ -97,6 +100,7 @@ export const createWorkflowStepConversationClientMock = (
     removeAccessControlEntries,
     patchMetadata,
     create,
+    createThread,
     exists,
     addCustomEvents,
     getConversationClient,
@@ -123,6 +127,14 @@ export const createWorkflowStepExecutionServiceMock = (
   } as unknown as AgentExecutionService);
 
   return { maybeExecuteAgent, getExecutionService };
+};
+
+/** A ui settings client whose every setting reads as `value`. */
+export const createWorkflowStepUiSettingsClientMock = (value: unknown = true) => {
+  const get = jest.fn().mockResolvedValue(value);
+  const getUiSettingsClient = jest.fn().mockResolvedValue({ get } as unknown as IUiSettingsClient);
+
+  return { get, getUiSettingsClient };
 };
 
 export const createWorkflowStepAttachmentClientMock = (

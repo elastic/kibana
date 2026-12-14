@@ -243,6 +243,11 @@ export class AgentBuilderPlugin implements Plugin<
         }
         return services.execution;
       },
+      getUiSettingsClient: async (request) => {
+        const [{ uiSettings, savedObjects }] = await coreSetup.getStartServices();
+
+        return uiSettings.asScopedToClient(savedObjects.getScopedClient(request));
+      },
     });
 
     registerAttachmentWorkflowSteps(setupDeps.workflowsExtensions, {
