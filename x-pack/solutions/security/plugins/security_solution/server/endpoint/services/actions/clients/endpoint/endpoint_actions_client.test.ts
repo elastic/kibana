@@ -272,15 +272,16 @@ describe('EndpointActionsClient', () => {
         expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
       });
 
-      it("rejects with a 400 and the exact message when the policy's provider breaks the field rules, reading no key and dispatching nor writing anything", async () => {
+      it("rejects with a 400 and the exact message naming every failing field when the policy's provider breaks the field rules, reading no key and dispatching nor writing anything", async () => {
         const { exportProviderKeyClient } = setupExportProviderPolicy({
           ...PROVIDER,
-          service_url: 'https://evil.example.com',
+          container: 'Not_A_Container',
+          service_url: 'http://acct.blob.core.windows.net',
         });
 
         await expect(callWithExport()).rejects.toMatchObject({
           statusCode: 400,
-          message: `Export provider [${PROVIDER.id}] in the Elastic Defend policy of agent [1-2-3] isn't valid (service_url: not_azure_blob_host). Save it again on the Storage providers tab of the Elastic Defend policy`,
+          message: `Export providers in the Elastic Defend policy of agent [1-2-3] aren't valid (export_providers[0] "provider-1": container must be 3-63 lowercase letters, digits and single hyphens, starting and ending with a letter or digit; export_providers[0] "provider-1": service_url must use https). Save them again on the Storage providers tab of the Elastic Defend policy`,
         });
 
         const fleetActionsClient =
@@ -295,21 +296,55 @@ describe('EndpointActionsClient', () => {
         expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
       });
 
-      it('names every failing field of the policy provider, in field order', async () => {
-        const { exportProviderKeyClient } = setupExportProviderPolicy({
-          ...PROVIDER,
-          container: 'Not_A_Container',
-          service_url: 'http://acct.blob.core.windows.net',
-        });
+      it('rejects with a 400 and the exact message when the provider lists differ between operating systems, reading no key and dispatching nor writing anything', async () => {
+        const { packagePolicy, exportProviderKeyClient } = setupExportProviderPolicy(PROVIDER);
+        const policyConfig = packagePolicy.inputs[0].config.policy.value;
+
+        policyConfig.linux.response_actions = {
+          export_providers: [{ ...PROVIDER, service_url: 'https://other.blob.core.windows.net' }],
+        };
 
         await expect(callWithExport()).rejects.toMatchObject({
           statusCode: 400,
-          message: `Export provider [${PROVIDER.id}] in the Elastic Defend policy of agent [1-2-3] isn't valid (container: invalid_format, service_url: not_https). Save it again on the Storage providers tab of the Elastic Defend policy`,
+          message: `Export providers in the Elastic Defend policy of agent [1-2-3] aren't valid (response_actions.export_providers must be the same for windows, mac and linux). Save them again on the Storage providers tab of the Elastic Defend policy`,
         });
+
+        const fleetActionsClient =
+          await classConstructorOptions.endpointService.getFleetActionsClient();
+
+        expect(fleetActionsClient.create as jest.Mock).not.toHaveBeenCalled();
         expect(
-          (await classConstructorOptions.endpointService.getFleetActionsClient())
-            .create as jest.Mock
-        ).not.toHaveBeenCalled();
+          (classConstructorOptions.esClient.index as jest.Mock).mock.calls.some(
+            ([request]) => request.index === ENDPOINT_ACTIONS_INDEX
+          )
+        ).toBe(false);
+        expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
+      });
+
+      it('rejects with a 400 and the exact message when the policy sets the providers through a dotted key, reading no key and dispatching nor writing anything', async () => {
+        const { packagePolicy, exportProviderKeyClient } = setupExportProviderPolicy(PROVIDER);
+
+        packagePolicy.inputs[0].config.policy.value = {
+          ...packagePolicy.inputs[0].config.policy.value,
+          'linux.response_actions': {
+            export_providers: [{ ...PROVIDER, service_url: 'https://other.blob.core.windows.net' }],
+          },
+        } as PolicyData['inputs'][0]['config']['policy']['value'];
+
+        await expect(callWithExport()).rejects.toMatchObject({
+          statusCode: 400,
+          message: `Export providers in the Elastic Defend policy of agent [1-2-3] aren't valid (response_actions can't be set with a dotted key ("linux.response_actions")). Save them again on the Storage providers tab of the Elastic Defend policy`,
+        });
+
+        const fleetActionsClient =
+          await classConstructorOptions.endpointService.getFleetActionsClient();
+
+        expect(fleetActionsClient.create as jest.Mock).not.toHaveBeenCalled();
+        expect(
+          (classConstructorOptions.esClient.index as jest.Mock).mock.calls.some(
+            ([request]) => request.index === ENDPOINT_ACTIONS_INDEX
+          )
+        ).toBe(false);
         expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
       });
 

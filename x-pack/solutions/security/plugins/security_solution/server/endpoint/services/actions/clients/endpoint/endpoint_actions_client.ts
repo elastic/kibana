@@ -21,10 +21,14 @@ import { ResponseActionsClientError } from '../errors';
 import { stringify } from '../../../../utils/stringify';
 import {
   getExportPath,
-  getExportProviderFieldErrors,
   isValidExportPath,
 } from '../../../../../../common/endpoint/service/response_actions/export_providers';
 import { getExportProviders } from '../../../../../../common/endpoint/models/export_providers';
+import {
+  validateExportProviders,
+  validateNoDottedResponseActionsKeys,
+} from '../../../../../fleet_integration/handlers/validate_export_providers';
+import { EndpointIntegrationFleetError } from '../../../../../fleet_integration/handlers/errors';
 import { createExportCredentials } from '../../export_providers/create_export_credentials';
 import { catchAndWrapError } from '../../../../utils';
 import type { HapiReadableStream } from '../../../../../types';
@@ -406,8 +410,9 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
   }
 
   /**
-   * Checks the `export` provider of a get-file / memory-dump request against the host's Elastic
-   * Defend policy and returns the blob path, the Fleet action expiration and the SAS for that blob.
+   * Checks the export providers of the host's Elastic Defend policy (with the Fleet callback
+   * validators) and the `export` provider of a get-file / memory-dump request against them, and
+   * returns the blob path, the Fleet action expiration and the SAS for that blob.
    * Failures the user can fix are returned as `{ error }` (reported like the capability errors);
    * anything else is thrown as is.
    *
@@ -470,25 +475,31 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     }
 
     const policy = packagePolicy as PolicyData;
-    const provider: ExportProvider | undefined = getExportProviders(
-      policy.inputs[0].config.policy.value
-    ).find((candidate) => candidate.id === exportProviderId);
+    const policyConfig = policy.inputs[0].config.policy.value;
+
+    // A policy can be written without the Elastic Defend Fleet callback checks (e.g. through the
+    // saved objects API), so the whole policy is checked again with the same validators: never
+    // sign a SAS for a provider Endpoint could read differently.
+    try {
+      validateNoDottedResponseActionsKeys(policyConfig);
+      validateExportProviders(policyConfig);
+    } catch (error) {
+      if (!(error instanceof EndpointIntegrationFleetError)) {
+        throw error;
+      }
+
+      return {
+        error: `Export providers in the Elastic Defend policy of agent [${agentId}] aren't valid (${error.message}). Save them again on the Storage providers tab of the Elastic Defend policy`,
+      };
+    }
+
+    const provider: ExportProvider | undefined = getExportProviders(policyConfig).find(
+      (candidate) => candidate.id === exportProviderId
+    );
 
     if (!provider) {
       return {
         error: `Export provider [${exportProviderId}] was not found in the Elastic Defend policy of agent [${agentId}]`,
-      };
-    }
-
-    // A policy can be written without the Elastic Defend checks (e.g. through the saved objects
-    // API), so the provider is checked again: never sign a SAS for one that breaks the field rules.
-    const fieldErrors = Object.entries(getExportProviderFieldErrors(provider, []))
-      .map(([field, fieldError]) => `${field}: ${fieldError}`)
-      .join(', ');
-
-    if (fieldErrors) {
-      return {
-        error: `Export provider [${exportProviderId}] in the Elastic Defend policy of agent [${agentId}] isn't valid (${fieldErrors}). Save it again on the Storage providers tab of the Elastic Defend policy`,
       };
     }
 
