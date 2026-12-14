@@ -798,15 +798,26 @@ describe('updateAlertsStatus', () => {
     });
 
     it('rejects a cross-space alert when the caller cannot read the index', async () => {
-      // The scoped client would answer 403 here, so the check must not depend on it.
+      // The scoped client answers 403 here, so the check must not depend on it.
+      const forbidden = { statusCode: 403, body: { error: { type: 'security_exception' } } };
+      const scopedMget = esClient.mget.getMockImplementation();
+      const scopedSearch = esClient.search.getMockImplementation();
+      esClient.mget.mockRejectedValue(forbidden);
+      esClient.search.mockRejectedValue(forbidden);
       internalEsClient.mget.mockResolvedValueOnce(
         mgetDocs([{ _id: 'alert-1', _source: { 'kibana.space_ids': ['default'] } }])
       );
 
-      await expect(
-        alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
-      ).rejects.toThrow(/Referenced alert\(s\) do not belong to space space1: alert-1/);
-      expect(esClient.search).not.toHaveBeenCalled();
+      try {
+        await expect(
+          alertService.ensureAlertsAuthorized({ alerts, spaceId: 'space1' })
+        ).rejects.toThrow(/Referenced alert\(s\) do not belong to space space1: alert-1/);
+        expect(esClient.mget).not.toHaveBeenCalled();
+        expect(esClient.search).not.toHaveBeenCalled();
+      } finally {
+        esClient.mget.mockImplementation(scopedMget);
+        esClient.search.mockImplementation(scopedSearch);
+      }
     });
 
     it('rejects alerts that belong to another space', async () => {
