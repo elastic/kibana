@@ -2583,13 +2583,6 @@ export const labels = {
         defaultMessage: 'Combine prompts and tools into reusable logic your agent can invoke.',
       }
     ),
-    skillsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.skillsOnboardingDescription',
-      {
-        defaultMessage:
-          "Turn your agent into a specialist. Skills let you define exactly how your agent approaches specific tasks, so it follows your team's process every time instead of giving generic answers.",
-      }
-    ),
     addSkill: i18n.translate('xpack.agentBuilder.overview.capabilities.addSkill', {
       defaultMessage: 'Add a skill',
     }),
@@ -2601,13 +2594,6 @@ export const labels = {
       {
         defaultMessage:
           'Add packaged sets of skills from external sources to quickly extend your agent.',
-      }
-    ),
-    pluginsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.pluginsOnboardingDescription',
-      {
-        defaultMessage:
-          'Extend your agent in one step. Plugins are ready-made packages that add a set of related skills to your agent, so you can get up and running without building each capability individually.',
       }
     ),
     addPlugin: i18n.translate('xpack.agentBuilder.overview.capabilities.addPlugin', {
@@ -2625,27 +2611,14 @@ export const labels = {
       defaultMessage:
         'Expose callable functions and integrations your agent can use while responding.',
     }),
-    toolsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.toolsOnboardingDescription',
-      {
-        defaultMessage:
-          'Give your agent ways to act. Tools let it search data, run workflows, and reach connected services instead of answering from memory alone.',
-      }
-    ),
     customizeTools: i18n.translate('xpack.agentBuilder.overview.capabilities.customizeTools', {
       defaultMessage: 'Customize',
     }),
     connectorsDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.connectorsDescription',
-      {
-        defaultMessage: 'Connect external services to give your agent access to data and actions.',
-      }
-    ),
-    connectorsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.connectorsOnboardingDescription',
+      'xpack.agentBuilder.overview.capabilities.connectorsCardDescription',
       {
         defaultMessage:
-          'Bring your data into the conversation. Connectors let your agent reach into external systems like Slack, Jira, and PagerDuty, so responses are grounded in real data from your environment.',
+          'Connect external systems like Slack, Jira, and PagerDuty so responses use real data.',
       }
     ),
     addConnector: i18n.translate('xpack.agentBuilder.overview.capabilities.addConnector', {

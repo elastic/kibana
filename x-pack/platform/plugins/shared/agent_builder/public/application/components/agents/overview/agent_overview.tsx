@@ -15,7 +15,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { defaultAgentToolIds } from '@kbn/agent-builder-common';
+import { agentBuilderDefaultAgentId, defaultAgentToolIds } from '@kbn/agent-builder-common';
 import { useAgentBuilderAgentById } from '../../../hooks/agents/use_agent_by_id';
 import { useCanUpdateAgent } from '../../../hooks/agents/use_can_update_agent';
 import { useSkillsService } from '../../../hooks/skills/use_skills';
@@ -45,7 +45,7 @@ export const AgentOverview: React.FC = () => {
   const { agentId } = useParams<{ agentId: string }>();
   const { euiTheme } = useEuiTheme();
   const { docLinksService } = useAgentBuilderServices();
-  const { navigateToAgentBuilderUrl, createAgentBuilderUrl } = useNavigation();
+  const { navigateToAgentBuilderUrl } = useNavigation();
 
   const isExperimentalFeaturesEnabled = useExperimentalFeatures();
   const {
@@ -64,6 +64,7 @@ export const AgentOverview: React.FC = () => {
   const canChangeAccessControlMode = canUpdateAgentAccess;
 
   const showWorkflowSection = isWorkflowsUiEnabled(uiSettings);
+  const isDefaultAgent = agent?.id === agentBuilderDefaultAgentId;
 
   const enableElasticCapabilities = agent?.configuration?.enable_elastic_capabilities ?? false;
 
@@ -127,12 +128,16 @@ export const AgentOverview: React.FC = () => {
           onManageAccess={() => setIsAccessFlyoutOpen(true)}
         />
 
-        <EuiSpacer size="l" />
+        <EuiSpacer size="xl" />
         <EuiHorizontalRule margin="none" />
-        <EuiSpacer size="l" />
+        <EuiSpacer size="xxl" />
 
-        <AccessSummaryCard agent={agent} onManage={() => setIsAccessFlyoutOpen(true)} />
-        <EuiSpacer size="l" />
+        {!isDefaultAgent && (
+          <>
+            <AccessSummaryCard agent={agent} onManage={() => setIsAccessFlyoutOpen(true)} />
+            <EuiSpacer size="xl" />
+          </>
+        )}
 
         <CapabilitiesSection
           skillsCount={skillsCount}
@@ -144,10 +149,8 @@ export const AgentOverview: React.FC = () => {
           toolsCountLoading={toolsLoading}
           enableElasticCapabilities={enableElasticCapabilities}
           isExperimentalFeaturesEnabled={isExperimentalFeaturesEnabled}
-          skillsHref={createAgentBuilderUrl(appPaths.agent.skills({ agentId: agentId! }))}
-          pluginsHref={createAgentBuilderUrl(appPaths.agent.plugins({ agentId: agentId! }))}
-          connectorsHref={createAgentBuilderUrl(appPaths.agent.connectors({ agentId: agentId! }))}
-          toolsHref={createAgentBuilderUrl(appPaths.agent.tools({ agentId: agentId! }))}
+          canEditAgent={canEditAgent}
+          onOpenEditFlyout={() => setIsEditFlyoutOpen(true)}
           onNavigateToSkills={() =>
             navigateToAgentBuilderUrl(appPaths.agent.skills({ agentId: agentId! }))
           }
@@ -165,7 +168,6 @@ export const AgentOverview: React.FC = () => {
         <EuiSpacer size="xl" />
 
         <SettingsSection
-          enableElasticCapabilities={enableElasticCapabilities}
           currentInstructions={agent.configuration?.instructions ?? ''}
           showWorkflowSection={showWorkflowSection}
           workflowIds={agent.configuration?.workflow_ids ?? []}

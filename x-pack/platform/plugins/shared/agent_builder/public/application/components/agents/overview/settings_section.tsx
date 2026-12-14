@@ -18,13 +18,13 @@ import {
   EuiSkeletonText,
   EuiSpacer,
   EuiText,
-  EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { labels } from '../../../utils/i18n';
+import { SectionTitle } from './section_title';
 import { useIsContextEngineEnabled } from '../../../hooks/use_is_context_engine_enabled';
 import { useAgentAiIndicesById } from '../../../hooks/ai_indices/use_agent_ai_indices_by_id';
 import { AiIndicesWarningsPanel } from '../ai_indices/ai_indices_warnings_panel';
@@ -45,7 +45,6 @@ const instructionsTextStyles = css`
 `;
 
 export interface SettingsSectionProps {
-  enableElasticCapabilities: boolean;
   currentInstructions: string;
   showWorkflowSection: boolean;
   workflowIds: string[];
@@ -56,7 +55,6 @@ export interface SettingsSectionProps {
 }
 
 export const SettingsSection: React.FC<SettingsSectionProps> = ({
-  enableElasticCapabilities,
   currentInstructions,
   showWorkflowSection,
   workflowIds,
@@ -87,9 +85,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
 
   return (
     <>
-      <EuiTitle size="s">
-        <h2>{overviewLabels.customizationsTitle}</h2>
-      </EuiTitle>
+      <SectionTitle>{overviewLabels.customizationsTitle}</SectionTitle>
 
       <EuiSpacer size="m" />
 
@@ -170,48 +166,9 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               responsive={false}
               css={settingRowStyles}
             >
-              {/* Include built-in capabilities row */}
-              <EuiFlexItem grow={false}>
-                <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                  <EuiFlexItem grow>
-                    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-                      <EuiFlexItem grow={false}>
-                        <EuiText
-                          color={
-                            enableElasticCapabilities ? 'textPrimary' : euiTheme.colors.textDisabled
-                          }
-                          size="s"
-                        >
-                          {overviewLabels.autoIncludeTitle}
-                        </EuiText>
-                      </EuiFlexItem>
-                      <EuiFlexItem
-                        grow={false}
-                        css={enableElasticCapabilities ? undefined : textDisabledStyles}
-                      >
-                        <EuiIcon type="info" size="s" aria-hidden={true} />
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    {enableElasticCapabilities ? (
-                      <EuiBadge color="success" data-test-subj="agentOverviewAutoIncludeBadge">
-                        {overviewLabels.enabledBadge}
-                      </EuiBadge>
-                    ) : (
-                      <EuiBadge color="default" data-test-subj="agentOverviewAutoIncludeBadge">
-                        {overviewLabels.notSetBadge}
-                      </EuiBadge>
-                    )}
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiFlexItem>
-
               {/* Pre-execution workflows row */}
               {showWorkflowSection && (
                 <>
-                  <EuiHorizontalRule margin="none" />
-
                   <EuiFlexItem grow={false}>
                     <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
                       <EuiFlexItem grow>
@@ -287,7 +244,7 @@ export const SettingsSection: React.FC<SettingsSectionProps> = ({
               {/* AI indices row */}
               {isContextEngineEnabled && (
                 <>
-                  <EuiHorizontalRule margin="none" />
+                  {showWorkflowSection && <EuiHorizontalRule margin="none" />}
 
                   {aiIndicesWarnings && aiIndicesWarnings.length > 0 && (
                     <>

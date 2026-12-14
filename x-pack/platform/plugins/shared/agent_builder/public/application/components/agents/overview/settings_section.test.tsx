@@ -36,7 +36,6 @@ const renderSection = (props: Partial<SettingsSectionProps> = {}) =>
     <EuiProvider>
       <IntlProvider locale="en">
         <SettingsSection
-          enableElasticCapabilities
           currentInstructions=""
           showWorkflowSection
           workflowIds={[]}
