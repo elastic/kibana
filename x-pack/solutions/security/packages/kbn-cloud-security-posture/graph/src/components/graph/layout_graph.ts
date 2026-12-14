@@ -103,6 +103,8 @@ export const layoutGraph = (
 
   layout(g);
 
+  const dagreY = new Map(g.nodes().map((id) => [id, (g.node(id) as DagrePositionedNode).y]));
+
   alignNodesCenterInPlace(
     g,
     (nodeId: string) => {
@@ -111,6 +113,8 @@ export const layoutGraph = (
     },
     nodesById
   );
+
+  separateNodesInColumns(g, dagreY);
 
   const layoutedNodes = nodes.map((node) => {
     // For stacked nodes, we want to keep the original position relative to the parent
@@ -479,6 +483,37 @@ const alignNodesCenterInPlace = (
   }
 };
 
+/**
+ * Pushes apart nodes of the same column (rank) that alignment moved closer than their heights.
+ *
+ * Alignment centres each node on its children or parents without looking at the other nodes of
+ * its column, so it can move a node onto its neighbour. Nodes keep Dagre's top-to-bottom order,
+ * and each one is moved down only as far as needed to clear the one above it.
+ */
+const separateNodesInColumns = (g: graphlib.Graph, dagreY: ReadonlyMap<string, number>): void => {
+  const node = (id: string) => g.node(id) as DagrePositionedNode;
+  const columns = new Map<number, string[]>();
+
+  for (const id of g.nodes()) {
+    const { x } = node(id);
+    columns.set(x, [...(columns.get(x) ?? []), id]);
+  }
+
+  for (const column of columns.values()) {
+    column.sort((a, b) => (dagreY.get(a) ?? node(a).y) - (dagreY.get(b) ?? node(b).y));
+
+    for (let index = 1; index < column.length; index++) {
+      const above = node(column[index - 1]);
+      const current = node(column[index]);
+      const minY = above.y + (above.height + current.height) / 2 + GRID_SIZE_OFFSET;
+
+      if (current.y < minY) {
+        current.y = snapped(minY, 'ceil');
+      }
+    }
+  }
+};
+
 const topsort = (g: graphlib.Graph, filter: (node: string) => boolean): string[] => {
   const visited: Record<string, boolean> = {};
   const stack: Record<string, boolean> = {};
@@ -537,6 +572,6 @@ function analyzeSiblings(
   return { lastSiblingInfo, firstSiblingInfo };
 }
 
-const snapped = (value: number, method: 'round' | 'floor' = 'round'): number => {
+const snapped = (value: number, method: 'round' | 'floor' | 'ceil' = 'round'): number => {
   return Math[method](value / GRID_SIZE_OFFSET) * GRID_SIZE_OFFSET;
 };
