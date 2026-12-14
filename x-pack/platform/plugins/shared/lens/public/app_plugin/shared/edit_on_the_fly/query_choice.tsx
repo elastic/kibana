@@ -109,15 +109,15 @@ export const QueryChoice: React.FunctionComponent<{
                 </EuiFlexGroup>
               }
             >
+              {id === selectedChoice ? (
+                <>
+                  <QueryBlock query={query} />
+                  <EuiSpacer size="s" />
+                </>
+              ) : null}
               <EuiText size="s" color="subdued">
                 <p>{explanation}</p>
               </EuiText>
-              {id === selectedChoice ? (
-                <>
-                  <EuiSpacer size="s" />
-                  <QueryBlock query={query} />
-                </>
-              ) : null}
             </EuiCheckableCard>
           </React.Fragment>
         );
