@@ -86,7 +86,6 @@ describe('visualizationCreationSkill', () => {
     expect(overridesRef).toBeDefined();
     expect(overridesRef!.content).toContain('ES|QL Data Federation — standalone chart overrides');
     expect(overridesRef!.content).toContain('`target.esql` from `platform.core.generate_esql`');
-    expect(overridesRef!.content).toContain('DATE_TRUNC');
   });
 
   it('includes the three external dataset referenced content entries', () => {
@@ -121,12 +120,13 @@ describe('visualizationCreationSkill', () => {
     }
   });
 
-  it('states BUCKET fails in the visualization overrides reference', () => {
+  it('does not add stale BUCKET or column-probe workarounds in the visualization overrides', () => {
     const overridesRef = visualizationCreationSkill.referencedContent?.find(
       ({ name }) => name === 'fds-visualization-overrides'
     );
     expect(overridesRef).toBeDefined();
-    expect(overridesRef!.content).toContain('BUCKET()` fails in `create_visualization`');
-    expect(overridesRef!.content).not.toContain('BUCKET()` works on this path');
+    expect(overridesRef!.content).not.toContain('BUCKET()` fails');
+    expect(overridesRef!.content).not.toContain('column probe');
+    expect(overridesRef!.content).not.toContain('No resource found');
   });
 });
