@@ -9,7 +9,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { createFormatters, useFormatters } from '../../../hooks/use_formatters';
-import { useQueryParam } from '../../../hooks/use_query_param';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { useMobilePanelData, type MobilePanelRequest } from './use_mobile_panel_data';
@@ -20,7 +20,10 @@ jest.mock('../../../hooks/use_formatters', () => ({
   ...jest.requireActual('../../../hooks/use_formatters'),
   useFormatters: jest.fn(),
 }));
-jest.mock('../../../hooks/use_query_param');
+jest.mock('../../../hooks/use_mobile_filters');
+jest.mock('./use_mobile_kuery', () => ({
+  useMobileKuery: () => ({ kuery: undefined, setKuery: jest.fn() }),
+}));
 jest.mock('../../../hooks/use_time_range');
 
 const fetch = jest.fn();
@@ -30,10 +33,18 @@ const request: MobilePanelRequest<unknown> = (apiClient, options) =>
   apiClient.fetch(ENDPOINT, options);
 const RESPONSE = { histogram: {}, releases: [{ release: '1.0.0' }], series: [], markers: [] };
 
-let release: string | undefined;
+const mockMobileFilters = (param: string | undefined) =>
+  jest.mocked(useMobileFilters).mockReturnValue({
+    filters: {},
+    param,
+    setFilter: jest.fn(),
+    setFilters: jest.fn(),
+    clearFilters: jest.fn(),
+    hasActiveFilters: param !== undefined,
+  });
 
 beforeEach(() => {
-  release = undefined;
+  mockMobileFilters(undefined);
   fetch.mockReset().mockResolvedValue(RESPONSE);
   jest
     .mocked(useApiClient)
@@ -47,10 +58,6 @@ beforeEach(() => {
     .mocked(useEnvironment)
     .mockReturnValue({ environment: undefined, setEnvironment: jest.fn() });
   jest.mocked(useFormatters).mockReturnValue(createFormatters(createUiSettingsMock()));
-  jest.mocked(useQueryParam).mockImplementation((name) => ({
-    value: name === 'release' ? release : undefined,
-    setValue: jest.fn(),
-  }));
 });
 
 describe('useMobilePanelData', () => {
@@ -69,7 +76,7 @@ describe('useMobilePanelData', () => {
     const { result, rerender } = renderHook(() => useMobilePanelData(request, 'shop-mobile'));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    release = '1.0.0';
+    mockMobileFilters('!((release))');
     rerender();
 
     // Before the new request starts, not a frame with the old response and the new filter
@@ -79,7 +86,9 @@ describe('useMobilePanelData', () => {
     expect(fetch).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({
-        params: expect.objectContaining({ query: expect.objectContaining({ release: '1.0.0' }) }),
+        params: expect.objectContaining({
+          query: expect.objectContaining({ filters: '!((release))' }),
+        }),
       })
     );
   });

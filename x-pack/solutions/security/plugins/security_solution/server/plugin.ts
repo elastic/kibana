@@ -790,7 +790,6 @@ export class Plugin implements ISecuritySolutionPlugin {
       .getStartServices()
       .then(async ([coreStart, depsStart]) => {
         appClientFactory.setup({
-          getSpaceId: depsStart.spaces?.spacesService?.getSpaceId,
           config,
           kibanaVersion: pluginContext.env.packageInfo.version,
           kibanaBranch: pluginContext.env.packageInfo.branch,
@@ -816,7 +815,7 @@ export class Plugin implements ISecuritySolutionPlugin {
         const securitySolutionSearchStrategy = securitySolutionSearchStrategyProvider(
           depsStart.data,
           this.endpointContext,
-          depsStart.spaces?.spacesService?.getSpaceId,
+          (request: KibanaRequest) => request.spaceId,
           ruleDataClient
         );
 
@@ -932,7 +931,6 @@ export class Plugin implements ISecuritySolutionPlugin {
       });
       registerResponseActionWorkflowSteps(plugins.workflowsExtensions, {
         experimentalFeatures: config.experimentalFeatures,
-        endpointAppContextService: this.endpointAppContextService,
         productFeaturesService,
         getStartServices: core.getStartServices,
         logger: this.logger.get('responseActionWorkflowSteps'),

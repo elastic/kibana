@@ -807,11 +807,7 @@ export class EndpointAppContextService {
   }
 
   public getActiveSpaceId(httpRequest: KibanaRequest): string {
-    if (!this.startDependencies?.spacesService) {
-      throw new EndpointAppContentServicesNotStartedError();
-    }
-
-    return this.startDependencies.spacesService.getSpaceId(httpRequest);
+    return httpRequest.spaceId;
   }
 
   public getAccessibleSpaces(httpRequest: KibanaRequest): Promise<Space[]> {

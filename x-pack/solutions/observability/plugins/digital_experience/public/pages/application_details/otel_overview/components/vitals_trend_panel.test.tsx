@@ -15,7 +15,10 @@ import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { VitalsTrendPanel } from './vitals_trend_panel';
+import { useIndices } from '../../../../hooks/use_indices';
+import { LOCAL_INDICES, resolveIndices } from '../../../../../common/indices';
 
+jest.mock('../../../../hooks/use_indices');
 jest.mock('../../../../hooks/use_environment');
 jest.mock('../../../../hooks/use_kibana_services');
 jest.mock('../../../../hooks/use_overview_filters');
@@ -53,6 +56,9 @@ const renderPanel = (lastReloadRequestTime?: number) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   window.localStorage.clear();
   jest.mocked(useKibanaServices).mockReturnValue({
     lens: { EmbeddableComponent },
@@ -82,6 +88,28 @@ describe('VitalsTrendPanel', () => {
     expect(queryOf(props)).toContain('== \\"lcp\\"');
     expect(queryOf(props)).toContain('production');
     expect(queryOf(props)).toContain('filter_browser IN (\\"Chrome\\")');
+  });
+
+  it('charts the remote clusters selected in the settings with this one', () => {
+    jest.mocked(useIndices).mockReturnValue({
+      indices: resolveIndices(['eu-west']),
+      isLoading: false,
+      isCrossProjectSearch: false,
+    });
+
+    renderPanel();
+
+    expect(queryOf(lastProps())).toContain('FROM logs-*.otel-*,eu-west:logs-*.otel-*');
+  });
+
+  it('waits for the indices instead of charting this cluster alone', () => {
+    jest
+      .mocked(useIndices)
+      .mockReturnValue({ indices: LOCAL_INDICES, isLoading: true, isCrossProjectSearch: false });
+
+    renderPanel();
+
+    expect(EmbeddableComponent).not.toHaveBeenCalled();
   });
 
   it('charts the vital picked, and keeps it for the next visit', () => {

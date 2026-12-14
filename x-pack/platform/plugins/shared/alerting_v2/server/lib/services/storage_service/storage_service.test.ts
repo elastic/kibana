@@ -70,6 +70,7 @@ describe('StorageService', () => {
           mockDocs[1],
         ],
         refresh: false,
+        require_data_stream: true,
       });
       expect(result).toEqual({ attempted: 2, docs: mockDocs, errors: [] });
       expect(result.docs[0]).toBe(mockDocs[0]);
@@ -90,6 +91,7 @@ describe('StorageService', () => {
       expect(mockEsClient.bulk).toHaveBeenCalledWith({
         operations: [{ create: { _index: index } }, mockDocs[0]],
         refresh: 'wait_for',
+        require_data_stream: true,
       });
     });
 
@@ -108,6 +110,7 @@ describe('StorageService', () => {
       expect(mockEsClient.bulk).toHaveBeenCalledWith({
         operations: [{ create: { _index: index } }, docs[0]],
         refresh: false,
+        require_data_stream: true,
       });
     });
 
@@ -221,6 +224,7 @@ describe('StorageService', () => {
           mockDocs[1],
         ],
         refresh: 'wait_for',
+        require_data_stream: true,
       });
       expect(result).toEqual({ attempted: 2, docs: mockDocs, errors: [] });
     });
@@ -283,6 +287,7 @@ describe('StorageService', () => {
       expect(mockEsClient.bulk).toHaveBeenCalledWith({
         operations: [{ create: { _index: '.rule-events' } }, mockDocs[0]],
         refresh: false,
+        require_data_stream: true,
       });
     });
 

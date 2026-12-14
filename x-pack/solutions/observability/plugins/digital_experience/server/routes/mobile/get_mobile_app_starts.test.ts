@@ -12,6 +12,7 @@ import {
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import { mobileSummariesScopeQuery } from '../../lib/mobile/summary_queries';
 import { getMobileAppStarts } from './get_mobile_app_starts';
+import { LOCAL_INDICES } from '../../../common/indices';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -33,7 +34,14 @@ const setup = ({
   const run = () =>
     getMobileAppStarts({
       esClient,
-      filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' },
+      indices: LOCAL_INDICES,
+      filters: {
+        serviceName: 'shop-mobile',
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '2.0.0', exclude: false }],
+        },
+      },
       start: START,
       end: END,
       environment: 'production',
@@ -131,8 +139,10 @@ describe('getMobileAppStarts', () => {
     expect(request.filter).toEqual(
       mobileSummariesScopeQuery({
         serviceName: 'shop-mobile',
-        osName: 'iOS',
-        release: '2.0.0',
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '2.0.0', exclude: false }],
+        },
         environment: 'production',
         start: START,
         end: END,

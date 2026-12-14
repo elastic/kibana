@@ -131,7 +131,11 @@ export const deleteProfile = async (
   await http.delete(getProfileApiPath(name), { body: JSON.stringify(body) });
 };
 
-export const useBoostSimulation = (http: HttpStart, request: SimulateBoostRequest | undefined) =>
+export const useBoostSimulation = (
+  http: HttpStart,
+  request: SimulateBoostRequest | undefined,
+  { keepPreviousData = false }: { keepPreviousData?: boolean } = {}
+) =>
   useQuery<SimulateBoostResponse, BoostFetchError>({
     queryKey: BOOST_QUERY_KEYS.simulation(request),
     queryFn: ({ signal }) =>
@@ -140,6 +144,7 @@ export const useBoostSimulation = (http: HttpStart, request: SimulateBoostReques
         signal,
       }),
     enabled: request !== undefined,
+    keepPreviousData,
     retry: false,
     refetchOnWindowFocus: false,
   });
