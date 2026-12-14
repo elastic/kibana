@@ -249,7 +249,7 @@ describe('#decryptAttributes', () => {
         { type: 'unknown-type', id: 'mock-saved-object-id', namespace: undefined },
         attributes
       )
-    ).resolves.toEqual(attributes);
+    ).resolves.toEqual({ attributes });
 
     expect(service.decryptAttributes).not.toHaveBeenCalled();
   });
@@ -263,10 +263,12 @@ describe('#decryptAttributes', () => {
         attributes
       )
     ).resolves.toEqual({
-      attrOne: 'one',
-      attrSecret: 'secret',
-      attrNotSoSecret: 'not-so-secret',
-      attrThree: 'three',
+      attributes: {
+        attrOne: 'one',
+        attrSecret: 'secret',
+        attrNotSoSecret: 'not-so-secret',
+        attrThree: 'three',
+      },
     });
 
     expect(service.decryptAttributes).toHaveBeenCalledTimes(1);
@@ -277,7 +279,7 @@ describe('#decryptAttributes', () => {
     );
   });
 
-  test('throws if decryption fails', async () => {
+  test('returns the error and the attributes as they are if decryption fails', async () => {
     const { extension, service } = setup();
     const decryptionError = new EncryptionError(
       'Failed to decrypt attributes',
@@ -286,11 +288,27 @@ describe('#decryptAttributes', () => {
     );
     service.decryptAttributes.mockRejectedValue(decryptionError);
 
+    const result = await extension.decryptAttributes(
+      { type: KNOWN_TYPE, id: 'mock-saved-object-id', namespace: undefined },
+      attributes
+    );
+
+    expect(result.attributes).toBe(attributes);
+    expect(result.error).toBe(decryptionError);
+  });
+
+  test('throws if the service fails with another error', async () => {
+    const { extension, service } = setup();
+    const unexpectedError = new Error(
+      'Encrypted "attrSecret" attribute should be a string, but found number'
+    );
+    service.decryptAttributes.mockRejectedValue(unexpectedError);
+
     await expect(
       extension.decryptAttributes(
         { type: KNOWN_TYPE, id: 'mock-saved-object-id', namespace: undefined },
         attributes
       )
-    ).rejects.toBe(decryptionError);
+    ).rejects.toBe(unexpectedError);
   });
 });

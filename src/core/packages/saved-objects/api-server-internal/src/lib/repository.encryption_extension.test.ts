@@ -39,7 +39,9 @@ import {
   createSpySerializer,
   ENCRYPTED_TYPE,
   findSuccess,
+  getMockBulkUpdateResponse,
   getMockGetResponse,
+  getMockMgetResponse,
   mappings,
   mockTimestamp,
   mockTimestampFields,
@@ -534,9 +536,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           encryptRequirement: 'post-merge',
         });
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
-          ...attrs,
-          attrSecret: 'secret',
-          attrNotSoSecret: 'not-so-secret',
+          attributes: { ...attrs, attrSecret: 'secret', attrNotSoSecret: 'not-so-secret' },
         }));
         const partialAttributes = { attrOne: 'updated' };
         await updateSuccess(
@@ -574,8 +574,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           encryptRequirement: 'post-merge',
         });
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
-          ...attrs,
-          attrNotSoSecret: 'not-so-secret',
+          attributes: { ...attrs, attrNotSoSecret: 'not-so-secret' },
         }));
         await updateSuccess(
           client,
@@ -610,8 +609,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           encryptRequirement: 'post-merge',
         });
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
-          ...attrs,
-          attrNotSoSecret: 'not-so-secret',
+          attributes: { ...attrs, attrNotSoSecret: 'not-so-secret' },
         }));
         // a merge would turn an object with numeric keys into an array
         const suppliedSecret = { 0: 'first-secret', label: 'second-secret', nested: { 0: 'x' } };
@@ -642,9 +640,10 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           decryptCurrent: true,
           encryptRequirement: 'post-merge',
         });
-        mockEncryptionExt.decryptAttributes.mockRejectedValue(
-          new Error('Failed to decrypt attributes')
-        );
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
+          attributes: attrs,
+          error: new Error('Failed to decrypt attributes'),
+        }));
 
         await updateSuccess(
           client,
@@ -675,9 +674,10 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           decryptCurrent: true,
           encryptRequirement: 'post-merge',
         });
-        mockEncryptionExt.decryptAttributes.mockRejectedValue(
-          new Error('Failed to decrypt attributes')
-        );
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
+          attributes: attrs,
+          error: new Error('Failed to decrypt attributes'),
+        }));
 
         await updateSuccess(
           client,
@@ -700,6 +700,27 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           attrNotSoSecret: encryptedSO.attributes.attrNotSoSecret,
           encrypted: true,
         });
+      });
+
+      it('fails without writing if decryption throws', async () => {
+        mockEncryptionExt.getUpdateEncryptionRequirements.mockReturnValue({
+          decryptCurrent: true,
+          encryptRequirement: 'post-merge',
+        });
+        mockEncryptionExt.decryptAttributes.mockRejectedValue(new Error('Unexpected failure'));
+        client.get.mockResponseOnce(
+          getMockGetResponse(registry, { type: encryptedSO.type, id: encryptedSO.id }, namespace),
+          { statusCode: 200 }
+        );
+        client.index.mockResponseImplementation((params) => ({
+          body: { _id: params.id, ...mockVersionProps } as estypes.CreateResponse,
+        }));
+
+        await expect(
+          repository.update(encryptedSO.type, encryptedSO.id, { attrOne: 'updated' }, { namespace })
+        ).rejects.toThrow('Unexpected failure');
+
+        expect(client.index).not.toHaveBeenCalled();
       });
 
       it('encrypts only the supplied attributes if `mergeAttributes` is false', async () => {
@@ -1035,9 +1056,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
 
       it('decrypts the stored attributes and encrypts the merged attributes if required', async () => {
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
-          ...attrs,
-          attrSecret: 'secret',
-          attrNotSoSecret: 'not-so-secret',
+          attributes: { ...attrs, attrSecret: 'secret', attrNotSoSecret: 'not-so-secret' },
         }));
 
         await bulkUpdateSuccess(client, repository, registry, [
@@ -1073,8 +1092,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
           new Set(['attrSecret', 'attrNotSoSecret'])
         );
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
-          ...attrs,
-          attrNotSoSecret: 'not-so-secret',
+          attributes: { ...attrs, attrNotSoSecret: 'not-so-secret' },
         }));
         // a merge would turn an object with numeric keys into an array
         const suppliedSecret = { 0: 'first-secret', label: 'second-secret', nested: { 0: 'x' } };
@@ -1124,9 +1142,10 @@ describe('SavedObjectsRepository Encryption Extension', () => {
       });
 
       it('writes the update and keeps the stored encrypted attributes if they cannot be decrypted', async () => {
-        mockEncryptionExt.decryptAttributes.mockRejectedValue(
-          new Error('Failed to decrypt attributes')
-        );
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
+          attributes: attrs,
+          error: new Error('Failed to decrypt attributes'),
+        }));
 
         const result = await bulkUpdateSuccess(client, repository, registry, [
           {
@@ -1145,6 +1164,19 @@ describe('SavedObjectsRepository Encryption Extension', () => {
         );
         // whatever is stored for the encrypted attribute that is not updated is written back as is
         expect(indexedAttributes).toHaveProperty('attrSecret');
+      });
+
+      it('fails without writing if decryption throws', async () => {
+        mockEncryptionExt.decryptAttributes.mockRejectedValue(new Error('Unexpected failure'));
+        const objects = [
+          { type: encryptedSO.type, id: encryptedSO.id, attributes: { attrOne: 'updated' } },
+        ];
+        client.mget.mockResponseOnce(getMockMgetResponse(registry, objects));
+        client.bulk.mockResponseOnce(getMockBulkUpdateResponse(registry, objects));
+
+        await expect(repository.bulkUpdate(objects)).rejects.toThrow('Unexpected failure');
+
+        expect(client.bulk).not.toHaveBeenCalled();
       });
     });
   });

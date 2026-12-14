@@ -92,8 +92,9 @@ describe('mergeAndEncryptForUpdate', () => {
         encryptAttributes(attributes as Record<string, unknown>) as typeof attributes
     );
     encryptionHelper.decryptAttributes.mockImplementation(
-      async (type, id, namespace, attributes) =>
-        decryptAttributes(attributes as Record<string, unknown>) as typeof attributes
+      async (type, id, namespace, attributes) => ({
+        attributes: decryptAttributes(attributes as Record<string, unknown>) as typeof attributes,
+      })
     );
 
     storedAttributes = {
@@ -367,7 +368,12 @@ describe('mergeAndEncryptForUpdate', () => {
 
     describe('and the stored attributes cannot be decrypted', () => {
       beforeEach(() => {
-        encryptionHelper.decryptAttributes.mockRejectedValue(new Error('Failed to decrypt'));
+        encryptionHelper.decryptAttributes.mockImplementation(
+          async (type, id, namespace, attributes) => ({
+            attributes,
+            error: new Error('Failed to decrypt'),
+          })
+        );
       });
 
       it('keeps the stored encrypted attributes exactly as they are stored', async () => {
@@ -401,6 +407,16 @@ describe('mergeAndEncryptForUpdate', () => {
           secretTwo: storedAttributes.secretTwo,
         });
       });
+    });
+
+    it('fails and encrypts nothing if decryption throws', async () => {
+      encryptionHelper.decryptAttributes.mockRejectedValue(new Error('Unexpected failure'));
+
+      await expect(mergeAndEncrypt({ aad: { kind: 'new-kind' } })).rejects.toThrow(
+        'Unexpected failure'
+      );
+
+      expect(encryptionHelper.optionallyEncryptAttributes).not.toHaveBeenCalled();
     });
 
     it('fails if the merged attributes cannot be encrypted', async () => {

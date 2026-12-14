@@ -126,24 +126,23 @@ export const mergeAndEncryptForUpdate = async ({
       delete storedAttributesToDecrypt[attributeName];
     }
 
-    try {
-      // only an encryptable type requires decryption
-      const decryptedAttributes = await encryptionHelper.decryptAttributes(
-        type,
-        id,
-        namespace,
-        storedAttributesToDecrypt
-      );
+    const { attributes: decryptedAttributes, error } = await encryptionHelper.decryptAttributes(
+      type,
+      id,
+      namespace,
+      storedAttributesToDecrypt
+    );
+
+    if (!error) {
       // The decrypted attributes are encrypted again, against the merged attributes.
       for (const attributeName of Object.keys(retainedEncryptedAttributes)) {
         mergedAttributes[attributeName] = decryptedAttributes[attributeName];
         delete retainedEncryptedAttributes[attributeName];
       }
-    } catch {
-      // The stored encrypted attributes cannot be decrypted, so they cannot be encrypted again
-      // against the merged attributes. The update must still go through: keep them as stored.
-      // The encryption extension logs the attribute that it failed to decrypt.
     }
+    // With an error, the stored encrypted attributes cannot be decrypted, so they cannot be
+    // encrypted again against the merged attributes. The update must still go through: they are
+    // kept as stored. The encryption extension logs the attribute that it failed to decrypt.
   }
 
   return {

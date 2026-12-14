@@ -59,23 +59,28 @@ export class EncryptionHelper {
   }
 
   /**
-   * Decrypts all encrypted attributes of a stored object, throwing if any of them cannot be decrypted.
-   * The caller must make sure that the type is encryptable.
+   * Decrypts all encrypted attributes of a stored object. A failed decryption is returned as `error`, together with
+   * the attributes as they were passed in. Returns the attributes as they are if the type is not encryptable.
    */
   async decryptAttributes<T>(
     type: string,
     id: string,
     namespaceOrNamespaces: string | string[] | undefined,
     attributes: T
-  ): Promise<T> {
+  ): Promise<{ attributes: T; error?: Error }> {
+    if (!this.encryptionExtension?.isEncryptableType(type)) {
+      return { attributes };
+    }
     const namespace = Array.isArray(namespaceOrNamespaces)
       ? namespaceOrNamespaces[0]
       : namespaceOrNamespaces;
     const descriptor = { type, id, namespace };
-    return this.encryptionExtension!.decryptAttributes(
-      descriptor,
-      attributes as Record<string, unknown>
-    ) as unknown as T;
+    const { attributes: decryptedAttributes, error } =
+      await this.encryptionExtension.decryptAttributes(
+        descriptor,
+        attributes as Record<string, unknown>
+      );
+    return { attributes: decryptedAttributes as unknown as T, ...(error && { error }) };
   }
 
   /**

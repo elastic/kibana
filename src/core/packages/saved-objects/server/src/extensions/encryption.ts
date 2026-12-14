@@ -112,15 +112,17 @@ export interface ISavedObjectsEncryptionExtension {
   /**
    * Given a saved object descriptor and its stored attributes, returns the attributes with every
    * encrypted attribute decrypted. Nothing is stripped.
+   *
+   * A failed decryption does not throw. It is returned as `error`, together with the attributes as
+   * they were passed in. Any other failure throws.
    * @param descriptor - an object containing a saved object id, type, and optional namespace.
    * @param attributes - T, all attributes of the specified object as stored.
-   * @returns T, decrypted attributes
-   * @throws if any encrypted attribute cannot be decrypted
+   * @returns the decrypted attributes, or the unchanged attributes and the decryption error
    */
   decryptAttributes: <T extends Record<string, unknown>>(
     descriptor: EncryptedObjectDescriptor,
     attributes: T
-  ) => Promise<T>;
+  ) => Promise<{ attributes: T; error?: Error }>;
 }
 
 /**
