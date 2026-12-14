@@ -8,6 +8,7 @@
 import type { PluginSetupDependencies } from '../types';
 
 import { textNoteEventType } from './text_note';
+import { connectorPushedEventType } from './connector_pushed';
 
 export const registerConversationEventTypes = ({
   setupDeps,
@@ -19,4 +20,5 @@ export const registerConversationEventTypes = ({
   } = setupDeps;
 
   conversationEvents.register(textNoteEventType);
+  conversationEvents.register(connectorPushedEventType);
 };

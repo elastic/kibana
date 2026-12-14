@@ -19,6 +19,11 @@ import {
   MAX_IMAGE_BYTES,
   SUPPORTED_IMAGE_MIME_TYPES,
 } from '@kbn/agent-builder-common/attachments';
+import {
+  CONVERSATION_FILE_MIME_TYPES,
+  CONVERSATION_FILES_FILE_KIND,
+  MAX_CONVERSATION_FILE_BYTES,
+} from '@kbn/agent-builder-common';
 import { BehaviorSubject, distinctUntilChanged, type Subscription } from 'rxjs';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import React from 'react';
@@ -154,6 +159,11 @@ export class AgentBuilderPlugin implements Plugin<
       id: CHAT_ATTACHMENT_IMAGES_FILE_KIND,
       allowedMimeTypes: [...SUPPORTED_IMAGE_MIME_TYPES],
       maxSizeBytes: MAX_IMAGE_BYTES,
+    });
+    deps.files.registerFileKind({
+      id: CONVERSATION_FILES_FILE_KIND,
+      allowedMimeTypes: [...CONVERSATION_FILE_MIME_TYPES],
+      maxSizeBytes: MAX_CONVERSATION_FILE_BYTES,
     });
 
     registerApp({

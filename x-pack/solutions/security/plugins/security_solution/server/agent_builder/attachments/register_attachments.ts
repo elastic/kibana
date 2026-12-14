@@ -12,6 +12,7 @@ import type { ExperimentalFeatures } from '../../../common';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../plugin_contract';
 import { createRuleAttachmentType } from './rule';
 import { createAlertAttachmentType } from './alert';
+import { createEventAttachmentType } from './event';
 import { createBulkAlertsAttachmentType } from './alerts';
 import { createEntityAttachmentType } from './entity';
 import { createEntityAnalyticsDashboardAttachmentType } from './entity_analytics_dashboard';
@@ -42,6 +43,7 @@ export const registerAttachments = async (
   ml?: MlPluginSetup
 ) => {
   agentBuilder.attachments.registerType(createAlertAttachmentType());
+  agentBuilder.attachments.registerType(createEventAttachmentType());
   agentBuilder.attachments.registerType(createBulkAlertsAttachmentType(core, logger));
   agentBuilder.attachments.registerType(createEntityAttachmentType());
   agentBuilder.attachments.registerType(createEntityAnalyticsDashboardAttachmentType());

@@ -6,6 +6,7 @@
  */
 
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
+import type { FilesStart as FilesPublicStart } from '@kbn/files-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 
@@ -19,6 +20,7 @@ export interface PluginSetupDependencies {}
 
 export interface PluginStartDependencies {
   agentBuilder: AgentBuilderPluginStart;
+  files: FilesPublicStart;
   share: SharePluginStart;
   triggersActionsUi: TriggersAndActionsUIPublicPluginStart;
 }

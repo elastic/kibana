@@ -16,6 +16,12 @@ import { ROW_ACTION_FLYOUT_ICON_TEST_ID } from './open_flyout_row_control_column
 
 jest.mock('../../alerts_table/timeline_actions/use_add_to_case_actions');
 jest.mock('../../alerts_table/timeline_actions/use_alert_tags_actions');
+jest.mock('../../../../agent_builder/add_to_conversation/use_add_to_conversation_actions', () => ({
+  useAddToConversationActions: () => ({
+    addToConversationActionItems: [],
+    addToConversationModal: null,
+  }),
+}));
 
 describe('ActionsCell', () => {
   it('should render icons', () => {

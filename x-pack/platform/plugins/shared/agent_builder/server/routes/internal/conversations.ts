@@ -10,6 +10,7 @@ import { validate as isUuid } from 'uuid';
 import type { FeedbackChipId } from '@kbn/agent-builder-common';
 import {
   CONVERSATION_ID_MAX_LENGTH,
+  CONVERSATION_SEARCH_FILTER_MAX_LENGTH,
   CONVERSATION_TITLE_MAX_LENGTH,
   STEER_MESSAGE_MAX_LENGTH,
   agentIdMaxLength,
@@ -285,12 +286,24 @@ export function registerInternalConversationRoutes({
       validate: {
         query: schema.object(
           {
-            query: schema.string({
-              minLength: 1,
-              maxLength: CONVERSATION_SEARCH_QUERY_MAX_LENGTH,
-              validate: (value) =>
-                value.trim().length === 0 ? 'query must not be blank' : undefined,
-            }),
+            query: schema.maybe(
+              schema.string({
+                minLength: 1,
+                maxLength: CONVERSATION_SEARCH_QUERY_MAX_LENGTH,
+                validate: (value) =>
+                  value.trim().length === 0 ? 'query must not be blank' : undefined,
+              })
+            ),
+            filter: schema.maybe(
+              schema.string({
+                minLength: 1,
+                maxLength: CONVERSATION_SEARCH_FILTER_MAX_LENGTH,
+                meta: {
+                  description:
+                    'KQL filter. The template table uses template_id, metadata.<key>, and updated_at.',
+                },
+              })
+            ),
             agent_id: schema.maybe(
               schema.string({
                 maxLength: agentIdMaxLength,
@@ -304,9 +317,12 @@ export function registerInternalConversationRoutes({
             }),
           },
           {
-            validate: ({ page, per_page: perPage }) => {
+            validate: ({ query: searchQuery, filter, page, per_page: perPage }) => {
               if (page * perPage > MAX_RESULT_WINDOW) {
                 return `page * per_page must not exceed ${MAX_RESULT_WINDOW}; conversations beyond that are not reachable through this API`;
+              }
+              if (!searchQuery?.trim() && !filter?.trim()) {
+                return 'query or filter is required';
               }
             },
           }
@@ -319,10 +335,18 @@ export function registerInternalConversationRoutes({
     },
     wrapHandler(async (ctx, request, response) => {
       const { conversations: conversationsService } = getInternalServices();
-      const { query, agent_id: agentId, page, per_page: perPage } = request.query;
+      const { query, filter, agent_id: agentId, page, per_page: perPage } = request.query;
+      const trimmedQuery = query?.trim();
+      const trimmedFilter = filter?.trim();
 
       const client = await conversationsService.getScopedClient({ request });
-      const { results, total } = await client.search({ query, agentId, page, perPage });
+      const { results, total } = await client.search({
+        ...(trimmedQuery ? { query: trimmedQuery } : {}),
+        ...(trimmedFilter ? { filter: trimmedFilter } : {}),
+        agentId,
+        page,
+        perPage,
+      });
 
       return response.ok<SearchConversationsResponse>({
         body: {

@@ -531,14 +531,6 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
     // A host's `query` (e.g. a case's attached alert ids) replaces finalBoolQuery on the table.
     tablePropsOverrides.query ?? finalBoolQuery
   );
-  const tableBulkActions = useMemo(() => {
-    if (!additionalBulkActionItems?.length) {
-      return bulkActions;
-    }
-    const [{ items, ...itemsPanel }, ...panels] = bulkActions;
-    return [{ ...itemsPanel, items: [...items, ...additionalBulkActionItems] }, ...panels];
-  }, [additionalBulkActionItems, bulkActions]);
-
   useEffect(() => {
     if (isDataTableInitialized) return;
     dispatch(
@@ -613,11 +605,20 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
   const onLoaded = useCallback(({ alerts }: { alerts: Alert[] }) => onLoad(alerts), [onLoad]);
 
   const { isAgentBuilderEnabled } = useAgentBuilderAvailability();
+  const tableBulkActions = useMemo(() => {
+    const extraItems = additionalBulkActionItems ?? [];
+    if (!extraItems.length) {
+      return bulkActions;
+    }
+    const [{ items, ...itemsPanel }, ...panels] = bulkActions;
+    return [{ ...itemsPanel, items: [...items, ...extraItems] }, ...panels];
+  }, [additionalBulkActionItems, bulkActions]);
   const pathway =
     tableType === TableId.alertsOnRuleDetailsPage
       ? ('bulk_alerts_rule_details' as const)
       : ('bulk_alerts_alerts_page' as const);
-  const bulkAddToChatConfig = useBulkAddToChatConfig(pathway);
+  const { config: bulkAddToChatConfig, modal: bulkAddToChatModal } =
+    useBulkAddToChatConfig(pathway);
 
   /**
    * We want to hide additional controls (like grouping) if the table is being rendered
@@ -690,6 +691,7 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
               bulkAddToChatConfig={isAgentBuilderEnabled ? bulkAddToChatConfig : undefined}
               {...tablePropsOverrides}
             />
+            {bulkAddToChatModal}
           </AlertTableCellContextProvider>
         </EuiDataGridContainer>
       </StatefulEventContext.Provider>

@@ -5,7 +5,12 @@
  * 2.0.
  */
 
+export const ATTACHMENTS_TAB_ID = 'attachments';
+
 export const TIMELINE_TAB_ID = 'timeline';
+
+/** Attachments and timeline tabs for a templated conversation. */
+export const TEMPLATED_CONVERSATION_TAB_IDS = [ATTACHMENTS_TAB_ID, TIMELINE_TAB_ID] as const;
 
 /**
  * Agent Builder's own tabs, always appended to the conversation metadata flyout after

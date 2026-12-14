@@ -12,6 +12,7 @@ import { i18n } from '@kbn/i18n';
 import { AgentBuilderConnectorsPage } from './pages/connectors';
 import { AgentBuilderAgentConnectorsPage } from './pages/agent_connectors';
 import { AgentBuilderConversationsPage } from './pages/conversations';
+import { AgentBuilderTemplateConversationsPage } from './pages/template_conversations';
 import { AgentBuilderAgentsPage } from './pages/agents';
 import { AgentBuilderAgentsCreate } from './pages/agent_create';
 import { AgentBuilderAgentsEdit } from './pages/agent_edit';
@@ -124,6 +125,12 @@ export const agentRoutes: RouteDefinition[] = [
     sidebarView: 'conversation',
     navLabel: navLabels.tools,
     element: <AgentBuilderAgentToolsPage />,
+  },
+  {
+    path: '/agents/:agentId/templates/:templateId',
+    viewId: agentBuilderViewIds.agentTemplateConversations,
+    sidebarView: 'conversation',
+    element: <AgentBuilderTemplateConversationsPage />,
   },
   // Catch-all for agent root - must be last
   {

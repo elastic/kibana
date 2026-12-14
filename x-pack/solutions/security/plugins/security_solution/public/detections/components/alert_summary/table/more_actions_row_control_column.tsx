@@ -13,6 +13,8 @@ import { i18n } from '@kbn/i18n';
 import { expandDottedObject } from '../../../../../common/utils/expand_dotted';
 import { useAlertTagsActions } from '../../alerts_table/timeline_actions/use_alert_tags_actions';
 import { useAddToCaseActions } from '../../alerts_table/timeline_actions/use_add_to_case_actions';
+import { useAddToConversationActions } from '../../../../agent_builder/add_to_conversation/use_add_to_conversation_actions';
+import { draftFromEcs } from '../../../../agent_builder/add_to_conversation/drafts';
 import { AlertSummaryActionMenu } from '../action_menu/alert_summary_action_menu';
 import { REMOVE_FROM_CASE_ACTION_ID } from '../../../../common/constants/action_ids';
 import { REMOVE_FROM_CASE } from '../../alerts_table/translations';
@@ -80,6 +82,19 @@ export const MoreActionsRowControlColumn = memo((props: MoreActionsRowControlCol
     nonEcsData,
     onMenuItemClick: closePopover,
   });
+  const { addToConversationActionItems, addToConversationModal } = useAddToConversationActions({
+    onMenuItemClick: closePopover,
+    titleHint: ecsAlert?._id ?? '',
+    getDrafts: () => {
+      const draft = draftFromEcs({
+        _id: ecsAlert?._id,
+        _index: ecsAlert?._index,
+        event: ecsAlert?.event,
+        kibana: ecsAlert?.kibana,
+      });
+      return draft ? [draft] : [];
+    },
+  });
 
   const { alertTagsItems, alertTagsPanels } = useAlertTagsActions({
     closePopover,
@@ -105,20 +120,23 @@ export const MoreActionsRowControlColumn = memo((props: MoreActionsRowControlCol
   );
 
   return (
-    <EuiPopover
-      aria-label={MORE_ACTIONS_BUTTON_ARIA_LABEL}
-      button={button}
-      closePopover={togglePopover}
-      isOpen={isPopoverOpen}
-      panelPaddingSize="none"
-    >
-      <AlertSummaryActionMenu
-        addToCaseItems={addToCaseActionItems}
-        removeFromCaseItems={removeFromCaseItems}
-        alertTagsItems={alertTagsItems}
-        panels={alertTagsPanels}
-      />
-    </EuiPopover>
+    <>
+      <EuiPopover
+        aria-label={MORE_ACTIONS_BUTTON_ARIA_LABEL}
+        button={button}
+        closePopover={togglePopover}
+        isOpen={isPopoverOpen}
+        panelPaddingSize="none"
+      >
+        <AlertSummaryActionMenu
+          addToCaseItems={[...addToCaseActionItems, ...addToConversationActionItems]}
+          removeFromCaseItems={removeFromCaseItems}
+          alertTagsItems={alertTagsItems}
+          panels={alertTagsPanels}
+        />
+      </EuiPopover>
+      {addToConversationModal}
+    </>
   );
 });
 

@@ -23,6 +23,8 @@ import { useEventDetails } from '../../../shared/hooks/use_event_details';
 import { useAgentBuilderAvailability } from '../../../../agent_builder/hooks/use_agent_builder_availability';
 import { NewAgentBuilderAttachment } from '../../../../agent_builder/components/new_agent_builder_attachment';
 import { useAgentBuilderAttachment } from '../../../../agent_builder/hooks/use_agent_builder_attachment';
+import { useAddToConversationActions } from '../../../../agent_builder/add_to_conversation/use_add_to_conversation_actions';
+import { alertDraft, eventDraft } from '../../../../agent_builder/add_to_conversation/drafts';
 import { getRawData } from '../../../../assistant/helpers';
 import { stringifyEssentialAlertData } from '../../../../agent_builder/helpers';
 import { SecurityAgentBuilderAttachments } from '../../../../../common/constants';
@@ -40,6 +42,7 @@ const TELEMETRY: AgentBuilderAddToChatTelemetry = {
   attachments: ['alert'],
 };
 const EMPTY_ARRAY: TimelineEventsDetailsItem[] = [];
+const noop = () => {};
 
 export interface FooterAiActionsProps {
   /**
@@ -92,6 +95,27 @@ export const FooterAiActions: FC<FooterAiActionsProps> = ({
   }, [safeData, isAlert]);
 
   const { openAgentBuilderFlyout } = useAgentBuilderAttachment(alertAttachment);
+  const titleHint = alertAttachment.attachmentData.attachmentLabel ?? hit.raw._id ?? '';
+  const { openAddToChat, addToConversationModal } = useAddToConversationActions({
+    onMenuItemClick: noop,
+    titleHint,
+    getDrafts: () => {
+      const id = hit.raw._id;
+      if (!id) {
+        return [];
+      }
+      const index = hit.raw._index ?? undefined;
+      if (!index) {
+        return [alertDraft({ id, label: titleHint })];
+      }
+      return [
+        isAlert
+          ? alertDraft({ id, index, label: titleHint })
+          : eventDraft({ id, index, label: titleHint }),
+      ];
+    },
+    onCurrentChat: openAgentBuilderFlyout,
+  });
 
   const { showAssistant, showAssistantOverlay } = useAssistant({
     dataFormattedForFieldBrowser: safeData,
@@ -101,7 +125,12 @@ export const FooterAiActions: FC<FooterAiActionsProps> = ({
   if (loading && dataFormattedForFieldBrowserProp == null) return null;
 
   if (isAgentChatExperienceEnabled) {
-    return <NewAgentBuilderAttachment onClick={openAgentBuilderFlyout} telemetry={TELEMETRY} />;
+    return (
+      <>
+        <NewAgentBuilderAttachment onClick={openAddToChat} telemetry={TELEMETRY} />
+        {addToConversationModal}
+      </>
+    );
   }
 
   if (showAssistant) {

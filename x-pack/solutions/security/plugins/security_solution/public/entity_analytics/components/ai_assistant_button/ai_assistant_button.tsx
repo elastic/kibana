@@ -19,6 +19,8 @@ import { EntityTypeToIdentifierField } from '../../../../common/entity_analytics
 import type { EntityType } from '../../../../common/search_strategy';
 import { NewAgentBuilderAttachment } from '../../../agent_builder/components/new_agent_builder_attachment';
 import { useAgentBuilderAttachment } from '../../../agent_builder/hooks/use_agent_builder_attachment';
+import { useAddToConversationActions } from '../../../agent_builder/add_to_conversation/use_add_to_conversation_actions';
+import { entityDraft } from '../../../agent_builder/add_to_conversation/drafts';
 import { useAskAiAssistant } from './use_ask_ai_assistant';
 import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import type { AgentBuilderAddToChatTelemetry } from '../../../agent_builder/hooks/use_report_add_to_chat';
@@ -27,7 +29,11 @@ export interface AiAssistantButtonProps<T extends EntityType> {
   entityType: T;
   entityName: string;
   telemetryPathway: AgentBuilderAddToChatTelemetry['pathway'];
+  /** Entity store id. When set, Add to chat can also attach the entity to a templated chat. */
+  entityId?: string;
 }
+
+const noop = () => {};
 
 const CURRENT_REPLACEMENTS = {} as const;
 
@@ -35,6 +41,7 @@ export const AiAssistantButton = <T extends EntityType>({
   entityType,
   entityName,
   telemetryPathway,
+  entityId,
 }: AiAssistantButtonProps<T>) => {
   const entityField = EntityTypeToIdentifierField[entityType];
   const { data: anonymizationFields } = useFetchAnonymizationFields();
@@ -82,6 +89,13 @@ export const AiAssistantButton = <T extends EntityType>({
     [entityName, entityType]
   );
   const { openAgentBuilderFlyout } = useAgentBuilderAttachment(entityAttachment);
+  const { openAddToChat, addToConversationModal } = useAddToConversationActions({
+    onMenuItemClick: noop,
+    titleHint: `${entityType}: ${entityName}`,
+    getDrafts: () =>
+      entityId ? [entityDraft({ id: entityId, name: entityName, type: entityType })] : [],
+    onCurrentChat: openAgentBuilderFlyout,
+  });
 
   if (aiAssistantDisable && !isAgentBuilderEnabled) {
     return null;
@@ -89,11 +103,14 @@ export const AiAssistantButton = <T extends EntityType>({
 
   if (isAgentChatExperienceEnabled) {
     return (
-      <NewAgentBuilderAttachment
-        onClick={openAgentBuilderFlyout}
-        iconType="addToChat"
-        telemetry={{ pathway: telemetryPathway, attachments: ['entity'] }}
-      />
+      <>
+        <NewAgentBuilderAttachment
+          onClick={openAddToChat}
+          iconType="addToChat"
+          telemetry={{ pathway: telemetryPathway, attachments: ['entity'] }}
+        />
+        {addToConversationModal}
+      </>
     );
   }
 

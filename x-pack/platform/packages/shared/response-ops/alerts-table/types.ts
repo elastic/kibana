@@ -86,6 +86,11 @@ export interface BulkAddToChatConfig {
   convertAlertToAttachment: (alerts: TimelineItem[]) => ConversationAttachmentInput[];
   initialMessage?: string;
   onAddedToChat?: (itemCount: number) => void;
+  /**
+   * When set, the bulk Add to chat action calls this instead of opening chat immediately.
+   * The caller can offer the current chat and templated chats from one control.
+   */
+  onAddToChat?: (alerts: TimelineItem[]) => void;
 }
 
 export interface Consumer {

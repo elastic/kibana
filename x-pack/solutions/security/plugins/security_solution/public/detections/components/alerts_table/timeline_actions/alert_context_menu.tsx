@@ -50,6 +50,7 @@ import type { Status } from '../../../../../common/api/detection_engine';
 import { selectTimelineById } from '../../../../timelines/store/selectors';
 import { useEventFilterAction } from './use_event_filter_action';
 import { useAddToCaseActions } from './use_add_to_case_actions';
+import { draftFromEcs } from '../../../../agent_builder/add_to_conversation/drafts';
 import { REMOVE_FROM_CASE_ACTION_ID } from '../../../../common/constants/action_ids';
 import { useAlertTagsActions } from './use_alert_tags_actions';
 import { useAlertAssigneesActions } from './use_alert_assignees_actions';
@@ -254,10 +255,20 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
     originEventId: ecsRowData._id,
   });
 
-  const { addToChatActionItems } = useAddToChatAction({
+  const { addToChatActionItems, addToChatModal } = useAddToChatAction({
     ecsData: flattenedEcsData,
     onMenuItemClick,
     alertId: ecsRowData._id,
+    titleHint: get(0, ecsRowData?.kibana?.alert?.rule?.name) ?? ecsRowData?._id ?? '',
+    getDrafts: () => {
+      const draft = draftFromEcs({
+        _id: ecsRowData?._id,
+        _index: ecsRowData?._index,
+        event: ecsRowData?.event,
+        kibana: ecsRowData?.kibana,
+      });
+      return draft ? [draft] : [];
+    },
   });
 
   const removeFromCaseItems = useMemo(
@@ -402,6 +413,7 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
           </EuiPopover>
         </EventsTdContent>
       </div>
+      {addToChatModal}
       {openAddExceptionFlyout && ruleId && ecsRowData._id && (
         <AddExceptionFlyoutWrapper
           hit={hit}

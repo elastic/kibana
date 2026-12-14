@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { ALERT_RULE_NAME } from '@kbn/rule-data-utils';
 import { useAgentBuilderAvailability } from '../../../../agent_builder/hooks/use_agent_builder_availability';
 import { useAgentBuilderAttachment } from '../../../../agent_builder/hooks/use_agent_builder_attachment';
@@ -14,6 +14,8 @@ import { stringifyEssentialAlertData } from '../../../../agent_builder/helpers';
 import { ALERT_ATTACHMENT_PROMPT } from '../../../../agent_builder/components/prompts';
 import { SecurityAgentBuilderAttachments } from '../../../../../common/constants';
 import { ADD_TO_CHAT_ACTION_ID } from '../../../../common/constants/action_ids';
+import { useAddToConversationActions } from '../../../../agent_builder/add_to_conversation/use_add_to_conversation_actions';
+import type { ConversationAttachmentDraft } from '../../../../agent_builder/add_to_conversation/drafts';
 import type { AlertTableContextMenuItem } from '../types';
 import * as i18n from '../../../../agent_builder/components/translations';
 
@@ -30,13 +32,20 @@ export interface UseAddToChatActionParams {
    * Alert document ID used to build a stable attachment ID.
    */
   alertId: string;
+  titleHint: string;
+  getDrafts: () => ConversationAttachmentDraft[];
 }
 
 export const useAddToChatAction = ({
   ecsData,
   onMenuItemClick,
   alertId,
-}: UseAddToChatActionParams): { addToChatActionItems: AlertTableContextMenuItem[] } => {
+  titleHint,
+  getDrafts,
+}: UseAddToChatActionParams): {
+  addToChatActionItems: AlertTableContextMenuItem[];
+  addToChatModal: ReactNode;
+} => {
   const { isAgentBuilderEnabled, hasValidAgentBuilderLicense } = useAgentBuilderAvailability();
   const reportAddToChat = useReportAddToChat();
 
@@ -63,6 +72,12 @@ export const useAddToChatAction = ({
   );
 
   const { openAgentBuilderFlyout } = useAgentBuilderAttachment(alertAttachment);
+  const { addToConversationModal, openAddToChat } = useAddToConversationActions({
+    onMenuItemClick,
+    titleHint,
+    getDrafts,
+    onCurrentChat: openAgentBuilderFlyout,
+  });
 
   const addToChatActionItems: AlertTableContextMenuItem[] = useMemo(() => {
     if (!isAgentBuilderEnabled) {
@@ -77,18 +92,11 @@ export const useAddToChatAction = ({
         disabled: !hasValidAgentBuilderLicense,
         onClick: () => {
           reportAddToChat({ pathway: 'alerts_flyout', attachments: ['alert'] });
-          openAgentBuilderFlyout();
-          onMenuItemClick();
+          openAddToChat();
         },
       },
     ];
-  }, [
-    isAgentBuilderEnabled,
-    hasValidAgentBuilderLicense,
-    reportAddToChat,
-    openAgentBuilderFlyout,
-    onMenuItemClick,
-  ]);
+  }, [isAgentBuilderEnabled, hasValidAgentBuilderLicense, reportAddToChat, openAddToChat]);
 
-  return { addToChatActionItems };
+  return { addToChatActionItems, addToChatModal: addToConversationModal };
 };

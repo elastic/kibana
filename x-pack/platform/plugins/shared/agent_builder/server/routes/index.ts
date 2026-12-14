@@ -29,6 +29,7 @@ import { registerAccessPrincipalsRoutes } from './internal/access_principals';
 import { registerWorkspaceFileRoutes } from './internal/workspace_files';
 import { registerSpaceSettingsRoutes } from './internal/space_settings';
 import { registerEvalBaselineRoutes } from './internal/eval_baselines';
+import { registerTemplatedConversationRoutes } from './internal/templated_conversations';
 
 export const registerRoutes = (dependencies: RouteDependencies) => {
   registerToolsRoutes(dependencies);
@@ -54,4 +55,5 @@ export const registerRoutes = (dependencies: RouteDependencies) => {
   registerWorkspaceFileRoutes(dependencies);
   registerSpaceSettingsRoutes(dependencies);
   registerEvalBaselineRoutes(dependencies);
+  registerTemplatedConversationRoutes(dependencies);
 };

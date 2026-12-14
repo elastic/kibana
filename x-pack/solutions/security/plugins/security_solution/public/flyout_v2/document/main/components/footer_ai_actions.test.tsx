@@ -20,6 +20,13 @@ jest.mock('../../../shared/hooks/use_event_details');
 jest.mock('../hooks/use_assistant');
 jest.mock('../../../../agent_builder/hooks/use_agent_builder_availability');
 jest.mock('../../../../agent_builder/hooks/use_agent_builder_attachment');
+jest.mock('../../../../agent_builder/add_to_conversation/use_add_to_conversation_actions', () => ({
+  useAddToConversationActions: ({ onCurrentChat }: { onCurrentChat?: () => void }) => ({
+    openAddToChat: () => onCurrentChat?.(),
+    addToConversationModal: null,
+    addToConversationActionItems: [],
+  }),
+}));
 // Mock leaf UI components with their known data-test-subj values
 jest.mock('../../../../agent_builder/components/new_agent_builder_attachment', () => ({
   NewAgentBuilderAttachment: () => <div data-test-subj="newAgentBuilderAttachment" />,

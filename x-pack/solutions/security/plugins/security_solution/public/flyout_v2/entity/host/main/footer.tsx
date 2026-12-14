@@ -74,6 +74,7 @@ export const Footer = ({ hostName, identityFields, entity }: FooterProps) => {
         <AiAssistantButton
           entityType={EntityType.host}
           entityName={hostName}
+          entityId={entityStoreId}
           telemetryPathway="entity_flyout"
         />
       </EuiFlexItem>

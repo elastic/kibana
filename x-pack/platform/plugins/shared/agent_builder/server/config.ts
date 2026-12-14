@@ -45,10 +45,20 @@ export const configSchema = schema.object({
       register: schema.boolean({ defaultValue: false }),
     })
   ),
+  /**
+   * Attachments, timeline, files, and external-incident push for templated conversations.
+   * Off by default until a deployment turns the prototype on.
+   */
+  templatedConversations: schema.object({
+    enabled: schema.boolean({ defaultValue: false }),
+  }),
 });
 
 export type AgentBuilderConfig = TypeOf<typeof configSchema>;
 
 export const config: PluginConfigDescriptor<AgentBuilderConfig> = {
   schema: configSchema,
+  exposeToBrowser: {
+    templatedConversations: true,
+  },
 };

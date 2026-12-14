@@ -25,6 +25,14 @@ export const queryKeys = {
     threads: (parentConversationId: string) =>
       ['conversations', 'threads', parentConversationId] as const,
   },
+  templatedConversations: {
+    all: ['templatedConversations'] as const,
+    status: ['templatedConversations', 'status'] as const,
+    table: (
+      templateId: string,
+      view: { search: string; filter: string; page: number; perPage: number }
+    ) => ['templatedConversations', 'table', templateId, view] as const,
+  },
   agentProfiles: {
     all: ['agentProfiles'] as const,
     allLists: ['agentProfiles', 'list'] as const,

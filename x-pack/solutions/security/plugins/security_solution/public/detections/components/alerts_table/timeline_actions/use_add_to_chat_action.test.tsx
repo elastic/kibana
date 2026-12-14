@@ -33,6 +33,8 @@ const defaultProps = {
   ],
   onMenuItemClick: jest.fn(),
   alertId: 'alert-id-1',
+  titleHint: 'Test Rule',
+  getDrafts: () => [],
 };
 
 describe('useAddToChatAction', () => {

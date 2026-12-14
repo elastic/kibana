@@ -437,6 +437,23 @@ describe('registerInternalConversationRoutes - _search', () => {
     });
   });
 
+  it('forwards a filter without a title query', async () => {
+    await routeHandler(
+      createMockContext() as any,
+      createRequest({
+        query: { filter: 'template_id: "investigation"', page: 1, per_page: 25 },
+      }),
+      kibanaResponseFactory
+    );
+
+    expect(search).toHaveBeenCalledWith({
+      filter: 'template_id: "investigation"',
+      agentId: undefined,
+      page: 1,
+      perPage: 25,
+    });
+  });
+
   it('returns the pagination envelope and results', async () => {
     const response = await routeHandler(
       createMockContext() as any,
