@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Subject } from 'rxjs';
 import { createRequestAbortedError } from '@kbn/agent-builder-common';
 import { NightshiftModelNotFoundError } from '@kbn/significant-events-schema';
 import {
@@ -18,6 +19,7 @@ import {
   MAX_INFERENCE_DOCUMENT_FIELDS,
   MAX_INFERENCE_FIELD_NAME_LENGTH,
 } from '../../../../lib/significant_events/features';
+import { identifyInferredFeatures } from '../../../../lib/significant_events/features/identify_inferred_features';
 import { SourceWriteConflictError } from '../../../../lib/errors/source_write_conflict_error';
 import { assertSignificantEventsAccess } from '../../../utils/assert_significant_events_access';
 import { internalIdentifyKIFeaturesRoutes } from './identify_route';
@@ -47,9 +49,7 @@ jest.mock('../../../../lib/significant_events/features', () => ({
   MAX_INFERENCE_DOCUMENT_BYTES: 32 * 1024,
   MAX_INFERENCE_DOCUMENT_FIELDS: 100,
   MAX_INFERENCE_FIELD_NAME_LENGTH: 1024,
-  buildTelemetry: jest.requireActual(
-    '../../../../lib/significant_events/features/identify_inferred_features'
-  ).buildTelemetry,
+  ...jest.requireActual('../../../../lib/significant_events/features/identify_inferred_features'),
   prepareInferredSampling: jest.fn(),
   identifyInferredFeatures: (...args: unknown[]) => mockIdentifyInferredFeatures(...args),
   identifyComputedFeatures: (...args: unknown[]) => mockIdentifyComputedFeatures(...args),
@@ -102,9 +102,7 @@ const makeMaintenanceService = (state: SignificantEventsMaintenanceState = 'enab
 const makeRequest = () => ({
   spaceId: 'default',
   events: {
-    aborted$: {
-      subscribe: jest.fn(),
-    },
+    aborted$: new Subject<void>(),
   },
 });
 
@@ -127,7 +125,10 @@ const makeInferredHandlerParams = ({
     description: 'Checkout logs',
     view_name: '$.nightshift.sources.default.logs',
   };
-  const kiClient = {};
+  const kiClient = {
+    getFeatures: jest.fn(),
+    getExcludedFeatures: jest.fn().mockResolvedValue({ hits: [] }),
+  };
   const agentBuilder = { agents: { ensure: jest.fn().mockResolvedValue(undefined) } };
   const server = {
     agentBuilder,
@@ -558,7 +559,12 @@ describe('inferred feature identification route', () => {
     expect(routeLogger.error).not.toHaveBeenCalled();
     expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledTimes(1);
     expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledWith(
-      expect.objectContaining({ state: 'canceled', source_id: 'logs.test', run_id: 'run-1' }),
+      expect.objectContaining({
+        state: 'canceled',
+        error_code: 'aborted',
+        source_id: 'logs.test',
+        run_id: 'run-1',
+      }),
       request
     );
     expect(ensureEnabled).not.toHaveBeenCalled();
@@ -576,7 +582,31 @@ describe('inferred feature identification route', () => {
     );
     expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledTimes(1);
     expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledWith(
-      expect.objectContaining({ state: 'failure', source_id: 'logs.test', run_id: 'run-1' }),
+      expect.objectContaining({
+        state: 'failure',
+        error_code: 'internal_error',
+        source_id: 'logs.test',
+        run_id: 'run-1',
+      }),
+      request
+    );
+  });
+
+  it('reports cancellation during a feature read', async () => {
+    const { handlerParams, request, kiClient, routeLogger, telemetry } =
+      makeInferredHandlerParams();
+    const error = new Error('feature read interrupted');
+    kiClient.getFeatures.mockImplementationOnce(async () => {
+      request.events.aborted$.next();
+      throw error;
+    });
+    mockIdentifyInferredFeatures.mockImplementationOnce(identifyInferredFeatures);
+
+    await expect(inferredRoute.handler(handlerParams)).rejects.toBe(error);
+    expect(routeLogger.error).not.toHaveBeenCalled();
+    expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledTimes(1);
+    expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledWith(
+      expect.objectContaining({ state: 'canceled', error_code: 'aborted' }),
       request
     );
   });

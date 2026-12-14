@@ -21,6 +21,7 @@ export class EndpointListPage {
   readonly respondMenuItem: Locator;
   readonly rowActionsMenu: Locator;
   readonly releaseMenuItem: Locator;
+  readonly reassignPolicyMenuItem: Locator;
   /** Respond inside the open row action menu, so a `console` subject elsewhere on the page does not match. */
   readonly respondInRowActionsMenu: Locator;
 
@@ -30,6 +31,7 @@ export class EndpointListPage {
     this.respondMenuItem = this.page.testSubj.locator('console');
     this.rowActionsMenu = this.page.testSubj.locator('tableRowActionsMenuPanel');
     this.releaseMenuItem = this.rowActionsMenu.getByTestId('unIsolateLink');
+    this.reassignPolicyMenuItem = this.rowActionsMenu.getByTestId('agentPolicyReassignLink');
     this.respondInRowActionsMenu = this.rowActionsMenu.getByTestId('console');
   }
 
@@ -105,6 +107,20 @@ export class EndpointListPage {
   /** The link to the policy in the row for `hostname`; absent when the user cannot read policies. */
   policyLinkFor(hostname: string): Locator {
     return this.rowFor(hostname).getByTestId('policyNameCellLink-link');
+  }
+
+  /** The `rev. N` label of the policy the host reports applied, in the row for `hostname`. */
+  policyRevisionFor(hostname: string): Locator {
+    return this.rowFor(hostname).getByTestId('policyNameCellLink-revision');
+  }
+
+  policyStatusFor(hostname: string): Locator {
+    return this.rowFor(hostname).getByTestId('policyStatusCellLink');
+  }
+
+  /** The Out-of-date indicator in the row for `hostname`; shown while the host runs an older revision. */
+  policyOutOfDateFor(hostname: string): Locator {
+    return this.rowFor(hostname).getByTestId('policyNameCellLink-outdatedMsg');
   }
 
   /** Every anchor in the policy cell of the row for `hostname`, with or without an `href`. */

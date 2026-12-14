@@ -23,7 +23,7 @@ import { apiPrivileges } from '../../common/features';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { memoryRecallAuditEvent } from '../audit/audit_events';
 import { extractRecallSessionStores, hasRecallSessionStores } from '../recall/include';
-import type { RecallService } from '../recall/service';
+import type { RecallService, RecallServiceResult } from '../recall/service';
 import {
   ContextEngineDisabledError,
   MANAGE_MEMORY_REQUIRED_MESSAGE,
@@ -32,6 +32,8 @@ import {
   NO_PROFILE_MESSAGE,
   READ_REQUIRED_MESSAGE,
 } from '../session_memory_client/errors';
+import type { ContextEngineAnalyticsService } from '../telemetry';
+import { errorTypeForTelemetry } from '../telemetry';
 import type { GetAiIndexDataReadServiceParams } from '../types';
 import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
 import { resolveSpaceId } from '../utils/resolve_space_id';
@@ -74,6 +76,7 @@ export interface RecallClientDeps {
   authz: Pick<SecurityPluginStart['authz'], 'checkPrivilegesDynamicallyWithRequest' | 'actions'>;
   recallService: RecallService;
   getAiIndexDataReadService: (params: GetAiIndexDataReadServiceParams) => AiIndexDataReadServiceApi;
+  analyticsService: Pick<ContextEngineAnalyticsService, 'reportRecall'>;
 }
 
 const toSafeAuditError = (error: unknown): Error => {
@@ -90,7 +93,7 @@ const toSafeAuditError = (error: unknown): Error => {
 
 /** Creates the recall client for one request. */
 export const createRecallClient = (
-  { core, authz, recallService, getAiIndexDataReadService }: RecallClientDeps,
+  { core, authz, recallService, getAiIndexDataReadService, analyticsService }: RecallClientDeps,
   request: KibanaRequest
 ): RecallClient => {
   const auditLogger = core.security.audit.asScoped(request);
@@ -157,10 +160,11 @@ export const createRecallClient = (
     tokenBudget,
     format,
   }: RecallInput): Promise<RecallResponse> {
+    const startedAt = Date.now();
     const memoryStores = extractRecallSessionStores(include);
     await assertEnabled({ memory: memoryStores.length > 0 });
 
-    const runRecall = (userId: string): Promise<RecallResponse> => {
+    const runRecall = (userId: string): Promise<RecallServiceResult> => {
       const aiIndexDataReadService = getAiIndexDataReadService({
         esClient: core.elasticsearch.client.asScoped(request).asCurrentUser,
         request,
@@ -180,29 +184,41 @@ export const createRecallClient = (
     };
 
     // AI index reads are already audited as ai_index_query
-    if (!hasRecallSessionStores(memoryStores)) {
-      const userId = await resolveTargetUser(requestedUserId);
-      return runRecall(userId);
-    }
-
+    const auditStores = hasRecallSessionStores(memoryStores) ? memoryStores : undefined;
     let targetUserId = requestedUserId;
-    let response: RecallResponse;
+    let result: RecallServiceResult;
     try {
       targetUserId = await resolveTargetUser(requestedUserId);
-      response = await runRecall(targetUserId);
+      result = await runRecall(targetUserId);
     } catch (error) {
-      auditLogger.log(
-        memoryRecallAuditEvent({
-          stores: memoryStores,
-          targetUserId,
-          error: toSafeAuditError(error),
-        })
-      );
+      if (auditStores !== undefined) {
+        auditLogger.log(
+          memoryRecallAuditEvent({
+            stores: auditStores,
+            targetUserId,
+            error: toSafeAuditError(error),
+          })
+        );
+      }
+      analyticsService.reportRecall({
+        outcome: 'failure',
+        totalMs: Math.max(0, Date.now() - startedAt),
+        errorType: errorTypeForTelemetry(error),
+      });
       throw error;
     }
 
-    auditLogger.log(memoryRecallAuditEvent({ stores: memoryStores, targetUserId }));
-    return response;
+    if (auditStores !== undefined) {
+      auditLogger.log(memoryRecallAuditEvent({ stores: auditStores, targetUserId }));
+    }
+    analyticsService.reportRecall({
+      outcome: 'success',
+      totalMs: Math.max(0, Date.now() - startedAt),
+      tokensReturned: result.stats.tokensReturned,
+      candidatesReranked: result.stats.candidatesReranked,
+      resultsReturned: result.stats.resultsReturned,
+    });
+    return result.response;
   }
 
   return { recall };

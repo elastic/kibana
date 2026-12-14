@@ -24,6 +24,7 @@ import {
   CONVERSATION_SCHEMA_VERSION,
   ConversationAccessControlMode,
   ConversationOriginType,
+  ConversationParentRelation,
   ConversationRoundStatus,
   ConversationRoundStepType,
   EventActorType,
@@ -334,6 +335,41 @@ describe('conversations utils', () => {
       const [createArgs] = conversationClient.create.mock.calls[0];
       expect(createArgs.activeExecution).toBe(activeExecution);
       expect(conversationClient.appendEvents).not.toHaveBeenCalled();
+    });
+
+    it('creates a persistent sub-agent conversation as the parent user', async () => {
+      const conversationClient = createConversationClientMock();
+      const parentUser = { id: 'parent-user-id', username: 'parent-user' };
+      const conversation = withOperation(
+        createEmptyConversation({
+          id: 'conv-1',
+          user: parentUser,
+          parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
+        }),
+        'CREATE'
+      );
+
+      await runReceipt({ conversation, conversationClient });
+
+      const [createArgs] = conversationClient.create.mock.calls[0];
+      expect(createArgs.user).toEqual(parentUser);
+    });
+
+    it('does not create a conversation linked to a parent as a thread as the parent user', async () => {
+      const conversationClient = createConversationClientMock();
+      const conversation = withOperation(
+        createEmptyConversation({
+          id: 'conv-1',
+          user: { id: 'parent-user-id', username: 'parent-user' },
+          parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        }),
+        'CREATE'
+      );
+
+      await runReceipt({ conversation, conversationClient });
+
+      const [createArgs] = conversationClient.create.mock.calls[0];
+      expect(createArgs).not.toHaveProperty('user');
     });
 
     it('passes the active execution to the append on UPDATE', async () => {
