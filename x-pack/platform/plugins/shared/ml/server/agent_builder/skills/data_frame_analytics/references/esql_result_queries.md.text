@@ -41,7 +41,7 @@ FROM <dest_index>
 | STATS count = COUNT(*) BY actual = <dependent_variable>, predicted = <results_field>.<prediction_field>
 ```
 
-Then call `platform.core.create_visualization` with those counts written into the `query` below. Omit `time_range`. Pass `target.type` `custom_content` and `target.has_data` false, so the chart draws the labels and counts you computed instead of a generic heatmap. Render `<render_attachment id="{attachment_id}" version="{version}" />`.
+Then call `platform.core.create_visualization` with those counts written into the `query` below. Omit `time_range`. Pass `target.type` `custom_content` and `target.removeAllQueries` true, so the chart draws the labels and counts you computed instead of a generic heatmap. Render `<render_attachment id="{attachment_id}" version="{version}" />`.
 
 Use the class meaning from the business question. When the stored value is a code, write the meaning and the code, as in Benign (2). The positive class is the outcome the question is trying to detect. If that was not named, use `true`, `yes`, or `1` when that value is one of the classes.
 
@@ -57,7 +57,7 @@ Confusion matrix for the <job_id> classification model (<training_percent>% trai
 {
   "query": "<the filled sentence>",
   "index": "<dest_index>",
-  "target": { "type": "custom_content", "has_data": false }
+  "target": { "type": "custom_content", "removeAllQueries": true }
 }
 ```
 

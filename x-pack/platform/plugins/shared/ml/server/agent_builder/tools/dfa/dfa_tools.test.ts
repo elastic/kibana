@@ -362,10 +362,19 @@ describe('data frame analytics tools', () => {
     });
     expect(removed.message).toContain('flight-delay-results');
     expect(removed.message).toContain('every document');
-    expect(removed.message).toContain('data view');
+    expect(removed.message).not.toContain('data view');
+    const withView = await tool.confirmation!.getConfirmation!({
+      toolParams: {
+        job_id: 'flight-delay',
+        dest_index: 'flight-delay-results',
+        delete_data_view: true,
+      },
+      context: createContext(),
+    });
+    expect(withView.message).toContain('data view');
   });
 
-  it('delete removes the destination index, its documents, and the data view with the job', async () => {
+  it('delete removes the job and destination index, and keeps the data view by default', async () => {
     const mlClient = createMlClient();
     const indicesDelete = jest.fn().mockResolvedValue({ acknowledged: true });
     const dataViewDelete = jest.fn().mockResolvedValue({});
@@ -376,7 +385,7 @@ describe('data frame analytics tools', () => {
     } as any);
     const result = await tool.handler({ job_id: 'flight-delay' }, createContext(indicesDelete));
     expect(indicesDelete).toHaveBeenCalledWith({ index: 'flight-delay-results' });
-    expect(dataViewDelete).toHaveBeenCalledWith('dv-1');
+    expect(dataViewDelete).not.toHaveBeenCalled();
     expect(mlClient.deleteDataFrameAnalytics).toHaveBeenCalledWith({
       id: 'flight-delay',
       force: false,
@@ -386,12 +395,46 @@ describe('data frame analytics tools', () => {
         deleted: true,
         destination_index: 'flight-delay-results',
         destination_index_deleted: true,
-        data_view_deleted: true,
+        data_view_deleted: false,
       })
     );
   });
 
-  it('a forbidden destination delete does not delete the job or the data view', async () => {
+  it('delete removes the data view only when delete_data_view is true', async () => {
+    const dataViewDelete = jest.fn().mockResolvedValue({});
+    const tool = createDfaDeleteJobTool({
+      resolveMlCapabilities: resolveWith(adminCapabilities()),
+      buildMlClient: () => createMlClient() as any,
+      ...dataViewsFor(dataViewDelete),
+    } as any);
+    const result = await tool.handler(
+      { job_id: 'flight-delay', delete_data_view: true },
+      createContext(jest.fn().mockResolvedValue({ acknowledged: true }))
+    );
+    expect(dataViewDelete).toHaveBeenCalledWith('dv-1');
+    expect(resultData(result)?.data_view_deleted).toBe(true);
+  });
+
+  it('a failed job delete leaves the destination index and data view untouched', async () => {
+    const mlClient = createMlClient();
+    mlClient.deleteDataFrameAnalytics.mockRejectedValue(new Error('job is running'));
+    const indicesDelete = jest.fn();
+    const dataViewDelete = jest.fn();
+    const tool = createDfaDeleteJobTool({
+      resolveMlCapabilities: resolveWith(adminCapabilities()),
+      buildMlClient: () => mlClient as any,
+      ...dataViewsFor(dataViewDelete),
+    } as any);
+    const result = await tool.handler(
+      { job_id: 'flight-delay', delete_data_view: true },
+      createContext(indicesDelete)
+    );
+    expect(indicesDelete).not.toHaveBeenCalled();
+    expect(dataViewDelete).not.toHaveBeenCalled();
+    expect(resultData(result)?.message).toContain('job is running');
+  });
+
+  it('a forbidden destination delete reports cleanup errors after the job is deleted', async () => {
     const mlClient = createMlClient();
     const indicesDelete = jest
       .fn()
@@ -404,7 +447,9 @@ describe('data frame analytics tools', () => {
     } as any);
     const result = await tool.handler({ job_id: 'flight-delay' }, createContext(indicesDelete));
     expect(dataViewDelete).not.toHaveBeenCalled();
-    expect(mlClient.deleteDataFrameAnalytics).not.toHaveBeenCalled();
+    expect(mlClient.deleteDataFrameAnalytics).toHaveBeenCalled();
+    expect(resultData(result)?.deleted).toBe(true);
+    expect(resultData(result)?.destination_index_deleted).toBe(false);
     expect(resultData(result)?.message).toContain('security_exception');
     expect(resultData(result)?.message).toContain('flight-delay-results');
   });

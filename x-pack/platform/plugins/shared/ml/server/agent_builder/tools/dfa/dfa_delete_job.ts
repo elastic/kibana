@@ -32,7 +32,13 @@ const schema = lazySchema(() =>
       .max(256)
       .optional()
       .describe(
-        'Destination index from ml.dfa_get_job. Deleting the job always deletes this index, every document in it, and the data view with the same title. When omitted, the tool uses the index stored on the job. A name that does not match the job is rejected.'
+        'Destination index from ml.dfa_get_job. Deleting the job always deletes this index and every document in it. When omitted, the tool uses the index stored on the job. A name that does not match the job is rejected.'
+      ),
+    delete_data_view: z
+      .boolean()
+      .optional()
+      .describe(
+        'Also delete the data view whose title matches the destination index. Default false, because the data view may have been created by someone else and may be used by Discover or dashboards. Set this only when the user asked to delete the data view.'
       ),
     force: z
       .boolean()
@@ -54,24 +60,31 @@ export const createDfaDeleteJobTool = (
   id: DFA_DELETE_JOB_TOOL_ID,
   type: ToolType.builtin,
   description:
-    'Delete a data frame analytics job, its destination index and every document in that index, and the data view whose title matches the destination index. Always asks the user to confirm, and the confirmation names the destination index. Pass dest_index from ml.dfa_get_job when it is known. force defaults to false. There is no scratch-group guard because data frame analytics jobs have no groups.',
+    'Delete a data frame analytics job and its destination index with every document in that index. The data view whose title matches the destination index is kept unless delete_data_view is true. Always asks the user to confirm, and the confirmation names the destination index. Pass dest_index from ml.dfa_get_job when it is known. force defaults to false. There is no scratch-group guard because data frame analytics jobs have no groups.',
   experimental: true,
   schema,
   confirmation: {
     askUser: 'always',
     getConfirmation: async ({ toolParams, context }) => {
       const force = toolParams.force === true;
+      const deleteDataView = toolParams.delete_data_view === true;
       const destIndex =
         toolParams.dest_index ?? (await lookupDestinationIndex(deps, context, toolParams.job_id));
+      const dataViewLine = deleteDataView
+        ? i18n.translate('xpack.ml.agentBuilder.dfa.deleteJob.confirmDeleteDataView', {
+            defaultMessage: ' The data view with the same title will also be deleted.',
+          })
+        : '';
       const destLine = destIndex
         ? i18n.translate('xpack.ml.agentBuilder.dfa.deleteJob.confirmDeleteIndex', {
             defaultMessage:
-              'The destination index "{destIndex}", every document in it, and the data view with that title will also be deleted. This cannot be undone.',
-            values: { destIndex },
+              'The destination index "{destIndex}" and every document in it will also be deleted.{dataViewLine} This cannot be undone.',
+            values: { destIndex, dataViewLine },
           })
         : i18n.translate('xpack.ml.agentBuilder.dfa.deleteJob.confirmDeleteIndexUnknown', {
             defaultMessage:
-              'The destination index, every document in it, and the data view with that title will also be deleted. This cannot be undone.',
+              'The destination index and every document in it will also be deleted.{dataViewLine} This cannot be undone.',
+            values: { dataViewLine },
           });
       const forceLine = force
         ? i18n.translate('xpack.ml.agentBuilder.dfa.deleteJob.confirmForce', {
@@ -97,7 +110,7 @@ export const createDfaDeleteJobTool = (
     },
   },
   handler: async (
-    { job_id: jobId, dest_index: destIndex, force },
+    { job_id: jobId, dest_index: destIndex, delete_data_view: deleteDataView, force },
     { esClient, savedObjectsClient, request }
   ) => {
     const forceDelete = force === true;
@@ -132,45 +145,64 @@ export const createDfaDeleteJobTool = (
       );
     }
 
-    if (actualDest) {
-      try {
-        await esClient.asCurrentUser.indices.delete({ index: actualDest });
-      } catch (error) {
-        const statusCode = (error as { statusCode?: number }).statusCode;
-        if (statusCode !== 404) {
-          return errorResults(
-            formatDfaToolError(`delete destination index '${actualDest}'`, error)
-          );
-        }
-      }
-
-      const dataViewResult = await deleteDestinationDataView(
-        deps,
-        { esClient, savedObjectsClient, request },
-        actualDest
-      );
-      if (dataViewResult.error) {
-        return errorResults(dataViewResult.error);
-      }
-    }
-
+    // Delete the job first. Elasticsearch refuses to delete a running job without force,
+    // and the results must survive that failure.
+    let response;
     try {
-      const response = await loaded.mlClient.deleteDataFrameAnalytics({
+      response = await loaded.mlClient.deleteDataFrameAnalytics({
         id: jobId,
         force: forceDelete,
-      });
-      return dataResults({
-        deleted: true,
-        id: jobId,
-        destination_index: actualDest,
-        destination_index_deleted: Boolean(actualDest),
-        data_view_deleted: Boolean(actualDest),
-        force: forceDelete,
-        response,
       });
     } catch (error) {
       return errorResults(formatDfaToolError(`delete data frame analytics job ${jobId}`, error));
     }
+
+    let destinationIndexDeleted = false;
+    let dataViewDeleted = false;
+    const cleanupErrors: string[] = [];
+
+    if (actualDest) {
+      try {
+        await esClient.asCurrentUser.indices.delete({ index: actualDest });
+        destinationIndexDeleted = true;
+      } catch (error) {
+        const statusCode = (error as { statusCode?: number }).statusCode;
+        if (statusCode === 404) {
+          destinationIndexDeleted = true;
+        } else {
+          cleanupErrors.push(formatDfaToolError(`delete destination index '${actualDest}'`, error));
+        }
+      }
+
+      if (deleteDataView === true) {
+        const dataViewResult = await deleteDestinationDataView(
+          deps,
+          { esClient, savedObjectsClient, request },
+          actualDest
+        );
+        if (dataViewResult.error) {
+          cleanupErrors.push(dataViewResult.error);
+        } else {
+          dataViewDeleted = true;
+        }
+      }
+    }
+
+    return dataResults({
+      deleted: true,
+      id: jobId,
+      destination_index: actualDest,
+      destination_index_deleted: destinationIndexDeleted,
+      data_view_deleted: dataViewDeleted,
+      ...(cleanupErrors.length > 0
+        ? {
+            cleanup_errors: cleanupErrors,
+            message: `The job was deleted, but cleanup was incomplete: ${cleanupErrors.join(' ')}`,
+          }
+        : {}),
+      force: forceDelete,
+      response,
+    });
   },
 });
 
@@ -181,7 +213,7 @@ async function deleteDestinationDataView(
 ): Promise<{ error?: string }> {
   if (!deps.getDataViews) {
     return {
-      error: `Data views service is unavailable, so the data view for "${dataViewName}" was not deleted. The destination index was already deleted. The job was not deleted.`,
+      error: `Data views service is unavailable, so the data view for "${dataViewName}" was not deleted. The job was already deleted.`,
     };
   }
   try {
@@ -199,7 +231,7 @@ async function deleteDestinationDataView(
           ? deleted.error.message
           : 'the data view could not be deleted';
       return {
-        error: `Could not delete the data view for "${dataViewName}": ${reason}. The destination index was already deleted. The job was not deleted.`,
+        error: `Could not delete the data view for "${dataViewName}": ${reason}. The job was already deleted.`,
       };
     }
     return {};

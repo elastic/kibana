@@ -11,6 +11,7 @@ import {
   AGENT_BUILDER_BUILTIN_SKILLS,
   AGENT_BUILDER_BUILTIN_TOOLS,
 } from '@kbn/agent-builder-server/allow_lists';
+import { createVisualizationTool } from '@kbn/agent-builder-visualizations-plugin/server/tools/create_visualization';
 import { platformCoreTools } from '@kbn/agent-builder-common';
 import { DFA_TOOL_IDS } from '../../tools/tool_ids';
 import { createDataFrameAnalyticsSkill } from '.';
@@ -90,9 +91,11 @@ describe('createDataFrameAnalyticsSkill', () => {
     expect(combined).toContain('green for correct');
     expect(combined).toContain('Display counts prominently');
     expect(combined).toContain('custom_content');
+    expect(combined).toContain('removeAllQueries');
+    expect(combined).not.toContain('has_data');
     expect(combined).not.toContain('Normalized confusion matrix');
     expect(combined).toContain('Do not call `attachments.read`');
-    expect(combined).toContain('data view whose title is the destination index');
+    expect(combined).toContain('data view whose title matches that index is kept');
     expect(combined).toContain('data view titled with the destination index');
     expect(combined).toContain('Do not build another feature importance chart');
     for (const reference of skill.referencedContent!) {
@@ -109,5 +112,19 @@ describe('createDataFrameAnalyticsSkill', () => {
     expect(AGENT_BUILDER_BUILTIN_ATTACHMENTS).toContain('ml.dfa_total_feature_importance');
     expect(AGENT_BUILDER_BUILTIN_ATTACHMENTS).toContain('ml.dfa_scatterplot_matrix');
     expect(AGENT_BUILDER_BUILTIN_ATTACHMENTS).not.toContain('ml.dfa_confusion_matrix');
+  });
+
+  it('keeps the confusion matrix example valid against the create_visualization schema', () => {
+    const reference = skill.referencedContent!.find(({ name }) =>
+      name === 'esql-result-queries'
+    )!;
+    const blocks = [...reference.content.matchAll(/```json\n([\s\S]*?)\n```/g)].map(([, json]) =>
+      JSON.parse(json.replace(/"<[^"]*>"/g, '"x"'))
+    );
+    const example = blocks.find((block) => block.target?.type === 'custom_content');
+    expect(example).toBeDefined();
+    const result = createVisualizationTool().schema.safeParse(example);
+    expect(result.error?.issues).toBeUndefined();
+    expect(result.success).toBe(true);
   });
 });

@@ -40,7 +40,7 @@ Outlier detection analyzes numeric and boolean fields. A missing value, null, or
 Include fields the decision is allowed to use. Exclude:
 
 - The entity id (`clientip` when each row is a client) and a row number or sample code that lines up with the label.
-- The label and any field computed from the label.
+- Fields computed from the label or that restate it (a text description of the outcome, a duplicate code). Keep the dependent variable itself in the analyzed fields for classification and regression: Elasticsearch rejects a supervised job that excludes it.
 - Free-text identifiers that are not categories (`country_name`, `year` when they name the row rather than explain it).
 - Latitude and longitude. The model reads them as ordinary numbers, not as a place.
 - A second copy of the same measurement (`DistanceMiles` and `DistanceKilometers`).
