@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "meta.total"
+          },
+          "style": "page"
+        },
+        "path": "/policies/v2/destinationlists",
+        "source": "sse"
+      }
+    ],
     "addDestination": [
       {
         "method": "post",
