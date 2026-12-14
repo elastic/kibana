@@ -498,6 +498,9 @@
   "/api/chat/message": {
     "post": "post-chat-message"
   },
+  "/api/context_engine/_recall": {
+    "post": "post-context-engine-recall"
+  },
   "/api/context_engine/ai_index": {
     "get": "get-context-engine-ai-index",
     "post": "post-context-engine-ai-index"
@@ -512,6 +515,9 @@
   },
   "/api/context_engine/ai_index/{aiIndexId}/_describe": {
     "get": "get-context-engine-ai-index-aiindexid-describe"
+  },
+  "/api/context_engine/memory": {
+    "get": "get-context-engine-memory"
   },
   "/api/context_engine/memory/_forget": {
     "post": "post-context-engine-memory-forget"

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { mobileFiltersParam } from './mobile/mobile_filters';
 import {
   DIGITAL_EXPERIENCE_LOCATOR_ID,
   DigitalExperienceLocatorDefinition,
@@ -110,23 +111,29 @@ describe('DigitalExperienceLocatorDefinition', () => {
     expect(new URLSearchParams(search).get('kuery')).toBe('url.path : "/cart"');
   });
 
-  it("keeps the state of a mobile application's page: its OS, release and Compare", async () => {
+  it("keeps the state of a mobile application's page: its filters and Compare", async () => {
+    const mobileFilters =
+      mobileFiltersParam.encode({ network: [{ value: 'cell', exclude: true }] }) ?? '';
     const path = await pathOf({
       serviceName: 'shop-mobile',
       source: 'otel',
       applicationType: 'mobile',
-      osName: 'iOS',
-      release: '2.0.0',
+      mobileFilters,
       compare: 'true',
     });
 
     expect(Object.fromEntries(new URLSearchParams(path.split('?')[1]))).toEqual({
       source: 'otel',
       applicationType: 'mobile',
-      osName: 'iOS',
-      release: '2.0.0',
+      mobileFilters,
       compare: 'true',
     });
+  });
+
+  it('leaves out an OS or release outside the mobile filters, which the page does not read', async () => {
+    const path = await pathOf({ serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' });
+
+    expect(path).toBe('/shop-mobile');
   });
 
   it('keeps the crash group whose detail the Crashes tab has open', async () => {
@@ -140,6 +147,20 @@ describe('DigitalExperienceLocatorDefinition', () => {
 
     expect(path.split('?')[0]).toBe('/shop-mobile/crashes');
     expect(new URLSearchParams(path.split('?')[1]).get('crashGroup')).toBe('abc123');
+  });
+
+  it("keeps the Crashes tab's KQL query apart from the Overview's", async () => {
+    const path = await pathOf({
+      serviceName: 'shop-mobile',
+      tab: 'crashes',
+      applicationType: 'mobile',
+      kuery: 'os.name : "Android"',
+      crashesKuery: 'release : "1.0.0"',
+    });
+    const params = new URLSearchParams(path.split('?')[1]);
+
+    expect(params.get('kuery')).toBe('os.name : "Android"');
+    expect(params.get('crashesKuery')).toBe('release : "1.0.0"');
   });
 
   it('keeps the state of the Sessions list, with its numbers and booleans', async () => {

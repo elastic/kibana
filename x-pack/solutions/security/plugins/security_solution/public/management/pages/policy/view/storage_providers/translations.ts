@@ -12,6 +12,7 @@ import type {
 } from '../../../../../../common/endpoint/service/response_actions/export_providers';
 import {
   EXPORT_PROVIDER_ID_MAX_LENGTH,
+  EXPORT_SAS_MAX_LIFETIME_DAYS,
   EXPORT_PROVIDER_SERVICE_URL_MAX_LENGTH,
   MAX_EXPORT_PROVIDERS_PER_POLICY,
 } from '../../../../../../common/endpoint/service/response_actions/export_providers';
@@ -88,6 +89,39 @@ export const CONTAINER_COLUMN_LABEL = i18n.translate(
 export const SERVICE_URL_COLUMN_LABEL = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.serviceUrlColumnLabel',
   { defaultMessage: 'Service URL' }
+);
+
+export const KEY_COLUMN_LABEL = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.keyColumnLabel',
+  { defaultMessage: 'Key' }
+);
+
+export const KEY_STORED_LABEL = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.keyStoredLabel',
+  { defaultMessage: 'Stored' }
+);
+
+export const KEY_MISSING_LABEL = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.keyMissingLabel',
+  { defaultMessage: 'Missing' }
+);
+
+export const KEY_MISSING_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.keyMissingTooltip',
+  { defaultMessage: 'Exports to this provider fail until you add a key' }
+);
+
+/**
+ * Shown in the delete modal and next to the flyout's Replace key button: removing a key from Kibana
+ * doesn't revoke it in Azure, and exports already sent keep working until they expire
+ */
+export const KEY_REVOCATION_NOTICE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.keyRevocationNotice',
+  {
+    defaultMessage:
+      "Removing or replacing the key here doesn't revoke it. To revoke access, regenerate the key in Azure. Exports already sent keep working until they expire (up to {maxLifetimeDays} days), unless you regenerate the key.",
+    values: { maxLifetimeDays: EXPORT_SAS_MAX_LIFETIME_DAYS },
+  }
 );
 
 export const DEFAULT_SERVICE_URL_LABEL = i18n.translate(
@@ -180,7 +214,7 @@ export const DESTINATION_CHANGED_WARNING = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.flyout.destinationChangedWarningDescription',
   {
     defaultMessage:
-      "Exports to this provider, including ones that haven't reached a host yet, will go to the new destination.",
+      "Exports that haven't uploaded yet will use the new destination. If the storage account or container changed, they'll fail and need to be run again.",
   }
 );
 
@@ -283,6 +317,88 @@ export const EDIT_SUBMIT_BUTTON_LABEL = i18n.translate(
 export const SAVE_ERROR_TITLE = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.flyout.saveErrorTitle',
   { defaultMessage: "Couldn't save the storage provider" }
+);
+
+export const CREDENTIALS_SECTION_TITLE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.credentialsSectionTitle',
+  { defaultMessage: 'Credentials' }
+);
+
+export const CREDENTIAL_TYPE_FIELD_LABEL = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.credentialTypeLabel',
+  { defaultMessage: 'Credential type' }
+);
+
+export const ACCOUNT_KEY_CREDENTIAL_TYPE_LABEL = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyCredentialTypeLabel',
+  { defaultMessage: 'Storage account key' }
+);
+
+export const ACCOUNT_KEY_FIELD_LABEL = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyLabel',
+  { defaultMessage: 'Storage account key' }
+);
+
+export const ACCOUNT_KEY_FIELD_HELP_TEXT = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyHelpDescription',
+  { defaultMessage: "Stored encrypted in Kibana. You can't view it again." }
+);
+
+/**
+ * Shown instead of `ACCOUNT_KEY_FIELD_HELP_TEXT` while the account name, container or service URL
+ * is changed
+ */
+export const ACCOUNT_KEY_DESTINATION_CHANGED_HELP_TEXT = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyDestinationChangedHelpDescription',
+  { defaultMessage: 'A new destination needs the key entered again.' }
+);
+
+export const STORED_KEY_HIDDEN_TEXT = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.storedKeyHiddenDescription',
+  { defaultMessage: 'The saved key is hidden. You can only replace it.' }
+);
+
+export const REPLACE_KEY_BUTTON_LABEL = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.replaceKeyButtonLabel',
+  { defaultMessage: 'Replace key' }
+);
+
+const ACCOUNT_KEY_REQUIRED_ERROR_MESSAGE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyRequiredErrorMessage',
+  { defaultMessage: 'Enter the storage account key.' }
+);
+
+const ACCOUNT_KEY_INVALID_FORMAT_ERROR_MESSAGE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyInvalidFormatErrorMessage',
+  { defaultMessage: "Enter the storage account's access key: 88 characters, base64." }
+);
+
+/** The message shown under the key field for an error code from `getExportProviderAccountKeyError`. */
+export const getAccountKeyErrorMessage = (error: 'required' | 'invalid_format'): string =>
+  error === 'required'
+    ? ACCOUNT_KEY_REQUIRED_ERROR_MESSAGE
+    : ACCOUNT_KEY_INVALID_FORMAT_ERROR_MESSAGE;
+
+export const KEY_SAVE_ERROR_TITLE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.keySaveErrorTitle',
+  { defaultMessage: 'Key not saved' }
+);
+
+export const getKeySaveErrorMessage = (error: string): string =>
+  i18n.translate(
+    'xpack.securitySolution.endpoint.policy.storageProviders.flyout.keySaveErrorMessage',
+    {
+      defaultMessage: "The storage provider was saved, but the key wasn't: {error}",
+      values: { error },
+    }
+  );
+
+export const KEY_CONFLICT_ERROR_MESSAGE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.keyConflictErrorMessage',
+  {
+    defaultMessage:
+      "This policy was changed elsewhere, so the key wasn't saved. This storage provider wasn't changed, so you can save the key again.",
+  }
 );
 
 // --- Field errors (codes from `getExportProviderFieldErrors`) ---
