@@ -355,6 +355,18 @@ describe('DestinationNodeStats', () => {
       expect(isShown('streamsCanvasDestinationFailures')).toBe(true);
     });
 
+    it('shows the failure icon while the destination is awaiting activity', () => {
+      renderFooter(
+        withFailed(
+          { authentication: failureClass(0.5, null, '{request}') },
+          { eventsRate: null, latencyAverage: null }
+        ),
+        { isAwaitingActivity: true }
+      );
+
+      expect(isShown('streamsCanvasDestinationFailures')).toBe(true);
+    });
+
     it('shows the failure icon next to the stale icon of old values', () => {
       const entry = withFailed({ authentication: failureClass(0.5, 11.9) });
       renderFooter({ ...entry, status: STATS_STATUS.stale });
