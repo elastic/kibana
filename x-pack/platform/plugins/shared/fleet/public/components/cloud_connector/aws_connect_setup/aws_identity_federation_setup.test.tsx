@@ -157,6 +157,26 @@ describe('AwsIdentityFederationSetup', () => {
   const onConnectorIdChange = jest.fn();
   const onReadyChange = jest.fn();
   const mockMutate = jest.fn();
+
+  /**
+   * Captures the create mutation's success callback, so a test can decide whether the server made
+   * the identity. Returns a function that makes the create succeed.
+   */
+  const createCanSucceed = () => {
+    let onSuccess: ((connector: { id: string; name: string }) => void) | undefined;
+    mockUseCreateCloudConnector.mockImplementation((cb) => {
+      onSuccess = cb as typeof onSuccess;
+      return { mutate: mockMutate, isLoading: false } as unknown as ReturnType<
+        typeof useCreateCloudConnector
+      >;
+    });
+    return () => {
+      act(() => {
+        onSuccess?.({ id: 'new-connector', name: 'my-identity' });
+      });
+    };
+  };
+
   const mockLaunchOnClick = jest.fn();
   const mockCallbackStart = jest.fn();
   const mockCallbackCancel = jest.fn<Promise<ProvisioningCallbackCancelOutcome>, []>();
@@ -363,27 +383,50 @@ describe('AwsIdentityFederationSetup', () => {
       });
     });
 
-    it('counts the manual identity as one the callback could not make here', async () => {
+    it('counts the manual identity as one the callback could not make here, once the server made it', async () => {
+      const succeed = createCanSucceed();
       const user = userEvent.setup();
       renderSetup({ cloud });
 
       await fillRequiredNewIdentityFields(user);
       await user.click(screen.getByTestId('awsIdentityFederationSetup-createButton'));
+      // Asked for is not made: a create the server refuses counts nothing.
+      expect(mockMutate).toHaveBeenCalledTimes(1);
+      expect(mockReportEvent).not.toHaveBeenCalledWith(MANUAL_CREATE, expect.anything());
+
+      succeed();
 
       expect(mockReportEvent).toHaveBeenCalledWith(MANUAL_CREATE, {
         provider: 'aws',
         surface: 'onboarding',
         reason: 'callback_unavailable',
       });
+      expect(mockReportEvent).toHaveBeenCalledTimes(1);
     });
 
-    it('counts the manual identity as one made with the callback off when identity federation is off', async () => {
-      mockUseDisabledIdentityFederationProviders.mockReturnValue(['aws']);
+    it('counts nothing for a manual identity the server refused', async () => {
+      createCanSucceed();
       const user = userEvent.setup();
       renderSetup({ cloud });
 
       await fillRequiredNewIdentityFields(user);
       await user.click(screen.getByTestId('awsIdentityFederationSetup-createButton'));
+      // A second Create after the refusal is still one identity asked for, not two made.
+      await user.click(screen.getByTestId('awsIdentityFederationSetup-createButton'));
+
+      expect(mockMutate).toHaveBeenCalledTimes(2);
+      expect(mockReportEvent).not.toHaveBeenCalledWith(MANUAL_CREATE, expect.anything());
+    });
+
+    it('counts the manual identity as one made with the callback off when identity federation is off', async () => {
+      mockUseDisabledIdentityFederationProviders.mockReturnValue(['aws']);
+      const succeed = createCanSucceed();
+      const user = userEvent.setup();
+      renderSetup({ cloud });
+
+      await fillRequiredNewIdentityFields(user);
+      await user.click(screen.getByTestId('awsIdentityFederationSetup-createButton'));
+      succeed();
 
       expect(mockReportEvent).toHaveBeenCalledWith(
         MANUAL_CREATE,
@@ -790,11 +833,13 @@ describe('AwsIdentityFederationSetup', () => {
     });
 
     it("counts a manual identity made while the callback was available as the user's choice", async () => {
+      const succeed = createCanSucceed();
       const user = userEvent.setup();
       renderSetup({ cloud, integrations });
 
       await fillRequiredNewIdentityFields(user);
       await user.click(screen.getByTestId('awsIdentityFederationSetup-createButton'));
+      succeed();
 
       expect(mockReportEvent).toHaveBeenCalledWith(MANUAL_CREATE, {
         provider: 'aws',
@@ -1196,6 +1241,7 @@ describe('AwsIdentityFederationSetup', () => {
     it('retires a record the deadline could not before creating the identity by hand', async () => {
       // A failed cancel at the deadline keeps the id, so Create retries the cancel first.
       mockUseProvisioningCallback.mockReturnValue(callbackState({ status: 'expired' }));
+      const succeed = createCanSucceed();
       const user = userEvent.setup();
       renderSetup({ cloud, integrations });
 
@@ -1205,6 +1251,7 @@ describe('AwsIdentityFederationSetup', () => {
       expect(mockCallbackCancel).toHaveBeenCalledTimes(1);
       expect(mockCallbackCancel).toHaveBeenCalledWith('manual_create');
       expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({ name: 'my-identity' }));
+      succeed();
       // The identity was typed in because the wait ended without one.
       expect(mockReportEvent).toHaveBeenCalledWith(MANUAL_CREATE, {
         provider: 'aws',

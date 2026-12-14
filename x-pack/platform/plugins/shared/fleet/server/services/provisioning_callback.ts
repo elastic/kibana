@@ -114,8 +114,11 @@ export type ProvisioningCallbackReceiveResult =
  * in as the checks run, so a report refused early still says what was known of it.
  */
 interface ReportTrace {
+  callbackId?: string;
   provider?: string;
   createdAt?: string;
+  /** Set once the report is accepted and being applied: a throw after this is a failed identity. */
+  accepted?: boolean;
   /** Set when the report was answered 'received' for a record that had already received it. */
   replay?: boolean;
   rejectionReason?: string;
@@ -127,6 +130,7 @@ const toJudgedFields = (
   trace: ReportTrace,
   outcome: IacCallbackReportOutcome
 ): IacCallbackReportJudgedFields => ({
+  ...(trace.callbackId ? { callbackId: trace.callbackId } : {}),
   provider: trace.provider ?? 'unknown',
   outcome,
   ...(trace.rejectionReason ? { rejectionReason: trace.rejectionReason } : {}),
@@ -317,6 +321,7 @@ class ProvisioningCallbackService {
       }]`
     );
     reportIacProvisionerCallbackLaunched({
+      callbackId: id,
       provider,
       ...(surface ? { surface } : {}),
       hasRenderedTemplate: Boolean(identity.iac_key),
@@ -439,7 +444,9 @@ class ProvisioningCallbackService {
     try {
       result = await this.judgeReport(soClient, id, input, trace);
     } catch (error) {
-      reportIacProvisionerCallbackReportJudged(toJudgedFields(trace, 'failed'));
+      reportIacProvisionerCallbackReportJudged(
+        toJudgedFields(trace, trace.accepted ? 'failed' : 'error')
+      );
       this.auditReport(id, input.payload, {
         message: 'Provisioning callback report could not be applied',
         type: 'error',
@@ -513,6 +520,7 @@ class ProvisioningCallbackService {
   ): Promise<ProvisioningCallbackReceiveResult> {
     const so = await this.getSavedObject(soClient, id);
     if (so) {
+      trace.callbackId = so.id;
       trace.provider = so.attributes.provider;
       trace.createdAt = so.attributes.created_at;
     }
@@ -689,6 +697,7 @@ class ProvisioningCallbackService {
       ({ attributes, version } = taken);
     }
 
+    trace.accepted = true;
     const item = await this.apply(soClient, so.id, attributes, report, version, 'report');
     return { outcome: 'received', item };
   }
@@ -711,6 +720,7 @@ class ProvisioningCallbackService {
       outcome: { success: true } | { success: false; errorClass: IacCallbackIdentityErrorClass }
     ) =>
       reportIacProvisionerCallbackIdentityCreated({
+        callbackId: id,
         provider: attributes.provider,
         source,
         ...outcome,

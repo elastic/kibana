@@ -76,6 +76,7 @@ describe('IaC provisioner telemetry', () => {
     setupIacProvisionerTelemetry(analytics);
 
     reportIacProvisionerCallbackLaunched({
+      callbackId: 'cb-1',
       provider: 'aws',
       surface: 'onboarding',
       hasRenderedTemplate: true,
@@ -84,6 +85,7 @@ describe('IaC provisioner telemetry', () => {
       accountType: 'single-account',
     });
     expect(analytics.reportEvent).toHaveBeenCalledWith('iac_provisioner_callback_launched', {
+      callbackId: 'cb-1',
       provider: 'aws',
       surface: 'onboarding',
       hasRenderedTemplate: true,
@@ -115,6 +117,7 @@ describe('IaC provisioner telemetry', () => {
     });
 
     reportIacProvisionerCallbackIdentityCreated({
+      callbackId: 'cb-1',
       provider: 'aws',
       source: 'poll_recovery',
       success: false,
@@ -124,6 +127,7 @@ describe('IaC provisioner telemetry', () => {
     expect(analytics.reportEvent).toHaveBeenCalledWith(
       'iac_provisioner_callback_identity_created',
       {
+        callbackId: 'cb-1',
         provider: 'aws',
         source: 'poll_recovery',
         success: false,

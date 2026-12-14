@@ -840,6 +840,7 @@ describe('useProvisioningCallback', () => {
       await poll();
 
       expect(mockReportEvent).toHaveBeenCalledWith(WAIT_ENDED, {
+        callbackId: 'cb-1',
         provider: 'aws',
         surface: 'onboarding',
         outcome: 'received',
@@ -859,11 +860,32 @@ describe('useProvisioningCallback', () => {
       await poll();
 
       expect(mockReportEvent).toHaveBeenCalledWith(WAIT_ENDED, {
+        callbackId: 'cb-1',
         provider: 'aws',
         outcome: 'expired',
         waitMs: expect.any(Number),
         pollCount: 0,
       });
+    });
+
+    it('measures the wait by the browser clock, whatever the server said the record was created at', async () => {
+      // A server clock five minutes ahead of the browser's must not show up in the wait.
+      mockedCreate.mockResolvedValue({
+        data: {
+          item: pendingItem('cb-1', { created_at: '2026-10-13T10:05:00.000Z' }),
+          token: 'k1',
+        },
+        error: null,
+      } as any);
+      await start();
+      await poll();
+      received();
+      await poll();
+
+      expect(mockReportEvent).toHaveBeenCalledWith(
+        WAIT_ENDED,
+        expect.objectContaining({ waitMs: 2 * PROVISIONING_CALLBACK_POLL_INTERVAL_MS })
+      );
     });
 
     it('counts a record that vanished as not_found', async () => {

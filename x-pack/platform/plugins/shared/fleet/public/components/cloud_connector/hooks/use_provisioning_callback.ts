@@ -63,7 +63,8 @@ const CANCEL_OUTCOMES: Record<ProvisioningCallbackCancelReason, IacCallbackWaitO
 /** The record being waited on, as telemetry describes the wait once it ends. */
 interface WaitInProgress {
   id: string;
-  createdAt: number;
+  /** When the browser received the created record, by its own clock. */
+  startedAt: number;
   pollCount: number;
 }
 
@@ -188,10 +189,11 @@ export const useProvisioningCallback = ({
       }
       waitRef.current = undefined;
       analytics.reportEvent(IAC_PROVISIONER_CALLBACK_WAIT_ENDED_EVENT.eventType, {
+        callbackId: id,
         provider,
         ...(surface ? { surface } : {}),
         outcome,
-        waitMs: Date.now() - wait.createdAt,
+        waitMs: Date.now() - wait.startedAt,
         pollCount: wait.pollCount,
       });
     },
@@ -391,7 +393,8 @@ export const useProvisioningCallback = ({
       activeIdRef.current = data.item.id;
       waitRef.current = {
         id: data.item.id,
-        createdAt: new Date(data.item.created_at).getTime(),
+        // By this clock, not the record's created_at: the server's clock may differ from it.
+        startedAt: Date.now(),
         pollCount: 0,
       };
       setCreated(undefined);

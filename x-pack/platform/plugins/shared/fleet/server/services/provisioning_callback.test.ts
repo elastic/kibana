@@ -254,6 +254,7 @@ describe('provisioningCallbackService', () => {
       });
 
       expect(mockedReportLaunched).toHaveBeenCalledWith({
+        callbackId: 'cb-1',
         provider: 'aws',
         surface: 'onboarding',
         hasRenderedTemplate: true,
@@ -276,6 +277,7 @@ describe('provisioningCallbackService', () => {
       });
 
       expect(mockedReportLaunched).toHaveBeenCalledWith({
+        callbackId: 'cb-1',
         provider: 'aws',
         hasRenderedTemplate: false,
       });
@@ -462,6 +464,7 @@ describe('provisioningCallbackService', () => {
       await poll();
 
       expect(mockedReportIdentityCreated).toHaveBeenCalledWith({
+        callbackId: 'cb-1',
         provider: 'aws',
         source: 'poll_recovery',
         success: true,
@@ -484,6 +487,7 @@ describe('provisioningCallbackService', () => {
       await poll();
 
       expect(mockedReportIdentityCreated).toHaveBeenCalledWith({
+        callbackId: 'cb-1',
         provider: 'aws',
         source: 'poll_recovery',
         success: false,
@@ -1004,6 +1008,7 @@ describe('provisioningCallbackService', () => {
         });
 
         expect(mockedReportJudged).toHaveBeenCalledWith({
+          callbackId: 'cb-1',
           provider: 'aws',
           outcome: 'received',
           originProof: 'verified',
@@ -1011,6 +1016,7 @@ describe('provisioningCallbackService', () => {
           verifyLatencyMs: 250,
         });
         expect(mockedReportIdentityCreated).toHaveBeenCalledWith({
+          callbackId: 'cb-1',
           provider: 'aws',
           source: 'report',
           success: true,
@@ -1032,6 +1038,7 @@ describe('provisioningCallbackService', () => {
         });
 
         expect(mockedReportJudged).toHaveBeenCalledWith({
+          callbackId: 'cb-1',
           provider: 'aws',
           outcome: 'unverified',
           rejectionReason: 'sts_unreachable',
@@ -1066,6 +1073,7 @@ describe('provisioningCallbackService', () => {
           payload: PAYLOAD,
         });
         expect(mockedReportJudged).toHaveBeenLastCalledWith({
+          callbackId: 'cb-1',
           provider: 'aws',
           outcome: 'invalid',
           rejectionReason: 'proof_required',
@@ -1102,6 +1110,7 @@ describe('provisioningCallbackService', () => {
         });
 
         expect(mockedReportJudged).toHaveBeenCalledWith({
+          callbackId: 'cb-1',
           provider: 'aws',
           outcome: 'not_found',
           secondsSinceLaunch: 60,
@@ -1199,12 +1208,47 @@ describe('provisioningCallbackService', () => {
           expect.objectContaining({ outcome: 'failed', originProof: 'verified' })
         );
         expect(mockedReportIdentityCreated).toHaveBeenCalledWith({
+          callbackId: 'cb-1',
           provider: 'aws',
           source: 'report',
           success: false,
           errorClass: 'cloud_connector_create',
           applyLatencyMs: expect.any(Number),
         });
+      });
+
+      it('counts a throw before the record was read as an error, not as a failed identity', async () => {
+        soClient.get.mockRejectedValue(new Error('saved objects unavailable'));
+
+        await expect(
+          provisioningCallbackService.receive(soClient, 'cb-1', {
+            token: TOKEN,
+            payload: REPORT,
+          })
+        ).rejects.toThrow('saved objects unavailable');
+
+        expect(mockedReportJudged).toHaveBeenCalledWith({ provider: 'unknown', outcome: 'error' });
+        expect(mockedReportIdentityCreated).not.toHaveBeenCalled();
+      });
+
+      it('counts a throw while the proof was being judged as an error, with what was known', async () => {
+        mockRecord(pendingAttrs());
+        mockedVerify.mockRejectedValue(new Error('verifier crashed'));
+
+        await expect(
+          provisioningCallbackService.receive(soClient, 'cb-1', {
+            token: TOKEN,
+            payload: REPORT,
+          })
+        ).rejects.toThrow('verifier crashed');
+
+        expect(mockedReportJudged).toHaveBeenCalledWith({
+          callbackId: 'cb-1',
+          provider: 'aws',
+          outcome: 'error',
+          secondsSinceLaunch: 60,
+        });
+        expect(mockedReportIdentityCreated).not.toHaveBeenCalled();
       });
     });
 

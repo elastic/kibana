@@ -517,8 +517,21 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     clearNewIdentityLaunch,
   ]);
 
+  // Why the identity being created by hand is not coming from a stack's report, set when Create
+  // is pressed and counted only once the server has made it: a refused create is not an identity.
+  const manualCreateReasonRef = useRef<IacCallbackManualCreateReason | undefined>(undefined);
+
   const { mutate: createConnector, isLoading: isCreating } = useCreateCloudConnector(
     (connector) => {
+      const reason = manualCreateReasonRef.current;
+      manualCreateReasonRef.current = undefined;
+      if (reason) {
+        analytics.reportEvent(IAC_PROVISIONER_CALLBACK_MANUAL_CREATE_EVENT.eventType, {
+          provider: 'aws',
+          surface: telemetrySurface ?? 'onboarding',
+          reason,
+        });
+      }
       setSelected({ id: connector.id, name: connector.name });
       setSelectedTabId(TABS.EXISTING_CONNECTION);
       setRoleArn('');
@@ -556,11 +569,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
       notifyCancelFailed();
       return;
     }
-    analytics.reportEvent(IAC_PROVISIONER_CALLBACK_MANUAL_CREATE_EVENT.eventType, {
-      provider: 'aws',
-      surface: telemetrySurface ?? 'onboarding',
-      reason: manualCreateReason,
-    });
+    manualCreateReasonRef.current = manualCreateReason;
     createConnector({
       name: connectorName,
       cloudProvider: 'aws',
@@ -574,8 +583,6 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   }, [
     cancelCallback,
     notifyCancelFailed,
-    analytics,
-    telemetrySurface,
     manualCreateReason,
     createConnector,
     connectorName,
