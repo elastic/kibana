@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "in": "body",
+            "offsetParam": "request_data.search_from"
+          },
+          "response": {
+            "itemsPath": "reply.DATA",
+            "totalPath": "reply.FILTER_COUNT"
+          },
+          "style": "offset"
+        },
+        "path": "/public_api/v1/case/search",
+        "source": "cases"
+      }
+    ],
     "getAuditLogs": [
       {
         "method": "post",

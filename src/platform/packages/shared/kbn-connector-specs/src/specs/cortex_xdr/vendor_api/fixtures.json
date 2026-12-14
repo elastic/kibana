@@ -1,4 +1,13 @@
 {
+  "_test": {
+    "queries": [
+      {
+        "source": "cases",
+        "method": "POST",
+        "path": "/public_api/v1/case/search"
+      }
+    ]
+  },
   "getAuditLogs": {
     "queries": [
       {
