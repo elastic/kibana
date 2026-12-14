@@ -8,7 +8,7 @@
  */
 
 module.exports = {
-  preset: '@kbn/jest',
+  preset: '@kbn/jest/jest_node',
   rootDir: '../../../../..',
   roots: ['<rootDir>/src/platform/plugins/shared/telemetry_collection_manager'],
   coverageDirectory:
