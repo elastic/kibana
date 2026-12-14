@@ -101,6 +101,15 @@ const IMPLICIT_REGISTRY_CONSUMERS: readonly ImplicitConsumerRule[] = [
       'registerStepDefinition|createServerStepDefinition|createPollServerStepDefinition|createPublicStepDefinition|CommonStepDefinition',
     consumers: ['@kbn/workflows-extensions'],
   },
+  {
+    reason:
+      'Usage collectors are registered into usage_collection at runtime, and the telemetry_collection_xpack tests validate the payload of every collector against the telemetry schemas. Changes to a collector would not select those tests by default.',
+    patterns: ['**/server/**/*.ts'],
+    // Known gap: a change to a helper that a collector's `fetch` calls is not caught when that file
+    // doesn't name the collector API. `kibana-on-merge` still runs the tests for those.
+    contentPattern: 'makeUsageCollector|makeStatsCollector',
+    consumers: ['@kbn/telemetry-collection-xpack-plugin'],
+  },
 ];
 
 /**
