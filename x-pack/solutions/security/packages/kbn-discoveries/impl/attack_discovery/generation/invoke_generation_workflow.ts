@@ -140,6 +140,20 @@ const validateWorkflow = (
 };
 
 /**
+ * An installed generation workflow that predates `execution_uuid` rejects unknown inputs
+ * (`additionalProperties: false`), so the input is sent only when the manual trigger declares it.
+ */
+const declaresExecutionUuid = (definition: ValidatedWorkflow['definition']): boolean =>
+  (definition.triggers ?? []).some((trigger) => {
+    const inputs = (trigger as { inputs?: unknown }).inputs;
+    if (Array.isArray(inputs)) {
+      return inputs.some((input) => (input as { name?: string })?.name === 'execution_uuid');
+    }
+    const properties = (inputs as { properties?: Record<string, unknown> } | undefined)?.properties;
+    return properties != null && 'execution_uuid' in properties;
+  });
+
+/**
  * Builds the workflow inputs from the provided parameters.
  */
 const buildWorkflowInputs = ({
@@ -150,6 +164,7 @@ const buildWorkflowInputs = ({
   executionUuid,
   filter,
   logger,
+  sendExecutionUuid,
   size,
   start,
   telemetryMetadata,
@@ -162,6 +177,7 @@ const buildWorkflowInputs = ({
   executionUuid: string;
   filter?: Record<string, unknown>;
   logger: Logger;
+  sendExecutionUuid: boolean;
   size?: number;
   start?: string;
   telemetryMetadata?: TelemetryMetadata;
@@ -196,7 +212,7 @@ const buildWorkflowInputs = ({
     connector_name: alertRetrievalResult.connectorName ?? apiConfig.connector_id,
     end: end ?? undefined,
     // Join key for the generation call's trace span: the id the runner reports for this run.
-    execution_uuid: executionUuid,
+    ...(sendExecutionUuid ? { execution_uuid: executionUuid } : {}),
     esql_query: workflowConfig.esql_query,
     filter: filter ?? undefined,
     alert_retrieval_mode: workflowConfig.alert_retrieval_mode,
@@ -642,6 +658,7 @@ export const invokeGenerationWorkflow = async ({
       executionUuid,
       filter,
       logger,
+      sendExecutionUuid: declaresExecutionUuid(validatedWorkflow.definition),
       size,
       start,
       ...(telemetryMetadata != null ? { telemetryMetadata } : {}),

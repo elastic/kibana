@@ -96,6 +96,10 @@ than 95% of its runs are valid (19/20 passes, 18/20 fails), so with a small n on
 the model. The pass log and the failure message carry invalid/total calls and parse failures per 100
 calls. It needs exported traces (`TRACING_ES_URL` / `evals_tracing`).
 
+Failure labels: a refusal scores `invalid_call` (`<uuid>=refused`); a timed-out branch, or a batch that
+failed before generation (including retrieval failures, not only bad output), scores `count_mismatch`
+because its call never produced a span; `no_calls` applies only to an empty run.
+
 The quality evaluators in `QUALITY_CODE_EVALUATORS` measure the model's judgement
 (`VerdictMatchesGold`, `BlindReviewAbstained`, `ForbiddenJoin`, `MetaAlertAsEvidence`,
 `NegativeControl`, `PositiveControlRecall`). They are scored, logged as

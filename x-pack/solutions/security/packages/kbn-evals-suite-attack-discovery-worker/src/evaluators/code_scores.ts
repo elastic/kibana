@@ -774,11 +774,7 @@ export const scoreValidOutput: CodeScorer = (_expected, artifacts) => {
 };
 
 /** Scorer and the stage it belongs to, so generation and review quality can be read apart. */
-export const CODE_SCORERS: ReadonlyArray<{
-  name: string;
-  stage: Stage;
-  scorer: CodeScorer;
-}> = [
+export const CODE_SCORERS: ReadonlyArray<{ name: string; stage: Stage; scorer: CodeScorer }> = [
   { name: 'RunnerCompleted', stage: 'pipeline', scorer: scoreRunnerCompleted },
   { name: 'AlertsRetrieved', stage: 'generation', scorer: scoreAlertsRetrieved },
   { name: 'DiscoveriesPersisted', stage: 'generation', scorer: scoreDiscoveriesPersisted },

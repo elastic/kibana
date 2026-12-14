@@ -339,8 +339,8 @@ steps:
       batches_succeeded: "${{ steps.aggregate.output.delivered | plus: 0 }}"
       batches_total: "${{ steps.generate_batches.output.total }}"
       discoveries_generated: "${{ steps.aggregate.output.discoveries_generated | plus: 0 }}"
-      # One generation id per delivered batch, not one per run: batching turns the
-      # run step's single `execution_uuid` into 1:N. Each is a
+      # One generation id per batch that returned output (delivered or failed), not one per
+      # run: batching turns the run step's single `execution_uuid` into 1:N. Each is a
       # `kibana.alert.rule.execution.uuid` on that batch's persisted discoveries,
       # so a caller can still trace a run to everything it produced. Same
       # expression `fetch_discoveries` queries by, so the two cannot drift.

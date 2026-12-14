@@ -279,11 +279,7 @@ export const investigationIdFor = (attackDiscoveryId: string): string | undefine
 interface ConversationDto {
   id: string;
   metadata?: { status?: string; close_reason?: string };
-  attachments?: Array<{
-    id: string;
-    type: string;
-    versions?: Array<{ data?: unknown }>;
-  }>;
+  attachments?: Array<{ id: string; type: string; versions?: Array<{ data?: unknown }> }>;
 }
 
 export const getConversation = async ({
@@ -848,8 +844,9 @@ export const readGenerationCalls = async ({
   if (!traceEsClient) return { expected, records: [], unavailable: 'no trace client' };
   if (executionIds.length === 0) return { expected, records: [] };
   let records: GenerationCallRecord[] = [];
-  try {
-    for (let attempt = 1; attempt <= attempts; attempt++) {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
       const { hits } = await traceEsClient.search<Record<string, unknown>>({
         index: 'traces-*',
         size: 1000,
@@ -862,6 +859,7 @@ export const readGenerationCalls = async ({
           },
         },
       });
+      lastError = undefined;
       const byId = new Map<string, GenerationCallRecord>();
       for (const hit of hits.hits) {
         const source = hit._source ?? {};
@@ -876,22 +874,25 @@ export const readGenerationCalls = async ({
         }
       }
       records = [...byId.values()];
-      if (expected === undefined || records.length >= expected || attempt === attempts) break;
-      await sleep(delayMs);
+      if (expected === undefined || records.length >= expected) break;
+    } catch (error) {
+      lastError = error;
     }
-    if (records.length === 0) {
-      return {
-        expected,
-        records,
-        unavailable:
-          'no spans found in traces-*; is tracing exported (TRACING_ES_URL / evals_tracing)?',
-      };
-    }
-    return { expected, records };
-  } catch (error) {
-    log.warning(`[ad-worker] could not read generation call markers: ${errorMessage(error)}`);
-    return { expected, records: [], unavailable: errorMessage(error) };
+    if (attempt < attempts) await sleep(delayMs);
   }
+  if (lastError !== undefined) {
+    log.warning(`[ad-worker] could not read generation call markers: ${errorMessage(lastError)}`);
+    return { expected, records: [], unavailable: errorMessage(lastError) };
+  }
+  if (records.length === 0) {
+    return {
+      expected,
+      records,
+      unavailable:
+        'no spans found in traces-*; is tracing exported (TRACING_ES_URL / evals_tracing)?',
+    };
+  }
+  return { expected, records };
 };
 
 export const collectWorkerArtifacts = async ({
@@ -1019,13 +1020,7 @@ export const collectWorkerArtifacts = async ({
     log,
   });
   const outcomes = outcomeEvents(run);
-  const generationFault = await readGenerationFault({
-    client,
-    run,
-    spaceId,
-    outcomes,
-    log,
-  });
+  const generationFault = await readGenerationFault({ client, run, spaceId, outcomes, log });
   const generationCalls = await readGenerationCalls({
     traceEsClient,
     executionIds: generationUuidsOf(run),

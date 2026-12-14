@@ -292,9 +292,7 @@ export const getRunStepDefinition = ({
 
         return {
           // The failed run's uuid lets a consumer join its (refused or errored) generation call.
-          ...(knownExecutionUuid
-            ? { output: { execution_uuid: knownExecutionUuid, status: 'completed' as const } }
-            : {}),
+          ...(knownExecutionUuid ? { output: { execution_uuid: knownExecutionUuid } } : {}),
           error: new Error(
             error instanceof Error ? error.message : 'Attack Discovery run step failed'
           ),

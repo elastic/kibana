@@ -65,7 +65,7 @@ export const ATTACK_DISCOVERY_GENERATION_WORKFLOW = {
   id: ATTACK_DISCOVERY_GENERATION_WORKFLOW_ID,
   management: MANAGEMENT,
   pluginId: 'discoveries',
-  version: 3,
+  version: 4,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'generation.yaml');
   },

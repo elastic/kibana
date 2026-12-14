@@ -1096,6 +1096,7 @@ describe('getRunStepDefinition', () => {
       expect(result.output?.execution_uuid).toBe(
         mockExecuteGenerationWorkflow.mock.calls[0][0].executionUuid
       );
+      expect(result.output).not.toHaveProperty('status');
     });
   });
 

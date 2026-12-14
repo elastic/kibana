@@ -125,6 +125,38 @@ describe('readGenerationCalls', () => {
     expect(result.records.map(({ outcome }) => outcome)).toEqual(['ok', 'refused']);
   });
 
+  it('retries a single thrown search, then succeeds', async () => {
+    const search = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce({ hits: { hits: [spanDoc('a', 'ok')] } });
+    const result = await readGenerationCalls({
+      traceEsClient: { search } as never,
+      executionIds: ['a'],
+      expected: 1,
+      log,
+      attempts: 3,
+      delayMs: 0,
+    });
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(result.records).toHaveLength(1);
+    expect(result.unavailable).toBeUndefined();
+  });
+
+  it('reports unavailable when every attempt throws', async () => {
+    const search = jest.fn().mockRejectedValue(new Error('down'));
+    const result = await readGenerationCalls({
+      traceEsClient: { search } as never,
+      executionIds: ['a'],
+      expected: 1,
+      log,
+      attempts: 2,
+      delayMs: 0,
+    });
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(result.unavailable).toBe('down');
+  });
+
   it('gives up after the attempt budget and returns what it has', async () => {
     const search = jest.fn().mockResolvedValue({ hits: { hits: [spanDoc('a', 'ok')] } });
     const result = await readGenerationCalls({
