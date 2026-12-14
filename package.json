@@ -73,7 +73,7 @@
     "url": "https://github.com/elastic/kibana.git"
   },
   "engines": {
-    "node": "24.22.3",
+    "node": "24.24.0",
     "pnpm": "~12.17.0"
   },
   "resolutions": {
@@ -115,7 +115,7 @@
     "**/typescript": "6.0.3",
     "**/util": "0.12.5",
     "**/yauzl": "3.4.0",
-    "**/zod": "4.6.5",
+    "**/zod": "4.6.7",
     "@aws-sdk/client-bedrock-agent-runtime": "3.1156.0",
     "@aws-sdk/client-bedrock-runtime": "3.1156.0",
     "@aws-sdk/client-kendra": "3.1156.0",
@@ -1506,7 +1506,7 @@
     "constate": "3.3.3",
     "copy-to-clipboard": "3.3.3",
     "core-js": "3.50.0",
-    "cronstrue": "3.24.0",
+    "cronstrue": "3.51.0",
     "css-box-model": "1.2.1",
     "d3": "3.5.17",
     "d3-array": "2.12.1",
@@ -1673,7 +1673,7 @@
     "type-fest": "4.41.0",
     "typescript-fsa": "3.0.0",
     "typescript-fsa-reducers": "1.2.2",
-    "undici": "7.30.2",
+    "undici": "7.30.4",
     "unidiff": "1.0.4",
     "unified": "9.2.2",
     "use-resize-observer": "9.1.0",
@@ -1695,7 +1695,7 @@
     "yargs": "15.4.1",
     "yauzl": "3.4.0",
     "yazl": "3.3.1",
-    "zod": "4.6.5",
+    "zod": "4.6.7",
     "zod-to-json-schema": "3.25.0"
   },
   "devDependencies": {
@@ -2039,7 +2039,7 @@
     "@octokit/rest": "22.0.1",
     "@oxlint/plugins": "1.80.0",
     "@parcel/watcher": "2.5.1",
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.65.2",
     "@pmmmwh/react-refresh-webpack-plugin": "0.6.2",
     "@redocly/cli": "2.64.1",
     "@rsdoctor/rspack-plugin": "1.6.1",
@@ -2261,7 +2261,7 @@
     "picomatch": "4.0.7",
     "pirates": "4.0.7",
     "pixelmatch": "5.3.0",
-    "playwright": "1.64.1",
+    "playwright": "1.65.2",
     "pngjs": "7.0.0",
     "postcss": "8.5.28",
     "postcss-scss": "4.0.9",

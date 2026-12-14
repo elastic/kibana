@@ -14,6 +14,7 @@ import { findStepOutput } from '../workflow_runs';
 export const RULE_TUNING_REVIEW_WORKFLOW_ID = 'system-security-rule-tuning-review';
 export const APPLIED_TAG = 'detection-watch:tuning-applied';
 export const DISMISSED_TAG = 'detection-watch:tuning-dismissed';
+export const ACKNOWLEDGED_TAG = 'detection-watch:tuning-acknowledged';
 /** Written on every alert that reached a decision, next to the tag of the outcome. */
 export const REVIEWED_TAG = 'detection-watch:tuning-reviewed';
 

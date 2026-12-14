@@ -23,4 +23,7 @@ export const registerAlertZeroPublicStepDefinitions = (
   workflowsExtensions.registerStepDefinition(() =>
     import('./triage_decision_steps').then((m) => m.triageRevokeFpDecisionPublicStepDefinition)
   );
+  workflowsExtensions.registerStepDefinition(() =>
+    import('./remote_index_targets_step').then((m) => m.remoteIndexTargetsPublicStepDefinition)
+  );
 };
