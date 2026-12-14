@@ -65,11 +65,13 @@ const errorBudgetSchema = lazySchema(() =>
     .meta({ id: 'SLOErrorBudget', additionalProperties: true })
 );
 
-const statusSchema = z.enum(SLO_STATUS).meta({
-  id: 'SLOSummaryStatus',
-  description:
-    'The SLO status. `HEALTHY`: The SLI meets or exceeds the target. `DEGRADING`: The SLI is below the target, but some error budget remains. `VIOLATED`: The SLI is below the target, and the error budget is used up. `NO_DATA`: The source has no events in the time window.',
-});
+const statusSchema = lazySchema(() =>
+  z.enum(SLO_STATUS).meta({
+    id: 'SLOSummaryStatus',
+    description:
+      'The SLO status. `HEALTHY`: The SLI meets or exceeds the target. `DEGRADING`: The SLI is below the target, but some error budget remains. `VIOLATED`: The SLI is below the target, and the error budget is used up. `NO_DATA`: The source has no events in the time window.',
+  })
+);
 
 const summarySchema = lazySchema(() =>
   z
