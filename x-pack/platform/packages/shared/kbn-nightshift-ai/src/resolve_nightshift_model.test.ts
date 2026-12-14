@@ -244,8 +244,6 @@ describe('resolveNightshiftModel', () => {
         'configured-model'
       );
       expect(validateConnector).not.toHaveBeenCalled();
-      // The configured models already honor "Default connector only".
-      expect(getModelRestriction).not.toHaveBeenCalled();
     });
 
     it('uses the step default when the step has no registered feature', async () => {
@@ -271,52 +269,31 @@ describe('resolveNightshiftModel', () => {
       expect(getConfiguredModels).not.toHaveBeenCalled();
     });
 
-    it('ignores a requested model with "Default connector only" and uses the configured model', async () => {
+    it('ignores the configured models and blocks the step default with "Default connector only"', async () => {
       getConfiguredModels.mockResolvedValue(['platform-default']);
       getModelRestriction.mockResolvedValue({
         defaultOnly: true,
         defaultConnectorId: 'platform-default',
       });
-      const onFallback = jest.fn();
 
-      await expect(
-        resolve({
-          step: 'investigation',
-          requestedId: 'requested-model',
-          getConfiguredModels,
-          onFallback,
-        })
-      ).resolves.toBe('platform-default');
-      expect(onFallback).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: expect.stringContaining('Model "requested-model" is ignored'),
-        })
+      await expect(resolve({ step: 'investigation', getConfiguredModels })).rejects.toEqual(
+        new NightshiftModelBlockedError(NIGHTSHIFT_DEFAULT_MODELS.investigation, 'platform-default')
+      );
+      expect(getConfiguredModels).not.toHaveBeenCalled();
+    });
+
+    it('allows the step default when it is the default connector', async () => {
+      getModelRestriction.mockResolvedValue({
+        defaultOnly: true,
+        defaultConnectorId: NIGHTSHIFT_DEFAULT_MODELS.investigation,
+      });
+
+      await expect(resolve({ step: 'investigation', getConfiguredModels })).resolves.toBe(
+        NIGHTSHIFT_DEFAULT_MODELS.investigation
       );
     });
 
-    it('ignores a round model with "Default connector only" and uses the configured model', async () => {
-      getConfiguredModels.mockResolvedValue(['platform-default']);
-      getModelRestriction.mockResolvedValue({
-        defaultOnly: true,
-        defaultConnectorId: 'platform-default',
-      });
-
-      await expect(
-        resolve({ step: 'investigation', roundConnectorId: 'round-model', getConfiguredModels })
-      ).resolves.toBe('platform-default');
-    });
-
-    it('throws a named error with "Default connector only" when no default model exists', async () => {
-      getConfiguredModels.mockResolvedValue([]);
-      getModelRestriction.mockResolvedValue({ defaultOnly: true });
-
-      await expect(
-        resolve({ step: 'investigation', requestedId: 'requested-model', getConfiguredModels })
-      ).rejects.toEqual(new NightshiftNoModelAvailableError('investigation'));
-    });
-
-    it('still blocks an override for a step without a registered feature', async () => {
-      getConfiguredModels.mockResolvedValue(undefined);
+    it('blocks a requested model with "Default connector only"', async () => {
       getModelRestriction.mockResolvedValue({
         defaultOnly: true,
         defaultConnectorId: 'platform-default',

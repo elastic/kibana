@@ -41,7 +41,7 @@ export const InvestigationModelBanner = (): React.ReactElement | null => {
         title={TITLE}
         text={i18n.translate('xpack.nightshift.investigationModelBanner.description', {
           defaultMessage:
-            'Investigations run on {configuredModel} instead of {recommendedModel}, the model Nightshift is tuned for. Results can be less accurate. Pick the model of the Nightshift investigation step in Feature settings.',
+            'Investigations run on {configuredModel} instead of {recommendedModel}, the model Nightshift is tuned for, so they might not work as well. Pick the model of the Nightshift investigation step in Feature settings.',
           values: {
             configuredModel: configuredModelName,
             recommendedModel: recommendedModelName,

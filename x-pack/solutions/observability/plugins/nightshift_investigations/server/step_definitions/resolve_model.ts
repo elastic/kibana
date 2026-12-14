@@ -50,7 +50,7 @@ export const resolveModelStepDefinition = ({
           roundConnectorId: context.input.round_connector_id,
           onFallback: (reason) =>
             logger.warn(
-              `Nightshift round model is not used, using the configured model: ${reason.message}`
+              `Nightshift round model is unavailable, using the configured model: ${reason.message}`
             ),
         });
 
