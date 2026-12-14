@@ -53,6 +53,7 @@
     "@kbn/management-settings-ids",
     "@kbn/ai-assistant-common",
     "@kbn/deeplinks-workflows",
+    "@kbn/deeplinks-agent-builder",
     "@kbn/workflows",
     "@kbn/usage-api-plugin",
     "@kbn/workflows-management-plugin",

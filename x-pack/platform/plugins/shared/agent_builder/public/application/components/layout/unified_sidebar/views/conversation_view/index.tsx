@@ -43,6 +43,7 @@ import { useNavigation } from '../../../../../hooks/use_navigation';
 import { useValidateAgentId } from '../../../../../hooks/agents/use_validate_agent_id';
 import { useAgentBuilderAgents } from '../../../../../hooks/agents/use_agents';
 import { useLastAgentId } from '../../../../../hooks/use_last_agent_id';
+import { useContextAppLink } from '../../../../../hooks/use_context_app_link';
 import { useConversationList } from '../../../../../hooks/use_conversation_list';
 import { useConversationListMutations } from '../../../../../hooks/use_conversation_list_mutations';
 import { SidebarNavList } from '../../shared/sidebar_nav_list';
@@ -51,6 +52,8 @@ import { ConversationList } from './conversation_list';
 import { PinnedConversationList } from './pinned_conversation_list';
 import { ConversationSearchModal } from '../../../../conversations/conversation_search_modal';
 import { DROPPABLE_IDS } from './droppable_ids';
+
+const CONTEXT_NAV_ITEM_KEY = 'context';
 
 const agentsNavItem: SidebarNavItem = {
   label: i18n.translate('xpack.agentBuilder.sidebar.conversation.agents', {
@@ -192,7 +195,23 @@ export const ConversationSidebarView: React.FC = () => {
 
   const isNewConversationRoute = conversationId === 'new';
 
-  const navItems = useMemo(() => [agentsNavItem], []);
+  const contextAppLink = useContextAppLink();
+
+  const navItems = useMemo<SidebarNavItem[]>(
+    () =>
+      contextAppLink
+        ? [
+            agentsNavItem,
+            {
+              label: contextAppLink.title,
+              path: CONTEXT_NAV_ITEM_KEY,
+              href: contextAppLink.href,
+              icon: 'tableSparkles',
+            },
+          ]
+        : [agentsNavItem],
+    [contextAppLink]
+  );
 
   const isActive = (path: string) => pathname === path;
 

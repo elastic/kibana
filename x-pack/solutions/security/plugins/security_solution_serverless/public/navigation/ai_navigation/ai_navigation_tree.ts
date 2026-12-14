@@ -13,6 +13,7 @@ import { SecurityPageName } from '@kbn/security-solution-navigation';
 import { defaultNavigationTree } from '@kbn/security-solution-navigation/navigation_tree';
 import { i18nStrings, securityLink } from '@kbn/security-solution-navigation/links';
 import { getWorkflowsNavPanel } from '@kbn/deeplinks-workflows';
+import { getIsArcNavActive } from '@kbn/deeplinks-agent-builder';
 
 export const createAiNavigationTree = (
   core: CoreStart,
@@ -71,6 +72,7 @@ export const createAiNavigationTree = (
               {
                 icon: 'productAgent',
                 link: 'agent_builder' as AppDeepLinkId,
+                getIsActive: getIsArcNavActive,
               },
             ]
           : []),

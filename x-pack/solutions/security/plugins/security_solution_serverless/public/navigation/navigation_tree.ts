@@ -11,6 +11,7 @@ import { SecurityGroupName, SecurityPageName } from '@kbn/security-solution-navi
 import { i18nStrings, securityLink } from '@kbn/security-solution-navigation/links';
 import { defaultNavigationTree } from '@kbn/security-solution-navigation/navigation_tree';
 import { getWorkflowsNavPanel } from '@kbn/deeplinks-workflows';
+import { getIsArcNavActive } from '@kbn/deeplinks-agent-builder';
 
 import { type Services } from '../common/services';
 import { createManagementFooterItemsTree } from './management_footer_items';
@@ -24,6 +25,7 @@ export const createNavigationTree = async (
   const agentBuilderLink = {
     icon: 'productAgent',
     link: 'agent_builder' as AppDeepLinkId,
+    getIsActive: getIsArcNavActive,
   };
   const contextEngineLink = {
     icon: 'tableSparkles',

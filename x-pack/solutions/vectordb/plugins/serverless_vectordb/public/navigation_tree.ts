@@ -13,6 +13,7 @@ import type { CoreStart } from '@kbn/core/public';
 import { DATA_MANAGEMENT_NAV_ID } from '@kbn/deeplinks-management';
 import { i18n } from '@kbn/i18n';
 import { getWorkflowsNavPanel } from '@kbn/deeplinks-workflows';
+import { getIsArcNavActive } from '@kbn/deeplinks-agent-builder';
 
 function isEditingFromDashboard(
   location: Location,
@@ -73,6 +74,7 @@ export function createNavigationTree({
         breadcrumbStatus: 'hidden',
       },
       {
+        getIsActive: getIsArcNavActive,
         icon: 'productAgent',
         link: 'agent_builder',
       },

@@ -36,6 +36,7 @@
     "@kbn/core-application-browser",
     "@kbn/deeplinks-management",
     "@kbn/deeplinks-workflows",
+    "@kbn/deeplinks-agent-builder",
     "@kbn/data-views-plugin",
     "@kbn/navigation-plugin",
     "@kbn/scout",

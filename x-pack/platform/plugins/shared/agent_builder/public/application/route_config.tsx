@@ -308,6 +308,8 @@ export interface SidebarNavItem {
   label: string;
   path: string;
   icon?: string;
+  /** Set for a link that leaves this app. The item then renders as a plain anchor to this URL. */
+  href?: string;
 }
 
 const isRouteEnabled = (route: RouteDefinition, config: RouteAccessConfig): boolean => {

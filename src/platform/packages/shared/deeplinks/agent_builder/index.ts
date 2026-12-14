@@ -8,4 +8,5 @@
  */
 
 export { AGENT_BUILDER_APP_ID, AGENT_BUILDER_MANAGE_PATHS } from './constants';
+export { getIsArcNavActive } from './get_is_arc_nav_active';
 export type { DeepLinkId } from './deep_links';
