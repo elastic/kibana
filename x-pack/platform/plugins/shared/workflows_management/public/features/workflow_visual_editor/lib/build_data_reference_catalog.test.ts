@@ -721,6 +721,70 @@ describe('buildDataReferenceCatalog keys that contain a dot', () => {
   });
 });
 
+describe('buildDataReferenceCatalog page trigger', () => {
+  const pageTrigger = {
+    type: 'page',
+    id: 'default',
+    title: 'Report an incident',
+    inputs: {
+      properties: { summary: { type: 'string' }, severity: { type: 'number' } },
+      required: ['summary'],
+    },
+  };
+  const catalogFor = (triggers: unknown[]) => {
+    const definition = {
+      version: '1',
+      name: 'Page workflow',
+      enabled: true,
+      triggers,
+      steps: [{ name: 'log', type: 'console', with: { message: 'x' } }],
+    } as unknown as WorkflowYaml;
+    return buildDataReferenceCatalog({
+      registry: emptyRegistry,
+      definition,
+      currentStepName: 'log',
+      connectors: [],
+    });
+  };
+  const pathsOf = (catalog: ReturnType<typeof buildDataReferenceCatalog>): string[] =>
+    catalog.groups
+      .flatMap((group) => group.items)
+      .flatMap(function flatten(item: DataReferenceItem): DataReferenceItem[] {
+        return [item, ...(item.children ?? []).flatMap(flatten)];
+      })
+      .map((item) => item.path);
+
+  it('offers the submitted fields under page.inputs, apart from inputs', () => {
+    const paths = pathsOf(catalogFor([pageTrigger]));
+
+    expect(paths).toEqual(expect.arrayContaining(['page.inputs.summary', 'page.inputs.severity']));
+    expect(paths).not.toContain('inputs.summary');
+    expect(
+      liquid.parseAndRenderSync('{{ page.inputs.summary }}', {
+        page: { inputs: { summary: 'db down' } },
+      })
+    ).toBe('db down');
+  });
+
+  it('offers them under the page trigger when there are several triggers', () => {
+    const catalog = catalogFor([{ type: 'manual' }, pageTrigger]);
+    const page = catalog.groups
+      .find((group) => group.id === 'triggers')
+      ?.items.find((item) => item.label === 'Page');
+
+    expect(
+      pathsOf({ ...catalog, groups: catalog.groups.filter((g) => g.id === 'triggers') })
+    ).toContain('page.inputs.summary');
+    expect(page?.isEntity).toBe(true);
+  });
+
+  it('offers no page rows for a workflow without a page trigger', () => {
+    expect(pathsOf(catalogFor([{ type: 'manual' }])).some((path) => path.startsWith('page'))).toBe(
+      false
+    );
+  });
+});
+
 describe('buildDataReferenceCatalog from the resolver the YAML editor uses', () => {
   const registry: WorkflowContextRegistry = {
     getStepOutput: (type) =>
