@@ -28,6 +28,7 @@ import { parseCreatedAt } from '../common/parse_created_at';
 import { getFullCloudUrl, withTargetOrganization } from '../common/utils';
 import { readInstanceSizeMb } from './env';
 import { defineRoutes } from './routes';
+import { resolveProjectsApiUrl } from './routes/projects_route';
 import type { CloudRequestHandlerContext } from './routes/types';
 import { cloudOnboardingQuerySchema } from './routes/onboarding_query_schema';
 import { CLOUD_DATA_SAVED_OBJECT_TYPE, setupSavedObjects } from './saved_objects';
@@ -370,6 +371,14 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
       logger: this.logger,
       router,
       elasticsearchUrl,
+      projectSwitcher: {
+        enabled: this.config.serverless?.project_switcher?.enabled ?? false,
+        isServerless: isServerlessEnabled,
+        apiUrl: resolveProjectsApiUrl({
+          apiUrl: this.config.serverless?.project_switcher?.api_url,
+          baseUrl: this.config.base_url,
+        }),
+      },
     });
 
     setupSavedObjects(core.savedObjects, this.logger);
