@@ -26,6 +26,11 @@ export default function (providerContext: FtrProviderContext) {
   const privilegeTestPkgVersion = '1.0.0';
 
   function buildPackageZipWithAssetType(assetType: string, assetContent: object): Buffer {
+    return buildPackageZipWithFiles({ [`kibana/${assetType}/test-asset.json`]: assetContent });
+  }
+
+  // `files` maps a path inside the package to the JSON content of that file.
+  function buildPackageZipWithFiles(files: Record<string, object>): Buffer {
     const pkgKey = `${privilegeTestPkgName}-${privilegeTestPkgVersion}`;
     const zip = new AdmZip();
     zip.addFile(
@@ -46,10 +51,9 @@ export default function (providerContext: FtrProviderContext) {
         ].join('\n')
       )
     );
-    zip.addFile(
-      `${pkgKey}/kibana/${assetType}/test-asset.json`,
-      Buffer.from(JSON.stringify(assetContent))
-    );
+    for (const [path, content] of Object.entries(files)) {
+      zip.addFile(`${pkgKey}/${path}`, Buffer.from(JSON.stringify(content)));
+    }
     return zip.toBuffer();
   }
 
@@ -141,6 +145,126 @@ export default function (providerContext: FtrProviderContext) {
         },
       });
       expect(installRecord.hits.total).to.equal(0);
+    });
+
+    describe('other Kibana assets and Elasticsearch assets', () => {
+      const dashboardAsset = {
+        id: 'preflight-authz-test-dashboard',
+        type: 'dashboard',
+        attributes: {
+          title: 'Preflight authz test dashboard',
+          description: '',
+          hits: 0,
+          kibanaSavedObjectMeta: {
+            searchSourceJSON: '{"filter":[],"query":{"language":"kuery","query":""}}',
+          },
+          optionsJSON: '{"darkTheme":false}',
+          panelsJSON: '[]',
+          timeRestore: false,
+          version: 1,
+        },
+        references: [],
+      };
+      const dashboardFiles = { 'kibana/dashboard/test-dashboard.json': dashboardAsset };
+      const ilmPolicyFiles = {
+        'elasticsearch/ilm_policy/preflight_authz_test_policy.json': {
+          policy: { phases: { hot: { actions: {} } } },
+        },
+      };
+      // The content is not read: the preflight rejects the upload before anything is installed.
+      const mlModelFiles = {
+        'elasticsearch/ml_model/preflight_authz_test_model.json': { description: 'test model' },
+      };
+
+      const uploadAs = (user: { username: string; password: string }, buf: Buffer) =>
+        supertestWithoutAuth
+          .post(`/api/fleet/epm/packages`)
+          .auth(user.username, user.password)
+          .set('kbn-xsrf', 'xxxx')
+          .type('application/zip')
+          .send(buf);
+
+      it('rejects a dashboard for a Fleet-only user — 403 naming the saved object type, before any install writes', async () => {
+        const buf = buildPackageZipWithFiles(dashboardFiles);
+
+        const { body } = await uploadAs(testUsers.fleet_all_int_all, buf).expect(403);
+
+        expect(body.message).to.contain('Insufficient privileges to upload this package');
+        expect(body.message).to.contain('write access to "dashboard" saved objects');
+
+        const installRecord = await esClient.search({
+          index: INGEST_SAVED_OBJECT_INDEX,
+          size: 0,
+          rest_total_hits_as_int: true,
+          query: {
+            bool: {
+              filter: [{ term: { 'epm-packages.name': privilegeTestPkgName } }],
+            },
+          },
+        });
+        expect(installRecord.hits.total).to.equal(0);
+      });
+
+      it('rejects an ILM policy for a Fleet-only user — 403 naming the cluster privilege', async () => {
+        const buf = buildPackageZipWithFiles(ilmPolicyFiles);
+
+        const { body } = await uploadAs(testUsers.fleet_all_int_all, buf).expect(403);
+
+        expect(body.message).to.contain('Elasticsearch cluster privilege "manage_ilm"');
+      });
+
+      it('rejects an ML model for a Fleet-only user — 403 naming the cluster privilege', async () => {
+        const buf = buildPackageZipWithFiles(mlModelFiles);
+
+        const { body } = await uploadAs(testUsers.fleet_all_int_all, buf).expect(403);
+
+        expect(body.message).to.contain('Elasticsearch cluster privilege "manage_ml"');
+      });
+
+      it('rejects an ML module for a Fleet-only user — 403 naming the ML privilege', async () => {
+        const buf = buildPackageZipWithFiles({
+          'kibana/ml_module/test-module.json': {
+            id: 'preflight-authz-test-module',
+            type: 'ml-module',
+            attributes: { title: 'Preflight authz test module' },
+          },
+        });
+
+        const { body } = await uploadAs(testUsers.fleet_all_int_all, buf).expect(403);
+
+        expect(body.message).to.contain('Kibana API privilege "ml:canCreateJob"');
+        expect(body.message).to.not.contain('"ml-module" saved objects');
+      });
+
+      it('lists every missing privilege at once', async () => {
+        const buf = buildPackageZipWithFiles({ ...dashboardFiles, ...ilmPolicyFiles });
+
+        const { body } = await uploadAs(testUsers.fleet_all_int_all, buf).expect(403);
+
+        expect(body.message).to.contain('write access to "dashboard" saved objects');
+        expect(body.message).to.contain('Elasticsearch cluster privilege "manage_ilm"');
+      });
+
+      it('only lists what is still missing', async () => {
+        const buf = buildPackageZipWithFiles({ ...dashboardFiles, ...ilmPolicyFiles });
+
+        const { body } = await uploadAs(testUsers.fleet_all_int_all_dashboard_all, buf).expect(403);
+
+        expect(body.message).to.not.contain('"dashboard" saved objects');
+        expect(body.message).to.contain('Elasticsearch cluster privilege "manage_ilm"');
+      });
+
+      it('allows a dashboard for a user with Fleet + Dashboard all — 200', async () => {
+        const buf = buildPackageZipWithFiles(dashboardFiles);
+
+        await uploadAs(testUsers.fleet_all_int_all_dashboard_all, buf).expect(200);
+      });
+
+      it('allows an ILM policy for a user with Fleet + manage_ilm — 200', async () => {
+        const buf = buildPackageZipWithFiles(ilmPolicyFiles);
+
+        await uploadAs(testUsers.fleet_all_int_all_manage_ilm, buf).expect(200);
+      });
     });
 
     it('allows upload of package with security_rule asset for user with Fleet + SIEM all — 200', async () => {

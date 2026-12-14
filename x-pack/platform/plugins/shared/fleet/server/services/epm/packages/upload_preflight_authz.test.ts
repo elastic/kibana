@@ -6,8 +6,9 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+import type { CheckPrivilegesPayload } from '@kbn/security-plugin-types-server';
 
-import { KibanaAssetType } from '../../../types';
+import { KibanaAssetType, KibanaSavedObjectType } from '../../../types';
 import { FleetUnauthorizedError } from '../../../errors';
 import { appContextService } from '../../app_context';
 import { traverseArchiveEntries } from '../archive';
@@ -61,8 +62,24 @@ function mockTraverseEntries(entries: Array<{ path: string; buffer?: Buffer }>) 
   );
 }
 
-function makeSecurity(hasAllRequested: boolean, missingPrivileges: string[] = []) {
-  const kibanaPrivileges = missingPrivileges.map((p) => ({ privilege: p, authorized: false }));
+type MissingKibanaPrivilege = string | { privilege: string; resource?: string };
+
+const ALL_ES_PRIVILEGES_GRANTED = {
+  hasAllRequested: true,
+  privileges: { elasticsearch: { cluster: [], index: {} } },
+};
+
+function makeSecurity(
+  hasAllRequested: boolean,
+  missingPrivileges: MissingKibanaPrivilege[] = [],
+  {
+    useRbac = true,
+    esResult = ALL_ES_PRIVILEGES_GRANTED,
+  }: { useRbac?: boolean; esResult?: Record<string, unknown> } = {}
+) {
+  const kibanaPrivileges = missingPrivileges.map((p) =>
+    typeof p === 'string' ? { privilege: p, authorized: false } : { ...p, authorized: false }
+  );
   return {
     authz: {
       actions: {
@@ -72,12 +89,22 @@ function makeSecurity(hasAllRequested: boolean, missingPrivileges: string[] = []
         ui: {
           get: (...parts: string[]) => `ui:${parts.join('/')}`,
         },
+        savedObject: {
+          get: (type: string, operation: string) => `saved_object:${type}/${operation}`,
+        },
       },
+      mode: { useRbacForRequest: jest.fn().mockReturnValue(useRbac) },
       checkPrivilegesWithRequest: jest.fn().mockReturnValue({
-        atSpaces: jest.fn().mockResolvedValue({
-          hasAllRequested,
-          privileges: { kibana: kibanaPrivileges },
-        }),
+        // The Elasticsearch privileges are checked in a call of their own, in the request space.
+        atSpaces: jest
+          .fn()
+          .mockImplementation(async (_spaceIds: string[], payload: CheckPrivilegesPayload) =>
+            payload.elasticsearch
+              ? esResult
+              : { hasAllRequested, privileges: { kibana: kibanaPrivileges } }
+          ),
+        // Never expected: asked globally, the Kibana login action fails for space-restricted roles.
+        globally: jest.fn(),
       }),
     },
   };
@@ -89,8 +116,8 @@ function makeSecurityGranting(granted: string[]) {
   security.authz.checkPrivilegesWithRequest = jest.fn().mockReturnValue({
     atSpaces: jest
       .fn()
-      .mockImplementation(async (_spaces: string[], req: { kibana: string[] }) => ({
-        hasAllRequested: req.kibana.every((a) => granted.includes(a)),
+      .mockImplementation(async (_spaces: string[], req: { kibana?: string[] }) => ({
+        hasAllRequested: (req.kibana ?? []).every((a) => granted.includes(a)),
         privileges: { kibana: [] },
       })),
   });
@@ -832,7 +859,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     const installation = {
       attributes: {
         installed_kibana_space_id: mockSpaceId,
-        installed_kibana: [{ id: 'my-dashboard', type: 'dashboard', version: 1 }],
+        installed_kibana: [],
         additional_spaces_installed_kibana: {},
       },
     } as any;
@@ -938,7 +965,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     const installation = {
       attributes: {
         installed_kibana_space_id: mockSpaceId,
-        installed_kibana: [{ id: 'my-dashboard', type: 'dashboard', version: 1 }],
+        installed_kibana: [],
         additional_spaces_installed_kibana: {
           'space-a': [{ id: 'old-rule', type: 'security-rule', version: 1 }],
         },
@@ -982,7 +1009,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     const installation = {
       attributes: {
         installed_kibana_space_id: mockSpaceId,
-        installed_kibana: [{ id: 'dash-1', type: 'dashboard', version: 1 }],
+        installed_kibana: [],
         additional_spaces_installed_kibana: {
           'space-a': [{ id: 'old-rule', type: 'security-rule', version: 1 }],
           'space-b': [{ id: 'old-prompt', type: 'security-ai-prompt', version: 1 }],
@@ -1019,9 +1046,9 @@ describe('checkUploadPackageAssetPrivileges', () => {
     const installation = {
       attributes: {
         installed_kibana_space_id: mockSpaceId,
-        installed_kibana: [{ id: 'dash-1', type: 'dashboard', version: 1 }],
+        installed_kibana: [],
         additional_spaces_installed_kibana: {
-          'space-a': [{ id: 'dash-2', type: 'dashboard', version: 1 }],
+          'space-a': [],
         },
       },
     } as any;
@@ -1135,7 +1162,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     const installation = {
       attributes: {
         installed_kibana_space_id: mockSpaceId,
-        installed_kibana: [{ id: 'my-dashboard', type: 'dashboard', version: 1 }],
+        installed_kibana: [],
         additional_spaces_installed_kibana: {
           'space-a': [{ id: 'ml-rule-in-space-a', type: 'security-rule', version: 1 }],
         },
@@ -1173,7 +1200,7 @@ describe('checkUploadPackageAssetPrivileges', () => {
     const installation = {
       attributes: {
         installed_kibana_space_id: mockSpaceId,
-        installed_kibana: [{ id: 'my-dashboard', type: 'dashboard', version: 1 }],
+        installed_kibana: [],
         additional_spaces_installed_kibana: {
           'space-a': [{ id: 'some-rule', type: 'security-rule', version: 1 }],
         },
@@ -1363,5 +1390,606 @@ describe('checkUploadPackageAssetPrivileges', () => {
         kibana: expect.arrayContaining(['ui:siemV2/crud', 'api:ml:canCreateJob']),
       })
     );
+  });
+});
+
+describe('collectArchiveSignals — assets that are not gated by an API privilege', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('records the saved-object type of every other Kibana asset', async () => {
+    mockTraverseEntries([
+      { path: 'mypackage-1.0.0/kibana/dashboard/my-dashboard.json' },
+      { path: 'mypackage-1.0.0/kibana/lens/my-lens.json' },
+      { path: 'mypackage-1.0.0/kibana/tag/my-tag.json' },
+      { path: 'mypackage-1.0.0/kibana/osquery_saved_query/my-query.json' },
+    ]);
+
+    const signals = await collectArchiveSignals(mockArchiveBuffer, mockContentType);
+
+    expect([...(signals.savedObjectTypesFound ?? [])].sort()).toEqual([
+      KibanaSavedObjectType.dashboard,
+      KibanaSavedObjectType.lens,
+      KibanaSavedObjectType.osquerySavedQuery,
+      KibanaSavedObjectType.tag,
+    ]);
+    expect(signals.gatedTypesFound.size).toBe(0);
+  });
+
+  it('keeps API-gated types out of the saved-object types', async () => {
+    mockTraverseEntries([
+      { path: 'mypackage-1.0.0/kibana/security_rule/my-rule.json' },
+      { path: 'mypackage-1.0.0/kibana/security_ai_prompt/my-prompt.json' },
+    ]);
+
+    const signals = await collectArchiveSignals(mockArchiveBuffer, mockContentType);
+
+    expect(signals.gatedTypesFound.size).toBe(2);
+    expect(signals.savedObjectTypesFound?.size).toBe(0);
+  });
+
+  it('records ML modules separately from the other saved-object types', async () => {
+    mockTraverseEntries([
+      { path: 'mypackage-1.0.0/kibana/ml_module/my-module.json' },
+      { path: 'mypackage-1.0.0/kibana/dashboard/my-dashboard.json' },
+    ]);
+
+    const signals = await collectArchiveSignals(mockArchiveBuffer, mockContentType);
+
+    expect(signals.hasMlModuleAssets).toBe(true);
+    expect([...(signals.savedObjectTypesFound ?? [])]).toEqual([KibanaSavedObjectType.dashboard]);
+  });
+
+  it('ignores unknown asset folders, prototype keys and directory entries', async () => {
+    mockTraverseEntries([
+      { path: 'mypackage-1.0.0/kibana/not_an_asset_type/file.json' },
+      { path: 'mypackage-1.0.0/kibana/constructor/file.json' },
+      { path: 'mypackage-1.0.0/kibana/__proto__/file.json' },
+      { path: 'mypackage-1.0.0/kibana/dashboard/' },
+      { path: 'mypackage-1.0.0/elasticsearch/ilm_policy/' },
+    ]);
+
+    const signals = await collectArchiveSignals(mockArchiveBuffer, mockContentType);
+
+    expect(signals.savedObjectTypesFound?.size).toBe(0);
+    expect(signals.hasIlmPolicies).toBe(false);
+  });
+
+  it('detects top-level ILM policies and ML models but not data stream scoped ILM', async () => {
+    mockTraverseEntries([
+      { path: 'mypackage-1.0.0/data_stream/logs/elasticsearch/ilm/policy.json' },
+    ]);
+    const scoped = await collectArchiveSignals(mockArchiveBuffer, mockContentType);
+    expect(scoped.hasIlmPolicies).toBe(false);
+    expect(scoped.hasMlModels).toBe(false);
+
+    mockTraverseEntries([
+      { path: 'mypackage-1.0.0/elasticsearch/ilm_policy/logs.json' },
+      { path: 'mypackage-1.0.0/elasticsearch/ml_model/my_model.json' },
+    ]);
+    const topLevel = await collectArchiveSignals(mockArchiveBuffer, mockContentType);
+    expect(topLevel.hasIlmPolicies).toBe(true);
+    expect(topLevel.hasMlModels).toBe(true);
+  });
+
+  it('picks the installer predicate, not the service folder, for Elasticsearch assets', async () => {
+    mockTraverseEntries([{ path: 'mypackage-1.0.0/kibana/ilm_policy/logs.json' }]);
+
+    const signals = await collectArchiveSignals(mockArchiveBuffer, mockContentType);
+
+    expect(signals.hasIlmPolicies).toBe(true);
+  });
+});
+
+describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch assets', () => {
+  const DASHBOARD_ACTIONS = [
+    'saved_object:dashboard/bulk_create',
+    'saved_object:dashboard/bulk_update',
+    'saved_object:dashboard/bulk_delete',
+  ];
+
+  const dashboardSignals = {
+    gatedTypesFound: new Set<KibanaAssetType>(),
+    hasMlSecurityRules: false,
+    savedObjectTypesFound: new Set([KibanaSavedObjectType.dashboard]),
+  };
+
+  const emptySignals = { gatedTypesFound: new Set<KibanaAssetType>(), hasMlSecurityRules: false };
+
+  const check = (overrides: Record<string, unknown> = {}) =>
+    checkUploadPackageAssetPrivileges({
+      request: mockRequest,
+      archiveSignals: dashboardSignals,
+      spaceId: mockSpaceId,
+      pkgName: 'mypackage',
+      installation: undefined,
+      savedObjectsClient: mockSavedObjectsClient,
+      ...overrides,
+    } as any);
+
+  const checker = (security: ReturnType<typeof makeSecurity>) =>
+    security.authz.checkPrivilegesWithRequest.mock.results[0].value;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSavedObjectsClient.bulkGet.mockResolvedValue({ saved_objects: [] });
+  });
+
+  describe('Kibana saved objects', () => {
+    it('requires write access to the saved-object type of every other asset', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await expect(check()).resolves.toEqual([mockSpaceId]);
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+        kibana: DASHBOARD_ACTIONS,
+      });
+      expect(checker(security).atSpaces).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects with an error naming the missing saved-object type', async () => {
+      const security = makeSecurity(false, DASHBOARD_ACTIONS);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      const error = await check().catch((e) => e);
+
+      expect(error).toBeInstanceOf(FleetUnauthorizedError);
+      expect(error.message).toBe(
+        'Insufficient privileges to upload this package. Missing: write access to "dashboard" saved objects in this space.'
+      );
+    });
+
+    it('lists every missing privilege at once, API privileges included', async () => {
+      const security = makeSecurity(false, ['api:elasticAssistant', ...DASHBOARD_ACTIONS]);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      const error = await check({
+        archiveSignals: {
+          ...dashboardSignals,
+          gatedTypesFound: new Set([KibanaAssetType.securityAIPrompt]),
+        },
+      }).catch((e) => e);
+
+      expect(error.message).toBe(
+        'Insufficient privileges to upload this package. Missing: Kibana API privilege "elasticAssistant" in this space; write access to "dashboard" saved objects in this space.'
+      );
+    });
+
+    it('reports other spaces without revealing their ids', async () => {
+      const security = makeSecurity(false, [
+        { privilege: 'saved_object:dashboard/bulk_create', resource: 'secret-space' },
+      ]);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      const error = await check({
+        installation: {
+          attributes: {
+            installed_kibana_space_id: mockSpaceId,
+            installed_kibana: [],
+            additional_spaces_installed_kibana: { 'secret-space': [] },
+          },
+        },
+      }).catch((e) => e);
+
+      expect(error).toBeInstanceOf(FleetUnauthorizedError);
+      expect(error.message).toBe(
+        'Insufficient privileges to upload this package. Missing: write access to "dashboard" saved objects in other spaces this package is installed in.'
+      );
+      expect(error.message).not.toContain('secret-space');
+    });
+
+    it('checks every space the package is installed in', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({
+        installation: {
+          attributes: {
+            installed_kibana_space_id: mockSpaceId,
+            installed_kibana: [],
+            additional_spaces_installed_kibana: { 'space-a': [], 'space-b': [] },
+          },
+        },
+      });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledTimes(1);
+      expect(checker(security).atSpaces).toHaveBeenCalledWith(
+        expect.arrayContaining([mockSpaceId, 'space-a', 'space-b']),
+        { kibana: DASHBOARD_ACTIONS }
+      );
+    });
+
+    it('gates an upgrade by the types already installed, even if the archive has none', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({
+        archiveSignals: emptySignals,
+        installation: {
+          attributes: {
+            installed_kibana_space_id: mockSpaceId,
+            installed_kibana: [{ id: 'old-dashboard', type: 'dashboard', version: 1 }],
+            additional_spaces_installed_kibana: {},
+          },
+        },
+      });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+        kibana: DASHBOARD_ACTIONS,
+      });
+    });
+
+    it('ignores installed refs of a type Fleet does not manage', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await expect(
+        check({
+          archiveSignals: emptySignals,
+          installation: {
+            attributes: {
+              installed_kibana_space_id: mockSpaceId,
+              installed_kibana: [{ id: 'x', type: 'constructor', version: 1 }],
+              additional_spaces_installed_kibana: {},
+            },
+          },
+        })
+      ).resolves.toEqual([]);
+
+      expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+    });
+
+    it('does not check saved-object types when RBAC does not apply to the request', async () => {
+      const security = makeSecurity(false, DASHBOARD_ACTIONS, { useRbac: false });
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await expect(check()).resolves.toEqual([]);
+
+      expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+    });
+
+    it('still checks the API-gated types when RBAC does not apply, but not the other assets', async () => {
+      const security = makeSecurity(true, [], { useRbac: false });
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({
+        archiveSignals: {
+          ...dashboardSignals,
+          gatedTypesFound: new Set([KibanaAssetType.securityAIPrompt]),
+        },
+      });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+        kibana: ['api:elasticAssistant'],
+      });
+    });
+
+    it('does not block uploads of other assets when the security plugin is disabled', async () => {
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(undefined);
+
+      await expect(check()).resolves.toEqual([]);
+    });
+
+    it('still fails closed for API-gated types when the security plugin is disabled', async () => {
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(undefined);
+
+      await expect(
+        check({
+          archiveSignals: {
+            ...dashboardSignals,
+            gatedTypesFound: new Set([KibanaAssetType.securityAIPrompt]),
+          },
+        })
+      ).rejects.toThrow(FleetUnauthorizedError);
+    });
+  });
+
+  describe('ML modules', () => {
+    const mlModuleSignals = { ...emptySignals, hasMlModuleAssets: true };
+
+    it('asks for the ML API privilege, not saved-object write access', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({ archiveSignals: mlModuleSignals });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+        kibana: ['api:ml:canCreateJob'],
+      });
+    });
+
+    it('names the missing ML privilege', async () => {
+      const security = makeSecurity(false, ['api:ml:canCreateJob']);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      const error = await check({ archiveSignals: mlModuleSignals }).catch((e) => e);
+
+      expect(error).toBeInstanceOf(FleetUnauthorizedError);
+      expect(error.message).toBe(
+        'Insufficient privileges to upload this package. Missing: Kibana API privilege "ml:canCreateJob" in this space.'
+      );
+    });
+
+    it('asks for the ML privilege once when an ML security rule needs it as well', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({
+        archiveSignals: {
+          gatedTypesFound: new Set([KibanaAssetType.securityRule]),
+          hasMlSecurityRules: true,
+          hasMlModuleAssets: true,
+        },
+      });
+
+      const [, payload] = checker(security).atSpaces.mock.calls[0];
+      expect(
+        payload.kibana.filter((action: string) => action === 'api:ml:canCreateJob')
+      ).toHaveLength(1);
+    });
+
+    it('gates an upgrade by the ML modules already installed', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({
+        archiveSignals: emptySignals,
+        installation: {
+          attributes: {
+            installed_kibana_space_id: mockSpaceId,
+            installed_kibana: [{ id: 'old-module', type: 'ml-module', version: 1 }],
+            additional_spaces_installed_kibana: {},
+          },
+        },
+      });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+        kibana: ['api:ml:canCreateJob'],
+      });
+    });
+
+    it('checks the ML privilege in every space the package is installed in', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({
+        archiveSignals: mlModuleSignals,
+        installation: {
+          attributes: {
+            installed_kibana_space_id: mockSpaceId,
+            installed_kibana: [],
+            additional_spaces_installed_kibana: { 'space-a': [] },
+          },
+        },
+      });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith(
+        expect.arrayContaining([mockSpaceId, 'space-a']),
+        { kibana: ['api:ml:canCreateJob'] }
+      );
+    });
+
+    it('does not check ML modules when RBAC does not apply or there is no security plugin', async () => {
+      const noRbac = makeSecurity(false, [], { useRbac: false });
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(noRbac);
+      await expect(check({ archiveSignals: mlModuleSignals })).resolves.toEqual([]);
+      expect(noRbac.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(undefined);
+      await expect(check({ archiveSignals: mlModuleSignals })).resolves.toEqual([]);
+    });
+  });
+
+  describe('Elasticsearch assets', () => {
+    it('requires manage_ilm for top-level ILM policies', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({ archiveSignals: { ...emptySignals, hasIlmPolicies: true } });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+        elasticsearch: { cluster: ['manage_ilm'], index: {} },
+      });
+    });
+
+    it('requires manage_ml for ML models', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({ archiveSignals: { ...emptySignals, hasMlModels: true } });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+        elasticsearch: { cluster: ['manage_ml'], index: {} },
+      });
+    });
+
+    it('checks the Elasticsearch privileges in the request space, never globally', async () => {
+      // Asked globally, the Kibana login action fails for a role limited to some spaces even when
+      // it holds every Elasticsearch privilege.
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({
+        spaceId: 'restricted-space',
+        archiveSignals: { ...emptySignals, hasIlmPolicies: true },
+      });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith(['restricted-space'], {
+        elasticsearch: { cluster: ['manage_ilm'], index: {} },
+      });
+      expect(checker(security).globally).not.toHaveBeenCalled();
+    });
+
+    it('rejects with the missing cluster privilege and why it is needed', async () => {
+      const security = makeSecurity(true, [], {
+        esResult: {
+          hasAllRequested: false,
+          privileges: {
+            elasticsearch: {
+              cluster: [
+                { privilege: 'manage_ilm', authorized: false },
+                { privilege: 'manage_ml', authorized: true },
+              ],
+              index: {},
+            },
+          },
+        },
+      });
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      const error = await check({
+        archiveSignals: { ...emptySignals, hasIlmPolicies: true, hasMlModels: true },
+      }).catch((e) => e);
+
+      expect(error).toBeInstanceOf(FleetUnauthorizedError);
+      expect(error.message).toBe(
+        'Insufficient privileges to upload this package. Missing: Elasticsearch cluster privilege "manage_ilm" (to install ILM policies).'
+      );
+    });
+
+    it('reports Kibana and Elasticsearch privileges together', async () => {
+      const security = makeSecurity(false, DASHBOARD_ACTIONS, {
+        esResult: {
+          hasAllRequested: false,
+          privileges: {
+            elasticsearch: {
+              cluster: [{ privilege: 'manage_ilm', authorized: false }],
+              index: {},
+            },
+          },
+        },
+      });
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      const error = await check({
+        archiveSignals: { ...dashboardSignals, hasIlmPolicies: true },
+      }).catch((e) => e);
+
+      expect(error.message).toBe(
+        'Insufficient privileges to upload this package. Missing: write access to "dashboard" saved objects in this space; Elasticsearch cluster privilege "manage_ilm" (to install ILM policies).'
+      );
+    });
+
+    it('gates an upgrade by the Elasticsearch assets already installed', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({
+        archiveSignals: emptySignals,
+        installation: {
+          attributes: {
+            installed_kibana_space_id: mockSpaceId,
+            installed_kibana: [],
+            installed_es: [
+              { id: 'old_policy', type: 'ilm_policy' },
+              { id: 'old_model', type: 'ml_model' },
+              { id: 'logs-mypackage.data-1.0.0', type: 'ingest_pipeline' },
+            ],
+            additional_spaces_installed_kibana: {},
+          },
+        },
+      });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+        elasticsearch: { cluster: ['manage_ilm', 'manage_ml'], index: {} },
+      });
+    });
+
+    it('does not gate package-scoped Elasticsearch assets', async () => {
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await expect(
+        check({
+          archiveSignals: emptySignals,
+          installation: {
+            attributes: {
+              installed_kibana_space_id: mockSpaceId,
+              installed_kibana: [],
+              installed_es: [
+                { id: 'logs-mypackage.data-1.0.0', type: 'ingest_pipeline' },
+                { id: 'mypackage-policy', type: 'data_stream_ilm_policy' },
+                { id: 'logs-mypackage.data', type: 'index_template' },
+              ],
+              additional_spaces_installed_kibana: {},
+            },
+          },
+        })
+      ).resolves.toEqual([]);
+
+      expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+    });
+
+    it('does not check Elasticsearch privileges when RBAC does not apply', async () => {
+      const security = makeSecurity(true, [], { useRbac: false });
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await expect(
+        check({ archiveSignals: { ...emptySignals, hasIlmPolicies: true } })
+      ).resolves.toEqual([]);
+
+      expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('naming what is missing for a Security rule upload', () => {
+    const ruleSignals = {
+      gatedTypesFound: new Set([KibanaAssetType.securityRule]),
+      hasMlSecurityRules: false,
+    };
+
+    it('names the Security write access when none of the alternatives is granted', async () => {
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(makeSecurityGranting([]));
+
+      const error = await check({ archiveSignals: ruleSignals }).catch((e) => e);
+
+      expect(error).toBeInstanceOf(FleetUnauthorizedError);
+      expect(error.message).toBe(
+        'Insufficient privileges to upload this package. Missing: write access to the Security feature in this space.'
+      );
+    });
+
+    it('names the Security write access when only the "all of" part is granted', async () => {
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(
+        makeSecurityGranting(['api:ml:canCreateJob'])
+      );
+
+      const error = await check({
+        archiveSignals: { ...ruleSignals, hasMlSecurityRules: true },
+      }).catch((e) => e);
+
+      expect(error.message).toBe(
+        'Insufficient privileges to upload this package. Missing: write access to the Security feature in this space.'
+      );
+    });
+
+    it('names the unmet "all of" privilege instead when that is what is missing', async () => {
+      const security = makeSecurity(true);
+      security.authz.checkPrivilegesWithRequest = jest.fn().mockReturnValue({
+        atSpaces: jest
+          .fn()
+          .mockImplementation(async (_spaces: string[], payload: CheckPrivilegesPayload) => {
+            const kibana = [payload.kibana ?? []].flat();
+            const includesSecurityAccess = kibana.some((action) => action.startsWith('ui:'));
+            return includesSecurityAccess
+              ? { hasAllRequested: false, privileges: { kibana: [] } }
+              : {
+                  hasAllRequested: false,
+                  privileges: { kibana: [{ privilege: 'api:ml:canCreateJob', authorized: false }] },
+                };
+          }),
+      });
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      const error = await check({
+        archiveSignals: { ...ruleSignals, hasMlSecurityRules: true },
+      }).catch((e) => e);
+
+      expect(error.message).toBe(
+        'Insufficient privileges to upload this package. Missing: Kibana API privilege "ml:canCreateJob" in this space.'
+      );
+    });
   });
 });

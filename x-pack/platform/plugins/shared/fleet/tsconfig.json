@@ -122,6 +122,7 @@
     "@kbn/setup-node-env",
     "@kbn/react-query",
     "@kbn/content-sanitization",
-    "@kbn/yaml-loader"
+    "@kbn/yaml-loader",
+    "@kbn/security-plugin-types-server"
   ]
 }
