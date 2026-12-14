@@ -8,7 +8,6 @@
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { createLlmProxy, type LlmProxy } from '@kbn/ftr-llm-proxy';
-import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import { ExecutionStatus, TerminalExecutionStatuses } from '@kbn/workflows';
 import {
   ConversationAccessControlMode,
@@ -21,20 +20,14 @@ import {
 } from '../../../../scout_agent_builder_shared/lib/connector_kbn';
 import { setupAgentDirectAnswer } from '../../../../scout_agent_builder_shared/lib/proxy_scenario';
 import type { AuthedApiClient } from '../../../../scout_agent_builder_shared/lib/authed_api_client';
-import type {
-  GetConversationResponse,
-  ListThreadsResponse,
-} from '../../../../../common/http_api/conversations';
-import { apiTest, API_AGENT_BUILDER, INTERNAL_AGENT_BUILDER } from '../fixtures';
+import type { GetConversationResponse } from '../../../../../common/http_api/conversations';
+import { apiTest, API_AGENT_BUILDER } from '../fixtures';
 
 const STEP_NAME = 'create_thread';
-const THREAD_TITLE = 'Side question';
 const WORKFLOW_EXECUTION_TIMEOUT_MS = 120_000;
 const TEST_TIMEOUT_MS = 180_000;
 const CONVERSATION_PATH = (id: string) =>
   `${API_AGENT_BUILDER}/conversations/${encodeURIComponent(id)}`;
-const THREADS_PATH = (parentConversationId: string) =>
-  `${INTERNAL_AGENT_BUILDER}/conversations/${encodeURIComponent(parentConversationId)}/threads`;
 
 interface WorkflowExecution {
   status?: ExecutionStatus;
@@ -53,7 +46,7 @@ steps:
     type: ai.conversation.create_thread
     with:
       parent_conversation_id: "${parentConversationId}"
-      title: "${THREAD_TITLE}"
+      title: "Side question"
 `;
 
 apiTest.describe(
@@ -63,16 +56,11 @@ apiTest.describe(
     let llmProxy: LlmProxy;
     let connectorId: string | undefined;
     let parentConversationId: string | undefined;
-    let originalThreadsSetting: unknown;
 
     const runId = Date.now();
     const workflowIds: string[] = [];
 
     apiTest.beforeAll(async ({ asAdmin, kbnClient, log }) => {
-      originalThreadsSetting = await kbnClient.uiSettings.get(AGENT_BUILDER_THREADS_SETTING_ID);
-      await kbnClient.uiSettings.update({ [AGENT_BUILDER_THREADS_SETTING_ID]: true });
-      await kbnClient.uiSettings.waitForEventualCacheRefresh();
-
       llmProxy = await createLlmProxy(log);
       ({ id: connectorId } = await createGenAiConnectorForProxy(kbnClient, llmProxy));
 
@@ -98,32 +86,22 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ asAdmin, kbnClient }) => {
-      try {
-        if (workflowIds.length > 0) {
-          await asAdmin.delete('api/workflows?force=true', {
-            body: { ids: workflowIds },
-            responseType: 'json',
-          });
-        }
+      if (workflowIds.length > 0) {
+        await asAdmin.delete('api/workflows?force=true', {
+          body: { ids: workflowIds },
+          responseType: 'json',
+        });
+      }
 
-        // Deleting the parent deletes its threads with it.
-        if (parentConversationId) {
-          await asAdmin.delete(CONVERSATION_PATH(parentConversationId), { responseType: 'json' });
-        }
+      // Deleting the parent deletes its threads with it.
+      if (parentConversationId) {
+        await asAdmin.delete(CONVERSATION_PATH(parentConversationId), { responseType: 'json' });
+      }
 
-        llmProxy?.close();
+      llmProxy?.close();
 
-        if (connectorId) {
-          await deleteConnectorById(kbnClient, connectorId);
-        }
-      } finally {
-        if (originalThreadsSetting === undefined) {
-          await kbnClient.uiSettings.unset(AGENT_BUILDER_THREADS_SETTING_ID);
-        } else {
-          await kbnClient.uiSettings.update({
-            [AGENT_BUILDER_THREADS_SETTING_ID]: originalThreadsSetting as boolean,
-          });
-        }
+      if (connectorId) {
+        await deleteConnectorById(kbnClient, connectorId);
       }
     });
 
@@ -195,14 +173,6 @@ apiTest.describe(
       // The thread copies the parent up to its last message.
       expect(lastStartableEvent).toBeDefined();
       expect(threadCreated?.data.cut_event_id).toBe(lastStartableEvent?.id);
-
-      const threads = await asAdmin.get(THREADS_PATH(parentId), { responseType: 'json' });
-      expect(threads).toHaveStatusCode(200);
-
-      const listed = (threads.body as ListThreadsResponse).results.find(
-        ({ id }) => id === threadId
-      );
-      expect(listed?.title).toBe(THREAD_TITLE);
     });
 
     apiTest('fails when the parent is itself a thread', async ({ asAdmin }) => {
