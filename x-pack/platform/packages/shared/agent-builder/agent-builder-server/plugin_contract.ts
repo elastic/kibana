@@ -152,6 +152,12 @@ export interface AgentsSetup {
    * agent configurations.
    */
   registerAiIndexResolver: (resolver: AiIndexResolver) => void;
+  /**
+   * Offers an agent to the default agent as a sub-agent, on top of the default agent's own
+   * `subagent_ids`. The agent is only offered where the current user can see and use it, so an
+   * agent gated by availability drops out of the allowlist when it is unavailable.
+   */
+  registerDefaultAgentSubagent: (agentId: string) => void;
 }
 
 export interface AgentsStart {

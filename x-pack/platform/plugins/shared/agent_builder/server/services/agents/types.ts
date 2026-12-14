@@ -25,6 +25,7 @@ export interface AgentsServiceSetup {
   register(agent: BuiltInAgentDefinition): void;
   registerType(type: AgentTypeDefinition): void;
   registerAiIndexResolver(resolver: AiIndexResolver): void;
+  registerDefaultAgentSubagent(agentId: string): void;
 }
 
 export interface ToolRefsParams {
