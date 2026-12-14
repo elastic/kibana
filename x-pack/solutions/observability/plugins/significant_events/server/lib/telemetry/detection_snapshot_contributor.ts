@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-import type {
-  ElasticsearchClient,
-  KibanaRequest,
-  Logger,
-} from '@kbn/core/server';
+import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { DetectionSnapshotKnowledgeCounts } from '@kbn/nightshift-investigations-plugin/server';
 import type { SpaceId } from '@kbn/core-spaces-common';
@@ -119,9 +115,7 @@ export const getSpaceSettingsSnapshot = async ({
   >
 > => {
   const [scheduledDiscovery, continuousOnboarding, state] = await Promise.all([
-    uiSettingsClient.get(
-      OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED
-    ),
+    uiSettingsClient.get(OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED),
     uiSettingsClient.get(OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED),
     readState(spaceId),
   ]);

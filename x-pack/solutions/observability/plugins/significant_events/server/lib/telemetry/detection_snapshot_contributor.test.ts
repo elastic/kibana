@@ -129,7 +129,10 @@ describe('getSlackSnapshotCounts', () => {
 });
 
 describe('getSpaceSettingsSnapshot', () => {
-  const run = (state: 'paused' | 'enabled' | undefined, settings: Record<string, boolean | undefined>) =>
+  const run = (
+    state: 'paused' | 'enabled' | undefined,
+    settings: Record<string, boolean | undefined>
+  ) =>
     getSpaceSettingsSnapshot({
       uiSettingsClient: { get: jest.fn(async (key: string) => settings[key]) },
       readState: async () => (state ? { state } : undefined),
