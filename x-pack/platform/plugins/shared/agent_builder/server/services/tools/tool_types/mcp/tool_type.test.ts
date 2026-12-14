@@ -17,7 +17,12 @@ import {
 import { CONNECTOR_ID as MCP_CONNECTOR_TYPE_ID } from '@kbn/connector-schemas/mcp/constants';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { createToolHandlerContextMock } from '../../../../test_utils/runner';
-import { getMcpToolType, listMcpTools, getNamedMcpTools } from './tool_type';
+import {
+  getMcpToolType,
+  listMcpTools,
+  getNamedMcpTools,
+  MCP_LIST_TOOLS_CACHE_TTL_MS,
+} from './tool_type';
 
 jest.mock('@kbn/zod/v4/from_json_schema', () => ({
   fromJSONSchema: jest.fn(),
@@ -762,50 +767,94 @@ describe('MCP tool_type', () => {
         );
       });
 
-      it('should call listTools once for all tools of a connector within a request', async () => {
-        const toolType = getMcpToolType({
-          actions: mockActions,
-          security: mockSecurity,
-          logger: mockLogger,
+      describe('listTools cache', () => {
+        let now: number;
+
+        const createToolType = () =>
+          getMcpToolType({ actions: mockActions, security: mockSecurity, logger: mockLogger });
+
+        const getSchemaFor = async (
+          toolType: ReturnType<typeof getMcpToolType>,
+          {
+            tool_name = 'test_tool',
+            connector_id = 'test-connector-id',
+            spaceId = 'default',
+            request = mockRequest,
+          }: {
+            tool_name?: string;
+            connector_id?: string;
+            spaceId?: string;
+            request?: KibanaRequest;
+          } = {}
+        ) => {
+          const props = await toolType.getDynamicProps(
+            { connector_id, tool_name },
+            { request, spaceId }
+          );
+          return props.getSchema();
+        };
+
+        beforeEach(() => {
+          now = 1_000_000;
+          jest.spyOn(Date, 'now').mockImplementation(() => now);
         });
-        mockActionsClient.execute.mockResolvedValue({ status: 'ok', data: mockToolsResponse });
 
-        const context = { request: mockRequest, spaceId: 'default' };
-        const first = await toolType.getDynamicProps(testConfig, context);
-        const second = await toolType.getDynamicProps(
-          { ...testConfig, tool_name: 'other_tool' },
-          context
-        );
-        const firstAgain = await toolType.getDynamicProps(testConfig, context);
-
-        await Promise.all([first.getSchema(), second.getSchema(), firstAgain.getSchema()]);
-
-        expect(mockActionsClient.execute).toHaveBeenCalledTimes(1);
-      });
-
-      it('should call listTools once per request when the connector fails', async () => {
-        const toolType = getMcpToolType({
-          actions: mockActions,
-          security: mockSecurity,
-          logger: mockLogger,
+        afterEach(() => {
+          jest.restoreAllMocks();
         });
-        mockActionsClient.execute.mockResolvedValue({ status: 'error', message: 'timed out' });
 
-        const context = { request: mockRequest, spaceId: 'default' };
-        const props = await Promise.all(
-          ['test_tool', 'other_tool', 'third_tool'].map((tool_name) =>
-            toolType.getDynamicProps({ ...testConfig, tool_name }, context)
-          )
-        );
-        await Promise.all(props.map((p) => p.getSchema()));
+        it('should call listTools once for all tools of a connector, across requests', async () => {
+          const toolType = createToolType();
+          mockActionsClient.execute.mockResolvedValue({ status: 'ok', data: mockToolsResponse });
 
-        expect(mockActionsClient.execute).toHaveBeenCalledTimes(1);
-        expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+          await Promise.all([
+            getSchemaFor(toolType),
+            getSchemaFor(toolType, { tool_name: 'other_tool' }),
+            getSchemaFor(toolType, { request: {} as KibanaRequest }),
+          ]);
+          await getSchemaFor(toolType, { request: {} as KibanaRequest });
 
-        // A new request retries.
-        const otherContext = { request: {} as KibanaRequest, spaceId: 'default' };
-        await (await toolType.getDynamicProps(testConfig, otherContext)).getSchema();
-        expect(mockActionsClient.execute).toHaveBeenCalledTimes(2);
+          expect(mockActionsClient.execute).toHaveBeenCalledTimes(1);
+        });
+
+        it('should cache failures, so an unreachable connector is called once per TTL window', async () => {
+          const toolType = createToolType();
+          mockActionsClient.execute.mockResolvedValue({ status: 'error', message: 'timed out' });
+
+          await Promise.all(
+            ['test_tool', 'other_tool', 'third_tool'].map((tool_name) =>
+              getSchemaFor(toolType, { tool_name, request: {} as KibanaRequest })
+            )
+          );
+
+          expect(mockActionsClient.execute).toHaveBeenCalledTimes(1);
+          expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+        });
+
+        it('should call listTools again once the TTL has elapsed', async () => {
+          const toolType = createToolType();
+          mockActionsClient.execute.mockResolvedValue({ status: 'ok', data: mockToolsResponse });
+
+          await getSchemaFor(toolType);
+          now += MCP_LIST_TOOLS_CACHE_TTL_MS - 1;
+          await getSchemaFor(toolType);
+          expect(mockActionsClient.execute).toHaveBeenCalledTimes(1);
+
+          now += 1;
+          await getSchemaFor(toolType);
+          expect(mockActionsClient.execute).toHaveBeenCalledTimes(2);
+        });
+
+        it('should not share results between spaces or connectors', async () => {
+          const toolType = createToolType();
+          mockActionsClient.execute.mockResolvedValue({ status: 'ok', data: mockToolsResponse });
+
+          await getSchemaFor(toolType);
+          await getSchemaFor(toolType, { spaceId: 'other-space' });
+          await getSchemaFor(toolType, { connector_id: 'other-connector-id' });
+
+          expect(mockActionsClient.execute).toHaveBeenCalledTimes(3);
+        });
       });
 
       it('should return empty schema when tool not found in listTools response', async () => {

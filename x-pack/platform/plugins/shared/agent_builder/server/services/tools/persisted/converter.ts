@@ -33,13 +33,8 @@ export const convertPersistedDefinition = <
     ? definition.convertFromPersistence(configuration, context)
     : (configuration as unknown as TConfig); // Force the type to be a runtime config because it doesn't need to be converted
 
-  // Built once per converted tool so memoized state in dynamic props survives repeated calls.
-  let dynamicProps: ReturnType<typeof definition.getDynamicProps> | undefined;
   const getDynamicProps = () => {
-    if (!dynamicProps) {
-      dynamicProps = definition.getDynamicProps(convertedConfiguration, { request, spaceId });
-    }
-    return dynamicProps;
+    return definition.getDynamicProps(convertedConfiguration, { request, spaceId });
   };
 
   return {
