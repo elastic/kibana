@@ -46,6 +46,7 @@ const tokenUrlSchema = lazySchema(() =>
     .refine((value) => TOKEN_URLS.includes(value), {
       message: `The token URL must be one of ${TOKEN_URLS.join(', ')}.`,
     })
+    .default(DEFAULT_TOKEN_URL)
 );
 
 export const CiscoSecureAccess: ConnectorSpec = {

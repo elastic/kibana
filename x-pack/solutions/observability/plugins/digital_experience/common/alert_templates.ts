@@ -7,6 +7,7 @@
 
 import { BasicPrettyPrinter, esql } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
+import { omit } from 'lodash';
 import qs from 'query-string';
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -20,10 +21,12 @@ import {
 import { ENVIRONMENT_ALL_VALUE, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import { escapeStringValue } from '@kbn/esql-utils';
+import { encode } from '@kbn/rison';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
 import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
+import { codePointLength, MAX_RELEASE_LENGTH } from './filter_lengths';
 import {
   JS_ERROR_STACK_COLUMNS,
   jsErrorFingerprint,
@@ -33,6 +36,11 @@ import {
 } from './js_error_fingerprint';
 import { buildDigitalExperienceAppPath } from './locator';
 import { ANR_RATE_THRESHOLD, MIN_RANGE_USERS } from './mobile/freezes';
+import {
+  MOBILE_FILTERS_URL_PARAM,
+  mobileFiltersParam,
+  type MobileFilters,
+} from './mobile/mobile_filters';
 import {
   FREEZE_KINDS,
   MOBILE_FIELDS,
@@ -282,7 +290,16 @@ const errorGroupLines = ({
   ];
 };
 
-const mobileDocumentConditions = ({
+export const jsErrorStats = (): string =>
+  `errors = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+    EVENT_EXCEPTION
+  )}, nav_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+    EVENT_NAVIGATION
+  )}, load_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+    EVENT_NAVIGATION_TIMING
+  )}`;
+
+export const mobileDocumentConditions = ({
   serviceName,
   environment,
   osName,
@@ -319,13 +336,35 @@ const mobileDocumentConditions = ({
   return conditions;
 };
 
-const mobileAndroidCondition = (): string =>
+export const mobileAndroidCondition = (): string =>
   `(${MOBILE_FIELDS.osName} IN (${esqlStringList(
     OS_NAMES_BY_PLATFORM.android
   )}) OR ${MOBILE_FIELDS.sdkName} == ${escapeStringValue(MOBILE_SDK_NAME_BY_PLATFORM.android)})`;
 
-const mobileNormalizedSessionExpr = (): string =>
+export const mobileNormalizedSessionExpr = (): string =>
   `TO_LOWER(CASE(${MOBILE_FIELDS.sessionId} != "", ${MOBILE_FIELDS.sessionId}, null))`;
+
+export const mobileEntityExpr = (): string => {
+  const installationExpr = `CASE(${MOBILE_FIELDS.installationId} != "", ${MOBILE_FIELDS.installationId}, null)`;
+  return `COALESCE(${installationExpr}, ${mobileNormalizedSessionExpr()})`;
+};
+
+// Native crashes only; fatal React Native JS errors are excluded per elastic/rum-dev#64.
+export const nativeCrashCondition = (): string =>
+  `${MOBILE_FIELDS.eventName} IN (${esqlStringList(
+    CRASH_EVENTS
+  )}) AND NOT COALESCE(${MOBILE_FIELDS.exceptionType} LIKE ${escapeStringValue(
+    `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
+  )} OR ${MOBILE_FIELDS.exceptionSource} == ${escapeStringValue(
+    JAVASCRIPT_EXCEPTION_SOURCE
+  )}, false)`;
+
+export const mobileFreezeCondition = (kind: MobileFreezeKind): string =>
+  kind === FREEZE_KINDS.anr
+    ? `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(
+        FREEZE_KINDS.anr
+      )} AND COALESCE(TO_BOOLEAN(${MOBILE_FIELDS.errorUserPerceived}), true)`
+    : `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(FREEZE_KINDS.hang)}`;
 
 export const isMobileAlertTemplate = (templateId: AlertTemplateId): boolean =>
   templateId === 'mobile_crash_free_sessions' || templateId === 'mobile_freeze_rate';
@@ -336,6 +375,19 @@ export interface AlertViewUrlOptions {
   publicBaseUrl?: string;
 }
 
+/** The mobile page's filters of a release, a single included value. */
+const releaseFilter = (release: string): MobileFilters['release'] => [
+  { value: release, exclude: false },
+];
+
+const withSelectableRelease = (
+  filters: MobileFilters,
+  release: string | undefined
+): MobileFilters =>
+  release && codePointLength(release) <= MAX_RELEASE_LENGTH
+    ? { ...filters, release: releaseFilter(release) }
+    : filters;
+
 /** Builds the space-aware link to the Digital Experience view for an alert's context. */
 export const buildAlertViewUrl = (
   input: CreateAlertRuleInput,
@@ -344,6 +396,10 @@ export const buildAlertViewUrl = (
   const isMobile = isMobileAlertTemplate(input.templateId);
   const encodedFilters =
     'filters' in input && input.filters ? encodeOverviewFilters(input.filters) : undefined;
+  const mobileFilters = mobileFiltersParam.encode({
+    ...('osName' in input && input.osName ? { os: [{ value: input.osName, exclude: false }] } : {}),
+    ...('release' in input && input.release ? { release: releaseFilter(input.release) } : {}),
+  });
   const appPath = buildDigitalExperienceAppPath({
     serviceName: input.serviceName,
     source: 'otel',
@@ -352,8 +408,7 @@ export const buildAlertViewUrl = (
     ...(input.environment && input.environment !== ENVIRONMENT_ALL_VALUE
       ? { environment: input.environment }
       : {}),
-    ...('osName' in input && input.osName ? { osName: input.osName } : {}),
-    ...('release' in input && input.release ? { release: input.release } : {}),
+    ...(mobileFilters ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters } : {}),
     ...(encodedFilters ? { filters: encodedFilters } : {}),
   });
   return addSpaceIdToPath(options?.publicBaseUrl ?? '', options?.spaceId, appPath);
@@ -399,10 +454,15 @@ export const buildAlertGroupViewUrl = ({
   const environment =
     groupValues?.environment ||
     (typeof parsedQuery.environment === 'string' ? parsedQuery.environment : undefined);
-  const osName = typeof parsedQuery.osName === 'string' ? parsedQuery.osName : undefined;
-  const release =
-    (isMobile ? groupValues?.version : undefined) ||
-    (typeof parsedQuery.release === 'string' ? parsedQuery.release : undefined);
+  const baseMobileFilters = mobileFiltersParam.read(
+    typeof parsedQuery[MOBILE_FILTERS_URL_PARAM] === 'string'
+      ? parsedQuery[MOBILE_FILTERS_URL_PARAM]
+      : undefined
+  );
+  const groupRelease = isMobile ? groupValues?.version : undefined;
+  const mobileFilters = isMobile
+    ? mobileFiltersParam.encode(withSelectableRelease(baseMobileFilters, groupRelease))
+    : undefined;
 
   const appPath = buildDigitalExperienceAppPath({
     serviceName,
@@ -410,8 +470,7 @@ export const buildAlertGroupViewUrl = ({
     tab: templateId === 'error_group_spike' ? 'errors' : 'overview',
     ...(isMobile ? { applicationType: 'mobile' } : {}),
     ...(environment && environment !== ENVIRONMENT_ALL_VALUE ? { environment } : {}),
-    ...(osName ? { osName } : {}),
-    ...(release ? { release } : {}),
+    ...(mobileFilters ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters } : {}),
     ...(encodedFilters ? { filters: encodedFilters } : {}),
     ...(rangeFrom ? { rangeFrom } : {}),
     ...(rangeTo ? { rangeTo } : {}),
@@ -450,23 +509,40 @@ export const buildAlertSessionUrl = ({
   return addSpaceIdToPath('', spaceId, appPath);
 };
 
-// ES|QL has no URL encoding, so escape what would break a query param value; `%` goes first.
-const URL_ESCAPES: ReadonlyArray<[pattern: string, replacement: string]> = [
-  ['%', '%25'],
-  ['&', '%26'],
-  ['#', '%23'],
-  ['\\+', '%2B'],
-  ['\\?', '%3F'],
-  ['=', '%3D'],
-  [' ', '%20'],
-];
+const esqlUrlEncode = (expr: string): string => `URL_ENCODE_COMPONENT(${expr})`;
 
-const esqlUrlEncode = (expr: string): string =>
-  URL_ESCAPES.reduce(
-    (encoded, [pattern, replacement]) =>
-      `REPLACE(${encoded}, ${escapeStringValue(pattern)}, ${escapeStringValue(replacement)})`,
-    expr
+// A valid rison id, so it is written unquoted and found again in the encoded filters.
+const GROUP_RELEASE_PLACEHOLDER = 'group_release';
+
+/**
+ * The mobile filters param of `filters` and the group's release, as the parts of an ES|QL
+ * `CONCAT`. The release is a rison string, quoted, with `!` and `'` escaped by `!`.
+ */
+const mobileFiltersWithGroupReleaseExpr = (filters: MobileFilters): string => {
+  // Longer until the other filters' values don't hold it, so it splits the param in two only.
+  const partsAround = (placeholder: string): string[] => {
+    const parts = qs
+      .stringify({
+        [MOBILE_FILTERS_URL_PARAM]: encode(
+          mobileFiltersParam.toKibanaFilters({ ...filters, release: releaseFilter(placeholder) })
+        ),
+      })
+      .split(placeholder);
+    return parts.length === 2 ? parts : partsAround(`${placeholder}_`);
+  };
+  const [before, after] = partsAround(GROUP_RELEASE_PLACEHOLDER);
+  const risonRelease = `CONCAT("'", REPLACE(REPLACE(version, "!", "!!"), "'", "!'"), "'")`;
+  const withRelease = `CONCAT(${[
+    escapeStringValue(`&${before}`),
+    esqlUrlEncode(risonRelease),
+    escapeStringValue(after),
+  ].join(', ')})`;
+  const staticFilters = mobileFiltersParam.encode(filters);
+  const withoutRelease = escapeStringValue(
+    staticFilters ? `&${qs.stringify({ [MOBILE_FILTERS_URL_PARAM]: staticFilters })}` : ''
   );
+  return `CASE(LENGTH(version) <= ${MAX_RELEASE_LENGTH}, ${withRelease}, ${withoutRelease})`;
+};
 
 const buildViewUrlEsqlExpr = (
   baseViewUrl: string,
@@ -475,18 +551,29 @@ const buildViewUrlEsqlExpr = (
 ): string => {
   const queryIndex = baseViewUrl.indexOf('?');
   const baseQuery = queryIndex === -1 ? {} : qs.parse(baseViewUrl.slice(queryIndex + 1));
+  const rawMobileFilters = baseQuery[MOBILE_FILTERS_URL_PARAM];
+  const mobileFilters = mobileFiltersParam.read(
+    typeof rawMobileFilters === 'string' ? rawMobileFilters : undefined
+  );
+  // A rule scoped to an environment or release only produces that group value, already in the URL.
+  const withGroupRelease = isMobile && groupBy.includes('version') && !mobileFilters.release;
+  // The group's release joins the rule's other filters in the one param.
+  const viewUrl = withGroupRelease
+    ? `${baseViewUrl.slice(0, queryIndex === -1 ? undefined : queryIndex)}?${qs.stringify(
+        omit(baseQuery, MOBILE_FILTERS_URL_PARAM)
+      )}`
+    : baseViewUrl;
   const parts: string[] = [
-    escapeStringValue(`${baseViewUrl}${queryIndex === -1 ? '?' : '&'}rangeFrom=`),
+    escapeStringValue(`${viewUrl}${viewUrl.includes('?') ? '&' : '?'}rangeFrom=`),
     'TO_STRING(?_tstart)',
     escapeStringValue('&rangeTo='),
     'TO_STRING(?_tend)',
   ];
-  // A rule scoped to an environment or release only produces that group value, already in the URL.
   if (groupBy.includes('environment') && !baseQuery.environment) {
     parts.push(escapeStringValue('&environment='), esqlUrlEncode('environment'));
   }
-  if (isMobile && groupBy.includes('version') && !baseQuery.release) {
-    parts.push(escapeStringValue('&release='), esqlUrlEncode('version'));
+  if (withGroupRelease) {
+    parts.push(mobileFiltersWithGroupReleaseExpr(mobileFilters));
   }
   return `CONCAT(${parts.join(', ')})`;
 };
@@ -673,13 +760,7 @@ export const buildAlertRuleData = (
       [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)]
     );
     lines.push(
-      `| STATS errors = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
-        EVENT_EXCEPTION
-      )}, nav_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
-        EVENT_NAVIGATION
-      )}, load_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
-        EVENT_NAVIGATION_TIMING
-      )}, sample_sessions = VALUES(session_id) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+      `| STATS ${jsErrorStats()}, sample_sessions = VALUES(session_id) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
         EVENT_EXCEPTION
       )} BY ${formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy)}`,
       `| EVAL samples = CASE(nav_views > 0, nav_views, load_views)`,
@@ -831,17 +912,9 @@ export const buildAlertRuleData = (
         release: input.release,
       }).join(' AND ')}`,
     ];
-    // Native crashes only; fatal React Native JS errors are excluded per elastic/rum-dev#64.
-    const isNativeCrash = `${MOBILE_FIELDS.eventName} IN (${esqlStringList(
-      CRASH_EVENTS
-    )}) AND NOT COALESCE(${MOBILE_FIELDS.exceptionType} LIKE ${escapeStringValue(
-      `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
-    )} OR ${MOBILE_FIELDS.exceptionSource} == ${escapeStringValue(
-      JAVASCRIPT_EXCEPTION_SOURCE
-    )}, false)`;
     appendGroupEvalAndWhere(lines, groupBy, mobileGroupExpr, [
       `session_id = ${mobileNormalizedSessionExpr()}`,
-      `is_native_crash = ${isNativeCrash}`,
+      `is_native_crash = ${nativeCrashCondition()}`,
     ]);
     lines.push(
       `| STATS samples = COUNT_DISTINCT(session_id), crashed_sessions = COUNT_DISTINCT(session_id) WHERE is_native_crash, sample_sessions = VALUES(session_id) WHERE is_native_crash BY ${formatByClause(
@@ -873,17 +946,10 @@ export const buildAlertRuleData = (
         platformCondition,
       ].join(' AND ')}`,
     ];
-    const isFreezeExpr =
-      resolvedKind === FREEZE_KINDS.anr
-        ? `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(
-            FREEZE_KINDS.anr
-          )} AND COALESCE(TO_BOOLEAN(${MOBILE_FIELDS.errorUserPerceived}), true)`
-        : `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(FREEZE_KINDS.hang)}`;
-    const installationExpr = `CASE(${MOBILE_FIELDS.installationId} != "", ${MOBILE_FIELDS.installationId}, null)`;
     appendGroupEvalAndWhere(lines, groupBy, mobileGroupExpr, [
       `session_id = ${mobileNormalizedSessionExpr()}`,
-      `entity_id = COALESCE(${installationExpr}, ${mobileNormalizedSessionExpr()})`,
-      `is_freeze = ${isFreezeExpr}`,
+      `entity_id = ${mobileEntityExpr()}`,
+      `is_freeze = ${mobileFreezeCondition(resolvedKind)}`,
     ]);
     lines.push(
       `| STATS samples = COUNT_DISTINCT(entity_id), affected = COUNT_DISTINCT(entity_id) WHERE is_freeze, sample_sessions = VALUES(session_id) WHERE is_freeze BY ${formatByClause(

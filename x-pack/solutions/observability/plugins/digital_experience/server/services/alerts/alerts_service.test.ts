@@ -177,6 +177,25 @@ describe('alerts_service', () => {
     });
   });
 
+  it.each([1000, 1001])(
+    'reports truncation before filtering %i rules by application',
+    async (total) => {
+      const other = makeRuleResponse('other', {
+        metadata: { name: 'Other', tags: [], routing_tags: [] },
+      });
+      const findRules = jest.fn().mockResolvedValue({ items: Array(100).fill(other), total });
+      const result = await listAlertRules({
+        services: makeServices({ findRules }),
+        request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(),
+        serviceName: 'shop',
+      });
+      expect(findRules).toHaveBeenCalledTimes(10);
+      expect(result.rules).toEqual([]);
+      expect(result.truncated).toBe(total > 1000);
+    }
+  );
+
   it('creates a plain ES|QL rule with the Digital Experience tag and absolute view URL', async () => {
     const createdRule = makeRuleResponse('rule-new');
     const createRule = jest.fn().mockResolvedValue(createdRule);

@@ -628,6 +628,10 @@ export const ConnectorIconsMap: Map<
   ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
   [
+    '.netskope',
+    lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
+  ],
+  [
     '.cisco_secure_access',
     lazy(
       () =>

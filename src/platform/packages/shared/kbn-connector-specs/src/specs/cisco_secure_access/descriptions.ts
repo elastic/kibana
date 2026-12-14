@@ -12,9 +12,9 @@ const OFFSET_PAGE = 'One page per call: pass offset plus limit for the next page
 
 export const ACTION_DESCRIPTIONS = {
   listDestinationLists:
-    'List the destination lists of the organization, one page (up to 100) per call: id, name, access (block, allow, ...), isGlobal and meta.destinationCount. Give destinationListId to read one list. Use the id with listDestinations, addDestination or removeDestination.',
+    'List the destination lists of the organization, one page (up to 100) per call: id, name, access (block, allow, ...), isGlobal and meta.destinationCount. Give destinationListId to read one list. Use the id with listDestinations.',
   listDestinations:
-    'List the entries of one destination list, one page (up to 100) per call: id, destination, type (domain, url or ipv4), comment and createdAt. meta.total is the entry count. The ids are what removeDestination accepts as destinationIds.',
+    'List the entries of one destination list, one page (up to 100) per call: id, destination, type (domain, url or ipv4), comment and createdAt. meta.total is the entry count. The ids are the destinationIds used to remove entries.',
   addDestination:
     'Add 1 to 500 destinations (domain, URL or IPv4 address) to a destination list, with an optional comment, for example to block a domain through a block list. Returns the Secure Access answer. A list takes effect through the access rules that reference it. Undo with removeDestination.',
   removeDestination:
@@ -25,11 +25,11 @@ export const ACTION_DESCRIPTIONS = {
     'Delete a destination list and all its entries. It cannot be undone. Returns destinationListId and the Secure Access status.',
   disconnectVpnUser:
     'End the active remote-access VPN sessions of 1 to 500 users given by email; the users can connect again. partialFailure true (HTTP 207) means some users failed: failed.usernames lists them. Confirm with listVpnSessions.',
-  listVpnSessions: `List active remote-access VPN sessions (sessionId, username, deviceName, publicIp, loginTime, profileName), optionally only for given user emails. An empty list for a user after disconnectVpnUser shows the user is disconnected. ${OFFSET_PAGE}`,
+  listVpnSessions: `List active remote-access VPN sessions (sessionId, username, deviceName, publicIp, loginTime, profileName), optionally only for given user emails. An empty list for a user means the user has no active session. ${OFFSET_PAGE}`,
   revokeDeviceTrust:
     'Revoke the certificates of one zero trust device of a user and remove the device from Secure Access. Needs userId and deviceId (from listDeviceCertificates). The device must enroll again to reconnect.',
   listDeviceCertificates:
-    "List a zero trust user's enrolled devices and their certificates (devices[].deviceId, devices[].certificates[].status: active, expired or revoked). Gives the deviceId for revokeDeviceTrust.",
+    "List a zero trust user's enrolled devices and their certificates (devices[].deviceId, devices[].certificates[].status: active, expired or revoked). Returns the deviceId of each enrolled device.",
   listActivity: `List activity events of one type (dns, proxy or firewall) ${WINDOW}, newest first; Secure Access keeps 90 days. Optional filters: domains and threats (dns, proxy), urls (proxy), ip, identityIds, verdict, categories. ${OFFSET_PAGE}`,
   listTopThreats: `List the top threats (threat, threattype, count) in DNS and web traffic ${WINDOW}, highest first. ${OFFSET_PAGE}`,
   listTopDestinations: `List destinations by request volume (domain, count, counts, categories, rank) ${WINDOW}, highest first. ${OFFSET_PAGE}`,
