@@ -179,7 +179,7 @@ describe('CreateRuleOptionsFlyout', () => {
   });
 
   describe('direct ES|QL creation', () => {
-    const initialRule: CreateRuleData = {
+    const initialRule = {
       kind: 'alert',
       metadata: { name: 'High error count', tags: ['web'], routing_tags: ['on-call'] },
       time_field: '@timestamp',
@@ -189,7 +189,7 @@ describe('CreateRuleOptionsFlyout', () => {
         breach: { segment: 'WHERE errors > 5' },
       },
       recovery: { strategy: 'no_breach' },
-    };
+    } satisfies CreateRuleData;
 
     it('opens without the picker and dismisses without reporting a creation', async () => {
       const onCreated = jest.fn();

@@ -86,13 +86,13 @@ const createComposeFormWrapper = (
 };
 
 interface RenderOptions {
-  isEditing?: boolean;
+  preserveInitialGrouping?: boolean;
   formValueOverrides?: Partial<FormValues>;
 }
 
 const renderStep = (
   stateOverrides: Partial<ComposeDiscoverState> = {},
-  { isEditing = false, formValueOverrides = {} }: RenderOptions = {}
+  { preserveInitialGrouping = false, formValueOverrides = {} }: RenderOptions = {}
 ) => {
   const state = createState({
     queryCommitted: true,
@@ -102,24 +102,19 @@ const renderStep = (
   const services = createMockServices();
   const formRef: { current: UseFormReturn<FormValues> | null } = { current: null };
 
-  render(
+  const step = (
     <AlertConditionStep
       state={state}
       dispatch={dispatch}
       services={services}
-      isEditing={isEditing}
-    />,
-    {
-      wrapper: createComposeFormWrapper(
-        formValueOverrides,
-        services,
-        formRef,
-        state.queryCommitted
-      ),
-    }
+      preserveInitialGrouping={preserveInitialGrouping}
+    />
   );
+  const { rerender } = render(step, {
+    wrapper: createComposeFormWrapper(formValueOverrides, services, formRef, state.queryCommitted),
+  });
 
-  return { dispatch, state, formRef };
+  return { dispatch, state, formRef, step, rerender };
 };
 
 const UNIFIED_QUERY: RuleQuery = {
@@ -325,10 +320,40 @@ describe('AlertConditionStep', () => {
   });
 
   describe('group-by auto-population in tracking mode', () => {
+    it('does not infer grouping for a prefilled query with no group fields', () => {
+      const { formRef } = renderStep(
+        {},
+        {
+          preserveInitialGrouping: true,
+          formValueOverrides: { query: SPLIT_QUERY },
+        }
+      );
+
+      expect(formRef.current?.getValues('grouping')).toBeUndefined();
+    });
+
+    it('keeps grouping cleared when returning to the condition step', () => {
+      const { formRef, rerender, step } = renderStep(
+        {},
+        {
+          preserveInitialGrouping: true,
+          formValueOverrides: { query: SPLIT_QUERY, grouping: { fields: ['host.name'] } },
+        }
+      );
+
+      expect(screen.getByText('host.name')).toBeInTheDocument();
+      act(() => formRef.current?.setValue('grouping', undefined, { shouldDirty: true }));
+      rerender(<></>);
+      rerender(step);
+
+      expect(formRef.current?.getValues('grouping')).toBeUndefined();
+    });
+
     it('keeps prefilled grouping until a different query is applied', async () => {
       const { formRef } = renderStep(
         { queryCommitted: true },
         {
+          preserveInitialGrouping: true,
           formValueOverrides: {
             query: {
               base: 'FROM logs-* | STATS total = COUNT(*) BY application = service.name',
@@ -411,7 +436,7 @@ describe('AlertConditionStep', () => {
                     state={createState({ queryCommitted })}
                     dispatch={jest.fn()}
                     services={services}
-                    isEditing
+                    preserveInitialGrouping
                   />
                 </RuleFormProvider>
               </FormProvider>

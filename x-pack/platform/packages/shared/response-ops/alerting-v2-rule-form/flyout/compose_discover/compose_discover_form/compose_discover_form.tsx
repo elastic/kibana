@@ -40,6 +40,7 @@ interface Props {
   onRecoveryTypeChange: (strategy: RecoveryStrategy) => void;
   onKindChange: (kind: 'signal' | 'alert') => void;
   isEditing: boolean;
+  preserveInitialGrouping: boolean;
   builderType?: string;
   builderDefinition?: RuleBuilderDefinition;
 }
@@ -55,7 +56,7 @@ const STEP_REGISTRY: Record<StepDefinition['id'], StepDefinition> = {
         state={props.state}
         dispatch={props.dispatch}
         services={props.services}
-        isEditing={props.isEditing}
+        preserveInitialGrouping={props.preserveInitialGrouping}
       />
     ),
     fields: ['query'],
@@ -175,6 +176,7 @@ export const ComposeDiscoverForm = ({
   onRecoveryTypeChange,
   onKindChange,
   isEditing,
+  preserveInitialGrouping,
   builderType,
   builderDefinition,
 }: Props) => {
@@ -193,6 +195,7 @@ export const ComposeDiscoverForm = ({
     onRecoveryTypeChange,
     onKindChange,
     isEditing,
+    preserveInitialGrouping,
     renderCustomRecovery,
   });
 

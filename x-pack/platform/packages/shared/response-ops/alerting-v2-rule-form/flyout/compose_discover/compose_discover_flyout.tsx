@@ -256,6 +256,12 @@ const getFlyoutTitle = ({
 export const STACKED_FLYOUT_SIZE = 540;
 export const STACKED_FLYOUT_MIN_WIDTH = 480;
 
+type InitialRule = CreateRuleData & {
+  id?: never;
+  enabled?: never;
+  metadata: { builder?: never };
+};
+
 /*
  * These hooks live in the plugin, not the package — imported via the plugin's hook layer
  * when this flyout is rendered in the rules list page.
@@ -265,8 +271,8 @@ export interface ComposeDiscoverFlyoutProps {
   historyKey: symbol;
   mode?: ComposeDiscoverMode;
   rule?: RuleResponse;
-  /** Structured defaults for a new ES|QL rule, without saved rule metadata. */
-  initialRule?: CreateRuleData;
+  /** Structured defaults for a new ES|QL rule. */
+  initialRule?: InitialRule;
   /** The ID of the rule being edited. Required when mode === 'edit'. */
   ruleId?: string;
   onClose: () => void;
@@ -1212,11 +1218,9 @@ export function ComposeDiscoverFlyout({
     }
 
     if (isCreate) {
-      // Preserve host defaults that have no corresponding form controls.
       onCreateRule({
-        ...(initialRule?.id !== undefined && { id: initialRule.id }),
+        // TODO: Remove this fallback once #308045 makes the reason editable.
         ...(values.kind === 'alert' && initialRule?.reason && { reason: initialRule.reason }),
-        ...(initialRule?.enabled !== undefined && { enabled: initialRule.enabled }),
         ...composeFormToCreateRequest(values, builderType),
       });
     } else if (ruleId && onUpdateRule) {
@@ -1664,6 +1668,7 @@ export function ComposeDiscoverFlyout({
                       onRecoveryTypeChange={handleRecoveryTypeChange}
                       onKindChange={handleKindChange}
                       isEditing={isEditing}
+                      preserveInitialGrouping={isEditing || Boolean(rule)}
                       builderType={builderType}
                       builderDefinition={builderDefinition}
                     />

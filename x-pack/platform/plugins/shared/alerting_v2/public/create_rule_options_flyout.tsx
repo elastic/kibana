@@ -69,7 +69,7 @@ export type CreateRuleOptionsFlyoutProps = {
   | (PickerOptions & { initialRule?: never })
   | ({
       /** Skip the picker and open the ES|QL form with these creation defaults. */
-      initialRule: CreateRuleData;
+      initialRule: NonNullable<ComposeDiscoverFlyoutProps['initialRule']>;
     } & { [K in keyof PickerOptions]?: never })
 );
 

@@ -40,12 +40,13 @@ If you want implementation detail for one subsystem, continue with:
 
 ## Create a rule from another app
 
-Use `alertingVTwo.CreateRuleOptionsFlyout` from the public start contract. Pass `initialRule`
-as a plain ES|QL `CreateRuleData` payload to open the editor directly. For a query from
-Discover, use `initialQuery` and the optional live query callbacks instead to keep the picker.
+Use `alertingVTwo.CreateRuleOptionsFlyout` from the public start contract. To open the
+ES|QL editor directly, pass `initialRule` with `CreateRuleData` fields except `id`, `enabled`
+and `metadata.builder`. For a query from Discover, use `initialQuery` and the optional live
+query callbacks instead to keep the picker.
 
-The form preserves `initialRule.id` on save and uses `schedule.every` when `schedule.lookback`
-is omitted. It keeps prefilled group fields until the user applies a different query.
+The form uses `schedule.every` when `schedule.lookback` is omitted. It preserves grouping,
+including no grouping, until the user applies a different query.
 
 Use `onCreated(rule)` to refresh the host after a successful save and `onClose` to dismiss
 the flyout. Cancelling calls only `onClose`. Failed saves leave the form open for retry.

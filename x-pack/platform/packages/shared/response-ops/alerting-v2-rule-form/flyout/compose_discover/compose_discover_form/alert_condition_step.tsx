@@ -25,14 +25,14 @@ interface AlertConditionStepProps {
   state: ComposeDiscoverState;
   dispatch: React.Dispatch<ComposeDiscoverAction>;
   services: RuleFormServices;
-  isEditing: boolean;
+  preserveInitialGrouping: boolean;
 }
 
 export function AlertConditionStep({
   state,
   dispatch,
   services,
-  isEditing,
+  preserveInitialGrouping,
 }: AlertConditionStepProps) {
   const { setValue, watch } = useFormContext<FormValues>();
   // Rules are registered by always-mounted QueryFieldRules in ComposeDiscoverForm.
@@ -88,14 +88,9 @@ export function AlertConditionStep({
     keepPreviousData: true,
   });
 
-  // Saved or prefilled grouping can include aliases that STATS BY inference misses.
-  // Wait for the first non-empty query, then infer only on subsequent changes.
+  // Empty grouping can be intentional, including after clearing the field and navigating back.
   const autoPopulatedForRef = useRef<string | null>(null);
-  if (
-    (isEditing || groupFields.length > 0) &&
-    autoPopulatedForRef.current === null &&
-    committedQuery
-  ) {
+  if (preserveInitialGrouping && autoPopulatedForRef.current === null && committedQuery) {
     autoPopulatedForRef.current = committedQuery;
   }
   useEffect(() => {

@@ -10,7 +10,6 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { getFlyoutManagerStore, type EuiFlyoutProps } from '@elastic/eui';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { QueryClientProvider } from '@kbn/react-query';
-import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
 import { ESQLVariableType } from '@kbn/esql-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
@@ -684,14 +683,14 @@ describe('ComposeDiscoverFlyout', () => {
     it('passes isEditing=false in create mode', () => {
       renderFlyout({ mode: 'create' });
       expect(mockComposeDiscoverForm).toHaveBeenCalledWith(
-        expect.objectContaining({ isEditing: false })
+        expect.objectContaining({ isEditing: false, preserveInitialGrouping: false })
       );
     });
 
     it('passes isEditing=true in edit mode', () => {
       renderFlyout({ mode: 'edit' });
       expect(mockComposeDiscoverForm).toHaveBeenCalledWith(
-        expect.objectContaining({ isEditing: true })
+        expect.objectContaining({ isEditing: true, preserveInitialGrouping: true })
       );
     });
 
@@ -1489,9 +1488,7 @@ describe('ComposeDiscoverFlyout', () => {
 
   describe('prefilled ES|QL creation', () => {
     const initialRule = {
-      id: 'high-latency',
       kind: 'alert',
-      enabled: false,
       metadata: {
         name: 'High latency',
         description: 'Latency by service',
@@ -1508,10 +1505,11 @@ describe('ComposeDiscoverFlyout', () => {
       recovery: { strategy: 'condition', segment: 'WHERE latency <= 400' },
       grouping: { fields: ['service'] },
       no_data: { strategy: 'keep_last' },
-    } satisfies CreateRuleData;
+    } satisfies ComposeDiscoverFlyoutProps['initialRule'];
 
     it('seeds the sandbox with the split query and custom recovery', () => {
       renderFlyout({ initialRule });
+      expect(getLatestFormProps().preserveInitialGrouping).toBe(true);
       expect(getLatestFormProps().state.queryCommitted).toBe(true);
       openSandbox();
       expect(sandboxFlyoutProps?.query).toEqual(initialRule.query);
