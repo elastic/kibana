@@ -325,6 +325,27 @@ describe('AlertConditionStep', () => {
   });
 
   describe('group-by auto-population in tracking mode', () => {
+    it('keeps prefilled grouping until a different query is applied', async () => {
+      const { formRef } = renderStep(
+        { queryCommitted: true },
+        {
+          formValueOverrides: {
+            query: {
+              base: 'FROM logs-* | STATS total = COUNT(*) BY application = service.name',
+              breach: { segment: '| WHERE total > 100' },
+            },
+            grouping: { fields: ['application'] },
+          },
+        }
+      );
+
+      expect(formRef.current?.getValues('grouping')).toEqual({ fields: ['application'] });
+      act(() => formRef.current?.setValue('query', SPLIT_QUERY));
+      await waitFor(() => {
+        expect(formRef.current?.getValues('grouping')).toEqual({ fields: ['host.name'] });
+      });
+    });
+
     it('extracts BY columns from the base query', async () => {
       renderStep(
         { queryCommitted: true },

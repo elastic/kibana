@@ -88,17 +88,14 @@ export function AlertConditionStep({
     keepPreviousData: true,
   });
 
-  /*
-   * Auto-populate group fields from the STATS BY clause whenever the committed
-   * query changes. Re-derives on every new Apply so switching indices updates
-   * the group fields instead of leaving stale values from the previous query.
-   * In edit mode the first non-empty query is the saved rule: seed the ref
-   * during render so that query is never treated as a change. Capturing an
-   * empty first paint (the flyout remounts before watch() has the query)
-   * would otherwise re-seed and drop the user's group fields.
-   */
+  // Saved or prefilled grouping can include aliases that STATS BY inference misses.
+  // Wait for the first non-empty query, then infer only on subsequent changes.
   const autoPopulatedForRef = useRef<string | null>(null);
-  if (isEditing && autoPopulatedForRef.current === null && committedQuery) {
+  if (
+    (isEditing || groupFields.length > 0) &&
+    autoPopulatedForRef.current === null &&
+    committedQuery
+  ) {
     autoPopulatedForRef.current = committedQuery;
   }
   useEffect(() => {
