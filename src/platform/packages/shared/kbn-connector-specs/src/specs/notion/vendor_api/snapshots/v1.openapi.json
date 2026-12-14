@@ -582,6 +582,47 @@
         "title": "Created Time",
         "type": "object"
       },
+      "customBlockConfigurationResponse": {
+        "properties": {
+          "data_sources": {
+            "items": {
+              "$ref": "#/components/schemas/customBlockDataSourceResponse"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "definition_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data_sources"
+        ],
+        "type": "object"
+      },
+      "customBlockDataSourceResponse": {
+        "properties": {
+          "data_source_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "property_ids_by_key": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "data_source_id"
+        ],
+        "type": "object"
+      },
       "customEmojiPageIconResponse": {
         "additionalProperties": false,
         "properties": {
@@ -2747,7 +2788,6 @@
                 "items": {
                   "$ref": "#/components/schemas/selectPropertyResponse"
                 },
-                "maxItems": 100,
                 "type": "array"
               }
             },
@@ -3102,6 +3142,9 @@
           "created_time": {
             "format": "date-time",
             "type": "string"
+          },
+          "custom_page": {
+            "$ref": "#/components/schemas/customBlockConfigurationResponse"
           },
           "icon": {
             "oneOf": [
@@ -4680,7 +4723,6 @@
                 "items": {
                   "$ref": "#/components/schemas/selectPropertyResponse"
                 },
-                "maxItems": 100,
                 "type": "array"
               }
             },
@@ -4910,7 +4952,6 @@
                       "items": {
                         "type": "string"
                       },
-                      "maxItems": 100,
                       "type": "array"
                     }
                   },
@@ -4929,7 +4970,6 @@
                 "items": {
                   "$ref": "#/components/schemas/statusPropertyResponse"
                 },
-                "maxItems": 100,
                 "type": "array"
               }
             },

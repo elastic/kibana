@@ -126,3 +126,4 @@ export * from './specs/cisco_fmc/cisco_fmc';
 export * from './specs/microsoft_entra_id/microsoft_entra_id';
 export * from './specs/cato/cato';
 export * from './specs/netskope/netskope';
+export * from './specs/supabase/supabase';
