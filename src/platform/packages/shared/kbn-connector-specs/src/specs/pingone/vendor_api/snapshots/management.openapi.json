@@ -3524,7 +3524,10 @@
         "enum": [
           "CUSTOM_TWILIO",
           "CUSTOM_SYNIVERSE",
-          "CUSTOM_PROVIDER"
+          "CUSTOM_PROVIDER",
+          "CUSTOM_SYNIVERSE_CHANNELS",
+          "CUSTOM_TWILIO_VERIFY",
+          "CUSTOM_TWILIO_MESSAGING_SERVICE"
         ],
         "type": "string"
       },
@@ -7331,7 +7334,13 @@
             "$ref": "#/components/schemas/NotificationsSettingsPhoneDeliverySettingsCustom"
           },
           {
+            "$ref": "#/components/schemas/NotificationsSettingsPhoneDeliverySettingsSyniverseChannels"
+          },
+          {
             "$ref": "#/components/schemas/NotificationsSettingsPhoneDeliverySettingsTwilioSyniverse"
+          },
+          {
+            "$ref": "#/components/schemas/NotificationsSettingsPhoneDeliverySettingsTwilioMessagingService"
           }
         ]
       },
@@ -7529,6 +7538,149 @@
         ],
         "type": "object"
       },
+      "NotificationsSettingsPhoneDeliverySettingsMessagingService": {
+        "properties": {
+          "messagingServiceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "selected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "messagingServiceId",
+          "name",
+          "selected"
+        ],
+        "type": "object"
+      },
+      "NotificationsSettingsPhoneDeliverySettingsSyniverseChannel": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/EnumNotificationsSettingsPhoneDeliverySettingsCustomNumbersCapability"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "selected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "createdAt",
+          "id",
+          "name",
+          "priority",
+          "selected"
+        ],
+        "type": "object"
+      },
+      "NotificationsSettingsPhoneDeliverySettingsSyniverseChannels": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NotificationsSettingsPhoneDeliverySettingsCommon"
+          },
+          {
+            "properties": {
+              "authToken": {
+                "format": "password",
+                "type": "string"
+              },
+              "channels": {
+                "items": {
+                  "$ref": "#/components/schemas/NotificationsSettingsPhoneDeliverySettingsSyniverseChannel"
+                },
+                "type": "array"
+              },
+              "deliveryConfigurationsExist": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "smsTopicSubscription": {
+                "$ref": "#/components/schemas/NotificationsSettingsPhoneDeliverySettingsSyniverseTopicSubscription"
+              },
+              "voiceTopicSubscription": {
+                "$ref": "#/components/schemas/NotificationsSettingsPhoneDeliverySettingsSyniverseTopicSubscription"
+              }
+            },
+            "required": [
+              "authToken",
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "NotificationsSettingsPhoneDeliverySettingsSyniverseTopicSubscription": {
+        "properties": {
+          "startDateStr": {
+            "type": "string"
+          },
+          "subscribed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "startDateStr",
+          "subscribed"
+        ],
+        "type": "object"
+      },
+      "NotificationsSettingsPhoneDeliverySettingsTwilioMessagingService": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NotificationsSettingsPhoneDeliverySettingsCommon"
+          },
+          {
+            "properties": {
+              "authToken": {
+                "format": "password",
+                "type": "string"
+              },
+              "messagingServices": {
+                "items": {
+                  "$ref": "#/components/schemas/NotificationsSettingsPhoneDeliverySettingsMessagingService"
+                },
+                "type": "array"
+              },
+              "name": {
+                "type": "string"
+              },
+              "sid": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "authToken",
+              "name",
+              "sid"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "NotificationsSettingsPhoneDeliverySettingsTwilioSyniverse": {
         "allOf": [
           {
@@ -7547,6 +7699,9 @@
                 "type": "array"
               },
               "sid": {
+                "type": "string"
+              },
+              "verifyServiceId": {
                 "type": "string"
               }
             },
