@@ -15,6 +15,8 @@ import 'node-forge/lib/hmac';
 import 'node-forge/lib/sha256';
 
 const HEADER = '{"alg":"HS256","typ":"JWT"}';
+// JWTs travel in HTTP headers; the cap also bounds synchronous work that the memory limit undercounts.
+const MAX_JWT_LENGTH = 16 * 1024;
 
 // forge's UTF-8 encoder throws on lone surrogates; toWellFormed replaces them like Node does.
 const utf8Bytes = (text: string): string => forge.util.encodeUtf8(text.toWellFormed());
@@ -134,10 +136,20 @@ export const registerJwtFilters = (engine: SafeLiquidEngine): void => {
     const { memoryLimit } = this.context;
     memoryLimit.use(secretText.length);
     // Charge while serializing so a payload with shared references fails before it is fully expanded.
-    const payloadJson = JSON.stringify(payload, (key, item: unknown) => {
-      memoryLimit.use(jsonEntrySize(key, item));
+    let payloadSize = 0;
+    const payloadJson: string | undefined = JSON.stringify(payload, (key, item: unknown) => {
+      const entrySize = jsonEntrySize(key, item);
+      payloadSize += entrySize;
+      if (payloadSize > MAX_JWT_LENGTH) {
+        throw new Error('JWT payload is too large');
+      }
+      memoryLimit.use(entrySize);
       return item;
     });
+    // toJSON can turn an object into a string, an array or nothing.
+    if (payloadJson === undefined || !payloadJson.startsWith('{')) {
+      throw new Error('JWT payload must be an object');
+    }
     return signJwt(payloadJson, secretText);
   });
 
@@ -145,6 +157,9 @@ export const registerJwtFilters = (engine: SafeLiquidEngine): void => {
     const token: unknown = toValue(value);
     if (typeof token !== 'string' || token.length === 0) {
       throw new Error('JWT is required');
+    }
+    if (token.length > MAX_JWT_LENGTH) {
+      throw new Error('JWT is too large');
     }
     const secretText = requireSecret(secret);
     this.context.memoryLimit.use(token.length + secretText.length);

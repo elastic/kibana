@@ -150,6 +150,9 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       expect(() =>
         engine.evalValueSync('payload | jwt_sign: "secret"', { payload: ['sub'] })
       ).toThrow('JWT payload must be an object');
+      expect(() =>
+        engine.evalValueSync('payload | jwt_sign: "secret"', { payload: new Date(0) })
+      ).toThrow('JWT payload must be an object');
       const stringPayloadToken =
         'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.InN1YiI.Iip_IAR9SchOy3gzDb05ZkVaeRWtq5-xNt-rAiYU7nE';
       expect(() => engine.evalValueSync(`"${stringPayloadToken}" | jwt_verify: "secret"`)).toThrow(
@@ -157,11 +160,19 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       );
     });
 
-    it('signs and verifies a large payload', () => {
+    it('signs and verifies a large payload up to the size cap', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
-      const payload = { data: 'a'.repeat(200_000) };
+      const payload = { data: 'a'.repeat(10_000) };
       const signed = engine.evalValueSync('payload | jwt_sign: "secret"', { payload });
       expect(engine.evalValueSync('signed | jwt_verify: "secret"', { signed })).toEqual(payload);
+      expect(() =>
+        engine.evalValueSync('payload | jwt_sign: "secret"', {
+          payload: { data: 'a'.repeat(20_000) },
+        })
+      ).toThrow('JWT payload is too large');
+      expect(() =>
+        engine.evalValueSync('token | jwt_verify: "secret"', { token: 'a'.repeat(20_000) })
+      ).toThrow('JWT is too large');
     });
 
     it('signs with a secret that contains a lone surrogate like Node does', () => {
