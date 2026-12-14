@@ -914,7 +914,6 @@ export class Plugin implements ISecuritySolutionPlugin {
       });
       registerResponseActionWorkflowSteps(plugins.workflowsExtensions, {
         experimentalFeatures: config.experimentalFeatures,
-        endpointAppContextService: this.endpointAppContextService,
         productFeaturesService,
         getStartServices: core.getStartServices,
         logger: this.logger.get('responseActionWorkflowSteps'),

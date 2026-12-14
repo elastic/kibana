@@ -11,15 +11,12 @@ import {
   type OverviewFilterOptions,
   type OverviewFilters,
 } from '../../../../../common/overview_filters';
-import {
-  countSelectedValues,
-  facetPillGroups,
-  limitFilters,
-} from '../../../../components/facet_controls';
+import { countSelectedValues, limitFilters } from '../../../../components/facet_controls';
+import { groupFilterPillsOf } from '../../../../components/filter_pills';
 import { visibleFilters } from './overview_filters';
 
 const groupFilterPills = (filters: OverviewFilters, isSplit = false) =>
-  facetPillGroups(OVERVIEW_FILTER_NAMES, filters, isSplit);
+  groupFilterPillsOf(OVERVIEW_FILTER_NAMES, filters, isSplit);
 
 const include = (...values: string[]): FilterValue[] =>
   values.map((value) => ({ value, exclude: false }));

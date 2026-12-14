@@ -6,22 +6,15 @@
  */
 
 import React from 'react';
-import {
-  EuiBadge,
-  EuiButtonEmpty,
-  EuiFilterButton,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIcon,
-  EuiText,
-} from '@elastic/eui';
+import { EuiButtonEmpty, EuiFilterButton, EuiIcon, EuiText } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { FilterValue } from '../../common/filter_values';
 import type { FacetBucket } from '../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../ebt_constants';
 import type { Formatters } from '../hooks/use_formatters';
-import { filterPillText, MultiFacetFilter } from './multi_facet_filter';
+import { FilterPills } from './filter_pills';
+import { QuickFacetFilter } from './quick_facet_filter';
 
 export type FacetValues<Name extends string> = Partial<Record<Name, FilterValue[]>>;
 
@@ -103,7 +96,7 @@ export function FacetButtons<Name extends string>({
     <>
       {children}
       {names.map((name) => (
-        <MultiFacetFilter
+        <QuickFacetFilter
           key={name}
           name={name}
           data-test-subj={`${config.buttonPrefix}-${name}`}
@@ -136,26 +129,6 @@ export function FacetButtons<Name extends string>({
   );
 }
 
-export const PILL_VALUES_SHOWN = 3;
-
-/** Exclusions stay separate so a single click never removes both sides of a filter. */
-export const facetPillGroups = <Name extends string>(
-  names: readonly Name[],
-  filters: FacetValues<Name>,
-  isSplit = false
-) =>
-  names.flatMap((name) =>
-    [false, true].flatMap((exclude) => {
-      const values = (filters[name] ?? [])
-        .filter((item) => item.exclude === exclude)
-        .map(({ value }) => value);
-      if (isSplit) {
-        return values.map((value) => ({ name, exclude, values: [value] }));
-      }
-      return values.length > 0 ? [{ name, exclude, values }] : [];
-    })
-  );
-
 export function FacetPills<Name extends string>({
   config,
   filters,
@@ -174,15 +147,6 @@ export function FacetPills<Name extends string>({
   showClear?: boolean;
 }) {
   const { prefix, labels, elements, actions, names } = config;
-  const pills = facetPillGroups(names, filters, isSplit);
-  if (!pills.length && !showClear) return null;
-  const remove = (name: Name, values: string[], exclude: boolean) =>
-    setFilter(
-      name,
-      (filters[name] ?? []).filter(
-        (item) => item.exclude !== exclude || !values.includes(item.value)
-      )
-    );
   // Top terms may omit a valid selection. Only an explicit zero confirms there are no matches.
   const missing =
     !isLoading &&
@@ -197,87 +161,20 @@ export function FacetPills<Name extends string>({
     )[0];
   return (
     <>
-      <EuiFlexGroup
-        gutterSize="xs"
-        alignItems="center"
-        wrap
-        responsive={false}
-        data-test-subj={`${prefix}Pills`}
+      <FilterPills
+        names={names}
+        labels={labels}
+        ebtElements={elements}
+        clearEbtElement={actions.CLEAR_FILTERS}
+        testSubjPrefix={prefix}
+        filters={filters}
+        setFilter={setFilter}
+        onClear={onClear}
+        isSplit={isSplit}
+        showClear={showClear}
       >
-        {pills.map(({ name, exclude, values }) => {
-          const label = labels[name];
-          const fullText = filterPillText({ label, values, exclude });
-          const preview = filterPillText({
-            label,
-            values: values.slice(0, PILL_VALUES_SHOWN),
-            exclude,
-          });
-          const hidden = values.length - PILL_VALUES_SHOWN;
-          const testSubj = isSplit
-            ? `${name}-${values[0]}`
-            : `${name}${exclude ? '-excluded' : ''}`;
-          return (
-            <EuiFlexItem grow={false} key={testSubj} css={{ maxInlineSize: '100%' }}>
-              <EuiBadge
-                color={exclude ? 'danger' : 'hollow'}
-                iconType="cross"
-                iconSide="right"
-                iconOnClick={() => remove(name, values, exclude)}
-                iconOnClickAriaLabel={i18n.translate(
-                  'xpack.digitalExperience.overview.filters.removePillLabel',
-                  {
-                    defaultMessage: 'Remove {filter}',
-                    values: { filter: fullText },
-                  }
-                )}
-                title={fullText}
-                css={{ maxInlineSize: 'min(28em, 100%)' }}
-                data-test-subj={`${prefix}Pill-${testSubj}`}
-                {...getEbtProps({
-                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-                  element: elements[name],
-                })}
-              >
-                <span css={{ display: 'flex', minInlineSize: 0, gap: '0.25em' }}>
-                  <span
-                    css={{
-                      minInlineSize: 0,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {preview}
-                  </span>
-                  {hidden > 0 && (
-                    <span
-                      css={{ flexShrink: 0 }}
-                      data-test-subj={`${prefix}PillMore`}
-                    >{`+${hidden}`}</span>
-                  )}
-                </span>
-              </EuiBadge>
-            </EuiFlexItem>
-          );
-        })}
         {children}
-        <EuiFlexItem grow={false}>
-          <EuiButtonEmpty
-            data-test-subj={`${prefix}ClearFilters`}
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
-              element: actions.CLEAR_FILTERS,
-            })}
-            size="xs"
-            iconType="cross"
-            onClick={onClear}
-          >
-            {i18n.translate('xpack.digitalExperience.overview.filters.clearButtonLabel', {
-              defaultMessage: 'Clear filters',
-            })}
-          </EuiButtonEmpty>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      </FilterPills>
       {missing && (
         <EuiText
           size="xs"
@@ -298,7 +195,14 @@ export function FacetPills<Name extends string>({
               element: elements[missing.name],
             })}
             size="xs"
-            onClick={() => remove(missing.name, [missing.value], false)}
+            onClick={() =>
+              setFilter(
+                missing.name,
+                (filters[missing.name] ?? []).filter(
+                  ({ value, exclude }) => exclude || value !== missing.value
+                )
+              )
+            }
           >
             {i18n.translate('xpack.digitalExperience.filters.removeButtonLabel', {
               defaultMessage: 'Remove',

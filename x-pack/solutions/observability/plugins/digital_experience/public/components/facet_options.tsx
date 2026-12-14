@@ -27,6 +27,7 @@ import type { FilterValue } from '../../common/filter_values';
 import type { FacetBucket } from '../../common/sessions';
 import type { Formatters } from '../hooks/use_formatters';
 import { usePersistedChoice } from '../hooks/use_persisted_choice';
+import { facetRows, NO_VALUES } from './multi_facet_filter';
 import { FacetOptionRow } from './facet_option_row';
 
 const sortOptions = [
@@ -120,21 +121,6 @@ function FacetSort({
     </EuiPopover>
   );
 }
-
-export interface FacetRow {
-  value: string;
-  /** A selection outside the top buckets has an unknown count. */
-  count?: number;
-}
-
-/** Keep selections outside the top buckets accessible even without a count. */
-export const facetRows = (buckets: FacetBucket[], selected: readonly FilterValue[]): FacetRow[] => {
-  const listed = new Set(buckets.map(({ key }) => key));
-  return [
-    ...selected.filter(({ value }) => !listed.has(value)).map(({ value }) => ({ value })),
-    ...buckets.map(({ key, count }) => ({ value: key, count })),
-  ];
-};
 
 export interface FacetOptionsProps {
   name: string;
@@ -252,9 +238,7 @@ export function FacetOptions({
       >
         {rows.length === 0 ? (
           <EuiText size="s" color="subdued" css={css({ padding: euiTheme.size.m })}>
-            {i18n.translate('xpack.digitalExperience.multiFacetFilter.noValues', {
-              defaultMessage: 'No values',
-            })}
+            {NO_VALUES}
           </EuiText>
         ) : (
           rows.map(({ value, count }, index) => {

@@ -109,6 +109,7 @@ const SearchBar = jest.fn((_props: Partial<StatefulSearchBarProps>) => null);
 const mockKibanaServices = (services: object = {}) => {
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
+    notifications: { toasts: { addWarning: jest.fn() } },
     uiSettings: createUiSettingsMock(),
     application: {
       capabilities: { apm: { show: true } },

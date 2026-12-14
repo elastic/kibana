@@ -98,6 +98,7 @@ beforeEach(() => {
     .mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange: jest.fn() });
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
+    notifications: { toasts: { addWarning: jest.fn() } },
     data: { dataViews: { create: jest.fn().mockResolvedValue(undefined) } },
     uiSettings: createUiSettingsMock(),
     unifiedSearch: {

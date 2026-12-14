@@ -20,15 +20,18 @@ export function ApplicationFilterGroup({
 }: {
   environments?: string[];
   isLoading?: boolean;
-  layout: 'inline' | 'wrapped' | 'flyout';
+  layout: 'inline' | 'wrapped' | 'flyout' | 'wrapButtons';
   children: ReactNode;
 }) {
   const { environment, setEnvironment } = useEnvironment();
   return (
     <EuiFilterGroup
       compressed
-      fullWidth={layout !== 'inline'}
-      css={layout === 'wrapped' ? { minInlineSize: 'max-content' } : undefined}
+      fullWidth={layout === 'wrapped' || layout === 'flyout'}
+      css={[
+        layout === 'wrapped' && { minInlineSize: 'max-content' },
+        layout === 'wrapButtons' && { flexWrap: 'wrap' },
+      ]}
     >
       <EnvironmentFilter
         environments={environments ?? []}
@@ -47,6 +50,8 @@ export function ApplicationTabToolbar({
   isLoading,
   onRefresh,
   leading,
+  searchBar,
+  clearFilters,
   filters,
   children,
   showFilters = true,
@@ -63,6 +68,9 @@ export function ApplicationTabToolbar({
    * then aligned to the top, so a bar that grows does not move them.
    */
   leading?: ReactNode;
+  /** A full first row for search and time, with wrapping filter buttons below. */
+  searchBar?: ReactNode;
+  clearFilters?: ReactNode;
   /** Filter buttons that follow the environment picker in its group. */
   filters?: ReactNode;
   /** Applied filter pills stay on the page when the controls move into the push flyout. */
@@ -77,9 +85,15 @@ export function ApplicationTabToolbar({
 }) {
   return (
     <div ref={containerRef} css={{ position: 'relative' }}>
-      <EuiFlexGroup gutterSize="s" alignItems={leading ? 'flexStart' : 'center'} wrap>
-        {leading}
-        {showFilters && (
+      <EuiFlexGroup gutterSize="s" alignItems={leading || searchBar ? 'flexStart' : 'center'} wrap>
+        {searchBar ? (
+          <EuiFlexItem grow css={{ minInlineSize: 300 }}>
+            {searchBar}
+          </EuiFlexItem>
+        ) : (
+          leading
+        )}
+        {showFilters && !searchBar && (
           <EuiFlexItem
             grow={false}
             css={
@@ -114,6 +128,23 @@ export function ApplicationTabToolbar({
           <TimeRangePicker onRefresh={onRefresh} />
         </EuiFlexItem>
       </EuiFlexGroup>
+      {showFilters && searchBar && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiFlexGroup gutterSize="s" alignItems="center" wrap>
+            <EuiFlexItem grow={false}>
+              <ApplicationFilterGroup
+                environments={environments}
+                isLoading={isLoading}
+                layout="wrapButtons"
+              >
+                {filters}
+              </ApplicationFilterGroup>
+            </EuiFlexItem>
+            {clearFilters && <EuiFlexItem grow={false}>{clearFilters}</EuiFlexItem>}
+          </EuiFlexGroup>
+        </>
+      )}
       {children && (
         <>
           <EuiSpacer size="s" />

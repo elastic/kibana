@@ -15,6 +15,7 @@ import {
   RouterProvider,
 } from '@kbn/typed-react-router-config';
 import { encodeSessionFacets } from '../common/session_facets';
+import { mobileFiltersParam } from '../common/mobile/mobile_filters';
 import { digitalExperienceRouter } from './routes';
 
 jest.mock('./application/digital_experience_layout', () => ({
@@ -35,6 +36,7 @@ jest.mock('./pages/application_details/application_page', () => ({
 }));
 
 const locationOf = (pathname: string) => ({ pathname, search: '', hash: '', state: undefined });
+const include = (value: string) => [{ value, exclude: false }];
 
 describe('digitalExperienceRouter', () => {
   it('matches / to the Applications list', () => {
@@ -82,10 +84,11 @@ describe('digitalExperienceRouter', () => {
     );
   });
 
-  it('removes an OS or release longer than the KPI route accepts, so the page never fails with a 400', () => {
+  it('removes mobile filters the mobile routes reject, so the page never fails with a 400', () => {
+    const mobileFilters = mobileFiltersParam.encode({ os: include('o'.repeat(65)) }) ?? '';
     const location = {
       ...locationOf('/my-app'),
-      search: `?source=otel&osName=${'o'.repeat(65)}&release=${'r'.repeat(1025)}`,
+      search: `?${new URLSearchParams({ source: 'otel', mobileFilters })}`,
     };
 
     expect(() => digitalExperienceRouter.matchRoutes(location)).toThrow(
@@ -109,12 +112,15 @@ describe('digitalExperienceRouter', () => {
     );
   });
 
-  it('keeps an OS, release and environment up to the longest the routes accept', () => {
+  it('keeps mobile filters and an environment up to the longest the routes accept', () => {
     const query = {
       environment: 'e'.repeat(1024),
       source: 'otel',
-      osName: 'o'.repeat(64),
-      release: 'r'.repeat(1024),
+      mobileFilters:
+        mobileFiltersParam.encode({
+          os: include('o'.repeat(64)),
+          release: include('r'.repeat(1024)),
+        }) ?? '',
     };
     const location = { ...locationOf('/my-app'), search: `?${new URLSearchParams(query)}` };
 

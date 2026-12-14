@@ -41,7 +41,8 @@ import type { Formatters } from '../hooks/use_formatters';
 import { ApplicationFilterGroup } from './application_tab_toolbar';
 import { countSelectedValues, type FacetProps, type FacetValues } from './facet_controls';
 import { FilterLimitNote } from './filter_limit_note';
-import { FacetOptions, facetRows } from './multi_facet_filter';
+import { FacetOptions } from './facet_options';
+import { facetRows, NO_COUNTRY_VALUES } from './multi_facet_filter';
 import { TextValueInput } from './text_value_input';
 
 const DEFAULT_FLYOUT_WIDTHS = { overlay: 560, push: 360 } as const;
@@ -329,9 +330,14 @@ export function FacetFlyout<Name extends string>({
                 ) : (
                   !textField && (
                     <EuiText size="s" color="subdued">
-                      {i18n.translate('xpack.digitalExperience.overview.filtersFlyout.noValues', {
-                        defaultMessage: 'No values in the selected time range',
-                      })}
+                      {name === 'country'
+                        ? NO_COUNTRY_VALUES
+                        : i18n.translate(
+                            'xpack.digitalExperience.overview.filtersFlyout.noValues',
+                            {
+                              defaultMessage: 'No values in the selected time range',
+                            }
+                          )}
                     </EuiText>
                   )
                 )}

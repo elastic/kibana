@@ -14,6 +14,7 @@ import type { OverviewFilters } from '../../common/overview_filters';
 import { encodeOverviewFilters } from '../../common/overview_filters_param';
 import { decodeSessionFacets } from '../../common/session_facets';
 import { APPLICATION_TYPE } from '../../common/application_source';
+import { MOBILE_FILTERS_URL_PARAM } from '../../common/mobile/mobile_filters';
 import type { ApplicationSource } from '../../common/types/applications';
 import { SHARED_FILTER_NAMES } from '../utils/overview_filters_query';
 import type { SessionDetailFocus } from '../utils/session_detail_focus';
@@ -69,7 +70,7 @@ export const useApplicationLinks = (
   const { query: urlQuery } = useDigitalExperienceParams('/');
   // Every page using these links is an application's, so the route has validated these already.
   const {
-    query: { osName, release, compare, crashKind },
+    query: { mobileFilters, compare, crashKind, crashesKuery },
   } = useDigitalExperienceParams('/{serviceName}');
   const { search } = useLocation();
 
@@ -86,10 +87,10 @@ export const useApplicationLinks = (
       ...(filters ? { filters } : {}),
       // Compare, so it is still on back on the Overview after another tab.
       compare,
-      // The mobile page's filters and crash kind; the list's `applicationType` gives it the mobile
-      // page.
+      // The mobile page's filters, its crash kind and its Crashes tab's query; the list's
+      // `applicationType` gives it the mobile page.
       ...(listQuery.applicationType === APPLICATION_TYPE.mobile
-        ? { osName: osName || undefined, release: release || undefined, crashKind }
+        ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters, crashKind, crashesKuery }
         : {}),
       source,
     };
@@ -154,9 +155,9 @@ export const useApplicationLinks = (
     search,
     serviceName,
     source,
-    osName,
-    release,
+    mobileFilters,
     compare,
     crashKind,
+    crashesKuery,
   ]);
 };
