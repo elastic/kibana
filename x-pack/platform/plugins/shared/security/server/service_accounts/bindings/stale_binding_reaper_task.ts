@@ -185,16 +185,18 @@ export class StaleBindingCleanupTask {
         const { tasks, errors } = await taskManager.bulkUpdateSchedules([TASK_ID], schedule, {
           includeRunningTasks: true,
         });
-        if (errors.length > 0) {
-          throw new Error(
-            `Task Manager refused the schedule update: ${JSON.stringify(errors[0].error)}`
-          );
-        }
-        // Nothing comes back when the task changed after we read it. The retry reads it again.
+        // Task Manager returns nothing, or a conflict, when the task changed after we read it. The
+        // usual cause is another node applying the same interval first, so read it again before
+        // calling this a failure.
         if (!tasks.some(({ id }) => id === TASK_ID)) {
-          throw new Error(
-            `Task Manager skipped the schedule update from interval [${task.schedule?.interval}].`
-          );
+          const current = await this.findTask(taskManager);
+          if (current?.schedule?.interval !== interval) {
+            throw new Error(
+              errors.length > 0
+                ? `Task Manager refused the schedule update: ${JSON.stringify(errors[0].error)}`
+                : `Task Manager skipped the schedule update from interval [${task.schedule?.interval}].`
+            );
+          }
         }
       }
       this.logger.debug(`Scheduled the stale binding cleanup to run every ${interval}.`);

@@ -196,8 +196,41 @@ describe('StaleBindingCleanupTask', () => {
     expect(logger.debug).not.toHaveBeenCalledWith(SCHEDULED);
   });
 
+  it.each([
+    ['nothing', []],
+    [
+      'a conflict',
+      [
+        {
+          id: SERVICE_ACCOUNT_BINDING_CLEANUP_TASK_TYPE,
+          type: 'task',
+          error: { statusCode: 409, message: 'version conflict', error: 'Conflict' },
+        },
+      ],
+    ],
+  ])(
+    'accepts an update that returns %s when another node already applied the interval',
+    async (_, errors) => {
+      taskManagerStart.get.mockResolvedValueOnce(storedTask({ interval: '120s' }));
+      taskManagerStart.bulkUpdateSchedules.mockResolvedValueOnce({ tasks: [], errors });
+      const scheduleRetry = jest.fn();
+      start();
+      online$.next({ scheduleRetry });
+      await new Promise(process.nextTick);
+
+      expect(taskManagerStart.get).toHaveBeenCalledTimes(2);
+      expect(taskManagerStart.bulkUpdateSchedules).toHaveBeenCalledTimes(1);
+      expect(scheduleRetry).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.debug).toHaveBeenCalledWith(SCHEDULED);
+    }
+  );
+
   it('schedules again on the next online retry after a bulk conflict', async () => {
-    taskManagerStart.get.mockResolvedValueOnce(storedTask({ interval: '120s' }));
+    // The second read still shows an interval other than ours.
+    taskManagerStart.get
+      .mockResolvedValueOnce(storedTask({ interval: '120s' }))
+      .mockResolvedValueOnce(storedTask({ interval: '60s' }));
     taskManagerStart.bulkUpdateSchedules.mockResolvedValueOnce({
       tasks: [],
       errors: [
@@ -218,14 +251,16 @@ describe('StaleBindingCleanupTask', () => {
 
     online$.next({ scheduleRetry });
     await new Promise(process.nextTick);
-    expect(taskManagerStart.get).toHaveBeenCalledTimes(2);
+    expect(taskManagerStart.get).toHaveBeenCalledTimes(3);
     expect(taskManagerStart.bulkUpdateSchedules).toHaveBeenCalledTimes(1);
     expect(scheduleRetry).toHaveBeenCalledTimes(1);
     expect(logger.debug).toHaveBeenCalledWith(SCHEDULED);
   });
 
   it('creates the task again on the next online retry after it disappears', async () => {
-    taskManagerStart.get.mockResolvedValueOnce(storedTask({ interval: '120s' }));
+    taskManagerStart.get
+      .mockResolvedValueOnce(storedTask({ interval: '120s' }))
+      .mockRejectedValueOnce(notFound());
     taskManagerStart.bulkUpdateSchedules.mockResolvedValueOnce({
       tasks: [],
       errors: [
