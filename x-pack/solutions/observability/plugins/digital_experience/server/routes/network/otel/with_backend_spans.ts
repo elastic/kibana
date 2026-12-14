@@ -100,26 +100,44 @@ export const withBackendSpans = async <TGroup extends WithSampleRequests = HttpR
 const namesCluster = (alias: string, cluster: string): boolean =>
   new RegExp(`^${alias.split('*').map(escapeRegExp).join('.*')}$`).test(cluster);
 
+/** A pattern's cluster alias, if it has one, and its index pattern. */
+const splitAlias = (index: string): { alias?: string; pattern: string } => {
+  const separatorAt = index.indexOf(':');
+  return separatorAt < 0
+    ? { pattern: index }
+    : { alias: index.slice(0, separatorAt), pattern: index.slice(separatorAt + 1) };
+};
+
 /**
  * The index patterns on a remote cluster: each local pattern prefixed with its alias, one on a
  * cluster pattern that names it (`*:`, `eu-*:`) put on it, and one on another cluster left out, as
  * the trace was recorded on this one. An index exclusion stays one after the alias
- * (`-pattern` becomes `cluster:-pattern`); a cluster exclusion (`-cluster:*`) is dropped.
+ * (`-pattern` and `-eu-*:pattern` become `cluster:-pattern`). Empty when there is nothing to read
+ * there: a cluster exclusion (`-cluster:*`, `-eu-*:*`) names it, or only exclusions are left.
  */
-export const onCluster = (indices: string, cluster: string): string =>
-  indices
+export const onCluster = (indices: string, cluster: string): string => {
+  const patterns = indices
     .split(',')
-    .map((index) => index.trim())
-    .filter(Boolean)
-    .flatMap((index) => {
-      const separatorAt = index.indexOf(':');
-      if (separatorAt < 0) {
-        return [`${cluster}:${index}`];
-      }
-      const alias = index.slice(0, separatorAt);
-      if (alias.startsWith('-') || !namesCluster(alias, cluster)) {
-        return [];
-      }
-      return [`${cluster}:${index.slice(separatorAt + 1)}`];
-    })
-    .join(',');
+    .map((index) => splitAlias(index.trim()))
+    .filter(({ pattern }) => pattern);
+  const isExcluded = patterns.some(
+    ({ alias, pattern }) =>
+      alias?.startsWith('-') && pattern === '*' && namesCluster(alias.slice(1), cluster)
+  );
+  if (isExcluded) {
+    return '';
+  }
+  const onIt = patterns.flatMap(({ alias, pattern }) => {
+    if (alias === undefined) {
+      return [pattern];
+    }
+    const isExclusion = alias.startsWith('-');
+    if (!namesCluster(isExclusion ? alias.slice(1) : alias, cluster)) {
+      return [];
+    }
+    return [isExclusion ? `-${pattern}` : pattern];
+  });
+  return onIt.every((pattern) => pattern.startsWith('-'))
+    ? ''
+    : onIt.map((pattern) => `${cluster}:${pattern}`).join(',');
+};

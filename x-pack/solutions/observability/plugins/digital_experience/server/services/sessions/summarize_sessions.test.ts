@@ -1118,9 +1118,7 @@ describe('summarizeSessions', () => {
     queries.forEach((query) => expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")'));
     expect(queries[2]).toContain('crash_count = COUNT(*) WHERE is_crash');
     expect(queries[4]).toContain(REQUEST_DURATION_QUERY);
-    expect(queries[4]).toContain(
-      '(service == "app" AND session == "a") OR (service == "app" AND session == "b")'
-    );
+    expect(queries[4]).toContain('| WHERE (service == "app" AND session IN ("a", "b"))\n');
     const [lines] = bulksOf(esClient);
     expect(lines[0]).toEqual({
       index: {
@@ -1156,7 +1154,7 @@ describe('summarizeSessions', () => {
       .map(([{ query }]) => query)
       .filter((query) => query.includes(REQUEST_DURATION_QUERY));
     expect(durationQueries).toHaveLength(1);
-    expect(durationQueries[0]).toContain('| WHERE (service == "app" AND session == "a")\n');
+    expect(durationQueries[0]).toContain('| WHERE (service == "app" AND session IN ("a"))\n');
     const [lines] = bulksOf(esClient);
     expect(lines[1]).toMatchObject({ http_request_duration: { sum_ms: 1010, count: 2 } });
   });
@@ -1425,16 +1423,27 @@ describe('sessionKeysOf', () => {
 describe('supplementChunksOf', () => {
   const keyOf = (session: string) => ({ service: 'app', session });
 
-  it('reads the whole batch in one query when the keys fit', () => {
-    expect(supplementChunksOf(['A', 'b'], [keyOf('a')], 2)).toEqual([
-      { sessionIds: ['A', 'b'], keys: [keyOf('a')] },
+  // `"app", ` and `"a", ` once, and `"A", ` as sent and in both cases.
+  const KEY_BYTES = 7 + 5 + 3 * 5;
+
+  it('reads only the batch ids of the keys’ sessions, even when the keys fit in one query', () => {
+    expect(supplementChunksOf(['A', 'b'], [keyOf('a')])).toEqual([
+      { sessionIds: ['A'], keys: [keyOf('a')] },
     ]);
   });
 
-  it('splits more keys than one query takes, each chunk with the ids of its sessions', () => {
-    expect(supplementChunksOf(['A', 'b', 'c'], [keyOf('a'), keyOf('b'), keyOf('c')], 2)).toEqual([
+  it('splits the keys at the query’s byte budget, each chunk with the ids of its sessions', () => {
+    expect(
+      supplementChunksOf(['A', 'b', 'c'], [keyOf('a'), keyOf('b'), keyOf('c')], 2 * KEY_BYTES)
+    ).toEqual([
       { sessionIds: ['A', 'b'], keys: [keyOf('a'), keyOf('b')] },
       { sessionIds: ['c'], keys: [keyOf('c')] },
+    ]);
+  });
+
+  it('reads a key over the budget alone', () => {
+    expect(supplementChunksOf(['a'], [keyOf('a')], 1)).toEqual([
+      { sessionIds: ['a'], keys: [keyOf('a')] },
     ]);
   });
 

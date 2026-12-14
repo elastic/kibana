@@ -9,11 +9,13 @@ import { BasicPrettyPrinter, type ESQLAstExpression } from '@elastic/esql';
 import {
   DURATION,
   HTTP_RESPONSE_STATUS_CODE,
+  KIND,
   OTEL_EVENT_NAME,
   TELEMETRY_SDK_LANGUAGE,
   TELEMETRY_SDK_NAME,
 } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
+import { groupBy, mapValues } from 'lodash';
 import {
   BROWSER_SDK_LANGUAGE,
   CRASH_EVENTS,
@@ -28,6 +30,8 @@ import {
   OTEL_LOGS_INDEX,
   OTEL_SPAN_ID,
   OTEL_TRACE_ID,
+  OTEL_TRACES_INDEX,
+  SPAN_KIND_CLIENT,
   TELEMETRY_DISTRO_NAME,
   VIEW_CONTROLLER_SCOPE,
   resourceAttributeField,
@@ -147,6 +151,12 @@ export const mobileSessionEvents = sessionEventsOf(MOBILE_SESSION_CONDITION);
 
 /** `mobileSessionEvents` of the logs alone, which hold every crash and freeze. */
 export const mobileSessionLogEvents = sessionEventsOf(MOBILE_SESSION_CONDITION, OTEL_LOGS_INDEX);
+
+/** `mobileSessionEvents` of the traces alone, which hold every HTTP request span. */
+export const mobileSessionTraceEvents = sessionEventsOf(
+  MOBILE_SESSION_CONDITION,
+  OTEL_TRACES_INDEX
+);
 
 // A span can carry `elastic.error.kind` too, but only a log record is a freeze report, as the crash
 // groups and their detail read them.
@@ -309,26 +319,32 @@ export const mobileSessionRequestDurationQuery: SupplementQueryOf = (
   sessionIds,
   keys,
   maxRows = ESQL_MAX_ROWS
-) => ({
-  query: `${NULLIFY_UNMAPPED_FIELDS}
-${mobileSessionEvents('rebuild_from', 'changed_to')}
+) => {
+  const sessionsByService = mapValues(groupBy(keys, 'service'), (serviceKeys) =>
+    serviceKeys.map(({ session }) => session)
+  );
+  return {
+    query: `${NULLIFY_UNMAPPED_FIELDS}
+${mobileSessionTraceEvents('rebuild_from', 'changed_to')}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})
-  AND ${SOURCE_SERVICE_NAME_FIELD} IN (${texts([...new Set(keys.map(({ service }) => service))])})
-  AND ${DURATION} >= 0 AND ${OTEL_SPAN_ID} IS NOT NULL
+  AND ${SOURCE_SERVICE_NAME_FIELD} IN (${texts(Object.keys(sessionsByService))})
+  AND ${KIND} == ${escapeStringValue(SPAN_KIND_CLIENT)}
+  AND TO_DOUBLE(${DURATION}) >= 0 AND ${OTEL_SPAN_ID} IS NOT NULL
 | EVAL ${HTTP_REQUEST_EVALS}${cancelledRequestEval()}
 | WHERE is_http_request
 | STATS http_duration_ms = MAX(TO_DOUBLE(${DURATION}) / ${NANOSECONDS_PER_MILLISECOND})
   BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD}),
      trace = ${OTEL_TRACE_ID}, span = ${OTEL_SPAN_ID}
-| WHERE ${keys
+| WHERE ${Object.entries(sessionsByService)
     .map(
-      ({ service, session }) =>
-        `(service == ${escapeStringValue(service)} AND session == ${escapeStringValue(session)})`
+      ([service, sessions]) =>
+        `(service == ${escapeStringValue(service)} AND session IN (${texts(sessions)}))`
     )
     .join(' OR ')}
 | STATS http_request_duration_sum_ms = SUM(http_duration_ms),
         http_request_duration_count = COUNT(*)
   BY service, session
 | LIMIT ${maxRows}`,
-  params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
-});
+    params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+  };
+};

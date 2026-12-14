@@ -6,7 +6,7 @@
  */
 
 import { Readable } from 'stream';
-import { chunk } from 'lodash';
+import { groupBy, sumBy } from 'lodash';
 import { setImmediate as yieldToEventLoop } from 'timers/promises';
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
@@ -496,27 +496,46 @@ async function* companionPages(
 const SESSION_KEY_COLUMNS = ['service', 'session'] as const;
 
 /**
- * The most sessions one supplement query reads: it names each key and the batch ids' case
- * variants, so a whole batch could pass ES|QL's statement size limit.
+ * The most bytes of literals one supplement query names, as each key's service and session and
+ * the case variants of its batch ids: long ids could pass ES|QL's statement size limit.
  */
-export const SUPPLEMENT_KEYS_PER_QUERY = 1000;
+export const SUPPLEMENT_QUERY_BUDGET_BYTES = 256 * 1024;
+
+// Each literal's quotes and the `, ` that follows it.
+const LITERAL_OVERHEAD_BYTES = 4;
+// An id as sent, lowercased and uppercased.
+const SESSION_ID_VARIANTS = 3;
+
+const literalBytes = (value: string): number => Buffer.byteLength(value) + LITERAL_OVERHEAD_BYTES;
 
 /**
- * The keys in chunks of at most `SUPPLEMENT_KEYS_PER_QUERY`, each with the batch's ids of its
- * sessions, for one supplement query each; the whole batch when the keys fit in one.
+ * The keys in chunks within `budgetBytes`, each with the batch's ids of its sessions alone, for one
+ * supplement query each; a key over the budget gets a chunk of its own.
  */
 export const supplementChunksOf = (
   batch: readonly string[],
   keys: readonly SessionKey[],
-  size = SUPPLEMENT_KEYS_PER_QUERY
+  budgetBytes = SUPPLEMENT_QUERY_BUDGET_BYTES
 ): Array<{ sessionIds: string[]; keys: SessionKey[] }> => {
-  if (keys.length === 0) {
-    return [];
+  const idsBySession = groupBy(batch, (id) => id.toLowerCase());
+  const keyChunks: SessionKey[][] = [];
+  let chunkBytes = 0;
+  for (const key of keys) {
+    const { service, session } = key;
+    const keyBytes =
+      literalBytes(service) +
+      literalBytes(session) +
+      SESSION_ID_VARIANTS * sumBy(idsBySession[session] ?? [], literalBytes);
+    const current = keyChunks[keyChunks.length - 1];
+    if (current && chunkBytes + keyBytes <= budgetBytes) {
+      current.push(key);
+      chunkBytes += keyBytes;
+    } else {
+      keyChunks.push([key]);
+      chunkBytes = keyBytes;
+    }
   }
-  if (keys.length <= size) {
-    return [{ sessionIds: [...batch], keys: [...keys] }];
-  }
-  return chunk(keys, size).map((chunkKeys) => {
+  return keyChunks.map((chunkKeys) => {
     const sessions = new Set(chunkKeys.map(({ session }) => session));
     return {
       sessionIds: batch.filter((id) => sessions.has(id.toLowerCase())),

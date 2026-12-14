@@ -239,9 +239,11 @@ describe('mobileSessionRequestDurationQuery', () => {
     500
   );
 
-  it('reads the timed request spans of the sessions, as sent and lowercased', () => {
+  it('reads the timed client spans of the sessions from the traces, as sent and lowercased', () => {
+    expect(query).toContain('FROM traces-*.otel-*\n');
     expect(query).toContain('attributes.session.id IN ("ABC-1", "abc-1")');
-    expect(query).toContain('AND duration >= 0 AND span_id IS NOT NULL');
+    expect(query).toContain('AND kind == "Client"\n');
+    expect(query).toContain('AND TO_DOUBLE(duration) >= 0 AND span_id IS NOT NULL');
     expect(query).toContain('| WHERE is_http_request');
     expect(params).toEqual([
       { rebuild_from: REBUILD.rebuildFrom },
@@ -267,7 +269,7 @@ describe('mobileSessionRequestDurationQuery', () => {
   it('reads only the sessions the summary query returned, by service and session', () => {
     expect(query).toContain('resource.attributes.service.name IN ("shop", "cart")');
     expect(query).toContain(
-      '| WHERE (service == "shop" AND session == "abc-1") OR (service == "cart" AND session == "abc-1")'
+      '| WHERE (service == "shop" AND session IN ("abc-1")) OR (service == "cart" AND session IN ("abc-1"))'
     );
     const keyFilter = query.indexOf('| WHERE (service ==');
     expect(keyFilter).toBeGreaterThan(query.indexOf('trace = trace_id, span = span_id'));

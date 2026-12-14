@@ -250,7 +250,7 @@ export interface TracedRequest {
  * read from a remote cluster's rollups (`cluster`) have their traces read in Discover on that
  * cluster, while this cluster's open in APM, whatever clusters its indices settings name.
  * A trace not found by a search that didn't reach every shard and cluster is left out, as unknown
- * rather than without spans. `undefined` when there is no trace to look for, and when the count
+ * rather than without spans. `undefined` when there is no trace to look for or no index to look in, when the count
  * can't be made (no read access to the indices, or a failed search), which is logged: what the
  * count is for is on top of the requests, so they are not lost.
  */
@@ -292,6 +292,11 @@ export const getBackendTracesOfRequests = async ({
     }));
   try {
     const indices = await getBackendIndices();
+    // No index to read, such as on a remote cluster the settings exclude: an empty target would
+    // search every index, and the traces are unknown rather than without spans.
+    if (!indices) {
+      return undefined;
+    }
     const { traces: found, complete } = await getBackendTraces({
       esClient,
       indices,

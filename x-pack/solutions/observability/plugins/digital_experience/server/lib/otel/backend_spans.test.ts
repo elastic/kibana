@@ -416,6 +416,16 @@ describe('getBackendTracesOfRequests', () => {
     expect(client.search).not.toHaveBeenCalled();
   });
 
+  it('has no traces, and does not search every index, without an index to look in', async () => {
+    const { client, getBackendIndices, run } = setup();
+    getBackendIndices.mockResolvedValue('');
+
+    await expect(
+      run([request('a', '2021-01-18T12:30:00.000Z')], { cluster: 'eu-west' })
+    ).resolves.toBeUndefined();
+    expect(client.search).not.toHaveBeenCalled();
+  });
+
   it('has no traces, and says why in the log, when the search fails', async () => {
     const { client, logger, run } = setup();
     client.search.mockRejectedValue(new Error('security_exception'));
