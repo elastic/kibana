@@ -24,13 +24,23 @@ export const MAX_UI_COUNTER_ENTRIES = 1000;
  */
 export const MAX_APPLICATION_USAGE_ENTRIES = 500;
 
+/**
+ * App names, event names and types become part of saved object IDs
+ * (e.g. `usage-counter:{appName}:{eventName}:{type}:ui:{YYYYMMDD}`), which Elasticsearch caps at 512 bytes.
+ */
+export const MAX_APP_NAME_LENGTH = 128;
+export const MAX_EVENT_NAME_LENGTH = 256;
+export const MAX_TYPE_LENGTH = 64;
+/**
+ * Keys concatenate the fields above (e.g. `{appName}-{type}-{eventName}`).
+ */
+export const MAX_KEY_LENGTH = 512;
+
 const applicationUsageReportSchema = schema.object({
   minutesOnScreen: schema.number(),
   numberOfClicks: schema.number(),
-  // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-  appId: schema.string(),
-  // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-  viewId: schema.string(),
+  appId: schema.boundedString({ maxLength: MAX_APP_NAME_LENGTH }),
+  viewId: schema.boundedString({ maxLength: MAX_EVENT_NAME_LENGTH }),
 });
 
 export const reportSchema = schema.object({
@@ -40,12 +50,9 @@ export const reportSchema = schema.object({
       // Client-supplied User-Agent record key; bounded generously to cover any real UA.
       schema.string({ maxLength: 2048 }),
       schema.object({
-        // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-        key: schema.string(),
-        // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-        type: schema.string(),
-        // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-        appName: schema.string(),
+        key: schema.boundedString({ maxLength: MAX_KEY_LENGTH }),
+        type: schema.boundedString({ maxLength: MAX_TYPE_LENGTH }),
+        appName: schema.boundedString({ maxLength: MAX_APP_NAME_LENGTH }),
         // Client-supplied User-Agent header value; bounded generously to cover any real UA.
         userAgent: schema.string({ maxLength: 2048 }),
       }),
@@ -54,19 +61,13 @@ export const reportSchema = schema.object({
   ),
   uiCounter: schema.maybe(
     schema.recordOf(
-      // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-      schema.string(),
+      schema.boundedString({ maxLength: MAX_KEY_LENGTH }),
       schema.object({
-        // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-        key: schema.string(),
-        // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-        type: schema.string(),
-        // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-        appName: schema.string(),
-        // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-        eventName: schema.string(),
-        // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-        namespace: schema.maybe(schema.string()),
+        key: schema.boundedString({ maxLength: MAX_KEY_LENGTH }),
+        type: schema.boundedString({ maxLength: MAX_TYPE_LENGTH }),
+        appName: schema.boundedString({ maxLength: MAX_APP_NAME_LENGTH }),
+        eventName: schema.boundedString({ maxLength: MAX_EVENT_NAME_LENGTH }),
+        namespace: schema.maybe(schema.spaceId()),
         total: schema.number(),
       }),
       { maxSize: MAX_UI_COUNTER_ENTRIES }
@@ -74,8 +75,7 @@ export const reportSchema = schema.object({
   ),
   application_usage: schema.maybe(
     schema.recordOf(
-      // codeql[js/kibana/unbounded-string-in-schema] Kibana-generated telemetry value, not user input
-      schema.string(),
+      schema.boundedString({ maxLength: MAX_KEY_LENGTH }),
       applicationUsageReportSchema,
       { maxSize: MAX_APPLICATION_USAGE_ENTRIES }
     )

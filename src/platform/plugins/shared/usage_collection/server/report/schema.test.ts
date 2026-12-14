@@ -8,7 +8,11 @@
  */
 
 import {
+  MAX_APP_NAME_LENGTH,
   MAX_APPLICATION_USAGE_ENTRIES,
+  MAX_EVENT_NAME_LENGTH,
+  MAX_KEY_LENGTH,
+  MAX_TYPE_LENGTH,
   MAX_UI_COUNTER_ENTRIES,
   MAX_USER_AGENT_ENTRIES,
   reportSchema,
@@ -79,6 +83,61 @@ describe('reportSchema', () => {
       reportSchema.validate({ userAgent: createUserAgents(MAX_USER_AGENT_ENTRIES + 1) })
     ).toThrowErrorMatchingInlineSnapshot(
       `"[userAgent]: record size is [11], but cannot be greater than [10]"`
+    );
+  });
+
+  test('accepts strings with the maximum length', () => {
+    const appName = 'a'.repeat(MAX_APP_NAME_LENGTH);
+    const eventName = 'e'.repeat(MAX_EVENT_NAME_LENGTH);
+    const type = 't'.repeat(MAX_TYPE_LENGTH);
+    const key = 'k'.repeat(MAX_KEY_LENGTH);
+    expect(() =>
+      reportSchema.validate({
+        uiCounter: { [key]: { key, type, appName, eventName, total: 1 } },
+        application_usage: {
+          [key]: { appId: appName, viewId: eventName, minutesOnScreen: 1, numberOfClicks: 1 },
+        },
+        userAgent: { [key]: { key, type, appName, userAgent: 'Mozilla/5.0' } },
+      })
+    ).not.toThrow();
+  });
+
+  test.each([
+    ['appName', MAX_APP_NAME_LENGTH],
+    ['eventName', MAX_EVENT_NAME_LENGTH],
+    ['type', MAX_TYPE_LENGTH],
+    ['key', MAX_KEY_LENGTH],
+  ])('rejects a uiCounter %s that is too long', (field, maxLength) => {
+    const [entry] = Object.values(createUiCounters(1));
+    expect(() =>
+      reportSchema.validate({
+        uiCounter: { key: { ...entry, [field]: 'x'.repeat(maxLength + 1) } },
+      })
+    ).toThrow(
+      `[uiCounter.key.${field}]: value has length [${maxLength + 1}] but it must have a maximum length of [${maxLength}].`
+    );
+  });
+
+  test('rejects a uiCounter record key that is too long', () => {
+    const [entry] = Object.values(createUiCounters(1));
+    expect(() =>
+      reportSchema.validate({ uiCounter: { ['x'.repeat(MAX_KEY_LENGTH + 1)]: entry } })
+    ).toThrow(
+      `value has length [${MAX_KEY_LENGTH + 1}] but it must have a maximum length of [${MAX_KEY_LENGTH}].`
+    );
+  });
+
+  test.each([
+    ['appId', MAX_APP_NAME_LENGTH],
+    ['viewId', MAX_EVENT_NAME_LENGTH],
+  ])('rejects an application_usage %s that is too long', (field, maxLength) => {
+    const [entry] = Object.values(createApplicationUsage(1));
+    expect(() =>
+      reportSchema.validate({
+        application_usage: { key: { ...entry, [field]: 'x'.repeat(maxLength + 1) } },
+      })
+    ).toThrow(
+      `[application_usage.key.${field}]: value has length [${maxLength + 1}] but it must have a maximum length of [${maxLength}].`
     );
   });
 });
