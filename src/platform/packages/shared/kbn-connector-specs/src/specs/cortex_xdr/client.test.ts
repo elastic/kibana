@@ -7,6 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import http from 'http';
+import type { AddressInfo } from 'net';
+import axios, { AxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
 import { getApiBase, pushFilter, readPage, vendorErrorText, xdrPost, xdrRequest } from './client';
 import type { Filter } from './client';
@@ -124,7 +127,50 @@ describe('Cortex XDR client', () => {
     expect(error.message).toBe('Cortex XDR request to /case/search got no answer (ECONNABORTED)');
     expect(error).toHaveProperty('code', 'ECONNABORTED');
     expect(error).not.toHaveProperty('response');
-    expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain('signed');
+    expect(Object.getOwnPropertyNames(error).sort()).toEqual(['code', 'message', 'stack']);
+  });
+
+  it('keeps the size-limit text of a response that is too large, without the signed request', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ reply: { results: { data: 'x'.repeat(2048) } } }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const { ctx, request } = createContext(`http://127.0.0.1:${port}`);
+      // Real Axios with the Node adapter and a small response limit, like the actions client.
+      const client = axios.create({ adapter: 'http', proxy: false, maxContentLength: 1024 });
+      request.mockImplementation((config) =>
+        client.request({
+          ...config,
+          headers: { 'x-xdr-auth-id': 'auth-id-4242', Authorization: 'signed-key-hash' },
+        })
+      );
+      const error = (await xdrPost(ctx, '/xql/get_query_results', {}).catch((e) => e)) as Error;
+      expect(error.message).toBe(
+        'Cortex XDR response to /xql/get_query_results is too large: maxContentLength size of 1024 exceeded. Ask for fewer rows (a lower maxResults or limit, or a narrower filter).'
+      );
+      expect(error).toHaveProperty('code', AxiosError.ERR_BAD_RESPONSE);
+      expect(Object.getOwnPropertyNames(error).sort()).toEqual(['code', 'message', 'stack']);
+      const serialized = JSON.stringify(error, Object.getOwnPropertyNames(error));
+      expect(serialized).not.toContain('signed-key-hash');
+      expect(serialized).not.toContain('auth-id-4242');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('keeps the no-answer message for any other request without a response', async () => {
+    const { ctx, request } = createContext();
+    const config = { headers: { Authorization: 'signed' } } as unknown as ConstructorParameters<
+      typeof AxiosError
+    >[2];
+    request.mockRejectedValueOnce(new AxiosError('socket hang up', 'ECONNRESET', config));
+    const error = (await xdrPost(ctx, '/case/search', {}).catch((e) => e)) as Error;
+    expect(error.message).toBe('Cortex XDR request to /case/search got no answer (ECONNRESET)');
+    expect(error).toHaveProperty('code', 'ECONNRESET');
+    expect(Object.getOwnPropertyNames(error).sort()).toEqual(['code', 'message', 'stack']);
   });
 
   it('reads the vendor error text from reply or the top level and shortens long text', () => {

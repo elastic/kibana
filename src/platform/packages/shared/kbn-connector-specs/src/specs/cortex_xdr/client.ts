@@ -41,15 +41,17 @@ export const vendorErrorText = (data: unknown): string => {
  * A failed request is thrown with the vendor's error text. The HTTP status, the response headers
  * and the vendor body stay on error.response, where the Kibana action executor and callers read
  * them; the request config, which holds the signed key headers, is not kept. A request that gets
- * no answer is thrown as a new error with the error code only.
+ * no answer is thrown as a new error with the error code only. A response over the Kibana size
+ * limit keeps the client's "maxContentLength size of <n> exceeded" text, which Workflows reads.
  */
 const toRequestError = (path: string, error: unknown): unknown => {
   if (!isAxiosError(error)) return error;
   if (!error.response) {
-    return Object.assign(
-      new Error(`Cortex XDR request to ${path} got no answer (${error.code ?? error.message})`),
-      { code: error.code }
-    );
+    const sizeLimit = /maxContentLength size of \d+ exceeded/.exec(error.message)?.[0];
+    const message = sizeLimit
+      ? `Cortex XDR response to ${path} is too large: ${sizeLimit}. Ask for fewer rows (a lower maxResults or limit, or a narrower filter).`
+      : `Cortex XDR request to ${path} got no answer (${error.code ?? error.message})`;
+    return Object.assign(new Error(message), { code: error.code });
   }
   const { status, headers, data } = error.response;
   const detail = vendorErrorText(data);
