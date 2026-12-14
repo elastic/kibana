@@ -242,7 +242,8 @@ describe('auth type network contract', () => {
       expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
 
       await configuredClient.get(vendorUrl);
-      const expectedClientRequests = configureRequests + (usesBasicLogin || usesHeaderLogin ? 2 : 1);
+      const expectedClientRequests =
+        configureRequests + (usesBasicLogin || usesHeaderLogin ? 2 : 1);
       expect(adapter).toHaveBeenCalledTimes(expectedClientRequests);
       if (usesBasicLogin) {
         expect(adapter).toHaveBeenNthCalledWith(
