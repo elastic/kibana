@@ -2,7 +2,7 @@ version: "1"
 name: Alert Triage batch
 description: >
   Triages one batch of alerts of a single detection rule for the Alert Triage sweep. Classifies
-  every alert with the Security Alert Analysis workflow, writes each verdict as an alert tag and
+  every alert with the Alert Triage classification workflow, writes each verdict as an alert tag and
   note, and groups the confident false positives into closure proposals: each joins the open
   proposal of its pattern or starts a new one with its own Investigation and review. The alerts in
   no proposal go into the Investigation of the first proposal, or into one of their own, closed,
@@ -10,7 +10,8 @@ description: >
   waits for a human.
   The sweep claimed the alerts with `az:triage_pending` and recorded this execution as
   `az:triage_exec:<id>`; this run removes both when it has written the outcome, or marks the
-  alerts `az:triage_failed` when it cannot classify them.
+  alerts `az:triage_failed` when it cannot classify them, except when the analysis workflow is
+  missing: those alerts are only released, so a later sweep plans them again.
 enabled: true
 tags:
   - security
@@ -80,59 +81,10 @@ consts:
 
 steps:
   # ---------------------------------------------------------------------------
-  # 1. Abort before classifying when Alert Analysis is off in this
-  #    space. Enablement is checked at Worker turn-on; this is the runtime
-  #    complement for the case where the operator later turns analysis off and
-  #    leaves the Worker running. Empty verdicts are not a substitute — the
-  #    sub-workflow also returns [] when no connector resolves for the model tier.
-  #
-  #    Same runtime_config endpoint the analysis workflow reads. Fail-closed: a
-  #    failed fetch after retries fails the run rather than classifying with a
-  #    setting nobody read.
-  # ---------------------------------------------------------------------------
-  - name: fetch_analysis_runtime_config
-    type: kibana.request
-    on-failure:
-      retry:
-        max-attempts: 3
-        delay: 5s
-    with:
-      method: GET
-      path: "/s/{{ workflow.spaceId }}/internal/security_solution/alert_analysis_workflow/runtime_config"
-      headers:
-        kbn-xsrf: string
-        elastic-api-version: "1"
-        Content-Type: application/json
-
-  - name: require_analysis_enabled
-    type: if
-    condition: "${{ steps.fetch_analysis_runtime_config.output.workflowEnabled == false }}"
-    steps:
-      - name: release_claims_analysis_disabled
-        type: kibana.SetAlertTags
-        on-failure:
-          continue: true
-        with:
-          ids: "${{ inputs.alert_ids }}"
-          tags:
-            tags_to_add:
-              - "az:triage_failed"
-            tags_to_remove:
-              - "az:triage_pending"
-              - "az:triage_exec:{{ execution.id }}"
-
-      - name: abort_analysis_disabled
-        type: workflow.fail
-        with:
-          message: >-
-            Alert Triage requires Alert Analysis to be enabled in this space.
-            Turn it on under Alert analysis settings, or turn this Worker off.
-
-  # ---------------------------------------------------------------------------
-  # 1b. Load the batch's alert documents. The sweep passes ids only, so the batch loads the
-  #     documents Alert Analysis takes instead of the sweep pushing up to 100 documents through the
+  # 1. Load the batch's alert documents. The sweep passes ids only, so the batch loads the
+  #     documents the analysis workflow takes instead of the sweep pushing up to 100 documents through the
   #     engine. An alert deleted since planning is missing from the result; if none can be loaded the
-  #     run marks them failed and stops. Only the fields Alert Analysis and the pattern keys read
+  #     run marks them failed and stops. Only the fields the analysis workflow and the pattern keys read
   #     are loaded. A size error is the same on every attempt, so it is not retried and its alerts
   #     are marked failed. Any other error leaves the claim for the next sweep to reclaim.
   # ---------------------------------------------------------------------------
@@ -205,13 +157,13 @@ steps:
       failure_conversation_count: 0
 
   # ---------------------------------------------------------------------------
-  # 4. Run the Security Alert Analysis sub-workflow.
+  # 4. Run the Alert Triage classification sub-workflow.
   #
   #    autoCloseEnabled: false — the Worker owns the close decision (R11: every
   #    close is a Proposal, so the sub-workflow must not close inline).
   #
-  #    calledByWorker: true — the sub-workflow classifies and tags but leaves the
-  #    verdict note to this Worker (add_verdict_notes), so each alert gets one note.
+  #    The sub-workflow classifies and returns the verdicts. It writes no verdict tag or note;
+  #    this Worker does (add_verdict_notes), so each alert gets one verdict note.
   #
   #    connectorIdByFeature: alertzero_efficient — the Efficient tier, not Balanced. Each
   #    verdict drives a tag, a note, and potentially a HITL proposal, and the batch runs on
@@ -230,81 +182,14 @@ steps:
   - name: classify_alerts
     type: workflow.execute
     on-failure:
-      # Bounded: one more attempt, then the fallback marks the alerts failed (A8).
+      # Bounded: two retries (`max-attempts` counts retries, not tries). Not a fallback: `error` is empty inside fallback steps, so the
+      # failure handling below reads the error from the step.
       retry:
         max-attempts: 2
         delay: 30s
-      fallback:
-        - name: create_classify_failed_investigation
-          type: ai.conversation.create
-          with:
-            template_id: investigation
-            title: "Alert Triage — {{ inputs.rule_name }}"
-            access_control:
-              access_mode: public
-            metadata:
-              status: open
-              description: >-
-                Triage of {{ inputs.alert_ids.size }} alert{% if inputs.alert_ids.size != 1 %}s{% endif %} from rule
-                "{{ inputs.rule_name }}" ({{ inputs.rule_id }}) needs attention.
-              workflow_execution_ids: ["{{ execution.id }}"]
-        - name: attach_classify_failed_alerts
-          type: foreach
-          foreach: "${{ inputs.alert_ids | chunk: 20 | json }}"
-          steps:
-            - name: attach_classify_failed_alert_chunk
-              type: ai.attachment.add
-              on-failure:
-                retry:
-                  max-attempts: 3
-                  delay: 5s
-                continue: true
-              with:
-                conversation_id: "{{ steps.create_classify_failed_investigation.output.conversation_id }}"
-                type: security.alerts
-                render_inline: false
-                data:
-                  alertIds: "${{ foreach.item }}"
-                description: "Alerts of this batch that were not classified"
-
-        - name: post_comment_classify_failed
-          type: ai.conversation.add_user_message
-          on-failure:
-            continue: true
-          with:
-            author_name: "{{ consts.author_name }}"
-            conversation_id: "{{ steps.create_classify_failed_investigation.output.conversation_id }}"
-            message: >-
-              ⚠️ Classification step failed for {{ steps.load_alerts.output.alerts.size }} alert{% if steps.load_alerts.output.alerts.size != 1 %}s{% endif %}.
-              The Alert Analysis workflow may be disabled, or `workflow.execute` threw.
-              Alerts have NOT been tagged or closed.
-
-        # The alerts were never classified: mark them failed so no later sweep retries them
-        # forever, and release the claim in the same update.
-        - name: release_claims_classify_failed
-          type: kibana.SetAlertTags
-          on-failure:
-            continue: true
-          with:
-            ids: "${{ inputs.alert_ids }}"
-            tags:
-              tags_to_add:
-                - "az:triage_failed"
-              tags_to_remove:
-                - "az:triage_pending"
-                - "az:triage_exec:{{ execution.id }}"
-
-        # Fallback handles the comment and the tags only. The run would fail after the fallback
-        # anyway (it re-throws the classify error); this fails it first with the likely causes.
-        - name: abort_classify_failed
-          type: workflow.fail
-          with:
-            message: >-
-              Alert Triage classification failed. The Alert Analysis workflow may be
-              disabled in this deployment, or the sub-workflow threw. Alerts were not
-              tagged or closed.
+      continue: true
     with:
-      workflow-id: system-security-alert-analysis
+      workflow-id: system-security-floor-alert-analysis
       run-as-mode: inherit
       inputs:
         authorName: "{{ consts.author_name }}"
@@ -314,7 +199,109 @@ steps:
         autoCloseEnabled: false
         autoCloseConfidenceScoreMinThreshold: "${{ inputs.confidence_floor }}"
         connectorIdByFeature: alertzero_efficient
-        calledByWorker: true
+
+  # Every classification error (A8) ends here with a failed run, so nothing below runs without a
+  # classification. `handle_classify_failure` says what happens to the alerts and whether an
+  # Investigation is opened.
+  - name: guard_classify_succeeded
+    type: if
+    condition: "${{ steps.classify_alerts.error != blank }}"
+    steps:
+      # The analysis workflow was not found: a rollout can delete it for a while (an older node's
+      # startup cleanup removes a managed workflow it does not know) and the next install puts it
+      # back. Nothing removes `az:triage_failed`, so tagging would take the alerts out of triage
+      # for good: they are only released, and the next sweep plans them again. No Investigation
+      # either: while the workflow stays missing every sweep would open another for the same
+      # alerts, and the failed run already records it. Matched on the engine's message, which is
+      # the only thing that tells it apart: the error type is a plain `Error`.
+      - name: handle_classify_failure
+        type: if
+        condition: "${{ steps.classify_alerts.error.message contains 'Workflow not found' }}"
+        steps:
+          - name: release_claims_workflow_not_found
+            type: kibana.SetAlertTags
+            on-failure:
+              continue: true
+            with:
+              ids: "${{ inputs.alert_ids }}"
+              tags:
+                tags_to_add: []
+                tags_to_remove:
+                  - "az:triage_pending"
+                  - "az:triage_exec:{{ execution.id }}"
+          - name: abort_workflow_not_found
+            type: workflow.fail
+            with:
+              message: >-
+                Alert Triage classification did not run: the Alert Triage classification
+                workflow was not found. Alerts were released and not tagged, so the next sweep plans them again.
+        else:
+          - name: create_classify_failed_investigation
+            type: ai.conversation.create
+            with:
+              template_id: investigation
+              title: "Alert Triage — {{ inputs.rule_name }}"
+              access_control:
+                access_mode: public
+              metadata:
+                status: open
+                description: >-
+                  Triage of {{ inputs.alert_ids.size }} alert{% if inputs.alert_ids.size != 1 %}s{% endif %} from rule
+                  "{{ inputs.rule_name }}" ({{ inputs.rule_id }}) needs attention.
+                workflow_execution_ids: ["{{ execution.id }}"]
+          - name: attach_classify_failed_alerts
+            type: foreach
+            foreach: "${{ inputs.alert_ids | chunk: 20 | json }}"
+            steps:
+              - name: attach_classify_failed_alert_chunk
+                type: ai.attachment.add
+                on-failure:
+                  retry:
+                    max-attempts: 3
+                    delay: 5s
+                  continue: true
+                with:
+                  conversation_id: "{{ steps.create_classify_failed_investigation.output.conversation_id }}"
+                  type: security.alerts
+                  render_inline: false
+                  data:
+                    alertIds: "${{ foreach.item }}"
+                  description: "Alerts of this batch that were not classified"
+
+          - name: post_comment_classify_failed
+            type: ai.conversation.add_user_message
+            on-failure:
+              continue: true
+            with:
+              author_name: "{{ consts.author_name }}"
+              conversation_id: "{{ steps.create_classify_failed_investigation.output.conversation_id }}"
+              message: >-
+                ⚠️ Classification step failed for {{ steps.load_alerts.output.alerts.size }} alert{% if steps.load_alerts.output.alerts.size != 1 %}s{% endif %}.
+                The Alert Triage classification workflow failed, or `workflow.execute` threw.
+                Alerts have NOT been tagged or closed.
+
+          # The alerts were never classified: mark them failed so no later sweep retries them
+          # forever, and release the claim in the same update.
+          - name: release_claims_classify_failed
+            type: kibana.SetAlertTags
+            on-failure:
+              continue: true
+            with:
+              ids: "${{ inputs.alert_ids }}"
+              tags:
+                tags_to_add:
+                  - "az:triage_failed"
+                tags_to_remove:
+                  - "az:triage_pending"
+                  - "az:triage_exec:{{ execution.id }}"
+
+          # Fails the run with the likely causes, after the comment and the tags.
+          - name: abort_classify_failed
+            type: workflow.fail
+            with:
+              message: >-
+                Alert Triage classification failed. The Alert Triage classification workflow
+                threw. Alerts were not tagged or closed.
 
   # ---------------------------------------------------------------------------
   # 5. Compute the FP candidate list: verdicts classified as false_positive
@@ -348,8 +335,7 @@ steps:
     with:
       fp_candidate_count: "${{ variables.fp_candidate_ids | size }}"
 
-  # Guard: analysis is on (or this run would have aborted at step 1) but the
-  # sub-workflow returned 0 verdicts for a non-empty batch — a missing Model
+  # Guard: the sub-workflow returned 0 verdicts for a non-empty batch — a missing Model
   # Management connector, or the sub-workflow skipped.
   # Counts are materialised first: `${{ alerts | size > 0 }}` is invalid Liquid
   # (the engine parses `size > 0` as a filter name), so a condition takes no filters.
@@ -410,8 +396,7 @@ steps:
               author_name: "{{ consts.author_name }}"
               conversation_id: "{{ steps.create_classification_empty_investigation.output.conversation_id }}"
               message: >-
-                ⚠️ Alert Analysis returned no verdicts for {{ steps.load_alerts.output.alerts.size }} alert{% if steps.load_alerts.output.alerts.size != 1 %}s{% endif %}.
-                Analysis is on for this space (a disabled setting aborts earlier).
+                ⚠️ Alert analysis returned no verdicts for {{ steps.load_alerts.output.alerts.size }} alert{% if steps.load_alerts.output.alerts.size != 1 %}s{% endif %}.
                 Likely causes: the `alertzero_efficient` Model Management feature has no connector,
                 or the sub-workflow skipped the batch.
                 Alerts have NOT been tagged or closed.
@@ -470,7 +455,7 @@ steps:
                   author_name: "{{ consts.author_name }}"
                   conversation_id: "{{ steps.create_missing_alert_ids_investigation.output.conversation_id }}"
                   message: >-
-                    ⚠️ Alert Analysis returned no verdict for {{ variables.missing_alert_count }} of
+                    ⚠️ Alert analysis returned no verdict for {{ variables.missing_alert_count }} of
                     {{ variables.alert_count }} alert{% if variables.alert_count != 1 %}s{% endif %} in this batch (see the sub-workflow's
                     missing_alert_ids). {% if variables.missing_alert_count == 1 %}That alert was{% else %}Those alerts were{% endif %} NOT tagged, noted, or considered for
                     closure by this Worker; only the {{ variables.verdict_count }} matched
@@ -544,7 +529,7 @@ steps:
   # kibana.SetAlertTags rejects a tag present in both lists ("Duplicate tags ... were found"),
   # so the tag being added is never in tags_to_remove. Removing and adding in one call also
   # means a failed call leaves an alert with its previous verdict tag, never with none.
-  # An alert id sits in exactly one class: the Alert Analysis Worker path rejects duplicate
+  # An alert id sits in exactly one class: the classification workflow rejects duplicate
   # alert ids before batching and returns one verdict per id. Were an id in two classes, the
   # last class written would win.
   #
@@ -1394,8 +1379,8 @@ steps:
 
   # ---------------------------------------------------------------------------
   # 9. Write a verdict note to each alert referencing the Investigation (R4, R13).
-  #    Always written — never gated on autonomy level. The only verdict note on the
-  #    Worker path: the sub-workflow skips its own when calledByWorker is true.
+  #    Always written — never gated on autonomy level. The only verdict note: the
+  #    classification workflow writes only an error note, on an alert it returned no verdict for.
   #
   #    The notes API takes one note per call and each call takes about a second (the write
   #    waits for the next index refresh), so a serial loop costs about a second per alert.
