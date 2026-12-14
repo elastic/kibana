@@ -56,6 +56,8 @@ export const buildRunLabels = (
   mock_image: manifest.llm.mockService?.image ?? null,
   mock_latency_p50_ms: manifest.llm.mockService?.latencyP50Ms ?? null,
   mock_latency_p95_ms: manifest.llm.mockService?.latencyP95Ms ?? null,
+  mock_seed: manifest.llm.mockService?.seed ?? null,
+  runner_commit: manifest.runnerCommit ?? null,
   triggers_per_second: manifest.load?.triggersPerSecond ?? null,
   workers: manifest.workers,
   window_from: window.from,

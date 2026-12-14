@@ -52,6 +52,7 @@ export const runManifestSchema = lazySchema(() =>
           apiKeySecretVersion: z.string().min(1),
           latencyP50Ms: z.number().nonnegative(),
           latencyP95Ms: z.number().nonnegative(),
+          seed: z.number().int().nonnegative().optional(),
           url: z.string().url().optional(),
         })
         .optional(),
@@ -67,6 +68,8 @@ export const runManifestSchema = lazySchema(() =>
       })
       .optional(),
     workers: z.array(z.string()),
+    /** Git SHA of the runner used for this run; stamped into collect rows. */
+    runnerCommit: z.string().optional(),
     collectedAt: z.string().optional(),
     deletedAt: z.string().optional(),
   })

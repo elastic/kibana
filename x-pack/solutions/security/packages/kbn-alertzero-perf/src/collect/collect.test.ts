@@ -57,6 +57,8 @@ describe('buildRunLabels', () => {
       mock_image: null,
       mock_latency_p50_ms: null,
       mock_latency_p95_ms: null,
+      mock_seed: null,
+      runner_commit: null,
       triggers_per_second: 1,
       workers: ['triage'],
       window_from: window.from,

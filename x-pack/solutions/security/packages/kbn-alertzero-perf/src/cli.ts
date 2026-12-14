@@ -8,6 +8,7 @@
 import { randomBytes } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import { dirname, join, resolve } from 'path';
+import execa from 'execa';
 import { RunWithCommands } from '@kbn/dev-cli-runner';
 import type { FlagsReader } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
@@ -93,7 +94,18 @@ interface MockLlmServicePlan {
   serviceAccount: string;
   secret: string;
   latency: MockLlmLatency;
+  seed: number;
 }
+
+/** Records the runner commit so collect rows stay comparable after the project is deleted. */
+const readRunnerCommit = async (): Promise<string | undefined> => {
+  try {
+    const { stdout } = await execa('git', ['rev-parse', 'HEAD']);
+    return stdout.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** A mock at `ALERTZERO_PERF_MOCK_LLM_URL` is used as is; without one, `up` deploys one. */
 const readMockLlmPlan = (
@@ -111,6 +123,10 @@ const readMockLlmPlan = (
       'mock latencies must satisfy 0 <= --mock-latency-p50 <= --mock-latency-p95'
     );
   }
+  const seed = flagsReader.number('mock-seed') ?? 0;
+  if (!Number.isInteger(seed) || seed < 0) {
+    throw createFlagError('--mock-seed must be a non-negative integer');
+  }
   const gcpProject = optionalEnv(ENV.gcpProject) ?? DEFAULTS.gcpProject;
   return {
     name: getMockLlmServiceName(runId),
@@ -121,6 +137,7 @@ const readMockLlmPlan = (
       optionalEnv(ENV.mockLlmServiceAccount) ?? getDefaultMockLlmServiceAccount(gcpProject),
     secret: optionalEnv(ENV.mockLlmSecret) ?? DEFAULTS.mockLlmSecret,
     latency: { p50Ms, p95Ms },
+    seed,
   };
 };
 
@@ -139,7 +156,7 @@ const startMockLlmService = async ({
   stateDir: string;
   log: ToolingLog;
 }): Promise<{ endpoint: MockLlmEndpoint; mockService: MockLlmService }> => {
-  const { name, gcpProject, region, image, serviceAccount, secret, latency } = plan;
+  const { name, gcpProject, region, image, serviceAccount, secret, latency, seed } = plan;
   const apiKey = randomBytes(32).toString('base64url');
   const apiKeySecretVersion = await addSecretVersion({ secret, gcpProject, value: apiKey });
   const service: MockLlmService = {
@@ -150,6 +167,7 @@ const startMockLlmService = async ({
     apiKeySecretVersion,
     latencyP50Ms: latency.p50Ms,
     latencyP95Ms: latency.p95Ms,
+    seed,
   };
   await writeManifest(stateDir, { ...manifest, llm: { ...manifest.llm, mockService: service } });
 
@@ -158,7 +176,17 @@ const startMockLlmService = async ({
     alertzero_perf_run: manifest.runId,
   };
   const url = await deployMockLlm(
-    { name, gcpProject, region, image, serviceAccount, apiKeySecretVersion, labels, latency },
+    {
+      name,
+      gcpProject,
+      region,
+      image,
+      serviceAccount,
+      apiKeySecretVersion,
+      labels,
+      latency,
+      seed,
+    },
     log
   );
   return {
@@ -242,6 +270,7 @@ export const runCli = (): Promise<void> =>
           'es-url',
           'mock-latency-p50',
           'mock-latency-p95',
+          'mock-seed',
         ],
         boolean: ['skip-load'],
         help: `
@@ -255,6 +284,7 @@ export const runCli = (): Promise<void> =>
           --skip-load            set the project up without starting Geneve
           --mock-latency-p50     median latency of the deployed mock LLM in ms, defaults to ${DEFAULTS.mockLatencyP50Ms}
           --mock-latency-p95     95th percentile latency of the deployed mock LLM in ms, defaults to ${DEFAULTS.mockLatencyP95Ms}
+          --mock-seed            seed for the deployed mock LLM answers and delays, defaults to 0
           --kibana-url, --es-url set up this existing stack instead of creating a project; it is
                                  authenticated with ${ENV.targetApiKey}, or with
                                  ${ENV.targetUsername} and ${ENV.targetPassword}
@@ -273,6 +303,7 @@ export const runCli = (): Promise<void> =>
           : readGeneveOptions(flagsReader.string('finish-within'));
         const kibanaImage = flagsReader.string('kibana-image');
         const target = readTarget(flagsReader, { kibanaImage, withLoad: Boolean(geneve) });
+        const runnerCommit = await readRunnerCommit();
 
         const createdAt = new Date().toISOString();
         let project: RunManifest['project'];
@@ -289,6 +320,7 @@ export const runCli = (): Promise<void> =>
           project,
           llm: { mode: llm },
           workers: [...workerIds],
+          ...(runnerCommit ? { runnerCommit } : {}),
         };
         const manifestPath = await writeManifest(stateDir, manifest);
         log.info(`Run ${runId} recorded in ${manifestPath}`);

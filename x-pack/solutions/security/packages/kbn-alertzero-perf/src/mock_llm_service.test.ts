@@ -52,7 +52,7 @@ describe('buildDeployArgs', () => {
         '--service-account=alertzero-mock-llm@sec-eng-prod.iam.gserviceaccount.com',
         '--max-instances=1',
         '--set-secrets=MOCK_LLM_API_KEY=projects/1/secrets/mock-key:7',
-        '--set-env-vars=MOCK_LLM_LATENCY_P50=2000,MOCK_LLM_LATENCY_P95=8000',
+        '--set-env-vars=MOCK_LLM_LATENCY_P50=2000,MOCK_LLM_LATENCY_P95=8000,MOCK_LLM_SEED=0',
         '--labels=team=alertzero-common-layer,alertzero_perf_run=az-perf-20261211-172255',
       ])
     );

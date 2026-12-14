@@ -28,6 +28,8 @@ export interface MockLlmDeployOptions extends MockLlmServiceLocation {
   apiKeySecretVersion: string;
   labels: Readonly<Record<string, string>>;
   latency: MockLlmLatency;
+  /** Fixed seed so mock answers and delays stay comparable across baseline runs. */
+  seed?: number;
 }
 
 /** Cloud Run service names are DNS labels of at most 49 characters. */
@@ -63,6 +65,7 @@ export const buildDeployArgs = ({
   apiKeySecretVersion,
   labels,
   latency,
+  seed = 0,
 }: MockLlmDeployOptions): string[] => [
   'run',
   'deploy',
@@ -79,7 +82,7 @@ export const buildDeployArgs = ({
   '--memory=512Mi',
   '--timeout=900',
   `--set-secrets=MOCK_LLM_API_KEY=${toCloudRunSecretRef(apiKeySecretVersion)}`,
-  `--set-env-vars=MOCK_LLM_LATENCY_P50=${latency.p50Ms},MOCK_LLM_LATENCY_P95=${latency.p95Ms}`,
+  `--set-env-vars=MOCK_LLM_LATENCY_P50=${latency.p50Ms},MOCK_LLM_LATENCY_P95=${latency.p95Ms},MOCK_LLM_SEED=${seed}`,
   `--labels=${Object.entries(labels)
     .map(([key, value]) => `${key}=${value}`)
     .join(',')}`,
