@@ -9,8 +9,15 @@ import type { AnalyticsServiceSetup } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import type {
   ContextEngineOutcome,
+  MemoryCallOutcome,
+  RememberOperation,
+  ReportAiIndexExportEventParams,
+  ReportForgetEventParams,
   ReportKiVerificationEventParams,
   ReportKiWriteEventParams,
+  ReportListMemoriesEventParams,
+  ReportRememberEventParams,
+  ReportSaveEventParams,
 } from './events';
 import { CONTEXT_ENGINE_EVENT_TYPES, contextEngineServerEbtEvents } from './events';
 
@@ -26,10 +33,10 @@ const KI_EVENT_TYPE_BY_ACTION: Record<KiWriteAction, string> = {
 /**
  * Server-side analytics wrapper for Context Engine telemetry.
  *
- * Owns EBT event type registration and reporting for KI writes
- * and KI verification outcomes.
- * Payloads never contain KI free text. A reporting failure never
- * propagates to the caller.
+ * Owns EBT event type registration and reporting for KI writes,
+ * KI verification outcomes, memory calls, and AI index exports.
+ * Payloads never contain KI or memory free text. A reporting failure
+ * never propagates to the caller.
  */
 export class ContextEngineAnalyticsService {
   constructor(
@@ -108,6 +115,156 @@ export class ContextEngineAnalyticsService {
       );
     } catch (error) {
       this.logger.debug('Failed to report KI verification telemetry event', { error });
+    }
+  }
+
+  reportRemember({
+    outcome,
+    totalMs,
+    operation,
+    errorType,
+  }: {
+    outcome: MemoryCallOutcome;
+    totalMs: number;
+    operation: RememberOperation;
+    errorType?: string;
+  }): void {
+    try {
+      this.analytics.reportEvent<ReportRememberEventParams>(CONTEXT_ENGINE_EVENT_TYPES.Remember, {
+        outcome,
+        total_ms: totalMs,
+        operation,
+        ...(errorType !== undefined && { error_type: errorType }),
+      });
+    } catch (error) {
+      this.logger.debug('Failed to report remember telemetry event', { error });
+    }
+  }
+
+  reportSaveEvent({
+    outcome,
+    totalMs,
+    eventsSaved,
+    eventsFailed,
+    errorType,
+  }: {
+    outcome: MemoryCallOutcome;
+    totalMs: number;
+    eventsSaved?: number;
+    eventsFailed?: number;
+    errorType?: string;
+  }): void {
+    try {
+      this.analytics.reportEvent<ReportSaveEventParams>(CONTEXT_ENGINE_EVENT_TYPES.SaveEvent, {
+        outcome,
+        total_ms: totalMs,
+        ...(eventsSaved !== undefined && { events_saved: eventsSaved }),
+        ...(eventsFailed !== undefined && { events_failed: eventsFailed }),
+        ...(errorType !== undefined && { error_type: errorType }),
+      });
+    } catch (error) {
+      this.logger.debug('Failed to report save event telemetry event', { error });
+    }
+  }
+
+  reportForget({
+    outcome,
+    totalMs,
+    memoriesForgotten,
+    memoriesAlreadyForgotten,
+    memoriesNotFound,
+    memoriesFailed,
+    errorType,
+  }: {
+    outcome: MemoryCallOutcome;
+    totalMs: number;
+    memoriesForgotten?: number;
+    memoriesAlreadyForgotten?: number;
+    memoriesNotFound?: number;
+    memoriesFailed?: number;
+    errorType?: string;
+  }): void {
+    try {
+      this.analytics.reportEvent<ReportForgetEventParams>(CONTEXT_ENGINE_EVENT_TYPES.Forget, {
+        outcome,
+        total_ms: totalMs,
+        ...(memoriesForgotten !== undefined && { memories_forgotten: memoriesForgotten }),
+        ...(memoriesAlreadyForgotten !== undefined && {
+          memories_already_forgotten: memoriesAlreadyForgotten,
+        }),
+        ...(memoriesNotFound !== undefined && { memories_not_found: memoriesNotFound }),
+        ...(memoriesFailed !== undefined && { memories_failed: memoriesFailed }),
+        ...(errorType !== undefined && { error_type: errorType }),
+      });
+    } catch (error) {
+      this.logger.debug('Failed to report forget telemetry event', { error });
+    }
+  }
+
+  reportListMemories({
+    outcome,
+    totalMs,
+    sessionScoped,
+    memoriesReturned,
+    limitReached,
+    errorType,
+  }: {
+    outcome: MemoryCallOutcome;
+    totalMs: number;
+    sessionScoped: boolean;
+    memoriesReturned?: number;
+    limitReached?: boolean;
+    errorType?: string;
+  }): void {
+    try {
+      this.analytics.reportEvent<ReportListMemoriesEventParams>(
+        CONTEXT_ENGINE_EVENT_TYPES.ListMemories,
+        {
+          outcome,
+          total_ms: totalMs,
+          session_scoped: sessionScoped,
+          ...(memoriesReturned !== undefined && { memories_returned: memoriesReturned }),
+          ...(limitReached !== undefined && { limit_reached: limitReached }),
+          ...(errorType !== undefined && { error_type: errorType }),
+        }
+      );
+    } catch (error) {
+      this.logger.debug('Failed to report list memories telemetry event', { error });
+    }
+  }
+
+  reportAiIndexExport({
+    aiIndexId,
+    managed,
+    outcome,
+    totalMs,
+    itemsWritten,
+    bytesWritten,
+    errorType,
+  }: {
+    aiIndexId: string;
+    managed?: boolean;
+    outcome: ContextEngineOutcome;
+    totalMs: number;
+    itemsWritten?: number;
+    bytesWritten?: number;
+    errorType?: string;
+  }): void {
+    try {
+      this.analytics.reportEvent<ReportAiIndexExportEventParams>(
+        CONTEXT_ENGINE_EVENT_TYPES.AiIndexExport,
+        {
+          ai_index_id: aiIndexId,
+          ...(managed !== undefined && { managed }),
+          outcome,
+          total_ms: totalMs,
+          ...(itemsWritten !== undefined && { items_written: itemsWritten }),
+          ...(bytesWritten !== undefined && { bytes_written: bytesWritten }),
+          ...(errorType !== undefined && { error_type: errorType }),
+        }
+      );
+    } catch (error) {
+      this.logger.debug('Failed to report AI index export telemetry event', { error });
     }
   }
 }

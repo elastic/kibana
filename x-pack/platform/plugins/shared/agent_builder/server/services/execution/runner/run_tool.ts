@@ -288,7 +288,6 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     request,
     elasticsearch,
     savedObjects,
-    spaces,
     modelProvider,
     toolsService,
     resultStore,
@@ -302,7 +301,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     experimentalFeatures,
     projectRouting,
   } = manager.deps;
-  const spaceId = getCurrentSpaceId({ request, spaces });
+  const spaceId = getCurrentSpaceId({ request });
   const savedObjectsClient = savedObjects.getScopedClient(request);
 
   const callContext: ToolHandlerCallContext = {
@@ -355,6 +354,8 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     executionMode: manager.deps.executionMode,
     interactivity: manager.deps.interactivity,
     parentExecutionId: manager.deps.parentExecutionId,
+    owner: manager.deps.owner,
+    runAs: manager.deps.runAs?.serviceAccountId,
     agentConfiguration: manager.deps.agentConfiguration,
     experimentalFeatures,
   };

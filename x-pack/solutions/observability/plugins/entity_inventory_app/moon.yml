@@ -43,7 +43,7 @@ dependsOn:
   - '@kbn/server-route-repository-client'
   - '@kbn/shared-ux-router'
   - '@kbn/rison'
-  - '@kbn/kibana-utils-plugin'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

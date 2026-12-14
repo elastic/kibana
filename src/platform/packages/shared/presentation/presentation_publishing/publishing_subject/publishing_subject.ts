@@ -8,25 +8,8 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { BehaviorSubject, skip } from 'rxjs';
+import { skip } from 'rxjs';
 import type { PublishingSubject, ValueFromPublishingSubject } from './types';
-
-/**
- * Declares a publishing subject, allowing external code to subscribe to react state changes.
- * Changes to state fire subject.next
- * @param state React state from useState hook.
- */
-export const usePublishingSubject = <T extends unknown = unknown>(
-  state: T
-): PublishingSubject<T> => {
-  const subject = useMemo<BehaviorSubject<T>>(
-    () => new BehaviorSubject<T>(state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
-  useEffect(() => subject.next(state), [subject, state]);
-  return subject;
-};
 
 /**
  * Declares a state variable that is synced with a publishing subject value.

@@ -10,6 +10,7 @@ import {
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getMobileFreezeRates } from './get_mobile_freeze_rates';
+import { LOCAL_INDICES } from '../../../common/indices';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -23,10 +24,10 @@ const kindOf = (query: string): QueryKind => {
   if (query.includes('STATS anrs = COUNT(*)')) {
     return 'reports';
   }
-  if (query.includes('BY duration_bin')) {
+  if (query.includes('hangs_under_1s')) {
     return 'duration';
   }
-  if (query.includes('BY device_model')) {
+  if (query.includes('device_model')) {
     return 'device';
   }
   return query.includes('hang_users') ? 'hang' : 'anr';
@@ -51,7 +52,8 @@ const setup = (
   const run = () =>
     getMobileFreezeRates({
       esClient,
-      filters: { serviceName: 'shop-mobile', osName: 'Android' },
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'shop-mobile', osName: 'Android', release: '2.0.0' },
       start,
       end,
       environment: 'production',
@@ -65,6 +67,19 @@ const setup = (
 };
 
 const day = (index: number) => new Date(START + index * DAY).toISOString();
+
+/** The filters of the request; sessions that start in the range, unless `overlap` counts those running in it. */
+const sessionsScope = (start: number, end: number, overlap: boolean) => {
+  const filters: object[] = [
+    { term: { 'service.name': 'shop-mobile' } },
+    { term: { 'os.name': 'Android' } },
+    { term: { 'app.version': '2.0.0' } },
+    ...(overlap
+      ? []
+      : [{ range: { start_time: { gte: start, lt: end, format: 'epoch_millis' } } }]),
+  ];
+  return { bool: { filter: expect.arrayContaining(filters) } };
+};
 
 describe('getMobileFreezeRates', () => {
   it('has no rates and no device models without users, and every hang duration bin empty', async () => {
@@ -91,14 +106,16 @@ describe('getMobileFreezeRates', () => {
     });
   });
 
-  it('sums the hangs per bin across thresholds, and lists the thresholds lowest first', async () => {
+  it('reads the hangs per bin and the thresholds, lowest first, from the one row of the sums', async () => {
     const { run, requests } = setup({
       duration: [
-        { duration_bin: 'under_1s', threshold: 2000, hangs: 3 },
-        { duration_bin: 'under_1s', threshold: 250, hangs: 4 },
-        { duration_bin: '5s_and_over', threshold: 250, hangs: 1 },
-        // From an SDK that doesn't report its threshold
-        { duration_bin: '2s_to_5s', threshold: null, hangs: 2 },
+        {
+          hangs_under_1s: 7,
+          hangs_1s_to_2s: 0,
+          hangs_2s_to_5s: 2,
+          hangs_5s_and_over: 1,
+          thresholds: [2000, 250],
+        },
       ],
     });
 
@@ -111,18 +128,19 @@ describe('getMobileFreezeRates', () => {
       { bin: '5s_and_over', hangs: 1 },
     ]);
     expect(hangThresholds).toEqual([250, 2000]);
-    // Hangs are logs, so the traces aren't read, and Lucene skips the logs without a kind
     const [request] = requests('duration');
-    expect(request.query).toContain('FROM logs-*.otel-* |');
-    expect(request.query).not.toContain('traces-');
-    expect(request.filter).toEqual({
-      bool: {
-        filter: [
-          expect.objectContaining({ bool: expect.anything() }),
-          { exists: { field: 'attributes.elastic.error.kind' } },
-        ],
-      },
-    });
+    expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
+    expect(request.query).toContain('hangs_under_1s = SUM(`hang_duration_bins.under_1s`)');
+    expect(request.query).toContain('hangs_1s_to_2s = SUM(`hang_duration_bins.1s_to_2s`)');
+    expect(request.query).toContain('thresholds = VALUES(hang_thresholds_ms)');
+  });
+
+  it('reads a single threshold, and none, from the row', async () => {
+    const single = setup({ duration: [{ hangs_1s_to_2s: 1, thresholds: 250 }] });
+    const none = setup({ duration: [{ hangs_1s_to_2s: 1, thresholds: null }] });
+
+    expect((await single.run()).hangThresholds).toEqual([250]);
+    expect((await none.run()).hangThresholds).toEqual([]);
   });
 
   it('shares the iOS users and sessions with a hang', async () => {
@@ -137,7 +155,13 @@ describe('getMobileFreezeRates', () => {
       userRate: 0.1,
       sessionRate: 0.05,
     });
-    expect(requests('hang')[0].query).toContain('| WHERE platform == "ios" |');
+    const [request] = requests('hang');
+    expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
+    expect(request.query).toContain('| WHERE platform == "ios" |');
+    expect(request.query).toContain(
+      'hang_users = COUNT_DISTINCT(app.installation_id) WHERE hang_count > 0'
+    );
+    expect(request.query).toContain('hang_sessions = COUNT(*) WHERE hang_count > 0');
   });
 
   it('holds the hang shares back below 20 iOS users and 100 iOS sessions', async () => {
@@ -178,9 +202,16 @@ describe('getMobileFreezeRates', () => {
     ]);
     expect(anr.rate).toBeCloseTo(0.005);
     const [request] = requests('anr');
-    expect(request.query).toContain('BY bucket = BUCKET(@timestamp, 1 day)');
-    // The days start at midnight where the user is
+    expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
+    expect(request.query).toContain('| WHERE platform == "android" |');
+    expect(request.query).toContain('EVAL @timestamp = start_time');
+    expect(request.query).toContain('BY bucket = TBUCKET(1 day)');
+    expect(request.query).toContain(
+      'anr_users = COUNT_DISTINCT(app.installation_id) WHERE perceived_anr_count > 0'
+    );
+    // The days start at midnight where the user is, each session at its start
     expect(request.time_zone).toBe('Europe/Madrid');
+    expect(request.filter).toEqual(sessionsScope(START, START + 3 * DAY, false));
   });
 
   it('leaves the days under 10 users out, and the days the range cuts out of the average', async () => {
@@ -226,13 +257,15 @@ describe('getMobileFreezeRates', () => {
     expect(anr.points).toHaveLength(1);
   });
 
-  it('gives a range under 2 days one ANR rate, without points', async () => {
+  it('gives a range under 2 days one ANR rate over the sessions that overlap it, without points', async () => {
     const { run, requests } = setup({ anr: [{ users: 400, anr_users: 2 }] }, { days: 1 });
 
     const { anr } = await run();
 
     expect(anr).toEqual(expect.objectContaining({ isDaily: false, points: [], rate: 0.005 }));
-    expect(requests('anr')[0].query).not.toContain('BUCKET(');
+    const [request] = requests('anr');
+    expect(request.query).not.toContain('TBUCKET(');
+    expect(request.filter).toEqual(sessionsScope(START, START + DAY, true));
   });
 
   it('has no ANR rate in a range under 2 days below 20 users', async () => {
@@ -264,25 +297,26 @@ describe('getMobileFreezeRates', () => {
       { model: 'Pixel 4a', users: 7, anrUsers: 1, rate: null },
     ]);
     const [request] = requests('device');
+    expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
     expect(request.query).toContain(
-      'BY bucket = BUCKET(@timestamp, 1 day), device_model = COALESCE('
+      '| WHERE platform == "android" | WHERE device.model IS NOT NULL'
     );
+    expect(request.query).toContain('BY bucket = TBUCKET(1 day), device_model = device.model');
+    // Up to the Madrid midnight that starts the range end's day, an hour before UTC's in February
     expect(request.query).toContain(
-      'WHERE device_model IS NOT NULL AND bucket >= TO_DATETIME(?range_start) AND bucket < TO_DATETIME(?range_end)'
+      `WHERE bucket >= TO_DATETIME("${day(0)}") AND bucket < TO_DATETIME("${new Date(
+        START + 3 * DAY - HOUR
+      ).toISOString()}")`
     );
     expect(request.query).toContain(
       'EVAL rate = CASE(users >= 10, LEAST(TO_DOUBLE(anr_users) / users, 1.0), NULL)'
     );
     // The users over the days the rate averages, or over every day without one
     expect(request.query).toContain(
-      'STATS rated_users = AVG(users) WHERE rate IS NOT NULL, rated_anr_users = AVG(anr_users) WHERE rate IS NOT NULL, users = AVG(users), anr_users = AVG(anr_users), rate = AVG(rate) BY device_model | EVAL users = COALESCE(rated_users, users), anr_users = COALESCE(rated_anr_users, anr_users) | DROP rated_users, rated_anr_users'
+      'STATS rated_users = AVG(users) WHERE rate IS NOT NULL, rated_anr_users = AVG(anr_users) WHERE rate IS NOT NULL, users = AVG(users), anr_users = AVG(anr_users), rate = AVG(rate) BY device_model | EVAL users = COALESCE(rated_users, users), anr_users = COALESCE(rated_anr_users, anr_users) | DROP rated_users, rated_anr_users | SORT users DESC, device_model ASC | LIMIT 10'
     );
-    expect(request.params).toContainEqual({ range_start: day(0) });
-    // Up to the Madrid midnight that starts the range end's day, an hour before UTC's in February
-    expect(request.params).toContainEqual({
-      range_end: new Date(START + 3 * DAY - HOUR).toISOString(),
-    });
     expect(request.time_zone).toBe('Europe/Madrid');
+    expect(request.filter).toEqual(sessionsScope(START, START + 3 * DAY, false));
   });
 
   it('counts the days whole in the range in local time, 23 hours long when the clocks change', async () => {
@@ -309,7 +343,7 @@ describe('getMobileFreezeRates', () => {
     const { anr } = await run();
 
     expect(anr.rate).toBeCloseTo(0.02);
-    expect(requests('device')[0].params).toContainEqual({ range_end: bucketOf(march30) });
+    expect(requests('device')[0].query).toContain(`bucket < TO_DATETIME("${bucketOf(march30)}")`);
   });
 
   it("holds a device model's ANR rate back below 20 users in a range under 2 days", async () => {
@@ -327,7 +361,12 @@ describe('getMobileFreezeRates', () => {
       { model: 'Galaxy A14', users: 3000, anrUsers: 3005, rate: 1 },
       { model: 'Pixel 4a', users: 19, anrUsers: 1, rate: null },
     ]);
-    expect(requests('device')[0].query).not.toContain('BUCKET(');
+    const [request] = requests('device');
+    expect(request.query).not.toContain('TBUCKET(');
+    expect(request.query).toContain(
+      'STATS users = COUNT_DISTINCT(app.installation_id), anr_users = COUNT_DISTINCT(app.installation_id) WHERE perceived_anr_count > 0 BY device_model = device.model | SORT users DESC, device_model ASC | LIMIT 10'
+    );
+    expect(request.filter).toEqual(sessionsScope(START, START + DAY, true));
   });
 
   it('leaves the rates of a platform out while the application reports none of its freezes', async () => {
@@ -357,7 +396,7 @@ describe('getMobileFreezeRates', () => {
     });
     expect(devices).toEqual([]);
     // Only whether the platforms have users is read: over the range, without the device models
-    expect(requests('anr')[0].query).not.toContain('BUCKET(');
+    expect(requests('anr')[0].query).not.toContain('TBUCKET(');
     expect(requests('device')).toHaveLength(0);
     expect(requests('duration')).toHaveLength(0);
   });
@@ -382,71 +421,30 @@ describe('getMobileFreezeRates', () => {
     expect(client.esql.query).toHaveBeenCalledTimes(5);
   });
 
-  it('looks for freezes of the whole application over the range or the 30 days before its end', async () => {
+  it('looks for freezes of the whole application over the 30 days before the end of the range', async () => {
     const { run, requests } = setup();
 
     await run();
 
     const [request] = requests('reports');
-    expect(request.query).toContain('FROM logs-*.otel-* |');
+    expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
     expect(request.query).toContain(
-      '| STATS anrs = COUNT(*) WHERE TO_STRING(`attributes.elastic.error.kind`) == "anr", hangs = COUNT(*) WHERE TO_STRING(`attributes.elastic.error.kind`) == "hang"'
+      'STATS anrs = COUNT(*) WHERE anr_count > 0, hangs = COUNT(*) WHERE hang_count > 0'
     );
     // Not of the OS or release filters
-    expect(request.params).toEqual([{ service_name: 'shop-mobile' }]);
-    expect(request.filter).toEqual({
-      bool: {
-        filter: [
-          {
-            bool: {
-              filter: [
-                {
-                  range: {
-                    '@timestamp': {
-                      gte: START + 3 * DAY - 30 * DAY,
-                      lt: START + 3 * DAY,
-                      format: 'epoch_millis',
-                    },
-                  },
-                },
-                expect.anything(),
-              ],
-            },
-          },
-          { exists: { field: 'attributes.elastic.error.kind' } },
-        ],
-      },
-    });
+    expect(JSON.stringify(request.filter)).not.toContain('os.name');
+    expect(JSON.stringify(request.filter)).not.toContain('app.version');
+    expect(JSON.stringify(request.filter)).toContain('shop-mobile');
   });
 
-  it('reads the logs and traces of the filters at once, within the range and environment', async () => {
-    const { client, run, requests } = setup();
+  it('never reads the raw events', async () => {
+    const { client, run } = setup();
 
     await run();
 
-    expect(client.esql.query).toHaveBeenCalledTimes(5);
-    client.esql.query.mock.calls
-      .filter(([request]) => kindOf(String(request.query)) !== 'reports')
-      .forEach(([request]) =>
-        expect(request.params).toEqual(
-          expect.arrayContaining([{ service_name: 'shop-mobile' }, { os_name: 'Android' }])
-        )
-      );
-    [...requests('anr'), ...requests('hang'), ...requests('device')].forEach((request) => {
-      // Every user counts, not only those with a log
-      expect(request.query).toContain('FROM traces-*.otel-*, logs-*.otel-* |');
-      expect(request.filter).toEqual({
-        bool: {
-          filter: [
-            {
-              range: {
-                '@timestamp': { gte: START, lt: START + 3 * DAY, format: 'epoch_millis' },
-              },
-            },
-            expect.anything(),
-          ],
-        },
-      });
+    client.esql.query.mock.calls.forEach(([request]) => {
+      expect(request.query).toContain('FROM digital-experience-sessions-mobile-1-*');
+      expect(request.query).not.toContain('otel');
     });
   });
 });

@@ -82,8 +82,8 @@ export function isPercentageSeries(seriesType: SeriesType) {
 }
 
 export const AREA_SERIES = ['area_stacked', 'area', 'area_percentage_stacked'];
-export const NON_BAR_SERIES = [...AREA_SERIES, 'line'];
-export const BAR_SERIES = [
+const NON_BAR_SERIES = [...AREA_SERIES, 'line'];
+const BAR_SERIES = [
   'bar',
   'bar_stacked',
   'bar_percentage_stacked',
@@ -113,17 +113,9 @@ export function isStackedChart(seriesType: SeriesType) {
   return seriesType.includes('stacked');
 }
 
-export const isAreaLayer = (layer: XYLayerConfig) => {
-  return isDataLayer(layer) && AREA_SERIES.includes(layer.seriesType);
-};
-
 export function isBarLayer(layer: XYLayerConfig) {
   return isDataLayer(layer) && BAR_SERIES.includes(layer.seriesType);
 }
-
-export const getUniqueSeriesTypes = (layers: XYLayerConfig[]) => {
-  return [...new Set(getDataLayers(layers).map(({ seriesType }) => seriesType))];
-};
 
 export function isHorizontalChart(layers: XYLayerConfig[]) {
   return getDataLayers(layers).every((l) => isHorizontalSeries(l.seriesType));

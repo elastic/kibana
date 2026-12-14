@@ -9,7 +9,14 @@ import React, { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { omit } from 'lodash';
 import { css } from '@emotion/react';
-import { EuiFlexGroup, EuiFlexItem, EuiHighlight, EuiInMemoryTable, EuiLink } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiHighlight,
+  EuiInMemoryTable,
+  EuiLink,
+} from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
@@ -89,6 +96,7 @@ export function MobileApplicationsTable({
   isLoading,
   noItemsMessage,
   ingest,
+  activeAlertCounts,
 }: {
   items: MobileApplicationSummary[];
   searchTerm: string;
@@ -97,6 +105,8 @@ export function MobileApplicationsTable({
   noItemsMessage: ReactNode;
   /** The rows' ingest, which loads apart from them. */
   ingest: IngestColumnState;
+  /** Active Universal Alerting episode counts keyed by application `serviceName`. */
+  activeAlertCounts?: Readonly<Record<string, number>>;
 }) {
   const { application } = useKibanaServices();
   const router = useDigitalExperienceRouter();
@@ -144,6 +154,30 @@ export function MobileApplicationsTable({
                 platforms={platforms}
               />
             </EuiFlexItem>
+            {(activeAlertCounts?.[serviceName] ?? 0) > 0 && (
+              <EuiFlexItem grow={false}>
+                <EuiBadge
+                  data-test-subj="digitalExperienceApplicationActiveAlerts"
+                  color="danger"
+                  iconType="bell"
+                  href={application.getUrlForApp(DIGITAL_EXPERIENCE_FEATURE_ID, {
+                    path: router.link('/{serviceName}/alerts', {
+                      path: { serviceName },
+                      query: {
+                        ...listQuery,
+                        source: APPLICATION_SOURCE.otel,
+                        applicationType: APPLICATION_TYPE.mobile,
+                      },
+                    }),
+                  })}
+                >
+                  {i18n.translate('xpack.digitalExperience.applications.mobile.activeAlertsBadge', {
+                    defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
+                    values: { count: activeAlertCounts?.[serviceName] ?? 0 },
+                  })}
+                </EuiBadge>
+              </EuiFlexItem>
+            )}
           </EuiFlexGroup>
         ),
       },
@@ -209,7 +243,16 @@ export function MobileApplicationsTable({
         render: renderLastSeen(formatters),
       },
     ],
-    [application, router, listQuery, searchTerm, formatters, formatNumber, ingest]
+    [
+      application,
+      router,
+      listQuery,
+      searchTerm,
+      formatters,
+      formatNumber,
+      ingest,
+      activeAlertCounts,
+    ]
   );
 
   return (

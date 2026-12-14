@@ -34,4 +34,10 @@ export const stageStyles = {
     left: 0;
     transform-origin: 0 0;
   `,
+  /** A transparent layer over the viewport that receives the viewer's clicks. */
+  clickLayer: css`
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+  `,
 };

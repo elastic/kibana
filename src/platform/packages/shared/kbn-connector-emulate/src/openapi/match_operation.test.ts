@@ -182,6 +182,31 @@ describe('createOperationMatcher', () => {
     });
   });
 
+  it('picks the method before the trailing slash, so each spelling keeps its own methods', () => {
+    const matcher = createOperationMatcher(
+      loadOperations({
+        openapi: '3.0.3',
+        info: { title: 'Test', version: '1' },
+        servers: [{ url: 'https://api.example.com' }],
+        paths: {
+          '/items': { get: { operationId: 'list', responses: ok } },
+          '/items/': { post: { operationId: 'create', responses: ok } },
+        },
+      })
+    );
+
+    expect(match(matcher, 'POST', 'https://api.example.com/items')).toMatchObject({
+      operation: 'create',
+    });
+    expect(match(matcher, 'GET', 'https://api.example.com/items/')).toMatchObject({
+      operation: 'list',
+    });
+    expect(match(matcher, 'PUT', 'https://api.example.com/items')).toEqual({
+      status: 405,
+      message: 'The path only allows GET, POST',
+    });
+  });
+
   it('matches server URL variables by their enum values', () => {
     const matcher = createMatcher([
       {
@@ -210,6 +235,38 @@ describe('createOperationMatcher', () => {
 
     expect(match(matcher, 'GET', 'https://api.example.com/items/new')).toMatchObject({
       operation: 'new',
+    });
+  });
+
+  it('answers 405 for methods a literal path lacks instead of falling through to a template', () => {
+    const matcher = createMatcher([{ url: 'https://api.example.com' }]);
+
+    expect(match(matcher, 'DELETE', 'https://api.example.com/items/new')).toEqual({
+      status: 405,
+      message: 'The path only allows GET',
+    });
+  });
+
+  it('treats templates that differ only in parameter names as one path across specs', () => {
+    const load = (paths: Record<string, unknown>) =>
+      loadOperations({
+        openapi: '3.0.3',
+        info: { title: 'Test', version: '1' },
+        servers: [{ url: 'https://api.example.com' }],
+        paths,
+      });
+    const matcher = createOperationMatcher([
+      ...load({ '/items/{id}': { get: { operationId: 'get', responses: ok } } }),
+      ...load({ '/items/{itemId}': { delete: { operationId: 'delete', responses: ok } } }),
+    ]);
+
+    expect(match(matcher, 'DELETE', 'https://api.example.com/items/7')).toEqual({
+      operation: 'delete',
+      pathParameters: { itemId: '7' },
+    });
+    expect(match(matcher, 'PUT', 'https://api.example.com/items/7')).toEqual({
+      status: 405,
+      message: 'The path only allows GET, DELETE',
     });
   });
 

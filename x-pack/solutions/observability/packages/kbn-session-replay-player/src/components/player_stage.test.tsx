@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { PlayerStage } from './player_stage';
 
 describe('PlayerStage', () => {
@@ -54,5 +54,25 @@ describe('PlayerStage', () => {
     expect(screen.getByTestId('sessionReplayStageRoot')).toHaveStyle({
       transform: 'translate(300px, 400px) scale(1)',
     });
+  });
+
+  it('has no click layer unless it is given a click handler', () => {
+    render(<PlayerStage onRootChange={jest.fn()} />);
+
+    expect(screen.queryByTestId('sessionReplayStageClickLayer')).not.toBeInTheDocument();
+  });
+
+  it('reports clicks on the recording and draws its children over it', () => {
+    const onClick = jest.fn();
+    render(
+      <PlayerStage onRootChange={jest.fn()} onClick={onClick}>
+        <span data-test-subj="overlay" />
+      </PlayerStage>
+    );
+
+    fireEvent.click(screen.getByTestId('sessionReplayStageClickLayer'));
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('overlay')).toBeInTheDocument();
   });
 });

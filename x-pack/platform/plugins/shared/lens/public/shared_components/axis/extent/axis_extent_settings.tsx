@@ -13,8 +13,8 @@ import { RangeInputField } from '../../range_input_field';
 import { validateExtent } from './helpers';
 import type { UnifiedAxisExtentConfig } from './types';
 
-export const LOG_LOWER_BOUND_MAX = 0.01;
-export const LOWER_BOUND_MAX = 0;
+const LOG_LOWER_BOUND_MAX = 0.01;
+const LOWER_BOUND_MAX = 0;
 
 const idPrefix = htmlIdGenerator()();
 

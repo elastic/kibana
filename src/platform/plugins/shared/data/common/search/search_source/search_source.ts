@@ -78,7 +78,7 @@ import { defer, EMPTY, from, lastValueFrom, Observable } from 'rxjs';
 import type { estypes } from '@elastic/elasticsearch';
 import type { Filter } from '@kbn/es-query';
 import { buildEsQuery, isOfQueryType, isPhraseFilter, isPhrasesFilter } from '@kbn/es-query';
-import { fieldWildcardFilter } from '@kbn/kibana-utils-plugin/common';
+import { fieldWildcardFilter } from '@kbn/kibana-utils-common';
 import { getHighlightRequest } from '@kbn/field-formats-plugin/common';
 import type { DataView, DataViewLazy, DataViewsContract } from '@kbn/data-views-plugin/common';
 import type { ExpressionAstExpression } from '@kbn/expressions-plugin/common';
@@ -479,9 +479,10 @@ export class SearchSource {
         last(undefined, null),
         tap((finalResponse) => {
           if (finalResponse) {
-            const resp = finalResponse.rawResponse as estypes.SearchResponse<unknown>;
+            const { isCached, ...json } = finalResponse;
+            const resp = json.rawResponse as estypes.SearchResponse<unknown>;
             requestResponder?.stats(getResponseInspectorStats(resp, this));
-            requestResponder?.ok({ json: finalResponse });
+            requestResponder?.ok({ json, isCached });
           }
         }),
         finalize(() => {
