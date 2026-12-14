@@ -54,6 +54,8 @@ const headersFor = async (
   return { ...cookieHeader, ...API_HEADERS };
 };
 
+const FILL_BATCH_SIZE = 20;
+
 const SEED_INDEX = '.internal.alerts-security.alerts-default-000001';
 
 /** Returns true when it had to create the alerts index, so the caller can remove it. */
@@ -93,6 +95,7 @@ apiTest.describe(
     const otherSpaceAlertId = `other-space-${runId}`;
     const fullAlertId = `full-${runId}`;
     const spareAlertId = `spare-${runId}`;
+    const apiKeyAlertId = `api-key-${runId}`;
     const otherSpaceSeed = {
       alias: `.alerts-security.alerts-other-${runId}`,
       index: `.internal.alerts-security.alerts-other-${runId}-000001`,
@@ -100,16 +103,34 @@ apiTest.describe(
     const idsQuery = (ids: string[]) => ({ ids: { values: ids } });
     let createdSeedIndex = false;
 
-    apiTest.beforeAll(async ({ esClient }) => {
+    apiTest.beforeAll(async ({ esClient, kbnClient }) => {
       createdSeedIndex = await seedAlerts(esClient, alertIds);
-      await seedAlerts(esClient, [fullAlertId, spareAlertId]);
+      await seedAlerts(esClient, [fullAlertId, spareAlertId, apiKeyAlertId]);
       await seedAlerts(esClient, [otherSpaceAlertId], otherSpaceSeed);
+
+      // Fill the alert to the cap in parallel batches, as one by one would exceed the test timeout.
+      for (let start = 0; start < MAX_NOTES_PER_DOCUMENT; start += FILL_BATCH_SIZE) {
+        const batchSize = Math.min(FILL_BATCH_SIZE, MAX_NOTES_PER_DOCUMENT - start);
+        await Promise.all(
+          Array.from({ length: batchSize }, async (_, offset) => {
+            const { data } = await kbnClient.request<BulkCreateResponse>({
+              method: 'POST',
+              path: BULK_CREATE_ALERT_NOTES_URL,
+              headers: API_HEADERS,
+              body: { notes: [{ alert_ids: [fullAlertId], note: `Fill ${start + offset}` }] },
+            });
+            if (data.created.length !== 1 || data.errors.length !== 0) {
+              throw new Error(`Filling the alert with notes failed: ${JSON.stringify(data)}`);
+            }
+          })
+        );
+      }
     });
 
     apiTest.afterAll(async ({ esClient, kbnClient }) => {
       await esClient.deleteByQuery({
         index: ALERTS_ALIAS,
-        query: idsQuery([...alertIds, fullAlertId, spareAlertId]),
+        query: idsQuery([...alertIds, fullAlertId, spareAlertId, apiKeyAlertId]),
         refresh: true,
         conflicts: 'proceed',
       });
@@ -118,7 +139,7 @@ apiTest.describe(
         await esClient.indices.delete({ index: SEED_INDEX, ignore_unavailable: true });
       }
       const noteDocumentIdGroups = [
-        [...alertIds, otherSpaceAlertId, spareAlertId, `missing-${runId}`],
+        [...alertIds, otherSpaceAlertId, spareAlertId, apiKeyAlertId, `missing-${runId}`],
         [fullAlertId],
       ];
       for (const documentIds of noteDocumentIdGroups) {
@@ -188,6 +209,37 @@ apiTest.describe(
       }
     });
 
+    apiTest(
+      'creates notes for a caller authenticating with an API key',
+      async ({ apiClient, requestAuth }) => {
+        const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(notesRole('all'));
+        const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+          headers: { ...apiKeyHeader, ...API_HEADERS },
+          responseType: 'json',
+          body: { notes: [{ alert_ids: [apiKeyAlertId], note: `API key note ${runId}` }] },
+        });
+
+        expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+        const { created, errors } = response.body as BulkCreateResponse;
+        expect(errors).toHaveLength(0);
+        expect(created.map(({ alert_id: id }) => id)).toStrictEqual([apiKeyAlertId]);
+      }
+    );
+
+    apiTest(
+      'rejects an API key without the notes write privilege',
+      async ({ apiClient, requestAuth }) => {
+        const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(notesRole('read'));
+        const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+          headers: { ...apiKeyHeader, ...API_HEADERS },
+          responseType: 'json',
+          body: { notes: [{ alert_ids: [apiKeyAlertId], note: 'no privilege' }] },
+        });
+
+        expect(response.statusCode).toBe(403);
+      }
+    );
+
     apiTest('rejects a selection over the limit', async ({ apiClient, samlAuth }) => {
       const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
         headers: await headersFor(samlAuth, notesRole('all')),
@@ -245,14 +297,6 @@ apiTest.describe(
       'reports an alert that already has the maximum number of notes and still notes the others',
       async ({ apiClient, samlAuth }) => {
         const headers = await headersFor(samlAuth, notesRole('all'));
-        for (let i = 0; i < MAX_NOTES_PER_DOCUMENT; i++) {
-          const fill = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-            headers,
-            responseType: 'json',
-            body: { notes: [{ alert_ids: [fullAlertId], note: `Fill ${i}` }] },
-          });
-          expect(fill.statusCode, JSON.stringify(fill.body)).toBe(200);
-        }
 
         const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
           headers,
