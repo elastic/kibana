@@ -174,6 +174,28 @@ describe('createSloAlertContextProvider', () => {
     expect(text).toContain('`host.name` : "admin-console.prod.001"');
   });
 
+  it('shows n/a for a window without data instead of its derived burn rate', async () => {
+    const { provider, burnRatesClient } = setup();
+    burnRatesClient.calculate.mockResolvedValue([
+      { name: '0-long', burnRate: 100, sli: -1 },
+      { name: '0-short', burnRate: 50, sli: 0 },
+      { name: '1-long', burnRate: 2.8, sli: 0.944 },
+      { name: '1-short', burnRate: 28.5, sli: 0.43 },
+    ]);
+
+    const text = await provider.provide({
+      alert: createAlert(),
+      spaceId: 'default',
+      request,
+      signal,
+    });
+
+    expect(text).toContain(
+      '    Critical (threshold 14.4): long 1h n/a, short 5m 50, current action group\n'
+    );
+    expect(text).not.toContain('long 1h 100');
+  });
+
   it('reads the fired window from the reason when the alert is suppressed', async () => {
     const { provider } = setup();
 

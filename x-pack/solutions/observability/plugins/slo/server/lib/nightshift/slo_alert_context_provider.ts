@@ -195,8 +195,12 @@ export const createSloAlertContextProvider = ({
         : Promise.resolve([]),
       settle(logger, 'summary', () => summaryClient.computeSummary({ slo, instanceId })),
     ]);
-    const burnRateOf = (name: string): number | undefined =>
-      burnRates?.find((burnRate) => burnRate.name === name)?.burnRate;
+    // `computeSLI` reports -1 when the window has no data, but the burn rate derived from it is
+    // still a number: show n/a rather than an impossible burn rate.
+    const burnRateOf = (name: string): number | undefined => {
+      const result = burnRates?.find((burnRate) => burnRate.name === name);
+      return result && result.sli >= 0 ? result.burnRate : undefined;
+    };
 
     const evidenceWindow = getEvidenceWindow(ruleWindows, actionGroup);
     // Same delayed, minute-rounded range the burn rate rule evaluated.

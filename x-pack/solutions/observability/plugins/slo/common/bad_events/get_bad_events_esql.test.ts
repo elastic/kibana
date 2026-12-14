@@ -74,7 +74,36 @@ describe('getBadEventsEsql', () => {
     });
 
     expect(queries?.sample.split('\n')[2]).toBe(
-      '| WHERE NOT (NOT (`http.response.status_code` : 500))'
+      '| WHERE (NOT (NOT (`http.response.status_code` : 500)) OR (NOT (`http.response.status_code` : 500)) IS NULL)'
+    );
+  });
+
+  it('keeps the events that lack the field of a good range filter', () => {
+    const queries = getBadEventsEsql({
+      indicator: {
+        type: 'sli.kql.custom',
+        params: {
+          index: 'logs-*',
+          good: {
+            kqlQuery: 'http.response.status_code < 500',
+            filters: [
+              {
+                meta: { type: 'range', key: 'latency' },
+                query: { range: { latency: { lt: 500 } } },
+              },
+            ],
+          },
+          total: 'http.response.status_code : *',
+          timestampField: '@timestamp',
+        },
+      },
+      from,
+      to,
+    });
+
+    // `latency < 500` is null for an event without latency, and so is its negation.
+    expect(queries?.sample.split('\n')[2]).toBe(
+      '| WHERE KQL(\"\"\"http.response.status_code : *\"\"\") AND (NOT (KQL(\"\"\"http.response.status_code < 500\"\"\") AND `latency` < 500) OR (`latency` < 500) IS NULL)'
     );
   });
 

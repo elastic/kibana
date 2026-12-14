@@ -35,15 +35,32 @@ const toField = (field: string): string => sanitazeESQLInput(field) ?? field;
 const toKqlExpression = (query: string): string =>
   convertQueryToESQLExpression({ language: 'kuery', query: query.replace(/\s+/g, ' ') });
 
-const toExpression = (query: KqlQuery | undefined): string => {
-  if (query === undefined) return '';
+interface ExpressionParts {
+  kql: string;
+  filters: string;
+}
+
+const toExpressionParts = (query: KqlQuery | undefined): ExpressionParts => {
+  if (query === undefined) return { kql: '', filters: '' };
   if (!is(kqlWithFiltersSchema, query)) {
-    return toKqlExpression(query);
+    return { kql: toKqlExpression(query), filters: '' };
   }
   const { esqlExpression } = convertFiltersToESQLExpression(query.filters);
-  return [toKqlExpression(query.kqlQuery), esqlExpression]
-    .filter((expression) => expression.length > 0)
-    .join(' AND ');
+  return { kql: toKqlExpression(query.kqlQuery), filters: esqlExpression };
+};
+
+const toExpression = (query: KqlQuery | undefined): string => {
+  const { kql, filters } = toExpressionParts(query);
+  return [kql, filters].filter((expression) => expression.length > 0).join(' AND ');
+};
+
+// A comparison on a missing field is null in ES|QL, and so is the negation of null: NOT would
+// drop the events that lack the field of a good condition, although they are not good. `IS NULL`
+// brings them back, and unlike COALESCE it is accepted around KQL() and the match operator.
+const toNotGoodExpression = (query: KqlQuery | undefined): string => {
+  const { filters } = toExpressionParts(query);
+  const good = toExpression(query) || 'true';
+  return filters.length > 0 ? `(NOT (${good}) OR (${filters}) IS NULL)` : `NOT (${good})`;
 };
 
 // Untranslatable filters (custom DSL, scripted) cannot be dropped without changing which events are bad.
@@ -71,7 +88,7 @@ export const getBadEventsEsql = ({
   const conditions = [
     toExpression(filter),
     toExpression(total),
-    `NOT (${toExpression(good) || 'true'})`,
+    toNotGoodExpression(good),
     ...Object.entries(groupings).map(toGroupingExpression),
   ].filter((condition) => condition.length > 0);
 
