@@ -10,7 +10,6 @@ import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type {
   TaskManagerSetupContract,
@@ -67,6 +66,21 @@ export interface ContextEnginePluginStart {
 }
 
 /** Duck-typed so Context Engine does not depend on `@kbn/workflows-management-plugin` (Moon cycle). */
+export interface ReadWorkflowsApi {
+  /**
+   * The workflows among `ids`, including soft-deleted ones, that the request may read. `source`
+   * limits the fields returned.
+   */
+  getWorkflowsSourceByIds(
+    ids: string[],
+    spaceId: string,
+    source: string[] | undefined,
+    request: KibanaRequest,
+    options?: { includeDeleted?: boolean }
+  ): Promise<Array<{ id: string; name?: string; managed?: boolean }>>;
+}
+
+/** Duck-typed so Context Engine does not depend on `@kbn/workflows-management-plugin` (Moon cycle). */
 export interface DeleteWorkflowsApi {
   deleteWorkflows(
     workflowIds: string[],
@@ -93,6 +107,5 @@ export interface ContextEngineStartDependencies {
   actions: ActionsPluginStart;
   taskManager: TaskManagerStartContract;
   security: SecurityPluginStart;
-  spaces?: SpacesPluginStart;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;
 }

@@ -268,6 +268,10 @@ function generateOAuthCallbackPage({
 const GENERIC_OAUTH_ERROR = i18n.translate('xpack.actions.oauthCallback.error.generic', {
   defaultMessage: 'OAuth authorization failed',
 });
+const OAUTH_CALLBACK_HEADERS = {
+  'cache-control': 'no-store',
+  'referrer-policy': 'no-referrer',
+};
 
 const buildOAuthReturnUrl = ({
   kibanaReturnUrl,
@@ -308,6 +312,7 @@ const respondWithError = (
   if (returnUrl) {
     return res.redirected({
       headers: {
+        ...OAUTH_CALLBACK_HEADERS,
         location: buildOAuthReturnUrl({
           kibanaReturnUrl: returnUrl,
           connectorId,
@@ -319,7 +324,7 @@ const respondWithError = (
     });
   }
   return res.ok({
-    headers: { 'content-type': 'text/html' },
+    headers: { ...OAUTH_CALLBACK_HEADERS, 'content-type': 'text/html' },
     body: generateOAuthCallbackPage({
       title: i18n.translate('xpack.actions.oauthCallback.page.errorTitle', {
         defaultMessage: 'OAuth Authorization Failed',
@@ -359,6 +364,7 @@ const respondWithSuccess = (
   if (returnUrl) {
     return res.redirected({
       headers: {
+        ...OAUTH_CALLBACK_HEADERS,
         location: buildOAuthReturnUrl({
           kibanaReturnUrl: returnUrl,
           connectorId,
@@ -369,7 +375,7 @@ const respondWithSuccess = (
     });
   }
   return res.ok({
-    headers: { 'content-type': 'text/html' },
+    headers: { ...OAUTH_CALLBACK_HEADERS, 'content-type': 'text/html' },
     body: generateOAuthCallbackPage({
       title: i18n.translate('xpack.actions.oauthCallback.page.successTitle', {
         defaultMessage: 'OAuth Authorization Successful',
@@ -414,6 +420,7 @@ export const oauthCallbackRoute = (
       },
       options: {
         access: 'public',
+        httpResponseLogRedact: true,
         availability: {
           since: '9.4.0',
         },
@@ -460,7 +467,7 @@ export const oauthCallbackRoute = (
         const currentUser = core.security.authc.getCurrentUser();
         if (!currentUser) {
           return res.unauthorized({
-            headers: { 'content-type': 'text/html' },
+            headers: { ...OAUTH_CALLBACK_HEADERS, 'content-type': 'text/html' },
             body: generateOAuthCallbackPage({
               title: i18n.translate('xpack.actions.oauthCallback.page.authRequiredTitle', {
                 defaultMessage: 'Authorization Failed',
@@ -544,6 +551,30 @@ export const oauthCallbackRoute = (
 
         const { connectorId: stateConnectorId, kibanaReturnUrl } = oauthState;
 
+        if (kibanaReturnUrl) {
+          let validReturnUrl = false;
+          try {
+            const returnUrl = new URL(kibanaReturnUrl);
+            const publicBaseUrl = coreStart.http.basePath.publicBaseUrl;
+            validReturnUrl =
+              !!publicBaseUrl &&
+              ['http:', 'https:'].includes(returnUrl.protocol) &&
+              !returnUrl.username &&
+              !returnUrl.password &&
+              returnUrl.origin === new URL(publicBaseUrl).origin;
+          } catch {
+            validReturnUrl = false;
+          }
+          if (!validReturnUrl) {
+            routeLogger.warn(`Invalid OAuth return URL for connector ${stateConnectorId}`);
+            recordConnectorAuth({ phase: 'authorize', authType: 'unknown', errorType: 'invalid' });
+            return respondWithError(res, {
+              statusCode: 400,
+              details: 'Invalid OAuth return URL.',
+            });
+          }
+        }
+
         if (!oauthState.createdBy || oauthState.createdBy !== profileUid) {
           routeLogger.warn(
             `OAuth callback user mismatch for connector ${stateConnectorId}: expected ${
@@ -575,7 +606,7 @@ export const oauthCallbackRoute = (
           const details = errorDescription
             ? `${providerError}\n\n${errorDescription}`
             : providerError;
-          routeLogger.error(`OAuth provider error for connector ${stateConnectorId}: ${details}`);
+          routeLogger.error(`OAuth provider error for connector ${stateConnectorId}`);
           recordConnectorAuth({
             phase: 'authorize',
             authType: 'unknown',
@@ -602,7 +633,6 @@ export const oauthCallbackRoute = (
             provider: earsProvider,
             profileUid,
             spaceId: oauthState.spaceId,
-            state: stateParam,
             ...fields,
           });
         };
@@ -822,6 +852,7 @@ export const oauthCallbackScriptRoute = (router: IRouter<ActionsRequestHandlerCo
       security: DEFAULT_ACTION_ROUTE_SECURITY,
       options: {
         access: 'public',
+        httpResponseLogRedact: true,
         availability: {
           since: '9.4.0',
         },

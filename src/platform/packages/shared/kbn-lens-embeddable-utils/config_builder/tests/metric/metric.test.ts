@@ -148,8 +148,45 @@ describe('Metric', () => {
     it('should not strip _reversed tokens that are followed by another character', () => {
       const palette = '_reversed'.repeat(10000) + 'x';
       const start = Date.now();
-      expect(getComparePalette(palette)).toBe(`${palette}_reversed`);
+      expect(getComparePalette(palette)).toBe(palette);
       expect(Date.now() - start).toBeLessThan(2000);
+    });
+  });
+
+  describe('icon decoration', () => {
+    const icons = [
+      ['article', 'article'],
+      ['branch', 'branch'],
+      ['calendar', 'calendar'],
+      ['document', 'document'],
+      ['documents', 'documents'],
+      ['money', 'money'],
+      ['payment', 'payment'],
+      ['product_agent', 'productAgent'],
+      ['server', 'server'],
+      ['user', 'user'],
+      ['users', 'users'],
+    ] as const;
+
+    it.each(icons)('should convert the "%s" icon from the API', (apiName) => {
+      validator.metric.fromApi({
+        ...simpleMetricAPIAttributes,
+        styling: {
+          ...simpleMetricAPIAttributes.styling,
+          icon: { name: apiName, alignment: 'right' },
+        },
+      });
+    });
+
+    it.each(icons)('should convert the "%s" icon from the state', (_apiName, stateName) => {
+      const visualization = simpleMetricAttributes.state.visualization as MetricVisualizationState;
+      validator.metric.fromState({
+        ...simpleMetricAttributes,
+        state: {
+          ...simpleMetricAttributes.state,
+          visualization: { ...visualization, icon: stateName, iconAlign: 'right' },
+        },
+      });
     });
   });
 

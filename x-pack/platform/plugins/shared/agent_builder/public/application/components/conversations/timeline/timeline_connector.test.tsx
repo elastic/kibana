@@ -40,6 +40,12 @@ jest.mock('../../../hooks/use_conversation', () => ({
 jest.mock('../../../context/threads/open_thread_context', () => ({
   OpenThreadProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
+jest.mock('../../../hooks/threads/use_thread_summaries', () => ({
+  useThreadSummaries: () => ({
+    summariesById: undefined,
+    isLoading: false,
+  }),
+}));
 jest.mock('../../../hooks/agents/use_agent_by_id', () => ({
   useAgentBuilderAgentById: () => ({ agent: null }),
 }));
