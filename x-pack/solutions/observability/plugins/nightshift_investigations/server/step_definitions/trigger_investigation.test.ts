@@ -124,9 +124,9 @@ describe('triggerInvestigationStepDefinition', () => {
       };
       const readAlertDocument = () =>
         (fetchInvestigationAlertSnapshots as jest.Mock).mockImplementation(
-          async ({ enrich }: { enrich: EnrichAlertSnapshot }) => {
+          async ({ enrich }: { enrich?: EnrichAlertSnapshot }) => {
             const snapshot = parseAlertSnapshot(alertSource);
-            return snapshot ? [await enrich(snapshot, alertSource)] : [];
+            return snapshot ? [enrich ? await enrich(snapshot, alertSource) : snapshot] : [];
           }
         );
       const run = async (
@@ -273,6 +273,54 @@ describe('triggerInvestigationStepDefinition', () => {
         expect(logger.warn).toHaveBeenCalledWith(
           'Could not add the rule type context to alert alert-1: index_not_found'
         );
+      });
+
+      describe('for an automation', () => {
+        const runAutomation = async (used: number) => {
+          readAlertDocument();
+          const soClient = savedObjectsClientMock.create();
+          soClient.get.mockImplementation(async (type, id) => ({
+            id,
+            type,
+            references: [],
+            version: 'v1',
+            attributes:
+              type === 'nightshift-automation'
+                ? {
+                    name: 'Checkout burn rate',
+                    workflowId: 'wf-1',
+                    isEnabled: true,
+                    trigger: { rows: [{ kind: 'alert' }] },
+                    runtime: { dailyDispatchLimit: 2 },
+                  }
+                : { automationId: 'a1', date: new Date().toISOString().slice(0, 10), used },
+          }));
+          const alertContext = createAlertContext(['slo.rules.burnRate']);
+          const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
+          const { definition } = createDefinition(start, soClient, alertContext.registry);
+
+          await definition.handler(
+            createContext({
+              automation_id: 'a1',
+              subject_type: 'alert',
+              subject_id: 'alert-1',
+              message: 'Review the burn rate alert.',
+            })
+          );
+          return alertContext;
+        };
+
+        it('computes the alert context while the daily limit is not reached', async () => {
+          const { provide } = await runAutomation(1);
+
+          expect(provide).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not compute it once the daily limit is reached, as the dispatch is skipped', async () => {
+          const { provide } = await runAutomation(2);
+
+          expect(provide).not.toHaveBeenCalled();
+        });
       });
     });
 

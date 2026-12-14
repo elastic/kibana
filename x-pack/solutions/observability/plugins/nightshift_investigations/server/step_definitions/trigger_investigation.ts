@@ -58,7 +58,7 @@ import {
 } from '../../common/automation_run';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../saved_objects/automation_saved_object';
 import type { NightshiftAutomationAttributes } from '../lib/automations/types';
-import { createAutomationBudget } from '../lib/automations/automation_budget';
+import { createAutomationBudget, readAutomationUsage } from '../lib/automations/automation_budget';
 import { AutomationDailyLimitReachedError, InvestigationQuotaDeniedError } from '../client/errors';
 import type { AutomationBudget } from '../types';
 import { alertIdentityOf, triggeringAlertOf, type NightshiftTelemetryClient } from '../telemetry';
@@ -218,6 +218,7 @@ export const triggerInvestigationStepDefinition = (
       let automationBudget: AutomationBudget | undefined;
       let automationName: string | undefined;
       let isManualAutomationRun = false;
+      let isDailyLimitReached = false;
       if (input.automation_id) {
         const soClient = getAutomationsSoClient(request, spaceId);
         const { attributes: automation } = await soClient.get<NightshiftAutomationAttributes>(
@@ -234,11 +235,17 @@ export const triggerInvestigationStepDefinition = (
           throw new Error(getOnlyScheduleRunnableMessage());
         }
         if (!isManualAutomationRun) {
+          const { dailyDispatchLimit } = automation.runtime;
           automationBudget = createAutomationBudget(
             soClient,
             input.automation_id,
-            automation.runtime.dailyDispatchLimit
+            dailyDispatchLimit
           );
+          // Read-only peek: the budget is only charged by `client.start`, after the alert context
+          // is computed, so an automation past its limit would pay for context it never uses.
+          isDailyLimitReached =
+            dailyDispatchLimit !== undefined &&
+            (await readAutomationUsage(soClient, input.automation_id)) >= dailyDispatchLimit;
         }
       }
       if (isManualAutomationRun && input.subject_type !== 'manual') {
@@ -247,6 +254,9 @@ export const triggerInvestigationStepDefinition = (
       const subjectId = toSubjectId(input);
       const client = getInvestigationsClient(request, spaceId);
       const inputAlerts = input.context?.alerts;
+      // Past its daily limit, an automation only skips: it does not need the context. A follow-up
+      // round of an existing investigation is not charged and misses the context in that case.
+      const contextProviders = isDailyLimitReached ? undefined : alertContextProviders;
       const fetchedAlerts =
         input.subject_type === 'alert' && !inputAlerts
           ? await resolveAlerts({
@@ -255,16 +265,16 @@ export const triggerInvestigationStepDefinition = (
               spaceId,
               getAlertsClient,
               getEpisodeLookup,
-              enrich: alertContextProviders
+              enrich: contextProviders
                 ? (snapshot, alert) =>
-                    alertContextProviders.enrich({ snapshot, alert, spaceId, request })
+                    contextProviders.enrich({ snapshot, alert, spaceId, request })
                 : undefined,
             })
           : undefined;
       const enrichedSuppliedAlert =
         input.subject_type === 'alert' && inputAlerts
           ? await resolveAlertWithContext({
-              alertContextProviders,
+              alertContextProviders: contextProviders,
               suppliedAlerts: inputAlerts,
               subjectId,
               request,
