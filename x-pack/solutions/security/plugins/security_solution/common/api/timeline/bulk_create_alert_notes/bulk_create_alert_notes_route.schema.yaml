@@ -34,6 +34,15 @@ paths:
                   items:
                     $ref: '#/components/schemas/BulkCreateAlertNotesEntry'
                   description: The notes to create, each with the alerts it goes on.
+            examples:
+              differentNotesPerAlertGroup:
+                summary: Add a different note to each group of alerts
+                value:
+                  notes:
+                    - alert_ids: ['5d4f1a7e9c1b3d2e8f6a0b11', '7a1c3e5f9b2d4c6e8a0f1d22']
+                      note: Confirmed malicious. Host isolated.
+                    - alert_ids: ['9b8d6f4e2c0a1b3d5f7e9a33']
+                      note: Benign. Scheduled backup job.
       responses:
         '200':
           description: The created notes and the alerts that failed.
@@ -41,6 +50,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BulkCreateAlertNotesResult'
+              examples:
+                partialSuccess:
+                  summary: One note created and one alert not found
+                  value:
+                    created:
+                      - alert_id: 5d4f1a7e9c1b3d2e8f6a0b11
+                        note_id: 709f99c6-89b6-4953-9160-35945c8e174e
+                    errors:
+                      - alert_id: 7a1c3e5f9b2d4c6e8a0f1d22
+                        message: Alert not found
+                        status_code: 404
+        '400':
+          description: The request is invalid, for example an alert is listed in more than one entry or the entries list more than 2000 alerts.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '../../model/error_responses.schema.yaml#/components/schemas/PlatformErrorResponse'
+                  - $ref: '../../model/error_responses.schema.yaml#/components/schemas/SiemErrorResponse'
+              examples:
+                duplicateAlert:
+                  value:
+                    message: 'Alert [id=5d4f1a7e9c1b3d2e8f6a0b11] is listed in more than one notes entry'
+                    status_code: 400
+        '403':
+          description: The user does not have the Timeline and Notes write privilege.
+          content:
+            application/json:
+              schema:
+                $ref: '../../model/error_responses.schema.yaml#/components/schemas/PlatformErrorResponse'
+              examples:
+                forbidden:
+                  value:
+                    statusCode: 403
+                    error: Forbidden
+                    message: 'API [POST /api/note/alerts/_bulk_create] is unauthorized for user, this action is granted by the Kibana privileges [notes_write]'
 components:
   schemas:
     BulkCreateAlertNotesEntry:
