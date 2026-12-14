@@ -7,12 +7,19 @@
 
 import React from 'react';
 import { i18n } from '@kbn/i18n';
+import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { EuiCallOut, EuiLink, EuiSpacer, EuiText } from '@elastic/eui';
 import { useFormContext } from 'react-hook-form';
 import type { MonitorServiceLocation } from '../types';
 import { ConfigKey } from '../types';
+import { useSyntheticsSettingsContext } from '../../../contexts';
 
 export const Disclaimer: React.FC = () => {
+  const { isServerless } = useSyntheticsSettingsContext();
+  const { docLinks } = useKibana().services;
+  const billingDocsUrl = isServerless
+    ? docLinks.links.cloud.syntheticsBillingDimensions.serverless
+    : docLinks.links.cloud.syntheticsBillingDimensions.cloudHosted;
   const { watch } = useFormContext();
   const [locations]: [locations: MonitorServiceLocation[]] = watch([ConfigKey.LOCATIONS]);
 
@@ -26,7 +33,7 @@ export const Disclaimer: React.FC = () => {
         color="warning"
         size="s"
         title={i18n.translate('xpack.synthetics.monitorConfig.locations.billingWarningTitle', {
-          defaultMessage: 'Elastic-managed locations may incur additional charges',
+          defaultMessage: 'Elastic managed locations may incur additional charges',
         })}
       >
         <p>
@@ -36,7 +43,7 @@ export const Disclaimer: React.FC = () => {
           })}{' '}
           <EuiLink
             data-test-subj="syntheticsDisclaimerViewSyntheticsBillingDetailsLink"
-            href="https://www.elastic.co/docs/deploy-manage/cloud-organization/billing/elastic-observability-billing-dimensions#synthetics"
+            href={billingDocsUrl}
             target="_blank"
           >
             {i18n.translate('xpack.synthetics.monitorConfig.locations.billingDetailsLink', {
