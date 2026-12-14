@@ -6,6 +6,7 @@
  */
 
 import type { MaybePromise } from '@kbn/utility-types';
+import type { SubagentMode } from '@kbn/agent-builder-common';
 import type { AgentConfigContext } from './builtin_definition';
 import type { AgentBaseConfiguration } from './merge_configuration';
 
@@ -41,6 +42,12 @@ export interface AgentTypeDefinition {
   baseConfiguration:
     | AgentBaseConfiguration
     | ((ctx: AgentConfigContext) => MaybePromise<AgentBaseConfiguration>);
+  /**
+   * The only mode agents of this type run in when another agent delegates to them with
+   * `run_subagent`. Set `persistent` for agents that need a conversation of their own, for
+   * example because their tools keep state per conversation. Unset, the delegating agent picks.
+   */
+  subagentMode?: SubagentMode;
 }
 
 /**

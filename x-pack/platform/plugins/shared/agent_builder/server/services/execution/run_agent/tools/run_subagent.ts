@@ -128,9 +128,14 @@ const orderAllowedWithSelfFirst = (list: ResolvedSubagent[]): ResolvedSubagent[]
   return self ? [self, ...rest] : rest;
 };
 
+const describeSubagent = ({ id, description, requiredMode }: ResolvedSubagent): string =>
+  requiredMode === SubagentMode.persistent
+    ? `- ${id} (always runs as a persistent sub-agent; \`mode\` is ignored): ${description}`
+    : `- ${id}: ${description}`;
+
 /** Builds the tool description with the per-id allowlist enumeration on top. */
 const buildToolDescription = (allowed: ResolvedSubagent[], transientOnly: boolean): string => {
-  const lines = allowed.map((a) => `- ${a.id}: ${a.description}`).join('\n');
+  const lines = allowed.map(describeSubagent).join('\n');
   const modes = transientOnly ? TRANSIENT_ONLY_DESCRIPTION : PERSISTENT_AND_BACKGROUND_DESCRIPTION;
   return `${INTRO_DESCRIPTION}${modes}${destructiveApiDescription(
     transientOnly
@@ -357,6 +362,9 @@ export const createSubagentTool = ({
   const approvalsBySubagentId = new Map(
     orderedAllowed.map((subagent) => [subagent.id, subagent.approvals])
   );
+  const requiredModeBySubagentId = new Map(
+    orderedAllowed.map(({ id, requiredMode }) => [id, requiredMode])
+  );
 
   const baseSchema = z.object({
     agent_id: z
@@ -440,6 +448,19 @@ export const createSubagentTool = ({
         };
       }
 
+      const requiredMode = requiredModeBySubagentId.get(agent_id);
+      const effectiveMode = requiredMode ?? mode;
+
+      if (transientOnly && requiredMode === SubagentMode.persistent) {
+        return {
+          results: [
+            createErrorResult(
+              `Agent "${agent_id}" only runs as a persistent sub-agent, which is not available in this execution because it does not persist anything.`
+            ),
+          ],
+        };
+      }
+
       if (transientOnly && (mode === SubagentMode.persistent || run_in_background)) {
         return {
           results: [
@@ -456,7 +477,7 @@ export const createSubagentTool = ({
       const subagentLabel = resolvedAgentId || 'sub-agent';
 
       const fullPrompt = `${description}\n\n${prompt}`;
-      const isPersistent = mode === SubagentMode.persistent;
+      const isPersistent = effectiveMode === SubagentMode.persistent;
 
       const requestedApis = uniqBy(
         toAutoApprovedApis(autoApprovedApisByTarget ?? {}),
@@ -504,7 +525,13 @@ export const createSubagentTool = ({
           inferenceFeatureId: inferenceFeatureIdBySubagent.get(agent_id),
         });
         if (isPersistent) {
-          const finalName = name ?? 'subagent';
+          // A forced-persistent sub-agent the caller did not name gets a fresh name, since the
+          // caller did not ask for a session it can address and would otherwise collide.
+          const finalName =
+            name ??
+            (requiredMode === SubagentMode.persistent
+              ? `${agent_id}-${uuidv4().slice(0, 8)}`
+              : 'subagent');
 
           if (!subagentTracker || !parentConversationId) {
             return {

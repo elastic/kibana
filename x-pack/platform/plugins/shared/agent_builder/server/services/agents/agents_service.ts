@@ -291,6 +291,7 @@ export class AgentsService {
       removeSkillRefsFromAgents,
       getAgentsUsingSkills,
       getAiIndexResolver: () => this.aiIndexResolver,
+      getAgentTypeSubagentMode: (agentType) => this.typeRegistry.get(agentType)?.subagentMode,
     };
   }
 }

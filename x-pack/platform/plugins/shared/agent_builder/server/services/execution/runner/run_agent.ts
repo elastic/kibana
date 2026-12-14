@@ -166,6 +166,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     filesystemService,
     bashService,
     aiIndexResolver: manager.deps.agentsService.getAiIndexResolver(),
+    getAgentTypeSubagentMode: manager.deps.agentsService.getAgentTypeSubagentMode,
   };
 };
 

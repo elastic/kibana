@@ -673,6 +673,91 @@ describe('createSubagentTool', () => {
       });
     });
 
+    describe('when the sub-agent requires persistent mode', () => {
+      const persistentOnly = [
+        {
+          id: 'test-agent',
+          description: 'Needs a conversation.',
+          requiredMode: SubagentMode.persistent,
+        },
+      ];
+
+      it('creates a persistent sub-agent with a generated name when called transiently', async () => {
+        const createSubAgent = jest.fn().mockResolvedValue({
+          executionId: 'child-exec',
+          events$: roundCompleteEvents$().asObservable(),
+        });
+        const executeSubAgent = jest.fn();
+        const subagentTracker = new SubagentTracker();
+
+        const tool = createSubagentTool({
+          ownerAgentId: 'owner-agent',
+          allowedSubagents: persistentOnly,
+          executionId: 'parent-exec',
+          subAgentExecutor: {
+            executeSubAgent,
+            createSubAgent,
+            sendToSubAgent: jest.fn(),
+            getExecution: jest.fn(),
+          },
+          parentConversationId: 'parent-convo',
+          subagentTracker,
+          conversationExists: jest.fn().mockResolvedValue(false),
+        });
+
+        expect(tool.description).toContain(
+          '- test-agent (always runs as a persistent sub-agent; `mode` is ignored): Needs a conversation.'
+        );
+
+        const { context } = createMockContext();
+        const result = await callHandler(
+          tool,
+          { description: 'count logs', prompt: 'How many logs?' },
+          context
+        );
+
+        expect(result.results[0].type).toBe(ToolResultType.other);
+        expect(executeSubAgent).not.toHaveBeenCalled();
+        const { subagentName } = createSubAgent.mock.calls[0][0];
+        expect(subagentName).toMatch(/^test-agent-[0-9a-f]{8}$/);
+        expect(subagentTracker.get(subagentName)).toEqual(
+          expect.objectContaining({ agent_id: 'test-agent' })
+        );
+      });
+
+      it('refuses the sub-agent in an execution that persists nothing', async () => {
+        const createSubAgent = jest.fn();
+        const executeSubAgent = jest.fn();
+
+        const tool = createSubagentTool({
+          ownerAgentId: 'owner-agent',
+          allowedSubagents: persistentOnly,
+          executionId: 'parent-exec',
+          subAgentExecutor: {
+            executeSubAgent,
+            createSubAgent,
+            sendToSubAgent: jest.fn(),
+            getExecution: jest.fn(),
+          },
+          transientOnly: true,
+        });
+
+        const { context } = createMockContext();
+        const result = await callHandler(
+          tool,
+          { description: 'count logs', prompt: 'How many logs?' },
+          context
+        );
+
+        expect(result.results[0].type).toBe(ToolResultType.error);
+        expect(result.results[0].data.message).toContain(
+          'Agent "test-agent" only runs as a persistent sub-agent'
+        );
+        expect(createSubAgent).not.toHaveBeenCalled();
+        expect(executeSubAgent).not.toHaveBeenCalled();
+      });
+    });
+
     it('rejects when the name is already taken by a live child', async () => {
       const subagentTracker = new SubagentTracker({
         researcher: { conversation_id: 'existing-child', agent_id: 'test-agent' },

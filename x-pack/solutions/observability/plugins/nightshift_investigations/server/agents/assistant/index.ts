@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SubagentMode } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { AgentTypeDefinition } from '@kbn/agent-builder-server/agents';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
@@ -135,6 +136,9 @@ export const getAssistantAgentType = (
   name: ASSISTANT_AGENT_NAME,
   description: ASSISTANT_AGENT_DESCRIPTION,
   avatar_icon: 'logoElastic',
+  // The sandbox workspace and its connector credentials are kept per conversation, so a one-off
+  // sub-agent run, which has no conversation, could not use them.
+  subagentMode: SubagentMode.persistent,
   baseConfiguration: buildNightshiftAgentConfiguration({
     ...options,
     instructions: ASSISTANT_INSTRUCTIONS,

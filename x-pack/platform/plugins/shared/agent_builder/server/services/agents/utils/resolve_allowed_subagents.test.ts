@@ -5,12 +5,13 @@
  * 2.0.
  */
 
-import { SELF_AGENT_ID, type AgentApprovals } from '@kbn/agent-builder-common';
+import { SELF_AGENT_ID, SubagentMode, type AgentApprovals } from '@kbn/agent-builder-common';
 import { resolveAllowedSubagents } from './resolve_allowed_subagents';
 
 type MockValue =
   | {
       description?: string;
+      type?: string;
       configuration?: { inference_feature_id?: string; approvals?: AgentApprovals };
     }
   | 'deny'
@@ -26,6 +27,24 @@ const makeRegistry = (map: Record<string, MockValue>) => ({
 });
 
 describe('resolveAllowedSubagents', () => {
+  it("carries the mode the sub-agent's type requires", async () => {
+    const registry = makeRegistry({
+      a: { description: 'Alpha', type: 'needs-conversation' },
+      b: { description: 'Beta', type: 'chat' },
+    });
+    const out = await resolveAllowedSubagents({
+      configuredIds: [SELF_AGENT_ID, 'a', 'b'],
+      agentRegistry: registry,
+      getAgentTypeSubagentMode: (agentType) =>
+        agentType === 'needs-conversation' ? SubagentMode.persistent : undefined,
+    });
+    expect(out).toEqual([
+      { id: SELF_AGENT_ID, description: 'This agent (self-fork).' },
+      { id: 'a', description: 'Alpha', requiredMode: SubagentMode.persistent },
+      { id: 'b', description: 'Beta' },
+    ]);
+  });
+
   it('returns [] on empty input without touching the registry', async () => {
     const registry = makeRegistry({});
     const out = await resolveAllowedSubagents({

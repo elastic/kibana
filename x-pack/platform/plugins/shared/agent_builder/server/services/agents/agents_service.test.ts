@@ -171,7 +171,7 @@ describe('AgentsService', () => {
       });
     };
 
-    it('adds registered sub-agents after the default agent's own ones', async () => {
+    it("adds registered sub-agents after the default agent's own ones", async () => {
       const resolved = await resolveFor(agentBuilderDefaultAgentId, {
         tools: [],
         subagent_ids: [SELF_AGENT_ID, 'nightshift-assistant'],

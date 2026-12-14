@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SubagentMode } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type {
   AgentBaseConfiguration,
@@ -51,7 +52,9 @@ describe('Nightshift assistant agent type', () => {
     const registerType = jest.fn();
     const registerDefaultAgentSubagent = jest.fn();
     registerAssistantAgentType(
-      { agents: { registerType, registerDefaultAgentSubagent } } as unknown as AgentBuilderPluginSetup,
+      {
+        agents: { registerType, registerDefaultAgentSubagent },
+      } as unknown as AgentBuilderPluginSetup,
       options
     );
 
@@ -59,6 +62,7 @@ describe('Nightshift assistant agent type', () => {
       expect.objectContaining({
         id: NIGHTSHIFT_ASSISTANT_AGENT_TYPE_ID,
         name: ASSISTANT_AGENT_NAME,
+        subagentMode: SubagentMode.persistent,
       })
     );
     expect(registerDefaultAgentSubagent).toHaveBeenCalledWith(NIGHTSHIFT_ASSISTANT_AGENT_ID);

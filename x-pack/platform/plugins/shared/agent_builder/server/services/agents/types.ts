@@ -17,6 +17,7 @@ import type {
   AgentConfiguration,
   AgentCreateRequest,
   AgentDefinition,
+  SubagentMode,
 } from '@kbn/agent-builder-common';
 import type { AgentRegistry } from './agent_registry';
 import type { AgentsUsingSkillsResult, AgentsUsingToolsResult } from './persisted/types';
@@ -67,4 +68,6 @@ export interface AgentsServiceStart {
   removeSkillRefsFromAgents: (params: SkillRefsParams) => Promise<AgentsUsingSkillsResult>;
   getAgentsUsingSkills: (params: SkillRefsParams) => Promise<AgentsUsingSkillsResult>;
   getAiIndexResolver: () => AiIndexResolver | undefined;
+  /** The sub-agent mode an agent type requires, see `AgentTypeDefinition.subagentMode`. */
+  getAgentTypeSubagentMode: (agentType: string) => SubagentMode | undefined;
 }

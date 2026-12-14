@@ -28,7 +28,7 @@ import type {
 import type { IScopedClusterClient } from '@kbn/core-elasticsearch-server';
 import type { HttpSelfService, KibanaRequest } from '@kbn/core-http-server';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
-import type { BrowserApiToolMetadata } from '@kbn/agent-builder-common';
+import type { BrowserApiToolMetadata, SubagentMode } from '@kbn/agent-builder-common';
 import type {
   ModelProvider,
   ModelSource,
@@ -453,6 +453,8 @@ export interface AgentHandlerContext {
    * non-default AI indices are omitted from the prompt.
    */
   aiIndexResolver?: AiIndexResolver;
+  /** Returns the sub-agent mode an agent type requires, see `AgentTypeDefinition.subagentMode`. */
+  getAgentTypeSubagentMode?: (agentType: string) => SubagentMode | undefined;
 }
 
 /**
