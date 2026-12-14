@@ -134,6 +134,7 @@ evaluate.describe(
             connectorId: connector.id,
             agentId: agentBuilderDefaultAgentId,
             usePrompt: method === 'prompt',
+            createConversation: method === 'agent',
           });
 
           const examples: AlertAnalysisExample[] = ALERT_ANALYSIS_EVAL_ALERTS.map((alert) => ({

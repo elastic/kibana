@@ -33,6 +33,7 @@ export const configureAlertAnalysisWorkflow = async ({
   connectorId,
   agentId,
   usePrompt,
+  createConversation = false,
   tagPrefix = EVAL_TAG_PREFIX,
   autoCloseEnabled = false,
   autoCloseConfidenceScoreMinThreshold = 0.9,
@@ -44,6 +45,11 @@ export const configureAlertAnalysisWorkflow = async ({
   agentId: string;
   /** Classify with a single prompt instead of the agent. */
   usePrompt: boolean;
+  /**
+   * Save the agent's conversation. The trajectory evaluator finds the agent's tool calls through
+   * the conversation id, which the `ai.agent` step only returns for a saved conversation.
+   */
+  createConversation?: boolean;
   tagPrefix?: string;
   /** Close false positives inside the confidence range. Off by default so evals never mutate status. */
   autoCloseEnabled?: boolean;
@@ -62,7 +68,7 @@ export const configureAlertAnalysisWorkflow = async ({
       workflowEnabled: true,
       connectorId,
       agentId,
-      createConversation: false,
+      createConversation,
       usePrompt,
       autoCloseEnabled,
       autoCloseConfidenceScoreMinThreshold,
