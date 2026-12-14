@@ -19,6 +19,7 @@ import {
   VERSION_FIRST_SEEN_LOOKBACK_MS,
   selectVersions,
   markBaselineVersions,
+  sortByFirstSeen,
   versionsBefore,
   type VersionIdentity,
 } from '../../../../common/versions';
@@ -29,6 +30,7 @@ import type { ApplicationSearch } from '../../application_tab_route';
 import { errorsEnvironmentsSearch } from '../../errors/otel/environments_search';
 import { periodFilter } from './get_otel_overview_kpis';
 import {
+  MAX_VERSIONS,
   NEW_ERROR_GROUPS_ROWS,
   newErrorGroupsQuery,
   versionCountsQuery,
@@ -141,6 +143,23 @@ const getFirstSeen = async (search: ApplicationSearch): Promise<VersionIdentity[
   );
 };
 
+/**
+ * The place of a version that the first-seen query doesn't list. The query keeps the newest
+ * `MAX_VERSIONS` first seen, so with a full list the version is older than all of them. Otherwise
+ * the query saw no page view of it, and its last sighting in the range is the latest it can have
+ * been first seen.
+ */
+const unlistedIdentity = (
+  version: string,
+  lastSeen: number,
+  listed: readonly VersionIdentity[]
+): VersionIdentity => {
+  const [oldest] = sortByFirstSeen(listed);
+  return oldest && listed.length >= MAX_VERSIONS
+    ? { version, firstSeen: oldest.firstSeen - 1, isBaseline: oldest.isBaseline }
+    : { version, firstSeen: lastSeen, isBaseline: false };
+};
+
 const toRow = (
   { version, firstSeen, isBaseline = false }: VersionIdentity,
   { metrics, lastSeen }: VersionStats
@@ -167,9 +186,10 @@ export const getVersions = async (
   ]);
   const identityOf = new Map(firstSeen.map((identity) => [identity.version, identity]));
   const rows = [...stats].map(([version, versionStats]) =>
-    // Without a sighting (more versions than the first-seen query lists), the last sighting in the
-    // range is the latest it can have been first seen.
-    toRow(identityOf.get(version) ?? { version, firstSeen: versionStats.lastSeen }, versionStats)
+    toRow(
+      identityOf.get(version) ?? unlistedIdentity(version, versionStats.lastSeen, firstSeen),
+      versionStats
+    )
   );
   return {
     serviceName: search.serviceName,
@@ -203,11 +223,10 @@ export const getVersionComparison = async (
     getStats(search, 'get_application_version', { versions: [version] }),
   ]);
   const selected = selectedStats.get(version);
-  // A version the first-seen query doesn't list (it keeps the 200 newest) is placed by its last
-  // sighting in the range, as the table does.
+  // A version the first-seen query doesn't list is placed as the table does.
   const known =
     firstSeen.find((candidate) => candidate.version === version) ??
-    (selected ? { version, firstSeen: selected.lastSeen, isBaseline: false } : undefined);
+    (selected ? unlistedIdentity(version, selected.lastSeen, firstSeen) : undefined);
   if (!known) {
     return {
       version: null,

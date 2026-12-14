@@ -11,6 +11,7 @@ import {
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getVersionComparison, getVersions } from './get_versions';
+import { MAX_VERSIONS } from './versions_query';
 
 const DAY = 24 * 60 * 60 * 1000;
 const START = 40 * DAY;
@@ -168,6 +169,23 @@ describe('getVersions', () => {
 
     // 1.9.0 rolled out after 2.0.0, e.g. a rollback
     expect(versions.map(({ version }) => version)).toEqual(['1.9.0', '2.0.0']);
+  });
+
+  it('lists a version that a full first-seen list leaves out as the oldest, not the newest', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    const listed = Array.from({ length: MAX_VERSIONS }, (_, index) => ({
+      app_version: `1.${index}.0`,
+      first_seen: isoOf(START - 20 * DAY + index * 1000),
+    }));
+    mockVersionRows(client, {
+      firstSeen: listed,
+      counts: [COUNTS('old-and-active'), COUNTS('1.199.0')],
+    });
+
+    const { versions } = await getVersions(search(esClient));
+
+    expect(versions.map(({ version }) => version)).toEqual(['1.199.0', 'old-and-active']);
+    expect(versions[1].firstSeen).toBe(START - 20 * DAY - 1);
   });
 
   it('scales the counts up by the sessions’ sampling rates but not the percentiles', async () => {
@@ -417,6 +435,30 @@ describe('getVersionComparison', () => {
     // It has data, so the flyout does not say there is none; the versions it lists are older
     expect(comparison.version).toMatchObject({ version: '0.5.0', isBaseline: false });
     expect(comparison.earlierVersions).toBe(3);
+  });
+
+  it('places a version that a full first-seen list leaves out before all the listed ones', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    // The newest MAX_VERSIONS first seen, all after 'old-and-active', which is still running
+    const listed = Array.from({ length: MAX_VERSIONS }, (_, index) => ({
+      app_version: `1.${index}.0`,
+      first_seen: isoOf(START - 20 * DAY + index * 1000),
+    }));
+    mockVersionRows(client, (request) =>
+      request.query.includes('IN ("old-and-active")')
+        ? { counts: [COUNTS('old-and-active')] }
+        : { firstSeen: listed, newErrorGroups: [] }
+    );
+
+    const comparison = await getVersionComparison(search(esClient), 'old-and-active');
+
+    // Its last sighting is the end of the range, which would put it after every listed release
+    expect(comparison.version).toMatchObject({ version: 'old-and-active' });
+    expect(comparison.earlierVersions).toBe(0);
+    expect(comparison.previous).toBeNull();
+    expect(queriesOf(client).find(({ query }) => query.includes('earlier = COUNT'))?.query).toMatch(
+      /earlier = COUNT\(\*\) WHERE false/i
+    );
   });
 
   it('has nothing for a version that was never seen', async () => {
