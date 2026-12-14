@@ -10,6 +10,8 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBadge,
   EuiBasicTable,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiHealth,
   EuiLoadingSpinner,
   EuiPanel,
@@ -40,10 +42,10 @@ import { useLastEnvironments } from '../../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../../hooks/use_overview_filters';
 import { useOverviewSearchParams } from '../../../hooks/use_overview_search';
 import { AllFiltersFlyout } from '../../application_details/otel_overview/components/all_filters_flyout';
-import { OverviewFilterPills } from '../../application_details/otel_overview/components/overview_filters';
 import { OverviewToolbar } from '../../application_details/otel_overview/components/overview_toolbar';
 import { ScheduleReportButton } from '../scheduled/schedule_report_button';
 import { useWorkflowsAvailable } from '../scheduled/use_workflows_available';
+import { DownloadScorecardPdfButton } from './download_scorecard_pdf_button';
 import { formatMeasureChange, formatMeasureValue } from './format_measure';
 import { useScorecardReport } from './use_scorecard_report';
 
@@ -259,7 +261,7 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
   }>();
   const [isAllFiltersOpen, setIsAllFiltersOpen] = useState(false);
   const { environment } = useEnvironment();
-  const { filters, setFilter, setFilters, clearFilters, hasActiveFilters } = useOverviewFilters();
+  const { filters, setFilter, setFilters, clearFilters } = useOverviewFilters();
   const searchParams = useOverviewSearchParams();
   const canSchedule = canScheduleReports(application.capabilities);
   const isWorkflowsAvailable = useWorkflowsAvailable(canSchedule);
@@ -286,32 +288,37 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
         filterOptions={filterOptions}
         filters={filters}
         setFilter={setFilter}
+        onClearFilters={clearFilters}
         onOpenAllFilters={() => setIsAllFiltersOpen(true)}
         isLoading={isLoading}
         onRefresh={refresh}
         formatters={formatters}
         actions={
-          canSchedule && isWorkflowsAvailable ? (
-            <ScheduleReportButton
-              serviceName={serviceName}
-              reportType="scorecard"
-              environment={environment}
-              environments={environments}
-              filters={searchParams.filters}
-              kuery={searchParams.kuery}
-              filterOptions={filterOptions}
-              dataTestSubj="digitalExperienceScorecardSchedule"
-              ebtElement={REPORTS_EBT_ELEMENTS.SCORECARD_SCHEDULE}
-            />
-          ) : undefined
+          <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+            <EuiFlexItem grow={false}>
+              <DownloadScorecardPdfButton
+                serviceName={serviceName}
+                isDisabled={isLoading || Boolean(error) || !response}
+              />
+            </EuiFlexItem>
+            {canSchedule && isWorkflowsAvailable && (
+              <EuiFlexItem grow={false}>
+                <ScheduleReportButton
+                  serviceName={serviceName}
+                  reportType="scorecard"
+                  environment={environment}
+                  environments={environments}
+                  filters={searchParams.filters}
+                  kuery={searchParams.kuery}
+                  filterOptions={filterOptions}
+                  dataTestSubj="digitalExperienceScorecardSchedule"
+                  ebtElement={REPORTS_EBT_ELEMENTS.SCORECARD_SCHEDULE}
+                />
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
         }
       />
-      {hasActiveFilters && (
-        <>
-          <EuiSpacer size="s" />
-          <OverviewFilterPills filters={filters} setFilter={setFilter} onClear={clearFilters} />
-        </>
-      )}
       {isAllFiltersOpen && (
         <AllFiltersFlyout
           options={filterOptions}

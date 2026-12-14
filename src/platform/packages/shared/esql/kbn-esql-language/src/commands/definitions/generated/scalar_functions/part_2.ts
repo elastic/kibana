@@ -7998,7 +7998,7 @@ const stBufferDefinition: FunctionDefinition = {
   name: EsqlFunctionNames.ST_BUFFER,
   description: i18n.translate('esqlLanguage.esql.definitions.st_buffer', {
     defaultMessage:
-      'Computes a buffer area around the input geometry at the specified distance. The distance is in the units of the input spatial reference system. Positive distances expand the geometry, negative distances shrink it. A distance of zero will return the input geometry unchanged. Points and lines become polygons when buffered, unless a zero distance is provided.',
+      'Computes a buffer area around the input geometry at the specified distance. The distance is in the units of the input spatial reference system. Positive distances expand the geometry, negative distances shrink it. A distance of zero will return the input geometry unchanged. Points and lines become polygons when buffered, unless a zero distance is provided. Except for constant geometries, input coordinates are first rounded to the precision of indexed spatial fields, so results do not depend on whether the geometry is loaded from the index or from the document source.',
   }),
   preview: true,
   alias: undefined,
@@ -10427,7 +10427,7 @@ const stSimplifyDefinition: FunctionDefinition = {
   name: EsqlFunctionNames.ST_SIMPLIFY,
   description: i18n.translate('esqlLanguage.esql.definitions.st_simplify', {
     defaultMessage:
-      'Simplifies the input geometry by applying the Douglas-Peucker algorithm with a specified tolerance. Vertices that fall within the tolerance distance from the simplified shape are removed. Note that the resulting geometry may be invalid, even if the original input was valid.',
+      'Simplifies the input geometry by applying the Douglas-Peucker algorithm with a specified tolerance. Vertices that fall within the tolerance distance from the simplified shape are removed. Note that the resulting geometry may be invalid, even if the original input was valid. Except for constant geometries, input coordinates are first rounded to the precision of indexed spatial fields, so results do not depend on whether the geometry is loaded from the index or from the document source.',
   }),
   preview: true,
   alias: undefined,
@@ -10796,7 +10796,7 @@ const stSimplifypreservetopologyDefinition: FunctionDefinition = {
   name: EsqlFunctionNames.ST_SIMPLIFYPRESERVETOPOLOGY,
   description: i18n.translate('esqlLanguage.esql.definitions.st_simplifypreservetopology', {
     defaultMessage:
-      'Simplifies the input geometry by applying a topology-preserving variant of the Douglas-Peucker algorithm with a specified tolerance. Vertices that fall within the tolerance distance from the simplified shape are removed. Unlike `ST_SIMPLIFY`, the resulting geometry is guaranteed to be topologically valid.',
+      'Simplifies the input geometry by applying a topology-preserving variant of the Douglas-Peucker algorithm with a specified tolerance. Vertices that fall within the tolerance distance from the simplified shape are removed. Unlike `ST_SIMPLIFY`, the resulting geometry is guaranteed to be topologically valid. Except for constant geometries, input coordinates are first rounded to the precision of indexed spatial fields, so results do not depend on whether the geometry is loaded from the index or from the document source.',
   }),
   preview: true,
   alias: undefined,

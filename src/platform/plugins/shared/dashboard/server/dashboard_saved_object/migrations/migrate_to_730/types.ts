@@ -132,14 +132,6 @@ export interface RawSavedDashboardPanelTo60 {
   title?: string;
 }
 
-export type SavedDashboardPanel640To720 = Pick<
-  RawSavedDashboardPanel640To720,
-  Exclude<keyof RawSavedDashboardPanel640To720, 'name'>
-> & {
-  readonly id: string;
-  readonly type: string;
-};
-
 export type SavedDashboardPanel630 = Pick<
   RawSavedDashboardPanel630,
   Exclude<keyof RawSavedDashboardPanel620, 'name'>

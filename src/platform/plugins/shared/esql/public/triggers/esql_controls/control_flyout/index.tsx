@@ -26,7 +26,7 @@ import { getVariableNamePrefix } from '@kbn/esql-controls-utils';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { monaco } from '@kbn/code-editor';
 import { ValueControlForm } from './value_control_form';
-import { Header, ControlType, VariableName, Footer } from './shared_form_components';
+import { Header, ControlType, VariableName, Footer } from './flyout_sections';
 import { IdentifierControlForm } from './identifier_control_form';
 import {
   updateQueryStringWithVariable,
@@ -54,7 +54,6 @@ interface ESQLControlsFlyoutProps {
   initialState?: OptionsListESQLControlState;
   closeFlyout: () => void;
   ariaLabelledBy: string;
-  currentApp?: string;
   telemetryTriggerSource?: ControlTriggerSource;
   telemetryService: ESQLEditorTelemetryService;
 }
@@ -74,7 +73,6 @@ export function ESQLControlsFlyout({
   initialState,
   closeFlyout,
   ariaLabelledBy,
-  currentApp,
   telemetryTriggerSource,
   telemetryService,
 }: ESQLControlsFlyoutProps) {
@@ -249,7 +247,6 @@ export function ESQLControlsFlyout({
         initialState={initialState}
         search={search.search}
         cursorPosition={cursorPosition}
-        currentApp={currentApp}
       />
     );
 

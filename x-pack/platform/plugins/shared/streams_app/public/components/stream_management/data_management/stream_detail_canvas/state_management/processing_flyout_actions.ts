@@ -6,12 +6,12 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { isEqual } from 'lodash';
 import type { AnyActorRef } from 'xstate';
 import type {
   ProcessingFlyoutInput,
   ProcessingSaveRequest,
 } from '../../../../stream_processing_flyout/state_management/processing_flyout_machine';
-import { getProcessingDiagnostics } from '../../../../../services/unit_diagnostics';
 import {
   PROCESSING_DRAFT_FAILURE,
   applyProcessingDraft,
@@ -24,15 +24,10 @@ import {
   isProcessingSlotEditable,
   type UnitLine,
 } from '../../../../../services/unit_graph';
+import { usedComponentIds } from '../../../../../services/unit_pipeline';
 import { isolateSourceLine } from '../../../../../services/unit_connections';
 import type { Unit } from '../../../../../services/unit_repository';
-import { getFormattedError } from '../../../../../util/errors';
 import type { CanvasState, CanvasUrlEvent } from './types';
-
-/**
- * How the canvas machine opens, saves and closes the processing flyout. The
- * flyout only edits a draft; the canvas applies it to the unit and persists it.
- */
 
 export const PROCESSING_FLYOUT_ID = 'processingFlyout';
 
@@ -45,18 +40,15 @@ type ProcessingOpenEvent = Extract<CanvasUrlEvent, { type: 'processing.open' }>;
 
 export interface ProcessingFlyoutOpening {
   input: ProcessingFlyoutInput;
-  /** Set when the flyout edits the pipeline a shared source line moves onto when it saves. */
   line?: UnitLine;
 }
 
-/**
- * The flyout's input for an existing slot, or for the pipeline a shared source
- * line moves onto. Moving the line is only previewed here; it is staged on save.
- */
+/** Previews isolation of a shared line. The line moves when processing is applied. */
 export const getProcessingFlyoutOpening = (
   unit: Unit,
   event: ProcessingOpenEvent,
-  parentRef: AnyActorRef
+  parentRef: AnyActorRef,
+  reservedIds?: ReadonlySet<string>
 ): ProcessingFlyoutOpening | undefined => {
   if (!('line' in event)) {
     const { slot, position } = event;
@@ -72,7 +64,7 @@ export const getProcessingFlyoutOpening = (
     };
   }
   const { line } = event;
-  const isolated = isolateSourceLine(unit, line.sourceId, line.destinationId);
+  const isolated = isolateSourceLine(unit, line.sourceId, line.destinationId, reservedIds);
   if (!isolated) {
     return undefined;
   }
@@ -89,16 +81,20 @@ export const getProcessingFlyoutOpening = (
   };
 };
 
-/** Applies a flyout save, first moving a shared source line onto the pipeline the flyout edits. */
-const draftProcessingSave = (
+const draftProcessing = (
   context: CanvasState,
   { slot, processors }: ProcessingSaveRequest
 ): ProcessingDraftResult => {
-  const line = context.processingFlyout?.line;
-  if (!line) {
-    return applyProcessingDraft(context.nextUnit, slot, processors);
+  const { processingFlyout, unit, nextUnit } = context;
+  if (!processingFlyout || !isEqual(processingFlyout.slot, slot)) {
+    return { ok: false, reason: PROCESSING_DRAFT_FAILURE.missingSlot };
   }
-  const isolated = isolateSourceLine(context.nextUnit, line.sourceId, line.destinationId);
+  const { line } = processingFlyout;
+  const reservedIds = usedComponentIds(unit);
+  if (!line) {
+    return applyProcessingDraft(nextUnit, slot, processors, reservedIds);
+  }
+  const isolated = isolateSourceLine(nextUnit, line.sourceId, line.destinationId, reservedIds);
   if (
     !isolated ||
     slot.kind !== PROCESSING_SLOT_KIND.pipeline ||
@@ -106,7 +102,9 @@ const draftProcessingSave = (
   ) {
     return { ok: false, reason: PROCESSING_DRAFT_FAILURE.missingSlot };
   }
-  return applyProcessingDraft(isolated.unit, slot, processors);
+  return processors.length === 0
+    ? { ok: true, unit: nextUnit, processorIds: [] }
+    : applyProcessingDraft(isolated.unit, slot, processors, reservedIds);
 };
 
 /** The guard and the action of one `processing.save` transition receive the same event. */
@@ -120,78 +118,46 @@ const getProcessingDraft = (
   if (cached) {
     return cached;
   }
-  const result = draftProcessingSave(context, event);
+  const result = draftProcessing(context, event);
   draftsBySaveEvent.set(event, result);
   return result;
 };
 
-/** Stages the drafted unit as the one being saved, remembering what to restore on failure. */
-export const getProcessingSaveUpdate = ({
+export const canApplyProcessingDraft = ({ context, event }: CanvasActionArgs): boolean =>
+  event.type === 'processing.save' && getProcessingDraft(context, event).ok;
+
+export const processingDraftChangesUnit = ({ context, event }: CanvasActionArgs): boolean => {
+  if (event.type !== 'processing.save') {
+    return false;
+  }
+  const draft = getProcessingDraft(context, event);
+  return draft.ok && !isEqual(draft.unit, context.nextUnit);
+};
+
+export const getProcessingStageUpdate = ({
   context,
   event,
 }: CanvasActionArgs): Partial<CanvasState> => {
   if (event.type !== 'processing.save') {
     return {};
   }
-  const result = getProcessingDraft(context, event);
-  // Unreachable: `canApplyProcessingDraft` only lets drafts that applied through.
-  if (!result.ok) {
+  const draft = getProcessingDraft(context, event);
+  if (!draft.ok) {
     return {};
   }
-  const { unit: nextUnit, processorIds } = result;
   return {
-    nextUnit,
-    savingUnit: nextUnit,
-    savingComponentIds: undefined,
-    savingComponentKind: undefined,
-    savingComponentIntent: 'processing',
-    savingSecrets: undefined,
-    processingRollbackUnit: context.nextUnit,
-    processingRollbackNodePositions: context.nodePositions,
-    processingSaveIds: processorIds,
+    nextUnit: isEqual(draft.unit, context.unit) ? context.unit : draft.unit,
+    processingDiagnostics: context.processingDiagnostics?.filter(({ processorId }) => {
+      const previous = context.nextUnit.unit.processors?.find(({ id }) => id === processorId);
+      const next = draft.unit.unit.processors?.find(({ id }) => id === processorId);
+      return next !== undefined && isEqual(previous, next);
+    }),
     error: undefined,
   };
 };
 
-export const getProcessingRollbackUpdate = ({
-  context,
-}: CanvasActionArgs): Partial<CanvasState> => ({
-  nextUnit: context.processingRollbackUnit ?? context.unit,
-  // The canvas tidies the flow a new processing node joins as the save starts.
-  nodePositions: context.processingRollbackNodePositions ?? context.nodePositions,
-  savingUnit: undefined,
-  savingComponentIntent: undefined,
-  processingRollbackUnit: undefined,
-  processingRollbackNodePositions: undefined,
-  processingSaveIds: undefined,
-});
-
-// The flyout may have been closed while its save was in flight, so these only
-// reply when it is still open.
 export const notifyProcessingSaved = ({ context }: CanvasActionArgs): void => {
   context.processingFlyout?.ref.send({ type: 'save.succeeded' });
-};
-
-export const notifyProcessingSaveFailed = ({ context, event }: CanvasActionArgs): void => {
-  if (!context.processingFlyout) {
-    return;
-  }
-  const error =
-    event.type === 'xstate.error.actor.validateUnitDefinition' ||
-    event.type === 'xstate.error.actor.persistUnitDefinition'
-      ? event.error
-      : undefined;
-  const saveIds = context.processingSaveIds ?? [];
-  context.processingFlyout.ref.send({
-    type: 'save.failed',
-    message: getFormattedError(error).message,
-    diagnostics: getProcessingDiagnostics(error, context.savingUnit ?? context.nextUnit).map(
-      (diagnostic) => {
-        const stepIndex = diagnostic.processorId ? saveIds.indexOf(diagnostic.processorId) : -1;
-        return stepIndex === -1 ? diagnostic : { ...diagnostic, stepIndex };
-      }
-    ),
-  });
 };
 
 export const rejectMissingSlotProcessingSave = ({ context }: CanvasActionArgs): void => {
@@ -214,14 +180,3 @@ export const rejectBusyProcessingSave = ({ context }: CanvasActionArgs): void =>
     diagnostics: [],
   });
 };
-
-export const isSavingProcessing = ({ context }: CanvasActionArgs): boolean =>
-  context.savingComponentIntent === 'processing';
-
-export const canApplyProcessingDraft = ({ context, event }: CanvasActionArgs): boolean =>
-  event.type === 'processing.save' && getProcessingDraft(context, event).ok;
-
-export const processingSavedToastTitle = i18n.translate(
-  'xpack.streams.streamDetailCanvas.processingSavedSuccessTitle',
-  { defaultMessage: 'Processing saved and applied' }
-);

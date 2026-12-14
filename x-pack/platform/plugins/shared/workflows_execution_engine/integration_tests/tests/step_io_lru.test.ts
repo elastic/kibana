@@ -24,6 +24,11 @@ import { ExecutionStatus } from '@kbn/workflows';
 import { FakeConnectors } from '../mocks/actions_plugin_mock';
 import { WorkflowRunFixture } from '../workflow_run_fixture';
 
+const callsReadingOutput = (spy: jest.SpyInstance) =>
+  spy.mock.calls.filter(
+    (call) => Array.isArray(call[0]) && call[0].some((id: string) => id.startsWith('output:'))
+  );
+
 // ---------------------------------------------------------------------------
 // Suite 1: Linear workflow — basic IO passing without eviction
 // ---------------------------------------------------------------------------
@@ -173,7 +178,7 @@ steps:
     let getByIdsSpy: jest.SpyInstance;
 
     beforeAll(async () => {
-      getByIdsSpy = jest.spyOn(fixture.stepExecutionRepositoryMock, 'getStepExecutionsByIds');
+      getByIdsSpy = jest.spyOn(fixture.executionsIoClient, 'getByIds');
       await fixture.resumeWorkflowAtScheduledTime();
     });
 
@@ -192,13 +197,10 @@ steps:
       expect(afterPause?.output).toBe('xxx');
     });
 
-    it('getStepExecutionsByIds was called to load outputs (load() excludes output fields)', () => {
+    it('readBatch fetches outputs from the executions IO client (load() excludes output fields)', () => {
       // load() fetches step docs with excludeFields: ['output']. The LRU cache is empty at
-      // resume time. prepareContext's readBatch misses and fetches from ES.
-      const rehydrationCalls = getByIdsSpy.mock.calls.filter(
-        (call) => Array.isArray(call[1]) && call[1].includes('output')
-      );
-      expect(rehydrationCalls.length).toBeGreaterThan(0);
+      // resume time. prepareContext's readBatch misses and fetches output:${id} from the IO client.
+      expect(callsReadingOutput(getByIdsSpy).length).toBeGreaterThan(0);
     });
   });
 });
@@ -258,7 +260,7 @@ steps:
     let getByIdsSpy: jest.SpyInstance;
 
     beforeAll(async () => {
-      getByIdsSpy = jest.spyOn(fixture.stepExecutionRepositoryMock, 'getStepExecutionsByIds');
+      getByIdsSpy = jest.spyOn(fixture.executionsIoClient, 'getByIds');
       await fixture.resumeWorkflowAtScheduledTime();
     });
 
@@ -277,11 +279,8 @@ steps:
       expect(consumer?.output).toBe('xxx');
     });
 
-    it('getStepExecutionsByIds was called (cache always misses with maxCacheSize: 1)', () => {
-      const rehydrationCalls = getByIdsSpy.mock.calls.filter(
-        (call) => Array.isArray(call[1]) && call[1].includes('output')
-      );
-      expect(rehydrationCalls.length).toBeGreaterThan(0);
+    it('readBatch fetches outputs from the executions IO client (cache always misses with maxCacheSize: 1)', () => {
+      expect(callsReadingOutput(getByIdsSpy).length).toBeGreaterThan(0);
     });
   });
 });

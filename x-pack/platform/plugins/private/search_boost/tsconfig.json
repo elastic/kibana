@@ -30,6 +30,7 @@
     "@kbn/react-query",
     "@kbn/shared-ux-router",
     "@kbn/core-security-server",
+    "@kbn/core-http-browser",
     "@kbn/index-management-shared-types",
     "@kbn/share-plugin",
     "@kbn/router-utils",

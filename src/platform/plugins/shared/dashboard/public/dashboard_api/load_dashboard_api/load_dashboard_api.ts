@@ -14,6 +14,7 @@ import { asyncForEach } from '@kbn/std';
 import { getLastSavedState } from '../../../common/default_dashboard_state';
 import { dashboardClient } from '../../dashboard_client';
 import { getPlacementHints } from '../../panel_placement/get_placement_hints';
+import { getInitiallyAwaitingFilters } from './get_initially_awaiting_filters';
 import { getAccessControlClient } from '../../services/access_control_service';
 import {
   getDashboardBackupService,
@@ -24,6 +25,7 @@ import { logger } from '../../services/logger';
 import { getDashboardUserActivityService } from '../../services/user_activity_service';
 import { parseChangeSources } from '../../../common/change_sources';
 import { getDashboardApi } from '../get_dashboard_api';
+import { haveSearchOverridesChanged } from '../search_sessions/have_search_overrides_changed';
 import { DASHBOARD_DURATION_START_MARK } from '../telemetry/dashboard_duration_start_mark';
 import { startTrackingDashboardLoadTelemetry } from '../telemetry/dashboard_load_telemetry';
 import type { DashboardCreationOptions } from '../types';
@@ -81,9 +83,13 @@ export async function loadDashboardApi({
     getDashboardBackupService().storeViewMode(viewMode);
   }
 
-  const initialState = {
+  const baseState = {
     ...getLastSavedState(readResult),
     ...unsavedChanges,
+  };
+
+  const initialState = {
+    ...baseState,
     ...overrideState,
   };
 
@@ -103,8 +109,12 @@ export async function loadDashboardApi({
     }
   });
 
+  // resolved here due to async definition loading, so the grid is not rendered before required filters are known
+  const initiallyAwaitingFilters = await getInitiallyAwaitingFilters(initialState.pinned_panels);
+
   const { api, cleanup, internalApi } = getDashboardApi({
     creationOptions,
+    skipReplay: haveSearchOverridesChanged(baseState, overrideState),
     panelFlyoutType,
     incomingEmbeddables,
     initialState,
@@ -114,10 +124,11 @@ export async function loadDashboardApi({
     isAccessControlEnabled,
     changedBy: [...(creationOptions?.changedBy ?? []), ...parseChangeSources(restoredChangedBy)],
     viewMode,
+    initiallyAwaitingFilters,
   });
   const userActivityService = getDashboardUserActivityService(api);
 
-  const telemetrySubscription = startTrackingDashboardLoadTelemetry(api, {
+  const telemetrySubscription = startTrackingDashboardLoadTelemetry(api, internalApi, {
     firstLoad: true,
     creationStartTime: performance.getEntriesByName(DASHBOARD_DURATION_START_MARK, 'mark')[0]
       ?.startTime,

@@ -8,6 +8,7 @@
     "public/**/*",
     "public/**/*.json",
     "server/**/*",
+    "test/scout/**/*",
     "../../../../../typings/**/*",
     "./jest_setup.ts"
   ],
@@ -28,6 +29,7 @@
     "@kbn/presentation-publishing",
     "@kbn/content-management-utils",
     "@kbn/field-formats-plugin",
+    "@kbn/field-types",
     "@kbn/std",
     "@kbn/esql-types",
     "@kbn/css-utils",
@@ -47,7 +49,8 @@
     "@kbn/presentation-publishing-schemas",
     "@kbn/controls-renderer",
     "@kbn/ui-callout",
-    "@kbn/kibana-utils-server"
+    "@kbn/kibana-utils-server",
+    "@kbn/scout"
   ],
   "exclude": ["target/**/*"]
 }

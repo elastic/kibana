@@ -8,8 +8,9 @@
 import { schema } from '@kbn/config-schema';
 import { inject, injectable } from 'inversify';
 import { v4 as uuidv4 } from 'uuid';
-import type { CoreStart, IKibanaResponse, KibanaRequest } from '@kbn/core/server';
+import type { CoreStart, IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
+import { Logger as CoreLogger } from '@kbn/core-di';
 import { CoreStart as CoreStartToken, Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import {
@@ -27,7 +28,9 @@ import { replayCases } from '../../lib/judge_case/replay_cases';
 import { DetectionAccountService } from '../../lib/service_account/detection_account';
 import { DetectionSignalStore } from '../../lib/signals/signal_store';
 import { BaseEngineRoute } from '../base_engine_route';
+import { getIdentityScenarios } from './identity_scenarios';
 import { EngineRouteContext } from '../engine_route_context';
+import { compareReplayedSignals } from './compare_replayed_signals';
 
 /**
  * A replay reads the evidence of up to 8 signals one after another, which can outlast Kibana's
@@ -78,7 +81,8 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
     @inject(AccountScope) private readonly accountScope: AccountScope,
     @inject(CoreStartToken('elasticsearch'))
-    private readonly elasticsearch: CoreStart['elasticsearch']
+    private readonly elasticsearch: CoreStart['elasticsearch'],
+    @inject(CoreLogger) private readonly logger: Logger
   ) {
     super(ctx, request);
   }
@@ -102,9 +106,25 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
               esClient: this.elasticsearch.client.asScoped(this.request).asCurrentUser,
               abortSignal,
             });
-            const cases = await replayCases({ signals, reader, now: Date.now() });
+            const replayed = await replayCases({ signals, reader, now: Date.now() });
+            // TEMPORARY (debugging view until #2080): remove with compare_replayed_signals.ts.
+            const baselines = await compareReplayedSignals({
+              signals,
+              store: scope.get(DetectionSignalStore),
+              spaceId,
+              logger: this.logger,
+              abortSignal,
+            });
+            // Temporary: identity against synthetic events, until the working set exists (#2080).
+            const cases = replayed.map((entry, index) => ({
+              ...entry,
+              identity: getIdentityScenarios(signals[index]),
+            }));
 
-            return { cases, reader: reader.stats() };
+            return {
+              cases: cases.map((entry, index) => ({ ...entry, baseline: baselines[index] })),
+              reader: reader.stats(),
+            };
           },
         }),
     });

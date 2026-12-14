@@ -5,13 +5,19 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { FRUSTRATION_EVENTS } from '../../../../common/otel_data';
 import { usageSearch } from './search_request';
 
 /** The runtime field of the page filter, which reads the route of a page and then its URL. */
 const PAGE_FIELD = 'digital_experience_filter_pageUrl';
 
-const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
+const PARAMS = {
+  indices: LOCAL_INDICES,
+  serviceName: 'shop',
+  start: 1000,
+  end: 2000,
+};
 const SEGMENT_PARAMS = { ...PARAMS, withSegments: true };
 
 const inEnvironment = (request: ReturnType<typeof usageSearch>) => {
@@ -100,18 +106,27 @@ describe('usageSearch', () => {
     });
   });
 
+  it('leaves the breakdowns and their segments out when the session summaries give them', () => {
+    const { pageLoads, segmentSignals } = inEnvironment(
+      usageSearch({ ...SEGMENT_PARAMS, withBreakdowns: false })
+    ).aggs;
+
+    expect(Object.keys(pageLoads.aggs)).toEqual(['topPages']);
+    expect(segmentSignals).toBeUndefined();
+  });
+
   it('reads the breakdowns from the fields the filters read, so a row is a value to filter on', () => {
     const { pageLoads } = inEnvironment(usageSearch(SEGMENT_PARAMS)).aggs;
 
-    expect(pageLoads.aggs.browsers.terms).toEqual({
+    expect(pageLoads.aggs.browsers?.terms).toEqual({
       field: 'digital_experience_filter_browser',
       size: 10,
     });
-    expect(pageLoads.aggs.operatingSystems.terms).toEqual({
+    expect(pageLoads.aggs.operatingSystems?.terms).toEqual({
       field: 'digital_experience_filter_os',
       size: 10,
     });
-    expect(pageLoads.aggs.devices.terms).toEqual({
+    expect(pageLoads.aggs.devices?.terms).toEqual({
       field: 'digital_experience_filter_device',
       size: 10,
     });

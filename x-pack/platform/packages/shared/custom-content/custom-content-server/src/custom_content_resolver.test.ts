@@ -270,6 +270,45 @@ describe('createCustomContentTemplateResolver — ES|QL sampling failures', () =
     );
   });
 
+  describe('time range', () => {
+    const timePickerQuery = 'FROM logs | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend';
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('samples over the time range it is given', async () => {
+      await resolve({
+        prompt: 'Show revenue',
+        esqlQueries: [timePickerQuery],
+        changedQueries: [true],
+        timeRange: { from: '2024-03-10T11:00:00.000Z', to: '2024-03-10T12:00:00.000Z' },
+      });
+
+      expect(mockEsqlQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: [{ _tstart: '2024-03-10T11:00:00.000Z' }, { _tend: '2024-03-10T12:00:00.000Z' }],
+        })
+      );
+    });
+
+    it('samples over the last five years when it is given none', async () => {
+      jest.useFakeTimers({ now: new Date('2024-03-10T12:00:00.000Z') });
+
+      await resolve({
+        prompt: 'Show revenue',
+        esqlQueries: [timePickerQuery],
+        changedQueries: [true],
+      });
+
+      expect(mockEsqlQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: [{ _tstart: '2019-03-10T12:00:00.000Z' }, { _tend: '2024-03-10T12:00:00.000Z' }],
+        })
+      );
+    });
+  });
+
   describe('control values', () => {
     const usesHost = 'FROM logs | WHERE host.name == ?host | STATS hits = COUNT(*)';
     const esqlVariables = [

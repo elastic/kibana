@@ -13,8 +13,10 @@ import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../common/feature';
 import type { OverviewFilters } from '../../common/overview_filters';
 import { encodeOverviewFilters } from '../../common/overview_filters_param';
 import { APPLICATION_TYPE } from '../../common/application_source';
+import { MOBILE_FILTERS_URL_PARAM } from '../../common/mobile/mobile_filters';
 import type { ApplicationSource } from '../../common/types/applications';
 import { SHARED_FILTER_NAMES } from '../utils/overview_filters_query';
+import type { SessionDetailFocus } from '../utils/session_detail_focus';
 import type { SessionsListUrlQuery } from '../utils/sessions_list_query';
 import { SCORECARD_TIME_RANGE } from '../pages/reports/report_templates';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
@@ -55,9 +57,15 @@ export interface ApplicationLinks {
    */
   frustrationHref: string;
   crashesHref: string;
+  alertsHref: string;
   scorecardReportHref: string;
   sessionsHref: (sessionsQuery?: SessionsListUrlQuery) => string;
-  sessionHref: (sessionId: string, sessionsQuery?: SessionsListUrlQuery) => string;
+  /** `focus` asks the session's page to bring that part into view. */
+  sessionHref: (
+    sessionId: string,
+    sessionsQuery?: SessionsListUrlQuery,
+    focus?: SessionDetailFocus
+  ) => string;
 }
 
 /**
@@ -77,7 +85,7 @@ export const useApplicationLinks = (
   const { query: urlQuery } = useDigitalExperienceParams('/');
   // Every page using these links is an application's, so the route has validated these already.
   const {
-    query: { osName, release, compare },
+    query: { mobileFilters, compare, crashKind, crashesKuery },
   } = useDigitalExperienceParams('/{serviceName}');
   const { search } = useLocation();
 
@@ -94,9 +102,10 @@ export const useApplicationLinks = (
       ...(filters ? { filters } : {}),
       // Compare, so it is still on back on the Overview after another tab.
       compare,
-      // The mobile page's filters; the list's `applicationType` gives it the mobile page.
+      // The mobile page's filters, its crash kind and its Crashes tab's query; the list's
+      // `applicationType` gives it the mobile page.
       ...(listQuery.applicationType === APPLICATION_TYPE.mobile
-        ? { osName: osName || undefined, release: release || undefined }
+        ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters, crashKind, crashesKuery }
         : {}),
       source,
     };
@@ -125,6 +134,9 @@ export const useApplicationLinks = (
       crashesHref: toHref(
         router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
       ),
+      alertsHref: toHref(
+        router.link('/{serviceName}/alerts', { path: { serviceName }, query: tabQuery })
+      ),
       scorecardReportHref: toHref(
         router.link('/{serviceName}/reports/scorecard', {
           path: { serviceName },
@@ -139,11 +151,11 @@ export const useApplicationLinks = (
             query: { ...query, ...sessionsQuery },
           })
         ),
-      sessionHref: (sessionId, sessionsQuery = {}) =>
+      sessionHref: (sessionId, sessionsQuery = {}, focus) =>
         toHref(
           router.link('/{serviceName}/sessions/{sessionId}', {
             path: { serviceName, sessionId },
-            query: { ...query, ...sessionsQuery },
+            query: { ...query, ...sessionsQuery, ...(focus ? { focus } : {}) },
           })
         ),
     };
@@ -156,8 +168,9 @@ export const useApplicationLinks = (
     search,
     serviceName,
     source,
-    osName,
-    release,
+    mobileFilters,
     compare,
+    crashKind,
+    crashesKuery,
   ]);
 };
