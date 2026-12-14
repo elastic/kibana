@@ -3021,7 +3021,10 @@ describe('BackfillClient', () => {
       await backfillClient.findOverlappingBackfills({
         ruleId: '1',
         ranges: [
-          { start: new Date('2024-01-01T00:00:00.000Z'), end: new Date('2024-01-02T00:00:00.000Z') },
+          {
+            start: new Date('2024-01-01T00:00:00.000Z'),
+            end: new Date('2024-01-02T00:00:00.000Z'),
+          },
         ],
         namespace: 'space-a',
         savedObjectsRepository: mockSavedObjectsRepository,
@@ -3045,7 +3048,10 @@ describe('BackfillClient', () => {
       await backfillClient.findOverlappingBackfills({
         ruleId: '1',
         ranges: [
-          { start: new Date('2024-01-01T00:00:00.000Z'), end: new Date('2024-01-02T00:00:00.000Z') },
+          {
+            start: new Date('2024-01-01T00:00:00.000Z'),
+            end: new Date('2024-01-02T00:00:00.000Z'),
+          },
         ],
         namespace: undefined,
         savedObjectsRepository: mockSavedObjectsRepository,
