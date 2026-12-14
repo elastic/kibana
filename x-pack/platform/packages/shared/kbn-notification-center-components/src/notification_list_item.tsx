@@ -224,8 +224,7 @@ export const NotificationListItemView = ({
   const styles = useStyles();
   const hasSegments = Boolean(notification.titleSegments?.length);
   const title = (
-    // Rich titles keep unstyled runs at regular weight so the producer's bold runs stand out;
-    // the unread highlight background still marks the row.
+    // Rich titles keep unstyled runs at regular weight so the producer's bold runs stand out.
     <span css={notification.isRead || hasSegments ? undefined : styles.unreadTitle}>
       {hasSegments
         ? notification.titleSegments?.map((segment, index) =>
