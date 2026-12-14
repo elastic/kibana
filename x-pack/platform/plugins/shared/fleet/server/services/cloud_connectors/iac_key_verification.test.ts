@@ -32,11 +32,7 @@ import {
   getCloudConnectorIntegrationSelections,
   type IacIntegrationSelection,
 } from './iac_integrations';
-import {
-  getIacKeyOutcome,
-  refreshIacUpgradeStatus,
-  verifyCloudConnectorIacKey,
-} from './iac_key_verification';
+import { getIacKeyOutcome, verifyCloudConnectorIacKey } from './iac_key_verification';
 
 jest.mock('../app_context');
 jest.mock('../iac_provisioner', () => ({ iacProvisionerService: { renderTemplate: jest.fn() } }));
@@ -833,93 +829,5 @@ describe('verifyCloudConnectorIacKey', () => {
         'Failed to store IaC upgrade status for connector cc-1: so is down'
       );
     });
-  });
-});
-
-describe('refreshIacUpgradeStatus', () => {
-  let logger: ReturnType<typeof loggingSystemMock.createLogger>;
-  /** The re-check a stack update's report asks for once it has recorded the launched key. */
-  const AFTER_STACK_UPDATE = {
-    flow: 'iac_callback_recheck',
-    contextForLog: 'connector cc-1 after its stack update',
-  } as const;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    logger = loggingSystemMock.createLogger();
-    jest.spyOn(appContextService, 'getLogger').mockReturnValue(logger);
-    soClient.update.mockResolvedValue({} as any);
-    mockedSupported.mockResolvedValue(true);
-    mockedSelections.mockResolvedValue(
-      stored([
-        { name: 'aws', policyTemplates: [{ name: 'cloudtrail', enabledInputs: ['aws-s3'] }] },
-      ])
-    );
-    mockedResolve.mockResolvedValue(RESOLVED_AWS);
-  });
-
-  it('stores upgrade_available when the saved policies need a template other than the stored key', async () => {
-    // The key was recorded from a launch that granted inputs of an edit since discarded.
-    soClient.get.mockResolvedValueOnce(
-      connector({ iac_key: 'sha256:launched', iac_upgrade_status: 'up_to_date' })
-    );
-    mockedRender.mockResolvedValueOnce(rendered(true, 'sha256:saved'));
-
-    const outcome = await refreshIacUpgradeStatus(soClient, 'cc-1', AFTER_STACK_UPDATE);
-
-    expect(outcome).toBe('key_mismatch');
-    expect(mockedSelections).toHaveBeenCalledWith(soClient, 'cc-1', {
-      maxPackages: MAX_IAC_RENDER_INTEGRATIONS,
-    });
-    expect(mockedRender).toHaveBeenCalledWith(
-      expect.objectContaining({ templateSha: 'sha256:launched' })
-    );
-    expect(reportIacProvisionerRenderRequested).toHaveBeenCalledWith(
-      expect.objectContaining({ flow: 'iac_callback_recheck', integrationCount: 1 })
-    );
-    expect(soClient.update).toHaveBeenCalledWith('fleet-cloud-connector', 'cc-1', {
-      iac_upgrade_status: 'upgrade_available',
-    });
-    expect(logger.info).toHaveBeenCalledWith(
-      'IaC upgrade status for connector cc-1: up_to_date → upgrade_available (iac_callback_recheck verify)'
-    );
-  });
-
-  it('stores up_to_date when the stored key is what the saved policies need', async () => {
-    soClient.get.mockResolvedValueOnce(
-      connector({ iac_key: 'sha256:same', iac_upgrade_status: 'upgrade_available' })
-    );
-    mockedRender.mockResolvedValueOnce(rendered(false, 'sha256:same'));
-
-    const outcome = await refreshIacUpgradeStatus(soClient, 'cc-1', AFTER_STACK_UPDATE);
-
-    expect(outcome).toBe('matches');
-    expect(soClient.update).toHaveBeenCalledWith('fleet-cloud-connector', 'cc-1', {
-      iac_upgrade_status: 'up_to_date',
-    });
-  });
-
-  it('leaves the stored status alone when the integration set exceeds the render limit', async () => {
-    soClient.get.mockResolvedValueOnce(connector({ iac_key: 'sha256:launched' }));
-    mockedSelections.mockResolvedValueOnce({ integrations: [], exceedsCap: true });
-
-    const outcome = await refreshIacUpgradeStatus(soClient, 'cc-1', AFTER_STACK_UPDATE);
-
-    expect(outcome).toBe('key_unavailable');
-    expect(mockedRender).not.toHaveBeenCalled();
-    expect(soClient.update).not.toHaveBeenCalled();
-    expect(logger.warn).toHaveBeenCalledWith(
-      `IaC upgrade status of connector cc-1 left as it is (fail open): the integration set exceeds the render limit of ${MAX_IAC_RENDER_INTEGRATIONS} packages`
-    );
-  });
-
-  it('leaves the stored status alone when the provider cannot be reached', async () => {
-    soClient.get.mockResolvedValueOnce(connector({ iac_key: 'sha256:launched' }));
-    mockedRender.mockRejectedValueOnce(new IacProvisionerUnavailableError('ENOTFOUND'));
-
-    const outcome = await refreshIacUpgradeStatus(soClient, 'cc-1', AFTER_STACK_UPDATE);
-
-    expect(outcome).toBe('key_unavailable');
-    expect(soClient.update).not.toHaveBeenCalled();
   });
 });

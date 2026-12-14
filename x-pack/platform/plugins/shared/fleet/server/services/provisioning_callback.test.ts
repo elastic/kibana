@@ -20,7 +20,6 @@ import { CloudConnectorCreateError } from '../errors';
 import { appContextService } from './app_context';
 import { auditLoggingService } from './audit_logging';
 import { cloudConnectorService } from './cloud_connector';
-import { refreshIacUpgradeStatus } from './cloud_connectors';
 import { provisioningCallbackService, PROVISIONING_CALLBACK_TTL_MS } from './provisioning_callback';
 import {
   isProvisioningCallbackTokenValid,
@@ -43,14 +42,9 @@ jest.mock('./provisioning_callback_providers/aws/caller_identity', () => ({
   verifyCallerIdentity: jest.fn(),
 }));
 jest.mock('./telemetry/iac_provisioner_telemetry');
-jest.mock('./cloud_connectors', () => ({
-  ...jest.requireActual('./cloud_connectors'),
-  refreshIacUpgradeStatus: jest.fn(),
-}));
 jest.mock('uuid', () => ({ v4: () => 'cb-1' }));
 
 const mockedAudit = jest.mocked(auditLoggingService);
-const mockedRefresh = jest.mocked(refreshIacUpgradeStatus);
 const mockedVerify = jest.mocked(verifyCallerIdentity);
 const mockedReportReceived = jest.mocked(reportIacProvisionerCallbackReceived);
 const mockedReportLaunched = jest.mocked(reportIacProvisionerCallbackLaunched);
@@ -1849,47 +1843,6 @@ describe('provisioningCallbackService', () => {
             connector_name: 'my-identity',
           }),
         });
-      });
-
-      it('judges the upgrade status again, against the saved policies, once the key is recorded', async () => {
-        // The launched template may grant inputs of an edit that is not saved, so the verdict
-        // is recomputed from what is stored rather than assumed up to date.
-        mockRecord(UPDATE_ATTRS, CONNECTOR);
-
-        await provisioningCallbackService.receive(soClient, 'cb-1', {
-          token: TOKEN,
-          payload: PAYLOAD,
-        });
-
-        expect(mockedRefresh).toHaveBeenCalledWith(soClient, 'cc-1', {
-          flow: 'iac_callback_recheck',
-          contextForLog: 'connector cc-1 after its stack update',
-        });
-        expect(mockedRefresh.mock.invocationCallOrder[0]).toBeGreaterThan(
-          jest.mocked(cloudConnectorService.update).mock.invocationCallOrder[0]
-        );
-      });
-
-      it('still finishes the record when the upgrade status could not be judged again', async () => {
-        // The template is on record; the next check or the daily task settles the status.
-        mockRecord(UPDATE_ATTRS, CONNECTOR);
-        mockedRefresh.mockRejectedValueOnce(new Error('boom'));
-
-        const result = await provisioningCallbackService.receive(soClient, 'cb-1', {
-          token: TOKEN,
-          payload: PAYLOAD,
-        });
-
-        expect(result).toMatchObject({ outcome: 'received' });
-        expect(logger.warn).toHaveBeenCalledWith(
-          'Could not re-check the upgrade status of cloud connector cc-1 after its stack update: boom'
-        );
-        expect(soClient.update).toHaveBeenLastCalledWith(
-          PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE,
-          'cb-1',
-          expect.objectContaining({ status: 'received', cloud_connector_id: 'cc-1' }),
-          { version: 'v2' }
-        );
       });
 
       it('records the stack on an identity that had none', async () => {
