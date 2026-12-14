@@ -7,13 +7,22 @@
 
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
-import { WORKFLOWS_NOTIFICATION_REQUESTER_ID } from '@kbn/actions-plugin/server';
+import {
+  asWorkflowExecutionSource,
+  WORKFLOWS_NOTIFICATION_REQUESTER_ID,
+} from '@kbn/actions-plugin/server';
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
 import { ConnectorExecutor } from './connector_executor';
 
 describe('ConnectorExecutor', () => {
   let mockActionsClient: jest.Mocked<ActionsClient>;
   let connectorExecutor: ConnectorExecutor;
+  const workflowRun = {
+    id: 'execution-1',
+    workflowId: 'workflow-1',
+    executedByUser: { name: 'Alice', username: 'alice', profileUid: 'profile-alice' },
+    effectiveIdentity: { type: 'service_account' as const, id: 'kibana/workflow_bot' },
+  };
 
   beforeEach(() => {
     mockActionsClient = {
@@ -34,7 +43,7 @@ describe('ConnectorExecutor', () => {
       } as ConnectorWithExtraFindData),
     } as unknown as jest.Mocked<ActionsClient>;
 
-    connectorExecutor = new ConnectorExecutor(mockActionsClient);
+    connectorExecutor = new ConnectorExecutor(mockActionsClient, workflowRun);
   });
 
   afterEach(() => {
@@ -135,6 +144,86 @@ describe('ConnectorExecutor', () => {
       ).rejects.toThrow('Connector non-existent not found');
     });
 
+    it('should execute when the connector type matches the step type with a leading dot', async () => {
+      const connectorId = 'slack-connector-id';
+      mockActionsClient.get.mockResolvedValue({
+        id: connectorId,
+        name: 'slack-connector',
+        actionTypeId: '.slack',
+      } as ConnectorWithExtraFindData);
+      mockActionsClient.execute.mockResolvedValue({ status: 'ok', actionId: connectorId });
+
+      await connectorExecutor.execute({
+        connectorType: 'slack',
+        connectorNameOrId: connectorId,
+        input: { message: 'hello' },
+        abortController,
+      });
+
+      expect(mockActionsClient.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ actionId: connectorId })
+      );
+    });
+
+    it('should not execute when the connector type does not match the step type', async () => {
+      mockActionsClient.get.mockResolvedValue({
+        id: 'server-log-id',
+        name: 'server-log',
+        actionTypeId: '.server-log',
+      } as ConnectorWithExtraFindData);
+
+      await expect(
+        connectorExecutor.execute({
+          connectorType: 'slack',
+          connectorNameOrId: 'server-log-id',
+          input: { message: 'hello' },
+          abortController,
+        })
+      ).rejects.toThrow(
+        'Connector server-log-id has type ".server-log", but the step expects type "slack"'
+      );
+      expect(mockActionsClient.execute).not.toHaveBeenCalled();
+    });
+
+    it('should prefer the connector of the step type when several connectors share a name', async () => {
+      mockActionsClient.get.mockRejectedValue(new Error('Connector not found'));
+      mockActionsClient.getAll.mockResolvedValue([
+        { id: 'webhook-id', name: 'notify', actionTypeId: '.webhook' },
+        { id: 'slack-id', name: 'notify', actionTypeId: '.slack' },
+      ] as ConnectorWithExtraFindData[]);
+      mockActionsClient.execute.mockResolvedValue({ status: 'ok', actionId: 'slack-id' });
+
+      await connectorExecutor.execute({
+        connectorType: 'slack',
+        connectorNameOrId: 'notify',
+        input: { message: 'hello' },
+        abortController,
+      });
+
+      expect(mockActionsClient.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ actionId: 'slack-id' })
+      );
+    });
+
+    it('should not execute when a connector resolved by name has a different type', async () => {
+      mockActionsClient.get.mockRejectedValue(new Error('Connector not found'));
+      mockActionsClient.getAll.mockResolvedValue([
+        { id: 'webhook-id', name: 'my-webhook', actionTypeId: '.webhook' },
+      ] as ConnectorWithExtraFindData[]);
+
+      await expect(
+        connectorExecutor.execute({
+          connectorType: 'slack',
+          connectorNameOrId: 'my-webhook',
+          input: { message: 'hello' },
+          abortController,
+        })
+      ).rejects.toThrow(
+        'Connector my-webhook has type ".webhook", but the step expects type "slack"'
+      );
+      expect(mockActionsClient.execute).not.toHaveBeenCalled();
+    });
+
     it('should pass abort signal to actions client', async () => {
       const connectorId = '123e4567-e89b-12d3-a456-426614174000';
       const expectedResult: ActionTypeExecutorResult<unknown> = {
@@ -231,6 +320,39 @@ describe('ConnectorExecutor', () => {
         actionId: connectorId,
         params: { text: 'hi' },
         signal: abortController.signal,
+      });
+    });
+
+    it('should execute mcp connectors with the workflow source', async () => {
+      const connectorId = 'mcp-connector-id';
+      mockActionsClient.get.mockResolvedValue({
+        id: connectorId,
+        name: 'my-mcp',
+        actionTypeId: '.mcp',
+      } as ConnectorWithExtraFindData);
+      mockActionsClient.execute.mockResolvedValue({ status: 'ok', actionId: connectorId });
+
+      await connectorExecutor.execute({
+        connectorType: 'mcp',
+        connectorNameOrId: connectorId,
+        input: { subAction: 'callTool', subActionParams: { name: 'whoami' } },
+        abortController,
+      });
+
+      expect(mockActionsClient.execute).toHaveBeenCalledWith({
+        actionId: connectorId,
+        params: { subAction: 'callTool', subActionParams: { name: 'whoami' } },
+        signal: abortController.signal,
+        source: asWorkflowExecutionSource(
+          { workflowId: 'workflow-1', executionId: 'execution-1' },
+          {
+            'co.elastic.kibana/username': 'alice',
+            'co.elastic.kibana/user_profile_uid': 'profile-alice',
+            'co.elastic.kibana/workflow_id': 'workflow-1',
+            'co.elastic.kibana/workflow_execution_id': 'execution-1',
+            'co.elastic.kibana/run_as': 'kibana/workflow_bot',
+          }
+        ),
       });
     });
 

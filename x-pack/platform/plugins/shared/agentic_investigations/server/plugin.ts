@@ -65,15 +65,12 @@ import type {
   AgenticInvestigationsStartDependencies,
 } from './types';
 
-export class AgenticInvestigationsPlugin
-  implements
-    Plugin<
-      AgenticInvestigationsPluginSetup,
-      AgenticInvestigationsPluginStart,
-      AgenticInvestigationsSetupDependencies,
-      AgenticInvestigationsStartDependencies
-    >
-{
+export class AgenticInvestigationsPlugin implements Plugin<
+  AgenticInvestigationsPluginSetup,
+  AgenticInvestigationsPluginStart,
+  AgenticInvestigationsSetupDependencies,
+  AgenticInvestigationsStartDependencies
+> {
   private readonly logger: Logger;
   private readonly escalationsEnabled: boolean;
   private impactService?: ImpactService;
@@ -84,7 +81,6 @@ export class AgenticInvestigationsPlugin
   private assignmentsService?: AssignmentsService;
   private investigationStatusService?: InvestigationStatusService;
   private investigationsQueryService?: InvestigationsQueryService;
-  private spaces?: AgenticInvestigationsStartDependencies['spaces'];
   private resolveUser?: ResolveUser;
   private agentBuilder?: AgenticInvestigationsStartDependencies['agentBuilder'];
   private workflowsManagement?: WorkflowsServerPluginSetup['management'];
@@ -228,7 +224,6 @@ export class AgenticInvestigationsPlugin
     coreStart: CoreStart,
     plugins: AgenticInvestigationsStartDependencies
   ): AgenticInvestigationsPluginStart {
-    this.spaces = plugins.spaces;
     this.agentBuilder = plugins.agentBuilder;
     this.resolveUser = createUserResolver({
       userProfile: coreStart.userProfile,
@@ -273,7 +268,6 @@ export class AgenticInvestigationsPlugin
       getProposals: () => plugins.proposals,
       inProgress: new InProgressResolver({
         getWorkflowsManagement: () => this.workflowsManagement,
-        getProposals: () => plugins.proposals,
         logger: this.logger,
       }),
       logger: this.logger,
@@ -470,7 +464,7 @@ export class AgenticInvestigationsPlugin
   }
 
   private getSpaceId(request: KibanaRequest): string {
-    return this.spaces?.spacesService.getSpaceId(request) ?? 'default';
+    return request.spaceId;
   }
 
   /**

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useState, type ReactNode } from 'react';
+import React, { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -125,10 +125,19 @@ export const Navigation = ({
   const { isOverflowMeasured, overflowMenuItems, primaryMenuRef, visibleMenuItems } =
     useResponsiveMenu(isCollapsed, items.primaryItems, (items.overflowItems?.length ?? 0) > 0);
 
-  const allOverflowItems = [...overflowMenuItems, ...(items.overflowItems ?? [])];
-  const hasMoreMenu = allOverflowItems.length > 0;
+  const lastMeasuredOverflowRef = useRef<MenuItem[]>([]);
+  const measuredOverflowItems = isOverflowMeasured
+    ? overflowMenuItems
+    : lastMeasuredOverflowRef.current;
 
-  const setSize = visibleMenuItems.length + (hasMoreMenu ? 1 : 0);
+  useLayoutEffect(() => {
+    if (isOverflowMeasured) {
+      lastMeasuredOverflowRef.current = overflowMenuItems;
+    }
+  }, [isOverflowMeasured, overflowMenuItems]);
+
+  const allOverflowItems = [...measuredOverflowItems, ...(items.overflowItems ?? [])];
+  const hasMoreMenu = allOverflowItems.length > 0;
 
   const { getIsNewPrimary, getIsNewSecondary } = useNewItems(
     [...items.primaryItems, ...(items.overflowItems ?? []), ...items.footerItems],
@@ -183,8 +192,6 @@ export const Navigation = ({
                     trigger={
                       <SideNav.PrimaryMenu.Item
                         aria-describedby={ariaDescribedBy}
-                        aria-posinset={index + 1}
-                        aria-setsize={setSize}
                         hasContent={getHasSubmenu(item)}
                         isCollapsed={isCollapsed}
                         isCurrent={actualActiveItemId === item.id}
@@ -257,8 +264,6 @@ export const Navigation = ({
                   persistent
                   trigger={
                     <SideNav.PrimaryMenu.Item
-                      aria-posinset={visibleMenuItems.length + 1}
-                      aria-setsize={setSize}
                       data-test-subj={moreMenuTriggerTestSubj}
                       hasContent
                       iconType="ellipsis"

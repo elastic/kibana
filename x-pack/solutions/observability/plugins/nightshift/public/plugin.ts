@@ -31,15 +31,12 @@ import type {
   NightshiftStartDependencies,
 } from './types';
 
-export class NightshiftPlugin
-  implements
-    Plugin<
-      NightshiftPublicSetup,
-      NightshiftPublicStart,
-      NightshiftSetupDependencies,
-      NightshiftStartDependencies
-    >
-{
+export class NightshiftPlugin implements Plugin<
+  NightshiftPublicSetup,
+  NightshiftPublicStart,
+  NightshiftSetupDependencies,
+  NightshiftStartDependencies
+> {
   private readonly appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({ visibleIn: [] }));
   private readonly focusedSignificantEventService = new FocusedSignificantEventService();
   private servicesSubscription?: Subscription;
@@ -165,6 +162,7 @@ export class NightshiftPlugin
           appUpdater$: this.appUpdater$,
           context: this.context,
           chrome: coreStart.chrome,
+          application: coreStart.application,
           focusedSignificantEventService: this.focusedSignificantEventService,
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;

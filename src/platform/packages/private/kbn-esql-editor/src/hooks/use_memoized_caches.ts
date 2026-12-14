@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useMemo, useRef } from 'react';
-import { memoize } from 'lodash';
+import { memoize, type MapCache } from 'lodash';
 import type { CoreStart, HttpStart } from '@kbn/core/public';
 import type { ILicense } from '@kbn/licensing-types';
 import type { ESQLCallbacks, ESQLControlVariable, ESQLSourceResult } from '@kbn/esql-types';
@@ -25,13 +25,22 @@ import {
 } from '@kbn/esql-utils';
 import type { getHistoryItems } from '../history_local_storage';
 import type { StarredQueryMetadata } from '../editor_footer/esql_starred_queries_service';
-import {
-  DATA_SOURCES_CACHE_KEY,
-  HISTORY_STARRED_ITEMS_CACHE_KEY,
-  JOIN_INDICES_CACHE_KEY,
-  TIMESERIES_INDICES_CACHE_KEY,
-  clearCacheWhenOld,
-} from '../helpers';
+
+// refresh the esql cache entry after 10 minutes
+export const CACHE_INVALIDATE_DELAY = 10 * 60 * 1000;
+export const DATA_SOURCES_CACHE_KEY = 'dataSources';
+export const HISTORY_STARRED_ITEMS_CACHE_KEY = 'historyStarredItems';
+export const JOIN_INDICES_CACHE_KEY = 'joinIndices';
+export const TIMESERIES_INDICES_CACHE_KEY = 'timeseriesIndices';
+
+export const clearCacheWhenOld = (cache: MapCache, key: string) => {
+  if (cache.has(key)) {
+    const cacheEntry = cache.get(key);
+    if (Date.now() - cacheEntry.timestamp > CACHE_INVALIDATE_DELAY) {
+      cache.delete(key);
+    }
+  }
+};
 
 interface UseMemoizedCachesParams {
   code: string;
@@ -51,7 +60,7 @@ export const useMemoizedCaches = ({
   const effectiveProjectRouting = setProjectRouting ?? pickerProjectRouting;
 
   // Recreated when effectiveProjectRouting changes, like the caches below.
-  const { cache: esqlFieldsCache, memoizedFieldsFromESQL } = useMemo(() => {
+  const fields = useMemo(() => {
     const fn = memoize(
       ({
         esqlQuery,
@@ -77,10 +86,10 @@ export const useMemoizedCaches = ({
       ({ esqlQuery }) => esqlQuery
     );
 
-    return { cache: fn.cache, memoizedFieldsFromESQL: fn };
+    return fn;
   }, [core.http, effectiveProjectRouting]);
 
-  const { cache: dataSourcesCache, memoizedSources } = useMemo(() => {
+  const sources = useMemo(() => {
     // effectiveProjectRouting as a useMemo dependency ensures a fresh cache (and therefore a fresh fetch)
     // whenever either the SET statement or the picker selection changes.
     const fn = memoize(
@@ -89,7 +98,7 @@ export const useMemoizedCaches = ({
           CoreStart,
           (() => Promise<ILicense | undefined>) | undefined,
           ((sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>) | undefined,
-          AbortSignal | undefined
+          AbortSignal | undefined,
         ]
       ) => ({
         timestamp: Date.now(),
@@ -98,12 +107,12 @@ export const useMemoizedCaches = ({
       () => DATA_SOURCES_CACHE_KEY
     );
 
-    return { cache: fn.cache, memoizedSources: fn };
+    return fn;
   }, [effectiveProjectRouting]);
 
   // React-level cache for join indices — recreated when effectiveProjectRouting changes,
   // which discards the old cache entries and forces a fresh fetch with the new routing.
-  const { cache: joinIndicesCache, memoizedJoinIndices } = useMemo(() => {
+  const joinIndices = useMemo(() => {
     const fn = memoize(
       (query: string, http: HttpStart) => {
         const result = getJoinIndices(query, http, effectiveProjectRouting);
@@ -115,12 +124,12 @@ export const useMemoizedCaches = ({
       },
       (query: string) => getRemoteClustersFromESQLQuery(query)?.join(',') ?? JOIN_INDICES_CACHE_KEY
     );
-    return { cache: fn.cache, memoizedJoinIndices: fn };
+    return fn;
   }, [effectiveProjectRouting]);
 
   // React-level cache for timeseries indices — recreated when effectiveProjectRouting changes.
   // On rejection the cache entry is removed so the next call retries.
-  const { cache: timeseriesIndicesCache, memoizedTimeseriesIndices } = useMemo(() => {
+  const timeseriesIndices = useMemo(() => {
     const fn = memoize(
       (http: HttpStart, signal?: AbortSignal) => {
         const result = getTimeseriesIndices(http, effectiveProjectRouting, signal);
@@ -132,10 +141,10 @@ export const useMemoizedCaches = ({
       },
       () => TIMESERIES_INDICES_CACHE_KEY
     );
-    return { cache: fn.cache, memoizedTimeseriesIndices: fn };
+    return fn;
   }, [effectiveProjectRouting]);
 
-  const { cache: historyStarredItemsCache, memoizedHistoryStarredItems } = useMemo(() => {
+  const historyStarredItems = useMemo(() => {
     const fn = memoize(
       (...args: [typeof getHistoryItems, typeof favoritesClient]) => ({
         timestamp: Date.now(),
@@ -144,7 +153,7 @@ export const useMemoizedCaches = ({
           const historyItems = getHistoryItemsFn('desc');
           // exclude error queries from history items as
           // we don't want to suggest them
-          const historyStarredItems = historyItems
+          const queryStrings = historyItems
             .filter((item) => item.status !== 'error')
             .map((item) => item.queryString);
 
@@ -155,21 +164,21 @@ export const useMemoizedCaches = ({
               Object.keys(favoriteMetadata).forEach((id) => {
                 const item = favoriteMetadata[id];
                 const { queryString } = item;
-                historyStarredItems.push(queryString);
+                queryStrings.push(queryString);
               });
             }
           } catch {
             // do nothing
           }
 
-          return historyStarredItems;
+          return queryStrings;
         })(),
       }),
       // Constant key: single cache entry, invalidated via cache.clear() in clearCacheWhenOld()
       () => HISTORY_STARRED_ITEMS_CACHE_KEY
     );
 
-    return { cache: fn.cache, memoizedHistoryStarredItems: fn };
+    return fn;
   }, []);
 
   // Extract source command and build minimal query with cluster prefixes
@@ -189,30 +198,23 @@ export const useMemoizedCaches = ({
         getRemoteClustersFromESQLQuery(minimalQueryRef.current)?.join(',') ??
         JOIN_INDICES_CACHE_KEY;
       if (cacheOptions?.forceRefresh) {
-        joinIndicesCache.delete(cacheKey);
+        joinIndices.cache.delete(cacheKey);
       } else {
-        clearCacheWhenOld(joinIndicesCache, cacheKey);
+        clearCacheWhenOld(joinIndices.cache, cacheKey);
       }
-      const result = await memoizedJoinIndices(minimalQueryRef.current, core.http).result;
+      const result = await joinIndices(minimalQueryRef.current, core.http).result;
       return result;
     },
-    [core.http, joinIndicesCache, memoizedJoinIndices]
+    [core.http, joinIndices]
   );
 
   return {
-    esqlFieldsCache,
-    memoizedFieldsFromESQL,
-    dataSourcesCache,
-    memoizedSources,
-    joinIndicesCache,
-    memoizedJoinIndices,
-    timeseriesIndicesCache,
-    memoizedTimeseriesIndices,
-    historyStarredItemsCache,
-    memoizedHistoryStarredItems,
-    minimalQuery,
+    // Each memoized function carries its own cache in `.cache`
+    caches: { fields, sources, timeseriesIndices, historyStarredItems },
     minimalQueryRef,
     effectiveProjectRouting,
     getJoinIndicesCallback,
   };
 };
+
+export type MemoizedCaches = ReturnType<typeof useMemoizedCaches>['caches'];

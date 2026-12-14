@@ -7,13 +7,13 @@
 
 import type { FunctionComponent } from 'react';
 import React, { useCallback, useMemo, useState } from 'react';
-import type { EuiBasicTableColumn } from '@elastic/eui';
+import type { DefaultItemAction, EuiBasicTableColumn } from '@elastic/eui';
 import { EuiButton, EuiInMemoryTable, EuiTextBlockTruncate, useEuiTheme } from '@elastic/eui';
 import { useHistory } from 'react-router-dom';
 import { reactRouterNavigate, useKibana } from '@kbn/kibana-react-plugin/public';
 
 import type { DataSetWithName, DataSource } from '../common';
-import { CREATE_DATASET_PATH, getEditDatasetPath } from './app_paths';
+import { CREATE_DATASET_PATH, getCloneDatasetPath, getEditDatasetPath } from './app_paths';
 import { BulkManageButton } from './bulk_manage_button';
 import { DatasetRowActions } from './dataset_row_actions';
 import { getDataSourceTypeVerbose } from './get_data_source_type_label';
@@ -137,8 +137,24 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         // Fixed width so the Discover and menu buttons always sit side by side.
         width: '96px',
         actions: [
+          ...(discoverLocator
+            ? [
+                {
+                  name: mainTranslations.columns.dataSets.discoverAction,
+                  description: mainTranslations.columns.dataSets.discoverAction,
+                  type: 'icon',
+                  icon: 'productDiscover',
+                  color: 'text',
+                  onClick: (item: DataSetListRow) =>
+                    discoverLocator.navigateSync({
+                      query: { esql: getDatasetEsqlQuery(item.name) },
+                    }),
+                  'data-test-subj': 'dataSetsSetsDiscoverButton',
+                } satisfies DefaultItemAction<DataSetListRow>,
+              ]
+            : []),
           {
-            render: (item, enabled) => (
+            render: (item: DataSetListRow, enabled: boolean) => (
               <DatasetRowActions
                 disabled={!enabled}
                 isOpen={isDatasetOpen(item)}
@@ -148,15 +164,8 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
                     : undefined
                 }
                 onToggleOpen={() => setDatasetsOpen([item.name], !isDatasetOpen(item))}
-                onOpenInDiscover={
-                  discoverLocator
-                    ? () =>
-                        discoverLocator.navigateSync({
-                          query: { esql: getDatasetEsqlQuery(item.name) },
-                        })
-                    : undefined
-                }
                 onEdit={() => history.push(getEditDatasetPath(item.name))}
+                onClone={() => history.push(getCloneDatasetPath(item.name))}
                 onDelete={() => onDelete(item)}
               />
             ),

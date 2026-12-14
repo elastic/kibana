@@ -55,6 +55,18 @@ export const SERVICE_GROUPING_MIN_SERVICES = 100;
 export const SERVICE_MAP_GROUPING_START_DATE = '2021-10-13T00:00:00.000Z';
 export const SERVICE_MAP_GROUPING_END_DATE = '2021-10-13T00:15:00.000Z';
 export const SERVICE_MAP_GROUPING_ENVIRONMENT = 'service-map-grouping';
+/** The fixture runs again in this environment, with its own namespaces. */
+export const SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT = 'service-map-grouping-other';
+export const SERVICE_MAP_GROUPING_ENVIRONMENTS = [
+  SERVICE_MAP_GROUPING_ENVIRONMENT,
+  SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT,
+];
+/**
+ * A namespace as the fixture sets it in `environment`. The other environment adds a suffix, so each
+ * environment has its own namespaces.
+ */
+export const getServiceMapGroupingNamespace = (namespace: string, environment: string): string =>
+  environment === SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT ? `${namespace}-other` : namespace;
 
 /** 8 teams of 16 services that call each other, the groups grouping by calls should find. */
 export const SERVICE_MAP_GROUPING_TEAMS: string[][] = Array.from({ length: 8 }, (_, team) =>
@@ -72,13 +84,67 @@ export const SERVICE_MAP_GROUPING_SHARED = [
   ...SERVICE_MAP_GROUPING_PLATFORM,
   SERVICE_MAP_GROUPING_GATEWAY,
 ];
-/** A pair that only call each other. */
+/** A pair cut off from the rest: one calls the other, which calls the service that runs elsewhere. */
 export const SERVICE_MAP_GROUPING_ISOLATED = ['grouping-isolated-a', 'grouping-isolated-b'];
-/** Services with no calls, and the isolated pair. */
+/**
+ * Runs only in the other environment, where it has namespaces. The isolated pair calls it in both
+ * environments, so the first environment's map draws it too, though it has no transactions there.
+ */
+export const SERVICE_MAP_GROUPING_ELSEWHERE = 'grouping-elsewhere';
+/** Services with no calls, and the isolated pair with the service it calls. */
 export const SERVICE_MAP_GROUPING_NOT_CONNECTED = [
   'grouping-idle-0',
   'grouping-idle-1',
   ...SERVICE_MAP_GROUPING_ISOLATED,
+  SERVICE_MAP_GROUPING_ELSEWHERE,
+];
+/** The not connected services but the one that runs elsewhere: these set no namespace anywhere. */
+const SERVICE_MAP_GROUPING_NOT_CONNECTED_WITHOUT_NAMESPACES =
+  SERVICE_MAP_GROUPING_NOT_CONNECTED.filter(
+    (service) => service !== SERVICE_MAP_GROUPING_ELSEWHERE
+  );
+
+/** Each team's `service.namespace`, by team: grouping by namespace should find the teams. */
+export const SERVICE_MAP_GROUPING_TEAM_NAMESPACES = SERVICE_MAP_GROUPING_TEAMS.map(
+  (_, team) => `grouping-team-${team}`
+);
+/**
+ * A team service that also runs more transactions with a blank `service.namespace` and
+ * `kubernetes.namespace` than with its own. Blank values don't count, so it still sits with its team
+ * in both groupings.
+ */
+export const SERVICE_MAP_GROUPING_MOSTLY_BLANK_NAMESPACE = SERVICE_MAP_GROUPING_TEAMS[0][15];
+/** The platform services' `service.namespace`: shared by calls, they still have a namespace. */
+export const SERVICE_MAP_GROUPING_PLATFORM_NAMESPACE = 'grouping-platform';
+/** The `service.namespace` of the service that runs elsewhere, in the environment it runs in. */
+export const SERVICE_MAP_GROUPING_ELSEWHERE_NAMESPACE = 'grouping-elsewhere';
+/**
+ * Services that set no `service.namespace`, with calls (the gateway) and without. The service that
+ * runs elsewhere is left out: whether it has one depends on the environment.
+ */
+export const SERVICE_MAP_GROUPING_WITHOUT_NAMESPACE = [
+  SERVICE_MAP_GROUPING_GATEWAY,
+  ...SERVICE_MAP_GROUPING_NOT_CONNECTED_WITHOUT_NAMESPACES,
+];
+/**
+ * Each team's `kubernetes.namespace`, by team. A namespace holds two teams, so grouping by it
+ * differs from grouping by `service.namespace`.
+ */
+export const SERVICE_MAP_GROUPING_TEAM_KUBERNETES_NAMESPACES = SERVICE_MAP_GROUPING_TEAMS.map(
+  (_, team) => `grouping-k8s-${Math.floor(team / 2)}`
+);
+/** The gateway's `kubernetes.namespace`: shared by calls, it still has a namespace. */
+export const SERVICE_MAP_GROUPING_GATEWAY_KUBERNETES_NAMESPACE = 'grouping-k8s-edge';
+/** The `kubernetes.namespace` of the service that runs elsewhere, in the environment it runs in. */
+export const SERVICE_MAP_GROUPING_ELSEWHERE_KUBERNETES_NAMESPACE = 'grouping-k8s-elsewhere';
+/**
+ * Services that set no `kubernetes.namespace`: the platform services, which have a
+ * `service.namespace`, and the services not connected. The service that runs elsewhere is left
+ * out: whether it has one depends on the environment.
+ */
+export const SERVICE_MAP_GROUPING_WITHOUT_KUBERNETES_NAMESPACE = [
+  ...SERVICE_MAP_GROUPING_PLATFORM,
+  ...SERVICE_MAP_GROUPING_NOT_CONNECTED_WITHOUT_NAMESPACES,
 ];
 
 export const SERVICE_MAP_GROUPING_SERVICES = [

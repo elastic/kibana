@@ -18,6 +18,7 @@ import type { FilterValue } from '../../../../common/filter_values';
 import type { OverviewFilters, OverviewPercentile } from '../../../../common/overview_filters';
 import type { ApplicationErrorsResponse } from '../../../../common/types/errors';
 import type {
+  ApplicationEntryPagesResponse,
   ApplicationOverviewKpisResponse,
   ApplicationOverviewResponse,
 } from '../../../../common/types/overview';
@@ -33,6 +34,7 @@ import {
 } from '../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
+import { AudienceMapPanel } from './components/audience_map_panel';
 import { VitalsTrendPanel } from './components/vitals_trend_panel';
 import { OtelOverview } from './otel_overview';
 
@@ -67,6 +69,10 @@ jest.mock('../../../hooks/use_application_links', () => {
     },
   };
 });
+// Links as the page's own `href`, so the test can tell which query a tile opens.
+jest.mock('../../../hooks/use_discover_href', () => ({
+  useDiscoverHrefOf: () => (esql: string | undefined) => (esql ? `/discover/${esql}` : undefined),
+}));
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_overview_filters');
 jest.mock('../../../hooks/use_overview_search');
@@ -74,6 +80,13 @@ jest.mock('../../../hooks/use_query_param');
 // Its own test covers the chart; here the Overview only has to reload it on Refresh.
 jest.mock('./components/vitals_trend_panel', () => ({
   VitalsTrendPanel: jest.fn(() => null),
+}));
+// Its own test covers the map; here the Overview only has to tell it whether there are countries.
+jest.mock('./components/audience_map_panel', () => ({
+  AudienceMapPanel: jest.fn(() => null),
+}));
+jest.mock('./components/sessions_trend_chart', () => ({
+  SessionsTrend: jest.fn(() => null),
 }));
 // Stand in for the Unified Search bars, which the Overview's own test does not render: the date
 // picker's Refresh button loads the Overview again.
@@ -96,6 +109,9 @@ const OVERVIEW_ENDPOINT = 'GET /internal/digital_experience/applications/{servic
 
 const KPIS_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/overview/kpis';
 
+const ENTRY_PAGES_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/entry-pages';
+
 const USAGE_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/usage';
 
 const ERRORS_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/errors';
@@ -104,15 +120,18 @@ const ERRORS_RESPONSE: ApplicationErrorsResponse = {
   serviceName: 'shop',
   errors: [
     {
+      fingerprint: 'fingerprint-type-error',
       type: 'TypeError',
       stacktrace: 'TypeError: x is undefined\n    at app.js:1:1',
       message: 'x is undefined',
       count: 2,
       lastSeen: '2021-01-18T12:30:00.000Z',
+      histogram: [0, 2],
     },
   ],
   hasMoreErrors: false,
   environments: ['production'],
+  histogramRange: { start: '2021-01-18T12:00:00.000Z', end: '2021-01-18T13:00:00.000Z' },
 };
 
 /** The responses of every endpoint, the Overview's and its KPIs' with `pageLoads` page loads. */
@@ -123,16 +142,27 @@ const respondWith = (pageLoads: number) => async (endpoint: string) => {
   if (endpoint === KPIS_ENDPOINT) {
     return kpisResponse(pageLoads);
   }
+  if (endpoint === ENTRY_PAGES_ENDPOINT) {
+    return ENTRY_PAGES_RESPONSE;
+  }
   return endpoint === ERRORS_ENDPOINT ? ERRORS_RESPONSE : response(pageLoads);
 };
 
 const respond = respondWith(1533);
+
+const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
+  entryPages: [
+    { page: '/', sessions: 30, bounceRate: 0.4 },
+    { page: '/products', sessions: 10, bounceRate: 0.1 },
+  ],
+};
 
 const NO_VITAL = { p75Ms: null, sampleCount: 0, ratings: null };
 
 const USAGE_RESPONSE: ApplicationUsageResponse = {
   serviceName: 'shop',
   environments: [],
+  summariesQuery: null,
   topPages: [
     {
       url: 'https://shop.example.com/',
@@ -146,10 +176,16 @@ const USAGE_RESPONSE: ApplicationUsageResponse = {
   ],
   breakdowns: {
     pageLoads: 9,
-    browsers: [{ name: 'Chrome', pageLoads: 9 }],
-    operatingSystems: [{ name: 'macOS', pageLoads: 9 }],
-    devices: [{ name: 'MacBook Pro', pageLoads: 9 }],
+    browsers: [{ name: 'Chrome', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null }],
+    operatingSystems: [
+      { name: 'macOS', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    ],
+    devices: [
+      { name: 'MacBook Pro', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    ],
+    countries: [{ name: 'DE', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null }],
   },
+  hasCountryVitals: true,
   topClicks: [{ cssSelector: '#add-to-cart', tagName: 'BUTTON', count: 5 }],
   totalClicks: 5,
   frustration: { rageClicks: 0, deadClicks: 0, errorClicks: 0, total: 0, sessions: 0 },
@@ -206,6 +242,15 @@ const kpisResponse = (pageLoads: number): ApplicationOverviewKpisResponse => ({
   jsErrors: compared(3, 3),
   failedHttpRequests: compared(0.25, 0.25),
   requestLatency: compared(180, null),
+  discover: {
+    sessions: 'sessions-query',
+    errorFreeSessions: 'error-free-query',
+    pageLoads: 'page-loads-query',
+    loadTime: 'load-time-query',
+    jsErrors: 'js-errors-query',
+    failedHttpRequests: 'failed-requests-query',
+    requestLatency: 'latency-query',
+  },
   counts: {
     sessionsWithErrors: 40,
     loadTimeSamples: pageLoads,
@@ -311,7 +356,12 @@ const findPageLoads = (count: string) =>
 
 /** Only the Overview charts over time, so only its request carries the time zone, UTC by default. */
 const expectFetchedWith = (query: Record<string, string>, endpoint = OVERVIEW_ENDPOINT) => {
-  const expectedQuery = endpoint === OVERVIEW_ENDPOINT ? { timeZone: 'UTC', ...query } : query;
+  const expectedQuery =
+    {
+      [OVERVIEW_ENDPOINT]: { timeZone: 'UTC', ...query },
+      // The Overview is the page that shows the countries and the vitals of each segment.
+      [USAGE_ENDPOINT]: { withSegments: 'true', ...query },
+    }[endpoint] ?? query;
   return expect(fetch).toHaveBeenCalledWith(
     endpoint,
     expect.objectContaining({
@@ -450,66 +500,59 @@ describe('OtelOverview', () => {
     expect(setPercentile).toHaveBeenCalledWith(99);
   });
 
-  it('lists the values of a filter with their page loads, and includes the one picked', async () => {
+  const toggleBrowserFilter = () =>
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browser'));
+
+  it('lists the values of a filter with their page loads, and includes the one picked on close', async () => {
     renderOverview();
     await findPageLoads('1,533');
 
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browser'));
+    toggleBrowserFilter();
     const list = await screen.findByTestId('digitalExperienceOverviewFilter-browserList');
     expect(within(list).getByText('Chrome')).toBeInTheDocument();
     expect(within(list).getByText('1,200')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browserOption-Firefox'));
+    expect(setFilter).not.toHaveBeenCalled();
+    toggleBrowserFilter();
 
     expect(setFilter).toHaveBeenCalledWith('browser', include('Firefox'));
   });
 
-  it('adds a value to the selection, and excludes another', async () => {
+  it('adds a value to the selection, and excludes an included one clicked again', async () => {
     mockFilters({ browser: include('Chrome') });
     renderOverview();
     await findPageLoads('1,533');
 
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browser'));
+    toggleBrowserFilter();
     fireEvent.click(
       await screen.findByTestId('digitalExperienceOverviewFilter-browserOption-Firefox')
     );
-    expect(setFilter).toHaveBeenLastCalledWith('browser', include('Chrome', 'Firefox'));
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browserOption-Chrome'));
+    toggleBrowserFilter();
 
-    fireEvent.click(
-      screen.getByTestId('digitalExperienceOverviewFilter-browserOption-Firefox-exclude')
-    );
+    expect(setFilter).toHaveBeenCalledTimes(1);
     expect(setFilter).toHaveBeenLastCalledWith('browser', [
-      ...include('Chrome'),
-      ...exclude('Firefox'),
+      ...include('Firefox'),
+      ...exclude('Chrome'),
     ]);
   });
 
-  it('removes a value picked again, and clears the selection of a filter', async () => {
-    mockFilters({ browser: include('Chrome', 'Firefox') });
+  it('takes off an excluded value clicked again, and clears the selection of a filter', async () => {
+    mockFilters({ browser: [...exclude('Chrome'), ...include('Firefox')] });
     renderOverview();
     await findPageLoads('1,533');
 
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browser'));
+    toggleBrowserFilter();
     fireEvent.click(
       await screen.findByTestId('digitalExperienceOverviewFilter-browserOption-Chrome')
     );
+    toggleBrowserFilter();
     expect(setFilter).toHaveBeenLastCalledWith('browser', include('Firefox'));
 
+    toggleBrowserFilter();
     fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browserClear'));
+    toggleBrowserFilter();
     expect(setFilter).toHaveBeenLastCalledWith('browser', []);
-  });
-
-  it('shows what the filters select as a pill for each, with "NOT" before an exclusion', async () => {
-    mockFilters({
-      browser: [...include('Chrome', 'Firefox'), ...exclude('Safari')],
-      os: exclude('Linux'),
-    });
-    renderOverview();
-    await findPageLoads('1,533');
-
-    const pills = screen.getByTestId('digitalExperienceOverviewPills');
-    expect(within(pills).getByText('Browser: Chrome, Firefox')).toBeInTheDocument();
-    expect(within(pills).getByText('NOT Browser: Safari')).toBeInTheDocument();
-    expect(within(pills).getByText('NOT OS: Linux')).toBeInTheDocument();
   });
 
   it('shows the filters on their buttons by how many values they select', async () => {
@@ -521,36 +564,6 @@ describe('OtelOverview', () => {
     expect(screen.getByTestId('digitalExperienceOverviewFilter-browser')).not.toHaveTextContent(
       'Chrome'
     );
-  });
-
-  it('removes the values of a pill, and keeps the other values of the filter', async () => {
-    mockFilters({ browser: [...include('Chrome', 'Firefox'), ...exclude('Safari')] });
-    renderOverview();
-    await findPageLoads('1,533');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Browser: Chrome, Firefox' }));
-    expect(setFilter).toHaveBeenLastCalledWith('browser', exclude('Safari'));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove NOT Browser: Safari' }));
-    expect(setFilter).toHaveBeenLastCalledWith('browser', include('Chrome', 'Firefox'));
-  });
-
-  it('lists the first values on a pill and the others in its title', async () => {
-    mockFilters({ browser: include('Chrome', 'Edge', 'Safari', 'Firefox', 'Opera') });
-    renderOverview();
-    await findPageLoads('1,533');
-
-    const pill = screen.getByTestId('digitalExperienceOverviewPill-browser');
-    expect(pill).toHaveTextContent('Browser: Chrome, Edge, Safari');
-    expect(within(pill).getByTestId('digitalExperienceOverviewPillMore')).toHaveTextContent('+2');
-    expect(pill).toHaveAttribute('title', 'Browser: Chrome, Edge, Safari, Firefox, Opera');
-  });
-
-  it('shows no pills while no filter has a value', async () => {
-    renderOverview();
-    await findPageLoads('1,533');
-
-    expect(screen.queryByTestId('digitalExperienceOverviewPills')).not.toBeInTheDocument();
   });
 
   it('keeps a value listed that is selected but has no page loads in the range', async () => {
@@ -565,25 +578,31 @@ describe('OtelOverview', () => {
     ).toBeChecked();
   });
 
-  it('hides the pinned filters nothing reports values for, and keeps device in All filters only', async () => {
+  it('shows every pinned filter, country without values included, and keeps device in All filters only', async () => {
     renderOverview();
     await findPageLoads('1,533');
 
     expect(screen.getByTestId('digitalExperienceOverviewFilter-os')).toBeInTheDocument();
-    expect(screen.queryByTestId('digitalExperienceOverviewFilter-country')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewFilter-country')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceOverviewFilter-device')).not.toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceOverviewAllFilters')).toBeInTheDocument();
   });
 
-  it('keeps a selected filter visible although it has no values, with its pill to remove it', async () => {
+  it('says in the country filter that the country needs GeoIP when nothing reports one', async () => {
+    renderOverview();
+    await findPageLoads('1,533');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-country'));
+
+    expect(await screen.findAllByText(/needs GeoIP processing at ingest/)).not.toHaveLength(0);
+  });
+
+  it('counts the values of a selected filter without values on its button', async () => {
     mockFilters({ country: include('DE') });
     renderOverview();
     await findPageLoads('1,533');
 
-    expect(screen.getByTestId('digitalExperienceOverviewFilter-country')).toBeInTheDocument();
-    expect(screen.getByTestId('digitalExperienceOverviewPill-country')).toHaveTextContent(
-      'Country: DE'
-    );
+    expect(screen.getByTestId('digitalExperienceOverviewFilter-country')).toHaveTextContent('1');
   });
 
   it('counts the selected values on the All filters button', async () => {
@@ -594,10 +613,27 @@ describe('OtelOverview', () => {
     expect(screen.getByTestId('digitalExperienceOverviewAllFilters')).toHaveTextContent('3');
   });
 
-  it('clears the filters, shown only while one is set', async () => {
+  it('lists the values of the filters without a button in the All filters tooltip', async () => {
+    mockFilters({
+      browser: include('Chrome'),
+      device: exclude('iPhone'),
+      pageContains: include('checkout'),
+    });
+    renderOverview();
+    await findPageLoads('1,533');
+
+    fireEvent.mouseOver(screen.getByTestId('digitalExperienceOverviewAllFilters'));
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('NOT Device: iPhone');
+    expect(tooltip).toHaveTextContent('URL contains: checkout');
+    expect(tooltip).not.toHaveTextContent('Chrome');
+  });
+
+  it('clears the filters, with the button kept in the row and disabled while none is set', async () => {
     const { unmount } = renderOverview();
     await findPageLoads('1,533');
-    expect(screen.queryByTestId('digitalExperienceOverviewClearFilters')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewClearFilters')).toBeDisabled();
     unmount();
 
     mockFilters({ os: include('macOS') });
@@ -688,9 +724,9 @@ describe('OtelOverview', () => {
 
       fireEvent.click(flyoutOption('browser', 'Firefox'));
       fireEvent.click(flyoutOption('os', 'macOS'));
-      fireEvent.click(
-        screen.getByTestId('digitalExperienceOverviewFiltersFlyout-browserOption-Chrome-exclude')
-      );
+      // A second click turns an included value into an excluded one.
+      fireEvent.click(flyoutOption('browser', 'Chrome'));
+      fireEvent.click(flyoutOption('browser', 'Chrome'));
       expect(setFilters).not.toHaveBeenCalled();
 
       fireEvent.click(screen.getByTestId('digitalExperienceOverviewFiltersApply'));
@@ -712,9 +748,9 @@ describe('OtelOverview', () => {
     });
 
     it('starts from the applied filters, and applies a removal', async () => {
-      mockFilters({ browser: include('Chrome'), os: include('macOS') });
+      mockFilters({ browser: exclude('Chrome'), os: include('macOS') });
       await openFlyout();
-      expect(flyoutOption('browser', 'Chrome')).toBeChecked();
+      expect(flyoutOption('os', 'macOS')).toBeChecked();
 
       fireEvent.click(flyoutOption('browser', 'Chrome'));
       fireEvent.click(screen.getByTestId('digitalExperienceOverviewFiltersApply'));
@@ -867,9 +903,9 @@ describe('OtelOverview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
-    // The Overview, its KPIs, its usage and its top errors, on mount and on Refresh.
+    // The Overview, its KPIs, its usage, its entry pages and its top errors, on mount and on Refresh.
     await waitFor(() => {
-      return expect(fetch).toHaveBeenCalledTimes(8);
+      return expect(fetch).toHaveBeenCalledTimes(10);
     });
   });
 
@@ -882,6 +918,40 @@ describe('OtelOverview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
     await waitFor(() => expect(reloadTime()).toEqual(expect.any(Number)));
+  });
+
+  it('reloads the country map on Refresh too', async () => {
+    renderOverview();
+    const reloadTime = () =>
+      jest.mocked(AudienceMapPanel).mock.calls.at(-1)?.[0].lastReloadRequestTime;
+    expect(reloadTime()).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    await waitFor(() => expect(reloadTime()).toEqual(expect.any(Number)));
+  });
+
+  it('tells the country map whether the vitals have a country, once the usage is known', async () => {
+    renderOverview();
+    const hasCountryData = () =>
+      jest.mocked(AudienceMapPanel).mock.calls.at(-1)?.[0].hasCountryData;
+    // Not known while loading: the map is drawn anyway.
+    expect(hasCountryData()).toBeUndefined();
+
+    await screen.findByTitle('https://shop.example.com/');
+
+    expect(hasCountryData()).toBe(true);
+  });
+
+  it("gives the country list the usage's countries and page loads", async () => {
+    renderOverview();
+
+    await screen.findByTitle('https://shop.example.com/');
+
+    const props = jest.mocked(AudienceMapPanel).mock.calls.at(-1)?.[0];
+    expect(props?.countries).toEqual(USAGE_RESPONSE.breakdowns.countries);
+    expect(props?.totalPageLoads).toBe(USAGE_RESPONSE.breakdowns.pageLoads);
+    expect(props?.isUsageLoading).toBe(false);
   });
 
   it('shows the usage panels below the trends', async () => {
@@ -960,6 +1030,77 @@ describe('OtelOverview', () => {
 
     expect(await screen.findByTitle('https://shop.example.com/')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceOverviewUsageError')).not.toBeInTheDocument();
+  });
+
+  it('lists the entry pages with their sessions and bounce rate, each opening its sessions', async () => {
+    renderOverview();
+
+    const panel = await screen.findByTestId('digitalExperienceOverviewEntryPages');
+    expect(await within(panel).findByTitle('/products')).toBeInTheDocument();
+    expect(within(panel).getByText('30')).toBeInTheDocument();
+    expect(within(panel).getByText('40%')).toBeInTheDocument();
+    expect(
+      within(panel).getAllByTestId('digitalExperienceOverviewEntryPageSessionsLink')[0]
+    ).toHaveAttribute('href', '/sessions');
+  });
+
+  it('narrows the entry pages by the Overview filters', async () => {
+    mockFilters({ browser: include('Chrome') });
+    renderOverview();
+
+    await waitFor(() =>
+      expectFetchedWith(
+        {
+          start: timeRange.rangeFrom,
+          end: timeRange.rangeTo,
+          filters: encodeOverviewFilters({ browser: include('Chrome') }) ?? '',
+        },
+        ENTRY_PAGES_ENDPOINT
+      )
+    );
+  });
+
+  it('shows a retryable error instead of the entry pages only', async () => {
+    let entryPagesFail = true;
+    fetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint !== ENTRY_PAGES_ENDPOINT) {
+        return respond(endpoint);
+      }
+      if (entryPagesFail) {
+        throw new Error('Could not load the entry pages.');
+      }
+      return ENTRY_PAGES_RESPONSE;
+    });
+    renderOverview();
+
+    expect(
+      await screen.findByTestId('digitalExperienceOverviewEntryPagesError')
+    ).toBeInTheDocument();
+    await findPageLoads('1,533');
+    expect(screen.getByTestId('digitalExperienceOverviewTopPages')).toBeInTheDocument();
+
+    entryPagesFail = false;
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewEntryPagesRetry'));
+
+    expect(await screen.findByTitle('/products')).toBeInTheDocument();
+  });
+
+  it('opens each tile and trend in Discover with the query of the KPI response', async () => {
+    renderOverview();
+
+    await findPageLoads('1,533');
+    expect(screen.getByTestId('digitalExperienceOverviewJsErrorsDiscover')).toHaveAttribute(
+      'href',
+      '/discover/js-errors-query'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewPageLoadsTrendDiscover')).toHaveAttribute(
+      'href',
+      '/discover/page-loads-query'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewLoadTimeTrendDiscover')).toHaveAttribute(
+      'href',
+      '/discover/load-time-query'
+    );
   });
 
   it('shows the usage panels when the Overview fails', async () => {

@@ -27,8 +27,7 @@ test.describe(
     }) => {
       const { snapshotRestore } = pageObjects;
       await browserAuth.loginAsAdmin();
-      await page.gotoApp('management/data/snapshot_restore');
-      await snapshotRestore.waitForSnapshotsTab({ state: 'noRepos' });
+      await snapshotRestore.goto({ state: 'noRepos' });
 
       const titleText = await snapshotRestore.appTitleText();
       expect(titleText).toBe('Snapshot and Restore');

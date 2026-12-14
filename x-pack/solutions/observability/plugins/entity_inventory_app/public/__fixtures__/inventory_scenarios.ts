@@ -18,13 +18,18 @@ import type {
 } from '@kbn/entity-inventory-plugin/common';
 import type { EntityInventoryApiClient } from '../inventory_api/client';
 import { LIST_FIXTURES_BY_TYPE, NORMAL_ROW_COUNT } from './inventory_data';
-import { createFixtureEntityInventoryApiClient, throwIfAborted } from './inventory_client';
+import {
+  createFixtureEntityInventoryApiClient,
+  throwIfAborted,
+  withRequestedAlertCounts,
+} from './inventory_client';
 
 /** The list scenarios the scenario client can return. */
 export type FixtureScenario =
   | 'normal'
   | 'truncated'
   | 'withDiagnostics'
+  | 'withUnsupportedMetrics'
   | 'partialSources'
   | 'empty'
   | 'allSourcesFailed';
@@ -91,6 +96,16 @@ const UNAVAILABLE_COLUMNS = [
   },
 ];
 
+const UNSUPPORTED_METRICS = [
+  {
+    indexPattern: 'metrics-system.network-*',
+    engine: 'FROM' as const,
+    column: 'network_bytes',
+    field: 'host.network.bytes',
+    agg: 'sum_rate' as const,
+  },
+];
+
 /** Builds the list response of `type` for `scenario`, or `undefined` for an unknown type. */
 export const buildScenarioListResponse = (
   type: string,
@@ -115,6 +130,7 @@ export const buildScenarioListResponse = (
       totalMs: 0,
     },
     unavailableColumns: [],
+    unsupportedMetrics: [],
   };
 
   switch (scenario) {
@@ -129,6 +145,15 @@ export const buildScenarioListResponse = (
         probes: PROBES,
         queries: [query(SYSTEM_PATTERN, { isPartial: true })],
         unavailableColumns: UNAVAILABLE_COLUMNS,
+      };
+    }
+    case 'withUnsupportedMetrics': {
+      const rows = buildRows(NORMAL_ROW_COUNT);
+      return {
+        ...base,
+        rows,
+        truncated: false,
+        unsupportedMetrics: UNSUPPORTED_METRICS,
       };
     }
     case 'partialSources':
@@ -190,7 +215,7 @@ export const createScenarioEntityInventoryApiClient = ({
   failWith,
 }: ScenarioEntityInventoryApiClientOptions = {}): EntityInventoryApiClient => ({
   ...createFixtureEntityInventoryApiClient(),
-  getEntities: async (type, _request, { signal }) => {
+  getEntities: async (type, request, { signal }) => {
     throwIfAborted(signal);
     if (failWith) {
       throw failWith;
@@ -199,6 +224,6 @@ export const createScenarioEntityInventoryApiClient = ({
     if (!response) {
       throw new Error(`Entity type "${type}" not found`);
     }
-    return response;
+    return withRequestedAlertCounts(response, request);
   },
 });

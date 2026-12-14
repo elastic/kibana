@@ -30,23 +30,48 @@ export class PublicStepRegistry {
   public register<
     Input extends z.ZodType = z.ZodType,
     Output extends z.ZodType = z.ZodType,
-    Config extends z.ZodObject = z.ZodObject
+    Config extends z.ZodObject = z.ZodObject,
   >(definitionOrLoader: PublicStepDefinitionOrLoader<Input, Output, Config>): void {
     if (typeof definitionOrLoader === 'function') {
+      // A loader can also throw before it returns a promise: catch both, so `whenReady()` still resolves.
       this.pending.push(async () => {
-        await definitionOrLoader()
-          .then((definition) => {
-            if (definition) {
-              this.addToRegistry(definition);
-            }
-          })
-          .catch((error) => {
-            this.logger.error('Failed to register step definition', { error });
-          });
+        try {
+          const definition = await definitionOrLoader();
+          if (definition) {
+            this.addToRegistry(definition);
+          }
+        } catch (error) {
+          this.logger.error('Failed to register step definition', { error });
+        }
       });
     } else {
       this.addToRegistry(definitionOrLoader);
     }
+  }
+
+  /**
+   * Register several step definitions with a single loader, so they share one dynamic import.
+   * Each definition is added on its own: a duplicate step id is logged and skipped, and the rest are still registered.
+   * @param loader - A function that returns a promise of the definitions
+   */
+  public registerMany(loader: () => Promise<readonly PublicStepDefinition[]>): void {
+    this.pending.push(async () => {
+      let definitions: readonly PublicStepDefinition[];
+      // A loader can also throw before it returns a promise: catch both, so `whenReady()` still resolves.
+      try {
+        definitions = await loader();
+      } catch (error) {
+        this.logger.error('Failed to register step definitions', { error });
+        return;
+      }
+      definitions.forEach((definition) => {
+        try {
+          this.addToRegistry(definition);
+        } catch (error) {
+          this.logger.error('Failed to register step definition', { error });
+        }
+      });
+    });
   }
 
   /**
@@ -57,7 +82,7 @@ export class PublicStepRegistry {
   private addToRegistry<
     Input extends z.ZodType = z.ZodType,
     Output extends z.ZodType = z.ZodType,
-    Config extends z.ZodObject = z.ZodObject
+    Config extends z.ZodObject = z.ZodObject,
   >(definition: PublicStepDefinition<Input, Output, Config>): void {
     if (this.registry.has(definition.id)) {
       throw new Error(
