@@ -16,7 +16,7 @@ import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
 import {
-  migrateLegacyVegaPanel,
+  getLegacyVegaReplacementPanel,
   type LegacyVegaSavedVis,
   type VegaPanelSettings,
 } from '@kbn/vega-utils';
@@ -46,9 +46,9 @@ export const isLensAttributesPanel = (
 const LEGACY_VEGA_PANEL_ID_NAMESPACE = '013a085a-2f4c-4afa-8ef8-4b43384e6ddf';
 
 /**
- * Reads a by-value legacy-vis Vega panel as a native `vega` panel, with the same migration the
- * dashboard runs on read when `vega.legacyPanelMigration` is on. Returns `undefined` for any other
- * panel, or a Vega panel that the migration or the `vega` panel cannot take, so it stays legacy-vis.
+ * Reads a by-value legacy-vis Vega panel as a native `vega` panel, with the same panel replacement the
+ * dashboard runs on read when `vega.legacyPanelReplacement` is on. Returns `undefined` for any other
+ * panel, or a Vega panel that the replacement or the `vega` panel cannot take, so it stays legacy-vis.
  */
 const toVegaAttachmentPanel = ({
   id,
@@ -63,7 +63,7 @@ const toVegaAttachmentPanel = ({
   }
   let result;
   try {
-    result = migrateLegacyVegaPanel({ savedVis, panelConfig });
+    result = getLegacyVegaReplacementPanel({ savedVis, panelConfig });
   } catch {
     return undefined;
   }

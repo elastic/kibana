@@ -56,6 +56,7 @@ export interface ApplicationLinks {
    */
   frustrationHref: string;
   crashesHref: string;
+  alertsHref: string;
   scorecardReportHref: string;
   sessionsHref: (sessionsQuery?: SessionsListUrlQuery) => string;
   /** `focus` asks the session's page to bring that part into view. */
@@ -131,6 +132,9 @@ export const useApplicationLinks = (
       ),
       crashesHref: toHref(
         router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
+      ),
+      alertsHref: toHref(
+        router.link('/{serviceName}/alerts', { path: { serviceName }, query: tabQuery })
       ),
       scorecardReportHref: toHref(
         router.link('/{serviceName}/reports/scorecard', {

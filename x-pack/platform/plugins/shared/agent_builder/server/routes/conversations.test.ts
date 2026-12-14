@@ -240,6 +240,7 @@ describe('registerConversationRoutes', () => {
       perPage: undefined,
       sortOrder: undefined,
       pinned: undefined,
+      includeThreads: undefined,
     });
     expect(result.payload.results[0].origin).toEqual({
       external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
@@ -248,6 +249,28 @@ describe('registerConversationRoutes', () => {
       rename: true,
       delete: true,
       update_access_control: true,
+    });
+
+    list.mockResolvedValueOnce({
+      results: [{ id: 'parent-1', threads: { results: [{ id: 'thread-1' }], total: 7 } }],
+      total: 1,
+    });
+
+    const withThreads = await listConversationsHandler!(
+      {
+        core: Promise.resolve({}),
+        licensing: Promise.resolve({
+          license: { status: 'active', hasAtLeast: jest.fn().mockReturnValue(true) },
+        }),
+      },
+      { query: { include_threads: true } },
+      response
+    );
+
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ includeThreads: true }));
+    expect(withThreads.payload.results[0].threads).toEqual({
+      results: [{ id: 'thread-1' }],
+      total: 7,
     });
   });
 

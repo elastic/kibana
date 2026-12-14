@@ -85,3 +85,13 @@ export const getFallbacks = (
 
   return fallbacksByRule;
 };
+
+/** Every index and data stream a rule can apply to, per type, with its size and retention. */
+export const groupTargets = (
+  targets: ReadonlyArray<{ name: string; type: BoostProfileType }>,
+  details: Map<string, TargetDetails> = new Map()
+): Record<BoostProfileType, BoostRuleMatch[]> => {
+  const grouped: Record<BoostProfileType, BoostRuleMatch[]> = { indices: [], data_streams: [] };
+  targets.forEach(({ name, type }) => grouped[type].push({ name, ...details.get(name) }));
+  return grouped;
+};

@@ -969,6 +969,19 @@
             },
             {
               "properties": {
+                "maxResolution": {
+                  "enum": [
+                    "144p",
+                    "240p",
+                    "360p",
+                    "480p",
+                    "720p",
+                    "1080p",
+                    "1440p",
+                    "2160p"
+                  ],
+                  "type": "string"
+                },
                 "type": {
                   "enum": [
                     "video"
@@ -1726,6 +1739,9 @@
                     "nullable": true,
                     "type": "object"
                   },
+                  "brandName": {
+                    "type": "string"
+                  },
                   "colorScheme": {
                     "enum": [
                       "light",
@@ -1814,6 +1830,9 @@
                       "properties": {
                         "family": {
                           "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
                         }
                       },
                       "type": "object"
@@ -1832,6 +1851,14 @@
                         "type": "string"
                       },
                       "logo": {
+                        "type": "string"
+                      },
+                      "logoAlt": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "logoHref": {
+                        "nullable": true,
                         "type": "string"
                       },
                       "ogImage": {
@@ -1924,10 +1951,10 @@
                       "lineHeights": {
                         "properties": {
                           "body": {
-                            "type": "string"
+                            "type": "number"
                           },
                           "heading": {
-                            "type": "string"
+                            "type": "number"
                           }
                         },
                         "type": "object"
@@ -2332,6 +2359,7 @@
                         "availability": {
                           "properties": {
                             "inStock": {
+                              "nullable": true,
                               "type": "boolean"
                             },
                             "text": {
@@ -2342,6 +2370,18 @@
                             "inStock"
                           ],
                           "type": "object"
+                        },
+                        "condition": {
+                          "enum": [
+                            "new",
+                            "used",
+                            "refurbished",
+                            "damaged"
+                          ],
+                          "type": "string"
+                        },
+                        "gtin": {
+                          "type": "string"
                         },
                         "id": {
                           "type": "string"
@@ -2362,6 +2402,9 @@
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "mpn": {
+                          "type": "string"
                         },
                         "price": {
                           "properties": {

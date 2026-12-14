@@ -30,7 +30,7 @@ import {
   buildCommaWithAutoSuggest,
 } from './suggestion_helpers';
 
-export interface SuggestionContext {
+interface SuggestionContext {
   position: PromqlDetailedPosition;
   columns: ICommandContext['columns'] | undefined;
   shouldWrap: boolean;
@@ -39,7 +39,7 @@ export interface SuggestionContext {
   supportsControls?: boolean;
 }
 
-export type SuggestionHandler = (input: SuggestionContext) => ISuggestionItem[];
+type SuggestionHandler = (input: SuggestionContext) => ISuggestionItem[];
 
 export const positionHandlers: Partial<Record<PromqlDetailedPositionType, SuggestionHandler>> = {
   inside_query: suggestInsideQuery,

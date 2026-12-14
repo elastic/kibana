@@ -15,6 +15,9 @@ import {
 } from '../../../cloud_security_posture_api/utils';
 import { testSubjectIds } from '../../constants/test_subject_ids';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
+import type { EsArchiveVariant } from '../../constants/es_archive_variants';
+import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { createEsArchiveLoader } from '../../utils/es_archive_loader';
 
 const {
   VISUALIZATIONS_SECTION_HEADER_TEST_ID,
@@ -25,7 +28,21 @@ const {
 } = testSubjectIds;
 
 // eslint-disable-next-line import/no-default-export
-export default function ({ getPageObjects, getService }: SecurityTelemetryFtrProviderContext) {
+export default function (context: SecurityTelemetryFtrProviderContext) {
+  // FTR allows a single top-level suite per file: one nested suite runs per fixture variant
+  describe('Security Entity Analytics - Entity Flyout Graph', function () {
+    this.tags(['cloud_security_posture_graph_viz']);
+
+    ES_ARCHIVE_VARIANTS.forEach((variant) => defineSuite(context, variant));
+  });
+}
+
+const defineSuite = (
+  { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
+  variant: EsArchiveVariant
+) => {
+  const { indexMode } = variant;
+  const archiveLoader = createEsArchiveLoader({ getService }, variant);
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -43,9 +60,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
   const expandedFlyoutGraph = pageObjects.expandedFlyoutGraph;
   const entityFlyout = pageObjects.entityFlyout;
 
-  describe('Security Entity Analytics - Entity Flyout Graph', function () {
-    this.tags(['cloud_security_posture_graph_viz']);
-
+  describe(indexMode, function () {
     before(async () => {
       await waitForPluginInitialized({ retry, supertest, logger });
 
@@ -73,9 +88,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
 
     describe('entity relationships', () => {
       before(async () => {
-        await esArchiver.load(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-        );
+        await esArchiver.load(ES_ARCHIVES.entityStoreV2);
 
         await waitForEntityDataIndexed({
           es,
@@ -87,9 +100,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       });
 
       after(async () => {
-        await esArchiver.unload(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-        );
+        await esArchiver.unload(ES_ARCHIVES.entityStoreV2);
       });
 
       it('should group same-type actors and isolate the pinned origin actor (actor grouping & pinning)', async () => {
@@ -407,15 +418,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         // The entity store archive is already loaded by the enclosing `entity relationships`
         // block; only the Okta events are specific to this test.
         before(async () => {
-          await esArchiver.load(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_okta_system'
-          );
+          await archiveLoader.loadLogs(ES_ARCHIVES.logsOktaSystem);
         });
 
         after(async () => {
-          await esArchiver.unload(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_okta_system'
-          );
+          await esArchiver.unload(ES_ARCHIVES.logsOktaSystem);
         });
 
         it('expands from an entity to its events and then to the other actors on the same target', async () => {
@@ -502,4 +509,4 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       });
     });
   });
-}
+};

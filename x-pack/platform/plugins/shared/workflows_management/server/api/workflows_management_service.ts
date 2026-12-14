@@ -312,7 +312,7 @@ export class WorkflowsService {
       pagesEnabled: this.pagesService !== undefined,
     });
 
-    const { workflowExecutionsDataClient, stepExecutionsDataClient } =
+    const { workflowExecutionsDataClient, stepExecutionsDataClient, executionsIoDataClient } =
       this.workflowsExecutionEngine.__internalStorage;
     this.workflowExecutionsDataClient = workflowExecutionsDataClient;
 
@@ -321,6 +321,7 @@ export class WorkflowsService {
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
+      executionsIoDataClient,
       workflowEventLoggerService: this.workflowsExecutionEngine.workflowEventLoggerService,
     });
 
@@ -329,6 +330,7 @@ export class WorkflowsService {
       workflowStorage: this.workflowStorage,
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
+      userProfile: coreStart.userProfile,
     });
 
     await this.initializeChangeHistoryService(coreStart);
@@ -337,7 +339,7 @@ export class WorkflowsService {
       core: coreStart,
       encryptedSavedObjects: pluginsStart.encryptedSavedObjects,
       authz: pluginsStart.security?.authz,
-      getSpaceId: (request) => this.plugins.spaces.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       assertWorkflowAccess: async ({ workflowId, spaceId }, operation, request) => {
         const workflow = await this.getWorkflow(workflowId, spaceId);
         if (!workflow) throw new WorkflowNotFoundError(workflowId);
@@ -349,7 +351,7 @@ export class WorkflowsService {
 
     this.crudService = new WorkflowCrudService({
       authz: this.pluginsStart.security?.authz,
-      getSpaceId: (request) => this.plugins.spaces.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       getServiceAccountBindings: () => this.workflowsExecutionEngine.serviceAccountBindings,
       logger: this.logger,
       workflowStorage: this.workflowStorage,

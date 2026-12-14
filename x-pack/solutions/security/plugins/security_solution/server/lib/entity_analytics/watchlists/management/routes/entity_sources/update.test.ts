@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import { loggerMock } from '@kbn/logging-mocks';
 import { WATCHLISTS_DATA_SOURCE_URL } from '../../../../../../../common/constants';
 import {
@@ -73,6 +74,19 @@ describe('PUT entity source route - updateEntitySourceRoute', () => {
       { ...updateBody, id: SOURCE_ID },
       expect.anything()
     );
+  });
+
+  it('returns 400 when the client refuses to update the source', async () => {
+    const message = `Cannot update managed entity source '${SOURCE_ID}'`;
+    mockUpdateEntitySource.mockRejectedValue(Boom.badRequest(message));
+
+    const response = await server.inject(
+      buildRequest({ queryRule: 'user.name: "nobody"' }),
+      context
+    );
+
+    expect(response.status).toEqual(400);
+    expect(response.body).toEqual(expect.objectContaining({ message, status_code: 400 }));
   });
 
   it('fails when client.update fails', async () => {
