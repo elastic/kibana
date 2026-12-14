@@ -206,6 +206,13 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconHubspot" */ './specs/hubspot/icon')),
   ],
   [
+    '.microsoft_graph',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconMicrosoftGraph" */ './specs/microsoft_graph/icon')
+    ),
+  ],
+  [
     '.microsoft-teams',
     lazy(
       () =>
