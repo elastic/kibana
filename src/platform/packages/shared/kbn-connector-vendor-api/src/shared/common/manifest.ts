@@ -340,18 +340,25 @@ const namedOperationSchema = z
   })
   .strict();
 
-const unmatchedSchema = z
-  .object({
-    method: z.string(),
-    /**
-     * The URL path the action requested, which matches no operation of any source. A `{name}`
-     * segment matches any value, e.g. `/monitor/{monitor_id}/mute`.
-     */
-    path: z.string(),
-    /** Why this is expected, e.g. an endpoint the vendor spec omits, with a link to follow up. */
-    reason: z.string().min(1),
-  })
-  .strict();
+const unmatchedSchema = lazySchema(() =>
+  z
+    .object({
+      method: z.string(),
+      /**
+       * The URL path the action requested, which matches no operation of any source. A `{name}`
+       * segment matches any value, e.g. `/monitor/{monitor_id}/mute`.
+       */
+      path: z.string(),
+      /** Why this is expected, e.g. an endpoint the vendor spec omits, with a link to follow up. */
+      reason: z.string().min(1),
+      /**
+       * `removed`: the vendor removed the endpoint, so the action is broken rather than unchecked.
+       * The drift check then fails the action and keeps the connector's issue open until it is fixed.
+       */
+      status: z.literal('removed').optional(),
+    })
+    .strict()
+);
 
 /** A source name is lowercase snake_case, since its snapshot file takes the name. */
 export const SOURCE_NAME_PATTERN = /^[a-z0-9]+(_[a-z0-9]+)*$/;
@@ -380,6 +387,7 @@ export type MarkdownSourceFormat = z.infer<typeof markdownSourceFormatSchema>;
 export type HtmlSourceFormat = z.infer<typeof htmlSourceFormatSchema>;
 export type JsonRpcReferenceFormat = z.infer<typeof jsonRpcReferenceFormatSchema>;
 export type UnmatchedRequest = z.infer<typeof unmatchedSchema>;
+export type UnmatchedStatus = NonNullable<UnmatchedRequest['status']>;
 export type ManifestPagination = NonNullable<ManifestOperation['pagination']>;
 
 export const isNamedCall = (call: ManifestCall): call is ManifestNamedOperation => 'name' in call;

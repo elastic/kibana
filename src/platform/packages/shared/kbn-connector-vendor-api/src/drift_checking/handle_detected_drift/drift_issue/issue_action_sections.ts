@@ -141,22 +141,33 @@ export const actionsSection = (drift: ConnectorDrift, found: DriftConclusions): 
       }, so the request goes to the same place.`
     );
   }
-  const reasons = new Map<string, string[]>();
-  for (const action of notChecked) {
-    for (const { reason } of action.unmatched) {
-      const named = reasons.get(reason) ?? [];
-      if (!named.includes(action.action)) {
-        reasons.set(reason, [...named, action.action]);
+  // Per reason the manifest gives, the actions it covers: removed endpoints first, as they fail.
+  const removedReasons = new Map<string, string[]>();
+  const notInSpecReasons = new Map<string, string[]>();
+  for (const action of actions) {
+    for (const { reason, status } of action.unmatched) {
+      // Requests of a checked action that match no operation are problems of the run instead.
+      const byReason =
+        status === 'removed'
+          ? removedReasons
+          : notChecked.includes(action)
+            ? notInSpecReasons
+            : undefined;
+      const named = byReason?.get(reason) ?? [];
+      if (byReason && !named.includes(action.action)) {
+        byReason.set(reason, [...named, action.action]);
       }
     }
   }
-  for (const [reason, named] of reasons) {
-    legend.push(
-      `${ICONS['not-checked']} **Not in the spec** (${named
-        .map(code)
-        .join(', ')}): the manifest records why: _${reason}_`
+  const reasonLines = (byReason: Map<string, string[]>, label: string) =>
+    [...byReason].map(
+      ([reason, named]) =>
+        `${label} (${named.map(code).join(', ')}): the manifest records why: _${reason}_`
     );
-  }
+  legend.push(
+    ...reasonLines(removedReasons, `${ICONS.fails} **Removed by the vendor**`),
+    ...reasonLines(notInSpecReasons, `${ICONS['not-checked']} **Not in the spec**`)
+  );
   if (actions.length === 0) {
     return [];
   }

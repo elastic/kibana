@@ -40,7 +40,12 @@ const manifest: VendorApiManifest = {
     ],
     tags: [{ source: 'v1', method: 'get', path: '/tags', pagination: 'none' }],
   },
-  unmatched: { mute: [{ method: 'post', path: '/v1/mute', reason: 'Missing from the spec' }] },
+  unmatched: {
+    mute: [{ method: 'post', path: '/v1/mute', reason: 'Missing from the spec' }],
+    play: [
+      { method: 'post', path: '/v1/plays/{id}/run', reason: 'End of life', status: 'removed' },
+    ],
+  },
 };
 
 const withPagination = (pagination: unknown) => ({
@@ -103,6 +108,13 @@ describe('serializeManifest', () => {
       }),
     ],
     ['an unknown pagination value', withPagination('all')],
+    [
+      'an unknown unmatched status',
+      {
+        ...manifest,
+        unmatched: { mute: [{ method: 'post', path: '/mute', reason: 'Gone', status: 'gone' }] },
+      },
+    ],
   ])('rejects %s', (_, invalid) => {
     expect(() => serializeManifest(invalid as VendorApiManifest)).toThrow();
   });

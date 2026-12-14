@@ -142,6 +142,10 @@ export const reviewOfChange = (
   };
 };
 
+/** The requests of an action that the manifest records as calling an endpoint the vendor removed. */
+export const removedCallsOf = ({ unmatched }: ActionDrift): ActionDrift['unmatched'] =>
+  unmatched.filter(({ status }) => status === 'removed');
+
 // A newer version doesn't decide the outcome: moving to it is a connector update that can take a
 // while, and the connector's snapshots keep refreshing meanwhile. `surfaceDrift` opens its issue.
 export const outcomeOf = (drift: Omit<ConnectorDrift, 'outcome'>): DriftOutcome => {
@@ -150,6 +154,9 @@ export const outcomeOf = (drift: Omit<ConnectorDrift, 'outcome'>): DriftOutcome 
     drift.verdict !== 'healthy' ||
     (drift.staleCorrections ?? []).length > 0 ||
     (drift.actions ?? []).some(({ fieldChanges = [] }) => fieldChanges.length > 0) ||
+    // An endpoint the vendor removed before the connector was recorded is in no snapshot, so no
+    // spec change reports it; the manifest marking it keeps the issue open until it is fixed.
+    (drift.actions ?? []).some((action) => removedCallsOf(action).length > 0) ||
     Object.entries(drift.sources).some(
       ([source, { status, changes }]) =>
         status === 'unreachable' ||
