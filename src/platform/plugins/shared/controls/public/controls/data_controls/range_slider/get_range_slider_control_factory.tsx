@@ -66,7 +66,8 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
         state,
         parentApi,
         willHaveInitialFilter: hasSelection(state.value),
-        getInitialFilter: (dataSource) => buildFilter(dataSource, uuid, state),
+        getInitialFilter: (dataSource, fieldName) =>
+          buildFilter(dataSource, uuid, { ...state, field_name: fieldName }),
         editorStateManager,
       });
 
@@ -160,16 +161,13 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
           dataLoading$.next(isLoading);
         });
 
-      // Clear state when the field changes
-      const fieldChangedSubscription = combineLatest([
-        dataControlManager.api.fieldName$,
-        dataControlManager.api.dataViewId$,
-      ])
-        .pipe(skip(1))
-        .subscribe(() => {
+      // Clear state when the user picks another source or field
+      const fieldChangedSubscription = dataControlManager.internalApi.valuesSourceChange$.subscribe(
+        () => {
           editorStateManager.api.setStep(DEFAULT_RANGE_SLIDER_STATE.step);
           selections.setValue(undefined);
-        });
+        }
+      );
 
       const max$ = new BehaviorSubject<number | undefined>(undefined);
       const min$ = new BehaviorSubject<number | undefined>(undefined);

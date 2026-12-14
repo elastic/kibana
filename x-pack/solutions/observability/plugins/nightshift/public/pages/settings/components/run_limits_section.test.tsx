@@ -13,6 +13,7 @@ import type {
   RunQuotaSettingsUpdate,
   RunQuotasResponse,
 } from '@kbn/significant-events-plugin/common';
+import { NIGHTSHIFT_EBT_ACTIONS } from '../../../common/ebt_constants';
 import { useKibana } from '../../../hooks/use_kibana';
 import {
   useRunQuotas,
@@ -180,6 +181,24 @@ describe('RunLimitsSection', () => {
       expect(screen.getByTestId(`nightshiftRunLimitInput-${group}`)).toBeDisabled();
     }
     expect(screen.getByText('Deployment-wide privileges required')).toBeInTheDocument();
+  });
+
+  it('tags a label click only while the switch is enabled', () => {
+    const taggedActions: Array<string | null | undefined> = [];
+    const listener = (event: MouseEvent) =>
+      taggedActions.push(
+        (event.target as Element).closest('[data-ebt-action]')?.getAttribute('data-ebt-action')
+      );
+    document.addEventListener('click', listener);
+
+    const { unmount } = setup(response(), ['investigation']);
+    fireEvent.click(screen.getByText('Enforce daily limits'));
+    unmount();
+    setup(response({ canManage: false }), ['investigation']);
+    fireEvent.click(screen.getByText('Enforce daily limits'));
+    document.removeEventListener('click', listener);
+
+    expect(taggedActions).toEqual([NIGHTSHIFT_EBT_ACTIONS.TOGGLE_RUN_LIMIT, undefined]);
   });
 
   it('renders only the requested quota groups', () => {

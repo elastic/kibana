@@ -53,6 +53,18 @@ export const LIQUID_FILTERS = [
     example: '{{ "Hello World" | base64_encode }} => "SGVsbG8gV29ybGQ="',
   },
   {
+    name: 'base64url_decode',
+    description: 'Decodes a URL-safe base64 string',
+    insertText: 'base64url_decode',
+    example: '{{ "SGVsbG8gV29ybGQ" | base64url_decode }} => "Hello World"',
+  },
+  {
+    name: 'base64url_encode',
+    description: 'Encodes a string as URL-safe base64 without padding',
+    insertText: 'base64url_encode',
+    example: '{{ "Hello World" | base64url_encode }} => "SGVsbG8gV29ybGQ"',
+  },
+  {
     name: 'capitalize',
     description: 'Capitalizes the first letter of a string',
     insertText: 'capitalize',
@@ -91,9 +103,10 @@ export const LIQUID_FILTERS = [
   },
   {
     name: 'date',
-    description: 'Formats a date',
+    description:
+      'Formats a date. An optional second argument sets the timezone (an IANA name such as "Europe/Rome"); it defaults to the server timezone',
     insertText: 'date: "${1:%Y-%m-%d}"',
-    example: '{{ "now" | date: "%Y-%m-%d" }} => "2024-01-15"',
+    example: '{{ "now" | date: "%Y-%m-%d %H:%M", "Europe/Rome" }} => "2024-01-15 13:00"',
   },
   {
     name: 'date_to_long_string',

@@ -11,6 +11,7 @@ import {
   isValidPriority,
   validateIndexPattern,
   validateName,
+  validatePriority,
 } from './validation';
 
 describe('validateName', () => {
@@ -96,5 +97,18 @@ describe('isValidPriority', () => {
 
   it.each([-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])('rejects %p', (priority) => {
     expect(isValidPriority(priority)).toBe(false);
+  });
+});
+
+describe('validatePriority', () => {
+  it('accepts a valid priority', () => {
+    expect(validatePriority(5)).toBeUndefined();
+  });
+
+  it('says what a priority must be', () => {
+    expect(validatePriority(-1)).toEqual({
+      code: 'invalid',
+      message: 'Use a whole number of 0 or more.',
+    });
   });
 });
