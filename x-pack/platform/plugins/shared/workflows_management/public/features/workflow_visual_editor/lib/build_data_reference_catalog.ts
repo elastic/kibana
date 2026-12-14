@@ -234,24 +234,33 @@ const getArrayElementObject = (schema: z.ZodType): z.ZodObject | undefined => {
   return element && Object.keys(element.shape).length > 0 ? element : undefined;
 };
 
+/** The keys from the schema root to a list of objects, and the object its elements are. */
+interface ArrayElementObject {
+  readonly segments: readonly string[];
+  readonly element: z.ZodObject;
+}
+
+/** Identifies a path by its keys, which a dotted string cannot (`host.name` is one key or two). */
+const segmentsKey = (segments: readonly string[]): string => JSON.stringify(segments);
+
 /**
- * Relative path → element object, for every list of objects reachable through plain object properties. An object
+ * Keys → element object, for every list of objects reachable through plain object properties. An object
  * that holds itself (an Elasticsearch error has a `caused_by` that is an error) is not entered a second time.
  */
 const collectArrayElementObjects = (
   schema: z.ZodType,
-  prefix = '',
-  found = new Map<string, z.ZodObject>(),
+  prefix: readonly string[] = [],
+  found = new Map<string, ArrayElementObject>(),
   ancestors = new Set<z.ZodObject>()
-): Map<string, z.ZodObject> => {
+): Map<string, ArrayElementObject> => {
   const inner = unwrapSchema(schema);
   if (!(inner instanceof z.ZodObject) || ancestors.has(inner)) return found;
   ancestors.add(inner);
   for (const [key, property] of Object.entries(inner.shape as Record<string, z.ZodType>)) {
-    const path = prefix ? `${prefix}.${key}` : key;
+    const segments = [...prefix, key];
     const element = getArrayElementObject(property);
-    if (element) found.set(path, element);
-    else collectArrayElementObjects(property, path, found, ancestors);
+    if (element) found.set(segmentsKey(segments), { segments, element });
+    else collectArrayElementObjects(property, segments, found, ancestors);
   }
   ancestors.delete(inner);
   return found;
@@ -303,12 +312,25 @@ const schemaToItems = (
     return [arrayItem(pathPrefix, rootElement, originLabel, undefined, expanding)];
   }
   const arrayElements = collectArrayElementObjects(schema);
-  const extracted = extractSchemaPropertyPaths(schema, { includeMetadata: true }).filter(
-    ({ path }) => ![...arrayElements.keys()].some((arrayPath) => path.startsWith(`${arrayPath}.`))
-  );
+  const isInsideArray = (segments: readonly string[]) =>
+    [...arrayElements.values()].some(
+      (array) =>
+        segments.length > array.segments.length &&
+        array.segments.every((segment, index) => segments[index] === segment)
+    );
+  const extracted = extractSchemaPropertyPaths(schema, {
+    includeMetadata: true,
+    includeSegments: true,
+  })
+    .filter(({ segments = [] }) => !isInsideArray(segments))
+    .map(({ segments = [], displayType, type }) => ({ segments, displayType, type }));
   const entries = [
     ...extracted,
-    ...[...arrayElements.keys()].map((path) => ({ path, displayType: 'array', type: 'array' })),
+    ...[...arrayElements.values()].map(({ segments }) => ({
+      segments,
+      displayType: 'array',
+      type: 'array',
+    })),
   ];
   if (entries.length === 0) {
     return [
@@ -323,7 +345,7 @@ const schemaToItems = (
   interface Mutable {
     /** The Liquid path; a key that is not a plain identifier is written as `["key"]`. */
     path: string;
-    /** The dotted path of the keys from the schema root, as `arrayElements` is keyed. */
+    /** The keys from the schema root, as `arrayElements` is keyed. */
     schemaPath: string;
     key: string;
     typeLabel: string;
@@ -332,7 +354,7 @@ const schemaToItems = (
   const rootChildren = new Map<string, Mutable>();
 
   for (const entry of entries) {
-    const segments = entry.path.split('.');
+    const { segments } = entry;
     let cursor = rootChildren;
     let built = pathPrefix;
     for (let i = 0; i < segments.length; i++) {
@@ -342,7 +364,7 @@ const schemaToItems = (
       if (!node) {
         node = {
           path: built,
-          schemaPath: segments.slice(0, i + 1).join('.'),
+          schemaPath: segmentsKey(segments.slice(0, i + 1)),
           key: seg,
           typeLabel:
             i === segments.length - 1 ? (entry.displayType ?? String(entry.type)) : 'object',
@@ -358,8 +380,8 @@ const schemaToItems = (
 
   const toItems = (map: Map<string, Mutable>): DataReferenceItem[] =>
     Array.from(map.values()).map((node) => {
-      const element = arrayElements.get(node.schemaPath);
-      if (element) return arrayItem(node.path, element, originLabel, node.key, expanding);
+      const array = arrayElements.get(node.schemaPath);
+      if (array) return arrayItem(node.path, array.element, originLabel, node.key, expanding);
       const kids = toItems(node.children);
       return pathLeafItem({
         path: node.path,
@@ -725,7 +747,7 @@ const buildStepContextGroup = (stepScope: StepScopeSchemas): DataReferenceGroup 
     }
     const children = Object.entries(container.shape).map(([name, entry]) =>
       stepScopeItem({
-        path: `${key}.${name}`,
+        path: appendPathSegment(key, name),
         schema: entry as z.ZodType,
         originLabel,
         drillMembers: key === 'foreach' && name === 'item',
