@@ -40,6 +40,7 @@ import {
   DEFINITION_TITLE,
   DESCRIPTION_LABEL,
   DETAILS_DESCRIPTION,
+  DEFINITION_ERROR,
   FORM_TITLE,
   NAME_ERROR,
   NAME_LABEL,
@@ -112,6 +113,7 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
     const getTestId = useTestIdGenerator(testIdPrefix);
     const [hasBeenInputNameVisited, setHasBeenInputNameVisited] = useState(false);
     const [hasBeenOsVisited, setHasBeenOsVisited] = useState(false);
+    const [hasBeenDefinitionVisited, setHasBeenDefinitionVisited] = useState(false);
 
     const [hasNameError, setHasNameError] = useState(!item.name?.trim());
     const [hasOsError, setHasOsError] = useState(!(item.os_types?.length ?? 0));
@@ -134,6 +136,11 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
     const yaraEntry = useMemo((): CustomYaraSignatureEntry => {
       return (item.entries[0] || EMPTY_YARA_ENTRY) as CustomYaraSignatureEntry;
     }, [item.entries]);
+
+    const hasDefinitionEmptyError = useMemo(
+      () => yaraEntry.value.trim().length === 0,
+      [yaraEntry.value]
+    );
 
     const {
       errors: validationErrors,
@@ -228,6 +235,12 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
       },
       [notifyOfChange, yaraEntry]
     );
+
+    const handleOnSignatureBlur = useCallback(() => {
+      if (!hasBeenDefinitionVisited) {
+        setHasBeenDefinitionVisited(true);
+      }
+    }, [hasBeenDefinitionVisited]);
 
     const handleOnOsChange = useCallback(
       (selectedOptions: Array<EuiComboBoxOptionOption<OperatingSystem>>) => {
@@ -374,6 +387,7 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
           fullWidth
           isDisabled={disabled}
           data-test-subj={getTestId('signature-input-formRow')}
+          onBlur={handleOnSignatureBlur}
         >
           <EuiResizeObserver onResize={handleSignatureEditorResize}>
             {(resizeRef) => (
@@ -439,6 +453,9 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
         <EuiSpacer size="m" />
         {signatureEditor}
         <CustomYaraSignatureValidationMessages
+          emptyError={
+            hasDefinitionEmptyError && hasBeenDefinitionVisited ? DEFINITION_ERROR : undefined
+          }
           errors={validationErrors}
           warnings={validationWarnings}
           requestError={requestError}
