@@ -11,6 +11,7 @@ import {
   FACT_TYPE_PREFIX,
   RELATIONSHIP_KI_TYPE,
 } from '../../../../../common/dreaming';
+import { MAX_KI_TYPE_FILTER_LENGTH } from '../../../../../common/constants';
 import type { KiTypeCount } from '../../../../../common/http_api/ai_indices';
 
 /** The top level of the Knowledge documents tree, in display order. */
@@ -116,13 +117,28 @@ export const getKiTypeLabel = (type: string): string => {
   return toSentenceCase(name.length > 0 ? name : type);
 };
 
-/** The tree row of a document's type: documents without one sit under "No type". */
-export const getKiTreeType = (type: string | undefined): string =>
-  type === undefined || type.length === 0 ? UNTYPED_KI_TREE_TYPE : type;
+const typeEncoder = new TextEncoder();
+
+/**
+ * The tree row of a stored `type`, read the way the list reads it. A document opened on its own
+ * comes back as stored, so its type can be a list, null or another value. A list is placed under
+ * its lowest type; a missing, empty or over-long type puts the document under "No type".
+ */
+export const getKiTreeType = (type: unknown): string => {
+  const types = (Array.isArray(type) ? type : [type]).filter(
+    (value): value is string => typeof value === 'string'
+  );
+  const lowest = types.length > 0 ? [...types].sort()[0] : undefined;
+  return lowest === undefined ||
+    lowest.length === 0 ||
+    typeEncoder.encode(lowest).length > MAX_KI_TYPE_FILTER_LENGTH
+    ? UNTYPED_KI_TREE_TYPE
+    : lowest;
+};
 
 /** Where a type sits in the tree, such as `Entities` / `Service`. Undefined for relationships. */
 export const getKiTypePath = (
-  type: string | undefined
+  type: unknown
 ): { groupLabel: string; typeLabel: string } | undefined => {
   const groupId = getKiTypeGroupId(getKiTreeType(type));
   if (groupId === undefined) {

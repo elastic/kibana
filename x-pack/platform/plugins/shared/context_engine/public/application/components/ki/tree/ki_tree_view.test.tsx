@@ -246,6 +246,27 @@ describe('KiTreeView', () => {
     expect(getTypeItem('entity.alert')).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('opens a deep-linked document stored with several types under its lowest type', async () => {
+    mockGetKi.mockImplementation((_http: unknown, { kiId }: { kiId: string }) =>
+      Promise.resolve({
+        id: kiId,
+        document: {
+          id: kiId,
+          type: ['fact.glossary', 'entity.service'] as unknown as string,
+          title: 'Two types',
+          content: 'Body',
+        },
+      })
+    );
+    renderView(`/ai_index/sample-ki/knowledge_documents/${INDEX}?doc=entity.service-3`);
+
+    expect(await screen.findByTestId('contextKiViewerBreadcrumb')).toHaveTextContent(
+      'Entities / Service'
+    );
+    const docs = await within(getTypeItem('entity.service')).findAllByTestId('contextKiTreeDoc');
+    expect(docs[2]).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('has no Entities group when the AI index has no entity documents', async () => {
     mockListKiTypeCounts.mockResolvedValue({
       types: TYPE_COUNTS.types.filter(({ type }) => !type.startsWith('entity.')),
