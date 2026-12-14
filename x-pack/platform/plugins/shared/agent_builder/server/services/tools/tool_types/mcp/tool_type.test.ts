@@ -705,7 +705,7 @@ describe('MCP tool_type', () => {
         expect(schema.shape).toEqual({});
         expect(mockActionsClient.execute).not.toHaveBeenCalled();
         expect(mockLogger.warn).toHaveBeenCalledWith(
-          "Failed to list tools for MCP tool 'test_tool' on connector 'test-connector-id', falling back to an empty schema: " +
+          "Failed to list tools for MCP connector 'test-connector-id', falling back to an empty schema: " +
             `Connector 'test-connector-id' is not an MCP connector. Expected type '${MCP_CONNECTOR_TYPE_ID}', got '.pagerduty_mcp'`
         );
       });
@@ -758,8 +758,54 @@ describe('MCP tool_type', () => {
         expect(schema).toBeDefined();
         expect(mockFromJSONSchema).not.toHaveBeenCalled();
         expect(mockLogger.warn).toHaveBeenCalledWith(
-          "Failed to list tools for MCP tool 'test_tool' on connector 'test-connector-id', falling back to an empty schema: Connection failed"
+          "Failed to list tools for MCP connector 'test-connector-id', falling back to an empty schema: Connection failed"
         );
+      });
+
+      it('should call listTools once for all tools of a connector within a request', async () => {
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
+        mockActionsClient.execute.mockResolvedValue({ status: 'ok', data: mockToolsResponse });
+
+        const context = { request: mockRequest, spaceId: 'default' };
+        const first = await toolType.getDynamicProps(testConfig, context);
+        const second = await toolType.getDynamicProps(
+          { ...testConfig, tool_name: 'other_tool' },
+          context
+        );
+        const firstAgain = await toolType.getDynamicProps(testConfig, context);
+
+        await Promise.all([first.getSchema(), second.getSchema(), firstAgain.getSchema()]);
+
+        expect(mockActionsClient.execute).toHaveBeenCalledTimes(1);
+      });
+
+      it('should call listTools once per request when the connector fails', async () => {
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
+        mockActionsClient.execute.mockResolvedValue({ status: 'error', message: 'timed out' });
+
+        const context = { request: mockRequest, spaceId: 'default' };
+        const props = await Promise.all(
+          ['test_tool', 'other_tool', 'third_tool'].map((tool_name) =>
+            toolType.getDynamicProps({ ...testConfig, tool_name }, context)
+          )
+        );
+        await Promise.all(props.map((p) => p.getSchema()));
+
+        expect(mockActionsClient.execute).toHaveBeenCalledTimes(1);
+        expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+
+        // A new request retries.
+        const otherContext = { request: {} as KibanaRequest, spaceId: 'default' };
+        await (await toolType.getDynamicProps(testConfig, otherContext)).getSchema();
+        expect(mockActionsClient.execute).toHaveBeenCalledTimes(2);
       });
 
       it('should return empty schema when tool not found in listTools response', async () => {

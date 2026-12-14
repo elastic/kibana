@@ -272,31 +272,46 @@ export const getMcpToolType = ({
   security: SecurityServiceStart;
   logger: Logger;
 }): ToolTypeDefinition<ToolType.mcp, McpToolConfig, z.ZodObject<any>> => {
+  // One `listTools` call per connector per request, shared by every tool of that connector.
+  // Failures are cached too (as `undefined`), so an unreachable server costs one timeout per
+  // request instead of one per tool. Keyed on the request so entries are released with it.
+  const toolsByRequest = new WeakMap<
+    KibanaRequest,
+    Map<string, Promise<ListToolsResponse | undefined>>
+  >();
+
+  const getConnectorToolsOnce = ({
+    request,
+    connectorId,
+  }: {
+    request: KibanaRequest;
+    connectorId: string;
+  }): Promise<ListToolsResponse | undefined> => {
+    let byConnector = toolsByRequest.get(request);
+    if (!byConnector) {
+      byConnector = new Map();
+      toolsByRequest.set(request, byConnector);
+    }
+    let toolsPromise = byConnector.get(connectorId);
+    if (!toolsPromise) {
+      toolsPromise = listMcpTools({ actions, request, connectorId }).catch((error) => {
+        logger.warn(
+          `Failed to list tools for MCP connector '${connectorId}', falling back to an empty schema: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        return undefined;
+      });
+      byConnector.set(connectorId, toolsPromise);
+    }
+    return toolsPromise;
+  };
+
   return {
     toolType: ToolType.mcp,
     getDynamicProps: (config, { request }) => {
-      // Memoize the listTools call so repeated getSchema() invocations don't
-      // each pay a full connector round-trip.
-      let toolsPromise: Promise<ListToolsResponse | undefined> | undefined;
-      const getToolsOnce = () => {
-        if (!toolsPromise) {
-          toolsPromise = listMcpTools({
-            actions,
-            request,
-            connectorId: config.connector_id,
-          }).catch((error) => {
-            logger.warn(
-              `Failed to list tools for MCP tool '${config.tool_name}' on connector '${
-                config.connector_id
-              }', falling back to an empty schema: ${
-                error instanceof Error ? error.message : String(error)
-              }`
-            );
-            return undefined;
-          });
-        }
-        return toolsPromise;
-      };
+      const getToolsOnce = () =>
+        getConnectorToolsOnce({ request, connectorId: config.connector_id });
 
       return {
         getHandler: () => {
