@@ -8,7 +8,7 @@
  */
 
 import type { InvalidateAPIKeyResult } from '../authentication/api_keys/api_keys';
-import { isMissingApiKey, isRevokedApiKey } from './errors';
+import { isExpiredApiKey, isMissingApiKey, isRevokedApiKey } from './errors';
 
 const createResult = (errorCode?: string): InvalidateAPIKeyResult => ({
   invalidated_api_keys: [],
@@ -52,5 +52,23 @@ describe('isRevokedApiKey', () => {
 
   it('returns false for generic exception type', () => {
     expect(isRevokedApiKey(createResult('exception'))).toBe(false);
+  });
+});
+
+describe('isExpiredApiKey', () => {
+  it('returns true when error code is 0xE436AE (APIKEY_EXPIRED)', () => {
+    expect(isExpiredApiKey(createResult('0xE436AE'))).toBe(true);
+  });
+
+  it('returns false for a different error code', () => {
+    expect(isExpiredApiKey(createResult('0xD38358'))).toBe(false);
+  });
+
+  it('returns false when there are no error details', () => {
+    expect(isExpiredApiKey(createResult())).toBe(false);
+  });
+
+  it('returns false for generic exception type', () => {
+    expect(isExpiredApiKey(createResult('exception'))).toBe(false);
   });
 });

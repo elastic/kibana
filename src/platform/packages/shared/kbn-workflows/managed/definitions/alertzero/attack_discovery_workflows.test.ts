@@ -92,6 +92,9 @@ interface YamlWorkflow {
         {
           type?: string;
           maxLength?: number;
+          minimum?: number;
+          maximum?: number;
+          default?: unknown;
           enum?: string[];
           properties?: Record<string, unknown>;
           additionalProperties?: boolean;
@@ -341,6 +344,43 @@ describe('Attack Discovery worker chain', () => {
 
     it('looks back over the schedule interval', () => {
       expect(asInputs(run).lookback).toBe('{{ inputs.schedule_interval }}');
+    });
+
+    describe('optional batch_size', () => {
+      const manual = worker.triggers?.find((trigger) => trigger.type === 'manual');
+      const batchSizeInput = manual?.inputs?.properties?.batch_size;
+      const forwarded = (inputs: Record<string, unknown>): unknown =>
+        createWorkflowLiquidEngine().evalValueSync(
+          String(asInputs(run).batch_size)
+            .replace(/^\$?\{\{/, '')
+            .replace(/\}\}$/, '')
+            .trim(),
+          { inputs }
+        );
+
+      it('accepts batch_size on the runner within the same bounds as the child', () => {
+        expect({
+          type: batchSizeInput?.type,
+          minimum: batchSizeInput?.minimum,
+          maximum: batchSizeInput?.maximum,
+        }).toEqual({ type: 'integer', minimum: 50, maximum: 1000 });
+      });
+
+      it('does not require batch_size', () => {
+        expect(manual?.inputs?.required).not.toContain('batch_size');
+      });
+
+      it('has no default of its own, so the child default applies when unset', () => {
+        expect(batchSizeInput?.default).toBeUndefined();
+      });
+
+      it('forwards a set batch_size to the child unchanged', () => {
+        expect(forwarded({ schedule_interval: '1h', batch_size: 50 })).toBe(50);
+      });
+
+      it('forwards nothing when batch_size is unset', () => {
+        expect(forwarded({ schedule_interval: '1h' })).toBeUndefined();
+      });
     });
 
     it('reads one minute past the lookback so a tick covers the seam', () => {
@@ -1894,10 +1934,23 @@ describe('Attack Discovery worker chain', () => {
         );
       });
 
-      it('distinguishes an expiry by the status axis', () => {
-        expect(String(decision?.with?.expired)).toContain(
-          "steps.escalation_gate.output.status == 'expired'"
-        );
+      // `aborted` means the gate stopped before its deadline: nobody decided it either, so
+      // it takes the expired arm too.
+      it.each([
+        ['expired', true],
+        ['aborted', true],
+        ['succeeded', false],
+        ['no_action', false],
+      ])('distinguishes an expiry by the status axis: %s is %s', (status, expected) => {
+        expect(
+          createWorkflowLiquidEngine().evalValueSync(
+            String(decision?.with?.expired)
+              .replace(/^\$\{\{/, '')
+              .replace(/\}\}$/, '')
+              .trim(),
+            { steps: { escalation_gate: { output: { status } } } }
+          )
+        ).toBe(expected);
       });
 
       // An approval whose handoff failed reports `approved` + `failed`, which is not
@@ -2822,6 +2875,24 @@ describe('Attack Discovery worker chain', () => {
       }
     );
 
+    // `aborted` takes the expired arm, but the note names it, as the proposal card does.
+    it.each([
+      ['expired', 'The escalation proposal expired with no decision.'],
+      ['aborted', 'The escalation proposal was aborted: its gate stopped before the deadline.'],
+    ])('records a %s escalation gate in its own words', (status, expected) => {
+      const inputs = stepIn(reviewSteps, 'journal_decision_recorded')?.with?.inputs as
+        | { message?: string }
+        | undefined;
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(String(inputs?.message), {
+        steps: {
+          escalation_gate: { output: { status } },
+          record_decision: { output: { approved: false, declined: false, expired: true } },
+        },
+      });
+
+      expect(rendered.trim()).toBe(expected);
+    });
+
     it('renders a missed attach without calling the earlier investigation a false positive', () => {
       const inputs = stepIn(reviewSteps, 'journal_related_investigation')?.with?.inputs as
         | { message?: string }
@@ -3655,6 +3726,12 @@ describe('Attack Discovery worker chain', () => {
           'a proposal nobody decided',
           { approved: false, declined: false, expired: true },
           { status: 'expired' },
+        ],
+        [
+          'aborted',
+          'a proposal whose gate stopped before the deadline',
+          { approved: false, declined: false, expired: true },
+          { status: 'aborted' },
         ],
         [
           'approved_action_failed',

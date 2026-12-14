@@ -23,6 +23,7 @@ import {
 } from '../../../../common/sessions';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import type { Formatters } from '../../../hooks/use_formatters';
+import { ANONYMOUS_USER } from '../../../labels';
 import { FacetFilter } from '../../../components/facet_filter';
 import { SingleSelectFilter } from '../../../components/single_select_filter';
 import { useDebouncedText } from '../../../hooks/use_debounced_text';
@@ -114,6 +115,7 @@ export function SessionsFilters({
   sessionsWithFailedRequests,
   sessionsWithFrustration,
   sessionsWithReplay,
+  sessionsWithoutUser,
   hasActiveFilters,
   isLoading,
   formatters,
@@ -128,6 +130,7 @@ export function SessionsFilters({
   sessionsWithFailedRequests: number | undefined;
   sessionsWithFrustration: number | undefined;
   sessionsWithReplay: number | undefined;
+  sessionsWithoutUser: number | undefined;
   hasActiveFilters: boolean;
   isLoading: boolean;
   formatters: Formatters;
@@ -232,6 +235,19 @@ export function SessionsFilters({
             {i18n.translate('xpack.digitalExperience.sessions.filters.withReplayLabel', {
               defaultMessage: 'Has replay',
             })}
+          </EuiFilterButton>
+          <EuiFilterButton
+            data-test-subj="digitalExperienceSessionsWithoutUserFilter"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+              element: SESSIONS_EBT_ELEMENTS.WITHOUT_USER_FILTER,
+            })}
+            withNext
+            hasActiveFilters={state.withoutUser}
+            numFilters={sessionsWithoutUser}
+            onClick={() => onChange({ withoutUser: state.withoutUser ? undefined : 'true' })}
+          >
+            {ANONYMOUS_USER}
           </EuiFilterButton>
           <SingleSelectFilter
             data-test-subj="digitalExperienceSessionsDurationFilter"

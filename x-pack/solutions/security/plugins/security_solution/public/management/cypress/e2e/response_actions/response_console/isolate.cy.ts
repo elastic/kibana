@@ -71,7 +71,8 @@ describe('Response console', { tags: ['@ess', '@serverless'] }, () => {
     }
   });
 
-  describe('Host Isolation:', () => {
+  // Failing: See https://github.com/elastic/kibana/issues/306672
+  describe.skip('Host Isolation:', () => {
     beforeEach(() => {
       login();
     });

@@ -11,6 +11,7 @@ import { getHttp } from '../kibana_services';
 import type { MapReadResponseBody } from '../../server/api/read';
 import type { MapCreateRequestBody, MapCreateResponseBody } from '../../server/api/create';
 import type { MapUpdateRequestBody, MapUpdateResponseBody } from '../../server/api/update';
+import type { MapSearchRequestParams, MapSearchResponseBody } from '../../server/api/search';
 
 export interface MapResolve {
   outcome: SavedObjectsResolveResponse['outcome'] | undefined;
@@ -21,6 +22,12 @@ export interface MapResolve {
 export type ReadBodyWithResolve = MapReadResponseBody & { resolve: MapResolve };
 
 export const mapsLibraryClient = {
+  search: async (params: MapSearchRequestParams = {}): Promise<MapSearchResponseBody> => {
+    return await getHttp().get<MapSearchResponseBody>(MAPS_API_PATH, {
+      version: MAP_API_VERSION,
+      query: params,
+    });
+  },
   get: async (id: string): Promise<ReadBodyWithResolve> => {
     const { body, response } = await getHttp().get<MapReadResponseBody>(
       `${MAPS_API_PATH}/${encodeURIComponent(id)}`,

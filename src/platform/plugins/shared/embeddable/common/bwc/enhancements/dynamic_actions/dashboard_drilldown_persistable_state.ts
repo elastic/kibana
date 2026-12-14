@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/types';
 import type { SerializedAction, SerializedEvent } from './types';
 
 export const EMBEDDABLE_TO_DASHBOARD_DRILLDOWN = 'DASHBOARD_TO_DASHBOARD_DRILLDOWN';
@@ -18,7 +18,7 @@ export const generateRefName = (eventId: string) =>
 export const dashboardDrilldownPersistableState = {
   extract: (state: SerializedEvent) => {
     const action = state.action as SerializedAction<{ dashboardId?: string }>;
-    const references: Reference[] = action.config.dashboardId
+    const references: SavedObjectReference[] = action.config.dashboardId
       ? [
           {
             name: generateRefName(state.eventId),
@@ -41,7 +41,7 @@ export const dashboardDrilldownPersistableState = {
       references,
     };
   },
-  inject: (state: SerializedEvent, references: Reference[]) => {
+  inject: (state: SerializedEvent, references: SavedObjectReference[]) => {
     const refName = generateRefName(state.eventId);
     const ref = references.find((r) => r.name === refName);
     return ref

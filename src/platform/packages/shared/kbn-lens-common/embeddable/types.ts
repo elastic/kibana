@@ -29,6 +29,7 @@ import type { AllowedXYOverrides } from '@kbn/expression-xy-plugin/common';
 import type { AllowedPartitionOverrides } from '@kbn/expression-partition-vis-plugin/common';
 import type { AllowedGaugeOverrides } from '@kbn/expression-gauge-plugin/common';
 import type { Reference } from '@kbn/content-management-utils';
+import type { PublishesDiscoverParams } from '@kbn/discover-utils';
 import type {
   PublishesDataSources,
   PublishingSubject,
@@ -159,7 +160,7 @@ interface LensWithReferences {
   references?: Reference[];
 }
 
-export interface ViewInDiscoverCallbacks extends LensApiProps {
+export interface ViewInDiscoverCallbacks extends LensApiProps, PublishesDiscoverParams {
   canViewUnderlyingData$: PublishingSubject<boolean>;
   loadViewUnderlyingData: () => void;
   getViewUnderlyingDataArgs: () => ViewUnderlyingDataArgs | undefined;
