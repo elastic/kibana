@@ -488,6 +488,12 @@ export const reviewOfChange = (
           )
         )
       : [];
+    // A shared schema removed on its own reaches no action: what an operation the actions call
+    // loses with it, oasdiff reports as a change to that operation. Azure moving its schemas into
+    // common-types removes a dozen at a time.
+    if (change.id === 'api-schema-removed' && change.operation === undefined) {
+      return { needsReview: false, actions: [] };
+    }
     if (callers.length === 0) {
       return { needsReview: !verifiedBy(change, passes, fieldsCompared), actions: [] };
     }
