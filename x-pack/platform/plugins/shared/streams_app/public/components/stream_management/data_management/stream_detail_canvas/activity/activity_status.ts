@@ -28,6 +28,16 @@ export const ACTIVITY_STATUS = {
 export type ActivityStatus = (typeof ACTIVITY_STATUS)[keyof typeof ACTIVITY_STATUS];
 
 /**
+ * Whether a down unit makes a node red. A source is counted by the ingest collector, apart from
+ * the unit, so the health of the unit does not change it.
+ */
+export const isUnitDownForComponent = (
+  componentKind: ComponentWithActivityKind,
+  health: UnitHealth
+): boolean =>
+  componentKind !== COMPONENT_WITH_ACTIVITY_KIND.source && health === LIVENESS_STATE.down;
+
+/**
  * The status of a node, from the health of the unit, the activity the stats show, and whether the
  * node is still waiting for its first activity after a save. Exactly one status matches any input.
  *
@@ -56,9 +66,11 @@ export const deriveActivityStatus = ({
   isAwaitingActivity: boolean;
 }): ActivityStatus => {
   const isUnitComponent = componentKind !== COMPONENT_WITH_ACTIVITY_KIND.source;
-  const isUnitDown = isUnitComponent && health === LIVENESS_STATE.down;
 
-  if (isUnitDown || activity.state === NODE_ACTIVITY_STATE.error) {
+  if (
+    isUnitDownForComponent(componentKind, health) ||
+    activity.state === NODE_ACTIVITY_STATE.error
+  ) {
     return ACTIVITY_STATUS.somethingWentWrong;
   }
 

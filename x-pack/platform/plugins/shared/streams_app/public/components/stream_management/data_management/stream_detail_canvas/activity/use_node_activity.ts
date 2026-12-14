@@ -6,8 +6,13 @@
  */
 
 import { useUnitHealth } from '../../../../unit_stats/unit_health/unit_health_provider';
-import { ACTIVITY_STATUS, deriveActivityStatus, type ActivityStatus } from './activity_status';
-import type { ActivityError } from './activity_status_line';
+import {
+  ACTIVITY_STATUS,
+  deriveActivityStatus,
+  isUnitDownForComponent,
+  type ActivityStatus,
+} from './activity_status';
+import { UNIT_NOT_DETECTED_ERROR, type ActivityError } from './activity_status_line';
 import type { ComponentWithActivityKind } from './component_with_activity_kind';
 import { NODE_ACTIVITY_STATE, type NodeActivityState } from './node_activity_state';
 import { useIsAwaitingActivity } from './use_is_awaiting_activity';
@@ -23,7 +28,7 @@ interface UseNodeActivityParams {
 interface NodeActivity {
   /** Unset when the node has nothing to measure, so it shows no status. */
   status: ActivityStatus | undefined;
-  /** The code and the reason of a failed measurement. */
+  /** Why the node went wrong: a down unit, or the code and the reason of a failed measurement. */
   error: ActivityError | undefined;
   isRunning: boolean;
   isNoData: boolean;
@@ -60,12 +65,18 @@ export const useNodeActivity = ({
 
   const status = deriveActivityStatus({ componentKind, health, activity, isAwaitingActivity });
 
+  // A down unit is the cause, so it is the reason shown even when the stats failed as well.
+  const getError = (): ActivityError | undefined => {
+    if (isUnitDownForComponent(componentKind, health)) return UNIT_NOT_DETECTED_ERROR;
+    if (activity.state === NODE_ACTIVITY_STATE.error) {
+      return { code: activity.code, reason: activity.reason };
+    }
+    return undefined;
+  };
+
   return {
     status,
-    error:
-      activity.state === NODE_ACTIVITY_STATE.error
-        ? { code: activity.code, reason: activity.reason }
-        : undefined,
+    error: getError(),
     isRunning: status === ACTIVITY_STATUS.running,
     isNoData: status === ACTIVITY_STATUS.noData,
   };

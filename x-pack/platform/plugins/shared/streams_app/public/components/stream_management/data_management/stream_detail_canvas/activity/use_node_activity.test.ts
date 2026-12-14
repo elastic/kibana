@@ -11,6 +11,7 @@ import {
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
 import { ACTIVITY_STATUS, type ActivityStatus } from './activity_status';
+import { UNIT_NOT_DETECTED_ERROR } from './activity_status_line';
 import {
   COMPONENT_WITH_ACTIVITY_KIND,
   type ComponentWithActivityKind,
@@ -119,9 +120,25 @@ describe('useNodeActivity', () => {
     });
   });
 
-  it('returns no error when the measurement did not fail, even if the unit is down', () => {
+  it('returns no error when the measurement did not fail and the unit is not down', () => {
+    expect(renderActivity(NODE_ACTIVITY_DATA).error).toBeUndefined();
+  });
+
+  it.each([
+    ['data', NODE_ACTIVITY_DATA],
+    ['a failed measurement', FAILED],
+  ])('returns the unit not detected reason for %s when the unit is down', (_d, activity) => {
+    expect(renderActivity(activity, { health: LIVENESS_STATE.down }).error).toEqual(
+      UNIT_NOT_DETECTED_ERROR
+    );
+  });
+
+  it('returns no unit reason for a source when the unit is down', () => {
     expect(
-      renderActivity(NODE_ACTIVITY_DATA, { health: LIVENESS_STATE.down }).error
+      renderActivity(NODE_ACTIVITY_DATA, {
+        health: LIVENESS_STATE.down,
+        componentKind: COMPONENT_WITH_ACTIVITY_KIND.source,
+      }).error
     ).toBeUndefined();
   });
 
