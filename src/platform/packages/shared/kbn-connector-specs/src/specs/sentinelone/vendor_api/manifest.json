@@ -1,5 +1,25 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "end": "null",
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "nextPath": "pagination.nextCursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/web/api/v2.1/agents",
+        "source": "s1"
+      }
+    ],
     "abortScan": [
       {
         "method": "post",

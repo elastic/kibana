@@ -8,7 +8,7 @@
  */
 
 import type { SerializableRecord } from '@kbn/utility-types';
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/types';
 import { dynamicActionsPersistableState } from './dynamic_actions/dynamic_action_enhancement';
 import type { DynamicActionsState } from './dynamic_actions/types';
 
@@ -28,7 +28,7 @@ export const enhancementsPersistableState = {
       references,
     };
   },
-  inject: (enhancementsState: SerializableRecord, references: Reference[]) => {
+  inject: (enhancementsState: SerializableRecord, references: SavedObjectReference[]) => {
     return enhancementsState?.dynamicActions
       ? {
           dynamicActions: dynamicActionsPersistableState.inject(
