@@ -277,7 +277,9 @@ const TYPE_LABEL = `CASE(${TYPE_COLUMNS.map(
  * The elements with the most signals of the given types, by type and page, with their sessions and
  * their signals per click on the element, which can pass 1 as a click can have several. The clicks
  * are the element's on the page, whatever the type of the signal. A click event may carry only the
- * route of its page, not its URL, so the page is matched by route, else by the path of the URL.
+ * route of its page, not its URL: the clicks of the page are used when there are any, else those
+ * of its route, with the signals of the route, so that a click count and a signal count are always
+ * of the same pages.
  */
 export const topActionsQuery = (
   params: FrustrationQueryParams,
@@ -286,14 +288,21 @@ export const topActionsQuery = (
   `${applicationEvents(params)}
   AND ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList([...events, ...CLICK_EVENTS])})
 | EVAL ${PAGE_EVAL}, element = ${SOURCE_CSS_SELECTOR_FIELD},
-       click_page = COALESCE(TO_STRING(${SOURCE_URL_TEMPLATE_FIELD}), page)
-| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clickList}) BY click_page, element
+       route = COALESCE(TO_STRING(${SOURCE_URL_TEMPLATE_FIELD}), page),
+       type = ${TYPE_LABEL}
+| INLINE STATS page_clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clickList}) BY page, element
+| INLINE STATS route_clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clickList}) BY route, element
 | WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList(events)})
+| INLINE STATS route_signals = COUNT(*) BY route, type, element
 | STATS signals = COUNT(*),
         sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${NON_EMPTY_SESSION},
-        clicks = MAX(clicks)
-    BY type = ${TYPE_LABEL}, element, page
-| EVAL per_click = CASE(clicks > 0, TO_DOUBLE(signals) / clicks)
+        page_clicks = MAX(page_clicks),
+        route_clicks = MAX(route_clicks),
+        route_signals = MAX(route_signals)
+    BY type, element, page
+| EVAL per_click = CASE(
+    page_clicks > 0, TO_DOUBLE(signals) / page_clicks,
+    route_clicks > 0, TO_DOUBLE(route_signals) / route_clicks)
 | SORT signals DESC, page, element, type
 | LIMIT ${TOP_ACTIONS}`;
 

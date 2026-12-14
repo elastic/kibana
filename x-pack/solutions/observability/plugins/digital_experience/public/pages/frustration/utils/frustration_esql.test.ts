@@ -383,7 +383,7 @@ describe('frustration ES|QL', () => {
       const query = topActionsQuery(params);
       const clicks = CLICK_EVENTS.map((event) => `"${event}"`).join(', ');
       expect(query).toContain(
-        `| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clicks}) BY click_page, element\n| WHERE ${SOURCE_EVENT_NAME_FIELD} IN ("${FRUSTRATION_EVENTS.join(
+        `| INLINE STATS page_clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clicks}) BY page, element\n| INLINE STATS route_clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clicks}) BY route, element\n| WHERE ${SOURCE_EVENT_NAME_FIELD} IN ("${FRUSTRATION_EVENTS.join(
           '", "'
         )}")`
       );
@@ -401,12 +401,20 @@ describe('frustration ES|QL', () => {
     it('groups by labeled type, element and page, with sessions and the signals per click', () => {
       const query = topActionsQuery(params);
       expect(query).toContain(
-        `BY type = CASE(${SOURCE_EVENT_NAME_FIELD} == "${EVENT_RAGE_CLICK}", "Rage", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_DEAD_CLICK}", "Dead", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_ERROR_CLICK}", "Error"), element, page`
+        `type = CASE(${SOURCE_EVENT_NAME_FIELD} == "${EVENT_RAGE_CLICK}", "Rage", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_DEAD_CLICK}", "Dead", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_ERROR_CLICK}", "Error")`
       );
+      expect(query).toContain('BY type, element, page');
       expect(query).toContain(`sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE`);
-      expect(query).toContain('clicks = MAX(clicks)');
-      expect(query).toContain('EVAL per_click = CASE(clicks > 0, TO_DOUBLE(signals) / clicks)');
+      expect(query).toContain('page_clicks = MAX(page_clicks)');
       expect(query).toContain('| SORT signals DESC, page, element, type\n| LIMIT 20');
+    });
+
+    it('divides by the clicks of the page, else the signals of the route by the clicks of the route', () => {
+      const query = topActionsQuery(params);
+      expect(query).toContain('| INLINE STATS route_signals = COUNT(*) BY route, type, element');
+      expect(query).toContain(
+        'page_clicks > 0, TO_DOUBLE(signals) / page_clicks,\n    route_clicks > 0, TO_DOUBLE(route_signals) / route_clicks)'
+      );
     });
 
     it('keeps the signals of the given type only', () => {

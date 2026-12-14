@@ -6,6 +6,7 @@
  */
 
 import type { DashboardPanel, DashboardSection } from '@kbn/as-code-dashboard-schema';
+import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { MARKDOWN_EMBEDDABLE_TYPE } from '@kbn/dashboard-markdown-schemas';
 import { i18n } from '@kbn/i18n';
 import type { TextBasedLayer } from '@kbn/lens-common';
@@ -389,7 +390,7 @@ const OPEN_SESSIONS_LABEL = i18n.translate(
  * are in the order of the table's columns, so the indices are those of its element and page.
  */
 const sessionsDrilldown = (
-  serviceName: string,
+  { serviceName, environment }: Pick<FrustrationQueryParams, 'serviceName' | 'environment'>,
   { element, page }: { element: number; page: number }
 ): SessionsDrilldown => ({
   type: 'url_drilldown',
@@ -398,8 +399,12 @@ const sessionsDrilldown = (
   url: [
     `{{kibanaUrl}}/app/${DIGITAL_EXPERIENCE_FEATURE_ID}/${encodeURIComponent(serviceName)}/sessions`,
     `?source=otel&withFrustration=true`,
+    // No environment, or all of them, is every environment on the Sessions page too
+    environment && environment !== ENVIRONMENT_ALL_VALUE
+      ? `&environment=${encodeURIComponent(environment)}`
+      : '',
     `&frustrationTarget={{encodeURIComponent event.values.[${element}]}}&frustrationPage={{encodeURIComponent event.values.[${page}]}}`,
-    `&rangeFrom={{context.panel.timeRange.from}}&rangeTo={{context.panel.timeRange.to}}`,
+    `&rangeFrom={{encodeURIComponent context.panel.timeRange.from}}&rangeTo={{encodeURIComponent context.panel.timeRange.to}}`,
   ].join(''),
   // The values are encoded by the template: encoding the URL would leave a `#` of a selector in it
   encode_url: false,
@@ -419,8 +424,13 @@ const topActionsPanel = (
     signalsLabel = SIGNALS_LABEL,
     showType,
     color,
-    serviceName,
-  }: { signalsLabel?: string; showType: boolean; color?: string; serviceName: string }
+    queryParams,
+  }: {
+    signalsLabel?: string;
+    showType: boolean;
+    color?: string;
+    queryParams: Pick<FrustrationQueryParams, 'serviceName' | 'environment'>;
+  }
 ): FrustrationPanelConfig => {
   const page = textRow(
     'page',
@@ -449,7 +459,7 @@ const topActionsPanel = (
     title,
     grid: { ...grid, h: GRID_TABLE_HEIGHT },
     drilldowns: [
-      sessionsDrilldown(serviceName, showType ? { element: 1, page: 2 } : { element: 1, page: 0 }),
+      sessionsDrilldown(queryParams, showType ? { element: 1, page: 2 } : { element: 1, page: 0 }),
     ],
     config: {
       type: 'data_table',
@@ -594,7 +604,7 @@ const overviewSection = (
       }),
       topActionsQuery(params),
       { x: 0, y: GRID_ROW_HEIGHT + GRID_CHART_HEIGHT, w: GRID_COLUMNS },
-      { showType: true, serviceName: params.serviceName }
+      { showType: true, queryParams: params }
     ),
   ],
 });
@@ -644,7 +654,7 @@ const typeSection = (
         signalsLabel: title,
         showType: false,
         color: colors?.[type],
-        serviceName: params.serviceName,
+        queryParams: params,
       }
     ),
     ...(type === 'error' ? [exceptionsPanel(errorClicksQuery(params), GRID_TABLE_HEIGHT)] : []),
