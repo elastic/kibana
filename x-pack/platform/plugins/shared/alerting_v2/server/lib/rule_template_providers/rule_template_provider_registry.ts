@@ -6,7 +6,7 @@
  */
 
 import { injectable } from 'inversify';
-import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
+import { ruleTemplateResponseSchema, type RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 import { ALERTING_LOG_CODES } from '../errors/error_codes';
 import type { LoggerServiceContract } from '../services/logger_service/logger_service';
 import type { RuleTemplateProvider, RuleTemplateProviderContext } from './types';
@@ -35,23 +35,56 @@ export class RuleTemplateProviderRegistry {
       return [];
     }
 
+    const providers = Array.from(this.providers.values());
     const settled = await Promise.allSettled(
-      Array.from(this.providers.values()).map(async (provider) => ({
-        providerId: provider.id,
-        templates: await provider.getTemplates(context),
-      }))
+      providers.map((provider) => provider.getTemplates(context))
     );
 
     const resolved: RuleTemplateResponse[] = [];
-    for (const outcome of settled) {
-      if (outcome.status === 'fulfilled') {
-        resolved.push(...outcome.value.templates);
-      } else {
+    const seenIds = new Set<string>();
+
+    for (let i = 0; i < settled.length; i++) {
+      const outcome = settled[i];
+      const provider = providers[i];
+
+      if (outcome.status === 'rejected') {
         logger?.warn({
           code: ALERTING_LOG_CODES.RULE_TEMPLATE_PROVIDER_FAILED,
           message: 'Failed to resolve rule templates from provider',
+          labels: { resource: provider.id },
           error: outcome.reason,
         });
+        continue;
+      }
+
+      for (const candidate of outcome.value) {
+        const parsed = ruleTemplateResponseSchema.safeParse(candidate);
+        if (!parsed.success) {
+          const candidateId =
+            typeof candidate?.id === 'string' && candidate.id.length > 0 ? candidate.id : undefined;
+          logger?.warn({
+            code: ALERTING_LOG_CODES.RULE_TEMPLATE_VALIDATION_FAILED,
+            message: 'Rule template from provider failed schema validation',
+            labels: {
+              resource: provider.id,
+              ...(candidateId ? { rule_template_id: candidateId } : {}),
+            },
+            error: parsed.error,
+          });
+          continue;
+        }
+
+        if (seenIds.has(parsed.data.id)) {
+          logger?.warn({
+            code: ALERTING_LOG_CODES.RULE_TEMPLATE_PROVIDER_FAILED,
+            message: 'Duplicate rule template id returned by provider; skipping duplicate',
+            labels: { resource: provider.id, rule_template_id: parsed.data.id },
+          });
+          continue;
+        }
+
+        seenIds.add(parsed.data.id);
+        resolved.push(parsed.data);
       }
     }
     return resolved;

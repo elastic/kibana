@@ -35,7 +35,7 @@ import { useCreateActionPolicyDisabledReason } from './use_create_action_policy_
 import { useCreateRule } from './use_create_rule';
 import { useUpdateRule } from './use_update_rule';
 
-const templateToSyntheticRule = (template: RuleTemplateResponse): RuleApiResponse => ({
+export const templateToSyntheticRule = (template: RuleTemplateResponse): RuleApiResponse => ({
   ...template.rule,
   // `null` is the write-side way to say "no delays"; a rule read back never carries it.
   state_transition: template.rule.state_transition ?? undefined,
@@ -318,16 +318,26 @@ export const useComposeDiscoverFlyout = ({
     (template: RuleTemplateResponse) => {
       const rule = templateToSyntheticRule(template);
       const nextSource: FlyoutSource = { kind: 'template', template, rule };
-      const result = resolveBuilderMode(rule);
-      if (result !== 'esql' && result !== 'esql-fallback') {
-        setSource(nextSource);
-        setFlyoutMode('create');
-        setBuilderType(result.builderType);
-        setInitialBuilderState(result.initialBuilderState);
-        openSession('create');
-      } else {
-        openSourceInEsql(nextSource, 'create');
+      const open = () => {
+        const result = resolveBuilderMode(rule);
+        if (result !== 'esql' && result !== 'esql-fallback') {
+          setSource(nextSource);
+          setFlyoutMode('create');
+          setBuilderType(result.builderType);
+          setInitialBuilderState(result.initialBuilderState);
+          openSession('create');
+        } else {
+          openSourceInEsql(nextSource, 'create');
+        }
+      };
+
+      const requestedBuilderType = template.rule.metadata.builder?.type;
+      if (requestedBuilderType && !ruleBuilderRegistry.has(requestedBuilderType)) {
+        void applyRuleBuilderRegistrations().then(open);
+        return;
       }
+
+      open();
     },
     [resolveBuilderMode, openSourceInEsql, openSession]
   );

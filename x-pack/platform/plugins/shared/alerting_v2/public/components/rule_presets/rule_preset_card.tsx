@@ -41,7 +41,7 @@ export const RulePresetCard: React.FC<RulePresetCardProps> = ({
       titleElement="h4"
       titleSize="xs"
       title={name}
-      icon={<EuiIcon type="apmApp" size="l" aria-hidden={true} />}
+      icon={<EuiIcon type="document" size="l" aria-hidden={true} />}
       onClick={onSelect}
       data-test-subj={`rulePresetCard-${template.id}`}
       description={description}

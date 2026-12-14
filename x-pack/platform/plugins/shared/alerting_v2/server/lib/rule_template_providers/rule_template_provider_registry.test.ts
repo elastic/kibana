@@ -10,21 +10,20 @@ import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 import { createLoggerService } from '../services/logger_service/logger_service.mock';
 import { RuleTemplateProviderRegistry } from './rule_template_provider_registry';
 
-const makeTemplate = (id: string, name: string): RuleTemplateResponse =>
-  ({
-    id,
-    engine: 'v2',
-    rule: {
-      kind: 'alert',
-      enabled: true,
-      metadata: { name, tags: [] },
-      time_field: '@timestamp',
-      schedule: { every: '1m', lookback: '5m' },
-      query: { base: 'FROM logs-* | STATS c = COUNT(*)', breach: { segment: 'WHERE c > 1' } },
-      recovery: { strategy: 'condition', segment: 'WHERE c <= 1' },
-      no_data: { strategy: 'ignore' },
-    },
-  }) as unknown as RuleTemplateResponse;
+const makeTemplate = (id: string, name: string): RuleTemplateResponse => ({
+  id,
+  engine: 'v2',
+  rule: {
+    kind: 'alert',
+    enabled: true,
+    metadata: { name, tags: ['test'] },
+    time_field: '@timestamp',
+    schedule: { every: '1m', lookback: '5m' },
+    query: { base: 'FROM logs-* | STATS c = COUNT(*)', breach: { segment: 'WHERE c > 1' } },
+    recovery: { strategy: 'condition', segment: 'WHERE c <= 1' },
+    no_data: { strategy: 'ignore' },
+  },
+});
 
 describe('RuleTemplateProviderRegistry', () => {
   const savedObjectsClient = {} as SavedObjectsClientContract;
@@ -61,7 +60,7 @@ describe('RuleTemplateProviderRegistry', () => {
     );
   });
 
-  it('isolates provider failures, logs a warning, and returns templates from healthy providers', async () => {
+  it('isolates provider failures, logs a warning with provider id, and returns templates from healthy providers', async () => {
     const registry = new RuleTemplateProviderRegistry();
     const { loggerService } = createLoggerService();
     const warnSpy = jest.spyOn(loggerService, 'warn');
@@ -84,7 +83,56 @@ describe('RuleTemplateProviderRegistry', () => {
     expect(warnSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'RULE_TEMPLATE_PROVIDER_FAILED',
+        labels: { resource: 'failing' },
         error: expect.objectContaining({ message: 'settings unavailable' }),
+      })
+    );
+  });
+
+  it('skips malformed provider templates and logs validation warnings', async () => {
+    const registry = new RuleTemplateProviderRegistry();
+    const { loggerService } = createLoggerService();
+    const warnSpy = jest.spyOn(loggerService, 'warn');
+    const valid = makeTemplate('t-valid', 'Valid');
+    const invalid = {
+      id: 't-broken',
+      engine: 'v2',
+      rule: { kind: 'alert' },
+    } as unknown as RuleTemplateResponse;
+
+    registry.register({
+      id: 'mixed',
+      getTemplates: async () => [invalid, valid],
+    });
+
+    const resolved = await registry.resolveAll({ savedObjectsClient }, loggerService);
+
+    expect(resolved).toEqual([valid]);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'RULE_TEMPLATE_VALIDATION_FAILED',
+        labels: { resource: 'mixed', rule_template_id: 't-broken' },
+      })
+    );
+  });
+
+  it('deduplicates templates with identical ids across providers, keeping the first registered', async () => {
+    const registry = new RuleTemplateProviderRegistry();
+    const { loggerService } = createLoggerService();
+    const warnSpy = jest.spyOn(loggerService, 'warn');
+    const first = makeTemplate('shared-id', 'From first provider');
+    const duplicate = makeTemplate('shared-id', 'From second provider');
+
+    registry.register({ id: 'first', getTemplates: async () => [first] });
+    registry.register({ id: 'second', getTemplates: async () => [duplicate] });
+
+    const resolved = await registry.resolveAll({ savedObjectsClient }, loggerService);
+
+    expect(resolved).toEqual([first]);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'RULE_TEMPLATE_PROVIDER_FAILED',
+        labels: { resource: 'second', rule_template_id: 'shared-id' },
       })
     );
   });

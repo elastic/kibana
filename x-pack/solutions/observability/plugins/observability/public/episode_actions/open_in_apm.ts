@@ -22,6 +22,7 @@ export const OPEN_IN_APM = i18n.translate('xpack.observability.episodeActions.op
 
 const APM_SERVICES_PATH = '/app/apm/services';
 const ENVIRONMENT_ALL = 'ENVIRONMENT_ALL';
+const APM_TIME_RANGE_PADDING_MS = 15 * 60 * 1000;
 
 const getStringField = (data: Record<string, unknown>, path: string): string | undefined => {
   const value = getValueByFieldPath(data, path);
@@ -30,9 +31,24 @@ const getStringField = (data: Record<string, unknown>, path: string): string | u
   return trimmed.length > 0 ? trimmed : undefined;
 };
 
+const getEpisodeTimeRange = (
+  episode: AlertEpisode
+): { rangeFrom: string; rangeTo: string } | undefined => {
+  const fallback = episode['@timestamp'];
+  const fromMs = Date.parse(episode.first_timestamp ?? fallback ?? '');
+  const toMs = Date.parse(episode.last_timestamp ?? episode.first_timestamp ?? fallback ?? '');
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
+    return undefined;
+  }
+  return {
+    rangeFrom: new Date(Math.min(fromMs, toMs) - APM_TIME_RANGE_PADDING_MS).toISOString(),
+    rangeTo: new Date(Math.max(fromMs, toMs) + APM_TIME_RANGE_PADDING_MS).toISOString(),
+  };
+};
+
 /**
  * Builds an APM deep-link URL for a native Universal alerting episode carrying `service.name`
- * in its `episode_data`. Routes to dependencies, errors, or service overview based on context.
+ * in its `episode_data`. Routes to dependencies or service overview with alert time range context.
  */
 export const buildApmEpisodeUrl = (
   episode: AlertEpisode,
@@ -47,16 +63,18 @@ export const buildApmEpisodeUrl = (
   const environment = getStringField(data, 'service.environment') ?? ENVIRONMENT_ALL;
   const transactionType = getStringField(data, 'transaction.type');
   const dependencyResource = getStringField(data, 'span.destination.service.resource');
-  const hasErrorsContext = getValueByFieldPath(data, 'errors') !== undefined;
 
   const encodedService = encodeURIComponent(serviceName);
   const params = new URLSearchParams({ environment });
+  const timeRange = getEpisodeTimeRange(episode);
+  if (timeRange) {
+    params.set('rangeFrom', timeRange.rangeFrom);
+    params.set('rangeTo', timeRange.rangeTo);
+  }
 
   let pathname = `${APM_SERVICES_PATH}/${encodedService}`;
   if (dependencyResource) {
     pathname = `${APM_SERVICES_PATH}/${encodedService}/dependencies`;
-  } else if (hasErrorsContext && !transactionType) {
-    pathname = `${APM_SERVICES_PATH}/${encodedService}/errors`;
   } else if (transactionType) {
     params.set('transactionType', transactionType);
   }

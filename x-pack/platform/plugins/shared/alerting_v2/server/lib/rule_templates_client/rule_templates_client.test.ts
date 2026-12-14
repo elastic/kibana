@@ -507,6 +507,8 @@ describe('RuleTemplatesClient', () => {
         },
         time_field: '@timestamp',
         schedule: { every: '1m', lookback: '5m' },
+        recovery: { strategy: 'no_breach' },
+        no_data: { strategy: 'ignore' },
         query: {
           base: 'FROM custom-metrics-apm* | STATS p95 = PERCENTILE(duration, 95)',
           breach: { segment: 'WHERE p95 > 1000' },
@@ -566,8 +568,11 @@ describe('RuleTemplatesClient', () => {
         per_page: 20,
       });
 
-      const matched = await client.findRuleTemplates({ search: 'custom-metrics', tags: ['apm'] });
+      const matched = await client.findRuleTemplates({ search: 'latency', tags: ['apm'] });
       expect(matched.items.map(({ id }) => id)).toEqual(['apm-latency']);
+
+      const unmatchedQueryOnly = await client.findRuleTemplates({ search: 'custom-metrics' });
+      expect(unmatchedQueryOnly.items).toEqual([]);
 
       const excluded = await client.findRuleTemplates({ excludedTags: ['apm'] });
       expect(excluded.items).toEqual([]);

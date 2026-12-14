@@ -66,9 +66,8 @@ const matchesProviderFilters = (
   const trimmedSearch = params.search?.trim().toLowerCase();
   if (trimmedSearch) {
     const terms = trimmedSearch.split(/\s+/);
-    const haystack = [name, description ?? '', ...templateTags, template.rule.query.base]
-      .join(' ')
-      .toLowerCase();
+    // Match RULE_TEMPLATE_SEARCH_FIELDS (`rule.metadata.name`, `rule.metadata.description`).
+    const haystack = `${name} ${description ?? ''}`.toLowerCase();
     if (!terms.every((term) => haystack.includes(term))) {
       return false;
     }

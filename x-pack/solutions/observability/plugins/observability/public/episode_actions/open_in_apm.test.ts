@@ -84,7 +84,7 @@ describe('createOpenInApmAction', () => {
       );
     });
 
-    it('links to errors when episode_data carries errors metric without transaction.type', () => {
+    it('links to service overview for error alerts without relying on metric column aliases', () => {
       const episode = makeNativeEpisode({
         'service.name': 'checkout',
         'service.environment': 'production',
@@ -92,7 +92,24 @@ describe('createOpenInApmAction', () => {
       });
 
       expect(buildApmEpisodeUrl(episode, prepend)).toBe(
-        '/s/space/app/apm/services/checkout/errors?environment=production'
+        '/s/space/app/apm/services/checkout?environment=production'
+      );
+    });
+
+    it('includes padded rangeFrom and rangeTo when episode timestamps are present', () => {
+      const episode = makeNativeEpisode(
+        {
+          'service.name': 'checkout',
+          'service.environment': 'production',
+        },
+        {
+          first_timestamp: '2026-12-14T10:00:00.000Z',
+          last_timestamp: '2026-12-14T10:30:00.000Z',
+        }
+      );
+
+      expect(buildApmEpisodeUrl(episode, prepend)).toBe(
+        '/s/space/app/apm/services/checkout?environment=production&rangeFrom=2026-12-14T09%3A45%3A00.000Z&rangeTo=2026-12-14T10%3A45%3A00.000Z'
       );
     });
 

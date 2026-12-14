@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SavedObjectsClientContract } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers, type SavedObjectsClientContract } from '@kbn/core/server';
 import type {
   AlertingServerSetup as AlertingV2ServerSetup,
   RuleTemplateProvider,
@@ -144,6 +144,40 @@ describe('registerApmRuleTemplates', () => {
     expect(depFailureRate.rule.query.base).toContain('FROM custom-traces-apm*, traces-*.otel-*');
     expect(depFailureRate.rule.query.base).toContain(
       'classic_failed = COUNT(*) WHERE processor.event == "span" AND event.outcome == "failure"'
+    );
+  });
+
+  it('returns an empty list silently when the caller lacks APM saved object privileges', async () => {
+    const { alertingVTwo, getProvider } = createMockAlertingV2Setup();
+    getApmIndices.mockRejectedValue(
+      SavedObjectsErrorHelpers.decorateForbiddenError(new Error('Forbidden'))
+    );
+
+    registerApmRuleTemplates({
+      alertingVTwo,
+      getApmIndices,
+      apmConfig: {
+        searchAggregatedTransactions: SearchAggregatedTransactionSetting.auto,
+      } as APMConfig,
+    });
+
+    await expect(getProvider().getTemplates({ savedObjectsClient })).resolves.toEqual([]);
+  });
+
+  it('rethrows unexpected errors from getApmIndices', async () => {
+    const { alertingVTwo, getProvider } = createMockAlertingV2Setup();
+    getApmIndices.mockRejectedValue(new Error('Elasticsearch unavailable'));
+
+    registerApmRuleTemplates({
+      alertingVTwo,
+      getApmIndices,
+      apmConfig: {
+        searchAggregatedTransactions: SearchAggregatedTransactionSetting.auto,
+      } as APMConfig,
+    });
+
+    await expect(getProvider().getTemplates({ savedObjectsClient })).rejects.toThrow(
+      'Elasticsearch unavailable'
     );
   });
 });

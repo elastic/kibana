@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SavedObjectsClientContract } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers, type SavedObjectsClientContract } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import type { AlertingServerSetup as AlertingV2ServerSetup } from '@kbn/alerting-v2-plugin/server';
 import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
@@ -388,8 +388,19 @@ export const registerApmRuleTemplates = ({
   alertingVTwo.registerRuleTemplateProvider({
     id: PROVIDER_ID,
     getTemplates: async ({ savedObjectsClient }) => {
-      const indices = await getApmIndices(savedObjectsClient);
-      return buildApmRuleTemplates({ indices, useAggregatedTransactions });
+      try {
+        const indices = await getApmIndices(savedObjectsClient);
+        return buildApmRuleTemplates({ indices, useAggregatedTransactions });
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          (SavedObjectsErrorHelpers.isForbiddenError(error) ||
+            SavedObjectsErrorHelpers.isNotAuthorizedError(error))
+        ) {
+          return [];
+        }
+        throw error;
+      }
     },
   });
 };

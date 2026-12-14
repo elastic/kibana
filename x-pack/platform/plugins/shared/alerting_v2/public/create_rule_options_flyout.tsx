@@ -19,9 +19,16 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { i18n } from '@kbn/i18n';
 import type { History } from 'history';
 import type { ESQLControlVariable } from '@kbn/esql-types';
-import type { CreateRuleData, RuleResponse } from '@kbn/alerting-v2-schemas';
+import {
+  getBreachEsqlQuery,
+  getRecoverEsqlQuery,
+  type CreateRuleData,
+  type RuleResponse,
+  type RuleTemplateResponse,
+} from '@kbn/alerting-v2-schemas';
 import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
 import type {
+  BuilderState,
   ComposeDiscoverFlyoutProps,
   RuleBuilderRegistryContract,
 } from '@kbn/alerting-v2-rule-form';
@@ -31,7 +38,9 @@ import type { SharePluginStart } from '@kbn/share-plugin/public';
 import { untilPluginStartServicesReady, type AlertingV2KibanaServices } from './kibana_services';
 import { applyRuleBuilderRegistrations } from './rule_builder_registration';
 import { RuleCreateOptionsFlyout } from './components/rule_create_options/rule_create_options_flyout';
-import { RulesApi } from './services/rules_api';
+import { RulesApi, type RuleApiResponse } from './services/rules_api';
+import { RuleTemplatesApi } from './services/rule_templates_api';
+import { templateToSyntheticRule } from './hooks/use_compose_discover_flyout';
 import { CREATE_WITH_AGENT_INITIAL_PROMPT, AGENT_BUILDER_NEW_CONVERSATION_PATH } from './constants';
 import { useCreateActionPolicyDisabledReason } from './hooks/use_create_action_policy_disabled_reason';
 import { getAlertingV2Locators } from './application/bind_locators_to_host';
@@ -77,6 +86,13 @@ type Step =
   | { type: 'selector' }
   | { type: 'esql' }
   | { type: 'builder'; builderType: string }
+  | {
+      type: 'template';
+      template: RuleTemplateResponse;
+      rule: RuleApiResponse;
+      builderType?: string;
+      initialBuilderState?: BuilderState;
+    }
   | { type: 'legacy'; id: string };
 
 interface LoadedModules {
@@ -239,7 +255,8 @@ const CreateRuleOptionsFlyoutInner = ({
   }, []);
   const historyKey = useMemo(() => Symbol('discoverCreateAlert'), []);
   const closeRequestRef = useRef<(() => void) | null>(null);
-  const isAuthoringStep = step.type === 'esql' || step.type === 'builder';
+  const isAuthoringStep =
+    step.type === 'esql' || step.type === 'builder' || step.type === 'template';
 
   const handlePickerClose = useCallback(() => {
     if (isAuthoringStep) {
@@ -253,14 +270,49 @@ const CreateRuleOptionsFlyoutInner = ({
     () => (value?.services ? new RulesApi(value.services.http) : undefined),
     [value]
   );
+  const ruleTemplatesApi = useMemo(
+    () => (value?.services ? new RuleTemplatesApi(value.services.http) : undefined),
+    [value]
+  );
+
+  const handleSelectPreset = useCallback(
+    (template: RuleTemplateResponse) => {
+      const rule = templateToSyntheticRule(template);
+      const requestedType = rule.metadata.builder?.type;
+      const definition = requestedType ? value?.ruleBuilderRegistry.get(requestedType) : undefined;
+      const breachQuery = rule.query ? getBreachEsqlQuery(rule.query) : '';
+      const recoveryQuery = rule.query ? getRecoverEsqlQuery(rule.query, rule.recovery) : undefined;
+      const parsedState =
+        definition && breachQuery
+          ? definition.parseState({
+              query: breachQuery,
+              recoveryQuery,
+              timeField: rule.time_field ?? '@timestamp',
+            })
+          : undefined;
+      const hasBuilderState = parsedState !== null && parsedState !== undefined;
+      setStep({
+        type: 'template',
+        template,
+        rule,
+        ...(hasBuilderState && requestedType
+          ? { builderType: requestedType, initialBuilderState: parsedState }
+          : {}),
+      });
+    },
+    [value]
+  );
 
   const handleCreateRule = useCallback(
     async (payload: CreateRuleData) => {
-      if (!rulesApi || !value?.services) return;
+      if (!rulesApi || !ruleTemplatesApi || !value?.services) return;
       setIsSaving(true);
       let rule: RuleResponse;
       try {
-        rule = await rulesApi.createRule(payload);
+        rule =
+          step.type === 'template'
+            ? await ruleTemplatesApi.installRuleTemplate(step.template.id, payload)
+            : await rulesApi.createRule(payload);
       } catch {
         value.services.notifications.toasts.addDanger(
           i18n.translate('xpack.alertingV2.createAlertFlyout.createError', {
@@ -282,7 +334,7 @@ const CreateRuleOptionsFlyoutInner = ({
         onClose();
       }
     },
-    [rulesApi, value, onCreated, onClose]
+    [rulesApi, ruleTemplatesApi, step, value, onCreated, onClose]
   );
 
   const legacyPanelItems = useMemo(
@@ -334,6 +386,7 @@ const CreateRuleOptionsFlyoutInner = ({
           onCreateEsqlRule={() => setStep({ type: 'esql' })}
           onCreateWithAgent={navigateToAgentBuilder}
           onCreateBuilderRule={(builderType) => setStep({ type: 'builder', builderType })}
+          onSelectPreset={handleSelectPreset}
           legacyRuleTypes={legacyPanelItems}
         />
       )}
@@ -342,18 +395,26 @@ const CreateRuleOptionsFlyoutInner = ({
           ComposeDiscoverFlyout={ComposeDiscoverFlyout}
           historyKey={historyKey}
           mode="create"
+          rule={step.type === 'template' ? step.rule : undefined}
           onClose={onClose}
           onHistoryBack={initialRule ? onClose : handleHistoryBack}
           closeRequestRef={closeRequestRef}
           stackedOnPicker={!initialRule}
           initialRule={initialRule}
           services={services}
-          builderType={step.type === 'builder' ? step.builderType : undefined}
+          builderType={
+            step.type === 'builder'
+              ? step.builderType
+              : step.type === 'template'
+                ? step.builderType
+                : undefined
+          }
+          initialBuilderState={step.type === 'template' ? step.initialBuilderState : undefined}
           ruleBuilderRegistry={ruleBuilderRegistry}
           onCreateRule={handleCreateRule}
           isSaving={isSaving}
-          initialQuery={query}
-          esqlVariables={esqlVariables}
+          initialQuery={step.type === 'template' ? undefined : query}
+          esqlVariables={step.type === 'template' ? undefined : esqlVariables}
         />
       ) : null}
     </Context.Provider>
