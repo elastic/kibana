@@ -8,9 +8,11 @@
 import React, { useEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import { EuiPageSection } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderBadge } from '@kbn/app-header';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
+import { toMobileAlertScope } from '../../../../common/mobile/mobile_filters';
 import {
   MOBILE_APPLICATION_TAB_IDS,
   type ApplicationTabId,
@@ -22,7 +24,7 @@ import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../../../ebt_constants';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useApplicationsHref } from '../../../hooks/use_applications_href';
 import { useEnvironment } from '../../../hooks/use_environment';
-import { useQueryParam } from '../../../hooks/use_query_param';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useShareAction } from '../../../hooks/use_share_action';
 import {
   APPLICATIONS_LABEL,
@@ -38,9 +40,26 @@ import { MobileOverview } from './mobile_overview';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
 import { useMobileSummariesReady } from './use_mobile_summaries_ready';
+import { useMobileKuery } from './use_mobile_kuery';
 
 /** Mobile applications are EDOT data. */
 const SOURCE = APPLICATION_SOURCE.otel;
+
+const DISCOVER_EVENTS_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.openInDiscoverEventsTooltip',
+  {
+    defaultMessage:
+      "Discover filters each event by its own network and country, while Overview and Crashes filter each session by its last ones, so Discover can list a session's events in part.",
+  }
+);
+
+const DISCOVER_KUERY_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.openInDiscoverKueryTooltip',
+  {
+    defaultMessage:
+      "Discover lists the events without the KQL query, which is on the summaries' fields.",
+  }
+);
 
 /** The platforms the application reported on, as the header's badges. */
 const platformBadges = (platforms: MobilePlatform[]): AppHeaderBadge[] =>
@@ -93,8 +112,14 @@ export function MobileApplicationPage({
   }, [readyKey, refreshKpis]);
   const isUnsupportedTab = !isMobileTab(selectedTab);
   const { environment } = useEnvironment();
-  const { value: osName } = useQueryParam('osName');
-  const { value: release } = useQueryParam('release');
+  const { filters } = useMobileFilters();
+  const { kuery } = useMobileKuery(tab);
+  const discoverTooltip = [
+    kuery !== undefined ? DISCOVER_KUERY_TOOLTIP : undefined,
+    filters.network || filters.country ? DISCOVER_EVENTS_TOOLTIP : undefined,
+  ]
+    .filter(Boolean)
+    .join(' ');
   const createAlertMenuItem = useCreateAlertMenuItem(
     tab !== 'alerts' && !isUnsupportedTab
       ? {
@@ -102,8 +127,7 @@ export function MobileApplicationPage({
           isMobile: true,
           templateId: 'mobile_crash_free_sessions',
           environment,
-          osName,
-          release,
+          ...toMobileAlertScope(filters, kuery),
         }
       : undefined
   );
@@ -140,6 +164,7 @@ export function MobileApplicationPage({
                     label: OPEN_IN_DISCOVER_LABEL,
                     iconType: 'discoverApp',
                     href: discoverHref,
+                    tooltipContent: discoverTooltip || undefined,
                     testId: 'digitalExperienceMobileOpenInDiscover',
                     ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER },
                   },

@@ -177480,6 +177480,13 @@ components:
     Kibana_HTTP_APIs_install_kibana_assets_response:
       additionalProperties: false
       properties:
+        installed_space_ids:
+          description: The spaces the Kibana assets were installed into.
+          items:
+            type: string
+          maxItems: 10000
+          type: array
+          x-state: Generally available; added in 9.5.8
         success:
           type: boolean
       required:
@@ -203690,6 +203697,39 @@ components:
               type: string
             - enum:
                 - temperature
+              type: string
+            - enum:
+                - article
+              type: string
+            - enum:
+                - branch
+              type: string
+            - enum:
+                - calendar
+              type: string
+            - enum:
+                - document
+              type: string
+            - enum:
+                - documents
+              type: string
+            - enum:
+                - money
+              type: string
+            - enum:
+                - payment
+              type: string
+            - enum:
+                - product_agent
+              type: string
+            - enum:
+                - server
+              type: string
+            - enum:
+                - user
+              type: string
+            - enum:
+                - users
               type: string
           description: Icon name
       required:
