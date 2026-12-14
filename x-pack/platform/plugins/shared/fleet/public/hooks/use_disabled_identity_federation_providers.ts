@@ -35,11 +35,12 @@ export function useDisabledIdentityFederationProviders(): readonly CloudProvider
     [featureFlags]
   );
   const awsEnabled = useObservable(awsEnabled$, true);
+  // TEMP: true only for the QA test of elastic/kibana#311040. Set back to false before merge.
   const azureEnabled$ = useMemo(
-    () => featureFlags.getBooleanValue$(AZURE_IDENTITY_FEDERATION_ENABLED_FLAG, false),
+    () => featureFlags.getBooleanValue$(AZURE_IDENTITY_FEDERATION_ENABLED_FLAG, true),
     [featureFlags]
   );
-  const azureEnabled = useObservable(azureEnabled$, false);
+  const azureEnabled = useObservable(azureEnabled$, true);
 
   // Memoized so consumers keep a stable reference while the flags do not change.
   return useMemo(() => {
