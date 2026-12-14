@@ -117,10 +117,26 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       expect(engine.evalValueSync('value | md5', { value: undefined })).toBe(vectors.md5.empty);
       expect(engine.evalValueSync('nil | md5')).toBe(vectors.md5.empty);
       expect(engine.evalValueSync('empty | md5')).toBe(vectors.md5.empty);
-      expect(engine.evalValueSync('"Polyjuice" | hmac_md5: nil')).toBe(
-        engine.evalValueSync('"Polyjuice" | hmac_md5: ""')
-      );
     });
+
+    it.each(Object.keys(vectors))(
+      'rejects a missing, empty or non-string hmac_%s key',
+      (algorithm) => {
+        const engine = createWorkflowLiquidEngine({ strictFilters: true });
+        const error = `hmac_${algorithm} requires a non-empty key`;
+        for (const key of ['nil', '""', 'consts.missing_key']) {
+          expect(() =>
+            engine.evalValueSync(`"Polyjuice" | hmac_${algorithm}: ${key}`, { consts: {} })
+          ).toThrow(error);
+        }
+        expect(() => engine.evalValueSync(`"Polyjuice" | hmac_${algorithm}`)).toThrow(error);
+        for (const key of [{ key: 'Polina' }, ['Polina'], 123]) {
+          expect(() =>
+            engine.evalValueSync(`"Polyjuice" | hmac_${algorithm}: key`, { key })
+          ).toThrow(error);
+        }
+      }
+    );
 
     it('hashes a lone surrogate like Node does', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });

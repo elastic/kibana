@@ -37,6 +37,14 @@ const asText = (value: unknown): string => {
   return String(resolved);
 };
 
+const requireKey = (algorithm: DigestAlgorithm, key: unknown): string => {
+  const resolved: unknown = toValue(key);
+  if (typeof resolved !== 'string' || resolved.length === 0) {
+    throw new Error(`hmac_${algorithm} requires a non-empty key`);
+  }
+  return resolved;
+};
+
 // forge's UTF-8 encoder throws on lone surrogates; toWellFormed replaces them like the built-in filters.
 const utf8Bytes = (text: string): string => forge.util.encodeUtf8(text.toWellFormed());
 
@@ -64,7 +72,7 @@ export const registerDigestFilters = (engine: SafeLiquidEngine): void => {
       `hmac_${algorithm}`,
       function (value: unknown, key: unknown, encoding?: unknown): string {
         const text = asText(value);
-        const keyText = asText(key);
+        const keyText = requireKey(algorithm, key);
         this.context.memoryLimit.use(text.length + keyText.length);
         const mac = forge.hmac.create();
         mac.start(createDigest(algorithm), utf8Bytes(keyText));
