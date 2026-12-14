@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/servers/getVersion",
+        "source": "v2"
+      }
+    ],
     "addAttribute": [
       {
         "method": "post",
@@ -108,7 +115,7 @@
   "sources": {
     "v2": {
       "apiVersion": "2.5",
-      "fetchedAt": "2026-10-07T20:57:32.681Z",
+      "fetchedAt": "2026-12-03T14:58:16.001Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/MISP/MISP/2.5/app/webroot/doc/openapi.yaml"
     }

@@ -69,7 +69,7 @@ describe('mintConnectorEventIdentity', () => {
     const uiamRequest = httpServerMock.createKibanaRequest({
       headers: { authorization: 'ApiKey essu_session' },
     });
-    securityService.authc.apiKeys.uiam!.grant.mockResolvedValue({
+    securityService.authc.apiKeys.uiam!.grantOrClone.mockResolvedValue({
       id: 'uiam-id',
       name: `uiam-${name}`,
       api_key: 'essu_granted',
@@ -87,7 +87,7 @@ describe('mintConnectorEventIdentity', () => {
       connectorId,
     });
 
-    expect(securityService.authc.apiKeys.uiam!.grant).toHaveBeenCalledWith(uiamRequest, {
+    expect(securityService.authc.apiKeys.uiam!.grantOrClone).toHaveBeenCalledWith(uiamRequest, {
       name: `uiam-${name}`,
     });
     expect(identity).toEqual({
@@ -105,7 +105,7 @@ describe('mintConnectorEventIdentity', () => {
     const uiamRequest = httpServerMock.createKibanaRequest({
       headers: { authorization: 'ApiKey essu_session' },
     });
-    securityService.authc.apiKeys.uiam!.grant.mockResolvedValue({
+    securityService.authc.apiKeys.uiam!.grantOrClone.mockResolvedValue({
       id: 'uiam-id',
       name: `uiam-${name}`,
       api_key: 'essu_granted',
@@ -169,6 +169,34 @@ describe('mintConnectorEventIdentity', () => {
     });
   });
 
+  test('copies a Cloud API key into a UIAM API key on serverless', async () => {
+    const securityService = createSecurityService({ withUiam: true });
+    const cloudRequest = httpServerMock.createKibanaRequest({
+      headers: { authorization: 'ApiKey essu_cloud' },
+    });
+    securityService.authc.apiKeys.uiam!.grantOrClone.mockResolvedValue({
+      id: 'uiam-id',
+      name: `uiam-${name}`,
+      api_key: 'essu_cloned',
+    });
+
+    const identity = await mintConnectorEventIdentity({
+      request: cloudRequest,
+      securityService,
+      logger,
+      connectorId,
+    });
+
+    expect(securityService.authc.apiKeys.uiam!.grantOrClone).toHaveBeenCalledWith(cloudRequest, {
+      name: `uiam-${name}`,
+    });
+    expect(securityService.authc.apiKeys.cloneAsInternalUser).not.toHaveBeenCalled();
+    expect(identity).toEqual({
+      uiamApiKey: encodeApiKey('uiam-id', 'essu_cloned'),
+      uiamApiKeyExternal: false,
+    });
+  });
+
   test('rejects a Cloud API key outside serverless', async () => {
     const securityService = createSecurityService({ withUiam: false });
     securityService.authc.getCurrentUser.mockReturnValue({
@@ -209,7 +237,7 @@ describe('mintConnectorEventIdentity', () => {
 
     test('grants only a UIAM API key', async () => {
       const securityService = createServiceAccountSecurityService();
-      securityService.authc.apiKeys.uiam!.grant.mockResolvedValue({
+      securityService.authc.apiKeys.uiam!.grantOrClone.mockResolvedValue({
         id: 'uiam-id',
         name: `uiam-${name}`,
         api_key: 'essu_granted',
@@ -222,7 +250,7 @@ describe('mintConnectorEventIdentity', () => {
         connectorId,
       });
 
-      expect(securityService.authc.apiKeys.uiam!.grant).toHaveBeenCalledWith(
+      expect(securityService.authc.apiKeys.uiam!.grantOrClone).toHaveBeenCalledWith(
         serviceAccountRequest,
         { name: `uiam-${name}` }
       );
@@ -236,7 +264,7 @@ describe('mintConnectorEventIdentity', () => {
     test('rethrows the UIAM grant error instead of falling back to an ES API key', async () => {
       const securityService = createServiceAccountSecurityService();
       const refusal = new Error('Unable to grant an API key for service account [sa-id]');
-      securityService.authc.apiKeys.uiam!.grant.mockRejectedValue(refusal);
+      securityService.authc.apiKeys.uiam!.grantOrClone.mockRejectedValue(refusal);
 
       await expect(
         mintConnectorEventIdentity({
@@ -251,7 +279,7 @@ describe('mintConnectorEventIdentity', () => {
 
     test('throws when the UIAM grant returns no key', async () => {
       const securityService = createServiceAccountSecurityService();
-      securityService.authc.apiKeys.uiam!.grant.mockResolvedValue(null);
+      securityService.authc.apiKeys.uiam!.grantOrClone.mockResolvedValue(null);
 
       await expect(
         mintConnectorEventIdentity({
@@ -286,7 +314,7 @@ describe('mintConnectorEventIdentity', () => {
         connectorId,
       });
 
-      expect(securityService.authc.apiKeys.uiam!.grant).not.toHaveBeenCalled();
+      expect(securityService.authc.apiKeys.uiam!.grantOrClone).not.toHaveBeenCalled();
       expect(identity).toEqual({ apiKey: encodeApiKey('es-id', 'es-secret') });
     });
   });

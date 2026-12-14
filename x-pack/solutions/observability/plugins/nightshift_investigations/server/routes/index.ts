@@ -56,6 +56,7 @@ import {
   previewKnowledgePurgeRoute,
   purgeKnowledgeRoute,
 } from './purge_knowledge';
+import { trackAlertOutcomeRoute } from './track_alert_outcome';
 
 export const nightshiftInvestigationsRouteRepository = {
   ...startInvestigationRoute,
@@ -104,6 +105,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...previewKnowledgePurgeRoute,
   ...purgeKnowledgeRoute,
   ...getKnowledgePurgeStatusRoute,
+  ...trackAlertOutcomeRoute,
 };
 
 export type NightshiftInvestigationsRouteRepository =

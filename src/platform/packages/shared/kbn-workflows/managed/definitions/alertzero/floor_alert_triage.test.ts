@@ -12,6 +12,7 @@ import FLOOR_ALERT_TRIAGE_YAML from './floor_alert_triage.yaml';
 import FLOOR_ALERT_TRIAGE_BATCH_YAML from './floor_alert_triage_batch.yaml';
 import { ALERT_TRIAGE_WORKER_SETTINGS_DEFAULTS } from './worker_settings_defaults';
 import { renderAlertTriageWorkerYaml } from './worker_template_values';
+import { createWorkflowLiquidEngine } from '../../../common/utils/create_workflow_liquid_engine/create_workflow_liquid_engine';
 import { ConcurrencySettingsSchema } from '../../../spec/schema';
 
 interface YamlStep {
@@ -80,10 +81,9 @@ describe('floor_alert_triage — the scheduled sweep', () => {
   });
 
   describe('order', () => {
-    it('checks analysis, then headroom, then matches decisions, then plans, then starts batches, then reports', () => {
+    it('reads the analysis tag prefix, then checks headroom, then matches decisions, then plans, then starts batches, then reports', () => {
       expect(rendered.steps.map(({ name }) => name)).toEqual([
-        'fetch_analysis_runtime_config',
-        'require_analysis_enabled',
+        'read_analysis_tag_prefix',
         'read_headroom',
         'match_fp_decisions',
         'plan_sweep',
@@ -236,10 +236,88 @@ describe('floor_alert_triage — the scheduled sweep', () => {
     });
   });
 
-  describe('analysis preflight', () => {
-    it('fails the sweep, not the batches, when Alert Analysis is off', () => {
-      expect(stepByName('abort_analysis_disabled').type).toBe('workflow.fail');
-      expect(stepByName('require_analysis_enabled').if).toBeUndefined();
+  // Triage must not depend on the standalone Alert Analysis feature: its workflow goes away, and a
+  // space that turns the feature off must keep triaging. The one thing the sweep still takes from
+  // it is the tag prefix, through a step that fails open (see `analysis tag prefix bridge`).
+  describe('independence from the standalone Alert Analysis feature', () => {
+    it.each([
+      ['the sweep', FLOOR_ALERT_TRIAGE_YAML],
+      ['the batch', FLOOR_ALERT_TRIAGE_BATCH_YAML],
+    ])('%s reads no enabled flag and calls no standalone workflow', (_label, yaml) => {
+      expect(yaml).not.toContain('system-security-alert-analysis');
+      expect(yaml).not.toContain('workflowEnabled');
     });
+
+    it('has a batch that reads no Alert Analysis setting', () => {
+      expect(FLOOR_ALERT_TRIAGE_BATCH_YAML).not.toContain('runtime_config');
+    });
+
+    it('has no step that aborts the sweep when Alert Analysis is off', () => {
+      const names = allSteps.map(({ name }) => name);
+      expect(names).not.toContain('fetch_analysis_runtime_config');
+      expect(names).not.toContain('require_analysis_enabled');
+    });
+  });
+
+  // Until the standalone feature is removed, a space can set its own tag prefix and the standalone
+  // workflow keeps tagging alerts with it. Without the prefix the sweep classifies those alerts
+  // again: double model spend and duplicate notes. The read fails open, so a wrong request would
+  // quietly fall back to the default prefix everywhere; the request is pinned here for that reason.
+  describe('analysis tag prefix bridge', () => {
+    const STEP = 'read_analysis_tag_prefix';
+    const PLANNER_STEPS = ['match_fp_decisions', 'plan_sweep'];
+    const engine = createWorkflowLiquidEngine({ strictFilters: true, strictVariables: false });
+    const renderPrefix = (stepName: string, output: unknown): string =>
+      engine.parseAndRenderSync(String(stepByName(stepName).with?.analysis_tag_prefix), {
+        steps: { [STEP]: { output } },
+      });
+
+    it('requests the Alert Analysis runtime config of the sweep space', () => {
+      const { type, with: request } = stepByName(STEP);
+      expect(type).toBe('kibana.request');
+      expect(request?.method).toBe('GET');
+      expect(request?.path).toBe(
+        '/s/{{ workflow.spaceId }}/internal/security_solution/alert_analysis_workflow/runtime_config'
+      );
+      // ALERT_ANALYSIS_WORKFLOW_API_VERSION in security_solution `common/workflows/alert_analysis_workflow.ts`.
+      // A wrong version is a 400 on every run that the fail-open step would hide.
+      expect((request?.headers as Record<string, string>)['elastic-api-version']).toBe('1');
+    });
+
+    // One failed read would fall back to the default prefix and, in a space with a custom one,
+    // analyse again what the standalone feature already did. `continue` keeps a route that stays gone from ever failing the sweep. The
+    // engine counts `max-attempts` as retries, so 2 is three requests.
+    it('retries a failed read twice, then never fails the sweep', () => {
+      const onFailure = stepByName(STEP)['on-failure'];
+      expect(onFailure?.retry).toEqual({ 'max-attempts': 2, delay: '5s' });
+      expect(onFailure?.continue).toBe(true);
+    });
+
+    it('is used by the two planner steps and nothing else, and only for the prefix', () => {
+      const uses = allSteps
+        .filter(({ name }) => name !== STEP)
+        .flatMap((step) => {
+          const { steps: _children, ...ownFields } = step;
+          return JSON.stringify(ownFields).match(/steps\.read_analysis_tag_prefix[^"}| ]*/g) ?? [];
+        });
+      expect(uses).toEqual([`steps.${STEP}.output.tagPrefix`, `steps.${STEP}.output.tagPrefix`]);
+      PLANNER_STEPS.forEach((name) =>
+        expect(JSON.stringify(stepByName(name).with?.analysis_tag_prefix)).toContain(
+          `steps.${STEP}.output.tagPrefix`
+        )
+      );
+    });
+
+    it.each(PLANNER_STEPS)('passes the prefix of the space to %s', (stepName) => {
+      expect(renderPrefix(stepName, { tagPrefix: 'custom-aa' })).toBe('custom-aa');
+    });
+
+    it.each(PLANNER_STEPS)(
+      'passes the default prefix to %s when the read failed or returned none',
+      (stepName) => {
+        expect(renderPrefix(stepName, null)).toBe('alert-analysis');
+        expect(renderPrefix(stepName, { tagPrefix: '' })).toBe('alert-analysis');
+      }
+    );
   });
 });
