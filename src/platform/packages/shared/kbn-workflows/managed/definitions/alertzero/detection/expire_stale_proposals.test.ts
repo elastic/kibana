@@ -158,7 +158,7 @@ describe('expire_stale_proposals', () => {
     }
   });
 
-  // After the best-effort pass, so whatever could be checked was expired first.
+  // After the best-effort pass, so whatever could be checked was aborted first.
   it.each([
     ['the proposal list failed', 'list_pending_proposals', true],
     ['the rule lookup failed', 'find_rules_by_id', true],
@@ -429,18 +429,18 @@ describe('expire_stale_proposals', () => {
     expect(await render(resolved.footer, context)).toBe(footer);
   });
 
-  describe('an expired proposal', () => {
-    const context = (reason: string, expired: unknown, conversationId?: string, footer = '') => ({
+  describe('an aborted proposal', () => {
+    const context = (reason: string, aborted: unknown, conversationId?: string, footer = '') => ({
       inputs: { author_name: 'Rule Coverage worker' },
       foreach: { item: { id: 'proposal-1', conversationId } },
       steps: {
         resolve_expiry: { output: { reason, footer } },
-        expire_proposal: expired,
+        expire_proposal: aborted,
       },
     });
 
-    it('is expired with the reason, and only when there is one', async () => {
-      expect(withOf('expire_proposal').status).toBe('expired');
+    it('is aborted with the reason, and only when there is one', async () => {
+      expect(withOf('expire_proposal').status).toBe('aborted');
       expect(
         await render(withOf('expire_proposal').rationale, context(deletedRule, undefined))
       ).toBe(deletedRule);
@@ -451,19 +451,19 @@ describe('expire_stale_proposals', () => {
     });
 
     it.each([
-      ['the proposal expired', deletedRule, { output: {} }, 'conversation-1', true],
+      ['the proposal was aborted', deletedRule, { output: {} }, 'conversation-1', true],
       ['nothing is stale', '', undefined, 'conversation-1', false],
-      ['the expiry failed', deletedRule, serverError, 'conversation-1', false],
+      ['the abort failed', deletedRule, serverError, 'conversation-1', false],
       ['the proposal has no conversation', deletedRule, { output: {} }, undefined, false],
-    ])('tells the investigation only when %s', (_, reason, expired, conversationId, expected) => {
+    ])('tells the investigation only when %s', (_, reason, aborted, conversationId, expected) => {
       expect(
-        resolveExpression(step('note_expiry').if, context(reason, expired, conversationId))
+        resolveExpression(step('note_expiry').if, context(reason, aborted, conversationId))
       ).toBe(expected);
     });
 
     it.each([
-      ['with', gapFooter, `**Proposal expired.** ${deletedRule}\n\n${gapFooter}`],
-      ['without', '', `**Proposal expired.** ${deletedRule}`],
+      ['with', gapFooter, `**Proposal aborted.** ${deletedRule}\n\n${gapFooter}`],
+      ['without', '', `**Proposal aborted.** ${deletedRule}`],
     ])('says why, %s what happens next', async (_, footer, expected) => {
       const note = withOf('note_expiry');
       const rendered = context(deletedRule, { output: {} }, 'conversation-1', footer);

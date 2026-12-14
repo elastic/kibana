@@ -51,7 +51,7 @@ interface ConversationEvent {
 
 /**
  * A tuning proposal waits for an analyst while someone edits its rule. The worker's next run must
- * expire the proposal with the reason, and say so in the investigation, so nobody approves a change
+ * abort the proposal with the reason, and say so in the investigation, so nobody approves a change
  * written for a rule that is no longer there.
  */
 apiTest.describe(
@@ -84,7 +84,7 @@ apiTest.describe(
     });
 
     apiTest(
-      'expires a pending tuning proposal once its rule changes, and says why in the investigation',
+      'aborts a pending tuning proposal once its rule changes, and says why in the investigation',
       async ({ apiClient, apiServices, esClient, log }) => {
         apiTest.setTimeout(TEST_TIMEOUT_MS);
         const proxy = startedProxy();
@@ -148,25 +148,25 @@ apiTest.describe(
           // The worker runs as its service account, which the expiry run inherits.
           await runWorkflow(apiClient, adminHeaders, `${WORKER_ID}-${spaceId}`, {}, spaceId);
 
-          const expired = await pollFor(
-            `proposal ${proposalId} to expire`,
+          const aborted = await pollFor(
+            `proposal ${proposalId} to be aborted`,
             async () => {
               const response = await apiClient.get<Proposal>(
                 spaceUrl(`${PROPOSALS_INTERNAL_URL}/${encodeURIComponent(proposalId)}`, spaceId),
                 { headers: { ...adminHeaders, ...INTERNAL_V1_HEADERS }, responseType: 'json' }
               );
-              return response.statusCode === 200 && response.body.status === 'expired'
+              return response.statusCode === 200 && response.body.status === 'aborted'
                 ? response.body
                 : undefined;
             },
             { timeoutMs: STEP_TIMEOUT_MS }
           );
-          expect(expired.rationale).toMatch(
+          expect(aborted.rationale).toMatch(
             /^The rule was changed by ".+" after this proposal was created, so this tuning can't be applied\.$/
           );
 
           const note = await pollFor(
-            'the expiry note in the investigation',
+            'the abort note in the investigation',
             async () => {
               const response = await apiClient.get<{ events?: ConversationEvent[] }>(
                 spaceUrl(`api/agent_builder/conversations/${conversationId}`, spaceId),
@@ -177,11 +177,11 @@ apiTest.describe(
               }
               return (response.body.events ?? [])
                 .map(({ type, data }) => (type === 'user_message' ? data?.message : undefined))
-                .find((message) => message?.startsWith('**Proposal expired.**'));
+                .find((message) => message?.startsWith('**Proposal aborted.**'));
             },
             { timeoutMs: STEP_TIMEOUT_MS }
           );
-          expect(note).toBe(`**Proposal expired.** ${expired.rationale}`);
+          expect(note).toBe(`**Proposal aborted.** ${aborted.rationale}`);
         } finally {
           model?.stop();
           await runCleanupSteps([

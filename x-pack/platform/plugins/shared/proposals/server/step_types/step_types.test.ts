@@ -253,6 +253,12 @@ describe('proposals.updateProposal input schema', () => {
     });
   });
 
+  it('should accept aborted, so a workflow can close a proposal whose deadline is still ahead', () => {
+    expect(
+      updateProposalStepInputSchema.parse({ proposalId: 'proposal-1', status: 'aborted' })
+    ).toEqual({ proposalId: 'proposal-1', status: 'aborted' });
+  });
+
   it('should refuse to move a proposal back to awaiting', () => {
     expect(
       updateProposalStepInputSchema.safeParse({ proposalId: 'proposal-1', status: 'pending' })

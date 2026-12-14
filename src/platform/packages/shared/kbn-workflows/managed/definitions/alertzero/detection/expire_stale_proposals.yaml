@@ -1,10 +1,10 @@
 version: "1"
 name: Expire stale Detection Watch proposals
 description: >
-  Expires pending Detection Watch proposals whose rule changed after they were created,
+  Aborts pending Detection Watch proposals whose rule changed after they were created,
   so nobody is asked to approve a change that can't be applied as proposed. Each Worker
   sweep calls it with the actions it owns. Checks one page of 100 per run and posts a
-  note to the investigation of every proposal it expires.
+  note to the investigation of every proposal it aborts.
 enabled: true
 tags:
   - security
@@ -40,7 +40,7 @@ triggers:
 consts:
   # The template language has no empty-list literal. `| default: []` returns nothing.
   no_rows: []
-  # Which check each action gets. An action missing here is never expired.
+  # Which check each action gets. An action missing here is never aborted.
   check_by_action:
     system-alertzero-action-enable-rule: enable
     system-alertzero-action-install-prebuilt-rule: install
@@ -154,7 +154,7 @@ steps:
         with:
           rule: "${{ steps.find_rules_by_id.output.data | default: consts.no_rows | where: 'id', steps.resolve_target.output.id | first }}"
 
-      # A rule missing from the batch is read once more, so only a real 404 expires it.
+      # A rule missing from the batch is read once more, so only a real 404 aborts it.
       - name: fetch_missing_rule
         type: kibana.request
         if: >-
@@ -243,7 +243,8 @@ steps:
         if: "${{ steps.resolve_expiry.output.reason != blank }}"
         with:
           proposalId: "{{ foreach.item.id }}"
-          status: expired
+          # `aborted`, not `expired`: the proposal's deadline is still ahead.
+          status: aborted
           rationale: "{{ steps.resolve_expiry.output.reason }}"
         on-failure:
           continue: true
@@ -258,7 +259,7 @@ steps:
           author_name: "{{ inputs.author_name }}"
           conversation_id: "{{ foreach.item.conversationId }}"
           message: |-
-            **Proposal expired.** {{ steps.resolve_expiry.output.reason }}{% if steps.resolve_expiry.output.footer != blank %}
+            **Proposal aborted.** {{ steps.resolve_expiry.output.reason }}{% if steps.resolve_expiry.output.footer != blank %}
 
             {{ steps.resolve_expiry.output.footer }}{% endif %}
         on-failure:

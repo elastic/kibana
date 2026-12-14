@@ -101,7 +101,7 @@ consts:
     - system-alertzero-action-add-rule-exception
   author_name: "Rule Tuning worker"
 steps:
-  # Expire pending tuning proposals whose rule was edited or deleted after they
+  # Abort pending tuning proposals whose rule was edited or deleted after they
   # were created, so nobody is asked to approve a change that can't be applied.
   # Started without waiting, like the reviews; a failed start never stops the sweep.
   #

@@ -150,7 +150,7 @@ steps:
         unavailable in this space, or this Worker cannot read AlertZero. Rule Coverage
         can't open investigations or proposals. No reviews were started. {{ steps.check_alertzero.error.message }}
 
-  # Expire pending coverage proposals whose rule changed after they were created, so
+  # Abort pending coverage proposals whose rule changed after they were created, so
   # nobody is asked to approve a change that can't be applied as proposed. Started
   # without waiting, like the reviews: the gap search doesn't depend on it, and a
   # failed start never stops the sweep.
