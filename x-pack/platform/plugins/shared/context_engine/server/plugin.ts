@@ -618,6 +618,7 @@ export class ContextEnginePlugin implements Plugin<
         reranker: createRecallReranker(this.esClient),
       }),
       getAiIndexDataReadService: createAiIndexDataReadService,
+      analyticsService: this.analyticsService,
     };
 
     // Installed as Kibana, with the cluster privilege it already holds. The index is left for the

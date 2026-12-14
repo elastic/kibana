@@ -10,6 +10,7 @@ import {
   ALERTING_V2_API_PRIVILEGES,
   DIGITAL_EXPERIENCE_API_PRIVILEGES,
 } from '../../../common/feature';
+import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import { MAX_ALERT_GROUPS } from '../../../common/types/alerts';
 import {
   ALERT_RULES_ACTIVE_ENDPOINT,
@@ -170,6 +171,21 @@ describe('alertsRouteRepository', () => {
         body: { templateId: 'web_vital', serviceName: 'otel-shop', lookback: '24h' },
       }).success
     ).toBe(true);
+  });
+
+  it('counts a release in code points for preview and creation, as the mobile filters do', () => {
+    const boundaryRelease = `${'v'.repeat(MAX_RELEASE_LENGTH - 1)}😀`;
+    const longRelease = `${'v'.repeat(MAX_RELEASE_LENGTH)}😀`;
+
+    for (const endpoint of [ALERT_RULES_PREVIEW_ENDPOINT, ALERT_RULES_CREATE_ENDPOINT] as const) {
+      const parse = (release: string) =>
+        alertsRouteRepository[endpoint].params.safeParse({
+          body: { templateId: 'mobile_crash_free_sessions', serviceName: 'shop-mobile', release },
+        }).success;
+
+      expect(parse(boundaryRelease)).toBe(true);
+      expect(parse(longRelease)).toBe(false);
+    }
   });
 
   it('returns status from getAlertsServices when feature flag is enabled', async () => {
