@@ -149,7 +149,7 @@ $$$kibana-306563$$$
 - `listTeams`: Use `browseTeams` with `request.action` set to `list`.
 - `getTeam`: Use `browseTeams` with `request.action` set to `get`.
 
-Some parameters also changed. For incident lists, `status` is now `statuses`, and `sort_by` and `user_ids` are no longer supported. The `limit` parameter on list operations accepts 1 to 100, while `listIncidents` accepted up to 1000. The responses now come from the new PagerDuty MCP tools, so check any steps that read fields from the output of these actions.
+Some parameters also changed. For incident lists, `status` is now `statuses`, and `sort_by` and `user_ids` are no longer supported. The `limit` parameter on list operations accepts 1 to 100, while `listIncidents` accepted up to 1000. The responses now come from the new PagerDuty MCP tools. Check any steps that read fields from the output of these actions.
 
 If you use `callTool` with the previous PagerDuty MCP tool names, such as `list_incidents` or `get_user_data`, switch to the new `browse_*` and `manage_*` tool names. Run `listTools` to see the tools that the server currently exposes.
 

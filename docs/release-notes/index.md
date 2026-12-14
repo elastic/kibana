@@ -922,7 +922,7 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 ### Features and enhancements [kibana-9.5.8-features-enhancements]
 
 **Elastic Agent Builder**:
-* Update the PagerDuty (MCP) connector, available in Agent Builder and Workflows, to support the consolidated `browse_*` and `manage_*` tools that PagerDuty now provides. The connector no longer has its previous read actions. Refer to [{{kib}} 9.5.8 breaking changes](breaking-changes.md#kibana-9.5.8-breaking-changes) to migrate [#306563]({{kib-pull}}306563).
+* Update the PagerDuty (MCP) connector, available in Agent Builder and Workflows, to support the consolidated `browse_*` and `manage_*` tools that PagerDuty now provides. The connector no longer has its previous read actions. To migrate, refer to [{{kib}} 9.5.8 breaking changes](breaking-changes.md#kibana-9.5.8-breaking-changes) [#306563]({{kib-pull}}306563).
 
 **Data ingestion and {{fleet}}**:
 * Add support for `secret: true` on package variables of `type: yaml`. {{fleet}} stores their values as secrets instead of as plain text in the package policy [#308415]({{kib-pull}}308415).
@@ -953,11 +953,11 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 * Fix duplicating an agent policy dropping its advanced settings, such as the agent logging level, and its `keep_monitoring_alive` and `required_versions` settings [#309923]({{kib-pull}}309923), [#309936]({{kib-pull}}309936).
 * Reject agent policy API requests that set a global data tag with an empty name, with a `400` error [#310062]({{kib-pull}}310062).
 * Require the {{fleet}} **Settings** privilege, in addition to **Agent policies**, to set `outputs`, `fleet`, or `agent.download` overrides on an agent policy through the API. Requests that set these overrides without the **Settings** privilege now fail with a `403` error [#309087]({{kib-pull}}309087).
-* Fix agent policies that use the default {{fleet-server}} host leaving out the host's SSL settings, so agents never received its `agent_certificate_authorities`. A deployed policy gets the settings at its next revision. To apply them now, save the default {{fleet-server}} host again in {{fleet}} **Settings** [#307055]({{kib-pull}}307055).
+* Fix agent policies that use the default {{fleet-server}} host leaving out the host's SSL settings. As a result, agents never received its `agent_certificate_authorities`. A deployed policy gets the settings at its next revision. To apply them now, save the default {{fleet-server}} host again in {{fleet}} **Settings** [#307055]({{kib-pull}}307055).
 * Fix agents that use a version-specific agent policy in a space other than the default space losing the inputs of their integrations while they still report as healthy. This affected only integration versions that set an agent version condition, such as Azure Billing 1.14.0 [#308577]({{kib-pull}}308577).
 * Fix every {{fleet}} setup raising the revision of all agent policies that use a preconfigured {{es}} output after you saved that output in {{fleet}} **Settings** [#306661]({{kib-pull}}306661).
 * Hide the remote output health callout when you switch the output type while you edit a saved remote {{es}} output [#310061]({{kib-pull}}310061).
-* Fix {{fleet}} hiding and rejecting {{agent}} versions with a patch number of 10 or higher, such as 9.4.10, because it treated them as lower than 9.4.2. The upgrade dialog also no longer offers lower patch versions to agents on patch 10 or higher [#308679]({{kib-pull}}308679).
+* Fix {{fleet}} hiding and rejecting {{agent}} versions with a patch number of 10 or higher, such as 9.4.10, by treating them as lower than 9.4.2. The upgrade dialog also no longer offers lower patch versions to agents on patch 10 or higher [#308679]({{kib-pull}}308679).
 * Fix the **Retry Upgrade** button in the "Upgrade failed" popover on the **Installed integrations** page not starting a new upgrade [#309452]({{kib-pull}}309452).
 * Fix copying an integration policy failing with a `400` error when the source policy comes from a duplicated agent policy or from a package that declares {{es}} privileges [#308796]({{kib-pull}}308796).
 * Fix the **Category** field on an integration's overview page being empty for packages whose category contains only prerelease packages [#310195]({{kib-pull}}310195).
