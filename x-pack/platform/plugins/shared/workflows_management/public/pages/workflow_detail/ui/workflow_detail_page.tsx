@@ -6,6 +6,7 @@
  */
 
 import {
+  EuiButton,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
@@ -22,9 +23,15 @@ import { isHttpFetchError } from '@kbn/core-http-browser';
 import { kbnFullBodyHeightCss } from '@kbn/css-utils/public/full_body_height_css';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { useWorkflowsCapabilities, type WorkflowsCreateRouteState } from '@kbn/workflows-ui';
-import { workflowDefaultYaml, workflowYamlEditorSeedYaml } from './workflow_default_yml';
+import {
+  workflowDefaultYaml,
+  workflowOwnerDefaultYaml,
+  workflowOwnerYaml,
+  workflowYamlEditorSeedYaml,
+} from './workflow_default_yml';
 import { WorkflowDetailEditor } from './workflow_detail_editor';
 import { WorkflowDetailHeader } from './workflow_detail_header';
 import { WorkflowEditorLayout } from './workflow_detail_layout';
@@ -52,10 +59,12 @@ import {
   selectWorkflowId,
   selectWorkflowName,
   selectWorkflowTags,
+  selectYamlDocument,
 } from '../../../entities/workflows/store/workflow_detail/selectors';
 import { loadConnectorsThunk } from '../../../entities/workflows/store/workflow_detail/thunks/load_connectors_thunk';
 import { loadWorkflowThunk } from '../../../entities/workflows/store/workflow_detail/thunks/load_workflow_thunk';
 import { loadWorkflowsThunk } from '../../../entities/workflows/store/workflow_detail/thunks/load_workflows_thunk';
+import { readRunAs } from '../../../entities/workflows/store/workflow_detail/utils/run_as_access';
 import { WorkflowChangeHistoryProvider } from '../../../features/change_history';
 import { getRecentlyViewedWorkflowPath } from '../../../features/recently_viewed_workflows/model/recently_viewed_workflows';
 import { WorkflowDependentsProvider } from '../../../features/workflow_dependents/ui/workflow_dependents_provider';
@@ -71,6 +80,10 @@ import { useTelemetry } from '../../../hooks/use_telemetry';
 import { useWorkflowsBreadcrumbs } from '../../../hooks/use_workflow_breadcrumbs/use_workflow_breadcrumbs';
 import { useWorkflowUrlState } from '../../../hooks/use_workflow_url_state';
 import { useWorkflowsExperimentalUiSetting } from '../../../hooks/use_workflows_experimental_ui_setting';
+import {
+  getWorkflowTemplateCreator,
+  type WorkflowTemplateCreator,
+} from '../../../shared/lib/workflow_creator';
 import {
   navigateToWorkflowsList,
   type WorkflowDetailRouteState,
@@ -95,6 +108,30 @@ const getLoadWorkflowErrorMessage = (error: unknown) =>
   (isHttpFetchError(error) ? (error.body as { message?: string })?.message : undefined) ||
   (error instanceof Error ? error.message : String(error));
 
+const WorkflowTemplateNotice = ({ creator }: { creator: WorkflowTemplateCreator }) => {
+  const document = useSelector(selectYamlDocument);
+  if (creator === 'profileless') {
+    return (
+      <KbnInfoCallout
+        size="s"
+        title={i18n.translate('workflows.newWorkflow.noCreatorProfile', {
+          defaultMessage:
+            'Your account has no user profile. This workflow will be public and cannot run as Owner.',
+        })}
+      />
+    );
+  }
+  if (!document || readRunAs(document) !== 'owner') return null;
+  return (
+    <KbnInfoCallout
+      size="s"
+      title={i18n.translate('workflows.newWorkflow.runsAsOwner', {
+        defaultMessage: 'Runs as: you (Owner)',
+      })}
+    />
+  );
+};
+
 export function WorkflowDetailPage({ id }: { id?: string }) {
   const dispatch = useDispatch();
   const [loadConnectors, { isLoading: isLoadingConnectors }] =
@@ -103,7 +140,8 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
   const [loadWorkflow, { isLoading: isLoadingWorkflow, error }] =
     useAsyncThunkState(loadWorkflowThunk);
   const telemetry = useTelemetry();
-  const { application, workflowsManagement } = useKibana().services;
+  const { application, workflowsManagement, security } = useKibana().services;
+  const modesEnabled = workflowsManagement.runAsModesEnabled === true;
   const location = useLocation<WorkflowDetailLocationState | undefined>();
   const { euiTheme } = useEuiTheme();
 
@@ -119,7 +157,8 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
 
   useAutoCollapseSideNav();
 
-  const { canExecuteWorkflow, canReadWorkflowExecution } = useWorkflowsCapabilities();
+  const { canCreateWorkflow, canExecuteWorkflow, canReadWorkflowExecution } =
+    useWorkflowsCapabilities();
   const isExecutionsViewEnabled = useGlobalExecutionsViewEnabled();
   const {
     activeTab,
@@ -194,38 +233,14 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
   const remixTemplateSlug = remixTemplate?.slug;
   const remixTemplateVersion = remixTemplate?.version;
 
-  // Load workflow when id changes; seed create once.
+  const [creator, setCreator] = useState<WorkflowTemplateCreator | 'standard'>();
   useEffect(() => {
     if (id) {
       seededRef.current = false;
+      setCreator(undefined);
       loadWorkflow({ id }); // sets loaded yaml string
-      return;
     }
-    if (seededRef.current) {
-      return;
-    }
-    seededRef.current = true;
-
-    // Without the visual editor the user lands in the YAML editor, so they get the runnable
-    // hello-world sample instead of the empty structure the canvas starts from.
-    const isVisual = isVisualEditorEnabledRef.current;
-    const seedYaml = initialYaml || (isVisual ? workflowDefaultYaml : workflowYamlEditorSeedYaml);
-    dispatch(setPendingAccess(undefined));
-    // The baseline that lets an untouched create page leave without a prompt belongs to the
-    // visual editor; without it the page keeps counting as changed.
-    dispatch(isVisual ? seedCreateYaml(seedYaml) : setYamlString(seedYaml));
-    // Reset on every create session, so a plain create never inherits an earlier remix.
-    dispatch(
-      setRemixTemplate(
-        initialYaml && remixTemplateSlug && remixTemplateVersion
-          ? { slug: remixTemplateSlug, version: remixTemplateVersion }
-          : undefined
-      )
-    );
-    telemetry.reportWorkflowCreateOpened({
-      editorType: isVisual && editorViewRef.current === 'graph' ? 'visual' : 'yaml',
-    });
-  }, [loadWorkflow, id, dispatch, telemetry, initialYaml, remixTemplateSlug, remixTemplateVersion]);
+  }, [loadWorkflow, id]);
 
   // The store tab picks what the editor shows: a run snapshot only once a run is selected.
   // The open execution list alone keeps the editable draft.
@@ -313,6 +328,68 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
   // "Start manually" goes straight to the editor.
   const autoOpenAgentChat = !id && Boolean(pendingPrompt || initialYaml);
 
+  const isLanding = !id && showAgenticLanding && !selectedExecutionId;
+  const checkCreator =
+    modesEnabled &&
+    canCreateWorkflow &&
+    canExecuteWorkflow &&
+    initialYaml === undefined &&
+    !pendingPrompt &&
+    !remixTemplate;
+
+  // Wait for a manual start before choosing a template. Once seeded, URL updates that
+  // discard the original history state must never replace a remix or an edited draft.
+  useEffect(() => {
+    if (id || seededRef.current || creator || (checkCreator && isLanding)) return;
+    let cancelled = false;
+    const seed = async () => {
+      const result = checkCreator ? await getWorkflowTemplateCreator(security) : 'standard';
+      if (cancelled) return;
+      if (result === 'unavailable') {
+        setCreator(result);
+        return;
+      }
+
+      seededRef.current = true;
+      const isVisual = isVisualEditorEnabledRef.current;
+      const standardYaml = isVisual ? workflowDefaultYaml : workflowYamlEditorSeedYaml;
+      const ownerYaml = isVisual ? workflowOwnerDefaultYaml : workflowOwnerYaml;
+      const seedYaml = initialYaml || (result === 'owner' ? ownerYaml : standardYaml);
+      dispatch(setPendingAccess(undefined));
+      // The baseline that lets an untouched create page leave without a prompt belongs to the
+      // visual editor; without it the page keeps counting as changed.
+      dispatch(isVisual ? seedCreateYaml(seedYaml) : setYamlString(seedYaml));
+      // Reset on every create session, so a plain create never inherits an earlier remix.
+      dispatch(
+        setRemixTemplate(
+          initialYaml && remixTemplateSlug && remixTemplateVersion
+            ? { slug: remixTemplateSlug, version: remixTemplateVersion }
+            : undefined
+        )
+      );
+      if (modesEnabled) setCreator(result);
+      telemetry.reportWorkflowCreateOpened({
+        editorType: isVisual && editorViewRef.current === 'graph' ? 'visual' : 'yaml',
+      });
+    };
+    void seed();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    id,
+    creator,
+    modesEnabled,
+    checkCreator,
+    isLanding,
+    initialYaml,
+    remixTemplateSlug,
+    remixTemplateVersion,
+    security,
+    dispatch,
+    telemetry,
+  ]);
+
   const handleLandingSubmit = useCallback(
     (message: string, attachments: ConversationAttachment[]) => {
       setPendingPrompt({ message, attachments });
@@ -382,7 +459,7 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
       <WorkflowExecutionDetail executionId={selectedExecutionId} onClose={onCloseExecutionDetail} />
     ) : null;
   // A run in the URL (e.g. a draft test run) means the user is past the landing.
-  if (!id && showAgenticLanding && !selectedExecutionId) {
+  if (isLanding) {
     return (
       <EuiPageTemplate
         offset={0}
@@ -432,6 +509,29 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
     );
   }
 
+  if (!id && modesEnabled && !creator) return <WorkflowDetailLoadingState />;
+
+  if (!id && creator === 'unavailable') {
+    return (
+      <EuiEmptyPrompt
+        color="danger"
+        title={
+          <h2>
+            <FormattedMessage
+              id="workflows.newWorkflow.creatorUnavailable"
+              defaultMessage="Could not verify your workflow owner profile"
+            />
+          </h2>
+        }
+        actions={
+          <EuiButton onClick={() => setCreator(undefined)}>
+            <FormattedMessage id="workflows.newWorkflow.retry" defaultMessage="Try again" />
+          </EuiButton>
+        }
+      />
+    );
+  }
+
   const pageContent = (
     <EuiFlexGroup direction="column" gutterSize="none" css={kbnFullBodyHeightCss()}>
       <EuiFlexItem grow={false}>
@@ -442,6 +542,9 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
           setHighlightDiff={setHighlightDiff}
           onOpenExecutionList={canShowExecutionUi && id ? onOpenExecutionList : undefined}
         />
+        {!id && modesEnabled && creator && creator !== 'standard' && (
+          <WorkflowTemplateNotice creator={creator} />
+        )}
       </EuiFlexItem>
       <EuiFlexItem css={css({ overflow: 'hidden', minHeight: 0 })}>
         {!isReady ? (

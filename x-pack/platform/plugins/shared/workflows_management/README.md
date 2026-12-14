@@ -16,6 +16,7 @@ The workflows management plugin provides the user interface and management capab
 - [Dependencies](#dependencies)
 - [API versioning, compatibility, and stability](#api-versioning-compatibility-and-stability)
 - [API Endpoints](#api-endpoints)
+- [Access and Run as](#access-and-run-as)
 - [Execution identities in templates and history](#execution-identities-in-templates-and-history)
 - [UI Application](#ui-application)
 - [Development](#development)
@@ -252,6 +253,30 @@ These routes use `access: internal` and are **not** included in the public OpenA
 
 ---
 
+## Access and Run as
+
+`workflowsManagement.runAsModes.enabled` is off by default. When enabled, starting a blank
+workflow manually proposes `settings.run_as: owner` for an eligible creator. The API does
+not add `run_as` to YAML that omits it. Existing workflows are not migrated.
+
+**Access** controls who can view, edit and run the workflow. **Run as** controls whose
+permissions its steps use. Only `settings.run_as` belongs in YAML. Open **Access and Run as**
+from the header or the YAML editor, apply the draft changes, then save the workflow.
+
+- `owner`: runs as the creator. Entering Owner defaults to private, even for a previously
+  public workflow. To share on creation, select **Public** before saving, or include
+  `"access_control": { "access_mode": "public", "entries": [] }` alongside `yaml` in
+  the create request. Later saves that stay in Owner keep the current access settings.
+  To share with specific people in the UI, save privately first, then add them as viewers,
+  executors or editors. Editors can change steps, including connectors, that run as the creator.
+- `initiator`: runs as the person who starts the workflow. Schedules, events and alert
+  actions cannot use this mode. Approving a paused run does not change its identity.
+- A service account ID: runs as the selected account. An editor with bind permission can
+  switch to a service account. Only the creator can select Owner or Initiator again.
+
+If the owner's credential needs repair, the creator can choose **Repair** without
+changing the YAML. A run never switches to the starter's permissions as a fallback.
+
 ## Execution identities in templates and history
 
 `execution.executedBy` identifies the starter (for example, a username or profile UID).
@@ -470,8 +495,8 @@ The workflow Access control dialog uses `@kbn/entity-access-control` and
 `@kbn/entity-access-control-ui`. Its ACL has the same field structure as Agent
 Builder conversations: `access_mode` and `entries` with `type`, profile `id`,
 `role`, and server-assigned `added_at`. The workflow stores the owner in `owner_id`.
-Save a new workflow before you change its access controls. Access controls are stored on the workflow document.
-Open Access control from the workflow header.
+Access controls are stored on the workflow document. With Run as modes off, save a new
+workflow first, then open Access control from the workflow header.
 
 | Role | View | Run | Edit and soft-delete | Change access |
 | --- | --- | --- | --- | --- |
@@ -524,7 +549,8 @@ Editors and owners can test draft YAML. Test runs do not enable the workflow.
 Normal runs and scheduled runs still require an enabled workflow.
 
 Workflows without an ACL keep their existing access. New workflows with a user
-profile record the creator as owner and start with public access under RBAC.
+profile record the creator as owner and start with public access under RBAC unless
+they enter Owner mode or specify different access on creation.
 For older workflows, the recorded creator or an administrator can set the first
 ACL. Keeping an ownerless workflow public does not assign an owner. Making it
 private assigns the caller as owner. Subsequent checks use profile IDs.
