@@ -24,6 +24,7 @@ import { useLoadList } from './use_load_list';
 import {
   CLONE_DATASET_PATH,
   CREATE_DATASET_PATH,
+  DATASETS_DATA_SOURCE_PARAM,
   DATASETS_PATH,
   DATA_SOURCES_PATH,
   EDIT_DATASET_PATH,
@@ -42,7 +43,9 @@ export const Main: FunctionComponent = () => {
   const dataFederationLinks = docLinks.links.dataFederation;
 
   const history = useHistory();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const datasetsDataSourceFilter =
+    new URLSearchParams(search).get(DATASETS_DATA_SOURCE_PARAM) ?? undefined;
 
   const { items: dataSources, reload: reloadDataSources } = useLoadList<DataSource>(
     useCallback(async () => await dataSourcesClient.get(), [dataSourcesClient])
@@ -209,6 +212,9 @@ export const Main: FunctionComponent = () => {
           path={DATASETS_PATH}
           render={() => (
             <DatasetsTabContent
+              // Remount when the link target changes so the filter is re-initialized from the URL.
+              key={datasetsDataSourceFilter ?? ''}
+              initialDataSource={datasetsDataSourceFilter}
               dataSources={dataSources}
               dataSets={dataSets}
               loadDataSets={reloadDataSets}

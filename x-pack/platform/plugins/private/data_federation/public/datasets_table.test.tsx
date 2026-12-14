@@ -122,6 +122,99 @@ describe('DatasetsTable', () => {
     expect(queryByText('set3')).toBeInTheDocument();
   });
 
+  it('shows every dataset when no initial data source is given', async () => {
+    const { queryByText } = renderTable({
+      items: [
+        createDataSetRow({ name: 'set1', dataSource: 'ds1' }),
+        createDataSetRow({ name: 'set2', dataSource: 'ds2' }),
+      ],
+      dataSourceNames: ['ds1', 'ds2'],
+    });
+
+    expect(queryByText('set1')).toBeInTheDocument();
+    expect(queryByText('set2')).toBeInTheDocument();
+  });
+
+  describe('with an initial data source', () => {
+    const initialFilterProps = {
+      items: [
+        createDataSetRow({ name: 'set1', dataSource: 'ds1' }),
+        createDataSetRow({ name: 'set2', dataSource: 'ds10' }),
+        createDataSetRow({ name: 'set3', dataSource: 'ds2' }),
+      ],
+      dataSourceNames: ['ds1', 'ds10', 'ds2'],
+      initialDataSource: 'ds1',
+    };
+
+    it('only shows datasets of that data source', async () => {
+      const { queryByText, getByTestId } = renderTable(initialFilterProps);
+
+      expect(queryByText('set1')).toBeInTheDocument();
+      expect(queryByText('set2')).not.toBeInTheDocument();
+      expect(queryByText('set3')).not.toBeInTheDocument();
+      expect(getByTestId('dataSetsSetsSearch')).toHaveValue('data_source=(ds1)');
+    });
+
+    it('marks the data source as selected in the filter', async () => {
+      const { getByRole, findByRole } = renderTable(initialFilterProps);
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: /Data sources/ }));
+      });
+      expect(await findByRole('option', { name: 'ds1' })).toHaveAttribute('aria-checked', 'true');
+      expect(await findByRole('option', { name: 'ds2' })).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('lets the user change the filter', async () => {
+      const { getByRole, findByRole, queryByText } = renderTable(initialFilterProps);
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: /Data sources/ }));
+      });
+      const option = await findByRole('option', { name: 'ds2' });
+      await act(async () => {
+        fireEvent.click(option);
+      });
+
+      expect(queryByText('set1')).toBeInTheDocument();
+      expect(queryByText('set2')).not.toBeInTheDocument();
+      expect(queryByText('set3')).toBeInTheDocument();
+    });
+
+    it('lets the user clear the filter', async () => {
+      const { getByRole, findByRole, queryByText } = renderTable(initialFilterProps);
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: /Data sources/ }));
+      });
+      const option = await findByRole('option', { name: 'ds1' });
+      await act(async () => {
+        fireEvent.click(option);
+      });
+
+      expect(queryByText('set1')).toBeInTheDocument();
+      expect(queryByText('set2')).toBeInTheDocument();
+      expect(queryByText('set3')).toBeInTheDocument();
+    });
+
+    it('clears the selection when the user changes the filter', async () => {
+      const onSelectionChange = jest.fn();
+      const { getByRole, findByRole } = renderTable({ ...initialFilterProps, onSelectionChange });
+
+      expect(onSelectionChange).not.toHaveBeenCalled();
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: /Data sources/ }));
+      });
+      const option = await findByRole('option', { name: 'ds2' });
+      await act(async () => {
+        fireEvent.click(option);
+      });
+
+      expect(onSelectionChange).toHaveBeenCalledWith([]);
+    });
+  });
+
   it('clears the selection when the data source filter changes', async () => {
     const onSelectionChange = jest.fn();
     const selectedItems = [createDataSetRow({ name: 'set1', dataSource: 'ds1' })];

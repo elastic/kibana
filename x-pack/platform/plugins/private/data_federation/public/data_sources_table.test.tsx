@@ -8,9 +8,12 @@
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render } from '@testing-library/react';
+import { createMemoryHistory } from 'history';
 
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { Router } from '@kbn/shared-ux-router';
 import type { DataSource } from '../common';
+import { getDatasetsPathForDataSource } from './app_paths';
 import { DataSourcesTable } from './data_sources_table';
 import { docLinksMock } from './doc_links_mock';
 
@@ -40,18 +43,20 @@ describe('DataSourcesTable', () => {
 
     const { getByTestId } = render(
       <EuiProvider>
-        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
-          <DataSourcesTable
-            dataSources={[createDataSource('ds1', 's3')]}
-            selectedDataSources={[]}
-            dataSetsCountByDataSource={new Map()}
-            onSelectionChange={jest.fn()}
-            onCreate={onCreate}
-            onEdit={jest.fn()}
-            onDelete={jest.fn()}
-            onDeleteSelected={jest.fn()}
-          />
-        </KibanaContextProvider>
+        <Router history={createMemoryHistory()}>
+          <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+            <DataSourcesTable
+              dataSources={[createDataSource('ds1', 's3')]}
+              selectedDataSources={[]}
+              dataSetsCountByDataSource={new Map()}
+              onSelectionChange={jest.fn()}
+              onCreate={onCreate}
+              onEdit={jest.fn()}
+              onDelete={jest.fn()}
+              onDeleteSelected={jest.fn()}
+            />
+          </KibanaContextProvider>
+        </Router>
       </EuiProvider>
     );
 
@@ -64,21 +69,23 @@ describe('DataSourcesTable', () => {
 
     const { getAllByTestId, getByTestId } = render(
       <EuiProvider>
-        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
-          <DataSourcesTable
-            dataSources={[
-              createDataSource('supported', 's3'),
-              createDataSource('unsupported', 'http'),
-            ]}
-            selectedDataSources={[]}
-            dataSetsCountByDataSource={new Map()}
-            onSelectionChange={jest.fn()}
-            onCreate={jest.fn()}
-            onEdit={onEdit}
-            onDelete={jest.fn()}
-            onDeleteSelected={jest.fn()}
-          />
-        </KibanaContextProvider>
+        <Router history={createMemoryHistory()}>
+          <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+            <DataSourcesTable
+              dataSources={[
+                createDataSource('supported', 's3'),
+                createDataSource('unsupported', 'http'),
+              ]}
+              selectedDataSources={[]}
+              dataSetsCountByDataSource={new Map()}
+              onSelectionChange={jest.fn()}
+              onCreate={jest.fn()}
+              onEdit={onEdit}
+              onDelete={jest.fn()}
+              onDeleteSelected={jest.fn()}
+            />
+          </KibanaContextProvider>
+        </Router>
       </EuiProvider>
     );
 
@@ -107,18 +114,20 @@ describe('DataSourcesTable', () => {
 
     const { getAllByTestId, getByTestId, getByText } = render(
       <EuiProvider>
-        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
-          <DataSourcesTable
-            dataSources={[createDataSource('Source A', 's3'), createDataSource('Source B', 's3')]}
-            selectedDataSources={[]}
-            dataSetsCountByDataSource={dataSetsCountByDataSource}
-            onSelectionChange={jest.fn()}
-            onCreate={jest.fn()}
-            onEdit={jest.fn()}
-            onDelete={onDelete}
-            onDeleteSelected={jest.fn()}
-          />
-        </KibanaContextProvider>
+        <Router history={createMemoryHistory()}>
+          <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+            <DataSourcesTable
+              dataSources={[createDataSource('Source A', 's3'), createDataSource('Source B', 's3')]}
+              selectedDataSources={[]}
+              dataSetsCountByDataSource={dataSetsCountByDataSource}
+              onSelectionChange={jest.fn()}
+              onCreate={jest.fn()}
+              onEdit={jest.fn()}
+              onDelete={onDelete}
+              onDeleteSelected={jest.fn()}
+            />
+          </KibanaContextProvider>
+        </Router>
       </EuiProvider>
     );
 
@@ -152,18 +161,20 @@ describe('DataSourcesTable', () => {
 
     const { getByTestId } = render(
       <EuiProvider>
-        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
-          <DataSourcesTable
-            dataSources={[...selectedDataSources, createDataSource('other', 's3')]}
-            selectedDataSources={selectedDataSources}
-            dataSetsCountByDataSource={new Map()}
-            onSelectionChange={jest.fn()}
-            onCreate={jest.fn()}
-            onEdit={jest.fn()}
-            onDelete={jest.fn()}
-            onDeleteSelected={onDeleteSelected}
-          />
-        </KibanaContextProvider>
+        <Router history={createMemoryHistory()}>
+          <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+            <DataSourcesTable
+              dataSources={[...selectedDataSources, createDataSource('other', 's3')]}
+              selectedDataSources={selectedDataSources}
+              dataSetsCountByDataSource={new Map()}
+              onSelectionChange={jest.fn()}
+              onCreate={jest.fn()}
+              onEdit={jest.fn()}
+              onDelete={jest.fn()}
+              onDeleteSelected={onDeleteSelected}
+            />
+          </KibanaContextProvider>
+        </Router>
       </EuiProvider>
     );
 
@@ -181,23 +192,81 @@ describe('DataSourcesTable', () => {
 
     const { getByTestId, queryByTestId } = render(
       <EuiProvider>
-        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
-          <DataSourcesTable
-            dataSources={selectedDataSources}
-            selectedDataSources={selectedDataSources}
-            dataSetsCountByDataSource={new Map([['Source A', 1]])}
-            onSelectionChange={jest.fn()}
-            onCreate={jest.fn()}
-            onEdit={jest.fn()}
-            onDelete={jest.fn()}
-            onDeleteSelected={jest.fn()}
-          />
-        </KibanaContextProvider>
+        <Router history={createMemoryHistory()}>
+          <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+            <DataSourcesTable
+              dataSources={selectedDataSources}
+              selectedDataSources={selectedDataSources}
+              dataSetsCountByDataSource={new Map([['Source A', 1]])}
+              onSelectionChange={jest.fn()}
+              onCreate={jest.fn()}
+              onEdit={jest.fn()}
+              onDelete={jest.fn()}
+              onDeleteSelected={jest.fn()}
+            />
+          </KibanaContextProvider>
+        </Router>
       </EuiProvider>
     );
 
     fireEvent.click(getByTestId('dataSetsManageButton'));
     expect(getByTestId('dataSetsManageButtonClose')).toBeInTheDocument();
     expect(queryByTestId('dataSetsManageButtonDelete')).not.toBeInTheDocument();
+  });
+
+  describe('datasets count', () => {
+    const renderWithCounts = (counts: Map<string, number>) => {
+      const history = createMemoryHistory({ initialEntries: ['/data_sources'] });
+      const view = render(
+        <EuiProvider>
+          <Router history={history}>
+            <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+              <DataSourcesTable
+                dataSources={[
+                  createDataSource('with sets & chars', 's3'),
+                  createDataSource('no-sets', 's3'),
+                ]}
+                selectedDataSources={[]}
+                dataSetsCountByDataSource={counts}
+                onSelectionChange={jest.fn()}
+                onCreate={jest.fn()}
+                onEdit={jest.fn()}
+                onDelete={jest.fn()}
+                onDeleteSelected={jest.fn()}
+              />
+            </KibanaContextProvider>
+          </Router>
+        </EuiProvider>
+      );
+      return { ...view, history };
+    };
+
+    it('links a non-zero count to the datasets tab filtered to the data source', () => {
+      const { getByTestId, queryAllByTestId, history } = renderWithCounts(
+        new Map([['with sets & chars', 2]])
+      );
+
+      const link = getByTestId('dataSetsColDataSetsCountLink');
+      expect(link).toHaveTextContent('2');
+      expect(queryAllByTestId('dataSetsColDataSetsCountLink')).toHaveLength(1);
+
+      fireEvent.click(link);
+      expect(history.location.pathname).toBe('/datasets');
+      expect(`${history.location.pathname}${history.location.search}`).toBe(
+        getDatasetsPathForDataSource('with sets & chars')
+      );
+      expect(new URLSearchParams(history.location.search).get('dataSource')).toBe(
+        'with sets & chars'
+      );
+    });
+
+    it('renders a zero count as plain text instead of a link', () => {
+      const { queryByTestId, getAllByTestId } = renderWithCounts(new Map());
+
+      expect(queryByTestId('dataSetsColDataSetsCountLink')).not.toBeInTheDocument();
+      getAllByTestId('dataSetsColDataSetsCount').forEach((cell) =>
+        expect(cell).toHaveTextContent('0')
+      );
+    });
   });
 });

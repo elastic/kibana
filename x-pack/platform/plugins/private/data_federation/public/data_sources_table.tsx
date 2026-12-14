@@ -19,8 +19,10 @@ import {
   EuiTextBlockTruncate,
   useEuiTheme,
 } from '@elastic/eui';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useHistory } from 'react-router-dom';
+import { reactRouterNavigate, useKibana } from '@kbn/kibana-react-plugin/public';
 
+import { getDatasetsPathForDataSource } from './app_paths';
 import { BulkManageButton } from './bulk_manage_button';
 import { DataSourceRowActions } from './data_source_row_actions';
 import { ALL_DATA_SOURCE_TYPES, type DataSource } from '../common';
@@ -86,6 +88,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
     services: { docLinks },
   } = useKibana<DataFederationKibanaServices>();
   const { euiTheme } = useEuiTheme();
+  const history = useHistory();
   const disabledRowCss = useMemo(() => getDisabledTableRowCss(euiTheme), [euiTheme]);
 
   const emptyMessage = useMemo(
@@ -157,7 +160,19 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
       {
         name: mainTranslations.columns.dataSources.dataSetsCount,
         width: '10%',
-        render: (item: DataSource) => dataSetsCountByDataSource.get(item.name) ?? 0,
+        render: (item: DataSource) => {
+          const count = dataSetsCountByDataSource.get(item.name) ?? 0;
+          return count > 0 ? (
+            <EuiLink
+              {...reactRouterNavigate(history, getDatasetsPathForDataSource(item.name))}
+              data-test-subj="dataSetsColDataSetsCountLink"
+            >
+              {count}
+            </EuiLink>
+          ) : (
+            count
+          );
+        },
         'data-test-subj': 'dataSetsColDataSetsCount',
       },
       {
@@ -215,6 +230,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
       connectionStatuses,
       dataSetsCountByDataSource,
       disabledDataSourceNames,
+      history,
       onDataSourceEnabledChange,
       onDelete,
       onEdit,

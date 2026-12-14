@@ -9,10 +9,8 @@ import React, { Suspense } from 'react';
 import { EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
 
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
+import { SAMPLE_PREVIEW_QUERY } from '../preview_step/sample_preview_data';
 import { useDatasetPreview } from './use_dataset_preview';
-
-/** The dataset does not exist until the wizard submits, so the preview runs a fixed query. */
-export const DATASET_PREVIEW_QUERY = 'FROM kibana_sample_data_ecommerce';
 
 const LazyEsqlDataGrid = React.lazy(async () => {
   const { ESQLDataGrid } = await import('@kbn/esql-datagrid/public');
@@ -23,13 +21,13 @@ const LoadingPrompt = ({ dataTestSubj }: { dataTestSubj: string }) => (
   <EuiEmptyPrompt
     data-test-subj={dataTestSubj}
     icon={<EuiLoadingSpinner size="l" />}
-    title={<h4>{createDatasetWizardStrings.reviewPreviewLoadingTitle}</h4>}
+    title={<h4>{createDatasetWizardStrings.previewLoadingTitle}</h4>}
     titleSize="xs"
   />
 );
 
 export const DatasetPreview = () => {
-  const { isLoading, error, result } = useDatasetPreview(DATASET_PREVIEW_QUERY);
+  const { isLoading, error, result } = useDatasetPreview(SAMPLE_PREVIEW_QUERY);
 
   if (isLoading) {
     return <LoadingPrompt dataTestSubj="createDatasetWizardReviewPreviewLoading" />;
@@ -41,7 +39,7 @@ export const DatasetPreview = () => {
         color="danger"
         data-test-subj="createDatasetWizardReviewPreviewError"
         iconType="error"
-        title={<h4>{createDatasetWizardStrings.reviewPreviewErrorTitle}</h4>}
+        title={<h4>{createDatasetWizardStrings.previewErrorTitle}</h4>}
         titleSize="xs"
         body={<p>{error.message}</p>}
       />
@@ -53,9 +51,9 @@ export const DatasetPreview = () => {
       <EuiEmptyPrompt
         data-test-subj="createDatasetWizardReviewPreviewNoResults"
         iconType="magnify"
-        title={<h4>{createDatasetWizardStrings.reviewPreviewNoResultsTitle}</h4>}
+        title={<h4>{createDatasetWizardStrings.previewNoResultsTitle}</h4>}
         titleSize="xs"
-        body={<p>{createDatasetWizardStrings.reviewPreviewNoResultsDescription}</p>}
+        body={<p>{createDatasetWizardStrings.previewNoResultsDescription}</p>}
       />
     );
   }

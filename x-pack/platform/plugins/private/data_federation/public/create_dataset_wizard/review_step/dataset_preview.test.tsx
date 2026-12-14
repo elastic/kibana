@@ -10,14 +10,14 @@ import { EuiProvider } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { getESQLAdHocDataview, getESQLResults } from '@kbn/esql-utils';
+import { getESQLAdHocDataview } from '@kbn/esql-utils';
 
-import { DATASET_PREVIEW_QUERY, DatasetPreview } from './dataset_preview';
+import { SAMPLE_PREVIEW_QUERY, SAMPLE_PREVIEW_ROWS } from '../preview_step/sample_preview_data';
+import { DatasetPreview } from './dataset_preview';
 
 jest.mock('@kbn/esql-utils', () => ({
   ...jest.requireActual('@kbn/esql-utils'),
   getESQLAdHocDataview: jest.fn(),
-  getESQLResults: jest.fn(),
 }));
 
 jest.mock('@kbn/esql-datagrid/public', () => ({
@@ -26,12 +26,10 @@ jest.mock('@kbn/esql-datagrid/public', () => ({
   ),
 }));
 
-const getESQLResultsMock = getESQLResults as jest.MockedFunction<typeof getESQLResults>;
 const getESQLAdHocDataviewMock = getESQLAdHocDataview as jest.MockedFunction<
   typeof getESQLAdHocDataview
 >;
 
-const search = jest.fn();
 const dataViews = {};
 const http = {};
 
@@ -39,69 +37,43 @@ const renderPreview = () =>
   render(
     <EuiProvider>
       <I18nProvider>
-        <KibanaContextProvider services={{ data: { search: { search }, dataViews }, http }}>
+        <KibanaContextProvider services={{ data: { dataViews }, http }}>
           <DatasetPreview />
         </KibanaContextProvider>
       </I18nProvider>
     </EuiProvider>
   );
 
-const mockResults = (values: unknown[][]) => {
-  getESQLResultsMock.mockResolvedValue({
-    response: { columns: [{ name: 'message', type: 'keyword' }], values },
-    params: { query: DATASET_PREVIEW_QUERY },
-  } as unknown as Awaited<ReturnType<typeof getESQLResults>>);
-  getESQLAdHocDataviewMock.mockResolvedValue(
-    {} as unknown as Awaited<ReturnType<typeof getESQLAdHocDataview>>
-  );
-};
-
 describe('DatasetPreview', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-  });
-
-  it('runs the preview query the same way the ES|QL views preview does', async () => {
-    mockResults([['hello']]);
-    renderPreview();
-
-    expect(screen.getByTestId('createDatasetWizardReviewPreviewLoading')).toBeInTheDocument();
-    expect(await screen.findByTestId('mockEsqlDataGrid')).toHaveTextContent('1 rows');
-
-    expect(getESQLResultsMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        esqlQuery: 'FROM kibana_sample_data_ecommerce',
-        includeColumnMetadata: true,
-        search,
-      })
-    );
-    expect(getESQLAdHocDataviewMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        dataViewsService: dataViews,
-        http,
-        query: 'FROM kibana_sample_data_ecommerce',
-      })
-    );
-  });
-
-  it('says so when the query returns no rows', async () => {
-    mockResults([]);
-    renderPreview();
-
-    expect(
-      await screen.findByTestId('createDatasetWizardReviewPreviewNoResults')
-    ).toBeInTheDocument();
-  });
-
-  it('shows the error when the query fails', async () => {
-    getESQLResultsMock.mockRejectedValue(new Error('Unknown index [kibana_sample_data_ecommerce]'));
     getESQLAdHocDataviewMock.mockResolvedValue(
       {} as unknown as Awaited<ReturnType<typeof getESQLAdHocDataview>>
     );
+  });
+
+  it('previews bundled sample data without querying Elasticsearch', async () => {
+    renderPreview();
+
+    expect(screen.getByTestId('createDatasetWizardReviewPreviewLoading')).toBeInTheDocument();
+    expect(await screen.findByTestId('mockEsqlDataGrid')).toHaveTextContent(
+      `${SAMPLE_PREVIEW_ROWS.length} rows`
+    );
+
+    expect(getESQLAdHocDataviewMock).toHaveBeenCalledWith(
+      expect.objectContaining({ dataViewsService: dataViews, query: SAMPLE_PREVIEW_QUERY })
+    );
+    expect(getESQLAdHocDataviewMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ http: expect.anything() })
+    );
+  });
+
+  it('shows the error when the preview fails to load', async () => {
+    getESQLAdHocDataviewMock.mockRejectedValue(new Error('Unable to create the data view'));
     renderPreview();
 
     expect(await screen.findByTestId('createDatasetWizardReviewPreviewError')).toHaveTextContent(
-      'Unknown index [kibana_sample_data_ecommerce]'
+      'Unable to create the data view'
     );
   });
 });

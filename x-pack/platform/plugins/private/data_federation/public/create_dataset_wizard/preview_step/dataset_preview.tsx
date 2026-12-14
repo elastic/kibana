@@ -15,10 +15,7 @@ import { DocumentDatasetPreview } from './document_dataset_preview';
 import { TransposedDatasetPreview } from './transposed_dataset_preview';
 import type { DatasetPreviewState } from './use_dataset_preview';
 
-/** The dataset does not exist until the wizard submits, so the preview runs a fixed query. */
 const PREVIEW_MAX_HEIGHT = 500;
-
-export const DATASET_PREVIEW_QUERY = 'FROM kibana_sample_data_ecommerce | LIMIT 10';
 
 const LazyEsqlDataGrid = React.lazy(async () => {
   const { ESQLDataGrid } = await import('@kbn/esql-datagrid/public');

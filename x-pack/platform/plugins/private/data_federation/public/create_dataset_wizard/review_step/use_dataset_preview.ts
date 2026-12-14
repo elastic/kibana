@@ -10,9 +10,13 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import type { AggregateQuery } from '@kbn/es-query';
 import type { ESQLRow } from '@kbn/es-types';
-import { formatESQLColumns, getESQLAdHocDataview, getESQLResults } from '@kbn/esql-utils';
+import { formatESQLColumns, getESQLAdHocDataview } from '@kbn/esql-utils';
 
 import type { DataFederationKibanaServices } from '../../types';
+import {
+  SAMPLE_PREVIEW_COLUMNS,
+  SAMPLE_PREVIEW_ROWS,
+} from '../preview_step/sample_preview_data';
 
 export interface DatasetPreviewResult {
   columns: ReturnType<typeof formatESQLColumns>;
@@ -30,10 +34,13 @@ export interface DatasetPreviewState {
 const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
-/** Runs an ES|QL query and returns the results in the shape the ES|QL data grid renders. */
+/**
+ * Returns the bundled sample results of an ES|QL query in the shape the ES|QL data grid renders,
+ * so the preview does not depend on an index in the cluster.
+ */
 export const useDatasetPreview = (esqlQuery: string): DatasetPreviewState => {
   const {
-    services: { data, http },
+    services: { data },
   } = useKibana<DataFederationKibanaServices>();
   const [state, setState] = useState<DatasetPreviewState>({ isLoading: true });
 
@@ -44,30 +51,21 @@ export const useDatasetPreview = (esqlQuery: string): DatasetPreviewState => {
     const runPreview = async () => {
       setState({ isLoading: true });
       try {
-        const [{ response }, dataView] = await Promise.all([
-          getESQLResults({
-            esqlQuery,
-            includeColumnMetadata: true,
-            search: data.search.search,
-            signal,
-          }),
-          getESQLAdHocDataview({
-            dataViewsService: data.dataViews,
-            http,
-            options: { allowNoIndex: true, skipFetchFields: true },
-            query: esqlQuery,
-          }),
-        ]);
+        const dataView = await getESQLAdHocDataview({
+          dataViewsService: data.dataViews,
+          options: { allowNoIndex: true, skipFetchFields: true },
+          query: esqlQuery,
+        });
         if (signal.aborted) {
           return;
         }
         setState({
           isLoading: false,
           result: {
-            columns: formatESQLColumns(response.columns),
+            columns: formatESQLColumns(SAMPLE_PREVIEW_COLUMNS),
             dataView,
             query: { esql: esqlQuery },
-            rows: response.values,
+            rows: SAMPLE_PREVIEW_ROWS,
           },
         });
       } catch (error) {
@@ -80,7 +78,7 @@ export const useDatasetPreview = (esqlQuery: string): DatasetPreviewState => {
     runPreview();
 
     return () => abortController.abort();
-  }, [data, http, esqlQuery]);
+  }, [data, esqlQuery]);
 
   return state;
 };

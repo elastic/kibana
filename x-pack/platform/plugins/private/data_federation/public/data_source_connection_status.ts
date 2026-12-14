@@ -55,17 +55,16 @@ export const getDataSourceConnectionStatusColor = (
 /** How long the mock check pretends to talk to the data source. */
 export const MOCK_CONNECTION_CHECK_DELAY_MS = 2000;
 
-/** Share of mock checks that come back connected, so the happy path dominates. */
-const MOCK_CONNECTION_CHECK_SUCCESS_RATE = 0.8;
-
 /**
- * Temporary mock until Elasticsearch can check a data source connection for us. Unlike
- * {@link getMockDataSourceConnectionStatus} the result is random, so re-checking a data
- * source can change its status.
+ * Temporary mock until Elasticsearch can check a data source connection for us. It resolves to
+ * the same status {@link getMockDataSourceConnectionStatus} gives the data source, so a data source
+ * keeps its status when it is re-checked, saved again or the page is reloaded.
  */
-export const runMockDataSourceConnectionCheck = (): Promise<DataSourceConnectionStatus> =>
+export const runMockDataSourceConnectionCheck = (
+  dataSourceName: string
+): Promise<DataSourceConnectionStatus> =>
   new Promise((resolve) => {
     window.setTimeout(() => {
-      resolve(Math.random() < MOCK_CONNECTION_CHECK_SUCCESS_RATE ? 'connected' : 'broken');
+      resolve(getMockDataSourceConnectionStatus(dataSourceName));
     }, MOCK_CONNECTION_CHECK_DELAY_MS);
   });

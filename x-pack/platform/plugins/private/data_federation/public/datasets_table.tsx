@@ -7,8 +7,14 @@
 
 import type { FunctionComponent } from 'react';
 import React, { useCallback, useMemo, useState } from 'react';
-import type { DefaultItemAction, EuiBasicTableColumn } from '@elastic/eui';
-import { EuiButton, EuiInMemoryTable, EuiTextBlockTruncate, useEuiTheme } from '@elastic/eui';
+import type { EuiBasicTableColumn } from '@elastic/eui';
+import {
+  EuiButton,
+  EuiInMemoryTable,
+  EuiTextBlockTruncate,
+  Query,
+  useEuiTheme,
+} from '@elastic/eui';
 import { useHistory } from 'react-router-dom';
 import { reactRouterNavigate, useKibana } from '@kbn/kibana-react-plugin/public';
 
@@ -26,6 +32,8 @@ import { getDatasetEsqlQuery } from './get_dataset_esql_query';
 import { mainTranslations } from './main_i18n';
 import type { DataFederationKibanaServices } from './types';
 
+const DATA_SOURCE_FIELD = 'data_source';
+
 /** Data set row in the table; `type` is resolved from the linked data source. */
 export type DataSetListRow = DataSetWithName & { type?: DataSource['type'] };
 
@@ -37,6 +45,8 @@ export interface DatasetsTableProps {
   onDelete: (item: DataSetListRow) => void;
   onDeleteSelected: (items: DataSetListRow[]) => void;
   disabledDataSourceNames?: ReadonlySet<string>;
+  /** Data source the table is filtered to on first render; the user can change or clear it. */
+  initialDataSource?: string;
 }
 
 export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
@@ -47,6 +57,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
   onDelete,
   onDeleteSelected,
   disabledDataSourceNames = EMPTY_DISABLED_DATA_SOURCE_NAMES,
+  initialDataSource,
 }) => {
   const {
     services: { discoverLocator },
@@ -72,6 +83,14 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
     });
   }, []);
   const disabledRowCss = useMemo(() => getDisabledTableRowCss(euiTheme), [euiTheme]);
+
+  const defaultQuery = useMemo(
+    () =>
+      initialDataSource
+        ? Query.MATCH_ALL.addOrFieldValue(DATA_SOURCE_FIELD, initialDataSource, true, 'exact')
+        : undefined,
+    [initialDataSource]
+  );
 
   const history = useHistory();
   const createDatasetNav = reactRouterNavigate(history, CREATE_DATASET_PATH);
@@ -137,22 +156,6 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         // Fixed width so the Discover and menu buttons always sit side by side.
         width: '96px',
         actions: [
-          ...(discoverLocator
-            ? [
-                {
-                  name: mainTranslations.columns.dataSets.discoverAction,
-                  description: mainTranslations.columns.dataSets.discoverAction,
-                  type: 'icon',
-                  icon: 'productDiscover',
-                  color: 'text',
-                  onClick: (item: DataSetListRow) =>
-                    discoverLocator.navigateSync({
-                      query: { esql: getDatasetEsqlQuery(item.name) },
-                    }),
-                  'data-test-subj': 'dataSetsSetsDiscoverButton',
-                } satisfies DefaultItemAction<DataSetListRow>,
-              ]
-            : []),
           {
             render: (item: DataSetListRow, enabled: boolean) => (
               <DatasetRowActions
@@ -164,6 +167,14 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
                     : undefined
                 }
                 onToggleOpen={() => setDatasetsOpen([item.name], !isDatasetOpen(item))}
+                onOpenInDiscover={
+                  discoverLocator
+                    ? () =>
+                        discoverLocator.navigateSync({
+                          query: { esql: getDatasetEsqlQuery(item.name) },
+                        })
+                    : undefined
+                }
                 onEdit={() => history.push(getEditDatasetPath(item.name))}
                 onClone={() => history.push(getCloneDatasetPath(item.name))}
                 onDelete={() => onDelete(item)}
@@ -186,6 +197,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         isDatasetOpen(item) ? undefined : { className: DISABLED_TABLE_ROW_CLASS }
       }
       search={{
+        defaultQuery,
         onChange: () => {
           onSelectionChange([]);
           return true;
@@ -207,7 +219,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         filters: [
           {
             type: 'field_value_selection',
-            field: 'data_source',
+            field: DATA_SOURCE_FIELD,
             name: mainTranslations.filters.allDataSources,
             multiSelect: 'or',
             operator: 'exact',

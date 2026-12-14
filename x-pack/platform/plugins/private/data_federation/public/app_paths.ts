@@ -12,6 +12,12 @@ export const CLONE_DATASET_PATH = '/datasets/clone/:datasetName' as const;
 export const DATA_SOURCES_PATH = '/data_sources' as const;
 export const USAGE_PATH = '/usage' as const;
 
+/** Query param on `DATASETS_PATH` that pre-filters the datasets table to one data source. */
+export const DATASETS_DATA_SOURCE_PARAM = 'dataSource' as const;
+
+export const getDatasetsPathForDataSource = (dataSourceName: string): string =>
+  `${DATASETS_PATH}?${new URLSearchParams({ [DATASETS_DATA_SOURCE_PARAM]: dataSourceName })}`;
+
 export const getEditDatasetPath = (datasetName: string): string =>
   `/datasets/edit/${encodeURIComponent(datasetName)}`;
 

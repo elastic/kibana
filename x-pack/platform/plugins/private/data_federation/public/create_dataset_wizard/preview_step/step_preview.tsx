@@ -19,7 +19,8 @@ import {
 } from '@elastic/eui';
 
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
-import { DATASET_PREVIEW_QUERY, DatasetPreview, type DatasetPreviewProps } from './dataset_preview';
+import { DatasetPreview, type DatasetPreviewProps } from './dataset_preview';
+import { SAMPLE_PREVIEW_QUERY } from './sample_preview_data';
 import type { PreviewView } from '../mapping_step/prototype_layout_menu';
 import { useDatasetPreview } from './use_dataset_preview';
 
@@ -51,7 +52,7 @@ export function StepPreview({
   onToggleExpanded,
   view = 'table',
 }: StepPreviewProps) {
-  const preview = useDatasetPreview(DATASET_PREVIEW_QUERY, isPreviewRequested);
+  const preview = useDatasetPreview(SAMPLE_PREVIEW_QUERY, isPreviewRequested);
   const { isLoading, refresh } = preview;
   // The document view is a narrow reading column, so it has nothing to expand.
   const isExpandable = view !== 'document';

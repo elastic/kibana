@@ -25,7 +25,6 @@ import {
   EuiText,
   EuiTitle,
   EuiToolTip,
-  useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
@@ -52,8 +51,6 @@ export const InferredSchemaPreviewFlyout: FunctionComponent<InferredSchemaPrevie
   onMapField,
   onClose,
 }) => {
-  const { euiTheme } = useEuiTheme();
-
   const sortedItems = useMemo(
     () => [...items].sort((a, b) => a.name.localeCompare(b.name)),
     [items]

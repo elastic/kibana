@@ -8,8 +8,10 @@
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render, waitFor } from '@testing-library/react';
+import { createMemoryHistory } from 'history';
 
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { Router } from '@kbn/shared-ux-router';
 import type { DataSetWithName, DataSource } from '../common';
 import { mainTranslations } from './main_i18n';
 import { DataSourcesTabContent } from './data_sources_tab_content';
@@ -151,13 +153,17 @@ const renderComponent = async ({
 }) => {
   return render(
     <EuiProvider>
-      <KibanaContextProvider services={createServicesMock({ dataSourcesClient, reportUiCounter })}>
-        <DataSourcesTabContent
-          dataSources={dataSources}
-          dataSets={dataSets}
-          loadDataSources={loadDataSources}
-        />
-      </KibanaContextProvider>
+      <Router history={createMemoryHistory()}>
+        <KibanaContextProvider
+          services={createServicesMock({ dataSourcesClient, reportUiCounter })}
+        >
+          <DataSourcesTabContent
+            dataSources={dataSources}
+            dataSets={dataSets}
+            loadDataSources={loadDataSources}
+          />
+        </KibanaContextProvider>
+      </Router>
     </EuiProvider>
   );
 };

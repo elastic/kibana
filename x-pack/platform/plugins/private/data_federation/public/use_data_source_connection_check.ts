@@ -49,7 +49,7 @@ export const useDataSourceConnectionCheck = (): DataSourceConnectionCheck => {
 
     setCheckingDataSourceNames((current) => new Set(current).add(name));
 
-    const status = await runMockDataSourceConnectionCheck();
+    const status = await runMockDataSourceConnectionCheck(name);
 
     // A newer check for this data source, or an unmount, makes this result stale.
     if (!isMountedRef.current || latestConnectionCheckIdRef.current.get(name) !== checkId) {

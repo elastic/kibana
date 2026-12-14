@@ -13,6 +13,7 @@ import type { ESQLRow } from '@kbn/es-types';
 import { formatESQLColumns, getESQLAdHocDataview } from '@kbn/esql-utils';
 
 import type { DataFederationKibanaServices } from '../../types';
+import { SAMPLE_PREVIEW_COLUMNS, SAMPLE_PREVIEW_ROWS } from './sample_preview_data';
 
 export interface DatasetPreviewResult {
   columns: ReturnType<typeof formatESQLColumns>;
@@ -35,15 +36,15 @@ export interface UseDatasetPreviewResult extends DatasetPreviewState {
 }
 
 /**
- * Runs an ES|QL query and returns the results in the shape the ES|QL data grid renders.
- * Nothing is queried until `isEnabled` is true.
+ * Returns the bundled sample results of an ES|QL query in the shape the ES|QL data grid renders,
+ * so the preview does not depend on an index in the cluster. Nothing loads until `isEnabled` is true.
  */
 export const useDatasetPreview = (
   esqlQuery: string,
   isEnabled: boolean
 ): UseDatasetPreviewResult => {
   const {
-    services: { data, http },
+    services: { data },
   } = useKibana<DataFederationKibanaServices>();
   const [state, setState] = useState<DatasetPreviewState>({ isLoading: isEnabled });
   const [refreshCount, setRefreshCount] = useState(0);
@@ -60,25 +61,21 @@ export const useDatasetPreview = (
     const runPreview = async () => {
       setState(({ result }) => ({ isLoading: true, result }));
       try {
-        const [{ rawResponse: response }, dataView] = await Promise.all([
-          data.search.esql({ query: esqlQuery, columnMetadata: true }, { abortSignal: signal }),
-          getESQLAdHocDataview({
-            dataViewsService: data.dataViews,
-            http,
-            options: { allowNoIndex: true, skipFetchFields: true },
-            query: esqlQuery,
-          }),
-        ]);
+        const dataView = await getESQLAdHocDataview({
+          dataViewsService: data.dataViews,
+          options: { allowNoIndex: true, skipFetchFields: true },
+          query: esqlQuery,
+        });
         if (signal.aborted) {
           return;
         }
         setState({
           isLoading: false,
           result: {
-            columns: formatESQLColumns(response.columns),
+            columns: formatESQLColumns(SAMPLE_PREVIEW_COLUMNS),
             dataView,
             query: { esql: esqlQuery },
-            rows: response.values,
+            rows: SAMPLE_PREVIEW_ROWS,
           },
         });
       } catch (error) {
@@ -91,7 +88,7 @@ export const useDatasetPreview = (
     runPreview();
 
     return () => abortController.abort();
-  }, [data, http, esqlQuery, isEnabled, refreshCount]);
+  }, [data, esqlQuery, isEnabled, refreshCount]);
 
   return useMemo(() => ({ ...state, refresh }), [state, refresh]);
 };
