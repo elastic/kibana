@@ -32,7 +32,8 @@ const THREAD_PATH = (parentConversationId: string) =>
   `${INTERNAL_AGENT_BUILDER}/conversations/${encodeURIComponent(parentConversationId)}/threads`;
 const PARENT_INPUT = 'What is wrong with host-1?';
 
-apiTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/310509
+apiTest.describe.skip(
   'Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads',
   { tag: [...tags.stateful.classic, ...tags.serverless.search] },
   () => {

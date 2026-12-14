@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/about",
+        "source": "v3"
+      }
+    ],
     "downloadFile": [
       {
         "method": "get",
@@ -54,7 +61,7 @@
   "sources": {
     "v3": {
       "apiVersion": "v3",
-      "fetchedAt": "2026-12-07T11:14:09.411Z",
+      "fetchedAt": "2026-12-10T12:55:20.880Z",
       "format": "discovery",
       "url": "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"
     }
