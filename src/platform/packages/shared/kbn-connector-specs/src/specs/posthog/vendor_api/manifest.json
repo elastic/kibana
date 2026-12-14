@@ -1,5 +1,22 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "results"
+          },
+          "style": "offset"
+        },
+        "path": "/api/projects/{project_id}/error_tracking/issues/",
+        "source": "v1"
+      }
+    ],
     "assignIssue": [
       {
         "method": "patch",

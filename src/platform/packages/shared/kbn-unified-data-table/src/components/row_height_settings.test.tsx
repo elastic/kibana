@@ -10,7 +10,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React, { useState } from 'react';
-import type { RowHeightSettingsProps } from '../..';
+import type { RowHeightSettingsProps } from './row_height_settings';
 import { RowHeightSettings } from '../..';
 
 const renderRowHeightSettings = ({

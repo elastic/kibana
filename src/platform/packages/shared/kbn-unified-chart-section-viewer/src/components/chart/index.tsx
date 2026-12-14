@@ -57,6 +57,7 @@ export const Chart = ({
   syncTooltips,
   extraDisabledActions,
   quickActionIds,
+  xyOverlayProviders,
   isLoading = false,
   error,
   userMessages,
@@ -119,6 +120,7 @@ export const Chart = ({
           syncTooltips={syncTooltips}
           extraDisabledActions={extraDisabledActions}
           quickActionIds={quickActionIds}
+          xyOverlayProviders={xyOverlayProviders}
         />
       ) : (
         <EuiFlexGroup
