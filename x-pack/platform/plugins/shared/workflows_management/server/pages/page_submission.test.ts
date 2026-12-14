@@ -11,10 +11,8 @@ import { PAGE_INPUT_REQUIRED_MESSAGE } from '@kbn/workflows/spec/lib/page_inputs
 import {
   getPageDefinition,
   getPageShell,
-  isPageRequestVerified,
   PAGE_NOT_FOUND_HTML,
   PAGE_RATE_LIMITED_HTML,
-  pageRateLimited,
   submitPage,
   toPageDefinition,
 } from './page_submission';
@@ -22,7 +20,8 @@ import type { PageSubmissionDeps } from './page_submission';
 import type { ResolveWorkflowPageResult } from '../lib/resolve_workflow_page';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
-const request = { workflowId: 'wf-1', pageId: 'default', spaceId: 'default', secret: 'the-secret' };
+const request = { spaceId: 'default', pageObjectId: 'page-object-1', secret: 'the-secret' };
+const ref = { workflowId: 'wf-1', pageId: 'default', spaceId: 'default' };
 
 const trigger = {
   type: 'page',
@@ -57,7 +56,7 @@ const missingPage = () => ({
 
 const setup = (overrides: Partial<PageSubmissionDeps> = {}) => ({
   arePagesEnabled: jest.fn(async () => true),
-  resolveWorkflowPage: jest.fn(async (): Promise<ResolveWorkflowPageResult> => ({ workflow })),
+  resolveWorkflowPage: jest.fn(async (): Promise<ResolveWorkflowPageResult> => ({ workflow, ref })),
   executeWorkflowAsServiceAccount: jest.fn(async () => ({ workflowExecutionId: 'exec-1' })),
   consumeSubmitBudget: jest.fn((): InboundRateLimitDecision => ({ allowed: true })),
   ...overrides,
@@ -68,6 +67,7 @@ describe('getPageShell', () => {
     await expect(getPageShell(setup(), request)).resolves.toEqual({
       status: 'shell',
       outcome: 'served',
+      ref,
     });
   });
 
@@ -112,6 +112,7 @@ describe('getPageDefinition', () => {
         inputs: trigger.inputs,
         ui: trigger.ui,
       },
+      ref,
     });
     // Never the steps, the YAML, or the other triggers.
     expect(JSON.stringify(result)).not.toContain('secret-step');
@@ -226,7 +227,12 @@ describe('submitPage', () => {
 
     const result = await submitPage(deps, request, { summary: 'Login fails', count: 2 });
 
-    expect(result).toEqual({ status: 'submitted', outcome: 'submitted', executionId: 'exec-1' });
+    expect(result).toEqual({
+      status: 'submitted',
+      outcome: 'submitted',
+      executionId: 'exec-1',
+      ref,
+    });
     expect(deps.executeWorkflowAsServiceAccount).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'wf-1', name: 'Bug intake' }),
       {
@@ -286,6 +292,7 @@ describe('submitPage', () => {
               ],
             },
           } as unknown as WorkflowProperties,
+          ref,
         })),
       }),
       request,
@@ -321,6 +328,7 @@ describe('submitPage', () => {
       outcome: 'rate_limited',
       reason: 'submit_rate_limited',
       retryAfterSeconds: 5,
+      ref,
     });
     expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
   });
@@ -332,12 +340,10 @@ describe('submitPage', () => {
 
     const invalid = setup();
     expect((await submitPage(invalid, request, { summary: 'x' })).status).toBe('invalid');
-    expect(invalid.consumeSubmitBudget).toHaveBeenCalledWith(
-      expect.objectContaining({ workflowId: request.workflowId, pageId: request.pageId })
-    );
+    expect(invalid.consumeSubmitBudget).toHaveBeenCalledWith(ref);
   });
 
-  it('returns the 404 with a verified reason when the run fails to start', async () => {
+  it('returns the 404 with the page when the run fails to start', async () => {
     const error = new Error('mint failed');
     const deps = setup({ executeWorkflowAsServiceAccount: jest.fn().mockRejectedValue(error) });
 
@@ -348,8 +354,18 @@ describe('submitPage', () => {
       outcome: 'error',
       reason: 'run_failed',
       error,
+      ref,
     });
-    expect(isPageRequestVerified(result)).toBe(true);
+  });
+
+  it('names the page in a miss only once the secret matched', async () => {
+    const mismatch = await submitPage(setup(missingPage()), request, {});
+    expect(mismatch.ref).toBeUndefined();
+
+    const offline = setup({
+      resolveWorkflowPage: jest.fn(async () => ({ reason: 'page_offline' as const, ref })),
+    });
+    expect((await submitPage(offline, request, {})).ref).toEqual(ref);
   });
 });
 
@@ -364,27 +380,5 @@ describe('PAGE_RATE_LIMITED_HTML', () => {
   it('names the limit and keeps the page URL out of the referrer', () => {
     expect(PAGE_RATE_LIMITED_HTML).toContain('Too many requests');
     expect(PAGE_RATE_LIMITED_HTML).toContain('<meta name="referrer" content="no-referrer" />');
-  });
-});
-
-describe('pageRateLimited', () => {
-  it('keeps the in-flight denial unverified and the submit budget denial verified', () => {
-    expect(isPageRequestVerified(pageRateLimited('in_flight_limit', 1))).toBe(false);
-    expect(isPageRequestVerified(pageRateLimited('submit_rate_limited', 1))).toBe(true);
-  });
-});
-
-describe('isPageRequestVerified', () => {
-  it.each([
-    ['a served form', undefined, true],
-    ['a miss after the secret matched', 'workflow_disabled', true],
-    ['a real link to an offline page', 'page_offline', true],
-    ['a run that failed to start', 'run_failed', true],
-    ['a wrong secret', 'secret_mismatch', false],
-    ['a missing page', 'page_not_found', false],
-    ['the kill switch', 'pages_disabled', false],
-    ['an unexpected error', 'unexpected_error', false],
-  ] as const)('is %p for %s', (_, reason, verified) => {
-    expect(isPageRequestVerified({ reason })).toBe(verified);
   });
 });

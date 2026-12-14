@@ -15,8 +15,8 @@ import type { PageUi } from '@kbn/workflows/spec/schema/triggers/page_trigger_sc
 import type { WorkflowPageDefinition } from '../../common';
 import { PageApp, PHISHING_NOTICE_AUTHOR, PHISHING_NOTICE_WARNING } from './page_app';
 
-const page = { workflowId: 'wf-1', pageId: 'default', secret: 'the-secret' };
-const apiPath = '/internal/workflows/pages/wf-1/default/k/the-secret';
+const pageToken = 'the-token';
+const apiPath = '/internal/workflows/pages/the-token';
 
 const definition: WorkflowPageDefinition = {
   title: 'Report a bug',
@@ -45,7 +45,7 @@ const setup = (pageDefinition: WorkflowPageDefinition = definition) => {
   http.post.mockResolvedValue({ submitted: true });
   render(
     <I18nProvider>
-      <PageApp http={http} page={page} />
+      <PageApp http={http} token={pageToken} />
     </I18nProvider>
   );
   return http;
@@ -68,7 +68,7 @@ describe('PageApp', () => {
     http.get.mockRejectedValue({ response: { status: 404 } });
     render(
       <I18nProvider>
-        <PageApp http={http} page={page} />
+        <PageApp http={http} token={pageToken} />
       </I18nProvider>
     );
 
@@ -80,7 +80,7 @@ describe('PageApp', () => {
     http.get.mockRejectedValueOnce({ response: { status: 429 } }).mockResolvedValue(definition);
     render(
       <I18nProvider>
-        <PageApp http={http} page={page} />
+        <PageApp http={http} token={pageToken} />
       </I18nProvider>
     );
 

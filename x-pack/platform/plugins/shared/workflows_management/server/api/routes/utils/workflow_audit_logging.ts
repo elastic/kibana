@@ -642,23 +642,18 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
        * definition, `submit` posts it.
        */
       kind: 'view' | 'load' | 'submit';
-      workflowId: string;
-      pageId: string;
+      /** The page the URL token named. Unset until its secret matched. */
+      ref?: { workflowId: string; pageId: string };
       spaceId: string;
       outcome: WorkflowPageRequestOutcome;
       /** Why the visitor got the 404. The visitor never sees it. */
       reason?: string;
-      /** False when the secret never matched: the ids are only what the URL claims. */
-      verified: boolean;
       executionId?: string;
       error?: unknown;
     }
   ): void {
-    const { kind, workflowId, pageId, spaceId, outcome, reason, verified, executionId, error } =
-      params;
-    const ids = verified
-      ? `[workflowId=${workflowId}] [pageId=${pageId}]`
-      : `[claimedWorkflowId=${workflowId}] [claimedPageId=${pageId}]`;
+    const { kind, ref, spaceId, outcome, reason, executionId, error } = params;
+    const ids = ref ? `[workflowId=${ref.workflowId}] [pageId=${ref.pageId}] ` : '';
     const failed = outcome !== 'served' && outcome !== 'submitted';
     const executionPart = executionId ? ` [executionId=${executionId}]` : '';
     const reasonPart = reason ? ` [reason=${reason}]` : '';
@@ -667,7 +662,7 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
         ? WorkflowManagementAuditActions.PAGE_SUBMIT
         : WorkflowManagementAuditActions.PAGE_VIEW,
       kind === 'submit' ? 'creation' : 'access',
-      `Anonymous visitor ${PAGE_REQUEST_VERBS[kind]} workflow page ${ids} [space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
+      `Anonymous visitor ${PAGE_REQUEST_VERBS[kind]} workflow page ${ids}[space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
       error
     );
     const userAgent = request.headers['user-agent'];

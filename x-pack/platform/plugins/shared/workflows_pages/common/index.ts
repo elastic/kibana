@@ -12,16 +12,13 @@ import type { PageInputs, PageUi } from '@kbn/workflows/spec/schema/triggers/pag
 export const WORKFLOW_PAGE_APP_ROUTE = '/pages';
 
 /**
- * The page URL. The space prefix (`/s/{space}`) comes before it. The page id comes before the
- * secret, so the server checks the secret against the page alone before it reads the workflow.
+ * The page URL. The space prefix (`/s/{space}`) comes before it. The token is the only credential:
+ * it names one page and holds its secret, so the URL shows no workflow or page id.
  */
-export const WORKFLOW_PAGE_PATH = `${WORKFLOW_PAGE_APP_ROUTE}/{workflowId}/{pageId}/k/{secret}`;
+export const WORKFLOW_PAGE_PATH = `${WORKFLOW_PAGE_APP_ROUTE}/{token}`;
 
-/**
- * The JSON API of a page. GET returns the form definition. POST submits the form. The secret
- * in the path is the credential, as in the page URL.
- */
-export const WORKFLOW_PAGE_API_PATH = '/internal/workflows/pages/{workflowId}/{pageId}/k/{secret}';
+/** The JSON API of a page. GET returns the form definition. POST submits the form. */
+export const WORKFLOW_PAGE_API_PATH = '/internal/workflows/pages/{token}';
 
 /** What the page app needs to draw the form. Never the workflow steps or YAML. */
 export interface WorkflowPageDefinition {
@@ -36,31 +33,12 @@ export interface WorkflowPageSubmitErrorAttributes {
   issues: PageInputIssue[];
 }
 
-export interface WorkflowPageRef {
-  workflowId: string;
-  pageId: string;
-  secret: string;
-}
+const PAGE_PATH_PATTERN = new RegExp(`^${WORKFLOW_PAGE_APP_ROUTE}/([A-Za-z0-9_-]+)/?$`);
 
-const PAGE_PATH_PATTERN = new RegExp(`^${WORKFLOW_PAGE_APP_ROUTE}/([^/]+)/([^/]+)/k/([^/]+)/?$`);
-
-/** Reads the page ref from a page URL path without the base path. */
-export const parseWorkflowPagePath = (path: string): WorkflowPageRef | undefined => {
-  const match = PAGE_PATH_PATTERN.exec(path);
-  if (!match) {
-    return undefined;
-  }
-  try {
-    const [, workflowId, pageId, secret] = match.map(decodeURIComponent);
-    return { workflowId, pageId, secret };
-  } catch {
-    // A malformed escape is not a page URL.
-    return undefined;
-  }
-};
+/** Reads the page token from a page URL path without the base path. */
+export const parseWorkflowPagePath = (path: string): string | undefined =>
+  PAGE_PATH_PATTERN.exec(path)?.[1];
 
 /** Builds the JSON API path of a page, without the base path. */
-export const getWorkflowPageApiPath = ({ workflowId, pageId, secret }: WorkflowPageRef): string =>
-  WORKFLOW_PAGE_API_PATH.replace('{workflowId}', encodeURIComponent(workflowId))
-    .replace('{pageId}', encodeURIComponent(pageId))
-    .replace('{secret}', encodeURIComponent(secret));
+export const getWorkflowPageApiPath = (token: string): string =>
+  WORKFLOW_PAGE_API_PATH.replace('{token}', token);

@@ -16,11 +16,11 @@ import {
   getPageKey,
   limitPageRequest,
 } from '../../../pages/page_rate_limits';
+import { decodePageToken } from '../../../pages/page_secret';
 import type { PageRequest, PageResult, PageSubmissionDeps } from '../../../pages/page_submission';
 import {
   getPageDefinition,
   getPageShell,
-  isPageRequestVerified,
   PAGE_INVALID_INPUT_MESSAGE,
   PAGE_NOT_FOUND_HTML,
   PAGE_NOT_FOUND_MESSAGE,
@@ -36,10 +36,9 @@ import type { RouteDependencies } from '../types';
 const PAGE_BODY_MAX_BYTES = 64 * 1024;
 const PAGE_FIELD_NAME_MAX_LENGTH = 256;
 
+// A token of the wrong form gets the same 404 as a wrong token, so the schema only bounds it.
 const pageParamsSchema = schema.object({
-  workflowId: schema.string({ minLength: 1, maxLength: 255 }),
-  pageId: schema.string({ minLength: 1, maxLength: 64 }),
-  secret: schema.string({ minLength: 1, maxLength: 64 }),
+  token: schema.string({ minLength: 1, maxLength: 128 }),
 });
 
 type PageParams = typeof pageParamsSchema.type;
@@ -107,7 +106,7 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
 
   const deps: PageSubmissionDeps = {
     arePagesEnabled: () => workflowsService.arePagesEnabled(),
-    resolveWorkflowPage: (ref, secret) => workflowsService.resolveWorkflowPage(ref, secret),
+    resolveWorkflowPage: (page, secret) => workflowsService.resolveWorkflowPage(page, secret),
     executeWorkflowAsServiceAccount: async (workflow, context) =>
       (await workflowsService.getWorkflowsExecutionEngine()).executeWorkflowAsServiceAccount(
         workflow,
@@ -123,19 +122,25 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
     request: KibanaRequest<PageParams, unknown, unknown>,
     run: (pageRequest: PageRequest) => Promise<PageResult>
   ): Promise<PageResult> => {
-    const { workflowId, pageId, secret } = request.params;
-    const spaceId = request.spaceId;
-    const ref = { workflowId, pageId, spaceId };
+    const { spaceId } = request;
+    const token = decodePageToken(request.params.token);
+    // A malformed token names no page: it never takes an in-flight slot or reaches Elasticsearch.
     // Fails closed: an unexpected error looks like any other miss to the visitor.
-    const result = await limitPageRequest({
-      limits,
-      ref,
-      run: async () =>
-        (await isAvailable(context)) ? run({ ...ref, secret }) : pageNotFound('pages_disabled'),
-    });
+    const result = !token
+      ? pageNotFound('page_not_found')
+      : await limitPageRequest({
+          limits,
+          page: { spaceId, pageObjectId: token.pageObjectId },
+          run: async () =>
+            (await isAvailable(context))
+              ? run({ spaceId, ...token })
+              : pageNotFound('pages_disabled'),
+        });
+    const { ref } = result;
     const error = result.status === 'not_found' ? result.error : undefined;
     if (error) {
-      logger.warn(`Workflow page request failed [workflowId=${workflowId}]: ${error}`);
+      const page = ref ? `[workflowId=${ref.workflowId}]` : `[space=${spaceId}]`;
+      logger.warn(`Workflow page request failed ${page}: ${error}`);
     }
     // One audit event per visit: the form load and the submit. Opening the page URL is audited
     // only when it fails, so a wrong link still shows. The shell itself holds no form data.
@@ -144,12 +149,10 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
     }
     audit.logPageRequest(request, {
       kind,
-      workflowId,
-      pageId,
+      ref,
       spaceId,
       outcome: result.outcome,
       reason: result.reason,
-      verified: isPageRequestVerified(result),
       executionId: result.status === 'submitted' ? result.executionId : undefined,
       error,
     });

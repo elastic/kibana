@@ -19,7 +19,7 @@ import type { PageInputIssue } from '@kbn/workflows/spec/lib/page_inputs';
 import { validatePageInputs } from '@kbn/workflows/spec/lib/page_inputs';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 import type { WorkflowPageDefinition } from '@kbn/workflows-pages-plugin/common';
-import type { WorkflowPageRef } from './page_secret';
+import type { WorkflowPageObjectRef, WorkflowPageRef } from './page_secret';
 import type { WorkflowPageMissReason } from './types';
 import { renderExternalResumeErrorPage } from '../api/external_resume/render_external_resume_page';
 import type { WorkflowPageRequestOutcome } from '../api/routes/utils/workflow_audit_logging';
@@ -59,7 +59,8 @@ export const PAGE_RATE_LIMITED_HTML = renderExternalResumeErrorPage(
   PAGE_RATE_LIMITED_TITLE
 );
 
-export type PageRequest = WorkflowPageRef & { secret: string };
+/** One request to a page URL: the page its token names, and the secret. */
+export type PageRequest = WorkflowPageObjectRef & { secret: string };
 
 /** Why a page request was refused: a 404, or a 429 for the rate limits. Only the audit log sees it. */
 export type PageMissReason =
@@ -72,36 +73,28 @@ export type PageMissReason =
 
 type RateLimitReason = Extract<PageMissReason, 'in_flight_limit' | 'submit_rate_limited'>;
 
-// Misses decided before the secret matched. The URL's workflow and page ids are only a claim.
-// `page_offline` is decided after the secret matched: it means a real link to an offline page.
-const UNVERIFIED_REASONS: ReadonlySet<PageMissReason> = new Set<PageMissReason>([
-  'pages_disabled',
-  'global_space',
-  'page_not_found',
-  'secret_mismatch',
-  'unexpected_error',
-  'in_flight_limit',
-]);
-
-/** True when the secret matched the page, so the ids in the URL are real. */
-export const isPageRequestVerified = ({ reason }: Pick<PageResult, 'reason'>): boolean =>
-  reason === undefined || !UNVERIFIED_REASONS.has(reason);
-
 interface ServablePage {
   workflow: WorkflowProperties;
   trigger: PageTrigger;
+  ref: WorkflowPageRef;
 }
 
 export interface PageSubmissionDeps {
   arePagesEnabled: () => Promise<boolean>;
-  resolveWorkflowPage: (ref: WorkflowPageRef, secret: string) => Promise<ResolveWorkflowPageResult>;
+  resolveWorkflowPage: (
+    page: WorkflowPageObjectRef,
+    secret: string
+  ) => Promise<ResolveWorkflowPageResult>;
   executeWorkflowAsServiceAccount: WorkflowsExecutionEnginePluginStart['executeWorkflowAsServiceAccount'];
   /** Counts one submit whose secret matched against the submit budget of the page. */
   consumeSubmitBudget: (ref: WorkflowPageRef) => InboundRateLimitDecision;
 }
 
-/** The result of one page request, and what to audit about it. The route turns it into a response. */
-export type PageResult =
+/**
+ * The result of one page request, and what to audit about it. The route turns it into a response.
+ * `ref` is the page the token named, set once its secret matched.
+ */
+export type PageResult = (
   | { status: 'shell'; outcome: 'served'; reason?: undefined }
   | {
       status: 'definition';
@@ -124,7 +117,8 @@ export type PageResult =
       reason: PageMissReason;
       /** The error behind an `error` outcome, for the audit log. */
       error?: unknown;
-    };
+    }
+) & { ref?: WorkflowPageRef };
 
 /** Every miss looks the same to the visitor: a bad secret, an offline page, a disabled kill switch. */
 export const pageNotFound = (reason: PageMissReason, error?: unknown): PageResult => ({
@@ -142,21 +136,22 @@ export const pageRateLimited = (
 
 const resolvePage = async (
   deps: PageSubmissionDeps,
-  { secret, ...ref }: PageRequest
-): Promise<ServablePage | { reason: PageMissReason }> => {
+  { secret, ...page }: PageRequest
+): Promise<ServablePage | { reason: PageMissReason; ref?: WorkflowPageRef }> => {
   if (!(await deps.arePagesEnabled())) {
     return { reason: 'pages_disabled' };
   }
-  const result = await deps.resolveWorkflowPage(ref, secret);
+  const result = await deps.resolveWorkflowPage(page, secret);
   if ('reason' in result) {
     return result;
   }
+  const { ref } = result;
   // Resolving checked that the workflow has this page trigger.
   const trigger = result.workflow.definition?.triggers.find(
     (candidate): candidate is PageTrigger =>
       isPageTrigger(candidate) && getPageTriggerId(candidate) === ref.pageId
   );
-  return trigger ? { workflow: result.workflow, trigger } : { reason: 'trigger_missing' };
+  return trigger ? { workflow: result.workflow, trigger, ref } : { reason: 'trigger_missing', ref };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -246,13 +241,25 @@ export const toPageDefinition = ({
   ...(ui === undefined ? {} : { ui }),
 });
 
+/** A miss, with the page when the secret matched, so the audit log names the real page. */
+const missOf = ({
+  reason,
+  ref,
+}: {
+  reason: PageMissReason;
+  ref?: WorkflowPageRef;
+}): PageResult => ({
+  ...pageNotFound(reason),
+  ref,
+});
+
 /** GET of the page URL: checks the secret before the app shell renders. */
 export const getPageShell = async (
   deps: PageSubmissionDeps,
   request: PageRequest
 ): Promise<PageResult> => {
   const page = await resolvePage(deps, request);
-  return 'reason' in page ? pageNotFound(page.reason) : { status: 'shell', outcome: 'served' };
+  return 'reason' in page ? missOf(page) : { status: 'shell', outcome: 'served', ref: page.ref };
 };
 
 /** GET of the page API: returns the form definition. */
@@ -262,9 +269,14 @@ export const getPageDefinition = async (
 ): Promise<PageResult> => {
   const page = await resolvePage(deps, request);
   if ('reason' in page) {
-    return pageNotFound(page.reason);
+    return missOf(page);
   }
-  return { status: 'definition', definition: toPageDefinition(page.trigger), outcome: 'served' };
+  return {
+    status: 'definition',
+    definition: toPageDefinition(page.trigger),
+    outcome: 'served',
+    ref: page.ref,
+  };
 };
 
 /**
@@ -278,35 +290,35 @@ export const submitPage = async (
 ): Promise<PageResult> => {
   const page = await resolvePage(deps, request);
   if ('reason' in page) {
-    return pageNotFound(page.reason);
+    return missOf(page);
   }
+  const { ref } = page;
   // Only a submit counts, and only once the secret matched, so a 429 does not show that the page
   // exists. An invalid form counts too: it reads the page as much as a valid one.
-  const decision = deps.consumeSubmitBudget(request);
+  const decision = deps.consumeSubmitBudget(ref);
   if (!decision.allowed) {
-    return pageRateLimited('submit_rate_limited', decision.retryAfterSeconds);
+    return { ...pageRateLimited('submit_rate_limited', decision.retryAfterSeconds), ref };
   }
 
   const validation = validatePageInputs(page.trigger.inputs, body);
   if (!validation.success) {
-    return { status: 'invalid', outcome: 'invalid_input', issues: validation.issues };
+    return { status: 'invalid', outcome: 'invalid_input', issues: validation.issues, ref };
   }
 
   try {
     const { workflowExecutionId } = await deps.executeWorkflowAsServiceAccount(
-      toWorkflowExecutionEngineModel({ ...page.workflow, id: request.workflowId }),
+      toWorkflowExecutionEngineModel({ ...page.workflow, id: ref.workflowId }),
       {
-        spaceId: request.spaceId,
+        spaceId: ref.spaceId,
         // Steps read a submission as `page.inputs`. `inputs` holds only manual, API, and child values.
         inputs: {},
         page: { inputs: validation.data },
         triggeredBy: PAGE_TRIGGER_SOURCE,
-        metadata: { pageId: request.pageId },
+        metadata: { pageId: ref.pageId },
       }
     );
-    return { status: 'submitted', outcome: 'submitted', executionId: workflowExecutionId };
+    return { status: 'submitted', outcome: 'submitted', executionId: workflowExecutionId, ref };
   } catch (error) {
-    // The secret matched, so the audit keeps the ids as verified.
-    return pageNotFound('run_failed', error);
+    return { ...pageNotFound('run_failed', error), ref };
   }
 };

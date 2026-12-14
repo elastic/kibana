@@ -8,34 +8,26 @@
 import { getWorkflowPageApiPath, parseWorkflowPagePath } from '.';
 
 describe('parseWorkflowPagePath', () => {
-  it('reads the workflow id, page id, and secret', () => {
-    expect(parseWorkflowPagePath('/pages/wf%201/default/k/abc')).toEqual({
-      workflowId: 'wf 1',
-      pageId: 'default',
-      secret: 'abc',
-    });
+  it('reads the token', () => {
+    expect(parseWorkflowPagePath('/pages/abc_-9')).toBe('abc_-9');
   });
 
   it('accepts a trailing slash', () => {
-    expect(parseWorkflowPagePath('/pages/wf/default/k/abc/')).toEqual(
-      expect.objectContaining({ secret: 'abc' })
-    );
+    expect(parseWorkflowPagePath('/pages/abc/')).toBe('abc');
   });
 
   it.each([
     ['another app', '/app/workflows'],
-    ['a missing secret', '/pages/wf/default/k/'],
-    ['an extra segment', '/pages/wf/default/k/abc/extra'],
-    ['a malformed escape', '/pages/%E0%A4%A/default/k/abc'],
+    ['a missing token', '/pages/'],
+    ['an extra segment', '/pages/abc/extra'],
+    ['a character outside base64url', '/pages/a%20b'],
   ])('returns undefined for %s', (_, path) => {
     expect(parseWorkflowPagePath(path)).toBeUndefined();
   });
 });
 
 describe('getWorkflowPageApiPath', () => {
-  it('encodes each segment', () => {
-    expect(getWorkflowPageApiPath({ workflowId: 'wf/1', pageId: 'default', secret: 'a b' })).toBe(
-      '/internal/workflows/pages/wf%2F1/default/k/a%20b'
-    );
+  it('puts the token in the API path', () => {
+    expect(getWorkflowPageApiPath('abc')).toBe('/internal/workflows/pages/abc');
   });
 });

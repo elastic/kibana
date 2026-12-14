@@ -91,6 +91,7 @@ describe('getPageKey', () => {
 });
 
 describe('limitPageRequest', () => {
+  const page = { spaceId: 'default', pageObjectId: 'page-object-1' };
   const served: PageResult = { status: 'shell', outcome: 'served' };
   const limitsFor = (pages: Record<string, unknown> = {}) =>
     createPageRateLimits(config.schema.validate({ pages }).pages);
@@ -100,13 +101,13 @@ describe('limitPageRequest', () => {
     let finish: (response: PageResult) => void = () => undefined;
     const slow = limitPageRequest({
       limits,
-      ref,
+      page,
       run: () => new Promise<PageResult>((resolve) => (finish = resolve)),
     });
 
     const denied = await limitPageRequest({
       limits,
-      ref,
+      page,
       run: async () => served,
     });
     expect(denied).toEqual(
@@ -119,12 +120,12 @@ describe('limitPageRequest', () => {
 
     finish(served);
     await slow;
-    expect(await limitPageRequest({ limits, ref, run: async () => served })).toBe(served);
+    expect(await limitPageRequest({ limits, page, run: async () => served })).toBe(served);
   });
 
   it('releases the slot and answers 404 when the run throws', async () => {
     const limits = limitsFor({ admission: { maxInFlight: 1, maxInFlightPerPage: 1 } });
-    const args = { limits, ref };
+    const args = { limits, page };
 
     const failed = await limitPageRequest({
       ...args,

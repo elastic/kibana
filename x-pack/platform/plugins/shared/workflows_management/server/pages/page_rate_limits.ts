@@ -6,7 +6,7 @@
  */
 
 import { InboundAdmission, InboundRateLimiter } from '@kbn/inbound-rate-limiter';
-import type { WorkflowPageRef } from './page_secret';
+import type { WorkflowPageObjectRef, WorkflowPageRef } from './page_secret';
 import type { PageResult } from './page_submission';
 import { pageNotFound, pageRateLimited } from './page_submission';
 import type { WorkflowsManagementConfig } from '../config';
@@ -41,21 +41,24 @@ export const createPageRateLimits = ({
   }),
 });
 
-/** One key per page. The ids are what the URL claims until the secret matches. */
+/** One key per page, for the submit budget. */
 export const getPageKey = ({ spaceId, workflowId, pageId }: WorkflowPageRef): string =>
   `${spaceId}\0${workflowId}\0${pageId}`;
 
-/** Runs one page request inside the in-flight cap. A thrown error answers the same 404 as a miss. */
+/**
+ * Runs one page request inside the in-flight cap. The cap counts per page the token names, not per
+ * secret, so a new secret does not get a new budget. A thrown error answers the same 404 as a miss.
+ */
 export const limitPageRequest = async ({
   limits: { admission },
-  ref,
+  page: { spaceId, pageObjectId },
   run,
 }: {
   limits: PageRateLimits;
-  ref: WorkflowPageRef;
+  page: WorkflowPageObjectRef;
   run: () => Promise<PageResult>;
 }): Promise<PageResult> => {
-  const admitted = admission.tryAdmit(getPageKey(ref));
+  const admitted = admission.tryAdmit(`${spaceId}\0${pageObjectId}`);
   if (!admitted.allowed) {
     return pageRateLimited('in_flight_limit', admitted.retryAfterSeconds);
   }

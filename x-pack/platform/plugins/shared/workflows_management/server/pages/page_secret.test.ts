@@ -7,6 +7,8 @@
 
 import {
   computePageSecretHash,
+  decodePageToken,
+  encodePageToken,
   generatePageSecret,
   isPageSecretValid,
   PAGE_SECRET_MAX_LENGTH,
@@ -47,5 +49,25 @@ describe('page secret', () => {
 
   it('rejects a malformed stored hash', () => {
     expect(isPageSecretValid(ref, generatePageSecret(), 'not-hex')).toBe(false);
+  });
+});
+
+describe('page token', () => {
+  const pageObjectId = '0d8a6f0e-5c2b-4c3e-9a51-7f3c2d1b8e64';
+
+  it('reads back the page object id and the secret', () => {
+    const secret = generatePageSecret();
+    const token = encodePageToken({ pageObjectId, secret });
+    expect(token).toMatch(/^[A-Za-z0-9_-]{64}$/);
+    expect(decodePageToken(token)).toEqual({ pageObjectId, secret });
+  });
+
+  it.each([
+    ['a short token', 'abc'],
+    ['a long token', 'a'.repeat(80)],
+    ['a character outside base64url', `${'a'.repeat(63)}=`],
+    ['bytes that are not a UUID', 'B'.repeat(64)],
+  ])('returns undefined for %s', (_, token) => {
+    expect(decodePageToken(token)).toBeUndefined();
   });
 });

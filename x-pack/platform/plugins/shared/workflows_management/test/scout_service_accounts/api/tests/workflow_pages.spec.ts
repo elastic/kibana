@@ -148,7 +148,24 @@ apiTest.describe(
       return response.body.results as WorkflowExecutionDto[];
     };
 
-    /** The JSON API of a page URL: the same space, ids, and secret. */
+    // A page token is the 16-byte page saved object id and the 32-byte secret, as base64url.
+    const PAGE_OBJECT_ID_BYTES = 16;
+    const tokenBytes = (path: string) => Buffer.from(path.split('/pages/')[1], 'base64url');
+    /** A token with the page of one URL and the secret of another. */
+    const mixTokens = (pagePath: string, secretPath: string) =>
+      Buffer.concat([
+        tokenBytes(pagePath).subarray(0, PAGE_OBJECT_ID_BYTES),
+        tokenBytes(secretPath).subarray(PAGE_OBJECT_ID_BYTES),
+      ]).toString('base64url');
+    const tokenOf = (path: string) => path.split('/pages/')[1];
+    /** The token of a page URL with one secret byte changed. */
+    const withWrongSecret = (path: string) => {
+      const bytes = tokenBytes(path);
+      bytes[bytes.length - 1] = (bytes[bytes.length - 1] + 1) % 256;
+      return bytes.toString('base64url');
+    };
+
+    /** The JSON API of a page URL: the same space and token. */
     const toApiPath = (path: string) =>
       path.replace(/(^|\/)pages\//, '$1internal/workflows/pages/');
 
@@ -190,7 +207,6 @@ apiTest.describe(
         apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
         const pageA = await createPublishedPage(apiClient);
         const pageB = await createPublishedPage(apiClient);
-        const secretA = pageA.path.split('/k/')[1];
         const space = `pages-isolation-${Date.now()}`;
         await kbnClient.spaces.create({ id: space, name: space });
         // Known before the create, so the cleanup deletes it even when publishing fails.
@@ -215,13 +231,13 @@ apiTest.describe(
               { timeout: RUN_TEST_TIMEOUT_MS / 2 }
             )
             .toStrictEqual(['completed']);
-          const secretC = pageC.path.split('/k/')[1];
 
           for (const path of [
-            `pages/${pageB.id}/default/k/${secretA}`,
-            `pages/${pageA.id}/other/k/${secretA}`,
-            `s/${space}/pages/${pageA.id}/default/k/${secretA}`,
-            `pages/${pageC.id}/default/k/${secretC}`,
+            // The secret of page A against page B.
+            `pages/${mixTokens(pageB.path, pageA.path)}`,
+            // Page A in another space, and page C outside its space.
+            `s/${space}/pages/${tokenOf(pageA.path)}`,
+            `pages/${tokenOf(pageC.path)}`,
           ]) {
             expect(await apiClient.get(path, { responseType: 'text' }), path).toHaveStatusCode(404);
             expect(await getDefinition(apiClient, path), path).toHaveStatusCode(404);
@@ -436,7 +452,7 @@ ${authenticationStep}`,
         expect(response, JSON.stringify(response.body)).toHaveStatusCode(200);
       };
 
-      await expectNotFound(path.replace(/\/k\/.+$/, '/k/wrong-secret'));
+      await expectNotFound(`pages/${withWrongSecret(path)}`);
 
       await setPage('enabled', { enabled: false });
       await expectNotFound(path);
