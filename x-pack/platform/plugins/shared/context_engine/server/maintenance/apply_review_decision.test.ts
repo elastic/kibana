@@ -224,6 +224,33 @@ describe('applyReviewDecision', () => {
     });
   });
 
+  it('decides nothing when a relationship of one user links an item to remove', async () => {
+    stored.set('e-1', { id: 'e-1', type: 'entity.plan', title: 'Pro' });
+    const key = relationshipKey('f-old', 'about', 'e-1');
+    stored.set(relationshipId(key), {
+      id: relationshipId(key),
+      type: 'memory.relationship',
+      title: 'Fact f-old about Pro',
+      user_id: 'u-1',
+      attributes: { 'memory.key': key, 'relationship.relation': 'about' },
+      references: [
+        { uri: 'ki://f-old', relation: 'relates_to', description: 'from' },
+        { uri: 'ki://e-1', relation: 'relates_to', description: 'to' },
+      ],
+    });
+    const stale = {
+      status: 'stale',
+      reason: 'a relationship that belongs to one user links an item to remove',
+    };
+
+    expect(await decide(held())).toEqual(stale);
+    expect(await decide(held({ kind: 'merge', text: { content: 'Plan is Pro.' } }))).toEqual(stale);
+    expect(putKiRevision).not.toHaveBeenCalled();
+    expect(softDeleteKi).not.toHaveBeenCalled();
+
+    expect((await decide(held(), 'f-old')).status).toBe('resolved');
+  });
+
   it('rejects a keep_id that is not one of the items', async () => {
     expect(await decide(held(), 'f-other')).toEqual({
       status: 'invalid',

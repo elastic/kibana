@@ -105,15 +105,23 @@ export const applyReviewDecision = async (
     return { status: 'stale', reason: problem ?? 'one of its items no longer exists' };
   }
 
-  const text = textOf(reviewItem, keepId);
+  const replaced = items.filter((item) => item.id !== keptId);
+  const links = await readLinks(reader, itemIds, kis);
+  if (replaced.some(({ id }) => (links.get(id) ?? []).some(isUserScoped))) {
+    return {
+      status: 'stale',
+      reason: 'a relationship that belongs to one user links an item to remove',
+    };
+  }
+
   const group = decidedGroup({
     item: `review of ${itemIds.join(', ')}`,
     kept,
-    replaced: items.filter((item) => item.id !== keptId),
-    text,
+    replaced,
+    text: textOf(reviewItem, keepId),
     reason: `Decided in review: ${reviewItem.reason}`,
     kis,
-    links: text ? await readLinks(reader, itemIds, kis) : new Map(),
+    links,
     spaceId,
   });
   const { tombstoned, rejected } = await applyMaintenanceGroups(

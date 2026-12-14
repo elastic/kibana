@@ -83,7 +83,7 @@ export const reviewProposalOf = (
   { aiIndexId, spaceId }: { aiIndexId: string; spaceId: string }
 ): ActionProposal | undefined => {
   const { kind, trigger, confidence, reason, proposed } = review;
-  if (kind === 'lost_sources' || !proposed) {
+  if (kind === 'lost_sources' || trigger === 'user_linked' || !proposed) {
     return undefined;
   }
   const itemIds = [proposed.winner_id, ...proposed.loser_ids];

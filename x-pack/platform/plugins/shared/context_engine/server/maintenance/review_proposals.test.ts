@@ -107,6 +107,7 @@ describe('reviewProposalOf', () => {
     );
 
     expect(reviewProposalOf(held({}, { kind: 'lost_sources' }), kis, scope)).toBeUndefined();
+    expect(reviewProposalOf(held({}, { trigger: 'user_linked' }), kis, scope)).toBeUndefined();
     expect(reviewProposalOf(held({}, { proposed: undefined }), kis, scope)).toBeUndefined();
     expect(reviewProposalOf(held(), new Map([['f-new', newer]]), scope)).toBeUndefined();
     expect(reviewProposalOf(held(), withUserItem, scope)).toBeUndefined();

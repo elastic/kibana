@@ -101,7 +101,8 @@ export const resolveReviewItemStepCommonDefinition: CommonStepDefinition<
           'text, and the other items are tombstoned. With keep_id, that item is kept as written ' +
           'and the others are tombstoned. The kept item is marked as edited by a person, so ' +
           'automation leaves the decision alone. The step fails when an item no longer exists ' +
-          'or changed after the change was proposed.',
+          'or changed after the change was proposed, or when a relationship that belongs to ' +
+          'one user links an item to remove.',
       }
     ),
   },
