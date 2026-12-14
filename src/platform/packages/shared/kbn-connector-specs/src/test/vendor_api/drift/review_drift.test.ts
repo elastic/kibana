@@ -10,7 +10,7 @@
 import type { ActionDrift, ConnectorDrift, SpecChange } from './drift_types';
 import { classifyChange } from './compare_with_latest';
 import { oasdiffEntry } from './drift_fixtures';
-import { reviewOfChange } from './review_drift';
+import { outcomeOf, reviewOfChange } from './review_drift';
 
 describe('reviewOfChange', () => {
   const action = (name: string, operation: string, overrides: Partial<ActionDrift> = {}) => ({
@@ -185,5 +185,38 @@ describe('reviewOfChange', () => {
         change('request-parameter-max-decreased', 'POST /other')
       )
     ).toEqual({ needsReview: false, actions: [] });
+  });
+});
+
+describe('outcomeOf', () => {
+  const unmatchedAction = (status?: 'removed'): ActionDrift => ({
+    action: 'runResponsePlay',
+    operations: [],
+    unmatched: [
+      {
+        operation: 'POST /response_plays/{id}/run',
+        reason: 'Response Plays reached end of life',
+        ...(status ? { status } : {}),
+      },
+    ],
+    snapshotProblems: [],
+    latestProblems: [],
+  });
+  const healthyDrift = (actions: ActionDrift[]): Omit<ConnectorDrift, 'outcome'> => ({
+    connector: '.pagerduty_mcp',
+    sources: { v2: { status: 'unchanged' } },
+    operationsChanged: false,
+    snapshotProblems: [],
+    latestProblems: [],
+    verdict: 'healthy',
+    actions,
+  });
+
+  it('leaves an acknowledged request no spec describes alone', () => {
+    expect(outcomeOf(healthyDrift([unmatchedAction()]))).toBe('none');
+  });
+
+  it('opens an issue for a request to an endpoint the vendor removed, though nothing changed', () => {
+    expect(outcomeOf(healthyDrift([unmatchedAction('removed')]))).toBe('issue');
   });
 });

@@ -157,9 +157,10 @@ export const describeAction = ({
       ...(latest ? { latest } : {}),
     })),
     unmatched: (manifest.unmatched?.[action] ?? []).map(
-      ({ method, path: requestPath, reason }) => ({
+      ({ method, path: requestPath, reason, status }) => ({
         operation: operationLabel({ method, path: requestPath }),
         reason,
+        ...(status ? { status } : {}),
       })
     ),
     snapshotProblems: [

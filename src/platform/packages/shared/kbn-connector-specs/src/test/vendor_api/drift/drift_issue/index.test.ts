@@ -710,6 +710,58 @@ describe('renderDriftIssue', () => {
     );
   });
 
+  it('fails an action that calls an endpoint the vendor removed, apart from those no spec describes', () => {
+    const { title, body } = renderDriftIssue(
+      {
+        ...drifted,
+        actions: [
+          ...(drifted.actions ?? []).filter(({ action }) => action === 'getItem'),
+          {
+            action: 'runPlay',
+            operations: [],
+            unmatched: [
+              {
+                operation: 'POST /plays/{id}/run',
+                reason:
+                  'Plays reached end of life; see https://github.com/elastic/kibana/issues/306704',
+                status: 'removed',
+              },
+            ],
+            snapshotProblems: [],
+            latestProblems: [],
+          },
+          {
+            action: 'quota',
+            operations: [],
+            unmatched: [{ operation: 'GET /quota/', reason: 'Not in the spec' }],
+            snapshotProblems: [],
+            latestProblems: [],
+          },
+        ],
+      },
+      { owners: [] }
+    );
+
+    expect(title).toBe('[Connectors][Validation] `.acme`: 2 actions need attention');
+    expect(body).toContain(
+      '> **1 of 3 actions works with the latest spec. 2 actions need attention.**'
+    );
+    expect(body).toContain('`runPlay` calls an endpoint the vendor removed.');
+    expect(body).toContain(
+      "`quota` calls an endpoint no spec describes, so it isn't checked (see the table)."
+    );
+    expect(body).not.toContain('`runPlay` calls an endpoint no spec describes');
+    expect(body).toContain(
+      '| `runPlay` | `POST /plays/{id}/run` | ❌ Fails | Removed by the vendor: `POST /plays/{id}/run` ([#306704](https://github.com/elastic/kibana/issues/306704), see below) |'
+    );
+    expect(body).toContain(
+      '❌ **Removed by the vendor** (`runPlay`): the manifest records why: _Plays reached end of life; see https://github.com/elastic/kibana/issues/306704_'
+    );
+    expect(body).toContain(
+      '➖ **Not in the spec** (`quota`): the manifest records why: _Not in the spec_'
+    );
+  });
+
   it('says when actions only fail on credentials, and to check the vendor before the connector', () => {
     const credentials =
       'GET https://api.example.com/items breaks the spec: Request has no credentials for the operation; expected Authorization: Bearer';

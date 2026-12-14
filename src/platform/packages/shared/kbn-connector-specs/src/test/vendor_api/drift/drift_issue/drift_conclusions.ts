@@ -14,7 +14,7 @@
  */
 
 import type { ActionDrift, ConnectorDrift, SpecChange, StaleCorrection } from '../drift_types';
-import { reviewOfChange } from '../review_drift';
+import { removedCallsOf, reviewOfChange } from '../review_drift';
 import type { DriftProblem } from '../../common/drift_problem';
 import { otherProblem, problemTextOf } from '../../common/drift_problem';
 import { OVERLAY } from '../../common/vendor_api_files';
@@ -111,8 +111,12 @@ const attentionOf = (
     item.actions.forEach((action) => named.add(action));
     byKind.set(item.kind, named);
   }
+  // An action calling an endpoint the vendor removed fails instead.
   const notInSpec = actions
-    .filter((action) => !isChecked(action) && action.unmatched.length > 0)
+    .filter(
+      (action) =>
+        !isChecked(action) && action.unmatched.length > 0 && removedCallsOf(action).length === 0
+    )
     .map(({ action }) => action);
   return {
     failing,
@@ -126,7 +130,7 @@ const attentionOf = (
       ...[...byKind.values()].flatMap((named) => [...named]),
       ...notInSpec,
     ]),
-    total: actions.filter(isChecked).length + notInSpec.length,
+    total: actions.filter((action) => isChecked(action) || action.unmatched.length > 0).length,
   };
 };
 

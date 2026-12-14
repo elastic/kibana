@@ -14,6 +14,7 @@
  */
 
 import type { ActionDrift, SpecChange } from '../drift_types';
+import { removedCallsOf } from '../review_drift';
 import { usesCoordinate } from '../resolve_graphql_field_use';
 import { isRequestChange, isResponseChange, scopeName, securityGrantsOf } from '../oasdiff_text';
 import { capitalized, code, listed, plural } from './issue_markdown';
@@ -226,6 +227,20 @@ export const statusOf = (
       reason: 'snapshot',
       outcome: 'fails',
       details: `Against the committed snapshot: ${problem}`,
+    };
+  }
+  const removedCalls = removedCallsOf(action);
+  if (removedCalls.length > 0) {
+    // Removed before the connector was recorded, as the manifest records: no spec has it to check.
+    const issues = [...new Set(removedCalls.flatMap(({ reason }) => issueLinksOf(reason)))];
+    return {
+      rank: 'fails',
+      reason: 'removed',
+      outcome: 'fails',
+      details: `Removed by the vendor: ${listed(removedCalls.map(({ operation }) => code(operation)))} (${[
+        ...issues,
+        'see below',
+      ].join(', ')})`,
     };
   }
   if (action.latestProblems === undefined && isChecked(action)) {

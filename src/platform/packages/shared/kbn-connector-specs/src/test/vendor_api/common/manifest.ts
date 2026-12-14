@@ -311,6 +311,11 @@ const unmatchedSchema = z
     path: z.string(),
     /** Why this is expected, e.g. an endpoint the vendor spec omits, with a link to follow up. */
     reason: z.string().min(1),
+    /**
+     * `removed`: the vendor removed the endpoint, so the action is broken rather than unchecked.
+     * The drift check then fails the action and keeps the connector's issue open until it is fixed.
+     */
+    status: z.literal('removed').optional(),
   })
   .strict();
 
@@ -341,6 +346,7 @@ export type MarkdownSourceFormat = z.infer<typeof markdownSourceFormatSchema>;
 export type HtmlSourceFormat = z.infer<typeof htmlSourceFormatSchema>;
 export type ProtocolFormat = z.infer<typeof protocolSourceFormatSchema>;
 export type UnmatchedRequest = z.infer<typeof unmatchedSchema>;
+export type UnmatchedStatus = NonNullable<UnmatchedRequest['status']>;
 export type ManifestPagination = NonNullable<ManifestOperation['pagination']>;
 
 export const isNamedCall = (call: ManifestCall): call is ManifestNamedOperation => 'name' in call;

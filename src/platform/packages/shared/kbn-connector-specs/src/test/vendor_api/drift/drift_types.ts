@@ -8,7 +8,7 @@
  */
 
 import type { NewerVersion } from './newer_version';
-import type { ProtocolFormat } from '../common/manifest';
+import type { ProtocolFormat, UnmatchedStatus } from '../common/manifest';
 import type { OperationLocation } from './locate_operation';
 import type { RecordedFieldUse } from '../record/recorded_field_use';
 import type { GraphQLFieldUse } from './resolve_graphql_field_use';
@@ -101,8 +101,15 @@ export interface ActionOperation {
 export interface ActionDrift {
   readonly action: string;
   readonly operations: readonly ActionOperation[];
-  /** Requests the manifest records as matching no operation, with the reason it gives. */
-  readonly unmatched: readonly { readonly operation: string; readonly reason: string }[];
+  /**
+   * Requests the manifest records as matching no operation, with the reason it gives, and
+   * `removed` when the vendor removed the endpoint.
+   */
+  readonly unmatched: readonly {
+    readonly operation: string;
+    readonly reason: string;
+    readonly status?: UnmatchedStatus;
+  }[];
   /** Problems recording it, and handling responses, against the committed snapshots. */
   readonly snapshotProblems: readonly string[];
   /**

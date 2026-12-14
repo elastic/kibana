@@ -38,13 +38,7 @@ const FAILURES: ReadonlyArray<readonly [FailureReason, readonly [string, string]
   ],
   ['latest', ['fails against the latest vendor spec', 'fail against the latest vendor spec']],
   ['snapshot', ['fails against the committed snapshot', 'fail against the committed snapshot']],
-  [
-    'removed',
-    [
-      'calls an endpoint removed from the current spec',
-      'call endpoints removed from the current spec',
-    ],
-  ],
+  ['removed', ['calls an endpoint the vendor removed', 'call endpoints the vendor removed']],
   [
     'moved',
     [
