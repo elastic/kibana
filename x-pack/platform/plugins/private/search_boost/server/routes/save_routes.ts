@@ -52,7 +52,9 @@ const agedPeriodSchema = schema.object({
 const indicesSettingsProps = {
   type: schema.literal('indices'),
   ...periodProps,
-  availability: schema.oneOf([schema.literal('base'), schema.literal('one_extra_copy')]),
+  availability: schema.maybe(
+    schema.oneOf([schema.literal('base'), schema.literal('one_extra_copy')])
+  ),
   prewarm: schema.boolean(),
   pinned: schema.boolean(),
 };

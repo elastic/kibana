@@ -60,6 +60,7 @@ export interface WorkflowCrudDeps extends WorkflowStorageDeps {
 export interface WorkflowSearchDeps extends WorkflowStorageDeps {
   esClient: ElasticsearchClient;
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
+  userProfile: Pick<CoreStart['userProfile'], 'bulkGet' | 'suggest'>;
 }
 
 /** Deps for WorkflowExecutionQueryService. */

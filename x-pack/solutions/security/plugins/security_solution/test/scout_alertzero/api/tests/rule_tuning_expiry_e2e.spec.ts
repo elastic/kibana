@@ -12,33 +12,36 @@ import { PROPOSALS_INTERNAL_URL, type Proposal } from '@kbn/proposals-common';
 import { createDetectionsApi } from '@kbn/security-solution-test-api-clients/scout';
 import {
   apiTest,
-  cleanUpReviewCase,
+  cancelReviews,
   createWorkerServiceAccount,
+  deleteServiceAccount,
+  deleteSpaceAlertsIndex,
   enableAlertZeroInSpace,
   getPlaywrightTagsFor,
+  INTERNAL_V1_HEADERS,
   OVERBROAD_QUERY,
   pinModelToProxy,
   pollFor,
   QUERY_PROPOSAL,
+  RULE_TUNING_REVIEW_WORKFLOW_ID,
+  runCleanupSteps,
   runWorkflow,
   seedRuleWithFalsePositives,
-  setRuleTuningWorker,
+  setWorker,
   spaceUrl,
   startReviewHarness,
   startScriptedModel,
   STEP_TIMEOUT_MS,
   TEST_TIMEOUT_MS,
+  TUNING_ENTRY_PROPOSAL_TITLE,
+  tuningCleanUpSteps,
   waitForGateProposal,
   waitForInvestigation,
   waitForReviewExecution,
   type ScriptedModel,
 } from '../fixtures';
 
-const INTERNAL_V1_HEADERS = {
-  'kbn-xsrf': 'true',
-  'x-elastic-internal-origin': 'kibana',
-  'elastic-api-version': '1',
-};
+const WORKER_ID = SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID;
 const PUBLIC_HEADERS = { 'kbn-xsrf': 'true', 'elastic-api-version': '2023-10-31' };
 
 interface ConversationEvent {
@@ -96,8 +99,9 @@ apiTest.describe(
           await apiServices.spaces.create({ id: spaceId, name: spaceId });
           await enableAlertZeroInSpace(space);
           await pinModelToProxy({ ...space, proxyPort: proxy.getPort() });
-          model = startScriptedModel({ proxy, log, structuredAnswer: QUERY_PROPOSAL });
-          serviceAccountId = await createWorkerServiceAccount(space);
+          // The tuning schema has no root type, so Agent Builder expects the answer under `response`.
+          model = startScriptedModel({ proxy, log, structuredAnswer: { response: QUERY_PROPOSAL } });
+          serviceAccountId = await createWorkerServiceAccount({ ...space, workerId: WORKER_ID });
           const rule = await seedRuleWithFalsePositives({
             ...space,
             esClient,
@@ -106,12 +110,17 @@ apiTest.describe(
           });
 
           // Assisted: no entry gate, so the review goes straight to its tuning proposal.
-          await setRuleTuningWorker({
+          await setWorker({
             ...space,
+            workerId: WORKER_ID,
             enabled: true,
             settings: { serviceAccountId, autonomy: 'assisted' },
           });
-          const executionId = await waitForReviewExecution({ ...space, timeoutMs: STEP_TIMEOUT_MS });
+          const executionId = await waitForReviewExecution({
+            ...space,
+            workflowId: RULE_TUNING_REVIEW_WORKFLOW_ID,
+            timeoutMs: STEP_TIMEOUT_MS,
+          });
           executionIds.push(executionId);
           const conversationId = await waitForInvestigation({
             ...space,
@@ -122,6 +131,7 @@ apiTest.describe(
             ...space,
             conversationId,
             gate: 'tuning_proposal',
+            entryProposalTitle: TUNING_ENTRY_PROPOSAL_TITLE,
             timeoutMs: STEP_TIMEOUT_MS,
           });
 
@@ -132,13 +142,7 @@ apiTest.describe(
           expect(patched.statusCode).toBe(200);
 
           // The worker runs as its service account, which the expiry run inherits.
-          await runWorkflow(
-            apiClient,
-            adminHeaders,
-            `${SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID}-${spaceId}`,
-            {},
-            spaceId
-          );
+          await runWorkflow(apiClient, adminHeaders, `${WORKER_ID}-${spaceId}`, {}, spaceId);
 
           const expired = await pollFor(
             `proposal ${proposalId} to expire`,
@@ -176,14 +180,31 @@ apiTest.describe(
           expect(note).toBe(`**Proposal expired.** ${expired.rationale}`);
         } finally {
           model?.stop();
-          await cleanUpReviewCase({
-            ...space,
-            apiServices,
-            esClient,
-            ruleName,
-            serviceAccountId,
-            executionIds,
-          });
+          await runCleanupSteps([
+            {
+              name: 'cancel the reviews',
+              run: () =>
+                cancelReviews({ ...space, workflowId: RULE_TUNING_REVIEW_WORKFLOW_ID, executionIds }),
+            },
+            {
+              name: 'disable the worker',
+              run: () => setWorker({ ...space, workerId: WORKER_ID, enabled: false }),
+            },
+            ...tuningCleanUpSteps({ ...space, esClient, ruleName }),
+            {
+              name: 'delete the worker service account',
+              run: async () => {
+                if (serviceAccountId) {
+                  await deleteServiceAccount({ apiClient, headers: adminHeaders, serviceAccountId });
+                }
+              },
+            },
+            { name: `delete space ${spaceId}`, run: () => apiServices.spaces.delete(spaceId) },
+            {
+              name: 'delete the space alerts indices',
+              run: () => deleteSpaceAlertsIndex(esClient, spaceId),
+            },
+          ]);
         }
       }
     );

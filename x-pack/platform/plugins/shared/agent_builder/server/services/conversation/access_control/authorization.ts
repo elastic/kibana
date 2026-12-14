@@ -8,7 +8,13 @@
 import type { ConversationWithoutRounds, CurrentUser } from '@kbn/agent-builder-common';
 import { isPublicConversation } from '@kbn/agent-builder-common';
 
-export type ConversationAccess = 'converse' | 'owner' | 'rename' | 'delete' | 'updateAccessControl';
+export type ConversationAccess =
+  | 'converse'
+  | 'owner'
+  | 'feedback'
+  | 'rename'
+  | 'delete'
+  | 'updateAccessControl';
 
 interface ConversationOwner {
   userId?: string;

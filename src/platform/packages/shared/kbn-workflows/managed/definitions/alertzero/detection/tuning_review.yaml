@@ -1688,7 +1688,7 @@ steps:
   # is false, and `action_failed` is true: `resolve_stale_action` decides whether the
   # alerts are tagged, and the investigation closes as `other`. Any other action
   # failure is re-offered, and an approval whose action failed through every retry
-  # settles as expired and reports no decision, so it counts as neither approved nor
+  # settles as aborted and reports no decision, so it counts as neither approved nor
   # dismissed and the alerts stay untagged for the next sweep.
   - name: record_proposal_action_decision
     type: data.set
