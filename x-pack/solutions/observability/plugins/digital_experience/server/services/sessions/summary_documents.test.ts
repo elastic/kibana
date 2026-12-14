@@ -9,6 +9,7 @@ import { SESSIONS_FRUSTRATION_VALUES } from '../../../common/sessions';
 import {
   sessionDocumentId,
   toEsqlRows,
+  toHistogram,
   toSessionDocuments,
   type EsqlRow,
 } from './summary_documents';
@@ -30,6 +31,10 @@ const summaryRow = (overrides: EsqlRow = {}): EsqlRow => ({
   frustration_count: 3,
   http_request_count: 5,
   http_failed_request_count: 1,
+  // Nanoseconds, as the spans store them.
+  http_request_duration_sum: 1_250_000_000,
+  http_timed_request_count: 5,
+  sampling_rate: 0.25,
   attribute_environment: 'production',
   attribute_user: 'Ana@Example.com',
   attribute_browser: 'Chrome',
@@ -50,6 +55,9 @@ const summaryRow = (overrides: EsqlRow = {}): EsqlRow => ({
   inp_up_to_needs_improvement: 0,
   load_time_p75: 1800,
   load_time_samples: 1,
+  // A single sample is a single value, the latest ones a list.
+  load_time_values: 1800,
+  lcp_values: [2000, 2010, 2100, 2500],
   ...overrides,
 });
 
@@ -82,7 +90,7 @@ describe('toSessionDocuments', () => {
     const [document] = toSessionDocuments([summaryRow(JOURNEY)]);
 
     expect(document).toEqual({
-      session: { id: 'Session-A' },
+      session: { id: 'Session-A', sampling_rate: 0.25 },
       service: { name: 'storefront-web', version: '2.4.0' },
       start_time: '2026-11-10T10:00:00.000Z',
       end_time: '2026-11-10T10:05:00.000Z',
@@ -100,6 +108,7 @@ describe('toSessionDocuments', () => {
       frustration_pages: [],
       http_request_count: 5,
       http_failed_request_count: 1,
+      http_request_duration: { sum_ms: 1250, count: 5 },
       bounced: false,
       has_replay: false,
       // In first-view order, query strings dropped, repeats kept once.
@@ -118,7 +127,9 @@ describe('toSessionDocuments', () => {
         fcp: { count: 0, good: 0, needs_improvement: 0, poor: 0 },
         ttfb: { count: 0, good: 0, needs_improvement: 0, poor: 0 },
       },
-      load_time: { p75: 1800, count: 1 },
+      // Each sample is stored as its 2% bucket, to 4 significant digits.
+      load_time: { p75: 1800, count: 1, histogram: { values: [1817], counts: [1] } },
+      web_vital_histograms: { lcp: { values: [2007, 2088, 2495], counts: [2, 1, 1] } },
       search: [
         'session-a',
         'ana@example.com',
@@ -152,6 +163,14 @@ describe('toSessionDocuments', () => {
 
     expect(one.has_replay).toBe(true);
     expect(several.has_replay).toBe(true);
+  });
+
+  it('keeps the sampling rate of the session, and 1 for one recorded in full', () => {
+    const [sampled] = toSessionDocuments([summaryRow({ sampling_rate: 0.1 })]);
+    const [full] = toSessionDocuments([summaryRow({ sampling_rate: null })]);
+
+    expect(sampled.session.sampling_rate).toBe(0.1);
+    expect(full.session.sampling_rate).toBe(1);
   });
 
   it('has no replay without a replay start record, as a value rather than a missing one', () => {
@@ -198,7 +217,7 @@ describe('toSessionDocuments', () => {
 
   it('has no load time without a page load that finished loading', () => {
     const [document] = toSessionDocuments([
-      summaryRow({ load_time_p75: null, load_time_samples: 0 }),
+      summaryRow({ load_time_p75: null, load_time_samples: 0, load_time_values: null }),
     ]);
 
     expect(document.load_time).toEqual({ p75: null, count: 0 });
@@ -308,5 +327,31 @@ describe('sessionDocumentId', () => {
   it('tells the same session id of two applications apart', () => {
     expect(sessionDocumentId('a', 'session')).not.toBe(sessionDocumentId('b', 'session'));
     expect(sessionDocumentId('a', 'session')).toBe(sessionDocumentId('a', 'session'));
+  });
+});
+
+describe('toHistogram', () => {
+  it('stores each sample as its 2% bucket, in ascending order, with the samples in it', () => {
+    expect(toHistogram([2500, 2000, 2010, 2100], 4)).toEqual({
+      values: [2007, 2088, 2495],
+      counts: [2, 1, 1],
+    });
+  });
+
+  it('keeps a sample that is not positive as it is, like a CLS of 0', () => {
+    expect(toHistogram([0, 0, 0.1], 3)).toEqual({ values: [0, 0.1005], counts: [2, 1] });
+  });
+
+  it('scales the counts up to every sample of a session that had more than it keeps', () => {
+    // 50 kept of 200: each kept sample stands for four.
+    const histogram = toHistogram([...Array(25).fill(1000), ...Array(25).fill(3000)], 200);
+
+    expect(histogram?.counts).toEqual([100, 100]);
+  });
+
+  it('has no histogram without samples, and skips what is not a number', () => {
+    expect(toHistogram(null, 0)).toBeUndefined();
+    expect(toHistogram([], 0)).toBeUndefined();
+    expect(toHistogram(['x', null, Number.NaN], 3)).toBeUndefined();
   });
 });

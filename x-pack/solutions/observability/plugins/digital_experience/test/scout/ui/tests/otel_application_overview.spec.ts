@@ -8,6 +8,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, ScoutPage } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
+import { JS_ERROR_APP, JS_ERROR_TIME_RANGE } from '../../common/fixtures/js_error_data';
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -58,6 +59,10 @@ test.describe(
       await expect(digitalExperience.otelOverviewTopPages).toContainText('1.20 s');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('Safari');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('iPhone');
+      // The fixture's page loads are from Germany and France, by their ISO codes, listed in the
+      // map's panel once the list is picked.
+      await digitalExperience.otelOverviewAudienceListView.click();
+      await expect(digitalExperience.otelOverviewCountries).toContainText('Germany');
       await expect(digitalExperience.otelOverviewTopClicks).toContainText('#add-to-cart');
     });
 
@@ -116,8 +121,39 @@ test.describe(
       await digitalExperience.errorsTab.click();
 
       await expect(digitalExperience.errorsPanel).toContainText('x is undefined');
-      await digitalExperience.errorsPanel.getByRole('button', { name: 'TypeError' }).click();
+      await digitalExperience.errorsPanel
+        .getByRole('button', { name: 'TypeError', exact: true })
+        .click();
       await expect(digitalExperience.errorFlyout).toContainText('at checkout (app.js:10:5)');
+    });
+
+    test('groups one bug from other builds and browsers on the Errors tab, with its latest stack trace', async ({
+      page,
+      pageObjects: { digitalExperience },
+    }) => {
+      await digitalExperience.gotoApplication(JS_ERROR_APP, {
+        ...JS_ERROR_TIME_RANGE,
+        source: 'otel',
+      });
+      await digitalExperience.errorsTab.click();
+
+      // Eight errors: four of one bug thrown from two builds in Chrome and Firefox, two without a
+      // stack trace and a varying number in their message, and two of other bugs.
+      await expect(digitalExperience.errorsPanel.getByTestId('digitalExperienceError')).toHaveCount(
+        4
+      );
+
+      // The most frequent group has four errors
+      await digitalExperience.errorsPanel
+        .getByRole('row')
+        .filter({ has: page.getByText('4', { exact: true }) })
+        .getByTestId('digitalExperienceError')
+        .click();
+      await expect(digitalExperience.errorFlyout).toContainText('Latest stack trace');
+      // The latest error is Firefox's, whose frames are `fn@url`.
+      await expect(digitalExperience.errorFlyout).toContainText(
+        'submitTransfer@https://shop.example.com/assets/index-Zq81xKpL.js'
+      );
     });
 
     test('shows the requests and the render-blocking resources on the Network tab', async ({
@@ -746,7 +782,20 @@ test.describe(
         // The suggestions it opened cover the page, so the focus is taken away directly.
         await digitalExperience.overviewKuery.blur();
 
-        await expect.poll(() => widthOf(digitalExperience.overviewKuery)).toBeLessThan(resting + 5);
+        // Placed by its neighbours rather than a width: the row's other controls can still change
+        // width as the page loads, and the bar takes what they leave. The row wraps, so a bar left
+        // too wide shows as the date picker falling to a second row.
+        await expect
+          .poll(async () => {
+            const bar = await digitalExperience.overviewKuery.boundingBox();
+            const environment = await digitalExperience.environmentFilter.boundingBox();
+            const picker = await digitalExperience.overviewDatePicker.boundingBox();
+            const endsBeforeEnvironment =
+              (bar?.x ?? 0) + (bar?.width ?? Infinity) <= (environment?.x ?? 0) + 1;
+            const pickerOnItsRow = Math.abs((picker?.y ?? Infinity) - (bar?.y ?? 0)) < 20;
+            return endsBeforeEnvironment && pickerOnItsRow;
+          })
+          .toBe(true);
         await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
       });
     });
@@ -771,11 +820,12 @@ test.describe(
         })
         .toBeLessThan(2);
 
-      // The last chart reaches the bottom of the panel, minus its padding, instead of leaving room.
+      // The last chart, the sessions, reaches the bottom of the panel, minus its padding, instead of
+      // leaving room.
       await expect
         .poll(async () => {
           const trends = await digitalExperience.otelOverviewTrends.boundingBox();
-          const lastRow = await digitalExperience.otelOverviewLoadTimeTrend.boundingBox();
+          const lastRow = await digitalExperience.otelOverviewSessionsTrend.boundingBox();
           return (
             (trends?.y ?? 0) + (trends?.height ?? 0) - ((lastRow?.y ?? 0) + (lastRow?.height ?? 0))
           );

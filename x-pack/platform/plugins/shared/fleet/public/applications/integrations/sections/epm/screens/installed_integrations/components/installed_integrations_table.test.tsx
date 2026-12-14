@@ -234,6 +234,26 @@ describe('InstalledIntegrationsTable', () => {
     });
   });
 
+  describe('Attached policies column', () => {
+    const getCellText = () => {
+      const headers = screen.getAllByRole('columnheader');
+      const index = headers.findIndex((th) => th.textContent?.includes('Attached policies'));
+      expect(index).toBeGreaterThan(-1);
+      return screen.getAllByRole('row')[1].querySelectorAll('td')[index].textContent;
+    };
+
+    it('shows a dash when no policies are attached', () => {
+      renderComponent([basePackage]);
+      expect(getCellText()).toContain('-');
+      expect(screen.queryByText(/^View \d+ polic/)).not.toBeInTheDocument();
+    });
+
+    it('shows a link to the policies when policies are attached', () => {
+      renderComponent([{ ...basePackage, packagePoliciesInfo: { count: 2 } }]);
+      expect(getCellText()).toContain('View 2 policies');
+    });
+  });
+
   describe('instances', () => {
     it('fixes the integration name column width only with the Instances column', () => {
       const { unmount } = renderComponent([basePackage]);

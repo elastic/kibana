@@ -5,18 +5,42 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import type { InvestigationQuotaLimit } from '../../types';
 
-const MESSAGES: Record<InvestigationQuotaLimit, string> = {
-  automatic: 'The daily limit for automatic investigations has been reached',
-  manual: 'The daily limit for manual investigations has been reached',
-  all: 'The daily limit for all investigations has been reached',
+const getMessage = (deniedBy: InvestigationQuotaLimit): string => {
+  if (deniedBy === 'automatic') {
+    return i18n.translate('xpack.nightshiftInvestigations.errors.quotaDeniedAutomatic', {
+      defaultMessage: 'The daily limit for automatic investigations has been reached',
+    });
+  }
+  if (deniedBy === 'manual') {
+    return i18n.translate('xpack.nightshiftInvestigations.errors.quotaDeniedManual', {
+      defaultMessage: 'The daily limit for manual investigations has been reached',
+    });
+  }
+  return i18n.translate('xpack.nightshiftInvestigations.errors.quotaDeniedAll', {
+    defaultMessage: 'The daily limit for all investigations has been reached',
+  });
 };
 
-const LIMITED_MESSAGES: Record<InvestigationQuotaLimit, (limit: number) => string> = {
-  automatic: (limit) => `The daily limit of ${limit} for automatic investigations has been reached`,
-  manual: (limit) => `The daily limit of ${limit} for manual investigations has been reached`,
-  all: (limit) => `The daily limit of ${limit} for all investigations has been reached`,
+const getLimitedMessage = (deniedBy: InvestigationQuotaLimit, limit: number): string => {
+  if (deniedBy === 'automatic') {
+    return i18n.translate('xpack.nightshiftInvestigations.errors.quotaLimitedAutomatic', {
+      defaultMessage: 'The daily limit of {limit} for automatic investigations has been reached',
+      values: { limit },
+    });
+  }
+  if (deniedBy === 'manual') {
+    return i18n.translate('xpack.nightshiftInvestigations.errors.quotaLimitedManual', {
+      defaultMessage: 'The daily limit of {limit} for manual investigations has been reached',
+      values: { limit },
+    });
+  }
+  return i18n.translate('xpack.nightshiftInvestigations.errors.quotaLimitedAll', {
+    defaultMessage: 'The daily limit of {limit} for all investigations has been reached',
+    values: { limit },
+  });
 };
 
 export class InvestigationQuotaDeniedError extends Error {
@@ -27,7 +51,7 @@ export class InvestigationQuotaDeniedError extends Error {
     /** The configured value of the limit that denied the start, when known. */
     public readonly limit?: number
   ) {
-    super(limit === undefined ? MESSAGES[deniedBy] : LIMITED_MESSAGES[deniedBy](limit));
+    super(limit === undefined ? getMessage(deniedBy) : getLimitedMessage(deniedBy, limit));
     this.name = 'InvestigationQuotaDeniedError';
   }
 }

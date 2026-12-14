@@ -34,6 +34,7 @@ import {
 } from '../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
+import { AudienceMapPanel } from './components/audience_map_panel';
 import { VitalsTrendPanel } from './components/vitals_trend_panel';
 import { OtelOverview } from './otel_overview';
 
@@ -80,6 +81,13 @@ jest.mock('../../../hooks/use_query_param');
 jest.mock('./components/vitals_trend_panel', () => ({
   VitalsTrendPanel: jest.fn(() => null),
 }));
+// Its own test covers the map; here the Overview only has to tell it whether there are countries.
+jest.mock('./components/audience_map_panel', () => ({
+  AudienceMapPanel: jest.fn(() => null),
+}));
+jest.mock('./components/sessions_trend_chart', () => ({
+  SessionsTrend: jest.fn(() => null),
+}));
 // Stand in for the Unified Search bars, which the Overview's own test does not render: the date
 // picker's Refresh button loads the Overview again.
 jest.mock('./components/overview_search_bar', () => ({
@@ -112,15 +120,18 @@ const ERRORS_RESPONSE: ApplicationErrorsResponse = {
   serviceName: 'shop',
   errors: [
     {
+      fingerprint: 'fingerprint-type-error',
       type: 'TypeError',
       stacktrace: 'TypeError: x is undefined\n    at app.js:1:1',
       message: 'x is undefined',
       count: 2,
       lastSeen: '2021-01-18T12:30:00.000Z',
+      histogram: [0, 2],
     },
   ],
   hasMoreErrors: false,
   environments: ['production'],
+  histogramRange: { start: '2021-01-18T12:00:00.000Z', end: '2021-01-18T13:00:00.000Z' },
 };
 
 /** The responses of every endpoint, the Overview's and its KPIs' with `pageLoads` page loads. */
@@ -151,6 +162,7 @@ const NO_VITAL = { p75Ms: null, sampleCount: 0, ratings: null };
 const USAGE_RESPONSE: ApplicationUsageResponse = {
   serviceName: 'shop',
   environments: [],
+  summariesQuery: null,
   topPages: [
     {
       url: 'https://shop.example.com/',
@@ -164,10 +176,16 @@ const USAGE_RESPONSE: ApplicationUsageResponse = {
   ],
   breakdowns: {
     pageLoads: 9,
-    browsers: [{ name: 'Chrome', pageLoads: 9 }],
-    operatingSystems: [{ name: 'macOS', pageLoads: 9 }],
-    devices: [{ name: 'MacBook Pro', pageLoads: 9 }],
+    browsers: [{ name: 'Chrome', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null }],
+    operatingSystems: [
+      { name: 'macOS', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    ],
+    devices: [
+      { name: 'MacBook Pro', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    ],
+    countries: [{ name: 'DE', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null }],
   },
+  hasCountryVitals: true,
   topClicks: [{ cssSelector: '#add-to-cart', tagName: 'BUTTON', count: 5 }],
   totalClicks: 5,
   frustration: { rageClicks: 0, deadClicks: 0, errorClicks: 0, total: 0, sessions: 0 },
@@ -338,7 +356,12 @@ const findPageLoads = (count: string) =>
 
 /** Only the Overview charts over time, so only its request carries the time zone, UTC by default. */
 const expectFetchedWith = (query: Record<string, string>, endpoint = OVERVIEW_ENDPOINT) => {
-  const expectedQuery = endpoint === OVERVIEW_ENDPOINT ? { timeZone: 'UTC', ...query } : query;
+  const expectedQuery =
+    {
+      [OVERVIEW_ENDPOINT]: { timeZone: 'UTC', ...query },
+      // The Overview is the page that shows the countries and the vitals of each segment.
+      [USAGE_ENDPOINT]: { withSegments: 'true', ...query },
+    }[endpoint] ?? query;
   return expect(fetch).toHaveBeenCalledWith(
     endpoint,
     expect.objectContaining({
@@ -909,6 +932,40 @@ describe('OtelOverview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
     await waitFor(() => expect(reloadTime()).toEqual(expect.any(Number)));
+  });
+
+  it('reloads the country map on Refresh too', async () => {
+    renderOverview();
+    const reloadTime = () =>
+      jest.mocked(AudienceMapPanel).mock.calls.at(-1)?.[0].lastReloadRequestTime;
+    expect(reloadTime()).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    await waitFor(() => expect(reloadTime()).toEqual(expect.any(Number)));
+  });
+
+  it('tells the country map whether the vitals have a country, once the usage is known', async () => {
+    renderOverview();
+    const hasCountryData = () =>
+      jest.mocked(AudienceMapPanel).mock.calls.at(-1)?.[0].hasCountryData;
+    // Not known while loading: the map is drawn anyway.
+    expect(hasCountryData()).toBeUndefined();
+
+    await screen.findByTitle('https://shop.example.com/');
+
+    expect(hasCountryData()).toBe(true);
+  });
+
+  it("gives the country list the usage's countries and page loads", async () => {
+    renderOverview();
+
+    await screen.findByTitle('https://shop.example.com/');
+
+    const props = jest.mocked(AudienceMapPanel).mock.calls.at(-1)?.[0];
+    expect(props?.countries).toEqual(USAGE_RESPONSE.breakdowns.countries);
+    expect(props?.totalPageLoads).toBe(USAGE_RESPONSE.breakdowns.pageLoads);
+    expect(props?.isUsageLoading).toBe(false);
   });
 
   it('shows the usage panels below the trends', async () => {

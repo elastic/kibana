@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { esql, Parser } from '@elastic/esql';
 import {
   ESQL_QUERY_ROW_LIMIT,
   ESQL_IN_CLAUSE_LITERAL_BUDGET_BYTES,
@@ -16,6 +17,7 @@ import {
   getAlertDataQuery,
   getAlreadyNotifiedQueries,
   getMinLastEventTimestamp,
+  toRequestWithInLists,
 } from './queries';
 import { createActionGroup, createAlert } from './fixtures/test_utils';
 
@@ -23,6 +25,8 @@ import { createActionGroup, createAlert } from './fixtures/test_utils';
 const endsWithRowLimit = (query: string) =>
   query.trimEnd().endsWith(`| LIMIT ${ESQL_QUERY_ROW_LIMIT}`);
 
+// IN lists are composed as `IN (?name)` placeholders and filled in afterwards; none may be left.
+const hasUnfilledPlaceholder = (query: string) => /\?[a-z_]+/.test(query);
 describe('getDispatchableAlertEventsQuery', () => {
   const SCAN_WINDOW = {
     gte: '2026-01-22T07:20:00.000Z',
@@ -253,6 +257,18 @@ describe('getAlertDataQuery', () => {
 
   it('ends with an explicit row limit', () => {
     expect(endsWithRowLimit(queryOf(['ep-1']))).toBe(true);
+  });
+
+  it('fills the id list without leaving a placeholder or a bound parameter', () => {
+    const request = getAlertDataQuery(['ep-1', 'ep-2', 'ep-1'], { gte: GTE, lte: LTE });
+
+    expect(request.query).toContain('alert.id IN ("ep-1", "ep-2")');
+    expect(hasUnfilledPlaceholder(request.query)).toBe(false);
+    expect(request.params).toEqual([]);
+  });
+
+  it('throws for an empty id list, which would be invalid ES|QL', () => {
+    expect(() => queryOf([])).toThrow();
   });
 });
 
@@ -710,6 +726,47 @@ describe('getSeriesSuppressionsQueries', () => {
     expect(query).toContain('OR (group_hash IN ("hash-pd"))');
     // Two group_hash IN clauses: one per branch, each scoped to that kind.
     expect(query.match(/group_hash IN \(/g)).toHaveLength(2);
+    expect(hasUnfilledPlaceholder(query)).toBe(false);
+  });
+
+  it('parses the pre-filter as one AND group per branch under a single OR', () => {
+    const alerts = [
+      createAlert({ source: 'internal', rule_id: 'rule-1', group_hash: 'hash-1' }),
+      createAlert({
+        source: 'pagerduty',
+        rule_id: null,
+        space_id: 'space-a',
+        group_hash: 'hash-pd',
+        alert_id: 'ep-2',
+      }),
+    ];
+
+    const { query } = getSeriesSuppressionsQueries(alerts)[0];
+    const [, preFilter] = Parser.parseQuery(query).root.commands;
+
+    const inList = (column: string) => ({
+      name: 'in',
+      args: [{ type: 'column', name: column }, expect.anything()],
+    });
+
+    // Checked on the parsed tree, not the text: the grouping must hold even if the printer
+    // stops adding parentheses. Arrays match by length, so no condition may join the OR.
+    expect(preFilter.name).toBe('where');
+    expect(preFilter.args).toMatchObject([
+      {
+        name: 'or',
+        args: [
+          { name: 'and', args: [inList('group_hash'), inList('rule_id')] },
+          {
+            name: 'and',
+            args: [
+              { name: 'and', args: [inList('group_hash'), inList('space_id')] },
+              inList('source'),
+            ],
+          },
+        ],
+      },
+    ]);
   });
 
   it('derives each chunk pre-filter from only that chunk pair keys and stays under the ES|QL limit', () => {
@@ -786,6 +843,13 @@ describe('getAlertSuppressionsQueries', () => {
     const { query } = getAlertSuppressionsQueries(alerts)[0];
 
     expect(query.match(/"ep-1"/g)).toHaveLength(1);
+  });
+
+  it('escapes ids as ES|QL string literals', () => {
+    const { query } = getAlertSuppressionsQueries([createAlert({ alert_id: 'a"b\\c\nd' })])[0];
+
+    expect(query).toContain('alert_id IN ("a\\"b\\\\c\\nd")');
+    expect(hasUnfilledPlaceholder(query)).toBe(false);
   });
 
   it('drops rows whose subject could not be resolved', () => {
@@ -876,6 +940,7 @@ describe('getLastNotifiedTimestampsQueries', () => {
 
     expect(requests).toHaveLength(1);
     expect(requests[0].query).toContain('action_group_id IN ("group-1", "group-2")');
+    expect(hasUnfilledPlaceholder(requests[0].query)).toBe(false);
   });
 
   it('filters for notified action type', () => {
@@ -971,6 +1036,7 @@ describe('getAlreadyNotifiedQueries', () => {
     expect(query).toContain('BY action_group_id, alert_id');
     expect(query).toContain('KEEP action_group_id, alert_id, notified_through');
     expect(endsWithRowLimit(query)).toBe(true);
+    expect(hasUnfilledPlaceholder(query)).toBe(false);
   });
 
   it('lists each id once when a pair repeats', () => {
@@ -1023,6 +1089,122 @@ describe('getAlreadyNotifiedQueries', () => {
     for (const request of requests) {
       expect(request.query.length).toBeLessThan(1_000_000);
     }
+  });
+});
+
+// Re-parsing budget-sized IN lists blocks the event loop for most of a dispatcher tick, so list
+// values must reach the request without going through the ES|QL parser. Checking the parser input
+// guards this without a timing threshold.
+describe('IN-list values bypass the ES|QL parser', () => {
+  const MARKER = 'in-list-marker';
+  const BOUNDS = { gte: '2026-01-22T07:00:00.000Z', lte: '2026-01-22T07:10:00.000Z' };
+
+  const parserInputs = (build: () => Array<{ query: string }>) => {
+    const parseQuery = jest.spyOn(Parser, 'parseQuery');
+    const parseExpression = jest.spyOn(Parser, 'parseExpression');
+    try {
+      const requests = build();
+      const inputs = [...parseQuery.mock.calls, ...parseExpression.mock.calls].map(([src]) => src);
+      return { queries: requests.map(({ query }) => query), inputs };
+    } finally {
+      parseQuery.mockRestore();
+      parseExpression.mockRestore();
+    }
+  };
+
+  it.each([
+    [
+      'getAlertSuppressionsQueries',
+      () => getAlertSuppressionsQueries([createAlert({ alert_id: MARKER })]),
+    ],
+    [
+      'getSeriesSuppressionsQueries',
+      () =>
+        getSeriesSuppressionsQueries([
+          createAlert({ source: 'internal', rule_id: `${MARKER}-rule`, group_hash: MARKER }),
+          createAlert({
+            source: `${MARKER}-source`,
+            rule_id: null,
+            space_id: `${MARKER}-space`,
+            group_hash: `${MARKER}-hash`,
+          }),
+        ]),
+    ],
+    ['getLastNotifiedTimestampsQueries', () => getLastNotifiedTimestampsQueries([MARKER])],
+    [
+      'getAlreadyNotifiedQueries',
+      () =>
+        getAlreadyNotifiedQueries([
+          createActionGroup({ id: `${MARKER}-group`, alerts: [createAlert({ alert_id: MARKER })] }),
+        ]),
+    ],
+    ['getAlertDataQuery', () => [getAlertDataQuery([MARKER], BOUNDS)]],
+  ])('%s puts list values in the request without parsing them', (_, build) => {
+    const { queries, inputs } = parserInputs(build);
+
+    expect(inputs.length).toBeGreaterThan(0);
+    expect(queries.join('\n')).toContain(MARKER);
+    for (const input of inputs) {
+      expect(input).not.toContain(MARKER);
+    }
+  });
+
+  it('keeps every value of a multi-chunk batch out of the parser', () => {
+    // 10 KB pair keys span several budget-sized chunks; every list value contains longSegment.
+    const longSegment = 'm'.repeat(5_000);
+    const alerts = Array.from({ length: 200 }, (_, i) =>
+      createAlert({ rule_id: `${longSegment}-r${i}`, group_hash: `${longSegment}-g${i}` })
+    );
+
+    const { queries, inputs } = parserInputs(() => getSeriesSuppressionsQueries(alerts));
+
+    expect(queries.length).toBeGreaterThanOrEqual(2);
+    expect(queries.join('\n')).toContain(`${longSegment}-r199::${longSegment}-g199`);
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const input of inputs) {
+      expect(input).not.toContain(longSegment);
+    }
+  });
+});
+
+describe('toRequestWithInLists', () => {
+  it('fills every placeholder of a list, deduplicated, and binds no parameter', () => {
+    const request = toRequestWithInLists(
+      esql`FROM x | WHERE a IN (?ids) AND b IN (?ids) AND c IN (?others) | LIMIT 1`,
+      { ids: ['1', '2', '1'], others: ['3'] }
+    );
+
+    expect(request.query).toBe(
+      'FROM x | WHERE (a IN ("1", "2")) AND (b IN ("1", "2")) AND (c IN ("3")) | LIMIT 1'
+    );
+    expect(request.params).toEqual([]);
+  });
+
+  it('throws when a placeholder has no list, so no unbound parameter reaches Elasticsearch', () => {
+    expect(() =>
+      toRequestWithInLists(esql`FROM x | WHERE a IN (?ids) AND b IN (?missing)`, { ids: ['1'] })
+    ).toThrow('Placeholder "?missing" has no IN list values');
+  });
+
+  it('throws when a list has no placeholder', () => {
+    expect(() =>
+      toRequestWithInLists(esql`FROM x | WHERE a IN (?ids)`, { ids: ['1'], unused: ['2'] })
+    ).toThrow('IN list "?unused" has no placeholder in the query');
+  });
+
+  it('throws for an empty list', () => {
+    expect(() => toRequestWithInLists(esql`FROM x | WHERE a IN (?ids)`, { ids: [] })).toThrow(
+      'IN list "?ids" is empty'
+    );
+  });
+
+  it('throws when the placeholder is not the only element of an IN list', () => {
+    expect(() =>
+      toRequestWithInLists(esql`FROM x | WHERE a IN (?ids, "x")`, { ids: ['1'] })
+    ).toThrow('Placeholder "?ids" must be the only element of an IN list');
+    expect(() => toRequestWithInLists(esql`FROM x | WHERE a == ?ids`, { ids: ['1'] })).toThrow(
+      'Placeholder "?ids" must be the only element of an IN list'
+    );
   });
 });
 

@@ -9,16 +9,83 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import {
+  DIGITAL_EXPERIENCE_FEATURE_ID,
+  DIGITAL_EXPERIENCE_UI_PRIVILEGES,
+} from '../../../../common/feature';
 import type { ScorecardReport as ScorecardReportData } from '../../../../common/types/scorecard';
 import { useFormatters } from '../../../hooks/use_formatters';
+import { useKibanaServices } from '../../../hooks/use_kibana_services';
+import { useWorkflowsAvailable } from '../scheduled/use_workflows_available';
 import { ScorecardReport } from './scorecard_report';
 import { useScorecardReport } from './use_scorecard_report';
 
 jest.mock('./use_scorecard_report');
 jest.mock('../../../hooks/use_formatters');
-jest.mock('../../../components/application_tab_toolbar', () => {
+jest.mock('../../../hooks/use_kibana_services');
+jest.mock('../scheduled/use_workflows_available');
+jest.mock('../../../hooks/use_environment', () => ({
+  useEnvironment: () => ({ environment: 'production', setEnvironment: jest.fn() }),
+}));
+jest.mock('../../../hooks/use_overview_filters', () => ({
+  useOverviewFilters: () => ({
+    filters: { device: [{ value: 'Mobile', exclude: false }] },
+    params: {
+      filters:
+        '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+    },
+    setFilter: jest.fn(),
+    setFilters: jest.fn(),
+    clearFilters: jest.fn(),
+    hasActiveFilters: true,
+  }),
+}));
+jest.mock('../../../hooks/use_overview_search', () => ({
+  useOverviewSearchParams: () => ({
+    filters:
+      '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+    kuery: 'user_agent.name : "Chrome"',
+  }),
+}));
+jest.mock('./download_scorecard_pdf_button', () => ({
+  DownloadScorecardPdfButton: ({
+    serviceName,
+    isDisabled,
+  }: {
+    serviceName: string;
+    isDisabled: boolean;
+  }) => (
+    <button data-test-subj="downloadPdf" disabled={isDisabled}>
+      {serviceName}
+    </button>
+  ),
+}));
+jest.mock('../scheduled/schedule_report_button', () => ({
+  ScheduleReportButton: ({
+    serviceName,
+    environment,
+    filters,
+    kuery,
+  }: Record<string, string | undefined>) => (
+    <button data-test-subj="schedule">{`${serviceName}/${environment}/${filters ?? ''}/${kuery ?? ''}`}</button>
+  ),
+}));
+jest.mock('../../application_details/otel_overview/components/overview_toolbar', () => {
   return {
-    ApplicationTabToolbar: () => <div data-test-subj="toolbar" />,
+    OverviewToolbar: ({
+      actions,
+      onRefresh,
+    }: {
+      actions?: React.ReactNode;
+      onRefresh: () => void;
+    }) => {
+      return (
+        <div data-test-subj="toolbar">
+          <button data-test-subj="toolbarRefresh" onClick={onRefresh} />
+          {actions}
+        </div>
+      );
+    },
   };
 });
 
@@ -35,6 +102,7 @@ const REPORT: ScorecardReportData = {
     previous: { status: 'passed', failing: [] },
   },
   generatedAt: 4000,
+  worstPages: [],
   sections: [
     {
       id: 'traffic',
@@ -113,6 +181,23 @@ const REPORT: ScorecardReportData = {
 
 const refresh = jest.fn();
 
+const setCapabilities = (canManage: boolean) => {
+  jest.mocked(useKibanaServices).mockReturnValue({
+    application: {
+      capabilities: {
+        [DIGITAL_EXPERIENCE_FEATURE_ID]: {
+          [DIGITAL_EXPERIENCE_UI_PRIVILEGES.show]: true,
+          [DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]: canManage,
+        },
+        actions: {
+          show: canManage,
+          execute: canManage,
+        },
+      },
+    },
+  } as never);
+};
+
 const renderReport = () =>
   render(
     <I18nProvider>
@@ -125,9 +210,11 @@ const renderReport = () =>
 describe('ScorecardReport', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    setCapabilities(true);
     jest.mocked(useFormatters).mockReturnValue({
       formatNumber: (value) => String(value),
       formatPercent: (share) => `${(share * 100).toFixed(1)}%`,
+      formatPrecisePercent: (share) => `${(share * 100).toFixed(2)}%`,
       formatErrorRate: (rate) => String(rate),
       formatDecimal: (value, decimals) => value.toFixed(decimals),
       formatKpiPercent: (share) => `${(share * 100).toFixed(1)}%`,
@@ -136,6 +223,7 @@ describe('ScorecardReport', () => {
       formatDate: (date) => `date-${date}`,
       timeZone: 'UTC',
     });
+    jest.mocked(useWorkflowsAvailable).mockReturnValue(true);
     useScorecardReportMock.mockReturnValue({
       response: REPORT,
       isLoading: false,
@@ -217,6 +305,76 @@ describe('ScorecardReport', () => {
 
     expect(screen.getByTestId('digitalExperienceScorecardError')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('digitalExperienceScorecardRetry'));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers to schedule the report of the selected environment and active filters', () => {
+    renderReport();
+
+    expect(within(screen.getByTestId('toolbar')).getByTestId('schedule')).toHaveTextContent(
+      'shop/production/!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))/user_agent.name : "Chrome"'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewPill-device')).toHaveTextContent(
+      'Device: Mobile'
+    );
+  });
+
+  it('offers to download the PDF once the report has loaded, even without Workflows', () => {
+    jest.mocked(useWorkflowsAvailable).mockReturnValue(false);
+    renderReport();
+
+    const button = within(screen.getByTestId('toolbar')).getByTestId('downloadPdf');
+    expect(button).toHaveTextContent('shop');
+    expect(button).toBeEnabled();
+  });
+
+  it('cannot download the PDF while the report loads or after it failed', () => {
+    useScorecardReportMock.mockReturnValue({
+      response: undefined,
+      isLoading: true,
+      error: undefined,
+      refresh,
+    });
+    const { rerender } = renderReport();
+    expect(screen.getByTestId('downloadPdf')).toBeDisabled();
+
+    useScorecardReportMock.mockReturnValue({
+      response: undefined,
+      isLoading: false,
+      error: new Error('boom'),
+      refresh,
+    });
+    rerender(
+      <I18nProvider>
+        <EuiProvider>
+          <ScorecardReport serviceName="shop" />
+        </EuiProvider>
+      </I18nProvider>
+    );
+    expect(screen.getByTestId('downloadPdf')).toBeDisabled();
+  });
+
+  it('hides Schedule report when the user lacks manage capability or Workflows is unavailable', () => {
+    setCapabilities(false);
+    const { rerender } = renderReport();
+    expect(screen.queryByTestId('schedule')).not.toBeInTheDocument();
+
+    setCapabilities(true);
+    jest.mocked(useWorkflowsAvailable).mockReturnValue(false);
+    rerender(
+      <I18nProvider>
+        <EuiProvider>
+          <ScorecardReport serviceName="shop" />
+        </EuiProvider>
+      </I18nProvider>
+    );
+    expect(screen.queryByTestId('schedule')).not.toBeInTheDocument();
+  });
+
+  it('refreshes the scorecard from the toolbar', () => {
+    renderReport();
+
+    fireEvent.click(screen.getByTestId('toolbarRefresh'));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 

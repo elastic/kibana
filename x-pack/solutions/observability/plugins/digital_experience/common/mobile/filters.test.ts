@@ -9,18 +9,18 @@ import { ENVIRONMENT_FIELDS } from '../otel_data';
 import { mobileDocuments } from './documents';
 import { MOBILE_FIELDS } from './fields';
 import { mobilePanelQuery, withEnvironment } from './filters';
-import { withKpiStats } from './kpis';
 
 describe('mobilePanelQuery', () => {
   it('sends the request values as params', () => {
-    const { query, params } = withKpiStats(
-      mobilePanelQuery({ serviceName: 'shop-mobile', osName: 'iPadOS', release: '1.2.3' })
-    ).toRequest();
+    const { query, params } = mobilePanelQuery({
+      serviceName: 'shop-mobile',
+      osName: 'iPadOS',
+      release: '1.2.3',
+    }).toRequest();
 
     expect(query).toContain('`service.name` == ?service_name');
     expect(query).toContain('`resource.attributes.os.name` == ?os_name');
     expect(query).toContain('`service.version` == ?release');
-    expect(query).toContain('sessions = COUNT_DISTINCT(`attributes.session.id`)');
     expect(params).toEqual([
       { service_name: 'shop-mobile' },
       { os_name: 'iPadOS' },

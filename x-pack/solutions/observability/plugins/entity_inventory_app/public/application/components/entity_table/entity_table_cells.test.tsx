@@ -7,8 +7,18 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { EmptyCellValue, EntityCell } from './entity_table_cells';
-import { NO_VALUE_LABEL } from './translations';
+import {
+  AlertCountCell,
+  EmptyCellValue,
+  EntityCell,
+  MetricNotAvailable,
+} from './entity_table_cells';
+import {
+  ALERT_COUNT_UNKNOWN_LABEL,
+  METRIC_NOT_AVAILABLE_LABEL,
+  NO_VALUE_LABEL,
+  getActiveAlertsBadgeLabel,
+} from './translations';
 
 const DATE_FORMAT = 'YYYY-MM-DD';
 
@@ -21,6 +31,50 @@ describe('EmptyCellValue', () => {
 
     expect(screen.getByText('-')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByText(NO_VALUE_LABEL)).toBeInTheDocument();
+  });
+});
+
+describe('MetricNotAvailable', () => {
+  it('shows N/A', () => {
+    render(<MetricNotAvailable />);
+
+    expect(screen.getByText(METRIC_NOT_AVAILABLE_LABEL)).toBeInTheDocument();
+  });
+});
+
+describe('AlertCountCell', () => {
+  const ALERT_COUNT_BADGE_TEST_SUBJ = 'entityInventoryAlertCountBadge';
+
+  it.each([1, 3])('shows %p alerts in a danger badge', (count) => {
+    render(<AlertCountCell value={count} />);
+
+    const badge = screen.getByTestId(ALERT_COUNT_BADGE_TEST_SUBJ);
+    expect(badge).toHaveTextContent(getActiveAlertsBadgeLabel(count));
+    expect(badge.className).toContain('euiBadge-danger');
+  });
+
+  it('shows no alerts in a success badge', () => {
+    render(<AlertCountCell value={0} />);
+
+    const badge = screen.getByTestId(ALERT_COUNT_BADGE_TEST_SUBJ);
+    expect(badge).toHaveTextContent(getActiveAlertsBadgeLabel(0));
+    expect(badge.className).toContain('euiBadge-success');
+  });
+
+  it('renders a badge that is neither a button nor a link', () => {
+    render(<AlertCountCell value={3} />);
+
+    expect(screen.getByTestId(ALERT_COUNT_BADGE_TEST_SUBJ)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it.each([null, undefined])('shows the unknown placeholder without a badge for %p', (value) => {
+    render(<AlertCountCell value={value} />);
+
+    expect(screen.getByText(METRIC_NOT_AVAILABLE_LABEL)).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText(ALERT_COUNT_UNKNOWN_LABEL)).toBeInTheDocument();
+    expect(screen.queryByTestId(ALERT_COUNT_BADGE_TEST_SUBJ)).not.toBeInTheDocument();
   });
 });
 
@@ -56,5 +110,17 @@ describe('EntityCell', () => {
     renderCell({ value });
 
     expect(screen.getByText(NO_VALUE_LABEL)).toBeInTheDocument();
+  });
+
+  it('formats a metric cell with its unit', () => {
+    const { container } = renderCell({ kind: 'metric', value: 0.95, unit: 'percent' });
+
+    expect(container).toHaveTextContent(/^95%$/);
+  });
+
+  it.each([null, undefined])('shows N/A for a metric cell with value %p', (value) => {
+    renderCell({ kind: 'metric', value, unit: 'percent' });
+
+    expect(screen.getByText(METRIC_NOT_AVAILABLE_LABEL)).toBeInTheDocument();
   });
 });

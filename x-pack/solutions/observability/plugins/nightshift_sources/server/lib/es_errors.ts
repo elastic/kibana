@@ -29,12 +29,12 @@ export const isEsqlVerificationError = (error: unknown): error is errors.Respons
 export const isEsqlUnknownIndexError = (error: unknown): boolean =>
   isEsqlVerificationError(error) && (getEsError(error)?.reason ?? '').includes('Unknown index');
 
-export const toBoom = (error: unknown, prefix?: string): Error => {
+export const toBoom = (error: unknown, getMessage?: (reason: string) => string): Error => {
   if (!isResponseError(error)) {
     return error instanceof Error ? error : new Error(String(error));
   }
   const reason = getEsError(error)?.reason ?? error.message;
-  const message = prefix ? `${prefix}: ${reason}` : reason;
+  const message = getMessage ? getMessage(reason) : reason;
   switch (error.statusCode) {
     case 400:
       return badRequest(message);

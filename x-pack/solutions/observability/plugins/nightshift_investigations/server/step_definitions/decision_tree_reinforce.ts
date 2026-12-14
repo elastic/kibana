@@ -6,8 +6,6 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import { z } from '@kbn/zod/v4';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { isToolCallStep, ToolResultType } from '@kbn/agent-builder-common';
 import type { ConversationRoundStep } from '@kbn/agent-builder-common';
@@ -15,7 +13,6 @@ import type { CoreStart } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import { REPLAY_CONVERSATION_ID_PREFIX } from '@kbn/nightshift-decision-trees';
 import { NIGHTSHIFT_INVESTIGATION_DECISION_TREE_USAGE_ID } from '@kbn/nightshift-shared';
-import { MAX_KEYWORD_LENGTH } from '../../common';
 import { NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID } from '../agents/decision_tree_reinforcement';
 import type { InvestigationToolCall } from '../decision_trees/accessed_trees';
 import {
@@ -23,11 +20,7 @@ import {
   buildInvestigationConversation,
   buildInvestigationRound,
 } from '../decision_trees/investigation_round';
-import {
-  appliedWriteSchema,
-  investigationRoundInputsSchema,
-  loadInvestigationRound,
-} from '../investigation_round';
+import { loadInvestigationRound } from '../investigation_round';
 import {
   DECISION_TREE_LEARNING_TOOL_IDS,
   DECISION_TREE_SUBMIT_TOOL_ID,
@@ -37,8 +30,8 @@ import { scopeConversationId } from '../tools/sandbox_bash/tool_utils';
 import { createInvestigationBackgroundTelemetry } from '../lib/create_optimize_model';
 import { trackBackgroundActivity, type NightshiftTelemetryClient } from '../telemetry';
 import { withNightshiftBackgroundSpan } from '../tracing';
+import { decisionTreeReinforceStepCommonDefinition } from '../../common/workflows/steps/decision_tree_reinforce';
 
-const MAX_INPUT_CHARS = 100_000;
 const SUBMIT_ARGUMENTS_JSON_LIMIT = 100_000;
 
 /** The reinforcement round's Agent Builder trace, when tracing recorded one. */
@@ -88,65 +81,7 @@ export const decisionTreeReinforceStepDefinition = ({
   telemetry?: NightshiftTelemetryClient;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.decisionTreeReinforce',
-    label: 'Run Decision Tree Reinforcement',
-    category: StepCategory.Ai,
-    description:
-      "Runs the reinforcement agent with the investigator's round as conversation history (its " +
-      'tool calls and their results as real tool messages), followed by the prepared turn message.',
-    inputSchema: z.object({
-      ...investigationRoundInputsSchema,
-      message: z
-        .string()
-        .max(MAX_INPUT_CHARS)
-        .describe('Turn message from nightshift.decisionTreePrepare.'),
-      turn_kind: z
-        .enum(['initial_investigation', 'feedback_reinforcement'])
-        .describe('Turn kind from nightshift.decisionTreePrepare. Picks the tool set.'),
-      connector_id: z
-        .string()
-        .max(MAX_KEYWORD_LENGTH)
-        .optional()
-        .describe('Inference connector for the reinforcement run.'),
-      background_trace_id: z
-        .string()
-        .max(128)
-        .optional()
-        .describe('Deterministic T_background trace id from materialize.'),
-      replay: z
-        .boolean()
-        .optional()
-        .describe(
-          'True when the round is a recorded transcript an evaluation replays: reinforcement learns from tool_calls and tool_results instead of reading the conversation.'
-        ),
-    }),
-    outputSchema: z.object({
-      message: z.string().describe("The reinforcement agent's final response."),
-      skipped: z.boolean().optional(),
-      applied_writes: z
-        .array(appliedWriteSchema)
-        .optional()
-        .describe('Decision tree and learning writes applied during this reinforcement turn.'),
-      conversation_id: z
-        .string()
-        .max(MAX_KEYWORD_LENGTH)
-        .optional()
-        .describe('Conversation that holds this reinforcement run.'),
-      trace_id: z
-        .string()
-        .max(MAX_KEYWORD_LENGTH)
-        .optional()
-        .describe('Agent Builder trace of this reinforcement run, when tracing recorded one.'),
-      submit_rejected: z
-        .boolean()
-        .optional()
-        .describe('True when the last submit call returned a tool error.'),
-      submissions_json: z
-        .string()
-        .describe(
-          'JSON array of nightshift_submit_optimizer_result arguments, in call order. Empty when the agent did not submit.'
-        ),
-    }),
+    ...decisionTreeReinforceStepCommonDefinition,
     handler: async (context) => {
       // The combined optimize workflow also installs with Wiki or Memory alone, so this step is
       // registered even when the tree feature is off.

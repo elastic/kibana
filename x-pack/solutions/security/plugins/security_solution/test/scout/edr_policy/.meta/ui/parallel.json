@@ -1,5 +1,5 @@
 {
-  "sha1": "ea9e39b1dc398a6fd1d1bde096947580b2d32f04",
+  "sha1": "3f60afabbb88e42e955dd836daeee7818189159b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -27,6 +27,68 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/agent_policy_tamper_protection_complete.spec.ts",
         "line": 15,
         "column": 15
+      }
+    },
+    {
+      "id": "01301501e0f7473-a6f27bc3cbef268",
+      "title": "Agent policy settings tamper protection on Security Essentials shows the tamper protection upsell instead of the controls",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/agent_policy_tamper_protection_essentials.spec.ts",
+        "line": 15,
+        "column": 15
+      }
+    },
+    {
+      "id": "b443cc660f320b8-22faa57973c5d12",
+      "title": "Policy details - OS settings persists Windows Detect across save and reload without changing other OSs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_os_settings.spec.ts",
+        "line": 20,
+        "column": 25
+      }
+    },
+    {
+      "id": "b443cc660f320b8-0073848a09084b1",
+      "title": "Policy details - OS settings persists a Windows custom YARA signatures change across save and reload without changing other OSs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_os_settings.spec.ts",
+        "line": 50,
+        "column": 15
+      }
+    },
+    {
+      "id": "e37bb1f0da89caf-982241f4054dffc",
+      "title": "Policy details - policy settings unsaved changes guard",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_settings_unsaved_changes.spec.ts",
+        "line": 16,
+        "column": 25
       }
     },
     {

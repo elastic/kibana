@@ -29,7 +29,15 @@ type OverviewFilterName =
   | 'pageContains';
 
 /** The KPIs of the mobile page's row. */
-type MobileKpi = 'Sessions' | 'Users' | 'ErrorRate' | 'ColdStart' | 'WarmStart';
+type MobileKpi =
+  | 'Sessions'
+  | 'Users'
+  | 'CrashRate'
+  | 'CrashFreeSessions'
+  | 'CrashFreeUsers'
+  | 'ErrorRate'
+  | 'ColdStart'
+  | 'WarmStart';
 
 export class DigitalExperiencePage {
   public readonly mainContainer: Locator;
@@ -46,9 +54,12 @@ export class DigitalExperiencePage {
   public readonly otelOverviewVitals: Locator;
   public readonly otelOverviewTrends: Locator;
   public readonly otelOverviewLoadTimeTrend: Locator;
+  public readonly otelOverviewSessionsTrend: Locator;
   public readonly otelOverviewPageLoads: Locator;
   public readonly otelOverviewTopPages: Locator;
   public readonly otelOverviewBreakdowns: Locator;
+  public readonly otelOverviewAudienceListView: Locator;
+  public readonly otelOverviewCountries: Locator;
   public readonly errorsTab: Locator;
   public readonly errorsPanel: Locator;
   /** The errors panel once it has loaded and has no error to list; not while it is loading. */
@@ -108,8 +119,17 @@ export class DigitalExperiencePage {
   public readonly mobileKpis: Locator;
   public readonly mobileReleaseHealth: Locator;
   public readonly mobileReleaseTable: Locator;
+  public readonly mobileReleaseCrashRateChart: Locator;
   public readonly mobileReleaseErrorRateChart: Locator;
   public readonly mobileReleaseAdoptionChart: Locator;
+  public readonly mobileStability: Locator;
+  public readonly mobileCrashRateChart: Locator;
+  public readonly mobileAnrsChart: Locator;
+  public readonly mobileHangsChart: Locator;
+  public readonly mobileAnrRate: Locator;
+  public readonly mobileHangUserRate: Locator;
+  public readonly mobileHangSessionRate: Locator;
+  public readonly mobileHangDurationsChart: Locator;
   public readonly mobilePerformance: Locator;
   public readonly mobileColdStartChart: Locator;
   public readonly mobileWarmStartChart: Locator;
@@ -125,6 +145,8 @@ export class DigitalExperiencePage {
   public readonly mobileCrashStacktrace: Locator;
   public readonly mobileCrashTimeline: EuiBasicTableObject;
   public readonly mobileCrashOpenSession: Locator;
+  public readonly mobileCrashKindFreezes: Locator;
+  public readonly mobileCrashContext: Locator;
   public readonly platformFilter: Locator;
   public readonly platformList: EuiSelectableObject;
 
@@ -146,9 +168,14 @@ export class DigitalExperiencePage {
     this.otelOverviewVitals = page.getByTestId('digitalExperienceOverviewVitals');
     this.otelOverviewTrends = page.getByTestId('digitalExperienceOverviewTrends');
     this.otelOverviewLoadTimeTrend = page.getByTestId('digitalExperienceOverviewLoadTimeTrend');
+    this.otelOverviewSessionsTrend = page.getByTestId('digitalExperienceOverviewSessionsTrend');
     this.otelOverviewPageLoads = page.getByTestId('digitalExperienceOverviewPageLoads');
     this.otelOverviewTopPages = page.getByTestId('digitalExperienceOverviewTopPages');
     this.otelOverviewBreakdowns = page.getByTestId('digitalExperienceOverviewBreakdowns');
+    this.otelOverviewAudienceListView = page.getByTestId(
+      'digitalExperienceOverviewAudienceMapView-list'
+    );
+    this.otelOverviewCountries = page.getByTestId('digitalExperienceOverviewCountries');
     this.errorsTab = page.getByTestId('digitalExperienceTab-errors');
     this.errorsPanel = page.getByTestId('digitalExperienceErrorsPanel');
     this.errorsPanelEmpty = page.getByTestId('digitalExperienceErrorsPanelEmpty');
@@ -223,12 +250,23 @@ export class DigitalExperiencePage {
     this.mobileKpis = page.getByTestId('digitalExperienceMobileKpis');
     this.mobileReleaseHealth = page.getByTestId('digitalExperienceMobileReleaseHealth');
     this.mobileReleaseTable = page.getByTestId('digitalExperienceMobileReleaseTable');
+    this.mobileReleaseCrashRateChart = page.getByTestId(
+      'digitalExperienceMobileReleaseCrashRateChart'
+    );
     this.mobileReleaseErrorRateChart = page.getByTestId(
       'digitalExperienceMobileReleaseErrorRateChart'
     );
     this.mobileReleaseAdoptionChart = page.getByTestId(
       'digitalExperienceMobileReleaseAdoptionChart'
     );
+    this.mobileStability = page.getByTestId('digitalExperienceMobileStability');
+    this.mobileCrashRateChart = page.getByTestId('digitalExperienceMobileCrashRateChart');
+    this.mobileAnrsChart = page.getByTestId('digitalExperienceMobileAnrsChart');
+    this.mobileHangsChart = page.getByTestId('digitalExperienceMobileHangsChart');
+    this.mobileAnrRate = page.getByTestId('digitalExperienceMobileAnrRate');
+    this.mobileHangUserRate = page.getByTestId('digitalExperienceMobileHangUserRate');
+    this.mobileHangSessionRate = page.getByTestId('digitalExperienceMobileHangSessionRate');
+    this.mobileHangDurationsChart = page.getByTestId('digitalExperienceMobileHangDurationsChart');
     this.mobilePerformance = page.getByTestId('digitalExperienceMobilePerformance');
     this.mobileColdStartChart = page.getByTestId('digitalExperienceMobileColdStartChart');
     this.mobileWarmStartChart = page.getByTestId('digitalExperienceMobileWarmStartChart');
@@ -245,6 +283,8 @@ export class DigitalExperiencePage {
     this.mobileCrashStacktrace = page.getByTestId('digitalExperienceMobileCrashStacktrace');
     this.mobileCrashTimeline = page.components.basicTable('digitalExperienceMobileCrashTimeline');
     this.mobileCrashOpenSession = page.getByTestId('digitalExperienceMobileCrashOpenSession');
+    this.mobileCrashKindFreezes = page.getByTestId('digitalExperienceMobileCrashKindFreezes');
+    this.mobileCrashContext = page.getByTestId('digitalExperienceMobileCrashContext');
     this.platformFilter = page.getByTestId('digitalExperiencePlatformFilter');
     this.platformList = page.components.selectable('digitalExperiencePlatformFilterList');
   }

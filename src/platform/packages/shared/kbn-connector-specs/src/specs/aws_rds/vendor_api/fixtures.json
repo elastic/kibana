@@ -1,4 +1,13 @@
 {
+  "_test": {
+    "queries": [
+      {
+        "source": "rds_data",
+        "method": "POST",
+        "path": "/Execute"
+      }
+    ]
+  },
   "query": {
     "input": {
       "sql": "SELECT 1"

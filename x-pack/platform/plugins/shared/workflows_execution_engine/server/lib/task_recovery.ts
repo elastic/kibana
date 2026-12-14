@@ -13,6 +13,7 @@ import {
   MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
   MISSING_EXECUTION_IDENTITY_MESSAGE,
 } from './execution_identity';
+import { WorkflowExecutionStorageStoppedError } from '../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
@@ -383,6 +384,13 @@ export async function markScheduledExecutionFailedAfterTaskError(params: {
       `Marked workflow execution ${workflowRunId} FAILED after scheduled task error (status was ${execution.status})`
     );
   } catch (markFailedErr) {
+    if (markFailedErr instanceof WorkflowExecutionStorageStoppedError) {
+      // Kibana is shutting down. Task recovery on another node marks this execution FAILED.
+      logger.warn(
+        `Could not mark scheduled workflow execution ${workflowRunId} as FAILED: execution storage stopped during shutdown. Task recovery will handle it.`
+      );
+      return;
+    }
     logger.error(
       `Failed to mark scheduled workflow execution ${workflowRunId} as FAILED after task error: ${
         markFailedErr instanceof Error ? markFailedErr.message : String(markFailedErr)

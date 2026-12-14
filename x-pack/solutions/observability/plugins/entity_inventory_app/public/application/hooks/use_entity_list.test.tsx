@@ -21,6 +21,7 @@ const createClientMock = (
 ) => ({
   getTypes: jest.fn(client.getTypes),
   getEntities: jest.fn(client.getEntities),
+  getFilterValues: jest.fn(client.getFilterValues),
 });
 
 const renderUseEntityList = (inventoryApi: EntityInventoryApiClient, entityType = 'host') => {
@@ -57,6 +58,17 @@ describe('useEntityList', () => {
     expect(inventoryApi.getTypes).not.toHaveBeenCalled();
     expect(result.current.result.data.rows.length).toBeGreaterThan(0);
     expect(result.current.result.error).toBeUndefined();
+  });
+
+  it('asks for the active alert counts of the listed entities', async () => {
+    const inventoryApi = createClientMock();
+    const { result } = renderUseEntityList(inventoryApi);
+
+    await waitFor(() => expect(result.current.result.loading).toBe(false));
+
+    const [[, request]] = inventoryApi.getEntities.mock.calls;
+    expect(request.includeAlertCounts).toBe(true);
+    expect(result.current.result.data.alertCounts?.errors).toEqual([]);
   });
 
   it('surfaces a failed request as the error', async () => {

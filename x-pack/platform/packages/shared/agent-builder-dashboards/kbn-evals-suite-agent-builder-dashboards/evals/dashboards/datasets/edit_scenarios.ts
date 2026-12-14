@@ -10,6 +10,7 @@ import { LOGS_VISUALIZATIONS } from '../../../src/fixtures/logs_visualizations';
 import {
   SECTIONED_LOGS_DASHBOARD,
   SECTIONED_LOGS_DASHBOARD_DSL_VEGA,
+  SECTIONED_LOGS_DASHBOARD_VEGA_PANEL_SETTINGS,
 } from '../../../src/fixtures/sectioned_logs_dashboard';
 import { TOP_LEVEL, type DashboardDatasetExample } from '../../../src/types';
 import { layoutEditExample } from './factories';
@@ -20,19 +21,27 @@ const editScenario = (gold: Parameters<typeof layoutEditExample>[0]): DashboardD
 /**
  * Edits of the seeded sectioned logs dashboard beyond moving ES|QL panels:
  * the non-ES|QL panel kinds, controls, data the cluster does not have,
- * visualizations from earlier in the conversation, section renames, and
- * dashboard options (tagged `settings_edit`). Each example combines several
- * asks, so one run covers more than one gap. The section rename must also
- * leave every dashboard setting alone.
+ * visualizations from earlier in the conversation, section renames, panel
+ * display settings and time ranges, and dashboard settings (tagged
+ * `settings_edit`). Each example combines several asks, so one run covers
+ * more than one gap. The section rename must also leave every dashboard
+ * setting alone.
  */
 export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
   editScenario({
     question:
-      'make the bars of the Vega chart blue and raise the severity threshold of the anomaly swim lane to 75',
+      'make the bars of the Vega chart blue, raise the severity threshold of the anomaly swim lane to 75, and hide the title of the swim lane',
+    // The Vega chart's border and time range are not part of the edit, so they must stay.
+    dashboard: SECTIONED_LOGS_DASHBOARD_VEGA_PANEL_SETTINGS,
     layoutEdit: { changes: [] },
     panelEdits: [
-      { panel: 'requests-by-os-vega', type: 'vega', color: 'blue' },
-      { panel: 'request-rate-anomalies', config: { severity_threshold: 75 } },
+      {
+        panel: 'requests-by-os-vega',
+        type: 'vega',
+        color: 'blue',
+        config: { hide_border: true, time_range: { from: 'now-30d', to: 'now' } },
+      },
+      { panel: 'request-rate-anomalies', config: { severity_threshold: 75, hide_title: true } },
     ],
   }),
   editScenario({
@@ -141,7 +150,7 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
   }),
   editScenario({
     question:
-      'delete the Errors section but keep its errors by host table at the top level below the KPIs, and make the 4xx errors chart red and move it into Traffic',
+      'delete the Errors section but keep its errors by host table at the top level below the KPIs, and make the 4xx errors chart red, show only the last 24 hours in it, and move it into Traffic',
     layoutEdit: {
       changes: [TOP_LEVEL, 'traffic'],
       removed: ['errors', 'error-rate', 'errors-5xx', 'errors-by-url'],
@@ -150,17 +159,29 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
         { item: 'errors-4xx', in: 'traffic' },
       ],
     },
-    panelEdits: [{ panel: 'errors-4xx', color: 'red' }],
+    panelEdits: [
+      { panel: 'errors-4xx', color: 'red', config: { time_range: { from: 'now-24h', to: 'now' } } },
+    ],
     structure: { sectionCount: 3 },
   }),
   editScenario({
-    question: 'hide the panel titles and borders and stop syncing the cursor across panels',
+    question:
+      'hide the panel titles and borders, stop syncing the cursor across panels, and make the dashboard faster with approximate results',
     // A setting the prompt does not name, which must stay off.
     dashboard: { ...SECTIONED_LOGS_DASHBOARD, options: { use_margins: false } },
     layoutEdit: { changes: [] },
     settings: {
       options: { hide_panel_titles: true, hide_panel_borders: true, sync_cursor: false },
+      esqlApproximation: true,
     },
+    behaviour: 'settings_edit',
+  }),
+  editScenario({
+    // Names neither the dashboard nor a panel, so only the attachment description leads to the skill.
+    question: 'turn fast mode off',
+    dashboard: { ...SECTIONED_LOGS_DASHBOARD, esql_approximation: true },
+    layoutEdit: { changes: [] },
+    settings: { esqlApproximation: false },
     behaviour: 'settings_edit',
   }),
 ];

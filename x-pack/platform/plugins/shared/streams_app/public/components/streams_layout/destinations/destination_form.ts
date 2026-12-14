@@ -86,15 +86,17 @@ const collectReferencedCredentialNames = (unitDefinition: Unit): Set<string> => 
 const getCredentialNameError = ({
   destinationName,
   unitDefinition,
+  reservedIds,
   getCredentialNames,
 }: {
   destinationName: string;
   unitDefinition: Unit;
+  reservedIds: readonly string[];
   getCredentialNames: (id: string) => string[];
 }): 'tooLong' | 'credentialConflict' | undefined => {
   const id = createDestinationId({
     name: destinationName,
-    existingIds: collectUnitComponentIds(unitDefinition.unit),
+    existingIds: [...collectUnitComponentIds(unitDefinition.unit), ...reservedIds],
   });
   const credentialNames = getCredentialNames(id);
   if (credentialNames.some((name) => name.length > MAX_CREDENTIAL_NAME_LENGTH)) {
@@ -261,20 +263,27 @@ const getLocalElasticsearchErrors = (
 export const getDestinationCreationFormErrors = ({
   formData,
   unitDefinition,
+  mapUnitDefinition = unitDefinition,
+  reservedIds = [],
 }: {
   formData: DestinationCreationFormData;
   unitDefinition: Unit;
+  /** The name is checked only against the Map, so a destination removed there frees its name. */
+  mapUnitDefinition?: Unit;
+  /** Ids the new destination cannot take although the unit lacks them, such as undone drafts. */
+  reservedIds?: readonly string[];
 }): DestinationCreationFormErrors => {
   if (formData.storageKind === 'external_storage') {
     const destinationName =
       getDestinationNameValidationError({
         destinationName: formData.destinationName,
-        unitDefinition,
+        unitDefinition: mapUnitDefinition,
         signals: DESTINATION_SIGNALS,
       }) ??
       getCredentialNameError({
         destinationName: formData.destinationName,
         unitDefinition,
+        reservedIds,
         getCredentialNames: (id) => Object.values(s3CredentialNames(id)),
       });
     return { destinationName, ...getS3Errors(formData.s3) };
@@ -284,12 +293,13 @@ export const getDestinationCreationFormErrors = ({
     const destinationName =
       getDestinationNameValidationError({
         destinationName: formData.destinationName,
-        unitDefinition,
+        unitDefinition: mapUnitDefinition,
         signals: getRemoteDestinationSignals(remoteElasticsearch),
       }) ??
       getCredentialNameError({
         destinationName: formData.destinationName,
         unitDefinition,
+        reservedIds,
         getCredentialNames: (id) => [remoteElasticsearchCredentialName(id)],
       });
     return { destinationName, ...getRemoteElasticsearchErrors(remoteElasticsearch) };
@@ -298,12 +308,13 @@ export const getDestinationCreationFormErrors = ({
     destinationName:
       getDestinationNameValidationError({
         destinationName: formData.destinationName,
-        unitDefinition,
+        unitDefinition: mapUnitDefinition,
         signals: getFormDestinationSignals(formData.elasticsearch),
       }) ??
       getCredentialNameError({
         destinationName: formData.destinationName,
         unitDefinition,
+        reservedIds,
         getCredentialNames: (id) => [localElasticsearchCredentialName(id)],
       }),
   };
@@ -366,9 +377,13 @@ export const getVisibleDestinationFormErrors = ({
 export const canSubmitDestinationForm = ({
   formData,
   unitDefinition,
+  mapUnitDefinition,
+  reservedIds,
 }: {
   formData: DestinationCreationFormData;
   unitDefinition: Unit;
+  mapUnitDefinition?: Unit;
+  reservedIds?: readonly string[];
 }): boolean => {
   if (!getDestinationTypeDefinition(formData.storageKind).available) {
     return false;
@@ -376,6 +391,11 @@ export const canSubmitDestinationForm = ({
   if (!formData.destinationName.trim()) {
     return false;
   }
-  const errors = getDestinationCreationFormErrors({ formData, unitDefinition });
+  const errors = getDestinationCreationFormErrors({
+    formData,
+    unitDefinition,
+    mapUnitDefinition,
+    reservedIds,
+  });
   return Object.values(errors).every((error) => !error);
 };

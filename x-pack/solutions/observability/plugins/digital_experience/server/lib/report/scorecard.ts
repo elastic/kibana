@@ -19,6 +19,7 @@ import {
   type ScorecardPeriod,
   type ScorecardReport,
   type ScorecardVerdict,
+  type ScorecardWorstPage,
 } from '../../../common/types/scorecard';
 
 /** Which direction of change is an improvement; traffic is neither. */
@@ -195,6 +196,10 @@ export interface BuildScorecardParams {
   previousPeriod: ScorecardPeriod;
   baselinePeriod: ScorecardPeriod;
   generatedAt: number;
+  /** The pages of the period that fail the Core Web Vitals, the most loaded first. */
+  worstPages: ScorecardWorstPage[];
+  /** Omit JS errors per 100 page loads when URL-text filters narrow only page loads. */
+  suppressJsErrorsPer100?: boolean;
 }
 
 /** The scorecard of one application: this period's measures next to the previous period's. */
@@ -210,6 +215,8 @@ export const buildScorecard = ({
   previousPeriod,
   baselinePeriod,
   generatedAt,
+  worstPages,
+  suppressJsErrorsPer100 = false,
 }: BuildScorecardParams): ScorecardReport => {
   const {
     sessions,
@@ -281,18 +288,22 @@ export const buildScorecard = ({
       previous: jsErrors.previous,
       baseline: baselineKpis.jsErrors,
     }),
-    toMeasure({
-      id: 'jsErrorsPer100',
-      label: i18n.translate('xpack.digitalExperience.report.scorecard.jsErrorsPer100', {
-        defaultMessage: 'JavaScript errors per 100 page loads',
-      }),
-      unit: 'rate',
-      betterWhen: 'lower',
-      value: errorsPer100(jsErrors.value, pageLoads.value),
-      previous: errorsPer100(jsErrors.previous, pageLoads.previous),
-      baseline: baselineKpis.jsErrorsPer100,
-      sampleCount: pageLoads.value,
-    }),
+    ...(suppressJsErrorsPer100
+      ? []
+      : [
+          toMeasure({
+            id: 'jsErrorsPer100',
+            label: i18n.translate('xpack.digitalExperience.report.scorecard.jsErrorsPer100', {
+              defaultMessage: 'JavaScript errors per 100 page loads',
+            }),
+            unit: 'rate',
+            betterWhen: 'lower',
+            value: errorsPer100(jsErrors.value, pageLoads.value),
+            previous: errorsPer100(jsErrors.previous, pageLoads.previous),
+            baseline: baselineKpis.jsErrorsPer100,
+            sampleCount: pageLoads.value,
+          }),
+        ]),
     toMeasure({
       id: 'failedRequests',
       label: i18n.translate('xpack.digitalExperience.report.scorecard.failedRequests', {
@@ -362,5 +373,6 @@ export const buildScorecard = ({
         measures: webVitals,
       },
     ],
+    worstPages,
   };
 };

@@ -35,6 +35,8 @@ export interface UseCustomContentHtmlParams {
   euiTheme: EuiThemeComputed;
   isApproximate: boolean;
   projectRouting: ProjectRouting | undefined;
+  /** The dashboard's search session; previews outside a dashboard have none. */
+  searchSessionId?: string;
   query: Query | AggregateQuery | undefined;
   filters: Filter[] | undefined;
   esqlVariables: ESQLControlVariable[] | undefined;
@@ -74,6 +76,7 @@ export function useCustomContentHtml({
   euiTheme,
   isApproximate,
   projectRouting,
+  searchSessionId,
   query,
   filters,
   esqlVariables,
@@ -90,7 +93,7 @@ export function useCustomContentHtml({
   const [error, setError] = useState<string | undefined>();
 
   const trimmedTemplate = savedTemplate?.trim() || undefined;
-  const { http, uiSettings, search } = services;
+  const { http, uiSettings, search, getNow } = services;
   // Callers build the list inline, so compare it by value to keep it from refetching on every render.
   const stableEsqlQueries = useStableList(esqlQueries);
 
@@ -117,6 +120,9 @@ export function useCustomContentHtml({
       fetchEsqlDatasets(search, http, stableEsqlQueries, timeRange, controller.signal, {
         isApproximate,
         projectRouting,
+        searchSessionId,
+        // A refetch the panel starts itself (a template or query edit) stays in the dashboard's session and its now, like Lens.
+        now: getNow?.(),
         query,
         filters,
         esQueryConfig: getEsQueryConfig(uiSettings),
@@ -156,6 +162,7 @@ export function useCustomContentHtml({
     timeRange,
     isApproximate,
     projectRouting,
+    searchSessionId,
     query,
     filters,
     esqlVariables,
@@ -164,6 +171,7 @@ export function useCustomContentHtml({
     http,
     uiSettings,
     search,
+    getNow,
     setApproximationApplied,
   ]);
 

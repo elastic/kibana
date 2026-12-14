@@ -8,12 +8,14 @@
 import type { ComponentProps } from 'react';
 import React from 'react';
 import ReactDOM from 'react-dom';
+import type { ActionsPublicPluginSetup } from '@kbn/actions-plugin/public';
 import type { AppMountParameters, CoreStart } from '@kbn/core/public';
 import { APP_WRAPPER_CLASS } from '@kbn/core/public';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 import { RouteRenderer, RouterProvider } from '@kbn/typed-react-router-config';
 import { RouteBreadcrumbsContextProvider } from '../breadcrumbs/route_breadcrumbs_context';
+import { RemountOnRemoteClustersChange } from '../components/remote_clusters/remount_on_remote_clusters_change';
 import { digitalExperienceRouter } from '../routes';
 import type { DigitalExperienceStartDeps } from '../types';
 
@@ -25,17 +27,19 @@ export const renderApp = ({
   core,
   pluginsStart,
   appMountParameters,
+  validateEmailAddresses,
 }: {
   core: CoreStart;
   pluginsStart: DigitalExperienceStartDeps;
   appMountParameters: AppMountParameters;
+  validateEmailAddresses?: ActionsPublicPluginSetup['validateEmailAddresses'];
 }) => {
   const { element, history } = appMountParameters;
   const { PageTemplate } = pluginsStart.observabilityShared.navigation;
 
   ReactDOM.render(
     core.rendering.addContext(
-      <KibanaContextProvider services={{ ...core, ...pluginsStart }}>
+      <KibanaContextProvider services={{ ...core, ...pluginsStart, validateEmailAddresses }}>
         <RouterProvider history={history} router={router}>
           <div className={APP_WRAPPER_CLASS} data-test-subj="digitalExperienceMainContainer">
             {/* In-app links (getUrlForApp hrefs) navigate through the app's history instead of
@@ -46,7 +50,9 @@ export const renderApp = ({
               <RouteBreadcrumbsContextProvider>
                 {/* Unpadded, so each page's AppHeader spans the page; pages pad their own content. */}
                 <PageTemplate pageSectionProps={{ paddingSize: 'none' }}>
-                  <RouteRenderer />
+                  <RemountOnRemoteClustersChange>
+                    <RouteRenderer />
+                  </RemountOnRemoteClustersChange>
                 </PageTemplate>
               </RouteBreadcrumbsContextProvider>
             </RedirectAppLinks>

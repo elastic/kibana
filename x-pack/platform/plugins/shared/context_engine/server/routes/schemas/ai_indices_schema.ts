@@ -7,6 +7,7 @@
 
 import type { Type } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
+import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
 import {
   DEFAULT_AI_INDEX_QUERY_LIMIT,
   DEFAULT_FEEDBACK_ANALYSIS_INTERVAL,
@@ -35,12 +36,13 @@ import {
   MAX_FEEDBACK_ANALYSIS_SIGNAL_FILTER_LENGTH,
   MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
   MAX_INDEX_NAME_BYTES,
-  MAX_KI_CONTENT_LENGTH,
   MAX_KI_EXCLUDE_TYPES,
   MAX_KI_GROUP_PREVIEW_SIZE,
   MAX_KI_GROUPS,
   MAX_KI_PAGE_SIZE,
   MAX_KI_SEARCH_QUERY_LENGTH,
+  MAX_KI_TYPE_COUNTS,
+  MAX_KI_TYPE_COUNTS_PATTERNS,
   MAX_KI_TYPE_FILTER_LENGTH,
   MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES,
 } from '../../../common/constants';
@@ -285,15 +287,6 @@ const aiIndexPropertiesSchema = {
       meta: { description: 'Human-readable description of the AI Index.' },
     })
   ),
-  memory_enabled: schema.maybe(
-    schema.boolean({
-      meta: {
-        description:
-          'Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.',
-        deprecated: true,
-      },
-    })
-  ),
   feedback_analysis: schema.maybe(feedbackAnalysisSchema),
   dest: aiIndexDestSchema,
   automations: schema.arrayOf(aiIndexAutomationSchema, {
@@ -447,6 +440,51 @@ export const listKisQuerySchema = schema.object({
   sort: kiListSortQuerySchema,
   query: kiSearchQuerySchema,
 });
+
+const kiTypeCountResponseSchema = schema.object({
+  type: schema.string({
+    minLength: 1,
+    maxLength: MAX_KI_TYPE_FILTER_LENGTH,
+    meta: { description: 'A Knowledge Indicator type.' },
+  }),
+  count: schema.number({
+    meta: { description: 'How many Knowledge Indicators have this type.' },
+  }),
+});
+
+export const listKiTypeCountsQuerySchema = schema.object({
+  types: schema.maybe(
+    schema.oneOf(
+      [
+        kiTypeQuerySchema('A Knowledge Indicator type or pattern.'),
+        schema.arrayOf(kiTypeQuerySchema('A Knowledge Indicator type or pattern.'), {
+          maxSize: MAX_KI_TYPE_COUNTS_PATTERNS,
+        }),
+      ],
+      {
+        meta: {
+          description:
+            'When set, count only the types that match one of these. `*` matches any characters, so `entity.*` matches every type that starts with `entity.`. Without it, all types are counted.',
+        },
+      }
+    )
+  ),
+});
+
+export const listKiTypeCountsResponseSchema = () =>
+  schema.object({
+    types: schema.arrayOf(kiTypeCountResponseSchema, {
+      maxSize: MAX_KI_TYPE_COUNTS,
+      meta: {
+        description: 'Matching types, `count` descending, then `type` ascending.',
+      },
+    }),
+    truncated: schema.boolean({
+      meta: {
+        description: `Whether more distinct types exist than the ${MAX_KI_TYPE_COUNTS} returned.`,
+      },
+    }),
+  });
 
 export const listKiGroupsQuerySchema = schema.object({
   max_groups: schema.number({

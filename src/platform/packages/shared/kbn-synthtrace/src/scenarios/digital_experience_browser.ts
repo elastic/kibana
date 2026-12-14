@@ -38,6 +38,7 @@
  * - media-portal-web: slow, poor LCP from large images and render-blocking CSS
  * - support-center-web: critical, poor INP/CLS and high error rate
  * - docs-web: healthy, low traffic, desktop-heavy, no environment
+ * - elastic-co-web: healthy, synthetic Elastic demo site with 6 multi-page session replay snapshots
  *
  * Environment (`deployment.environment.name`): `Synthtrace: digital_experience_browser` for all
  * apps but docs-web, which has none. With `environments=true`, every app is spread over its own:
@@ -45,7 +46,7 @@
  *   that don't happen in production) and `preview`, which has page loads but reports no
  *   exceptions and no resource timings
  * - media-portal-web: `production` and `preview`
- * - support-center-web: `production` and `staging`
+ * - support-center-web and elastic-co-web: `production` and `staging`
  * - docs-web: `production` and traffic with no environment
  *
  * Edge cases (`edgeCases=true`) add what is far from the usual, modelled on what real sites send:
@@ -166,6 +167,13 @@
  *   data without GeoIP, which shows no countries
  * - edgeCases (boolean, default: false): add the edge cases listed above. Use a `scale` of 3 for an
  *   hour, or run for several hours, to see all the stack traces of support-center-web.
+ * - backendSpans (boolean, default: false): give each app a backend that continues the trace of its
+ *   own requests, for the traces of the Network tab and of the session's requests. Most requests to
+ *   the app's origin get a server span of `<app>-api` (e.g. `storefront-web-api`) in
+ *   `traces-generic.otel-default`, with the request's `trace_id` and its span as the parent. About
+ *   one request in five does not, as when the browser did not send the trace context; requests to
+ *   other origins and requests with no response have none. The browser data is the same with or
+ *   without it.
  * - replayRate (number from 0 to 1, default: 0): share of sessions recorded from the start. Which
  *   sessions record is decided by their `session.id`, as EDOT Browser does
  * - errorReplayRate (number from 0 to 1, default: 0): share of the other sessions that start
@@ -174,9 +182,10 @@
  * - replaySize (`light`, `typical` or `heavy`, default: `typical`): about 50 KB, 0.5 MB and 4 to 5 MB
  *   of uncompressed rrweb events per recorded session. Replay is about 10 times the bytes of the
  *   rest of the data: use `--workers` and a lower `replayRate` for volume runs
- * - sessionLength (`typical`, `long` or `marathon`, default: `typical`): 1 to 5 page views of seconds
- *   to a few minutes, 15 to 40 page views over mostly 15 to 40 minutes, or 60 to 120 page views over
- *   mostly 30 minutes to 2 hours. Replay grows with it: a marathon session has about 4,000 to 14,000
+ * - sessionLength (`typical`, `long`, `marathon` or `day`, default: `typical`): 1 to 5 page views of
+ *   seconds to a few minutes, 15 to 40 page views over mostly 15 to 40 minutes, 60 to 120 page views
+ *   over mostly 30 minutes to 2 hours, or 500 to 700 page views over most of a day (with more events
+ *   than the session page shows: use `--from=now-30h`, and no replay). Replay grows with it: a marathon session has about 4,000 to 14,000
  *   replay events at `light` and up to 8 times that at `heavy`. A session's replay is built in
  *   memory before it is written, and a `heavy` marathon session weighs 90 MB at the median and up to
  *   175 MB: use `light` or `typical` with long sessions, or fewer `--workers`. A session ends at the
@@ -185,12 +194,16 @@
  *   and write its events as they happen, instead of ending it there. With `--live`, a session then
  *   grows minute by minute for as long as it runs, like real traffic, instead of showing up whole
  *   when it ends. The run starts with the sessions in progress at `--from`: each run, and each
- *   worker, first simulates the sessions started up to 2, 3 or 5 hours before it (`typical`, `long`
- *   or `marathon`) to find them, and keeps the ones in progress in memory
+ *   worker, first simulates the sessions started up to 2, 3, 5 or 30 hours before it (`typical`,
+ *   `long`, `marathon` or `day`) to find them, and keeps the ones in progress in memory
  * - signedInRate (number from 0 to 1, default: each app's share above): share of sessions with a
  *   signed-in user in every app. Users need sessions: with `withSessionId=false` there are none
  * - frustration (boolean, default: true): report rage, dead and error clicks, like EDOT Browser
  *   does by default. They need sessions too: with `withSessionId=false` there are none
+ * - idleRequests (boolean, default: true): the tab of an expired session sends background requests
+ *   with no session ID before the user returns, as EDOT Browser does, so no session claims them.
+ *   Set to false when every request should belong to a session, e.g. to compare the session
+ *   summaries with the raw events
  * - scale (number, default: 1): multiplies the number of sessions per minute of every app
  * - seed (string or number, default: the run's `from` in milliseconds): makes the data
  *   reproducible
@@ -201,10 +214,12 @@
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts environments=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts geo=false
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts edgeCases=true,scale=3
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts backendSpans=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts replayRate=0.3,errorReplayRate=0.5
  *   node scripts/synthtrace digital_experience_browser --from=now-3h --to=now --scenarioOpts replayRate=1,sessionLength=marathon,scale=0.05
  *   node scripts/synthtrace digital_experience_browser --live --scenarioOpts sessionLength=long,ongoingSessions=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts signedInRate=1
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts idleRequests=false
  */
 
 import type { Scenario } from '../cli/scenario';

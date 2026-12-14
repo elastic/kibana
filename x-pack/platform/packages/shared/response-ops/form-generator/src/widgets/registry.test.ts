@@ -158,9 +158,9 @@ describe('Widget Registry', () => {
       expect(component).toBe(TextWidget);
     });
 
-    it('should use explicit widget: hidden over default widget type', () => {
+    it('should use hidden: true over default widget type', () => {
       const schema = z.enum(['a', 'b']);
-      addMeta(schema, { widget: WidgetType.Hidden });
+      addMeta(schema, { hidden: true });
       const component = getWidgetComponent(schema);
 
       expect(component).toBe(HiddenWidget);

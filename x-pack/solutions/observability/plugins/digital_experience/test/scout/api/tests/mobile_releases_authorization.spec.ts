@@ -12,11 +12,17 @@ import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
-const { COMMON_HEADERS, DIGITAL_EXPERIENCE_ONLY_ROLE, mobileAppStartsPath, mobileReleasesPath } =
-  testData;
+const {
+  COMMON_HEADERS,
+  DIGITAL_EXPERIENCE_ONLY_ROLE,
+  mobileAppStartsPath,
+  mobileCrashRatePath,
+  mobileFreezesPath,
+  mobileReleasesPath,
+} = testData;
 
 apiTest.describe(
-  'Digital Experience mobile releases and app starts API authorization',
+  'Digital Experience mobile releases, crash rate, app starts and freezes API authorization',
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {
     apiTest.beforeAll(async ({ apiServices }) => {
@@ -30,7 +36,9 @@ apiTest.describe(
     (
       [
         ['the releases', mobileReleasesPath],
+        ['the crash rate', mobileCrashRatePath],
         ['the app starts', mobileAppStartsPath],
+        ['the freezes', mobileFreezesPath],
       ] as const
     ).forEach(([routeName, routePath]) => {
       apiTest(

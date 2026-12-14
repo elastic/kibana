@@ -53,6 +53,7 @@ import {
   useSelectInput,
   useSwitchInput,
   useStartServices,
+  useConfig,
   useFleetStatus,
   useRadioInput,
   sendPutOutput,
@@ -120,6 +121,7 @@ import {
   isOtlpAuthAvailable,
   isOtlpAuthSelected,
   useOtlpAuthInputs,
+  getOtlpAzureEndpoints,
   validateOtlpAuthInputs,
 } from './use_otlp_auth_inputs';
 import type { OtlpTlsInputs } from './use_otlp_tls_inputs';
@@ -304,6 +306,7 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
 
   const [isLoading, setIsloading] = useState(false);
   const { notifications, cloud } = useStartServices();
+  const config = useConfig();
   const { confirm } = useConfirmModal();
 
   // preconfigured output do not allow edition
@@ -811,6 +814,7 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
     {
       headerName: getSelectedOtlpAuthHeaderName(otlpAuthInputs),
       managedOtlpUrl: cloud?.managedOtlp?.url,
+      allowManagedEndpoint: config.internal?.allowOtlpManagedEndpoint ?? false,
     }
   );
   // the client key is saved under `secrets` only, which a preconfigured output allows editing
@@ -961,7 +965,11 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
         validateOtlpTlsInputs(otlpTlsInputs),
         // an authentication that is kept for the managed OTLP endpoint has to be removed explicitly
         isOtlpAuthEnabled
-          ? validateOtlpAuthInputs(otlpAuthInputs, otlpInputs.otlpProtocolInput.value)
+          ? validateOtlpAuthInputs(otlpAuthInputs, {
+              protocol: otlpInputs.otlpProtocolInput.value,
+              endpoints: getOtlpAzureEndpoints(otlpInputs),
+              insecureSkipVerify: otlpTlsInputs.otlpTlsInsecureSkipVerifyInput.value,
+            })
           : !isOtlpAuthSelected(otlpAuthInputs),
       ].every(Boolean);
     }

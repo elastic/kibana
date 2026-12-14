@@ -8,6 +8,7 @@
 import { boomify, serverUnavailable } from '@hapi/boom';
 import type { KibanaRequest } from '@kbn/core/server';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
+import { getWorkflowsManagementUnavailableMessage } from '../../routes/error_messages';
 import type { GetWorkflowsManagement } from '../../routes/types';
 
 /** Distinguishes a deleted workflow from permission and availability failures. */
@@ -19,7 +20,7 @@ export const isAutomationWorkflowMissing = async (
 ): Promise<boolean> => {
   if (!workflowId) return true;
   const workflows = getWorkflowsManagement();
-  if (!workflows) throw serverUnavailable('Workflows management is not available');
+  if (!workflows) throw serverUnavailable(getWorkflowsManagementUnavailableMessage());
   try {
     await workflows.management.assertWorkflowAccess(workflowId, spaceId, 'read', request);
     return false;

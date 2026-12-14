@@ -33,7 +33,6 @@
     // requiredBundles from ./kibana.json
     "@kbn/es-ui-shared-plugin",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
 
     // packages
     "@kbn/config-schema",
@@ -110,6 +109,8 @@
     "@kbn/core-chrome-browser-mocks",
     "@kbn/app-menu",
     "@kbn/ui-callout",
-    "@kbn/core-application-browser"
+    "@kbn/core-application-browser",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-server"
   ]
 }
