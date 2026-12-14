@@ -7,13 +7,18 @@
 
 import { welcomeConvo } from '../../mock/conversation';
 import { useAssistantContext } from '../../assistant_context';
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { MOCK_QUICK_PROMPTS } from '../../mock/quick_prompt';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
+import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
+import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
+import type { AppHeaderMenu } from '@kbn/app-header';
 import { AssistantSettingsManagement } from './assistant_settings_management';
+import { SECURITY_AI_SETTINGS } from './translations';
 
 import {
   ANONYMIZATION_TAB,
@@ -31,7 +36,10 @@ import {
 
 const mockSetSelectedSettingsTab = jest.fn();
 
+const DOC_LINK = 'https://example.com/security-ai-assistant';
+
 const mockContext = {
+  docLinks: { links: { securitySolution: { aiAssistant: { home: DOC_LINK } } } },
   basePromptContexts: MOCK_QUICK_PROMPTS,
   http: {
     get: jest.fn(),
@@ -107,7 +115,9 @@ const queryClient = new QueryClient();
 
 const wrapper = (props: { children: React.ReactNode }) => (
   <I18nProvider>
-    <QueryClientProvider client={queryClient}>{props.children}</QueryClientProvider>
+    <MockAppHeaderProvider>
+      <QueryClientProvider client={queryClient}>{props.children}</QueryClientProvider>
+    </MockAppHeaderProvider>
   </I18nProvider>
 );
 
@@ -123,6 +133,50 @@ describe('AssistantSettingsManagement', () => {
     });
 
     expect(queryByTestId(`bottom-bar`)).not.toBeInTheDocument();
+  });
+
+  describe('header', () => {
+    it('renders the title and no GenAI Settings button', () => {
+      const { getByTestId, queryByTestId } = render(
+        <AssistantSettingsManagement {...testProps} />,
+        {
+          wrapper,
+        }
+      );
+
+      expect(getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent(SECURITY_AI_SETTINGS);
+      expect(queryByTestId('genAiSettingsButton')).not.toBeInTheDocument();
+    });
+
+    it('lists Documentation in the overflow menu when no menu is passed', async () => {
+      render(<AssistantSettingsManagement {...testProps} />, { wrapper });
+
+      await openAppMenuOverflow();
+
+      expect(
+        await screen.findByTestId(APP_HEADER_TEST_SUBJECTS.menuDocumentation)
+      ).toBeInTheDocument();
+    });
+
+    it('lists the passed menu item in the overflow menu', async () => {
+      const menu: AppHeaderMenu = {
+        items: [
+          {
+            id: 'addIntegrations',
+            label: 'Add integrations',
+            iconType: 'plus',
+            href: '/app/integrations/browse/security',
+            overflow: true,
+            testId: 'addIntegrationsItem',
+          },
+        ],
+      };
+      render(<AssistantSettingsManagement {...testProps} menu={menu} />, { wrapper });
+
+      await openAppMenuOverflow();
+
+      expect(await screen.findByTestId('addIntegrationsItem')).toBeInTheDocument();
+    });
   });
 
   describe('useEffect behavior', () => {

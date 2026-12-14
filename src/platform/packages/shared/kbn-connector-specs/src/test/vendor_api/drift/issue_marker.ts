@@ -22,3 +22,14 @@ const MARKER_PATTERN = new RegExp(`<!-- ${DRIFT_ISSUE_LABEL}:(\\S+) -->`);
 
 /** The connector an issue body names, if it carries a marker. */
 export const connectorOf = (body: string): string | undefined => body.match(MARKER_PATTERN)?.[1];
+
+/**
+ * The hidden marker an issue carries for each source it reports a newer vendor version of. Its
+ * prefix isn't the connector marker's, which `connectorOf` would otherwise read.
+ */
+export const newerVersionMarkerOf = (source: string): string =>
+  `<!-- ${DRIFT_ISSUE_LABEL}-newer-version:${source} -->`;
+
+/** Whether an issue body reports a newer vendor version of the source. */
+export const reportsNewerVersion = (body: string, source: string): boolean =>
+  body.includes(newerVersionMarkerOf(source));
