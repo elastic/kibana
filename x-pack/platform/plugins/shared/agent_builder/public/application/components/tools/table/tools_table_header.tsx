@@ -25,6 +25,7 @@ import { useUiPrivileges } from '../../../hooks/use_ui_privileges';
 export interface ToolsTableHeaderProps {
   isLoading: boolean;
   pageIndex: number;
+  pageSize: number;
   tools: ToolDefinition[];
   total: number;
   selectedTools: ToolDefinition[];
@@ -34,6 +35,7 @@ export interface ToolsTableHeaderProps {
 export const ToolsTableHeader = ({
   isLoading,
   pageIndex,
+  pageSize,
   tools,
   total,
   selectedTools,
@@ -81,8 +83,8 @@ export const ToolsTableHeader = ({
               id="xpack.agentBuilder.tools.toolsTableSummary"
               defaultMessage="Showing {start}-{end} of {total} {tools}"
               values={{
-                start: <strong>{Math.min(pageIndex * 10 + 1, tools.length)}</strong>,
-                end: <strong>{Math.min((pageIndex + 1) * 10, tools.length)}</strong>,
+                start: <strong>{Math.min(pageIndex * pageSize + 1, tools.length)}</strong>,
+                end: <strong>{Math.min((pageIndex + 1) * pageSize, tools.length)}</strong>,
                 total,
                 tools: <strong>{labels.tools.toolsLabel}</strong>,
               }}

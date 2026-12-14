@@ -38,12 +38,14 @@ export function SessionReplay({
   sessionId,
   cluster,
   markers,
+  initialOffsetMs,
 }: {
   serviceName: string;
   sessionId: string;
   /** The remote cluster the session lives on, whose records the recording is read from. */
   cluster?: string | null;
   markers: ReplayMarker[];
+  initialOffsetMs?: number;
 }) {
   const apiClient = useApiClient();
 
@@ -74,6 +76,7 @@ export function SessionReplay({
         <SessionReplayPlayer
           sessionId={sessionId}
           recording={recording}
+          initialOffsetMs={initialOffsetMs}
           markers={markers}
           markerStyles={REPLAY_MARKER_STYLES}
           hasBorder
