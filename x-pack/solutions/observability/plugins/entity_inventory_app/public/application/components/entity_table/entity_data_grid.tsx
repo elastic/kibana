@@ -45,6 +45,8 @@ import { AlertCountCell, EntityCell } from './entity_table_cells';
 import { ALERTS_COLUMN_LABEL, RESET_TO_DEFAULT_LABEL, getTableAriaLabel } from './translations';
 import type { EntityTablePreferences } from './use_entity_table_state';
 import { PAGE_SIZE_OPTIONS, useEntityTableState } from './use_entity_table_state';
+import { BadgeCell } from './badge_cell';
+import { isBadgeColumn } from './badge_columns';
 
 /** Row rules only and a shaded header, as in the design's list tables. */
 const GRID_STYLE: EuiDataGridStyle = {
@@ -257,6 +259,10 @@ export const EntityDataGrid = ({
         return <AlertCountCell value={row[columnId]} />;
       }
       const value = row[columnId];
+      // The entity's own name column stays text, so its identity fallback reads as a name.
+      if (columnId !== nameColumnId && isBadgeColumn(columnId)) {
+        return <BadgeCell value={value} />;
+      }
       const usesNameFallback = columnId === nameColumnId && formatCellValue(value) === null;
       const kind = usesNameFallback ? undefined : columnKinds.get(columnId);
       const entityId =
