@@ -100,7 +100,11 @@ apiTest.describe(
           await enableAlertZeroInSpace(space);
           await pinModelToProxy({ ...space, proxyPort: proxy.getPort() });
           // The tuning schema has no root type, so Agent Builder expects the answer under `response`.
-          model = startScriptedModel({ proxy, log, structuredAnswer: { response: QUERY_PROPOSAL } });
+          model = startScriptedModel({
+            proxy,
+            log,
+            structuredAnswer: { response: QUERY_PROPOSAL },
+          });
           serviceAccountId = await createWorkerServiceAccount({ ...space, workerId: WORKER_ID });
           const rule = await seedRuleWithFalsePositives({
             ...space,
@@ -184,7 +188,11 @@ apiTest.describe(
             {
               name: 'cancel the reviews',
               run: () =>
-                cancelReviews({ ...space, workflowId: RULE_TUNING_REVIEW_WORKFLOW_ID, executionIds }),
+                cancelReviews({
+                  ...space,
+                  workflowId: RULE_TUNING_REVIEW_WORKFLOW_ID,
+                  executionIds,
+                }),
             },
             {
               name: 'disable the worker',
@@ -195,7 +203,11 @@ apiTest.describe(
               name: 'delete the worker service account',
               run: async () => {
                 if (serviceAccountId) {
-                  await deleteServiceAccount({ apiClient, headers: adminHeaders, serviceAccountId });
+                  await deleteServiceAccount({
+                    apiClient,
+                    headers: adminHeaders,
+                    serviceAccountId,
+                  });
                 }
               },
             },
