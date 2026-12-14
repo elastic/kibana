@@ -55,8 +55,7 @@ export function DestinationNodeStats({ destinationId, hasSavedSource }: Destinat
       : NODE_ACTIVITY_NONE,
   });
   const failed = entry?.stats?.failed;
-  const hasFailures =
-    (isRunning || isNoData) && failed !== undefined && hasDestinationFailures(failed);
+  const hasFailures = failed !== undefined && hasDestinationFailures(failed);
 
   return (
     <div
