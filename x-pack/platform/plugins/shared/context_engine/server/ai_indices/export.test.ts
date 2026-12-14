@@ -25,10 +25,12 @@ const aiIndex = {
 
 const ALL_FIELDS = ['id', 'type', 'title', 'description', 'tags', 'content', 'updated_at'];
 
-const esClientWith = (fields: string[]): ElasticsearchClient =>
+const esClientWith = (fields: string[], idType = 'keyword'): ElasticsearchClient =>
   ({
     fieldCaps: jest.fn().mockResolvedValue({
-      fields: Object.fromEntries(fields.map((field) => [field, {}])),
+      fields: Object.fromEntries(
+        fields.map((field) => [field, field === 'id' ? { [idType]: {} } : {}])
+      ),
     }),
   }) as unknown as ElasticsearchClient;
 
@@ -209,6 +211,153 @@ describe('exportAiIndex', () => {
     await expect(
       exportAiIndex({ esClient: esClientWith(['id']), spaceId: 'default', aiIndex })
     ).rejects.toThrow('no such index');
+  });
+});
+
+describe('exportAiIndex from a data stream', () => {
+  const stream = {
+    id: 'flights',
+    dest: { type: 'data_stream', value: 'ai-index-ds-flights' },
+  } as AiIndexItem;
+
+  const ids = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => [`k${String(from + i).padStart(4, '0')}`]);
+
+  const exportStream = () =>
+    exportAiIndex({
+      esClient: esClientWith(['id', 'title']),
+      spaceId: 'marketing',
+      aiIndex: stream,
+      userId: 'u-1',
+    });
+
+  beforeEach(() => {
+    query.mockReset();
+  });
+
+  it('finds where a page ends, then reads only the documents up to there', async () => {
+    query.mockResolvedValueOnce(page(['id'], [['a'], ['b'], ['c']])).mockResolvedValueOnce(
+      page(
+        ['id', 'title'],
+        [
+          ['a', 'A'],
+          ['c', 'C'],
+        ]
+      )
+    );
+
+    const { items } = await exportStream();
+
+    // `b` was deleted by its latest revision: the lifecycle pipeline leaves it out of the page.
+    expect(await collect(items)).toEqual([
+      { id: 'a', title: 'A' },
+      { id: 'c', title: 'C' },
+    ]);
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[0][0]).toMatchObject({
+      spaceId: 'marketing',
+      user_id: 'u-1',
+      query: 'FROM ai-index-ds-flights | STATS BY id | SORT id ASC',
+      filter: { exists: { field: 'id' } },
+      limit: AI_INDEX_EXPORT_PAGE_SIZE,
+      // No lifecycle pipeline, which reads every document it is given.
+      aiIndexDests: [],
+      allowPartialResults: false,
+    });
+    expect(query.mock.calls[1][0]).toMatchObject({
+      spaceId: 'marketing',
+      user_id: 'u-1',
+      query: 'FROM ai-index-ds-flights | KEEP id, title | SORT id ASC',
+      filter: { range: { id: { lte: 'c' } } },
+      limit: AI_INDEX_EXPORT_PAGE_SIZE,
+      aiIndexDests: [stream.dest],
+      allowPartialResults: false,
+    });
+  });
+
+  it('pages from one page end to the next until the ids run out', async () => {
+    query
+      .mockResolvedValueOnce(page(['id'], ids(0, AI_INDEX_EXPORT_PAGE_SIZE)))
+      // Fewer items than ids: the rest were deleted or have expired. It is not the last page.
+      .mockResolvedValueOnce(page(['id'], ids(0, 10)))
+      .mockResolvedValueOnce(page(['id'], [['y'], ['z']]))
+      .mockResolvedValueOnce(page(['id'], [['z']]));
+
+    const { items } = await exportStream();
+
+    expect(await collect(items)).toHaveLength(11);
+    expect(query).toHaveBeenCalledTimes(4);
+    const end = `k${String(AI_INDEX_EXPORT_PAGE_SIZE - 1).padStart(4, '0')}`;
+    expect(query.mock.calls[2][0]).toMatchObject({
+      query: 'FROM ai-index-ds-flights | STATS BY id | SORT id ASC',
+      filter: { range: { id: { gt: end } } },
+    });
+    expect(query.mock.calls[3][0]).toMatchObject({
+      query: 'FROM ai-index-ds-flights | KEEP id, title | SORT id ASC',
+      filter: { range: { id: { gt: end, lte: 'z' } } },
+    });
+  });
+
+  it('goes on from the last item of a full page, which may not be all of its range', async () => {
+    query
+      .mockResolvedValueOnce(page(['id'], ids(0, AI_INDEX_EXPORT_PAGE_SIZE)))
+      // An item written after the ids were read took a row, so the page stops one item early.
+      .mockResolvedValueOnce(
+        page(['id'], ids(0, AI_INDEX_EXPORT_PAGE_SIZE - 1).concat([['k0998a']]))
+      )
+      .mockResolvedValueOnce(page(['id'], ids(AI_INDEX_EXPORT_PAGE_SIZE - 1, 1)))
+      .mockResolvedValueOnce(page(['id'], ids(AI_INDEX_EXPORT_PAGE_SIZE - 1, 1)));
+
+    const { items } = await exportStream();
+
+    expect(await collect(items)).toHaveLength(AI_INDEX_EXPORT_PAGE_SIZE + 1);
+    expect(query.mock.calls[2][0]).toMatchObject({ filter: { range: { id: { gt: 'k0998a' } } } });
+  });
+
+  it('finds a nearer page end when a page is too large', async () => {
+    query
+      .mockResolvedValueOnce(page(['id'], [['a'], ['b']]))
+      .mockRejectedValueOnce(new AiIndexQueryResponseTooLargeError(1024))
+      .mockResolvedValueOnce(page(['id'], [['a']]))
+      .mockResolvedValueOnce(page(['id', 'title'], [['a', 'A']]));
+
+    const { items } = await exportStream();
+
+    expect((await items.next()).value).toEqual({ id: 'a', title: 'A' });
+    expect(query.mock.calls.map(([{ limit }]) => limit)).toEqual([
+      AI_INDEX_EXPORT_PAGE_SIZE,
+      AI_INDEX_EXPORT_PAGE_SIZE,
+      AI_INDEX_EXPORT_PAGE_SIZE / 2,
+      AI_INDEX_EXPORT_PAGE_SIZE / 2,
+    ]);
+    expect(query.mock.calls[3][0]).toMatchObject({ filter: { range: { id: { lte: 'a' } } } });
+  });
+
+  it('reads a data stream like a plain index when its id is not a keyword', async () => {
+    query.mockResolvedValueOnce(page(['id', 'title'], [['a', 'A']]));
+
+    const { items } = await exportAiIndex({
+      esClient: esClientWith(['id', 'title'], 'text'),
+      spaceId: 'default',
+      aiIndex: stream,
+    });
+
+    expect(await collect(items)).toEqual([{ id: 'a', title: 'A' }]);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][0]).toMatchObject({
+      query: 'FROM ai-index-ds-flights | KEEP id, title | SORT id ASC',
+      aiIndexDests: [stream.dest],
+    });
+    expect(query.mock.calls[0][0].filter).toBeUndefined();
+  });
+
+  it('reads no page from a data stream that holds no ids', async () => {
+    query.mockResolvedValueOnce(page(['id'], []));
+
+    const { items } = await exportStream();
+
+    expect(await collect(items)).toEqual([]);
+    expect(query).toHaveBeenCalledTimes(1);
   });
 });
 

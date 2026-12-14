@@ -31,7 +31,7 @@ export interface IndicesBoostProfile extends BoostProfileBase {
   type: 'indices';
   min_boost: number;
   max_boost: number;
-  availability: BoostAvailability;
+  availability?: BoostAvailability;
   prewarm: boolean;
   pinned: boolean;
 }

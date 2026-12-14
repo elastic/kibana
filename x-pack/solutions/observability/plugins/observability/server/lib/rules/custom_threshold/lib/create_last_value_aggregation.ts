@@ -12,7 +12,7 @@ export const createLastValueAggBucketScript = (key: string, field?: string) => {
     [key]: {
       bucket_script: {
         buckets_path: {
-          last_value: `_${key}>last_value[${field}]`,
+          last_value: `_${key}['matched']>last_value[${field}]`,
         },
         script: `params.last_value`,
       },
@@ -28,16 +28,20 @@ export const createLastValueAggBucket = (
 ) => {
   return {
     [`_${key}`]: {
-      filter: {
-        bool: {
-          must: [
-            {
-              exists: {
-                field,
-              },
+      filters: {
+        filters: {
+          matched: {
+            bool: {
+              must: [
+                {
+                  exists: {
+                    field,
+                  },
+                },
+                ...(filterQuery ? [filterQuery] : []),
+              ],
             },
-            ...(filterQuery ? [filterQuery] : []),
-          ],
+          },
         },
       },
       aggs: {
@@ -45,6 +49,15 @@ export const createLastValueAggBucket = (
           top_metrics: {
             metrics: { field },
             sort: { [timeFieldName]: 'desc' },
+          },
+        },
+        // Drops `matched` when no document carries the field, so the bucket script skips it instead of erroring
+        has_value: {
+          bucket_selector: {
+            buckets_path: {
+              count: '_count',
+            },
+            script: 'params.count > 0',
           },
         },
       },

@@ -143,8 +143,6 @@ export class WorkflowsPlugin implements Plugin<
       createManagedWorkflowsSystemApiProvider(workflowsService, this.config, this.logger)
     );
 
-    const spaces = plugins.spaces.spacesService;
-
     const router = core.http.createRouter<WorkflowsRequestHandlerContext>();
     const audit = new WorkflowManagementAuditLog({ service: workflowsService });
     this.audit = audit;
@@ -155,7 +153,6 @@ export class WorkflowsPlugin implements Plugin<
       config: this.config,
       logger: this.logger,
       api,
-      spaces,
       workflowsService,
       audit,
       analytics: core.analytics,
@@ -184,7 +181,7 @@ export class WorkflowsPlugin implements Plugin<
           );
         }
 
-        const spaceId = spaces.getSpaceId(request);
+        const spaceId = request.spaceId;
         const savedObjectsClient = coreStart.savedObjects
           .getUnsafeInternalClient()
           .asScopedToNamespace(spaceId);

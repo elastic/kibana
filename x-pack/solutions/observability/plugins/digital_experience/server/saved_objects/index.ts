@@ -11,3 +11,9 @@ export {
   sessionsSettingsSavedObjectType,
   type SessionsSettingsAttributes,
 } from './sessions_settings';
+export {
+  SETTINGS_SO_ID,
+  SETTINGS_SO_TYPE,
+  settingsAttributesSchema,
+  settingsSavedObjectType,
+} from './settings';

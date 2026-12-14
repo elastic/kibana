@@ -12,6 +12,8 @@ interface UseAiIndexOverviewSectionsParams {
   isLoading: boolean;
   hasKnowledgeIndicators: boolean;
   isKnowledgeIndicatorsLoading: boolean;
+  /** Automations that were removed still have spend in the current period. */
+  hasRetainedSpend?: boolean;
 }
 
 export interface AiIndexOverviewSections {
@@ -21,6 +23,8 @@ export interface AiIndexOverviewSections {
   /** The connect agent panel on the full Overview. The no docs Overview always shows it. */
   showOnboardingPanel: boolean;
   showAutomationsPanel: boolean;
+  /** The spend panel lives on the Settings tab. */
+  showSpendPanel: boolean;
 }
 
 /** Progressive disclosure for Overview tab sections on the AI index detail page. */
@@ -29,6 +33,7 @@ export const useAiIndexOverviewSections = ({
   isLoading,
   hasKnowledgeIndicators,
   isKnowledgeIndicatorsLoading,
+  hasRetainedSpend = false,
 }: UseAiIndexOverviewSectionsParams): AiIndexOverviewSections => {
   const isManaged = aiIndex?.managed === true;
   const hasSources = (aiIndex?.sources.length ?? 0) > 0;
@@ -36,10 +41,13 @@ export const useAiIndexOverviewSections = ({
   const showNoDocsOverview =
     !isManaged && !isLoading && !isKnowledgeIndicatorsLoading && !hasKnowledgeIndicators;
 
+  const showAutomationsPanel = isManaged || isLoading || hasSources || hasAutomations;
+
   return {
     hideEditControls: isLoading || isManaged,
     showNoDocsOverview,
     showOnboardingPanel: !showNoDocsOverview && !isManaged && !isLoading,
-    showAutomationsPanel: isManaged || isLoading || hasSources || hasAutomations,
+    showAutomationsPanel,
+    showSpendPanel: showAutomationsPanel || hasRetainedSpend,
   };
 };

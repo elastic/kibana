@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 20,
+          "request": {
+            "firstPage": 0,
+            "pageParam": "offset",
+            "sizeParam": "count"
+          },
+          "response": {
+            "itemsPath": "web.results"
+          },
+          "style": "page"
+        },
+        "path": "/v1/web/search",
+        "source": "search"
+      }
+    ],
     "webSearch": [
       {
         "method": "get",

@@ -37,7 +37,11 @@ import {
   type WorkflowYaml,
 } from '@kbn/workflows';
 import type { ManagedFilter } from '@kbn/workflows/server';
-import { buildWorkflowFilters, GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import {
+  buildWorkflowFilters,
+  computeDefinitionBinding,
+  GLOBAL_WORKFLOW_SPACE_ID,
+} from '@kbn/workflows/server';
 import type { WorkflowPartialDetailDto } from '@kbn/workflows/types/v1';
 
 import { InvalidYamlSchemaError, WorkflowConflictError } from '@kbn/workflows-yaml';
@@ -979,6 +983,7 @@ export class WorkflowCrudService {
     await scheduleWorkflowTriggers({
       workflowId: id,
       definition,
+      definitionHash: computeDefinitionBinding(workflowData),
       enabled: workflowData.enabled,
       valid: workflowData.valid,
       spaceId,
@@ -1163,11 +1168,12 @@ export class WorkflowCrudService {
 
     if (overwrite && taskScheduler) {
       // Overwrite may have removed the scheduled trigger or disabled the workflow — sync to drop orphaned tasks.
-      await Promise.allSettled(
+      const syncResults = await Promise.allSettled(
         successfullyWritten.map((vw) =>
           syncSchedulerAfterSave({
             workflowId: vw.id,
             spaceId: vw.workflowData.spaceId,
+            savedYaml: vw.workflowData.yaml,
             request,
             getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
             taskScheduler,
@@ -1175,6 +1181,13 @@ export class WorkflowCrudService {
           })
         )
       );
+      syncResults.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          this.deps.logger.warn(
+            `Failed to sync the schedule of workflow ${successfullyWritten[index].id} after overwrite: ${result.reason}`
+          );
+        }
+      });
     } else {
       const workflowsToSchedule = successfullyWritten.filter((vw) =>
         vw.definition?.triggers?.some((t) => t.type === 'scheduled')
@@ -1184,6 +1197,7 @@ export class WorkflowCrudService {
           scheduleWorkflowTriggers({
             workflowId: vw.id,
             definition: vw.definition,
+            definitionHash: computeDefinitionBinding(vw.workflowData),
             enabled: vw.workflowData.enabled,
             valid: vw.workflowData.valid,
             spaceId,
@@ -1989,6 +2003,9 @@ export class WorkflowCrudService {
       tags: source.tags,
       yaml: source.yaml,
       definition: source.definition ?? undefined,
+      managed: source.managed,
+      originManagedWorkflowId: source.originManagedWorkflowId,
+      managedTemplateValues: source.managedTemplateValues,
       createdBy: source.createdBy,
       lastUpdatedBy: source.lastUpdatedBy,
       valid: source.valid,
@@ -2026,6 +2043,7 @@ export class WorkflowCrudService {
     await syncSchedulerAfterSave({
       workflowId: id,
       spaceId: schedulerSpaceId,
+      savedYaml: finalData.yaml,
       request,
       getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
       taskScheduler,
