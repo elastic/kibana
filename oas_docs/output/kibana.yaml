@@ -139,7 +139,7 @@ tags:
 
       - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
-      - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
+      - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path. Dashboard IDs are unique across all spaces, so a `PUT` request with an ID that already exists in another space returns a `409` conflict.
 
       ### Try it now
 
@@ -221,6 +221,8 @@ tags:
       |------|-------------|
       | `vis` | Visualization (bar, line, metric, and so on), supports both data view and ES&#124;QL queries |
       | `discover_session` | Discover session |
+      | `change_point_grid` | Change point charts added from Discover |
+      | `custom_content` | Custom panel made from an HTML template and optional ES&#124;QL queries |
       | `image` | Image |
       | `markdown` | Markdown text |
       | `links` | Navigation links to dashboards and external URLs |
@@ -255,7 +257,7 @@ tags:
       | `field_stats_table` | Field statistics table |
 
       > info
-      > The following panel types are supported in the Kibana UI but not yet by the REST API: `map`, `legacy_vis`, `alerts_table`. Write operations (`POST`, `PUT`) return a `400` error when these panel types are included. Read operations (`GET`) strip these panels from the response and include them in a list of warnings.
+      > The following panel types are supported in the Kibana UI but not yet by the REST API: `map`, `legacy_vis`, `alerts_table`. Write operations (`POST`, `PUT`) return a `400` error when these panel types are included. Read operations (`GET`) strip these panels from the response and include them in a list of warnings. A `GET` response also leaves out dashboard properties that fail validation, or resets them to their default values, and lists them in `warnings`. Because `PUT` replaces the whole dashboard, check `warnings` before you send a `GET` response back.
 
       ### Panel type availability
 
@@ -265,6 +267,8 @@ tags:
       | --- | --- | --- |
       | Visualizations | Since 9.4 | Since 9.4 |
       | Discover sessions | Since 9.4 | Since 9.4 |
+      | Discover change point charts | Since 9.7 | N/A |
+      | Custom panels | Since 9.6 | N/A |
       | Images | Since 9.4 | N/A |
       | Markdown | Since 9.4 | Since 9.4 |
       | Links | Since 9.5 | Since 9.5 |
@@ -314,7 +318,7 @@ tags:
         }
         ```
 
-      - **Linked from library**: references an item in your library by its ID. Use `ref_id` with any supported panel type (`vis`, `discover_session`, `markdown`, `links`). Use the [Visualizations API](../operation/operation-create-visualization) to create and retrieve IDs for visualization items.
+      - **Linked from library**: references an item in your library by its ID. Use `ref_id` with any supported panel type (`vis`, `discover_session`, `markdown`, `links`, `vega`). Use the [Visualizations API](../operation/operation-create-visualization) to create and retrieve IDs for visualization items.
 
         ```json
         {
@@ -29120,6 +29124,9 @@ paths:
         > This is a full replacement. Any panels not included in the request body are permanently
         > removed. To make targeted changes, retrieve the current state first with
         > GET /api/dashboards/{id}, apply your changes, and submit the full updated object.
+        > Before you submit it, check `warnings` in the GET response. The GET response leaves out
+        > panels that the API does not support, and leaves out or resets settings that fail
+        > validation. Submitting that response removes those panels and settings from the dashboard, or overwrites them with default values.
 
         You can optionally include `access_control.access_mode` to change the dashboard access mode.
         If the authenticated user is not authorized to change access mode for the target dashboard,
@@ -179633,7 +179640,7 @@ components:
       type: object
     Kibana_HTTP_APIs_kbn-dashboard-dropped-property-warning:
       additionalProperties: false
-      description: A property that was excluded from the response because it failed validation.
+      description: A dashboard property that failed validation. The response leaves out `time_range`, `refresh_interval`, `project_routing`, and `query`, leaves out invalid entries in `filters`, and returns `title`, `description`, `tags`, and `options` with their default values.
       properties:
         key:
           description: The name of the property that was dropped.
@@ -204677,16 +204684,6 @@ components:
         truncate_after_lines:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines'
         visibility:
-          anyOf:
-            - enum:
-                - auto
-              type: string
-            - enum:
-                - visible
-              type: string
-            - enum:
-                - hidden
-              type: string
           description: Legend visibility.
       title: Legend
       type: object
@@ -205133,16 +205130,6 @@ components:
         truncate_after_lines:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines'
         visibility:
-          anyOf:
-            - enum:
-                - auto
-              type: string
-            - enum:
-                - visible
-              type: string
-            - enum:
-                - hidden
-              type: string
           description: Legend visibility.
       title: Legend
       type: object
@@ -206266,16 +206253,6 @@ components:
         truncate_after_lines:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visLegendTruncateAfterLines'
         visibility:
-          anyOf:
-            - enum:
-                - auto
-              type: string
-            - enum:
-                - visible
-              type: string
-            - enum:
-                - hidden
-              type: string
           description: Legend visibility.
       title: Legend
       type: object
@@ -206593,16 +206570,6 @@ components:
           minItems: 1
           type: array
         visibility:
-          anyOf:
-            - enum:
-                - auto
-              type: string
-            - enum:
-                - visible
-              type: string
-            - enum:
-                - hidden
-              type: string
           description: Legend visibility.
       title: Legend
       type: object
@@ -207806,7 +207773,7 @@ components:
             - enum:
                 - hidden
               type: string
-          description: Legend visibility.
+          description: Legend visibility. `auto` shows the legend only when the chart has more than one series. `visible` always shows it, even for a single series. `hidden` never shows it.
       required:
         - placement
       title: Inside
@@ -207924,7 +207891,7 @@ components:
             - enum:
                 - hidden
               type: string
-          description: Legend visibility.
+          description: Legend visibility. `auto` shows the legend only when the chart has more than one series. `visible` always shows it, even for a single series. `hidden` never shows it.
       title: Outside horizontal
       type: object
     Kibana_HTTP_APIs_visXyLegendOutsideVertical:
@@ -208032,7 +207999,7 @@ components:
             - enum:
                 - hidden
               type: string
-          description: Legend visibility.
+          description: Legend visibility. `auto` shows the legend only when the chart has more than one series. `visible` always shows it, even for a single series. `hidden` never shows it.
       title: Outside vertical
       type: object
     Kibana_HTTP_APIs_visXyLegendSeriesHeader:
