@@ -61,7 +61,8 @@ const forwardIn = (steps: WorkflowStep[]) =>
   steps.find((step) => step.type === 'workflow.execute')!;
 const workerForward = () => forwardIn(workerSteps());
 const callerForward = () => forwardIn(callerSteps());
-// Checking one forward covers both: `forwards the same call from both identities` pins them equal.
+// Checking one forward covers both: `forwards the same call from both identities` pins them equal
+// apart from the identity and `autoApprove`, which have their own tests.
 const forward = () => workerForward();
 const forwardedInputs = () => (forward().with?.inputs ?? {}) as Record<string, string>;
 
@@ -158,7 +159,19 @@ describe('AlertZero create proposal bridge', () => {
     });
 
     it('forwards the same call from both identities', () => {
-      expect(callerForward().with).toEqual({ ...workerForward().with, 'run-as-mode': undefined });
+      const { inputs: workerInputs, ...workerWith } = workerForward().with ?? {};
+      expect(callerForward().with).toEqual({
+        ...workerWith,
+        'run-as-mode': undefined,
+        inputs: { ...(workerInputs as Record<string, unknown>), autoApprove: false },
+      });
+    });
+
+    // Approving unattended runs the action with the inherited service account,
+    // which a caller's run does not have, so the gate would only fail that
+    // attempt and fall back to a human.
+    it('never asks the gate to approve unattended as the caller', () => {
+      expect((callerForward().with?.inputs as Record<string, unknown>).autoApprove).toBe(false);
     });
   });
 

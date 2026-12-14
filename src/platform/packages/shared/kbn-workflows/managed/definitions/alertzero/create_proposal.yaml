@@ -143,10 +143,11 @@ steps:
   #
   # `run-as-mode` has to be literal — the engine reads the identity choice from
   # the saved definition, never from a rendered value — so each identity has
-  # its own forward, with the same inputs. A Worker calls this run with its
-  # service account inherited, and the gate inherits it in turn. A user's
-  # workflow cannot delegate a service account, so this run executes as its
-  # caller, and the engine would refuse to inherit an identity it does not have.
+  # its own forward, with the same inputs apart from `autoApprove`. A Worker
+  # calls this run with its service account inherited, and the gate inherits it
+  # in turn. A user's workflow cannot delegate a service account, so this run
+  # executes as its caller, and the engine would refuse to inherit an identity
+  # it does not have.
   - name: forward_by_identity
     type: if
     condition: "${{ execution.effectiveIdentity != blank }}"
@@ -194,7 +195,11 @@ steps:
             category: "${{ inputs.category }}"
             confidence: "${{ inputs.confidence }}"
             expiresIn: "${{ inputs.expiresIn }}"
-            autoApprove: "${{ steps.resolve_auto_approve.output.value }}"
+            # Always false: the gate approves unattended by running the action
+            # with the inherited service account, which this run does not
+            # have. Asking would only fail that attempt before the proposal
+            # falls back to waiting for a human.
+            autoApprove: false
             proposalId: "${{ inputs.proposalId }}"
             origin: alertzero
 
