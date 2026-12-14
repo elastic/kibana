@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { toStoredTags } from '@kbn/as-code-shared-transforms';
+import { toAsCodeTags, toStoredTags } from '@kbn/as-code-shared-transforms';
 import type { BasicVisualizationClient } from '@kbn/visualizations-plugin/public';
 import type { MapAttributes } from '../../server';
 import { MAP_SAVED_OBJECT_TYPE } from '../../common/constants';
@@ -16,7 +16,7 @@ import { mapsLibraryClient } from './maps_library_client';
  */
 export const mapsVisualizationClient: Pick<
   BasicVisualizationClient<typeof MAP_SAVED_OBJECT_TYPE, MapAttributes>,
-  'get'
+  'get' | 'update' | 'delete'
 > = {
   get: async (id: string) => {
     const { data, meta, resolve } = await mapsLibraryClient.get(id);
@@ -31,5 +31,29 @@ export const mapsVisualizationClient: Pick<
       },
       meta: { ...resolve, outcome: resolve.outcome ?? 'exactMatch' },
     };
+  },
+  update: async ({ id, data, options }) => {
+    const {
+      id: updatedId,
+      data: updated,
+      meta,
+    } = await mapsLibraryClient.update(id, {
+      ...(data as MapAttributes),
+      ...toAsCodeTags(options?.references),
+    });
+    const { tags, ...attributes } = updated;
+    return {
+      item: {
+        id: updatedId,
+        type: MAP_SAVED_OBJECT_TYPE,
+        attributes,
+        references: toStoredTags({ tags }).references,
+        managed: meta.managed,
+      },
+    };
+  },
+  delete: async (id: string) => {
+    await mapsLibraryClient.delete(id);
+    return { success: true };
   },
 };

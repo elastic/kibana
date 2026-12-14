@@ -43,6 +43,43 @@
           "failRelativeChange": 0.15,
           "warnRelativeChange": 0.08,
           "alpha": 0.05
+        },
+        "excludeEvaluators": [
+          "HitRate@10",
+          "Precision@10",
+          "Recall@10",
+          "F1@10",
+          "Cached Tokens"
+        ],
+        "evaluators": {
+          "Factuality": {
+            "warnRelativeChange": 0.121,
+            "failRelativeChange": 0.145
+          },
+          "Groundedness": {
+            "warnRelativeChange": 0.094,
+            "failRelativeChange": 0.112
+          },
+          "Relevance": {
+            "warnRelativeChange": 0.28,
+            "failRelativeChange": 0.335
+          },
+          "Sequence Accuracy": {
+            "warnRelativeChange": 0.061,
+            "failRelativeChange": 0.073
+          },
+          "Latency": {
+            "warnRelativeChange": 0.069,
+            "failRelativeChange": 0.083
+          },
+          "Input Tokens": {
+            "warnRelativeChange": 0.299,
+            "failRelativeChange": 0.359
+          },
+          "Output Tokens": {
+            "warnRelativeChange": 0.055,
+            "failRelativeChange": 0.066
+          }
         }
       },
       "description": "Fixed regression datasets run per-PR to detect cost/speed/quality regressions.",
@@ -600,6 +637,34 @@
       "stepTimeoutInMinutes": 120
     },
     {
+      "id": "security-alert-analysis-workflow-behavior",
+      "name": "Alert Analysis Workflow (standalone behavior baseline)",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-alert-analysis-workflow/behavior.playwright.config.ts",
+      "tags": [
+        "security",
+        "alert-analysis"
+      ],
+      "ciLabels": [
+        "evals:security-alert-analysis-workflow-behavior"
+      ],
+      "stepTimeoutInMinutes": 120
+    },
+    {
+      "id": "security-alert-analysis-floor-behavior",
+      "name": "Alert Analysis Workflow (Alert Triage copy behavior)",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-alert-analysis-workflow/behavior_floor.playwright.config.ts",
+      "tags": [
+        "security",
+        "alert-analysis"
+      ],
+      "ciLabels": [
+        "evals:security-alert-analysis-floor-behavior"
+      ],
+      "stepTimeoutInMinutes": 120
+    },
+    {
       "id": "detection-watch-rule-creation",
       "name": "Detection Watch Rule Creation",
       "slackChannel": "#security-generative-ai-evals",
@@ -640,6 +705,27 @@
         "evals:security-attack-discovery-fp-tp"
       ],
       "serverConfigSet": "evals_attack_discovery_fp_tp"
+    },
+    {
+      "id": "security-attack-discovery-worker",
+      "name": "Attack Discovery Worker",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-worker/playwright.config.ts",
+      "tags": [
+        "security",
+        "attack-discovery"
+      ],
+      "ciLabels": [
+        "evals:security-attack-discovery-worker"
+      ],
+      "stepTimeoutInMinutes": 300,
+      "serverConfigSet": "evals_attack_discovery_fp_tp",
+      "excludeFromEvalsAll": true,
+      "defaultModelGroups": [
+        "eis/openai-gpt-6-sol",
+        "eis/openai-gpt-5.6-sol",
+        "eis/anthropic-claude-5-opus"
+      ]
     },
     {
       "id": "skill-selection-benchmark",

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
@@ -17,7 +18,10 @@ import { useTimeRange } from '../../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
 import type { Breakdowns } from '../../../../../common/types/usage';
 import { AudienceMapPanel } from './audience_map_panel';
+import { useIndices } from '../../../../hooks/use_indices';
+import { LOCAL_INDICES } from '../../../../../common/indices';
 
+jest.mock('../../../../hooks/use_indices');
 jest.mock('../../../../hooks/use_environment');
 jest.mock('../../../../hooks/use_kibana_services');
 jest.mock('../../../../hooks/use_overview_filters');
@@ -68,12 +72,14 @@ const renderPanel = ({
   isUsageLoading = false,
   usageError,
   lastReloadRequestTime,
+  summariesQuery = null,
 }: {
   hasCountryData?: boolean;
   countries?: Breakdowns['countries'];
   isUsageLoading?: boolean;
   usageError?: Error;
   lastReloadRequestTime?: number;
+  summariesQuery?: estypes.QueryDslQueryContainer | null;
 } = {}) =>
   render(
     <EuiProvider>
@@ -88,12 +94,16 @@ const renderPanel = ({
         sessionsHref={sessionsHref}
         onSelectFilter={onSelectFilter}
         lastReloadRequestTime={lastReloadRequestTime}
+        summariesQuery={summariesQuery}
       />
     </EuiProvider>
   );
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   window.localStorage.clear();
   jest.mocked(useKibanaServices).mockReturnValue({
     lens: { EmbeddableComponent },
@@ -124,6 +134,32 @@ describe('AudienceMapPanel', () => {
     expect(stateOf(props)).toContain('== \\"lcp\\"');
     expect(stateOf(props)).toContain('production');
     expect(stateOf(props)).toContain('filter_browser IN (\\"Chrome\\")');
+  });
+
+  it('maps the p75 of the session summaries the usage read, merging their histograms', () => {
+    const summariesQuery = { bool: { filter: [{ term: { 'service.name': 'shop' } }] } };
+    renderPanel({ hasCountryData: true, summariesQuery });
+
+    const { attributes } = lastProps();
+    const state = stateOf(lastProps());
+    expect(attributes.visualizationType).toBe('lnsChoropleth');
+    expect(state).toContain('FROM digital-experience-sessions-browser-*');
+    expect(state).toContain('PERCENTILE(web_vital_histograms.lcp::tdigest, 75)');
+    expect(state).not.toContain('FROM logs-');
+    // The range comes from Lens's time range, so the map follows any time picker it is opened in,
+    // and the usage's query scopes the application.
+    expect(state).toContain(
+      'start_time <= TO_DATETIME(?_tend) AND end_time >= TO_DATETIME(?_tstart)'
+    );
+    expect(JSON.stringify(attributes.state.filters)).toContain('"service.name":"shop"');
+    expect(JSON.stringify(attributes.state.filters)).not.toContain('start_time');
+  });
+
+  it('waits for the usage, which tells whether the map reads the summaries or the events', () => {
+    renderPanel({ hasCountryData: true, isUsageLoading: true });
+
+    expect(screen.getByTestId('digitalExperienceOverviewAudienceMapLoading')).toBeInTheDocument();
+    expect(EmbeddableComponent).not.toHaveBeenCalled();
   });
 
   it('is a region map of the world countries', () => {

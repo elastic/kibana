@@ -48,7 +48,6 @@
       "dashboard",
       "esUiShared",
       "kibanaReact",
-      "kibanaUtils",
       "savedObjectsFinder"
     ],
     "extraPublicDirs": ["common"]

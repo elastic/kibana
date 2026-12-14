@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { fromKueryExpression } from '@kbn/es-query';
 import type { SavedObject } from '@kbn/core-saved-objects-server';
 import type { EncryptedSyntheticsMonitorAttributes } from '../../../../common/runtime_types';
 import type { RouteContext } from '../../types';
@@ -25,11 +26,14 @@ const monitor = {
   references: [],
 } as unknown as SavedObject<EncryptedSyntheticsMonitorAttributes>;
 
-const createRouteContext = () =>
+const createRouteContext = ({
+  projectName = 'project-name',
+  monitors = ['journey-id'],
+}: { projectName?: string; monitors?: string[] } = {}) =>
   ({
     request: {
-      params: { projectName: 'project-name' },
-      body: { monitors: ['journey-id'] },
+      params: { projectName },
+      body: { monitors },
     },
     monitorConfigRepository: {
       find: jest.fn().mockResolvedValue({ saved_objects: [monitor] }),
@@ -70,5 +74,66 @@ describe('deleteSyntheticsMonitorProjectRoute', () => {
     const result = await route.handler(createRouteContext());
 
     expect(result).toBe(forbidden);
+  });
+
+  it.each([
+    [
+      'quotes and KQL operators',
+      'a%22%20or%20synthetics-monitor-multi-space.attributes.project_id:%20*%20or%20synthetics-monitor-multi-space.attributes.project_id:%20%22b',
+      'a" or synthetics-monitor-multi-space.attributes.project_id: * or synthetics-monitor-multi-space.attributes.project_id: "b',
+    ],
+    ['backslash before quote', 'a\\" OR * OR "b', 'a\\" OR * OR "b'],
+    ['literal All project name', 'All', 'All'],
+  ])('escapes %s in the delete KQL filter', async (_label, projectName, expectedProjectId) => {
+    installExecuteResult({ errors: [], result: [] });
+    const context = createRouteContext({ projectName, monitors: ['All'] });
+
+    await route.handler(context);
+
+    const findMock = context.monitorConfigRepository.find as jest.Mock;
+    expect(findMock).toHaveBeenCalledTimes(1);
+    const { filter } = findMock.mock.calls[0][0];
+
+    expect(fromKueryExpression(filter)).toEqual({
+      type: 'function',
+      function: 'and',
+      arguments: [
+        {
+          type: 'function',
+          function: 'is',
+          arguments: [
+            {
+              type: 'literal',
+              value: 'synthetics-monitor-multi-space.attributes.project_id',
+              isQuoted: false,
+            },
+            { type: 'literal', value: expectedProjectId, isQuoted: true },
+          ],
+        },
+        {
+          type: 'function',
+          function: 'is',
+          arguments: [
+            {
+              type: 'literal',
+              value: 'synthetics-monitor-multi-space.attributes.journey_id',
+              isQuoted: false,
+            },
+            { type: 'literal', value: 'All', isQuoted: true },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('skips querying and deleting when monitors list is empty', async () => {
+    const { execute } = installExecuteResult({ errors: [], result: [] });
+    const context = createRouteContext({ monitors: [] });
+
+    const result = await route.handler(context);
+
+    expect(context.monitorConfigRepository.find).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+    expect(result).toEqual({ deleted_monitors: [] });
   });
 });

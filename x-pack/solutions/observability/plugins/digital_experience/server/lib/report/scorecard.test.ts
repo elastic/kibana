@@ -83,6 +83,7 @@ const build = (
     previousPeriod: PREVIOUS_PERIOD,
     baselinePeriod: BASELINE_PERIOD,
     generatedAt: 4000,
+    worstPages: [],
   });
 
 /** Web vitals with these 75th percentiles and samples, and none for the others. */
@@ -198,6 +199,7 @@ describe('buildScorecard', () => {
         previousPeriod: PREVIOUS_PERIOD,
         baselinePeriod: BASELINE_PERIOD,
         generatedAt: 4000,
+        worstPages: [],
       }).environment
     ).toBe('production');
   });

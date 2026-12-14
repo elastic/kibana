@@ -33,7 +33,7 @@ export function isDotPrefixedSource(sourceName: string): boolean {
   });
 }
 
-export interface ValidateSourcesOptions {
+interface ValidateSourcesOptions {
   /** When true, use "Unknown data source" error (e.g. for FROM). When false, use "Unknown index" (e.g. for TS). */
   useGenericDataSourceError?: boolean;
 }

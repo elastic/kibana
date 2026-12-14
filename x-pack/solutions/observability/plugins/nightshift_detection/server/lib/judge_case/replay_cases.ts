@@ -11,8 +11,7 @@ import { getErrorMessage } from '../errors/get_error_message';
 import { buildCase } from './build_case';
 import type { EvidenceReader } from './evidence_reader';
 import type { JudgeCase } from './judge_case_types';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../common/time';
 
 const countEvidenceStatus = ({ evidence }: JudgeCase): EvidenceStatusCounts => ({
   found: evidence.filter(({ result }) => result === 'found').length,
@@ -22,7 +21,7 @@ const countEvidenceStatus = ({ evidence }: JudgeCase): EvidenceStatusCounts => (
 });
 
 /**
- * Builds a `new_event` case, with no alerts and no notes, for each signal, in order and with the
+ * Builds a `new_event` case for each signal, in order and with the
  * one reader, so the reader's cap falls on the last signals. A case that fails is reported on its
  * entry. Reads only: nothing is stored.
  */
@@ -52,16 +51,15 @@ export const replayCases = async ({
     };
 
     try {
-      const judgeCase = await buildCase({
+      const { case: judgeCase, diagnostics } = await buildCase({
         kind: 'new_event',
         signal,
         reader,
-        alerts: [],
-        notes: [],
       });
       entries.push({
         ...ref,
         case: judgeCase,
+        diagnostics,
         evidence_status: countEvidenceStatus(judgeCase),
         size_chars: JSON.stringify(judgeCase).length,
       });

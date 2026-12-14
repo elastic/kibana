@@ -26,7 +26,6 @@
     "@kbn/notification-center-plugin",
     "@kbn/es-ui-shared-plugin",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/i18n",
     "@kbn/utility-types",
     "@kbn/cases-components",
@@ -131,6 +130,8 @@
     "@kbn/management-settings-ids",
     "@kbn/core-http-common",
     "@kbn/workflows-ui",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common",
   ],
   "exclude": ["target/**/*"]
 }

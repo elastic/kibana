@@ -96,7 +96,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 3
@@ -115,7 +115,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 5
@@ -134,7 +134,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 11
@@ -153,7 +153,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 6
@@ -172,7 +172,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 1
@@ -191,7 +191,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 2
@@ -210,7 +210,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 1
@@ -229,7 +229,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 2
@@ -250,7 +250,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 7
@@ -269,7 +269,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 4
@@ -288,7 +288,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 2
@@ -324,7 +324,7 @@ steps:
           machineType: n2-standard-4
           preemptible: true
           diskType: pd-balanced
-          spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
+          spotZones: asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
         depends_on: build
         timeout_in_minutes: 60
         parallelism: 7

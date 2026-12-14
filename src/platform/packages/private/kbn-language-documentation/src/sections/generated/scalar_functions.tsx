@@ -2672,6 +2672,8 @@ FROM employees
 ### REPEAT
 Returns a string constructed by concatenating \`string\` with itself the specified \`number\` of times.
 
+Note: If the result is longer than 1MB, \`REPEAT\` returns \`null\` and emits a warning.
+
 \`\`\`esql
 ROW a = "Hello!"
 | EVAL triple_a = REPEAT(a, 3)
@@ -2698,6 +2700,8 @@ ROW a = "Hello!"
 ### REPLACE
 The function substitutes in the string \`str\` any match of the regular expression \`regex\`
 with the replacement string \`newStr\`.
+
+Note: If \`regex\` matches and the result is longer than 1MB, \`REPLACE\` returns \`null\` and emits a warning.
 
 \`\`\`esql
 ROW str = "Hello World"
@@ -3043,6 +3047,8 @@ ROW a=1.8
 ### SPACE
 Returns a string made of \`number\` spaces.
 
+Note: If \`number\` is greater than 1048576, \`SPACE\` returns \`null\` and emits a warning. If \`number\` is a constant above that limit, the query fails instead.
+
 \`\`\`esql
 ROW message = CONCAT("Hello", SPACE(1), "World!");
 \`\`\`
@@ -3115,7 +3121,7 @@ ROW d = 100.0
           {
             defaultMessage: `
 ### ST BUFFER
-Computes a buffer area around the input geometry at the specified distance. The distance is in the units of the input spatial reference system. Positive distances expand the geometry, negative distances shrink it. A distance of zero will return the input geometry unchanged. Points and lines become polygons when buffered, unless a zero distance is provided.
+Computes a buffer area around the input geometry at the specified distance. The distance is in the units of the input spatial reference system. Positive distances expand the geometry, negative distances shrink it. A distance of zero will return the input geometry unchanged. Points and lines become polygons when buffered, unless a zero distance is provided. Except for constant geometries, input coordinates are first rounded to the precision of indexed spatial fields, so results do not depend on whether the geometry is loaded from the index or from the document source.
 
 \`\`\`esql
 ROW wkt = "POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))"
@@ -3640,7 +3646,7 @@ FROM airport_city_boundaries
           {
             defaultMessage: `
 ### ST SIMPLIFY
-Simplifies the input geometry by applying the Douglas-Peucker algorithm with a specified tolerance. Vertices that fall within the tolerance distance from the simplified shape are removed. Note that the resulting geometry may be invalid, even if the original input was valid.
+Simplifies the input geometry by applying the Douglas-Peucker algorithm with a specified tolerance. Vertices that fall within the tolerance distance from the simplified shape are removed. Note that the resulting geometry may be invalid, even if the original input was valid. Except for constant geometries, input coordinates are first rounded to the precision of indexed spatial fields, so results do not depend on whether the geometry is loaded from the index or from the document source.
 
 \`\`\`esql
 ROW wkt = "POLYGON ((7.998 53.827, 9.470 53.068, 15.754 53.801, 16.523 57.160, 11.162 57.868, 8.064 57.445, 6.219 55.317, 7.998 53.827))"
@@ -3667,7 +3673,7 @@ ROW wkt = "POLYGON ((7.998 53.827, 9.470 53.068, 15.754 53.801, 16.523 57.160, 1
           {
             defaultMessage: `
 ### ST SIMPLIFYPRESERVETOPOLOGY
-Simplifies the input geometry by applying a topology-preserving variant of the Douglas-Peucker algorithm with a specified tolerance. Vertices that fall within the tolerance distance from the simplified shape are removed. Unlike \`ST_SIMPLIFY\`, the resulting geometry is guaranteed to be topologically valid.
+Simplifies the input geometry by applying a topology-preserving variant of the Douglas-Peucker algorithm with a specified tolerance. Vertices that fall within the tolerance distance from the simplified shape are removed. Unlike \`ST_SIMPLIFY\`, the resulting geometry is guaranteed to be topologically valid. Except for constant geometries, input coordinates are first rounded to the precision of indexed spatial fields, so results do not depend on whether the geometry is loaded from the index or from the document source.
 
 \`\`\`esql
 ROW wkt = "POLYGON ((7.998 53.827, 9.470 53.068, 15.754 53.801, 16.523 57.160, 11.162 57.868, 8.064 57.445, 6.219 55.317, 7.998 53.827))"

@@ -40,9 +40,16 @@ import {
 } from './secrets';
 import { getAgentCountForAgentPolicies } from './agent_policies/agent_policy_agent_count';
 import { buildAgentStatusRuntimeField } from './agents/build_status_runtime_field';
+import { getAllSpaceIds, isSpaceAwarenessEnabled } from './spaces/helpers';
+import { FleetUnauthorizedError } from '../errors';
 
 jest.mock('./app_context');
 jest.mock('./agent_policy');
+jest.mock('./spaces/helpers', () => ({
+  ...jest.requireActual('./spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn(),
+  getAllSpaceIds: jest.fn(),
+}));
 jest.mock('./package_policy');
 jest.mock('./audit_logging');
 jest.mock('./secrets');
@@ -492,6 +499,7 @@ function getMockedSoClient(
 
   mockedAppContextService.getInternalUserSOClient.mockReturnValue(soClient);
   mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(soClient);
+  mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(soClient);
 
   return soClient;
 }
@@ -1336,6 +1344,64 @@ describe('Output Service', () => {
           'fleet_server_policy',
           { data_output_id: 'output-test' },
           { force: false }
+        );
+      });
+
+      it('reassigns policy data outputs through a space-scoped internal client, not the caller client', async () => {
+        // Creating a non-ES default output reassigns the data output of Fleet Server / Synthetics /
+        // agentless policies. That is a Fleet internal side effect: the caller only holds the
+        // privilege to write the output (Settings: All), not agent policies, so the reassignment
+        // must go through the internal client or it 403s. It must also be scoped to each policy's
+        // own space, or a policy in a non-default space is not found. Regression guard for the
+        // privilege narrowing (403) and its space-scoping follow-up.
+        const soClient = getMockedSoClient({
+          defaultOutputId: 'output-test',
+        });
+        const internalSpaceSoClient = savedObjectsClientMock.create();
+        mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(
+          internalSpaceSoClient
+        );
+        mockedAppContextService.getEncryptedSavedObjectsSetup.mockReturnValue({
+          canEncrypt: true,
+        } as any);
+        mockedAgentPolicyService.list.mockResolvedValue(
+          mockedAgentPolicyWithFleetServerResolvedValue
+        );
+        mockedAgentPolicyService.hasFleetServerIntegration.mockReturnValue(true);
+        mockedPackagePolicyService.list.mockResolvedValue(
+          mockedPackagePolicyWithFleetServerResolvedValue
+        );
+        mockedAgentPolicyService.getByIds.mockResolvedValue(
+          (await mockedAgentPolicyWithFleetServerResolvedValue).items
+        );
+
+        await outputService.create(
+          soClient,
+          esClientMock,
+          {
+            is_default: true,
+            is_default_monitoring: false,
+            name: 'Test',
+            type: 'logstash',
+          },
+          { id: 'output-1' }
+        );
+
+        expect(mockedAppContextService.getInternalUserSOClientForSpaceId).toHaveBeenCalled();
+        expect(mockedAgentPolicyService.update).toHaveBeenCalledWith(
+          internalSpaceSoClient,
+          expect.anything(),
+          'fleet_server_policy',
+          { data_output_id: 'output-test' },
+          { force: false }
+        );
+        // the caller client is never used to write agent policies
+        expect(mockedAgentPolicyService.update).not.toHaveBeenCalledWith(
+          soClient,
+          expect.anything(),
+          expect.anything(),
+          expect.anything(),
+          expect.anything()
         );
       });
 
@@ -2303,7 +2369,7 @@ describe('Output Service', () => {
           ).rejects.toThrow('otlp_exporter.headers cannot contain the "X-Api-Key" header');
         });
 
-        it('rejects an authentication for the managed OTLP endpoint', async () => {
+        it('rejects an authentication for the managed OTLP endpoint of a preconfigured output', async () => {
           mockedAppContextService.getCloud.mockReturnValue({
             managedOtlp: { url: 'managed-otlp.ingest.elastic.cloud' },
           } as any);
@@ -2321,7 +2387,7 @@ describe('Output Service', () => {
                   auth: { type: 'auth_header', scheme: 'api_key' },
                   secrets: { auth: { credential: 'my-key' } },
                 },
-                { id: 'output-test' }
+                { id: 'output-test', fromPreconfiguration: true }
               )
             ).rejects.toThrow('auth cannot be set for an output that sends data to the managed');
           } finally {
@@ -2535,6 +2601,126 @@ describe('Output Service', () => {
         );
       });
 
+      describe('managed OTLP endpoint is unsupported', () => {
+        const MANAGED_HOST = 'managed-otlp.ingest.elastic.cloud';
+        const unsupportedError = 'The managed OTLP endpoint is currently unsupported';
+
+        beforeEach(() => {
+          mockedAppContextService.getCloud.mockReturnValue({
+            managedOtlp: { url: `https://${MANAGED_HOST}` },
+          } as any);
+          mockedAgentPolicyService.list.mockResolvedValue({ items: [] } as any);
+          mockedPackagePolicyService.list.mockResolvedValue({ items: [] } as any);
+        });
+
+        afterEach(() => {
+          mockedAppContextService.getCloud.mockReturnValue({} as any);
+        });
+
+        const createOtlp = (
+          otlp_exporter: Record<string, unknown>,
+          options: { fromPreconfiguration?: boolean } = {}
+        ) =>
+          outputService.create(
+            getMockedSoClient(),
+            esClientMock,
+            {
+              is_default: false,
+              is_default_monitoring: false,
+              name: 'OTLP',
+              type: 'otlp',
+              otlp_exporter,
+            } as any,
+            { id: 'output-test', ...options }
+          );
+
+        it.each([
+          ['with a port', `${MANAGED_HOST}:443`],
+          ['with a scheme and a port', `https://${MANAGED_HOST}:443`],
+        ])('rejects the managed endpoint as the gRPC endpoint %s', async (_name, endpoint) => {
+          await expect(createOtlp({ endpoint, protocol: 'grpc' })).rejects.toThrow(
+            unsupportedError
+          );
+        });
+
+        it('rejects the managed endpoint as the HTTP endpoint', async () => {
+          await expect(
+            createOtlp({ endpoint: `https://${MANAGED_HOST}:443`, protocol: 'http/protobuf' })
+          ).rejects.toThrow(unsupportedError);
+        });
+
+        it.each(['traces_endpoint', 'metrics_endpoint', 'logs_endpoint', 'profiles_endpoint'])(
+          'rejects the managed endpoint as the %s of an HTTP output',
+          async (field) => {
+            await expect(
+              createOtlp({
+                endpoint: 'https://gateway.example.com:4318',
+                protocol: 'http/protobuf',
+                [field]: `https://${MANAGED_HOST}/v1/signal`,
+              })
+            ).rejects.toThrow(unsupportedError);
+          }
+        );
+
+        it('allows an external endpoint, also with signal endpoints', async () => {
+          await expect(
+            createOtlp({
+              endpoint: 'https://gateway.example.com:4318',
+              protocol: 'http/protobuf',
+              traces_endpoint: 'https://other.example.com:4318/v1/traces',
+            })
+          ).resolves.toBeDefined();
+        });
+
+        it('rejects the managed endpoint when the request only claims to be preconfigured', async () => {
+          await expect(
+            outputService.create(
+              getMockedSoClient(),
+              esClientMock,
+              {
+                is_default: false,
+                is_default_monitoring: false,
+                is_preconfigured: true,
+                name: 'OTLP',
+                type: 'otlp',
+                otlp_exporter: { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' },
+              } as any,
+              { id: 'output-test' }
+            )
+          ).rejects.toThrow(unsupportedError);
+        });
+
+        it('allows the managed endpoint in a preconfigured output', async () => {
+          await expect(
+            createOtlp(
+              { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' },
+              { fromPreconfiguration: true }
+            )
+          ).resolves.toBeDefined();
+        });
+
+        it('allows the managed endpoint when the internal setting allows it', async () => {
+          mockedAppContextService.getConfig.mockReturnValue({
+            internal: { allowOtlpManagedEndpoint: true },
+          } as any);
+          try {
+            await expect(
+              createOtlp({ endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' })
+            ).resolves.toBeDefined();
+          } finally {
+            mockedAppContextService.getConfig.mockReset();
+          }
+        });
+
+        it('allows any endpoint when there is no managed OTLP endpoint', async () => {
+          mockedAppContextService.getCloud.mockReturnValue({} as any);
+
+          await expect(
+            createOtlp({ endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' })
+          ).resolves.toBeDefined();
+        });
+      });
+
       describe('managed OTLP endpoint defaults', () => {
         const MANAGED_HOST = 'managed-otlp.ingest.elastic.cloud';
 
@@ -2563,7 +2749,7 @@ describe('Output Service', () => {
               type: 'otlp',
               otlp_exporter: { endpoint: MANAGED_HOST, protocol: 'grpc' },
             },
-            { id: 'output-test' }
+            { id: 'output-test', fromPreconfiguration: true }
           );
 
           expect(soClient.create).toHaveBeenCalledWith(
@@ -2604,7 +2790,7 @@ describe('Output Service', () => {
                 sending_queue: { enabled: false, queue_size: 10_000_000 },
               },
             },
-            { id: 'output-test' }
+            { id: 'output-test', fromPreconfiguration: true }
           );
 
           expect(soClient.create).toHaveBeenCalledWith(
@@ -2640,7 +2826,7 @@ describe('Output Service', () => {
                 sending_queue: null,
               },
             },
-            { id: 'output-test' }
+            { id: 'output-test', fromPreconfiguration: true }
           );
 
           expect(soClient.create).toHaveBeenCalledWith(
@@ -2722,7 +2908,7 @@ describe('Output Service', () => {
                 sending_queue: { batch: { max_size: 2_000_000 } },
               },
             },
-            { id: 'output-test' }
+            { id: 'output-test', fromPreconfiguration: true }
           );
 
           expect(soClient.create).toHaveBeenCalledWith(
@@ -2762,7 +2948,7 @@ describe('Output Service', () => {
                 sending_queue: { batch: null },
               },
             },
-            { id: 'output-test' }
+            { id: 'output-test', fromPreconfiguration: true }
           );
 
           expect(soClient.create).toHaveBeenCalledWith(
@@ -5715,7 +5901,7 @@ describe('Output Service', () => {
           ).rejects.toThrow('cannot be sent as gRPC metadata');
         });
 
-        it('rejects an authentication when a signal is sent to the managed OTLP endpoint', async () => {
+        it('rejects an authentication when a signal is sent to the managed OTLP endpoint of a preconfigured output', async () => {
           mockedAppContextService.getCloud.mockReturnValue({
             managedOtlp: { url: 'managed-otlp.ingest.elastic.cloud' },
           } as any);
@@ -5731,7 +5917,8 @@ describe('Output Service', () => {
                     protocol: 'http/protobuf',
                     logs_endpoint: 'https://managed-otlp.ingest.elastic.cloud/v1/logs',
                   },
-                }
+                },
+                { fromPreconfiguration: true }
               )
             ).rejects.toThrow('auth cannot be set for an output that sends data to the managed');
           } finally {
@@ -5910,7 +6097,7 @@ describe('Output Service', () => {
           });
         });
 
-        it('rejects a stored authentication when the endpoint changes to the managed OTLP endpoint', async () => {
+        it('rejects a stored authentication when the endpoint changes to the managed OTLP endpoint of a preconfigured output', async () => {
           mockedAppContextService.getCloud.mockReturnValue({
             managedOtlp: { url: 'managed-otlp.ingest.elastic.cloud' },
           } as any);
@@ -5925,7 +6112,8 @@ describe('Output Service', () => {
                     endpoint: 'managed-otlp.ingest.elastic.cloud:443',
                     protocol: 'grpc',
                   },
-                }
+                },
+                { fromPreconfiguration: true }
               )
             ).rejects.toThrow('auth cannot be set for an output that sends data to the managed');
           } finally {
@@ -6156,6 +6344,86 @@ describe('Output Service', () => {
         }
       );
 
+      describe('managed OTLP endpoint is unsupported', () => {
+        const MANAGED_HOST = 'managed-otlp.ingest.elastic.cloud';
+        const unsupportedError = 'The managed OTLP endpoint is currently unsupported';
+
+        beforeEach(() => {
+          mockedAppContextService.getCloud.mockReturnValue({
+            managedOtlp: { url: `https://${MANAGED_HOST}` },
+          } as any);
+        });
+
+        afterEach(() => {
+          mockedAppContextService.getCloud.mockReturnValue({} as any);
+        });
+
+        it('rejects an update that sets the managed endpoint', async () => {
+          await expect(
+            outputService.update(getMockedSoClient({}), esClientMock, 'existing-otlp-output', {
+              otlp_exporter: { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' },
+            })
+          ).rejects.toThrow(unsupportedError);
+        });
+
+        it('rejects an update that sends a signal to the managed endpoint', async () => {
+          await expect(
+            outputService.update(getMockedSoClient({}), esClientMock, 'existing-otlp-output', {
+              otlp_exporter: {
+                endpoint: 'https://gateway.example.com:4318',
+                protocol: 'http/protobuf',
+                metrics_endpoint: `https://${MANAGED_HOST}/v1/metrics`,
+              },
+            })
+          ).rejects.toThrow(unsupportedError);
+        });
+
+        it('rejects a change of the type to OTLP with the managed endpoint', async () => {
+          await expect(
+            outputService.update(getMockedSoClient({}), esClientMock, 'existing-es-output', {
+              type: 'otlp',
+              otlp_exporter: { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' },
+            } as any)
+          ).rejects.toThrow(unsupportedError);
+        });
+
+        it('allows an update that moves the output to an external endpoint', async () => {
+          const soClient = getMockedSoClient({});
+
+          await outputService.update(soClient, esClientMock, 'existing-otlp-output', {
+            otlp_exporter: { endpoint: 'gateway.example.com:4317', protocol: 'grpc' },
+          });
+
+          expect(soClient.update).toHaveBeenCalled();
+        });
+
+        it('rejects the managed endpoint in an update of a stored output that is flagged as preconfigured', async () => {
+          // the flag can be set by a request, so only the preconfiguration of Fleet is exempt
+          await expect(
+            outputService.update(
+              getMockedSoClient({}),
+              esClientMock,
+              'existing-preconfigured-otlp-output',
+              { otlp_exporter: { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' } }
+            )
+          ).rejects.toThrow(unsupportedError);
+        });
+
+        it('allows the managed endpoint in an update of a preconfigured output', async () => {
+          const soClient = getMockedSoClient({});
+
+          await outputService.update(
+            soClient,
+            esClientMock,
+            'existing-otlp-output',
+            { otlp_exporter: { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' } },
+            { fromPreconfiguration: true }
+          );
+
+          expect(soClient.update).toHaveBeenCalled();
+        });
+      });
+
       describe('managed OTLP endpoint defaults', () => {
         const MANAGED_HOST = 'managed-otlp.ingest.elastic.cloud';
 
@@ -6172,12 +6440,18 @@ describe('Output Service', () => {
         it('applies managed defaults when updating an OTLP output endpoint to a managed endpoint', async () => {
           const soClient = getMockedSoClient({});
 
-          await outputService.update(soClient, esClientMock, 'existing-otlp-output', {
-            otlp_exporter: {
-              endpoint: MANAGED_HOST,
-              protocol: 'grpc',
+          await outputService.update(
+            soClient,
+            esClientMock,
+            'existing-otlp-output',
+            {
+              otlp_exporter: {
+                endpoint: MANAGED_HOST,
+                protocol: 'grpc',
+              },
             },
-          });
+            { fromPreconfiguration: true }
+          );
 
           expect(soClient.update).toHaveBeenCalledWith(
             expect.anything(),
@@ -6624,6 +6898,10 @@ describe('Output Service', () => {
       }
 
       beforeEach(() => {
+        jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+        jest
+          .mocked(getAllSpaceIds)
+          .mockResolvedValue({ spaceIds: new Set(['default']), truncated: false });
         mockAtSpaces.mockReset();
         mockedAgentPolicyService.getSpacesForPoliciesUsingOutput.mockResolvedValue({
           spaceIds: new Set(['default']),
@@ -6760,6 +7038,171 @@ describe('Output Service', () => {
           })
         );
       });
+
+      it('authorizes both ids and clears them in a single pass when deleting by saved-object id', async () => {
+        mockSecurity(true);
+        getMockedSoClient();
+        const savedObjectId = outputIdToUuid('output-test');
+        const refIds = [savedObjectId, 'output-test'];
+
+        await outputService.delete(savedObjectId, { request: mockRequest });
+
+        for (const refId of refIds) {
+          expect(mockedAgentPolicyService.getSpacesForPoliciesUsingOutput).toHaveBeenCalledWith(
+            refId
+          );
+          expect(mockedPackagePolicyService.getSpacesForPoliciesUsingOutput).toHaveBeenCalledWith(
+            refId
+          );
+        }
+        for (const service of [mockedPackagePolicyService, mockedAgentPolicyService]) {
+          expect(service.removeOutputFromAll).toHaveBeenCalledTimes(2);
+          expect(service.removeOutputFromAll).toHaveBeenNthCalledWith(1, undefined, refIds, {
+            force: false,
+            validateOnly: true,
+          });
+          expect(service.removeOutputFromAll).toHaveBeenNthCalledWith(2, undefined, refIds, {
+            force: false,
+          });
+        }
+      });
+
+      it('does not rewrite package policies when agent policy validation fails', async () => {
+        mockSecurity(true);
+        getMockedSoClient();
+        mockedAgentPolicyService.removeOutputFromAll.mockImplementation(async (_es, _ids, opts) => {
+          if (opts?.validateOnly) {
+            throw new Error('agent policy cannot use the default output');
+          }
+        });
+
+        await expect(outputService.delete('output-test', { request: mockRequest })).rejects.toThrow(
+          /cannot use the default output/
+        );
+
+        expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledTimes(1);
+        expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledWith(
+          undefined,
+          'output-test',
+          { force: false, validateOnly: true }
+        );
+      });
+
+      it('rejects an update by saved-object id when the public id is used in an unauthorized space', async () => {
+        mockSecurity(true);
+        const soClient = getMockedSoClient();
+        const savedObjectId = outputIdToUuid('output-test');
+        mockedAgentPolicyService.getSpacesForPoliciesUsingOutput.mockImplementation(
+          async (refId: string) => ({
+            spaceIds: new Set([refId === 'output-test' ? 'hidden-space' : 'default']),
+            truncated: false,
+          })
+        );
+        mockAtSpaces.mockImplementation(async (spaceIds: string[]) => ({
+          hasAllRequested: !spaceIds.includes('hidden-space'),
+        }));
+
+        await expect(
+          outputService.update(
+            soClient,
+            esClientMock,
+            savedObjectId,
+            { name: 'Renamed' },
+            { fromPreconfiguration: false, request: mockRequest }
+          )
+        ).rejects.toThrow(/Insufficient privileges to update output/);
+
+        expect(mockAtSpaces).toHaveBeenCalledWith(['default'], expect.anything());
+        expect(mockAtSpaces).toHaveBeenCalledWith(['hidden-space'], expect.anything());
+        expect(soClient.update).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('default output authorization', () => {
+    const mockRequest = {} as any;
+    const mockAtSpaces = jest.fn();
+    const newDefault = {
+      is_default: true,
+      is_default_monitoring: false,
+      name: 'Test',
+      type: 'elasticsearch' as const,
+    };
+
+    beforeEach(() => {
+      mockedAppContextService.getEncryptedSavedObjectsSetup.mockReturnValue({
+        canEncrypt: true,
+      } as any);
+      mockedPackagePolicyService.list.mockResolvedValue({ items: [] } as any);
+      mockedAgentPolicyService.list.mockResolvedValue({ items: [] } as any);
+      // A role with Fleet privileges in the default space only.
+      mockAtSpaces.mockReset();
+      mockAtSpaces.mockImplementation(async (spaceIds: string[]) => ({
+        hasAllRequested: spaceIds.every((id) => id === 'default'),
+      }));
+      mockedAppContextService.getSecurity.mockReturnValue({
+        authz: {
+          mode: { useRbacForRequest: jest.fn().mockReturnValue(true) },
+          actions: { api: { get: (name: string) => `api:${name}` } },
+          checkPrivilegesWithRequest: jest.fn().mockReturnValue({
+            atSpaces: mockAtSpaces,
+            globally: jest.fn().mockResolvedValue({ hasAllRequested: false }),
+          }),
+        },
+      } as any);
+      jest
+        .mocked(getAllSpaceIds)
+        .mockResolvedValue({ spaceIds: new Set(['default', 'space-a']), truncated: false });
+      mockedAgentPolicyService.getSpacesForPoliciesUsingOutput.mockResolvedValue({
+        spaceIds: new Set<string>(),
+        truncated: false,
+      });
+      mockedPackagePolicyService.getSpacesForPoliciesUsingOutput.mockResolvedValue({
+        spaceIds: new Set<string>(),
+        truncated: false,
+      });
+    });
+
+    afterEach(() => {
+      mockedAppContextService.getSecurity.mockReturnValue(undefined as any);
+    });
+
+    it('rejects creating a default output for a role scoped to one space when space awareness is on', async () => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+      const soClient = getMockedSoClient();
+
+      await expect(
+        outputService.create(soClient, esClientMock, newDefault, {
+          id: 'output-test',
+          request: mockRequest,
+        })
+      ).rejects.toThrow(FleetUnauthorizedError);
+      expect(soClient.create).not.toHaveBeenCalled();
+    });
+
+    it('lets a role scoped to the default space create and edit a default output when space awareness is off', async () => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
+      const soClient = getMockedSoClient({ defaultOutputId: 'existing-default-output' });
+
+      await outputService.create(soClient, esClientMock, newDefault, {
+        id: 'output-test',
+        request: mockRequest,
+      });
+      await outputService.update(
+        soClient,
+        esClientMock,
+        'existing-default-output',
+        { is_default: true, name: 'Renamed' },
+        { fromPreconfiguration: false, request: mockRequest }
+      );
+
+      expect(soClient.create).toHaveBeenCalled();
+      expect(soClient.update).toHaveBeenCalledWith(
+        expect.anything(),
+        outputIdToUuid('existing-default-output'),
+        { is_default: true, name: 'Renamed' }
+      );
+      expect(mockAtSpaces).not.toHaveBeenCalled();
     });
   });
 
