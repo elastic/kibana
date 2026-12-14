@@ -28,6 +28,13 @@ const findResponse = (
   per_page: perPage,
 });
 
+const createMockUiCounterDoc = (
+  ...args: Parameters<typeof createMockSavedObjectDoc>
+): ReturnType<typeof createMockSavedObjectDoc> => {
+  const doc = createMockSavedObjectDoc(...args);
+  return { ...doc, attributes: { ...doc.attributes, source: 'ui' } };
+};
+
 describe('rollUsageCountersIndices', () => {
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
   let internalRepository: ReturnType<typeof savedObjectsRepositoryMock.create>;
@@ -103,7 +110,7 @@ describe('rollUsageCountersIndices', () => {
   it('deletes the documents matched by each query, grouped by namespace', async () => {
     const mockSavedObjects = [
       createMockSavedObjectDoc(moment(now).subtract(9, 'days'), 'doc-id-1', 'testDomain'),
-      createMockSavedObjectDoc(moment(now).subtract(9, 'days'), 'doc-id-2', 'unregistered'),
+      createMockUiCounterDoc(moment(now).subtract(9, 'days'), 'doc-id-2', 'unregistered'),
       createMockSavedObjectDoc(
         moment(now).subtract(6, 'days'),
         'doc-id-3',
