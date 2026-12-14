@@ -500,17 +500,13 @@ const headline = (suite: FlakySuite, report: FlakyTestReport): string => {
 
 /**
  * `We identified **\`sorts by status\`** in [\`Default status alert\`](…) as flaky.`, the suite's
- * tests listed one per line when there are several, then what the table below shows.
+ * tests listed one per line when there are several.
  */
 const intro = (suite: FlakySuite): string => {
   const subject = suite.suiteTitle ?? Path.basename(suite.filePath);
   const link = `[${inlineCode(subject)}](${KIBANA_BLOB_URL}/${suite.filePath})`;
-  const whatTheTableShows = (pronoun: string) =>
-    `The table below shows where ${pronoun} failed, with a recent failing build for each.`;
   if (suite.tests.length === 1) {
-    return `We identified **${inlineCode(suite.tests[0].title)}** in ${link} as flaky. ${whatTheTableShows(
-      'it'
-    )}`;
+    return `We identified **${inlineCode(suite.tests[0].title)}** in ${link} as flaky.`;
   }
   const rest = suite.tests.length - MAX_TEST_ROWS;
   return [
@@ -523,7 +519,6 @@ const intro = (suite: FlakySuite): string => {
       )
       .join('\n'),
     ...(rest > 0 ? [`and ${plural(rest, 'more flaky test')} in this file.`] : []),
-    whatTheTableShows('they'),
   ].join('\n\n');
 };
 
@@ -815,14 +810,22 @@ const relatedIssues = (ctx: FlakySuiteIssueContext): string | undefined =>
 const joinSections = (sections: ReadonlyArray<string | undefined>): string =>
   sections.filter((section) => section !== undefined).join('\n\n');
 
+/** `### <heading>` and its parts, or nothing when it has none. */
+const headedSection = (
+  heading: string,
+  parts: ReadonlyArray<string | undefined>
+): string | undefined =>
+  parts.some((part) => part !== undefined) ? joinSections([`### ${heading}`, ...parts]) : undefined;
+
 export const SKIP_TIP =
   '> [!TIP]\n' +
   "> Review the failures. If you'd like to skip the test, ask the #kibana-operations team " +
   'to `/skip` it, or skip the test case manually.';
 
 /**
- * Full issue body for a new suite issue, including the hidden metadata: how badly the suite hurts,
- * its tests, where they failed and with what. The issues it replaces close it.
+ * Full issue body for a new suite issue, including the hidden metadata: a summary of how badly the
+ * suite hurts, its tests and who acts on them, then where they failed and with what. The issues it
+ * replaces close it.
  */
 export const renderFlakySuiteIssueBody = (
   suite: FlakySuite,
@@ -831,13 +834,14 @@ export const renderFlakySuiteIssueBody = (
   const previous = previousIssueNumbers(suite, ctx);
   return updateIssueMetadata(
     joinSections([
-      headline(suite, ctx.report),
-      intro(suite),
-      skippedNote(suite),
-      whereItFailed(suite, ctx.report),
-      errorsSection(suite),
-      ownersLine(suite),
-      SKIP_TIP,
+      headedSection('Summary', [
+        headline(suite, ctx.report),
+        intro(suite),
+        ownersLine(suite),
+        SKIP_TIP,
+      ]),
+      headedSection('Where it failed', [skippedNote(suite), whereItFailed(suite, ctx.report)]),
+      headedSection('Errors', [errorsSection(suite)]),
       previous.length > 0 ? previouslyTrackedIn(previous) : undefined,
       relatedIssues(ctx),
     ]),

@@ -265,13 +265,13 @@ describe('renderFlakySuiteIssueBody', () => {
   it('leads with how badly the suite hurts: its rank on main, the pull requests and the branch builds it failed in', () => {
     const { suite, report } = singleTestReport();
     expect(renderFlakySuiteIssueBody(suite, { report })).toMatch(
-      /^> \[!IMPORTANT\]\n> \*\*Top 1 flaky test on `main`: failed in 1 pull request and 49 builds on `main`\.\*\*\n\n/
+      /^### Summary\n\n> \[!IMPORTANT\]\n> \*\*Top 1 flaky test on `main`: failed in 1 pull request and 49 builds on `main`\.\*\*\n\n/
     );
 
     const multi = multiTestReport();
     // 49 builds on `main` and 3 on `9.2`, of the worst test on each; 4 pull requests over the errors
     expect(renderFlakySuiteIssueBody(multi.suite, { report: multi.report })).toMatch(
-      /^> \[!IMPORTANT\]\n> \*\*Top 1 flaky test on `main`: failed in 4 pull requests and 52 branch builds, most of them on `main` \(49\)\.\*\*\n\n/
+      /^### Summary\n\n> \[!IMPORTANT\]\n> \*\*Top 1 flaky test on `main`: failed in 4 pull requests and 52 branch builds, most of them on `main` \(49\)\.\*\*\n\n/
     );
   });
 
@@ -291,8 +291,7 @@ describe('renderFlakySuiteIssueBody', () => {
     const { suite, report } = singleTestReport();
     expect(renderFlakySuiteIssueBody(suite, { report })).toContain(
       '\n\nWe identified **`creates default alert, triggers on down status, and recovers`** in ' +
-        `[\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}) as flaky. ` +
-        'The table below shows where it failed, with a recent failing build for each.\n\n'
+        `[\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}) as flaky.\n\n**Owners**`
     );
 
     const multi = multiTestReport();
@@ -303,9 +302,7 @@ describe('renderFlakySuiteIssueBody', () => {
           'a'
         )})\n`
     );
-    expect(body).toContain(
-      '\n\nThe table below shows where they failed, with a recent failing build for each.\n\n'
-    );
+    expect(body).toContain(`[failure history](${testHistoryUrl('c')})\n\n**Owners**`);
   });
 
   it('lists at most as many tests as a comment does, then counts the rest', () => {
@@ -532,12 +529,15 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(readFlakySuiteIssueMetadata('no metadata here')).toBeUndefined();
   });
 
-  it('ends with how to skip the suite', () => {
+  it('sums the suite up and says how to skip it, then shows where it failed and its errors', () => {
     const { suite, report } = singleTestReport();
+    const body = renderFlakySuiteIssueBody(suite, { report });
 
-    expect(renderFlakySuiteIssueBody(suite, { report })).toMatch(
-      /\n\n> \[!TIP\]\n> Review the failures\. .*`\/skip` it, or skip the test case manually\.\n\n<!-- kibanaCiData/
+    expect(body).toMatch(
+      /\n\n> \[!TIP\]\n> Review the failures\. .*`\/skip` it, or skip the test case manually\.\n\n### Where it failed\n\n\| Where \|/
     );
+    expect(body).toMatch(/\n\n### Errors\n\n\*\*Most common error\*\*/);
+    expect(body.match(/^### .*/gm)).toEqual(['### Summary', '### Where it failed', '### Errors']);
   });
 
   it('records the branches to skip the suite on and the pipelines it failed on', () => {
