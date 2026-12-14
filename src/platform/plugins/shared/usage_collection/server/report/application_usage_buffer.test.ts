@@ -14,6 +14,7 @@ import { getDailyId } from '../../common/application_usage';
 import {
   ApplicationUsageBuffer,
   MAX_CONCURRENT_APPLICATION_USAGE_WRITES,
+  MAX_PENDING_APPLICATION_USAGE_DOCUMENTS,
 } from './application_usage_buffer';
 import type { ApplicationUsageReport } from './schema';
 
@@ -189,17 +190,97 @@ describe('ApplicationUsageBuffer', () => {
     expect(repository.incrementCounter).toHaveBeenCalledTimes(1);
   });
 
+  it('merges the usage reported while a flush is running into the next flush', async () => {
+    const pendingWrites: Array<() => void> = [];
+    repository.incrementCounter.mockImplementation(
+      () =>
+        new Promise<SavedObject>((resolve) => {
+          pendingWrites.push(() => resolve({} as SavedObject));
+        })
+    );
+    const report = createReport({ appId: 'app1', numberOfClicks: 1 });
+
+    buffer.add([report], timestamp);
+    await jest.advanceTimersByTimeAsync(BUFFER_DURATION_MS);
+    expect(repository.incrementCounter).toHaveBeenCalledTimes(1);
+
+    // The first write is still running during the next windows
+    buffer.add([report], timestamp);
+    await jest.advanceTimersByTimeAsync(BUFFER_DURATION_MS);
+    buffer.add([report], timestamp);
+    await jest.advanceTimersByTimeAsync(BUFFER_DURATION_MS);
+    expect(repository.incrementCounter).toHaveBeenCalledTimes(1);
+
+    pendingWrites.forEach((resolve) => resolve());
+    await jest.advanceTimersByTimeAsync(BUFFER_DURATION_MS);
+    expect(repository.incrementCounter).toHaveBeenCalledTimes(2);
+    expect(repository.incrementCounter).toHaveBeenLastCalledWith(
+      ...expectedIncrementParams({ ...report, numberOfClicks: 2 }, timestamp)
+    );
+  });
+
+  it(`keeps at most ${MAX_PENDING_APPLICATION_USAGE_DOCUMENTS} documents pending`, async () => {
+    const reports = Array.from({ length: MAX_PENDING_APPLICATION_USAGE_DOCUMENTS + 1 }, (_, i) =>
+      createReport({ appId: `app${i}`, numberOfClicks: 1 })
+    );
+
+    buffer.add(reports, timestamp);
+    // Documents already pending keep being merged
+    buffer.add([reports[0]], timestamp);
+    await jest.advanceTimersByTimeAsync(BUFFER_DURATION_MS + 1000);
+
+    expect(repository.incrementCounter).toHaveBeenCalledTimes(
+      MAX_PENDING_APPLICATION_USAGE_DOCUMENTS
+    );
+    expect(repository.incrementCounter).toHaveBeenCalledWith(
+      ...expectedIncrementParams({ ...reports[0], numberOfClicks: 2 }, timestamp)
+    );
+    expect(repository.incrementCounter).not.toHaveBeenCalledWith(
+      ...expectedIncrementParams(reports[MAX_PENDING_APPLICATION_USAGE_DOCUMENTS], timestamp)
+    );
+  });
+
   it('flushes the pending usage on stop and ignores later reports', async () => {
     const report = createReport({ appId: 'app1', numberOfClicks: 1 });
 
     buffer.add([report], timestamp);
-    buffer.stop();
-    await jest.advanceTimersByTimeAsync(0);
+    await buffer.stop();
     expect(repository.incrementCounter).toHaveBeenCalledTimes(1);
 
     buffer.add([report], timestamp);
     await jest.advanceTimersByTimeAsync(BUFFER_DURATION_MS);
     expect(repository.incrementCounter).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves stop once the running and the pending writes finish', async () => {
+    const pendingWrites: Array<() => void> = [];
+    repository.incrementCounter.mockImplementation(
+      () =>
+        new Promise<SavedObject>((resolve) => {
+          pendingWrites.push(() => resolve({} as SavedObject));
+        })
+    );
+
+    buffer.add([createReport({ appId: 'app1', numberOfClicks: 1 })], timestamp);
+    await jest.advanceTimersByTimeAsync(BUFFER_DURATION_MS);
+    buffer.add([createReport({ appId: 'app2', numberOfClicks: 1 })], timestamp);
+
+    let stopped = false;
+    const stopPromise = buffer.stop().then(() => {
+      stopped = true;
+    });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(stopped).toBe(false);
+
+    // The running write finishes, so the pending one starts
+    pendingWrites[0]();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(repository.incrementCounter).toHaveBeenCalledTimes(2);
+    expect(stopped).toBe(false);
+
+    pendingWrites[1]();
+    await stopPromise;
+    expect(stopped).toBe(true);
   });
 });
 

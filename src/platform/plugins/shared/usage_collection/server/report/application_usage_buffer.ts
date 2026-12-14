@@ -17,6 +17,9 @@ import { USAGE_COUNTERS_BACKOFF_DELAY_IN_MS } from '../../common/constants';
 /** Maximum number of `application_usage_daily` documents written in parallel. */
 export const MAX_CONCURRENT_APPLICATION_USAGE_WRITES = 10;
 
+/** Maximum number of distinct `application_usage_daily` documents waiting to be written. */
+export const MAX_PENDING_APPLICATION_USAGE_DOCUMENTS = 10_000;
+
 interface DailyApplicationUsage {
   dayId: string;
   appId: string;
@@ -39,12 +42,17 @@ export interface IApplicationUsageBuffer {
 /**
  * Buffers the application usage reported by all browsers, merges the entries that
  * target the same `application_usage_daily` document, and writes them periodically.
+ * Entries reported while a flush is still running are merged into the next one.
  */
 export class ApplicationUsageBuffer implements IApplicationUsageBuffer {
-  private readonly usage$ = new Rx.Subject<DailyApplicationUsage>();
   private readonly logger: Logger;
   private readonly retryCount: number;
   private readonly bufferDurationMs: number;
+  private pending = new Map<string, DailyApplicationUsage>();
+  private repository?: ISavedObjectsRepository;
+  private flushTimer?: NodeJS.Timeout;
+  private ongoingFlush?: Promise<void>;
+  private isStopped = false;
 
   constructor({ logger, retryCount, bufferDurationMs }: ApplicationUsageBufferDeps) {
     this.logger = logger;
@@ -53,33 +61,60 @@ export class ApplicationUsageBuffer implements IApplicationUsageBuffer {
   }
 
   public start = (repository: ISavedObjectsRepository): void => {
-    this.usage$
-      .pipe(
-        Rx.bufferTime(this.bufferDurationMs),
-        Rx.filter((usages) => usages.length > 0),
-        Rx.map(aggregateDailyUsages),
-        Rx.concatMap((usages) =>
-          Rx.from(usages).pipe(
-            Rx.mergeMap(
-              (usage) => this.storeDailyUsage$(repository, usage),
-              MAX_CONCURRENT_APPLICATION_USAGE_WRITES
-            )
-          )
-        )
-      )
-      .subscribe();
+    this.repository = repository;
+    this.flushTimer = setInterval(this.flush, this.bufferDurationMs);
   };
 
   public add = (appUsages: ApplicationUsageReport[], timestamp: Date): void => {
+    if (this.isStopped) {
+      return;
+    }
     const dayId = getDayId(timestamp);
-    appUsages.forEach(({ appId, viewId, numberOfClicks, minutesOnScreen }) =>
-      this.usage$.next({ dayId, appId, viewId, numberOfClicks, minutesOnScreen })
-    );
+    appUsages.forEach(({ appId, viewId, numberOfClicks, minutesOnScreen }) => {
+      const key = getDailyId({ appId, viewId, dayId });
+      const existing = this.pending.get(key);
+      if (existing) {
+        existing.numberOfClicks += numberOfClicks;
+        existing.minutesOnScreen += minutesOnScreen;
+        return;
+      }
+      if (this.pending.size >= MAX_PENDING_APPLICATION_USAGE_DOCUMENTS) {
+        this.logger.debug(`Dropping the application usage of [${key}]: too many pending writes`);
+        return;
+      }
+      this.pending.set(key, { dayId, appId, viewId, numberOfClicks, minutesOnScreen });
+    });
   };
 
-  /** Flushes the pending entries and stops accepting new ones. */
-  public stop = (): void => {
-    this.usage$.complete();
+  /** Stops accepting new entries and resolves once the pending ones are written. */
+  public stop = async (): Promise<void> => {
+    this.isStopped = true;
+    clearInterval(this.flushTimer);
+    await this.ongoingFlush;
+    await this.flush();
+  };
+
+  private flush = (): Promise<void> => {
+    const { repository } = this;
+    if (this.ongoingFlush || !repository || this.pending.size === 0) {
+      return this.ongoingFlush ?? Promise.resolve();
+    }
+
+    const usages = [...this.pending.values()];
+    this.pending = new Map();
+    this.ongoingFlush = Rx.lastValueFrom(
+      Rx.from(usages).pipe(
+        Rx.mergeMap(
+          (usage) => this.storeDailyUsage$(repository, usage),
+          MAX_CONCURRENT_APPLICATION_USAGE_WRITES
+        ),
+        Rx.ignoreElements()
+      ),
+      { defaultValue: undefined }
+    ).finally(() => {
+      this.ongoingFlush = undefined;
+    });
+    return this.ongoingFlush;
   };
 
   private storeDailyUsage$(repository: ISavedObjectsRepository, usage: DailyApplicationUsage) {
@@ -98,23 +133,6 @@ export class ApplicationUsageBuffer implements IApplicationUsageBuffer {
     );
   }
 }
-
-const aggregateDailyUsages = (usages: DailyApplicationUsage[]): DailyApplicationUsage[] => [
-  ...usages
-    .reduce((map, usage) => {
-      const key = getDailyId(usage);
-      const aggregated = map.get(key);
-      if (!aggregated) {
-        map.set(key, { ...usage });
-        return map;
-      }
-
-      aggregated.minutesOnScreen += usage.minutesOnScreen;
-      aggregated.numberOfClicks += usage.numberOfClicks;
-      return map;
-    }, new Map<string, DailyApplicationUsage>())
-    .values(),
-];
 
 const incrementDailyUsage = (
   repository: ISavedObjectsRepository,

@@ -115,9 +115,9 @@ export class UsageCollectionPlugin implements Plugin<UsageCollectionSetup, Usage
     };
   }
 
-  public stop() {
+  public async stop() {
     this.logger.debug('Stopping plugin');
     this.usageCountersService?.stop();
-    this.applicationUsageBuffer?.stop();
+    await this.applicationUsageBuffer?.stop();
   }
 }
