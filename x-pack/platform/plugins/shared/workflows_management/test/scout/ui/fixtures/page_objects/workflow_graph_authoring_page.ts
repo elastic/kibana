@@ -450,7 +450,11 @@ export class WorkflowGraphAuthoringPage {
    * Writes `value` into the form control at `fieldPath`, whatever kind of control it is. Returns false when the
    * form has no control for it. A failure to drive a control that is there is thrown.
    */
-  async writeValue(fieldPath: string, value: YamlValue): Promise<boolean> {
+  async writeValue(
+    fieldPath: string,
+    value: YamlValue,
+    { mustBePicked = false }: { mustBePicked?: boolean } = {}
+  ): Promise<boolean> {
     let description = await this.describeControl(fieldPath);
     if (!description && !(await this.revealOptionalField(fieldPath))) return false;
     description = description ?? (await this.describeControl(fieldPath));
@@ -494,7 +498,7 @@ export class WorkflowGraphAuthoringPage {
         await this.writeTags(fieldPath, value);
         break;
       case 'dropdown':
-        await this.writeDropdown(fieldPath, String(value));
+        await this.writeDropdown(fieldPath, String(value), mustBePicked);
         break;
     }
     return true;
@@ -545,7 +549,15 @@ export class WorkflowGraphAuthoringPage {
     return (await this.page.locator('[role="option"]:visible').count()) > 0;
   }
 
-  private async writeDropdown(fieldPath: string, value: string): Promise<void> {
+  /**
+   * `mustBePicked` is for a value the list has to offer (the id of a connector that exists): it is picked, never
+   * typed, so a list that lost it fails the test. Any other value that the list does not offer is typed.
+   */
+  private async writeDropdown(
+    fieldPath: string,
+    value: string,
+    mustBePicked: boolean
+  ): Promise<void> {
     const field = this.stepField(fieldPath);
     // Choosing a variant can already have set it (the `type` of a union), and its list does not offer the chosen option again.
     const selected = await field.evaluate(
@@ -558,12 +570,18 @@ export class WorkflowGraphAuthoringPage {
     // but with none open it closes the panel.
     if (await this.isOptionListOpen()) await this.page.keyboard.press('Escape');
     await field.click();
+    // The connector list shows `name • id`, so a connector is found by its id at the end of the label.
     const option = this.page
       .getByRole('option', { name: value, exact: true })
+      .or(this.page.getByRole('option', { name: new RegExp(`• ${escapeRegExp(value)}$`) }))
       .or(this.page.getByRole('menuitem', { name: value, exact: true }));
     try {
       await option.waitFor({ state: 'visible', timeout: OPTIONAL_MENU_TIMEOUT });
     } catch {
+      if (mustBePicked) {
+        if (await this.isOptionListOpen()) await this.page.keyboard.press('Escape');
+        throw new Error(`the list does not offer "${value}"`);
+      }
       // A dropdown that takes any text (a connector id) has no row for a value it does not list: it is typed.
       const search = field.getByTestId('comboBoxSearchInput');
       if ((await search.count()) > 0) {

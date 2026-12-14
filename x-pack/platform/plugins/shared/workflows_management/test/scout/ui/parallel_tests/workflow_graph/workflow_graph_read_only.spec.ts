@@ -35,6 +35,8 @@ const wireControls = (page: ScoutPage) =>
  */
 test.describe('Workflow graph read-only mode', { tag: [...tags.stateful.classic] }, () => {
   let privilegedUser: { username: string; displayName: string };
+  /** Workflows that were run: deleting one only marks it deleted, its runs stay unless it is deleted for good. */
+  const workflowIdsWithRuns: string[] = [];
 
   test.beforeAll(async ({ scoutSpace, samlAuth }) => {
     await scoutSpace.uiSettings.set({ [WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID]: true });
@@ -44,6 +46,7 @@ test.describe('Workflow graph read-only mode', { tag: [...tags.stateful.classic]
 
   test.afterAll(async ({ scoutSpace, apiServices }) => {
     await scoutSpace.uiSettings.unset(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID);
+    await Promise.all(workflowIdsWithRuns.map((id) => apiServices.workflows.hardDelete(id)));
     await cleanupWorkflowsAndRules({ scoutSpace, apiServices });
   });
 
@@ -213,6 +216,7 @@ test.describe('Workflow graph read-only mode', { tag: [...tags.stateful.classic]
       ),
     ]);
     const workflowId = created[0].id;
+    workflowIdsWithRuns.push(workflowId);
     const { workflowExecutionId } = await apiServices.workflows.run(workflowId, {});
     await apiServices.workflows.waitForTermination({ workflowExecutionId });
 

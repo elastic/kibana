@@ -123,8 +123,12 @@ fixture workflows through the graph form and fail on any value the form cannot a
 Add one step of the connector (an action with its main input fields) to
 `x-pack/platform/plugins/shared/workflows_management/test/scout/ui/fixtures/graph_rebuild/workflows/connectors.yaml`,
 with `connector-id` set to a placeholder, and a matching entry (the connector's `connectorTypeId` and
-secrets) in the `connectors` fixture of `graph_rebuild/fixtures.ts`. Run
-`graph_rebuild/README.md`'s command for `connectors.spec.ts`. The directory belongs to the workflows team.
+secrets) in the `connectors` fixture of `graph_rebuild/fixtures.ts`. The two ids differ: the step's `type` is
+the connector's workflow step type (for Slack, `slack`), while the fixture's `connectorTypeId` is its action type
+id (`.slack`). Run `graph_rebuild/README.md`'s command for `connectors.spec.ts`. The directory belongs to the
+workflows team.
+
+A connector with only inbound `events` and no actions (`actions: {}`) has no step to add: skip this.
 
 **MCP connectors**: Use [reference/mcp-connector-setup.md](reference/mcp-connector-setup.md) as the direct starting template for the spec — it has concrete, copy-ready examples with the correct `lazySchema`, `callToolJson`/`callToolContent`, and test-mock patterns already in place. Do not reverse-engineer from existing connectors.
 

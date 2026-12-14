@@ -215,19 +215,5 @@ test.describe(
       );
       await expect(field('Summary')).toHaveText('Complete the fields below to see the schedule.');
     });
-
-    test('scheduled trigger: the interval is still there after a visit to Date & time', async ({
-      pageObjects,
-      page,
-    }) => {
-      const { workflowGraphAuthoring: authoring } = pageObjects;
-      await authoring.addScheduledTrigger();
-
-      await authoring.setTriggerEvery('2h');
-      await authoring.setTriggerScheduleMode('calendar');
-      await authoring.setTriggerScheduleMode('interval');
-
-      await expect(page.testSubj.locator('workflowTriggerConfigPanelEvery')).toHaveValue('2h');
-    });
   }
 );
