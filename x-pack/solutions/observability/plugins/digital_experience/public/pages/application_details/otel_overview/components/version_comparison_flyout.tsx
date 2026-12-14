@@ -9,13 +9,16 @@ import React, { useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiBasicTable,
-  EuiButtonGroup,
+  EuiButton,
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyout,
   EuiFlyoutBody,
+  EuiFlyoutFooter,
   EuiFlyoutHeader,
   EuiLink,
+  EuiSelect,
   EuiSkeletonText,
   EuiSpacer,
   EuiStat,
@@ -33,12 +36,16 @@ import type {
   NewErrorGroup,
   VersionComparisonResponse,
   VersionMetrics,
+  VersionRow,
+  VersionTrendsResponse,
 } from '../../../../../common/types/versions';
 import {
+  MAX_TREND_VERSIONS,
   MIN_VERSION_SESSIONS,
   SLIGHT_RELATIVE_CHANGE,
   compareVersionMetrics,
   summarizeVersionComparison,
+  versionsBefore,
   type VersionComparedMetric,
   type VersionMetricComparison,
   type VersionVerdict,
@@ -61,11 +68,20 @@ import {
   isVitalMetric,
   useVersionMetricFormat,
 } from '../utils/version_metrics';
-import { versionComparisonRequestOf } from '../utils/versions_request';
+import { versionComparisonRequestOf, versionTrendsRequestOf } from '../utils/versions_request';
+import { VersionTrendCharts } from './version_trend_charts';
 
 const MIN_FLYOUT_WIDTH = 480;
+/** Wide enough for the trend charts side by side. */
+const FLYOUT_WIDTH = 900;
 
-type Baseline = 'previous' | 'all';
+/** What the version is compared with: the one before it, all before it, or another version. */
+type Baseline = 'previous' | 'all' | `version:${string}`;
+
+const OTHER_VERSION_PREFIX = 'version:';
+
+const isBaselineOption = (value: string): value is Baseline =>
+  value === 'previous' || value === 'all' || value.startsWith(OTHER_VERSION_PREFIX);
 
 const FETCH_ERROR_TITLE = i18n.translate(
   'xpack.digitalExperience.overview.versions.comparison.fetchErrorTitle',
@@ -277,6 +293,11 @@ const slightText = (metrics: readonly VersionComparedMetric[]) =>
     values: { percent: SLIGHT_RELATIVE_CHANGE * 100, metrics: metricList(metrics) },
   });
 
+const allPreviousTrendLabel = i18n.translate(
+  'xpack.digitalExperience.overview.versions.trends.previousVersions',
+  { defaultMessage: 'Previous versions' }
+);
+
 const allPreviousBaselineName = i18n.translate(
   'xpack.digitalExperience.overview.versions.summary.allPrevious',
   { defaultMessage: 'the previous versions' }
@@ -289,11 +310,17 @@ const allPreviousBaselineName = i18n.translate(
 export function VersionComparisonFlyout({
   serviceName,
   version,
+  versions = [],
+  dashboardHref,
   searchParams,
   onClose,
 }: {
   serviceName: string;
   version: string;
+  /** The versions of the table, which the version can also be compared with and are drawn. */
+  versions?: readonly VersionRow[];
+  /** The versions dashboard; left out where the flyout already opens on it. */
+  dashboardHref?: string;
   searchParams: OverviewSearchParams;
   onClose: () => void;
 }) {
@@ -304,7 +331,17 @@ export function VersionComparisonFlyout({
     [searchParams, version]
   );
   const { response, isLoading, error, refresh } = useApplicationData(serviceName, request);
-  const { formatDate, formatNumber } = useFormatters();
+  const { formatDate, formatNumber, timeZone } = useFormatters();
+  const trendVersions = useMemo(
+    () =>
+      [...new Set([version, ...versions.map((row) => row.version)])].slice(0, MAX_TREND_VERSIONS),
+    [version, versions]
+  );
+  const trendsRequest = useMemo(
+    () => versionTrendsRequestOf(searchParams, trendVersions, timeZone),
+    [searchParams, trendVersions, timeZone]
+  );
+  const trends = useApplicationData(serviceName, trendsRequest);
   const { versionErrorsHref, sessionsHref } = useApplicationLinks(
     serviceName,
     APPLICATION_SOURCE.otel
@@ -313,7 +350,7 @@ export function VersionComparisonFlyout({
   return (
     <EuiFlyout
       onClose={onClose}
-      size="m"
+      size={FLYOUT_WIDTH}
       resizable
       minWidth={MIN_FLYOUT_WIDTH}
       aria-labelledby={titleId}
@@ -403,23 +440,62 @@ export function VersionComparisonFlyout({
         ) : (
           <ComparisonBody
             response={response}
+            versions={versions}
+            trends={trends.response}
+            isTrendsLoading={trends.isLoading}
             baseline={baseline}
             onChangeBaseline={setBaseline}
             errorGroupHref={(fingerprint) => versionErrorsHref(version, fingerprint)}
           />
         )}
       </EuiFlyoutBody>
+      <EuiFlyoutFooter>
+        <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              flush="left"
+              iconType="cross"
+              onClick={onClose}
+              data-test-subj="digitalExperienceOverviewVersionComparisonClose"
+            >
+              {CLOSE_LABEL}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+          {dashboardHref && (
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                size="s"
+                iconType="dashboardApp"
+                href={dashboardHref}
+                data-test-subj="digitalExperienceOverviewVersionComparisonDashboardLink"
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_DASHBOARD,
+                  element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_COMPARISON_DASHBOARD_LINK,
+                })}
+              >
+                {VIEW_DASHBOARD_LABEL}
+              </EuiButton>
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
+      </EuiFlyoutFooter>
     </EuiFlyout>
   );
 }
 
 function ComparisonBody({
   response,
+  versions,
+  trends,
+  isTrendsLoading,
   baseline,
   onChangeBaseline,
   errorGroupHref,
 }: {
   response: VersionComparisonResponse;
+  versions: readonly VersionRow[];
+  trends: VersionTrendsResponse | undefined;
+  isTrendsLoading: boolean;
   baseline: Baseline;
   onChangeBaseline: (baseline: Baseline) => void;
   errorGroupHref: (fingerprint: string) => string;
@@ -434,44 +510,69 @@ function ComparisonBody({
     );
   }
 
+  // Other versions of the table it can be compared with, besides the ones it has buttons for
+  const otherVersions = versions.filter(
+    (row) => row.version !== version.version && row.version !== previous?.version
+  );
+  const otherVersion = baseline.startsWith(OTHER_VERSION_PREFIX)
+    ? otherVersions.find((row) => row.version === baseline.slice(OTHER_VERSION_PREFIX.length))
+    : undefined;
+  // With one version before it, the pooled baseline is the previous one, so it isn't offered.
+  const hasAllPrevious = Boolean(allPrevious && !(previous && allPrevious.versions === 1));
   // The version before it can have no traffic in the range while the ones before that do, so the
-  // pooled baseline is what there is to compare with.
-  const selectedBaseline: Baseline = baseline === 'previous' && !previous ? 'all' : baseline;
-  const baselineMetrics: VersionMetrics | undefined =
-    selectedBaseline === 'previous' ? (previous ?? undefined) : allPrevious?.metrics;
-  const baselineName =
-    selectedBaseline === 'previous' && previous ? previous.version : allPreviousName;
+  // pooled baseline is what there is to compare with; a version no longer listed falls back too.
+  const selectedBaseline: Baseline = otherVersion
+    ? baseline
+    : previous && baseline !== 'all'
+      ? 'previous'
+      : hasAllPrevious || !previous
+        ? 'all'
+        : 'previous';
+  const baselineMetrics: VersionMetrics | undefined = otherVersion
+    ? otherVersion
+    : selectedBaseline === 'previous'
+      ? (previous ?? undefined)
+      : allPrevious?.metrics;
+  const baselineVersion =
+    otherVersion?.version ?? (selectedBaseline === 'previous' ? previous?.version : undefined);
+  const baselineName = baselineVersion ?? allPreviousName;
   const comparisons = baselineMetrics ? compareVersionMetrics(version, baselineMetrics) : [];
-  // With one version before it, the pooled baseline is the same version, so there is no choice.
-  const hasBaselineChoice = !(previous && allPrevious && allPrevious.versions === 1);
+  // What the charts draw in the baseline's color: the version, or the table's versions before it
+  const baselineVersions = baselineVersion
+    ? [baselineVersion]
+    : versionsBefore(
+        [...versions.filter((row) => row.version !== version.version), version],
+        version.version
+      ).map((row) => row.version);
   const options = [
-    {
-      id: 'previous',
-      label: previous ? previousLabel(previous.version) : previousLabel('-'),
-      isDisabled: !previous,
-      'data-test-subj': 'digitalExperienceOverviewVersionBaseline-previous',
-    },
-    {
-      id: 'all',
-      label: allPrevious ? allPreviousLabel(allPrevious.versions) : allPreviousLabel(0),
-      isDisabled: !allPrevious,
-      'data-test-subj': 'digitalExperienceOverviewVersionBaseline-all',
-    },
+    ...(previous ? [{ value: 'previous', text: previousLabel(previous.version) }] : []),
+    ...(hasAllPrevious && allPrevious
+      ? [{ value: 'all', text: allPreviousLabel(allPrevious.versions) }]
+      : []),
+    ...otherVersions.map((row) => ({
+      value: `${OTHER_VERSION_PREFIX}${row.version}`,
+      text: row.version,
+    })),
   ];
 
   return (
     <>
       {baselineMetrics ? (
         <>
-          {hasBaselineChoice && (
+          {options.length > 1 && (
             <>
-              <EuiButtonGroup
-                legend={BASELINE_LEGEND}
-                buttonSize="compressed"
-                isFullWidth
+              <EuiSelect
+                compressed
+                prepend={BASELINE_LEGEND}
+                aria-label={BASELINE_LEGEND}
                 options={options}
-                idSelected={selectedBaseline}
-                onChange={(id) => onChangeBaseline(id === 'all' ? 'all' : 'previous')}
+                value={selectedBaseline}
+                onChange={({ target: { value } }) => {
+                  if (isBaselineOption(value)) {
+                    onChangeBaseline(value);
+                  }
+                }}
+                data-test-subj="digitalExperienceOverviewVersionBaseline"
                 {...getEbtProps({
                   action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_VERSION_BASELINE,
                   element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_BASELINE,
@@ -482,14 +583,18 @@ function ComparisonBody({
           )}
           <ComparisonSummary
             comparisons={comparisons}
-            baselineName={
-              selectedBaseline === 'previous' && previous
-                ? previous.version
-                : allPreviousBaselineName
-            }
+            baselineName={baselineVersion ?? allPreviousBaselineName}
             newErrorGroups={response.newErrorGroups.length}
             hasMoreNewErrorGroups={response.hasMoreNewErrorGroups}
           />
+          <VersionTrendCharts
+            trends={trends}
+            isLoading={isTrendsLoading}
+            version={version.version}
+            baselineVersions={baselineVersions}
+            baselineLabel={baselineVersion ?? allPreviousTrendLabel}
+          />
+          <EuiSpacer size="m" />
           {(version.recordedSessions < MIN_VERSION_SESSIONS ||
             baselineMetrics.recordedSessions < MIN_VERSION_SESSIONS) && (
             <>
@@ -533,6 +638,15 @@ function ComparisonBody({
     </>
   );
 }
+
+const CLOSE_LABEL = i18n.translate('xpack.digitalExperience.overview.versions.comparison.close', {
+  defaultMessage: 'Close',
+});
+
+const VIEW_DASHBOARD_LABEL = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.viewDashboard',
+  { defaultMessage: 'View dashboard' }
+);
 
 const JS_ERRORS_LABEL = i18n.translate(
   'xpack.digitalExperience.overview.versions.comparison.jsErrors',

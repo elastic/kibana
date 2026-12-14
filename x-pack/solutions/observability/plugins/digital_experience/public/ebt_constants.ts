@@ -205,6 +205,7 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   VERSIONS_DASHBOARD_LINK: 'overviewVersionsDashboardLink',
   VERSION_COMPARISON_LINK: 'overviewVersionComparisonLink',
   VERSION_COMPARISON_RETRY: 'overviewVersionComparisonRetry',
+  VERSION_COMPARISON_DASHBOARD_LINK: 'overviewVersionComparisonDashboardLink',
   VERSION_ERRORS_LINK: 'overviewVersionErrorsLink',
   VERSION_SESSIONS_LINK: 'overviewVersionSessionsLink',
   VERSION_ERROR_GROUP_LINK: 'overviewVersionErrorGroupLink',

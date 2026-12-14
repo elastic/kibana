@@ -5,11 +5,13 @@
  * 2.0.
  */
 
-import { esql, type ComposerQuery } from '@elastic/esql';
+import { BasicPrettyPrinter, esql, type ComposerQuery } from '@elastic/esql';
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
-import { APP_VERSION_ESQL } from '../../../../common/esql_values';
+import { APP_VERSION_ESQL, MAX_SERIES_ROWS } from '../../../../common/esql_values';
+import { toEsqlDuration } from '../../../../common/mobile/series';
+import type { HistogramInterval } from '../../../../common/types/applications';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { JS_ERROR_FIELDS, JS_ERROR_STACK_COLUMNS } from '../../../../common/js_error_fingerprint';
 import {
@@ -228,3 +230,74 @@ export const newErrorGroupsQuery = (
     .pipe(`SORT events DESC, fingerprint`)
     .pipe(`LIMIT ${NEW_ERROR_GROUPS_ROWS + 1}`);
 };
+
+/** A row of `versionLcpTrendQuery`. */
+export interface VersionLcpTrendRow {
+  bucket: string;
+  [VERSION_COLUMN]: string;
+  p75?: number | null;
+}
+
+/** A row of `versionErrorsTrendQuery`. */
+export interface VersionErrorsTrendRow {
+  bucket: string;
+  [VERSION_COLUMN]: string;
+  page_loads?: number;
+  js_errors?: number;
+}
+
+const bucketBy = (interval: HistogramInterval): string =>
+  `bucket = TBUCKET(${BasicPrettyPrinter.expression(toEsqlDuration(interval))})`;
+
+/**
+ * The 75th percentile of LCP of each of `versions` per bucket of `interval`. Narrowed by the
+ * Overview's filters, as `versionVitalsQuery`.
+ */
+export const versionLcpTrendQuery = (
+  filters: OverviewFilters,
+  indices: DigitalExperienceIndices,
+  versions: readonly string[],
+  interval: HistogramInterval
+): ComposerQuery => {
+  const filterEvals = esqlFilterEvals(filters);
+  const conditions = [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)];
+  return withUnmappedAsNull(
+    [
+      `FROM ${indices.telemetryLogs}`,
+      `| WHERE ${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_WEB_VITAL)}`,
+      ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
+      ...(conditions.length > 0 ? [`| WHERE ${conditions.join(' AND ')}`] : []),
+      `| EVAL ${versionEval},
+       vital = TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})),
+       vital_value = TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD})`,
+      versionConditions(versions),
+      `| WHERE vital == ${escapeStringValue(CORE_WEB_VITAL.lcp)} AND vital_value IS NOT NULL`,
+      `| STATS p75 = PERCENTILE(vital_value, 75) BY ${bucketBy(interval)}, ${VERSION_COLUMN}`,
+      `| SORT bucket`,
+      `| LIMIT ${MAX_SERIES_ROWS}`,
+    ].join('\n')
+  );
+};
+
+/**
+ * The page loads and JS errors of each of `versions` per bucket of `interval`, as recorded: their
+ * ratio needs no scaling by the sessions' sampling rates. Narrowed by the Overview's filters.
+ */
+export const versionErrorsTrendQuery = (
+  filters: OverviewFilters,
+  indices: DigitalExperienceIndices,
+  versions: readonly string[],
+  interval: HistogramInterval
+): ComposerQuery =>
+  withUnmappedAsNull(
+    [
+      ...kpisDocuments(filters, indices),
+      `| EVAL ${versionEval}`,
+      versionConditions(versions),
+      `| STATS page_loads = COUNT(*) WHERE is_page_load,
+       js_errors = COUNT(*) WHERE ${IS_JS_ERROR}
+       BY ${bucketBy(interval)}, ${VERSION_COLUMN}`,
+      `| SORT bucket`,
+      `| LIMIT ${MAX_SERIES_ROWS}`,
+    ].join('\n')
+  );

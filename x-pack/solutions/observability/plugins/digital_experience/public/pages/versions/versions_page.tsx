@@ -150,6 +150,7 @@ function VersionsBody({
           <VersionComparisonFlyout
             serviceName={serviceName}
             version={comparedVersion}
+            versions={versions.response?.versions}
             searchParams={noSearchParams}
             onClose={() => setComparedVersion(undefined)}
           />

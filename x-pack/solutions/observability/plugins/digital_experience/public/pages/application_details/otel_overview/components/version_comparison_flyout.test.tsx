@@ -23,6 +23,31 @@ import { VersionComparisonFlyout } from './version_comparison_flyout';
 jest.mock('../../../../hooks/use_kibana_services');
 jest.mock('../../../../hooks/use_application_data');
 jest.mock('../../../../hooks/use_application_links');
+// Tells the two requests apart, so each answers with its own response
+jest.mock('../utils/versions_request', () => ({
+  versionComparisonRequestOf: () => 'comparison',
+  versionTrendsRequestOf: () => 'trends',
+}));
+// The charts draw on a canvas; what they are given is what matters here
+jest.mock('./version_trend_charts', () => ({
+  VersionTrendCharts: ({
+    baselineVersions,
+    baselineLabel,
+  }: {
+    baselineVersions: string[];
+    baselineLabel: string;
+  }) => {
+    const { createElement } = jest.requireActual('react');
+    return createElement(
+      'div',
+      {
+        'data-test-subj': 'digitalExperienceOverviewVersionTrends',
+        'data-baseline': baselineVersions.join(','),
+      },
+      baselineLabel
+    );
+  },
+}));
 
 const metrics = (overrides: Partial<VersionMetrics> = {}): VersionMetrics => ({
   sessions: 1000,
@@ -65,24 +90,33 @@ const Providers = ({ children }: { children: React.ReactNode }) => (
 );
 
 const mockData = (data: Partial<ReturnType<typeof useApplicationData>>) =>
-  jest.mocked(useApplicationData).mockReturnValue({
-    response: undefined,
-    isLoading: false,
-    error: undefined,
-    refresh: jest.fn(),
-    ...data,
-  } as ReturnType<typeof useApplicationData>);
+  jest.mocked(useApplicationData).mockImplementation(
+    (_serviceName: string, request: unknown) =>
+      ({
+        response: undefined,
+        isLoading: false,
+        error: undefined,
+        refresh: jest.fn(),
+        ...(request === 'comparison' ? data : {}),
+      }) as ReturnType<typeof useApplicationData>
+  );
 
-const renderFlyout = (version = '4.13.0') =>
+const renderFlyout = (
+  version = '4.13.0',
+  props: Partial<React.ComponentProps<typeof VersionComparisonFlyout>> = {}
+) =>
   render(
     <VersionComparisonFlyout
       serviceName="storefront-web"
       version={version}
       searchParams={{}}
       onClose={jest.fn()}
+      {...props}
     />,
     { wrapper: Providers }
   );
+
+const baselinePicker = () => screen.getByTestId('digitalExperienceOverviewVersionBaseline');
 
 const sessionsHref = jest.fn(
   (query: { appVersion?: string } = {}) => `/sessions?appVersion=${query.appVersion}`
@@ -245,17 +279,104 @@ describe('VersionComparisonFlyout', () => {
 
     renderFlyout();
 
-    expect(screen.queryByTestId('digitalExperienceOverviewVersionBaseline-previous')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceOverviewVersionBaseline')).toBeNull();
     expect(
       screen.getByTestId('digitalExperienceOverviewVersionComparisonTable')
     ).toBeInTheDocument();
+  });
+
+  it('offers the previous version, all previous ones and the other versions of the table', () => {
+    mockData({ response: RESPONSE });
+
+    renderFlyout('4.13.0', {
+      versions: [
+        rowOf('4.14.0-canary', Date.UTC(2026, 11, 9)),
+        rowOf('4.13.0', Date.UTC(2026, 11, 8)),
+        rowOf('4.12.0', Date.UTC(2026, 11, 1)),
+        rowOf('4.11.0', Date.UTC(2026, 10, 20)),
+      ],
+    });
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Previous version (4.12.0)',
+      'All previous versions (3)',
+      '4.14.0-canary',
+      '4.11.0',
+    ]);
+    // The charts color the previous version as the baseline
+    expect(screen.getByTestId('digitalExperienceOverviewVersionTrends')).toHaveAttribute(
+      'data-baseline',
+      '4.12.0'
+    );
+  });
+
+  it('compares with another version of the table when picked', () => {
+    mockData({ response: RESPONSE });
+    renderFlyout('4.13.0', {
+      versions: [
+        rowOf('4.13.0', Date.UTC(2026, 11, 8)),
+        rowOf('4.12.0', Date.UTC(2026, 11, 1)),
+        rowOf('4.11.0', Date.UTC(2026, 10, 20), { lcp: 3000, jsErrors: 100 }),
+      ],
+    });
+
+    fireEvent.change(baselinePicker(), { target: { value: 'version:4.11.0' } });
+
+    const table = screen.getByTestId('digitalExperienceOverviewVersionComparisonTable');
+    expect(table).toHaveTextContent('4.11.0');
+    // Same LCP and errors as 4.11.0, so no metric got clearly worse
+    expect(screen.getByTestId('digitalExperienceOverviewVersionSummary')).toHaveTextContent(
+      '2 new JS error groups'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewVersionTrends')).toHaveAttribute(
+      'data-baseline',
+      '4.11.0'
+    );
+  });
+
+  it('colors the versions of the table before it as the pooled baseline', () => {
+    mockData({ response: RESPONSE });
+    renderFlyout('4.13.0', {
+      versions: [
+        rowOf('4.14.0', Date.UTC(2026, 11, 9)),
+        rowOf('4.13.0', Date.UTC(2026, 11, 8)),
+        rowOf('4.12.0', Date.UTC(2026, 11, 1)),
+        rowOf('4.11.0', Date.UTC(2026, 10, 20)),
+      ],
+    });
+
+    fireEvent.change(baselinePicker(), { target: { value: 'all' } });
+
+    expect(screen.getByTestId('digitalExperienceOverviewVersionTrends')).toHaveAttribute(
+      'data-baseline',
+      '4.11.0,4.12.0'
+    );
+  });
+
+  it('closes from the footer, and links to the dashboard where there is one to open', () => {
+    mockData({ response: RESPONSE });
+    const onClose = jest.fn();
+    const { unmount } = renderFlyout('4.13.0', { onClose, dashboardHref: '/versions' });
+
+    expect(
+      screen.getByTestId('digitalExperienceOverviewVersionComparisonDashboardLink')
+    ).toHaveAttribute('href', '/versions');
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewVersionComparisonClose'));
+    expect(onClose).toHaveBeenCalled();
+    unmount();
+
+    // On the versions page, which is the dashboard
+    renderFlyout();
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewVersionComparisonDashboardLink')
+    ).toBeNull();
   });
 
   it('compares with all the versions before it when asked', () => {
     mockData({ response: RESPONSE });
     renderFlyout();
 
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewVersionBaseline-all'));
+    fireEvent.change(baselinePicker(), { target: { value: 'all' } });
 
     // 3.0 s against 2.95 s is 1.7% more, within the noise
     expect(screen.getByTestId('digitalExperienceOverviewVersionVerdict-lcp')).toHaveTextContent(
@@ -312,8 +433,11 @@ describe('VersionComparisonFlyout', () => {
 
     renderFlyout();
 
-    // The selector stays, with the pooled baseline selected and the previous one disabled
-    expect(screen.getByTestId('digitalExperienceOverviewVersionBaseline-previous')).toBeDisabled();
+    // The pooled baseline is what there is: no choice, and the table compares with it
+    expect(screen.queryByTestId('digitalExperienceOverviewVersionBaseline')).toBeNull();
+    expect(screen.getByTestId('digitalExperienceOverviewVersionComparisonTable')).toHaveTextContent(
+      'All previous'
+    );
     expect(
       screen.getByTestId('digitalExperienceOverviewVersionComparisonTable')
     ).toBeInTheDocument();

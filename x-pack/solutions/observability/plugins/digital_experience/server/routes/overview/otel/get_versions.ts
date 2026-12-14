@@ -13,6 +13,8 @@ import type {
   VersionComparisonResponse,
   VersionMetrics,
   VersionRow,
+  VersionTrendPoint,
+  VersionTrendsResponse,
   VersionsResponse,
 } from '../../../../common/types/versions';
 import {
@@ -24,6 +26,7 @@ import {
   type VersionIdentity,
 } from '../../../../common/versions';
 import { runEsql } from '../../../lib/esql';
+import { getHistogramInterval } from '../../../lib/helpers/time_series';
 import { sortEnvironments } from '../../../lib/helpers/environment';
 import { pickerEnvironments } from '../../../lib/otel/environments';
 import type { ApplicationSearch } from '../../application_tab_route';
@@ -33,11 +36,15 @@ import {
   MAX_VERSIONS,
   NEW_ERROR_GROUPS_ROWS,
   newErrorGroupsQuery,
+  versionErrorsTrendQuery,
+  versionLcpTrendQuery,
   versionCountsQuery,
   versionVitalsQuery,
   versionsFirstSeenQuery,
   type NewErrorGroupRow,
   type VersionCountsRow,
+  type VersionErrorsTrendRow,
+  type VersionLcpTrendRow,
   type VersionFirstSeenRow,
   type VersionVitalsRow,
 } from './versions_query';
@@ -272,5 +279,51 @@ export const getVersionComparison = async (
     allPrevious: pooled ? { versions: previousVersions.length, metrics: pooled.metrics } : null,
     newErrorGroups: errorRows.slice(0, NEW_ERROR_GROUPS_ROWS).map(toNewErrorGroup),
     hasMoreNewErrorGroups: errorRows.length > NEW_ERROR_GROUPS_ROWS,
+  };
+};
+
+/**
+ * LCP and JS errors per page load of `versions` over the time range, in the buckets the time range
+ * gets, lined up with `timeZone`: the comparison draws them, each version a line.
+ */
+export const getVersionTrends = async (
+  search: ApplicationSearch,
+  versions: readonly string[],
+  timeZone?: string
+): Promise<VersionTrendsResponse> => {
+  const { esClient, start, end, indices } = search;
+  const filters = withoutVersionFilter(search.filters);
+  const filter = periodFilter(search, start, end);
+  const interval = getHistogramInterval(start, end);
+  const [lcpRows, errorRows] = await Promise.all([
+    runEsql<VersionLcpTrendRow>(
+      esClient,
+      'get_application_version_lcp_trend',
+      versionLcpTrendQuery(filters, indices, versions, interval),
+      filter,
+      timeZone
+    ),
+    runEsql<VersionErrorsTrendRow>(
+      esClient,
+      'get_application_version_errors_trend',
+      versionErrorsTrendQuery(filters, indices, versions, interval),
+      filter,
+      timeZone
+    ),
+  ]);
+  const pointOf = (bucket: string, version: string, value: number): VersionTrendPoint => ({
+    time: Date.parse(bucket),
+    version,
+    value,
+  });
+  return {
+    histogram: { interval, start, end },
+    lcp: lcpRows.flatMap(({ bucket, app_version: version, p75 }) =>
+      typeof p75 === 'number' ? [pointOf(bucket, version, p75)] : []
+    ),
+    jsErrorsPerLoad: errorRows.flatMap(
+      ({ bucket, app_version: version, page_loads: loads = 0, js_errors: errors = 0 }) =>
+        loads > 0 ? [pointOf(bucket, version, errors / loads)] : []
+    ),
   };
 };

@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { HistogramBuckets } from './applications';
+
 /** What one version, or a group of versions, did over the time range. */
 export interface VersionMetrics {
   /** Sessions that ran the version; scaled up by the sessions' sampling rates. */
@@ -78,4 +80,21 @@ export interface VersionComparisonResponse {
   newErrorGroups: NewErrorGroup[];
   /** Whether more groups than `newErrorGroups` are new in the version. */
   hasMoreNewErrorGroups: boolean;
+}
+
+/** One version's value in one time bucket. */
+export interface VersionTrendPoint {
+  /** The bucket's start, in epoch milliseconds. */
+  time: number;
+  version: string;
+  value: number;
+}
+
+/** LCP and JS errors per page load of some versions over the time range, in `histogram`'s buckets. */
+export interface VersionTrendsResponse {
+  histogram: HistogramBuckets;
+  /** The 75th percentile of LCP, in milliseconds, of the buckets with a sample. */
+  lcp: VersionTrendPoint[];
+  /** Of the buckets with a page load, of the recorded sessions. */
+  jsErrorsPerLoad: VersionTrendPoint[];
 }

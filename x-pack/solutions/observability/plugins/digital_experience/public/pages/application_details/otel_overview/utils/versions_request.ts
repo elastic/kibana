@@ -8,6 +8,7 @@
 import type { OverviewSearchParams } from '../../../../../common/overview_filters';
 import type {
   VersionComparisonResponse,
+  VersionTrendsResponse,
   VersionsResponse,
 } from '../../../../../common/types/versions';
 import type { ApplicationRequest } from '../../../../hooks/use_application_data';
@@ -44,5 +45,24 @@ export const versionComparisonRequestOf = (
     apiClient.fetch(
       'GET /internal/digital_experience/applications/{serviceName}/overview/versions/comparison',
       { signal, params: { path, query: { ...query, ...searchParams, version } } }
+    );
+};
+
+/** The request for LCP and JS errors per page load of `versions` over time, narrowed by `searchParams`. */
+export const versionTrendsRequestOf = (
+  searchParams: OverviewSearchParams,
+  versions: readonly string[],
+  timeZone: string
+): ApplicationRequest<VersionTrendsResponse> => {
+  return (apiClient, { signal, params: { path, query } }) =>
+    apiClient.fetch(
+      'GET /internal/digital_experience/applications/{serviceName}/overview/versions/trends',
+      {
+        signal,
+        params: {
+          path,
+          query: { ...query, ...searchParams, timeZone, versions: JSON.stringify(versions) },
+        },
+      }
     );
 };

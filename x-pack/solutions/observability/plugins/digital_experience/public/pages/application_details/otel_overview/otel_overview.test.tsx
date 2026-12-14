@@ -123,6 +123,8 @@ const VERSIONS_ENDPOINT =
 
 const VERSION_COMPARISON_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/versions/comparison';
+const VERSION_TRENDS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions/trends';
 
 const USAGE_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/usage';
 
@@ -159,6 +161,13 @@ const respondWith = (pageLoads: number) => async (endpoint: string) => {
   }
   if (endpoint === VERSIONS_ENDPOINT) {
     return VERSIONS_RESPONSE;
+  }
+  if (endpoint === VERSION_TRENDS_ENDPOINT) {
+    return {
+      histogram: { interval: { value: 600, unit: 's' }, start: 0, end: 3_600_000 },
+      lcp: [],
+      jsErrorsPerLoad: [],
+    };
   }
   if (endpoint === VERSION_COMPARISON_ENDPOINT) {
     return VERSION_COMPARISON_RESPONSE;

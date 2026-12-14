@@ -10,7 +10,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { getVersionComparison, getVersions } from './get_versions';
+import { getVersionComparison, getVersionTrends, getVersions } from './get_versions';
 import { MAX_VERSIONS } from './versions_query';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -472,6 +472,53 @@ describe('getVersionComparison', () => {
       allPrevious: null,
       newErrorGroups: [],
       hasMoreNewErrorGroups: false,
+    });
+  });
+});
+
+describe('getVersionTrends', () => {
+  const answer = (client: ReturnType<typeof createTracedEsClientMock>['client']) =>
+    client.esql.query.mockImplementation(((request: EsqlRequest) =>
+      Promise.resolve(
+        esqlResponse(
+          request.query.includes('p75 = PERCENTILE')
+            ? [
+                { bucket: isoOf(START), app_version: '1.0.0', p75: 2400 },
+                { bucket: isoOf(START + 600_000), app_version: '1.1.0', p75: null },
+              ]
+            : [
+                { bucket: isoOf(START), app_version: '1.0.0', page_loads: 20, js_errors: 1 },
+                { bucket: isoOf(START), app_version: '1.1.0', page_loads: 0, js_errors: 3 },
+              ]
+        )
+      )) as never);
+
+  it('returns each version per bucket, leaving out the buckets with nothing to show', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    answer(client);
+
+    const trends = await getVersionTrends(search(esClient), ['1.0.0', '1.1.0'], 'Europe/Berlin');
+
+    expect(trends.histogram).toMatchObject({ start: START, end: END });
+    expect(trends.lcp).toEqual([{ time: START, version: '1.0.0', value: 2400 }]);
+    // Errors without a page load have no rate
+    expect(trends.jsErrorsPerLoad).toEqual([{ time: START, version: '1.0.0', value: 0.05 }]);
+  });
+
+  it('asks for the given versions only, bucketed in the time zone', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    answer(client);
+
+    await getVersionTrends(search(esClient), ['1.0.0', '1.1.0'], 'Europe/Berlin');
+
+    const requests = client.esql.query.mock.calls.map(
+      ([request]) => request as EsqlRequest & { time_zone?: string }
+    );
+    expect(requests).toHaveLength(2);
+    requests.forEach((request) => {
+      expect(request.query).toContain('IN ("1.0.0", "1.1.0")');
+      expect(request.query).toContain('TBUCKET(');
+      expect(request.time_zone).toBe('Europe/Berlin');
     });
   });
 });

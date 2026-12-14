@@ -11,6 +11,9 @@ import { isRolloutAfter } from './release_markers';
 import { TOP_ROWS } from './top_rows';
 import type { VersionMetrics } from './types/versions';
 
+/** The most versions the trends of a comparison ask for: the table's and the compared one. */
+export const MAX_TREND_VERSIONS = 20;
+
 /** The busiest versions the table keeps. */
 export const BUSIEST_VERSION_ROWS = TOP_ROWS;
 

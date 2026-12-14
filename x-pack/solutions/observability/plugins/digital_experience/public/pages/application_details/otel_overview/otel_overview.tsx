@@ -592,6 +592,8 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         <VersionComparisonFlyout
           serviceName={serviceName}
           version={comparedVersion}
+          versions={versions.response?.versions}
+          dashboardHref={versionsHref}
           searchParams={searchParams}
           onClose={() => setComparedVersion(undefined)}
         />
