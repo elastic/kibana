@@ -17,10 +17,14 @@ const workflow = (message: string) => `steps:
 `;
 
 describe('assertGlobalWorkflowUsesNoSecrets', () => {
-  it('refuses a workflow shared across all spaces that uses a secret', () => {
+  it.each([
+    '{{ secrets.token }}',
+    // A YAML escape that spells `secrets` once decoded.
+    '{{ \\u0073ecrets.token }}',
+  ])('refuses a workflow shared across all spaces that uses a secret, as in %s', (message) => {
     expect(() =>
       assertGlobalWorkflowUsesNoSecrets({
-        yaml: workflow('{{ secrets.token }}'),
+        yaml: workflow(message),
         spaceId: GLOBAL_WORKFLOW_SPACE_ID,
       })
     ).toThrow(
