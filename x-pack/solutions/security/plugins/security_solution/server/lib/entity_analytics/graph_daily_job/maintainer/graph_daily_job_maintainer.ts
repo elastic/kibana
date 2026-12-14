@@ -31,6 +31,7 @@ import {
 import { listCrownJewels } from '../../blast_radius/crown_jewels';
 import { WALKED_KINDS } from '../../blast_radius/walked_kinds';
 import { newGraphReadStats, toGraphScan, toWholeGraphReader } from '../read_whole_graph';
+import { startRunRecord, type Algorithm, type RunRecord } from '../run_record';
 import {
   resultsOfWholeGraph,
   runDocument,
@@ -66,6 +67,8 @@ interface JobContext {
   readonly runId: string;
   /** Called at each step's end, where the job holds the most. */
   readonly sampleMemory: () => void;
+  /** The run's measurements, when the logger is at debug. */
+  readonly record?: RunRecord;
 }
 
 /** The run document's names for the job's steps. */
@@ -76,6 +79,31 @@ const STEP_FIELDS: Readonly<Record<DailyStep, string>> = {
   clusters: 'clusters',
   'peer-groups': 'peer_groups',
   components: 'components',
+};
+
+/** The algorithms each step serves. The fixes' first round counts the choke points too. */
+const STEP_ALGORITHMS: Readonly<Record<DailyStep, readonly Algorithm[]>> = {
+  'crown-jewel-walks': ['A2'],
+  fixes: ['A3', 'A7'],
+  'risk-propagation': ['A4'],
+  clusters: ['A5'],
+  'peer-groups': ['A6'],
+  components: ['A8'],
+};
+
+/** The algorithms that read only what reaches a crown jewel, and the ones that read every entity. */
+const CROWN_JEWEL_ALGORITHMS: readonly Algorithm[] = ['A2', 'A3', 'A7'];
+const WHOLE_GRAPH_ALGORITHMS: readonly Algorithm[] = ['A4', 'A5', 'A6', 'A8'];
+
+/** The algorithms each job of a pass over the graph serves. The ids are read once for all of them. */
+const PASS_JOB_ALGORITHMS: Readonly<
+  Record<SharedPassesStep['jobs'][number], readonly Algorithm[]>
+> = {
+  ids: WHOLE_GRAPH_ALGORITHMS,
+  risk: ['A4'],
+  clusters: ['A5'],
+  peers: ['A6'],
+  components: ['A8'],
 };
 
 const round = (seconds: number): number => Math.round(seconds * 1000) / 1000;
@@ -100,6 +128,7 @@ const computeInMemory = async ({
   relationshipsFormat,
   runId,
   sampleMemory,
+  record,
 }: JobContext): Promise<Computed> => {
   const { requestsInFlight, maxEntities, maxRelationshipsRead, fixes, passes, riskTolerance } =
     config;
@@ -110,12 +139,31 @@ const computeInMemory = async ({
     kinds: WALKED_KINDS,
     requestsInFlight,
     signal,
+    onSearch: record?.search,
   });
-  const read = await readGraph(toWholeGraphReader(reader, stats), {
-    maxNodes: maxEntities,
-    maxEdgesRead: maxRelationshipsRead,
-  });
+  const whole = toWholeGraphReader(reader, stats);
+  const read = await readGraph(
+    {
+      readNodes: async (limits) => {
+        const nodes = await whole.readNodes(limits);
+        record?.endStep('readEntities', { kind: 'read', counts: { entities: stats.entities } });
+        return nodes;
+      },
+      readEdges: async (nodes, limits) => {
+        const edges = await whole.readEdges(nodes, limits);
+        record?.endStep('readRelationships', {
+          kind: 'read',
+          counts: { relationshipsRead: stats.relationshipsRead },
+        });
+        return edges;
+      },
+    },
+    { maxNodes: maxEntities, maxEdgesRead: maxRelationshipsRead }
+  );
   sampleMemory();
+  // What the read took beyond its two scans: building the neighbor arrays.
+  record?.endStep('buildGraph', { kind: 'processing' });
+  record?.endPhase('read');
   const readSeconds = secondsSince(startedAt);
   const readCounts = { entities: stats.entities, relationshipsRead: stats.relationshipsRead };
   if (read.outcome === 'cap') return { outcome: 'cap', counts: readCounts };
@@ -139,8 +187,12 @@ const computeInMemory = async ({
       seconds[STEP_FIELDS[step]] = round(stepSeconds);
       sampleMemory();
       logger.debug(`Graph daily job run ${runId} ${step}: ${stepSeconds.toFixed(1)} s`);
+      record?.endStep(step, { kind: 'processing', algorithms: STEP_ALGORITHMS[step] });
     },
+    // Between walks, passes and rounds, where a step holds the most.
+    tick: record?.sample,
   });
+  record?.endPhase('compute');
   // The graph was read within the same caps, so the job can't pass them.
   if (job.outcome === 'cap') return { outcome: 'cap', counts: readCounts };
   return {
@@ -169,6 +221,7 @@ const computeInPasses = async ({
   relationshipsFormat,
   runId,
   sampleMemory,
+  record,
 }: JobContext): Promise<Computed> => {
   const { requestsInFlight, maxEntities, maxRelationshipsRead, fixes, passes, riskTolerance } =
     config;
@@ -176,15 +229,28 @@ const computeInPasses = async ({
   const seconds: Record<string, number> = {};
 
   const crownJewelIds = await listCrownJewels(crudClient);
+  record?.endStep('crownJewels', {
+    kind: 'read',
+    algorithms: CROWN_JEWEL_ALGORITHMS,
+    counts: { crownJewels: crownJewelIds.length },
+  });
+  record?.endPhase('crownJewels');
   if (crownJewelIds.length === 0) return { outcome: 'no_crown_jewels', counts: {} };
 
   let at = performance.now();
   const walk = await relationshipsClient.withReader(
-    { format: relationshipsFormat, kinds: WALKED_KINDS, requestsInFlight, signal },
+    {
+      format: relationshipsFormat,
+      kinds: WALKED_KINDS,
+      requestsInFlight,
+      signal,
+      onSearch: record?.search,
+    },
     (reader) =>
       readReachingGraph(toEdgeReader(reader), crownJewelIds, {
         maxEdgesRead: maxRelationshipsRead,
         signal,
+        onHop: record?.hop,
       })
   );
   seconds.walk = round(secondsSince(at));
@@ -194,6 +260,8 @@ const computeInPasses = async ({
     walkHops: walk.hops,
     walkRelationshipsRead: walk.edgesRead,
   };
+  record?.endStep('walk', { kind: 'read', algorithms: CROWN_JEWEL_ALGORITHMS, counts: walkCounts });
+  record?.endPhase('walk');
   if (walk.outcome === 'cap') return { outcome: 'cap', counts: walkCounts };
 
   const crownJewels = await crownJewelJob(walk.graph, undefined, {
@@ -203,18 +271,27 @@ const computeInPasses = async ({
       seconds[STEP_FIELDS[step]] = round(stepSeconds);
       sampleMemory();
       logger.debug(`Graph daily job run ${runId} ${step}: ${stepSeconds.toFixed(1)} s`);
+      record?.endStep(step, { kind: 'processing', algorithms: STEP_ALGORITHMS[step] });
     },
+    // Between walks and rounds, where a step holds the most.
+    tick: record?.sample,
   });
+  record?.endPhase('compute');
 
   at = performance.now();
   let entities = 0;
   let whole;
   try {
     whole = await relationshipsClient.withEntityRowsReader(
-      { kinds: WALKED_KINDS, requestsInFlight, signal },
+      { kinds: WALKED_KINDS, requestsInFlight, signal, onSearch: record?.search },
       async (rows) => {
         // Counted first: the tables are sized once, and a space past the cap isn't read at all.
         entities = await rows.countEntities();
+        record?.endStep('countEntities', {
+          kind: 'read',
+          algorithms: WHOLE_GRAPH_ALGORITHMS,
+          counts: { entities },
+        });
         if (entities > maxEntities) return undefined;
         return sharedPasses(
           toGraphScan(rows),
@@ -223,11 +300,18 @@ const computeInPasses = async ({
             capacity: entities,
             maxLinks: maxRelationshipsRead,
             budget,
-            onStep: ({ step, seconds: stepSeconds, links = 0 }) => {
+            onStep: ({ step, seconds: stepSeconds, readSeconds, links = 0, ...pass }) => {
               sampleMemory();
               logger.debug(
                 `Graph daily job run ${runId} ${step}: ${stepSeconds.toFixed(1)} s, ${links} relationships`
               );
+              // A pass waits for its read and works on the rows in turn: the wait is told apart.
+              record?.endStep(step, {
+                kind: 'processing',
+                algorithms: [...new Set(pass.jobs.flatMap((job) => PASS_JOB_ALGORITHMS[job]))],
+                readSeconds,
+                counts: { ...pass, links },
+              });
             },
           }
         );
@@ -240,6 +324,7 @@ const computeInPasses = async ({
       counts: { ...walkCounts, entities, relationshipsRead: error.linksRead },
     };
   }
+  record?.endPhase('passes');
   if (!whole) return { outcome: 'cap', counts: { ...walkCounts, entities } };
   seconds.passes = round(secondsSince(at));
 
@@ -292,17 +377,24 @@ export const createGraphDailyJobMaintainer =
       `Graph daily job run ${run.runId} started in ${mode} mode, relationships setting ${relationshipsFormat}`
     );
 
+    // Measurement only: nothing unless the logger is at debug.
+    const record = startRunRecord({ runId: run.runId, namespace, mode, settings: config, logger });
+
     // The most memory the Kibana process held at any step end.
     let rssPeakBytes = process.memoryUsage.rss();
     const sampleMemory = (): void => {
       rssPeakBytes = Math.max(rssPeakBytes, process.memoryUsage.rss());
     };
 
-    const finish = (lastRun: RunResult): MaintainerState => {
+    const finish = (
+      lastRun: RunResult,
+      reportedSeconds?: Partial<Record<Algorithm, number>>
+    ): MaintainerState => {
       const durationSeconds = Math.round(secondsSince(startedAt));
       logger.info(
         `Graph daily job run ${run.runId} ended: ${JSON.stringify({ ...lastRun, durationSeconds })}`
       );
+      record?.finish({ relationships: relationshipsFormat, ...lastRun }, reportedSeconds);
       return {
         lastRun: {
           runId: run.runId,
@@ -322,6 +414,7 @@ export const createGraphDailyJobMaintainer =
         relationshipsFormat,
         runId: run.runId,
         sampleMemory,
+        record,
       };
       const computed = await (mode === 'memory'
         ? computeInMemory(context)
@@ -333,7 +426,12 @@ export const createGraphDailyJobMaintainer =
       const computedAt = performance.now();
 
       const write = { esClient, namespace, requestsInFlight, signal };
-      const written = await writeDailyResults(write, results, run);
+      const written = await writeDailyResults(
+        write,
+        results,
+        run,
+        record && ((step) => record.endStep(step, { kind: 'write' }))
+      );
       sampleMemory();
       const writeSeconds = secondsSince(computedAt);
 
@@ -349,15 +447,23 @@ export const createGraphDailyJobMaintainer =
         memory: { rss_peak_bytes: rssPeakBytes },
         settings: config,
       });
-      return finish({
-        outcome: 'completed',
-        ...counts,
-        entitiesReaching: results.crownJewels.reach.nodesWithRecords(),
-        entitiesWritten: written.entitiesWritten,
-        entitiesCleared: written.entitiesCleared,
-      });
+      record?.endStep('writeSummaries', { kind: 'write' });
+      record?.endPhase('writeBack');
+      // The choke points are counted inside the fixes' first round: their own time, per crown jewel.
+      const chokePointsMs = results.crownJewels.chokePoints?.reduce((ms, row) => ms + row.ms, 0);
+      return finish(
+        {
+          outcome: 'completed',
+          ...counts,
+          entitiesReaching: results.crownJewels.reach.nodesWithRecords(),
+          entitiesWritten: written.entitiesWritten,
+          entitiesCleared: written.entitiesCleared,
+        },
+        chokePointsMs === undefined ? undefined : { A3: chokePointsMs / 1000 }
+      );
     } catch (error) {
       logger.error(`Graph daily job run ${run.runId} failed: ${error.message}`);
+      record?.finish({ outcome: 'failed', error: error.message });
       throw error;
     }
   };

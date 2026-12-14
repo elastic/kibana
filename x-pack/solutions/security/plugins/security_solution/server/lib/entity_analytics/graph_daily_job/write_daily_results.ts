@@ -346,17 +346,22 @@ const writeEntities = async (
   }
 };
 
-/** Writes every entity's results, then removes what only an older run wrote. */
+/**
+ * Writes every entity's results, then removes what only an older run wrote. `onStep` is told as
+ * each of the two ends, for a caller that times them.
+ */
 export const writeDailyResults = async (
   context: WriteContext,
   results: GraphJobResults,
-  run: { runId: string; timestamp: string }
+  run: { runId: string; timestamp: string },
+  onStep?: (step: 'writeDetails' | 'clearOlderRuns') => void
 ): Promise<WriteDailyResultsResult> => {
   const { esClient, namespace, signal } = context;
   const index = getGraphDailyJobIndexName(namespace);
   await ensureIndex(esClient, index, ENTITY_MAPPINGS, signal);
 
   const entitiesWritten = await writeEntities(context, index, entityDocuments(results, run));
+  onStep?.('writeDetails');
 
   await esClient.indices.refresh({ index }, { signal });
   const { deleted = 0 } = await esClient.deleteByQuery(
@@ -368,6 +373,7 @@ export const writeDailyResults = async (
     },
     { signal }
   );
+  onStep?.('clearOlderRuns');
   return { entitiesWritten, entitiesCleared: deleted };
 };
 
