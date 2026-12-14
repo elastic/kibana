@@ -1053,6 +1053,33 @@ export default ({ getService }: FtrProviderContext): void => {
             postedCase.id
           );
         });
+
+        it('400s a cross-space alert when the user has no read access to the alerts index', async () => {
+          const postedCase = await createCase(
+            supertest,
+            {
+              ...postCaseReq,
+              settings: { syncAlerts: false, extractObservables: false },
+            },
+            200,
+            superUserSpace1Auth
+          );
+
+          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const alert = signals.hits.hits[0];
+
+          await bulkCreateAttachmentsAndRefreshIndex({
+            caseId: postedCase.id,
+            alerts: [{ id: alert._id!, index: alert._index }],
+            expectedHttpCode: 400,
+            auth: { user: secSolutionOnlyReadNoIndexAlerts, space: 'space1' },
+          });
+
+          const unchangedAlert = await getSecuritySolutionAlerts(supertest, [alert._id!]);
+          expect(unchangedAlert.hits.hits[0]._source?.[ALERT_CASE_IDS] ?? []).not.contain(
+            postedCase.id
+          );
+        });
       });
 
       describe('observability', () => {
