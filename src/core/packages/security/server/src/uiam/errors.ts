@@ -21,3 +21,9 @@ export const isMissingApiKey = (response: InvalidateAPIKeyResult | null): boolea
  */
 export const isRevokedApiKey = (response: InvalidateAPIKeyResult | null): boolean =>
   response?.error_details?.some((d) => d.code === UIAM_ERROR_CODES.APIKEY_REVOKED) ?? false;
+
+/**
+ * Checks whether the UIAM invalidation response indicates the API key has expired.
+ */
+export const isExpiredApiKey = (response: InvalidateAPIKeyResult | null): boolean =>
+  response?.error_details?.some((d) => d.code === UIAM_ERROR_CODES.APIKEY_EXPIRED) ?? false;
