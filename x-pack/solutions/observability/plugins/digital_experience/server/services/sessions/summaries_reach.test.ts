@@ -17,6 +17,7 @@ import {
   SESSIONS_VERSION,
 } from '../../../common/sessions';
 import { getMobileComparisonFrom, getSummariesReach } from './summaries_reach';
+import { CROSS_PROJECT_INDICES, LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 
 const CHECKPOINT = '2026-11-20T15:28:00.000Z';
 const MINUTE = 60 * 1000;
@@ -49,10 +50,12 @@ describe('getSummariesReach', () => {
   it('is the checkpoint of the browser summaries task, with the lag threshold of its schedule', async () => {
     withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: OLDEST_WEEK });
 
+    // Three missed runs plus the 3 minutes the ingest watermark may wait.
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
-      lagThresholdMs: 5 * MINUTE,
+      lagThresholdMs: 6 * MINUTE,
       from: LOOKBACK_FROM,
+      summarizedFrom: null,
     });
     expect(taskManager.get).toHaveBeenCalledWith(SESSIONS_TASK_ID);
   });
@@ -63,13 +66,15 @@ describe('getSummariesReach', () => {
       checkpoint: CHECKPOINT,
       summariesFrom: OLDEST_WEEK,
     });
-    expect(await getMobileComparisonFrom(taskManager, logger, Date.parse(CHECKPOINT))).toBe(
-      LOOKBACK_FROM
-    );
+    expect(
+      await getMobileComparisonFrom(taskManager, logger, Date.parse(CHECKPOINT), LOCAL_INDICES)
+    ).toBe(LOOKBACK_FROM);
     expect(taskManager.get).toHaveBeenCalledWith(MOBILE_SESSIONS_TASK_ID);
 
     withTask({ version: MOBILE_SESSIONS_VERSION - 1, checkpoint: CHECKPOINT });
-    expect(await getMobileComparisonFrom(taskManager, logger, Date.parse(CHECKPOINT))).toBeNull();
+    expect(
+      await getMobileComparisonFrom(taskManager, logger, Date.parse(CHECKPOINT), LOCAL_INDICES)
+    ).toBeNull();
   });
 
   it('compares the mobile periods only while the summaries reach the end within their lag threshold', async () => {
@@ -81,16 +86,94 @@ describe('getSummariesReach', () => {
     const checkpoint = Date.parse(CHECKPOINT);
 
     // A minute and the full 5 minute threshold behind: their usual lag
-    expect(await getMobileComparisonFrom(taskManager, logger, checkpoint + MINUTE)).toBe(
-      LOOKBACK_FROM
-    );
-    expect(await getMobileComparisonFrom(taskManager, logger, checkpoint + 5 * MINUTE)).toBe(
-      LOOKBACK_FROM
-    );
+    expect(
+      await getMobileComparisonFrom(taskManager, logger, checkpoint + MINUTE, LOCAL_INDICES)
+    ).toBe(LOOKBACK_FROM);
+    expect(
+      await getMobileComparisonFrom(taskManager, logger, checkpoint + 5 * MINUTE, LOCAL_INDICES)
+    ).toBe(LOOKBACK_FROM);
     // A stalled task: the current period would miss sessions the previous one has
     expect(
-      await getMobileComparisonFrom(taskManager, logger, checkpoint + 5 * MINUTE + 1)
+      await getMobileComparisonFrom(taskManager, logger, checkpoint + 5 * MINUTE + 1, LOCAL_INDICES)
     ).toBeNull();
+  });
+
+  it("does not compare the mobile periods with remote clusters searched, whose summaries the task's reach says nothing of", async () => {
+    withTask({
+      version: MOBILE_SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: OLDEST_WEEK,
+    });
+    const end = Date.parse(CHECKPOINT);
+
+    expect(
+      await getMobileComparisonFrom(taskManager, logger, end, resolveIndices(['eu-west']))
+    ).toBeNull();
+    expect(
+      await getMobileComparisonFrom(taskManager, logger, end, CROSS_PROJECT_INDICES)
+    ).toBeNull();
+    expect(taskManager.get).not.toHaveBeenCalled();
+  });
+
+  describe('where the mobile summaries really start', () => {
+    const checkpoint = Date.parse(CHECKPOINT);
+    const mobileTask = (summarizedFrom: number | undefined, oldestWeek: number) =>
+      withTask({
+        version: MOBILE_SESSIONS_VERSION,
+        checkpoint: CHECKPOINT,
+        summariesFrom: new Date(oldestWeek).toISOString(),
+        ...(summarizedFrom === undefined
+          ? {}
+          : { summarizedFrom: new Date(summarizedFrom).toISOString() }),
+      });
+
+    it('reaches back past the lookback for a task that has run for longer', async () => {
+      mobileTask(NOW - 40 * DAY, NOW - 42 * DAY);
+
+      expect(await getMobileComparisonFrom(taskManager, logger, checkpoint, LOCAL_INDICES)).toBe(
+        NOW - 40 * DAY
+      );
+      expect(
+        await getMobileComparisonFrom(taskManager, logger, checkpoint, LOCAL_INDICES)
+      ).toBeLessThan(LOOKBACK_FROM);
+    });
+
+    it('starts at the oldest week plus a session when it is later than the task start', async () => {
+      const week = NOW - 10 * DAY;
+      mobileTask(NOW - 40 * DAY, week);
+
+      expect(await getMobileComparisonFrom(taskManager, logger, checkpoint, LOCAL_INDICES)).toBe(
+        week + SESSIONS_MAX_SESSION_MS
+      );
+    });
+
+    it('is null while the summaries lag past their threshold', async () => {
+      mobileTask(NOW - 40 * DAY, NOW - 42 * DAY);
+
+      expect(
+        await getMobileComparisonFrom(
+          taskManager,
+          logger,
+          checkpoint + 5 * MINUTE + 1,
+          LOCAL_INDICES
+        )
+      ).toBeNull();
+    });
+
+    it('falls back to the lookback for a task without a start, and leaves the browser reach alone', async () => {
+      mobileTask(undefined, NOW - 42 * DAY);
+      expect(await getMobileComparisonFrom(taskManager, logger, checkpoint, LOCAL_INDICES)).toBe(
+        LOOKBACK_FROM
+      );
+
+      withTask({
+        version: SESSIONS_VERSION,
+        checkpoint: CHECKPOINT,
+        summariesFrom: new Date(NOW - 42 * DAY).toISOString(),
+        summarizedFrom: new Date(NOW - 40 * DAY).toISOString(),
+      });
+      expect(await getSummariesReach(taskManager, logger)).toMatchObject({ from: LOOKBACK_FROM });
+    });
   });
 
   it('allows a task that runs less often to lag further', async () => {
@@ -99,11 +182,12 @@ describe('getSummariesReach', () => {
       '5m'
     );
 
-    // Three missed runs plus the sync delay.
+    // Three missed runs plus the ingest watermark's 3 minutes.
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
-      lagThresholdMs: 16 * MINUTE,
+      lagThresholdMs: 18 * MINUTE,
       from: LOOKBACK_FROM,
+      summarizedFrom: null,
     });
   });
 
