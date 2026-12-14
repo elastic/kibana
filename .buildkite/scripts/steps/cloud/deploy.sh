@@ -14,7 +14,7 @@ ECCTL_LOGS=$(mktemp --suffix ".json")
 
 # PleXus proof of concept: the Kibana size under test. The graph daily job is run in each of 8192,
 # 4096, 2048 and 1024 in turn; an update applies this size to a deployment that already exists.
-KIBANA_MEMORY_SIZE=${KIBANA_MEMORY_SIZE:-4096}
+KIBANA_MEMORY_SIZE=${KIBANA_MEMORY_SIZE:-8192}
 case "$KIBANA_MEMORY_SIZE" in
   1024|2048|4096|8192)
     echo "--- Kibana node memory size: ${KIBANA_MEMORY_SIZE}MB"
@@ -38,10 +38,11 @@ case "$ES_ZONE_COUNT" in
     ;;
 esac
 
-# PleXus proof of concept: a 64 GB hot node in each zone, for test graphs of 10 million entities
-# read beside ingest. The size is per zone. An update applies it to a deployment that already
-# exists, which moves its data to the new nodes.
-ES_HOT_TIER_MEMORY_SIZE=${ES_HOT_TIER_MEMORY_SIZE:-65536}
+# PleXus proof of concept: the Elasticsearch size under test, per zone. The graph daily job ran on
+# a 64 GB hot node in each zone (65536) and now runs on an 8 GB one, the size of a small customer.
+# An update applies it to a deployment that already exists, which moves its data to the new nodes:
+# the data must fit their disks first.
+ES_HOT_TIER_MEMORY_SIZE=${ES_HOT_TIER_MEMORY_SIZE:-8192}
 case "$ES_HOT_TIER_MEMORY_SIZE" in
   1024|2048|4096|8192|16384|32768|65536)
     echo "--- Elasticsearch hot tier memory size: ${ES_HOT_TIER_MEMORY_SIZE}MB"
