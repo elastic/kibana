@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { MAX_BULK_DELETE_ATTACHMENTS } from '../../constants';
+import {
+  MAX_BULK_DELETE_ATTACHMENTS,
+  MAX_OBSERVABLES_PER_CASE,
+  OBSERVABLE_ID_MAX_LENGTH,
+} from '../../constants';
 import { AddAlertsStepTypeId, addAlertsStepCommonDefinition } from './add_alerts';
 import { AddEventsStepTypeId, addEventsStepCommonDefinition } from './add_events';
 import { AddObservablesStepTypeId, addObservablesStepCommonDefinition } from './add_observables';
@@ -48,6 +52,7 @@ import {
   BulkDeleteObservablesStepTypeId,
   bulkDeleteObservablesStepCommonDefinition,
 } from './bulk_delete_observables';
+import { GetObservablesStepTypeId, getObservablesStepCommonDefinition } from './get_observables';
 import { GetCasesStepTypeId, getCasesStepCommonDefinition } from './get_cases';
 import { PushCasesStepTypeId, pushCasesStepCommonDefinition } from './push_cases';
 import {
@@ -79,6 +84,8 @@ import {
   deleteAttachmentsOutputFixture,
   bulkDeleteObservablesInputFixture,
   bulkDeleteObservablesOutputFixture,
+  getObservablesInputFixture,
+  getObservablesOutputFixture,
   getCasesInputFixture,
   getCasesOutputFixture,
   pushCasesInputFixture,
@@ -209,6 +216,12 @@ const stepDefinitions = [
     output: bulkDeleteObservablesOutputFixture,
   },
   {
+    typeId: GetObservablesStepTypeId,
+    definition: getObservablesStepCommonDefinition,
+    input: getObservablesInputFixture,
+    output: getObservablesOutputFixture,
+  },
+  {
     typeId: GetCasesStepTypeId,
     definition: getCasesStepCommonDefinition,
     input: getCasesInputFixture,
@@ -251,6 +264,30 @@ describe('cases common step definitions', () => {
         ids: Array.from({ length: MAX_BULK_DELETE_ATTACHMENTS + 1 }, (_, i) => `id-${i}`),
       }).success
     ).toBe(false);
+  });
+
+  it('bounds observable_ids for getObservables', () => {
+    const { inputSchema } = getObservablesStepCommonDefinition;
+    const ids = (count: number) => Array.from({ length: count }, (_, i) => `obs-${i}`);
+
+    expect(inputSchema.safeParse({ case_id: 'case-1', observable_ids: [] }).success).toBe(false);
+    expect(
+      inputSchema.safeParse({ case_id: 'case-1', observable_ids: ids(MAX_OBSERVABLES_PER_CASE) })
+        .success
+    ).toBe(true);
+    expect(
+      inputSchema.safeParse({
+        case_id: 'case-1',
+        observable_ids: ids(MAX_OBSERVABLES_PER_CASE + 1),
+      }).success
+    ).toBe(false);
+    expect(
+      inputSchema.safeParse({
+        case_id: 'case-1',
+        observable_ids: ['a'.repeat(OBSERVABLE_ID_MAX_LENGTH + 1)],
+      }).success
+    ).toBe(false);
+    expect(inputSchema.safeParse({ case_id: 'case-1', observable_ids: [''] }).success).toBe(false);
   });
 
   it('rejects non built-in observable type keys for addObservables', () => {

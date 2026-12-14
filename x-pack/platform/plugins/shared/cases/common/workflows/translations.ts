@@ -672,7 +672,7 @@ export const OBSERVABLES_ADDED_TRIGGER_EVENT_SCHEMA_OBSERVABLE_IDS_DESCRIPTION =
   'xpack.cases.workflowTriggers.observablesAdded.eventSchema.observableIds',
   {
     defaultMessage:
-      'IDs of the newly-persisted observables, in insertion order. An event carries at most 50 IDs; a request that adds more emits one event for each group of 50. Use with a cases.getCase step to read values.',
+      'IDs of the newly-persisted observables, in insertion order. An event carries at most 50 IDs; a request that adds more emits one event for each group of 50. Pass to a cases.getObservables step to read values.',
   }
 );
 
@@ -823,6 +823,28 @@ export const BULK_DELETE_OBSERVABLES_STEP_DOCUMENTATION_DETAILS = i18n.translate
   {
     defaultMessage:
       'This step deletes the specified observables from the case. The operation is atomic: if any of the observable IDs is not found on the case, the step fails and no observables are deleted. The step echoes back the case_id and the observable_ids that were requested.',
+  }
+);
+
+export const GET_OBSERVABLES_STEP_LABEL = i18n.translate(
+  'xpack.cases.workflowSteps.getObservables.label',
+  {
+    defaultMessage: 'Cases - Get observables',
+  }
+);
+
+export const GET_OBSERVABLES_STEP_DESCRIPTION = i18n.translate(
+  'xpack.cases.workflowSteps.getObservables.description',
+  {
+    defaultMessage: 'Retrieves observables of a case by their IDs',
+  }
+);
+
+export const GET_OBSERVABLES_STEP_DOCUMENTATION_DETAILS = i18n.translate(
+  'xpack.cases.workflowSteps.getObservables.documentation.details',
+  {
+    defaultMessage:
+      'This step returns up to 50 observables of a case by their IDs, with their type keys, values, descriptions, and dates. A cases.getCase step lists at most 50 observables of a case, so use this step to read any other observable, such as the ones a cases.observablesAdded event reports. Pass event.observableIds as is: an event carries at most 50 IDs. The observables are returned in the order of the IDs. IDs that the case does not hold are left out. The step fails if the workflow cannot read the case.',
   }
 );
 

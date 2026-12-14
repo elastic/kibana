@@ -354,6 +354,24 @@ export const bulkDeleteObservablesOutputFixture = {
   observable_ids: ['obs-id-1'],
 };
 
+export const getObservablesInputFixture = {
+  case_id: caseIdFixture,
+  observable_ids: [observableIdFixture],
+};
+
+export const getObservablesOutputFixture = {
+  observables: [
+    {
+      id: observableIdFixture,
+      typeKey: OBSERVABLE_TYPE_IPV4.key,
+      value: '10.0.0.8',
+      description: null,
+      createdAt: '2020-02-19T23:06:33.798Z',
+      updatedAt: null,
+    },
+  ],
+};
+
 export const getCasesInputFixture = {
   case_ids: [caseIdFixture, 'case-2'],
 };

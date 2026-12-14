@@ -446,7 +446,7 @@ export const ObservablesAddedTriggerId = 'cases.observablesAdded' as const;
 
 // Observable values are deliberately omitted from this schema so that users without
 // Cases read access cannot observe case data through workflow triggers or through the
-// trigger-events data stream. Use a cases.getCase step to read the current observables
+// trigger-events data stream. Use a cases.getObservables step to read the new observables
 // (including values) after the trigger fires.
 // .strict() makes the redaction guarantee fail-closed: an accidental extra key
 // (e.g. spreading the full Observable object) causes safeParse to fail loudly
@@ -488,7 +488,7 @@ export const observablesAddedTriggerCommonDefinition: CommonTriggerDefinition = 
 - event.observableIds — IDs of the newly-persisted observables, in insertion order. An event carries at most 50 IDs; a request that adds more emits one event for each group of 50, in order.
 - event.observableTypeKeys — type keys for the newly-persisted observables, one entry per observable, index-aligned with event.observableIds (e.g. "{ipv4Key}", "{fileHashKey}"). A type key repeats when several observables of the same type are added in one request. Custom observable types use a UUID key. Use this field in trigger conditions — KQL matches on any element.
 
-**Observable values are not included in the payload.** Use a cases.getCase step to read the current observable values after the trigger fires. This preserves the invariant that users without Cases read access cannot observe case data through workflow triggers.
+**Observable values are not included in the payload.** Pass event.caseId and event.observableIds to a cases.getObservables step to read the values after the trigger fires. A cases.getCase step lists at most 50 observables of a case, so it can leave out the new ones. Both steps need read access to the case, which preserves the invariant that users without Cases read access cannot observe case data through workflow triggers.
 
 **Filtering**
 Use event.observableTypeKeys for type-scoped conditions: event.observableTypeKeys: "{ipv4Key}"
@@ -534,16 +534,18 @@ triggers:
       # Prevent re-triggering if this workflow later calls cases.addObservables.
       workflowEvents: ignore
 steps:
-  - name: get-case
-    type: cases.getCase
+  - name: get-observables
+    type: cases.getObservables
     with:
       case_id: {liqCaseId}
-  # Use steps.get-case.output.case.observables to read values.
+      observable_ids: {liqObservableIds}
+  # Use steps.get-observables.output.observables to read values.
 \`\`\``,
           values: {
             triggerId: ObservablesAddedTriggerId,
             ipv4Key: OBSERVABLE_TYPE_IPV4.key,
             liqCaseId: '{{ event.caseId }}',
+            liqObservableIds: '${{ event.observableIds }}',
           },
         }
       ),

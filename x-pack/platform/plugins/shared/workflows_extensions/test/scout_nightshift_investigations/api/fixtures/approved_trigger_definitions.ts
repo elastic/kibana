@@ -158,7 +158,7 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
   },
   {
     id: 'cases.observablesAdded',
-    schemaHash: '2b1c57a5609d19590cd953edd380d4db7ee6ea2c62c370915b1e71dc98cc0483',
+    schemaHash: '05cc6fdbc2f496b8bad40ac8b26504f73b20f64608dc32f66ede13ceb391c1ba',
   },
   {
     id: 'datadog.alert',

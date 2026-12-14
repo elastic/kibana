@@ -24,6 +24,7 @@ import {
   getAllAttachmentsStepDefinition,
   getCasesByAlertIdStepDefinition,
   getCasesStepDefinition,
+  getObservablesStepDefinition,
   setDescriptionStepDefinition,
   setExtendedFieldsStepDefinition,
   setSeverityStepDefinition,
@@ -59,6 +60,7 @@ describe('new cases public step definitions', () => {
     updateObservableStepDefinition,
     deleteObservableStepDefinition,
     bulkDeleteObservablesStepDefinition,
+    getObservablesStepDefinition,
     getCasesStepDefinition,
     deleteAttachmentsStepDefinition,
   ];
