@@ -12,7 +12,6 @@ import {
   EuiFlexItem,
   EuiLink,
   EuiPageHeader,
-  EuiPanel,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -36,7 +35,7 @@ import { useWebCrawls } from './hooks/use_web_crawls';
 import type { WebCrawlerServices } from './types';
 
 export const WebCrawlsPage = () => {
-  const { share } = useKibana<WebCrawlerServices>().services;
+  const { docLinks, share } = useKibana<WebCrawlerServices>().services;
   const {
     crawls,
     isLoading,
@@ -69,7 +68,6 @@ export const WebCrawlsPage = () => {
   const indexManagementLocator = share.url.locators.get<IndexManagementLocatorParams>(
     INDEX_MANAGEMENT_LOCATOR_ID
   );
-  const indexManagementUrl = indexManagementLocator?.getRedirectUrl({ page: 'index_list' });
   const getIndexUrl = (indexName: string, tab?: string) =>
     indexManagementLocator?.getRedirectUrl({ page: 'index_details', indexName, tab });
   const closeScheduleModal = () => {
@@ -99,16 +97,14 @@ export const WebCrawlsPage = () => {
             <EuiSpacer size="m" />
           </>
         )}
-        <EuiPanel hasBorder paddingSize="m">
-          <WebCrawlForm
-            onSubmit={startCrawl}
-            isStarting={isStarting}
-            errorMessage={startErrorMessage}
-            inferenceEndpoints={inferenceEndpoints}
-            indexManagementUrl={indexManagementUrl}
-            existingIndices={existingIndices}
-          />
-        </EuiPanel>
+        <WebCrawlForm
+          onSubmit={startCrawl}
+          isStarting={isStarting}
+          errorMessage={startErrorMessage}
+          inferenceEndpoints={inferenceEndpoints}
+          existingIndices={existingIndices}
+          documentExtractionDocsUrl={`${docLinks.links.enterpriseSearch.elasticInferenceService}#document-extraction-on-eis`}
+        />
         <EuiSpacer size="l" />
         {errorMessage && (
           <>

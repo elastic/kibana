@@ -7,16 +7,7 @@
 
 import React, { useState } from 'react';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
-import {
-  EuiAccordion,
-  EuiComboBox,
-  EuiFormRow,
-  EuiLink,
-  EuiSelect,
-  EuiSpacer,
-  EuiTextArea,
-  useGeneratedHtmlId,
-} from '@elastic/eui';
+import { EuiComboBox, EuiFormRow, EuiSelect, EuiSpacer, EuiTextArea } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
@@ -131,7 +122,6 @@ interface WebCrawlTargetsProps {
   fields: CrawlTargetFields;
   isDisabled?: boolean;
   compressed?: boolean;
-  indexManagementUrl?: string;
   existingIndices?: string[];
 }
 
@@ -139,58 +129,19 @@ export const WebCrawlTargets = ({
   fields,
   isDisabled = false,
   compressed = false,
-  indexManagementUrl,
   existingIndices = NO_INDICES,
 }: WebCrawlTargetsProps) => {
-  const accordionId = useGeneratedHtmlId({ prefix: 'webCrawlTargets' });
-  const [isOpen, setIsOpen] = useState(false);
   const [indexSearch, setIndexSearch] = useState('');
   const isExistingIndex =
     fields.targets.indexName !== undefined && existingIndices.includes(fields.targets.indexName);
   const display = compressed ? 'rowCompressed' : 'row';
 
   return (
-    <EuiAccordion
-      id={accordionId}
-      buttonContent={i18n.translate('xpack.webCrawler.targets.title', {
-        defaultMessage: 'More options',
-      })}
-      paddingSize="s"
-      // Keep open while a field is invalid so the error stays visible
-      forceState={isOpen || fields.isInvalid ? 'open' : 'closed'}
-      onToggle={(isOpening) => {
-        if (isOpening || !fields.isInvalid) {
-          setIsOpen(isOpening);
-        }
-      }}
-      data-test-subj="webCrawlTargets"
-    >
+    <>
       <EuiFormRow
         fullWidth
         display={display}
         label={INDEX_NAME_LABEL}
-        helpText={
-          <>
-            {i18n.translate('xpack.webCrawler.targets.indexNameHelp', {
-              defaultMessage:
-                'Named after the site unless you change it. Crawl several sites into one index by giving them the same name.',
-            })}
-            {indexManagementUrl && (
-              <>
-                {' '}
-                <EuiLink
-                  href={indexManagementUrl}
-                  target="_blank"
-                  data-test-subj="webCrawlCreateIndexLink"
-                >
-                  {i18n.translate('xpack.webCrawler.targets.createIndexLink', {
-                    defaultMessage: 'Create an index with your own mappings',
-                  })}
-                </EuiLink>
-              </>
-            )}
-          </>
-        }
         isInvalid={fields.isIndexNameInvalid}
         error={i18n.translate('xpack.webCrawler.targets.indexNameInvalid', {
           defaultMessage:
@@ -209,7 +160,6 @@ export const WebCrawlTargets = ({
           onChange={([selected]) => fields.setIndexName(selected?.label ?? '')}
           onCreateOption={fields.setIndexName}
           onSearchChange={setIndexSearch}
-          // A typed name counts without pressing Enter first
           onBlur={() => {
             if (indexSearch.trim() !== '') {
               fields.setIndexName(indexSearch);
@@ -235,8 +185,7 @@ export const WebCrawlTargets = ({
             data-test-subj="webCrawlExistingIndexWarning"
           >
             {i18n.translate('xpack.webCrawler.targets.existingIndexBody', {
-              defaultMessage:
-                "The crawl adds the fields it needs to the index's mappings, and can't start if one of them is already mapped as another type.",
+              defaultMessage: 'Crawling into an existing index will add fields to its mappings.',
             })}
           </KbnWarningCallout>
         </>
@@ -275,7 +224,7 @@ export const WebCrawlTargets = ({
         label={SEED_URLS_LABEL}
         helpText={i18n.translate('xpack.webCrawler.targets.seedUrlsHelp', {
           defaultMessage:
-            'Other pages to start from, one per line. They can be on other sites, which are then crawled too.',
+            'Additional entry points, one per line. Entry points can be on different domains.',
         })}
         isInvalid={fields.areSeedUrlsInvalid}
         error={i18n.translate('xpack.webCrawler.targets.seedUrlsInvalid', {
@@ -302,9 +251,6 @@ export const WebCrawlTargets = ({
         fullWidth
         display={display}
         label={SITEMAP_URLS_LABEL}
-        helpText={i18n.translate('xpack.webCrawler.targets.sitemapUrlsHelp', {
-          defaultMessage: 'Sitemaps to read besides the ones the sites declare, one per line.',
-        })}
         isInvalid={fields.areSitemapUrlsInvalid}
         error={i18n.translate('xpack.webCrawler.targets.sitemapUrlsInvalid', {
           defaultMessage: 'Enter up to {max} valid URLs, one per line.',
@@ -332,7 +278,7 @@ export const WebCrawlTargets = ({
         label={FILE_EXTENSIONS_LABEL}
         helpText={i18n.translate('xpack.webCrawler.targets.fileExtensionsHelp', {
           defaultMessage:
-            'Linked files to crawl besides web pages. An image is indexed as a description of it.',
+            'File types to ingest in addition to web pages. Images are indexed as descriptions.',
         })}
       >
         <EuiComboBox
@@ -346,6 +292,6 @@ export const WebCrawlTargets = ({
           data-test-subj="webCrawlFileExtensions"
         />
       </EuiFormRow>
-    </EuiAccordion>
+    </>
   );
 };

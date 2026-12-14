@@ -8,15 +8,23 @@
 import React, { useState } from 'react';
 import type { FormEvent } from 'react';
 import {
+  EuiAccordion,
   EuiButton,
   EuiFieldNumber,
   EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormRow,
+  EuiLink,
+  EuiPanel,
   EuiSpacer,
+  EuiText,
+  useEuiTheme,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
+import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import {
   WEB_CRAWL_DEFAULT_MAX_DEPTH,
@@ -58,8 +66,8 @@ interface WebCrawlFormProps {
   isStarting: boolean;
   errorMessage?: string;
   inferenceEndpoints?: WebCrawlInferenceEndpoint[];
-  indexManagementUrl?: string;
   existingIndices?: string[];
+  documentExtractionDocsUrl?: string;
 }
 
 export const WebCrawlForm = ({
@@ -67,8 +75,8 @@ export const WebCrawlForm = ({
   isStarting,
   errorMessage,
   inferenceEndpoints,
-  indexManagementUrl,
   existingIndices,
+  documentExtractionDocsUrl,
 }: WebCrawlFormProps) => {
   const [url, setUrl] = useState('');
   const [isUrlInvalid, setIsUrlInvalid] = useState(false);
@@ -84,6 +92,11 @@ export const WebCrawlForm = ({
   const targetFields = useCrawlTargetFields({ url, inferenceEndpoints });
   const { isInvalid: hasInvalidTargets, targets } = targetFields;
   const hasNoInferenceEndpoint = targets.inferenceId === '';
+  const { euiTheme } = useEuiTheme();
+  const optionsId = useGeneratedHtmlId({ prefix: 'webCrawlOptions' });
+  const [isOptionsOpen, setIsOptionsOpen] = useState(false);
+  const hasInvalidOptions =
+    isMaxDepthInvalid || isMaxDocumentsInvalid || hasInvalidPaths || hasInvalidTargets;
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -95,7 +108,7 @@ export const WebCrawlForm = ({
       setIsUrlInvalid(true);
       return;
     }
-    if (isMaxDepthInvalid || isMaxDocumentsInvalid || hasInvalidPaths || hasInvalidTargets) {
+    if (hasInvalidOptions) {
       return;
     }
     onSubmit({
@@ -110,137 +123,172 @@ export const WebCrawlForm = ({
 
   return (
     <form onSubmit={handleSubmit} noValidate>
-      <EuiFlexGroup gutterSize="s" responsive={false}>
-        <EuiFlexItem>
-          <EuiFormRow
-            fullWidth
-            display="rowCompressed"
-            label={URL_LABEL}
-            isInvalid={isUrlInvalid}
-            error={INVALID_URL_MESSAGE}
+      <EuiPanel hasBorder paddingSize="m">
+        <EuiFlexGroup gutterSize="s" responsive={false}>
+          <EuiFlexItem
+            grow={false}
+            css={css({ inlineSize: euiTheme.components.forms.maxWidth, maxInlineSize: '100%' })}
           >
-            <EuiFieldText
+            <EuiFormRow
               fullWidth
-              compressed
-              icon="globe"
-              placeholder="https://example.com"
-              value={url}
-              onChange={(event) => {
-                setUrl(event.target.value);
-                setIsUrlInvalid(false);
-              }}
+              label={URL_LABEL}
               isInvalid={isUrlInvalid}
-              disabled={isStarting}
-              data-test-subj="webCrawlUrl"
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow hasEmptyLabelSpace display="rowCompressed">
-            <EuiButton
-              type="submit"
-              size="s"
-              isLoading={isStarting}
-              isDisabled={hasNoInferenceEndpoint}
-              data-test-subj="webCrawlSubmit"
-              data-telemetry-id="webCrawler-webCrawl-start"
+              error={INVALID_URL_MESSAGE}
             >
-              {i18n.translate('xpack.webCrawler.panel.submit', {
-                defaultMessage: 'Crawl',
-              })}
-            </EuiButton>
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {errorMessage && (
-        <>
-          <EuiSpacer size="s" />
-          <KbnDangerCallout
-            announceOnMount
-            size="s"
-            title={errorMessage}
-            data-test-subj="webCrawlStartError"
+              <EuiFieldText
+                fullWidth
+                icon="globe"
+                placeholder="https://example.com"
+                value={url}
+                onChange={(event) => {
+                  setUrl(event.target.value);
+                  setIsUrlInvalid(false);
+                }}
+                isInvalid={isUrlInvalid}
+                disabled={isStarting}
+                data-test-subj="webCrawlUrl"
+              />
+            </EuiFormRow>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiFormRow hasEmptyLabelSpace>
+              <EuiButton
+                type="submit"
+                fill
+                isLoading={isStarting}
+                isDisabled={hasNoInferenceEndpoint}
+                data-test-subj="webCrawlSubmit"
+                data-telemetry-id="webCrawler-webCrawl-start"
+              >
+                {i18n.translate('xpack.webCrawler.panel.submit', {
+                  defaultMessage: 'Crawl',
+                })}
+              </EuiButton>
+            </EuiFormRow>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        <EuiSpacer size="s" />
+        <EuiText size="xs" color="subdued" data-test-subj="webCrawlInferenceCostNote">
+          <FormattedMessage
+            id="xpack.webCrawler.panel.inferenceCostNote"
+            defaultMessage="Crawls fetch pages with Jina Reader by default, which may incur inference costs. {docsLink}"
+            values={{
+              docsLink: documentExtractionDocsUrl && (
+                <EuiLink href={documentExtractionDocsUrl} target="_blank" external>
+                  <FormattedMessage
+                    id="xpack.webCrawler.panel.inferenceCostNoteLink"
+                    defaultMessage="Learn more about Jina Reader"
+                  />
+                </EuiLink>
+              ),
+            }}
           />
-        </>
-      )}
+        </EuiText>
+        {errorMessage && (
+          <>
+            <EuiSpacer size="s" />
+            <KbnDangerCallout
+              announceOnMount
+              size="s"
+              title={errorMessage}
+              data-test-subj="webCrawlStartError"
+            />
+          </>
+        )}
+      </EuiPanel>
       <EuiSpacer size="s" />
-      <EuiFlexGroup gutterSize="s">
-        <EuiFlexItem>
-          <EuiFormRow
-            fullWidth
-            display="rowCompressed"
-            isInvalid={isMaxDepthInvalid}
-            error={INVALID_MAX_DEPTH_MESSAGE}
-          >
-            <EuiFieldNumber
+      <EuiAccordion
+        id={optionsId}
+        buttonContent={i18n.translate('xpack.webCrawler.panel.options', {
+          defaultMessage: 'Options',
+        })}
+        paddingSize="s"
+        // Keep open while a field is invalid so the error stays visible
+        forceState={isOptionsOpen || hasInvalidOptions ? 'open' : 'closed'}
+        onToggle={(isOpening) => {
+          if (isOpening || !hasInvalidOptions) {
+            setIsOptionsOpen(isOpening);
+          }
+        }}
+        data-test-subj="webCrawlOptions"
+      >
+        <EuiFlexGroup gutterSize="s">
+          <EuiFlexItem>
+            <EuiFormRow
               fullWidth
-              compressed
-              prepend={i18n.translate('xpack.webCrawler.panel.maxDepth', {
-                defaultMessage: 'Max depth',
-              })}
-              aria-label={i18n.translate('xpack.webCrawler.panel.maxDepthAriaLabel', {
-                defaultMessage: 'Maximum depth, 0 to {limit}',
-                values: { limit: WEB_CRAWL_MAX_DEPTH_LIMIT },
-              })}
-              min={0}
-              max={WEB_CRAWL_MAX_DEPTH_LIMIT}
-              step={1}
-              value={Number.isNaN(maxDepth) ? '' : maxDepth}
-              onChange={(event) => setMaxDepth(event.target.valueAsNumber)}
+              display="rowCompressed"
               isInvalid={isMaxDepthInvalid}
-              disabled={isStarting}
-              data-test-subj="webCrawlMaxDepth"
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem>
-          <EuiFormRow
-            fullWidth
-            display="rowCompressed"
-            isInvalid={isMaxDocumentsInvalid}
-            error={INVALID_MAX_DOCUMENTS_MESSAGE}
-          >
-            <EuiFieldNumber
+              error={INVALID_MAX_DEPTH_MESSAGE}
+            >
+              <EuiFieldNumber
+                fullWidth
+                compressed
+                prepend={i18n.translate('xpack.webCrawler.panel.maxDepth', {
+                  defaultMessage: 'Max depth',
+                })}
+                aria-label={i18n.translate('xpack.webCrawler.panel.maxDepthAriaLabel', {
+                  defaultMessage: 'Maximum depth, 0 to {limit}',
+                  values: { limit: WEB_CRAWL_MAX_DEPTH_LIMIT },
+                })}
+                min={0}
+                max={WEB_CRAWL_MAX_DEPTH_LIMIT}
+                step={1}
+                value={Number.isNaN(maxDepth) ? '' : maxDepth}
+                onChange={(event) => setMaxDepth(event.target.valueAsNumber)}
+                isInvalid={isMaxDepthInvalid}
+                disabled={isStarting}
+                data-test-subj="webCrawlMaxDepth"
+              />
+            </EuiFormRow>
+          </EuiFlexItem>
+          <EuiFlexItem>
+            <EuiFormRow
               fullWidth
-              compressed
-              prepend={i18n.translate('xpack.webCrawler.panel.maxDocuments', {
-                defaultMessage: 'Max pages',
-              })}
-              aria-label={i18n.translate('xpack.webCrawler.panel.maxDocumentsAriaLabel', {
-                defaultMessage: 'Maximum number of pages to index, 1 to {limit}',
-                values: { limit: WEB_CRAWL_MAX_DOCUMENTS_LIMIT },
-              })}
-              min={1}
-              max={WEB_CRAWL_MAX_DOCUMENTS_LIMIT}
-              step={1}
-              value={Number.isNaN(maxDocuments) ? '' : maxDocuments}
-              onChange={(event) => setMaxDocuments(event.target.valueAsNumber)}
+              display="rowCompressed"
               isInvalid={isMaxDocumentsInvalid}
-              disabled={isStarting}
-              data-test-subj="webCrawlMaxDocuments"
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      <WebCrawlPathRules
-        compressed
-        includePaths={includePathsText}
-        excludePaths={excludePathsText}
-        isIncludeInvalid={isIncludeInvalid}
-        isExcludeInvalid={isExcludeInvalid}
-        onIncludePathsChange={setIncludePathsText}
-        onExcludePathsChange={setExcludePathsText}
-        isDisabled={isStarting}
-      />
-      <EuiSpacer size="s" />
-      <WebCrawlTargets
-        compressed
-        fields={targetFields}
-        isDisabled={isStarting}
-        indexManagementUrl={indexManagementUrl}
-        existingIndices={existingIndices}
-      />
+              error={INVALID_MAX_DOCUMENTS_MESSAGE}
+            >
+              <EuiFieldNumber
+                fullWidth
+                compressed
+                prepend={i18n.translate('xpack.webCrawler.panel.maxDocuments', {
+                  defaultMessage: 'Max pages',
+                })}
+                aria-label={i18n.translate('xpack.webCrawler.panel.maxDocumentsAriaLabel', {
+                  defaultMessage: 'Maximum number of pages to index, 1 to {limit}',
+                  values: { limit: WEB_CRAWL_MAX_DOCUMENTS_LIMIT },
+                })}
+                min={1}
+                max={WEB_CRAWL_MAX_DOCUMENTS_LIMIT}
+                step={1}
+                value={Number.isNaN(maxDocuments) ? '' : maxDocuments}
+                onChange={(event) => setMaxDocuments(event.target.valueAsNumber)}
+                isInvalid={isMaxDocumentsInvalid}
+                disabled={isStarting}
+                data-test-subj="webCrawlMaxDocuments"
+              />
+            </EuiFormRow>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        <EuiSpacer size="s" />
+        <WebCrawlPathRules
+          compressed
+          includePaths={includePathsText}
+          excludePaths={excludePathsText}
+          isIncludeInvalid={isIncludeInvalid}
+          isExcludeInvalid={isExcludeInvalid}
+          onIncludePathsChange={setIncludePathsText}
+          onExcludePathsChange={setExcludePathsText}
+          isDisabled={isStarting}
+        />
+        <EuiSpacer size="s" />
+        <WebCrawlTargets
+          compressed
+          fields={targetFields}
+          isDisabled={isStarting}
+          existingIndices={existingIndices}
+        />
+      </EuiAccordion>
     </form>
   );
 };
