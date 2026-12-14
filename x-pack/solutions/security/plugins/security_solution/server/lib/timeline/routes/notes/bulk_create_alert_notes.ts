@@ -58,7 +58,7 @@ export const bulkCreateAlertNotesRoute = (
       options: {
         availability: {
           since: '9.7.0',
-          stability: 'experimental',
+          stability: 'tech_preview',
         },
       },
     })
