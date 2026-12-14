@@ -445,6 +445,11 @@ describe('useProvisioningCallback', () => {
 
         expect(result.current.status).toBe('unwatched');
         expect(mockedDelete).not.toHaveBeenCalled();
+        // The browser's wait is over, even though the record is not.
+        expect(mockReportEvent).toHaveBeenCalledWith(
+          'iac_provisioner_callback_wait_ended',
+          expect.objectContaining({ callbackId: 'cb-1', outcome: 'unwatched' })
+        );
         // Nothing is polled any more; the server applies a late report on its own.
         await poll();
         expect(mockedGet).toHaveBeenCalledTimes(1);

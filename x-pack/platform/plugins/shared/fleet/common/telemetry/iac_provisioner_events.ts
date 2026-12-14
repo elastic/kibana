@@ -481,7 +481,7 @@ export const IAC_PROVISIONER_CALLBACK_REPORT_JUDGED_EVENT: EventTypeOpts<IacCall
         type: 'keyword',
         _meta: {
           description:
-            "Why it was refused: for 'unverified' the verifier's reason (invalid_region, malformed_authorization, unsigned_binding, proof_not_bound, sts_unreachable, sts_rejected, account_mismatch, not_callback_function); for 'invalid' the failed check (no_receiver, report_shape, report_values, proof_required); report_shape is also sent by the route when the body is no provider's shape.",
+            "Why it was refused: for 'unverified' the verifier's reason (invalid_region, malformed_authorization, unsigned_binding, proof_not_bound, sts_unreachable, sts_rejected, account_mismatch, not_callback_function); for 'invalid' the failed check (no_receiver, report_shape, report_values, not_the_identity_updated, proof_required); report_shape is also sent by the route when the body is no provider's shape.",
           optional: true,
         },
       },

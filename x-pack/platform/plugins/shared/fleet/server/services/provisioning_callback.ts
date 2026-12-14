@@ -641,6 +641,7 @@ class ProvisioningCallbackService {
       if (
         !reportMatchesConnector(target, receiver.toConnector(report, identityOf(so.attributes)))
       ) {
+        trace.rejectionReason = 'not_the_identity_updated';
         return {
           outcome: 'invalid',
           message: 'the report is not of the deployment of the identity the update belongs to',

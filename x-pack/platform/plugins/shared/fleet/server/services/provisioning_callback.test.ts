@@ -1890,6 +1890,13 @@ describe('provisioningCallbackService', () => {
         });
         expect(soClient.update).not.toHaveBeenCalled();
         expect(cloudConnectorService.update).not.toHaveBeenCalled();
+        expect(mockedReportJudged).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            callbackId: 'cb-1',
+            outcome: 'invalid',
+            rejectionReason: 'not_the_identity_updated',
+          })
+        );
       });
 
       it('is invalid when the report comes from a stack other than the identity’s', async () => {
