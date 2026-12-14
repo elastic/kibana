@@ -12,24 +12,26 @@ import { AutoApprovedApisSection } from './auto_approved_apis_section';
 import { AgentSettingsSection } from './settings_section';
 import { SubagentsSection } from './subagents_section';
 
-const { editDetails: flyoutLabels } = labels.agentOverview;
+const { editDetails: sectionLabels } = labels.agentOverview;
 
 interface DelegationSectionProps {
-  agentId: string;
+  agentId?: string;
   canEditApprovals: boolean;
+  isDisabled?: boolean;
 }
 
 export const DelegationSection: React.FC<DelegationSectionProps> = ({
   agentId,
   canEditApprovals,
+  isDisabled = false,
 }) => (
   <AgentSettingsSection
-    title={flyoutLabels.delegationTitle}
-    description={flyoutLabels.delegationDescription}
-    data-test-subj="editDetailsDelegationSection"
+    title={sectionLabels.delegationTitle}
+    description={sectionLabels.delegationDescription}
+    data-test-subj="agentSettingsDelegationSection"
   >
-    <SubagentsSection agentId={agentId} />
+    <SubagentsSection agentId={agentId} isDisabled={isDisabled} />
     <EuiSpacer size="l" />
-    <AutoApprovedApisSection agentId={agentId} canEdit={canEditApprovals} />
+    <AutoApprovedApisSection agentId={agentId} canEdit={canEditApprovals} isDisabled={isDisabled} />
   </AgentSettingsSection>
 );

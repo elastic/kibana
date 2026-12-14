@@ -220,9 +220,7 @@ export const AgentSettingsTab: React.FC<AgentSettingsTabProps> = ({
 
         <EuiFlexItem grow={2} css={formFlexColumnStyles}>
           <EuiFormRow
-            label={i18n.translate('xpack.agentBuilder.agents.form.idLabel', {
-              defaultMessage: 'Agent ID',
-            })}
+            label={labels.agentOverview.editDetails.agentIdLabel}
             isInvalid={!!formState.errors.id}
             error={formState.errors.id?.message}
           >
@@ -235,16 +233,10 @@ export const AgentSettingsTab: React.FC<AgentSettingsTabProps> = ({
                   inputRef={ref}
                   disabled={isFormDisabled || !isCreateMode}
                   placeholder={
-                    isCreateMode
-                      ? i18n.translate('xpack.agentBuilder.agents.form.idPlaceholder', {
-                          defaultMessage: 'Enter agent ID',
-                        })
-                      : ''
+                    isCreateMode ? labels.agentOverview.editDetails.agentIdPlaceholder : ''
                   }
                   isInvalid={!!formState.errors.id}
-                  aria-label={i18n.translate('xpack.agentBuilder.agents.form.idAriaLabel', {
-                    defaultMessage: 'Agent ID input field',
-                  })}
+                  aria-label={labels.agentOverview.editDetails.agentIdAriaLabel}
                   data-test-subj="agentSettingsIdInput"
                 />
               )}
@@ -412,58 +404,20 @@ export const AgentSettingsTab: React.FC<AgentSettingsTabProps> = ({
                 <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
                   <EuiFlexItem grow={false}>
                     <EuiText size="s" color="subdued">
-                      <strong>
-                        {i18n.translate(
-                          'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPublicLabel',
-                          {
-                            defaultMessage: 'Public:',
-                          }
-                        )}
-                      </strong>{' '}
-                      {i18n.translate(
-                        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPublicDescription',
-                        {
-                          defaultMessage: 'Anyone can view and edit.',
-                        }
-                      )}
+                      <strong>{labels.agentOverview.editDetails.accessLegendPublicLabel}</strong>{' '}
+                      {labels.agentOverview.editDetails.accessLegendPublicDescription}
                     </EuiText>
                   </EuiFlexItem>
                   <EuiFlexItem grow={false}>
                     <EuiText size="s" color="subdued">
-                      <strong>
-                        {i18n.translate(
-                          'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningSharedLabel',
-                          {
-                            defaultMessage: 'Shared:',
-                          }
-                        )}
-                      </strong>{' '}
-                      {i18n.translate(
-                        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningSharedDescription',
-                        {
-                          defaultMessage:
-                            'Anyone can view. Only the owner, an administrator, or people you explicitly grant access to can edit.',
-                        }
-                      )}
+                      <strong>{labels.agentOverview.editDetails.accessLegendSharedLabel}</strong>{' '}
+                      {labels.agentOverview.editDetails.accessLegendSharedDescription}
                     </EuiText>
                   </EuiFlexItem>
                   <EuiFlexItem grow={false}>
                     <EuiText size="s" color="subdued">
-                      <strong>
-                        {i18n.translate(
-                          'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPrivateLabel',
-                          {
-                            defaultMessage: 'Private:',
-                          }
-                        )}
-                      </strong>{' '}
-                      {i18n.translate(
-                        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPrivateDescription',
-                        {
-                          defaultMessage:
-                            'Only the owner, an administrator, or people you explicitly grant access to can view and edit.',
-                        }
-                      )}
+                      <strong>{labels.agentOverview.editDetails.accessLegendPrivateLabel}</strong>{' '}
+                      {labels.agentOverview.editDetails.accessLegendPrivateDescription}
                     </EuiText>
                   </EuiFlexItem>
                 </EuiFlexGroup>
@@ -521,12 +475,7 @@ export const AgentSettingsTab: React.FC<AgentSettingsTabProps> = ({
             })}
             helpText={
               agentId === agentBuilderDefaultAgentId
-                ? i18n.translate(
-                    'xpack.agentBuilder.agents.form.accessControlModeDefaultAgentReason',
-                    {
-                      defaultMessage: 'The default agent is always accessible to all users.',
-                    }
-                  )
+                ? labels.agentOverview.editDetails.accessControlModeDefaultAgentReason
                 : !canChangeAccessControl
                   ? i18n.translate(
                       'xpack.agentBuilder.agents.form.accessControlModeDisabledReason',

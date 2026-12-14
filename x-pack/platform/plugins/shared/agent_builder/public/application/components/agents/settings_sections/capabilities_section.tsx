@@ -31,12 +31,14 @@ import { labels } from '../../../utils/i18n';
 import { getActiveSkills, getActiveTools } from '../../../utils/tool_selection_utils';
 import { AgentSettingsSection } from './settings_section';
 import { SwitchRow } from './switch_row';
-import type { EditDetailsFormData } from './types';
+import type { AgentSettingsFormValues } from './types';
 
-const { editDetails: flyoutLabels } = labels.agentOverview;
+const { editDetails: sectionLabels } = labels.agentOverview;
 
 interface CapabilitiesSectionProps {
-  agent: AgentDefinition;
+  agent?: AgentDefinition;
+  ebtElement: string;
+  isDisabled?: boolean;
 }
 
 interface InUseRowProps {
@@ -69,19 +71,16 @@ const InUseRow: React.FC<InUseRowProps> = ({
     </EuiFlexItem>
     <EuiFlexItem grow={false}>
       <EuiLink href={href} data-test-subj={`${dataTestSubj}Manage`}>
-        {flyoutLabels.manageLink}
+        {sectionLabels.manageLink}
       </EuiLink>
     </EuiFlexItem>
   </EuiFlexGroup>
 );
 
-/**
- * The built-in capabilities switch plus the counts of skills, connectors and tools in use.
- */
-export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({ agent }) => {
-  const { control } = useFormContext<EditDetailsFormData>();
-  const enableElasticCapabilities =
-    useWatch({ control, name: 'configuration.enable_elastic_capabilities' }) ?? false;
+const InUseRows: React.FC<{ agent: AgentDefinition; enableElasticCapabilities: boolean }> = ({
+  agent,
+  enableElasticCapabilities,
+}) => {
   const { skills, isLoading: skillsLoading } = useSkillsService();
   const { tools, isLoading: toolsLoading } = useToolsService();
   const { createAgentBuilderUrl } = useNavigation();
@@ -107,23 +106,71 @@ export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({ agent 
   const agentId = agent.id;
 
   return (
+    <>
+      <EuiSpacer size="l" />
+      <EuiTitle size="xxs">
+        <h4>{sectionLabels.inUseTitle}</h4>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      <InUseRow
+        label={sectionLabels.inUseSkills}
+        count={skillsCount}
+        isLoading={skillsLoading}
+        href={createAgentBuilderUrl(appPaths.agent.skills({ agentId }))}
+        data-test-subj="agentSettingsInUseSkills"
+      />
+      <EuiHorizontalRule margin="s" />
+      <InUseRow
+        label={sectionLabels.inUseConnectors}
+        count={connectorsCount}
+        isLoading={false}
+        href={createAgentBuilderUrl(appPaths.agent.connectors({ agentId }))}
+        data-test-subj="agentSettingsInUseConnectors"
+      />
+      <EuiHorizontalRule margin="s" />
+      <InUseRow
+        label={sectionLabels.inUseTools}
+        count={toolsCount}
+        isLoading={toolsLoading}
+        href={createAgentBuilderUrl(appPaths.agent.tools({ agentId }))}
+        data-test-subj="agentSettingsInUseTools"
+      />
+    </>
+  );
+};
+
+/**
+ * The built-in capabilities switch, plus the counts of skills, connectors and tools in use when an
+ * agent is given.
+ */
+export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({
+  agent,
+  ebtElement,
+  isDisabled = false,
+}) => {
+  const { control } = useFormContext<AgentSettingsFormValues>();
+  const enableElasticCapabilities =
+    useWatch({ control, name: 'configuration.enable_elastic_capabilities' }) ?? false;
+
+  return (
     <AgentSettingsSection
-      title={flyoutLabels.capabilitiesTitle}
-      description={flyoutLabels.capabilitiesDescription}
-      data-test-subj="editDetailsCapabilitiesSection"
+      title={sectionLabels.capabilitiesTitle}
+      description={sectionLabels.capabilitiesDescription}
+      data-test-subj="agentSettingsCapabilitiesSection"
     >
       <Controller
         name="configuration.enable_elastic_capabilities"
         control={control}
         render={({ field: { onChange, value } }) => (
           <SwitchRow
-            title={flyoutLabels.autoIncludeTitle}
-            description={flyoutLabels.autoIncludeDescription}
+            title={sectionLabels.autoIncludeTitle}
+            description={sectionLabels.autoIncludeDescription}
             checked={value}
             onChange={(e) => onChange(e.target.checked)}
-            data-test-subj="editDetailsAutoIncludeSwitch"
+            disabled={isDisabled}
+            data-test-subj="agentSettingsEnableElasticCapabilitiesSwitch"
             {...getEbtProps({
-              element: AGENT_BUILDER_UI_EBT.element.flyout,
+              element: ebtElement,
               action: AGENT_BUILDER_UI_EBT.action.agentOverview.ELASTIC_CAPABILITIES_TOGGLE,
               detail: AGENT_BUILDER_UI_EBT.entity.AGENT,
             })}
@@ -131,35 +178,7 @@ export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({ agent 
         )}
       />
 
-      <EuiSpacer size="l" />
-
-      <EuiTitle size="xxs">
-        <h4>{flyoutLabels.inUseTitle}</h4>
-      </EuiTitle>
-      <EuiSpacer size="s" />
-      <InUseRow
-        label={flyoutLabels.inUseSkills}
-        count={skillsCount}
-        isLoading={skillsLoading}
-        href={createAgentBuilderUrl(appPaths.agent.skills({ agentId }))}
-        data-test-subj="editDetailsInUseSkills"
-      />
-      <EuiHorizontalRule margin="s" />
-      <InUseRow
-        label={flyoutLabels.inUseConnectors}
-        count={connectorsCount}
-        isLoading={false}
-        href={createAgentBuilderUrl(appPaths.agent.connectors({ agentId }))}
-        data-test-subj="editDetailsInUseConnectors"
-      />
-      <EuiHorizontalRule margin="s" />
-      <InUseRow
-        label={flyoutLabels.inUseTools}
-        count={toolsCount}
-        isLoading={toolsLoading}
-        href={createAgentBuilderUrl(appPaths.agent.tools({ agentId }))}
-        data-test-subj="editDetailsInUseTools"
-      />
+      {agent && <InUseRows agent={agent} enableElasticCapabilities={enableElasticCapabilities} />}
     </AgentSettingsSection>
   );
 };

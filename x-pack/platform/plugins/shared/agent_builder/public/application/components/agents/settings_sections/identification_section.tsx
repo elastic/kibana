@@ -23,22 +23,61 @@ import { isValidAgentAvatarColor } from '../../../utils/color';
 import { truncateAvatarSymbol } from '../edit/agent_form_validation';
 import { labels } from '../../../utils/i18n';
 import { AgentSettingsSection } from './settings_section';
-import type { EditDetailsFormData } from './types';
+import type { AgentSettingsFormValues } from './types';
 
-const { editDetails: flyoutLabels } = labels.agentOverview;
+const { editDetails: sectionLabels } = labels.agentOverview;
 
-export const IdentificationSection: React.FC = () => {
-  const { control, formState } = useFormContext<EditDetailsFormData>();
+interface IdentificationSectionProps {
+  /** Renders the Agent ID field first. The id can only be typed while the agent is being created. */
+  agentIdField?: { isEditable: boolean };
+  isDisabled?: boolean;
+}
+
+/** The form values of a form that also has an `id` field (the full-page agent form). */
+type FormValuesWithId = AgentSettingsFormValues & { id: string };
+
+export const IdentificationSection: React.FC<IdentificationSectionProps> = ({
+  agentIdField,
+  isDisabled = false,
+}) => {
+  const { control, formState } = useFormContext<FormValuesWithId>();
   const { labels: existingLabels, isLoading: labelsLoading } = useAgentLabels();
 
   return (
     <AgentSettingsSection
-      title={flyoutLabels.identificationTitle}
-      description={flyoutLabels.identificationDescription}
-      data-test-subj="editDetailsIdentificationSection"
+      title={sectionLabels.identificationTitle}
+      description={sectionLabels.identificationDescription}
+      data-test-subj="agentSettingsIdentificationSection"
     >
+      {agentIdField && (
+        <EuiFormRow
+          label={sectionLabels.agentIdLabel}
+          helpText={sectionLabels.agentIdHelpText}
+          isInvalid={!!formState.errors.id}
+          error={formState.errors.id?.message}
+          fullWidth
+        >
+          <Controller
+            name="id"
+            control={control}
+            render={({ field: { ref, ...rest } }) => (
+              <EuiFieldText
+                {...rest}
+                inputRef={ref}
+                disabled={isDisabled || !agentIdField.isEditable}
+                placeholder={agentIdField.isEditable ? sectionLabels.agentIdPlaceholder : ''}
+                isInvalid={!!formState.errors.id}
+                aria-label={sectionLabels.agentIdAriaLabel}
+                data-test-subj="agentSettingsIdInput"
+                fullWidth
+              />
+            )}
+          />
+        </EuiFormRow>
+      )}
+
       <EuiFormRow
-        label={flyoutLabels.nameLabel}
+        label={sectionLabels.nameLabel}
         isInvalid={!!formState.errors.name}
         error={formState.errors.name?.message}
         fullWidth
@@ -46,14 +85,15 @@ export const IdentificationSection: React.FC = () => {
         <Controller
           name="name"
           control={control}
-          rules={{ required: flyoutLabels.nameRequired }}
+          rules={{ required: sectionLabels.nameRequired }}
           render={({ field: { ref, ...rest } }) => (
             <EuiFieldText
               {...rest}
               inputRef={ref}
+              disabled={isDisabled}
               isInvalid={!!formState.errors.name}
-              data-test-subj="editDetailsNameInput"
-              aria-label={flyoutLabels.nameLabel}
+              data-test-subj="agentSettingsDisplayNameInput"
+              aria-label={sectionLabels.nameLabel}
               fullWidth
             />
           )}
@@ -61,7 +101,7 @@ export const IdentificationSection: React.FC = () => {
       </EuiFormRow>
 
       <EuiFormRow
-        label={flyoutLabels.descriptionLabel}
+        label={sectionLabels.descriptionLabel}
         isInvalid={!!formState.errors.description}
         error={formState.errors.description?.message}
         fullWidth
@@ -69,15 +109,16 @@ export const IdentificationSection: React.FC = () => {
         <Controller
           name="description"
           control={control}
-          rules={{ required: flyoutLabels.descriptionRequired }}
+          rules={{ required: sectionLabels.descriptionRequired }}
           render={({ field: { ref, ...rest } }) => (
             <EuiTextArea
               {...rest}
               inputRef={ref}
               rows={3}
+              disabled={isDisabled}
               isInvalid={!!formState.errors.description}
-              data-test-subj="editDetailsDescriptionInput"
-              aria-label={flyoutLabels.descriptionLabel}
+              data-test-subj="agentSettingsDescriptionInput"
+              aria-label={sectionLabels.descriptionLabel}
               fullWidth
             />
           )}
@@ -89,7 +130,7 @@ export const IdentificationSection: React.FC = () => {
       <EuiFlexGroup gutterSize="l" responsive={false}>
         <EuiFlexItem>
           <EuiFormRow
-            label={flyoutLabels.avatarSymbolLabel}
+            label={sectionLabels.avatarSymbolLabel}
             labelAppend={
               <EuiText size="xs" color="subdued">
                 {labels.common.optional}
@@ -107,9 +148,10 @@ export const IdentificationSection: React.FC = () => {
                   {...rest}
                   onChange={(e) => rest.onChange(truncateAvatarSymbol(e.target.value))}
                   inputRef={ref}
-                  placeholder={flyoutLabels.avatarSymbolPlaceholder}
-                  data-test-subj="editDetailsAvatarSymbolInput"
-                  aria-label={flyoutLabels.avatarSymbolLabel}
+                  disabled={isDisabled}
+                  placeholder={sectionLabels.avatarSymbolPlaceholder}
+                  data-test-subj="agentSettingsAvatarSymbolInput"
+                  aria-label={sectionLabels.avatarSymbolLabel}
                   fullWidth
                 />
               )}
@@ -118,7 +160,7 @@ export const IdentificationSection: React.FC = () => {
         </EuiFlexItem>
         <EuiFlexItem>
           <EuiFormRow
-            label={flyoutLabels.avatarColorLabel}
+            label={sectionLabels.avatarColorLabel}
             labelAppend={
               <EuiText size="xs" color="subdued">
                 {labels.common.optional}
@@ -134,17 +176,18 @@ export const IdentificationSection: React.FC = () => {
               rules={{
                 validate: (value) => {
                   if (!value) return true;
-                  return isValidAgentAvatarColor(value) || flyoutLabels.avatarColorInvalid;
+                  return isValidAgentAvatarColor(value) || sectionLabels.avatarColorInvalid;
                 },
               }}
               render={({ field: { onChange, value } }) => (
                 <EuiColorPicker
                   onChange={onChange}
                   color={value}
-                  placeholder={flyoutLabels.avatarColorPlaceholder}
+                  disabled={isDisabled}
+                  placeholder={sectionLabels.avatarColorPlaceholder}
                   fullWidth
-                  data-test-subj="editDetailsAvatarColorPicker"
-                  aria-label={flyoutLabels.avatarColorLabel}
+                  data-test-subj="agentSettingsAvatarColorPicker"
+                  aria-label={sectionLabels.avatarColorLabel}
                 />
               )}
             />
@@ -153,7 +196,7 @@ export const IdentificationSection: React.FC = () => {
       </EuiFlexGroup>
       <EuiSpacer size="m" />
       <EuiFormRow
-        label={flyoutLabels.tagsTitle}
+        label={sectionLabels.tagsTitle}
         labelAppend={
           <EuiText size="xs" color="subdued">
             {labels.common.optional}
@@ -166,8 +209,8 @@ export const IdentificationSection: React.FC = () => {
           control={control}
           render={({ field }) => (
             <EuiComboBox
-              aria-label={flyoutLabels.tagsLabel}
-              placeholder={flyoutLabels.tagsDescription}
+              aria-label={sectionLabels.tagsLabel}
+              placeholder={sectionLabels.tagsDescription}
               fullWidth
               selectedOptions={(field.value || []).map((label: string) => ({ label }))}
               options={existingLabels.map((label) => ({ label }))}
@@ -177,9 +220,10 @@ export const IdentificationSection: React.FC = () => {
                 field.onChange(Array.from(new Set([...(field.value || []), newLabel])));
               }}
               onChange={(options) => field.onChange(options.map((option) => option.label))}
+              isDisabled={isDisabled || labelsLoading}
               isLoading={labelsLoading}
               isClearable
-              data-test-subj="editDetailsTagsComboBox"
+              data-test-subj="agentSettingsLabelsComboBox"
             />
           )}
         />

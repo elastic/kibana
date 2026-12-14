@@ -64,7 +64,7 @@ export const AgentSettingsSection: React.FC<AgentSettingsSectionProps> = ({
           {leftFooter && <EuiFlexItem grow={false}>{leftFooter}</EuiFlexItem>}
         </EuiFlexGroup>
       </EuiFlexItem>
-      {/* min-width: 0 lets the column shrink; the default min-width: auto overflows the flyout */}
+      {/* min-width: 0 lets the column shrink; the default min-width: auto overflows the container */}
       <EuiFlexItem grow={3} css={{ minWidth: 0 }}>
         {children}
       </EuiFlexItem>

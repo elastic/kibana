@@ -13,7 +13,7 @@ import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { EuiProvider } from '@elastic/eui';
 import { FormProvider, useForm } from 'react-hook-form';
 import { AiIndicesSection } from './ai_indices_section';
-import type { EditDetailsFormData } from './types';
+import type { AgentSettingsFormValues } from './types';
 
 jest.mock('../../../hooks/use_is_context_engine_enabled', () => ({
   useIsContextEngineEnabled: () => mockIsContextEngineEnabled,
@@ -42,7 +42,7 @@ let mockAvailableAiIndices: Array<{ id: string; description?: string; managed: b
 const onSubmit = jest.fn();
 
 const TestForm: React.FC<{ assignedIds?: string[] }> = ({ assignedIds = [] }) => {
-  const form = useForm<EditDetailsFormData>({
+  const form = useForm<AgentSettingsFormValues>({
     defaultValues: { configuration: { ai_indices: assignedIds } },
   });
 
@@ -67,7 +67,7 @@ const renderSection = (props: Parameters<typeof TestForm>[0] = {}) =>
 
 const submittedAiIndices = () => onSubmit.mock.calls[0][0].configuration.ai_indices;
 
-describe('AiIndicesSection (edit settings flyout)', () => {
+describe('AiIndicesSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsContextEngineEnabled = true;
@@ -80,13 +80,13 @@ describe('AiIndicesSection (edit settings flyout)', () => {
 
     renderSection();
 
-    expect(screen.queryByTestId('editDetailsAiIndicesSection')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agentSettingsAiIndicesSection')).not.toBeInTheDocument();
   });
 
   it('renders the panel when the Context Engine is on', () => {
     renderSection();
 
-    expect(screen.getByTestId('editDetailsAiIndicesSection')).toBeInTheDocument();
+    expect(screen.getByTestId('agentSettingsAiIndicesSection')).toBeInTheDocument();
   });
 
   it('lists the AI indices the agent type contributes', () => {

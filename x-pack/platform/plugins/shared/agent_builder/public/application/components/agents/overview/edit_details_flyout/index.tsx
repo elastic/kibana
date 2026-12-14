@@ -45,7 +45,7 @@ import { CapabilitiesSection } from '../../settings_sections/capabilities_sectio
 import { CustomInstructionsSection } from '../../settings_sections/custom_instructions_section';
 import { DelegationSection } from '../../settings_sections/delegation_section';
 import { IdentificationSection } from '../../settings_sections/identification_section';
-import type { EditDetailsFormData } from '../../settings_sections/types';
+import type { AgentSettingsFormValues } from '../../settings_sections/types';
 import { WorkflowsSection } from '../../settings_sections/workflows_section';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -70,7 +70,7 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
   const queryClient = useQueryClient();
   const canUpdateAgentApprovals = useCanUpdateAgentApprovals(agent);
 
-  const methods = useForm<EditDetailsFormData>({
+  const methods = useForm<AgentSettingsFormValues>({
     defaultValues: {
       name: agent.name,
       description: agent.description,
@@ -88,7 +88,7 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
         instructions: agent.configuration?.instructions ?? '',
         ai_indices: agent.configuration?.ai_indices ?? [],
         subagent_ids: agent.configuration?.subagent_ids ?? [],
-        auto_approved_apis: agent.configuration?.approvals?.auto_approved_apis ?? {},
+        approvals: { auto_approved_apis: agent.configuration?.approvals?.auto_approved_apis ?? {} },
       },
     },
     mode: 'onBlur',
@@ -97,7 +97,7 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
   const { handleSubmit, formState } = methods;
 
   const updateMutation = useMutation({
-    mutationFn: (data: EditDetailsFormData) =>
+    mutationFn: (data: AgentSettingsFormValues) =>
       agentService.update(agent.id, {
         name: data.name,
         description: data.description,
@@ -114,9 +114,7 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
           instructions: data.configuration.instructions,
           ai_indices: data.configuration.ai_indices,
           subagent_ids: data.configuration.subagent_ids,
-          ...(canUpdateAgentApprovals && {
-            approvals: { auto_approved_apis: data.configuration.auto_approved_apis },
-          }),
+          ...(canUpdateAgentApprovals && { approvals: data.configuration.approvals }),
         },
       }),
     onSuccess: () => {
@@ -186,7 +184,7 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
             <AiIndicesSection agentId={agent.id} />
 
             <EuiHorizontalRule margin="xl" />
-            <CapabilitiesSection agent={agent} />
+            <CapabilitiesSection agent={agent} ebtElement={AGENT_BUILDER_UI_EBT.element.flyout} />
 
             <EuiHorizontalRule margin="xl" />
             <CustomInstructionsSection />

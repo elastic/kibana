@@ -11,11 +11,16 @@ import {
   EuiFlexItem,
   EuiFormRow,
   EuiIcon,
+  EuiSpacer,
   EuiSuperSelect,
   EuiText,
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
-import { AgentAccessControlMode, ACCESS_CONTROL_MODE_ICON } from '@kbn/agent-builder-common';
+import {
+  AgentAccessControlMode,
+  ACCESS_CONTROL_MODE_ICON,
+  agentBuilderDefaultAgentId,
+} from '@kbn/agent-builder-common';
 import { Controller, useFormContext } from 'react-hook-form';
 import { labels } from '../../../utils/i18n';
 import {
@@ -23,12 +28,15 @@ import {
   ACCESS_CONTROL_MODE_TOOLTIPS,
 } from '../../../utils/access_control_mode_i18n';
 import { AgentSettingsSection } from './settings_section';
-import type { EditDetailsFormData } from './types';
+import type { AgentSettingsFormValues } from './types';
 
-const { editDetails: flyoutLabels } = labels.agentOverview;
+const { editDetails: sectionLabels } = labels.agentOverview;
 
 interface AccessSectionProps {
   canChangeAccessControlMode: boolean;
+  agentId?: string;
+  isDisabled?: boolean;
+  children?: React.ReactNode;
 }
 
 const renderAccessControlModeOption = ({ icon, label }: { icon: IconType; label: string }) => (
@@ -109,20 +117,35 @@ const accessControlModeOptions = [
   },
 ];
 
-export const AccessSection: React.FC<AccessSectionProps> = ({ canChangeAccessControlMode }) => {
-  const { control, formState } = useFormContext<EditDetailsFormData>();
+const legendRows = [
+  [sectionLabels.accessLegendPublicLabel, sectionLabels.accessLegendPublicDescription],
+  [sectionLabels.accessLegendSharedLabel, sectionLabels.accessLegendSharedDescription],
+  [sectionLabels.accessLegendPrivateLabel, sectionLabels.accessLegendPrivateDescription],
+];
+
+export const AccessSection: React.FC<AccessSectionProps> = ({
+  canChangeAccessControlMode,
+  agentId,
+  isDisabled = false,
+  children,
+}) => {
+  const { control, formState } = useFormContext<AgentSettingsFormValues>();
+  const isDefaultAgent = agentId === agentBuilderDefaultAgentId;
+  const helpText = isDefaultAgent
+    ? sectionLabels.accessControlModeDefaultAgentReason
+    : !canChangeAccessControlMode
+      ? sectionLabels.accessControlModeDisabledReason
+      : undefined;
 
   return (
     <AgentSettingsSection
-      title={flyoutLabels.accessTitle}
-      description={flyoutLabels.accessDescription}
-      data-test-subj="editDetailsAccessSection"
+      title={sectionLabels.accessTitle}
+      description={sectionLabels.accessDescription}
+      data-test-subj="agentSettingsAccessSection"
     >
       <EuiFormRow
-        label={flyoutLabels.accessControlModeLabel}
-        helpText={
-          !canChangeAccessControlMode ? flyoutLabels.accessControlModeDisabledReason : undefined
-        }
+        label={sectionLabels.accessControlModeLabel}
+        helpText={helpText}
         isInvalid={!!formState.errors.access_control?.access_mode}
         error={formState.errors.access_control?.access_mode?.message}
         fullWidth
@@ -136,13 +159,29 @@ export const AccessSection: React.FC<AccessSectionProps> = ({ canChangeAccessCon
               options={accessControlModeOptions}
               valueOfSelected={value}
               onChange={onChange}
-              disabled={!canChangeAccessControlMode}
-              aria-label={flyoutLabels.accessControlModeAriaLabel}
-              data-test-subj="editDetailsAccessControlModeSelect"
+              disabled={isDisabled || !canChangeAccessControlMode}
+              aria-label={sectionLabels.accessControlModeAriaLabel}
+              data-test-subj="agentSettingsAccessControlModeSelect"
             />
           )}
         />
       </EuiFormRow>
+      <EuiSpacer size="s" />
+      <EuiFlexGroup
+        direction="column"
+        gutterSize="xs"
+        responsive={false}
+        data-test-subj="agentSettingsAccessLegend"
+      >
+        {legendRows.map(([label, description]) => (
+          <EuiFlexItem key={label} grow={false}>
+            <EuiText size="s" color="subdued">
+              <strong>{label}</strong> {description}
+            </EuiText>
+          </EuiFlexItem>
+        ))}
+      </EuiFlexGroup>
+      {children}
     </AgentSettingsSection>
   );
 };

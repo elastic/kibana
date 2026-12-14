@@ -3019,6 +3019,52 @@ export const labels = {
       tagsLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsLabel', {
         defaultMessage: 'Enter a tag',
       }),
+      agentIdLabel: i18n.translate('xpack.agentBuilder.agents.form.idLabel', {
+        defaultMessage: 'Agent ID',
+      }),
+      agentIdPlaceholder: i18n.translate('xpack.agentBuilder.agents.form.idPlaceholder', {
+        defaultMessage: 'Enter agent ID',
+      }),
+      agentIdAriaLabel: i18n.translate('xpack.agentBuilder.agents.form.idAriaLabel', {
+        defaultMessage: 'Agent ID input field',
+      }),
+      agentIdHelpText: i18n.translate('xpack.agentBuilder.overview.editDetails.agentIdHelpText', {
+        defaultMessage: "Can't be changed after saving.",
+      }),
+      accessControlModeDefaultAgentReason: i18n.translate(
+        'xpack.agentBuilder.agents.form.accessControlModeDefaultAgentReason',
+        { defaultMessage: 'The default agent is always accessible to all users.' }
+      ),
+      accessLegendPublicLabel: i18n.translate(
+        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPublicLabel',
+        { defaultMessage: 'Public:' }
+      ),
+      accessLegendPublicDescription: i18n.translate(
+        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPublicDescription',
+        { defaultMessage: 'Anyone can view and edit.' }
+      ),
+      accessLegendSharedLabel: i18n.translate(
+        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningSharedLabel',
+        { defaultMessage: 'Shared:' }
+      ),
+      accessLegendSharedDescription: i18n.translate(
+        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningSharedDescription',
+        {
+          defaultMessage:
+            'Anyone can view. Only the owner, an administrator, or people you explicitly grant access to can edit.',
+        }
+      ),
+      accessLegendPrivateLabel: i18n.translate(
+        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPrivateLabel',
+        { defaultMessage: 'Private:' }
+      ),
+      accessLegendPrivateDescription: i18n.translate(
+        'xpack.agentBuilder.agents.form.settings.accessControlModeMeaningPrivateDescription',
+        {
+          defaultMessage:
+            'Only the owner, an administrator, or people you explicitly grant access to can view and edit.',
+        }
+      ),
       cancelButton: i18n.translate('xpack.agentBuilder.overview.editDetails.cancelButton', {
         defaultMessage: 'Cancel',
       }),

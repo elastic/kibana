@@ -12,18 +12,23 @@ import { getAutoApprovedApisDisabledReason } from '../../../utils/auto_approved_
 import { labels } from '../../../utils/i18n';
 import { LazyAutoApprovedApisField } from '../common/lazy_auto_approved_apis_field';
 import { subheadingDescriptionStyles } from './settings_section';
-import type { EditDetailsFormData } from './types';
+import type { AgentSettingsFormValues } from './types';
 
 export interface AutoApprovedApisSectionProps {
-  agentId: string;
+  agentId?: string;
   canEdit: boolean;
+  isDisabled?: boolean;
 }
 
-export const AutoApprovedApisSection = ({ agentId, canEdit }: AutoApprovedApisSectionProps) => {
-  const { control } = useFormContext<EditDetailsFormData>();
+export const AutoApprovedApisSection = ({
+  agentId,
+  canEdit,
+  isDisabled = false,
+}: AutoApprovedApisSectionProps) => {
+  const { control } = useFormContext<AgentSettingsFormValues>();
 
   return (
-    <div data-test-subj="editDetailsAutoApprovedApisSection">
+    <div data-test-subj="agentSettingsAutoApprovedApisSection">
       <EuiTitle size="xxs">
         <h4>{labels.autoApprovedApis.sectionTitle}</h4>
       </EuiTitle>
@@ -33,14 +38,14 @@ export const AutoApprovedApisSection = ({ agentId, canEdit }: AutoApprovedApisSe
       </EuiText>
       <EuiSpacer size="s" />
       <Controller
-        name="configuration.auto_approved_apis"
+        name="configuration.approvals.auto_approved_apis"
         control={control}
         render={({ field }) => (
           <LazyAutoApprovedApisField
             value={field.value}
             onChange={field.onChange}
-            isDisabled={!canEdit}
-            disabledReason={getAutoApprovedApisDisabledReason(agentId)}
+            isDisabled={isDisabled || !canEdit}
+            disabledReason={canEdit ? undefined : getAutoApprovedApisDisabledReason(agentId)}
           />
         )}
       />

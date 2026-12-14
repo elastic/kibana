@@ -10,18 +10,24 @@ import { EuiMarkdownEditor } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
 import { labels } from '../../../utils/i18n';
 import { AgentSettingsSection } from './settings_section';
-import type { EditDetailsFormData } from './types';
+import type { AgentSettingsFormValues } from './types';
 
-const { editDetails: flyoutLabels } = labels.agentOverview;
+const { editDetails: sectionLabels } = labels.agentOverview;
 
-export const CustomInstructionsSection: React.FC = () => {
-  const { control } = useFormContext<EditDetailsFormData>();
+interface CustomInstructionsSectionProps {
+  isDisabled?: boolean;
+}
+
+export const CustomInstructionsSection: React.FC<CustomInstructionsSectionProps> = ({
+  isDisabled = false,
+}) => {
+  const { control } = useFormContext<AgentSettingsFormValues>();
 
   return (
     <AgentSettingsSection
-      title={flyoutLabels.instructionsTitle}
-      description={flyoutLabels.instructionsDescription}
-      data-test-subj="editDetailsInstructionsSection"
+      title={sectionLabels.instructionsTitle}
+      description={sectionLabels.instructionsDescription}
+      data-test-subj="agentSettingsInstructionsSection"
     >
       <Controller
         name="configuration.instructions"
@@ -31,9 +37,10 @@ export const CustomInstructionsSection: React.FC = () => {
             onChange={onChange}
             value={value ?? ''}
             height={240}
-            aria-label={flyoutLabels.instructionsTitle}
-            placeholder={flyoutLabels.instructionsPlaceholder}
-            data-test-subj="editDetailsInstructionsInput"
+            readOnly={isDisabled}
+            aria-label={sectionLabels.instructionsTitle}
+            placeholder={sectionLabels.instructionsPlaceholder}
+            data-test-subj="agentSettingsInstructionsInput"
           />
         )}
       />

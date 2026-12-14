@@ -8,7 +8,11 @@
 import type { AgentAccessControl } from '@kbn/agent-builder-common';
 import type { AutoApprovedApisValue } from '../../../utils/auto_approved_apis';
 
-export interface EditDetailsFormData {
+/**
+ * The form values the settings sections read and write. The edit flyout's form holds exactly these;
+ * the full-page agent form holds a superset with the same paths.
+ */
+export interface AgentSettingsFormValues {
   name: string;
   description: string;
   avatar_symbol: string;
@@ -22,6 +26,8 @@ export interface EditDetailsFormData {
     instructions: string;
     ai_indices: string[];
     subagent_ids: string[];
-    auto_approved_apis: AutoApprovedApisValue;
+    approvals?: {
+      auto_approved_apis?: AutoApprovedApisValue;
+    };
   };
 }

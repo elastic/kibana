@@ -5,39 +5,27 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { EuiComboBox, EuiFormRow, EuiSpacer } from '@elastic/eui';
-import { Controller, useFormContext } from 'react-hook-form';
+import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { i18n } from '@kbn/i18n';
 import { SELF_AGENT_ID } from '@kbn/agent-builder-common';
 import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
 import { labels } from '../../../utils/i18n';
 import { SwitchRow } from './switch_row';
+import type { AgentSettingsFormValues } from './types';
 
-const { editDetails: flyoutLabels } = labels.agentOverview;
+const { editDetails: sectionLabels } = labels.agentOverview;
 
-/**
- * Values written into `configuration.subagent_ids`. Kept as a plain string
- * array to match the persisted shape — the sentinel `_self` participates
- * like any other id.
- */
-export type SubagentIdsValue = string[];
+const FIELD_NAME = 'configuration.subagent_ids';
 
-interface SubagentsSectionProps<
-  TFieldValues extends { configuration: { subagent_ids: SubagentIdsValue } },
-> {
+interface SubagentsSectionProps {
   /**
-   * Path of the field on the form's default values, as understood by
-   * react-hook-form. Defaults to `configuration.subagent_ids`.
-   */
-  fieldName?: string;
-  /**
-   * Id of the agent being edited. Used to exclude the agent from the
-   * picker's real-id options (users pick `_self` for self-fork; matches the
-   * save-time validation rule). Omit on the create form.
+   * Id of the agent being edited, excluded from the picker's real-id options (users pick `_self`
+   * for self-fork; matches the save-time validation rule). Undefined while the agent is created.
    */
   agentId?: string;
-  __phantom?: TFieldValues; // preserves the generic without exposing it
+  isDisabled?: boolean;
 }
 
 /**
@@ -55,20 +43,25 @@ interface SubagentsSectionProps<
  *   - Deselecting every entry in the picker (including `_self`) leaves
  *     the picker visible; only an explicit switch-off collapses the section.
  */
-export const SubagentsSection: React.FC<SubagentsSectionProps<any>> = ({
-  fieldName = 'configuration.subagent_ids',
+export const SubagentsSection: React.FC<SubagentsSectionProps> = ({
   agentId,
+  isDisabled = false,
 }) => {
   const { agents } = useAgentBuilderAgents();
+  const { control, formState } = useFormContext<AgentSettingsFormValues>();
+  const subagentIdsError = formState.errors.configuration?.subagent_ids;
 
-  const { control, getValues, formState } = useFormContext();
-  const subagentIdsError = (formState.errors as Record<string, any>)?.configuration?.subagent_ids;
+  // Watch the field rather than reading it once: the full-page form populates its values with
+  // `reset()` after the agent loads, after this component has mounted.
+  const watchedValue = useWatch({ control, name: 'configuration.subagent_ids' }) ?? [];
+  const hasValues = watchedValue.length > 0;
 
-  // The initial switch state is derived from persisted data; during
-  // editing it is a proper UI state so emptying the picker does NOT
-  // hide the control.
-  const initialValue = (getValues(fieldName) as string[] | undefined) ?? [];
-  const [enabled, setEnabled] = useState<boolean>(initialValue.length > 0);
+  // Transient UI state initialised from data. During editing only the switch hides the picker,
+  // so emptying the picker keeps it open for another entry.
+  const [enabled, setEnabled] = useState<boolean>(hasValues);
+  useEffect(() => {
+    if (hasValues) setEnabled(true);
+  }, [hasValues]);
 
   const options = useMemo(() => {
     const selfOption = {
@@ -86,16 +79,17 @@ export const SubagentsSection: React.FC<SubagentsSectionProps<any>> = ({
   return (
     <div data-test-subj="subagentsSection">
       <Controller
-        name={fieldName}
+        name={FIELD_NAME}
         control={control}
         render={({ field: { value, onChange } }) => {
-          const currentValue = (value as string[] | undefined) ?? [];
+          const currentValue = value ?? [];
           return (
             <>
               <SwitchRow
-                title={flyoutLabels.allowSubagentsTitle}
-                description={flyoutLabels.allowSubagentsDescription}
+                title={sectionLabels.allowSubagentsTitle}
+                description={sectionLabels.allowSubagentsDescription}
                 checked={enabled}
+                disabled={isDisabled}
                 onChange={(e) => {
                   const nowEnabled = e.target.checked;
                   setEnabled(nowEnabled);
@@ -121,12 +115,13 @@ export const SubagentsSection: React.FC<SubagentsSectionProps<any>> = ({
                         "Pick the agents this one can spawn. Use 'This agent (self-fork)' to let it delegate to a copy of itself.",
                     })}
                     isInvalid={!!subagentIdsError}
-                    error={subagentIdsError?.message as string | undefined}
+                    error={subagentIdsError?.message}
                     fullWidth
                   >
                     <EuiComboBox
                       isInvalid={!!subagentIdsError}
                       isClearable
+                      isDisabled={isDisabled}
                       options={options}
                       selectedOptions={currentValue.map(
                         (id) =>
