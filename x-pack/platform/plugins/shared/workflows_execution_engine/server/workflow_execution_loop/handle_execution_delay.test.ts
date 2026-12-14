@@ -1181,6 +1181,35 @@ describe('ensureWorkflowIdleTimeoutResumeAfterLoop', () => {
     expect(params.workflowTaskManager.runExistingResumeTask).toHaveBeenCalledWith('exec-parent');
   });
 
+  it('only logs when the parent wake task cannot be re-armed, so the execution loop is not failed', async () => {
+    const params = makeParams();
+    (params.workflowRuntime.getWorkflowExecution as jest.Mock).mockReturnValue({
+      id: 'exec-parent',
+      spaceId: 'default',
+      status: ExecutionStatus.WAITING_FOR_CHILD,
+      startedAt: '2025-06-01T12:00:00.000Z',
+      scopeStack: [],
+    });
+    (params.workflowRuntime.getCurrentNode as jest.Mock).mockReturnValue({
+      stepId: 'child',
+      type: WORKFLOW_EXECUTE_STEP_TYPE,
+      stepType: WORKFLOW_EXECUTE_STEP_TYPE,
+    });
+    (params.workflowExecutionState.getLatestStepExecution as jest.Mock).mockReturnValue({
+      startedAt: '2025-06-01T12:00:00.000Z',
+      state: { executionId: 'child-exec-1' },
+    });
+    (params.workflowTaskManager.ensureWakeTask as jest.Mock).mockRejectedValue(
+      new Error('uiam grant refused')
+    );
+
+    await expect(ensureWorkflowIdleTimeoutResumeAfterLoop(params)).resolves.toBeUndefined();
+
+    expect(params.workflowLogger.logWarn).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to arm sync parent wake task')
+    );
+  });
+
   it('arms the parent wake task when re-entering WAITING_FOR_CHILD without a graph timeout', async () => {
     jest.useFakeTimers();
     try {
