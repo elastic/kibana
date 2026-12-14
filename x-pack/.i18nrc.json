@@ -270,7 +270,16 @@
     ]
   },
   "pathOverrides": {
-    "examples": { "untrackedCheck": "skip", "reason": "example plugins, not shipped" }
+    "examples": { "untrackedCheck": "skip", "reason": "example plugins, not shipped" },
+    "platform/packages/private/kbn-secrets-ui": { "extraction": "skip", "reason": "pre-GA: only the workflows secrets page uses it, and that page needs the secrets plugin, which is off by default" },
+    "platform/plugins/private/data_usage": { "extraction": "skip", "reason": "pre-GA: serverless turns the plugin on but keeps its management app disabled" },
+    "platform/plugins/private/search_boost": { "extraction": "skip", "reason": "pre-GA: off by default while the feature is built" },
+    "platform/plugins/shared/evals": { "extraction": "skip", "reason": "pre-GA: off by default, and observability serverless runs it without UI, routes or privileges" },
+    "platform/plugins/shared/inbox": { "extraction": "skip", "reason": "pre-GA: off by default, only test configs turn it on" },
+    "platform/plugins/shared/notification_center": { "extraction": "skip", "reason": "pre-GA: off by default" },
+    "solutions/observability/plugins/entity_inventory": { "extraction": "skip", "reason": "pre-GA: off by default, scaffold only" },
+    "solutions/observability/plugins/entity_inventory_app": { "extraction": "skip", "reason": "pre-GA: off by default, requires entity inventory" },
+    "solutions/observability/plugins/nightshift_detection": { "extraction": "skip", "reason": "pre-GA: off by default and in every serverless project" }
   },
   "translations": [
     "@kbn/translations-plugin/translations/zh-CN.json",
