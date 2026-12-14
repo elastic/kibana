@@ -177,6 +177,17 @@ describe('registerSkills', () => {
     expect(discoveryRef!.content).toContain('file formats schema inference');
   });
 
+  it('makes the partition-column rule conditional on partition_spec', () => {
+    const discoveryRef = skill.referencedContent?.find(
+      ({ name }) => name === 'fds-dataset-discovery'
+    );
+    expect(discoveryRef).toBeDefined();
+    expect(discoveryRef!.content).toContain('partition_spec');
+    expect(discoveryRef!.content).not.toContain(
+      'Do not filter on partition columns. Pruning comes from `@timestamp`.'
+    );
+  });
+
   it('provides external dataset dashboard-specific overrides as referenced content', () => {
     const overridesRef = skill.referencedContent?.find(
       ({ name }) => name === 'fds-dashboard-overrides'

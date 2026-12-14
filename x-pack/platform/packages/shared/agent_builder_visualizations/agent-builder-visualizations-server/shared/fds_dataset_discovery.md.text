@@ -6,9 +6,12 @@ pipeline, or data view. Do not call `platform.core.get_index_mapping` or
 `platform.core.search` on a dataset — they look up an index and fail or time out.
 `platform.core.generate_esql` resolves datasets and can be used normally.
 
-For format details (Parquet, NDJSON, CSV, TSV), schema inference, and dataset
-settings, call `platform.core.product_documentation` with query
-`"ES|QL data federation file formats schema inference dataset settings"`.
+If `platform.core.product_documentation` is available, call it with query
+`"ES|QL data federation file formats schema inference dataset settings"`
+for additional format details. If the tool is unavailable or fails,
+continue — the guidance below covers what is needed. [TODO #310972: remove once Data Federation docs are bundled into generate_esql]
+
+**Every `FROM <dataset>` query must include a `WHERE @timestamp` bound.** An unbounded scan lists and opens every file in the dataset and will time out or hit the file-count limit. This applies to all queries — discovery, profiling, and charts. Do not scan the dataset for its full time extent.
 
 ## 1. Dataset definition
 
@@ -48,8 +51,7 @@ If all return 0 rows, ask for a range that has data. Do not widen the window.
 
 ## 3. Sample and profile
 
-Never run `FROM <dataset>` without a time bound. Use literal bounds, not
-`?_tstart`. Run one call each:
+Use literal time bounds from the sample window, not `?_tstart`. Run one call each:
 
 1. `LIMIT 20` sample to see columns and example values.
 2. One profile query: `STATS rows = COUNT(*), <col>_nulls = COUNT(*) - COUNT(<col>), <col>_distinct = COUNT_DISTINCT(<col>)` for every column except `@timestamp` and partition columns.
@@ -82,7 +84,9 @@ After excluding agreed "no data" tokens, re-evaluate distinct counts.
 ## ES|QL rules for external datasets
 
 - `FROM <dataset>`, then `KEEP` only the columns the chart uses, then `WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend`.
-- Do not filter on partition columns. Pruning comes from `@timestamp`.
+- When `settings.partition_spec` maps `@timestamp`: do not filter on time partition columns (`year`, `month`, `day`, `hour`). `@timestamp` prunes automatically.
+- When `partition_spec` is absent: `@timestamp` does not prune — every folder is opened. Inspect `resource` for Hive `key=*` segments or `settings.partition_path` for `{name}` placeholders; include those keys as `WHERE` equalities alongside the `@timestamp` range. For chart queries, tell the user queries are slower without a `partition_spec`. [TODO #310972: remove once Data Federation docs are bundled into generate_esql]
+- When neither Hive keys nor `partition_path` exist: no partition keys. Every query scans all files. Use `KEEP` and `LIMIT` to reduce reads. Note this to the user.
 - Do not `EVAL` or rename `@timestamp`.
 - `EVAL` an alias before `STATS BY`, and group by the alias.
 - Quote a metric alias with backticks: `` STATS `Total` = COUNT(*) ``.
@@ -93,7 +97,7 @@ After excluding agreed "no data" tokens, re-evaluate distinct counts.
 ## Edge cases
 
 - **0 rows:** window has no files. Ask for another window.
-- **`Glob pattern discovered too many files`:** `partition_spec` not pruning. Say so.
+- **`Glob pattern discovered too many files`:** add or tighten partition-key filters (see the `partition_spec` rules above). Without a spec, filter on Hive `key=*` or `partition_path` keys. With a spec, narrow the time range.
 - **Column missing (text dataset):** inference did not sample it. Do not invent it.
 - **Tool regenerates ES|QL:** your query failed validation. Fix and retry once.
 - **User names an index:** stop and use the normal index-based workflow.
