@@ -89,8 +89,8 @@ const trackComparisonRequests = () => {
   let comparisonCount = 0;
   mockFetchEsql.mockImplementation(async ({ inspectorAdapters, inspectorConfig }) => {
     inspectorAdapters?.requests
-      .start(inspectorConfig?.title ?? '', { id: `pattern-${++comparisonCount}` })
-      .ok({});
+      ?.start(inspectorConfig?.title ?? '', { id: `pattern-${++comparisonCount}` })
+      ?.ok({});
     return {
       records: [{ flattened: { bucket: 1, count: 3 } }],
     } as unknown as Awaited<ReturnType<typeof fetchEsql>>;
