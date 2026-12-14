@@ -55,6 +55,7 @@ import {
   AgentListTable,
   AgentListViewToggle,
   AgentVersionGroupedView,
+  FleetInsightsPanel,
   AgentSoftLimitCallout,
   AgentTableHeader,
   SearchAndFilterBar,
@@ -67,6 +68,7 @@ import {
 import { AddCollectorFlyout } from './components/add_collector_flyout';
 import { useAgentSoftLimit, useMissingEncryptionKeyCallout, useFetchAgentsData } from './hooks';
 import { combineKuery } from './utils/group_agent_versions';
+import type { InsightAction } from './utils/insight_signals';
 
 export const AgentListPage: React.FunctionComponent<{}> = () => {
   const { cloud } = useStartServices();
@@ -134,6 +136,8 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     viewMode,
     setViewMode,
     showAgentsInList,
+    insightsCollapsed,
+    setInsightsCollapsed,
     showInactive,
     showAgentless,
     search,
@@ -187,8 +191,28 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
   );
 
   const onShowVersionInList = useCallback(
-    (versionKuery: string) => showAgentsInList(combineKuery(search, versionKuery)),
+    (versionKuery: string) => showAgentsInList({ search: combineKuery(search, versionKuery) }),
     [showAgentsInList, search]
+  );
+
+  const onInsightAction = useCallback(
+    (action: InsightAction) => {
+      switch (action.type) {
+        case 'byVersion':
+          setViewMode('byVersion');
+          break;
+        case 'status':
+          showAgentsInList({ selectedStatus: [action.status] });
+          break;
+        case 'kuery':
+          // Clicking the same tile again must not add its query a second time
+          showAgentsInList({
+            search: search.includes(action.kuery) ? search : combineKuery(search, action.kuery),
+          });
+          break;
+      }
+    },
+    [setViewMode, showAgentsInList, search]
   );
 
   // `agentPoliciesIndexedById` is keyed by base policy id; resolve with suffix stripped so that
@@ -612,6 +636,20 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
       {shouldDisplayAgentSoftLimit && (
         <>
           <AgentSoftLimitCallout />
+          <EuiSpacer size="l" />
+        </>
+      )}
+      {isAgentListOverviewEnabled && (
+        <>
+          <FleetInsightsPanel
+            kuery={kuery}
+            showInactive={showInactive}
+            showAgentless={showAgentless}
+            agentPolicies={allAgentPolicies}
+            isCollapsed={insightsCollapsed}
+            onToggleCollapsed={() => setInsightsCollapsed(!insightsCollapsed)}
+            onAction={onInsightAction}
+          />
           <EuiSpacer size="l" />
         </>
       )}

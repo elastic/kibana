@@ -20,6 +20,8 @@ export type AgentListViewMode = 'list' | 'byVersion';
 interface AgentListTableState {
   /** Stored sessions from before this field existed have none: read it with a fallback. */
   viewMode?: AgentListViewMode;
+  /** Whether the fleet insights panel is collapsed. Stored sessions from before have none. */
+  insightsCollapsed?: boolean;
   search: string;
   selectedAgentPolicies: string[];
   selectedStatus: string[];
@@ -35,8 +37,9 @@ interface AgentListTableState {
   };
 }
 
-type SessionAgentListState = Omit<AgentListTableState, 'viewMode'> & {
+type SessionAgentListState = Omit<AgentListTableState, 'viewMode' | 'insightsCollapsed'> & {
   viewMode: AgentListViewMode;
+  insightsCollapsed: boolean;
   clearFilters: () => void;
   updateTableState: (partialState: Partial<AgentListTableState>) => void;
   onTableChange: (changes: Partial<CriteriaWithPagination<Agent>>) => void;
@@ -44,6 +47,7 @@ type SessionAgentListState = Omit<AgentListTableState, 'viewMode'> & {
 
 export const defaultAgentListState: AgentListTableState = {
   viewMode: 'list',
+  insightsCollapsed: false,
   search: '',
   selectedAgentPolicies: [],
   selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],
@@ -129,6 +133,7 @@ export const useSessionAgentListState = (): SessionAgentListState => {
   return {
     // Current state
     viewMode: sessionState.viewMode ?? 'list',
+    insightsCollapsed: sessionState.insightsCollapsed ?? false,
     search: sessionState.search,
     selectedAgentPolicies: sessionState.selectedAgentPolicies,
     selectedStatus: sessionState.selectedStatus,

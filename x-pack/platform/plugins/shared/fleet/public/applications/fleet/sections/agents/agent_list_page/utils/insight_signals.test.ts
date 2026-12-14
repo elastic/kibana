@@ -1,0 +1,222 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { InsightCounts } from './insight_signals';
+import {
+  buildInsightTiles,
+  buildOutOfSyncKuery,
+  FAILED_UPGRADES_KUERY,
+  LONG_OFFLINE_KUERY,
+  MAX_OUT_OF_SYNC_POLICIES,
+  STUCK_UPGRADES_KUERY,
+} from './insight_signals';
+
+const noCounts: InsightCounts = {
+  unhealthy: 0,
+  failedUpgrades: 0,
+  stuckUpgrades: 0,
+  outOfSync: 0,
+  outOfSyncKuery: '',
+  offline: 0,
+  behindAgents: 0,
+  behindVersions: 0,
+};
+
+describe('insight queries', () => {
+  it('uses stored fields only, never the status that a script computes', () => {
+    for (const kuery of [FAILED_UPGRADES_KUERY, STUCK_UPGRADES_KUERY, LONG_OFFLINE_KUERY]) {
+      expect(kuery).not.toMatch(/status\s*:/);
+    }
+  });
+
+  it('matches upgrades that failed, got stuck, and agents offline for long', () => {
+    expect(FAILED_UPGRADES_KUERY).toBe('fleet-agents.upgrade_details.state : "UPG_FAILED"');
+    expect(STUCK_UPGRADES_KUERY).toBe(
+      'fleet-agents.upgrade_started_at < now-2h and not fleet-agents.upgraded_at : *'
+    );
+    expect(LONG_OFFLINE_KUERY).toBe('fleet-agents.last_checkin < now-7d');
+  });
+});
+
+describe('buildOutOfSyncKuery', () => {
+  it('compares the revision of the agents with the one of their policy, for each policy', () => {
+    const kuery = buildOutOfSyncKuery([
+      { id: 'policy-a', revision: 3 },
+      { id: 'policy-b', revision: 1 },
+    ]);
+
+    expect(kuery).toBe(
+      '(' +
+        '((fleet-agents.policy_base_id:"policy-a" or (fleet-agents.policy_id:"policy-a" and not fleet-agents.policy_base_id:*)) and fleet-agents.policy_revision_idx < 3)' +
+        ' or ' +
+        '((fleet-agents.policy_base_id:"policy-b" or (fleet-agents.policy_id:"policy-b" and not fleet-agents.policy_base_id:*)) and fleet-agents.policy_revision_idx < 1)' +
+        ')'
+    );
+  });
+
+  it('skips the policies that have no revision', () => {
+    expect(buildOutOfSyncKuery([{ id: 'policy-a' }])).toBe('');
+  });
+
+  it('is empty when there is no policy', () => {
+    expect(buildOutOfSyncKuery([])).toBe('');
+  });
+
+  it('escapes quotes in policy ids', () => {
+    expect(buildOutOfSyncKuery([{ id: 'a"b', revision: 2 }])).toContain('"a\\"b"');
+  });
+
+  it('checks a limited number of policies', () => {
+    const policies = Array.from({ length: MAX_OUT_OF_SYNC_POLICIES + 20 }, (_, index) => ({
+      id: `policy-${index}`,
+      revision: 2,
+    }));
+
+    const kuery = buildOutOfSyncKuery(policies);
+
+    expect(kuery.match(/policy_revision_idx < 2/g)).toHaveLength(MAX_OUT_OF_SYNC_POLICIES);
+  });
+});
+
+describe('buildInsightTiles', () => {
+  it('has no tile when there is nothing to show', () => {
+    expect(buildInsightTiles(noCounts)).toEqual([]);
+  });
+
+  it('adds up the issues and lists them, most severe tile first', () => {
+    const [tile] = buildInsightTiles({
+      ...noCounts,
+      unhealthy: 20,
+      failedUpgrades: 3,
+      stuckUpgrades: 4,
+      behindAgents: 100,
+    });
+
+    expect(tile).toMatchObject({
+      id: 'issues',
+      count: 27,
+      unhealthy: 20,
+      failedUpgrades: 3,
+      stuckUpgrades: 4,
+    });
+  });
+
+  it.each([
+    [
+      { failedUpgrades: 1, unhealthy: 5, stuckUpgrades: 2 },
+      { type: 'kuery', kuery: FAILED_UPGRADES_KUERY },
+    ],
+    [
+      { failedUpgrades: 0, unhealthy: 5, stuckUpgrades: 2 },
+      { type: 'status', status: 'unhealthy' },
+    ],
+    [
+      { failedUpgrades: 0, unhealthy: 0, stuckUpgrades: 2 },
+      { type: 'kuery', kuery: STUCK_UPGRADES_KUERY },
+    ],
+  ])('lists the most severe issue of the issues tile: %j', (issues, action) => {
+    const [tile] = buildInsightTiles({ ...noCounts, ...issues });
+
+    expect(tile.action).toEqual(action);
+  });
+
+  it('leaves out the tiles that count nothing', () => {
+    const tiles = buildInsightTiles({
+      ...noCounts,
+      offline: 12,
+      oldestOfflineCheckin: '2026-11-01T00:00:00Z',
+    });
+
+    expect(tiles.map((tile) => tile.id)).toEqual(['offline']);
+    expect(tiles[0]).toMatchObject({
+      count: 12,
+      oldestCheckin: '2026-11-01T00:00:00Z',
+      action: { type: 'kuery', kuery: LONG_OFFLINE_KUERY },
+    });
+  });
+
+  it('opens the by version view from the upgrade available tile', () => {
+    const [tile] = buildInsightTiles({
+      ...noCounts,
+      behindAgents: 440,
+      behindVersions: 2,
+      oldestBehindVersion: '8.19.x',
+    });
+
+    expect(tile).toMatchObject({
+      id: 'upgradeAvailable',
+      count: 440,
+      versions: 2,
+      oldestVersion: '8.19.x',
+      action: { type: 'byVersion' },
+    });
+  });
+
+  it('lists the out of sync agents with the query that counted them', () => {
+    const [tile] = buildInsightTiles({ ...noCounts, outOfSync: 17, outOfSyncKuery: '(a)' });
+
+    expect(tile).toMatchObject({
+      id: 'outOfSync',
+      count: 17,
+      action: { type: 'kuery', kuery: '(a)' },
+    });
+  });
+
+  describe('Fleet Server tile', () => {
+    const fleetServer = (online: number, total: number) => ({
+      ...noCounts,
+      fleetServer: { online, total, kuery: '(fleet server policies)' },
+    });
+
+    it('shows how many Fleet Servers are not online', () => {
+      const [tile] = buildInsightTiles(fleetServer(2, 3));
+
+      expect(tile).toEqual({
+        id: 'fleetServer',
+        count: 1,
+        online: 2,
+        total: 3,
+        action: { type: 'kuery', kuery: '(fleet server policies)' },
+      });
+    });
+
+    it('is left out when every Fleet Server is online', () => {
+      expect(buildInsightTiles(fleetServer(3, 3))).toEqual([]);
+    });
+
+    it('is left out when there is no Fleet Server, or it is not known yet', () => {
+      expect(buildInsightTiles(fleetServer(0, 0))).toEqual([]);
+      expect(buildInsightTiles(noCounts)).toEqual([]);
+    });
+
+    it('comes last', () => {
+      const tiles = buildInsightTiles({ ...fleetServer(0, 2), offline: 4 });
+
+      expect(tiles.map((tile) => tile.id)).toEqual(['offline', 'fleetServer']);
+    });
+  });
+
+  it('orders the tiles from the most severe', () => {
+    const tiles = buildInsightTiles({
+      unhealthy: 1,
+      failedUpgrades: 0,
+      stuckUpgrades: 0,
+      outOfSync: 1,
+      outOfSyncKuery: '(a)',
+      offline: 1,
+      behindAgents: 1,
+      behindVersions: 1,
+    });
+
+    expect(tiles.map((tile) => tile.id)).toEqual([
+      'issues',
+      'upgradeAvailable',
+      'outOfSync',
+      'offline',
+    ]);
+  });
+});

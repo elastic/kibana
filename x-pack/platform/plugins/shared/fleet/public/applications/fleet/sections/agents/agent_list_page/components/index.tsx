@@ -17,3 +17,4 @@ export { ChangeAgentPrivilegeLevelFlyout } from './change_agent_privilege_level_
 export { ScheduledActionsBadge } from './scheduled_actions_badge';
 export { AgentListViewToggle } from './agent_list_view_toggle';
 export { AgentVersionGroupedView } from './version_grouped_view';
+export { FleetInsightsPanel } from './fleet_insights_panel';

@@ -141,6 +141,7 @@ export function useFetchAgentsData() {
   const sessionState = useSessionAgentListState();
   const {
     viewMode: storedViewMode,
+    insightsCollapsed,
     search,
     selectedAgentPolicies,
     selectedStatus,
@@ -216,15 +217,20 @@ export function useFetchAgentsData() {
     [updateTableState]
   );
 
-  // Switch to the list with a new search in one update: two updates in a row would overwrite each other.
+  // Switch to the list with new filters in one update: two updates in a row would overwrite each other.
   const showAgentsInList = useCallback(
-    (newSearch: string) =>
+    (filters: { search?: string; selectedStatus?: string[] }) =>
       updateTableState({
         viewMode: 'list',
-        search: newSearch,
+        ...filters,
         page: { ...page, index: 0 },
       }),
     [updateTableState, page]
+  );
+
+  const setInsightsCollapsed = useCallback(
+    (value: boolean) => updateTableState({ insightsCollapsed: value }),
+    [updateTableState]
   );
 
   const setViewMode = useCallback(
@@ -555,6 +561,8 @@ export function useFetchAgentsData() {
     viewMode,
     setViewMode,
     showAgentsInList,
+    insightsCollapsed,
+    setInsightsCollapsed,
     showInactive,
     showAgentless,
     search,

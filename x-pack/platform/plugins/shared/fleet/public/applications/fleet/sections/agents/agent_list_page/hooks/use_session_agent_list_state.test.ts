@@ -76,6 +76,32 @@ describe('useSessionAgentListState', () => {
     });
   });
 
+  describe('insightsCollapsed', () => {
+    it('is expanded by default, also for a stored session that has no value', () => {
+      const { insightsCollapsed: _collapsed, ...storedState } = defaultAgentListState;
+      mockSessionState.mockReturnValue(storedState);
+
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.insightsCollapsed).toBe(false);
+    });
+
+    it('keeps the collapsed state when filters are cleared', () => {
+      mockSessionState.mockReturnValue({ ...defaultAgentListState, insightsCollapsed: true });
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.insightsCollapsed).toBe(true);
+
+      act(() => {
+        result.current.clearFilters();
+      });
+
+      expect(mockSetSessionState).toHaveBeenCalledWith(
+        expect.objectContaining({ insightsCollapsed: true })
+      );
+    });
+  });
+
   describe('updateTableState', () => {
     it('should update search state', () => {
       const { result } = renderHook(() => useSessionAgentListState());
@@ -379,6 +405,7 @@ describe('useSessionAgentListState', () => {
 
       expect(result).toEqual({
         viewMode: 'list',
+        insightsCollapsed: false,
         search: '',
         selectedAgentPolicies: [],
         selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],

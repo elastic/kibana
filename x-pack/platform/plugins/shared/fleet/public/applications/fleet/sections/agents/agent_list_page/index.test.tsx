@@ -16,10 +16,14 @@ import { createFleetTestRendererMock } from '../../../../../mock';
 import { sendGetAgentsForRq, sendGetAgentStatus } from '../../../hooks';
 
 import { AgentListPage } from '.';
+import { useAgentInsights } from './hooks/use_agent_insights';
+import { FAILED_UPGRADES_KUERY } from './utils/insight_signals';
 
 jest.mock('../../../../integrations/hooks/use_confirm_force_install', () => ({
   useConfirmForceInstall: jest.fn(),
 }));
+
+jest.mock('./hooks/use_agent_insights');
 
 jest.mock('./hooks/use_missing_encryption_key_callout', () => ({
   useMissingEncryptionKeyCallout: jest.fn().mockReturnValue([true, jest.fn()]),
@@ -181,6 +185,7 @@ jest.mock('./components/add_collector_flyout', () => ({
 
 const mockedSendGetAgentsForRq = sendGetAgentsForRq as jest.Mock;
 const mockedSendGetAgentStatus = sendGetAgentStatus as jest.Mock;
+const mockedUseAgentInsights = jest.mocked(useAgentInsights);
 
 function renderAgentList({ isAgentListOverviewEnabled = false } = {}) {
   const renderer = createFleetTestRendererMock();
@@ -270,9 +275,156 @@ describe('agent_list_page', () => {
       });
     };
 
+    beforeEach(() => {
+      mockedUseAgentInsights.mockReturnValue({
+        tiles: [
+          {
+            id: 'issues',
+            count: 5,
+            unhealthy: 2,
+            failedUpgrades: 3,
+            stuckUpgrades: 0,
+            action: { type: 'kuery', kuery: FAILED_UPGRADES_KUERY },
+          },
+          { id: 'upgradeAvailable', count: 9, versions: 1, action: { type: 'byVersion' } },
+          {
+            id: 'offline',
+            count: 4,
+            action: { type: 'status', status: 'unhealthy' },
+          },
+        ],
+        totalAgents: 20,
+        isLoading: false,
+        isError: false,
+      });
+    });
+
     afterEach(() => {
       delete (mockSessionState as any).viewMode;
+      delete (mockSessionState as any).insightsCollapsed;
+      mockSessionState.search = '';
       mockUpdateTableState.mockClear();
+    });
+
+    it('shows no insights panel when the feature flag is off', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: false }));
+      });
+
+      await waitFor(() => {
+        expect(utils.getByText('Showing 2 agents')).toBeInTheDocument();
+      });
+      expect(utils.queryByTestId('fleetInsightsPanel')).not.toBeInTheDocument();
+    });
+
+    it('shows the insights panel when the feature flag is on', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightsPanel')).toBeInTheDocument();
+      });
+      expect(utils.getByTestId('fleetInsightTileCount-issues')).toHaveTextContent('5');
+    });
+
+    it('lists the agents of a tile that has a query, within the search of the list', async () => {
+      mockListResponses();
+      mockSessionState.search = 'tags:prod';
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightTile-issues')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('fleetInsightTile-issues'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith({
+        viewMode: 'list',
+        search: `(tags:prod) and ${FAILED_UPGRADES_KUERY}`,
+        page: expect.objectContaining({ index: 0 }),
+      });
+    });
+
+    it('does not add the query of a tile to the search a second time', async () => {
+      mockListResponses();
+      mockSessionState.search = FAILED_UPGRADES_KUERY;
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightTile-issues')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('fleetInsightTile-issues'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith(
+        expect.objectContaining({ search: FAILED_UPGRADES_KUERY })
+      );
+    });
+
+    it('lists the agents with a status for a tile that filters by status', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightTile-offline')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('fleetInsightTile-offline'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith(
+        expect.objectContaining({ viewMode: 'list', selectedStatus: ['unhealthy'] })
+      );
+    });
+
+    it('opens the by version view from the upgrade available tile', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightTile-upgradeAvailable')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('fleetInsightTile-upgradeAvailable'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith({ viewMode: 'byVersion' });
+    });
+
+    it('remembers when the insights are collapsed', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightsToggle')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('fleetInsightsToggle'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith({ insightsCollapsed: true });
     });
 
     it('shows no view toggle when the feature flag is off', async () => {
