@@ -17,8 +17,6 @@ You can use this connector in **Agent Builder** and **Workflows**. Agents in Age
 
 {{kib}} must be able to reach `www.cisa.gov` over HTTPS.
 
-This connector reads the public CISA feed, which has one edition and needs no account. Tested with KEV catalog version 2026.12.10.
-
 ## Create connectors in {{kib}} [define-cisa-kev-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
@@ -35,9 +33,7 @@ CISA KEV connectors have no configuration properties other than the connector na
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-On a self-managed deployment that limits outbound traffic, allow HTTPS to `www.cisa.gov`.
-
-{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add `www.cisa.gov` to it. These settings aren't available on {{serverless-short}}.
+If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add `www.cisa.gov` to it. These settings aren't available on {{serverless-short}}.
 
 ### Test connectors [cisa-kev-connector-test]
 
@@ -62,7 +58,7 @@ The CISA KEV connector exposes the following actions:
 `queryByDateAdded`
 :   Lists the catalog entries that CISA added from `startDate` to `endDate` (`YYYY-MM-DD`), both dates included. `endDate` defaults to the current date in UTC. The action returns an error when `startDate` is after `endDate`.
 
-    The action returns the matching entries in `entries`, newest first, with `limit`, `offset`, `count`, and `truncated` as in `queryByVendorProduct`.
+    The action returns the matching entries in `entries`, newest first, with `count` and `truncated` as in `queryByVendorProduct`. It takes the same `limit` and `offset` inputs.
 
 `getCatalog`
 :   Returns the whole catalog: `catalogVersion`, `dateReleased`, `count`, and every entry in `vulnerabilities`. The catalog is about 1.9 MB and grows over time.
@@ -71,6 +67,5 @@ Each catalog entry has the fields that CISA publishes: `cveID`, `vendorProject`,
 
 ## Usage notes [cisa-kev-usage-notes]
 
-* Every action downloads the whole current catalog (about 1.9 MB), so every result is based on the latest version that CISA published.
-* An action fails when the request fails or the response isn't the KEV catalog.
+* Every action downloads the whole current catalog, so every result is based on the latest version that CISA published.
 * CISA publishes the catalog under the [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) license.
