@@ -18,6 +18,7 @@ import {
 import { getContextSchemaForStep } from './get_context_for_path';
 import { getWorkflowEndStepsSchema } from './get_steps_collection_schema';
 import type { StepEntrySchemaCache } from './get_steps_collection_schema';
+import { getVariablesSchema } from './get_variables_schema';
 import { getWorkflowContextSchema } from './get_workflow_context_schema';
 import type { WorkflowContextRegistry } from './registry';
 
@@ -75,10 +76,16 @@ export function createStepContextResolver(
           workflowGraph,
           stepEntrySchemaCache
         );
-        workflowEndSchema =
-          steps.size > 0
-            ? (baseSchema.extend({ steps: steps.schema }) as typeof DynamicStepContextSchema)
-            : baseSchema;
+        if (steps.size === 0) {
+          workflowEndSchema = baseSchema;
+        } else {
+          const withSteps = baseSchema.extend({ steps: steps.schema });
+          // Every data.set step has run by now, so all of them count, in execution order.
+          const allNodes = workflowGraph.topologicalOrder.map((id) => workflowGraph.getNode(id));
+          workflowEndSchema = withSteps.extend({
+            variables: getVariablesSchema(workflowGraph, '', allNodes, withSteps),
+          }) as typeof DynamicStepContextSchema;
+        }
       }
       return workflowEndSchema;
     },

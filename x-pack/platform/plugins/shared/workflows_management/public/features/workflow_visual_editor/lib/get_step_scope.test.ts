@@ -6,8 +6,10 @@
  */
 
 import type { WorkflowYaml } from '@kbn/workflows';
+import { unwrapSchema } from '@kbn/workflows/common/utils/zod';
 import { WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
+import type { z } from '@kbn/zod/v4';
 import { getStepScope, getWorkflowEndScope } from './get_step_scope';
 
 const registry: WorkflowContextRegistry = {
@@ -123,6 +125,32 @@ describe('getStepScope', () => {
       const { steps } = getWorkflowEndScope({ registry, definition, graph });
 
       expect(Object.keys(steps ?? {})).toEqual(['before', 'loop', 'inner', 'after']);
+    });
+
+    it('has the variables of every data.set step once the run is over, the last step included', () => {
+      const withVariables = {
+        ...definition,
+        steps: [
+          consoleStep('before'),
+          { name: 'set_first', type: 'data.set', with: { total: 1 } },
+          { name: 'set_last', type: 'data.set', with: { label: 'done' } },
+        ],
+      } as unknown as WorkflowYaml;
+      const { schemas } = getWorkflowEndScope({
+        registry,
+        definition: withVariables,
+        graph: WorkflowGraph.fromWorkflowDefinition(withVariables),
+      });
+
+      const variables = unwrapSchema(schemas?.variables as z.ZodType) as z.ZodObject;
+
+      expect(Object.keys(variables.shape)).toEqual(['total', 'label']);
+    });
+
+    it('has no variables when no step sets one', () => {
+      expect(getWorkflowEndScope({ registry, definition, graph }).schemas).not.toHaveProperty(
+        'variables'
+      );
     });
   });
 });
