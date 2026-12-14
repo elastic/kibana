@@ -42,6 +42,7 @@ import { useFavorite } from '@kbn/content-management-favorites-public';
 import { AppMenuComponent, type AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
 import { DASHBOARD_APP_ID, LANDING_PAGE_PATH } from '../../common/page_bundle_constants';
 import { useDashboardApi } from '../dashboard_api/use_dashboard_api';
+import { useDashboardInternalApi } from '../dashboard_api/use_dashboard_internal_api';
 import { useApplyUnpublishedChanges } from '../dashboard_api/use_apply_unpublished_changes';
 import {
   dashboardManagedBadge,
@@ -163,6 +164,7 @@ export function InternalDashboardTopNav({
   const { onAppLeave } = useDashboardMountContext();
 
   const dashboardApi = useDashboardApi();
+  const dashboardInternalApi = useDashboardInternalApi();
 
   const [
     allDataViews,
@@ -175,6 +177,7 @@ export function InternalDashboardTopNav({
     viewMode,
     dataLoading,
     canCancel,
+    replayCacheLastFetched,
   ] = useBatchedPublishingSubjects(
     dashboardApi.dataSources$,
     dashboardApi.fullScreenMode$,
@@ -185,7 +188,8 @@ export function InternalDashboardTopNav({
     dashboardApi.title$,
     dashboardApi.viewMode$,
     dashboardApi.dataLoading$,
-    dashboardApi.canCancel$
+    dashboardApi.canCancel$,
+    dashboardInternalApi.replayCacheLastFetched$
   );
 
   const { hasUnpublishedChanges, applyUnpublishedChanges } = useApplyUnpublishedChanges();
@@ -518,6 +522,7 @@ export function InternalDashboardTopNav({
           onSavedQueryIdChange={setSavedQueryId}
           hasDirtyState={hasUnpublishedChanges}
           isLoading={dataLoading ?? false}
+          cachedResultsLoadedAt={replayCacheLastFetched}
           onCancel={canCancel ? dashboardApi.cancelAllRequests : undefined}
           useBackgroundSearchButton={
             dataService.search.isBackgroundSearchEnabled &&

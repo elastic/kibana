@@ -27,38 +27,41 @@ const timeRangeSchema = z.object({
 
 /**
  * A Lens or Vega payload. `renderer` is optional because attachments predating the
- * discriminator are Lens; `esql` is required because a chart is always query-backed.
+ * discriminator are Lens; `esql` is absent for a Lens chart copied from a data view.
  */
-const chartVisualizationSchema = z
-  .object({
-    // Optional for backwards compatibility: attachments created before the Vega
-    // renderer existed have no `renderer` field and are implicitly Lens.
-    renderer: z.enum(['lens', 'vega']).optional(),
-    query: z.string().max(2048),
-    visualization: z.record(z.string().max(1024), z.unknown()),
-    chart_type: z.string().max(256).optional(),
-    esql: z.string().max(4096),
-    time_range: timeRangeSchema.optional(),
-  })
-  .check((ctx) => {
-    if (ctx.value.renderer !== 'vega') {
-      return;
-    }
-    const spec = (ctx.value.visualization as { spec?: unknown }).spec;
-    if (typeof spec !== 'string' || spec.length === 0) {
-      ctx.issues.push({
-        code: 'custom',
-        message: 'Vega visualizations must provide visualization.spec',
-        input: ctx.value,
-      });
-    } else if (spec.length > MAX_VEGA_SPEC_LENGTH) {
-      ctx.issues.push({
-        code: 'custom',
-        message: `Vega visualization.spec must be at most ${MAX_VEGA_SPEC_LENGTH} characters`,
-        input: ctx.value,
-      });
-    }
-  });
+const chartVisualizationSchema = lazySchema(() =>
+  z
+    .object({
+      // Optional for backwards compatibility: attachments created before the Vega
+      // renderer existed have no `renderer` field and are implicitly Lens.
+      renderer: z.enum(['lens', 'vega']).optional(),
+      query: z.string().max(2048),
+      visualization: z.record(z.string().max(1024), z.unknown()),
+      chart_type: z.string().max(256).optional(),
+      esql: z.string().max(4096).optional(),
+      time_range: timeRangeSchema.optional(),
+      request_id: z.string().max(256).optional(),
+    })
+    .check((ctx) => {
+      if (ctx.value.renderer !== 'vega') {
+        return;
+      }
+      const spec = (ctx.value.visualization as { spec?: unknown }).spec;
+      if (typeof spec !== 'string' || spec.length === 0) {
+        ctx.issues.push({
+          code: 'custom',
+          message: 'Vega visualizations must provide visualization.spec',
+          input: ctx.value,
+        });
+      } else if (spec.length > MAX_VEGA_SPEC_LENGTH) {
+        ctx.issues.push({
+          code: 'custom',
+          message: `Vega visualization.spec must be at most ${MAX_VEGA_SPEC_LENGTH} characters`,
+          input: ctx.value,
+        });
+      }
+    })
+);
 
 /**
  * A custom content payload: an LLM-authored HTML/Liquid template. The sandbox and DOMPurify
