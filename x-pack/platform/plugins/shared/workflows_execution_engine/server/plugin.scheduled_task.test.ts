@@ -373,6 +373,50 @@ describe('workflow:scheduled task runner', () => {
     });
   });
 
+  it('stamps failed when a blocked queued execution could not get its dormant task', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValue({
+      id: workflowId,
+      enabled: true,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: true,
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+        settings: { concurrency: { key: 'g1', strategy: 'queue', max: 1 } },
+      },
+    });
+    mockCheckConcurrency.mockResolvedValue(false);
+    mockCreateWorkflowExecution.mockImplementation(async (execution: { id: string }) => {
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        id: execution.id,
+        workflowId,
+        spaceId,
+        status: ExecutionStatus.FAILED,
+      });
+    });
+
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: createTaskInstance(),
+        fakeRequest: {} as KibanaRequest,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockRunWorkflow).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: expect.any(String),
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'failed',
+    });
+  });
+
   it('stamps completed on happy-path scheduled run', async () => {
     setupPlugin();
     mockGetWorkflow.mockResolvedValue({

@@ -1328,12 +1328,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                       workflowExecution.spaceId,
                       logger
                     );
-                    if (blockedExecution?.status === ExecutionStatus.SKIPPED) {
+                    const blockedOutcome =
+                      blockedExecution && mapExecutionStatusToOutcome(blockedExecution.status);
+                    if (blockedOutcome) {
                       stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
                         workflow_execution_id: workflowExecution.id,
                         workflow_id: workflowId,
                         space_id: spaceId,
-                        outcome: 'skipped',
+                        outcome: blockedOutcome,
                       });
                     }
                     // QUEUED handoff is non-terminal for the workflow — do not stamp.
