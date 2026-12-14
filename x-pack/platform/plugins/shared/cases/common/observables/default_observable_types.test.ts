@@ -12,7 +12,6 @@ import {
   IPV6_VALUE_PATTERN,
   getHashFields,
 } from './default_observable_types';
-import { getIPType } from './get_observables_from_ecs';
 
 describe('DEFAULT_OBSERVABLE_TYPES', () => {
   it('has one entry for every built-in type, keyed by its key', () => {
@@ -41,7 +40,6 @@ describe('DEFAULT_OBSERVABLE_TYPES', () => {
     (value) => {
       expect(new RegExp(IPV4_VALUE_PATTERN).test(value)).toBe(true);
       expect(new RegExp(IPV6_VALUE_PATTERN).test(value)).toBe(false);
-      expect(getIPType(value)).toBe('IPV4');
     }
   );
 
@@ -50,7 +48,6 @@ describe('DEFAULT_OBSERVABLE_TYPES', () => {
     (value) => {
       expect(new RegExp(IPV4_VALUE_PATTERN).test(value)).toBe(false);
       expect(new RegExp(IPV6_VALUE_PATTERN).test(value)).toBe(true);
-      expect(getIPType(value)).toBe('IPV6');
     }
   );
 

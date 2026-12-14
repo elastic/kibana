@@ -1,0 +1,41 @@
+overlay: 1.0.0
+info:
+  title: Zscaler OneAPI (ZIA) corrections
+  version: 1.0.0
+actions:
+  - target: $.servers
+    description: >-
+      Zscaler documents a second OneAPI host for the Beta cloud: "Zscaler also supports a beta
+      endpoint for OneAPI that uses api.beta.zsapi.net as the host."
+      (https://automate.zscaler.com/docs/getting-started/getting-started). The collection names
+      only the production host.
+    update:
+      - url: https://api.beta.zsapi.net/zia/api/v1
+  - target: $.paths['/security/advanced/blacklistUrls'].post
+    description: >-
+      The operation page shows no request body. The denylist add and remove operations take the
+      entries to change as a blacklistUrls array, as the vendor's own SDK sends them
+      (https://zscaler-sdk-python.readthedocs.io/en/stable/zs/zia/index.html).
+    update:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [blacklistUrls]
+              properties:
+                blacklistUrls:
+                  type: array
+                  items:
+                    type: string
+                    maxLength: 1024
+  - target: $.paths['/urlLookup'].post.requestBody.content['application/json'].schema
+    description: >-
+      The operation page documents at most 100 URLs per lookup, each at most 1,024 characters;
+      the collection schema has no bounds.
+    update:
+      maxItems: 100
+      items:
+        type: string
+        maxLength: 1024

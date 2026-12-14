@@ -93,12 +93,12 @@ describe('fillTemplateDatasets with one query', () => {
   it('retries after a failed engine load instead of caching the failure', async () => {
     jest.resetModules();
     let attempt = 0;
-    jest.doMock('liquidjs', () => {
+    jest.doMock('@kbn/liquid-engine', () => {
       attempt += 1;
       if (attempt === 1) {
         throw new Error('chunk load failed');
       }
-      return jest.requireActual('liquidjs');
+      return jest.requireActual('@kbn/liquid-engine');
     });
 
     const { fillTemplateDatasets: fillWithMockedEngine } = await import('./fill_template');
@@ -106,7 +106,31 @@ describe('fillTemplateDatasets with one query', () => {
     await expect(fillWithMockedEngine('<p>hi</p>', [])).rejects.toThrow('chunk load failed');
     await expect(fillWithMockedEngine('<p>hi</p>', [])).resolves.toBe('<p>hi</p>');
 
-    jest.dontMock('liquidjs');
+    jest.dontMock('@kbn/liquid-engine');
+  });
+});
+
+// Templates have no partials: a tag that would load another template fails to parse.
+describe('fillTemplateDatasets with file-loading tags', () => {
+  it.each([
+    ['include', '{% include some/partial %}'],
+    ['include with a quoted path', '{% include "partial.liquid" %}'],
+    ['include inside a liquid block', '{% liquid\ninclude some/partial\n%}'],
+    ['render', '{% render some/partial %}'],
+    ['render with a quoted path', "{% render 'partial.liquid' %}"],
+    ['layout', '{% layout layouts/base %}x'],
+    ['layout with a quoted path', "{% layout 'layouts/base' %}x"],
+    ['block', '{% block x %}y{% endblock %}'],
+  ])('rejects the %s tag as a parse error', async (_, template) => {
+    await expect(fillTemplateDatasets(template, [{ columns, rows }])).rejects.toThrow(
+      /tag ".+" not found/
+    );
+  });
+
+  it('rejects a tag the templates may not use', async () => {
+    await expect(fillTemplateDatasets('{% increment x %}', [])).rejects.toThrow(
+      'tag "increment" not found'
+    );
   });
 });
 

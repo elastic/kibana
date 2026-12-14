@@ -28,8 +28,13 @@ import {
 import { css } from '@emotion/react';
 import { useController, useForm } from 'react-hook-form';
 
-import type { BoostLimits } from '../../../common/profile_validation';
-import type { BoostProfile, BoostProfileType, BoostRuleMatch } from '../../../common/types';
+import { getBoostInputBounds } from '../../../common/profile_validation';
+import type {
+  BoostLimitsByType,
+  BoostProfile,
+  BoostProfileType,
+  BoostRuleMatch,
+} from '../../../common/types';
 import { validateName } from '../../../common/validation';
 import { CANCEL_BUTTON_LABEL, PROFILE_TYPE_LABELS } from '../../translations';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
@@ -78,7 +83,8 @@ export interface ProfileFlyoutProps {
   isTypeFixed?: boolean;
   /** Leaves out the fixed type under a title that already names it, as for a project default. */
   isTypeInTitle?: boolean;
-  limits: BoostLimits;
+  /** The fields and their description follow the limits of the selected type. */
+  limits: BoostLimitsByType;
   /** The boost docs, linked from the description of the boost fields. */
   docsUrl?: string;
   /** What the profile applies to, shown above the buttons along with `storageSizeInBytes`. */
@@ -108,7 +114,7 @@ const fillStyles = css`
 const getInitialValues = (
   profile: BoostProfile | undefined,
   type: BoostProfileType,
-  limits: BoostLimits
+  limits: BoostLimitsByType
 ): ProfileFormValues =>
   profile
     ? {
@@ -143,6 +149,7 @@ export const ProfileFlyoutContent = ({
   const [savingButtonId, setSavingButtonId] = useState<string>();
 
   const { control, handleSubmit, setError, watch } = useForm<ProfileFormValues>({
+    mode: 'onTouched',
     defaultValues: initialValues,
   });
 
@@ -173,12 +180,24 @@ export const ProfileFlyoutContent = ({
       onSave(toProfileInput({ ...submitted, name: profile?.name ?? submitted.name }));
     });
 
+  const typeLimits = limits[type];
+  const defaultMinBoost = getDefaultMinBoost(typeLimits);
+  const { min: describedMin, max: describedMax } = getBoostInputBounds(
+    typeLimits.integersOnly ?? false,
+    typeLimits.minBoost,
+    typeLimits.maxBoost
+  );
+  // A fractional default can't be entered when the fields step by whole numbers.
+  const describedDefaultMin =
+    typeLimits.integersOnly && !Number.isInteger(defaultMinBoost) ? describedMin : defaultMinBoost;
+
   const boostDescription = (
     <>
       {getBoostDescription({
-        defaultMin: getDefaultMinBoost(limits),
-        min: limits.minBoost,
-        max: limits.maxBoost,
+        defaultMin: describedDefaultMin,
+        min: describedMin,
+        max: describedMax,
+        integersOnly: typeLimits.integersOnly,
       })}
       {docsUrl ? (
         <>
@@ -206,6 +225,7 @@ export const ProfileFlyoutContent = ({
               color="text"
               iconType="undo"
               flush="left"
+              isDisabled={isSaving}
               onClick={onBack}
               data-test-subj="searchBoostProfileFlyoutBack"
             >
@@ -289,7 +309,7 @@ export const ProfileFlyoutContent = ({
           hasRule={!isEditing}
           data-test-subj="searchBoostProfileFlyoutBoostSection"
         >
-          <BoostFields control={control} type={type} limits={limits} isDisabled={isSaving} />
+          <BoostFields control={control} type={type} limits={typeLimits} isDisabled={isSaving} />
         </FormSection>
         {type === 'indices' ? (
           <FormSection
@@ -319,6 +339,7 @@ export const ProfileFlyoutContent = ({
             <EuiButtonEmpty
               size="s"
               flush="left"
+              isDisabled={isSaving}
               onClick={onClose}
               data-test-subj="searchBoostProfileFlyoutCancel"
             >

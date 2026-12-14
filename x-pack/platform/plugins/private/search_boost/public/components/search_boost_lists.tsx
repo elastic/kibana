@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Redirect, useHistory, useLocation } from 'react-router-dom';
 import { EuiSpacer } from '@elastic/eui';
 import { reactRouterNavigate } from '@kbn/kibana-react-plugin/public';
@@ -18,10 +18,14 @@ import {
   getRulePath,
   getRulesListLocation,
 } from '../links';
+import type { DeleteTarget } from './delete/delete_confirmation';
+import { DeleteConfirmation } from './delete/delete_confirmation';
 import { ProfilesTab } from './profiles/profiles_tab';
 import { getProjectDefaults } from './project_defaults/project_default_data';
 import { ProjectDefaults } from './project_defaults/project_defaults';
 import { RulesTab } from './rules/rules_tab';
+import type { SaveTarget } from './save/save_flyout';
+import { SaveFlyout } from './save/save_flyout';
 import type { SearchBoostTab } from './search_boost_tabs';
 import { SearchBoostTabs } from './search_boost_tabs';
 
@@ -36,6 +40,8 @@ type TabContentProps = SearchBoostListsProps & {
 const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
   const history = useHistory();
   const { search } = useLocation();
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
+  const [saveTarget, setSaveTarget] = useState<SaveTarget>();
 
   return (
     <>
@@ -62,6 +68,9 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
           canEdit={canEdit}
           getRuleLinkProps={(name) => reactRouterNavigate(history, getRulePath(name))}
           initialProfileName={new URLSearchParams(search).get(PROFILE_PARAM) ?? undefined}
+          onCreate={() => setSaveTarget({ kind: 'rule' })}
+          onEdit={(rule) => setSaveTarget({ kind: 'rule', rule })}
+          onDelete={(rule) => setDeleteTarget({ kind: 'rule', rule })}
         />
       ) : (
         <ProfilesTab
@@ -72,6 +81,19 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
           getProfileRulesLinkProps={(name) =>
             reactRouterNavigate(history, getRulesListLocation(name))
           }
+          onCreate={() => setSaveTarget({ kind: 'profile' })}
+          onEdit={(profile) => setSaveTarget({ kind: 'profile', profile })}
+          onDelete={(profile) => setDeleteTarget({ kind: 'profile', profile })}
+        />
+      )}
+      {deleteTarget && (
+        <DeleteConfirmation target={deleteTarget} onClose={() => setDeleteTarget(undefined)} />
+      )}
+      {saveTarget && (
+        <SaveFlyout
+          target={saveTarget}
+          onOpen={setSaveTarget}
+          onClose={() => setSaveTarget(undefined)}
         />
       )}
     </>

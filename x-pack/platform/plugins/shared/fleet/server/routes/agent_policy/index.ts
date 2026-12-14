@@ -259,10 +259,14 @@ export const registerRoutes = (
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
+          // Not enforced here: surfaced in `request.authzResult` so the handler can require it only
+          // when the body sets a Settings-gated override (outputs/fleet/agent.download).
+          extendedPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
         },
       },
       summary: `Create an agent policy`,
-      description: `Create a new agent policy.`,
+      description:
+        'Create a new agent policy. Requests that include `outputs`, `fleet`, or `agent.download` overrides also require the Fleet **Settings: All** privilege.',
       options: {
         tags: ['oas-tag:Elastic Agent policies'],
       },
@@ -298,6 +302,9 @@ export const registerRoutes = (
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
+          // Not enforced here: surfaced in `request.authzResult` so the handler can require it only
+          // when the body sets a Settings-gated override (outputs/fleet/agent.download).
+          extendedPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
         },
       },
       summary: `Create an agent policy and its package policies in one request`,
@@ -337,10 +344,14 @@ export const registerRoutes = (
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
+          // Not enforced here: surfaced in `request.authzResult` so the handler can require it only
+          // when the body sets a Settings-gated override (outputs/fleet/agent.download).
+          extendedPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
         },
       },
       summary: `Update an agent policy`,
-      description: `Update an agent policy by ID.`,
+      description:
+        'Update an agent policy by ID. Requests that include `outputs`, `fleet`, or `agent.download` overrides also require the Fleet **Settings: All** privilege, even if the values are unchanged.',
       options: {
         tags: ['oas-tag:Elastic Agent policies'],
       },

@@ -11,7 +11,7 @@ import type { EmbeddableStateTransfer } from '@kbn/embeddable-plugin/public';
 import type { ScopedHistory } from '@kbn/core/public';
 import { MapsListView } from './maps_list_view';
 import { APP_ID } from '../../../common/constants';
-import { getMapClient } from '../../content_management';
+import { mapsLibraryClient } from '../../library';
 
 interface Props {
   history: ScopedHistory;
@@ -26,11 +26,11 @@ export function LoadListAndRender(props: Props) {
     props.stateTransfer.clearEditorState(APP_ID);
 
     let ignore = false;
-    getMapClient()
-      .search({ limit: 1 })
+    mapsLibraryClient
+      .search({ per_page: 1 })
       .then((results) => {
         if (!ignore) {
-          setHasSavedMaps(results.hits.length > 0);
+          setHasSavedMaps(results.data.length > 0);
           setMapsLoaded(true);
         }
       })

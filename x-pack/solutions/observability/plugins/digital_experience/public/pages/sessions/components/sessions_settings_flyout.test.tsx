@@ -23,7 +23,7 @@ jest.mock('../../../hooks/use_api_client', () => ({ useApiClient: () => mockApiC
 const GET_ENDPOINT = 'GET /internal/digital_experience/sessions/settings';
 const PUT_ENDPOINT = 'PUT /internal/digital_experience/sessions/settings';
 
-const DEFAULTS = { frequency: '1m', concurrency: 2 };
+const DEFAULTS = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const loaded = (
   settings: Partial<SessionsSettingsResponse['settings']> = {},
@@ -65,6 +65,9 @@ const optionLabels = (select: HTMLSelectElement) =>
   within(select)
     .getAllByRole('option')
     .map((option) => option.textContent);
+const retentionSwitch = () =>
+  screen.getByTestId('digitalExperienceSessionsSettingsRetentionEnabled');
+const retentionDays = () => screen.queryByTestId('digitalExperienceSessionsSettingsRetentionDays');
 const saveButton = () => screen.getByTestId('digitalExperienceSessionsSettingsSave');
 
 /** As Kibana's HTTP client fails: the status text as the message, the route's in the body. */
@@ -120,7 +123,12 @@ describe('SessionsSettingsFlyout', () => {
   });
 
   it('offers configured and saved frequencies that are not among the usual ones, once per duration', async () => {
-    respondWith(loaded({ frequency: '90s' }, { frequency: '60s', concurrency: 2 }));
+    respondWith(
+      loaded(
+        { frequency: '90s' },
+        { frequency: '60s', concurrency: 2, retention: { enabled: false, periodDays: 30 } }
+      )
+    );
     renderFlyout();
 
     const frequency = await frequencySelect();
@@ -151,6 +159,102 @@ describe('SessionsSettingsFlyout', () => {
     expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, {
       params: { body: { concurrency: 4 } },
     });
+  });
+
+  it('asks for a period only once deleting old sessions is turned on, and saves both', async () => {
+    respondWith(loaded());
+    const { onSaved } = renderFlyout();
+
+    await frequencySelect();
+    expect(retentionSwitch()).not.toBeChecked();
+    expect(retentionDays()).toBeNull();
+
+    fireEvent.click(retentionSwitch());
+    expect(retentionDays()).toHaveValue(30);
+    fireEvent.change(retentionDays()!, { target: { value: '90' } });
+    fireEvent.click(saveButton());
+
+    const retention = { enabled: true, periodDays: 90 };
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(loaded({ retention })));
+    expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, { params: { body: { retention } } });
+  });
+
+  it('refuses a period that is not a whole number of days in range, before the route does', async () => {
+    respondWith(loaded());
+    renderFlyout();
+
+    await frequencySelect();
+    fireEvent.click(retentionSwitch());
+    fireEvent.change(retentionDays()!, { target: { value: '' } });
+
+    expect(screen.getByText('Enter a whole number of days between 1 and 365.')).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+
+    fireEvent.change(retentionDays()!, { target: { value: '400' } });
+    expect(saveButton()).toBeDisabled();
+
+    fireEvent.change(retentionDays()!, { target: { value: '90' } });
+    expect(saveButton()).toBeEnabled();
+  });
+
+  // The field is not shown while it is off, so nothing the user can see has changed.
+  it('has nothing to save when a period was typed and deleting old sessions turned off again', async () => {
+    respondWith(loaded());
+    const { onSaved } = renderFlyout();
+
+    await frequencySelect();
+    fireEvent.click(retentionSwitch());
+    fireEvent.change(retentionDays()!, { target: { value: '60' } });
+    expect(saveButton()).toBeEnabled();
+
+    fireEvent.click(retentionSwitch());
+
+    expect(retentionDays()).toBeNull();
+    expect(saveButton()).toBeDisabled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  // The field is gone once it is off, so a period half-typed would leave nothing to correct.
+  it('puts the period in force back when deleting old sessions is turned off half-way', async () => {
+    const retention = { enabled: true, periodDays: 60 };
+    respondWith(loaded({ retention }));
+    renderFlyout();
+
+    await frequencySelect();
+    fireEvent.change(retentionDays()!, { target: { value: '' } });
+    expect(saveButton()).toBeDisabled();
+
+    fireEvent.click(retentionSwitch());
+
+    expect(retentionDays()).toBeNull();
+    expect(saveButton()).toBeEnabled();
+    fireEvent.click(saveButton());
+
+    // Back to what kibana.yml says, which is off, so nothing of retention is saved.
+    await waitFor(() =>
+      expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, { params: { body: {} } })
+    );
+  });
+
+  // The route turns a period out of range down whether or not it deletes, so leaving one behind
+  // would make turning deletion off the one thing that could not be saved.
+  it('puts it back when the period typed is out of range, not only when it is empty', async () => {
+    const defaults = { ...DEFAULTS, retention: { enabled: true, periodDays: 30 } };
+    respondWith(loaded({ retention: { enabled: true, periodDays: 60 } }, defaults));
+    renderFlyout();
+
+    await frequencySelect();
+    fireEvent.change(retentionDays()!, { target: { value: '400' } });
+    expect(saveButton()).toBeDisabled();
+
+    fireEvent.click(retentionSwitch());
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, {
+        params: { body: { retention: { enabled: false, periodDays: 60 } } },
+      })
+    );
   });
 
   it('goes back to the default settings', async () => {

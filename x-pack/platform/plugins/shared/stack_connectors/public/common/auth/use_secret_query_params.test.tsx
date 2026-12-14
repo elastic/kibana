@@ -68,6 +68,19 @@ describe('useSecretQueryParams', () => {
     );
   });
 
+  it('encodes the connector id in the request path', async () => {
+    getMock.mockResolvedValue([]);
+    renderHook(() => useSecretQueryParams('connector/../1', true), {
+      wrapper: customWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(getMock).toHaveBeenCalledWith(
+        '/internal/stack_connectors/connector%2F..%2F1/secret_query_params'
+      );
+    });
+  });
+
   it('returns empty array if connectorId is undefined', async () => {
     const { result } = renderHook(() => useSecretQueryParams(undefined, true), {
       wrapper: customWrapper(),

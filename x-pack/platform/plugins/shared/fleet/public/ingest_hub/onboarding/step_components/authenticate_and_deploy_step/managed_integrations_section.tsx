@@ -32,16 +32,16 @@ import { useLocation } from 'react-router-dom';
 import {
   LazyAwsIdentityFederationSetup,
   LazyAwsStaticKeysForm,
-  useGetPackageInfoByKeyQuery,
-  getAnyCloudConnectorIacTemplateUrl,
-} from '../../../..';
+} from '../../../lazy_fleet_components';
+import { useGetPackageInfoByKeyQuery } from '../../../../hooks/use_request/epm';
+import { getAnyCloudConnectorIacTemplateUrl } from '../../../../components/cloud_connector/utils';
+import type { AwsStaticKeyCredentials } from '../../../../components/cloud_connector/aws_connect_setup/aws_static_keys_form';
+import type { CloudSetupForCloudConnector } from '../../../../components/cloud_connector/types';
 import type {
-  AwsStaticKeyCredentials,
-  CloudSetupForCloudConnector,
   IacRenderedTemplate,
   IacTemplateLaunchedFor,
-  RenderIacTemplateIntegration,
-} from '../../../..';
+} from '../../../../components/cloud_connector/components/iac_key_check';
+import type { RenderIacTemplateIntegration } from '../../../../../common/types/rest_spec/iac_provisioner';
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 
 type PreferredMethod = 'identity_federation' | 'access_keys';

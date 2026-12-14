@@ -1005,6 +1005,29 @@ describe('SlackAppService', () => {
       });
     });
 
+    it('reports an expired install link when the relay no longer knows the claim', async () => {
+      const { server, soClient } = createHarness();
+      soClient.get.mockResolvedValue({
+        attributes: {
+          status: RELAY_APP_CONNECTION_STATUS.oauthInProgress,
+          apiKeyId: 'key-1',
+          claimId: 'claim-1',
+        },
+      });
+      fetchClaim.mockRejectedValue(
+        new RelayRequestError('/v1/slack/install/claim', 404, 'install token claim not found')
+      );
+
+      const result = await new SlackAppService(server).getStatus(request, {
+        canAdvanceInstall: true,
+      });
+
+      expect(result).toMatchObject({
+        status: RELAY_APP_CONNECTION_STATUS.error,
+        error: 'The Slack install link expired. Connect Slack to try again.',
+      });
+    });
+
     it('keeps polling on transient (5xx / network) claim failures', async () => {
       const { server, soClient, invalidateAsInternalUser } = createHarness();
       soClient.get.mockResolvedValue({
