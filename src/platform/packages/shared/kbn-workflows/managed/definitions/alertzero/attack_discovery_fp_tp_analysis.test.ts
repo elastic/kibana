@@ -35,9 +35,7 @@ interface YamlStep {
   if?: string;
   with?: Record<string, unknown>;
   'on-failure'?: { continue?: boolean; retry?: Record<string, unknown> };
-  'agent-id'?: string;
   'connector-id-by-feature'?: string | string[];
-  'create-conversation'?: boolean;
   'plugin-id'?: string;
   'aggregate-by'?: string;
   timeout?: string;
@@ -179,9 +177,9 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       expect(JSON.stringify(stepIn('emit_result')?.with)).not.toContain('failed');
     });
 
-    // The prompt says "query failed", so the agent's message is the wrong place to
-    // scan for the classification. The enum the agent is allowed to return is.
-    it('does not let the agent return the review-derived failed state', () => {
+    // The prompt says "query failed", so the prompt text is the wrong place to
+    // scan for the classification. The enum the model is allowed to return is.
+    it('does not let the model return the review-derived failed state', () => {
       const schema = stepIn('analyze')?.with?.schema as {
         properties?: { verdict?: { enum?: string[] } };
       };
@@ -305,7 +303,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
         consts: analysis.consts,
         steps: {
           analyze: {
-            output: { structured_output: { verdict, summary_markdown: summaryMarkdown } },
+            output: { content: { verdict, summary_markdown: summaryMarkdown } },
           },
         },
       });
@@ -418,7 +416,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       ).toBe(reads);
     });
 
-    // A metadata READ of the Investigation, and the analysis agent on its own
+    // A metadata READ of the Investigation, and a model call that uses no
     // conversation. Posting to the Investigation, or running `ai.agent` against it,
     // wakes the Investigation agent.
     it('does not post to the Investigation', () => {
@@ -511,7 +509,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       expect(steps.filter((step) => step.type === 'console')).toEqual([]);
     });
 
-    it('gathers the cited alerts before the agent runs', () => {
+    it('gathers the cited alerts before the model runs', () => {
       expect(stepNames.indexOf('require_cited_alerts')).toBeLessThan(stepNames.indexOf('analyze'));
     });
 
@@ -570,18 +568,33 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       }
     );
 
-    it('runs the agent on its own conversation', () => {
-      expect(analyze?.['create-conversation']).toBe(true);
+    // The evidence is gathered before this step, so it needs no tools. An `ai.agent`
+    // with none still makes a research call and then a structured-answer call over
+    // the same context; `ai.prompt` makes one.
+    it('analyses with a single structured model call', () => {
+      expect(analyze?.type).toBe('ai.prompt');
+      expect(analyze?.with?.schema).toEqual(expect.objectContaining({ type: 'object' }));
     });
 
-    it('does not point the agent at the Investigation', () => {
+    it('does not point the model at the Investigation', () => {
       expect(JSON.stringify(analyze?.with)).not.toContain('investigation_id');
     });
 
-    it('gives the agent no tools', () => {
-      const overrides = analyze?.with?.configuration_overrides as { tools?: unknown[] };
+    it('attributes its tokens to the FP/TP analysis under the AlertZero parent', () => {
+      expect(analyze?.['plugin-id']).toBe('alertzero_fp_tp_analysis');
+      expect(analyze?.['aggregate-by']).toBe('alertzero_parent');
+    });
 
-      expect(overrides?.tools).toEqual([]);
+    it('sends the pinned EIS template when the connector requires one', () => {
+      expect(analyze?.with?.template_id).toBe('.attack-discovery-fp-tp');
+      expect(analyze?.with?.template_version).toBe(1);
+    });
+
+    it('reads the structured reply from the prompt output', () => {
+      const reads = JSON.stringify(steps.slice(stepNames.indexOf('analyze') + 1));
+
+      expect(reads).toContain('steps.analyze.output.content.');
+      expect(reads).not.toContain('structured_output');
     });
 
     it('prefers a saved template-row model, then the AlertZero frontier feature', () => {
@@ -591,17 +604,13 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       ]);
     });
 
-    it('uses the thin agent', () => {
-      expect(analyze?.['agent-id']).toBe('alertzero-thin-agent');
-    });
-
-    it('finishes the agent inside the workflow timeout', () => {
+    it('finishes the model call inside the workflow timeout', () => {
       expect(analyze?.timeout).toBe('8m');
     });
 
     // The eval suite's verdict_rules.test.ts locks this block to FP_TP_VERDICT_RULES.
     it('keeps the managed verdict rules', () => {
-      const message = String(analyze?.with?.message);
+      const message = String(analyze?.with?.prompt);
       const [, rules = ''] =
         /Choose the verdict by the first rule that matches:\n([\s\S]*?)\n\s*\n/.exec(message) ?? [];
 
@@ -624,32 +633,32 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       );
     });
 
-    it('tells the agent a truncated entity or event list cannot clear the attack', () => {
-      expect(String(analyze?.with?.message)).toContain(
+    it('tells the model a truncated entity or event list cannot clear the attack', () => {
+      expect(String(analyze?.with?.prompt)).toContain(
         'A truncated entity or raw-event list is missing evidence and cannot clear an attack.'
       );
     });
 
     it('judges every network destination instead of one callout', () => {
-      expect(String(analyze?.with?.message)).toContain(
+      expect(String(analyze?.with?.prompt)).toContain(
         'One known-good callout does not cancel the rest.'
       );
     });
 
     it('does not treat a management role as a contradiction by itself', () => {
-      expect(String(analyze?.with?.message)).toContain(
+      expect(String(analyze?.with?.prompt)).toContain(
         'A management server, MDM, jump box, or service account is neutral, not contradicts'
       );
     });
 
     it('weighs the process parent with the cited alert severity', () => {
-      expect(String(analyze?.with?.message)).toContain(
+      expect(String(analyze?.with?.prompt)).toContain(
         'A risk score or severity on a cited alert weighs how strong that parent is.'
       );
     });
 
     it('accepts a path of pivots as alert linkage', () => {
-      expect(String(analyze?.with?.message)).toContain(
+      expect(String(analyze?.with?.prompt)).toContain(
         'Report the strongest pivot; it does not decide the verdict.'
       );
     });
@@ -791,8 +800,8 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       );
     });
 
-    it('tells the agent the window follows the cited alerts', () => {
-      expect(String(stepIn('analyze')?.with?.message)).toContain(
+    it('tells the model the window follows the cited alerts', () => {
+      expect(String(stepIn('analyze')?.with?.prompt)).toContain(
         'Raw events from 2 hours before the earliest cited alert to 2 hours after the latest'
       );
     });
@@ -1190,7 +1199,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
         ...(entities === undefined
           ? {}
           : { load_entities: { output: { hits: { total: { value: entities } } } } }),
-        analyze: { output: { structured_output: { verdict, summary_markdown: summary } } },
+        analyze: { output: { content: { verdict, summary_markdown: summary } } },
       },
     });
 
@@ -1252,7 +1261,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
               load_entities: { error: { message: 'failed' } },
               analyze: {
                 output: {
-                  structured_output: { verdict: 'false_positive', summary_markdown: 'Cleared.' },
+                  content: { verdict: 'false_positive', summary_markdown: 'Cleared.' },
                 },
               },
             },
@@ -1275,7 +1284,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
           load_events: { output: { hits: { total: { value: 3 } } } },
           load_entities: { output: { hits: { total: { value: 3 } } } },
           source_status: { output: { events_failed: false, events_degraded: degraded } },
-          analyze: { output: { structured_output: { verdict, summary_markdown: 'Model text.' } } },
+          analyze: { output: { content: { verdict, summary_markdown: 'Model text.' } } },
         },
       });
       const renderIncomplete = (field: string, verdict: string, degraded: boolean): string =>
@@ -1464,7 +1473,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       steps: {
         analyze: {
           output: {
-            structured_output: {
+            content: {
               ...(world === undefined ? {} : { claims: { world } }),
             },
           },

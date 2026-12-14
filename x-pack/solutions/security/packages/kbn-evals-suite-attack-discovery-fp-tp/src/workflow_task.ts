@@ -5,13 +5,8 @@
  * 2.0.
  */
 
-import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
-import {
-  extractAgentConversationIds,
-  readAgentToolCallsFromTraces,
-} from '@kbn/security-evals-workflow-traces';
 import {
   ExecutionStatus,
   TerminalExecutionStatuses,
@@ -67,19 +62,12 @@ export interface FpTpTaskOutput {
   seededIds: FpTpSeededIds;
   /** The seeded documents, so LLM graders can check the summary invents nothing. */
   seededEvidence: FpTpSeededEvidence;
-  /** Conversations the workflow's `ai.agent` steps created; the caller deletes them. */
-  agentConversationIds: string[];
-  toolCallIds?: string[];
-  toolCallsUnavailable?: boolean;
 }
 
 const isTerminal = (status: ExecutionStatus): boolean => TerminalExecutionStatuses.includes(status);
 
 const isVerdict = (value: unknown): value is FpTpVerdict =>
   FP_TP_VERDICTS.some((verdict) => verdict === value);
-
-const conversationIdsOf = ({ stepExecutions }: WorkflowExecutionDto): string[] =>
-  extractAgentConversationIds(stepExecutions).map(({ conversationId }) => conversationId);
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -121,13 +109,11 @@ export const toOutcome = (
  * outcome. A run that is not terminal by `maxWaitMs` counts as `failed`: the contract
  * has a hard timeout, so an overrun is itself a failure. The overrun is cancelled and
  * awaited for up to `cancelWaitMs`, so the caller does not remove its fixture mid-run.
- * When a status read fails, the run is cancelled the same way and the error rethrown;
- * `onFailedReadConversationIds` receives the conversations it created, for cleanup.
+ * When a status read fails, the run is cancelled the same way and the error rethrown.
  */
 export const runFpTpAnalysisWorkflow = async ({
   fetch,
   log,
-  traceEsClient,
   workflowId,
   attackDiscoveryId,
   investigationId,
@@ -136,11 +122,9 @@ export const runFpTpAnalysisWorkflow = async ({
   maxWaitMs = 15 * 60_000,
   cancelWaitMs = 60_000,
   pollIntervalMs = 3_000,
-  onFailedReadConversationIds,
 }: {
   fetch: HttpHandler;
   log: ToolingLog;
-  traceEsClient?: EsClient;
   workflowId: string;
   attackDiscoveryId: string;
   investigationId: string;
@@ -149,7 +133,6 @@ export const runFpTpAnalysisWorkflow = async ({
   maxWaitMs?: number;
   cancelWaitMs?: number;
   pollIntervalMs?: number;
-  onFailedReadConversationIds?: (conversationIds: string[]) => void;
 }): Promise<FpTpTaskOutput> => {
   const { workflowExecutionId } = (await fetch(
     `/api/workflows/workflow/${encodeURIComponent(workflowId)}/run`,
@@ -215,10 +198,7 @@ export const runFpTpAnalysisWorkflow = async ({
     log.warning(
       `Could not read FP/TP analysis execution ${workflowExecutionId}: ${error.message}; cancelling it`
     );
-    const last = await cancelAndAwait();
-    if (last !== undefined) {
-      onFailedReadConversationIds?.(conversationIdsOf(last));
-    }
+    await cancelAndAwait();
     throw error;
   }
 
@@ -238,15 +218,6 @@ export const runFpTpAnalysisWorkflow = async ({
 
   const output = readAnalysisOutput(execution);
 
-  const conversationIds = conversationIdsOf(execution);
-  // The agent is tool-less, so no tool is exempt from the zero-tool guardrail.
-  const { toolCallIds, unavailable } = await readAgentToolCallsFromTraces({
-    traceEsClient,
-    conversationIds,
-    log,
-    excludeToolIds: [],
-  });
-
   return {
     executionId: workflowExecutionId,
     executionStatus: execution.status,
@@ -256,8 +227,5 @@ export const runFpTpAnalysisWorkflow = async ({
     raw: output,
     seededIds,
     seededEvidence,
-    agentConversationIds: conversationIds,
-    toolCallIds,
-    toolCallsUnavailable: unavailable,
   };
 };

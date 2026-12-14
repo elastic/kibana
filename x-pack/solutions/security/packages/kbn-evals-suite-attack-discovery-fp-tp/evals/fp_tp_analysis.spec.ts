@@ -30,7 +30,6 @@ import {
 import { evaluate, selectEvaluators, tags } from '../src/evaluate';
 import {
   claimGrounding,
-  createFpTpTrajectoryEvaluator,
   outcomeAccuracy,
   payloadConformance,
   skipFailedRuns,
@@ -136,7 +135,7 @@ evaluate.describe('Attack Discovery FP/TP analysis', { tag: tags.stateful.classi
 
   evaluate(
     'classifies seeded Attack Discoveries with the expected outcome',
-    async ({ executorClient, evaluators, esClient, fetch, log, traceEsClient }) => {
+    async ({ executorClient, evaluators, esClient, fetch, log }) => {
       const examples: FpTpDatasetExample[] = FP_TP_EXAMPLES.map(
         ({
           id,
@@ -196,12 +195,10 @@ evaluate.describe('Attack Discovery FP/TP analysis', { tag: tags.stateful.classi
               throw error;
             });
 
-            let agentConversationIds: string[] = [];
             try {
               const result = await runFpTpAnalysisWorkflow({
                 fetch,
                 log,
-                traceEsClient,
                 workflowId,
                 attackDiscoveryId: world.attackId,
                 investigationId,
@@ -212,11 +209,7 @@ evaluate.describe('Attack Discovery FP/TP analysis', { tag: tags.stateful.classi
                   eventIds: world.events.map(({ id }) => id),
                 },
                 seededEvidence: toSeededEvidence(fixture.seededWorld),
-                onFailedReadConversationIds: (conversationIds) => {
-                  agentConversationIds = conversationIds;
-                },
               });
-              agentConversationIds = result.agentConversationIds;
               log.info(
                 `FP/TP example ${exampleId}: outcome ${result.outcome}, coverage ${JSON.stringify(
                   result.raw?.coverage ?? null
@@ -230,13 +223,6 @@ evaluate.describe('Attack Discovery FP/TP analysis', { tag: tags.stateful.classi
               await deleteConversation(fetch, investigationId).catch((error: Error) =>
                 log.warning(`Could not delete Investigation ${investigationId}: ${error.message}`)
               );
-              for (const conversationId of agentConversationIds) {
-                await deleteConversation(fetch, conversationId).catch((error: Error) =>
-                  log.warning(
-                    `Could not delete agent conversation ${conversationId}: ${error.message}`
-                  )
-                );
-              }
             }
           },
         },
@@ -245,7 +231,6 @@ evaluate.describe('Attack Discovery FP/TP analysis', { tag: tags.stateful.classi
           unsafeClose,
           payloadConformance,
           skipFailedRuns(claimGrounding),
-          createFpTpTrajectoryEvaluator(),
           skipFailedRuns(evaluators.criteria(SUMMARY_CRITERIA)),
         ])
       );

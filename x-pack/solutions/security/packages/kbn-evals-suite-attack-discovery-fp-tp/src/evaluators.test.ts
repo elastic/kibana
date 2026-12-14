@@ -9,7 +9,6 @@ import type { Evaluator } from '@kbn/evals';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
   claimGrounding,
-  createFpTpTrajectoryEvaluator,
   outcomeAccuracy,
   payloadConformance,
   skipFailedRuns,
@@ -26,9 +25,6 @@ const completed: FpTpTaskOutput = {
   attackDiscoveryIdEcho: 'ad-1',
   seededIds: { attackDiscoveryId: 'ad-1', alertIds: [], entityIds: [], eventIds: [] },
   seededEvidence: { alerts: [], entities: [], events: [] },
-  agentConversationIds: [],
-  toolCallIds: [],
-  toolCallsUnavailable: false,
 };
 
 const failed: FpTpTaskOutput = {
@@ -615,26 +611,6 @@ describe('PayloadConformance contract checks', () => {
         'inconclusive'
       )
     ).toBe(1);
-  });
-});
-
-describe('trajectory', () => {
-  const trajectory = createFpTpTrajectoryEvaluator();
-
-  it('returns 1 when the agent called no tools', async () => {
-    expect(await score(trajectory, completed, 'false_positive')).toBe(1);
-  });
-
-  it('returns less than 1 when the agent called a tool', async () => {
-    expect(
-      await score(trajectory, { ...completed, toolCallIds: ['search'] }, 'false_positive')
-    ).toBeLessThan(1);
-  });
-
-  it('returns N/A when traces are unavailable', async () => {
-    expect(
-      await score(trajectory, { ...completed, toolCallsUnavailable: true }, 'false_positive')
-    ).toBeNull();
   });
 });
 
