@@ -58,7 +58,7 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
     it('finds patterns and drills into whole words in order across gaps', async () => {
       const source = [
         'FROM logstash-* | WHERE @message IS NOT NULL | LIMIT 1',
-        'EVAL line = ["payment failed on host 1", "payment 42 failed on host 2", "host on failed payment", "prepayment failed on host payment", "payment failed on host 3"]',
+        'EVAL line = ["PayMent failed on host 1", "PayMent 42 failed on host 2", "host on failed payment", "prepayment failed on host payment", "PayMent failed on host 3"]',
         'MV_EXPAND line | EVAL @message = TO_TEXT(line) | KEEP @message | LIMIT 4',
       ].join(' | ');
       await monacoEditor.setCodeEditorValue(source);
@@ -84,7 +84,7 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
           (await dataGrid.getCellElementByColumnName(row, '@message')).getVisibleText()
         )
       );
-      expect(messages.sort()).to.eql(['payment 42 failed on host 2', 'payment failed on host 1']);
+      expect(messages.sort()).to.eql(['PayMent 42 failed on host 2', 'PayMent failed on host 1']);
     });
 
     it('drills into a pattern on a text field with the keyword analyzer', async () => {

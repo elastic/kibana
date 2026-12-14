@@ -21,6 +21,24 @@ describe('findPatterns', () => {
     expect(query).toContain(source + '\n  | WHERE MATCH(');
   });
 
+  it('highlights MATCH results in a separate stage before the ordered comparison', () => {
+    const source = 'FROM logs';
+    const query = getMatchingMessagesQuery(
+      findPatterns(source, 'message'),
+      'message',
+      '.*?error.*?'
+    );
+    const stages = query?.split('\n  | ') ?? [];
+    const highlighted = stages.at(-1)?.replace('DROP ', '');
+    expect(stages).toEqual([
+      source,
+      expect.stringMatching(/^WHERE MATCH\(/),
+      expect.stringContaining(`EVAL ${highlighted} = TOP_SNIPPETS(message,`),
+      expect.stringContaining(`WHERE TO_LOWER(${highlighted}) LIKE TO_LOWER(TOP_SNIPPETS(`),
+      `DROP ${highlighted}`,
+    ]);
+  });
+
   it('defaults grouping to approximation when the source has only an unrelated setting', () => {
     const header = '/* 🔎 */ SET unmapped_fields = "nullify";\n';
     const pipeline = 'FROM logs-* | LIMIT 10';
@@ -75,7 +93,9 @@ describe('findPatterns', () => {
     expect(query).toContain(
       String.raw`MATCH(TO_TEXT(TO_STRING(message)), "[log\\path.*?] @\"host\""`
     );
-    expect(query).toContain(String.raw`TOP_SNIPPETS("[log\\path.*?]"`);
+    expect(query).toContain(
+      String.raw`LIKE TO_LOWER(TOP_SNIPPETS("*[log\\\\path.\\*\\?]*@\"host\"*"`
+    );
   });
 
   it('matches non-null messages for a category without terms', () => {

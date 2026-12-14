@@ -82,24 +82,19 @@ export const getMatchingMessagesQuery = (
   // Match the message as runtime text so its mapped analyzer cannot discard category matches.
   const target = `TO_TEXT(TO_STRING(${column}))`;
   const terms = escapeStringValue(tokens.join(' '));
-  const stages = [source, `WHERE MATCH(${target}, ${terms}, {"operator": "AND"})`];
-
-  // MATCH requires every term in any order. TOP_SNIPPETS marks whole terms so LOCATE can
-  // check their order across gaps without counting "payment" inside "prepayment".
+  // Highlight both sides so LIKE matches whole terms in order. Only the gaps between
+  // category terms and the two ends of the pattern should act as wildcards.
+  const orderedPattern =
+    '*' + tokens.map((token) => token.replace(/[\\*?]/g, '\\$&')).join('*') + '*';
   const highlight = (value: string) =>
     `TOP_SNIPPETS(${value}, ${terms}, {"num_words": 0, "highlight": true, "encoder": "html"})`;
-  const remaining = escapeEsqlColumnName(`pattern_text_${uuidv4()}`);
-  stages.push(`EVAL ${remaining} = ${highlight(column)}`);
-  tokens.forEach((token, index) => {
-    const needle = /^[A-Za-z0-9]+$/.test(token)
-      ? escapeStringValue(`<em>${token}</em>`)
-      : highlight(escapeStringValue(token));
-    const position = `LOCATE(${remaining}, ${needle})`;
-    stages.push(`WHERE ${position} > 0`);
-    if (index < tokens.length - 1) {
-      stages.push(`EVAL ${remaining} = SUBSTRING(${remaining}, ${position} + LENGTH(${needle}))`);
-    }
-  });
-  stages.push(`DROP ${remaining}`);
-  return stages.join('\n  | ');
+  const highlighted = escapeEsqlColumnName(`pattern_text_${uuidv4()}`);
+  return [
+    source,
+    `WHERE MATCH(${target}, ${terms}, {"operator": "AND"})`,
+    // A separate EVAL lets Elasticsearch filter with MATCH before highlighting each message.
+    `EVAL ${highlighted} = ${highlight(column)}`,
+    `WHERE TO_LOWER(${highlighted}) LIKE TO_LOWER(${highlight(escapeStringValue(orderedPattern))})`,
+    `DROP ${highlighted}`,
+  ].join('\n  | ');
 };
