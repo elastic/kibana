@@ -184,3 +184,5 @@ export const getListExternalSourcesUrl = (
 
 export const getConnectorUrl = (id: string): string =>
   `/api/actions/connector/${encodeURIComponent(id)}`;
+
+export const getConnectorsUrl = (): string => '/api/actions/connectors';

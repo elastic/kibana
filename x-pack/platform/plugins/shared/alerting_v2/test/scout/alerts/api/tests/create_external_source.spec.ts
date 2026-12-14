@@ -13,6 +13,7 @@ import {
   apiTest,
   buildCreateExternalSourceData,
   getConnectorUrl,
+  getConnectorsUrl,
   getListExternalSourcesUrl,
   NO_ACCESS_ROLE,
   testData,
@@ -94,16 +95,23 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
       buildCreateExternalSourceData({ id: 'scout-import-taken' })
     );
 
+    const rejectedName = 'Second import';
     const response = await apiClient.post(getListExternalSourcesUrl(), {
       headers: writerHeaders,
       body: buildCreateExternalSourceData({
         id: 'scout-import-taken',
-        metadata: { name: 'Second import' },
+        metadata: { name: rejectedName },
       }),
     });
 
     expect(response).toHaveStatusCode(409);
     expect(response.body.code).toBe('EXTERNAL_SOURCE_ALREADY_EXISTS');
+
+    // The connector made for the rejected request is rolled back. Match by its unique name so
+    // connectors other suites create in parallel do not change the result.
+    const connectorsResponse = await apiClient.get(getConnectorsUrl(), { headers: writerHeaders });
+    expect(connectorsResponse).toHaveStatusCode(200);
+    expect(connectorsResponse.body.filter(({ name }) => name === rejectedName)).toHaveLength(0);
   });
 
   apiTest('should return 400 when the type is missing', async ({ apiClient }) => {

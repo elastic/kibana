@@ -187,9 +187,7 @@ describe('ExternalSourceClient', () => {
 
     it('throws INVALID_EXTERNAL_SOURCE_DATA when the data fails validation', async () => {
       const error = await client
-        .createExternalSource({
-          data: { ...createData(), type: 'pagerduty' as never },
-        })
+        .createExternalSource({ data: Object.assign(createData(), { type: 'pagerduty' }) })
         .catch((e) => e);
 
       expect(error.output.statusCode).toBe(400);
