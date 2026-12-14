@@ -156,8 +156,12 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     ]
   );
 
+  const lastPageUserActionsCount = lastPagePages.reduce(
+    (count, { userActions }) => count + userActions.length,
+    0
+  );
   const remainingActionCount = Math.max(
-    notLoadedByInfiniteQueryCount - lastPageUserActions.length,
+    notLoadedByInfiniteQueryCount - lastPageUserActionsCount,
     0
   );
 
