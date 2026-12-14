@@ -1,0 +1,125 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { crashGroupDocumentId, toMobileCrashGroupDocuments } from './mobile_crash_group_documents';
+
+const ROW = {
+  service: 'rides',
+  session: 'ABC-1',
+  fingerprint: 'f1',
+  kind: 'crash',
+  type: 'java.lang.IllegalStateException',
+  message: 'boom',
+  top_frame: 'com.example.Feed.load(Feed.java)',
+  count: 2,
+  first_time: '2026-11-10T10:00:00.000Z',
+  last_time: '2026-11-10T10:05:00.000Z',
+  times: ['2026-11-10T10:00:00.000Z', '2026-11-10T10:05:00.000Z'],
+  release: '8.4.0',
+  os_name: 'iOS',
+  os_version: '17.6.1',
+  device_model: 'iPhone15,2',
+  installation_id: 'install-1',
+  environment: 'production',
+  ios_reports: 2,
+  javascript_crashes: 0,
+};
+
+describe('toMobileCrashGroupDocuments', () => {
+  it('maps a row to a crash group summary of the lowercased session, without its message or frames', () => {
+    expect(toMobileCrashGroupDocuments([ROW])).toEqual([
+      {
+        session: { id: 'abc-1' },
+        service: { name: 'rides' },
+        fingerprint: 'f1',
+        kind: 'crash',
+        ios_report: true,
+        javascript: false,
+        type: 'java.lang.IllegalStateException',
+        count: 2,
+        first_time: '2026-11-10T10:00:00.000Z',
+        last_time: '2026-11-10T10:05:00.000Z',
+        times: ['2026-11-10T10:00:00.000Z', '2026-11-10T10:05:00.000Z'],
+        release: '8.4.0',
+        os: { name: 'iOS', version: '17.6.1' },
+        device: { model: 'iPhone15,2' },
+        app: { installation_id: 'install-1' },
+        environment: 'production',
+        platform: 'ios',
+      },
+    ]);
+  });
+
+  it('flags a group with a JavaScript crash, and reads an unknown kind as a crash', () => {
+    const [document] = toMobileCrashGroupDocuments([
+      { ...ROW, ios_reports: 0, javascript_crashes: 1, kind: 'other', os_name: 'Android' },
+    ]);
+
+    expect(document).toMatchObject({
+      ios_report: false,
+      javascript: true,
+      kind: 'crash',
+      platform: 'android',
+    });
+  });
+
+  it('keeps the time of a group with one crash as a list', () => {
+    const [document] = toMobileCrashGroupDocuments([
+      { ...ROW, count: 1, times: '2026-11-10T10:00:00.000Z' },
+    ]);
+
+    expect(document.times).toEqual(['2026-11-10T10:00:00.000Z']);
+  });
+
+  it('reads the platform of a group without an OS by its SDK name', () => {
+    const [document] = toMobileCrashGroupDocuments([
+      { ...ROW, os_name: null, sdk_name: 'android' },
+    ]);
+
+    expect(document.platform).toBe('android');
+  });
+
+  it('keeps hangs and ANRs by their kind', () => {
+    const kinds = toMobileCrashGroupDocuments([
+      { ...ROW, kind: 'anr' },
+      { ...ROW, kind: 'hang', fingerprint: 'f2' },
+    ]).map(({ kind }) => kind);
+
+    expect(kinds).toEqual(['anr', 'hang']);
+  });
+
+  it('leaves out rows without a service, session, fingerprint or times', () => {
+    expect(
+      toMobileCrashGroupDocuments([
+        { ...ROW, service: null },
+        { ...ROW, session: null },
+        { ...ROW, fingerprint: null },
+        { ...ROW, first_time: null },
+        { ...ROW, last_time: null },
+      ])
+    ).toEqual([]);
+  });
+});
+
+describe('crashGroupDocumentId', () => {
+  const GROUP = {
+    service: { name: 'rides' },
+    session: { id: 'abc-1' },
+    kind: 'crash',
+    fingerprint: 'f1',
+  } as const;
+
+  it('stays short however long the stored grouping key is', () => {
+    expect(crashGroupDocumentId({ ...GROUP, fingerprint: 'x'.repeat(2_000) })).toHaveLength(43);
+  });
+
+  it('tells apart a crash and a freeze that share a grouping key', () => {
+    expect(crashGroupDocumentId(GROUP)).not.toEqual(
+      crashGroupDocumentId({ ...GROUP, kind: 'anr' })
+    );
+  });
+});

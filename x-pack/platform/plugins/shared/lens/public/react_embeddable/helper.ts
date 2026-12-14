@@ -206,7 +206,7 @@ export function getStructuredDatasourceStates(
   };
 }
 
-export function transformFromApiConfig(
+function transformFromApiConfig(
   rawState: LensWireAPIConfig | FlattenedLensByValuePanelSchema
 ): LensSerializedState {
   // The dashboard may provide state in the flat API format (from server-side transforms)

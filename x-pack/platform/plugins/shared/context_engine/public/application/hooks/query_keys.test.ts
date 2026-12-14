@@ -186,6 +186,23 @@ describe('contextEngineQueryKeys.aiIndex.viewKi', () => {
   });
 });
 
+describe('contextEngineQueryKeys.aiIndex.kiTypeCounts', () => {
+  it('sits under the list_ki prefix, so KI mutations invalidate it too', () => {
+    const key = contextEngineQueryKeys.aiIndex.kiTypeCounts('idx');
+    expect(key.slice(0, 4)).toEqual(['context_engine', 'ai_index', 'idx', 'list_ki']);
+    expect(key[4]).toBe('_type_counts');
+  });
+
+  it('differs when type patterns change', () => {
+    const withoutTypes = contextEngineQueryKeys.aiIndex.kiTypeCounts('idx');
+    const withTypes = contextEngineQueryKeys.aiIndex.kiTypeCounts('idx', ['fact.*', 'entity.*']);
+
+    expect(withoutTypes).not.toEqual(withTypes);
+    expect(withoutTypes[5]).toEqual([]);
+    expect(withTypes[5]).toEqual(['fact.*', 'entity.*']);
+  });
+});
+
 describe('contextEngineQueryKeys.aiIndex.kiHistogram', () => {
   it('sits under the list_ki prefix, so KI mutations invalidate it too', () => {
     expect(contextEngineQueryKeys.aiIndex.kiHistogram('idx')).toEqual([

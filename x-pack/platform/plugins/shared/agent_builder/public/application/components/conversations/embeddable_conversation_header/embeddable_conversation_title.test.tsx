@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import type { ConversationPermissions } from '../../../../../common/http_api/conversations';
@@ -15,6 +16,7 @@ import {
   useConversationTitle,
   useHasPersistedConversation,
 } from '../../../hooks/use_conversation';
+import { useIsThread } from '../../../hooks/threads/use_thread';
 import { EmbeddableConversationTitle } from './embeddable_conversation_title';
 
 jest.mock('../../../hooks/use_conversation', () => ({
@@ -22,6 +24,10 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useHasPersistedConversation: jest.fn(),
   useConversationPermissions: jest.fn(),
   useConversationReadOnly: jest.fn(),
+}));
+
+jest.mock('../../../hooks/threads/use_thread', () => ({
+  useIsThread: jest.fn(),
 }));
 
 jest.mock('../rename_conversation_modal', () => ({
@@ -40,11 +46,16 @@ const mockUseConversationReadOnly = jest.mocked(useConversationReadOnly);
 const renderTitle = ({
   permissions,
   isReadOnly = false,
+  isThread = false,
+  title = 'My conversation',
 }: {
   permissions: Partial<ConversationPermissions>;
   isReadOnly?: boolean;
+  isThread?: boolean;
+  title?: string;
 }) => {
-  mockUseConversationTitle.mockReturnValue({ title: 'My conversation', isLoading: false });
+  jest.mocked(useIsThread).mockReturnValue(isThread);
+  mockUseConversationTitle.mockReturnValue({ title, isLoading: false });
   mockUseHasPersistedConversation.mockReturnValue(true);
   mockUseConversationPermissions.mockReturnValue({
     rename: false,
@@ -55,9 +66,11 @@ const renderTitle = ({
   mockUseConversationReadOnly.mockReturnValue({ isReadOnly, isLoading: false });
 
   render(
-    <IntlProvider locale="en">
-      <EmbeddableConversationTitle />
-    </IntlProvider>
+    <EuiProvider>
+      <IntlProvider locale="en">
+        <EmbeddableConversationTitle />
+      </IntlProvider>
+    </EuiProvider>
   );
 };
 
@@ -88,6 +101,29 @@ describe('EmbeddableConversationTitle', () => {
   // The menu holds nothing else, so an empty popover would be a dead end.
   it('renders a plain title with no menu when neither action is permitted', () => {
     renderTitle({ permissions: { rename: false, delete: false } });
+
+    expect(screen.queryByTestId('agentBuilderConversationTitleButton')).not.toBeInTheDocument();
+    expect(screen.getByTestId('agentBuilderConversationTitle')).toHaveTextContent(
+      'My conversation'
+    );
+  });
+
+  it('shows "New thread" until a thread has a generated title', () => {
+    renderTitle({ permissions: {}, isThread: true, title: '' });
+
+    expect(screen.getByTestId('agentBuilderConversationTitle')).toHaveTextContent('New thread');
+  });
+
+  it('hides delete on a thread even when the server allows it, while keeping rename', () => {
+    renderTitle({ permissions: { rename: true, delete: true }, isThread: true });
+    openTitleMenu();
+
+    expect(screen.getByTestId('agentBuilderConversationRenameButton')).toBeInTheDocument();
+    expect(screen.queryByTestId('agentBuilderConversationDeleteButton')).not.toBeInTheDocument();
+  });
+
+  it('renders a plain title on a thread when only delete is permitted', () => {
+    renderTitle({ permissions: { rename: false, delete: true }, isThread: true });
 
     expect(screen.queryByTestId('agentBuilderConversationTitleButton')).not.toBeInTheDocument();
     expect(screen.getByTestId('agentBuilderConversationTitle')).toHaveTextContent(

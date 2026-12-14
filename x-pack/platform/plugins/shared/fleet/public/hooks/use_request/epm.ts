@@ -56,14 +56,21 @@ import { useConfirmOpenUnverified } from '../../applications/integrations/hooks/
 import type { RequestError } from './use_request';
 import { useRequest, sendRequest, sendRequestForRq } from './use_request';
 
-export function useGetAppendCustomIntegrationsQuery() {
-  return useQuery(['get-append-custom-integrations'], () => {
-    const customIntegrations = getCustomIntegrations();
-    return customIntegrations.getAppendCustomIntegrations();
-  });
+export function useGetAppendCustomIntegrationsQuery(options: { enabled?: boolean } = {}) {
+  return useQuery(
+    ['get-append-custom-integrations'],
+    () => {
+      const customIntegrations = getCustomIntegrations();
+      return customIntegrations.getAppendCustomIntegrations();
+    },
+    { enabled: options.enabled }
+  );
 }
 
-export function useGetCategoriesQuery(query: GetCategoriesRequest['query'] = {}) {
+export function useGetCategoriesQuery(
+  query: GetCategoriesRequest['query'] = {},
+  options: { enabled?: boolean } = {}
+) {
   return useQuery<GetCategoriesResponse, RequestError>(
     ['categories', query],
     () =>
@@ -76,6 +83,7 @@ export function useGetCategoriesQuery(query: GetCategoriesRequest['query'] = {})
     {
       retry: (_, error) => !isUserError(error) && !isRegistryConnectionError(error),
       refetchOnWindowFocus: false,
+      enabled: options.enabled,
     }
   );
 }

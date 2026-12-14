@@ -6,6 +6,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+import type { Logger } from '@kbn/logging';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { isRequestAbortedError } from '@kbn/agent-builder-common';
 import { resolveNightshiftModelForRequest, type InferenceDocument } from '@kbn/nightshift-ai';
@@ -38,6 +39,7 @@ import { installFeatureIdentificationAgent } from '../../../../agent_builder/age
 import { getWorkflowExecutionIdFromRequest } from '../../../../lib/telemetry/ebt/workflow_execution_id';
 import { trackTelemetryBestEffort } from '../../../../lib/telemetry/track_telemetry_best_effort';
 import { createSignificantEventsAvailability } from '../../../../agent_builder/tools/significant_events_availability';
+import { getSourceWriteConflictReason } from '../../../../lib/errors/source_write_conflict_error';
 import {
   buildMetricsSourceQuery,
   getMetricsDatasets,
@@ -54,6 +56,23 @@ import { SIGNAL_TEMPLATES } from '../../../../lib/significant_events/metrics/sig
 
 const getSerializedByteLength = (value: unknown) =>
   Buffer.byteLength(JSON.stringify(value), 'utf8');
+
+const logIdentificationFailure = (
+  logger: Logger,
+  kind: 'Inferred' | 'Computed',
+  sourceId: string,
+  error: unknown
+): void => {
+  const message = `${kind} feature identification failed for source [${sourceId}]: ${
+    error instanceof Error ? error.message : String(error)
+  }`;
+  // A refused source write is the expected outcome of a concurrent write or a source edit.
+  if (getSourceWriteConflictReason(error)) {
+    logger.warn(message);
+    return;
+  }
+  logger.error(message);
+};
 
 const inferenceDocumentSchema: z.ZodType<InferenceDocument> = z
   .object({
@@ -323,11 +342,7 @@ const identifyInferredFeaturesRoute = createServerRoute({
       if (canceled) {
         routeLogger.debug(`Inferred feature identification canceled for source [${sourceId}]`);
       } else {
-        routeLogger.error(
-          `Inferred feature identification failed for source [${sourceId}]: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
+        logIdentificationFailure(routeLogger, 'Inferred', sourceId, error);
       }
 
       trackTelemetryBestEffort({
@@ -432,11 +447,7 @@ const identifyComputedFeaturesRoute = createServerRoute({
         errors,
       };
     } catch (error) {
-      routeLogger.error(
-        `Computed feature identification failed for source [${sourceId}]: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
+      logIdentificationFailure(routeLogger, 'Computed', sourceId, error);
       throw error;
     }
   },

@@ -269,4 +269,90 @@ This is a test integration with no sample events.
       expect(result.queryByText('This should not run')).not.toBeInTheDocument();
     });
   });
+  describe('in-page links', () => {
+    const scrollIntoView = jest.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+
+    beforeEach(() => {
+      scrollIntoView.mockClear();
+      Element.prototype.scrollIntoView = scrollIntoView;
+    });
+
+    afterEach(() => {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    });
+
+    function renderWithRefs(markdown: string) {
+      const refs = { current: new Map<string, HTMLDivElement | null>() };
+      const testRenderer = createIntegrationsTestRendererMock();
+      return testRenderer.render(
+        <Readme packageName="test" version="1.0.0" markdown={markdown} refs={refs} />
+      );
+    }
+
+    it('should scroll to the matching heading instead of opening a new tab', async () => {
+      const result = renderWithRefs(`
+See the [Logs reference](#logs-reference).
+
+## Logs reference
+
+Some logs.
+`);
+
+      const link = await waitFor(() => result.getByText('Logs reference', { selector: 'a' }));
+      expect(link).not.toHaveAttribute('target');
+      expect(link).toHaveAttribute('href', '#logs-reference');
+
+      const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(clickEvent);
+
+      expect(clickEvent.defaultPrevented).toBe(true);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.contexts[0]).toBe(
+        result.getByText('Logs reference', { selector: 'h4' })
+      );
+    });
+
+    it('should resolve repeated headings and headings with inline code like GitHub', async () => {
+      const result = renderWithRefs(`
+[second example](#example-1) and [config](#the-configyml-file)
+
+### Example
+
+First.
+
+### Example
+
+Second.
+
+#### The \`config.yml\` file
+`);
+
+      const secondExample = await waitFor(() => result.getByText('second example'));
+      secondExample.click();
+      expect(scrollIntoView.mock.contexts[0]).toBe(result.getAllByText('Example')[1]);
+
+      result.getByText('config', { selector: 'a' }).click();
+      expect(scrollIntoView.mock.contexts[1]).toBe(result.getByText('config.yml').parentElement);
+    });
+
+    it('should not navigate when the anchor has no matching heading', async () => {
+      const result = renderWithRefs('[missing](#does-not-exist)');
+
+      const link = await waitFor(() => result.getByText('missing'));
+      const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(clickEvent);
+
+      expect(clickEvent.defaultPrevented).toBe(true);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it('should keep opening external links in a new tab', async () => {
+      const result = renderWithRefs('[Elastic](https://www.elastic.co)');
+
+      const link = await waitFor(() => result.getByText('Elastic', { selector: 'a' }));
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+    });
+  });
 });
