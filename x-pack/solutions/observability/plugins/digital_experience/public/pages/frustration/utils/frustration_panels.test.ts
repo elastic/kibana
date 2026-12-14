@@ -316,8 +316,8 @@ describe('frustrationSectionConfigs', () => {
         },
         { column: 'sessions', label: 'Sessions', width: 90 },
         {
-          column: 'per_view',
-          label: 'Signals per page view',
+          column: 'per_click',
+          label: 'Signals per click',
           format: { type: 'number', decimals: 2 },
           width: 150,
         },
@@ -339,8 +339,8 @@ describe('frustrationSectionConfigs', () => {
         { column: 'signals', label, color: { type: 'static', color: colors[type] } },
         { column: 'sessions', label: 'Sessions' },
         {
-          column: 'per_view',
-          label: 'Signals per page view',
+          column: 'per_click',
+          label: 'Signals per click',
           format: { type: 'number', decimals: 2 },
         },
       ],
@@ -574,15 +574,15 @@ describe('buildFrustrationPanels', () => {
       id: 'number',
       params: { decimals: 2 },
     });
-    expect(formatOf('frustration-top-actions', 'per_view')).toMatchObject({
+    expect(formatOf('frustration-top-actions', 'per_click')).toMatchObject({
       id: 'number',
       params: { decimals: 2 },
     });
   });
 
   it.each([
-    ['frustration-top-actions', ['type', 'element', 'page', 'signals', 'sessions', 'per_view']],
-    ['frustration-rage-top-actions', ['page', 'element', 'signals', 'sessions', 'per_view']],
+    ['frustration-top-actions', ['type', 'element', 'page', 'signals', 'sessions', 'per_click']],
+    ['frustration-rage-top-actions', ['page', 'element', 'signals', 'sessions', 'per_click']],
     ['frustration-error-click-exceptions', ['type', 'message', 'signals', 'sessions']],
   ])('displays the %s table columns in order', (id, expectedColumns) => {
     const attributes = attributesOf(id);

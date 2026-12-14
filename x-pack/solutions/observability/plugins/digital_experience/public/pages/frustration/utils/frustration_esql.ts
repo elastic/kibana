@@ -10,6 +10,7 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import {
   BROWSER_SDK_LANGUAGE,
+  CLICK_EVENTS,
   EVENT_DEAD_CLICK,
   EVENT_ERROR_CLICK,
   EVENT_RAGE_CLICK,
@@ -79,6 +80,7 @@ const COUNT_SESSIONS = `COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}, ${SESSION_COU
 const eventsList = (events: readonly string[]): string => events.map(escapeStringValue).join(', ');
 const eventList = eventsList(FRUSTRATION_EVENTS);
 const pageViewList = eventsList(PAGE_VIEW_EVENTS);
+const clickList = eventsList(CLICK_EVENTS);
 
 // One column per type, so a chart stacks them and each value of a dimension is one row.
 const TYPE_COLUMNS: ReadonlyArray<readonly [SignalType, FrustrationEvent]> = [
@@ -270,22 +272,23 @@ const TYPE_LABEL = `CASE(${TYPE_COLUMNS.map(
 
 /**
  * The elements with the most signals of the given types, by type and page, with their sessions and
- * their signals per view of the page, which can pass 1 as a view can have several.
+ * their signals per click on the element, which can pass 1 as a click can have several. The clicks
+ * are the element's on the page, whatever the type of the signal.
  */
 export const topActionsQuery = (
   params: FrustrationQueryParams,
   events: readonly FrustrationEvent[] = FRUSTRATION_EVENTS
 ): string =>
   `${applicationEvents(params)}
-  AND ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList([...events, ...PAGE_VIEW_EVENTS])})
-| EVAL ${PAGE_EVAL}
-| INLINE STATS views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${pageViewList}) BY page
+  AND ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList([...events, ...CLICK_EVENTS])})
+| EVAL ${PAGE_EVAL}, element = ${SOURCE_CSS_SELECTOR_FIELD}
+| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clickList}) BY page, element
 | WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList(events)})
 | STATS signals = COUNT(*),
         sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${NON_EMPTY_SESSION},
-        views = MAX(views)
-    BY type = ${TYPE_LABEL}, element = ${SOURCE_CSS_SELECTOR_FIELD}, page
-| EVAL per_view = CASE(views > 0, TO_DOUBLE(signals) / views)
+        clicks = MAX(clicks)
+    BY type = ${TYPE_LABEL}, element, page
+| EVAL per_click = CASE(clicks > 0, TO_DOUBLE(signals) / clicks)
 | SORT signals DESC, page, element, type
 | LIMIT ${TOP_ACTIONS}`;
 

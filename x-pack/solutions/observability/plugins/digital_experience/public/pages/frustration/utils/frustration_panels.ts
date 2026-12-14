@@ -87,9 +87,9 @@ const SIGNALS_LABEL = i18n.translate('xpack.digitalExperience.frustrationDashboa
 // label and drops an empty one, so with `lens.apiFormat` on the column name shows.
 const NO_LABEL = '';
 
-const PER_PAGE_VIEW_LABEL = i18n.translate(
-  'xpack.digitalExperience.frustrationDashboard.perPageViewLabel',
-  { defaultMessage: 'Signals per page view' }
+const PER_CLICK_LABEL = i18n.translate(
+  'xpack.digitalExperience.frustrationDashboard.perClickLabel',
+  { defaultMessage: 'Signals per click' }
 );
 
 const EXCEPTIONS_TITLE = i18n.translate(
@@ -424,7 +424,7 @@ const topActionsPanel = (
           width: 180,
         },
         { column: 'sessions', label: SESSIONS_LABEL, width: 90 },
-        { column: 'per_view', label: PER_PAGE_VIEW_LABEL, format: ratioFormat, width: 150 },
+        { column: 'per_click', label: PER_CLICK_LABEL, format: ratioFormat, width: 150 },
       ],
     },
   };

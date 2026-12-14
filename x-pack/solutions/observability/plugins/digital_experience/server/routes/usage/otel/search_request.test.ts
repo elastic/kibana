@@ -197,7 +197,8 @@ describe('usageSearch', () => {
           },
         },
         pages: {
-          terms: { field: 'url.full', size: 30 },
+          // The page the filter reads, so a page's query strings and routes are one row
+          terms: { field: 'digital_experience_filter_pageUrl', size: 30 },
           aggs: { byType, sessions },
         },
       },

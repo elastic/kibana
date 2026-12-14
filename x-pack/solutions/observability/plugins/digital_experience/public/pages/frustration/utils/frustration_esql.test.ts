@@ -14,6 +14,7 @@ import {
 } from '@kbn/apm-types';
 import {
   BROWSER_SDK_LANGUAGE,
+  CLICK_EVENTS,
   EVENT_DEAD_CLICK,
   EVENT_ERROR_CLICK,
   EVENT_RAGE_CLICK,
@@ -23,7 +24,6 @@ import {
 } from '../../../../common/otel_data';
 import {
   SOURCE_APP_VERSION_FIELDS,
-  SOURCE_CSS_SELECTOR_FIELD,
   SOURCE_EXCEPTION_MESSAGE_FIELD,
   SOURCE_EVENT_NAME_FIELD,
   SOURCE_EXCEPTION_TYPE_FIELD,
@@ -379,11 +379,11 @@ describe('frustration ES|QL', () => {
   });
 
   describe('topActionsQuery', () => {
-    it('counts the page views per page, then keeps only the signals', () => {
+    it('counts the clicks per page and element, then keeps only the signals', () => {
       const query = topActionsQuery(params);
-      const pageViews = PAGE_VIEW_EVENTS.map((event) => `"${event}"`).join(', ');
+      const clicks = CLICK_EVENTS.map((event) => `"${event}"`).join(', ');
       expect(query).toContain(
-        `| INLINE STATS views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${pageViews}) BY page\n| WHERE ${SOURCE_EVENT_NAME_FIELD} IN ("${FRUSTRATION_EVENTS.join(
+        `| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clicks}) BY page, element\n| WHERE ${SOURCE_EVENT_NAME_FIELD} IN ("${FRUSTRATION_EVENTS.join(
           '", "'
         )}")`
       );
@@ -398,14 +398,14 @@ describe('frustration ES|QL', () => {
       expect(query).toContain('page_path == "", "/", page_path)');
     });
 
-    it('groups by labeled type, element and page, with sessions and the signals per page view', () => {
+    it('groups by labeled type, element and page, with sessions and the signals per click', () => {
       const query = topActionsQuery(params);
       expect(query).toContain(
-        `BY type = CASE(${SOURCE_EVENT_NAME_FIELD} == "${EVENT_RAGE_CLICK}", "Rage", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_DEAD_CLICK}", "Dead", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_ERROR_CLICK}", "Error"), element = ${SOURCE_CSS_SELECTOR_FIELD}, page`
+        `BY type = CASE(${SOURCE_EVENT_NAME_FIELD} == "${EVENT_RAGE_CLICK}", "Rage", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_DEAD_CLICK}", "Dead", ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_ERROR_CLICK}", "Error"), element, page`
       );
       expect(query).toContain(`sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE`);
-      expect(query).toContain('views = MAX(views)');
-      expect(query).toContain('EVAL per_view = CASE(views > 0, TO_DOUBLE(signals) / views)');
+      expect(query).toContain('clicks = MAX(clicks)');
+      expect(query).toContain('EVAL per_click = CASE(clicks > 0, TO_DOUBLE(signals) / clicks)');
       expect(query).toContain('| SORT signals DESC, page, element, type\n| LIMIT 20');
     });
 

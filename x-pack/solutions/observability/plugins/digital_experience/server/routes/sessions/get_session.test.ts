@@ -480,6 +480,48 @@ describe('buildPageVisits', () => {
       ]);
     });
 
+    it('keeps the page load pending across an in-app navigation a router makes before DOMContentLoaded', () => {
+      const routed = {
+        '@timestamp': [at(5_300)],
+        event_name: ['browser.navigation'],
+        'attributes.url.full': ['https://shop.example.com/cart'],
+        'attributes.browser.navigation.same_document': [true],
+      };
+      const visits = buildPageVisits(
+        [products, cartLoad, cartError, routed, cart],
+        startMs,
+        at(10_000)
+      );
+
+      expect(
+        visits.map(({ page, startTime, errorCount }) => [page, startTime, errorCount])
+      ).toEqual([
+        ['/products', at(0), 0],
+        ['/cart', at(5_000), 1],
+        ['/cart', at(5_300), 0],
+      ]);
+    });
+
+    it('holds the page load navigation on the visit its span started, not on the in-app one after it', () => {
+      const routed = {
+        '@timestamp': [at(5_300)],
+        event_name: ['browser.navigation'],
+        'attributes.url.full': ['https://shop.example.com/cart'],
+        'attributes.browser.navigation.same_document': [true],
+      };
+      const { events: held } = buildPageVisitsWithEvents(
+        [products, cartLoad, cartError, routed, cart],
+        startMs,
+        at(10_000)
+      );
+
+      expect(held.map((visitEvents) => visitEvents.map(({ timestamp }) => timestamp))).toEqual([
+        [at(0)],
+        [at(5_500)],
+        [at(5_300)],
+      ]);
+    });
+
     it('starts no visit for a span without its page view, which the summary does not count', () => {
       const visits = buildPageVisits([products, cartLoad, cartError], startMs, at(10_000));
 

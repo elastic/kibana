@@ -210,7 +210,9 @@ export const usageSearch = ({
               },
             },
             pages: {
-              terms: { field: URL_FULL, size: TOP_ROWS * PAGE_CANDIDATES_PER_ROW },
+              // The page the filter and the page list read, so a page spread over many query
+              // strings or routes' URLs is ranked as one.
+              terms: { field: filterFieldOf('pageUrl'), size: TOP_ROWS * PAGE_CANDIDATES_PER_ROW },
               aggs: frustrationAggs,
             },
           },
