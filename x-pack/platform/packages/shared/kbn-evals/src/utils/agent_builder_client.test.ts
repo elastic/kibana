@@ -16,7 +16,7 @@ describe('createAgentBuilderClient', () => {
 
   beforeEach(() => {
     http = httpServiceMock.createStartContract();
-    log = { warning: jest.fn() } as unknown as ToolingLog;
+    log = { warning: jest.fn(), error: jest.fn() } as unknown as ToolingLog;
     client = createAgentBuilderClient({ fetch: http.fetch, log, connectorId: 'my-connector' });
   });
 
@@ -187,5 +187,65 @@ describe('createAgentBuilderClient', () => {
       version: '2023-10-31',
     });
     expect(result).toEqual(conversation);
+  });
+
+  describe('when a follow-up turn hits conversationBusy', () => {
+    const busyError = Object.assign(
+      new Error(
+        '[POST /api/agent_builder/converse] 409 Conflict -- {"statusCode":409,"attributes":{"code":"conversationBusy"}}'
+      ),
+      { status: 409 }
+    );
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('waits for the in-flight round instead of sending the turn again', async () => {
+      const round = {
+        steps: [{ type: 'tool_call', tool_id: 't1' }],
+        trace_id: ['trace-a', 'trace-b'],
+        model_usage: { input_tokens: 3, output_tokens: 2 },
+        response: { message: 'done' },
+      };
+      http.fetch
+        .mockRejectedValueOnce(new Error('fetch failed'))
+        .mockRejectedValueOnce(busyError)
+        .mockResolvedValueOnce({ rounds: [round], active_execution: { execution_id: 'e1' } })
+        .mockResolvedValueOnce({ rounds: [round] });
+
+      const pending = client.converse({
+        agentId: 'my-agent',
+        input: 'follow up',
+        conversationId: 'conv-1',
+      });
+      await jest.runAllTimersAsync();
+
+      await expect(pending).resolves.toEqual({
+        message: 'done',
+        steps: round.steps,
+        structuredOutput: undefined,
+        conversationId: 'conv-1',
+        traceId: 'trace-b',
+        prompts: [],
+        tokensUsed: { prompt: 3, completion: 2, total: 5, cached: undefined },
+      });
+      const calls = http.fetch.mock.calls as unknown as Array<[string, unknown]>;
+      const converseCalls = calls.filter(([path]) => path === '/api/agent_builder/converse');
+      expect(converseCalls).toHaveLength(2);
+    });
+
+    it('rethrows conversationBusy when the turn starts a new conversation', async () => {
+      http.fetch.mockRejectedValue(busyError);
+
+      const pending = client.converse({ agentId: 'my-agent', input: 'question' });
+      const assertion = expect(pending).rejects.toBe(busyError);
+      await jest.runAllTimersAsync();
+      await assertion;
+
+      expect(http.fetch).not.toHaveBeenCalledWith(
+        expect.stringContaining('/api/agent_builder/conversations/'),
+        expect.anything()
+      );
+    });
   });
 });
