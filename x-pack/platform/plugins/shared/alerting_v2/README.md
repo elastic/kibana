@@ -38,6 +38,15 @@ If you want implementation detail for one subsystem, continue with:
 - The **dispatcher** later reads alert episodes plus `.alert-actions`, evaluates notification policies, dispatches eligible work, and writes outcome/action history back to `.alert-actions`.
 - The **public UI** and **HTTP routes** manage rules, notification policies, and user/system alert actions on top of those underlying resources.
 
+## Create a rule from another app
+
+Use `alertingVTwo.CreateRuleOptionsFlyout` from the public start contract. Pass `initialRule`
+as a plain ES|QL `CreateRuleData` payload to open the editor directly. For a query from
+Discover, use `initialQuery` and the optional live query callbacks instead to keep the picker.
+
+Use `onCreated(rule)` to refresh the host after a successful save and `onClose` to dismiss
+the flyout. Cancelling calls only `onClose`. Failed saves leave the form open for retry.
+
 ## If you are changing...
 
 - Rule evaluation behavior: start in [`server/lib/rule_executor/README.md`](server/lib/rule_executor/README.md)
