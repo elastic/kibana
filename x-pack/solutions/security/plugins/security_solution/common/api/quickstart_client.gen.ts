@@ -3289,6 +3289,8 @@ Search Indices for Privileges Monitoring import.
 > info
 > You cannot add and remove the same assignee in the same request.
 
+Select the alerts with `ids` or with a `query`. Send exactly one of the two.
+
     */
   async setAlertAssignees(props: SetAlertAssigneesProps) {
     this.log.info(`${new Date().toISOString()} Calling API SetAlertAssignees`);
