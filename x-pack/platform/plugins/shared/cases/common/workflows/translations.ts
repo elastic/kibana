@@ -844,7 +844,7 @@ export const GET_OBSERVABLES_STEP_DOCUMENTATION_DETAILS = i18n.translate(
   'xpack.cases.workflowSteps.getObservables.documentation.details',
   {
     defaultMessage:
-      'This step returns up to 50 observables of a case by their IDs, with their type keys, values, descriptions, and dates. A cases.getCase step lists at most 50 observables of a case, so use this step to read any other observable, such as the ones a cases.observablesAdded event reports. Pass event.observableIds as is: an event carries at most 50 IDs. The observables are returned in the order of the IDs. IDs that the case does not hold are left out. The step fails if the workflow cannot read the case.',
+      'This step returns up to 50 observables of a case by their IDs, with their type keys, values, descriptions, and dates. A cases.getCase step lists at most 50 observables of a case, so use this step to read any other observable, such as the ones a cases.observablesAdded event reports. Pass event.observableIds as is: an event carries at most 50 IDs. The observables are returned in the order of the IDs. IDs that the case does not hold are left out. The step fails if the case does not exist or the workflow cannot read it.',
   }
 );
 

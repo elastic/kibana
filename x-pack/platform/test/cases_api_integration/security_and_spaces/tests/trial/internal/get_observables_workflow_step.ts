@@ -227,7 +227,9 @@ steps:
 
         expect(stepExecution.status).to.be('failed');
         expect(getObservablesOutput(stepExecution.output)).to.eql([]);
-        expect(JSON.stringify(stepExecution.error)).to.contain('Unauthorized');
+        expect(JSON.stringify(stepExecution.error)).to.contain(
+          'Unauthorized to access case with owners'
+        );
       });
     });
   });
