@@ -26,7 +26,7 @@ import {
   VERDICT_TAGS,
   type AlertSeverity,
 } from '../../alert_triage/constants';
-import { LOADED_ALERT_FIELDS } from '../../alert_triage/loaded_alert_fields';
+import { LOADED_ALERT_FIELDS_WITHOUT_ESQL } from '../../alert_triage/loaded_alert_fields';
 import { PATTERN_KEY_FIELDS, getDetection } from '../../alert_triage/pattern_key';
 import type { SweepPorts } from '../../alert_triage/plan_sweep';
 import type { MatchCandidate } from '../../alert_triage/fp_decisions';
@@ -983,7 +983,7 @@ export const fetchDecisionCandidates = async (
 const LOAD_CHUNK_SIZE = 100;
 
 /**
- * Loads alerts by id as `{ _id, _index, ...source }` with only the `LOADED_ALERT_FIELDS`, which are
+ * Loads alerts by id as `{ _id, _index, ...source }` with only the `LOADED_ALERT_FIELDS_WITHOUT_ESQL`, which are
  * what Alert Analysis, the pattern keys and the proposal text read. The load is in chunks of
  * `LOAD_CHUNK_SIZE` ids, and a failing chunk fails the load.
  */
@@ -1004,7 +1004,7 @@ export const loadAlertsByIds = async (
       body: {
         size: ids.length,
         query: { ids: { values: ids } },
-        _source: LOADED_ALERT_FIELDS,
+        _source: LOADED_ALERT_FIELDS_WITHOUT_ESQL,
       },
     });
     hits.push(...(body.hits?.hits ?? []));

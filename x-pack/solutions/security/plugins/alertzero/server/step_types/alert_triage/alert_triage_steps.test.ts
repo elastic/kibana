@@ -203,19 +203,19 @@ describe('triage plan sweep step', () => {
 
 describe('triage load alerts step', () => {
   const request = { id: 'fake-request' };
-  const createLoaderContext = (input: Record<string, unknown>) =>
+  const createLoaderContext = (input: Record<string, unknown>, warn: jest.Mock) =>
     ({
       input,
       contextManager: {
         getFakeRequest: () => request,
         getContext: () => ({ workflow: { spaceId: 'team-a' } }),
       },
-      logger: { warn: jest.fn() },
+      logger: { warn },
     }) as unknown as StepHandlerContext<unknown, unknown>;
-  const loadWith = (loadAlertDocuments: jest.Mock) =>
+  const loadWith = (loadAlertDocuments: jest.Mock, warn: jest.Mock = jest.fn()) =>
     getTriageLoadAlertsStepDefinition({
       getWorkflowsManagement: () => ({ loadAlertDocuments }),
-    }).handler(createLoaderContext({ alert_ids: ['a-1', 'a-2'] }));
+    }).handler(createLoaderContext({ alert_ids: ['a-1', 'a-2'] }, warn));
 
   it('loads the batch through the shared workflows loader, as the requesting user in the execution space', async () => {
     const loadAlertDocuments = jest
@@ -243,8 +243,11 @@ describe('triage load alerts step', () => {
       .mockRejectedValueOnce(new AlertDocumentsTooLargeError(10, 20))
       .mockResolvedValueOnce({ alerts: [{ _id: 'a-1', _index: 'idx' }], missingIds: [] });
 
-    const { output } = await loadWith(loadAlertDocuments);
+    const warn = jest.fn();
 
+    const { output } = await loadWith(loadAlertDocuments, warn);
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('without their ES|QL columns'));
     expect(loadAlertDocuments).toHaveBeenCalledTimes(2);
     expect(loadAlertDocuments.mock.calls[0][0].sourceIncludes).toContain('Esql.*');
     const { sourceIncludes } = loadAlertDocuments.mock.calls[1][0];

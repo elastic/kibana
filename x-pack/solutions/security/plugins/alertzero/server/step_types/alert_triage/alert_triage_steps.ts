@@ -172,7 +172,7 @@ export const getTriageLoadAlertsStepDefinition = ({
 }: LoadAlertsStepDependencies) =>
   createServerStepDefinition({
     ...triageLoadAlertsStepCommonDefinition,
-    handler: async ({ input, contextManager }) => {
+    handler: async ({ input, contextManager, logger }) => {
       try {
         // The loader reads the index as the user and checks no space access, so the space is the
         // execution's own and never comes from the input.
@@ -188,6 +188,9 @@ export const getTriageLoadAlertsStepDefinition = ({
         // is retried without them rather than failed and tagged for good.
         const { alerts, missingIds } = await load(LOADED_ALERT_FIELDS).catch((error) => {
           if (!(error instanceof AlertDocumentsTooLargeError)) throw error;
+          logger.warn(
+            `Loaded ${input.alert_ids.length} triage alerts over the ${error.limitBytes} byte limit; loading them again without their ES|QL columns`
+          );
           return load(LOADED_ALERT_FIELDS_WITHOUT_ESQL);
         });
         return { output: { alerts, missing_alert_ids: missingIds } };

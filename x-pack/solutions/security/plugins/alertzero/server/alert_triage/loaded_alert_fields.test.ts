@@ -8,7 +8,7 @@
 import { ALERT_ANALYSIS_FIELDS } from '@kbn/workflows/managed';
 import { entityIdsOf } from '../step_types/alert_triage/group_proposals_step';
 import { REPLAY_PARITY_SCENARIOS } from './grouping_replay_parity_fixture';
-import { LOADED_ALERT_FIELDS } from './loaded_alert_fields';
+import { LOADED_ALERT_FIELDS, LOADED_ALERT_FIELDS_WITHOUT_ESQL } from './loaded_alert_fields';
 import { buildPatternKeys, getDetection, getField } from './pattern_key';
 import { PARITY_ALERTS } from './pattern_key_parity_fixture';
 import { buildEntitySummary, buildProposalText } from './proposal_text';
@@ -105,6 +105,14 @@ describe('LOADED_ALERT_FIELDS', () => {
       'Esql.source_ip_values': ['203.0.113.7'],
     });
     expect(trim(nested)).toEqual({ Esql: { user_agent_values: ['python-requests/2.31'] } });
+  });
+
+  it('drops the ES|QL columns, and only them, from the list a load without them asks for', () => {
+    const dropped = LOADED_ALERT_FIELDS.filter(
+      (field) => !LOADED_ALERT_FIELDS_WITHOUT_ESQL.includes(field)
+    );
+
+    expect(dropped).toEqual(['Esql.*']);
   });
 
   it('does not load a field no reader needs', () => {
