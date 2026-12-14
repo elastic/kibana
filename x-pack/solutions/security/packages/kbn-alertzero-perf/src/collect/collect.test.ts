@@ -174,6 +174,16 @@ describe('toNdjson', () => {
 });
 
 describe('resultDocumentId', () => {
+  it('ignores price_catalog_fetched_at like @timestamp', () => {
+    const row = { ...labels, metric: 'estimated_cost_summary', estimated_cost_usd: 1.25 };
+    const later = {
+      ...row,
+      '@timestamp': '2026-12-11T17:00:00.000Z',
+      price_catalog_fetched_at: '2026-12-11T17:00:00.000Z',
+    };
+    expect(resultDocumentId(row)).toBe(resultDocumentId(later));
+  });
+
   it('is stable across collect times for the same window and metric row', () => {
     const row = {
       ...labels,

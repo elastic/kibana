@@ -12,7 +12,11 @@ There are two kinds of run:
   given alert rate, and how many Worker runs a day that rate produces, without LLM spend.
 - **Cost runs** (`--llm eis`) leave the project on its default EIS models, at a low alert rate and
   for a short time. They measure tokens and dollars per Worker run with real tool calling
-  behaviour, which the mock cannot reproduce.
+  behaviour, which the mock cannot reproduce. `collect` prices those tokens from the public
+  Elastic Cloud catalog (`base_prices`: input, output, cache-read, cache-write; thinking billed as
+  output; `>200k` / `>272k` tiers chosen from average prompt size so tiered models are not $0) and
+  writes `estimated_cost_usd` plus an `estimated_cost_summary` row (per-alert and per-Worker-run).
+  Mock rows stay a prompt-size / call-count signal only (`cost_estimate_kind: prompt_size_signal`).
 
 Cost per day is the Worker runs per day from a capacity run times the cost per run from a cost run.
 
@@ -157,10 +161,12 @@ export ALERTZERO_PERF_RESULTS_API_KEY="$(security find-generic-password -s alert
 ```
 
 `collect` puts the `alertzero-perf-results` index template when it can, then indexes each row with a
-deterministic `_id` derived from the run, window and metric dimensions (not `@timestamp`), so a
-re-collect of the same window overwrites instead of double-counting. Expanding `--to` on a long
-run still writes new rows. If the writer key cannot manage templates, apply
-`src/collect/results_template.ts` once with the project admin password
+deterministic `_id` derived from the run, window and metric dimensions (not `@timestamp` or
+`price_catalog_fetched_at`), so a re-collect of the same window overwrites instead of
+double-counting. Expanding `--to` on a long run still writes new rows. The writer API key needs
+`index`/`write` on `alertzero-perf-results*` for those overwrites (`create_doc` alone is not
+enough). If the writer key cannot manage templates, apply `src/collect/results_template.ts` once
+with the project admin password
 (`security find-generic-password -s alertzero-perf-results-admin-password -w`).
 
 Starting Geneve also needs `gcloud` and `obc` installed and logged in

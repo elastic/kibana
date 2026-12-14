@@ -28,6 +28,8 @@ describe('buildMetricQueries', () => {
     );
     expect(tokenUsage?.esql).toContain('FROM .kibana-inference-token-usage');
     expect(tokenUsage?.esql).toContain('BY feature_id = inference.feature_id');
+    expect(tokenUsage?.esql).toContain('thinking_tokens = SUM(token_usage.thinking_tokens)');
+    expect(tokenUsage?.esql).toContain('cache_write_tokens = SUM(token_usage.cache_write_tokens)');
   });
 
   it('counts cancelled and running workflow executions explicitly', () => {

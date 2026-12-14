@@ -81,7 +81,12 @@ export const toResultDocs = (
  * run still creates new ids.
  */
 export const resultDocumentId = (doc: ResultDoc): string => {
-  const { '@timestamp': _collectedAt, ...stable } = doc;
+  // Drop write collect-time fields so a re-collect of the same window overwrites.
+  const {
+    '@timestamp': _collectedAt,
+    price_catalog_fetched_at: _catalogFetchedAt,
+    ...stable
+  } = doc;
   const payload = JSON.stringify(stable, Object.keys(stable).sort());
   return createHash('sha256').update(payload).digest('hex');
 };
@@ -178,8 +183,17 @@ export const writeToResultsStore = async (
   if (!response.ok) {
     throw new Error(`Writing results failed with ${response.status}: ${await response.text()}`);
   }
-  const result = (await response.json()) as { errors: boolean };
+  const result = (await response.json()) as {
+    errors: boolean;
+    items?: Array<Record<string, { error?: { type?: string; reason?: string }; status?: number }>>;
+  };
   if (result.errors) {
-    throw new Error('Some result documents were rejected by the results store');
+    const first = result.items?.find((item) => Object.values(item)[0]?.error);
+    const detail = first ? Object.values(first)[0] : undefined;
+    const reason = detail?.error?.reason ?? detail?.error?.type ?? 'unknown error';
+    throw new Error(
+      `Some result documents were rejected by the results store (${detail?.status ?? '?'}: ${reason}). ` +
+        'The writer API key needs index/write on alertzero-perf-results* for idempotent overwrites.'
+    );
   }
 };

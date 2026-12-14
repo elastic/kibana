@@ -29,6 +29,7 @@ import { addSecretVersion, destroySecretVersion } from './gcp_secrets';
 import {
   DEFAULT_GENEVE_CHART,
   assertFinishWithin,
+  assertTriggersPerSecond,
   cancelGeneve,
   createGeneveApiKey,
   parseObcLabels,
@@ -46,11 +47,13 @@ import {
   pinModelTiers,
   waitForKibana,
 } from './kibana_setup';
-import type { LlmMode, RunManifest } from './manifest';
-import { LLM_MODES, createRunId, getManifestPath, readManifest, writeManifest } from './manifest';
 import { buildRunLabels, collectMetrics, toNdjson, writeToResultsStore } from './collect/collect';
+import { enrichDocsWithEstimatedCost } from './collect/estimate_cost';
+import { fetchPriceCatalog } from './collect/price_catalog';
 import { buildMetricQueries } from './collect/queries';
 import { withCanonicalWorkflowIds } from './collect/workflow_id_map';
+import type { LlmMode, RunManifest } from './manifest';
+import { LLM_MODES, createRunId, getManifestPath, readManifest, writeManifest } from './manifest';
 
 const RUN_SCRIPT = 'node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs';
 
@@ -296,6 +299,7 @@ export const runCli = (): Promise<void> =>
         const workerIds = readWorkerIds(flagsReader.arrayOfStrings('workers'));
         const triggersPerSecond =
           flagsReader.number('triggers-per-second') ?? DEFAULTS.triggersPerSecond;
+        assertTriggersPerSecond(triggersPerSecond);
         const runId = flagsReader.string('run-id') ?? createRunId();
         const mockLlmPlan = llm === 'mock' ? readMockLlmPlan(flagsReader, runId) : undefined;
         const geneve = flagsReader.boolean('skip-load')
@@ -406,7 +410,7 @@ export const runCli = (): Promise<void> =>
           from: manifest.load?.startedAt ?? manifest.createdAt,
           to: flagsReader.string('to') ?? collectedAt,
         };
-        const docs = withCanonicalWorkflowIds(
+        const collected = withCanonicalWorkflowIds(
           await collectMetrics({
             esUrl: manifest.project.esUrl,
             auth: auth.es,
@@ -415,6 +419,15 @@ export const runCli = (): Promise<void> =>
             log,
           })
         );
+        const catalog = await fetchPriceCatalog();
+        log.info(
+          `Price catalog: ${catalog.prices.size} chat models (fetched ${catalog.fetchedAt})`
+        );
+        const docs = enrichDocsWithEstimatedCost({
+          docs: collected,
+          catalog,
+          llmMode: manifest.llm.mode,
+        });
 
         const resultsPath = join(
           dirname(getManifestPath(stateDir, manifest.runId)),

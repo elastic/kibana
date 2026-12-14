@@ -98,7 +98,7 @@ export const buildMetricQueries = (window: RunWindow): MetricQuery[] => {
       description: 'LLM calls and tokens per feature, parent feature and model',
       esql: `FROM .kibana-inference-token-usage
 | WHERE ${inWindow('@timestamp')}
-| STATS calls = COUNT(*), prompt_tokens = SUM(token_usage.prompt_tokens), completion_tokens = SUM(token_usage.completion_tokens), cached_tokens = SUM(token_usage.cached_tokens), total_tokens = SUM(token_usage.total_tokens) BY feature_id = inference.feature_id, parent_feature_id = inference.parent_feature_id, model_id = model.model_id
+| STATS calls = COUNT(*), prompt_tokens = SUM(token_usage.prompt_tokens), completion_tokens = SUM(token_usage.completion_tokens), thinking_tokens = SUM(token_usage.thinking_tokens), cached_tokens = SUM(token_usage.cached_tokens), cache_write_tokens = SUM(token_usage.cache_write_tokens), total_tokens = SUM(token_usage.total_tokens) BY feature_id = inference.feature_id, parent_feature_id = inference.parent_feature_id, model_id = model.model_id
 | SORT total_tokens DESC
 | LIMIT 200`,
     },

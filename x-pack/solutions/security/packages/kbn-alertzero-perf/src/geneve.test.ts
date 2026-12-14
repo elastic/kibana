@@ -11,6 +11,7 @@ import { ToolingLog } from '@kbn/tooling-log';
 import {
   DEFAULT_GENEVE_CHART,
   assertFinishWithin,
+  assertTriggersPerSecond,
   cancelGeneve,
   parseObcLabels,
   renderGeneveSpec,
@@ -75,6 +76,16 @@ describe('assertFinishWithin', () => {
 
   it.each(['', '24', '1 day', 'forever'])('rejects "%s"', (value) => {
     expect(() => assertFinishWithin(value)).toThrow('finish within');
+  });
+});
+
+describe('assertTriggersPerSecond', () => {
+  it.each([1, 2, 10])('accepts %s', (value) => {
+    expect(() => assertTriggersPerSecond(value)).not.toThrow();
+  });
+
+  it.each([0, 0.1, 1.5, -1, Number.NaN])('rejects %s', (value) => {
+    expect(() => assertTriggersPerSecond(value)).toThrow('triggers per second');
   });
 });
 

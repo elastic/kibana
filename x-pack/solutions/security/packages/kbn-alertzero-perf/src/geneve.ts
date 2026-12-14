@@ -52,6 +52,15 @@ export const assertFinishWithin = (value: string): void => {
   }
 };
 
+/** Geneve's `triggers_per_second` input is typed as integer; fractional rates are rejected. */
+export const assertTriggersPerSecond = (value: number): void => {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(
+      `triggers per second must be an integer >= 1 (Geneve rejects fractions); got ${value}`
+    );
+  }
+};
+
 export interface GeneveSpecOptions {
   chart: string;
   labels: ObcLabels;
