@@ -147,6 +147,43 @@ describe('createStepContextResolver', () => {
       });
     });
 
+    describe('variables set by data.set steps', () => {
+      const withDataSet: WorkflowYaml = {
+        ...loopDefinition,
+        steps: [
+          { name: 'source', type: 'console', with: { message: 'hello' } },
+          { name: 'set_early', type: 'data.set', with: { count: 1 } },
+          { name: 'middle', type: 'console', with: { message: 'bye' } },
+          { name: 'set_last', type: 'data.set', with: { label: 'done', count: 'two' } },
+        ],
+      };
+
+      it('has the variables of every data.set step, the last one included', () => {
+        const registry = createMockWorkflowContextRegistry();
+        const graph = WorkflowGraph.fromWorkflowDefinition(withDataSet);
+        const context = createStepContextResolver(registry, withDataSet, graph).forWorkflowEnd();
+
+        expect(getSchemaAtPath(context, 'variables.label').schema).toBeInstanceOf(z.ZodString);
+        expect(getSchemaAtPath(context, 'variables.count').schema).not.toBeNull();
+      });
+
+      it('lets a later data.set step override an earlier one', () => {
+        const registry = createMockWorkflowContextRegistry();
+        const graph = WorkflowGraph.fromWorkflowDefinition(withDataSet);
+        const context = createStepContextResolver(registry, withDataSet, graph).forWorkflowEnd();
+
+        expect(getSchemaAtPath(context, 'variables.count').schema).toBeInstanceOf(z.ZodString);
+      });
+
+      it('has no variables when no step sets one', () => {
+        const registry = createMockWorkflowContextRegistry();
+        const graph = WorkflowGraph.fromWorkflowDefinition(loopDefinition);
+        const context = createStepContextResolver(registry, loopDefinition, graph).forWorkflowEnd();
+
+        expect(getSchemaAtPath(context, 'variables.anything').schema).toBeNull();
+      });
+    });
+
     it('returns the same context each time and the base context when there are no steps', () => {
       const registry = createMockWorkflowContextRegistry();
       const graph = WorkflowGraph.fromWorkflowDefinition(loopDefinition);
