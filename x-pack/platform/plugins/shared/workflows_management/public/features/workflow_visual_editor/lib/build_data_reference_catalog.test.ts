@@ -675,6 +675,52 @@ describe('buildDataReferenceCatalog step context', () => {
   });
 });
 
+describe('buildDataReferenceCatalog keys that contain a dot', () => {
+  const definition = {
+    version: '1',
+    name: 'Dotted keys',
+    enabled: true,
+    triggers: [{ type: 'manual' }],
+    inputs: [{ name: 'host.name', type: 'string' }],
+    steps: [
+      { name: 'set', type: 'data.set', with: { 'a.b': 1 } },
+      { name: 'after', type: 'console', with: { message: 'x' } },
+    ],
+  } as unknown as WorkflowYaml;
+  const graph = WorkflowGraph.fromWorkflowDefinition(definition);
+  const catalog = buildDataReferenceCatalog({
+    registry: emptyRegistry,
+    definition,
+    currentStepName: 'after',
+    connectors: [],
+    stepScope: getStepScope({ registry: emptyRegistry, definition, graph, stepName: 'after' }),
+  });
+  const paths = catalog.groups
+    .flatMap((group) => group.items)
+    .flatMap(function flatten(item: DataReferenceItem): DataReferenceItem[] {
+      return [item, ...(item.children ?? []).flatMap(flatten)];
+    })
+    .map((item) => item.path);
+
+  it('writes an input as one key, not as nested ones', () => {
+    expect(paths).toContain('inputs["host.name"]');
+    expect(paths).not.toContain('inputs.host.name');
+    expect(paths).toContain('event.inputs["host.name"]');
+    expect(paths).not.toContain('event.inputs.host.name');
+    expect(
+      liquid.parseAndRenderSync('{{ inputs["host.name"] }}', { inputs: { 'host.name': 'web-1' } })
+    ).toBe('web-1');
+  });
+
+  it('writes a variable as one key, not as nested ones', () => {
+    expect(paths).toContain('variables["a.b"]');
+    expect(paths).not.toContain('variables.a.b');
+    expect(liquid.parseAndRenderSync('{{ variables["a.b"] }}', { variables: { 'a.b': 1 } })).toBe(
+      '1'
+    );
+  });
+});
+
 describe('buildDataReferenceCatalog from the resolver the YAML editor uses', () => {
   const registry: WorkflowContextRegistry = {
     getStepOutput: (type) =>
