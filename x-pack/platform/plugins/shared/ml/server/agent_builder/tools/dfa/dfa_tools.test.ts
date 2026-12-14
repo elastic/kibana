@@ -560,7 +560,7 @@ describe('data frame analytics tools', () => {
     }));
     const tool = createDfaGetJobTool({
       resolveMlCapabilities: resolveWith(adminCapabilities()),
-      buildMlClient: () => ({ ...mlClient, getTrainedModels } as any),
+      buildMlClient: () => ({ ...mlClient, getTrainedModels }) as any,
     });
     const result = await tool.handler(
       { job_id: 'flight-delay', include_model_metadata: true },

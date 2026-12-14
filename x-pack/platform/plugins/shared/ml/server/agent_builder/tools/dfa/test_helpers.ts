@@ -21,7 +21,7 @@ export const createContext = (
     esClient: { asCurrentUser: { indices: { delete: indicesDelete } } },
     savedObjectsClient: {},
     request: {},
-  } as any);
+  }) as any;
 
 export const securityException = (reason: string) => ({
   statusCode: 403,

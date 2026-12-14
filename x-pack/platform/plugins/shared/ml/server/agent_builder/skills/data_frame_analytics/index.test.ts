@@ -115,9 +115,7 @@ describe('createDataFrameAnalyticsSkill', () => {
   });
 
   it('keeps the confusion matrix example valid against the create_visualization schema', () => {
-    const reference = skill.referencedContent!.find(({ name }) =>
-      name === 'esql-result-queries'
-    )!;
+    const reference = skill.referencedContent!.find(({ name }) => name === 'esql-result-queries')!;
     const blocks = [...reference.content.matchAll(/```json\n([\s\S]*?)\n```/g)].map(([, json]) =>
       JSON.parse(json.replace(/"<[^"]*>"/g, '"x"'))
     );
