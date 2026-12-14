@@ -237,7 +237,19 @@ describe('JsErrorsPanel', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Top JS errors' })).toBeInTheDocument();
     expect(screen.getAllByTestId('digitalExperienceError')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'TypeError' })).toBeInTheDocument();
-    expect(screen.getByTestId('digitalExperienceErrorsViewAll')).toHaveAttribute('href', '/errors');
+    expect(screen.getByText(/Grouped by type and stack trace/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View all errors' })).toHaveAttribute(
+      'href',
+      '/errors'
+    );
+  });
+
+  it('keeps the default compact empty state without a session total', () => {
+    renderPanel([], false, { maxRows: 5 });
+
+    expect(screen.getByTestId('digitalExperienceErrorsPanelEmpty')).toHaveTextContent(
+      'No JS errors in this time range.'
+    );
   });
 
   it('distinguishes recorded exceptions from the groups and link based on events', () => {

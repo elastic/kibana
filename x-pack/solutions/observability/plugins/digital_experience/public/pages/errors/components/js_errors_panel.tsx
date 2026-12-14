@@ -103,6 +103,10 @@ const NO_GROUPS_MESSAGE = i18n.translate('xpack.digitalExperience.errors.table.n
   defaultMessage: 'No JS error groups in the available events.',
 });
 
+const VIEW_ALL_LABEL = i18n.translate('xpack.digitalExperience.errors.table.viewAll', {
+  defaultMessage: 'View all errors',
+});
+
 const VIEW_GROUPS_LABEL = i18n.translate('xpack.digitalExperience.errors.table.viewGroups', {
   defaultMessage: 'View error groups',
 });
@@ -185,8 +189,8 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
   }, [localFingerprint, selected, isLoading]);
   const isCompact = maxRows !== undefined;
   const items = isCompact ? errors.slice(0, maxRows) : errors;
-  const compactSubtitle =
-    sessionJsErrors === undefined ? SUBTITLE : sessionSubtitle(sessionJsErrors);
+  const showSessionTotal = isCompact && sessionJsErrors !== undefined;
+  const compactSubtitle = showSessionTotal ? sessionSubtitle(sessionJsErrors) : SUBTITLE;
 
   const columns: Array<EuiBasicTableColumn<JsErrorGroup>> = [
     {
@@ -393,14 +397,14 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
                   element: ERRORS_EBT_ELEMENTS.VIEW_ALL,
                 })}
               >
-                {VIEW_GROUPS_LABEL}
+                {showSessionTotal ? VIEW_GROUPS_LABEL : VIEW_ALL_LABEL}
               </EuiLink>
             )
           )
         }
         isLoading={isLoading}
         isEmpty={errors.length === 0}
-        emptyMessage={isCompact ? NO_GROUPS_MESSAGE : EMPTY_MESSAGE}
+        emptyMessage={showSessionTotal ? NO_GROUPS_MESSAGE : EMPTY_MESSAGE}
         data-test-subj="digitalExperienceErrorsPanel"
       >
         <EuiInMemoryTable<JsErrorGroup>

@@ -9,6 +9,7 @@ import { esql, type ComposerQuery } from '@elastic/esql';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { getHistogramInterval, supportsSessionTrends } from '../../../../common/histogram';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
 import type { BreakdownItem, Breakdowns, SessionUsageTotals } from '../../../../common/types/usage';
@@ -39,13 +40,12 @@ const BREAKDOWN_NAMES = Object.keys(BREAKDOWN_FIELDS) as BreakdownName[];
 /** The row of the totals, in the `breakdown` column. */
 const TOTAL = 'total';
 
-const SHARED_COUNTS = [
-  ['page_loads', 'page_load_count'],
-  ['js_errors', 'js_error_count'],
-] as const;
+const PAGE_LOADS = ['page_loads', 'page_load_count'] as const;
+const JS_ERRORS = ['js_errors', 'js_error_count'] as const;
 
 const ROW_COUNTS = [
-  ...SHARED_COUNTS,
+  PAGE_LOADS,
+  JS_ERRORS,
   ['lcp_samples', 'web_vital_samples.lcp.count'],
   ['inp_samples', 'web_vital_samples.inp.count'],
 ] as const;
@@ -57,7 +57,7 @@ const FRUSTRATION_COUNTS = [
   ['frustration', 'frustration_count'],
 ] as const;
 
-const TOTAL_COUNTS = [...SHARED_COUNTS, ['clicks', 'click_count'], ...FRUSTRATION_COUNTS] as const;
+const TOTAL_COUNTS = [JS_ERRORS, ['clicks', 'click_count'], ...FRUSTRATION_COUNTS] as const;
 
 type CountField = (typeof ROW_COUNTS | typeof TOTAL_COUNTS)[number];
 type RowCount = CountField[0] | 'affected_sessions';
@@ -84,6 +84,18 @@ const rowCountStats = (counts: readonly CountField[]) =>
     `crossing_${name} = SUM(${field}) WHERE is_crossing`,
   ]);
 
+const SESSION_TOTAL_STATS = [
+  ...rowCountStats(TOTAL_COUNTS),
+  'clicks_coverage = COUNT(click_count)',
+  'js_errors_coverage = COUNT(js_error_count)',
+  // Older summaries lack the frustration fields. A partial sum is not a measured total.
+  `frustration_coverage = COUNT(*) WHERE ${FRUSTRATION_COUNTS.map(
+    ([, field]) => `${field} IS NOT NULL`
+  ).join(' AND ')}`,
+  'affected_sessions = COUNT(*) WHERE frustration_count > 0',
+  'crossing_affected_sessions = COUNT(*) WHERE is_crossing AND frustration_count > 0',
+];
+
 /**
  * The breakdowns and their segments from the session summaries, of the sessions that overlap the
  * period (the request's `filter`, `summariesScopeQuery`) with all their page loads, vitals and JS
@@ -98,18 +110,14 @@ export const sessionsBreakdownsQuery = ({
   start,
   end,
   indices,
-}: Pick<SessionsBreakdownsParams, 'start' | 'end' | 'indices'>): ComposerQuery => {
+  withSessionTotals,
+}: Pick<SessionsBreakdownsParams, 'start' | 'end' | 'indices'> & {
+  withSessionTotals: boolean;
+}): ComposerQuery => {
   const totals = [
     'recorded_sessions = COUNT(*)',
-    ...rowCountStats(TOTAL_COUNTS),
-    'clicks_coverage = COUNT(click_count)',
-    'js_errors_coverage = COUNT(js_error_count)',
-    // Older summaries lack the frustration fields. A partial sum is not a measured total.
-    `frustration_coverage = COUNT(*) WHERE ${FRUSTRATION_COUNTS.map(
-      ([, field]) => `${field} IS NOT NULL`
-    ).join(' AND ')}`,
-    'affected_sessions = COUNT(*) WHERE frustration_count > 0',
-    'crossing_affected_sessions = COUNT(*) WHERE is_crossing AND frustration_count > 0',
+    ...rowCountStats([PAGE_LOADS]),
+    ...(withSessionTotals ? SESSION_TOTAL_STATS : []),
     // What the country map draws: a session with a country and an LCP or INP.
     `country_vitals = COUNT(*) WHERE ${SESSION_FACET_FIELDS.countries} IS NOT NULL AND (web_vital_samples.lcp.count >= 1 OR web_vital_samples.inp.count >= 1)`,
   ];
@@ -160,7 +168,7 @@ const toItem = ({
 /** The total page loads and each count of every row, with what the crossing sessions hold. */
 const edgeCountsOf = (rows: readonly SessionsBreakdownsRow[]): EdgeCount[] =>
   rows.flatMap((row) =>
-    (row.breakdown === TOTAL ? ROW_COUNTS.slice(0, 1) : ROW_COUNTS).map(([count]) => ({
+    (row.breakdown === TOTAL ? [PAGE_LOADS] : ROW_COUNTS).map(([count]) => ({
       total: valueOf(row[count]),
       crossing: valueOf(row[`crossing_${count}`]),
     }))
@@ -231,11 +239,12 @@ export const getSessionsUsage = async (
   esClient: TracedElasticsearchClient,
   params: SessionsBreakdownsParams
 ): Promise<{ segments?: SessionsBreakdowns; sessionTotals?: SessionUsageTotals } | undefined> => {
+  const withSessionTotals = supportsSessionTrends(getHistogramInterval(params.start, params.end));
   try {
     const rows = await runEsql<SessionsBreakdownsRow>(
       esClient,
       USAGE_SESSIONS_BREAKDOWNS_SPAN_NAME,
-      sessionsBreakdownsQuery(params),
+      sessionsBreakdownsQuery({ ...params, withSessionTotals }),
       summariesScopeQuery(params)
     );
     const total = rows.find(({ breakdown }) => breakdown === TOTAL);
@@ -244,11 +253,11 @@ export const getSessionsUsage = async (
     }
     return {
       segments: withinEdgeShare(edgeCountsOf(rows)) ? toSessionsBreakdowns(total, rows) : undefined,
-      sessionTotals: sessionTotalsOf(total),
+      sessionTotals: withSessionTotals ? sessionTotalsOf(total) : undefined,
     };
   } catch (error) {
     // The usage route asks for the Overview's privileges, not the read of the summaries.
-    if (isResponseError(error) && (error.statusCode === 403 || error.statusCode === 404)) {
+    if (isResponseError(error) && error.statusCode === 403) {
       return undefined;
     }
     throw error;

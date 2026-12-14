@@ -57,10 +57,10 @@ const NO_EVENTS_MESSAGE = i18n.translate('xpack.digitalExperience.overview.frust
 
 const NO_ROWS_MESSAGES: Record<FrustrationTab, string> = {
   elements: i18n.translate('xpack.digitalExperience.overview.frustration.noElements', {
-    defaultMessage: 'None of the available events name the element clicked (browser.css_selector).',
+    defaultMessage: 'None of the signals name the element clicked (browser.css_selector).',
   }),
   pages: i18n.translate('xpack.digitalExperience.overview.frustration.noPages', {
-    defaultMessage: 'None of the available events name the page they happened on (url.full).',
+    defaultMessage: 'None of the signals name the page they happened on (url.full).',
   }),
 };
 
@@ -354,7 +354,7 @@ export function FrustrationPanel({
   return (
     <DataPanel
       title={TITLE}
-      subtitle={sessionFrustration ? sessionSubtitle(sessionFrustration) : eventSubtitle}
+      subtitle={sessionFrustration?.total ? sessionSubtitle(sessionFrustration) : eventSubtitle}
       actions={
         // The dashboard ignores the Overview's filters, so it can have signals when this is empty.
         (showDashboardLink || !isEmpty) && (
@@ -405,8 +405,8 @@ export function FrustrationPanel({
       }
       isLoading={isLoading}
       isEmpty={isEmpty}
-      emptyMessage={sessionFrustration ? NO_EVENTS_MESSAGE : EMPTY_MESSAGE}
-      showInstrumentationDocs={!sessionFrustration}
+      emptyMessage={sessionFrustration?.total ? NO_EVENTS_MESSAGE : EMPTY_MESSAGE}
+      showInstrumentationDocs={!sessionFrustration?.total}
       data-test-subj="digitalExperienceOverviewFrustration"
     >
       {items.length === 0 ? (

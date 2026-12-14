@@ -12,7 +12,10 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { termsAggregate } from '../../../lib/helpers/aggregate_fixtures.test_helpers';
+import {
+  NO_ENVIRONMENTS,
+  termsAggregate,
+} from '../../../lib/helpers/aggregate_fixtures.test_helpers';
 import { getOtelUsage } from './get_otel_usage';
 
 const PARAMS = { indices: LOCAL_INDICES, serviceName: 'shop', start: 10, end: 20, summaries: null };
@@ -109,6 +112,7 @@ describe('getOtelUsage', () => {
         summarizedFrom: null,
       },
     };
+    const MONTH = { ...OVERVIEW, start: NOW - 30 * DAY, end: NOW };
 
     /** A row of a breakdown, `crossing` of its page loads from the sessions crossing the edges. */
     const row = (
@@ -183,9 +187,45 @@ describe('getOtelUsage', () => {
       return { client, esClient };
     };
 
+    it('keeps the last 24 hours on event totals without losing session segments', async () => {
+      const { client, esClient } = setup(sessionsRows(4));
+      client.search.mockResolvedValue({
+        aggregations: {
+          ...NO_ENVIRONMENTS,
+          inEnvironment: {
+            pageLoads: { doc_count: 30, topPages: termsAggregate([]) },
+            clicks: {
+              doc_count: 40,
+              selectors: termsAggregate([
+                { key: '#buy', doc_count: 20, tagName: termsAggregate([]) },
+              ]),
+            },
+            frustration: {
+              doc_count: 3,
+              byType: termsAggregate([{ key: 'elastic.frustration.rage_click', doc_count: 3 }]),
+              sessions: { value: 1 },
+              elements: termsAggregate([]),
+              pages: termsAggregate([]),
+            },
+          },
+        },
+      } as never);
+      const usage = await getOtelUsage({ ...OVERVIEW, esClient, start: NOW - DAY, end: NOW });
+
+      expect(usage.sessionTotals).toBeUndefined();
+      expect(usage.totalClicks).toBe(40);
+      expect(usage.topClicks).toMatchObject([{ cssSelector: '#buy', count: 20 }]);
+      expect(usage.frustration).toMatchObject({ total: 3, rageClicks: 3, sessions: 1 });
+      expect(usage.summariesQuery).not.toBeNull();
+      expect(usage.breakdowns.pageLoads).toBe(30);
+      const [[{ query }]] = client.esql.query.mock.calls;
+      expect(query).not.toContain('SUM(click_count)');
+      expect(query).not.toContain('frustration_coverage');
+    });
+
     it('keeps recorded totals separate from event details when the logs are empty', async () => {
       const { client, esClient } = setup(sessionsRows(4));
-      const usage = await getOtelUsage({ esClient, ...OVERVIEW });
+      const usage = await getOtelUsage({ esClient, ...MONTH });
 
       expect(usage.sessionTotals).toEqual({
         clicks: 100,
@@ -217,7 +257,7 @@ describe('getOtelUsage', () => {
     ])('omits only frustration for missing or inaccurate counts: %j', async (counts) => {
       const [total, ...rows] = sessionsRows(100);
       const { esClient } = setup([{ ...total, ...counts }, ...rows]);
-      const usage = await getOtelUsage({ esClient, ...OVERVIEW });
+      const usage = await getOtelUsage({ esClient, ...MONTH });
 
       expect(usage.sessionTotals).toEqual({ clicks: 100, jsErrors: 2 });
       expect(usage.summariesQuery).not.toBeNull();
@@ -226,7 +266,7 @@ describe('getOtelUsage', () => {
     it('keeps measured zeros and bounds clicks and exceptions independently of breakdowns', async () => {
       const [total, ...rows] = sessionsRows(4);
       const { esClient } = setup([{ ...total, crossing_clicks: 3, js_errors: 0 }, ...rows]);
-      const usage = await getOtelUsage({ esClient, ...OVERVIEW });
+      const usage = await getOtelUsage({ esClient, ...MONTH });
 
       expect(usage.sessionTotals?.clicks).toBeUndefined();
       expect(usage.sessionTotals?.jsErrors).toBe(0);
@@ -246,7 +286,7 @@ describe('getOtelUsage', () => {
         },
         ...rows,
       ]);
-      const usage = await getOtelUsage({ esClient, ...OVERVIEW });
+      const usage = await getOtelUsage({ esClient, ...MONTH });
 
       expect(usage.sessionTotals).toBeUndefined();
       expect(usage.summariesQuery).not.toBeNull();
@@ -336,7 +376,7 @@ describe('getOtelUsage', () => {
       // 5 of Chrome's 200 page loads.
       const { client, esClient } = setup(sessionsRows(4, row('browsers', 'Chrome', 200, 2100, 5)));
 
-      const { summariesQuery, sessionTotals } = await getOtelUsage({ esClient, ...OVERVIEW });
+      const { summariesQuery, sessionTotals } = await getOtelUsage({ esClient, ...MONTH });
 
       expect(sessionTotals?.clicks).toBe(100);
       expect(summariesQuery).toBeNull();
@@ -346,7 +386,7 @@ describe('getOtelUsage', () => {
     it('reads the breakdowns from the logs when the period has no session', async () => {
       const { client, esClient } = setup(sessionsRows(0));
 
-      const { summariesQuery, sessionTotals } = await getOtelUsage({ esClient, ...OVERVIEW });
+      const { summariesQuery, sessionTotals } = await getOtelUsage({ esClient, ...MONTH });
 
       expect(sessionTotals).toBeUndefined();
       expect(summariesQuery).toBeNull();
@@ -354,25 +394,43 @@ describe('getOtelUsage', () => {
     });
 
     it.each([
-      { statusCode: 403, type: 'security_exception' },
-      { statusCode: 404, type: 'index_not_found_exception' },
-    ])('reads only events when the summaries return $statusCode', async ({ statusCode, type }) => {
+      { statusCode: 403, error: { type: 'security_exception', reason: 'summaries unavailable' } },
+      {
+        statusCode: 400,
+        error: { type: 'verification_exception', reason: 'Unknown index [sessions]' },
+      },
+    ])('reads only events when the summaries return $error.type', async ({ statusCode, error }) => {
       const { client, esClient } = setup([]);
       client.esql.query.mockRejectedValue(
         new errors.ResponseError({
           statusCode,
-          body: { error: { type, reason: 'summaries unavailable' } },
+          body: { error },
           headers: {},
           meta: {} as never,
           warnings: [],
         })
       );
 
-      const { summariesQuery, sessionTotals } = await getOtelUsage({ esClient, ...OVERVIEW });
+      const { summariesQuery, sessionTotals } = await getOtelUsage({ esClient, ...MONTH });
 
       expect(sessionTotals).toBeUndefined();
       expect(summariesQuery).toBeNull();
       expect(client.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('propagates an unrelated 404 instead of falling back to events', async () => {
+      const { client, esClient } = setup([]);
+      const error = new errors.ResponseError({
+        statusCode: 404,
+        body: { error: { type: 'resource_not_found_exception', reason: 'resource not found' } },
+        headers: {},
+        meta: {} as never,
+        warnings: [],
+      });
+      client.esql.query.mockRejectedValue(error);
+
+      await expect(getOtelUsage({ esClient, ...MONTH })).rejects.toBe(error);
+      expect(client.search).not.toHaveBeenCalled();
     });
 
     it.each([

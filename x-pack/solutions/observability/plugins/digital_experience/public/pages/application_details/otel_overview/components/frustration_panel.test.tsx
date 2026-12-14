@@ -125,6 +125,9 @@ describe('FrustrationPanel', () => {
     expect(screen.getByTestId('digitalExperienceOverviewFrustrationEmpty')).toHaveTextContent(
       'No frustration signals in the available events.'
     );
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewFrustrationDocsLink')
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
     expect(screen.queryByText('Open sessions')).not.toBeInTheDocument();
   });
@@ -262,7 +265,7 @@ describe('FrustrationPanel', () => {
     renderPanel({ elements: [] });
 
     expect(screen.getByTestId('digitalExperienceOverviewFrustrationNoRows')).toHaveTextContent(
-      'browser.css_selector'
+      'None of the signals name the element clicked (browser.css_selector).'
     );
     expect(screen.getByText('21 signals in 20 sessions')).toBeInTheDocument();
 
@@ -312,20 +315,24 @@ describe('FrustrationPanel', () => {
     expect(screen.getByText(/followed by an uncaught JavaScript error/)).toBeInTheDocument();
   });
 
-  it('shows the empty state with the docs link without signals', () => {
-    renderPanel({ frustration: NO_FRUSTRATION, elements: [], pages: [] });
+  it.each([undefined, NO_FRUSTRATION])(
+    'keeps setup guidance with %j session signals',
+    (sessionFrustration) => {
+      renderPanel({ frustration: NO_FRUSTRATION, sessionFrustration, elements: [], pages: [] });
 
-    expect(screen.getByTestId('digitalExperienceOverviewFrustrationEmpty')).toHaveTextContent(
-      'No frustration signals. Rage, dead and error clicks need EDOT Browser with frustration detection.'
-    );
-    expect(screen.getByTestId('digitalExperienceOverviewFrustrationDocsLink')).toHaveAttribute(
-      'href',
-      EDOT_BROWSER_DOCS_URL
-    );
-    expect(
-      screen.queryByTestId('digitalExperienceOverviewFrustrationElementsTab')
-    ).not.toBeInTheDocument();
-  });
+      expect(screen.queryByText(/Session summaries:/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewFrustrationEmpty')).toHaveTextContent(
+        'No frustration signals. Rage, dead and error clicks need EDOT Browser with frustration detection.'
+      );
+      expect(screen.getByTestId('digitalExperienceOverviewFrustrationDocsLink')).toHaveAttribute(
+        'href',
+        EDOT_BROWSER_DOCS_URL
+      );
+      expect(
+        screen.queryByTestId('digitalExperienceOverviewFrustrationElementsTab')
+      ).not.toBeInTheDocument();
+    }
+  );
 
   describe('pagination', () => {
     const manyElements = Array.from({ length: 7 }, (_, index): FrustratedElement => ({

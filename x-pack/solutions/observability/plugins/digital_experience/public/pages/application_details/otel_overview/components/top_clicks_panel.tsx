@@ -17,8 +17,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.topClicks.title',
 });
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.topClicks.subtitle', {
-  defaultMessage:
-    'Top CSS selectors and their share of clicks in the available user action events.',
+  defaultMessage: 'The elements clicked the most, by CSS selector, with their share of the clicks.',
 });
 
 const sessionSubtitle = (count: number) =>
@@ -29,8 +28,15 @@ const sessionSubtitle = (count: number) =>
   });
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.topClicks.empty', {
-  defaultMessage: 'No clicked elements in the available events.',
+  defaultMessage: 'No clicks in this time range.',
 });
+
+const NO_ELEMENTS_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.overview.topClicks.noElements',
+  {
+    defaultMessage: 'No clicked elements in the available events.',
+  }
+);
 
 /** The elements users clicked the most, by CSS selector. */
 export function TopClicksPanel({
@@ -66,11 +72,11 @@ export function TopClicksPanel({
   return (
     <DataPanel
       title={TITLE}
-      subtitle={sessionClicks === undefined ? SUBTITLE : sessionSubtitle(sessionClicks)}
+      subtitle={sessionClicks ? sessionSubtitle(sessionClicks) : SUBTITLE}
       isLoading={isLoading}
       isEmpty={clicks.length === 0}
-      emptyMessage={EMPTY_MESSAGE}
-      showInstrumentationDocs={sessionClicks === undefined}
+      emptyMessage={totalClicks > 0 || sessionClicks ? NO_ELEMENTS_MESSAGE : EMPTY_MESSAGE}
+      showInstrumentationDocs={!sessionClicks}
       data-test-subj="digitalExperienceOverviewTopClicks"
     >
       <BarList items={items} total={totalClicks} aria-label={TITLE} />
