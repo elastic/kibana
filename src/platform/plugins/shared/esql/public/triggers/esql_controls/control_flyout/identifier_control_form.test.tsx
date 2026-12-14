@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { render, within, fireEvent } from '@testing-library/react';
+import { render, within, fireEvent, waitFor } from '@testing-library/react';
 import { coreMock } from '@kbn/core/public/mocks';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
@@ -116,12 +116,20 @@ describe('IdentifierControlForm', () => {
       expect(
         await findByText(/Create a variable that you can insert in your ES\|QL queries/)
       ).toBeInTheDocument();
-      expect(
-        await findByText(/Variables starting with \?\? stand for field or function names/)
-      ).toBeInTheDocument();
 
-      fireEvent.change(await findByTestId('esqlVariableName'), { target: { value: '?value' } });
-      expect(await findByText(/Variables starting with \? stand for values/)).toBeInTheDocument();
+      // The prefixes are rendered in separate elements, so read the text of the whole help text.
+      const variableNameInput = await findByTestId('esqlVariableName');
+      const getHelpText = () =>
+        document.getElementById(variableNameInput.getAttribute('aria-describedby') ?? '');
+
+      expect(getHelpText()).toHaveTextContent(
+        /Variables starting with \?\? stand for field or function names/
+      );
+
+      fireEvent.change(variableNameInput, { target: { value: '?value' } });
+      await waitFor(() =>
+        expect(getHelpText()).toHaveTextContent(/Variables starting with \? stand for values/)
+      );
     });
 
     it('should call the onCreateControl callback, if no initialState is given', async () => {
