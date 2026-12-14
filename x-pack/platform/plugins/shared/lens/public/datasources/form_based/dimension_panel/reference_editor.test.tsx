@@ -24,7 +24,8 @@ import type {
 import { createMockedIndexPattern, createMockedIndexPatternWithoutType } from '../mocks';
 import type { ReferenceEditorProps } from './reference_editor';
 import { ReferenceEditor } from './reference_editor';
-import { insertOrReplaceColumn, operationDefinitionMap } from '../operations';
+import { insertOrReplaceColumn } from '../operations/layer_helpers';
+import { operationDefinitionMap } from '../operations/operations';
 import { FieldSelect } from './field_select';
 import type { KqlPluginStart } from '@kbn/kql/public';
 
@@ -38,7 +39,8 @@ jest.mock('@kbn/unified-field-list/src/hooks/use_existing_fields', () => ({
   }),
 }));
 
-jest.mock('../operations');
+jest.mock('../operations/operations');
+jest.mock('../operations/layer_helpers');
 
 jest.mock('@elastic/eui', () => {
   const actual = jest.requireActual<typeof import('@elastic/eui')>('@elastic/eui');

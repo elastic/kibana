@@ -12,7 +12,7 @@ import {
   overallMaxOperation,
   overallMinOperation,
   overallSumOperation,
-} from '..';
+} from './overall_metric';
 
 describe('overall_metric', () => {
   const indexPattern = createMockedIndexPattern();

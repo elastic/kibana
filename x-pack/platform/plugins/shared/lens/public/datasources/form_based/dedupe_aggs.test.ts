@@ -8,7 +8,7 @@
 import type { ExpressionAstExpressionBuilder } from '@kbn/expressions-plugin/common';
 import { buildExpression, parseExpression } from '@kbn/expressions-plugin/common';
 import { dedupeAggs } from './dedupe_aggs';
-import { operationDefinitionMap } from './operations';
+import { operationDefinitionMap } from './operations/operations';
 import type { OriginalColumn } from './to_expression';
 
 describe('dedupeAggs', () => {

@@ -49,13 +49,13 @@ import type {
 import { getSamplingValue, isColumnOfType } from '@kbn/lens-common';
 import { renewIDs } from '../../utils';
 
-import type { GenericOperationDefinition } from './operations';
+import type { GenericOperationDefinition } from './operations/definitions';
+import { operationDefinitionMap } from './operations/operations';
 import {
-  operationDefinitionMap,
   getReferenceRoot,
   updateColumnParam,
   updateDefaultLabels,
-} from './operations';
+} from './operations/layer_helpers';
 
 import { getInvalidFieldMessage } from './operations/definitions/helpers';
 import {

@@ -29,7 +29,7 @@ import type {
   OperationMetadata,
   DateHistogramIndexPatternColumn,
 } from '@kbn/lens-common';
-import { replaceColumn } from '../operations';
+import { replaceColumn } from '../operations/layer_helpers';
 import { documentField } from '../document_field';
 import { getFieldByNameFactory } from '../pure_helpers';
 import { Filtering, setFilter } from './filtering';
@@ -43,7 +43,8 @@ jest.mock('@kbn/unified-search-plugin/public', () => ({
   QueryStringInput: () => null,
 }));
 
-jest.mock('../operations');
+jest.mock('../operations/operations');
+jest.mock('../operations/layer_helpers');
 
 jest.mock('lodash', () => {
   const original = jest.requireActual('lodash');

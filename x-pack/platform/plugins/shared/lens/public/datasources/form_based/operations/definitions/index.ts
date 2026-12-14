@@ -34,7 +34,7 @@ import type {
 } from '@kbn/lens-common';
 import type { KqlPluginStart } from '@kbn/kql/public';
 import { termsOperation } from './terms';
-import { filtersOperation } from './filters';
+import { filtersOperation } from './filters/filters';
 import { cardinalityOperation } from './cardinality';
 import { percentileOperation } from './percentile';
 import { percentileRanksOperation } from './percentile_ranks';
@@ -47,30 +47,27 @@ import {
   standardDeviationOperation,
 } from './metrics';
 import { dateHistogramOperation } from './date_histogram';
+import { cumulativeSumOperation } from './calculations/cumulative_sum';
+import { counterRateOperation } from './calculations/counter_rate';
+import { derivativeOperation } from './calculations/differences';
+import { movingAverageOperation } from './calculations/moving_average';
 import {
-  cumulativeSumOperation,
-  counterRateOperation,
-  derivativeOperation,
-  movingAverageOperation,
   overallSumOperation,
   overallMinOperation,
   overallMaxOperation,
   overallAverageOperation,
-  timeScaleOperation,
-} from './calculations';
+} from './calculations/overall_metric';
+import { timeScaleOperation } from './calculations/time_scale';
 import { countOperation } from './count';
-import {
-  mathOperation,
-  formulaOperation,
-  timeRangeOperation,
-  nowOperation,
-  intervalOperation,
-} from './formula';
+import { mathOperation } from './formula/math';
+import { formulaOperation } from './formula/formula';
+import { timeRangeOperation, nowOperation, intervalOperation } from './formula/context_variables';
 import { staticValueOperation } from './static_value';
 import { lastValueOperation } from './last_value';
 import type { DataViewDragDropOperation } from '../../types';
-import { rangeOperation } from './ranges';
-import type { FormBasedDimensionEditorProps, OperationSupportMatrix } from '../../dimension_panel';
+import { rangeOperation } from './ranges/ranges';
+import type { FormBasedDimensionEditorProps } from '../../dimension_panel/dimension_panel';
+import type { OperationSupportMatrix } from '../../dimension_panel/operation_support';
 import type { OriginalColumn } from '../../to_expression';
 import type { ReferenceEditorProps } from '../../dimension_panel/reference_editor';
 
@@ -109,35 +106,6 @@ const internalOperationDefinitions = [
   nowOperation,
   intervalOperation,
 ];
-
-export { termsOperation } from './terms';
-export { rangeOperation } from './ranges';
-export { filtersOperation } from './filters';
-export { dateHistogramOperation } from './date_histogram';
-export {
-  minOperation,
-  averageOperation,
-  sumOperation,
-  maxOperation,
-  standardDeviationOperation,
-} from './metrics';
-export { percentileOperation } from './percentile';
-export { percentileRanksOperation } from './percentile_ranks';
-export { countOperation } from './count';
-export { lastValueOperation } from './last_value';
-export {
-  cumulativeSumOperation,
-  counterRateOperation,
-  derivativeOperation,
-  movingAverageOperation,
-  overallSumOperation,
-  overallAverageOperation,
-  overallMaxOperation,
-  overallMinOperation,
-  timeScaleOperation,
-} from './calculations';
-export { formulaOperation } from './formula/formula';
-export { staticValueOperation } from './static_value';
 
 /**
  * Properties passed to the operation-specific part of the popover editor

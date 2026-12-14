@@ -34,7 +34,7 @@ import {
   hasOperationType,
   getNumberParam,
 } from './helpers';
-import { FormRow } from './shared_components';
+import { FormRow } from './shared_components/form_row';
 import { getColumnReducedTimeRangeError } from '../../reduced_time_range_utils';
 import { getGroupByKey, groupByKey } from './get_group_by_key';
 

@@ -28,7 +28,8 @@ import type {
   FramePublicAPI,
 } from '@kbn/lens-common';
 import type { GenericOperationDefinition } from '..';
-import { termsOperation, operationDefinitionMap } from '..';
+import { termsOperation } from '.';
+import { operationDefinitionMap } from '..';
 import { getOperationSupportMatrix } from '../../../dimension_panel/operation_support';
 import { FieldSelect } from '../../../dimension_panel/field_select';
 import { ReferenceEditor } from '../../../dimension_panel/reference_editor';

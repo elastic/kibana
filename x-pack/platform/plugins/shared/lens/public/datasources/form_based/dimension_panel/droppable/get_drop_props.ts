@@ -21,10 +21,10 @@ import {
   getCurrentFieldsForOperation,
   getOperationDisplay,
   hasOperationSupportForMultipleFields,
-} from '../../operations';
+} from '../../operations/operations';
 import { isDraggedDataViewField, isOperationFromTheSameGroup } from '../../../../utils';
 import { hasField } from '../../pure_utils';
-import { getOperationTypesForField } from '../../operations';
+import { getOperationTypesForField } from '../../operations/operations';
 import type { DataViewDragDropOperation } from '../../types';
 
 interface GetDropPropsArgs {

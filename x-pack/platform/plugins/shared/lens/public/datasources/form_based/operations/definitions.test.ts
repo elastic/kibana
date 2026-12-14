@@ -14,15 +14,12 @@ import type {
   IndexPatternField,
   GenericIndexPatternColumn,
 } from '@kbn/lens-common';
-import {
-  sumOperation,
-  averageOperation,
-  countOperation,
-  counterRateOperation,
-  movingAverageOperation,
-  cumulativeSumOperation,
-  derivativeOperation,
-} from './definitions';
+import { sumOperation, averageOperation } from './definitions/metrics';
+import { countOperation } from './definitions/count';
+import { counterRateOperation } from './definitions/calculations/counter_rate';
+import { movingAverageOperation } from './definitions/calculations/moving_average';
+import { cumulativeSumOperation } from './definitions/calculations/cumulative_sum';
+import { derivativeOperation } from './definitions/calculations/differences';
 import { getFieldByNameFactory } from '../pure_helpers';
 import { documentField } from '../document_field';
 

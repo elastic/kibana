@@ -15,7 +15,7 @@ import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMockedIndexPattern } from '../../mocks';
-import { percentileRanksOperation } from '.';
+import { percentileRanksOperation } from './percentile_ranks';
 import type {
   FormBasedLayer,
   IndexPattern,

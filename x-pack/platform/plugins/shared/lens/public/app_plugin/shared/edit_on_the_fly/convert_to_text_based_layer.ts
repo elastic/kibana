@@ -23,7 +23,7 @@ import type {
 } from '@kbn/lens-common';
 import { getChartScopedFilterQuery } from '@kbn/lens-common';
 
-import { operationDefinitionMap } from '../../../datasources/form_based/operations';
+import { operationDefinitionMap } from '../../../datasources/form_based/operations/operations';
 import type {
   ConvertibleLayer,
   ConvertToEsqlParams,

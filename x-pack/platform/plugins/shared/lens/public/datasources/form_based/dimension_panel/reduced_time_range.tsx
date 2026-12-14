@@ -14,7 +14,7 @@ import { parseTimeShift } from '@kbn/data-plugin/common';
 import type { Duration } from 'moment';
 import type { GenericIndexPatternColumn, FormBasedLayer, IndexPattern } from '@kbn/lens-common';
 import { adjustTimeScaleLabelSuffix } from '@kbn/lens-common';
-import { operationDefinitionMap } from '../operations';
+import { operationDefinitionMap } from '../operations/operations';
 import { reducedTimeRangeOptions } from '../reduced_time_range_utils';
 
 function setReducedTimeRange(

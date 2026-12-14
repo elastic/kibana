@@ -13,8 +13,8 @@ import type {
   FormBasedPrivateState,
 } from '@kbn/lens-common';
 import type { OperationType } from '../form_based';
-import type { OperationFieldTuple } from '../operations';
-import { memoizedGetAvailableOperationsByMetadata } from '../operations';
+import type { OperationFieldTuple } from '../operations/operations';
+import { memoizedGetAvailableOperationsByMetadata } from '../operations/operations';
 
 export interface OperationSupportMatrix {
   operationByField: Map<string, Set<OperationType>>;

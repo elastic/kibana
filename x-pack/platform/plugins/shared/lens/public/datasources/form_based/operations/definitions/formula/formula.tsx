@@ -14,7 +14,7 @@ import type {
 } from '@kbn/lens-common';
 import type { FieldBasedOperationErrorMessage, OperationDefinition } from '..';
 import { runASTValidation, tryToParse } from './validation';
-import { WrappedFormulaEditor } from './editor';
+import { WrappedFormulaEditor } from './editor/formula_editor';
 import { insertOrReplaceFormulaColumn } from './parse';
 import { generateFormula } from './generate';
 import { filterByVisibleOperation } from './util';

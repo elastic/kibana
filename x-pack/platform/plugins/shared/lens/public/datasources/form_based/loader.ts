@@ -26,9 +26,10 @@ import type {
 
 import { getFormulaColumnsFromLayer, hasStateFormulaColumn } from '@kbn/lens-common';
 import { UPDATE_FILTER_REFERENCES_TRIGGER } from '@kbn/ui-actions-plugin/common/trigger_ids';
-import { memoizedGetAvailableOperationsByMetadata, updateLayerIndexPattern } from './operations';
+import { memoizedGetAvailableOperationsByMetadata } from './operations/operations';
+import { updateLayerIndexPattern } from './operations/layer_helpers';
 import { readFromStorage, writeToStorage } from '../../settings_storage';
-import { insertOrReplaceFormulaColumn } from './operations/definitions/formula';
+import { insertOrReplaceFormulaColumn } from './operations/definitions/formula/parse';
 
 export function onRefreshIndexPattern() {
   if (memoizedGetAvailableOperationsByMetadata.cache.clear) {

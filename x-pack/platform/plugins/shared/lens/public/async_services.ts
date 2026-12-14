@@ -42,6 +42,7 @@ export * from './lens_suggestions_api';
 
 export * from './datasources/text_based';
 export * from './datasources/form_based';
+export type { PersistedIndexPatternLayer, FormulaPublicApi } from '@kbn/lens-common';
 export * from './lens_ui_telemetry';
 export * from './lens_ui_errors';
 export * from './editor_frame_service/editor_frame';

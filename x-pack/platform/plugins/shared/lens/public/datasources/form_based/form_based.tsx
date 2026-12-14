@@ -68,7 +68,9 @@ import {
   triggerActionOnIndexPatternChange,
 } from './loader';
 import { toExpression } from './to_expression';
-import { FormBasedDimensionEditor, getDropProps, onDrop } from './dimension_panel';
+import { FormBasedDimensionEditor } from './dimension_panel/dimension_panel';
+import { getDropProps } from './dimension_panel/droppable/get_drop_props';
+import { onDrop } from './dimension_panel/droppable/on_drop_handler';
 import { FormBasedDataPanel } from './datapanel';
 import {
   getDatasourceSuggestionsForField,
@@ -90,14 +92,13 @@ import {
 import { getUniqueLabelGenerator, isDraggedDataViewField, nonNullable } from '../../utils';
 import { hasField, normalizeOperationDataType } from './pure_utils';
 import { LayerPanel } from './layerpanel';
+import { getCurrentFieldsForOperation, operationDefinitionMap } from './operations/operations';
 import {
-  getCurrentFieldsForOperation,
   getErrorMessages,
   insertNewColumn,
-  operationDefinitionMap,
   deleteColumn,
   isReferenced,
-} from './operations';
+} from './operations/layer_helpers';
 import {
   copyColumn,
   getColumnOrder,
@@ -115,7 +116,7 @@ import { LayerSettingsPanel } from './layer_settings';
 import { filterAndSortUserMessages } from '../../app_plugin/get_application_user_messages';
 import { EDITOR_INVALID_DIMENSION } from '../../user_messages_ids';
 import { getLongMessage } from '../../user_messages_utils';
-export type { OperationType } from './operations';
+export type { OperationType } from './operations/definitions';
 
 function wrapOnDot(str?: string) {
   // u200B is a non-width white-space character, which allows

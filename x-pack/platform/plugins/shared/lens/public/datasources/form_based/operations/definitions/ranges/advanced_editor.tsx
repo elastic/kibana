@@ -34,7 +34,7 @@ import type { RangeTypeLens } from '@kbn/lens-common';
 import { useDebounceWithOptions } from '../../../../../shared_components';
 import { isValidRange } from './ranges';
 import { FROM_PLACEHOLDER, TO_PLACEHOLDER, TYPING_DEBOUNCE_TIME } from './constants';
-import { LabelInput } from '../shared_components';
+import { LabelInput } from '../shared_components/label_input';
 import { isValidNumber } from '../helpers';
 import { draggablePopoverButtonStyles } from '../styles';
 

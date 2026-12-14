@@ -12,7 +12,7 @@ import React, { useEffect, useState } from 'react';
 import { type DatatableUtilitiesService, parseTimeShift } from '@kbn/data-plugin/common';
 import type { GenericIndexPatternColumn, FormBasedLayer, IndexPattern } from '@kbn/lens-common';
 import { adjustTimeScaleLabelSuffix } from '@kbn/lens-common';
-import { operationDefinitionMap } from '../operations';
+import { operationDefinitionMap } from '../operations/operations';
 import type { FormBasedDimensionEditorProps } from './dimension_panel';
 import {
   getDateHistogramInterval,

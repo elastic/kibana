@@ -42,7 +42,8 @@ import { LayerSettingsPanel } from './layer_settings';
 import { toExpression } from './to_expression';
 import { generateId } from '../../id_generator';
 import { getUniqueLabelGenerator, nonNullable } from '../../utils';
-import { onDrop, getDropProps } from './dnd';
+import { onDrop } from './dnd/on_drop';
+import { getDropProps } from './dnd/get_drop_props';
 import { removeColumn } from './remove_column';
 import {
   canColumnBeUsedBeInMetricDimension,

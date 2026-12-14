@@ -17,8 +17,8 @@ import type {
   LensAppServices,
 } from '@kbn/lens-common';
 import { LENS_APP_NAME } from '../../../../../../common/constants';
-import { filtersDefaultLabel } from '.';
-import { LabelInput } from '../shared_components';
+import { filtersDefaultLabel } from './filters';
+import { LabelInput } from '../shared_components/label_input';
 
 export const FilterPopover = ({
   filter,

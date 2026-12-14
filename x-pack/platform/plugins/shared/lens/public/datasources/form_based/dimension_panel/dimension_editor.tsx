@@ -35,9 +35,8 @@ import { getSamplingValue, isSamplingValueEnabled } from '@kbn/lens-common';
 import type { FormBasedDimensionEditorProps } from './dimension_panel';
 import type { OperationSupportMatrix } from './operation_support';
 import { getSingleValue } from '../pure_utils';
+import { operationDefinitionMap, getOperationDisplay } from '../operations/operations';
 import {
-  operationDefinitionMap,
-  getOperationDisplay,
   insertOrReplaceColumn,
   replaceColumn,
   updateColumnParam,
@@ -46,7 +45,7 @@ import {
   canTransition,
   adjustColumnReferencesForChangedColumn,
   deleteColumn,
-} from '../operations';
+} from '../operations/layer_helpers';
 import { mergeLayer } from '../state_helpers';
 import { getColumnParamsForNewBucket } from '../include_empty_rows_defaults';
 import { getReferencedField, hasField } from '../pure_utils';
