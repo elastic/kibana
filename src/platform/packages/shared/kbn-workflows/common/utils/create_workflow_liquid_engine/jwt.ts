@@ -150,7 +150,11 @@ export const registerJwtFilters = (engine: SafeLiquidEngine): void => {
     if (payloadJson === undefined || !payloadJson.startsWith('{')) {
       throw new Error('JWT payload must be an object');
     }
-    return signJwt(payloadJson, secretText);
+    const token = signJwt(payloadJson, secretText);
+    if (token.length > MAX_JWT_LENGTH) {
+      throw new Error('JWT payload is too large');
+    }
+    return token;
   });
 
   engine.registerFilter('jwt_verify', function (value: unknown, secret: unknown): unknown {

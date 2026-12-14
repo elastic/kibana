@@ -171,6 +171,11 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
         })
       ).toThrow('JWT payload is too large');
       expect(() =>
+        engine.evalValueSync('payload | jwt_sign: "secret"', {
+          payload: { data: 'a'.repeat(13_000) },
+        })
+      ).toThrow('JWT payload is too large');
+      expect(() =>
         engine.evalValueSync('token | jwt_verify: "secret"', { token: 'a'.repeat(20_000) })
       ).toThrow('JWT is too large');
     });
