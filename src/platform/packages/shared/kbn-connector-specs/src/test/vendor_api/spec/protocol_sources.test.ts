@@ -598,6 +598,26 @@ describe('protocol sources', () => {
       ).toEqual([['breaking', 'mcp-output-schema-changed']]);
     });
 
+    it("reviews any change to an input's oneOf, whose branches must match exclusively", () => {
+      const withInput = (oneOf: unknown[]) =>
+        JSON.stringify({ tools: [{ name: 'write', inputSchema: { oneOf } }] });
+      const byId = { type: 'object', properties: { id: { type: 'integer' } } };
+      const byName = { type: 'object', properties: { name: { type: 'string' } } };
+      const widened = { ...byId, properties: { ...byId.properties, name: { type: 'string' } } };
+
+      expect(diffOf('mcp', withInput([byId, byName]), withInput([byId, byName]))).toEqual([]);
+      // `{ name }` matched only the second branch; now it matches both.
+      expect(diffOf('mcp', withInput([byId, byName]), withInput([widened, byName]))).toEqual([
+        ['breaking', 'mcp-input-schema-changed'],
+      ]);
+      // anyOf allows several matches, so its branches are still compared one by one.
+      const withAnyOf = (anyOf: unknown[]) =>
+        JSON.stringify({ tools: [{ name: 'write', inputSchema: { anyOf } }] });
+      expect(diffOf('mcp', withAnyOf([byId, byName]), withAnyOf([widened, byName]))).toEqual([
+        ['non-breaking', 'mcp-input-property-added'],
+      ]);
+    });
+
     it('compares enum values by content, so unchanged objects are no change', () => {
       const withEnum = (values: unknown[]) =>
         projectProtocolSpec(

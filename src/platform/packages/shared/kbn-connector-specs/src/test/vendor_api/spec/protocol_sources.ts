@@ -611,9 +611,17 @@ const diffSchema = (
     diffSchema(base.items, current.items, direction, `${at}[]`, report);
   }
   // Branches are compared in order while there are as many; otherwise any change gets a look.
+  // So does any change to an input's `oneOf`: an input must match exactly one branch, so widening
+  // one can make an input that matched one branch match two, and the server reject it.
   for (const keyword of COMBINATORS) {
     const [before, after] = [base[keyword], current[keyword]];
-    if (Array.isArray(before) && Array.isArray(after) && before.length === after.length) {
+    const exclusive = keyword === 'oneOf' && direction === 'input';
+    if (
+      !exclusive &&
+      Array.isArray(before) &&
+      Array.isArray(after) &&
+      before.length === after.length
+    ) {
       before.forEach((branch, index) =>
         diffSchema(branch, after[index], direction, `${at} ${keyword}[${index}]`, report)
       );
