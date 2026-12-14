@@ -321,9 +321,9 @@ describe('tail sampling routes', () => {
       // The real store creates without overwriting when there is no version, so it conflicts.
       store.save.mockRejectedValueOnce(new TailSamplingVersionConflictError());
       const apply = jest.spyOn(getControlApi(), 'apply');
-      await expect(
-        route.handler(getSaveResources({ body: saveBody() }))
-      ).rejects.toMatchObject({ output: { statusCode: 409 } });
+      await expect(route.handler(getSaveResources({ body: saveBody() }))).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
       expect(apply).not.toHaveBeenCalled();
     });
 
