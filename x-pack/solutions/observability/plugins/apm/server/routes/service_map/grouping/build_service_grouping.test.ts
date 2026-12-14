@@ -73,6 +73,9 @@ describe('buildServiceGrouping', () => {
       ...groupServicesByCalls({ services, edges: estate.edges, stats: estate.stats }),
       passes: true,
     });
+    expect(grouping.strategies.filter(({ passes }) => passes).map(({ source }) => source)).toEqual([
+      'calls',
+    ]);
   });
 
   describe('by saved service groups', () => {
