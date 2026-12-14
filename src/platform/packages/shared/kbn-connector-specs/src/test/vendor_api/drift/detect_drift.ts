@@ -45,7 +45,7 @@ import {
   namedComponentOf,
 } from './oasdiff_text';
 import type { FieldUse } from '../field_use';
-import { createFieldUse, FIELD_USE_KINDS, passesAlong } from '../field_use';
+import { createFieldUse, droppedByAll, FIELD_USE_KINDS, passesAlong } from '../field_use';
 import type { RecordedFieldUse } from '../record/record_actions';
 import { NoUsableAuthTypeError, toRecordedFieldUse } from '../record/record_actions';
 import type { ManifestCall, ManifestSource, ProtocolFormat, VendorApiManifest } from '../manifest';
@@ -1116,13 +1116,20 @@ const mergeFieldUse = (
   ...uses: ReadonlyArray<Readonly<Record<string, RecordedFieldUse>> | undefined>
 ): Record<string, RecordedFieldUse> => {
   const merged: Record<string, FieldUse> = {};
+  const recordings: Record<string, RecordedFieldUse[]> = {};
   for (const byOperation of uses) {
     for (const [key, use] of Object.entries(byOperation ?? {})) {
       const entry = (merged[key] ??= createFieldUse());
       for (const kind of FIELD_USE_KINDS) {
         use[kind]?.forEach((field) => entry[kind].add(field));
       }
+      (recordings[key] ??= []).push(use);
     }
+  }
+  // What one recording dropped stays dropped only if no other passed it along.
+  for (const [key, entry] of Object.entries(merged)) {
+    entry.dropped.clear();
+    droppedByAll(recordings[key]).forEach((field) => entry.dropped.add(field));
   }
   return Object.fromEntries(
     Object.entries(merged).map(([key, use]) => [key, toRecordedFieldUse(use)])

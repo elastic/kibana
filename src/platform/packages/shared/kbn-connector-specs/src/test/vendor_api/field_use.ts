@@ -23,7 +23,8 @@ export interface FieldUse {
   readonly returned: Set<string>;
   /**
    * Objects and arrays a copy took that the handler's result doesn't hold, e.g. a key it overwrote
-   * after a spread. Only containers can be told apart this way; a replaced scalar stays copied.
+   * after a spread, and that no other run passed along. Only what holds fields can be told apart
+   * this way; a replaced scalar, or array of scalars, stays copied.
    */
   readonly dropped: Set<string>;
   /** Fields of the JSON request bodies the handler sent, and query parameters as `?name`. */
@@ -105,9 +106,29 @@ const NOT_FIELDS = new Set([
 
 const tracked = new WeakMap<object, { readonly path: string; readonly use: FieldUse }>();
 
-// The containers each field use's copies took, by the tracked value, until `markReturned` checks
-// whether the result still holds them.
-const copiedContainers = new WeakMap<FieldUse, Map<object, string>>();
+/** What one run of a handler passed along, or took in a copy and dropped. */
+export interface PassedAlong {
+  readonly copied: Iterable<string>;
+  readonly returned: Iterable<string>;
+  readonly dropped?: Iterable<string>;
+}
+
+// What a field use's current run did, until `markReturned` ends it: the containers its copies
+// took, by the tracked value, and the paths it copied and returned.
+interface Run {
+  readonly taken: Map<object, string>;
+  readonly copied: Set<string>;
+  readonly returned: Set<string>;
+}
+const runs = new WeakMap<FieldUse, Run>();
+const runOf = (use: FieldUse): Run => {
+  const run = runs.get(use) ?? { taken: new Map(), copied: new Set(), returned: new Set() };
+  runs.set(use, run);
+  return run;
+};
+
+// The runs `markReturned` ended for each field use, as each passed fields along.
+const endedRuns = new WeakMap<FieldUse, PassedAlong[]>();
 
 const join = (path: string, segment: string): string => (path ? `${path}/${segment}` : segment);
 
@@ -124,20 +145,21 @@ const deepestHolding = (paths: Iterable<string>, field: string): number =>
  * elements it copied on still passes their fields along.
  */
 export const passesAlong = (
-  {
-    copied,
-    returned,
-    dropped = [],
-  }: {
-    readonly copied: Iterable<string>;
-    readonly returned: Iterable<string>;
-    readonly dropped?: Iterable<string>;
-  },
+  { copied, returned, dropped = [] }: PassedAlong,
   field: string
 ): boolean => {
   const passed = Math.max(deepestHolding(copied, field), deepestHolding(returned, field));
   return passed >= 0 && passed >= deepestHolding(dropped, field);
 };
+
+/**
+ * The paths that runs, or recordings, dropped and none of them passed along, so that what one
+ * drops doesn't hide what another passes along once their field uses are merged.
+ */
+export const droppedByAll = (uses: ReadonlyArray<PassedAlong>): string[] =>
+  [...new Set(uses.flatMap(({ dropped = [] }) => [...dropped]))].filter(
+    (path) => !uses.some((use) => passesAlong(use, path))
+  );
 
 /** Adds the fields of a JSON request body to `sent`, array elements as `items`. */
 export const recordSentFields = (body: unknown, use: FieldUse, path = ''): void => {
@@ -168,6 +190,12 @@ const isJsonContainer = (value: unknown): value is object => {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 };
+
+// Whether dropping a container can lose fields: an array of scalars has none, and rebuilding it by
+// iterating (`[...list]`, or `JSON.stringify`, which reads arrays by index) reads its elements
+// rather than copying them.
+const holdsFields = (value: object): boolean =>
+  !Array.isArray(value) || value.length === 0 || value.some(isJsonContainer);
 
 /**
  * Wraps a parsed response body so that what the handler does with it is recorded in `use`. Other
@@ -215,9 +243,8 @@ export const trackFieldUse = <T>(value: T, use: FieldUse, path = ''): T => {
       }
       const child = children.get(key) ?? trackFieldUse(result, use, field);
       children.set(key, child);
-      if (copy) {
-        const taken = copiedContainers.get(use) ?? new Map<object, string>();
-        copiedContainers.set(use, taken.set(child, field));
+      if (copy && holdsFields(result)) {
+        runOf(use).taken.set(child, field);
       }
       return child;
     },
@@ -229,6 +256,7 @@ export const trackFieldUse = <T>(value: T, use: FieldUse, path = ''): T => {
     },
     ownKeys(target) {
       use.copied.add(path);
+      runOf(use).copied.add(path);
       endEnumeration();
       const keys = Reflect.ownKeys(target);
       const current = {
@@ -261,6 +289,7 @@ const walkReturned = (result: unknown, seen: Set<object>, depth: number): void =
   const entry = tracked.get(result);
   if (entry) {
     entry.use.returned.add(entry.path);
+    runOf(entry.use).returned.add(entry.path);
     return;
   }
   for (const item of Array.isArray(result) ? result : Object.values(result)) {
@@ -270,18 +299,24 @@ const walkReturned = (result: unknown, seen: Set<object>, depth: number): void =
 
 /**
  * Records the tracked values a handler's result holds as they were, e.g. a response body it
- * returned, or a list it put in a new object; and, for the field uses given, the containers their
- * copies took that the result doesn't hold.
+ * returned, or a list it put in a new object; and, for the field uses given, ends their run, with
+ * the containers its copies took that the result doesn't hold as dropped unless a run passed them
+ * along.
  */
 export const markReturned = (result: unknown, uses: Iterable<FieldUse> = []): void => {
   const seen = new Set<object>();
   walkReturned(result, seen, 0);
   for (const use of uses) {
-    for (const [value, field] of copiedContainers.get(use) ?? []) {
-      if (!seen.has(value) && ![...use.returned].some((path) => isUnder(field, path))) {
-        use.dropped.add(field);
-      }
-    }
-    copiedContainers.delete(use);
+    const { taken, copied, returned } = runOf(use);
+    runs.delete(use);
+    const dropped = [...taken]
+      .filter(
+        ([value, field]) => !seen.has(value) && ![...returned].some((path) => isUnder(field, path))
+      )
+      .map(([, field]) => field);
+    const ended = [...(endedRuns.get(use) ?? []), { copied, returned, dropped }];
+    endedRuns.set(use, ended);
+    use.dropped.clear();
+    droppedByAll(ended).forEach((field) => use.dropped.add(field));
   }
 };
