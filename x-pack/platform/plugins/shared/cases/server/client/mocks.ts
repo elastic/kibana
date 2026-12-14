@@ -7,6 +7,7 @@
 
 import type { PublicContract, PublicMethodsOf } from '@kbn/utility-types';
 import {
+  elasticsearchServiceMock,
   httpServerMock,
   loggingSystemMock,
   savedObjectsClientMock,
@@ -319,6 +320,7 @@ export const createCasesClientMockArgs = () => {
 
 export const createCasesClientFactoryMockArgs = () => {
   return {
+    internalClusterClient: elasticsearchServiceMock.createElasticsearchClient(),
     securityPluginSetup: securityMock.createSetup(),
     securityPluginStart: securityMock.createStart(),
     securityServiceStart: securityServiceMock.createStart(),

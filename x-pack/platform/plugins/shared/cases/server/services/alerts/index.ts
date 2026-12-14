@@ -8,7 +8,7 @@
 import Boom from '@hapi/boom';
 import pMap from 'p-map';
 import pRetry from 'p-retry';
-import { isEmpty } from 'lodash';
+import { castArray, isEmpty } from 'lodash';
 
 import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import { isNonLocalIndexName } from '@kbn/es-query';
@@ -47,6 +47,7 @@ import type { CasesEventBus } from '../../events/event_bus';
 export class AlertService {
   constructor(
     private readonly scopedClusterClient: ElasticsearchClient,
+    private readonly internalClusterClient: ElasticsearchClient,
     private readonly logger: Logger,
     private readonly alertsClient: PublicMethodsOf<AlertsClient>,
     private readonly casesEventBus?: CasesEventBus,
@@ -454,7 +455,8 @@ export class AlertService {
   /**
    * Authorizes alert attachments through alerting RBAC and rejects alerts whose space ids exclude
    * the case's space, which the case's alerts table would never show even though they count
-   * towards its total. Alerts the caller cannot read are left to the alerting RBAC check.
+   * towards its total. The space check is a realtime internal read of the pairs RBAC just
+   * authorized, with a search fallback only for references `mget` cannot resolve.
    */
   public async ensureAlertsAuthorized({
     alerts,
@@ -489,39 +491,78 @@ export class AlertService {
   /**
    * Rejects alerts whose `kibana.space_ids` lists neither the case's space nor `*` (all spaces).
    *
-   * Searches each attached index rather than `mget`-ing it: attach paths may store the alerts
-   * alias, and single-document operations against an alias fail once it spans more than one
-   * index. Alerts that cannot be found or read are left alone, matching rule_registry's
-   * authorization check, and so are alerts without space ids, whose visibility the document
-   * does not decide.
+   * Reads the exact (id, index) pairs that rule_registry's authorization check just `mget`-ed, with
+   * the internal client and the same realtime semantics, so no document is read that check did not
+   * already authorize and a caller without index privileges cannot skip the check. A scoped
+   * `search` would 403 for such a caller and miss alerts that are not yet refreshed.
+   *
+   * References `mget` cannot resolve (for example the alerts alias once it spans several indices,
+   * where single-document operations fail) fall back to an internal `search` per index. It returns
+   * no document content and only matches violations, so the caller learns nothing beyond the 400
+   * for an id they named. Alerts that cannot be found, and alerts without space ids, whose
+   * visibility the document does not decide, are left alone, matching rule_registry.
    */
   private async rejectAlertsOutsideSpace(alerts: AlertInfo[], spaceId: string): Promise<void> {
-    const idsByIndex = new Map<string, Set<string>>();
+    const pairs = new Map<string, AlertInfo>();
 
     for (const { id, index } of alerts) {
-      const ids = idsByIndex.get(index) ?? new Set<string>();
-      ids.add(id);
-      idsByIndex.set(index, ids);
+      pairs.set(JSON.stringify([index, id]), { id, index });
     }
 
-    const outsideSpaceIdsByIndex = await pMap(
-      Array.from(idsByIndex.entries()),
+    const requested = Array.from(pairs.values());
+    const { docs } = await this.internalClusterClient.mget<AlertSpaceFields>({
+      docs: requested.map(({ id, index }) => ({ _id: id, _index: index })),
+      _source: [SPACE_IDS],
+    });
+
+    const outsideSpaceIds = new Set<string>();
+    const unresolvedIdsByIndex = new Map<string, Set<string>>();
+
+    docs.forEach((doc, position) => {
+      if ('error' in doc) {
+        // The response does not always echo the requested index (e.g. an alias), so use the request.
+        const { id, index } = requested[position];
+        const ids = unresolvedIdsByIndex.get(index) ?? new Set<string>();
+        ids.add(id);
+        unresolvedIdsByIndex.set(index, ids);
+        return;
+      }
+
+      if (!doc.found) {
+        return;
+      }
+
+      const spaceIds = castArray(doc._source?.[SPACE_IDS] ?? []);
+
+      if (spaceIds.length > 0 && !spaceIds.includes(spaceId) && !spaceIds.includes('*')) {
+        outsideSpaceIds.add(doc._id);
+      }
+    });
+
+    const violationsByIndex = await pMap(
+      Array.from(unresolvedIdsByIndex.entries()),
       async ([index, idSet]): Promise<string[]> => {
         const ids = Array.from(idSet);
-        let hits;
 
         try {
-          ({ hits } = await this.scopedClusterClient.search<AlertSpaceFields>({
+          const { hits } = await this.internalClusterClient.search({
             index,
             size: ids.length,
-            query: { ids: { values: ids } },
-            _source: [SPACE_IDS],
+            query: {
+              bool: {
+                filter: [{ ids: { values: ids } }, { exists: { field: SPACE_IDS } }],
+                must_not: [{ terms: { [SPACE_IDS]: [spaceId, '*'] } }],
+              },
+            },
+            _source: false,
             track_total_hits: false,
             ignore_unavailable: true,
             allow_no_indices: true,
-          }));
+          });
+
+          return hits.hits.flatMap(({ _id: id }) => (id != null ? [id] : []));
         } catch (error) {
-          if (!AlertService.isUnauthorizedRead(error) && !AlertService.isRejectedIndexName(error)) {
+          if (!AlertService.isRejectedIndexName(error)) {
             throw error;
           }
 
@@ -531,26 +572,17 @@ export class AlertService {
 
           return [];
         }
-
-        return hits.hits.flatMap(({ _id: id, _source: source }) => {
-          const spaceIds = source?.[SPACE_IDS];
-          const isOutsideSpace =
-            Array.isArray(spaceIds) &&
-            spaceIds.length > 0 &&
-            !spaceIds.includes(spaceId) &&
-            !spaceIds.includes('*');
-
-          return id != null && isOutsideSpace ? [id] : [];
-        });
       },
       { concurrency: MAX_CONCURRENT_SEARCHES }
     );
 
-    const outsideSpaceIds = outsideSpaceIdsByIndex.flat();
+    violationsByIndex.flat().forEach((id) => outsideSpaceIds.add(id));
 
-    if (outsideSpaceIds.length > 0) {
+    if (outsideSpaceIds.size > 0) {
       throw Boom.badRequest(
-        `Referenced alert(s) do not belong to space ${spaceId}: ${outsideSpaceIds.join(', ')}`
+        `Referenced alert(s) do not belong to space ${spaceId}: ${Array.from(outsideSpaceIds).join(
+          ', '
+        )}`
       );
     }
   }
@@ -1033,7 +1065,7 @@ export interface Alert {
 
 /** The only `_source` field `ensureAlertsAuthorized` reads back from the referenced alert. */
 interface AlertSpaceFields {
-  [SPACE_IDS]?: string[];
+  [SPACE_IDS]?: string | string[];
 }
 
 /** The only `_source` fields `ensureAttacksAuthorized` reads back from the referenced document. */
