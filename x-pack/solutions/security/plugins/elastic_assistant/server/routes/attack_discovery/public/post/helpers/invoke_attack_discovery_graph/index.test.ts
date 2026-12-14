@@ -252,4 +252,93 @@ describe('invokeAttackDiscoveryGraph', () => {
       })
     ).rejects.toThrow('Error counts exceeded');
   });
+  describe('alert id aliases', () => {
+    const ID_1 = '736f0b6c1f3a353d8b62c9d7e1a4f5b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7';
+    const ID_2 = '758f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d';
+    const retrieved = [
+      { metadata: {}, pageContent: `@timestamp,2026-01-01\n_id,${ID_1}\nhost.name,host-1` },
+      { metadata: {}, pageContent: `@timestamp,2026-01-01\n_id,${ID_2}\nhost.name,host-1` },
+    ];
+    const apiConfig: ApiConfig = { actionTypeId: '.bedrock', connectorId: 'legacy-connector' };
+
+    beforeEach(() => {
+      (throwIfErrorCountsExceeded as jest.Mock).mockReset(); // an earlier test makes it throw
+    });
+
+    const invoke = () =>
+      invokeAttackDiscoveryGraph({
+        actionsClient,
+        alertsIndexPattern: 'alerts-*',
+        anonymizationFields: [{ id: 'mock-id', field: '_id', allowed: true }],
+        apiConfig,
+        connectorTimeout: 30000,
+        esClient,
+        latestReplacements: {},
+        logger,
+        onNewReplacements: jest.fn(),
+        savedObjectsClient,
+        size: 10,
+      });
+
+    // the graph hands the retrieved documents to transformRetrievedDocuments, then the model
+    // cites the aliases it sees in the transformed documents
+    const mockGraphThatCites = (cited: string[]) => {
+      mockGraphInvoke.mockImplementation(async () => {
+        const { transformRetrievedDocuments } = (getDefaultAttackDiscoveryGraph as jest.Mock).mock
+          .calls[0][0];
+        const documents = transformRetrievedDocuments(retrieved);
+
+        return {
+          anonymizedDocuments: documents,
+          insights: [{ alertIds: cited, title: 'Discovery' }],
+          errors: [],
+          generationAttempts: 1,
+          hallucinationFailures: 0,
+          maxGenerationAttempts: 3,
+          maxHallucinationFailures: 3,
+        };
+      });
+    };
+
+    it('presents the retrieved alerts to the graph under short aliases', async () => {
+      mockGraphThatCites(['A1']);
+
+      await invoke();
+
+      const { transformRetrievedDocuments } = (getDefaultAttackDiscoveryGraph as jest.Mock).mock
+        .calls[0][0];
+      expect(
+        transformRetrievedDocuments(retrieved).map(
+          ({ pageContent }: { pageContent: string }) => pageContent
+        )
+      ).toEqual([
+        '@timestamp,2026-01-01\n_id,A1\nhost.name,host-1',
+        '@timestamp,2026-01-01\n_id,A2\nhost.name,host-1',
+      ]);
+    });
+
+    it('returns discoveries that cite the real alert ids', async () => {
+      mockGraphThatCites(['A2', 'A1']);
+
+      const { attackDiscoveries } = await invoke();
+
+      expect(attackDiscoveries).toEqual([{ alertIds: [ID_2, ID_1], title: 'Discovery' }]);
+    });
+
+    it('returns the anonymized alerts with their real ids', async () => {
+      mockGraphThatCites(['A1']);
+
+      const { anonymizedAlerts } = await invoke();
+
+      expect(anonymizedAlerts).toEqual(retrieved);
+    });
+
+    it('leaves an alias that was not in context as written, so validation still rejects it', async () => {
+      mockGraphThatCites(['A1', 'A99']);
+
+      const { attackDiscoveries } = await invoke();
+
+      expect(attackDiscoveries?.[0].alertIds).toEqual([ID_1, 'A99']);
+    });
+  });
 });
