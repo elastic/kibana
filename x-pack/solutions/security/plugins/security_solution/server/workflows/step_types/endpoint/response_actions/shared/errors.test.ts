@@ -22,7 +22,7 @@ describe('response action errors', () => {
     it.each(RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES)(
       'should classify %s and disable retries',
       (code) => {
-        const permissionCodes = ['MISSING_PRIVILEGE', 'LICENSE_INSUFFICIENT', 'TIER_UNAVAILABLE'];
+        const permissionCodes = ['MISSING_PRIVILEGE'];
         const error = toResponseActionExecutionError(code, 'message', {
           privilege: 'canIsolateHost',
           status: 403,

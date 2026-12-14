@@ -56,6 +56,14 @@ export const runColumnExistenceValidationSuite = (setup: Setup) => {
       await expectErrors('FROM index | FORK (DROP keywordField) (KEEP keywordField)', []);
     });
 
+    it('does not recognize user-defined columns between FORK branches', async () => {
+      const { expectErrors } = await setup();
+      await expectErrors(
+        'FROM index | FORK (EVAL foo = TO_UPPER(keywordField) | LIMIT 100) (EVAL TO_LOWER(foo))',
+        ['Unknown column "foo"']
+      );
+    });
+
     it('makes STATS generated columns available after inline WHERE filters', async () => {
       const { expectErrors } = await setup();
       await expectErrors(
