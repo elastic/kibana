@@ -8,8 +8,8 @@
 import React from 'react';
 import { EuiMarkdownEditor } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
-import { labels } from '../../../../utils/i18n';
-import { FlyoutSection } from './flyout_section';
+import { labels } from '../../../utils/i18n';
+import { AgentSettingsSection } from './settings_section';
 import type { EditDetailsFormData } from './types';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -18,7 +18,7 @@ export const CustomInstructionsSection: React.FC = () => {
   const { control } = useFormContext<EditDetailsFormData>();
 
   return (
-    <FlyoutSection
+    <AgentSettingsSection
       title={flyoutLabels.instructionsTitle}
       description={flyoutLabels.instructionsDescription}
       data-test-subj="editDetailsInstructionsSection"
@@ -37,6 +37,6 @@ export const CustomInstructionsSection: React.FC = () => {
           />
         )}
       />
-    </FlyoutSection>
+    </AgentSettingsSection>
   );
 };

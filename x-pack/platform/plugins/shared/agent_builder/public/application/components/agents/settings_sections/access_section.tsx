@@ -17,12 +17,12 @@ import {
 import type { IconType } from '@elastic/eui';
 import { AgentAccessControlMode, ACCESS_CONTROL_MODE_ICON } from '@kbn/agent-builder-common';
 import { Controller, useFormContext } from 'react-hook-form';
-import { labels } from '../../../../utils/i18n';
+import { labels } from '../../../utils/i18n';
 import {
   ACCESS_CONTROL_MODE_LABELS,
   ACCESS_CONTROL_MODE_TOOLTIPS,
-} from '../../../../utils/access_control_mode_i18n';
-import { FlyoutSection } from './flyout_section';
+} from '../../../utils/access_control_mode_i18n';
+import { AgentSettingsSection } from './settings_section';
 import type { EditDetailsFormData } from './types';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -113,7 +113,7 @@ export const AccessSection: React.FC<AccessSectionProps> = ({ canChangeAccessCon
   const { control, formState } = useFormContext<EditDetailsFormData>();
 
   return (
-    <FlyoutSection
+    <AgentSettingsSection
       title={flyoutLabels.accessTitle}
       description={flyoutLabels.accessDescription}
       data-test-subj="editDetailsAccessSection"
@@ -143,6 +143,6 @@ export const AccessSection: React.FC<AccessSectionProps> = ({ canChangeAccessCon
           )}
         />
       </EuiFormRow>
-    </FlyoutSection>
+    </AgentSettingsSection>
   );
 };

@@ -23,13 +23,13 @@ import {
   type AgentDefinition,
 } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
-import { useSkillsService } from '../../../../hooks/skills/use_skills';
-import { useToolsService } from '../../../../hooks/tools/use_tools';
-import { useNavigation } from '../../../../hooks/use_navigation';
-import { appPaths } from '../../../../utils/app_paths';
-import { labels } from '../../../../utils/i18n';
-import { getActiveSkills, getActiveTools } from '../../../../utils/tool_selection_utils';
-import { FlyoutSection } from './flyout_section';
+import { useSkillsService } from '../../../hooks/skills/use_skills';
+import { useToolsService } from '../../../hooks/tools/use_tools';
+import { useNavigation } from '../../../hooks/use_navigation';
+import { appPaths } from '../../../utils/app_paths';
+import { labels } from '../../../utils/i18n';
+import { getActiveSkills, getActiveTools } from '../../../utils/tool_selection_utils';
+import { AgentSettingsSection } from './settings_section';
 import { SwitchRow } from './switch_row';
 import type { EditDetailsFormData } from './types';
 
@@ -107,7 +107,7 @@ export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({ agent 
   const agentId = agent.id;
 
   return (
-    <FlyoutSection
+    <AgentSettingsSection
       title={flyoutLabels.capabilitiesTitle}
       description={flyoutLabels.capabilitiesDescription}
       data-test-subj="editDetailsCapabilitiesSection"
@@ -160,6 +160,6 @@ export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({ agent 
         href={createAgentBuilderUrl(appPaths.agent.tools({ agentId }))}
         data-test-subj="editDetailsInUseTools"
       />
-    </FlyoutSection>
+    </AgentSettingsSection>
   );
 };

@@ -18,11 +18,11 @@ import {
   EuiTextArea,
 } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
-import { useAgentLabels } from '../../../../hooks/agents/use_agent_labels';
-import { isValidAgentAvatarColor } from '../../../../utils/color';
-import { truncateAvatarSymbol } from '../../edit/agent_form_validation';
-import { labels } from '../../../../utils/i18n';
-import { FlyoutSection } from './flyout_section';
+import { useAgentLabels } from '../../../hooks/agents/use_agent_labels';
+import { isValidAgentAvatarColor } from '../../../utils/color';
+import { truncateAvatarSymbol } from '../edit/agent_form_validation';
+import { labels } from '../../../utils/i18n';
+import { AgentSettingsSection } from './settings_section';
 import type { EditDetailsFormData } from './types';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -32,7 +32,7 @@ export const IdentificationSection: React.FC = () => {
   const { labels: existingLabels, isLoading: labelsLoading } = useAgentLabels();
 
   return (
-    <FlyoutSection
+    <AgentSettingsSection
       title={flyoutLabels.identificationTitle}
       description={flyoutLabels.identificationDescription}
       data-test-subj="editDetailsIdentificationSection"
@@ -184,6 +184,6 @@ export const IdentificationSection: React.FC = () => {
           )}
         />
       </EuiFormRow>
-    </FlyoutSection>
+    </AgentSettingsSection>
   );
 };

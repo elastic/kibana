@@ -7,9 +7,9 @@
 
 import React from 'react';
 import { EuiSpacer } from '@elastic/eui';
-import { labels } from '../../../../utils/i18n';
+import { labels } from '../../../utils/i18n';
 import { AutoApprovedApisSection } from './auto_approved_apis_section';
-import { FlyoutSection } from './flyout_section';
+import { AgentSettingsSection } from './settings_section';
 import { SubagentsSection } from './subagents_section';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -23,7 +23,7 @@ export const DelegationSection: React.FC<DelegationSectionProps> = ({
   agentId,
   canEditApprovals,
 }) => (
-  <FlyoutSection
+  <AgentSettingsSection
     title={flyoutLabels.delegationTitle}
     description={flyoutLabels.delegationDescription}
     data-test-subj="editDetailsDelegationSection"
@@ -31,5 +31,5 @@ export const DelegationSection: React.FC<DelegationSectionProps> = ({
     <SubagentsSection agentId={agentId} />
     <EuiSpacer size="l" />
     <AutoApprovedApisSection agentId={agentId} canEdit={canEditApprovals} />
-  </FlyoutSection>
+  </AgentSettingsSection>
 );

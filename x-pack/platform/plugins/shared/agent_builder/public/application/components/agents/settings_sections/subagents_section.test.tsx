@@ -13,7 +13,7 @@ import { EuiProvider } from '@elastic/eui';
 import { FormProvider, useForm } from 'react-hook-form';
 import { SubagentsSection } from './subagents_section';
 
-jest.mock('../../../../hooks/agents/use_agents', () => ({
+jest.mock('../../../hooks/agents/use_agents', () => ({
   useAgentBuilderAgents: () => ({ agents: [] }),
 }));
 

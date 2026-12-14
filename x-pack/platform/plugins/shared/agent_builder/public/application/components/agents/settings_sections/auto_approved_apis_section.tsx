@@ -8,10 +8,10 @@
 import React from 'react';
 import { EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
-import { getAutoApprovedApisDisabledReason } from '../../../../utils/auto_approved_apis';
-import { labels } from '../../../../utils/i18n';
-import { LazyAutoApprovedApisField } from '../../common/lazy_auto_approved_apis_field';
-import { subheadingDescriptionStyles } from './flyout_section';
+import { getAutoApprovedApisDisabledReason } from '../../../utils/auto_approved_apis';
+import { labels } from '../../../utils/i18n';
+import { LazyAutoApprovedApisField } from '../common/lazy_auto_approved_apis_field';
+import { subheadingDescriptionStyles } from './settings_section';
 import type { EditDetailsFormData } from './types';
 
 export interface AutoApprovedApisSectionProps {

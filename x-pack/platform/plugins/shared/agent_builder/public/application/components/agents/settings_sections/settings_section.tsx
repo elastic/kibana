@@ -18,7 +18,7 @@ import {
 
 export const subheadingDescriptionStyles = css({ maxInlineSize: '60%' });
 
-interface FlyoutSectionProps {
+interface AgentSettingsSectionProps {
   title: string;
   description: string;
   leftFooter?: React.ReactNode;
@@ -26,14 +26,14 @@ interface FlyoutSectionProps {
   children: React.ReactNode;
 }
 
-export const FlyoutSection: React.FC<FlyoutSectionProps> = ({
+export const AgentSettingsSection: React.FC<AgentSettingsSectionProps> = ({
   title,
   description,
   leftFooter,
   'data-test-subj': dataTestSubj,
   children,
 }) => {
-  const titleId = useGeneratedHtmlId({ prefix: 'flyoutSection' });
+  const titleId = useGeneratedHtmlId({ prefix: 'agentSettingsSection' });
   const { euiTheme } = useEuiTheme();
 
   return (

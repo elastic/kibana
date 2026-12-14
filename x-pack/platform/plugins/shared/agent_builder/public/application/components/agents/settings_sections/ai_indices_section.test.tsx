@@ -15,17 +15,17 @@ import { FormProvider, useForm } from 'react-hook-form';
 import { AiIndicesSection } from './ai_indices_section';
 import type { EditDetailsFormData } from './types';
 
-jest.mock('../../../../hooks/use_is_context_engine_enabled', () => ({
+jest.mock('../../../hooks/use_is_context_engine_enabled', () => ({
   useIsContextEngineEnabled: () => mockIsContextEngineEnabled,
 }));
-jest.mock('../../../../hooks/ai_indices/use_list_ai_indices', () => ({
+jest.mock('../../../hooks/ai_indices/use_list_ai_indices', () => ({
   useListAiIndices: () => ({
     aiIndices: mockAvailableAiIndices,
     isLoading: false,
     error: undefined,
   }),
 }));
-jest.mock('../../../../hooks/ai_indices/use_agent_ai_indices_by_id', () => ({
+jest.mock('../../../hooks/ai_indices/use_agent_ai_indices_by_id', () => ({
   useAgentAiIndicesById: () => ({
     aiIndices: mockAgentAiIndices,
     isLoading: false,

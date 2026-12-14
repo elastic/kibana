@@ -10,8 +10,8 @@ import { EuiComboBox, EuiFormRow, EuiSpacer } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
 import { i18n } from '@kbn/i18n';
 import { SELF_AGENT_ID } from '@kbn/agent-builder-common';
-import { useAgentBuilderAgents } from '../../../../hooks/agents/use_agents';
-import { labels } from '../../../../utils/i18n';
+import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
+import { labels } from '../../../utils/i18n';
 import { SwitchRow } from './switch_row';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;

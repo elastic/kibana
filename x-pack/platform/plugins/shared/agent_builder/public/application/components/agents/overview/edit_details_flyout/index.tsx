@@ -39,14 +39,14 @@ import { useAgentBuilderServices } from '../../../../hooks/use_agent_builder_ser
 import { useToasts } from '../../../../hooks/use_toasts';
 import { queryKeys } from '../../../../query_keys';
 import { labels } from '../../../../utils/i18n';
-import { AccessSection } from './access_section';
-import { AiIndicesSection } from './ai_indices_section';
-import { CapabilitiesSection } from './capabilities_section';
-import { CustomInstructionsSection } from './custom_instructions_section';
-import { DelegationSection } from './delegation_section';
-import { IdentificationSection } from './identification_section';
-import type { EditDetailsFormData } from './types';
-import { WorkflowsSection } from './workflows_section';
+import { AccessSection } from '../../settings_sections/access_section';
+import { AiIndicesSection } from '../../settings_sections/ai_indices_section';
+import { CapabilitiesSection } from '../../settings_sections/capabilities_section';
+import { CustomInstructionsSection } from '../../settings_sections/custom_instructions_section';
+import { DelegationSection } from '../../settings_sections/delegation_section';
+import { IdentificationSection } from '../../settings_sections/identification_section';
+import type { EditDetailsFormData } from '../../settings_sections/types';
+import { WorkflowsSection } from '../../settings_sections/workflows_section';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
 

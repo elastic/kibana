@@ -7,10 +7,10 @@
 
 import React from 'react';
 import { EuiFormRow, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
-import { useUiPrivileges } from '../../../../hooks/use_ui_privileges';
-import { labels } from '../../../../utils/i18n';
-import { WorkflowPicker } from '../../../tools/form/components/workflow/workflow_picker';
-import { FlyoutSection, subheadingDescriptionStyles } from './flyout_section';
+import { useUiPrivileges } from '../../../hooks/use_ui_privileges';
+import { labels } from '../../../utils/i18n';
+import { WorkflowPicker } from '../../tools/form/components/workflow/workflow_picker';
+import { AgentSettingsSection, subheadingDescriptionStyles } from './settings_section';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
 
@@ -56,7 +56,7 @@ const WorkflowBlock: React.FC<WorkflowBlockProps> = ({
 };
 
 export const WorkflowsSection: React.FC = () => (
-  <FlyoutSection
+  <AgentSettingsSection
     title={flyoutLabels.workflowsTitle}
     description={flyoutLabels.workflowsDescription}
     data-test-subj="editDetailsWorkflowsSection"
@@ -74,5 +74,5 @@ export const WorkflowsSection: React.FC = () => (
       fieldName="configuration.post_execution_workflow_ids"
       adminOnlyReason={flyoutLabels.postExecutionWorkflowAdminOnlyReason}
     />
-  </FlyoutSection>
+  </AgentSettingsSection>
 );

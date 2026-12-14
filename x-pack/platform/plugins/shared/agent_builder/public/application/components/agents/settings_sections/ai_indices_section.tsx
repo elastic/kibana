@@ -8,10 +8,10 @@
 import React from 'react';
 import { EuiHorizontalRule, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
-import { useIsContextEngineEnabled } from '../../../../hooks/use_is_context_engine_enabled';
-import { labels } from '../../../../utils/i18n';
-import { AiIndicesFields, useAiIndices } from '../../ai_indices/ai_indices_fields';
-import { FlyoutSection, subheadingDescriptionStyles } from './flyout_section';
+import { useIsContextEngineEnabled } from '../../../hooks/use_is_context_engine_enabled';
+import { labels } from '../../../utils/i18n';
+import { AiIndicesFields, useAiIndices } from '../ai_indices/ai_indices_fields';
+import { AgentSettingsSection, subheadingDescriptionStyles } from './settings_section';
 import type { EditDetailsFormData } from './types';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -40,7 +40,7 @@ const AiIndicesSectionContent: React.FC<AiIndicesSectionProps> = ({ agentId }) =
   return (
     <>
       <EuiHorizontalRule margin="xl" />
-      <FlyoutSection
+      <AgentSettingsSection
         title={flyoutLabels.contextTitle}
         description={flyoutLabels.contextDescription}
         data-test-subj="editDetailsAiIndicesSection"
@@ -69,7 +69,7 @@ const AiIndicesSectionContent: React.FC<AiIndicesSectionProps> = ({ agentId }) =
             />
           )}
         />
-      </FlyoutSection>
+      </AgentSettingsSection>
     </>
   );
 };
