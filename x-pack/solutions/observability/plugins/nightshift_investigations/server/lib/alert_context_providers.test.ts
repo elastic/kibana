@@ -36,7 +36,11 @@ describe('createAlertContextProviderRegistry', () => {
       ...snapshot,
       rule_type_context: '<slo_context>…</slo_context>',
     });
-    expect(provide).toHaveBeenCalledWith({ alert, spaceId: 'space-1' });
+    expect(provide).toHaveBeenCalledWith({
+      alert,
+      spaceId: 'space-1',
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it('keeps the snapshot unchanged without a provider, or when the provider has nothing', async () => {
@@ -78,14 +82,20 @@ describe('createAlertContextProviderRegistry', () => {
     jest.useFakeTimers();
     try {
       const registry = createAlertContextProviderRegistry(logger);
+      let providerSignal: AbortSignal | undefined;
       registry.register({
         ruleTypeIds: ['slo.rules.burnRate'],
-        provide: () => new Promise<string>(() => {}),
+        provide: ({ signal }) => {
+          providerSignal = signal;
+          return new Promise<string>(() => {});
+        },
       });
 
       const enriched = registry.enrich({ snapshot, alert, spaceId: 'space-1' });
+      expect(providerSignal?.aborted).toBe(false);
       await jest.advanceTimersByTimeAsync(ALERT_CONTEXT_PROVIDER_TIMEOUT_MS);
 
+      expect(providerSignal?.aborted).toBe(true);
       await expect(enriched).resolves.toBe(snapshot);
       expect(logger.warn).toHaveBeenCalledWith(
         `Alert context provider for rule type slo.rules.burnRate failed: timed out after ${ALERT_CONTEXT_PROVIDER_TIMEOUT_MS} ms`

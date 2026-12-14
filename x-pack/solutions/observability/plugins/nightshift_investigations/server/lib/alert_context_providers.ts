@@ -22,10 +22,17 @@ export interface AlertContextProviderRegistry {
 
 export const ALERT_CONTEXT_PROVIDER_TIMEOUT_MS = 10_000;
 
-const withTimeout = async <T>(promise: Promise<T>, timeoutMs: number): Promise<T> => {
+const withTimeout = async <T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  onTimeout: () => void
+): Promise<T> => {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`timed out after ${timeoutMs} ms`)), timeoutMs);
+    timer = setTimeout(() => {
+      onTimeout();
+      reject(new Error(`timed out after ${timeoutMs} ms`));
+    }, timeoutMs);
   });
   try {
     return await Promise.race([promise, timeout]);
@@ -59,10 +66,12 @@ export const createAlertContextProviderRegistry = (
       const { rule_type_id: ruleTypeId } = snapshot;
       const provider = providers.get(ruleTypeId);
       if (!provider) return snapshot;
+      const controller = new AbortController();
       try {
         const context = await withTimeout(
-          provider.provide({ alert, spaceId }),
-          ALERT_CONTEXT_PROVIDER_TIMEOUT_MS
+          provider.provide({ alert, spaceId, signal: controller.signal }),
+          ALERT_CONTEXT_PROVIDER_TIMEOUT_MS,
+          () => controller.abort()
         );
         return context ? { ...snapshot, rule_type_context: truncate(context) } : snapshot;
       } catch (error) {

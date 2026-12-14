@@ -48,7 +48,7 @@ export interface SloAlertContextClients {
 }
 
 interface CreateSloAlertContextProviderParams {
-  getClients: (spaceId: string) => Promise<SloAlertContextClients>;
+  getClients: (spaceId: string, signal: AbortSignal) => Promise<SloAlertContextClients>;
   logger: Logger;
 }
 
@@ -149,7 +149,7 @@ export const createSloAlertContextProvider = ({
   logger,
 }: CreateSloAlertContextProviderParams): AlertContextProvider => ({
   ruleTypeIds: [SLO_BURN_RATE_RULE_TYPE_ID],
-  provide: async ({ alert, spaceId }) => {
+  provide: async ({ alert, spaceId, signal }) => {
     const parsed = sloAlertSchema.safeParse(alert);
     if (!parsed.success) return undefined;
 
@@ -162,12 +162,13 @@ export const createSloAlertContextProvider = ({
       [ALERT_GROUP]: groups,
       [ALERT_RULE_PARAMETERS]: { windows: ruleWindows },
     } = parsed.data;
-    const { repository, burnRatesClient, summaryClient } = await getClients(spaceId);
+    const { repository, burnRatesClient, summaryClient } = await getClients(spaceId, signal);
     const slo = await findSlo(repository, sloId);
     if (!slo) {
       logger.debug(`SLO ${sloId} not found in space ${spaceId}`);
       return undefined;
     }
+    signal.throwIfAborted();
 
     const actionGroup = getFiredActionGroup(
       parsed.data[ALERT_ACTION_GROUP],

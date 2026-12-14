@@ -11,6 +11,7 @@ import { DefaultBurnRatesClient } from '../../services/burn_rates_client';
 import { DefaultSLODefinitionRepository } from '../../services/slo_definition_repository';
 import { DefaultSummaryClient } from '../../services/summary_client';
 import { createSloAlertContextProvider } from './slo_alert_context_provider';
+import { withAbortSignal } from './with_abort_signal';
 
 interface RegisterAlertContextProviderParams {
   core: Pick<CoreSetup, 'getStartServices'>;
@@ -32,9 +33,9 @@ export const registerAlertContextProvider = ({
   nightshiftInvestigations.registerAlertContextProvider(
     createSloAlertContextProvider({
       logger,
-      getClients: async (spaceId) => {
+      getClients: async (spaceId, signal) => {
         const [coreStart] = await core.getStartServices();
-        const esClient = coreStart.elasticsearch.client.asInternalUser;
+        const esClient = withAbortSignal(coreStart.elasticsearch.client.asInternalUser, signal);
         const burnRatesClient = new DefaultBurnRatesClient(esClient);
         return {
           repository: new DefaultSLODefinitionRepository(

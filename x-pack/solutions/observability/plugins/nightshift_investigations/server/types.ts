@@ -82,6 +82,8 @@ export interface AlertContextProviderInput {
   /** The alert document (`_source`) the investigation starts from. */
   alert: Record<string, unknown>;
   spaceId: string;
+  /** Aborted when the provider takes too long; pass it to Elasticsearch requests. */
+  signal: AbortSignal;
 }
 
 /**

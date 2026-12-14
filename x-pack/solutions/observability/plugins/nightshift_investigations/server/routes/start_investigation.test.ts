@@ -74,7 +74,11 @@ it('adds the context of the provider registered for the alert rule type', async 
     params: { body: { subject: { type: 'alert', ids: ['alert-1'] } } },
   } as never);
 
-  expect(provide).toHaveBeenCalledWith({ alert, spaceId: 'default' });
+  expect(provide).toHaveBeenCalledWith({
+    alert,
+    spaceId: 'default',
+    signal: expect.any(AbortSignal),
+  });
   expect(start).toHaveBeenCalledWith(
     expect.objectContaining({
       context: {
