@@ -118,11 +118,10 @@ export const findSecretUses = (document: Document): SecretUse[] => {
   const uses: SecretUse[] = [];
   visit(document, {
     Scalar(key, node, ancestors) {
-      // Keys are not rendered.
+      // Keys are not rendered, but an alias of a key's own anchor is a value.
+      const isRendered = key !== 'key' || node.anchor !== undefined;
       const secrets =
-        key !== 'key' && typeof node.value === 'string'
-          ? analyzeSecretsInText(node.value)
-          : undefined;
+        isRendered && typeof node.value === 'string' ? analyzeSecretsInText(node.value) : undefined;
       if (!secrets) {
         return;
       }
