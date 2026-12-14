@@ -133,13 +133,13 @@
   "sources": {
     "v1": {
       "apiVersion": "1.0",
-      "fetchedAt": "2026-12-03T14:58:05.590Z",
+      "fetchedAt": "2026-12-14T11:17:23.485Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/DataDog/documentation/master/hugo/data/api/v1/full_spec.yaml"
     },
     "v2": {
       "apiVersion": "1.0",
-      "fetchedAt": "2026-11-25T17:44:59.167Z",
+      "fetchedAt": "2026-12-14T11:17:24.410Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/DataDog/datadog-api-client-typescript/master/.generator/schemas/v2/openapi.yaml"
     }

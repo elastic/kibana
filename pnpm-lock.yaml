@@ -258,11 +258,11 @@ overrides:
   '@babel/plugin-transform-typescript': 7.24.7
   '@bufbuild/protobuf': 2.5.2
   '@elastic/elasticsearch@9>@elastic/transport': 9.4.0
-  '@elastic/esql-definitions': 4.47.0
-  '@elastic/esql-grammar': 4.47.0
-  '@elastic/esql-promql-grammar': 4.47.0
-  '@elastic/esql-types': 4.47.0
-  '@elastic/pretty-printer': 4.47.0
+  '@elastic/esql-definitions': 4.49.0
+  '@elastic/esql-grammar': 4.49.0
+  '@elastic/esql-promql-grammar': 4.49.0
+  '@elastic/esql-types': 4.49.0
+  '@elastic/pretty-printer': 4.49.0
   '@emnapi/core': 1.11.1
   '@emnapi/runtime': 1.11.1
   '@paulirish/trace_engine>legacy-javascript': 0.0.3
@@ -301,7 +301,7 @@ overrides:
   vega-expression: 6.1.0
   vega-force: 5.1.0
   vega-format: 2.1.0
-  vega-functions: 6.1.1
+  vega-functions: 6.2.2
   vega-geo: 5.1.0
   vega-hierarchy: 5.1.0
   vega-label: 2.1.0
@@ -313,7 +313,7 @@ overrides:
   vega-scale: 8.1.0
   vega-scenegraph: 5.1.0
   vega-selections: 6.1.2
-  vega-time: 3.1.0
+  vega-time: 3.3.0
   vega-view: 6.1.0
   vega-voronoi: 5.1.0
   vega-wordcloud: 5.1.0
@@ -408,11 +408,11 @@ importers:
         specifier: 8.8.1
         version: 8.8.1
       '@elastic/esql':
-        specifier: 4.47.0
-        version: 4.47.0
+        specifier: 4.49.0
+        version: 4.49.0
       '@elastic/esql-definitions':
-        specifier: 4.47.0
-        version: 4.47.0
+        specifier: 4.49.0
+        version: 4.49.0
       '@elastic/eui':
         specifier: 124.0.0
         version: 124.0.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
@@ -441,8 +441,8 @@ importers:
         specifier: 2.0.2
         version: 2.0.2
       '@elastic/monaco-esql':
-        specifier: 4.47.0
-        version: 4.47.0(monaco-editor@0.57.0)
+        specifier: 4.49.0
+        version: 4.49.0(monaco-editor@0.57.0)
       '@elastic/node-crypto':
         specifier: 1.2.3
         version: 1.2.3
@@ -6248,7 +6248,7 @@ importers:
         version: link:packages/kbn-yarn-lock-validator
       '@msw/serve':
         specifier: 0.11.0
-        version: 0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.19)(msw@3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))
+        version: 0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))
       '@octokit/rest':
         specifier: 22.0.1
         version: 22.0.1
@@ -11393,29 +11393,29 @@ packages:
       eslint: ^8.57.0 || ^9.0.0
       typescript: 6.0.3
 
-  '@elastic/esql-ast@4.47.0':
-    resolution: {integrity: sha512-FsUQXLBK5LAlYNIAYdmAY5/xsTM9IvofP2/+SKTLCcjkvVXpUIrCVLcHbjodMaFmBrecyIehoKHalMKu1I1J6A==}
+  '@elastic/esql-ast@4.49.0':
+    resolution: {integrity: sha512-Ddf35Iz0Bwx+SjiW//bZ3LHWLaH1E0p8tvw/x7UmxQKRwa8uUvZ+7Clu6EwlAHhtpVzeY4+ZIJU1vSJmP4EvBw==}
 
-  '@elastic/esql-definitions@4.47.0':
-    resolution: {integrity: sha512-YZMBU0EFARSvEEc+oXkaoTYU+DgvN50+gx2JP39t/aWeqm0VmXSoGragrWTMkwZ4eIA4zbVAUjXfzVlUuiu5YQ==}
+  '@elastic/esql-definitions@4.49.0':
+    resolution: {integrity: sha512-E7RHUo8XXppUuPeaeDAcRYIJzG0jEWksrV15DmcjbYfwp/xVXOrItjv9r0kFsjw1V0F6MgHXd4zqIDVf9tjFKg==}
 
-  '@elastic/esql-grammar@4.47.0':
-    resolution: {integrity: sha512-vaL6uX+rI3wZzOLUr9ZeTYnr1knYGfdaRanhD8tYW/P1pjFZGDzLIgbF21BVPC+/snH2iYGQ2lPEQsSuZFkqrA==}
+  '@elastic/esql-grammar@4.49.0':
+    resolution: {integrity: sha512-iTs0sKGOtRXCf5zLHb5AVgNNvHLAXGCJ1NBDRoyEEswQaoiFlGwnauCd1ELF5/eXgcPuRzygpoGn6e1wRv5shg==}
 
-  '@elastic/esql-parser@4.47.0':
-    resolution: {integrity: sha512-w9Gcm2pTYe7iArLS8eQmiKTQkqPwO8x8H9ZQ60/WoV5+fXks6UWD7AqOSxBZKIBYXZplMGrtjYvQIsU6VWp/qg==}
+  '@elastic/esql-parser@4.49.0':
+    resolution: {integrity: sha512-XZHjKHzf6G19hcIkKg6x40mVKEXrV7icf5dpwN546uqTJaAeO+M+d3jNVuAOVIgDUfoEll6xJEWz/zNahupKlA==}
 
-  '@elastic/esql-promql-grammar@4.47.0':
-    resolution: {integrity: sha512-fbe/GhcX/gPOs7XvetWta1yx24hFlceR4PFrxk3XYdyjR0/3dxUIynLlFdGngVgfDj9ZlduylkLt5MJxBnAavw==}
+  '@elastic/esql-promql-grammar@4.49.0':
+    resolution: {integrity: sha512-uX4z/u0/L28w5lOa2BHvDvUbKpO/iImtP5CkRoqPoiSBVw9bhcV8EVJ6GjuYVJkHXjHgXC6hQwyJF0NG7wPaLw==}
 
-  '@elastic/esql-traversal@4.47.0':
-    resolution: {integrity: sha512-I6O4A8rmO3XyThOPb/8pdJTRNsEYxas/GCDSc2NbJAY6A0XiL7RJMY/TWxbeqVMrZZTI2FLHGn7q/z+oCd0XSQ==}
+  '@elastic/esql-traversal@4.49.0':
+    resolution: {integrity: sha512-+mDT9c49RHze4a4yngkKpylxsspZO4JaicQycvpH9B6WF7FWdMy6Xf3db02lq+wTwiS3zw1+BteXp5pnQaSlqg==}
 
-  '@elastic/esql-types@4.47.0':
-    resolution: {integrity: sha512-ZV0XBQNYCZvZ7nSt5ONdFCUWG9f2nOlFdvZfF1w9TRAxd5yq6RIfe7MLzpOtRoO8Fg/qghfp9Yahg1xvZigpIw==}
+  '@elastic/esql-types@4.49.0':
+    resolution: {integrity: sha512-wCOLr6M6CTtMHaEZ7UuB3Rw79S2ENLXGGEG88pFfweGvEFubc9N4IPqaq/YTcgIfrlyPt0wuLa7T6jTs4Dzoyw==}
 
-  '@elastic/esql@4.47.0':
-    resolution: {integrity: sha512-4zkr2rSF+6VtmjcAyUEMJ4d87b9tLQobBOLFz0A/lN6KYZuQNSoWePhgEpS3js2WanmvIkwyP8bAnjNmhnYYfg==}
+  '@elastic/esql@4.49.0':
+    resolution: {integrity: sha512-R31ym02phK4CpYdJdoNJNxdm1+URCBXCzjkPWMfsBhoWGnVdYX0/UgLXwao0yd9WErnUscPCCUXVnhFbtSpYXw==}
 
   '@elastic/eui-illustrations@1.1.0':
     resolution: {integrity: sha512-xqOf5dcFmB0WylGy7w2aTJfHMIOjGxW1xops2WkxsfWEpqSFz4r0y4QCpGW+zEhRBVemWcB/lr3S+GoFqm+AFQ==}
@@ -11487,8 +11487,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@elastic/monaco-esql@4.47.0':
-    resolution: {integrity: sha512-C/Xfa68qhMBwbExUeVU2HwsdYbEXdn36YnZ3cSu59G2SbHQAO7tNtJg+Kun3wLI5cuSacNtfSDGcf2+cjfubYA==}
+  '@elastic/monaco-esql@4.49.0':
+    resolution: {integrity: sha512-IWdJfQ+xZ7g5s81haJGFG4fg4J2w1QeVWKvNyn0PjgJEe18Y9WtdxVYvEHVvVcLGqz1fZLVKVMJ871yzAqmtew==}
     peerDependencies:
       monaco-editor: '>=0.30.0'
 
@@ -11502,8 +11502,8 @@ packages:
   '@elastic/opentelemetry-browser@1.0.0':
     resolution: {integrity: sha512-mJulIWreG0UITlPBRUGyV6IIpQ09ifPP4GxyrYqBKwwZzQfEXZW/Lor7I5/wuejLxUSSQBkop8L1GePFYzPGFA==}
 
-  '@elastic/pretty-printer@4.47.0':
-    resolution: {integrity: sha512-mCvc8McxG5ATVk8diGXQti8Vpt3nKtHv2g3rjukLxFeaE5PmuvF1+OHkZqYs5U7aVsT8V6kUDgNAAPx6SJidfg==}
+  '@elastic/pretty-printer@4.49.0':
+    resolution: {integrity: sha512-G6Htkb+DPUDjnKMmYrKFYAwz9Lup3FbqSizq9I0fkQ+04PzQayVNrhe09xEsPo+sFXntpIBWPpgRm+WPwuzizQ==}
 
   '@elastic/prismjs-esql@4.28.0':
     resolution: {integrity: sha512-nl0x5VIZu1/duqOpcAYofBJBuqzuBJL3szSIytHtiNCDl4xgndnV5FR5D37r8OZmGY4M1nOYhKk2rZ/Iwl7XPA==}
@@ -19254,8 +19254,8 @@ packages:
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
 
-  hono@4.13.19:
-    resolution: {integrity: sha512-KmXvQAXwcAHV+muzbIwoJ23niEB5nMoDVr9WcRkU8mvjUECm/1+7v4Jgp7P7a+H6MLFrh+vXrGonGrGS+RQfkA==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   hosted-git-info@2.8.9:
@@ -24870,8 +24870,8 @@ packages:
   vega-format@2.1.0:
     resolution: {integrity: sha512-i9Ht33IgqG36+S1gFDpAiKvXCPz+q+1vDhDGKK8YsgMxGOG4PzinKakI66xd7SdV4q97FgpR7odAXqtDN2wKqw==}
 
-  vega-functions@6.1.1:
-    resolution: {integrity: sha512-Due6jP0y0FfsGMTrHnzUGnEwXPu7VwE+9relfo+LjL/tRPYnnKqwWvzt7n9JkeBuZqjkgYjMzm/WucNn6Hkw5A==}
+  vega-functions@6.2.2:
+    resolution: {integrity: sha512-PaiDvSDhpGm3MkMFJC7dS6piepQsPM7L9PVCpv8tSrFjT/CyOb6IVVJ224jzKB7V+JTlcWVD73BMQ+WRWTFTPw==}
 
   vega-geo@5.1.0:
     resolution: {integrity: sha512-H8aBBHfthc3rzDbz/Th18+Nvp00J73q3uXGAPDQqizioDm/CoXCK8cX4pMePydBY9S6ikBiGJrLKFDa80wI20g==}
@@ -24926,8 +24926,8 @@ packages:
   vega-statistics@2.0.0:
     resolution: {integrity: sha512-dGPfDXnBlgXbZF3oxtkb8JfeRXd5TYHx25Z/tIoaa9jWua4Vf/AoW2wwh8J1qmMy8J03/29aowkp1yk4DOPazQ==}
 
-  vega-time@3.1.0:
-    resolution: {integrity: sha512-G93mWzPwNa6UYQRkr8Ujur9uqxbBDjDT/WpXjbDY0yygdSkRT+zXF+Sb4gjhW0nPaqdiwkn0R6kZcSPMj1bMNA==}
+  vega-time@3.3.0:
+    resolution: {integrity: sha512-bm9uMPrGIPQ52jD3Ltr6gUspogDtO0G8pEzLKvLySX84reeShHTH6jOd9YXwISNfuS4LT+cmPr9Ct6TMgvPMOA==}
 
   vega-tooltip@1.1.0:
     resolution: {integrity: sha512-PP4CxC8gX//SBUtlcJkwffmvdZBvzAsqS0EANBKvImJ9PxV/KtJkcs7RCqp+A7nh2cjWdVzyOBWAvqKhXJStTQ==}
@@ -27169,56 +27169,56 @@ snapshots:
       - '@typescript/native'
       - supports-color
 
-  '@elastic/esql-ast@4.47.0':
+  '@elastic/esql-ast@4.49.0':
     dependencies:
-      '@elastic/esql-definitions': 4.47.0
-      '@elastic/esql-grammar': 4.47.0
-      '@elastic/esql-promql-grammar': 4.47.0
-      '@elastic/esql-types': 4.47.0
+      '@elastic/esql-definitions': 4.49.0
+      '@elastic/esql-grammar': 4.49.0
+      '@elastic/esql-promql-grammar': 4.49.0
+      '@elastic/esql-types': 4.49.0
       tslib: 2.8.1
 
-  '@elastic/esql-definitions@4.47.0': {}
+  '@elastic/esql-definitions@4.49.0': {}
 
-  '@elastic/esql-grammar@4.47.0':
+  '@elastic/esql-grammar@4.49.0':
     dependencies:
       antlr4: 4.13.2
       tslib: 2.8.1
 
-  '@elastic/esql-parser@4.47.0':
+  '@elastic/esql-parser@4.49.0':
     dependencies:
-      '@elastic/esql-ast': 4.47.0
-      '@elastic/esql-definitions': 4.47.0
-      '@elastic/esql-grammar': 4.47.0
-      '@elastic/esql-promql-grammar': 4.47.0
-      '@elastic/esql-traversal': 4.47.0
-      '@elastic/esql-types': 4.47.0
+      '@elastic/esql-ast': 4.49.0
+      '@elastic/esql-definitions': 4.49.0
+      '@elastic/esql-grammar': 4.49.0
+      '@elastic/esql-promql-grammar': 4.49.0
+      '@elastic/esql-traversal': 4.49.0
+      '@elastic/esql-types': 4.49.0
       antlr4: 4.13.2
       tslib: 2.8.1
 
-  '@elastic/esql-promql-grammar@4.47.0':
+  '@elastic/esql-promql-grammar@4.49.0':
     dependencies:
       antlr4: 4.13.2
       tslib: 2.8.1
 
-  '@elastic/esql-traversal@4.47.0':
+  '@elastic/esql-traversal@4.49.0':
     dependencies:
-      '@elastic/esql-ast': 4.47.0
-      '@elastic/esql-types': 4.47.0
+      '@elastic/esql-ast': 4.49.0
+      '@elastic/esql-types': 4.49.0
       tree-dump: 1.1.0(tslib@2.8.1)
       tslib: 2.8.1
 
-  '@elastic/esql-types@4.47.0': {}
+  '@elastic/esql-types@4.49.0': {}
 
-  '@elastic/esql@4.47.0':
+  '@elastic/esql@4.49.0':
     dependencies:
-      '@elastic/esql-ast': 4.47.0
-      '@elastic/esql-definitions': 4.47.0
-      '@elastic/esql-grammar': 4.47.0
-      '@elastic/esql-parser': 4.47.0
-      '@elastic/esql-promql-grammar': 4.47.0
-      '@elastic/esql-traversal': 4.47.0
-      '@elastic/esql-types': 4.47.0
-      '@elastic/pretty-printer': 4.47.0
+      '@elastic/esql-ast': 4.49.0
+      '@elastic/esql-definitions': 4.49.0
+      '@elastic/esql-grammar': 4.49.0
+      '@elastic/esql-parser': 4.49.0
+      '@elastic/esql-promql-grammar': 4.49.0
+      '@elastic/esql-traversal': 4.49.0
+      '@elastic/esql-types': 4.49.0
+      '@elastic/pretty-printer': 4.49.0
       antlr4: 4.13.2
       tree-dump: 1.1.0(tslib@2.8.1)
       tslib: 2.8.1
@@ -27335,9 +27335,9 @@ snapshots:
 
   '@elastic/micro-jq@2.0.2': {}
 
-  '@elastic/monaco-esql@4.47.0(monaco-editor@0.57.0)':
+  '@elastic/monaco-esql@4.49.0(monaco-editor@0.57.0)':
     dependencies:
-      '@elastic/esql-definitions': 4.47.0
+      '@elastic/esql-definitions': 4.49.0
       monaco-editor: 0.57.0
 
   '@elastic/node-crypto@1.2.3': {}
@@ -27351,14 +27351,14 @@ snapshots:
       '@opentelemetry/browser-sdk': 0.9.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/core': 3.1.1(@opentelemetry/api@1.10.0)
 
-  '@elastic/pretty-printer@4.47.0':
+  '@elastic/pretty-printer@4.49.0':
     dependencies:
       tree-dump: 1.1.0(tslib@2.8.1)
       tslib: 2.8.1
 
   '@elastic/prismjs-esql@4.28.0':
     dependencies:
-      '@elastic/esql-definitions': 4.47.0
+      '@elastic/esql-definitions': 4.49.0
 
   '@elastic/react-search-ui-views@1.24.2(@types/react@18.2.79)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)':
     dependencies:
@@ -28135,9 +28135,9 @@ snapshots:
 
   '@hey-api/types@0.1.2': {}
 
-  '@hono/node-server@2.1.8(hono@4.13.19)':
+  '@hono/node-server@2.1.8(hono@4.13.26)':
     dependencies:
-      hono: 4.13.19
+      hono: 4.13.26
 
   '@humanwhocodes/config-array@0.11.14(supports-color@10.2.2)':
     dependencies:
@@ -28873,7 +28873,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 2.1.8(hono@4.13.19)
+      '@hono/node-server': 2.1.8(hono@4.13.26)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
@@ -28883,7 +28883,7 @@ snapshots:
       eventsource-parser: 3.0.6
       express: 5.2.1(supports-color@10.2.2)
       express-rate-limit: 8.7.4(express@5.2.1(supports-color@10.2.2))(supports-color@10.2.2)
-      hono: 4.13.19
+      hono: 4.13.26
       jose: 6.2.12
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -28938,13 +28938,13 @@ snapshots:
   '@moonrepo/core-windows-x64-msvc@2.6.2':
     optional: true
 
-  '@msw/serve@0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.19)(msw@3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))':
+  '@msw/serve@0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))':
     dependencies:
       msw: 3.0.8(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
       ws: 8.23.1
     optionalDependencies:
       express: 5.2.1(supports-color@10.2.2)
-      hono: 4.13.19
+      hono: 4.13.26
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -36074,7 +36074,7 @@ snapshots:
     dependencies:
       react-is: 16.13.1
 
-  hono@4.13.19: {}
+  hono@4.13.26: {}
 
   hosted-git-info@2.8.9: {}
 
@@ -42709,13 +42709,14 @@ snapshots:
       d3-array: 3.2.4
       d3-format: 3.1.0
       d3-time-format: 4.1.0
-      vega-time: 3.1.0
+      vega-time: 3.3.0
       vega-util: 2.1.0
 
-  vega-functions@6.1.1:
+  vega-functions@6.2.2:
     dependencies:
       d3-array: 3.2.4
       d3-color: 3.1.0
+      d3-ease: 3.0.1
       d3-geo: 3.1.1
       vega-dataflow: 6.1.0
       vega-expression: 6.1.0
@@ -42723,7 +42724,7 @@ snapshots:
       vega-scenegraph: 5.1.0
       vega-selections: 6.1.2
       vega-statistics: 2.0.0
-      vega-time: 3.1.0
+      vega-time: 3.3.0
       vega-util: 2.1.0
 
   vega-geo@5.1.0:
@@ -42775,7 +42776,7 @@ snapshots:
     dependencies:
       vega-dataflow: 6.1.0
       vega-event-selector: 4.0.0
-      vega-functions: 6.1.1
+      vega-functions: 6.2.2
       vega-scale: 8.1.0
       vega-util: 2.1.0
 
@@ -42803,7 +42804,7 @@ snapshots:
       d3-interpolate: 3.0.1
       d3-scale: 4.0.2
       d3-scale-chromatic: 3.1.0
-      vega-time: 3.1.0
+      vega-time: 3.3.0
       vega-util: 2.1.0
 
   vega-scenegraph@5.1.0:
@@ -42829,7 +42830,7 @@ snapshots:
     dependencies:
       d3-array: 3.2.4
 
-  vega-time@3.1.0:
+  vega-time@3.3.0:
     dependencies:
       d3-array: 3.2.4
       d3-time: 3.1.0
@@ -42844,7 +42845,7 @@ snapshots:
       d3-array: 3.2.4
       vega-dataflow: 6.1.0
       vega-statistics: 2.0.0
-      vega-time: 3.1.0
+      vega-time: 3.3.0
       vega-util: 2.1.0
 
   vega-typings@2.1.0:
@@ -42868,7 +42869,7 @@ snapshots:
       d3-timer: 3.0.1
       vega-dataflow: 6.1.0
       vega-format: 2.1.0
-      vega-functions: 6.1.1
+      vega-functions: 6.2.2
       vega-runtime: 7.1.0
       vega-scenegraph: 5.1.0
       vega-util: 2.1.0
@@ -42896,7 +42897,7 @@ snapshots:
       vega-expression: 6.1.0
       vega-force: 5.1.0
       vega-format: 2.1.0
-      vega-functions: 6.1.1
+      vega-functions: 6.2.2
       vega-geo: 5.1.0
       vega-hierarchy: 5.1.0
       vega-label: 2.1.0
@@ -42908,7 +42909,7 @@ snapshots:
       vega-scale: 8.1.0
       vega-scenegraph: 5.1.0
       vega-statistics: 2.0.0
-      vega-time: 3.1.0
+      vega-time: 3.3.0
       vega-transforms: 5.1.0
       vega-typings: 2.1.0
       vega-util: 2.1.0
