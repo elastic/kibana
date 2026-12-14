@@ -7,7 +7,7 @@
 
 import type { BoundInferenceClient, Model } from '@kbn/inference-common';
 import type { HttpHandler } from '@kbn/core/public';
-import type { DatasetMaturity, Direction, Model as ScoreModel } from '@kbn/evals-common';
+import type { DatasetMaturity, Direction, Model as ScoreModel, RunKey } from '@kbn/evals-common';
 import type { EsClient, ScoutWorkerFixtures } from '@kbn/scout';
 import type { EvalConnector } from './utils/eval_connector';
 import type { EvaluationCriterion } from './evaluators/criteria';
@@ -136,8 +136,17 @@ export interface DefaultEvaluators {
   };
 }
 
+/** Where a task run sits in the experiment. */
+export interface ExperimentTaskContext {
+  exampleIndex: number;
+  repetition: number;
+  /** Identifies this run, so suites can isolate the state concurrent runs write. */
+  runKey: RunKey;
+}
+
 export type ExperimentTask<TExample extends Example, TTaskOutput extends TaskOutput> = (
-  example: TExample
+  example: TExample,
+  context?: ExperimentTaskContext
 ) => Promise<TTaskOutput>;
 
 /**
