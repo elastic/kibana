@@ -183,7 +183,7 @@ const REDUX_TOOLKIT_V1_DIRS = [
   'src/platform/plugins/shared/data_view_management',
   'src/platform/plugins/shared/expressions',
   'src/platform/plugins/shared/unified_doc_viewer',
-  'src/platform/plugins/shared/workflows_management',
+  'x-pack/platform/plugins/shared/workflows_management',
   'x-pack/platform/plugins/private/canvas',
   'x-pack/platform/plugins/private/cross_cluster_replication',
   'x-pack/platform/plugins/private/monitoring',
@@ -193,7 +193,6 @@ const REDUX_TOOLKIT_V1_DIRS = [
   'x-pack/platform/plugins/shared/content_connectors',
   'x-pack/platform/plugins/shared/fleet',
   'x-pack/platform/plugins/shared/index_management',
-  'x-pack/platform/plugins/shared/license_management',
   'x-pack/platform/plugins/shared/maps',
   'x-pack/platform/plugins/shared/osquery',
   'x-pack/platform/plugins/shared/searchprofiler',
@@ -203,7 +202,6 @@ const REDUX_TOOLKIT_V1_DIRS = [
   'x-pack/solutions/observability/plugins/uptime',
   'x-pack/solutions/search/plugins/enterprise_search',
   'x-pack/solutions/security/packages/data-table',
-  'x-pack/solutions/security/packages/expandable-flyout',
   'x-pack/solutions/security/plugins/security_solution',
   'x-pack/solutions/security/plugins/timelines',
 ];
@@ -267,6 +265,7 @@ export const importsOverrides: OxlintOverride[] = [
     files: [
       'kbn-evals-suite-alert-analysis-workflow',
       'kbn-evals-suite-attack-discovery-fp-tp',
+      'kbn-evals-suite-attack-discovery-worker',
       'kbn-evals-suite-security-alert-triage',
     ].map((suite) => `${SECURITY_PACKAGES_DIR}/${suite}/${ESLINT_LINTED_FILES}`),
     rules: {
@@ -303,11 +302,11 @@ export const importsOverrides: OxlintOverride[] = [
     },
   },
   {
-    // ESLint fixes the generated API client bundles with this rule and `import/no-duplicates` in one
-    // pass, as the OpenAPI generator expects. See the matching override in `.eslintrc.js`.
+    // The OpenAPI generator writes these API client bundles with duplicate and unused imports and
+    // relies on this rule and `import/no-duplicates` to clean them up.
     files: ['x-pack/solutions/security/packages/test-api-clients/{supertest,scout}/*.gen.ts'],
     rules: {
-      '@kbn/imports/no_unused_imports': 'off',
+      '@kbn/imports/no_unused_imports': 'error',
     },
   },
 ];

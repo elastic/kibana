@@ -15,6 +15,7 @@ import type { UiSettingsServiceStart } from '@kbn/core-ui-settings-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
+import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
 import type {
   ChatCompletionReasoningEffort,
   ConnectorTelemetryMetadata,
@@ -35,6 +36,7 @@ import type {
   ExperimentalFeatures,
   HooksServiceStart,
   ModelProvider,
+  ModelSource,
   RunAgentReturn,
   RunContext,
   RunApprovals,
@@ -51,6 +53,7 @@ import {
   AGENT_BUILDER_BASH_SUPPORT_SETTING_ID,
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { DeductiveRuntimeConfig } from '@kbn/agent-builder-server/agents';
 import type {
@@ -73,6 +76,7 @@ import type { AttachmentServiceStart } from '../../attachments';
 import type { RendererServiceStart } from '../../renderers';
 import type { ConversationEventsServiceStart } from '../../conversation_events';
 import type { ModelProviderFactoryFn } from './model_provider';
+import { connectorModelSource } from './model_provider';
 import type { AnalyticsService, TrackingService } from '../../../telemetry';
 import {
   createConversationStateManager,
@@ -101,6 +105,7 @@ export interface CreateScopedRunnerDeps {
   spaces: SpacesPluginStart | undefined;
   actions: ActionsPluginStart;
   licensing: LicensingPluginStart;
+  contextEngine?: ContextEnginePluginStart;
   // internal service deps
   modelProvider: ModelProvider;
   toolsService: ToolsServiceStart;
@@ -125,7 +130,8 @@ export interface CreateScopedRunnerDeps {
   owner?: UserIdAndName;
   /** Service account the execution runs as; see {@link RunAgentParams.runAs}. */
   runAs?: ExecutionRunAs;
-  defaultConnectorId?: string;
+  /** Where this run's default model comes from; undefined leaves the provider on its own default. */
+  defaultModel?: ModelSource;
   /**
    * Optional CPS project routing expression scoping this run's search tools to a set of projects
    * Defaults to space-level routing (all linked projects in the current space) when omitted.
@@ -181,7 +187,7 @@ export interface CreateScopedRunnerDeps {
 export type CreateRunnerDeps = Omit<
   CreateScopedRunnerDeps,
   | 'request'
-  | 'defaultConnectorId'
+  | 'defaultModel'
   | 'projectRouting'
   | 'resultStore'
   | 'skillsStore'
@@ -290,7 +296,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     owner,
     runAs,
     agentId,
-    defaultConnectorId,
+    defaultModel,
     projectRouting,
     telemetryMetadata,
     maxContentLength,
@@ -310,7 +316,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     runAs?: ExecutionRunAs;
     /** Agent id for this run; used to lazily resolve Deductive-only config. */
     agentId?: string;
-    defaultConnectorId?: string;
+    defaultModel?: ModelSource;
     projectRouting?: string;
     telemetryMetadata?: ConnectorTelemetryMetadata;
     maxContentLength?: number;
@@ -339,7 +345,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
 
     const modelProvider = modelProviderFactory({
       request,
-      defaultConnectorId,
+      defaultModel,
       telemetryMetadata,
       maxContentLength,
       reasoningLevel,
@@ -353,9 +359,8 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       workflowExecutionId,
     });
 
-    const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(
-      runnerDeps.savedObjects.getScopedClient(request)
-    );
+    const savedObjectsClient = runnerDeps.savedObjects.getScopedClient(request);
+    const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(savedObjectsClient);
     const [
       experimentalEnabled,
       bashEnabled,
@@ -374,11 +379,20 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         .then((value) => !!value)
         .catch(() => false),
     ]);
+    // The memory setting is global, so it is a second settings read: skip it unless it can matter.
+    const memoryToolsEnabled =
+      experimentalEnabled && contextEngineEnabled
+        ? await runnerDeps.uiSettings
+            .globalAsScopedToClient(savedObjectsClient)
+            .get<boolean>(CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID)
+            .catch(() => false)
+        : false;
     const experimentalFeatures: ExperimentalFeatures = {
       skills: true,
-      aiIndices: contextEngineEnabled,
+      memoryTools: memoryToolsEnabled,
       sml: experimentalEnabled,
       relevantSkills: experimentalEnabled,
+      backgroundWake: experimentalEnabled,
       // forcefully disabled until the UI is implemented
       bash: bashEnabled,
       apiDiscovery: apiDiscoveryEnabled,
@@ -405,7 +419,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       request,
       owner,
       runAs,
-      defaultConnectorId,
+      defaultModel,
       projectRouting,
       abortSignal,
       resultStore,
@@ -433,7 +447,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       const runner = await createScopedRunnerWithDeps({
         request,
         promptState,
-        defaultConnectorId,
+        defaultModel: connectorModelSource(defaultConnectorId),
         abortSignal,
         // tools always executed in standalone context
         executionMode: AgentExecutionMode.standalone,
@@ -447,7 +461,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       const runner = await createScopedRunnerWithDeps({
         request,
         promptState,
-        defaultConnectorId,
+        defaultModel: connectorModelSource(defaultConnectorId),
         abortSignal,
         // tools always executed in standalone context
         executionMode: AgentExecutionMode.standalone,
@@ -460,7 +474,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         request,
         owner,
         runAs,
-        defaultConnectorId,
+        defaultModel,
         projectRouting,
         telemetryMetadata,
         maxContentLength,
@@ -481,7 +495,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         owner,
         runAs,
         agentId,
-        defaultConnectorId,
+        defaultModel,
         projectRouting,
         telemetryMetadata,
         maxContentLength,

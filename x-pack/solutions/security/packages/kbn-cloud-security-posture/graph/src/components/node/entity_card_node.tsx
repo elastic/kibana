@@ -106,7 +106,9 @@ const EntityCardWrapper = styled.div<{
     `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain}`};
   border-radius: ${NODE_BORDER_RADIUS}px;
   overflow: hidden;
-  transition: border-color 0.2s ease, border-style 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    border-style 0.2s ease;
 
   /* Show dashed primary border on hover (interactive only) */
   .react-flow__node:not(.non-interactive) ${NodeShapeContainer}:hover & {
@@ -809,8 +811,7 @@ const ToolbarButtonRow: React.FC<ToolbarButtonRowProps> = ({
 };
 
 /**
- * Shared horizontal card node rendered by all entity node shape types
- * (hexagon, pentagon, ellipse, rectangle, diamond). Always renders the full
+ * Horizontal card node rendered for every entity node. Always renders the full
  * card with header and metadata panel.
  */
 export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {

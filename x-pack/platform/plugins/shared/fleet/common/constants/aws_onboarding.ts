@@ -7,7 +7,7 @@
 
 /**
  * The packages the AWS onboarding flow can deploy. Kept in sync with the packages of the flow's
- * service matrix (`ingest_hub`), which a test there checks.
+ * service matrix (`public/ingest_hub`), which a test there checks.
  */
 export const AWS_ONBOARDING_PACKAGE_NAMES: readonly string[] = [
   'aws',

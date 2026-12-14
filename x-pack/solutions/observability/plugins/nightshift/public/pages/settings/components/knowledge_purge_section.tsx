@@ -23,11 +23,12 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { getEbtProps } from '@kbn/ebt-click';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
 import type { Moment } from 'moment';
 import moment from 'moment';
 import {
   KNOWLEDGE_PURGE_CONFIRMATION,
+  KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES,
   type KnowledgePurgePreview,
 } from '@kbn/nightshift-investigations-plugin/common';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
@@ -40,7 +41,7 @@ const DEFAULT_CUTOFF_HOURS_AGO = 24;
 const PreviewCounts = ({ preview }: { preview: KnowledgePurgePreview }) => {
   const { counts, investigations, investigations_capped: capped } = preview;
   const total =
-    counts.memory_pages + counts.cortex_pages + counts.decision_trees + counts.investigations;
+    counts.memory_pages + counts.wiki_pages + counts.decision_trees + counts.investigations;
 
   if (total === 0) {
     return (
@@ -67,9 +68,9 @@ const PreviewCounts = ({ preview }: { preview: KnowledgePurgePreview }) => {
         </li>
         <li>
           <FormattedMessage
-            id="xpack.nightshift.settings.purge.previewCortex"
-            defaultMessage="{count, plural, one {# Cortex page} other {# Cortex pages}}"
-            values={{ count: counts.cortex_pages }}
+            id="xpack.nightshift.settings.purge.previewWiki"
+            defaultMessage="{count, plural, one {# Wiki page} other {# Wiki pages}}"
+            values={{ count: counts.wiki_pages }}
           />
         </li>
         <li>
@@ -133,7 +134,7 @@ export const KnowledgePurgeSection = ({ canManage }: { canManage: boolean }) => 
           <p>
             <FormattedMessage
               id="xpack.nightshift.settings.purge.scopeDescription"
-              defaultMessage="After a suspected prompt injection, permanently delete the investigations, Semantic Memory pages, Cortex pages and decision tree versions in this space that were written after the chosen time. Knowledge written before it is kept. There is no undo."
+              defaultMessage="After a suspected prompt injection, permanently delete the investigations, Semantic Memory pages, Wiki pages and decision tree versions in this space that were written after the chosen time. Knowledge written before it is kept. There is no undo."
             />
           </p>
         }
@@ -199,7 +200,7 @@ export const KnowledgePurgeSection = ({ canManage }: { canManage: boolean }) => 
                   !canManage
                     ? i18n.translate('xpack.nightshift.settings.purge.privilegeTooltip', {
                         defaultMessage:
-                          'Purging requires the Nightshift Manage and Configure privileges.',
+                          'Purging requires the nightshift Manage and Configure privileges.',
                       })
                     : undefined
                 }
@@ -228,6 +229,28 @@ export const KnowledgePurgeSection = ({ canManage }: { canManage: boolean }) => 
             </EuiFormRow>
           </EuiFlexItem>
         </EuiFlexGroup>
+        {isPurging && (
+          <>
+            <EuiSpacer size="s" />
+            <KbnInfoCallout
+              announceOnMount
+              size="s"
+              data-test-subj="nightshiftPurgeRunning"
+              title={i18n.translate('xpack.nightshift.settings.purge.runningTitle', {
+                defaultMessage: 'Purge running in the background',
+              })}
+              text={
+                <p>
+                  <FormattedMessage
+                    id="xpack.nightshift.settings.purge.runningDescription"
+                    defaultMessage="A large space can take up to {minutes} minutes. The purge keeps running if you leave this page, and this page picks it up again when you return."
+                    values={{ minutes: KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES }}
+                  />
+                </p>
+              }
+            />
+          </>
+        )}
         {isPreviewRequested && (
           <>
             <EuiSpacer size="s" />
@@ -285,7 +308,7 @@ export const KnowledgePurgeSection = ({ canManage }: { canManage: boolean }) => 
                 <li>
                   <FormattedMessage
                     id="xpack.nightshift.settings.purge.confirmMemory"
-                    defaultMessage="Semantic Memory pages and Cortex pages"
+                    defaultMessage="Semantic Memory pages and Wiki pages"
                   />
                 </li>
                 <li>

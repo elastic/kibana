@@ -2961,6 +2961,14 @@
               "default": false,
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "preferFieldAssociatedErrors",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -3654,6 +3662,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "preferFieldAssociatedErrors",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -3832,6 +3848,43 @@
         ]
       }
     },
+    "/rest/api/3/myself": {
+      "get": {
+        "deprecated": false,
+        "operationId": "getCurrentUser",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expand",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "OAuth2": [
+              "read:jira-user"
+            ]
+          }
+        ]
+      }
+    },
     "/rest/api/3/project/search": {
       "get": {
         "deprecated": false,
@@ -3988,6 +4041,14 @@
             "name": "propertyQuery",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "nullsLast",
+            "schema": {
+              "default": false,
+              "type": "boolean"
             }
           }
         ],

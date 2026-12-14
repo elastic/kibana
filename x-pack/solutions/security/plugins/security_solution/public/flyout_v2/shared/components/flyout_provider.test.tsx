@@ -8,7 +8,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
 import { Router } from '@kbn/shared-ux-router';
 import { useLocation } from 'react-router-dom';
 import { createStore } from 'redux-v4';
@@ -87,12 +86,6 @@ const LocationProbe = () => {
   return <div>{`${pathname}${search}`}</div>;
 };
 
-const ExpandableFlyoutApiProbe = () => {
-  const { openPreviewPanel } = useExpandableFlyoutApi();
-
-  return <div>{typeof openPreviewPanel}</div>;
-};
-
 const ConsoleManagerProbe = () => {
   const consoleManager = useConsoleManager();
 
@@ -145,20 +138,6 @@ describe('flyoutProviders', () => {
     );
 
     expect(screen.getByText('/existing-router')).toBeInTheDocument();
-  });
-
-  it('provides expandable flyout context to children', () => {
-    const store = createStore(() => ({}));
-
-    render(
-      flyoutProviders({
-        services,
-        store,
-        children: <ExpandableFlyoutApiProbe />,
-      })
-    );
-
-    expect(screen.getByText('function')).toBeInTheDocument();
   });
 
   it('provides console manager context to children', () => {

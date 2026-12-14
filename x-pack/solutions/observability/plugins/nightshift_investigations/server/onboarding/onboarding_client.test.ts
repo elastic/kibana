@@ -32,6 +32,7 @@ const setup = ({
   withAgentBuilder = true,
   withActions = true,
   assistantEnabled = false,
+  spaceId,
 }: {
   executions?: Array<{ id: string }>;
   execution?: Record<string, unknown>;
@@ -42,6 +43,8 @@ const setup = ({
   withAgentBuilder?: boolean;
   withActions?: boolean;
   assistantEnabled?: boolean;
+  /** Space the request targets; the default space unless a test overrides it. */
+  spaceId?: string;
 } = {}) => {
   const management = {
     getWorkflowExecutions: jest.fn().mockResolvedValue({ results: executions }),
@@ -96,7 +99,7 @@ const setup = ({
     actionsClient,
     esClient,
     logger,
-    request: httpServerMock.createKibanaRequest(),
+    request: httpServerMock.createKibanaRequest(spaceId ? { spaceId } : {}),
   };
 };
 
@@ -232,6 +235,13 @@ describe('createOnboardingClient', () => {
     );
   });
 
+  it('refuses to enable Nightshift outside the default space', async () => {
+    const { client, agents, request } = setup({ agentInstalled: false, spaceId: 'marketing' });
+
+    await expect(client.enable(request)).rejects.toThrow(/only available in the "default" space/);
+    expect(agents.ensure).not.toHaveBeenCalled();
+  });
+
   it('cannot enable Nightshift without Agent Builder', async () => {
     const { client, request } = setup({ withAgentBuilder: false });
     await expect(client.enable(request)).rejects.toBeInstanceOf(OnboardingUnavailableError);
@@ -271,6 +281,7 @@ describe('createOnboardingClient', () => {
         started_at: '2026-10-08T09:00:00.000Z',
         finished_at: '2026-10-08T09:03:00.000Z',
         error: undefined,
+        needs_refresh: true,
         suggestions: [suggestion],
       },
     });
@@ -284,6 +295,39 @@ describe('createOnboardingClient', () => {
     );
   });
 
+  it.each([
+    ['assignment order changed', ['es', 'github'], ['github', 'es'], false],
+    ['a connector was added', ['es'], ['es', 'github'], true],
+    ['a connector was removed', ['es', 'github'], ['es'], true],
+    ['a connector was replaced', ['es'], ['remote-es'], true],
+  ])('checks whether suggestions need a refresh when %s', async (_, saved, current, expected) => {
+    const { client, request } = setup({
+      executions: [{ id: 'exec-1' }],
+      execution: {
+        id: 'exec-1',
+        status: 'completed',
+        context: { metadata: { nightshiftOnboardingConnectorIds: saved } },
+      },
+      agentConnectorIds: current,
+    });
+
+    expect((await client.get(request)).execution?.needs_refresh).toBe(expected);
+  });
+
+  it('omits the refresh flag when the current connectors cannot be read', async () => {
+    const { client, registry, request } = setup({
+      executions: [{ id: 'exec-1' }],
+      execution: { id: 'exec-1', status: 'completed' },
+    });
+    registry.get.mockRejectedValue(new Error('Could not read the agent'));
+
+    expect(await client.get(request)).toMatchObject({
+      agent_installed: true,
+      execution: { execution_id: 'exec-1', status: 'succeeded' },
+    });
+    expect((await client.get(request)).execution).not.toHaveProperty('needs_refresh');
+  });
+
   it('reports a running execution without suggestions', async () => {
     const { client, request } = setup({
       executions: [{ id: 'exec-1' }],
@@ -295,16 +339,20 @@ describe('createOnboardingClient', () => {
     );
   });
 
-  it('starts the workflow without inputs', async () => {
-    const { client, management, request } = setup();
+  it('starts the workflow with a snapshot of the space’s assigned connectors', async () => {
+    const { client, management, request } = setup({
+      spaceId: 'onboarding',
+      agentConnectorIds: ['es', 'github'],
+    });
 
     expect(await client.start(request)).toEqual({ execution_id: 'exec-2' });
     expect(management.runWorkflow).toHaveBeenCalledWith(
       expect.objectContaining({ id: NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID }),
-      'default',
+      'onboarding',
       {},
       request,
-      'nightshift-onboarding'
+      'nightshift-onboarding',
+      { nightshiftOnboardingConnectorIds: ['es', 'github'] }
     );
   });
 

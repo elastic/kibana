@@ -13,11 +13,15 @@
     "@kbn/cps-server-utils",
     "@kbn/es-errors",
     "@kbn/features-plugin",
+    "@kbn/i18n",
     "@kbn/nightshift-shared",
     "@kbn/server-route-repository",
     "@kbn/server-route-repository-client",
     "@kbn/scout-oblt",
     "@kbn/streams-schema",
-    "@kbn/zod"
+    "@kbn/task-manager-plugin",
+    "@kbn/zod",
+    "@kbn/server-route-repository-utils",
+    "@kbn/core-spaces-common"
   ]
 }

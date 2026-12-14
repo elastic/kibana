@@ -30,7 +30,6 @@
     "@kbn/share-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/saved-objects-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/embeddable-plugin",
     "@kbn/presentation-util-plugin",
@@ -112,11 +111,9 @@
     "@kbn/app-header",
     "@kbn/core-chrome-app-menu",
     "@kbn/core-chrome-app-menu-components",
-    "@kbn/core-chrome-browser-context",
     "@kbn/core-chrome-browser-mocks",
     "@kbn/sort-predicates",
     "@kbn/presentation-publishing",
-    "@kbn/saved-objects-finder-plugin",
     "@kbn/unified-data-table",
     "@kbn/shared-ux-markdown",
     "@kbn/licensing-plugin",
@@ -128,6 +125,7 @@
     "@kbn/palettes",
     "@kbn/core-application-browser",
     "@kbn/core-chrome-browser",
+    "@kbn/core-chrome-browser-hooks",
     "@kbn/core-capabilities-common",
     "@kbn/managed-content-badge",
     "@kbn/esql-types",
@@ -163,7 +161,12 @@
     "@kbn/zod",
     "@kbn/app-header",
     "@kbn/managed-content-badge",
-    "@kbn/core-http-common"
+    "@kbn/core-http-common",
+    "@kbn/core-chrome-browser-context-mocks",
+    "@kbn/coloring-components",
+    "@kbn/palettes-components",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common"
   ],
   "exclude": ["target/**/*"]
 }

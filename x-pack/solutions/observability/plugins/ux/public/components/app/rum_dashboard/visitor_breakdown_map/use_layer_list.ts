@@ -69,10 +69,10 @@ export function useLayerList() {
           label: 'Page load duration',
         },
       ],
-      indexPatternId: getStaticDataViewId(spaceId),
-      applyGlobalQuery: true,
-      applyGlobalTime: true,
-      applyForceRefresh: true,
+      index_pattern_id: getStaticDataViewId(spaceId),
+      apply_global_query: true,
+      apply_global_time: true,
+      apply_force_refresh: true,
     };
 
     const _esTermSourceRegion: Writable<ESTermSourceDescriptor> = {
@@ -80,14 +80,14 @@ export function useLayerList() {
       id: 'e62a1b9c-d7ff-4fd4-a0f6-0fdc44bb9e41',
       term: 'client.geo.region_iso_code',
       metrics: [{ type: AGG_TYPE.AVG, field: 'transaction.duration.us' }],
-      whereQuery: {
+      where_query: {
         query: 'transaction.type : "page-load"',
         language: 'kuery',
       },
-      indexPatternId: getStaticDataViewId(spaceId),
-      applyGlobalQuery: true,
-      applyGlobalTime: true,
-      applyForceRefresh: true,
+      index_pattern_id: getStaticDataViewId(spaceId),
+      apply_global_query: true,
+      apply_global_time: true,
+      apply_force_refresh: true,
     };
     return {
       esTermSourceCountry: _esTermSourceCountry,
@@ -97,63 +97,63 @@ export function useLayerList() {
 
   const { serviceName } = urlParams;
 
-  esTermSourceCountry.whereQuery = getWhereQuery(serviceName!);
+  esTermSourceCountry.where_query = getWhereQuery(serviceName!);
 
   const getLayerStyle = (fieldName: string): VectorStyleDescriptor => {
     return {
       type: 'VECTOR' as LAYER_STYLE_TYPE.VECTOR,
       properties: {
         icon: { type: STYLE_TYPE.STATIC, options: { value: 'marker' } },
-        fillColor: {
+        fill_color: {
           type: STYLE_TYPE.DYNAMIC,
           options: {
             color: 'Blue to Red',
-            colorCategory: 'palette_0',
-            fieldMetaOptions: { isEnabled: true, sigma: 3 },
+            color_category: 'palette_0',
+            field_meta_options: { is_enabled: true, sigma: 3 },
             type: COLOR_MAP_TYPE.ORDINAL,
             field: {
               name: fieldName,
               origin: FIELD_ORIGIN.JOIN,
             },
-            useCustomColorRamp: false,
+            use_custom_color_ramp: false,
           },
         },
-        lineColor: {
+        line_color: {
           type: STYLE_TYPE.DYNAMIC,
-          options: { color: '#3d3d3d', fieldMetaOptions: { isEnabled: true } },
+          options: { color: '#3d3d3d', field_meta_options: { is_enabled: true } },
         },
-        lineWidth: { type: STYLE_TYPE.STATIC, options: { size: 1 } },
-        iconSize: { type: STYLE_TYPE.STATIC, options: { size: 6 } },
-        iconOrientation: {
+        line_width: { type: STYLE_TYPE.STATIC, options: { size: 1 } },
+        icon_size: { type: STYLE_TYPE.STATIC, options: { size: 6 } },
+        icon_orientation: {
           type: STYLE_TYPE.STATIC,
           options: { orientation: 0 },
         },
-        labelText: { type: STYLE_TYPE.STATIC, options: { value: '' } },
-        labelPosition: {
+        label_text: { type: STYLE_TYPE.STATIC, options: { value: '' } },
+        label_position: {
           options: {
             position: LABEL_POSITIONS.CENTER,
           },
         },
-        labelZoomRange: {
+        label_zoom_range: {
           options: {
-            useLayerZoomRange: true,
-            minZoom: 0,
-            maxZoom: 24,
+            use_layer_zoom_range: true,
+            min_zoom: 0,
+            max_zoom: 24,
           },
         },
-        labelColor: {
+        label_color: {
           type: STYLE_TYPE.STATIC,
           options: { color: '#000000' },
         },
-        labelSize: { type: STYLE_TYPE.STATIC, options: { size: 14 } },
-        labelBorderColor: {
+        label_size: { type: STYLE_TYPE.STATIC, options: { size: 14 } },
+        label_border_color: {
           type: STYLE_TYPE.STATIC,
           options: { color: '#FFFFFF' },
         },
-        symbolizeAs: { options: { value: SYMBOLIZE_AS_TYPES.CIRCLE } },
-        labelBorderSize: { options: { size: LABEL_BORDER_SIZES.SMALL } },
+        symbolize_as: { options: { value: SYMBOLIZE_AS_TYPES.CIRCLE } },
+        label_border_size: { options: { size: LABEL_BORDER_SIZES.SMALL } },
       },
-      isTimeAware: true,
+      is_time_aware: true,
     };
   };
 
@@ -167,7 +167,7 @@ export function useLayerList() {
     sourceDescriptor: {
       type: 'EMS_FILE',
       id: 'world_countries',
-      tooltipProperties: [COUNTRY_NAME],
+      tooltip_properties: [COUNTRY_NAME],
     } as EMSFileSourceDescriptor,
     style: getLayerStyle(TRANSACTION_DURATION_COUNTRY),
     id: 'e8d1d974-eed8-462f-be2c-f0004b7619b2',
@@ -178,7 +178,7 @@ export function useLayerList() {
     type: LAYER_TYPE.GEOJSON_VECTOR,
   };
 
-  esTermSourceRegion.whereQuery = getWhereQuery(serviceName!);
+  esTermSourceRegion.where_query = getWhereQuery(serviceName!);
 
   const pageLoadDurationByAdminRegionLayer: VectorLayerDescriptor = {
     joins: [
@@ -190,7 +190,7 @@ export function useLayerList() {
     sourceDescriptor: {
       type: 'EMS_FILE',
       id: 'administrative_regions_lvl2',
-      tooltipProperties: ['region_iso_code', REGION_NAME],
+      tooltip_properties: ['region_iso_code', REGION_NAME],
     } as EMSFileSourceDescriptor,
     style: getLayerStyle(TRANSACTION_DURATION_REGION),
     id: '0e936d41-8765-41c9-97f0-05e166391366',

@@ -47,7 +47,7 @@ jest.mock('../components/vega_vis_editor', () => ({
 }));
 
 const createDataView = (id: string, persisted = true): DataView =>
-  ({ id, isPersisted: () => persisted } as DataView);
+  ({ id, isPersisted: () => persisted }) as DataView;
 
 const renderFlyout = ({
   initialQuery,
@@ -186,6 +186,20 @@ describe('VegaEditorFlyout', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Apply and close' })).toBeEnabled()
     );
+  });
+
+  it('cannot be saved with more than 100 filters', async () => {
+    renderFlyout({
+      initialFilters: Array.from({ length: 101 }, () => ({
+        meta: {},
+        query: { match_all: {} },
+      })),
+    });
+
+    fireEvent.click(await screen.findByText('changeSpec'));
+
+    expect(screen.getByTestId('vegaEditorTooManyFiltersCallout')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply and close' })).toBeDisabled();
   });
 
   it('does not enable saving when filters only differ in display metadata', async () => {

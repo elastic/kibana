@@ -9,7 +9,6 @@ import { backOff } from 'exponential-backoff';
 import type { Observable } from 'rxjs';
 import { BehaviorSubject } from 'rxjs';
 import { filter, take } from 'rxjs';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type {
   CoreSetup,
   CoreStart,
@@ -64,12 +63,6 @@ import {
 } from '../common';
 import type { ExperimentalFeatures } from '../common/experimental_features';
 import { parseExperimentalConfigValue } from '../common/experimental_features';
-import {
-  LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
-  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
-  AGENT_POLICY_SAVED_OBJECT_TYPE,
-  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
-} from '../common/constants';
 
 import { runWithCache } from './services/epm/packages/cache';
 
@@ -86,20 +79,16 @@ import {
 
 import { OutputClient, type OutputClientInterface } from './services/output_client';
 
+import { PLUGIN_ID } from './constants';
 import {
-  ASSETS_SAVED_OBJECT_TYPE,
-  DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE,
-  FLEET_SERVER_HOST_SAVED_OBJECT_TYPE,
-  OUTPUT_SAVED_OBJECT_TYPE,
-  PACKAGES_SAVED_OBJECT_TYPE,
-  PLUGIN_ID,
-  PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
-  FLEET_PROXY_SAVED_OBJECT_TYPE,
-  SPACE_SETTINGS_SAVED_OBJECT_TYPE,
-  CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
-} from './constants';
+  allSavedObjectTypes,
+  agentPoliciesAllSavedObjectTypes,
+  settingsAllSavedObjectTypes,
+  integrationsAllSavedObjectTypes,
+} from './feature_privileges';
 import { registerEncryptedSavedObjects, registerSavedObjects } from './saved_objects';
 import { registerRoutes } from './routes';
+import { registerRoutes as registerIngestHubRoutes } from './ingest_hub/core/register_routes';
 
 import type { ExternalCallback, FleetRequestHandlerContext } from './types';
 import type {
@@ -152,6 +141,8 @@ import { registerDeployAgentPoliciesTask } from './services/agent_policies/deplo
 import { DeleteUnenrolledAgentsTask } from './tasks/delete_unenrolled_agents_task';
 import { registerBumpMigratedAgentPoliciesTask } from './services/agent_policies/bump_migrated_agent_policies_task';
 import { registerBumpAgentPoliciesByIdTask } from './services/agent_policies/bump_agent_policies_by_id_task';
+import type { AgentlessRumClient } from './services/agents/agentless_agent';
+import { agentlessAgentService } from './services/agents/agentless_agent';
 import { UpgradeAgentlessDeploymentsTask } from './tasks/agentless/upgrade_agentless_deployment';
 import { SyncIntegrationsTask } from './tasks/sync_integrations/sync_integrations_task';
 import { AutomaticAgentUpgradeTask } from './tasks/automatic_agent_upgrade_task';
@@ -255,22 +246,6 @@ export interface FleetAppContext {
 
 export type FleetSetupContract = void;
 
-const allSavedObjectTypes = [
-  OUTPUT_SAVED_OBJECT_TYPE,
-  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
-  AGENT_POLICY_SAVED_OBJECT_TYPE,
-  LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
-  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
-  PACKAGES_SAVED_OBJECT_TYPE,
-  ASSETS_SAVED_OBJECT_TYPE,
-  PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
-  DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE,
-  FLEET_SERVER_HOST_SAVED_OBJECT_TYPE,
-  FLEET_PROXY_SAVED_OBJECT_TYPE,
-  SPACE_SETTINGS_SAVED_OBJECT_TYPE,
-  CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
-];
-
 /**
  * Describes public Fleet plugin contract returned at the `startup` stage.
  */
@@ -283,6 +258,7 @@ export interface FleetStartContract {
   fleetSetupCompleted: () => Promise<void>;
   agentless: {
     enabled: boolean;
+    createRumClient: () => AgentlessRumClient;
   };
   authz: {
     fromRequest(request: KibanaRequest): Promise<FleetAuthz>;
@@ -332,9 +308,12 @@ export interface FleetStartContract {
   createOutputClient: (request: KibanaRequest) => Promise<OutputClientInterface>;
 }
 
-export class FleetPlugin
-  implements Plugin<FleetSetupContract, FleetStartContract, FleetSetupDeps, FleetStartDeps>
-{
+export class FleetPlugin implements Plugin<
+  FleetSetupContract,
+  FleetStartContract,
+  FleetSetupDeps,
+  FleetStartDeps
+> {
   private config$: Observable<FleetConfigType>;
   private configInitialValue: FleetConfigType;
   private cloud?: CloudSetup;
@@ -449,7 +428,9 @@ export class FleetPlugin
                     name: 'All',
                     ui: ['agents_read', 'agents_all'],
                     savedObject: {
-                      all: allSavedObjectTypes,
+                      // Agents are Elasticsearch-backed; agent routes read policies but write no
+                      // Fleet saved object through the request-scoped client.
+                      all: [],
                       read: allSavedObjectTypes,
                     },
                     includeIn: 'all',
@@ -483,7 +464,7 @@ export class FleetPlugin
                     name: 'All',
                     ui: ['agent_policies_read', 'agent_policies_all'],
                     savedObject: {
-                      all: allSavedObjectTypes,
+                      all: agentPoliciesAllSavedObjectTypes,
                       read: allSavedObjectTypes,
                     },
                     includeIn: 'all',
@@ -517,7 +498,7 @@ export class FleetPlugin
                     name: 'All',
                     ui: ['settings_read', 'settings_all'],
                     savedObject: {
-                      all: allSavedObjectTypes,
+                      all: settingsAllSavedObjectTypes,
                       read: allSavedObjectTypes,
                     },
                     includeIn: 'all',
@@ -551,7 +532,9 @@ export class FleetPlugin
                     name: 'All',
                     ui: ['generate_report'],
                     savedObject: {
-                      all: allSavedObjectTypes,
+                      // Reporting reads agent data; it writes no Fleet saved object through the
+                      // request-scoped client.
+                      all: [],
                       read: allSavedObjectTypes,
                     },
                     includeIn: 'all',
@@ -599,8 +582,10 @@ export class FleetPlugin
             app: [INTEGRATIONS_PLUGIN_ID],
             catalogue: ['fleet'],
             savedObject: {
-              all: allSavedObjectTypes,
-              read: [],
+              all: integrationsAllSavedObjectTypes,
+              // `savedObject.all` grants read + write, so narrowing `all` also dropped reads this
+              // privilege previously had. Keep the broad read set: this change narrows writes only.
+              read: allSavedObjectTypes,
             },
             ui: ['read', 'all'],
           },
@@ -673,7 +658,7 @@ export class FleetPlugin
             return getInternalSoClient();
           },
           get spaceId() {
-            return deps.spaces?.spacesService?.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+            return request.spaceId;
           },
           getAllSpaces() {
             return spacesPluginsStart!.spacesService.createSpacesClient(request).getAll();
@@ -708,7 +693,13 @@ export class FleetPlugin
     );
 
     const isServerless = this.initializerContext.env.packageInfo.buildFlavor === 'serverless';
-    registerRoutes(fleetAuthzRouter, config, isServerless);
+    registerRoutes(fleetAuthzRouter, config, isServerless, router);
+
+    // Ingest Hub routes keep their own unscoped router, as they had in the standalone plugin.
+    registerIngestHubRoutes(
+      core.http.createRouter(),
+      this.initializerContext.logger.get('ingest_hub')
+    );
 
     this.telemetryEventsSender.setup(deps.telemetry);
     // Register tasks
@@ -1009,6 +1000,7 @@ export class FleetPlugin
       },
       agentless: {
         enabled: this.configInitialValue.agentless?.enabled ?? false,
+        createRumClient: () => agentlessAgentService.createRumClient(),
       },
       fleetSetupCompleted: () => fleetSetupPromise,
       packageService: this.setupPackageService(

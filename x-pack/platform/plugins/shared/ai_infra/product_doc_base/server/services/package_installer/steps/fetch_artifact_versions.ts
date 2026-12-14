@@ -16,7 +16,7 @@ import {
 import * as fs from 'fs';
 import Path from 'path';
 import { URL } from 'url';
-import { parseString } from 'xml2js';
+import { parseString, parseStringPromise } from 'xml2js';
 import { resolveLocalArtifactsPath } from '../utils/local_artifacts';
 import { getFetchOptions } from '../../proxy';
 import { LATEST_PRODUCT_VERSION } from '../../../../common/consts';
@@ -114,6 +114,28 @@ export const fetchArtifactVersions = async ({
   });
 };
 
+/**
+ * Version of a local (`file://`) repository: the newest `LastModified` of its index, so a newer
+ * bundle always compares greater. Remote repositories have no version.
+ */
+export const fetchLocalRepositoryVersion = async ({
+  artifactRepositoryUrl,
+}: {
+  artifactRepositoryUrl: string;
+}): Promise<string | undefined> => {
+  const parsedUrl = new URL(artifactRepositoryUrl);
+  if (parsedUrl.protocol !== 'file:') {
+    return undefined;
+  }
+  const result: ListBucketResponse = await parseStringPromise(
+    (await fetchLocalFile(parsedUrl)).toString()
+  );
+  const lastModified = (result.ListBucketResult.Contents ?? [])
+    .map((entry) => entry.LastModified?.[0])
+    .filter((value): value is string => Boolean(value));
+  return lastModified.length > 0 ? lastModified.sort().reverse()[0] : undefined;
+};
+
 function fetchLocalFile(parsedUrl: URL): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const normalizedPath = resolveLocalArtifactsPath(parsedUrl);
@@ -137,14 +159,20 @@ interface ListBucketResponse {
   };
 }
 
+export interface SecurityLabsArtifact {
+  version: string;
+  encrypted: boolean;
+}
+
 /**
- * Fetches available Security Labs artifact versions for a specific inference ID.
+ * Fetches the available Security Labs artifacts for a specific inference ID.
  *
- * Only versions whose exact downloadable filename matches
- * `getSecurityLabsArtifactName({ version, inferenceId })` are returned, so a newer
- * Jina-only publish cannot poison ELSER "latest" selection (and vice versa).
+ * Only artifacts whose exact downloadable filename matches
+ * `getSecurityLabsArtifactName({ version, inferenceId, encrypted })` are returned, so a newer
+ * Jina-only publish cannot poison ELSER "latest" selection (and vice versa). A version can be
+ * listed twice: once as a plaintext artifact and once as an encrypted one.
  */
-export const fetchSecurityLabsVersions = async ({
+export const fetchSecurityLabsArtifacts = async ({
   artifactRepositoryUrl,
   artifactRepositoryProxyUrl,
   inferenceId,
@@ -152,7 +180,7 @@ export const fetchSecurityLabsVersions = async ({
   artifactRepositoryUrl: string;
   artifactRepositoryProxyUrl?: string;
   inferenceId: string;
-}): Promise<string[]> => {
+}): Promise<SecurityLabsArtifact[]> => {
   const parsedUrl = new URL(artifactRepositoryUrl);
 
   let xml: string;
@@ -177,7 +205,7 @@ export const fetchSecurityLabsVersions = async ({
         throw new Error('bucket content is truncated, cannot retrieve all versions');
       }
 
-      const versions: string[] = [];
+      const artifacts: SecurityLabsArtifact[] = [];
 
       result.ListBucketResult.Contents?.forEach((contentEntry) => {
         const artifactName = contentEntry.Key[0];
@@ -189,13 +217,27 @@ export const fetchSecurityLabsVersions = async ({
         const expectedName = getSecurityLabsArtifactName({
           version: parsed.version,
           inferenceId,
+          encrypted: parsed.encrypted,
         });
         if (normalizeArtifactKey(artifactName) === expectedName) {
-          versions.push(parsed.version);
+          artifacts.push({ version: parsed.version, encrypted: parsed.encrypted });
         }
       });
 
-      resolve(versions);
+      resolve(artifacts);
     });
   });
+};
+
+/**
+ * Fetches available Security Labs artifact versions for a specific inference ID, whether they
+ * are published as plaintext artifacts, encrypted ones, or both.
+ */
+export const fetchSecurityLabsVersions = async (options: {
+  artifactRepositoryUrl: string;
+  artifactRepositoryProxyUrl?: string;
+  inferenceId: string;
+}): Promise<string[]> => {
+  const artifacts = await fetchSecurityLabsArtifacts(options);
+  return [...new Set(artifacts.map(({ version }) => version))];
 };

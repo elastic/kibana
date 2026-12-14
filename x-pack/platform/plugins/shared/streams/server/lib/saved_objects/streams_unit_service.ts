@@ -25,12 +25,22 @@ import type {
   PrepareCredentialsInput,
   PreparedCredentials,
   PrepareUnitCredentials,
+  ProbeRemoteDestination,
   PublishUnitConfig,
+  RemoteDestinationUnverified,
   RepublishUnitOutcome,
   StoredUnitCredential,
   UnitValidationResult,
   ValidateUnitConfig,
 } from '../unit_config/types';
+import {
+  describeInvalidFixedIndex,
+  findInvalidFixedIndices,
+} from '../unit_config/fixed_index_names';
+import {
+  credentialReferenceName,
+  selectRemoteDestinationsToProbe,
+} from '../unit_config/remote_destinations_to_probe';
 import { invalidateUnitApiKeys } from '../unit_config/unit_api_keys';
 import type { InvalidateApiKeysAsInternalUser, UnitApiKey } from '../unit_config/unit_api_keys';
 
@@ -49,6 +59,17 @@ interface WrittenApiKeys {
   apiKeys: UnitApiKey[];
   version?: string;
 }
+
+/** What the stored configuration document says about itself. It is not part of the unit API. */
+interface StoredUnitMetadata {
+  /**
+   * When the distributor first accepted the unit. Every later write keeps it. A unit stored before
+   * the attribute existed has the time of its last full write instead.
+   */
+  first_published_at?: string;
+}
+
+export type StoredUnit = StreamsUnit.GetResponse & { metadata: StoredUnitMetadata };
 
 const emptyUnit = (): StreamsUnit.Configuration => ({
   sources: [],
@@ -87,6 +108,17 @@ const pruneStaleNodeMetadata = (
 
 const emptySecrets = (): StreamsUnit.Secrets => ({});
 
+const MAX_REMOTE_DESTINATIONS_CHECKED_PER_SAVE = 10;
+
+// Never log the raw endpoint, it can carry `user:pass@`.
+const hostOf = (endpoint: string): string => {
+  try {
+    return new URL(endpoint).hostname;
+  } catch {
+    return '<invalid endpoint>';
+  }
+};
+
 const mergeUnitSecrets = (
   incoming: StreamsUnit.Secrets | undefined,
   existing: StreamsUnit.Secrets | undefined
@@ -99,18 +131,6 @@ const mergeUnitSecrets = (
     ...existing,
     ...incoming,
   };
-};
-
-// A config entry references a credential only when its value is exactly `{ credential: <name> }`.
-const credentialReferenceName = (value: unknown): string | undefined => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return undefined;
-  }
-  const keys = Object.keys(value);
-  const { credential } = value as { credential?: unknown };
-  return keys.length === 1 && keys[0] === 'credential' && typeof credential === 'string'
-    ? credential
-    : undefined;
 };
 
 // Only top-level config entries of sources, processors, and destinations are scanned.
@@ -154,6 +174,7 @@ export class StreamsUnitService {
   private readonly encryptedSavedObjectsClient?: EncryptedSavedObjectsClient;
   private readonly canEncrypt: boolean;
   private readonly invalidateApiKeys?: InvalidateApiKeysAsInternalUser;
+  private readonly probeRemoteDestination?: ProbeRemoteDestination;
 
   constructor({
     soClient,
@@ -164,6 +185,7 @@ export class StreamsUnitService {
     encryptedSavedObjectsClient,
     canEncrypt = false,
     invalidateApiKeys,
+    probeRemoteDestination,
   }: {
     soClient: SavedObjectsClientContract;
     logger: Logger;
@@ -173,6 +195,7 @@ export class StreamsUnitService {
     encryptedSavedObjectsClient?: EncryptedSavedObjectsClient;
     canEncrypt?: boolean;
     invalidateApiKeys?: InvalidateApiKeysAsInternalUser;
+    probeRemoteDestination?: ProbeRemoteDestination;
   }) {
     this.soClient = soClient;
     this.logger = logger;
@@ -182,9 +205,10 @@ export class StreamsUnitService {
     this.encryptedSavedObjectsClient = encryptedSavedObjectsClient;
     this.canEncrypt = canEncrypt;
     this.invalidateApiKeys = invalidateApiKeys;
+    this.probeRemoteDestination = probeRemoteDestination;
   }
 
-  async getUnit(unitId: string): Promise<StreamsUnit.GetResponse> {
+  async getUnit(unitId: string): Promise<StoredUnit> {
     const unit = await this.readUnit(unitId);
     if (!unit) {
       throw new StatusError(`Streams unit [${unitId}] not found.`, 404);
@@ -274,7 +298,12 @@ export class StreamsUnitService {
     secrets?: StreamsUnit.Secrets;
     /** Runs once the unit is published, before the UI metadata write. */
     onPublished?: (previousUnit: StreamsUnit.Configuration | undefined) => Promise<void>;
-  }): Promise<UnitValidationResult & { ui_metadata_not_persisted?: true }> {
+  }): Promise<
+    UnitValidationResult & {
+      ui_metadata_not_persisted?: true;
+      remote_destinations_unverified?: RemoteDestinationUnverified[];
+    }
+  > {
     if (!this.canEncrypt) {
       throw new StatusError(
         'Cannot store Streams unit credentials: encrypted saved objects are not configured.',
@@ -316,6 +345,25 @@ export class StreamsUnitService {
       );
     }
 
+    const invalidFixedIndices = findInvalidFixedIndices({
+      unit,
+      previousUnit: existingConfiguration?.attributes.unit,
+    });
+    if (invalidFixedIndices.length > 0) {
+      throw new StatusError(invalidFixedIndices.map(describeInvalidFixedIndex).join(' '), 400);
+    }
+
+    const remoteDestinationsUnverified = await this.checkRemoteDestinations({
+      unit,
+      secrets: secretsToStore,
+      previousUnit: existingConfiguration?.attributes.unit,
+      previousSecrets,
+    });
+    const unverified =
+      remoteDestinationsUnverified.length > 0
+        ? { remote_destinations_unverified: remoteDestinationsUnverified }
+        : {};
+
     const { credentials, sealed } = await this.prepareUnitCredentials({
       secrets: secretsToStore,
       previous: {
@@ -342,6 +390,8 @@ export class StreamsUnitService {
         secrets: secretsToStore,
         sealedCredentials: sealed,
         apiKeys,
+        // A full write drops attributes it does not carry. The first publish stamps the time after it succeeds.
+        firstPublishedAt: current?.attributes.first_published_at,
         overwrite: Boolean(current),
         version: current?.version,
       });
@@ -362,12 +412,14 @@ export class StreamsUnitService {
       throw error;
     }
 
+    await this.stampFirstPublishedAt(unitId);
+
     await onPublished?.(existingConfiguration?.attributes.unit);
 
     const metadataToWrite =
       uiMetadata !== undefined
         ? uiMetadata
-        : (await this.getUiMetadataSavedObject(unitId))?.attributes.metadata ?? {};
+        : ((await this.getUiMetadataSavedObject(unitId))?.attributes.metadata ?? {});
 
     try {
       await this.writeUiMetadata({
@@ -378,10 +430,61 @@ export class StreamsUnitService {
       // The unit is already stored and published. Fail the metadata write
       // in-band so the PUT can still acknowledge the live configuration.
       this.logger.error(`Failed to persist Streams unit UI metadata [${unitId}]: ${error}`);
-      return { ...validation, ui_metadata_not_persisted: true };
+      return { ...validation, ui_metadata_not_persisted: true, ...unverified };
     }
 
-    return validation;
+    return { ...validation, ...unverified };
+  }
+
+  private async checkRemoteDestinations(
+    params: Parameters<typeof selectRemoteDestinationsToProbe>[0]
+  ): Promise<RemoteDestinationUnverified[]> {
+    const probe = this.probeRemoteDestination;
+    if (!probe) {
+      return [];
+    }
+
+    const toProbe = selectRemoteDestinationsToProbe(params);
+    // The unit is not validated yet, so cap how many hosts one PUT can reach.
+    if (toProbe.length > MAX_REMOTE_DESTINATIONS_CHECKED_PER_SAVE) {
+      throw new StatusError(
+        `At most ${MAX_REMOTE_DESTINATIONS_CHECKED_PER_SAVE} new or changed remote Elasticsearch destinations can be checked in one save.`,
+        400
+      );
+    }
+
+    const results = await Promise.all(
+      toProbe.map(async ({ id, endpoint, apiKey }) => ({
+        id,
+        host: hostOf(endpoint),
+        result: await probe({ endpoint, apiKey }),
+      }))
+    );
+
+    const rejectedMessages = results.flatMap(({ id, host, result }) => {
+      if (result.outcome !== 'rejected') {
+        return [];
+      }
+      const status = result.status !== undefined ? `: HTTP ${result.status}` : '';
+      this.logger.info(`Rejected remote Elasticsearch destination [${id}] at ${host}${status}`);
+      return [result.message];
+    });
+    if (rejectedMessages.length > 0) {
+      throw new StatusError(rejectedMessages.join(' '), 400);
+    }
+
+    return results.flatMap(({ id, host, result }) => {
+      if (result.outcome !== 'unverified') {
+        return [];
+      }
+      const { reason, status } = result;
+      this.logger.warn(
+        `Could not verify remote Elasticsearch destination [${id}] at ${host}: ${reason}${
+          status !== undefined ? ` HTTP ${status}` : ''
+        }`
+      );
+      return [{ destination_id: id, host, reason, ...(status !== undefined ? { status } : {}) }];
+    });
   }
 
   async listUnitIds(): Promise<string[]> {
@@ -438,6 +541,7 @@ export class StreamsUnitService {
           secrets,
           sealedCredentials: sealed,
           apiKeys,
+          firstPublishedAt: stored.attributes.first_published_at,
           overwrite: true,
           version: stored.version,
         });
@@ -513,7 +617,7 @@ export class StreamsUnitService {
     await this.deleteSavedObject(STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE, configuration.id);
   }
 
-  private async readUnit(unitId: string): Promise<StreamsUnit.GetResponse | undefined> {
+  private async readUnit(unitId: string): Promise<StoredUnit | undefined> {
     const configuration = await this.getConfigurationSavedObject(unitId);
     if (!configuration || isKeyOnly(configuration.attributes)) {
       return undefined;
@@ -524,6 +628,7 @@ export class StreamsUnitService {
     return {
       unit: configuration.attributes.unit,
       ui_metadata: uiMetadata?.attributes.metadata ?? {},
+      metadata: { first_published_at: configuration.attributes.first_published_at },
     };
   }
 
@@ -587,6 +692,7 @@ export class StreamsUnitService {
     secrets,
     sealedCredentials,
     apiKeys,
+    firstPublishedAt,
     keyOnly,
     overwrite,
     version,
@@ -597,6 +703,8 @@ export class StreamsUnitService {
     secrets: StreamsUnit.Secrets;
     sealedCredentials: StoredUnitCredential[];
     apiKeys: UnitApiKey[];
+    /** Absent on a key-only document, which is not a unit that was published. */
+    firstPublishedAt?: string;
     keyOnly?: true;
     /** Without overwrite, the write fails with 409 if the document already exists. */
     overwrite: boolean;
@@ -611,6 +719,7 @@ export class StreamsUnitService {
         secrets,
         sealed_credentials: sealedCredentials,
         api_keys: apiKeys,
+        ...(firstPublishedAt ? { first_published_at: firstPublishedAt } : {}),
         ...(keyOnly ? { key_only: keyOnly } : {}),
       },
       {
@@ -734,6 +843,32 @@ export class StreamsUnitService {
         version: current.version,
       });
     });
+  }
+
+  /**
+   * Records when the distributor first accepted the unit, if the stored unit has no such time. It is
+   * a partial update: the attribute is neither encrypted nor in AAD. The unit is already published,
+   * so a failure is logged and not thrown. The next save stamps it.
+   */
+  private async stampFirstPublishedAt(unitId: string): Promise<void> {
+    try {
+      await this.retryOnConflict(async () => {
+        const configuration = await this.getConfigurationSavedObject(unitId);
+        if (!configuration || configuration.attributes.first_published_at) {
+          return;
+        }
+        await this.soClient.update<StreamsConfigurationSavedObjectAttributes>(
+          STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
+          configuration.id,
+          { first_published_at: new Date().toISOString() },
+          { version: configuration.version }
+        );
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to record when Streams unit [${unitId}] was first published: ${error}`
+      );
+    }
   }
 
   /** Partial update: `api_keys` is neither encrypted nor in AAD, so it is safe to update alone. */

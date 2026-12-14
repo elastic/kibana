@@ -17,6 +17,7 @@ export const uiamServiceMock = {
       [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret',
     })),
     getClientAuthentication: jest.fn(),
+    getApiKeyCreator: jest.fn().mockResolvedValue(undefined),
     getInternalCallerAttestationHeaders: jest.fn().mockReturnValue({
       [UIAM_INTERNAL_CALLER_ATTESTATION_HEADER]: 'some-internal-caller-attestation',
     }),
@@ -24,6 +25,7 @@ export const uiamServiceMock = {
       .fn()
       .mockResolvedValue({ accessToken: 'new-access', refreshToken: 'new-refresh' }),
     invalidateSessionTokens: jest.fn().mockResolvedValue(undefined),
+    cloneApiKey: jest.fn(),
     grantApiKey: jest.fn().mockResolvedValue({
       id: 'mock-api-key-id',
       key: 'mock-api-key-value',
@@ -53,6 +55,7 @@ export const uiamServiceMock = {
       role_assignments: {},
       assumable_by: [],
     }),
+    checkAuthorization: jest.fn().mockResolvedValue({ permitted: false, checks: [] }),
     listServiceAccounts: jest.fn().mockResolvedValue({ service_accounts: [] }),
     getServiceAccount: jest.fn().mockResolvedValue({
       id: 'mock-service-account-id',

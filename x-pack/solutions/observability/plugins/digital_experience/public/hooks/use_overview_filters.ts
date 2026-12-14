@@ -5,39 +5,21 @@
  * 2.0.
  */
 
-import { useCallback, useMemo } from 'react';
-import { OVERVIEW_FILTER_NAMES } from '../../common/overview_filters';
-import type { OverviewFilterName, OverviewFilters } from '../../common/overview_filters';
+import { useMemo } from 'react';
+import type { OverviewFilterName, OverviewSearchParams } from '../../common/overview_filters';
+import { overviewFiltersParam } from '../../common/overview_filters_param';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
-import { useUpdateUrlQuery } from './use_update_url_query';
+import { useFiltersParam, type FiltersParamState } from './use_filters_param';
 
 /**
- * The Overview's filters from the URL (`browser`, `os`, `device`, `country` and `pageUrl`), and
- * setters that change only them; the other params, e.g. the time range, stay.
+ * The Overview's filters from the URL's `filters` param (see `use_filters_param.ts`), and the
+ * param the routes take.
  */
-export const useOverviewFilters = () => {
+export const useOverviewFilters = (): Omit<FiltersParamState<OverviewFilterName>, 'param'> & {
+  params: Pick<OverviewSearchParams, 'filters'>;
+} => {
   const { query } = useDigitalExperienceParams('/');
-  const updateUrlQuery = useUpdateUrlQuery();
-
-  const filters = useMemo<OverviewFilters>(
-    () =>
-      Object.fromEntries(
-        // An empty param, e.g. `?browser=`, counts as unset.
-        OVERVIEW_FILTER_NAMES.flatMap((name) => (query[name] ? [[name, query[name]]] : []))
-      ),
-    [query]
-  );
-
-  const setFilter = useCallback(
-    (name: OverviewFilterName, value: string | undefined) => updateUrlQuery({ [name]: value }),
-    [updateUrlQuery]
-  );
-
-  const clearFilters = useCallback(
-    () =>
-      updateUrlQuery(Object.fromEntries(OVERVIEW_FILTER_NAMES.map((name) => [name, undefined]))),
-    [updateUrlQuery]
-  );
-
-  return { filters, setFilter, clearFilters, hasActiveFilters: Object.keys(filters).length > 0 };
+  const { param, ...state } = useFiltersParam(overviewFiltersParam, 'filters', query.filters);
+  const params = useMemo(() => (param ? { filters: param } : {}), [param]);
+  return { ...state, params };
 };

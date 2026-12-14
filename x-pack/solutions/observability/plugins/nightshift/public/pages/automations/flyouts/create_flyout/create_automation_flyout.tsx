@@ -15,8 +15,11 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 import { useCreateAutomation } from '../../../../data/automations/use_automations';
+import { useRuleCatalog } from '../../../../data/rules/use_rule_catalog';
 import {
   createAutomationFormValues,
   type AutomationFormValues,
@@ -87,17 +90,19 @@ export const CreateAutomationFlyout = ({
   const titleId = useGeneratedHtmlId();
   const { euiTheme } = useEuiTheme();
   const createAutomation = useCreateAutomation();
+  const { data: catalog, isComplete } = useRuleCatalog();
+  const completeCatalog = isComplete ? catalog : undefined;
   const update = (changes: Partial<AutomationFormValues>) =>
     setValues((current) => ({ ...current, ...changes }));
   const isDirty = JSON.stringify(values) !== JSON.stringify(initialValues);
-  const saveBlocker = getSaveBlocker(values);
-  const canSave = isDirty && canSaveAutomation(values);
+  const saveBlocker = getSaveBlocker(values, completeCatalog);
+  const canSave = isDirty && canSaveAutomation(values, completeCatalog);
 
   const requestClose = () => (isDirty ? setIsDiscardOpen(true) : onClose());
 
   const save = (isEnabled: boolean) => {
     const { trigger } = values;
-    if (!isTriggerValid(trigger)) return;
+    if (!isTriggerValid(trigger) || saveBlocker) return;
     setShowValidationErrors(true);
     const isNameMissing = !values.name.trim();
     setIsNameInvalid(isNameMissing);
@@ -152,6 +157,14 @@ export const CreateAutomationFlyout = ({
           confirmButtonText={labels.discard}
           buttonColor="danger"
           data-test-subj="automationDiscardModal"
+          cancelButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.KEEP_EDITING_AUTOMATION_DRAFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+          })}
+          confirmButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.DISCARD_AUTOMATION_DRAFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+          })}
         >
           <p>{getDiscardBody(values.name || labels.untitled)}</p>
         </EuiConfirmModal>

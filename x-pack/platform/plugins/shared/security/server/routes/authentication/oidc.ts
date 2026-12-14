@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import type { KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { OIDCAuthenticationProvider, OIDCLogin } from '../../authentication';
@@ -108,20 +108,19 @@ export function defineOIDCRoutes({
         },
       },
       validate: {
-        query: schema.object(
-          {
-            authenticationResponseURI: schema.maybe(schema.uri()),
-            code: schema.maybe(schema.string()),
-            error: schema.maybe(schema.string()),
-            error_description: schema.maybe(schema.string()),
-            error_uri: schema.maybe(schema.uri()),
-            state: schema.maybe(schema.string()),
-          },
-          // The client MUST ignore unrecognized response parameters according to
-          // https://openid.net/specs/openid-connect-core-1_0.html#AuthResponseValidation and
-          // https://tools.ietf.org/html/rfc6749#section-4.1.2.
-          { unknowns: 'allow' }
-        ),
+        // The client MUST ignore unrecognized response parameters according to
+        // https://openid.net/specs/openid-connect-core-1_0.html#AuthResponseValidation and
+        // https://tools.ietf.org/html/rfc6749#section-4.1.2.
+        query: z
+          .object({
+            authenticationResponseURI: z.string().url().optional(),
+            code: z.string().optional(),
+            error: z.string().optional(),
+            error_description: z.string().optional(),
+            error_uri: z.string().url().optional(),
+            state: z.string().optional(),
+          })
+          .passthrough(),
       },
       options: {
         access: 'public',
@@ -179,16 +178,15 @@ export function defineOIDCRoutes({
         },
       },
       validate: {
-        body: schema.object(
-          {
-            iss: schema.uri({ scheme: ['https'] }),
-            login_hint: schema.maybe(schema.string()),
-            target_link_uri: schema.maybe(schema.uri()),
-          },
-          // Other parameters MAY be sent, if defined by extensions. Any parameters used that are not understood MUST
-          // be ignored by the Client according to https://openid.net/specs/openid-connect-core-1_0.html#ThirdPartyInitiatedLogin.
-          { unknowns: 'allow' }
-        ),
+        // Other parameters MAY be sent, if defined by extensions. Any parameters used that are not understood MUST
+        // be ignored by the Client according to https://openid.net/specs/openid-connect-core-1_0.html#ThirdPartyInitiatedLogin.
+        body: z
+          .object({
+            iss: z.url({ protocol: /^https$/ }),
+            login_hint: z.string().optional(),
+            target_link_uri: z.string().url().optional(),
+          })
+          .passthrough(),
       },
       options: {
         access: 'public',
@@ -224,16 +222,15 @@ export function defineOIDCRoutes({
         },
       },
       validate: {
-        query: schema.object(
-          {
-            iss: schema.uri({ scheme: ['https'] }),
-            login_hint: schema.maybe(schema.string()),
-            target_link_uri: schema.maybe(schema.uri()),
-          },
-          // Other parameters MAY be sent, if defined by extensions. Any parameters used that are not understood MUST
-          // be ignored by the Client according to https://openid.net/specs/openid-connect-core-1_0.html#ThirdPartyInitiatedLogin.
-          { unknowns: 'allow' }
-        ),
+        // Other parameters MAY be sent, if defined by extensions. Any parameters used that are not understood MUST
+        // be ignored by the Client according to https://openid.net/specs/openid-connect-core-1_0.html#ThirdPartyInitiatedLogin.
+        query: z
+          .object({
+            iss: z.url({ protocol: /^https$/ }),
+            login_hint: z.string().optional(),
+            target_link_uri: z.string().url().optional(),
+          })
+          .passthrough(),
       },
       options: {
         access: 'public',

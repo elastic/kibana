@@ -17,3 +17,9 @@ export {
   FIELD_PATH_MAP_KEYS,
 } from './src';
 export type { ISavedObjectsClientProvider } from './src';
+export type {
+  SavedObjectsFindResponseWithAcl,
+  SavedObjectsRepositoryFindInternalOptions,
+  SavedObjectsRepositoryGetInternalOptions,
+  SavedObjectWithAcl,
+} from './src/lib/internal_options';

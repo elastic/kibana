@@ -521,8 +521,8 @@ describe('MondayCom', () => {
       expect(mockCallTool).toHaveBeenCalledWith({
         name: 'create_notification',
         arguments: {
-          user_id: 110260364,
-          target_id: 11223344,
+          user_id: '110260364',
+          target_id: '11223344',
           text: 'Task updated',
           target_type: 'Project',
         },

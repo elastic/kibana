@@ -9,10 +9,12 @@ import React, { useRef } from 'react';
 import {
   AppHeader,
   type AppHeaderBadge,
+  type AppHeaderFavoriteAction,
   type AppHeaderMenu,
   type AppHeaderTitle,
 } from '@kbn/app-header';
 import {
+  AGENT_BUILDER_EVENT_TYPES,
   AGENT_BUILDER_UI_EBT,
   DEFAULT_CONVERSATION_TITLE,
   isPrivatelySharedConversation,
@@ -26,8 +28,11 @@ import {
   useConversationReadOnly,
   useHasPersistedConversation,
 } from '../../../hooks/use_conversation';
+import { useIsThread, useThreadParent } from '../../../hooks/threads/use_thread';
 import { useConversationTemplateDisplay } from '../../../hooks/use_conversation_template_display';
+import { useConversationListMutations } from '../../../hooks/use_conversation_list_mutations';
 import { useDownloadConversation } from '../../../hooks/use_download_conversation';
+import { useKibana } from '../../../hooks/use_kibana';
 import { useQueryState } from '../../../hooks/use_query_state';
 import { searchParamNames } from '../../../search_param_names';
 import { ConversationDetailsFlyout } from '../../../../flyout/conversation_details_flyout';
@@ -42,9 +47,13 @@ import { useHeaderPanel, type MenuRunParams } from './use_header_panel';
 
 const ebt = (action: string) => ({ action, detail: 'conversation' });
 
-// The server saves a new chat as "New conversation" until its generated title arrives.
-const getDisplayTitle = (title: string | undefined): string =>
-  !title || title === DEFAULT_CONVERSATION_TITLE ? labels.newChat : title;
+const getUntitledLabel = (isThread: boolean): string =>
+  isThread ? labels.newThread : labels.newChat;
+
+// The server saves a new chat as "New conversation", and a new thread with an empty title, until
+// the generated title arrives.
+const getDisplayTitle = (title: string | undefined, isThread: boolean): string =>
+  !title || title === DEFAULT_CONVERSATION_TITLE ? getUntitledLabel(isThread) : title;
 
 export const ConversationAppHeader: React.FC = () => {
   const { conversation, isLoading } = useConversation();
@@ -55,6 +64,8 @@ export const ConversationAppHeader: React.FC = () => {
     delete: canDelete,
     update_access_control: canUpdateAccessControl,
   } = useConversationPermissions();
+  const isThread = useIsThread();
+  const threadParent = useThreadParent();
   const { conversationActions } = useConversationContext();
   const templateDisplay = useConversationTemplateDisplay();
   const downloadConversation = useDownloadConversation();
@@ -62,6 +73,14 @@ export const ConversationAppHeader: React.FC = () => {
   const [summaryParam, setSummaryParam] = useQueryState<string>(
     searchParamNames.openConversationDetails
   );
+  const {
+    services: { analytics },
+  } = useKibana();
+
+  const { markAsPinned, markAsUnpinned } = useConversationListMutations({
+    routeConversationId: conversation?.id,
+    agentId: conversation?.agent_id ?? '',
+  });
 
   // Open state for each flyout or modal the header opens. Each has its own, so EUI can stack the
   // flyouts. Menu items vanish once the menu closes, so closing returns focus to the menu.
@@ -76,20 +95,24 @@ export const ConversationAppHeader: React.FC = () => {
 
   if (!savedConversation) {
     return (
-      <AppHeader spacing="compact" title={isLoading ? '' : getDisplayTitle(conversation?.title)} />
+      <AppHeader
+        spacing="compact"
+        title={isLoading ? '' : getDisplayTitle(conversation?.title, isThread)}
+      />
     );
   }
 
   const accessControl = normalizeConversationAccessControl(savedConversation.access_control);
-  const canShare = canUpdateAccessControl || isPrivatelySharedConversation(accessControl);
+  const canShare =
+    !isThread && (canUpdateAccessControl || isPrivatelySharedConversation(accessControl));
   const hasTemplate = Boolean(savedConversation.template_id);
   const isSummaryOpen = hasTemplate && summaryParam === 'true';
 
   const title: AppHeaderTitle = canRename
     ? {
-        text: getDisplayTitle(savedConversation.title),
+        text: getDisplayTitle(savedConversation.title, isThread),
         ariaLabel: labels.editTitle,
-        placeholder: labels.newChat,
+        placeholder: getUntitledLabel(isThread),
         onSave: async (nextTitle) => {
           try {
             await conversationActions.renameConversation(savedConversation.id, nextTitle);
@@ -98,14 +121,36 @@ export const ConversationAppHeader: React.FC = () => {
           }
         },
       }
-    : getDisplayTitle(savedConversation.title);
+    : getDisplayTitle(savedConversation.title, isThread);
+
+  const isPinned = Boolean(savedConversation.pinned);
+  const { PIN_CONVERSATION, UNPIN_CONVERSATION } = AGENT_BUILDER_UI_EBT.action.conversationList;
+
+  const favorite: AppHeaderFavoriteAction | undefined = isThread
+    ? undefined
+    : {
+        variant: 'pin',
+        status: isPinned ? 'favorited' : 'unfavorited',
+        onToggle: () => {
+          const togglePin = isPinned ? markAsUnpinned : markAsPinned;
+          togglePin(savedConversation.id);
+
+          analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.UiClick, {
+            ebt_element: AGENT_BUILDER_UI_EBT.element.pageContent,
+            ebt_action: isPinned ? UNPIN_CONVERSATION : PIN_CONVERSATION,
+            element_kind: 'button',
+          });
+        },
+      };
+
+  const visibilityBadge: AppHeaderBadge = {
+    label: getConversationVisibilityLabel(savedConversation.access_control),
+    color: isPublicConversation(savedConversation.access_control) ? 'hollow' : 'default',
+    'data-test-subj': 'agentBuilderConversationVisibilityBadge',
+  };
 
   const badges: AppHeaderBadge[] = [
-    {
-      label: getConversationVisibilityLabel(savedConversation.access_control),
-      color: isPublicConversation(savedConversation.access_control) ? 'hollow' : 'default',
-      'data-test-subj': 'agentBuilderConversationVisibilityBadge',
-    },
+    ...(isThread ? [] : [visibilityBadge]),
     ...(templateDisplay
       ? [
           {
@@ -134,15 +179,19 @@ export const ConversationAppHeader: React.FC = () => {
             },
           ]
         : []),
-      {
-        id: 'chatDetails',
-        label: labels.chatDetails,
-        iconType: 'info',
-        overflow: true,
-        testId: 'agentBuilderConversationChatDetailsButton',
-        ebt: ebt(AGENT_BUILDER_UI_EBT.action.conversation.OPEN_TITLE_MENU),
-        run: chatDetails.open,
-      },
+      ...(isThread
+        ? []
+        : [
+            {
+              id: 'chatDetails',
+              label: labels.chatDetails,
+              iconType: 'info',
+              overflow: true as const,
+              testId: 'agentBuilderConversationChatDetailsButton',
+              ebt: ebt(AGENT_BUILDER_UI_EBT.action.conversation.OPEN_TITLE_MENU),
+              run: chatDetails.open,
+            },
+          ]),
       {
         id: 'activityLog',
         label: labels.activityLog,
@@ -164,7 +213,7 @@ export const ConversationAppHeader: React.FC = () => {
         ebt: ebt(AGENT_BUILDER_UI_EBT.action.conversation.DOWNLOAD_CONVERSATION),
         run: downloadConversation,
       },
-      ...(canDelete
+      ...(!isThread && canDelete
         ? [
             {
               id: 'delete',
@@ -203,6 +252,8 @@ export const ConversationAppHeader: React.FC = () => {
         key={savedConversation.id}
         spacing="compact"
         title={title}
+        back={threadParent ? { href: threadParent.href, label: threadParent.title } : undefined}
+        favorite={favorite}
         badges={badges}
         menu={menu}
       />

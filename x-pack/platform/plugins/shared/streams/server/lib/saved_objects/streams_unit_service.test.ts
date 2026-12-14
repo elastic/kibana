@@ -25,9 +25,12 @@ import { StreamsUnitService } from './streams_unit_service';
 import { createConfigDistributorClient } from '../unit_config/config_distributor_client';
 import { createEncryptionKeyStore } from '../unit_config/encryption_key_store';
 import { createCredentialPreparer } from '../unit_config/seal_credentials';
+import { createRemoteDestinationProbe } from '../unit_config/remote_destination_probe';
 import type {
   PrepareUnitCredentials,
+  ProbeRemoteDestination,
   PublishUnitConfig,
+  RemoteProbeResult,
   StoredUnitCredential,
   UnitCredential,
   ValidateUnitConfig,
@@ -119,6 +122,7 @@ const createService = ({
   encryptedSavedObjectsClient,
   canEncrypt = true,
   logger = loggerMock.create(),
+  probeRemoteDestination,
 }: {
   soClient: ReturnType<typeof savedObjectsClientMock.create>;
   publishUnit?: PublishUnitConfig;
@@ -127,6 +131,7 @@ const createService = ({
   encryptedSavedObjectsClient?: EncryptedSavedObjectsClient;
   canEncrypt?: boolean;
   logger?: Logger;
+  probeRemoteDestination?: ProbeRemoteDestination;
 }) => {
   return new StreamsUnitService({
     soClient,
@@ -136,6 +141,7 @@ const createService = ({
     prepareCredentials: prepareCredentials ?? undefined,
     encryptedSavedObjectsClient,
     canEncrypt,
+    probeRemoteDestination,
   });
 };
 
@@ -150,7 +156,13 @@ describe('StreamsUnitService', () => {
     const soClient = createSoClient();
     soClient.get.mockImplementation(async (type: string) => {
       if (type === 'streams-configuration') {
-        return storedConfiguration;
+        return {
+          ...storedConfiguration,
+          attributes: {
+            ...storedConfiguration.attributes,
+            first_published_at: '2026-12-01T10:00:00.000Z',
+          },
+        };
       }
       return asSavedObject<StreamsUiMetadataSavedObjectAttributes>(
         'streams-ui-metadata',
@@ -168,6 +180,7 @@ describe('StreamsUnitService', () => {
     expect(response).toEqual({
       unit,
       ui_metadata: { nodes: { 'otlp-input': { x: 1, y: 2 } } },
+      metadata: { first_published_at: '2026-12-01T10:00:00.000Z' },
     });
     expect(response).not.toHaveProperty('secrets');
     expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
@@ -196,6 +209,194 @@ describe('StreamsUnitService', () => {
     await expect(service.getUnitOrEmpty('default')).resolves.toEqual({
       unit: { sources: [], destinations: [], pipelines: [] },
       ui_metadata: {},
+    });
+  });
+
+  it('has no first publish time for a unit stored before the attribute existed', async () => {
+    const soClient = createSoClient();
+    soClient.get.mockImplementation(async (type: string) => {
+      if (type === 'streams-configuration') {
+        return storedConfiguration;
+      }
+      throw notFoundError;
+    });
+
+    const response = await createService({ soClient }).getUnit('default');
+
+    expect(response.metadata.first_published_at).toBeUndefined();
+  });
+
+  describe('first publish time', () => {
+    const firstPublishedAt = '2026-12-02T09:00:00.000Z';
+    const earlierPublishedAt = '2026-11-20T08:00:00.000Z';
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date(firstPublishedAt) });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    /** A client where the unit is stored once it has been written, as `existing` before. */
+    const createSoClientForSave = (
+      existing: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined,
+      order: string[] = []
+    ) => {
+      let written: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined;
+      const soClient = createSoClient();
+      soClient.get.mockImplementation(async (type: string) => {
+        const stored = written ?? existing;
+        if (type === 'streams-configuration' && stored) {
+          return stored;
+        }
+        throw notFoundError;
+      });
+      soClient.create.mockImplementation(async (type: string, attributes) => {
+        order.push(`create:${type}`);
+        if (type === 'streams-configuration') {
+          written = {
+            ...asSavedObject<StreamsConfigurationSavedObjectAttributes>(
+              type,
+              attributes as StreamsConfigurationSavedObjectAttributes
+            ),
+            version: 'v1',
+          };
+        }
+        return asSavedObject(type, attributes);
+      });
+      soClient.update.mockImplementation(async () => {
+        order.push('update');
+        return {} as never;
+      });
+      return soClient;
+    };
+
+    const save = (service: StreamsUnitService) =>
+      service.upsertUnit({ unitId: 'default', unit, ui_metadata: {}, secrets });
+
+    it('is stamped with a partial update once the first publish succeeds', async () => {
+      const order: string[] = [];
+      const soClient = createSoClientForSave(undefined, order);
+      const publishUnit = jest.fn().mockImplementation(async () => {
+        order.push('publish');
+      });
+
+      await save(createService({ soClient, publishUnit }));
+
+      expect(order.slice(0, 3)).toEqual(['create:streams-configuration', 'publish', 'update']);
+      expect(soClient.update).toHaveBeenCalledWith(
+        'streams-configuration',
+        'default',
+        { first_published_at: firstPublishedAt },
+        { version: 'v1' }
+      );
+      expect(soClient.create).toHaveBeenNthCalledWith(
+        1,
+        'streams-configuration',
+        expect.not.objectContaining({ first_published_at: expect.anything() }),
+        expect.anything()
+      );
+    });
+
+    it('is stamped when the first save replaces a key-only document', async () => {
+      const keyOnly = asSavedObject<StreamsConfigurationSavedObjectAttributes>(
+        'streams-configuration',
+        {
+          unit_id: 'default',
+          unit: { sources: [], destinations: [], pipelines: [] },
+          secrets: {},
+          key_only: true,
+        },
+        { id: 'default' }
+      );
+      const soClient = createSoClientForSave(keyOnly);
+
+      await save(createService({ soClient, publishUnit: jest.fn().mockResolvedValue(undefined) }));
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        'streams-configuration',
+        'default',
+        { first_published_at: firstPublishedAt },
+        expect.anything()
+      );
+    });
+
+    it('is not stamped when the publish fails', async () => {
+      const soClient = createSoClientForSave(undefined);
+      const publishUnit = jest.fn().mockRejectedValue(new Error('distributor down'));
+
+      await expect(save(createService({ soClient, publishUnit }))).rejects.toThrow(
+        'distributor down'
+      );
+
+      expect(soClient.update).not.toHaveBeenCalled();
+    });
+
+    it('is kept by a later save, which does not stamp again', async () => {
+      const stored = asSavedObject<StreamsConfigurationSavedObjectAttributes>(
+        'streams-configuration',
+        { ...storedConfiguration.attributes, first_published_at: earlierPublishedAt },
+        { references: storedConfiguration.references }
+      );
+      const soClient = createSoClientForSave(stored);
+
+      await save(createService({ soClient, publishUnit: jest.fn().mockResolvedValue(undefined) }));
+
+      expect(soClient.create).toHaveBeenNthCalledWith(
+        1,
+        'streams-configuration',
+        expect.objectContaining({ first_published_at: earlierPublishedAt }),
+        expect.anything()
+      );
+      expect(soClient.update).not.toHaveBeenCalled();
+    });
+
+    it('is stamped on the next save for a unit stored before the attribute existed', async () => {
+      const soClient = createSoClientForSave(storedConfiguration);
+
+      await save(createService({ soClient, publishUnit: jest.fn().mockResolvedValue(undefined) }));
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        'streams-configuration',
+        'default',
+        { first_published_at: firstPublishedAt },
+        expect.anything()
+      );
+    });
+
+    it('is restored with the previous configuration when a later publish fails', async () => {
+      const stored = asSavedObject<StreamsConfigurationSavedObjectAttributes>(
+        'streams-configuration',
+        { ...storedConfiguration.attributes, first_published_at: earlierPublishedAt },
+        { references: storedConfiguration.references }
+      );
+      const soClient = createSoClientForSave(stored);
+      const publishUnit = jest.fn().mockRejectedValue(new Error('distributor down'));
+
+      await expect(save(createService({ soClient, publishUnit }))).rejects.toThrow(
+        'distributor down'
+      );
+
+      expect(soClient.create).toHaveBeenLastCalledWith(
+        'streams-configuration',
+        expect.objectContaining({ first_published_at: earlierPublishedAt }),
+        expect.anything()
+      );
+    });
+
+    it('does not fail the save when stamping fails, and logs it', async () => {
+      const logger = loggerMock.create();
+      const soClient = createSoClientForSave(undefined);
+      soClient.update.mockRejectedValue(new Error('saved object write failed'));
+
+      await expect(
+        save(
+          createService({ soClient, logger, publishUnit: jest.fn().mockResolvedValue(undefined) })
+        )
+      ).resolves.toBeDefined();
+
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('first published'));
     });
   });
 
@@ -710,6 +911,354 @@ describe('StreamsUnitService', () => {
     ).resolves.toEqual({ compiled_config: 'receivers: {}' });
   });
 
+  describe('fixed index check', () => {
+    const localUnit = (logsIndex: string): StreamsUnit.Configuration => ({
+      ...unit,
+      destinations: [
+        {
+          id: 'es-local',
+          type: 'elasticsearch',
+          supported_telemetry: ['logs'],
+          config: [
+            { name: 'api_key', value: { credential: 'es-local-api-key' } },
+            { name: 'index', value: logsIndex },
+          ],
+        },
+      ],
+    });
+    const localSecrets: StreamsUnit.Secrets = { 'es-local-api-key': 'local-key' };
+
+    const soClientWith = (storedUnit?: StreamsUnit.Configuration) => {
+      const soClient = createSoClient();
+      soClient.get.mockImplementation(async (type: string) => {
+        if (type === 'streams-configuration' && storedUnit) {
+          return asSavedObject<StreamsConfigurationSavedObjectAttributes>(type, {
+            unit_id: 'default',
+            unit: storedUnit,
+            secrets: localSecrets,
+          });
+        }
+        throw notFoundError;
+      });
+      soClient.create.mockImplementation(async (type: string, attributes) =>
+        asSavedObject(type, attributes)
+      );
+      return soClient;
+    };
+
+    it('rejects a fixed index that is not an otel data stream name and stores nothing', async () => {
+      const soClient = soClientWith();
+      const validateUnit = jest.fn().mockResolvedValue({});
+      const service = createService({ soClient, validateUnit });
+
+      await expect(
+        service.upsertUnit({
+          unitId: 'default',
+          unit: localUnit('logs-billing-default'),
+          secrets: localSecrets,
+        })
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        message:
+          'Destination [es-local] writes logs to [logs-billing-default], which is not shaped logs-<dataset>.otel-<namespace> (for example logs-billing.otel-default). Only those data streams have the OpenTelemetry index templates.',
+      });
+      expect(validateUnit).not.toHaveBeenCalled();
+      expect(soClient.create).not.toHaveBeenCalled();
+    });
+
+    it('saves an otel data stream name', async () => {
+      const soClient = soClientWith();
+      const service = createService({ soClient });
+
+      await service.upsertUnit({
+        unitId: 'default',
+        unit: localUnit('logs-billing.otel-default'),
+        secrets: localSecrets,
+      });
+
+      expect(soClient.create).toHaveBeenCalled();
+    });
+
+    it('keeps saving a stored unit whose fixed index did not change', async () => {
+      const soClient = soClientWith(localUnit('logs-billing-default'));
+      const service = createService({ soClient });
+
+      await service.upsertUnit({
+        unitId: 'default',
+        unit: localUnit('logs-billing-default'),
+        secrets: {},
+      });
+
+      expect(soClient.create).toHaveBeenCalled();
+    });
+  });
+
+  describe('remote destination check', () => {
+    type Destination = StreamsUnit.Configuration['destinations'][number];
+
+    const REMOTE_KEY = 'SECRET-KEY-VALUE';
+
+    const remoteDestination = (
+      id = 'remote-1',
+      endpoint = 'https://abc.elastic.cloud'
+    ): Destination => ({
+      id,
+      type: 'remote_elasticsearch',
+      supported_telemetry: ['logs'],
+      config: [
+        { name: 'endpoint', value: endpoint },
+        { name: 'api_key', value: { credential: `${id}-api-key` } },
+      ],
+    });
+
+    const unitWith = (destinations: Destination[]): StreamsUnit.Configuration => ({
+      ...unit,
+      destinations,
+    });
+
+    const remoteUnit = unitWith([remoteDestination()]);
+    const remoteSecrets: StreamsUnit.Secrets = { 'remote-1-api-key': REMOTE_KEY };
+
+    const storedWith = (
+      storedUnit: StreamsUnit.Configuration,
+      storedSecrets: StreamsUnit.Secrets
+    ) =>
+      asSavedObject<StreamsConfigurationSavedObjectAttributes>('streams-configuration', {
+        unit_id: 'default',
+        unit: storedUnit,
+        secrets: storedSecrets,
+      });
+
+    const soClientWith = (stored?: SavedObject<StreamsConfigurationSavedObjectAttributes>) => {
+      const soClient = createSoClient();
+      soClient.get.mockImplementation(async (type: string) => {
+        if (type === 'streams-configuration' && stored) {
+          return stored;
+        }
+        throw notFoundError;
+      });
+      soClient.create.mockImplementation(async (type: string, attributes) =>
+        asSavedObject(type, attributes)
+      );
+      return soClient;
+    };
+
+    const probeReturning = (result: RemoteProbeResult) =>
+      jest.fn<Promise<RemoteProbeResult>, Parameters<ProbeRemoteDestination>>(async () => result);
+
+    it('checks a new remote with its key before validating', async () => {
+      const probe = probeReturning({ outcome: 'ok' });
+      const validateUnit = jest.fn().mockResolvedValue({});
+      const service = createService({
+        soClient: soClientWith(),
+        validateUnit,
+        probeRemoteDestination: probe,
+      });
+
+      await service.upsertUnit({ unitId: 'default', unit: remoteUnit, secrets: remoteSecrets });
+
+      expect(probe).toHaveBeenCalledTimes(1);
+      expect(probe).toHaveBeenCalledWith({
+        endpoint: 'https://abc.elastic.cloud',
+        apiKey: REMOTE_KEY,
+      });
+      expect(probe.mock.invocationCallOrder[0]).toBeLessThan(
+        validateUnit.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('rejects the save and stores nothing when the check rejects', async () => {
+      const soClient = soClientWith();
+      const validateUnit = jest.fn().mockResolvedValue({});
+      const service = createService({
+        soClient,
+        validateUnit,
+        probeRemoteDestination: probeReturning({ outcome: 'rejected', message: 'nope' }),
+      });
+
+      await expect(
+        service.upsertUnit({ unitId: 'default', unit: remoteUnit, secrets: remoteSecrets })
+      ).rejects.toMatchObject({ message: 'nope', statusCode: 400 });
+      expect(validateUnit).not.toHaveBeenCalled();
+      expect(soClient.create).not.toHaveBeenCalled();
+    });
+
+    it('saves and reports an unverified remote', async () => {
+      const soClient = soClientWith();
+      const service = createService({
+        soClient,
+        probeRemoteDestination: probeReturning({
+          outcome: 'unverified',
+          reason: 'unexpected_status',
+          status: 503,
+        }),
+      });
+
+      const result = await service.upsertUnit({
+        unitId: 'default',
+        unit: remoteUnit,
+        secrets: remoteSecrets,
+      });
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          remote_destinations_unverified: [
+            {
+              destination_id: 'remote-1',
+              host: 'abc.elastic.cloud',
+              reason: 'unexpected_status',
+              status: 503,
+            },
+          ],
+        })
+      );
+      expect(soClient.create).toHaveBeenCalledWith(
+        'streams-configuration',
+        expect.anything(),
+        expect.anything()
+      );
+    });
+
+    it('checks an edited endpoint with the stored key', async () => {
+      const probe = probeReturning({ outcome: 'ok' });
+      const service = createService({
+        soClient: soClientWith(storedWith(remoteUnit, remoteSecrets)),
+        probeRemoteDestination: probe,
+      });
+
+      await service.upsertUnit({
+        unitId: 'default',
+        unit: unitWith([remoteDestination('remote-1', 'https://def.elastic.cloud')]),
+        secrets: undefined,
+      });
+
+      expect(probe).toHaveBeenCalledWith({
+        endpoint: 'https://def.elastic.cloud',
+        apiKey: REMOTE_KEY,
+      });
+    });
+
+    it('does not check an unchanged remote on an unrelated save', async () => {
+      const probe = probeReturning({ outcome: 'ok' });
+      const service = createService({
+        soClient: soClientWith(storedWith(remoteUnit, remoteSecrets)),
+        probeRemoteDestination: probe,
+      });
+
+      await service.upsertUnit({
+        unitId: 'default',
+        unit: unitWith([
+          remoteDestination(),
+          {
+            id: 'es-local',
+            type: 'elasticsearch',
+            supported_telemetry: ['logs'],
+            config: [{ name: 'api_key', value: { credential: 'es-local-api-key' } }],
+          },
+        ]),
+        secrets: { 'es-local-api-key': 'local-key' },
+      });
+
+      expect(probe).not.toHaveBeenCalled();
+    });
+
+    it('rejects a save with more than 10 new or changed remotes without checking any', async () => {
+      const soClient = soClientWith();
+      const probe = probeReturning({ outcome: 'ok' });
+      const ids = Array.from({ length: 11 }, (_, index) => `remote-${index}`);
+      const service = createService({ soClient, probeRemoteDestination: probe });
+
+      await expect(
+        service.upsertUnit({
+          unitId: 'default',
+          unit: unitWith(ids.map((id) => remoteDestination(id))),
+          secrets: Object.fromEntries(ids.map((id) => [`${id}-api-key`, REMOTE_KEY])),
+        })
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        message:
+          'At most 10 new or changed remote Elasticsearch destinations can be checked in one save.',
+      });
+      expect(probe).not.toHaveBeenCalled();
+      expect(soClient.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a 401 end to end with the real probe', async () => {
+      const logger = loggerMock.create();
+      const soClient = soClientWith();
+      const fetchImpl = jest.fn().mockResolvedValue({ status: 401, text: async () => '' });
+      const service = createService({
+        soClient,
+        logger,
+        probeRemoteDestination: createRemoteDestinationProbe({ fetchImpl }),
+      });
+
+      const error = await service
+        .upsertUnit({ unitId: 'default', unit: remoteUnit, secrets: remoteSecrets })
+        .then(
+          () => undefined,
+          (rejection: StatusError) => rejection
+        );
+
+      expect(error).toMatchObject({
+        statusCode: 400,
+        message:
+          'abc.elastic.cloud rejected the API key (HTTP 401). Check that the key is valid and has not expired.',
+      });
+      expect(soClient.create).not.toHaveBeenCalled();
+      expect(fetchImpl).toHaveBeenCalledWith(
+        'https://abc.elastic.cloud/_prometheus/api/v1/write',
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: `ApiKey ${REMOTE_KEY}` }),
+        })
+      );
+      expect(JSON.stringify({ message: error?.message, ...error })).not.toContain(REMOTE_KEY);
+      expect(JSON.stringify(loggerMock.collect(logger))).not.toContain(REMOTE_KEY);
+    });
+
+    it('rejects a key with a newline end to end without sending a request', async () => {
+      const logger = loggerMock.create();
+      const soClient = soClientWith();
+      const fetchImpl = jest.fn();
+      const service = createService({
+        soClient,
+        logger,
+        probeRemoteDestination: createRemoteDestinationProbe({ fetchImpl }),
+      });
+
+      const error = await service
+        .upsertUnit({
+          unitId: 'default',
+          unit: remoteUnit,
+          secrets: { 'remote-1-api-key': `${REMOTE_KEY}\n` },
+        })
+        .then(
+          () => undefined,
+          (rejection: StatusError) => rejection
+        );
+
+      expect(error).toMatchObject({
+        statusCode: 400,
+        message:
+          'The API key contains characters that cannot be sent in an HTTP header. Paste the key again.',
+      });
+      expect(soClient.create).not.toHaveBeenCalled();
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(JSON.stringify({ message: error?.message, ...error })).not.toContain(REMOTE_KEY);
+      expect(JSON.stringify(loggerMock.collect(logger))).not.toContain(REMOTE_KEY);
+    });
+
+    it('republishUnit never checks', async () => {
+      const probe = probeReturning({ outcome: 'ok' });
+      const soClient = soClientWith(storedWith(remoteUnit, remoteSecrets));
+      const service = createService({ soClient, probeRemoteDestination: probe });
+
+      await service.republishUnit('default');
+
+      expect(probe).not.toHaveBeenCalled();
+    });
+  });
+
   describe('sealed credential cache', () => {
     const storedWithCache = (
       sealedCredentials: StoredUnitCredential[],
@@ -726,7 +1275,7 @@ describe('StreamsUnitService', () => {
     const decryptingClient = (stored: SavedObject<StreamsConfigurationSavedObjectAttributes>) =>
       ({
         getDecryptedAsInternalUser: jest.fn().mockResolvedValue(stored),
-      } as unknown as EncryptedSavedObjectsClient);
+      }) as unknown as EncryptedSavedObjectsClient;
 
     it('persists the prepared blobs next to the secrets', async () => {
       const soClient = createSoClient();
@@ -845,7 +1394,7 @@ describe('StreamsUnitService', () => {
 
       const response = await service.getUnit('default');
 
-      expect(Object.keys(response).sort()).toEqual(['ui_metadata', 'unit']);
+      expect(Object.keys(response).sort()).toEqual(['metadata', 'ui_metadata', 'unit']);
       expect(JSON.stringify(response)).not.toContain('sealed');
     });
   });
@@ -895,7 +1444,7 @@ describe('StreamsUnitService', () => {
     const decrypting = (stored: SavedObject<StreamsConfigurationSavedObjectAttributes>) =>
       ({
         getDecryptedAsInternalUser: jest.fn().mockResolvedValue(stored),
-      } as unknown as EncryptedSavedObjectsClient);
+      }) as unknown as EncryptedSavedObjectsClient;
 
     // `get` is the version re-read before the PUT; `create` answers a write with version v2.
     const soClientAt = (currentVersion: string) => {
@@ -1036,6 +1585,45 @@ describe('StreamsUnitService', () => {
         unit,
         credentials: sealedFor(['es-prod']),
       });
+    });
+
+    it('keeps the first publish time of the unit when a blob was re-sealed', async () => {
+      const soClient = soClientAt('v2');
+
+      const service = createService({
+        soClient,
+        publishUnit: jest.fn(),
+        encryptedSavedObjectsClient: decrypting(
+          storedAt(oldKidBlobs, { first_published_at: '2026-11-20T08:00:00.000Z' })
+        ),
+      });
+
+      await expect(service.republishUnit('default')).resolves.toBe('resealed');
+
+      expect(soClient.create).toHaveBeenCalledWith(
+        'streams-configuration',
+        expect.objectContaining({ first_published_at: '2026-11-20T08:00:00.000Z' }),
+        expect.anything()
+      );
+    });
+
+    it('does not give a re-sealed unit a first publish time it never had', async () => {
+      const soClient = soClientAt('v2');
+
+      const service = createService({
+        soClient,
+        publishUnit: jest.fn(),
+        encryptedSavedObjectsClient: decrypting(storedAt(oldKidBlobs)),
+      });
+
+      await expect(service.republishUnit('default')).resolves.toBe('resealed');
+
+      expect(soClient.create).toHaveBeenCalledWith(
+        'streams-configuration',
+        expect.not.objectContaining({ first_published_at: expect.anything() }),
+        expect.anything()
+      );
+      expect(soClient.update).not.toHaveBeenCalled();
     });
 
     it('re-seals a document stored without a blob cache', async () => {

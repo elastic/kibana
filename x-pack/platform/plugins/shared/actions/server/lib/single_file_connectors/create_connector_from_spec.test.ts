@@ -54,7 +54,7 @@ describe('createConnectorTypeFromSpec', () => {
       },
       test: overrides.test ?? { handler: jest.fn(), enabled: false },
       ...overrides,
-    } as ConnectorSpec);
+    }) as ConnectorSpec;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -170,14 +170,14 @@ describe('createConnectorTypeFromSpec', () => {
     expect(connectorType.sandboxSupportedAuthTypes).toEqual(['api_key_header', 'basic']);
   });
 
-  it('registers the shipped New Relic spec as sandbox capable for the API key header auth type', () => {
+  it('registers the shipped New Relic spec with no sandbox supported auth types', () => {
     const connectorType = createConnectorTypeFromSpec(connectorsSpecs.NewRelic, mockActionsPlugin);
-    expect(connectorType.sandboxSupportedAuthTypes).toEqual(['api_key_header']);
+    expect(connectorType.sandboxSupportedAuthTypes).toEqual([]);
   });
 
-  it('registers the shipped Rootly spec as sandbox capable for the bearer auth type', () => {
+  it('registers the shipped Rootly spec with no sandbox supported auth types', () => {
     const connectorType = createConnectorTypeFromSpec(connectorsSpecs.Rootly, mockActionsPlugin);
-    expect(connectorType.sandboxSupportedAuthTypes).toEqual(['bearer']);
+    expect(connectorType.sandboxSupportedAuthTypes).toEqual([]);
   });
 
   it('sets description from metadata.description', () => {
@@ -715,6 +715,16 @@ describe('createConnectorTypeFromSpec', () => {
 
       expect(() => createConnectorTypeFromSpec(spec, mockActionsPlugin)).toThrow(
         TEST_CONNECTOR_SUB_ACTION
+      );
+    });
+
+    it('throws when the spec config schema defines the reserved outboundEnabled key', () => {
+      const spec = createMockSpec({
+        schema: z4.object({ outboundEnabled: z4.boolean().optional() }),
+      });
+
+      expect(() => createConnectorTypeFromSpec(spec, mockActionsPlugin)).toThrow(
+        `Connector spec "${spec.metadata.id}" defines a reserved config key "outboundEnabled".`
       );
     });
 

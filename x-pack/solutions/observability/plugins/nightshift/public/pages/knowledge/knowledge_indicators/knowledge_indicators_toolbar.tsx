@@ -15,8 +15,11 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { getEbtProps } from '@kbn/ebt-click';
 import type { KnowledgeIndicator } from '@kbn/nightshift-ai';
 import React from 'react';
+import { useIsMobile } from '../../../hooks/use_is_mobile';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { TableTitle } from './components/table_title';
 import { KnowledgeIndicatorsTypeFilter } from './components/knowledge_indicators_type_filter';
 import { KnowledgeIndicatorsSubtypeFilter } from './components/knowledge_indicators_subtype_filter';
@@ -39,6 +42,10 @@ import {
 const searchBarStyle = css`
   width: 100%;
   min-height: 44px;
+`;
+
+const mobileSearchItemStyle = css`
+  min-width: 200px;
 `;
 
 interface KnowledgeIndicatorsToolbarProps {
@@ -110,10 +117,18 @@ export function KnowledgeIndicatorsToolbar({
   onDeleteSelected,
   canManage,
 }: KnowledgeIndicatorsToolbarProps) {
+  const isMobile = useIsMobile();
+
   return (
     <>
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} css={searchBarStyle}>
-        <EuiFlexItem>
+      <EuiFlexGroup
+        gutterSize="s"
+        alignItems="center"
+        responsive={false}
+        wrap={isMobile}
+        css={searchBarStyle}
+      >
+        <EuiFlexItem css={isMobile ? mobileSearchItemStyle : undefined}>
           <EuiFieldSearch
             data-test-subj="significantEventsAppKnowledgeIndicatorsToolbarFieldSearch"
             fullWidth
@@ -214,6 +229,10 @@ export function KnowledgeIndicatorsToolbar({
               <EuiFlexItem grow={false}>
                 <EuiButtonEmpty
                   data-test-subj="significantEventsAppKnowledgeIndicatorsToolbarRestoreButton"
+                  {...getEbtProps({
+                    action: NIGHTSHIFT_EBT_ACTIONS.BULK_RESTORE_KNOWLEDGE_INDICATORS,
+                    element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATORS_TOOLBAR,
+                  })}
                   iconType="eye"
                   size="xs"
                   aria-label={RESTORE_SELECTED_LABEL}
@@ -230,6 +249,10 @@ export function KnowledgeIndicatorsToolbar({
                 <EuiToolTip content={activityBlockTooltip}>
                   <EuiButtonEmpty
                     data-test-subj="significantEventsAppKnowledgeIndicatorsToolbarPromoteButton"
+                    {...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.BULK_PROMOTE_KNOWLEDGE_INDICATORS,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATORS_TOOLBAR,
+                    })}
                     iconType="plusCircle"
                     size="xs"
                     isDisabled={
@@ -250,6 +273,10 @@ export function KnowledgeIndicatorsToolbar({
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty
                 data-test-subj="significantEventsAppKnowledgeIndicatorsToolbarDeleteButton"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.BULK_DELETE_KNOWLEDGE_INDICATORS,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATORS_TOOLBAR,
+                })}
                 iconType="trash"
                 color="danger"
                 size="xs"
@@ -282,6 +309,10 @@ function BulkExcludeButton({
   const button = (
     <EuiButtonEmpty
       data-test-subj="significantEventsAppBulkExcludeButtonButton"
+      {...getEbtProps({
+        action: NIGHTSHIFT_EBT_ACTIONS.BULK_EXCLUDE_KNOWLEDGE_INDICATORS,
+        element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATORS_TOOLBAR,
+      })}
       iconType="eyeSlash"
       color="warning"
       size="xs"

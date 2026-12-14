@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import type {
-  ImpactEntityTarget,
-  RegisterFlyoutGroupedAttachment,
-} from '@kbn/agentic-investigations-common';
+import type { RegisterFlyoutGroupedAttachment } from '@kbn/agentic-investigations-common';
+import type { ImpactEntityTarget } from '@kbn/agentic-investigations-impact';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import type { ComponentType } from 'react';
@@ -63,6 +61,10 @@ export interface AgenticInvestigationsPublicPluginSetup {
 /** Opens the entity flyout for one impacted entity. Supplied by the solution that owns the flyout. */
 export type ImpactEntityOpener = (entity: ImpactEntityTarget) => void;
 
+export type InvestigationOverviewCallout = ComponentType<{
+  investigationId: string;
+}>;
+
 /** A flyout a solution registers for the alerts of one `source`. */
 export interface AlertFlyoutRegistration {
   Component: ComponentType<AlertFlyoutProps>;
@@ -90,6 +92,11 @@ export interface AgenticInvestigationsPublicPluginStart {
    * plugin's start, so the overview reads it when a row is clicked rather than at registration.
    */
   registerImpactEntityOpener: (opener: ImpactEntityOpener) => void;
+  /** Registers the callout shown in the investigation overview for this agent. */
+  registerInvestigationOverviewCallout: (
+    agentId: string,
+    callout: InvestigationOverviewCallout
+  ) => () => void;
   /**
    * The investigation card the `investigation` template's brief card renders, for a solution
    * that lists investigations from the query API itself. Loaded on first render.

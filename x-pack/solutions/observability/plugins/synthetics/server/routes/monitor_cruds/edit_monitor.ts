@@ -134,7 +134,7 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
 
       const maintenanceWindowRefs = formattedConfig?.[ConfigKey.MAINTENANCE_WINDOWS];
       const maintenanceWindows = maintenanceWindowRefs?.length
-        ? (await routeContext.syntheticsMonitorClient.getMaintenanceWindows(spaceId)) ?? []
+        ? ((await routeContext.syntheticsMonitorClient.getMaintenanceWindows(spaceId)) ?? [])
         : [];
 
       editedMonitor = await editMonitorAPI.normalizeMonitor(
@@ -143,6 +143,22 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
         previousMonitor.attributes.locations,
         maintenanceWindows
       );
+
+      // When the caller explicitly provides a namespace we honor it verbatim (even `default`),
+      // but still validate it. Omitting it keeps the previous monitor's namespace. See issue #221335.
+      const isNamespaceProvided =
+        (monitor as CreateMonitorPayLoad)[ConfigKey.NAMESPACE] !== undefined;
+      if (isNamespaceProvided) {
+        try {
+          (editedMonitor as MonitorFields)[ConfigKey.NAMESPACE] =
+            editMonitorAPI.getMonitorNamespace(
+              (editedMonitor as MonitorFields)[ConfigKey.NAMESPACE],
+              true
+            );
+        } catch (namespaceError) {
+          return response.badRequest({ body: { message: namespaceError.message } });
+        }
+      }
 
       const validationResult = validateMonitor(
         editedMonitor as MonitorFields,

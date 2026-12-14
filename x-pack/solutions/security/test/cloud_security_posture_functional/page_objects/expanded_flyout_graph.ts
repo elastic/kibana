@@ -22,8 +22,8 @@ const {
   GRAPH_NODE_POPOVER_SHOW_ENTITY_DETAILS_ITEM_ID,
   GRAPH_NODE_POPOVER_SHOW_GROUPED_ENTITIES_ITEM_ID,
   GRAPH_NODE_POPOVER_SHOW_ENTITY_RELATIONSHIPS_ITEM_ID,
-  GRAPH_LABEL_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID,
-  GRAPH_LABEL_EXPAND_POPOVER_SHOW_EVENT_DETAILS_ITEM_ID,
+  GRAPH_EVENT_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID,
+  GRAPH_EVENT_EXPAND_POPOVER_SHOW_EVENT_DETAILS_ITEM_ID,
   GRAPH_ACTIONS_TOGGLE_SEARCH_ID,
   GRAPH_ACTIONS_INVESTIGATE_IN_TIMELINE_ID,
   GRAPH_CONTROL_FIT_TO_VIEW_TEST_ID,
@@ -41,6 +41,8 @@ const {
   GROUPED_ITEM_TEST_ID,
   GROUPED_ITEM_ACTOR_TEST_ID,
   GROUPED_ITEM_TARGET_TEST_ID,
+  GROUPED_ITEM_IP_TEST_ID,
+  GROUPED_ITEM_GEO_TEST_ID,
   GROUPED_NODE_PREVIEW_PANEL_CONTENT_BODY_TEST_ID,
   NETWORK_FLYOUT_HEADER_TEXT_TEST_ID,
   FLYOUT_CLOSE_BUTTON_TEST_ID,
@@ -135,7 +137,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   /**
    * Finds toolbar buttons belonging to a specific node, matching any of the given test subjects.
    *
-   * Label nodes render their toolbar via a ReactFlow NodeToolbar portal
+   * Event nodes render their toolbar via a ReactFlow NodeToolbar portal
    * (`.react-flow__node-toolbar[data-id="..."]`).
    * Entity nodes render their toolbar as an absolutely-positioned div inside the node element
    * (`.react-flow__node[data-id="..."]`) — no portal is used.
@@ -232,7 +234,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   async showEventsOfSameAction(nodeId: string): Promise<void> {
     await this.clickOnNodeToolbarItem(
       nodeId,
-      GRAPH_LABEL_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID
+      GRAPH_EVENT_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID
     );
     await this.pageObjects.header.waitUntilLoadingHasFinished();
   }
@@ -240,7 +242,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   async showEventOrAlertDetails(nodeId: string): Promise<void> {
     await this.clickOnNodeToolbarItem(
       nodeId,
-      GRAPH_LABEL_EXPAND_POPOVER_SHOW_EVENT_DETAILS_ITEM_ID
+      GRAPH_EVENT_EXPAND_POPOVER_SHOW_EVENT_DETAILS_ITEM_ID
     );
     await this.pageObjects.header.waitUntilLoadingHasFinished();
   }
@@ -248,7 +250,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   async hideEventsOfSameAction(nodeId: string): Promise<void> {
     await this.clickOnNodeToolbarItem(
       nodeId,
-      GRAPH_LABEL_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID
+      GRAPH_EVENT_EXPAND_POPOVER_SHOW_EVENTS_WITH_THIS_ACTION_ITEM_ID
     );
     await this.pageObjects.header.waitUntilLoadingHasFinished();
   }
@@ -328,7 +330,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     await this.testSubjects.existOrFail(GRAPH_IPS_POPOVER_CONTENT_ID);
     const popoverContent = await this.testSubjects.find(GRAPH_IPS_POPOVER_CONTENT_ID);
     // Prefer the clickable link element (onNetworkPreview path); fall back to the list item
-    // for the scopeId / plain-label paths where no inner link is rendered.
+    // for the plain-label path where no inner link is rendered.
     let firstIpElement: WebElementWrapper;
     try {
       firstIpElement = await popoverContent.findByTestSubject(GRAPH_IPS_POPOVER_IP_LINK_ID);
@@ -435,6 +437,56 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     });
     await this.testSubjects.missingOrFail(GROUPED_NODE_PREVIEW_PANEL_CONTENT_BODY_TEST_ID);
     await this.waitGraphIsLoaded();
+  }
+
+  /**
+   * Asserts the grouped items show exactly the expected event or alert rows: the action as the
+   * title, the first source IP and, when given, the country name.
+   */
+  async assertGroupedItemsMetadata(
+    expected: Array<{ title: string; ip: string; country?: string }>
+  ): Promise<void> {
+    await this.retry.try(async () => {
+      await this.assertGroupedNodePanelIsOpen();
+      const groupedItems = await this.testSubjects.findAll(GROUPED_ITEM_TEST_ID);
+
+      const readText = async (item: WebElementWrapper, testSubject: string) => {
+        const elements = await item.findAllByTestSubject(testSubject);
+        return elements.length > 0 ? (await elements[0].getVisibleText()).trim() : '';
+      };
+
+      const actual = [];
+      for (const groupedItem of groupedItems) {
+        actual.push({
+          title:
+            (await readText(groupedItem, GROUPED_ITEM_TITLE_TEST_ID_LINK)) ||
+            (await readText(groupedItem, GROUPED_ITEM_TITLE_TEST_ID_TEXT)),
+          ip: (await readText(groupedItem, GROUPED_ITEM_IP_TEST_ID)).replace(/^IP:\s*/, ''),
+          country: await readText(groupedItem, GROUPED_ITEM_GEO_TEST_ID),
+        });
+      }
+
+      expect(actual.length).to.be(expected.length);
+      // Each expected row consumes a distinct actual row, so one correct row cannot satisfy two
+      // expectations while another row renders without its metadata.
+      const remaining = [...actual];
+      for (const { title, ip, country } of expected) {
+        const index = remaining.findIndex(
+          (item) =>
+            item.title === title &&
+            item.ip === ip &&
+            (country === undefined || item.country.includes(country))
+        );
+        if (index === -1) {
+          throw new Error(
+            `No unmatched grouped item with title "${title}", ip "${ip}"${
+              country ? `, country "${country}"` : ''
+            } in ${JSON.stringify(actual)}`
+          );
+        }
+        remaining.splice(index, 1);
+      }
+    });
   }
 
   async assertGroupedItemActorAndTargetValues(

@@ -29,6 +29,7 @@ dependsOn:
   - '@kbn/repo-packages'
   - '@kbn/projects-solutions-groups'
   - '@kbn/ci-stats-reporter'
+  - '@kbn/std'
   - '@kbn/monaco'
   - '@kbn/vega-sandbox'
 tags:
@@ -43,4 +44,7 @@ fileGroups:
   src:
     - src/**/*
     - '!target/**/*'
+  default:
+    - '**/*'
+    - '!limits.yml'
 tasks: {}

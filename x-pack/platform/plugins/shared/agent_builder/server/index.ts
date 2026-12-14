@@ -23,7 +23,7 @@ export type {
   ConversationPublicClient,
 } from './types';
 
-export type { ConversationListOptions } from '@kbn/agent-builder-common';
+export type { ConversationGetOptions, ConversationListOptions } from '@kbn/agent-builder-common';
 
 export const plugin: PluginInitializer<
   AgentBuilderPluginSetup,
@@ -47,4 +47,3 @@ export {
   withAgentBuilderContext,
   type TracingPrivacySettings,
 } from './tracing';
-export { toKibanaAppUrl } from './utils/get_kibana_url';

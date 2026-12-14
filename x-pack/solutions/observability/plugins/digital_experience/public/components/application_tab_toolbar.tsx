@@ -7,35 +7,48 @@
 
 import type { ReactNode } from 'react';
 import React from 'react';
-import { EuiFilterGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFilterGroup, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { useEnvironment } from '../hooks/use_environment';
 import { EnvironmentFilter } from './environment_filter';
 import { TimeRangePicker } from './time_range_picker';
 
-/** The environment picker and time range of an application's tab, shared with the Overview. */
+/**
+ * The environment picker and time range of an application's tab. With a query bar, as Kibana's
+ * search bars (APM, Infra, Discover): the bar, the tab's actions and the date picker on the first
+ * row, and the environment, the filters and the button that clears them on the row below.
+ * Without one, all of it on one row, the date picker at its end.
+ */
 export function ApplicationTabToolbar({
   environments,
   isLoading,
   onRefresh,
+  searchBar,
   filters,
-  afterFilters,
+  clearFilters,
+  actions,
 }: {
   /** `undefined` until the tab has loaded once. */
   environments: string[] | undefined;
   isLoading: boolean;
   onRefresh: () => void;
+  /** The query bar, which fills the first row. */
+  searchBar?: ReactNode;
   /** Filter buttons that follow the environment picker in its group. */
   filters?: ReactNode;
-  /** Flex items between the filters and the time range, e.g. a button that clears the filters. */
-  afterFilters?: ReactNode;
+  /** The button that clears the filters, after their group, e.g. a `ClearFiltersButton`. */
+  clearFilters?: ReactNode;
+  /** Buttons of the tab, before the date picker. */
+  actions?: ReactNode;
 }) {
   const { environment, setEnvironment } = useEnvironment();
 
-  return (
-    <EuiFlexGroup gutterSize="s" alignItems="center" wrap>
+  const filterItems = (
+    <>
+      {/* As wide as the buttons' labels: the buttons never stretch to fill the row. */}
       <EuiFlexItem grow={false}>
-        {/* Compressed, as tall as the date picker beside it. */}
-        <EuiFilterGroup compressed>
+        {/* Compressed, as tall as the date picker. Its buttons wrap when the row is too narrow for
+            them all, as EUI wraps them on small screens only. */}
+        <EuiFilterGroup compressed css={{ flexWrap: 'wrap' }}>
           <EnvironmentFilter
             environments={environments ?? []}
             selected={environment}
@@ -45,11 +58,46 @@ export function ApplicationTabToolbar({
           {filters}
         </EuiFilterGroup>
       </EuiFlexItem>
-      {afterFilters}
-      {/* At the end of the row, or of its own when the filters leave no room. */}
-      <EuiFlexItem grow={false} css={{ flexBasis: 420, marginInlineStart: 'auto' }}>
+      {clearFilters && <EuiFlexItem grow={false}>{clearFilters}</EuiFlexItem>}
+    </>
+  );
+  // As wide as the picker is, which a range's label changes: a fixed width would leave a gap
+  // before a short label, e.g. "Last 12 years".
+  const endItems = (
+    <>
+      {actions && <EuiFlexItem grow={false}>{actions}</EuiFlexItem>}
+      <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
         <TimeRangePicker onRefresh={onRefresh} />
       </EuiFlexItem>
-    </EuiFlexGroup>
+    </>
+  );
+
+  if (!searchBar) {
+    return (
+      <EuiFlexGroup gutterSize="s" alignItems="center" wrap>
+        {filterItems}
+        <EuiFlexItem grow={false} css={{ marginInlineStart: 'auto' }}>
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            {endItems}
+          </EuiFlexGroup>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    );
+  }
+
+  return (
+    <>
+      {/* Aligned to the top, so the bar's error under it does not move the date picker. */}
+      <EuiFlexGroup gutterSize="s" alignItems="flexStart" wrap>
+        <EuiFlexItem grow css={{ minInlineSize: 300 }}>
+          {searchBar}
+        </EuiFlexItem>
+        {endItems}
+      </EuiFlexGroup>
+      <EuiSpacer size="s" />
+      <EuiFlexGroup gutterSize="s" alignItems="center" wrap>
+        {filterItems}
+      </EuiFlexGroup>
+    </>
   );
 }

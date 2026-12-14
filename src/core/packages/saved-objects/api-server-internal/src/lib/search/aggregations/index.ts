@@ -13,3 +13,4 @@ export {
   FIELD_PATH_VALUE_KEYS,
   FIELD_PATH_MAP_KEYS,
 } from './validation';
+export { hasTopHits, removeAclFromTopHits } from './remove_acl_from_top_hits';

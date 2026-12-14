@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useQueryClient } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
@@ -32,6 +32,7 @@ import { statusSignal } from './status_signal';
 import { useSettleDeclinedProposals } from './use_settle_declined_proposals';
 import { getCloseErrorCode, isKnownCloseError, isPartialCloseError } from './close_error_codes';
 import { CloseInvestigationModal } from '../close_confirmation/close_investigation_modal';
+import { useSkipCloseConfirmation } from '../close_confirmation/use_skip_close_confirmation';
 import { CloseEscalationModal } from '../close_confirmation/close_escalation_modal';
 import * as i18n from '../close_confirmation/translations';
 
@@ -50,17 +51,26 @@ interface InvestigationCloseContainerProps {
     rationale?: string;
     preview: InvestigationClosePreviewResponse;
   }) => Promise<void> | void;
+  /**
+   * Called when a close that asked the user nothing failed anyway. The callouts the modal would
+   * have shown have nowhere to appear, so the host reports the failure and ends the attempt —
+   * leaving it silent would also leave the trigger stuck mid-close.
+   */
+  onSkippedCloseFailed: () => void;
 }
 
 /**
  * Mounts the close preview hook and renders the investigation modal.
- * Rendered only when the modal is open, so every open starts a fresh fetch.
+ * Rendered only when the close is triggered, so every trigger starts a fresh fetch. The modal
+ * itself only appears when the close needs something from the user — see
+ * `useSkipCloseConfirmation`.
  */
 const InvestigationCloseContainer: React.FC<InvestigationCloseContainerProps> = ({
   conversationId,
   isMutating,
   onClose,
   onConfirm,
+  onSkippedCloseFailed,
 }) => {
   const [targetsChanged, setTargetsChanged] = useState(false);
   const [closeError, setCloseError] = useState<{
@@ -77,6 +87,9 @@ const InvestigationCloseContainer: React.FC<InvestigationCloseContainerProps> = 
     enabled: true,
   });
 
+  // Set by `confirmWithoutReason` so the catch below knows no modal is on screen to report into.
+  const wasSkipped = useRef(false);
+
   const handleConfirm = useCallback(
     async (params: { dismissReason?: DismissReason; rationale?: string }) => {
       if (!previewData) return;
@@ -84,6 +97,10 @@ const InvestigationCloseContainer: React.FC<InvestigationCloseContainerProps> = 
       try {
         await onConfirm({ ...params, preview: previewData });
       } catch (err) {
+        if (wasSkipped.current) {
+          onSkippedCloseFailed();
+          return;
+        }
         const code = getCloseErrorCode(err);
         if (code === 'close_targets_changed') {
           setTargetsChanged(true);
@@ -100,8 +117,20 @@ const InvestigationCloseContainer: React.FC<InvestigationCloseContainerProps> = 
         // the outer onError in executeCloseInvestigation can handle them.
       }
     },
-    [onConfirm, previewData, refetch]
+    [onConfirm, onSkippedCloseFailed, previewData, refetch]
   );
+
+  const confirmWithoutReason = useCallback(() => {
+    wasSkipped.current = true;
+    void handleConfirm({});
+  }, [handleConfirm]);
+  const { isSkipped } = useSkipCloseConfirmation({
+    preview: previewData,
+    loadError: isError && !previewData,
+    confirm: confirmWithoutReason,
+  });
+
+  if (isSkipped) return null;
 
   return (
     <CloseInvestigationModal
@@ -233,6 +262,15 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
     templateId === 'escalation' ? manageEscalations && manageInvestigations : manageInvestigations;
 
   const [showCloseModal, setShowCloseModal] = useState(false);
+  // The status mutation succeeded, but the refetched conversation may not show it yet.
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const isMounted = useRef(true);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
 
   const setInvestigationStatus = useSetInvestigationStatus();
   const setEscalationStatus = useSetEscalationStatus();
@@ -246,6 +284,18 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
 
   const settleDeclinedProposals = useSettleDeclinedProposals();
 
+  const refreshConversation = useCallback(async () => {
+    if (!refetchConversation) return;
+    setIsRefreshing(true);
+    try {
+      await refetchConversation();
+    } finally {
+      if (isMounted.current) {
+        setIsRefreshing(false);
+      }
+    }
+  }, [refetchConversation]);
+
   const handleSuccess = useCallback(
     (failedProposalIds: string[], dismissedProposalIds: string[] = []) => {
       if (dismissedProposalIds.length > 0) {
@@ -257,7 +307,7 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
         invalidateAll();
         statusSignal.bump();
       }
-      refetchConversation?.();
+      void refreshConversation();
 
       const isClosing = status !== 'closed';
       const successMsg = isClosing
@@ -265,8 +315,8 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
           ? i18n.CLOSE_ESCALATION_SUCCESS
           : i18n.CLOSE_INVESTIGATION_SUCCESS
         : templateId === 'escalation'
-        ? i18n.REOPEN_ESCALATION_SUCCESS
-        : i18n.REOPEN_INVESTIGATION_SUCCESS;
+          ? i18n.REOPEN_ESCALATION_SUCCESS
+          : i18n.REOPEN_INVESTIGATION_SUCCESS;
 
       services.notifications?.toasts.addSuccess(successMsg);
 
@@ -277,7 +327,7 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
     [
       invalidateAll,
       queryClient,
-      refetchConversation,
+      refreshConversation,
       services,
       settleDeclinedProposals,
       status,
@@ -449,7 +499,7 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
       <StatusToggle
         status={status}
         onChange={handleToggle}
-        isLoading={isMutating}
+        isLoading={isMutating || isRefreshing}
         isDisabled={!canToggle}
         data-test-subj="connectedStatusToggle"
       />
@@ -461,6 +511,10 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
           isMutating={isMutating}
           onClose={() => setShowCloseModal(false)}
           onConfirm={executeCloseInvestigation}
+          onSkippedCloseFailed={() => {
+            setShowCloseModal(false);
+            handleError();
+          }}
         />
       )}
 

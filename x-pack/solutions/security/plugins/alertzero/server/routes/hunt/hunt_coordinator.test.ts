@@ -5,13 +5,17 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
 import {
   createAttachmentAlreadyExistsError,
+  createAttachmentInvalidError,
   createAttachmentNotFoundError,
+  createConversationNotFoundError,
 } from '@kbn/agent-builder-common';
 import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
@@ -71,7 +75,13 @@ const makeDeps = ({
   spaceId = 'default',
   indexPatterns = UNIVERSE,
   agentBuilderStarted = true,
-}: { spaceId?: string; indexPatterns?: string[]; agentBuilderStarted?: boolean } = {}) => {
+  cpsEnabled = false,
+}: {
+  spaceId?: string;
+  indexPatterns?: string[];
+  agentBuilderStarted?: boolean;
+  cpsEnabled?: boolean;
+} = {}) => {
   const addVersion = jest.fn();
   const router = { versioned: { post: jest.fn().mockReturnValue({ addVersion }) } };
   const logger = loggingSystemMock.createLogger();
@@ -81,16 +91,21 @@ const makeDeps = ({
   };
   const attachments = agentBuilderMocks.createStart().attachments;
   attachments.getScopedClient.mockResolvedValue(attachmentsClient as never);
+  const clusterClient = elasticsearchServiceMock.createClusterClient();
+  const scoped = elasticsearchServiceMock.createScopedClusterClient();
+  clusterClient.asScoped.mockReturnValue(scoped);
 
   registerHuntCoordinatorRoute({
     router: router as unknown as RouteDependencies['router'],
     logger,
     getSpaceId: () => spaceId,
+    getClusterClient: () => clusterClient,
+    isCpsEnabled: () => cpsEnabled,
     getHuntServices: () =>
       ({
         getInference: () => ({}),
         getSearchInferenceEndpoints: () => undefined,
-      } as unknown as ReturnType<RouteDependencies['getHuntServices']>),
+      }) as unknown as ReturnType<RouteDependencies['getHuntServices']>,
     getAgentBuilderAttachments: () => {
       if (!agentBuilderStarted) {
         throw new Error(
@@ -101,7 +116,6 @@ const makeDeps = ({
     },
   } as unknown as RouteDependencies);
 
-  const asCurrentUser = { search: jest.fn() };
   const asInternalUser = { search: jest.fn() };
   const uiSettingsGet = jest.fn().mockResolvedValue(indexPatterns);
   const context = {
@@ -111,7 +125,7 @@ const makeDeps = ({
       isSpaceSupported: true,
     }),
     core: Promise.resolve({
-      elasticsearch: { client: { asCurrentUser, asInternalUser } },
+      elasticsearch: { client: { asInternalUser } },
       uiSettings: { client: { get: uiSettingsGet } },
     }),
   };
@@ -124,7 +138,8 @@ const makeDeps = ({
       response: ReturnType<typeof httpServerMock.createResponseFactory>
     ) => Promise<unknown>,
     context,
-    asCurrentUser,
+    clusterClient,
+    scoped,
     asInternalUser,
     logger,
     uiSettingsGet,
@@ -173,12 +188,12 @@ type FieldsMissingFromSchema<Service, Schema> = Service extends readonly (infer 
     ? FieldsMissingFromSchema<ServiceItem, SchemaItem>
     : never
   : Service extends object
-  ? {
-      [K in keyof Service]-?: [PropOf<Schema, K>] extends [never]
-        ? K
-        : FieldsMissingFromSchema<NonNullable<Service[K]>, NonNullable<PropOf<Schema, K>>>;
-    }[keyof Service]
-  : never;
+    ? {
+        [K in keyof Service]-?: [PropOf<Schema, K>] extends [never]
+          ? K
+          : FieldsMissingFromSchema<NonNullable<Service[K]>, NonNullable<PropOf<Schema, K>>>;
+      }[keyof Service]
+    : never;
 
 type AssertNever<T extends never> = T;
 
@@ -193,6 +208,20 @@ const deferred = <T>() => {
 };
 
 describe('registerHuntCoordinatorRoute', () => {
+  // Moves the clock while the coordinator runs, so a failure reads as having taken 31.4 seconds.
+  const runForMs = (elapsedMs: number, outcome: () => HuntCoordinatorResult) => {
+    let now = 1_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    huntCoordinatorMock.mockImplementation(async () => {
+      now += elapsedMs;
+      return outcome();
+    });
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   beforeEach(() => {
     resolveScopedModelMock.mockReset().mockResolvedValue({ ok: true, model });
     huntCoordinatorMock.mockReset().mockResolvedValue(coordinatorResult);
@@ -219,6 +248,17 @@ describe('registerHuntCoordinatorRoute', () => {
     expect(paramsOf()).not.toHaveProperty('technology');
   });
 
+  it('hands the filtered universe and the skipped list to the coordinator', async () => {
+    const { handler, context } = makeDeps({
+      indexPatterns: ['logs-*', '.alerts-security.alerts-default'],
+    });
+
+    await handler(context, requestFor(), httpServerMock.createResponseFactory());
+
+    expect(paramsOf().indexPatterns).toEqual(['logs-*']);
+    expect(paramsOf().policySkippedPatterns).toEqual(['.alerts-security.alerts-default']);
+  });
+
   it('runs against the request space, not the default one', async () => {
     const { handler, context } = makeDeps({ spaceId: 'hunt-space' });
 
@@ -227,15 +267,34 @@ describe('registerHuntCoordinatorRoute', () => {
     expect(paramsOf().spaceId).toBe('hunt-space');
   });
 
+  it('tells the coordinator whether cross-project search is on', async () => {
+    const off = makeDeps();
+    await off.handler(off.context, requestFor(), httpServerMock.createResponseFactory());
+    const on = makeDeps({ cpsEnabled: true });
+    await on.handler(on.context, requestFor(), httpServerMock.createResponseFactory());
+
+    expect(paramsOf(0).crossProjectSearch).toBe(false);
+    expect(paramsOf(1).crossProjectSearch).toBe(true);
+  });
+
   it('reads reports as the internal user and searches as the current user', async () => {
-    const { handler, context, asCurrentUser, asInternalUser } = makeDeps();
+    const { handler, context, scoped, asInternalUser } = makeDeps();
 
     await handler(context, requestFor(), httpServerMock.createResponseFactory());
 
     expect(clientsOf()).toEqual({
-      esClient: asCurrentUser,
+      esClient: scoped.asCurrentUser,
       reportsEsClient: asInternalUser,
     });
+  });
+
+  it('scopes the search client to the request with the space project routing', async () => {
+    const { handler, context, clusterClient } = makeDeps();
+    const request = requestFor();
+
+    await handler(context, request, httpServerMock.createResponseFactory());
+
+    expect(clusterClient.asScoped).toHaveBeenCalledWith(request, { projectRouting: 'space' });
   });
 
   it('still resolves the model when Tier 2 is never going to run, so scope resolution can use it', async () => {
@@ -464,8 +523,20 @@ describe('registerHuntCoordinatorRoute', () => {
       expect(envelopeOf(attachmentsClient, 1).state).toBe('completed');
     });
 
-    it('writes a failed envelope with the generic message when the coordinator throws, and logs the real error', async () => {
-      huntCoordinatorMock.mockRejectedValue(new Error('tier1 search failed'));
+    it('writes a failed envelope naming the kind of error, never its message, and logs the real error', async () => {
+      const reason =
+        'action [indices:data/read/search] is unauthorized for user [analyst_1] on indices [logs-app]';
+      const rejection = new errors.ResponseError({
+        statusCode: 403,
+        body: { error: { type: 'security_exception', reason }, status: 403 },
+        headers: {},
+        warnings: null,
+        meta: {} as never,
+      });
+      rejection.message = reason;
+      runForMs(31_400, () => {
+        throw rejection;
+      });
       const { handler, context, logger, attachmentsClient } = makeDeps();
       const response = httpServerMock.createResponseFactory();
 
@@ -478,12 +549,83 @@ describe('registerHuntCoordinatorRoute', () => {
         run_id: 'run-1',
         report_id: 'report-1',
         state: 'failed',
-        error: { message: 'Hunt coordinator failed' },
+        error: {
+          message:
+            'Hunt coordinator failed after 31.4s: ResponseError (status 403, security_exception)',
+        },
       });
-      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('tier1 search failed'));
+      expect(JSON.stringify(envelopeOf(attachmentsClient))).not.toMatch(/logs-app|analyst_1/);
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('logs-app'));
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining('run_id=run-1 report_id=report-1 space_id=default state=failed')
       );
+    });
+
+    it('still writes a failed envelope when the coordinator throws something that is not an error', async () => {
+      runForMs(2_000, () => Promise.reject(undefined) as never);
+      const { handler, context, logger, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(envelopeOf(attachmentsClient)).toEqual({
+        run_id: 'run-1',
+        report_id: 'report-1',
+        state: 'failed',
+        error: { message: 'Hunt coordinator failed after 2s: non-error undefined' },
+      });
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('non-error undefined'));
+    });
+
+    it('logs what a non-error carried, and keeps it out of the envelope', async () => {
+      huntCoordinatorMock.mockRejectedValue('index [logs-app] is missing');
+      const { handler, context, logger, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('non-error string: index [logs-app] is missing')
+      );
+      expect(JSON.stringify(envelopeOf(attachmentsClient))).not.toContain('logs-app');
+    });
+
+    it('still writes a failed envelope when the error cannot be read', async () => {
+      const unreadable = new Error('x');
+      Object.defineProperty(unreadable, 'message', {
+        get: () => {
+          throw new Error('boom');
+        },
+      });
+      huntCoordinatorMock.mockRejectedValue(unreadable);
+      const { handler, context, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(envelopeOf(attachmentsClient)).toMatchObject({
+        state: 'failed',
+        error: { message: expect.stringMatching(/^Hunt coordinator failed after \d/) },
+      });
+    });
+
+    it('still writes a failed envelope when the error is a Proxy that throws on inspection', async () => {
+      const hostile = new Proxy(new Error('x'), {
+        getPrototypeOf: () => {
+          throw new Error('boom');
+        },
+      });
+      huntCoordinatorMock.mockRejectedValue(hostile);
+      const { handler, context, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(envelopeOf(attachmentsClient)).toMatchObject({ state: 'failed' });
     });
 
     // The window check runs inside Tier 1, so it can no longer be a 400 on the start call.
@@ -508,9 +650,12 @@ describe('registerHuntCoordinatorRoute', () => {
     });
 
     it('falls back to a failed envelope when the completed result is rejected, naming validation as the likely cause', async () => {
+      runForMs(31_400, () => coordinatorResult);
       const { handler, context, logger, attachmentsClient } = makeDeps();
       attachmentsClient.update.mockRejectedValueOnce(
-        new Error('Invalid attachment data for type "security.hunt_coordinator_result": too big')
+        createAttachmentInvalidError(
+          'Invalid attachment data for type "security.hunt_coordinator_result": too big'
+        )
       );
       const response = httpServerMock.createResponseFactory();
 
@@ -524,7 +669,10 @@ describe('registerHuntCoordinatorRoute', () => {
         run_id: 'run-1',
         report_id: 'report-1',
         state: 'failed',
-        error: { message: 'Hunt coordinator failed' },
+        error: {
+          message:
+            'Hunt coordinator failed after 31.4s: the result could not be stored (ServerSentEventError (status 400, attachmentInvalid))',
+        },
       });
       expect(logger.error).toHaveBeenCalledTimes(1);
       expect(logger.error).toHaveBeenCalledWith(
@@ -606,7 +754,7 @@ describe('registerHuntCoordinatorRoute', () => {
   });
 
   describe('before the run detaches', () => {
-    it('returns a generic 500 and starts nothing when Agent Builder has not started', async () => {
+    it('returns a 500 naming the kind of error and starts nothing when Agent Builder has not started', async () => {
       const { handler, context, logger, attachmentsClient } = makeDeps({
         agentBuilderStarted: false,
       });
@@ -616,7 +764,7 @@ describe('registerHuntCoordinatorRoute', () => {
 
       expect(response.customError).toHaveBeenCalledWith({
         statusCode: 500,
-        body: { message: 'Hunt coordinator failed' },
+        body: { message: 'Hunt coordinator failed: Error' },
       });
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining('agentBuilder.attachments is not available')
@@ -625,16 +773,24 @@ describe('registerHuntCoordinatorRoute', () => {
       expect(huntCoordinatorMock).not.toHaveBeenCalled();
     });
 
-    it('returns a generic 500 and starts nothing when the placeholder cannot be created', async () => {
+    it('returns a 500 naming the kind of error and starts nothing when the placeholder cannot be created', async () => {
       const { handler, context, logger, attachmentsClient } = makeDeps();
-      attachmentsClient.create.mockRejectedValue(new Error("Conversation 'conv-1' not found"));
+      attachmentsClient.create.mockRejectedValue(
+        createConversationNotFoundError({
+          conversationId: 'conv-1',
+          customMessage: "Conversation 'conv-1' not found",
+        })
+      );
       const response = httpServerMock.createResponseFactory();
 
       await handler(context, requestFor(), response);
 
       expect(response.customError).toHaveBeenCalledWith({
         statusCode: 500,
-        body: { message: 'Hunt coordinator failed' },
+        body: {
+          message:
+            'Hunt coordinator failed: ServerSentEventError (status 404, conversationNotFound)',
+        },
       });
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("'conv-1' not found"));
       expect(response.ok).not.toHaveBeenCalled();

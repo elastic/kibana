@@ -23,8 +23,14 @@ export interface SubjectFlyout {
    * own link. A new-tab or new-window click keeps the browser's own behavior.
    */
   onClick: (event: React.MouseEvent) => void;
+  /**
+   * Opens the flyout without a row click (for example from a ⋯ menu item). Pass the persistent
+   * control that opened it so focus can return there on close.
+   */
+  open: (openerElement?: HTMLElement | null) => void;
   /** The open flyout, to render next to the element that was clicked; `null` while closed. */
   flyout: React.ReactNode;
+  canOpenFlyout: boolean;
 }
 
 /**
@@ -51,20 +57,27 @@ export const useSubjectFlyout = (
     setIsOpen(false);
     // These flyouts open without taking focus from the page (`ownFocus={false}`), and closing one
     // leaves focus on the page body rather than on what opened it (checked in a browser), so hand
-    // it back. It covers a flyout a solution registered, too.
+    // it back. It covers a flyout a solution registered, too. Same EUI gap as the hypothesis tree's
+    // `useReturnFocusOnClose` (elastic/eui#10448): remove both workarounds once EUI fixes it.
     const element = opener.current;
     opener.current = null;
     window.requestAnimationFrame(() => element?.focus());
   }, []);
 
+  const canOpen = useCallback((): boolean => {
+    if (!subject) {
+      return false;
+    }
+    const isRegistered = services.getAlertFlyout?.(source, subject.snapshot) !== undefined;
+    if (subject.type !== 'alert') {
+      return false;
+    }
+    return onlyRegistered ? isRegistered : canOpenSubjectFlyout(services, source, subject.snapshot);
+  }, [subject, source, services, onlyRegistered]);
+
   const onClick = useCallback(
     (event: React.MouseEvent) => {
-      const opensFlyout =
-        subject?.type === 'alert' &&
-        (onlyRegistered
-          ? services.getAlertFlyout?.(source, subject.snapshot) !== undefined
-          : canOpenSubjectFlyout(services, source, subject.snapshot));
-      if (!opensFlyout) {
+      if (!canOpen()) {
         onLinkClick?.(event);
         return;
       }
@@ -75,7 +88,18 @@ export const useSubjectFlyout = (
       opener.current = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
       setIsOpen(true);
     },
-    [subject, source, services, onlyRegistered, onLinkClick]
+    [canOpen, onLinkClick]
+  );
+
+  const open = useCallback(
+    (openerElement?: HTMLElement | null) => {
+      if (!canOpen()) {
+        return;
+      }
+      opener.current = openerElement ?? null;
+      setIsOpen(true);
+    },
+    [canOpen]
   );
 
   const flyout =
@@ -92,5 +116,5 @@ export const useSubjectFlyout = (
       </React.Suspense>
     ) : null;
 
-  return { onClick, flyout };
+  return { onClick, open, flyout, canOpenFlyout: canOpen() };
 };

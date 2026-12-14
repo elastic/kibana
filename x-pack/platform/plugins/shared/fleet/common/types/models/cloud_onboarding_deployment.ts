@@ -9,7 +9,7 @@ import type { CloudProvider } from './cloud_connector';
 
 export type { CloudProvider };
 
-/** ECF template family, matching `EcfTemplateFamily` in the ingest_hub plugin. */
+/** ECF template family, matching `EcfTemplateFamily` in `public/ingest_hub`. */
 export type CloudOnboardingEcfFamily = 'unified' | 'otel' | 'crowdstrike';
 
 /** One deployed ECF CloudFormation stack, stored as part of the cloud onboarding deployment. */
@@ -88,6 +88,8 @@ export interface CloudOnboardingDeployment {
   description?: string;
   /** Global data stream namespace from the Service settings step. Absent or empty means each policy inherits its agent policy's namespace. */
   namespace?: string;
+  /** Whether the global namespace uses dedicated index templates (the package's namespace_customization_enabled_for list), as set in the Service settings step. Absent means off. */
+  dedicatedNamespaceTemplates?: boolean;
   /** The service instances (originals and duplicates) of the last deploy. Hydrated into the Service settings step on resume so duplicates and their names come back. Absent on onboardings saved before this field existed. */
   instances?: CloudOnboardingInstance[];
   /** Package policy settings from the Service settings step that apply to every package policy of the deployment, keyed by package policy field (e.g. output_id). Each deployment method uses only the settings it supports. Absent on onboardings saved before this field existed. */

@@ -9,24 +9,32 @@ import { CUSTOM_CONTENT_LIQUID_OPTIONS } from '@kbn/custom-content-common';
 import type { ESQLColumn } from '@kbn/es-types';
 
 /**
- * Loaded on demand so liquidjs ships in its own chunk instead of being embedded in every
- * chunk that renders custom content — a static import lands it in the shared `vendors`
- * chunk once three chunks use it, which is far wider than this feature.
+ * Loaded on demand, so liquidjs is only fetched where custom content renders once nothing else
+ * imports it statically. Today other shared code still imports it, so it ships in the shared
+ * `vendors` chunk regardless.
  */
 const getEngine = async () => {
-  const { Liquid } = await import('liquidjs');
-  return new Liquid(CUSTOM_CONTENT_LIQUID_OPTIONS);
+  const { createSafeLiquidEngine } = await import('@kbn/liquid-engine');
+  // No file loading and only the allowed tags: any other tag, `include` and `render` among them,
+  // is a parse error.
+  return createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
 };
 
 function isFiniteNumber(value: unknown): value is number {
   return Number.isFinite(value);
 }
 
-export async function fillTemplate(
-  template: string,
-  columns: ESQLColumn[],
-  rows: unknown[][]
-): Promise<string> {
+export interface TemplateDataset {
+  columns: ESQLColumn[];
+  rows: unknown[][];
+}
+
+interface TemplateCell {
+  value: unknown;
+  pct?: number;
+}
+
+const buildTemplateDataset = ({ columns, rows }: TemplateDataset) => {
   const maxValues: Record<string, number> = {};
   columns.forEach((col, i) => {
     let max = -Infinity;
@@ -42,7 +50,7 @@ export async function fillTemplate(
   });
 
   const rowObjects = rows.map((row) => {
-    const obj: Record<string, { value: unknown; pct?: number }> = {};
+    const obj: Record<string, TemplateCell> = {};
     columns.forEach((col, i) => {
       const value = row[i];
       const max = maxValues[col.name];
@@ -50,17 +58,36 @@ export async function fillTemplate(
         max === undefined
           ? undefined
           : max !== 0 && isFiniteNumber(value)
-          ? Math.min(100, Math.max(0, Math.round((value / max) * 100)))
-          : 0;
+            ? Math.min(100, Math.max(0, Math.round((value / max) * 100)))
+            : 0;
       obj[col.name] = { value, pct };
     });
     return obj;
   });
+
+  return { rows: rowObjects, max: maxValues };
+};
+
+/**
+ * Renders a template against one result set per query. `queries[n]` holds the n-th query's `rows`
+ * and `max`, while the top-level `rows` and `max` stay the first query's, so a single-query
+ * template renders exactly as before.
+ */
+export async function fillTemplateDatasets(
+  template: string,
+  datasets: TemplateDataset[]
+): Promise<string> {
+  const queries = datasets.map(buildTemplateDataset);
+  const [first = { rows: [], max: {} }] = queries;
 
   // Sync is ~1.4x faster for identical output: the async path awaits at every AST node, which only
   // pays off with async filters or file-backed includes, and there are none. Registering either
   // means going back to `parseAndRender` — a sync render does not reject on an async filter, it
   // prints `[object Promise]` into the panel.
   const liquid = await getEngine();
-  return liquid.parseAndRenderSync(template.trim(), { rows: rowObjects, max: maxValues });
+  return liquid.parseAndRenderSync(template.trim(), {
+    rows: first.rows,
+    max: first.max,
+    queries,
+  });
 }

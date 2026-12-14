@@ -38,16 +38,19 @@ export {
   AnalysisWindowDays,
   FpCountThreshold,
   FpRateThresholdPct,
+  RuleTuningWorkerExtras,
+} from '../workers/rule_tuning/settings.gen';
+
+export {
   LookbackDays,
   MaxGapsPerRun,
   RuleCoverageWorkerExtras,
-  RuleTuningWorkerExtras,
-} from './components/detection_watch_settings.gen';
+} from '../workers/rule_coverage/settings.gen';
 
 export {
   AutoCloseConfidenceScoreMinThreshold,
   AlertTriageWorkerExtras,
-} from './components/floor_watch_settings.gen';
+} from '../workers/alert_triage/settings.gen';
 
 export { ListWatchesResponse } from './watches/list_watches_route.gen';
 export { GetWatchResponse } from './watches/get_watch_route.gen';
@@ -62,6 +65,7 @@ export {
   HostOrigin,
   HuntCompleteness,
   HuntForThreatHit,
+  HuntForThreatPerIoc,
   HuntForThreatResult,
   HuntForThreatStatus,
   HuntIncompleteness,
@@ -102,4 +106,20 @@ export {
   WriteHuntEvidenceRequestBody,
   WriteHuntEvidenceResponse,
 } from './hunt/write_hunt_evidence_route.gen';
-export { huntResultSchema, isoDatetimeSchema, type HuntResult } from './hunt/hunt_result';
+export {
+  HUNT_EVIDENCE_FIELD_KEYS,
+  HUNT_EVIDENCE_FIELDS_MAX_KEYS,
+  HUNT_EVIDENCE_FIELD_VALUE_MAX,
+  HUNT_MATCHED_IOCS_MAX,
+  HUNT_HIT_NAME_MAX,
+  HUNT_CASE_INSENSITIVE_IOC_TYPES,
+  huntEvidenceFieldsSchema,
+  huntResultSchema,
+  isoDatetimeSchema,
+  type HuntEvidenceFieldKey,
+  type HuntResult,
+} from './hunt/hunt_result';
+export {
+  FindOrCreateWorkerInvestigationRequestBody,
+  FindOrCreateWorkerInvestigationResponse,
+} from './investigations/find_or_create_investigation_route.gen';

@@ -17,6 +17,7 @@ import { isExternalUiamCredential, markExternalUiamCredential } from '@kbn/core-
 import type { ReportingError } from '@kbn/reporting-common';
 import {
   CancellationToken,
+  ExportTypeUnavailableError,
   KibanaShuttingDownError,
   MissingAuthenticationError,
   numberToDuration,
@@ -61,6 +62,7 @@ import { finishedWithNoPendingCallbacks, getContentStream } from '../content_str
 import type { EmailNotificationService } from '../../services/notifications/email_notification_service';
 import type { ScheduledReportType } from '../../types';
 import { retryOnError } from '../retry_on_error';
+import { isNonRetryableError } from '../is_non_retryable_error';
 import type { RenderRetryState } from './render_retry';
 import { attemptsMade, decideRenderRetry } from './render_retry';
 import { reportingTelemetry } from './reporting_telemetry';
@@ -108,6 +110,8 @@ export interface PrepareJobResults {
   report?: SavedReport;
   task?: ReportTaskParams;
   scheduledReport?: SavedObject<ScheduledReportType>;
+  /** Set when the report was not claimed because it has already completed or failed. */
+  isAlreadyFinished?: boolean;
 }
 
 interface PerformJobResults {
@@ -121,9 +125,9 @@ export interface MaxAttempts {
   maxTaskAttempts: number; // number of times the task will be retried
   maxRetries: number; // number of times the report generation logic within a single task run will be retried
 }
-export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
-  implements ReportingTask
-{
+export abstract class RunReportTask<
+  TaskParams extends ReportTaskParamsType,
+> implements ReportingTask {
   protected readonly logger: Logger;
   protected readonly queueTimeout: number;
 
@@ -213,6 +217,20 @@ export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
     );
     this.eventTracker = eventTracker;
     return this.eventTracker;
+  }
+
+  private async throwIfExportTypeUnavailable(jobType: string) {
+    const exportType = this.exportTypesRegistry
+      .getAll()
+      .find((registered) => registered.jobType === jobType);
+    if (!exportType) {
+      throw new ExportTypeUnavailableError(
+        `No export type from ${jobType} found to execute report`
+      );
+    }
+    if (!(await this.opts.reporting.isExportTypeEnabled(exportType.id, this.scheduleType))) {
+      throw new ExportTypeUnavailableError(`Export type ${exportType.id} is disabled`);
+    }
   }
 
   protected getJobContentEncoding(jobType: string) {
@@ -438,12 +456,6 @@ export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
     stream,
   }: PerformJobOpts): Promise<PerformJobResults> {
     const exportType = this.exportTypesRegistry.getByJobType(task.jobtype);
-    if (!exportType) {
-      throw new Error(`No export type from ${task.jobtype} found to execute report`);
-    }
-    if (!(await this.opts.reporting.isExportTypeEnabled(exportType.id, this.scheduleType))) {
-      throw new Error(`Export type ${exportType.id} is disabled`);
-    }
     // notify usage
     exportType.notifyUsage(this.exportType);
 
@@ -608,14 +620,20 @@ export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
             report: preparedReport,
             task,
             scheduledReport,
+            isAlreadyFinished,
           } = await this.prepareJob(taskInstance);
           jobId = jId;
           report = preparedReport;
 
           if (!report || !task) {
             this.opts.reporting.untrackReport(jobId);
+            const failedToClaimError = new Error(`Job ${jobId} could not be claimed. Exiting...`);
+            if (isAlreadyFinished) {
+              // Another run could only be rejected the same way, so the task ends here.
+              throwUnrecoverableError(failedToClaimError);
+            }
             // Throw so Task manager can clean up the failed task
-            throw new Error(`Job ${jobId} could not be claimed. Exiting...`);
+            throw failedToClaimError;
           }
 
           const { jobtype: jobType, attempts } = report;
@@ -641,6 +659,8 @@ export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
           );
 
           try {
+            await this.throwIfExportTypeUnavailable(jobType);
+
             const retries = maxAttempts.maxRetries;
             let atmpts: number | undefined = retries > 0 ? 0 : undefined;
             await retryOnError({
@@ -776,6 +796,7 @@ export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
               ? decideRenderRetry(failedToExecuteErr, renderRetryState, {
                   attempts,
                   maxAttempts: maxAttempts.maxTaskAttempts,
+                  claimedRunAt: taskInstance.runAt,
                 })
               : undefined;
             if (renderRetry) {
@@ -793,12 +814,19 @@ export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
               return { runAt: renderRetry.runAt, state: renderRetry.state };
             }
 
+            const isExportTypeUnavailable =
+              failedToExecuteErr instanceof ExportTypeUnavailableError;
             const attemptCount = attemptsMade(renderRetryState, taskAttempts ?? 0, attempts);
-            const isLastAttempt = renderRetry
-              ? renderRetry.action === RenderRetryAction.FAIL
-              : attemptCount
-              ? attemptCount >= maxAttempts.maxTaskAttempts
-              : true;
+            // The browser or the PDF worker died, which the same report would likely cause again.
+            const isNonRetryable = isNonRetryableError(failedToExecuteErr);
+            const isLastAttempt =
+              isExportTypeUnavailable ||
+              isNonRetryable ||
+              (renderRetry
+                ? renderRetry.action === RenderRetryAction.FAIL
+                : attemptCount
+                  ? attemptCount >= maxAttempts.maxTaskAttempts
+                  : true);
             eventLog.logError(failedToExecuteErr);
 
             // A prior attempt may have advanced the doc's seq_no before failing; refresh so the
@@ -807,8 +835,10 @@ export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
               await this.refreshReportSeqNo(report);
             }
 
+            let isFailureSaved = true;
             await this.saveExecutionError(report, failedToExecuteErr, isLastAttempt).catch(
               (failedToSaveError) => {
+                isFailureSaved = false;
                 errorLogger(
                   this.logger,
                   `Error in saving execution error ${jobId}`,
@@ -822,7 +852,12 @@ export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
               cancellationToken.cancel();
             }
 
-            if (isLastAttempt) {
+            if (isNonRetryable) {
+              this.logger.info(
+                `Job ${jobId} failed and will not be retried, as it would likely fail again. Error: ${failedToExecuteErr.message}.`,
+                { tags: [jobId] }
+              );
+            } else if (isLastAttempt) {
               this.logger.info(
                 `Job ${jobId} failed on its last attempt and will not be retried. Error: ${failedToExecuteErr.message}.`,
                 { tags: [jobId] }
@@ -834,6 +869,15 @@ export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
               );
             }
 
+            if (isExportTypeUnavailable) {
+              const userError = createTaskRunError(failedToExecuteErr, TaskErrorSource.USER);
+              // Unrecoverable errors delete recurring tasks, so scheduled reports keep their schedule.
+              if (this.scheduleType === ScheduleType.SINGLE) {
+                throwUnrecoverableError(userError);
+              }
+              throw userError;
+            }
+
             if (renderRetry?.action === RenderRetryAction.RESCHEDULE) {
               return { runAt: renderRetry.runAt, state: renderRetry.state };
             }
@@ -842,6 +886,12 @@ export abstract class RunReportTask<TaskParams extends ReportTaskParamsType>
               (isLastAttempt && attemptCount > (taskAttempts ?? 0))
             ) {
               // A reschedule may have restarted Task Manager's count: don't rerun a spent report.
+              throwUnrecoverableError(failedToExecuteErr);
+            }
+            // An unrecoverable error deletes a recurring task, so a scheduled report waits for its
+            // next run instead. If the failure was not saved, retry rather than leave the report
+            // processing with no task.
+            if (isNonRetryable && isFailureSaved && !taskInstance.schedule) {
               throwUnrecoverableError(failedToExecuteErr);
             }
 

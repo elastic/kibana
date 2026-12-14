@@ -18,9 +18,9 @@ import { DataLoadingState } from '@kbn/unified-data-table';
 import type {
   TimelineEqlRequestOptionsInput,
   TimelineEventsAllOptionsInput,
-} from '@kbn/timelines-plugin/common/api/search_strategy';
+  RunTimeMappings,
+} from '@kbn/securitysolution-timeline-search-strategy';
 import type { EsHitRecord } from '@kbn/discover-utils';
-import type { RunTimeMappings } from '@kbn/timelines-plugin/common/search_strategy';
 import type { ESQuery } from '../../../common/typed_json';
 
 import type { inputsModel } from '../../common/store';
@@ -103,18 +103,18 @@ type LoadPage = () => void;
 type TimelineRequest<T extends KueryFilterQueryKind> = T extends 'kuery'
   ? TimelineEventsAllOptionsInput
   : T extends 'lucene'
-  ? TimelineEventsAllOptionsInput
-  : T extends 'eql'
-  ? TimelineEqlRequestOptionsInput
-  : TimelineEventsAllOptionsInput;
+    ? TimelineEventsAllOptionsInput
+    : T extends 'eql'
+      ? TimelineEqlRequestOptionsInput
+      : TimelineEventsAllOptionsInput;
 
 type TimelineResponse<T extends KueryFilterQueryKind> = T extends 'kuery'
   ? TimelineEventsAllStrategyResponse
   : T extends 'lucene'
-  ? TimelineEventsAllStrategyResponse
-  : T extends 'eql'
-  ? TimelineEqlResponse
-  : TimelineEventsAllStrategyResponse;
+    ? TimelineEventsAllStrategyResponse
+    : T extends 'eql'
+      ? TimelineEqlResponse
+      : TimelineEventsAllStrategyResponse;
 
 /**
  * Raw response fields that signal incomplete results. EQL reports dropped shards in

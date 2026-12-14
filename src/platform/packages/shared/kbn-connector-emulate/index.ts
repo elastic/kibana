@@ -8,10 +8,28 @@
  */
 
 export { createEmulatorFetch } from './src/fetch/create_emulator_fetch';
+export { combineEmulators, emulatorCredential } from './src/fetch/combine_emulators';
+export type { CombinedEmulator } from './src/fetch/combine_emulators';
+export { issueAccessToken, resolveTokenUrlAgainstServers } from './src/openapi/token_endpoints';
+export type { TokenUrlServer } from './src/openapi/token_endpoints';
 export { createCertificateAuthority } from './src/server/certificate_authority';
 export type { CertificateAuthority, CertificateKeyPair } from './src/server/certificate_authority';
 export { createEmulatorProxy } from './src/server/create_emulator_proxy';
 export type { EmulatorProxy, EmulatorProxyOptions } from './src/server/create_emulator_proxy';
+export {
+  CONTROL_PATH,
+  createEmulatorControl,
+  createEmulatorControlHandler,
+} from './src/server/emulator_control';
+export type {
+  EmulatorCalls,
+  EmulatorControl,
+  EmulatorControlHandler,
+  EmulatorControlOptions,
+} from './src/server/emulator_control';
+export { createEmulatorMcpHandler } from './src/server/emulator_mcp';
+export type { EmulatorMcpOptions, McpControlRequest } from './src/server/emulator_mcp';
+export type { ControlledEmulator } from './src/server/controlled_emulator';
 export { sampleJsonSchema } from './src/engine/sample_schema';
 export type { SampleJsonSchemaOptions } from './src/engine/sample_schema';
 export type {
@@ -20,6 +38,19 @@ export type {
   EmulatorOptions,
   EmulatorSpec,
 } from './src/fetch/create_emulator_fetch';
+export { REDACTED } from './src/fetch/capture_call';
+export type {
+  CaptureOptions,
+  CapturedExchange,
+  CapturedMessage,
+  CapturedRequest,
+} from './src/fetch/capture_call';
+export type {
+  EmulatorHttpOperation,
+  EmulatorNamedOperation,
+  EmulatorOperation,
+} from './src/fetch/list_operations';
+export type { DescribedContent, OperationDescription } from './src/fetch/describe_operation';
 export { isGraphQLSpec } from './src/graphql/graphql_protocol';
 export type { GraphQLSpec } from './src/graphql/graphql_protocol';
 export { isMcpSpec } from './src/mcp/mcp_protocol';
@@ -41,8 +72,10 @@ export type {
   Recording,
   RejectedResponse,
   ResponseFixture,
+  ResponseOrigin,
   StoredResponse,
 } from './src/engine/response_engine';
+export type { RequestMatcher } from './src/engine/request_match';
 export type {
   ContractAdapter,
   ContractProtocol,
@@ -55,6 +88,26 @@ export type {
   ResponderContext,
   Violation,
 } from './src/contract/types';
+export {
+  AGLIO_REFERENCE_FORMATS,
+  convertAglioReference,
+  isAglioReferenceFormat,
+} from './src/aglio';
+export type { AglioReferenceFormat, AglioReferenceOptions } from './src/aglio';
+export {
+  convertRaml2HtmlReference,
+  isRaml2HtmlReferenceFormat,
+  RAML2HTML_REFERENCE_FORMATS,
+} from './src/raml2html';
+export type { Raml2HtmlReferenceFormat, Raml2HtmlReferenceOptions } from './src/raml2html';
+export {
+  convertSlateReference,
+  isSlateReferenceFormat,
+  SLATE_REFERENCE_FORMATS,
+} from './src/slate';
+export type { SlateReferenceFormat, SlateReferenceOptions } from './src/slate';
+export { convertHtmlReference, HTML_REFERENCE_FORMATS, isHtmlReferenceFormat } from './src/html';
+export type { HtmlReferenceFormat, HtmlReferenceOptions } from './src/html';
 export {
   convertMarkdownReference,
   isMarkdownReferenceFormat,

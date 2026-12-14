@@ -9,7 +9,7 @@
 
 // This file is auto-generated. Do not edit it manually.
 
-import type { ElasticsearchCommandDefinition } from '../../../../..';
+import type { ElasticsearchCommandDefinition } from '../../types';
 
 export const commandsMetadata: Record<string, ElasticsearchCommandDefinition> = {
   change_point: {
@@ -25,6 +25,10 @@ export const commandsMetadata: Record<string, ElasticsearchCommandDefinition> = 
   dense_vector: {
     type: 'command',
     name: 'dense_vector',
+  },
+  describe: {
+    type: 'command',
+    name: 'describe',
   },
   dissect: {
     type: 'command',
@@ -65,6 +69,10 @@ export const commandsMetadata: Record<string, ElasticsearchCommandDefinition> = 
   inline_stats: {
     type: 'command',
     name: 'inline_stats',
+  },
+  into: {
+    type: 'command',
+    name: 'into',
   },
   ip_location: {
     type: 'command',
@@ -641,6 +649,10 @@ export const commandsMetadata: Record<string, ElasticsearchCommandDefinition> = 
     type: 'command',
     name: 'mv_expand',
   },
+  nested_expand: {
+    type: 'command',
+    name: 'nested_expand',
+  },
   registered_domain: {
     type: 'command',
     name: 'registered_domain',
@@ -771,6 +783,7 @@ export enum EsqlCommandNames {
   CHANGE_POINT = 'change_point',
   DEDUP = 'dedup',
   DENSE_VECTOR = 'dense_vector',
+  DESCRIBE = 'describe',
   DISSECT = 'dissect',
   DROP = 'drop',
   ENRICH = 'enrich',
@@ -781,6 +794,7 @@ export enum EsqlCommandNames {
   GROK = 'grok',
   HIGHLIGHT = 'highlight',
   INLINE_STATS = 'inline_stats',
+  INTO = 'into',
   IP_LOCATION = 'ip_location',
   KEEP = 'keep',
   LIMIT = 'limit',
@@ -789,6 +803,7 @@ export enum EsqlCommandNames {
   METRICS_INFO = 'metrics_info',
   MMR = 'mmr',
   MV_EXPAND = 'mv_expand',
+  NESTED_EXPAND = 'nested_expand',
   REGISTERED_DOMAIN = 'registered_domain',
   RENAME = 'rename',
   RERANK = 'rerank',

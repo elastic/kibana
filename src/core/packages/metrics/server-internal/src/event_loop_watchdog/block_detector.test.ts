@@ -9,12 +9,11 @@
 
 import type { PollContext } from './block_detector';
 import { BlockDetector } from './block_detector';
-import { REPORT_BURST, REPORT_REFILL_MS } from './constants';
 
 const running: PollContext = { thresholdMs: 200, phase: 'running' };
 
 describe('BlockDetector', () => {
-  it('reports a block once the heartbeat resumes', () => {
+  it('returns short blocks with report: false', () => {
     const detector = new BlockDetector();
     expect(detector.poll(150, 0, running)).toBeUndefined();
     expect(detector.poll(250, 0, running)).toBeUndefined();
@@ -24,11 +23,44 @@ describe('BlockDetector', () => {
       startedAt: 0,
       endedAt: 950,
       blockedMs: 950,
-      report: true,
-      suppressedBlocks: 0,
+      report: false,
       ongoing: false,
     });
     expect(detector.poll(1010, 1000, running)).toBeUndefined();
+  });
+
+  it('reports an ended block at the logging threshold', () => {
+    const detector = new BlockDetector();
+    detector.poll(300, 0, running);
+    expect(detector.poll(4990, 4975, running)).toMatchObject({ blockedMs: 4975, report: false });
+    detector.poll(5300, 5000, running);
+    expect(detector.poll(10_010, 10_000, running)).toMatchObject({
+      blockedMs: 5000,
+      report: true,
+      ongoing: false,
+    });
+  });
+
+  it('reports a block past the logging threshold that ends between polls', () => {
+    const detector = new BlockDetector();
+    for (let now = 10; now <= 4985; now += 25) {
+      expect(detector.poll(now, 0, running)).toBeUndefined();
+    }
+    expect(detector.poll(5010, 5005, running)).toMatchObject({
+      blockedMs: 5005,
+      report: true,
+      ongoing: false,
+    });
+  });
+
+  it('exposes the block in progress until it ends', () => {
+    const detector = new BlockDetector();
+    detector.poll(150, 0, running);
+    expect(detector.current).toBeUndefined();
+    detector.poll(250, 0, running);
+    expect(detector.current).toEqual({ startedAt: 0, phase: 'running' });
+    detector.poll(1000, 950, running);
+    expect(detector.current).toBeUndefined();
   });
 
   it('treats a stale heartbeat of exactly the threshold as a block', () => {
@@ -61,58 +93,23 @@ describe('BlockDetector', () => {
     expect(detector.poll(310, 300, running)).toBeUndefined();
   });
 
-  it('rate limits reports, counting suppressed blocks', () => {
-    const detector = new BlockDetector();
-    const block = (at: number) => {
-      detector.poll(at + 300, at, running);
-      return detector.poll(at + 310, at + 300, running)!;
-    };
-    for (let i = 0; i < REPORT_BURST; i++) {
-      expect(block(i * 1000).report).toBe(true);
-    }
-    expect(block(10_000)).toMatchObject({ report: false });
-    expect(block(11_000)).toMatchObject({ report: false });
-    expect(block(10_000 + REPORT_REFILL_MS)).toMatchObject({ report: true, suppressedBlocks: 2 });
-    expect(block(10_000 + 2 * REPORT_REFILL_MS)).toMatchObject({
-      report: true,
-      suppressedBlocks: 0,
-    });
-  });
-
-  it('refills no more than the burst after a long idle stretch', () => {
-    const detector = new BlockDetector();
-    const block = (at: number) => {
-      detector.poll(at + 300, at, running);
-      return detector.poll(at + 310, at + 300, running)!;
-    };
-    for (let i = 0; i < REPORT_BURST; i++) {
-      block(i * 1000);
-    }
-    const later = 10 * REPORT_REFILL_MS;
-    for (let i = 0; i < REPORT_BURST; i++) {
-      expect(block(later + i * 1000).report).toBe(true);
-    }
-    expect(block(later + REPORT_BURST * 1000).report).toBe(false);
-  });
-
   describe('ongoing block', () => {
-    it('is reported once it has lasted 2 s', () => {
+    it('reports an ongoing block at the logging threshold', () => {
       const detector = new BlockDetector();
       detector.poll(300, 0, running);
-      expect(detector.poll(1975, 0, running)).toBeUndefined();
-      expect(detector.poll(2000, 0, running)).toEqual({
+      expect(detector.poll(4975, 0, running)).toBeUndefined();
+      expect(detector.poll(5000, 0, running)).toEqual({
         phase: 'running',
         startedAt: 0,
-        endedAt: 2000,
-        blockedMs: 2000,
+        endedAt: 5000,
+        blockedMs: 5000,
         report: true,
-        suppressedBlocks: 0,
         ongoing: true,
       });
-      expect(detector.poll(2025, 0, running)).toBeUndefined();
+      expect(detector.poll(5025, 0, running)).toBeUndefined();
     });
 
-    it('is reported again every 3 s early on, then once a minute', () => {
+    it('repeats ongoing reports, slowing down over time', () => {
       const detector = new BlockDetector();
       const reportedAt: number[] = [];
       for (let now = 25; now <= 80_000; now += 25) {
@@ -121,47 +118,15 @@ describe('BlockDetector', () => {
           reportedAt.push(block.blockedMs);
         }
       }
-      expect(reportedAt).toEqual([2000, 5000, 8000, 11000, 14000, 74000]);
+      expect(reportedAt).toEqual([5000, 8000, 11000, 14000, 74000]);
     });
 
-    it('is reported as soon as it is detected when the phase threshold is longer than 2 s', () => {
+    it('reports an ongoing block on first detection past the logging threshold', () => {
       const detector = new BlockDetector();
-      expect(detector.poll(3000, 0, { thresholdMs: 3000, phase: 'running' })).toMatchObject({
-        blockedMs: 3000,
+      expect(detector.poll(6000, 0, { thresholdMs: 6000, phase: 'running' })).toMatchObject({
+        blockedMs: 6000,
         ongoing: true,
       });
-    });
-
-    it('is reported after short blocks used up the rate limit', () => {
-      const detector = new BlockDetector();
-      for (let i = 0; i <= REPORT_BURST; i++) {
-        detector.poll(i * 1000 + 300, i * 1000, running);
-        detector.poll(i * 1000 + 310, i * 1000 + 300, running);
-      }
-      const start = 10_000;
-      detector.poll(start + 300, start, running);
-      expect(detector.poll(start + 2000, start, running)).toMatchObject({
-        report: true,
-        ongoing: true,
-      });
-      // Its end still goes through the rate limit.
-      expect(detector.poll(start + 2100, start + 2050, running)).toMatchObject({
-        report: false,
-        ongoing: false,
-      });
-    });
-
-    it('takes no rate limit token while it is reported', () => {
-      const detector = new BlockDetector();
-      for (let now = 300; now <= 9000; now += 25) {
-        detector.poll(now, 0, running);
-      }
-      expect(detector.poll(9010, 9000, running)).toMatchObject({ report: true, ongoing: false });
-      for (let i = 1; i < REPORT_BURST; i++) {
-        const at = 9000 + i * 1000;
-        detector.poll(at + 300, at, running);
-        expect(detector.poll(at + 310, at + 300, running)).toMatchObject({ report: true });
-      }
     });
   });
 });

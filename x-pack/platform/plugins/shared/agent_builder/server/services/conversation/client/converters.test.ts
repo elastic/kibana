@@ -2104,7 +2104,7 @@ describe('conversation model converters', () => {
 
       const updated = updateConversation({
         conversation,
-        update: { id: conversation.id, read: true },
+        update: { id: conversation.id, read_by: [{ userId: 'user-1' }] },
         space: 'space',
         updateDate: new Date(updateDate),
       });
