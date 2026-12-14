@@ -20,13 +20,14 @@ const NON_SPACE_PATH_PREFIXES = [
     '/api/logstash/pipeline',
     '/api/logstash/pipelines',
     '/api/task_manager/_health',
-    '/api/cases/reporters',
     '/api/encrypted_saved_objects/_rotate_key',
-    '/api/short_url',
     '/api/features',
     '/api/status',
     '/api/security/role',
-    '/api/spaces',
+    // Only spaces CRUD and legacy alias cleanup ignore the current space. The other
+    // `/api/spaces/_*` APIs (copy to space, sharing) act on objects in the current space.
+    '/api/spaces/space',
+    '/api/spaces/_disable_legacy_url_aliases',
     '/api/security/session/_invalidate',
   ]),
 ];
