@@ -12,7 +12,6 @@ import {
   TAIL_SAMPLING_CONFIG_SAVED_OBJECT_TYPE,
 } from '../../../../common/apm_saved_object_constants';
 import type { APMRouteHandlerResources } from '../../apm_routes/register_apm_server_routes';
-import { getInternalSavedObjectsClient } from '../../../lib/helpers/get_internal_saved_objects_client';
 import type { TailSamplingPolicyState } from '../../../saved_objects/tail_sampling';
 import { TailSamplingVersionConflictError } from './tail_sampling_version_conflict_error';
 
@@ -145,5 +144,10 @@ export async function getTailSamplingStore({
   core,
 }: Pick<APMRouteHandlerResources, 'core'>): Promise<TailSamplingStore> {
   const coreStart = await core.start();
-  return new SavedObjectTailSamplingStore(await getInternalSavedObjectsClient(coreStart));
+  // The type is hidden, so the client has to be told to include it.
+  return new SavedObjectTailSamplingStore(
+    coreStart.savedObjects.getUnsafeInternalClient({
+      includedHiddenTypes: [TAIL_SAMPLING_CONFIG_SAVED_OBJECT_TYPE],
+    })
+  );
 }
