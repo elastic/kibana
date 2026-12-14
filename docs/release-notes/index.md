@@ -55,7 +55,7 @@ To check for security updates, go to [Security announcements for the Elastic sta
 * Add the built-in anomaly detection skills, which help agents query anomaly results with {{esql}}, troubleshoot anomaly detection jobs, and manage jobs [#270306]({{kib-pull}}270306).
 * Add guidance for anomaly charts, the anomaly swim lane, and the single metric viewer to the anomaly detection skills [#284519]({{kib-pull}}284519).
 * Add a guided anomaly detection job creation flow to Agent Builder chat [#286656]({{kib-pull}}286656).
-* Update the PagerDuty MCP connector to support the consolidated `browse_*` and `manage_*` tools that PagerDuty now provides [#295823]({{kib-pull}}295823).
+* Update the PagerDuty MCP connector to support the consolidated `browse_*` and `manage_*` tools that PagerDuty now provides. The connector no longer has its previous read actions. To migrate, refer to [{{kib}} 9.6.0 breaking changes](breaking-changes.md#kibana-9.6.0-breaking-changes) [#295823]({{kib-pull}}295823).
 
 #### {{alerting-v1-system}} [kibana-9.6.0-features-classic-alerting]
 * Add support for recurring maintenance windows and scheduled reports on the last day of the month [#288008]({{kib-pull}}288008).
