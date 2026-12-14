@@ -12,7 +12,11 @@ import { ObservableTypesForm, type ObservableTypesFormProps } from './form';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { FormState } from '../configure_cases/flyout';
 import type { ObservableTypeConfiguration } from '../../../common/types/domain/configure/v1';
-import { MAX_CUSTOM_OBSERVABLE_TYPES_LABEL_LENGTH } from '../../../common/constants';
+import type { ObservableTypeFormValue } from './observable_type_rows';
+import {
+  MAX_CUSTOM_OBSERVABLE_TYPES_LABEL_LENGTH,
+  MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH,
+} from '../../../common/constants';
 
 describe('ObservableTypesForm ', () => {
   const props: ObservableTypesFormProps = {
@@ -122,5 +126,92 @@ describe('ObservableTypesForm ', () => {
       expect(data.key).toEqual(expect.any(String));
       expect(data.label).toEqual('changed label');
     });
+  });
+});
+
+describe('ObservableTypesForm value pattern visibility', () => {
+  it('shows the value pattern input by default', async () => {
+    renderWithTestingProviders(<ObservableTypesForm onChange={jest.fn()} initialValue={null} />);
+
+    expect(await screen.findByTestId('observable-type-value-pattern-input')).toBeInTheDocument();
+  });
+
+  it('hides the value pattern input and submits no pattern when showValuePattern is false', async () => {
+    let formState: FormState<ObservableTypeFormValue> | undefined;
+    renderWithTestingProviders(
+      <ObservableTypesForm
+        onChange={(state) => (formState = state)}
+        initialValue={{ key: 'initial-key', label: 'initial label', valuePattern: '^E\\d+$' }}
+        showValuePattern={false}
+      />
+    );
+
+    expect(await screen.findByTestId('observable-type-label-input')).toBeInTheDocument();
+    expect(screen.queryByTestId('observable-type-value-pattern-input')).not.toBeInTheDocument();
+    await waitFor(() => expect(formState).not.toBeUndefined());
+    const { data, isValid } = await formState!.submit();
+
+    expect(isValid).toBe(true);
+    expect(data).not.toHaveProperty('valuePattern');
+  });
+});
+
+describe('ObservableTypesForm value pattern', () => {
+  const setup = async (valuePattern: string) => {
+    let formState: FormState<ObservableTypeFormValue> | undefined;
+    renderWithTestingProviders(
+      <ObservableTypesForm
+        onChange={(state) => (formState = state)}
+        initialValue={{ key: 'initial-key', label: 'initial label' }}
+      />
+    );
+    await waitFor(() => expect(formState).not.toBeUndefined());
+    fireEvent.change(await screen.findByTestId('observable-type-value-pattern-input'), {
+      target: { value: valuePattern },
+    });
+    return formState;
+  };
+
+  it('accepts a valid RE2 pattern', async () => {
+    const formState = await setup('^E\\d{6}$');
+    const { data, isValid } = await formState!.submit();
+
+    expect(isValid).toBe(true);
+    expect(data.valuePattern).toBe('^E\\d{6}$');
+  });
+
+  it('rejects a pattern that RE2 does not support', async () => {
+    const formState = await setup('(?=a)a');
+    const { isValid } = await formState!.submit();
+
+    expect(isValid).toBe(false);
+    expect(await screen.findByText(/not a valid regular expression/)).toBeInTheDocument();
+  });
+
+  it('rejects a pattern that is too long', async () => {
+    const formState = await setup('a'.repeat(MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH + 1));
+    const { isValid } = await formState!.submit();
+
+    expect(isValid).toBe(false);
+  });
+});
+
+describe('ObservableTypesForm value pattern length', () => {
+  it('counts the spaces of the pattern', async () => {
+    let formState: FormState<ObservableTypeFormValue> | undefined;
+    renderWithTestingProviders(
+      <ObservableTypesForm
+        onChange={(state) => (formState = state)}
+        initialValue={{ key: 'initial-key', label: 'initial label' }}
+      />
+    );
+    await waitFor(() => expect(formState).not.toBeUndefined());
+    fireEvent.change(await screen.findByTestId('observable-type-value-pattern-input'), {
+      target: { value: `${'a'.repeat(MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH)} ` },
+    });
+
+    const { isValid } = await formState!.submit();
+
+    expect(isValid).toBe(false);
   });
 });

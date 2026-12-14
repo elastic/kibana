@@ -104,7 +104,7 @@ exports[`pull_request fragments merge_queue 1`] = `
         "machineType": "n2-standard-2",
         "preemptible": true,
         "provider": "gcp",
-        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
+        "spotZones": "asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
       },
       "command": ".buildkite/scripts/steps/spoof_status_checks.sh",
       "env": {
@@ -160,7 +160,7 @@ evals gate
         "machineType": "n2-highmem-4",
         "preemptible": true,
         "provider": "gcp",
-        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
+        "spotZones": "asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
       },
       "command": ".buildkite/scripts/steps/checks/capture_oas_snapshot.sh",
       "env": {
@@ -209,7 +209,7 @@ evals gate
         "machineType": "n2-standard-2",
         "preemptible": true,
         "provider": "gcp",
-        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
+        "spotZones": "asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
       },
       "command": ".buildkite/scripts/steps/checks.sh",
       "env": {
@@ -235,7 +235,7 @@ evals gate
         "machineType": "n4-standard-16",
         "preemptible": true,
         "provider": "gcp",
-        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c",
+        "spotZones": "asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c",
       },
       "command": ".buildkite/scripts/steps/lint.sh",
       "env": {
@@ -261,7 +261,7 @@ evals gate
         "machineType": "n4-standard-32",
         "preemptible": true,
         "provider": "gcp",
-        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c",
+        "spotZones": "asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c",
       },
       "command": ".buildkite/scripts/steps/lint_with_types.sh",
       "env": {

@@ -7,14 +7,14 @@
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
-import { completeIdentityFailureCleanup } from './complete_identity_failure_cleanup';
-import { finalizeWorkflowIdentityFailure } from './finalize_workflow_identity_failure';
+import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
+import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
 import { setupDependencies } from './setup_dependencies';
 import { isWorkflowGraphSetupError } from './workflow_graph_setup_error';
 import type { WorkflowsExecutionEngineConfig } from '../config';
 import { emitWorkflowExecutionFailedEventIfFailed } from '../lib/emit_workflow_execution_failed_event';
-import { emitWorkflowIdentityFailureEvent } from '../lib/emit_workflow_identity_failure_event';
+import { emitWorkflowStartFailureEvent } from '../lib/emit_workflow_start_failure_event';
 import { toWorkflowIdentityTaskError } from '../lib/workflow_identity_task_error';
 import type { WorkflowsMeteringService } from '../metering';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
@@ -103,6 +103,7 @@ async function resumeWorkflowWithRequest({
     esClient,
     workflowTaskManager,
     workflowExecutionCursor,
+    loadSecrets,
   } = setupResult;
 
   const loadedExecution = workflowExecutionState.getWorkflowExecution();
@@ -165,6 +166,23 @@ async function resumeWorkflowWithRequest({
     }
   }
 
+  // If the run cannot use its secrets, `loadSecrets` has already ended the execution (failed,
+  // or cancelled when a cancel was requested). Run the clean-up of a finished run.
+  if (!(await loadSecrets())) {
+    await handlePostExecutionLoop({
+      workflowRunId,
+      spaceId,
+      logger,
+      workflowExecutionRepository,
+      stepExecutionRepository,
+      internalResumeWorkflowExecution,
+      workflowTaskManager,
+      meteringService,
+      cloudSetup: dependencies.cloudSetup,
+    });
+    return {};
+  }
+
   await workflowRuntime.resume();
 
   const workflowExecutionLoopParams = {
@@ -225,7 +243,7 @@ export const resumeWorkflow = async (
     throw new Error('Workflow execution not found.');
   }
   if (isTerminalStatus(execution.status)) {
-    await completeIdentityFailureCleanup(execution, {
+    await completeStartFailureCleanup(execution, {
       ...params,
       workflowTaskManager: new WorkflowTaskManager(params.dependencies.taskManager),
       cloudSetup: params.dependencies.cloudSetup,
@@ -249,13 +267,13 @@ export const resumeWorkflow = async (
         type: 'ServiceAccountExecutionError',
         message: error instanceof Error ? error.message : String(error),
       };
-      const failedExecution = await finalizeWorkflowIdentityFailure({
+      const failedExecution = await finalizeWorkflowStartFailure({
         ...params,
         error: executionError,
       });
       if (!failedExecution) throw toWorkflowIdentityTaskError(error);
       if (failedExecution.status === ExecutionStatus.FAILED) {
-        await emitWorkflowIdentityFailureEvent({
+        await emitWorkflowStartFailureEvent({
           execution: failedExecution,
           request: params.fakeRequest,
           emitEvent: params.workflowsExecutionEngine.triggerEvents.emitEvent,
@@ -263,7 +281,7 @@ export const resumeWorkflow = async (
           maxEventChainDepth: params.config.eventDriven.maxChainDepth,
         });
       }
-      await completeIdentityFailureCleanup(failedExecution, {
+      await completeStartFailureCleanup(failedExecution, {
         ...params,
         workflowTaskManager: new WorkflowTaskManager(params.dependencies.taskManager),
         cloudSetup: params.dependencies.cloudSetup,
