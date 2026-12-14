@@ -10,12 +10,12 @@ import { css } from '@emotion/react';
 import {
   EuiAvatar,
   EuiButtonEmpty,
-  EuiCallOut,
   EuiComment,
   EuiCommentList,
   EuiSpacer,
   useEuiTheme,
 } from '@elastic/eui';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import type { TimelineEntry } from './entries';
 import { AlertEpisodeTimelineActionComment } from './timeline_action_comment';
@@ -153,15 +153,12 @@ export const AlertEpisodeTimeline = ({
 
   return (
     <>
-      <EuiCallOut
+      <KbnWarningCallout
         data-test-subj="alertingV2TimelineCollapsedCallout"
         title={i18n.COLLAPSED_CALLOUT_TITLE}
-        color="warning"
-        iconType="warning"
         size="s"
-      >
-        <p>{i18n.getCollapsedCalloutBody(collapsedEventLimit)}</p>
-      </EuiCallOut>
+        text={<p>{i18n.getCollapsedCalloutBody(collapsedEventLimit)}</p>}
+      />
       <EuiSpacer size="m" />
       {commentList}
     </>

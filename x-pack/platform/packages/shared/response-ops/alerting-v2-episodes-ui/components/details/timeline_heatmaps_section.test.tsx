@@ -183,22 +183,22 @@ describe('AlertEpisodeTimelineHeatmapsSection', () => {
       ],
       values: [['2024-01-01T00:00:00.000Z', 'active', 'high']],
     });
-    const renderSection = (episodeId: string) => (
+    const renderSectionForEpisode = (episodeId: string) => (
       <I18nProvider>
         <AlertEpisodeTimelineHeatmapsSection episodeId={episodeId} services={mockServices} />
       </I18nProvider>
     );
 
-    const { rerender } = render(renderSection('ep-1'), { wrapper });
+    const { rerender } = render(renderSectionForEpisode('ep-1'), { wrapper });
     await screen.findByTestId('alertingV2EpisodeAlertTimelineMock');
-    rerender(renderSection('ep-2'));
+    rerender(renderSectionForEpisode('ep-2'));
     await screen.findByTestId('alertingV2EpisodeAlertTimelineMock');
-    rerender(renderSection('ep-1'));
+    rerender(renderSectionForEpisode('ep-1'));
 
     screen.getByTestId('alertingV2EpisodeAlertTimelineMockSelect').click();
     await screen.findByTestId('alertingV2EpisodeAlertTimelineMockSelection');
 
-    rerender(renderSection('ep-2'));
+    rerender(renderSectionForEpisode('ep-2'));
 
     expect(screen.getByTestId('alertingV2EpisodeAlertTimelineMock')).toBeInTheDocument();
     expect(
