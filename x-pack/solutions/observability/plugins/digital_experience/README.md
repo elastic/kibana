@@ -1219,9 +1219,10 @@ task's checkpoint and lag threshold from `getSummariesReach`):
   built and still retains (`summarizedFrom`). The 30-day rebuild lookback is not a retention limit.
   Older task state without a recorded start uses the lookback or the oldest retained coverage,
   whichever is later (`from`). Increasing retention does not restore weeks already dropped.
-- The KPI row compares only fully covered periods. With 90 days of summaries, a 90-day selection
-  shows current values without a comparison. With 180 days covered it also shows the previous
-  90 days. A missing period has null previous values and deltas, not zero counts.
+- The KPI row compares both periods from the same source. If summaries cover only the selection,
+  a one-hit search checks for browser logs for the application and environment at or before the
+  previous start. If found, both periods use events. Otherwise the current summaries remain visible
+  with null previous values and deltas.
 - A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
   least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
   and only while they reach within that 1% of its end, so that refreshing it doesn't switch it
@@ -1238,9 +1239,10 @@ task's checkpoint and lag threshold from `getSummariesReach`):
   length tuned on test data.
 
 Summaries being rebuilt for another version, a page filter or a KQL query read the events too.
-The scorecard uses the same source for the current values and their comparisons. When summaries
-can answer the current period, a previous period outside coverage has no comparison and an
-incomplete four-period history has no baseline. Worst pages still require events.
+The scorecard makes the same check for the previous period and four-period baseline. It uses events
+when they reach further back and restore a comparison. Empty periods within a covered baseline
+are skipped in the average; missing coverage is not a measured zero. Missing history alone never
+triggers a regression report. Worst pages still require events.
 
 These panels read summaries of sessions that overlap the range (`summariesScopeQuery`):
 
@@ -1285,7 +1287,8 @@ was at most 2% (the KPI row of one app over 24 hours). The country map's p75 fro
 within 0.5% of the events at the median. The bound added no measurable time: the breakdowns search
 took 9 to 39 ms with and without it, the KPI search 2 to 7 ms.
 
-The Overview can show recorded click, frustration and JS error totals from sessions. The
+For buckets of at least 12 hours the Overview can show recorded click, frustration and JS error
+totals from sessions. Narrower buckets keep the event panels. The
 breakdowns query checks field coverage and the share crossing the range for each total. These
 counts are separate from the event-only tables: the summary's click count includes more event
 types than the list of clicked elements. Element and page rankings, individual error groups and
@@ -1295,7 +1298,9 @@ Top pages describe only available events. A capped journey cannot tell how often
 the range, page loads, load time and the selected Web Vital can use session start times. The charts
 label these estimates. Browser, OS, device, country and app version filters work on summaries;
 page filters, KQL and searches across clusters or projects use events. The Web Vital chart merges
-only the selected vital's histograms in Lens. Its time picker selects session starts.
+only the selected vital's histograms in Lens. Its time picker selects session starts. Both Lens
+charts share a separate source check so they can load independently of the Overview. The Overview
+starts its summary reads for vitals, page-load trends and filter options in parallel.
 
 The estimated sessions chart counts a session once in each bucket containing its first or last
 event, weighted by its sampling rate. This avoids assuming activity throughout idle gaps, but
@@ -1306,6 +1311,10 @@ could move in or out. When that could change the count by more than 2%, the buck
 extends past the checkpoint, the chart requests events for that bucket. It keeps the estimate if
 no events remain or their count falls below the lower bound. The bound applies to counts, not
 percentiles. The whole-range load time merges session histograms, not bucket percentiles.
+
+On a local replay of 3.66 million synthetic sessions, the unfiltered page-load trend search took
+154 ms at 90 days (median of 3 runs) and 253 ms at 180 days (median of 5). This measures the full
+Query DSL search including Painless weighting, not the script alone or the entire Overview.
 
 For wide buckets the environment picker reads all sessions of the application in the range.
 Browser, OS, device, country and app version options rank by recorded page loads, applying
