@@ -35,11 +35,13 @@ import {
   updateVisualizationState,
   setToggleFullscreen,
   useLensSelector,
+  registerLibraryAnnotationGroup,
+} from '../../../state_management';
+import {
   selectVisualization,
   selectSelectedLayerId,
-  registerLibraryAnnotationGroup,
   selectCanEditTextBasedQuery,
-} from '../../../state_management';
+} from '../../../state_management/selectors';
 import { useEditorFrameService } from '../../editor_frame_service_context';
 import { LENS_LAYER_TABS_CONTENT_ID } from '../../../app_plugin/shared/edit_on_the_fly/layer_tabs';
 

@@ -29,11 +29,13 @@ import {
   updateDatasourceState,
   useLensDispatch,
   useLensSelector,
+} from '../../../../state_management';
+import {
   selectActiveDatasourceId,
   selectVisualization,
   selectDatasourceStates,
   selectPersistedDoc,
-} from '../../../../state_management';
+} from '../../../../state_management/selectors';
 import { applyVisualizationTypeDatasourceDefaults } from '../../../../datasources/form_based/visualization_type_defaults';
 import { generateId } from '../../../../id_generator/id_generator';
 import type { SelectableEntry } from './chart_switch_selectable';

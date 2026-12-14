@@ -30,21 +30,20 @@ import { trackUiCounterEvents } from '../../lens_ui_telemetry';
 import { useAddLayerButton } from '../../app_plugin/shared/edit_on_the_fly/use_add_layer_button';
 import { DataPanelWrapper } from './data_panel_wrapper';
 import { BannerWrapper } from './banner_wrapper';
-import { ConfigPanelWrapper } from './config_panel';
+import { ConfigPanelWrapper } from './config_panel/config_panel';
 import { FrameLayout } from './frame_layout';
 import { SuggestionPanelWrapper } from './suggestion_panel';
-import { WorkspacePanel } from './workspace_panel';
+import { WorkspacePanel } from './workspace_panel/workspace_panel';
 import type { EditorFrameStartPlugins } from '../service';
 import { getTopSuggestionForField, switchToSuggestion } from './suggestion_helpers';
+import { useLensSelector, useLensDispatch } from '../../state_management';
 import {
-  useLensSelector,
-  useLensDispatch,
   selectAreDatasourcesLoaded,
   selectFramePublicAPI,
   selectActiveDatasourceId,
   selectDatasourceStates,
   selectVisualization,
-} from '../../state_management';
+} from '../../state_management/selectors';
 import { ErrorBoundary, showMemoizedErrorNotification } from '../../lens_ui_errors';
 import type { IndexPatternServiceAPI } from '../../data_views_service/service';
 import { getLongMessage } from '../../user_messages_utils';

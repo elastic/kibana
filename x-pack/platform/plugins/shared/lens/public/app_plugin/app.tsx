@@ -32,13 +32,15 @@ import {
   applyChanges,
   useLensSelector,
   useLensDispatch,
-  selectSavedObjectFormat,
   updateIndexPatterns,
   updateVisualizationState,
+} from '../state_management';
+import {
+  selectSavedObjectFormat,
   selectActiveDatasourceId,
   selectFramePublicAPI,
   selectIsManaged,
-} from '../state_management';
+} from '../state_management/selectors';
 import { SaveModalContainer, runSaveLensVisualization } from './save_modal_container';
 import { getEditPath } from '../../common/constants';
 import { isLensEqual } from './lens_document_equality';

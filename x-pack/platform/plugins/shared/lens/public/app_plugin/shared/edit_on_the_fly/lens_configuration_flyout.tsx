@@ -30,13 +30,12 @@ import { LENS_DATASOURCE_ID, LENS_LAYER_TYPES, isTextBasedAttributes } from '@kb
 import { buildExpression } from '../../../editor_frame_service/editor_frame/expression_helpers';
 import type { TextBasedQueryState } from '../../../editor_frame_service/editor_frame/config_panel/types';
 import { getLensFeatureFlags } from '../../../get_feature_flags';
+import { useLensSelector, useLensDispatch } from '../../../state_management';
 import {
-  useLensSelector,
   selectFramePublicAPI,
-  useLensDispatch,
   selectHideTextBasedEditor,
   selectSelectedLayerId,
-} from '../../../state_management';
+} from '../../../state_management/selectors';
 import { serializeVisualizationToSave } from '../../../state_management/shared_logic';
 import {
   EXPRESSION_BUILD_ERROR_ID,

@@ -7,7 +7,8 @@
 import { useMemo } from 'react';
 import type { TextBasedPersistedState, TypedLensSerializedState } from '@kbn/lens-common';
 import { createEmptyLensState } from '../../../react_embeddable/helper';
-import { selectAdHocDataViews, useLensSelector } from '../../../state_management';
+import { selectAdHocDataViews } from '../../../state_management/selectors';
+import { useLensSelector } from '../../../state_management';
 import { extractReferencesFromState } from '../../../utils';
 import { withoutEsqlLayerDataViewSpecs } from '../../../data_views_service/esql_layer_data_view_specs';
 import { useEditorFrameService } from '../../../editor_frame_service/editor_frame_service_context';

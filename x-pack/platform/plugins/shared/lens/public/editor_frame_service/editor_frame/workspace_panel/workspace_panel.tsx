@@ -78,6 +78,9 @@ import {
   editVisualizationAction,
   setSaveable,
   useLensSelector,
+  applyChanges,
+} from '../../../state_management';
+import {
   selectIsFullscreenDatasource,
   selectVisualization,
   selectDatasourceStates,
@@ -86,10 +89,9 @@ import {
   selectAutoApplyEnabled,
   selectApplyChangesCounter,
   selectDatasourceLayers,
-  applyChanges,
   selectChangesApplied,
   selectExecutionContextSearch,
-} from '../../../state_management';
+} from '../../../state_management/selectors';
 import {
   inferTimeField,
   DONT_CLOSE_DIMENSION_CONTAINER_ON_CLICK_CLASS,

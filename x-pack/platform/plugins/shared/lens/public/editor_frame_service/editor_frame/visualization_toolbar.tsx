@@ -7,13 +7,8 @@
 
 import { memo, useCallback } from 'react';
 import type { FramePublicAPI } from '@kbn/lens-common';
-import {
-  useLensDispatch,
-  updateVisualizationState,
-  useLensSelector,
-  selectVisualizationState,
-  selectVisualization,
-} from '../../state_management';
+import { useLensDispatch, updateVisualizationState, useLensSelector } from '../../state_management';
+import { selectVisualizationState, selectVisualization } from '../../state_management/selectors';
 import { useEditorFrameService } from '../editor_frame_service_context';
 
 export const VisualizationToolbarWrapper = memo(function VisualizationToolbar({

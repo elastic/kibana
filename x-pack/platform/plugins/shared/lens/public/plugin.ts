@@ -89,7 +89,7 @@ import {
   FEATURED_ADD_PANEL_TRIGGER,
 } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
-import type { EditorFrameService as EditorFrameServiceType } from './editor_frame_service';
+import type { EditorFrameService as EditorFrameServiceType } from './editor_frame_service/service';
 import type {
   FormBasedDatasource as FormBasedDatasourceType,
   FormBasedDatasourceSetupPlugins,

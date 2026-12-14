@@ -30,7 +30,8 @@ import { getTimeRangeFilter } from '../../../../app_plugin/shared/edit_on_the_fl
 import { updateLayer } from '../../toolbar';
 import { isDataLayer } from '../../visualization_helpers';
 import { getGridAttrs } from '../../../../app_plugin/shared/edit_on_the_fly/helpers';
-import { useLensSelector, selectProjectRouting } from '../../../../state_management';
+import { useLensSelector } from '../../../../state_management';
+import { selectProjectRouting } from '../../../../state_management/selectors';
 import { EsqlAnnotationControls } from './esql_annotation_controls';
 
 export const AnnotationsPanel = (

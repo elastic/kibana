@@ -41,8 +41,8 @@ import {
   initExisting,
   initEmpty,
   setSelectedLayerId,
-  selectAdHocDataViews,
 } from '../../../state_management';
+import { selectAdHocDataViews } from '../../../state_management/selectors';
 import { generateId } from '../../../id_generator';
 import { LensEditConfigurationFlyout } from './lens_configuration_flyout';
 import type { EditConfigPanelProps, LensPanelStateUpdater } from './types';

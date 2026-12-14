@@ -42,11 +42,10 @@ import {
   useLensSelector,
   useLensDispatch,
   switchAndCleanDatasource,
-  selectIsManaged,
-  selectAutoApplyEnabled,
   enableAutoApply,
   disableAutoApply,
 } from '../state_management';
+import { selectIsManaged, selectAutoApplyEnabled } from '../state_management/selectors';
 import { writeToStorage } from '../settings_storage';
 import { AUTO_APPLY_DISABLED_STORAGE_KEY } from '../editor_frame_service/editor_frame/workspace_panel/workspace_panel_wrapper';
 import {

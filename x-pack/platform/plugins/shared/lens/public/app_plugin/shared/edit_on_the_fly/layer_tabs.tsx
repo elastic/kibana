@@ -23,13 +23,12 @@ import {
   cloneLayer,
   registerLibraryAnnotationGroup,
   removeOrClearLayer,
-  selectSelectedLayerId,
-  selectVisualization,
   setSelectedLayerId,
   updateVisualizationState,
   useLensDispatch,
   useLensSelector,
 } from '../../../state_management';
+import { selectSelectedLayerId, selectVisualization } from '../../../state_management/selectors';
 import { useEditorFrameService } from '../../../editor_frame_service/editor_frame_service_context';
 import type { LayerPanelProps } from '../../../editor_frame_service/editor_frame/config_panel/types';
 import { LayerActions } from '../../../editor_frame_service/editor_frame/config_panel/layer_actions/layer_actions';
