@@ -22,9 +22,14 @@ import {
 class MyType extends Type<any> {
   constructor(
     opts: TypeOptions<any> = {},
-    schemaFactory: () => ReturnType<typeof internals.any> = () => internals.any()
+    schemaFactory: () => ReturnType<typeof internals.any> = () => internals.any(),
+    private readonly errorHandler?: (type: string) => string | void
   ) {
     super(schemaFactory, opts);
+  }
+
+  protected handleError(type: string): string | void {
+    return this.errorHandler?.(type);
   }
 }
 
@@ -175,6 +180,23 @@ describe('validation errors', () => {
       - [value.1]: expected value of type [boolean] but got [string]"
     `);
     expect(error?.stack).toContain('validateFromHere');
+  });
+
+  test('exceptions thrown while handling an error keep their stack trace', () => {
+    const throwFromHandleError = (): never => {
+      throw new TypeError('unexpected');
+    };
+    const throwingType = new MyType({}, () => internals.number(), throwFromHandleError);
+
+    let error: Error | undefined;
+    try {
+      throwingType.validate('foo');
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error?.stack).toContain('throwFromHandleError');
   });
 
   test('works when Error.stackTraceLimit is read-only', () => {

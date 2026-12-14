@@ -395,6 +395,20 @@ describe('recursive values', () => {
     );
   });
 
+  test('resolves links against the value schema when another schema shares its id', () => {
+    const extended = node.extends({ extra: schema.string() });
+    const withBoth = schema.object({ a: node, r: schema.recordOf(schema.string(), extended) });
+
+    expect(() =>
+      withBoth.validate({
+        a: { name: 'a', children: [{ name: 'b' }] },
+        r: { k: { name: 'c', extra: 'e', children: [{ name: 'd' }] } },
+      })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[r.k.children.0.extra]: expected value of type [string] but got [undefined]"`
+    );
+  });
+
   test('reports the full path of errors in nested values', () => {
     expect(() =>
       type.validate({ a: { name: 'x', children: [{ name: 1 }] } })

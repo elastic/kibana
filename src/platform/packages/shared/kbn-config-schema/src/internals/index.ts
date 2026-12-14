@@ -66,8 +66,9 @@ function validateEntryPart(
 ): NestedValidationResult {
   try {
     // Entry schemas aren't registered as children of the record/map, so links inside them can only
-    // resolve in a validation rooted at the entry schema.
-    if (hasSchemaChain(schema) && !(state as { schemas?: unknown }).schemas) {
+    // resolve in a validation rooted at the entry schema. It also gets its own link cache: Joi caches
+    // resolved links per link schema, and `.extends()` shares them between schemas with the same id.
+    if (hasSchemaChain(schema)) {
       const result = schema.validate(value, {
         presence: 'required',
         stripUnknown: prefs.stripUnknown,

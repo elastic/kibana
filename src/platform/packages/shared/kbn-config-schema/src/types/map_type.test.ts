@@ -374,6 +374,17 @@ test('validates recursive values using schema.lazy', () => {
   const entry = { name: 'x', children: [{ name: 'y' }] };
 
   expect(type.validate({ a: entry })).toEqual(new Map([['a', entry]]));
+
+  const extended = node.extends({ extra: schema.string() });
+  const withBoth = schema.object({ a: node, m: schema.mapOf(schema.string(), extended) });
+  expect(() =>
+    withBoth.validate({
+      a: entry,
+      m: { k: { name: 'c', extra: 'e', children: [{ name: 'd' }] } },
+    })
+  ).toThrowErrorMatchingInlineSnapshot(
+    `"[m.k.children.0.extra]: expected value of type [string] but got [undefined]"`
+  );
 });
 
 test('handles references', () => {
