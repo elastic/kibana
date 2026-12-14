@@ -102,7 +102,7 @@ export const GoogleDriveConnector: ConnectorSpec = {
   metadata: {
     id: '.google_drive',
     displayName: 'Google Drive',
-    description: i18n.translate('core.kibanaConnectorSpecs.googleDrive.metadata.description', {
+    description: i18n.translate('connectorSpecs.googleDrive.metadata.description', {
       defaultMessage: 'Search and access files and folders in Google Drive',
     }),
     minimumLicense: 'enterprise',
@@ -175,9 +175,13 @@ export const GoogleDriveConnector: ConnectorSpec = {
             ),
           pageSize: z
             .number()
-            .max(1000)
+            .int()
+            .min(1)
+            .max(MAX_PAGE_SIZE)
             .default(DEFAULT_PAGE_SIZE)
-            .describe('Number of results to return (default 250, max 1000)'),
+            .describe(
+              `Number of results to return (default ${DEFAULT_PAGE_SIZE}, max ${MAX_PAGE_SIZE})`
+            ),
           pageToken: z
             .string()
             .max(PAGE_TOKEN_MAX_LENGTH)
@@ -262,9 +266,13 @@ export const GoogleDriveConnector: ConnectorSpec = {
             ),
           pageSize: z
             .number()
-            .max(1000)
+            .int()
+            .min(1)
+            .max(MAX_PAGE_SIZE)
             .default(DEFAULT_PAGE_SIZE)
-            .describe('Number of results to return (default 250, max 1000)'),
+            .describe(
+              `Number of results to return (default ${DEFAULT_PAGE_SIZE}, max ${MAX_PAGE_SIZE})`
+            ),
           pageToken: z
             .string()
             .max(PAGE_TOKEN_MAX_LENGTH)
@@ -461,7 +469,7 @@ export const GoogleDriveConnector: ConnectorSpec = {
             .min(1)
             .max(MAX_FILE_IDS)
             .describe(
-              'Array of file IDs (up to 250) to fetch metadata for. Use IDs from searchFiles or listFiles results. Returns ownership, sharing, permissions, and other details for each file.'
+              `Array of file IDs (up to ${MAX_FILE_IDS}) to fetch metadata for. Use IDs from searchFiles or listFiles results. Returns ownership, sharing, permissions, and other details for each file.`
             ),
         })
       ),
@@ -547,7 +555,7 @@ export const GoogleDriveConnector: ConnectorSpec = {
   ].join('\n'),
 
   test: {
-    description: i18n.translate('core.kibanaConnectorSpecs.googleDrive.test.description', {
+    description: i18n.translate('connectorSpecs.googleDrive.test.description', {
       defaultMessage: 'Verifies Google Drive connection by fetching user information',
     }),
     handler: async (ctx) => {

@@ -21,7 +21,7 @@ Terraform can work with any API, but some APIs are easier to deal with than othe
 
 #### Example
 
-The [Index Lifecycle Management API](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-ilm-put-lifecycle) (`PUT /_ilm/policy/{policy}`) declaratively defines the desired lifecycle state rather than imperatively executing phase transitions:
+The [Index Lifecycle Management API](https://www.elastic.co/docs/api/elasticsearch/operation/operation-ilm-put-lifecycle) (`PUT /_ilm/policy/{policy}`) declaratively defines the desired lifecycle state rather than imperatively executing phase transitions:
 
 ```
 PUT _ilm/policy/my_ilm_policy
@@ -80,7 +80,7 @@ resource "elasticstack_elasticsearch_index_lifecycle" "my_ilm" {
 
 #### API imposed challenges
 
-API design decisions can create real challenges for Terraform resource implementation. The Elasticsearch [Index Settings API](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-indices-put-settings) (`PUT /{index}/_settings`) treats static settings (which require index recreation) and dynamic settings (which can be updated in place) identically. This creates a complex situation forcing the implementation to handle all settings together because the API doesn't offer a way to distinguish them upfront.
+API design decisions can create real challenges for Terraform resource implementation. The Elasticsearch [Index Settings API](https://www.elastic.co/docs/api/elasticsearch/operation/operation-indices-put-settings) (`PUT /{index}/_settings`) treats static settings (which require index recreation) and dynamic settings (which can be updated in place) identically. This creates a complex situation forcing the implementation to handle all settings together because the API doesn't offer a way to distinguish them upfront.
 
 ```json
 {
@@ -284,7 +284,7 @@ settings {
 }
 ```
 
-The [Alerting Rules API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-alerting-rule-id) is another example, where execution status data changes on every read:
+The [Alerting Rules API](https://www.elastic.co/docs/api/kibana/operation/operation-post-alerting-rule-id) is another example, where execution status data changes on every read:
 
 ```
 "execution_status": {
@@ -331,7 +331,7 @@ Follow these tips, and you'll make your API a dream to work with for Terraform p
 
 The spaces API follows these guidelines and makes resource management with Terraform ideal.
 
-Compare the [OAS specs](https://www.elastic.co/docs/api/doc/kibana/v9/operation/operation-get-spaces-space-id) with the [spaces resource configuration](https://registry.terraform.io/providers/elastic/elasticstack/latest/docs/resources/kibana_space) and you'll see why:
+Compare the [OAS specs](https://www.elastic.co/docs/api/kibana/v9/operation/operation-get-spaces-space-id) with the [spaces resource configuration](https://registry.terraform.io/providers/elastic/elasticstack/latest/docs/resources/kibana_space) and you'll see why:
 
 *Get a space*
 

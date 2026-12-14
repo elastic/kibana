@@ -35,14 +35,14 @@ import type { RenderMode } from '@kbn/expressions-plugin/common';
 import { DATA_VIEW_SAVED_OBJECT_TYPE } from '@kbn/data-views-plugin/public';
 import { mapAndFlattenFilters } from '@kbn/data-plugin/public';
 import { isChartSizeEvent } from '@kbn/chart-expressions-common';
-import type { StartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import type { StartServicesGetter } from '@kbn/kibana-utils-browser';
 import { css } from '@emotion/react';
+import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import {
-  VISUALIZE_EMBEDDABLE_TYPE,
   VisualizationError,
   visContainerStyle,
   visualizeClassName,
-} from '@kbn/visualizations-common';
+} from '@kbn/visualizations-components';
 import { isFallbackDataView } from '../../visualize_app/utils';
 import { VisualizationMissedSavedObjectError } from '../../components/visualization_missed_saved_object_error';
 import type { SerializedVis, Vis } from '../../vis';

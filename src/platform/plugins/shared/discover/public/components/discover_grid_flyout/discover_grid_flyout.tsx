@@ -26,18 +26,19 @@ import { recordHasContext } from '../../context_awareness/profiles_manager/recor
 
 export const FLYOUT_WIDTH_KEY = 'discover:flyoutWidth';
 
-export interface DiscoverGridFlyoutProps
-  extends Pick<
-    UnifiedDocViewerFlyoutProps,
-    | 'initialDocViewerState'
-    | 'onInitialDocViewerStateChange'
-    | 'onUpdateSelectedTabId'
-    | 'requestState'
-    | 'requestStateMeta'
-    | 'notice'
-    | 'flyoutMenuTrailingActions'
-    | 'flyoutType'
-  > {
+export interface DiscoverGridFlyoutProps extends Pick<
+  UnifiedDocViewerFlyoutProps,
+  | 'initialDocViewerState'
+  | 'onInitialDocViewerStateChange'
+  | 'onUpdateSelectedTabId'
+  | 'initialShareableState'
+  | 'onShareableStateChange'
+  | 'requestState'
+  | 'requestStateMeta'
+  | 'notice'
+  | 'flyoutMenuTrailingActions'
+  | 'flyoutType'
+> {
   savedSearchId?: string;
   filters?: Filter[];
   query?: Query | AggregateQuery;
@@ -84,6 +85,8 @@ export function DiscoverGridFlyout({
   initialDocViewerState,
   onInitialDocViewerStateChange,
   onUpdateSelectedTabId,
+  initialShareableState,
+  onShareableStateChange,
   hideFilteringOnComputedColumns,
   requestState,
   requestStateMeta,
@@ -159,6 +162,8 @@ export function DiscoverGridFlyout({
       initialDocViewerState={initialDocViewerState}
       onInitialDocViewerStateChange={onInitialDocViewerStateChange}
       onUpdateSelectedTabId={onUpdateSelectedTabId}
+      initialShareableState={initialShareableState}
+      onShareableStateChange={onShareableStateChange}
       hideFilteringOnComputedColumns={hideFilteringOnComputedColumns}
     />
   );

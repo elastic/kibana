@@ -16,7 +16,9 @@ groups:
 
       - setting: xpack.reporting.capture.maxAttempts
         description: |
-          If capturing a report fails for any reason, {{kib}} will re-queue the report job for retry, as many times as this setting.
+          If capturing a report fails, {{kib}} will re-queue the report job for retry, as many times as this setting.
+
+          {applies_to}`stack: ga 9.7` A report is not retried when the browser closes unexpectedly or the PDF worker runs out of memory, because the same report would likely fail again.
         datatype: int
         default: 3
         applies_to:

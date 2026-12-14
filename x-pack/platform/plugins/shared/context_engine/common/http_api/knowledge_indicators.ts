@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { KiJsonValue } from '@kbn/context-engine-common';
+import type { KiStatus } from '../ki_lifecycle_status';
 import type { KiTypeCount } from './ai_indices';
 import type { KiReferenceRelation } from '../step_types/ki';
 
@@ -13,6 +15,10 @@ export interface KiListItem {
   index: string;
   type?: string;
   title?: string;
+  updated_at?: string;
+  expires_at?: string;
+  /** Stored lifecycle status, or `expired` for active KIs past `expires_at`. */
+  status: KiStatus;
 }
 
 /** Unfiltered store stats. */
@@ -27,8 +33,27 @@ export interface ListKisResponse {
   summary: KiListSummary;
 }
 
-export type KiJsonPrimitive = string | number | boolean | null;
-export type KiJsonValue = KiJsonPrimitive | KiJsonValue[] | { [key: string]: KiJsonValue };
+export interface KiHistogramBucket {
+  /** UTC day, `YYYY-MM-DD`. */
+  date: string;
+  count: number;
+}
+
+export interface KiHistogramResponse {
+  /** One bucket per day, oldest first, days without KIs included. */
+  buckets: KiHistogramBucket[];
+}
+
+export interface ListKiTypeCountsResponse {
+  /** Matching types, `count` descending, then `type` ascending. */
+  types: KiTypeCount[];
+  /** More types exist than `MAX_KI_TYPE_COUNTS`. */
+  truncated: boolean;
+  /** Every matching KI, typed or not, past the type limit too. */
+  total: number;
+  /** Matching KIs without a type a client can filter by (none, or one longer than the limit). */
+  untyped: number;
+}
 
 export interface KiDocumentProvenanceWriter {
   uri?: string;
@@ -51,6 +76,19 @@ export interface KiDocumentReference {
   description?: string;
 }
 
+export interface KiPrivilegeGroup {
+  space: string;
+  name?: string[];
+  count?: number;
+}
+
+export interface KiDocumentPermissions {
+  kibana?: {
+    /** Elasticsearch returns a single object as stored when a document was indexed with one. */
+    privileges?: KiPrivilegeGroup | KiPrivilegeGroup[];
+  };
+}
+
 export interface KiDocument {
   id?: string;
   type?: string;
@@ -64,9 +102,29 @@ export interface KiDocument {
   attributes?: Record<string, KiJsonValue>;
   references?: KiDocumentReference[];
   governance?: KiDocumentGovernance;
+  permissions?: KiDocumentPermissions;
 }
 
 export interface GetKiResponse {
   id: string;
   document: KiDocument;
+}
+
+export interface UpdateKiBody {
+  ki: {
+    content: string;
+  };
+}
+
+export interface UpdateKiResponse {
+  id: string;
+  status: 'updated' | 'noop';
+}
+
+export interface DeleteKiResponse {
+  id: string;
+}
+
+export interface RestoreKiResponse {
+  id: string;
 }

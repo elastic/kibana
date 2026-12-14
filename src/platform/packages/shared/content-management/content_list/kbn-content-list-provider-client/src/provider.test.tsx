@@ -16,6 +16,8 @@ import {
   type OpenContentEditorParams,
 } from '@kbn/content-management-content-editor';
 import {
+  contentListKeys,
+  contentListQueryClient,
   CREATED_BY_FILTER_ID,
   type FindItemsParams,
   TAG_FILTER_ID,
@@ -65,7 +67,7 @@ describe('ContentListClientProvider', () => {
   const createMockCore = (pageSize = 20): ContentListKibanaCore =>
     ({
       uiSettings: { get: jest.fn(() => pageSize) },
-    } as unknown as ContentListKibanaCore);
+    }) as unknown as ContentListKibanaCore;
 
   const createMockServices = (): ContentListClientServices => ({});
 
@@ -177,6 +179,32 @@ describe('ContentListClientProvider', () => {
     });
   });
 
+  describe('filter facet invalidation', () => {
+    it('invalidates facet queries when the item snapshot changes', async () => {
+      const invalidateQueries = jest
+        .spyOn(contentListQueryClient, 'invalidateQueries')
+        .mockResolvedValue(undefined);
+
+      const { result } = renderHook(() => useContentListConfig(), {
+        wrapper: createWrapper({ id: 'facet-list' }),
+      });
+
+      await act(async () => {
+        await result.current.dataSource.findItems({
+          searchQuery: '',
+          filters: {},
+          page: { index: 0, size: 20 },
+        });
+      });
+
+      expect(invalidateQueries).toHaveBeenCalledWith({
+        queryKey: contentListKeys.allFilterFacets('facet-list-listing'),
+      });
+
+      invalidateQueries.mockRestore();
+    });
+  });
+
   describe('features pass-through', () => {
     it('merges uiSettings page size into features by default', () => {
       const { result } = renderHook(() => useContentListConfig(), {
@@ -188,19 +216,17 @@ describe('ContentListClientProvider', () => {
       });
     });
 
-    it('provides features from props with uiSettings page size merged', () => {
-      const features = {
-        sorting: { initialSort: { field: 'updatedAt', direction: 'desc' as const } },
-      };
+    it('resolves sorting and merges the uiSettings page size', () => {
+      const initialSort = { field: 'updatedAt', direction: 'desc' } as const;
 
       const { result } = renderHook(() => useContentListConfig(), {
-        wrapper: createWrapper({ features }),
+        wrapper: createWrapper({ features: { sorting: { initialSort } } }),
       });
 
       expect(result.current.features).toMatchObject({
-        ...features,
         pagination: { initialPageSize: 20 },
       });
+      expect(result.current.allowedSorts.defaultSort).toEqual(initialSort);
     });
 
     it('preserves explicit initialPageSize over uiSettings value', () => {
@@ -304,9 +330,9 @@ describe('ContentListClientProvider', () => {
         }),
       });
 
-      expect(result.current.features.sorting).toMatchObject({
-        fields: expect.arrayContaining([expect.objectContaining({ field: 'priority' })]),
-      });
+      expect(result.current.allowedSorts.options).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field: 'priority' })])
+      );
       await expect(
         findIds(result.current.dataSource, {
           filters: {},
@@ -328,13 +354,13 @@ describe('ContentListClientProvider', () => {
         }),
       });
 
-      expect(result.current.features.sorting).toMatchObject({
-        fields: expect.arrayContaining([
+      expect(result.current.allowedSorts.options).toEqual(
+        expect.arrayContaining([
           expect.objectContaining({ field: 'title' }),
           expect.objectContaining({ field: 'updatedAt' }),
           expect.objectContaining({ field: 'priority' }),
-        ]),
-      });
+        ])
+      );
     });
 
     it('applies built-in tag filters through shared filter dimensions', async () => {

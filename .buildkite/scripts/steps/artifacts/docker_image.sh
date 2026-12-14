@@ -2,51 +2,40 @@
 
 set -euo pipefail
 
-# node scripts/build rebuilds the shared webpack bundles without the remote cache
-export KBN_BOOTSTRAP_NO_PREBUILT=true
-
 .buildkite/scripts/bootstrap.sh
 
 source .buildkite/scripts/steps/artifacts/env.sh
 source .buildkite/scripts/common/util.sh
+source .buildkite/scripts/steps/artifacts/cdn_assets.sh
 
-GIT_ABBREV_COMMIT=${BUILDKITE_COMMIT:0:12}
+load_cdn_config
+
 if [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]]; then
   KIBANA_IMAGE_TAG="git-$GIT_ABBREV_COMMIT"
 else
   KIBANA_IMAGE_TAG="pr-$BUILDKITE_PULL_REQUEST-$GIT_ABBREV_COMMIT"
 fi
 
-# CDN readiness file - uploaded at the very end of successful CDN asset validation
-CDN_READINESS_FILE="$GIT_ABBREV_COMMIT/.ready"
-CDN_READINESS_URL="$GCS_SA_CDN_URL/$CDN_READINESS_FILE"
-
-check_cdn_assets_ready() {
-  local url="$1"
-  if curl --output /dev/null --silent --head --fail "$url"; then
-    return 0
-  else
-    return 1
-  fi
-}
-
 echo "--- Clean up cached images"
 clean_cached_images
 
-KIBANA_BASE_IMAGE="docker.elastic.co/kibana-ci/kibana-serverless"
-export KIBANA_IMAGE="$KIBANA_BASE_IMAGE:$KIBANA_IMAGE_TAG"
+# node scripts/build always names the image kibana-ci/kibana-serverless, PR pipelines push it to kibana-serverless-pr
+BUILD_OUTPUT_IMAGE="docker.elastic.co/kibana-ci/kibana-serverless:$KIBANA_IMAGE_TAG"
+KIBANA_PUSH_REPOSITORY="$(kibana_ci_image_repository kibana-serverless)"
+export KIBANA_IMAGE="$KIBANA_PUSH_REPOSITORY:$KIBANA_IMAGE_TAG"
 
 retag_image_with_architecture() {
-  local image="$1"
-  local artifact="$2"
+  local build_output_image="$1"
+  local target_image="$2"
+  local artifact="$3"
 
-  docker rmi "$image" || true
+  docker rmi "$build_output_image" || true
   docker load < "target/${artifact}-amd64.tar.gz"
-  docker tag "$image" "$image-amd64"
+  docker tag "$build_output_image" "$target_image-amd64"
 
-  docker rmi "$image" || true
+  docker rmi "$build_output_image" || true
   docker load < "target/${artifact}-arm64.tar.gz"
-  docker tag "$image" "$image-arm64"
+  docker tag "$build_output_image" "$target_image-arm64"
 }
 
 create_and_push_manifest() {
@@ -70,7 +59,7 @@ if docker manifest inspect "$KIBANA_IMAGE" &> /dev/null; then
 fi
 
 echo "Checking CDN readiness at $CDN_READINESS_URL"
-if check_cdn_assets_ready "$CDN_READINESS_URL"; then
+if cdn_assets_ready; then
   CDN_ASSETS_READY=true
   echo "CDN assets ready: $CDN_READINESS_URL"
 fi
@@ -99,7 +88,7 @@ if [[ "$SKIP_BUILD" == "false" ]]; then
     --docker-tag="$KIBANA_IMAGE_TAG"
 
   echo "--- Tag images"
-  retag_image_with_architecture "$KIBANA_IMAGE" "kibana-serverless-$BASE_VERSION-docker-image"
+  retag_image_with_architecture "$BUILD_OUTPUT_IMAGE" "$KIBANA_IMAGE" "kibana-serverless-$BASE_VERSION-docker-image"
 
   echo "--- Push images"
   docker_with_retry push "$KIBANA_IMAGE-arm64"
@@ -110,7 +99,7 @@ if [[ "$SKIP_BUILD" == "false" ]]; then
 
   # Update latest tags when building off main
   if [[ "$BUILDKITE_BRANCH" == "$KIBANA_BASE_BRANCH" ]] && [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]]; then
-    docker buildx imagetools create -t "$KIBANA_BASE_IMAGE:latest" "$KIBANA_IMAGE"
+    docker buildx imagetools create -t "$KIBANA_PUSH_REPOSITORY:latest" "$KIBANA_IMAGE"
   fi
 
   echo "--- Build dependencies report"
@@ -127,37 +116,7 @@ if [[ "$SKIP_BUILD" == "false" ]]; then
   buildkite-agent artifact upload "dependencies-$GIT_ABBREV_COMMIT.csv"
 
   echo "--- Upload CDN assets"
-  CDN_CREDS_DIR="$(mktemp -d)"
-
-  gcloud iam workload-identity-pools create-cred-config \
-    "${GCS_SA_CDN_AUDIENCE#//iam.googleapis.com/}" \
-    --service-account="$GCS_SA_CDN_EMAIL" \
-    --credential-source-file="$CDN_CREDS_DIR/token.jwt" \
-    --credential-source-type=text \
-    --output-file="$CDN_CREDS_DIR/credentials.json"
-
-  cdn_gcloud() {
-    buildkite-agent oidc request-token --audience "$GCS_SA_CDN_AUDIENCE" > "$CDN_CREDS_DIR/token.jwt"
-    CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="$CDN_CREDS_DIR/credentials.json" gcloud "$@"
-  }
-
-  CDN_ASSETS_FOLDER="$(mktemp -d)"
-  tar -xf "kibana-$BASE_VERSION-cdn-assets.tar.gz" -C "$CDN_ASSETS_FOLDER" --strip=1
-
-  cdn_gcloud storage cp -r "$CDN_ASSETS_FOLDER/*" "gs://$GCS_SA_CDN_BUCKET/$GIT_ABBREV_COMMIT"
-
-  echo "--- Validate CDN assets"
-  node "$(git rev-parse --show-toplevel)/.buildkite/scripts/steps/artifacts/validate_cdn_assets.ts" \
-    "$GCS_SA_CDN_URL" \
-    "$CDN_ASSETS_FOLDER"
-
-  echo "--- Upload CDN readiness file"
-  # Upload readiness file to mark CDN assets as complete
-  # This file is checked at the start to determine if a rebuild is needed
-  echo "ready" | cdn_gcloud storage cp - "gs://$GCS_SA_CDN_BUCKET/$CDN_READINESS_FILE"
-  echo "Readiness file uploaded to gs://$GCS_SA_CDN_BUCKET/$CDN_READINESS_FILE"
-
-  rm -rf "$CDN_CREDS_DIR"
+  upload_cdn_assets "kibana-$BASE_VERSION-cdn-assets.tar.gz"
 fi
 
 cat << EOF | buildkite-agent annotate --style "info" --context image

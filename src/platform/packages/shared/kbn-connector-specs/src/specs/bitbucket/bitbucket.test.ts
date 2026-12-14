@@ -70,7 +70,7 @@ describe('Bitbucket', () => {
     expect(Bitbucket.metadata.id).toBe('.bitbucket');
     expect(Bitbucket.metadata.displayName).toBe('Bitbucket');
     expect(Bitbucket.metadata.minimumLicense).toBe('enterprise');
-    expect(Bitbucket.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    expect(Bitbucket.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
   });
 
   it('supports basic and bearer auth', () => {
@@ -382,6 +382,13 @@ describe('Bitbucket', () => {
       expect(() =>
         parse('listPullRequests', { repoSlug: 'my-repo', state: [], query: 'title ~ "fix"' })
       ).toThrow();
+    });
+
+    it('caps pageSize at the 50 that the pullrequests endpoint accepts', () => {
+      expect(() => parse('listPullRequests', { repoSlug: 'my-repo', pageSize: 50 })).not.toThrow();
+      expect(() => parse('listPullRequests', { repoSlug: 'my-repo', pageSize: 51 })).toThrow();
+      expect(() => parse('listRepositories', { pageSize: 100 })).not.toThrow();
+      expect(() => parse('listRepositories', { pageSize: 101 })).toThrow();
     });
 
     it('keeps the OPEN default when only a query is given', async () => {

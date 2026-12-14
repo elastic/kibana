@@ -17,8 +17,8 @@ import type {
 import { isOptionNode } from '@elastic/esql';
 import type { ESQLMessage } from '../../definitions/types';
 
-export const FUSE_OPTIONS = ['score by', 'key by', 'group by', 'with'] as const;
-export type FuseOption = (typeof FUSE_OPTIONS)[number];
+const FUSE_OPTIONS = ['score by', 'key by', 'group by', 'with'] as const;
+type FuseOption = (typeof FUSE_OPTIONS)[number];
 
 export function extractFuseArgs(command: ESQLAstFuseCommand): Partial<{
   fuseType: ESQLIdentifier;
@@ -77,7 +77,7 @@ export function buildMissingMetadataMessage(
 ): ESQLMessage {
   return {
     location: command.location,
-    text: i18n.translate('kbn-esql-language.esql.validation.fuseMissingMetadata', {
+    text: i18n.translate('esqlLanguage.esql.validation.fuseMissingMetadata', {
       defaultMessage: `[FUSE] The FROM command is missing the {metadataField} METADATA field.`,
       values: { metadataField },
     }),

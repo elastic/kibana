@@ -98,9 +98,8 @@ describe('visualizationAttachmentDataSchema', () => {
     expect(result.success).toBe(true);
   });
 
-  // `esql` is optional on the object so custom content can be static. These two
-  // guard the guarantee that widening it did not weaken the chart renderers.
-  it('rejects a Lens attachment with no esql', () => {
+  // A Lens chart built on a data view, e.g. copied from Discover, has no ES|QL.
+  it('accepts a Lens attachment with no esql', () => {
     const result = visualizationAttachmentDataSchema.safeParse({
       renderer: 'lens',
       query: 'count by host',
@@ -108,17 +107,7 @@ describe('visualizationAttachmentDataSchema', () => {
       chart_type: 'xy',
     });
 
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects a Vega attachment with no esql', () => {
-    const result = visualizationAttachmentDataSchema.safeParse({
-      renderer: 'vega',
-      query: 'faceted bars by host',
-      visualization: { spec: '{"$schema":"https://vega.github.io/schema/vega-lite/v6.json"}' },
-    });
-
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
   });
 
   describe('custom content', () => {
@@ -131,6 +120,30 @@ describe('visualizationAttachmentDataSchema', () => {
       });
 
       expect(result.success).toBe(true);
+    });
+
+    it('stores a query saved as a single string, as before a panel could have several, as a list', () => {
+      const result = visualizationAttachmentDataSchema.safeParse({
+        renderer: 'custom_content',
+        query: 'a status board per host',
+        visualization: { template: '<div>x</div>' },
+        esql: 'FROM logs | STATS count() BY host',
+      });
+
+      expect(result.success && result.data).toMatchObject({
+        esql: ['FROM logs | STATS count() BY host'],
+      });
+    });
+
+    it('rejects a query longer than a chart query may be', () => {
+      const result = visualizationAttachmentDataSchema.safeParse({
+        renderer: 'custom_content',
+        query: 'a status board per host',
+        visualization: { template: '<div>x</div>' },
+        esql: ['a'.repeat(4097)],
+      });
+
+      expect(result.success).toBe(false);
     });
 
     it('accepts a static custom content attachment with no esql', () => {

@@ -9,6 +9,7 @@ import { get } from 'lodash';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { AuthenticatedUser, ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { estypes } from '@elastic/elasticsearch';
+import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import {
   ALERTS_API_ALL,
@@ -28,6 +29,14 @@ import {
   getUpdateAlertsWorkflowStatusScript,
   updateAlertsWorkflowStatus,
 } from '../common/operations/update_alerts_workflow_status';
+import {
+  auditAlertUpdateFailure,
+  auditAlertUpdateIntent,
+  type AuditAlertUpdateTarget,
+  auditAlertUpdateResponseFailure,
+  auditAlertUpdatePreOperationFailure,
+  auditAlertWorkflowStatusChange,
+} from '../common/operations/audit_alert_updates';
 import { validateClosingReason } from '../common/validators/validate_closing_reason';
 import {
   buildRuntimeMappingsFromFieldTypes,
@@ -91,6 +100,10 @@ export const setSignalsStatusRoute = (
         const reason = closingReason.reason;
 
         if (!siemClient) {
+          auditAlertUpdatePreOperationFailure(
+            securitySolution?.getAuditLogger(),
+            'Alert update target unavailable'
+          );
           return siemResponse.error({ statusCode: 404 });
         }
         const alertsIndex = siemClient.getAlertsIndex();
@@ -153,7 +166,9 @@ export const setSignalsStatusRoute = (
               reason,
             });
 
-            if (eventBus) {
+            // A version conflict can make Elasticsearch skip every matched alert and still
+            // answer with a success. The prefetch list then names alerts that did not change.
+            if (eventBus && body.updated) {
               emitAlertStatusChangedWithCap(
                 eventBus,
                 request,
@@ -234,6 +249,7 @@ export const setSignalsStatusRoute = (
               alertsIndex,
               esClient,
               user,
+              securitySolution.getAuditLogger(),
               reason,
               runtimeMappings
             );
@@ -246,7 +262,9 @@ export const setSignalsStatusRoute = (
             // at most MAX_ALERTS_PER_TRIGGER hits, and `truncated` reports the overflow.
             const { ids: changingIds, previousStatuses: changingStatuses } =
               collectStatusTransitions(prefetchedHits, status);
-            if (changingIds.length > 0 || truncated) {
+            // `conflicts: proceed` lets Elasticsearch skip every matched alert and still answer
+            // with a success, so the prefetch list can name alerts that did not change.
+            if ((changingIds.length > 0 || truncated) && body.updated) {
               void eventBus?.emitAlertStatusChanged(request, {
                 alertIds: changingIds,
                 status,
@@ -292,6 +310,7 @@ const updateSignalsStatusByQuery = async (
   index: string,
   esClient: ElasticsearchClient,
   user: AuthenticatedUser | null,
+  auditLogger: AuditLogger | undefined,
   reason?: string,
   runtimeMappings?: estypes.MappingRuntimeFields
 ) => {
@@ -313,5 +332,22 @@ const updateSignalsStatusByQuery = async (
     ...(hasRuntimeMappings ? { runtime_mappings: runtimeMappings } : {}),
   };
 
-  return esClient.updateByQuery(request);
+  const target: AuditAlertUpdateTarget = { query, operation: 'workflow status' };
+  auditAlertUpdateIntent(auditLogger, target);
+
+  try {
+    const response = await esClient.updateByQuery(request);
+    const partialFailure = auditAlertUpdateResponseFailure(auditLogger, target, response);
+    if (!partialFailure) {
+      auditAlertWorkflowStatusChange(auditLogger, status, response.updated);
+    }
+    return response;
+  } catch (error) {
+    auditAlertUpdateFailure(
+      auditLogger,
+      target,
+      error instanceof Error ? error : new Error(String(error))
+    );
+    throw error;
+  }
 };

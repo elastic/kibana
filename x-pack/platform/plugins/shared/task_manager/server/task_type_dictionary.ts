@@ -63,6 +63,12 @@ export const REMOVED_TYPES: string[] = [
 
   // Legacy streams description generation task replaced by the synchronous suggestion API
   'streams_description_generation',
+
+  // Legacy risk engine task removed in https://github.com/elastic/kibana/pull/303438
+  'risk_engine:risk_scoring',
+
+  // Legacy privileged user monitoring engine task removed in https://github.com/elastic/kibana/pull/309770
+  'entity_analytics:monitoring:privileges:engine',
 ];
 
 export const SHARED_CONCURRENCY_TASKS: string[][] = [

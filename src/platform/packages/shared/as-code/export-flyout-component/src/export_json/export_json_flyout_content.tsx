@@ -51,17 +51,17 @@ const flyoutBodyCss = css`
 
 type ExportJsonFlyoutContentProps<
   State extends object,
-  PreparedState extends object
+  PreparedState extends object,
 > = ExportJsonSharingData<State> & {
   objectType: string;
   closeFlyout: () => void;
   dataTestSubjPrefix: string;
   downloadExportJson: DownloadExportJson;
-  /** Consumer-owned controls rendered beside the Technical Preview badge. */
+  /** Consumer-owned controls rendered in the header row. */
   headerActions?: React.ReactNode;
   /** Consumer-owned content rendered below the header actions. */
   headerNotice?: React.ReactNode;
-  isTechnicalPreview: boolean;
+  isTechnicalPreview?: boolean;
   openInConsole?: ExportJsonOpenInConsoleConfig;
   prepareExportJson: PrepareExportJsonFunction<State, PreparedState>;
   titleId?: string;
@@ -69,7 +69,7 @@ type ExportJsonFlyoutContentProps<
 
 export const ExportJsonFlyoutContent = <
   State extends object,
-  PreparedState extends object = State
+  PreparedState extends object = State,
 >({
   title,
   objectType,
@@ -79,7 +79,7 @@ export const ExportJsonFlyoutContent = <
   getExportJson,
   headerActions,
   headerNotice,
-  isTechnicalPreview,
+  isTechnicalPreview = false,
   openInConsole,
   prepareExportJson,
   titleId,

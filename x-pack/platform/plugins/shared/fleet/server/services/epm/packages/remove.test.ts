@@ -12,9 +12,13 @@ import { ElasticsearchAssetType, PACKAGES_SAVED_OBJECT_TYPE } from '../../../../
 import { packagePolicyService, appContextService } from '../..';
 import { auditLoggingService } from '../../audit_logging';
 import { FleetUnauthorizedError } from '../../../errors';
+import { deleteTransforms } from '../elasticsearch/transform/remove';
+import { deleteIlms } from '../elasticsearch/datastream_ilm/remove';
 
 import {
   deleteESAsset,
+  deleteESAssets,
+  deletePrerequisiteAssets,
   removeInstallation,
   cleanupAssets,
   cleanupDependenciesStep,
@@ -73,6 +77,11 @@ jest.mock('../..', () => {
   };
 });
 jest.mock('../../audit_logging');
+jest.mock('../elasticsearch/datastream_ilm/remove');
+
+jest.mock('../elasticsearch/transform/remove', () => ({
+  deleteTransforms: jest.fn().mockResolvedValue(undefined),
+}));
 
 jest.mock('../../package_policies/populate_package_policy_assigned_agents_count');
 
@@ -681,6 +690,117 @@ describe('deleteESAsset', () => {
       { method: 'DELETE', path: '/_query/view/view-1' },
       { ignore: [404, 400] }
     );
+  });
+
+  describe('ILM policies are deleted on behalf of a package', () => {
+    beforeEach(() => {
+      jest.mocked(deleteIlms).mockClear();
+    });
+
+    it.each([
+      ElasticsearchAssetType.ilmPolicy,
+      ElasticsearchAssetType.dataStreamIlmPolicy,
+    ] as const)('passes the package name when deleting a %s', async (type) => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
+
+      await deleteESAsset({ id: 'policy-1', type }, esClient, 'my_package');
+
+      expect(deleteIlms).toHaveBeenCalledWith(esClient, ['policy-1'], 'my_package');
+    });
+
+    it.each([
+      ElasticsearchAssetType.ilmPolicy,
+      ElasticsearchAssetType.dataStreamIlmPolicy,
+    ] as const)('refuses to delete a %s without the name of the package', async (type) => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
+
+      await expect(deleteESAsset({ id: 'policy-1', type }, esClient)).rejects.toThrow(
+        `Cannot delete ${type} policy-1 without the name of its package`
+      );
+      expect(deleteIlms).not.toHaveBeenCalled();
+    });
+
+    it('deleteESAssets passes the package name on to every asset', async () => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
+
+      await Promise.all(
+        deleteESAssets(
+          [
+            { id: 'policy-1', type: ElasticsearchAssetType.ilmPolicy },
+            { id: 'ds-policy', type: ElasticsearchAssetType.dataStreamIlmPolicy },
+            { id: 'view-1', type: ElasticsearchAssetType.esqlView },
+          ],
+          esClient,
+          'my_package'
+        )
+      );
+
+      expect(deleteIlms).toHaveBeenCalledWith(esClient, ['policy-1'], 'my_package');
+      expect(deleteIlms).toHaveBeenCalledWith(esClient, ['ds-policy'], 'my_package');
+    });
+
+    it('does not need the package name for assets that are not ILM policies', async () => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
+
+      await expect(
+        deleteESAsset({ id: 'view-1', type: ElasticsearchAssetType.esqlView }, esClient)
+      ).resolves.toBeUndefined();
+      expect(deleteIlms).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('deletePrerequisiteAssets - transform destination indices', () => {
+  const transformAssets = [
+    { id: 'logs-my_package.probe-default-1.0.0', type: ElasticsearchAssetType.transform },
+  ];
+
+  beforeEach(() => {
+    jest.mocked(deleteTransforms).mockClear();
+  });
+
+  const run = async (installSource?: 'registry' | 'bundled' | 'upload' | 'custom') => {
+    const esClient = elasticsearchServiceMock.createInternalClient();
+    await deletePrerequisiteAssets(
+      { indexAssets: [], transformAssets, indexTemplatesAndPipelines: [], installSource },
+      esClient
+    );
+    return esClient;
+  };
+
+  // Elasticsearch authorizes delete_dest_index against the identity stored on the transform.
+  // For an uploaded package that is the uploader's API key, which normally cannot delete the
+  // destination index — asking for it fails the whole call and strands the transform.
+  it.each(['upload', 'custom'] as const)(
+    'deletes a %s transform without its destination index',
+    async (installSource) => {
+      const esClient = await run(installSource);
+
+      expect(deleteTransforms).toHaveBeenCalledWith(
+        esClient,
+        ['logs-my_package.probe-default-1.0.0'],
+        false
+      );
+    }
+  );
+
+  it.each(['registry', 'bundled'] as const)(
+    'deletes a %s transform together with its destination index',
+    async (installSource) => {
+      const esClient = await run(installSource);
+
+      expect(deleteTransforms).toHaveBeenCalledWith(
+        esClient,
+        ['logs-my_package.probe-default-1.0.0'],
+        true
+      );
+    }
+  );
+
+  it('keeps the destination index when the install source is unknown', async () => {
+    await run(undefined);
+
+    expect(deleteTransforms).toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
   });
 });
 

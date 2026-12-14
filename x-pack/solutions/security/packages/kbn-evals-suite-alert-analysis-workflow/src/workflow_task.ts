@@ -18,9 +18,12 @@ import {
   type WorkflowExecutionDto,
   type WorkflowStepExecutionDto,
 } from '@kbn/workflows';
+import { readStandaloneOutput, type StandaloneWorkflowOutput } from './behavior_readback';
 import {
   ALERT_ANALYSIS_WORKFLOW_ID,
+  ALERT_ANALYSIS_WORKFLOW_INPUTS,
   WORKFLOWS_API_VERSION,
+  workerFlagInputs,
   type Classification,
 } from './constants';
 
@@ -90,6 +93,8 @@ export interface AlertAnalysisVerdict {
   toolCallIds?: string[];
   /** True when trace ES was unreachable or the workflow trace id was invalid. */
   toolCallsUnavailable?: boolean;
+  /** The workflow output fields that a standalone run fills in. */
+  standaloneOutput: StandaloneWorkflowOutput;
 }
 
 export type ClassificationMethod = 'agent' | 'prompt';
@@ -125,6 +130,137 @@ export const readVerdict = (
     }
   }
   return undefined;
+};
+
+/** The `data.set` step that keeps only a batch's own alert ids (alert_analysis_workflow.yaml). */
+const BATCH_FILTER_STEP_ID = 'filter_verdicts_to_batch';
+
+/**
+ * Every verdict the workflow accepted, keyed by alert id. Read from the batch filter's output
+ * rather than the classification replies: a reply can echo an id from another batch, which
+ * production drops, so grading the raw replies could credit an alert whose own batch returned
+ * nothing. A run with no filter step record yields no verdicts, which the evaluators score as a miss.
+ */
+export const readVerdicts = (stepExecutions: WorkflowStepExecutionDto[]): Map<string, Verdict> => {
+  const byId = new Map<string, Verdict>();
+  for (const step of stepExecutions.filter(({ stepId }) => stepId === BATCH_FILTER_STEP_ID)) {
+    const { batch_verdicts: verdicts } = (step.output ?? {}) as { batch_verdicts?: Verdict[] };
+    for (const verdict of verdicts ?? []) {
+      if (verdict.id && verdict.classification && !byId.has(verdict.id)) {
+        byId.set(verdict.id, verdict);
+      }
+    }
+  }
+  return byId;
+};
+
+/**
+ * Calls the workflow the way the Worker does: `calledByWorker` with the alerts inline. `inputs`
+ * carries the Worker's own inputs (auto-close and tag prefix).
+ */
+export interface WorkerCall {
+  inputs: Record<string, unknown>;
+  /** The alert documents (dotted field names) by alert id. The Worker passes the full alert, not a reference. */
+  documents: Record<string, Record<string, unknown>>;
+}
+
+/** Turns a flat document with dotted field names into the nested object that a caller sends. */
+const nestDocument = (document: Record<string, unknown>): Record<string, unknown> => {
+  const nested: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(document)) {
+    const path = field.split('.');
+    const last = path.pop() as string;
+    let cursor = nested;
+    for (const part of path) {
+      const next = cursor[part];
+      cursor[part] = next && typeof next === 'object' ? next : {};
+      cursor = cursor[part] as Record<string, unknown>;
+    }
+    cursor[last] = value;
+  }
+  return nested;
+};
+
+/** Triggers the workflow for `alertIds` through the `alert` trigger (or as the Worker when `worker` is set) and polls until it finishes. */
+const startAndWait = async ({
+  fetch,
+  log,
+  alertIds,
+  alertIndex,
+  maxWaitMs,
+  pollIntervalMs,
+  worker,
+}: {
+  fetch: HttpHandler;
+  log: ToolingLog;
+  alertIds: string[];
+  alertIndex: string;
+  maxWaitMs: number;
+  pollIntervalMs: number;
+  worker?: WorkerCall;
+}): Promise<{ workflowExecutionId: string; execution: WorkflowExecutionDto }> => {
+  const { workflowExecutionId } = (await fetch(
+    `/api/workflows/workflow/${ALERT_ANALYSIS_WORKFLOW_ID}/run`,
+    {
+      method: 'POST',
+      version: WORKFLOWS_API_VERSION,
+      headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
+      body: JSON.stringify({
+        inputs: worker
+          ? {
+              ...ALERT_ANALYSIS_WORKFLOW_INPUTS,
+              ...worker.inputs,
+              ...workerFlagInputs(ALERT_ANALYSIS_WORKFLOW_ID),
+              alerts: alertIds.map((_id) => ({
+                ...nestDocument(worker.documents[_id] ?? {}),
+                _id,
+                _index: alertIndex,
+              })),
+            }
+          : {
+              ...ALERT_ANALYSIS_WORKFLOW_INPUTS,
+              event: {
+                triggerType: 'alert',
+                alertIds: alertIds.map((_id) => ({ _id, _index: alertIndex })),
+              },
+            },
+      }),
+    }
+  )) as { workflowExecutionId: string };
+
+  log.info(
+    `Started alert-analysis workflow execution ${workflowExecutionId} for ${alertIds.length} alert(s)`
+  );
+
+  const deadline = Date.now() + maxWaitMs;
+  let execution: WorkflowExecutionDto | undefined;
+
+  while (Date.now() < deadline) {
+    execution = (await fetch(`/api/workflows/executions/${workflowExecutionId}`, {
+      method: 'GET',
+      version: WORKFLOWS_API_VERSION,
+      headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
+      query: { includeOutput: true },
+    })) as WorkflowExecutionDto;
+
+    if (isTerminal(execution.status)) {
+      break;
+    }
+
+    await sleep(pollIntervalMs);
+  }
+
+  if (!execution) {
+    throw new Error(`No execution returned for workflow run ${workflowExecutionId}`);
+  }
+
+  if (!isTerminal(execution.status)) {
+    log.warning(
+      `Workflow execution ${workflowExecutionId} did not reach a terminal status within ${maxWaitMs}ms (last status: ${execution.status})`
+    );
+  }
+
+  return { workflowExecutionId, execution };
 };
 
 const readAgentToolCalls = async ({
@@ -167,6 +303,7 @@ export const runAlertAnalysisWorkflow = async ({
   alertId,
   alertIndex,
   classificationMethod,
+  worker,
   maxWaitMs = 12 * 60_000,
   pollIntervalMs = 3_000,
 }: {
@@ -177,55 +314,20 @@ export const runAlertAnalysisWorkflow = async ({
   alertIndex: string;
   /** What the space is configured to classify with; decides whether agent tool calls are read. */
   classificationMethod: ClassificationMethod;
+  /** Runs the workflow as the Worker calls it instead of through the `alert` trigger. */
+  worker?: WorkerCall;
   maxWaitMs?: number;
   pollIntervalMs?: number;
 }): Promise<AlertAnalysisVerdict> => {
-  const { workflowExecutionId } = (await fetch(
-    `/api/workflows/workflow/${ALERT_ANALYSIS_WORKFLOW_ID}/run`,
-    {
-      method: 'POST',
-      version: WORKFLOWS_API_VERSION,
-      headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
-      body: JSON.stringify({
-        inputs: {
-          event: {
-            triggerType: 'alert',
-            alertIds: [{ _id: alertId, _index: alertIndex }],
-          },
-        },
-      }),
-    }
-  )) as { workflowExecutionId: string };
-
-  log.info(`Started alert-analysis workflow execution ${workflowExecutionId} for alert ${alertId}`);
-
-  const deadline = Date.now() + maxWaitMs;
-  let execution: WorkflowExecutionDto | undefined;
-
-  while (Date.now() < deadline) {
-    execution = (await fetch(`/api/workflows/executions/${workflowExecutionId}`, {
-      method: 'GET',
-      version: WORKFLOWS_API_VERSION,
-      headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
-      query: { includeOutput: true },
-    })) as WorkflowExecutionDto;
-
-    if (isTerminal(execution.status)) {
-      break;
-    }
-
-    await sleep(pollIntervalMs);
-  }
-
-  if (!execution) {
-    throw new Error(`No execution returned for workflow run ${workflowExecutionId}`);
-  }
-
-  if (!isTerminal(execution.status)) {
-    log.warning(
-      `Workflow execution ${workflowExecutionId} did not reach a terminal status within ${maxWaitMs}ms (last status: ${execution.status})`
-    );
-  }
+  const { workflowExecutionId, execution } = await startAndWait({
+    fetch,
+    log,
+    alertIds: [alertId],
+    alertIndex,
+    maxWaitMs,
+    pollIntervalMs,
+    worker,
+  });
 
   const structured = readVerdict(execution.stepExecutions, alertId);
 
@@ -257,5 +359,51 @@ export const runAlertAnalysisWorkflow = async ({
     traceId: execution.traceId,
     toolCallIds,
     toolCallsUnavailable: unavailable,
+    standaloneOutput: readStandaloneOutput(execution.stepExecutions),
   };
+};
+
+/** Verdicts of one batched workflow run, keyed by the alert ids that were seeded. */
+export interface AlertAnalysisBatchResult {
+  verdicts: Record<string, { classification?: Classification; confidenceScore?: number }>;
+  executionId: string;
+  executionStatus: ExecutionStatus;
+}
+
+/** Runs the workflow once over all `alertIds` (it splits them into model calls of up to 50). */
+export const runAlertAnalysisBatch = async ({
+  fetch,
+  log,
+  alertIds,
+  alertIndex,
+  maxWaitMs = 30 * 60_000,
+  pollIntervalMs = 5_000,
+}: {
+  fetch: HttpHandler;
+  log: ToolingLog;
+  alertIds: string[];
+  alertIndex: string;
+  maxWaitMs?: number;
+  pollIntervalMs?: number;
+}): Promise<AlertAnalysisBatchResult> => {
+  const { workflowExecutionId, execution } = await startAndWait({
+    fetch,
+    log,
+    alertIds,
+    alertIndex,
+    maxWaitMs,
+    pollIntervalMs,
+  });
+  const found = readVerdicts(execution.stepExecutions);
+  const verdicts: AlertAnalysisBatchResult['verdicts'] = {};
+  for (const id of alertIds) {
+    const verdict = found.get(id);
+    if (verdict) {
+      verdicts[id] = {
+        classification: verdict.classification,
+        confidenceScore: verdict.confidence_score,
+      };
+    }
+  }
+  return { verdicts, executionId: workflowExecutionId, executionStatus: execution.status };
 };

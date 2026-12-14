@@ -40,7 +40,7 @@ The general skill's Gate 4 has two parts — use the flaky-test-doctor for deepe
 | Cypress tests | `x-pack/solutions/security/test/security_solution_cypress/cypress/e2e/` |
 | Scout tests | `x-pack/solutions/security/plugins/security_solution/test/scout/` |
 | Scout package | `@kbn/scout-security` (imports: `spaceTest`, `test`, `tags`, `expect`) |
-| API integration | `x-pack/solutions/security/test/security_solution_api_integration/` |
+| API integration | `x-pack/solutions/security/test_suites/test-suites-security-solution-apis/` |
 | Unit tests | Co-located with source (`*.test.ts`, `*.test.tsx`) |
 
 ## Triage: where to search for duplicates (Gate 1)
@@ -51,15 +51,15 @@ Search these locations by domain:
 
 | Domain | API integration test path |
 |--------|--------------------------|
-| Detection rules / alerts | `test/security_solution_api_integration/test_suites/detections_response/` |
-| Entity Analytics | `test/security_solution_api_integration/test_suites/entity_analytics/` |
-| Endpoint / EDR | `test/security_solution_api_integration/test_suites/edr_workflows/` |
-| Timeline / Saved Objects | `test/security_solution_api_integration/test_suites/investigation/` |
-| Lists / Exceptions | `test/security_solution_api_integration/test_suites/lists_and_exception_lists/` |
-| GenAI / AI Assistant | `test/security_solution_api_integration/test_suites/genai/` |
-| AI4DSOC | `test/security_solution_api_integration/test_suites/ai4dsoc/` |
-| SIEM Migrations | `test/security_solution_api_integration/test_suites/siem_migrations/` |
-| Explore (hosts, network, users) | `test/security_solution_api_integration/test_suites/explore/` |
+| Detection rules / alerts | `test_suites/test-suites-security-solution-apis/test_suites/detections_response/` |
+| Entity Analytics | `test_suites/test-suites-security-solution-apis/test_suites/entity_analytics/` |
+| Endpoint / EDR | `test_suites/test-suites-security-solution-apis/test_suites/edr_workflows/` |
+| Timeline / Saved Objects | `test_suites/test-suites-security-solution-apis/test_suites/investigation/` |
+| Lists / Exceptions | `test_suites/test-suites-security-solution-apis/test_suites/lists_and_exception_lists/` |
+| GenAI / AI Assistant | `test_suites/test-suites-security-solution-apis/test_suites/genai/` |
+| AI4DSOC | `test_suites/test-suites-security-solution-apis/test_suites/ai4dsoc/` |
+| SIEM Migrations | `test_suites/test-suites-security-solution-apis/test_suites/siem_migrations/` |
+| Explore (hosts, network, users) | `test_suites/test-suites-security-solution-apis/test_suites/explore/` |
 | Cases | Separate `x-pack/platform/test/cases_api_integration/` suite |
 
 All paths relative to `x-pack/solutions/security/`. Also check unit tests co-located with the source component.
@@ -92,7 +92,7 @@ All paths relative to this skill's directory.
 ## Namespace selection — where does the test belong?
 
 Before scaffolding, decide which namespace the migrated test belongs in.
-**Primary rule: namespaces track feature areas**, not teams — one team commonly owns several namespaces (e.g. `@elastic/security-threat-hunting` owns `agent_builder`, `flyout`, `timelines`, and `workflows`).
+**Primary rule: namespaces track feature areas**, not teams — one team commonly owns several namespaces (e.g. `@elastic/security-investigations` owns `agent_builder`, `flyout`, `timelines`, and `workflows`).
 
 ### Add to an existing namespace when:
 
@@ -105,7 +105,7 @@ Existing namespaces and their source scope:
 | `agent_builder` | `public/agent_builder/` | no |
 | `entity_analytics` | `public/entity_analytics/` | yes |
 | `exceptions` | `public/exceptions/` | no |
-| `flyout` | `public/flyout/` (and `public/flyout_v2/`, a v2 rewrite of the same feature area in a separate top-level dir; tests should land in this namespace) | no |
+| `flyout` | `public/flyout_v2/` | no |
 | `reports` | `public/reports/` | no |
 | `timelines` | `public/timelines/` | no |
 | `workflows` | `public/workflows/` | no |
@@ -189,7 +189,7 @@ Available in `apiServices` fixture:
 |---------|---------|
 | `detectionRule` | `createCustomQueryRule()`, `deleteAll()` |
 | `detectionAlerts` | `deleteAll()` |
-| `entityAnalytics` | `deleteEntityStoreEngines()`, `deleteRiskEngineConfiguration()`, `getRiskEngineStatus()`, `waitForEntityStoreStatus()` |
+| `entityAnalytics` | `installEntityStoreV2()`, `deleteEntityStoreEngines()`, `getEntityStoreStatus()`, `waitForEntityStoreStatus()` |
 | `cloudConnectorApi` | Cloud connector operations |
 | `timeline` | `createTimeline()`, `createTimelineTemplate()`, `deleteAll()` |
 
@@ -261,3 +261,7 @@ Prompt the user: _"During this migration I learned [X]. Want me to add it to the
 - Following general Scout conventions over Security Solution conventions when they conflict
 - Migrating a flaky/skipped test without running the flaky-test-doctor analysis first — you may port an app bug into Scout
 - Ignoring Gate 4b risk patterns in Cypress tasks/screens — flakiness hides in shared helpers, not just the test file
+- **Endpoint value suggestions**
+  - If `POST /s/<space>/internal/api/endpoint/suggestions/<type>` returns `400 Failed to retrieve current space index patterns`, request the `endpointPolicy` worker fixture so the test space has an Elastic Defend integration. The [route handler](../../../server/endpoint/routes/suggestions/index.ts) uses the current space for `eventFilters` and `trustedDevices`, and for `trustedApps` and `endpointExceptions` when their respective feature flags are enabled.
+  - If the request succeeds but Cloud returns no `process.name` suggestions, check that the `edr_artifacts` [global setup](../../../test/scout/edr_artifacts/ui/parallel_tests/global.setup.ts) called `seedEndpointFieldCapsDocs` and wrote a document with `process.name` under `logs-endpoint.events.*-default`.
+  - The [combo box](../../../../../packages/kbn-securitysolution-autocomplete/src/field_value_match/index.tsx) includes its selected value even when the response is empty. Give the item a value different from the seed. Locally, assert that the seeded value appears. On Cloud, assert that at least one option differs from the item's own value.

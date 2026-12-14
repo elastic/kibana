@@ -302,8 +302,8 @@ export function savedObjectEvent({
   const message = error
     ? `Failed attempt to ${present} ${doc}`
     : outcome === 'unknown'
-    ? `User is ${progressive} ${doc}`
-    : `User has ${past} ${doc}`;
+      ? `User is ${progressive} ${doc}`
+      : `User has ${past} ${doc}`;
   const type = savedObjectAuditTypes[action];
 
   if (
@@ -378,8 +378,8 @@ export function spaceAuditEvent({
   const message = error
     ? `Failed attempt to ${present} ${doc}`
     : outcome === 'unknown'
-    ? `User is ${progressive} ${doc}`
-    : `User has ${past} ${doc}`;
+      ? `User is ${progressive} ${doc}`
+      : `User has ${past} ${doc}`;
   const type = spaceAuditTypes[action];
 
   return {
@@ -401,6 +401,7 @@ export function spaceAuditEvent({
 }
 
 export enum ServiceAccountAuditAction {
+  ASSUME = 'service_account_assume',
   CREATE = 'service_account_create',
   DELETE = 'service_account_delete',
   WORKLOAD_BIND = 'service_account_workload_bind',
@@ -408,6 +409,7 @@ export enum ServiceAccountAuditAction {
 }
 
 const serviceAccountAuditVerbs: Record<ServiceAccountAuditAction, VerbsTuple> = {
+  service_account_assume: ['assume', 'assuming', 'assumed'],
   service_account_create: ['create', 'creating', 'created'],
   service_account_delete: ['delete', 'deleting', 'deleted'],
   service_account_workload_bind: ['bind', 'binding', 'bound'],
@@ -418,6 +420,7 @@ const serviceAccountAuditCategories: Record<
   ServiceAccountAuditAction,
   ArrayElement<EcsEvent['category']>
 > = {
+  service_account_assume: 'authentication',
   service_account_create: 'iam',
   service_account_delete: 'iam',
   service_account_workload_bind: 'iam',
@@ -428,6 +431,7 @@ const serviceAccountAuditTypes: Record<
   ServiceAccountAuditAction,
   ArrayElement<EcsEvent['type']>
 > = {
+  service_account_assume: 'start',
   service_account_create: 'creation',
   service_account_delete: 'deletion',
   service_account_workload_bind: 'change',
@@ -439,28 +443,73 @@ export interface ServiceAccountAuditEventParams {
   /**
    * The account the event targets, recorded as ECS `user.target`. Omitted when it is unknown or
    * cannot be trusted: an unbind addresses the binding by its coordinates and never reads the
-   * account it names, and a create that failed before validation may carry a name Kibana rejected.
+   * account it names, a create that failed before validation may carry a name Kibana rejected,
+   * and a binding that failed integrity verification may name any account.
+   *
+   * For {@link ServiceAccountAuditAction.ASSUME} the account is the actor instead, so it is recorded
+   * as `user` itself and not as a target.
    */
   serviceAccount?: { id?: string; name?: string };
-  /** The workload a binding event addresses. */
+  /** The workload a binding or execution event addresses. */
   workload?: NonNullable<AuditEvent['kibana']>['workload'];
+  /**
+   * The space of an event logged without a request. A scoped logger takes the space from the
+   * request instead, and would have it overwritten by any `kibana.space_id` the event carries.
+   */
+  spaceId?: string;
   /**
    * Whether a delete skips the check for bound workloads, which it leaves behind. Recorded in the
    * message only.
    */
   force?: boolean;
+  /**
+   * The platform services, outside Kibana, that a create names as assumers of the account.
+   * Recorded in the message only.
+   */
+  platformAssumers?: readonly string[];
+  /**
+   * Why Kibana itself, not a user, made the change. Set by the stale binding cleanup. Recorded in
+   * the message only, which then names Kibana as the actor.
+   */
+  reason?: ServiceAccountAuditReason;
   outcome?: EcsEvent['outcome'];
   error?: Error;
 }
+
+/** Why the stale binding cleanup removed a binding. */
+export type ServiceAccountAuditReason =
+  | 'service_account_missing'
+  | 'service_account_recreated'
+  | 'workload_missing'
+  | 'workload_type_unregistered';
+
+const serviceAccountAuditReasons: Record<ServiceAccountAuditReason, string> = {
+  service_account_missing: 'the service account no longer exists',
+  service_account_recreated: 'the service account was deleted and created again since the bind',
+  workload_missing: 'the workload no longer exists',
+  workload_type_unregistered: 'no plugin registers the workload type any more',
+};
 
 export function serviceAccountAuditEvent({
   action,
   serviceAccount,
   workload,
+  spaceId,
   force,
+  platformAssumers,
+  reason,
   outcome,
   error,
 }: ServiceAccountAuditEventParams): AuditEvent {
+  if (action === ServiceAccountAuditAction.ASSUME) {
+    return serviceAccountAssumeEvent({
+      serviceAccountId: serviceAccount?.id,
+      workload,
+      spaceId,
+      error,
+    });
+  }
+
   const target = serviceAccount
     ? {
         ...(serviceAccount.id ? { id: serviceAccount.id } : {}),
@@ -479,18 +528,36 @@ export function serviceAccountAuditEvent({
         workload.plugin_id
       }/${workload.type}/${workload.id}]`
     : '';
-  const doc = `${accountDoc}${workloadDoc}${force ? ' [force=true]' : ''}`;
+  const assumersDoc = platformAssumers?.length
+    ? ` [platformAssumers=${platformAssumers.join(',')}]`
+    : '';
+  const doc = `${accountDoc}${workloadDoc}${force ? ' [force=true]' : ''}${assumersDoc}`;
 
   const [present, progressive, past] = serviceAccountAuditVerbs[action];
   // An error with an `unknown` outcome is a failure whose cleanup could not be confirmed, so the
   // object of the attempt may still exist.
-  const message = error
-    ? `Failed attempt to ${present} ${doc}${
-        outcome === 'unknown' ? ', which might have been left behind' : ''
-      }`
-    : outcome === 'unknown'
-    ? `User is ${progressive} ${doc}`
-    : `User has ${past} ${doc}`;
+  const leftBehindDoc = error && outcome === 'unknown' ? ', which might have been left behind' : '';
+  // A reason means Kibana made the change, whatever the outcome. It stays in every message, so a
+  // record written before the change or for a failed one still says who acted and why.
+  const message =
+    reason !== undefined
+      ? `${
+          error
+            ? `Kibana failed to ${present}`
+            : outcome === 'unknown'
+              ? `Kibana is ${progressive}`
+              : `Kibana has ${past}`
+        } ${doc}${leftBehindDoc}, because ${serviceAccountAuditReasons[reason]}`
+      : error
+        ? `Failed attempt to ${present} ${doc}${leftBehindDoc}`
+        : outcome === 'unknown'
+          ? `User is ${progressive} ${doc}`
+          : `User has ${past} ${doc}`;
+
+  const kibana = {
+    ...(workload ? { workload } : {}),
+    ...(spaceId !== undefined ? { space_id: spaceId } : {}),
+  };
 
   return {
     message,
@@ -502,10 +569,69 @@ export function serviceAccountAuditEvent({
       outcome: outcome ?? (error ? 'failure' : 'success'),
     },
     ...(targetAttributes.length > 0 ? { user: { target } } : {}),
-    ...(workload ? { kibana: { workload } } : {}),
+    ...(Object.keys(kibana).length > 0 ? { kibana } : {}),
     error: error && {
       code: error.name,
       message: error.message,
     },
   };
 }
+
+/**
+ * A workload starting to run as its service account, or failing to. The account is the actor, so
+ * the event names it as `user` itself. A scoped logger replaces that with the same account, read
+ * from the fake request, but an event logged without a request has nothing else to go on.
+ */
+const serviceAccountAssumeEvent = ({
+  serviceAccountId,
+  workload,
+  spaceId,
+  error,
+}: {
+  serviceAccountId?: string;
+  workload?: NonNullable<AuditEvent['kibana']>['workload'];
+  spaceId?: string;
+  error?: Error;
+}): AuditEvent => {
+  // Same form as the run events of Workflows, so a search on the message finds both.
+  const executionDoc =
+    workload?.execution_id !== undefined ? ` [executionId=${workload.execution_id}]` : '';
+  const workloadDoc = workload
+    ? `Workload [${workload.plugin_id}/${workload.type}/${workload.id}]${executionDoc}`
+    : 'Workload';
+  const accountDoc = serviceAccountId
+    ? `service account [id=${serviceAccountId}]`
+    : 'its service account';
+
+  return {
+    message: error
+      ? `${workloadDoc} failed to execute as ${accountDoc}`
+      : `${workloadDoc} is executing as ${accountDoc}`,
+    event: {
+      action: ServiceAccountAuditAction.ASSUME,
+      category: [serviceAccountAuditCategories[ServiceAccountAuditAction.ASSUME]],
+      type: [serviceAccountAuditTypes[ServiceAccountAuditAction.ASSUME]],
+      outcome: error ? 'failure' : 'success',
+    },
+    ...(serviceAccountId
+      ? {
+          user: {
+            id: serviceAccountId,
+            name: serviceAccountId,
+          },
+        }
+      : {}),
+    ...(workload || spaceId !== undefined
+      ? {
+          kibana: {
+            ...(workload ? { workload } : {}),
+            ...(spaceId !== undefined ? { space_id: spaceId } : {}),
+          },
+        }
+      : {}),
+    error: error && {
+      code: error.name,
+      message: error.message,
+    },
+  };
+};

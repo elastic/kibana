@@ -6,6 +6,9 @@
  */
 import { fireEvent, screen } from '@testing-library/react';
 import * as React from 'react';
+import moment from 'moment-timezone';
+// Load EUI with the test file rather than inside the test, where loading counts against its timeout.
+import '@elastic/eui';
 import type { AppMockRenderer } from '../lib/test_utils';
 import { createAppMockRenderer } from '../lib/test_utils';
 import { UpcomingEventsPopover } from './upcoming_events_popover';
@@ -19,6 +22,11 @@ useUiSetting.mockReturnValue('YYYY.MM.DD, h:mm:ss');
 
 describe('rule_actions_popover', () => {
   let appMockRenderer: AppMockRenderer;
+
+  beforeAll(() => {
+    // The expected event times are New York times.
+    moment.tz.setDefault('America/New_York');
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();

@@ -19,7 +19,7 @@ import { getEndpointListPath, getPoliciesPath } from '../../../../common/routing
 import { APP_UI_ID } from '../../../../../../common/constants';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import userEvent from '@testing-library/user-event';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import {
   mockEndpointResultList,
   setEndpointListApiMockImplementation,
@@ -195,7 +195,7 @@ describe('When on the policy list page', () => {
               path: getPoliciesPath(),
             },
           ],
-          label: 'Back to policy list',
+          label: 'Policies',
           href: '/app/security/administration/policy',
         },
       };

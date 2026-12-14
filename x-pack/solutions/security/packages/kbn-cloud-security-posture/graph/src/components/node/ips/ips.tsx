@@ -32,7 +32,6 @@ import {
   GRAPH_IPS_BUTTON_ID,
   GRAPH_IPS_VALUE_ID,
 } from '../../test_ids';
-import { createPreviewItems } from '../utils';
 
 export const VISIBLE_IPS_LIMIT = 1;
 
@@ -53,12 +52,10 @@ export type UseIpPopoverReturn = UseNodeDetailsPopoverReturn & {
 
 export const useIpPopover = (
   ips: string[],
-  scopeId?: string,
   onNetworkPreview?: (ip: string) => void
 ): UseIpPopoverReturn => {
-  // When a direct network-preview callback is provided, create clickable button items
-  // that invoke it — bypassing PreviewLink and its ExpandableFlyoutApi dependency.
-  // Fall back to PreviewLink items (scopeId path) or plain label items.
+  // When a network-preview callback is provided, render clickable items that invoke it.
+  // Otherwise render plain label items.
   const items = useMemo(() => {
     if (onNetworkPreview) {
       return ips.map((ip, index) => ({
@@ -74,13 +71,11 @@ export const useIpPopover = (
         ),
       }));
     }
-    return scopeId
-      ? createPreviewItems('network-preview', ips, scopeId)
-      : ips.map((ip, index) => ({
-          key: `${index}-${ip}`,
-          label: ip,
-        }));
-  }, [ips, scopeId, onNetworkPreview]);
+    return ips.map((ip, index) => ({
+      key: `${index}-${ip}`,
+      label: ip,
+    }));
+  }, [ips, onNetworkPreview]);
 
   const { id, onClick, PopoverComponent, actions, state } = useNodeDetailsPopover({
     popoverId: 'ips-popover',
