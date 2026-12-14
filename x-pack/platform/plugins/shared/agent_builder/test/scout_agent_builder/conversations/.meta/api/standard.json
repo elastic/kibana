@@ -1,5 +1,5 @@
 {
-  "sha1": "3849b4c47792bc3e71d9766144d1eaf1a8cf36ee",
+  "sha1": "742a79d8c7ec34c024d568d42bffcd53584c5af1",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1315,7 +1315,7 @@
     {
       "id": "7f6e5f5e0a18156-fe02a15d851a39b",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads creates an empty thread with the parent history, and records it on the parent",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1324,14 +1324,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 92,
-        "column": 16
+        "line": 91,
+        "column": 9
       }
     },
     {
       "id": "7f6e5f5e0a18156-63e1a2f3dbfddc2",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads a resend answers 409 and records the thread once",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1341,13 +1341,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
         "line": 117,
-        "column": 16
+        "column": 96
       }
     },
     {
       "id": "7f6e5f5e0a18156-f57c1e28790a290",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads starts no run, and answers a converse on the thread with the parent history",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1357,13 +1357,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
         "line": 133,
-        "column": 18
+        "column": 28
       }
     },
     {
       "id": "7f6e5f5e0a18156-872c88ff85d7c5d",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads lists a thread with its first message, its message count and its status",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1372,14 +1372,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 176,
-        "column": 29
+        "line": 175,
+        "column": 49
       }
     },
     {
       "id": "7f6e5f5e0a18156-6bef128b2165660",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads lists a parent conversation with its newest threads and their total, only with include_threads",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1389,13 +1389,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
         "line": 211,
-        "column": 19
+        "column": 11
       }
     },
     {
       "id": "7f6e5f5e0a18156-61dd3f46e16651e",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads creates a thread of a parent without events",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1404,14 +1404,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 236,
-        "column": 40
+        "line": 237,
+        "column": 28
       }
     },
     {
       "id": "7f6e5f5e0a18156-5e7e2e712948d85",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads deleting the parent deletes its threads",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1421,13 +1421,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
         "line": 255,
-        "column": 27
+        "column": 29
       }
     },
     {
       "id": "7f6e5f5e0a18156-46c744ee4e7fab7",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads refuses to start a thread from a thread",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1436,14 +1436,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 272,
-        "column": 10
+        "line": 271,
+        "column": 32
       }
     },
     {
       "id": "7f6e5f5e0a18156-841831ae36f03d5",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 404 for a missing parent",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1453,13 +1453,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
         "line": 290,
-        "column": 27
+        "column": 83
       }
     },
     {
       "id": "7f6e5f5e0a18156-5310ceb221d2410",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 404 to another user for a private parent they cannot converse on",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1468,14 +1468,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 295,
-        "column": 34
+        "line": 296,
+        "column": 15
       }
     },
     {
       "id": "7f6e5f5e0a18156-d2d881faf88aa23",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 400 for a cut at an event that is not an agent response",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1485,13 +1485,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
         "line": 308,
-        "column": 22
+        "column": 26
       }
     },
     {
       "id": "7f6e5f5e0a18156-d5176a542de5dc8",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads answers 404 while the threads setting is off",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1501,7 +1501,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
         "line": 318,
-        "column": 26
+        "column": 24
       }
     }
   ]

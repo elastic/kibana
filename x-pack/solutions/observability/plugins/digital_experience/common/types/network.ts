@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import type { FacetBucket } from '../sessions';
+import type { NetworkFilterName } from '../tab_facets';
+
 /** One request of a group, to follow into its trace. */
 export interface SampleRequest {
   /** The trace the request is in, which backend services may have continued. */
@@ -28,6 +31,11 @@ export interface SampleRequest {
    * Discover when APM can't open the trace. `null` when it can, or without a count.
    */
   traceIndices: string | null;
+  /**
+   * The remote cluster the request's rollup was read from, whose indices its trace is looked for
+   * in; unset for this cluster's requests.
+   */
+  cluster?: string;
 }
 
 /** The requests of one method and URL. */
@@ -62,6 +70,7 @@ export interface SlowResource {
 /** The Network tab of one EDOT Browser application over the time range and environment. */
 export interface ApplicationNetworkResponse {
   serviceName: string;
+  filterOptions?: Record<NetworkFilterName, FacetBucket[]>;
   /** Client spans by method and URL, by count, descending; up to `TOP_ROWS`. */
   httpRequests: HttpRequestGroup[];
   /** Scripts, styles, images and fonts, by p75 duration, descending (approximate); up to 50. */
