@@ -14,6 +14,16 @@ export const KNOWN_FAILURES_STRATEGY_ID = 'known_failures';
  */
 export const RULE_RUN_SOURCE = 'internal';
 
+/** An Elasticsearch error can carry a whole response body; the log keeps the start of it. */
+export const MAX_LOGGED_ERROR_LENGTH = 500;
+
+/**
+ * The `source` of the count documents the generator writes to `.rule-events` for minutes no rule
+ * run counted: a new series' window, or the runs a rule missed.
+ */
+export const KNOWN_FAILURES_COUNTS_SOURCE =
+  'elastic.nightshift_detection_engine.known_failures_counts';
+
 /**
  * Every tunable of Known failures, in one place for the learning loop. `counted_minutes` and the
  * schedule are compiled into the rule, so tuning one gives the rules new ids and the reconciler

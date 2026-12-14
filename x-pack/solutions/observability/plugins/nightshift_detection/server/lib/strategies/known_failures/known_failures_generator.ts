@@ -15,7 +15,8 @@ import type {
   GenerateResult,
   GeneratorContext,
 } from '../types';
-import { KNOWN_FAILURES_SETTINGS } from './constants';
+import { fillSeries } from './backfill_series';
+import { KNOWN_FAILURES_SETTINGS, MAX_LOGGED_ERROR_LENGTH } from './constants';
 import { getRunWindow } from './known_failure_row';
 import { memoizeDataStart } from './read_data_start';
 import { readMeasuredFailures, type MeasuredKnownFailure } from './read_measured_failures';
@@ -26,8 +27,6 @@ import { toRiseReading, toUnusualMinuteReading } from './to_reading';
 import { findUnusualMinutes, type UnusualMinute } from './unusual_minutes';
 
 const MINUTE_MS = 60_000;
-/** An Elasticsearch error can carry a whole response body; the log keeps the start of it. */
-const MAX_LOGGED_ERROR_LENGTH = 500;
 
 /** What the judgement found for one knowledge indicator. */
 interface JudgedKnownFailure extends MeasuredKnownFailure {
@@ -41,33 +40,50 @@ interface JudgedKnownFailure extends MeasuredKnownFailure {
  * and the generator measures each series' newest minutes, normal level, latest step or trend change
  * and earlier level. It reports each unusual minute, and a rise that still holds, as a breached
  * reading.
+ *
+ * After judging, it counts the minutes no rule run stored, a new series' window or the runs a rule
+ * missed, and stores them for the next tick: a series is never judged on counts the tick holds
+ * only in memory.
  */
 export class KnownFailuresGenerator implements DetectionSignalGenerator {
   public async generate(context: GeneratorContext): Promise<GenerateResult> {
-    const { measured, notes, truncated } = await readMeasuredFailures(context);
-    if (measured.length === 0) {
-      return { readings: [], notes, truncated };
-    }
-
-    const judged = await judgeMeasuredFailures({ context, measured, notes });
-    const breached = judged.filter(({ unusual, rises }) => unusual.length > 0 || rises.length > 0);
-    if (breached.length === 0) {
-      return { readings: [], notes, truncated };
-    }
-
-    const features = await readEntityFeatures({ context, breached, notes });
-    const sourceTitleById = new Map(context.sources.map(({ id, title }) => [id, title]));
-    const readings = breached.flatMap((failure) =>
-      toReadings({
-        failure,
-        entity: resolveEntity({ knowledgeIndicator: failure.knowledgeIndicator, features }),
-        sourceTitle: sourceTitleById.get(failure.knowledgeIndicator.source_id),
-        cpsEnabled: context.cpsEnabled,
-      })
-    );
-
+    const { measured, toFill, notes, truncated } = await readMeasuredFailures(context);
+    const readings = await readBreaches({ context, measured, notes });
+    await fillSeries({ context, toFill, notes });
     return { readings, notes, truncated };
   }
+}
+
+/** The breached readings of the measured knowledge indicators. */
+async function readBreaches({
+  context,
+  measured,
+  notes,
+}: {
+  context: GeneratorContext;
+  measured: MeasuredKnownFailure[];
+  /** Filled with what the judgement could not do. */
+  notes: string[];
+}): Promise<DetectionSignalReading[]> {
+  if (measured.length === 0) {
+    return [];
+  }
+  const judged = await judgeMeasuredFailures({ context, measured, notes });
+  const breached = judged.filter(({ unusual, rises }) => unusual.length > 0 || rises.length > 0);
+  if (breached.length === 0) {
+    return [];
+  }
+
+  const features = await readEntityFeatures({ context, breached, notes });
+  const sourceTitleById = new Map(context.sources.map(({ id, title }) => [id, title]));
+  return breached.flatMap((failure) =>
+    toReadings({
+      failure,
+      entity: resolveEntity({ knowledgeIndicator: failure.knowledgeIndicator, features }),
+      sourceTitle: sourceTitleById.get(failure.knowledgeIndicator.source_id),
+      cpsEnabled: context.cpsEnabled,
+    })
+  );
 }
 
 /**
@@ -199,9 +215,10 @@ function toReadings({
   sourceTitle?: string;
   cpsEnabled: boolean;
 }): DetectionSignalReading[] {
-  const { knowledgeIndicator, measurements, unusual, rises } = failure;
+  const { knowledgeIndicator, series, measurements, unusual, rises } = failure;
   const context = {
     knowledgeIndicator,
+    series,
     ruleId: measurements[0].rule_id,
     entity,
     sourceTitle,

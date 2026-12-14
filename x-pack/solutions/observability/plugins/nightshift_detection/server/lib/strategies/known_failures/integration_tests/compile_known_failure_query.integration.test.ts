@@ -18,7 +18,13 @@ import {
   compileKnownFailureQuery,
   getKnownFailureSeriesKey,
 } from '../compile_known_failure_query';
-import { KNOWN_FAILURES_SETTINGS, RULE_RUN_SOURCE } from '../constants';
+import type { GeneratorContext } from '../../types';
+import { fillSeries, findMissingRange } from '../backfill_series';
+import {
+  KNOWN_FAILURES_COUNTS_SOURCE,
+  KNOWN_FAILURES_SETTINGS,
+  RULE_RUN_SOURCE,
+} from '../constants';
 import { measureStoredSeries } from '../series_statistics';
 import { compileStoredSeriesCommands, decodeStoredSeries } from '../stored_series';
 
@@ -49,6 +55,8 @@ const SCENARIOS: Record<string, (minutesAgo: number) => Level> = {
   // A spike inside the hour the normal level is measured over, as an incident an hour ago leaves.
   spike_in_baseline: (minutesAgo) => (minutesAgo === 40 ? 48 : BASE),
   step_up: (minutesAgo) => (minutesAgo <= 20 ? HIGH : BASE),
+  // The same step up, counted by the backfill instead of rule runs.
+  step_up_filled: (minutesAgo) => (minutesAgo <= 20 ? HIGH : BASE),
   // A one-minute spike after a step up, so the spike is the newest change `CHANGE_POINT` marks.
   step_then_spike: (minutesAgo) => {
     if (minutesAgo === 6) {
@@ -187,6 +195,20 @@ const measureAfterRuns = async ({
     ]),
   });
 
+  return readMeasurement({ esClient, scenario, end });
+};
+
+/** What the generator measures of a scenario's stored series, as of `end`. */
+const readMeasurement = async ({
+  esClient,
+  scenario,
+  end,
+}: {
+  esClient: ElasticsearchClient;
+  scenario: string;
+  end: number;
+}) => {
+  const start = end - MINUTES * MINUTE_MS;
   const reader = new ManagedRuleReader(
     {} as Pick<RulesClientApi, 'findRules'>,
     esClient,
@@ -196,7 +218,7 @@ const measureAfterRuns = async ({
   const series = getKnownFailureSeriesKey({ esql: getEsql(scenario), cpsEnabled: false });
   const stored = (
     await reader.queryRuleEvents({
-      sources: [RULE_RUN_SOURCE],
+      sources: [RULE_RUN_SOURCE, KNOWN_FAILURES_COUNTS_SOURCE],
       writtenFrom: start,
       commands: compileStoredSeriesCommands({ start, end }),
     })
@@ -329,6 +351,60 @@ describe('compileKnownFailureQuery against Elasticsearch', () => {
     expect(measured?.baseline.mean).toBeCloseTo(2, 0);
     expect(measured?.baseline.std_dev).toBeLessThan(1);
     expect(measured?.baseline).toEqual(expect.objectContaining({ median: 2, mad: 1 }));
+  });
+
+  // A new series is counted by the generator, not its rule: counts stored in a shape the engine
+  // read does not rebuild would leave a new indicator warming up for good.
+  it('measures a series the backfill counted as it measures one the rule runs counted', async () => {
+    const scenario = 'step_up_filled';
+    const esql = getEsql(scenario);
+    const series = getKnownFailureSeriesKey({ esql, cpsEnabled: false });
+    const range = findMissingRange({ start: nowMinute - MINUTES * MINUTE_MS, end: nowMinute });
+    const notes: string[] = [];
+
+    await fillSeries({
+      context: {
+        esClient,
+        cpsEnabled: false,
+        abortSignal: new AbortController().signal,
+        logger: loggingSystemMock.createLogger(),
+        // The document `createSignalEvent` stores.
+        ruleEvents: {
+          write: async ({ source, timestamp, data }: Record<string, unknown>) => {
+            await esClient.index({
+              index: ALERT_EVENTS_DATA_STREAM,
+              op_type: 'create',
+              refresh: true,
+              document: {
+                '@timestamp': timestamp,
+                scheduled_timestamp: timestamp,
+                group_hash: series,
+                type: 'signal',
+                status: 'breached',
+                space_id: 'default',
+                source,
+                data,
+              },
+            });
+          },
+        },
+      } as unknown as GeneratorContext,
+      toFill: range ? [{ series, esql, ...range }] : [],
+      notes,
+    });
+
+    expect(notes).toEqual([]);
+    expect(await readMeasurement({ esClient, scenario, end: nowMinute })).toEqual(
+      expect.objectContaining({
+        change: expect.objectContaining({
+          type: 'step_change',
+          before_median: 2,
+          after_median: 25,
+        }),
+        recent_median: 25,
+        earlier_median: 2,
+      })
+    );
   });
 
   it('keeps measuring a step up after a later one-minute spike', async () => {

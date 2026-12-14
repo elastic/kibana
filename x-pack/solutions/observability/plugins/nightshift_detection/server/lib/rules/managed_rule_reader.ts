@@ -32,8 +32,6 @@ export interface ManagedRule {
   enabled: boolean;
   /** How often the rule runs, as a duration such as `5m`. */
   every: string;
-  /** ISO timestamp of the rule's creation. */
-  created_at: string;
   tags: string[];
 }
 
@@ -65,12 +63,11 @@ export class ManagedRuleReader {
         );
       }
       rules.push(
-        ...items.map(({ id, enabled, schedule, created_at: createdAt, metadata }) => ({
+        ...items.map(({ id, enabled, schedule, metadata }) => ({
           id,
           name: metadata.name,
           enabled,
           every: schedule.every,
-          created_at: createdAt,
           tags: metadata.tags ?? [],
         }))
       );

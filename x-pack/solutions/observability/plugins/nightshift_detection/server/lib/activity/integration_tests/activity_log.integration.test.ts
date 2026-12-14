@@ -17,6 +17,7 @@ import type { ActivityEntry } from '../../../../common/activity';
 import type { RunSummary } from '../../../../common/run_summary';
 import { EngineRunner } from '../../engine/run_engine';
 import type { ManagedRuleReader } from '../../rules/managed_rule_reader';
+import type { RuleEventsWriter } from '../../rules/rule_events_writer';
 import { runSummariesDataStream } from '../../runs/run_summaries_data_stream';
 import { RunSummaryStore } from '../../runs/run_summary_store';
 import { DetectionStateClient } from '../../state/detection_state_client';
@@ -93,6 +94,7 @@ describe('Activity log of a tick', () => {
         listManaged: async () => [],
         queryRuleEvents: async () => [],
       } as unknown as ManagedRuleReader,
+      { write: async () => {} } as unknown as RuleEventsWriter,
       activity,
       new RunSummaryStore(dataStreams, esClient, logger),
       logger,

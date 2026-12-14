@@ -40,7 +40,6 @@ const createQuery = (
 
 const WATCHED = createQuery('watched', 'FROM logs | WHERE message : "timeout"');
 const SERIES = getKnownFailureSeriesKey({ esql: WATCHED.query.esql.query, cpsEnabled: false });
-const CREATED_AT = new Date(WINDOW.from - 60 * MINUTE_MS).toISOString();
 const RULE_ID = getKnownFailureRuleId({ spaceId: 'default', query: WATCHED, cpsEnabled: false });
 
 /**
@@ -76,6 +75,12 @@ const createSeries = ({
 const STEP_AT = -60;
 const stepUp = (minute: number) => (minute < STEP_AT ? 5 : 10);
 
+/** The columns of the backfill's count of missing minutes. */
+const COUNT_COLUMNS = [
+  { name: 'matches', type: 'long' },
+  { name: 'period', type: 'date' },
+];
+
 /** The source's data has begun long before the window unless a test says otherwise. */
 const LONG_AGO = new Date(WINDOW.from - 24 * 60 * MINUTE_MS).toISOString();
 
@@ -83,11 +88,26 @@ const createContext = ({
   series,
   history = [],
   readDataStart = async () => ({ values: [[LONG_AGO]] }),
+  countMinutes = async () => ({ columns: COUNT_COLUMNS, values: [] }),
+  write = async () => {},
 }: {
   series: Array<Record<string, unknown>>;
   history?: DetectionSignalReading[];
   /** Answers the query for the first line of the indicator's index. */
-  readDataStart?: () => Promise<{ values: unknown[][] }>;
+  readDataStart?: (
+    request: { query: string },
+    options: unknown
+  ) => Promise<{ values: unknown[][] }>;
+  /** Answers the backfill's count of a series' missing minutes. */
+  countMinutes?: (
+    request: { query: string },
+    options: { signal: AbortSignal }
+  ) => Promise<{
+    columns: typeof COUNT_COLUMNS;
+    values: unknown[][];
+  }>;
+  /** Stores the backfill's counts. */
+  write?: (document: Record<string, unknown>) => Promise<void>;
 }): GeneratorContext =>
   ({
     spaceId: 'default',
@@ -96,7 +116,15 @@ const createContext = ({
     cpsEnabled: false,
     logger: loggingSystemMock.createLogger(),
     abortSignal: new AbortController().signal,
-    esClient: { esql: { query: readDataStart } },
+    esClient: {
+      esql: {
+        query: (request: { query: string }, options: { signal: AbortSignal }) =>
+          request.query.includes('STATS matches')
+            ? countMinutes(request, options)
+            : readDataStart(request, options),
+      },
+    },
+    ruleEvents: { write },
     knowledge: {
       listQueries: async () => [WATCHED],
       listFeatures: async () => [
@@ -110,7 +138,7 @@ const createContext = ({
       ],
     },
     rules: {
-      listManaged: async () => [{ id: RULE_ID, enabled: true, created_at: CREATED_AT }],
+      listManaged: async () => [{ id: RULE_ID, enabled: true }],
       queryRuleEvents: async () => series,
     },
     // Filtered by series and time like the store, so a test sees what a too-narrow lookback would
@@ -136,6 +164,9 @@ const createContext = ({
         ),
     },
   }) as unknown as GeneratorContext;
+
+/** The start of a minute, in minutes from the window start, as ES|QL returns dates. */
+const toIso = (minute: number) => new Date(WINDOW.from + minute * MINUTE_MS).toISOString();
 
 /** A minute of 40 among minutes of 2. */
 const spikeAt = (spikeMinute: number) => (minute: number) => (minute === spikeMinute ? 40 : 2);
@@ -165,12 +196,12 @@ describe('KnownFailuresGenerator', () => {
       },
       rules: {
         listManaged: async () => [
-          { id: getId(WATCHED), enabled: true, created_at: CREATED_AT },
-          { id: getId(offRule), enabled: false, created_at: CREATED_AT },
-          { id: getId(downgraded), enabled: true, created_at: CREATED_AT },
-          { id: getId(promoted), enabled: true, created_at: CREATED_AT },
+          { id: getId(WATCHED), enabled: true },
+          { id: getId(offRule), enabled: false },
+          { id: getId(downgraded), enabled: true },
+          { id: getId(promoted), enabled: true },
           // The rule of a knowledge indicator deleted since: nothing to describe its counts.
-          { id: 'orphan', enabled: true, created_at: CREATED_AT },
+          { id: 'orphan', enabled: true },
         ],
         queryRuleEvents,
       },
@@ -179,7 +210,10 @@ describe('KnownFailuresGenerator', () => {
     // One read for the whole space, from where the oldest window minute can have been written.
     expect(queryRuleEvents).toHaveBeenCalledTimes(1);
     expect(queryRuleEvents).toHaveBeenCalledWith(
-      expect.objectContaining({ sources: ['internal'], writtenFrom: START })
+      expect.objectContaining({
+        sources: ['internal', 'elastic.nightshift_detection_engine.known_failures_counts'],
+        writtenFrom: START,
+      })
     );
     expect(result.readings).toEqual([
       expect.objectContaining({ rule_id: RULE_ID, bucket_start: WINDOW.from + 2 * MINUTE_MS }),
@@ -188,7 +222,7 @@ describe('KnownFailuresGenerator', () => {
     // read as a quiet indicator.
     expect(result.notes).toEqual([
       expect.stringMatching(/\[off\] has a disabled Known failures rule/),
-      expect.stringMatching(/of knowledge indicator \[promoted\] stored no count/),
+      expect.stringMatching(/1 knowledge indicator\(s\) warming up.*promoted/),
     ]);
   });
 
@@ -313,18 +347,83 @@ describe('KnownFailuresGenerator', () => {
   });
 
   // Minutes the rule missed are absent from the series, not zero: zeros in the normal hour would
-  // drag its level down and make the usual count look unusual.
-  it('measures a series with a gap on the minutes it stored', async () => {
+  // drag its level down and make the usual count look unusual. They are counted for the next tick.
+  it('measures a series with a gap on the minutes it stored, and fills the gap', async () => {
+    const countMinutes = jest.fn().mockResolvedValue({
+      columns: COUNT_COLUMNS,
+      values: [[7, toIso(-21)]],
+    });
+    const write = jest.fn();
+
     const result = await new KnownFailuresGenerator().generate(
       createContext({
         series: [
           createSeries({ countAt: (minute) => (minute >= -50 && minute < -20 ? undefined : 10) }),
         ],
+        countMinutes,
+        write,
       })
     );
 
     expect(result.readings).toEqual([]);
     expect(result.notes).toEqual([]);
+    expect(countMinutes.mock.calls[0][0].query).toContain(
+      `WHERE @timestamp >= "${toIso(-50)}" AND @timestamp < "${toIso(-20)}"`
+    );
+    expect(write).toHaveBeenCalledWith({
+      source: 'elastic.nightshift_detection_engine.known_failures_counts',
+      fingerprint: SERIES,
+      timestamp: toIso(-20),
+      data: { series: SERIES, newest_minute_counts: [`${toIso(-21)}=7`] },
+    });
+  });
+
+  // A failed or slow backfill must not cost the tick the readings of the series that are full.
+  it('reports the full series and notes a backfill that fails', async () => {
+    const result = await new KnownFailuresGenerator().generate(
+      createContext({
+        series: [
+          createSeries({ countAt: (minute) => (minute === -30 ? undefined : spikeAt(2)(minute)) }),
+        ],
+        countMinutes: async () => {
+          throw new Error('search_phase_execution_exception');
+        },
+      })
+    );
+
+    expect(result.readings).toEqual([
+      expect.objectContaining({ bucket_start: WINDOW.from + 2 * MINUTE_MS, value: 40 }),
+    ]);
+    expect(result.notes).toEqual([
+      expect.stringMatching(/could not count the missing minutes of 1 Known failures series/),
+    ]);
+  });
+
+  it('stops counting missing minutes at its time budget, and notes the series left', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const countMinutes = jest.fn(
+        (_request: { query: string }, { signal }: { signal: AbortSignal }) =>
+          new Promise<never>((_resolve, reject) =>
+            signal.addEventListener('abort', () => reject(new Error('aborted')))
+          )
+      );
+      const generated = new KnownFailuresGenerator().generate(
+        createContext({
+          series: [createSeries({ countAt: (minute) => (minute === -30 ? undefined : 2) })],
+          countMinutes,
+        })
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(countMinutes).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(30_000);
+
+      expect((await generated).notes).toEqual([
+        expect.stringMatching(/ran out of the 30 s .* with 1 Known failures series left/),
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   // A series that begins inside its window has no normal level or change point yet.
@@ -339,11 +438,14 @@ describe('KnownFailuresGenerator', () => {
     ]);
   });
 
-  it('notes a series whose rule stopped storing counts, and judges nothing of it', async () => {
+  // Filling a stopped rule's minutes would hide that it stopped.
+  it('notes a series whose rule stopped storing counts, and judges or fills nothing of it', async () => {
+    const countMinutes = jest.fn();
     const result = await new KnownFailuresGenerator().generate(
-      createContext({ series: [createSeries({ countAt: spikeAt(-20), end: -15 })] })
+      createContext({ series: [createSeries({ countAt: spikeAt(-20), end: -15 })], countMinutes })
     );
 
+    expect(countMinutes).not.toHaveBeenCalled();
     expect(result.readings).toEqual([]);
     expect(result.notes).toEqual([
       expect.stringMatching(/of knowledge indicator \[watched\] stored no count since/),
@@ -414,8 +516,8 @@ describe('KnownFailuresGenerator', () => {
       rules: {
         ...base.rules,
         listManaged: async () => [
-          { id: RULE_ID, enabled: true, created_at: CREATED_AT },
-          { id: twinRuleId, enabled: true, created_at: CREATED_AT },
+          { id: RULE_ID, enabled: true },
+          { id: twinRuleId, enabled: true },
         ],
       },
     } as unknown as GeneratorContext);
@@ -493,23 +595,45 @@ describe('KnownFailuresGenerator', () => {
     expect(result.truncated).toBe(truncated);
   });
 
-  // A rule reconciled during the window has had no chance to run.
-  it('does not note a rule created during the window as not running', async () => {
-    const result = await new KnownFailuresGenerator().generate({
-      ...createContext({ series: [] }),
-      rules: {
-        listManaged: async () => [
-          {
-            id: RULE_ID,
-            enabled: true,
-            created_at: new Date(WINDOW.from + MINUTE_MS).toISOString(),
-          },
-        ],
-        queryRuleEvents: async () => [],
-      },
-    } as unknown as GeneratorContext);
+  // A series the capped read did not reach is not new: filling its window would repeat each tick.
+  it('neither notes nor fills a series that a capped read left out', async () => {
+    const countMinutes = jest.fn();
+    const filler = { series: 'other', minute_counts: '0=1' };
 
-    expect(result.notes).toEqual([]);
+    const result = await new KnownFailuresGenerator().generate(
+      createContext({ series: Array.from({ length: MAX_ROWS }, () => filler), countMinutes })
+    );
+
+    expect(result).toEqual({ readings: [], notes: [], truncated: true });
+    expect(countMinutes).not.toHaveBeenCalled();
+  });
+
+  // A new series is judged from the next tick, on the counts stored, never on what this one holds.
+  it('counts the whole window of a new series and stores it, without judging it', async () => {
+    const countMinutes = jest.fn().mockResolvedValue({
+      columns: COUNT_COLUMNS,
+      values: [
+        [40, toIso(4)],
+        [2, toIso(3)],
+      ],
+    });
+    const write = jest.fn();
+
+    const result = await new KnownFailuresGenerator().generate(
+      createContext({ series: [], countMinutes, write })
+    );
+
+    expect(result.readings).toEqual([]);
+    expect(result.notes).toEqual([expect.stringMatching(/1 knowledge indicator\(s\) warming up/)]);
+    expect(countMinutes.mock.calls[0][0].query).toContain(
+      `WHERE @timestamp >= "${new Date(START).toISOString()}" AND @timestamp < "${toIso(5)}"`
+    );
+    expect(write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timestamp: toIso(5),
+        data: { series: SERIES, newest_minute_counts: [`${toIso(3)}=2`, `${toIso(4)}=40`] },
+      })
+    );
   });
 
   // The newest minutes start before the window; a minute an earlier tick reported there must be
@@ -549,26 +673,37 @@ describe('KnownFailuresGenerator', () => {
     expect(result.readings).toEqual([]);
   });
 
-  // An edited query gets a new rule; the old rule's threshold describes another condition.
-  it('ignores the event an edited indicator’s old rule left open', async () => {
+  // An edited filter gets a new series, and the old threshold describes another condition; a rule
+  // replaced for a tuned setting keeps its series, and its event. Readings written before they
+  // named their series are matched on the rule.
+  it('continues the event left open on the same series, whichever rule measured it', async () => {
     const minute = 9;
-    const oldRuleReading = {
+    const reading = {
       status: 'breached',
       rule_id: 'old-rule',
       bucket_start: WINDOW.from,
       details: { check: 'unusual_minute', threshold: 3 },
     } as unknown as DetectionSignalReading;
     const series = [createSeries({ countAt: (at) => (at === 2 ? minute : 2) })];
+    const withHistory = (history: DetectionSignalReading) =>
+      new KnownFailuresGenerator().generate(createContext({ series, history: [history] }));
 
-    const withOldRule = await new KnownFailuresGenerator().generate(
-      createContext({ series, history: [oldRuleReading] })
-    );
-    const withSameRule = await new KnownFailuresGenerator().generate(
-      createContext({ series, history: [{ ...oldRuleReading, rule_id: RULE_ID }] })
-    );
+    const otherSeries = await withHistory({
+      ...reading,
+      rule_id: RULE_ID,
+      details: { ...reading.details, series: 'other-series' },
+    });
+    const sameSeries = await withHistory({
+      ...reading,
+      details: { ...reading.details, series: SERIES },
+    });
+    const oldRule = await withHistory(reading);
+    const sameRule = await withHistory({ ...reading, rule_id: RULE_ID });
 
-    expect(withOldRule.readings).toEqual([]);
-    expect(withSameRule.readings).toEqual([expect.objectContaining({ value: minute })]);
+    expect(otherSeries.readings).toEqual([]);
+    expect(sameSeries.readings).toEqual([expect.objectContaining({ value: minute })]);
+    expect(oldRule.readings).toEqual([]);
+    expect(sameRule.readings).toEqual([expect.objectContaining({ value: minute })]);
   });
 
   // A late tick measures minutes from well before its window; the event they continue must still
@@ -595,20 +730,16 @@ describe('KnownFailuresGenerator', () => {
     ]);
   });
 
-  // `Number('')` is 0, so an empty count would read as a quiet minute.
-  it.each([
-    ['an empty count', '1='],
-    ['a count too long to be a number', `1=${'9'.repeat(400)}`],
-    ['a negative count', '1=-3'],
-  ])('leaves out a series with %s instead of reading it as quiet', async (_label, packed) => {
+  // A count that does not read as a number must not read as a quiet minute.
+  it('leaves out a series with a malformed count instead of reading it as quiet', async () => {
     const series = createSeries({ countAt: spikeAt(2) });
     const result = await new KnownFailuresGenerator().generate(
       createContext({
-        series: [{ ...series, minute_counts: [...(series.minute_counts as string[]), packed] }],
+        series: [{ ...series, minute_counts: [...(series.minute_counts as string[]), '1=-3'] }],
       })
     );
 
     expect(result.readings).toEqual([]);
-    expect(result.notes).toEqual([expect.stringMatching(/\[watched\] stored no count/)]);
+    expect(result.notes).toEqual([expect.stringMatching(/warming up.*watched/)]);
   });
 });

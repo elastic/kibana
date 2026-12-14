@@ -18,6 +18,7 @@ import { ActivityLog, DataStreamActivityLog } from '../activity/activity_log';
 import { EngineHttpError } from '../errors/engine_http_error';
 import { getTooManySourcesMessage } from '../error_messages';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
+import { RuleEventsWriter } from '../rules/rule_events_writer';
 import { getErrorMessage } from '../errors/get_error_message';
 import { DetectionRulesClient } from '../rules/tokens';
 import { DetectionEngineDataClient, KnowledgeIndicators, ScopeSpaceId, Sources } from './tokens';
@@ -134,6 +135,8 @@ export class AccountScope {
     }
     // Reads that rules client, so it lives and dies with the scope.
     scope.bind(ManagedRuleReader).toSelf();
+    // Writes with the account's request, bound above.
+    scope.bind(RuleEventsWriter).toSelf();
 
     return scope;
   }
