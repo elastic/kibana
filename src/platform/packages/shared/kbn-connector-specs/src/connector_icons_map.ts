@@ -627,4 +627,5 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
+  ['.nvd', lazy(() => import(/* webpackChunkName: "connectorIconNvd" */ './specs/nvd/icon'))],
 ]);
