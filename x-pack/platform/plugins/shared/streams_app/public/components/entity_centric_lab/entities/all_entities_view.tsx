@@ -22,7 +22,6 @@ import {
   EuiHorizontalRule,
   EuiSpacer,
   EuiSuperDatePicker,
-  EuiText,
   EuiTitle,
   EuiTourStep,
   EuiEmptyPrompt,
@@ -944,23 +943,82 @@ const AllEntitiesViewInner = ({
   const { updateTimeRange } = useTimeRangeUpdate();
   const { refresh } = useTimefilter();
   const MAX_RANGE_DAYS = 3;
-  // Local shortcuts only — never write `timepicker:quickRanges`. Cap at 3 days
-  // so the menu matches the inventory limit (Last 7/30/90 days and 1 year omitted).
+  // Local shortcuts only — never write `timepicker:quickRanges`. Every option
+  // spans 3 days or less, matching the inventory limit.
   const inventoryCommonlyUsedRanges = useMemo(
     () => [
-      { start: 'now/d', end: 'now/d', label: 'Today' },
-      { start: 'now-1m', end: 'now', label: 'Last 1 minute' },
-      { start: 'now-15m', end: 'now', label: 'Last 15 minutes' },
-      { start: 'now-30m', end: 'now', label: 'Last 30 minutes' },
-      { start: 'now-1h', end: 'now', label: 'Last 1 hour' },
-      { start: 'now-24h', end: 'now', label: 'Last 24 hours' },
-      { start: 'now-3d', end: 'now', label: 'Last 3 days' },
+      {
+        start: 'now/d',
+        end: 'now/d',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.quickRange.today', {
+          defaultMessage: 'Today',
+        }),
+      },
+      {
+        start: 'now-1d/d',
+        end: 'now-1d/d',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.quickRange.yesterday', {
+          defaultMessage: 'Yesterday',
+        }),
+      },
+      {
+        start: 'now-1m',
+        end: 'now',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.quickRange.last1Minute', {
+          defaultMessage: 'Last 1 minute',
+        }),
+      },
+      {
+        start: 'now-15m',
+        end: 'now',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.quickRange.last15Minutes', {
+          defaultMessage: 'Last 15 minutes',
+        }),
+      },
+      {
+        start: 'now-30m',
+        end: 'now',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.quickRange.last30Minutes', {
+          defaultMessage: 'Last 30 minutes',
+        }),
+      },
+      {
+        start: 'now-1h',
+        end: 'now',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.quickRange.last1Hour', {
+          defaultMessage: 'Last 1 hour',
+        }),
+      },
+      {
+        start: 'now-3h',
+        end: 'now',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.quickRange.last3Hours', {
+          defaultMessage: 'Last 3 hours',
+        }),
+      },
+      {
+        start: 'now-12h',
+        end: 'now',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.quickRange.last12Hours', {
+          defaultMessage: 'Last 12 hours',
+        }),
+      },
+      {
+        start: 'now-24h',
+        end: 'now',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.quickRange.last24Hours', {
+          defaultMessage: 'Last 24 hours',
+        }),
+      },
+      {
+        start: 'now-3d',
+        end: 'now',
+        label: i18n.translate('xpack.streams.entityCentricLab.entities.quickRange.last3Days', {
+          defaultMessage: 'Last 3 days',
+        }),
+      },
     ],
     []
-  );
-  const inventoryMaxRangeHint = i18n.translate(
-    'xpack.streams.entityCentricLab.entities.dateRange.maxHint',
-    { defaultMessage: 'Max 3 days' }
   );
   const inventorySearchBarShellCss = useMemo(
     () => css`
@@ -989,34 +1047,11 @@ const AllEntitiesViewInner = ({
         [data-test-subj='kbnQueryBar'] > .euiFlexItem:last-child {
           flex-basis: 100%;
         }
-
-        /* Narrow: hint travels with the time row, directly after Refresh. */
-        [data-test-subj='kbnQueryBar']
-          > .euiFlexItem:last-child
-          .euiFlexGroup:has(.kbnQueryBar__datePickerWrapper)::after {
-          content: ${JSON.stringify(inventoryMaxRangeHint)};
-          align-self: center;
-          margin-left: ${euiTheme.size.xs};
-          font-size: ${euiTheme.font.scale.xs}rem;
-          line-height: ${euiTheme.size.l};
-          color: ${euiTheme.colors.textSubdued};
-          white-space: nowrap;
-        }
       }
 
       [data-test-subj='kbnQueryBar'] > .euiFlexItem:last-child {
         flex: 0 1 auto;
         max-width: 100%;
-      }
-    `,
-    [euiTheme, inventoryMaxRangeHint]
-  );
-  const inventoryMaxRangeHintWideCss = useMemo(
-    () => css`
-      flex: 0 0 auto;
-
-      @container (max-width: 720px) {
-        display: none;
       }
     `,
     []
@@ -3677,11 +3712,6 @@ const AllEntitiesViewInner = ({
                                 }
                               )}
                             />
-                          </EuiFlexItem>
-                          <EuiFlexItem grow={false} css={inventoryMaxRangeHintWideCss}>
-                            <EuiText size="xs" color="subdued">
-                              {inventoryMaxRangeHint}
-                            </EuiText>
                           </EuiFlexItem>
                         </EuiFlexGroup>
                       </div>

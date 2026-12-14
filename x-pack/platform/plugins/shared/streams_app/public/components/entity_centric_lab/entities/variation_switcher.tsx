@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.34';
+export const PROTOTYPE_VERSION = '1.35';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,13 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-14',
+    summary:
+      'The time picker stays within 3 days, and the flyout can widen in place or open as a page.',
+    details:
+      'Inventory shortcuts stop at Last 3 days, and the Max 3 days label is gone from the header. The flyout header button enlarges or restores on click, and the icon switches with that state. A short hover opens Expand or Restore plus Open as a page. An enlarged flyout can still open a child, such as a log document. Bump to v1.35.',
+  },
   {
     date: '2026-12-11',
     summary: 'Search and filters stay on screen while you scroll the inventory.',
@@ -90,7 +97,8 @@ const PROTOTYPE_CHANGELOG: readonly {
   },
   {
     date: '2026-11-23',
-    summary: 'Golden signal cards show a percent change, and Kubernetes nodes list their condition.',
+    summary:
+      'Golden signal cards show a percent change, and Kubernetes nodes list their condition.',
     details:
       'Every overview card at the top of the flyout shows a signed percent above the value, labeled with the selected time window, such as +12% last 15 min. Kubernetes node details include Node condition: Ready, or one or more of Memory pressure, Disk pressure, and PID pressure. Bump to v1.28.',
   },
@@ -102,8 +110,7 @@ const PROTOTYPE_CHANGELOG: readonly {
   },
   {
     date: '2026-11-20',
-    summary:
-      'AWS service marks on the hex map, and a Type column with its icon in the list.',
+    summary: 'AWS service marks on the hex map, and a Type column with its icon in the list.',
     details:
       'Hex groups on the AWS page show the EC2, S3, and Lambda marks beside the group title. The list Type column shows a small mark next to the label when that type has one. Grouping by Entity category only keeps the Type column on every table, including Databases. Bump to v1.26.',
   },
@@ -631,9 +638,9 @@ export const VariationSwitcher = () => {
             onClick={toggle}
             css={css`
               border-radius: 50%;
-              box-shadow: ${euiTheme.levels.flyout > 0
-                ? `0 2px 8px ${euiTheme.colors.shadow}`
-                : 'none'};
+              box-shadow: ${
+                euiTheme.levels.flyout > 0 ? `0 2px 8px ${euiTheme.colors.shadow}` : 'none'
+              };
             `}
           />
         }

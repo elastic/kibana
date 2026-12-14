@@ -14,6 +14,7 @@ import {
   EuiButtonEmpty,
   EuiButtonIcon,
   EuiContextMenu,
+  EuiContextMenuItem,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
@@ -184,10 +185,10 @@ interface EntityFlyoutProps {
    */
   readonly minimalTabs?: boolean;
   /**
-   * Optional callback fired when the user clicks the expand icon in the
-   * flyout header. When provided, a full-screen button appears next to
-   * the close X, allowing the user to transition from flyout to full-page
-   * detail view (progressive disclosure pattern).
+   * Optional callback fired when the user chooses "Open as a page". When
+   * provided, the header button next to Close widens the flyout on click and
+   * restores it on the next click. Hovering that button opens a menu with
+   * the same width action and Open as a page.
    */
   readonly onExpand?: (currentTab: TabId) => void;
   /**
@@ -388,10 +389,7 @@ const KIND_CATEGORY_ICON: Record<EntityKind, string> = {
  * map to their functional category (Functions → `tokenFunction`, Storage →
  * `folderOpen`, Networking → `globe`) instead of the generic cloud icon.
  */
-const resolveEntityIcon = (
-  kind: EntityKind | undefined,
-  entityType?: string
-): EntityTypeIcon => {
+const resolveEntityIcon = (kind: EntityKind | undefined, entityType?: string): EntityTypeIcon => {
   const typeIcon = entityTypeLogo(entityType);
   if (typeIcon) return typeIcon;
   // Cloud sub-categories override the generic cloud icon.
@@ -402,8 +400,13 @@ const resolveEntityIcon = (
     if (t.includes('s3') || t.includes('blob') || t.includes('storage') || t.includes('bucket'))
       return 'folderOpen';
     if (
-      t.includes('vpc') || t.includes('load balancer') || t.includes('elb') ||
-      t.includes('nat') || t.includes('network') || t.includes('cdn') || t.includes('cloudfront')
+      t.includes('vpc') ||
+      t.includes('load balancer') ||
+      t.includes('elb') ||
+      t.includes('nat') ||
+      t.includes('network') ||
+      t.includes('cdn') ||
+      t.includes('cloudfront')
     )
       return 'globe';
   }
@@ -415,9 +418,14 @@ const resolveEntityIcon = (
   if (entityType) {
     const t = entityType.toLowerCase();
     if (
-      t.includes('nginx') || t.includes('haproxy') || t.includes('envoy') ||
-      t.includes('proxy') || t.includes('load balancer') || t.includes('gateway') ||
-      t.includes('traefik') || t.includes('caddy')
+      t.includes('nginx') ||
+      t.includes('haproxy') ||
+      t.includes('envoy') ||
+      t.includes('proxy') ||
+      t.includes('load balancer') ||
+      t.includes('gateway') ||
+      t.includes('traefik') ||
+      t.includes('caddy')
     )
       return 'globe';
   }
@@ -511,13 +519,10 @@ const DashboardPreviewContent = ({
         body={
           <EuiText size="s" color="subdued">
             <p>
-              {i18n.translate(
-                'entityCentricLabFlyout.flyout.dashboardPreview.noRenderer.body',
-                {
-                  defaultMessage:
-                    'The dashboard renderer is not available. Open the dashboard in a new tab instead.',
-                }
-              )}
+              {i18n.translate('entityCentricLabFlyout.flyout.dashboardPreview.noRenderer.body', {
+                defaultMessage:
+                  'The dashboard renderer is not available. Open the dashboard in a new tab instead.',
+              })}
             </p>
           </EuiText>
         }
@@ -578,6 +583,55 @@ export const EntityFlyout = ({
     return 'overview';
   });
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
+  const [isDisplayMenuOpen, setIsDisplayMenuOpen] = useState(false);
+  const [isFlyoutExpanded, setIsFlyoutExpanded] = useState(false);
+  const displayMenuOpenTimer = useRef<number | undefined>(undefined);
+  const displayMenuCloseTimer = useRef<number | undefined>(undefined);
+
+  const clearDisplayMenuTimers = useCallback(() => {
+    if (displayMenuOpenTimer.current !== undefined) {
+      window.clearTimeout(displayMenuOpenTimer.current);
+      displayMenuOpenTimer.current = undefined;
+    }
+    if (displayMenuCloseTimer.current !== undefined) {
+      window.clearTimeout(displayMenuCloseTimer.current);
+      displayMenuCloseTimer.current = undefined;
+    }
+  }, []);
+
+  useEffect(() => clearDisplayMenuTimers, [clearDisplayMenuTimers]);
+
+  const scheduleDisplayMenuOpen = useCallback(() => {
+    if (displayMenuCloseTimer.current !== undefined) {
+      window.clearTimeout(displayMenuCloseTimer.current);
+      displayMenuCloseTimer.current = undefined;
+    }
+    if (displayMenuOpenTimer.current !== undefined) {
+      return;
+    }
+    displayMenuOpenTimer.current = window.setTimeout(() => {
+      displayMenuOpenTimer.current = undefined;
+      setIsDisplayMenuOpen(true);
+    }, 400);
+  }, []);
+
+  const scheduleDisplayMenuClose = useCallback(() => {
+    if (displayMenuOpenTimer.current !== undefined) {
+      window.clearTimeout(displayMenuOpenTimer.current);
+      displayMenuOpenTimer.current = undefined;
+    }
+    if (displayMenuCloseTimer.current !== undefined) {
+      return;
+    }
+    displayMenuCloseTimer.current = window.setTimeout(() => {
+      displayMenuCloseTimer.current = undefined;
+      setIsDisplayMenuOpen(false);
+    }, 200);
+  }, []);
+
+  const toggleFlyoutExpanded = useCallback(() => {
+    setIsFlyoutExpanded((expanded) => !expanded);
+  }, []);
   const [dashboardPreview, setDashboardPreview] = useState<DashboardPreviewRequest | null>(() =>
     scopedDashboardPreview(null, entityName, entityType)
   );
@@ -627,13 +681,7 @@ export const EntityFlyout = ({
       }
       updateDashboardPreview(request);
     },
-    [
-      session,
-      onOpenInventoryDashboardPreview,
-      entityName,
-      entityType,
-      updateDashboardPreview,
-    ]
+    [session, onOpenInventoryDashboardPreview, entityName, entityType, updateDashboardPreview]
   );
 
   // Note: the back/forward history toolbar that used to live in the
@@ -674,9 +722,7 @@ export const EntityFlyout = ({
           { label: headerBadgeLabels.category, color: 'hollow' },
           { label: headerBadgeLabels.type, color: 'hollow' },
           ...overview.tags.filter((tag) => HEALTH_TAG_LABELS.has(tag.label)),
-          ...overview.tags
-            .filter((tag) => !HEALTH_TAG_LABELS.has(tag.label))
-            .slice(2),
+          ...overview.tags.filter((tag) => !HEALTH_TAG_LABELS.has(tag.label)).slice(2),
         ]
       : overview.tags;
     if (hideHealthBadge) {
@@ -820,64 +866,67 @@ export const EntityFlyout = ({
   // effective-health resolution above.
 
   // ---- Context-aware primary action per flyout tab ----
-  const allActions = useMemo(() => ({
-    viewInApm: {
-      label: i18n.translate('entityCentricLabFlyout.flyout.actions.viewInApm', {
-        defaultMessage: 'View in APM',
-      }),
-      icon: 'apmApp' as const,
-      testSubj: 'viewInApm',
-    },
-    viewLogsInDiscover: {
-      label: i18n.translate('entityCentricLabFlyout.flyout.actions.viewLogsInDiscover', {
-        defaultMessage: 'View logs in Discover',
-      }),
-      icon: 'discoverApp' as const,
-      testSubj: 'viewLogsInDiscover',
-    },
-    viewMetricsInDiscover: {
-      label: i18n.translate('entityCentricLabFlyout.flyout.actions.viewMetricsInDiscover', {
-        defaultMessage: 'View metrics in Discover',
-      }),
-      icon: 'discoverApp' as const,
-      testSubj: 'viewMetricsInDiscover',
-    },
-    viewTracesInDiscover: {
-      label: i18n.translate('entityCentricLabFlyout.flyout.actions.viewTracesInDiscover', {
-        defaultMessage: 'View traces in Discover',
-      }),
-      icon: 'discoverApp' as const,
-      testSubj: 'viewTracesInDiscover',
-    },
-    viewInIntegrations: {
-      label: i18n.translate('entityCentricLabFlyout.flyout.actions.viewInIntegrations', {
-        defaultMessage: 'View in Integrations',
-      }),
-      icon: 'package' as const,
-      testSubj: 'viewInIntegrations',
-    },
-    addToCase: {
-      label: i18n.translate('entityCentricLabFlyout.flyout.actions.addToCase', {
-        defaultMessage: 'Add to case',
-      }),
-      icon: 'casesApp' as const,
-      testSubj: 'addToCase',
-    },
-    createAlertRule: {
-      label: i18n.translate('entityCentricLabFlyout.flyout.actions.createAlertRule', {
-        defaultMessage: 'Create alert rule',
-      }),
-      icon: 'bell' as const,
-      testSubj: 'createAlertRule',
-    },
-    createSlo: {
-      label: i18n.translate('entityCentricLabFlyout.flyout.actions.createSlo', {
-        defaultMessage: 'Create SLO',
-      }),
-      icon: 'visGauge' as const,
-      testSubj: 'createSlo',
-    },
-  }), []);
+  const allActions = useMemo(
+    () => ({
+      viewInApm: {
+        label: i18n.translate('entityCentricLabFlyout.flyout.actions.viewInApm', {
+          defaultMessage: 'View in APM',
+        }),
+        icon: 'apmApp' as const,
+        testSubj: 'viewInApm',
+      },
+      viewLogsInDiscover: {
+        label: i18n.translate('entityCentricLabFlyout.flyout.actions.viewLogsInDiscover', {
+          defaultMessage: 'View logs in Discover',
+        }),
+        icon: 'discoverApp' as const,
+        testSubj: 'viewLogsInDiscover',
+      },
+      viewMetricsInDiscover: {
+        label: i18n.translate('entityCentricLabFlyout.flyout.actions.viewMetricsInDiscover', {
+          defaultMessage: 'View metrics in Discover',
+        }),
+        icon: 'discoverApp' as const,
+        testSubj: 'viewMetricsInDiscover',
+      },
+      viewTracesInDiscover: {
+        label: i18n.translate('entityCentricLabFlyout.flyout.actions.viewTracesInDiscover', {
+          defaultMessage: 'View traces in Discover',
+        }),
+        icon: 'discoverApp' as const,
+        testSubj: 'viewTracesInDiscover',
+      },
+      viewInIntegrations: {
+        label: i18n.translate('entityCentricLabFlyout.flyout.actions.viewInIntegrations', {
+          defaultMessage: 'View in Integrations',
+        }),
+        icon: 'package' as const,
+        testSubj: 'viewInIntegrations',
+      },
+      addToCase: {
+        label: i18n.translate('entityCentricLabFlyout.flyout.actions.addToCase', {
+          defaultMessage: 'Add to case',
+        }),
+        icon: 'casesApp' as const,
+        testSubj: 'addToCase',
+      },
+      createAlertRule: {
+        label: i18n.translate('entityCentricLabFlyout.flyout.actions.createAlertRule', {
+          defaultMessage: 'Create alert rule',
+        }),
+        icon: 'bell' as const,
+        testSubj: 'createAlertRule',
+      },
+      createSlo: {
+        label: i18n.translate('entityCentricLabFlyout.flyout.actions.createSlo', {
+          defaultMessage: 'Create SLO',
+        }),
+        icon: 'visGauge' as const,
+        testSubj: 'createSlo',
+      },
+    }),
+    []
+  );
 
   // Resolve the integration page path for the current entity kind.
   // Kubernetes kinds deep-link to the Kubernetes OTel integration;
@@ -894,10 +943,7 @@ export const EntityFlyout = ({
   const handleIntegrationsClick = useCallback(() => {
     closeActionMenu();
     if (integrationPath) {
-      const base = window.location.pathname.substring(
-        0,
-        window.location.pathname.indexOf('/app/')
-      );
+      const base = window.location.pathname.substring(0, window.location.pathname.indexOf('/app/'));
       window.location.assign(`${base}${integrationPath}`);
     } else {
       handleActionClick(allActions.viewInIntegrations.label);
@@ -1129,7 +1175,16 @@ export const EntityFlyout = ({
     }
 
     return overrideTabs;
-  }, [templateOverride, tabsData.traces, tabsData.alerts.activeCount, tabsData.slos, alertsActiveCount, minimalTabs, kind, entityTypeId]);
+  }, [
+    templateOverride,
+    tabsData.traces,
+    tabsData.alerts.activeCount,
+    tabsData.slos,
+    alertsActiveCount,
+    minimalTabs,
+    kind,
+    entityTypeId,
+  ]);
 
   // Phase-1 exclusion: drop tabs the caller explicitly hides.
   const visibleTabs = useMemo(
@@ -1241,11 +1296,7 @@ export const EntityFlyout = ({
 
   const isHeaderAlertsBadge = useCallback(
     (tag: { label: string; color: string }) =>
-      Boolean(
-        alertsBadge &&
-          tag.label === alertsBadge.label &&
-          tag.color === alertsBadge.color
-      ),
+      Boolean(alertsBadge && tag.label === alertsBadge.label && tag.color === alertsBadge.color),
     [alertsBadge]
   );
 
@@ -1256,8 +1307,7 @@ export const EntityFlyout = ({
         <EuiBadge
           color={tag.color}
           data-test-subj={
-            testSubj ??
-            (navigateToAlerts ? 'entityCentricLabFlyoutHeaderAlertsBadge' : undefined)
+            testSubj ?? (navigateToAlerts ? 'entityCentricLabFlyoutHeaderAlertsBadge' : undefined)
           }
           {...(navigateToAlerts
             ? {
@@ -1304,339 +1354,442 @@ export const EntityFlyout = ({
   // host; keep the flyout on overlay + managed session so close/header work.
   const euiFlyoutType = flyoutType === 'push' ? 'overlay' : flyoutType;
 
-  // Docked child flyouts (`session="inherit"`) must keep a stable named size;
-  // switching to `l` for preview breaks the managed session layout.
-  const resolvedFlyoutSize =
-    dashboardPreview && session !== 'inherit' && session !== 'never' ? 'l' : size;
+  // Docked child flyouts (`session="inherit"`) must keep a stable named size.
+  // Named size `l` throws if the child is not `fill` (log documents, alerts,
+  // and rules are `s`). A percentage stays wide and still docks beside that
+  // 25% child: 68% + 25% stays under EUI's 95% side-by-side limit. A flyout
+  // that is already large grows to 90% so Restore still has a smaller size.
+  const expandedFlyoutSize = size === 's' || size === 'm' ? '68%' : '90%';
+  const resolvedFlyoutSize = isFlyoutExpanded
+    ? expandedFlyoutSize
+    : dashboardPreview && session !== 'inherit' && session !== 'never'
+      ? 'l'
+      : size;
 
   return (
     <FlyoutTimeRangeProvider from={dateStart} to={dateEnd}>
-    <EuiFlyoutResizable
-      // No overlay mask: the flyout stays non-modal so the page behind it
-      // (e.g. the service map) remains visible and clickable — clicking
-      // another node opens a child flyout rather than being swallowed by a
-      // lightbox.
-      ownFocus={false}
-      type={euiFlyoutType}
-      // When the host opts into a session (`'start'` for the parent,
-      // `'inherit'` for the child) EUI's flyout manager docks the two
-      // side by side. Undefined keeps the classic single-flyout behaviour.
-      session={session}
-      onClose={handleCloseFlyout}
-      hideCloseButton
-      size={resolvedFlyoutSize}
-      aria-labelledby={titleId}
-      data-test-subj={dashboardPreview ? 'entityCentricLabFlyoutDashboardPreview' : 'entityCentricLabFlyout'}
-      {...(session === 'inherit' || session === 'never'
-        ? { 'data-entity-lab-flyout-exclude-push-inset': 'true' }
-        : {})}
-    >
-      {dashboardPreview ? (
-        <>
-          <EuiFlyoutHeader hasBorder css={css`padding-bottom: 0;`}>
-            <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} css={css`margin-bottom: -4px;`}>
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  iconType="undo"
-                  size="xs"
-                  flush="left"
-                  color="text"
-                  onClick={() => updateDashboardPreview(null)}
-                  data-test-subj="entityCentricLabFlyoutDashboardPreviewBack"
-                >
-                  {i18n.translate('entityCentricLabFlyout.flyout.dashboardPreview.back', {
-                    defaultMessage: 'Back',
-                  })}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButtonIcon
-                  iconType="cross"
-                  size="xs"
-                  aria-label={i18n.translate(
-                    'entityCentricLabFlyout.flyout.closeAriaLabel',
-                    { defaultMessage: 'Close' }
-                  )}
-                  color="text"
-                  display="empty"
-                  onClick={handleCloseFlyout}
-                  data-test-subj="entityCentricLabFlyoutDashboardPreviewClose"
-                />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiHorizontalRule margin="xs" css={css`margin-left: -24px; margin-right: -24px; width: auto;`} />
-            <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiTitle size="xs">
-                  <h2>{dashboardPreview.title}</h2>
-                </EuiTitle>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  iconType="external"
-                  size="xs"
-                  href={dashboardPreview.href}
-                  target="_blank"
-                  data-test-subj="entityCentricLabFlyoutDashboardPreviewOpenNewTab"
-                >
-                  {i18n.translate('entityCentricLabFlyout.flyout.dashboardPreview.viewInNewTab', {
-                    defaultMessage: 'View in new tab',
-                  })}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiSpacer size="s" />
-            <EuiBadge
-              color="hollow"
-              data-test-subj="entityCentricLabFlyoutDashboardPreviewResourceBadge"
-            >
-              {displayName}
-            </EuiBadge>
-            <EuiSpacer size="s" />
-          </EuiFlyoutHeader>
-          <EuiFlyoutBody>
-            <DashboardPreviewContent
-              preview={dashboardPreview}
-              entityName={entityName}
-            />
-          </EuiFlyoutBody>
-        </>
-      ) : (
-        <>
-      <EuiFlyoutHeader css={css`padding-bottom: 0;`}>
-        {/* Top row: expand + close icons right-aligned */}
-        <EuiFlexGroup justifyContent="flexEnd" alignItems="center" gutterSize="xs" responsive={false} css={css`margin-top: -8px; margin-bottom: -4px;`}>
-          {onExpand ? (
-            <EuiFlexItem grow={false}>
-              <EuiToolTip
-                content={i18n.translate(
-                  'entityCentricLabFlyout.flyout.expandToFullPageTooltip',
-                  { defaultMessage: 'Open as full page' }
-                )}
-              >
-                <EuiButtonIcon
-                  iconType="fullScreen"
-                  aria-label={i18n.translate(
-                    'entityCentricLabFlyout.flyout.expandToFullPageAriaLabel',
-                    { defaultMessage: 'Open as full page' }
-                  )}
-                  color="text"
-                  display="empty"
-                  size="xs"
-                  onClick={() => onExpand?.(activeTab)}
-                  data-test-subj="entityCentricLabFlyoutExpand"
-                />
-              </EuiToolTip>
-            </EuiFlexItem>
-          ) : null}
-          <EuiFlexItem grow={false}>
-            <EuiButtonIcon
-              iconType="cross"
-              aria-label={i18n.translate(
-                'entityCentricLabFlyout.flyout.closeAriaLabel',
-                { defaultMessage: 'Close' }
-              )}
-              color="text"
-              display="empty"
-              size="xs"
-              onClick={handleCloseFlyout}
-              data-test-subj="entityCentricLabFlyoutClose"
-            />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiHorizontalRule margin="xs" css={css`margin-left: -24px; margin-right: -24px; width: auto;`} />
-        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiIcon type={resolveEntityIcon(kind, entityType)} size="l" />
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiTitle size="s">
-              <h4 id={titleId} data-test-subj="entityCentricLabFlyoutTitle">
-                {displayName}
-              </h4>
-            </EuiTitle>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiSpacer size="s" />
-        <EuiFlexGroup alignItems="center" gutterSize="s" wrap responsive={false}>
-          {visibleTags.map((tag) => (
-            <EuiFlexItem grow={false} key={tag.label}>
-              {renderHeaderTagBadge(tag)}
-            </EuiFlexItem>
-          ))}
-          {kind === 'pod' && podPhaseBadge ? (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color={podPhaseBadge.color} data-test-subj="entityCentricLabFlyoutPodPhaseBadge">
-                {podPhaseBadge.label}
-              </EuiBadge>
-            </EuiFlexItem>
-          ) : null}
-          {overflowCount > 0 ? (
-            <EuiFlexItem grow={false}>
-              <EuiPopover
-                button={
-                  <EuiBadge
-                    color="hollow"
-                    onClick={() => setIsOverflowPopoverOpen((prev) => !prev)}
-                    onClickAriaLabel={i18n.translate(
-                      'entityCentricLabFlyout.flyout.showMoreTags',
-                      {
-                        defaultMessage: 'Show {count} more tags',
-                        values: { count: overflowCount },
-                      }
-                    )}
-                    data-test-subj="entityCentricLabFlyoutShowMoreTags"
-                  >
-                    {`+${overflowCount}`}
-                  </EuiBadge>
-                }
-                isOpen={isOverflowPopoverOpen}
-                closePopover={() => setIsOverflowPopoverOpen(false)}
-                panelPaddingSize="s"
-                anchorPosition="downLeft"
-              >
-                <EuiFlexGroup gutterSize="xs" wrap responsive={false} css={css`max-width: 300px;`}>
-                  {overflowTags.map((tag) => (
-                    <EuiFlexItem grow={false} key={tag.label}>
-                      {renderHeaderTagBadge(tag)}
-                    </EuiFlexItem>
-                  ))}
-                </EuiFlexGroup>
-              </EuiPopover>
-            </EuiFlexItem>
-          ) : null}
-        </EuiFlexGroup>
-        <EuiSpacer size="s" />
-        <EuiTabs bottomBorder>
-          {visibleTabs.map((tab) => (
-            <EuiTab
-              key={tab.id}
-              isSelected={tab.id === activeTab}
-              onClick={() => {
-                selectTab(tab.id);
-                updateDashboardPreview(null);
-              }}
-              data-test-subj={`entityCentricLabFlyoutTab-${tab.id}`}
-              append={
-                tab.appendBadge !== undefined ? (
-                  <EuiNotificationBadge color="accent" size="s">
-                    {tab.appendBadge}
-                  </EuiNotificationBadge>
-                ) : undefined
-              }
-            >
-              {tab.label}
-            </EuiTab>
-          ))}
-        </EuiTabs>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody
-        css={css`
-          /* Chart hover menus sit on the top edge of the card, like dashboard
-             panels. An open accordion otherwise clips that menu. */
-          .euiAccordion-isOpen > .euiAccordion__childWrapper {
-            overflow: visible;
-          }
-        `}
+      <EuiFlyoutResizable
+        // No overlay mask: the flyout stays non-modal so the page behind it
+        // (e.g. the service map) remains visible and clickable — clicking
+        // another node opens a child flyout rather than being swallowed by a
+        // lightbox.
+        ownFocus={false}
+        type={euiFlyoutType}
+        // When the host opts into a session (`'start'` for the parent,
+        // `'inherit'` for the child) EUI's flyout manager docks the two
+        // side by side. Undefined keeps the classic single-flyout behaviour.
+        session={session}
+        onClose={handleCloseFlyout}
+        hideCloseButton
+        size={resolvedFlyoutSize}
+        aria-labelledby={titleId}
+        data-test-subj={
+          dashboardPreview ? 'entityCentricLabFlyoutDashboardPreview' : 'entityCentricLabFlyout'
+        }
+        {...(session === 'inherit' || session === 'never'
+          ? { 'data-entity-lab-flyout-exclude-push-inset': 'true' }
+          : {})}
       >
-        {activeTab === 'dashboards' && (dashboardStyle === 'list' || dashboardStyle === 'listWithPreview') ? null : (
+        {dashboardPreview ? (
           <>
-            <EuiFlexGroup responsive={false}>
-              <EuiFlexItem grow>
-                <EuiSuperDatePicker
-                  start={dateStart}
-                  end={dateEnd}
-                  onTimeChange={handleTimeChange}
-                  isAutoRefreshOnly={false}
-                  compressed
-                  width="full"
-                  commonlyUsedRanges={[
-                    { start: 'now/d', end: 'now/d', label: 'Today' },
-                    { start: 'now-1m', end: 'now', label: 'Last 1 minute' },
-                    { start: 'now-15m', end: 'now', label: 'Last 15 minutes' },
-                    { start: 'now-30m', end: 'now', label: 'Last 30 minutes' },
-                    { start: 'now-1h', end: 'now', label: 'Last 1 hour' },
-                    { start: 'now-24h', end: 'now', label: 'Last 24 hours' },
-                    { start: 'now-3d', end: 'now', label: 'Last 3 days' },
-                  ]}
-                  updateButtonProps={{ iconOnly: true, fill: false, color: 'text' }}
-                  data-test-subj="entityCentricLabFlyoutTimePicker"
-                />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiSpacer size="s" />
+            <EuiFlyoutHeader
+              hasBorder
+              css={css`
+                padding-bottom: 0;
+              `}
+            >
+              <EuiFlexGroup
+                justifyContent="spaceBetween"
+                alignItems="center"
+                responsive={false}
+                css={css`
+                  margin-bottom: -4px;
+                `}
+              >
+                <EuiFlexItem grow={false}>
+                  <EuiButtonEmpty
+                    iconType="undo"
+                    size="xs"
+                    flush="left"
+                    color="text"
+                    onClick={() => updateDashboardPreview(null)}
+                    data-test-subj="entityCentricLabFlyoutDashboardPreviewBack"
+                  >
+                    {i18n.translate('entityCentricLabFlyout.flyout.dashboardPreview.back', {
+                      defaultMessage: 'Back',
+                    })}
+                  </EuiButtonEmpty>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiButtonIcon
+                    iconType="cross"
+                    size="xs"
+                    aria-label={i18n.translate('entityCentricLabFlyout.flyout.closeAriaLabel', {
+                      defaultMessage: 'Close',
+                    })}
+                    color="text"
+                    display="empty"
+                    onClick={handleCloseFlyout}
+                    data-test-subj="entityCentricLabFlyoutDashboardPreviewClose"
+                  />
+                </EuiFlexItem>
+              </EuiFlexGroup>
+              <EuiHorizontalRule
+                margin="xs"
+                css={css`
+                  margin-left: -24px;
+                  margin-right: -24px;
+                  width: auto;
+                `}
+              />
+              <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiTitle size="xs">
+                    <h2>{dashboardPreview.title}</h2>
+                  </EuiTitle>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiButtonEmpty
+                    iconType="external"
+                    size="xs"
+                    href={dashboardPreview.href}
+                    target="_blank"
+                    data-test-subj="entityCentricLabFlyoutDashboardPreviewOpenNewTab"
+                  >
+                    {i18n.translate('entityCentricLabFlyout.flyout.dashboardPreview.viewInNewTab', {
+                      defaultMessage: 'View in new tab',
+                    })}
+                  </EuiButtonEmpty>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+              <EuiSpacer size="s" />
+              <EuiBadge
+                color="hollow"
+                data-test-subj="entityCentricLabFlyoutDashboardPreviewResourceBadge"
+              >
+                {displayName}
+              </EuiBadge>
+              <EuiSpacer size="s" />
+            </EuiFlyoutHeader>
+            <EuiFlyoutBody>
+              <DashboardPreviewContent preview={dashboardPreview} entityName={entityName} />
+            </EuiFlyoutBody>
+          </>
+        ) : (
+          <>
+            <EuiFlyoutHeader
+              css={css`
+                padding-bottom: 0;
+              `}
+            >
+              {/* Top row: expand + close icons right-aligned */}
+              <EuiFlexGroup
+                justifyContent="flexEnd"
+                alignItems="center"
+                gutterSize="xs"
+                responsive={false}
+                css={css`
+                  margin-top: -8px;
+                  margin-bottom: -4px;
+                `}
+              >
+                {onExpand ? (
+                  <EuiFlexItem
+                    grow={false}
+                    onMouseEnter={scheduleDisplayMenuOpen}
+                    onMouseLeave={scheduleDisplayMenuClose}
+                  >
+                    <EuiPopover
+                      button={
+                        <EuiButtonIcon
+                          iconType={isFlyoutExpanded ? 'minimize' : 'maximize'}
+                          aria-label={
+                            isFlyoutExpanded
+                              ? i18n.translate('entityCentricLabFlyout.flyout.restoreAriaLabel', {
+                                  defaultMessage: 'Restore',
+                                })
+                              : i18n.translate('entityCentricLabFlyout.flyout.expandAriaLabel', {
+                                  defaultMessage: 'Expand',
+                                })
+                          }
+                          aria-haspopup="menu"
+                          aria-expanded={isDisplayMenuOpen}
+                          color="text"
+                          display="empty"
+                          size="xs"
+                          onClick={toggleFlyoutExpanded}
+                          data-test-subj="entityCentricLabFlyoutExpand"
+                        />
+                      }
+                      isOpen={isDisplayMenuOpen}
+                      closePopover={() => setIsDisplayMenuOpen(false)}
+                      ownFocus={false}
+                      panelPaddingSize="s"
+                      hasArrow={false}
+                      anchorPosition="downRight"
+                      panelProps={{
+                        onMouseEnter: scheduleDisplayMenuOpen,
+                        onMouseLeave: scheduleDisplayMenuClose,
+                      }}
+                      data-test-subj="entityCentricLabFlyoutDisplayMenu"
+                    >
+                      <EuiContextMenuItem
+                        icon={isFlyoutExpanded ? 'minimize' : 'maximize'}
+                        onClick={() => {
+                          toggleFlyoutExpanded();
+                          setIsDisplayMenuOpen(false);
+                        }}
+                        data-test-subj="entityCentricLabFlyoutToggleWidth"
+                      >
+                        {isFlyoutExpanded
+                          ? i18n.translate('entityCentricLabFlyout.flyout.restore', {
+                              defaultMessage: 'Restore',
+                            })
+                          : i18n.translate('entityCentricLabFlyout.flyout.expand', {
+                              defaultMessage: 'Expand',
+                            })}
+                      </EuiContextMenuItem>
+                      <EuiContextMenuItem
+                        icon="document"
+                        onClick={() => {
+                          setIsDisplayMenuOpen(false);
+                          onExpand(activeTab);
+                        }}
+                        data-test-subj="entityCentricLabFlyoutOpenAsPage"
+                      >
+                        {i18n.translate('entityCentricLabFlyout.flyout.openAsPage', {
+                          defaultMessage: 'Open as a page',
+                        })}
+                      </EuiContextMenuItem>
+                    </EuiPopover>
+                  </EuiFlexItem>
+                ) : null}
+                <EuiFlexItem grow={false}>
+                  <EuiButtonIcon
+                    iconType="cross"
+                    aria-label={i18n.translate('entityCentricLabFlyout.flyout.closeAriaLabel', {
+                      defaultMessage: 'Close',
+                    })}
+                    color="text"
+                    display="empty"
+                    size="xs"
+                    onClick={handleCloseFlyout}
+                    data-test-subj="entityCentricLabFlyoutClose"
+                  />
+                </EuiFlexItem>
+              </EuiFlexGroup>
+              <EuiHorizontalRule
+                margin="xs"
+                css={css`
+                  margin-left: -24px;
+                  margin-right: -24px;
+                  width: auto;
+                `}
+              />
+              <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiIcon type={resolveEntityIcon(kind, entityType)} size="l" />
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiTitle size="s">
+                    <h4 id={titleId} data-test-subj="entityCentricLabFlyoutTitle">
+                      {displayName}
+                    </h4>
+                  </EuiTitle>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+              <EuiSpacer size="s" />
+              <EuiFlexGroup alignItems="center" gutterSize="s" wrap responsive={false}>
+                {visibleTags.map((tag) => (
+                  <EuiFlexItem grow={false} key={tag.label}>
+                    {renderHeaderTagBadge(tag)}
+                  </EuiFlexItem>
+                ))}
+                {kind === 'pod' && podPhaseBadge ? (
+                  <EuiFlexItem grow={false}>
+                    <EuiBadge
+                      color={podPhaseBadge.color}
+                      data-test-subj="entityCentricLabFlyoutPodPhaseBadge"
+                    >
+                      {podPhaseBadge.label}
+                    </EuiBadge>
+                  </EuiFlexItem>
+                ) : null}
+                {overflowCount > 0 ? (
+                  <EuiFlexItem grow={false}>
+                    <EuiPopover
+                      button={
+                        <EuiBadge
+                          color="hollow"
+                          onClick={() => setIsOverflowPopoverOpen((prev) => !prev)}
+                          onClickAriaLabel={i18n.translate(
+                            'entityCentricLabFlyout.flyout.showMoreTags',
+                            {
+                              defaultMessage: 'Show {count} more tags',
+                              values: { count: overflowCount },
+                            }
+                          )}
+                          data-test-subj="entityCentricLabFlyoutShowMoreTags"
+                        >
+                          {`+${overflowCount}`}
+                        </EuiBadge>
+                      }
+                      isOpen={isOverflowPopoverOpen}
+                      closePopover={() => setIsOverflowPopoverOpen(false)}
+                      panelPaddingSize="s"
+                      anchorPosition="downLeft"
+                    >
+                      <EuiFlexGroup
+                        gutterSize="xs"
+                        wrap
+                        responsive={false}
+                        css={css`
+                          max-width: 300px;
+                        `}
+                      >
+                        {overflowTags.map((tag) => (
+                          <EuiFlexItem grow={false} key={tag.label}>
+                            {renderHeaderTagBadge(tag)}
+                          </EuiFlexItem>
+                        ))}
+                      </EuiFlexGroup>
+                    </EuiPopover>
+                  </EuiFlexItem>
+                ) : null}
+              </EuiFlexGroup>
+              <EuiSpacer size="s" />
+              <EuiTabs bottomBorder>
+                {visibleTabs.map((tab) => (
+                  <EuiTab
+                    key={tab.id}
+                    isSelected={tab.id === activeTab}
+                    onClick={() => {
+                      selectTab(tab.id);
+                      updateDashboardPreview(null);
+                    }}
+                    data-test-subj={`entityCentricLabFlyoutTab-${tab.id}`}
+                    append={
+                      tab.appendBadge !== undefined ? (
+                        <EuiNotificationBadge color="accent" size="s">
+                          {tab.appendBadge}
+                        </EuiNotificationBadge>
+                      ) : undefined
+                    }
+                  >
+                    {tab.label}
+                  </EuiTab>
+                ))}
+              </EuiTabs>
+            </EuiFlyoutHeader>
+            <EuiFlyoutBody
+              css={css`
+                /* Chart hover menus sit on the top edge of the card, like dashboard
+             panels. An open accordion otherwise clips that menu. */
+                .euiAccordion-isOpen > .euiAccordion__childWrapper {
+                  overflow: visible;
+                }
+              `}
+            >
+              {activeTab === 'dashboards' &&
+              (dashboardStyle === 'list' || dashboardStyle === 'listWithPreview') ? null : (
+                <>
+                  <EuiFlexGroup responsive={false}>
+                    <EuiFlexItem grow>
+                      <EuiSuperDatePicker
+                        start={dateStart}
+                        end={dateEnd}
+                        onTimeChange={handleTimeChange}
+                        isAutoRefreshOnly={false}
+                        compressed
+                        width="full"
+                        commonlyUsedRanges={[
+                          { start: 'now/d', end: 'now/d', label: 'Today' },
+                          { start: 'now-1m', end: 'now', label: 'Last 1 minute' },
+                          { start: 'now-15m', end: 'now', label: 'Last 15 minutes' },
+                          { start: 'now-30m', end: 'now', label: 'Last 30 minutes' },
+                          { start: 'now-1h', end: 'now', label: 'Last 1 hour' },
+                          { start: 'now-24h', end: 'now', label: 'Last 24 hours' },
+                          { start: 'now-3d', end: 'now', label: 'Last 3 days' },
+                        ]}
+                        updateButtonProps={{ iconOnly: true, fill: false, color: 'text' }}
+                        data-test-subj="entityCentricLabFlyoutTimePicker"
+                      />
+                    </EuiFlexItem>
+                  </EuiFlexGroup>
+                  <EuiSpacer size="s" />
+                </>
+              )}
+              <TabContent
+                activeTab={activeTab}
+                activeTabLabel={visibleTabs.find((tab) => tab.id === activeTab)?.label ?? activeTab}
+                entityName={entityName}
+                entityType={entityType}
+                overview={overview}
+                tabsData={tabsData}
+                customLinks={templateOverride?.customLinks}
+                linkedDashboards={templateOverride?.linkedDashboards}
+                onSelectEntity={onSelectEntity}
+                hideAiSummary={hideAiSummary}
+                hideOwnership={hideOwnership}
+                hideEvents={hideEvents}
+                dashboardStyle={dashboardStyle}
+                showDashboardThumbnails={showDashboardThumbnails}
+                onPreviewDashboard={
+                  dashboardStyle === 'listWithPreview' ? handlePreviewDashboard : undefined
+                }
+                flyoutType={flyoutType}
+                hostedApmServiceNames={hostedApmServiceNames}
+              />
+            </EuiFlyoutBody>
+            <EuiFlyoutFooter>
+              <EuiFlexGroup
+                justifyContent="flexEnd"
+                alignItems="center"
+                gutterSize="s"
+                responsive={false}
+              >
+                {agentBuilder?.openChat ? (
+                  <EuiFlexItem grow={false}>
+                    <EuiButtonEmpty
+                      iconType="addToChat"
+                      data-test-subj="entityCentricLabFlyoutAddToChat"
+                      onClick={handleAddToChat}
+                    >
+                      {i18n.translate('entityCentricLabFlyout.flyout.addToChat', {
+                        defaultMessage: 'Add to chat',
+                      })}
+                    </EuiButtonEmpty>
+                  </EuiFlexItem>
+                ) : null}
+                <EuiFlexItem grow={false}>
+                  <EuiPopover
+                    button={
+                      <EuiButton
+                        fill
+                        iconType="chevronSingleDown"
+                        iconSide="right"
+                        data-test-subj="entityCentricLabFlyoutTakeAction"
+                        onClick={() => setIsActionMenuOpen((open) => !open)}
+                      >
+                        {i18n.translate('entityCentricLabFlyout.flyout.takeAction', {
+                          defaultMessage: 'Take action',
+                        })}
+                      </EuiButton>
+                    }
+                    isOpen={isActionMenuOpen}
+                    closePopover={closeActionMenu}
+                    panelPaddingSize="none"
+                    anchorPosition="upRight"
+                    data-test-subj="entityCentricLabFlyoutTakeActionMenu"
+                  >
+                    <EuiContextMenu initialPanelId={0} panels={takeActionPanels} size="s" />
+                  </EuiPopover>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiFlyoutFooter>
           </>
         )}
-        <TabContent
-          activeTab={activeTab}
-          activeTabLabel={visibleTabs.find((tab) => tab.id === activeTab)?.label ?? activeTab}
-          entityName={entityName}
-          entityType={entityType}
-          overview={overview}
-          tabsData={tabsData}
-          customLinks={templateOverride?.customLinks}
-          linkedDashboards={templateOverride?.linkedDashboards}
-          onSelectEntity={onSelectEntity}
-          hideAiSummary={hideAiSummary}
-          hideOwnership={hideOwnership}
-          hideEvents={hideEvents}
-          dashboardStyle={dashboardStyle}
-          showDashboardThumbnails={showDashboardThumbnails}
-          onPreviewDashboard={
-            dashboardStyle === 'listWithPreview' ? handlePreviewDashboard : undefined
-          }
-          flyoutType={flyoutType}
-          hostedApmServiceNames={hostedApmServiceNames}
-        />
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="flexEnd" alignItems="center" gutterSize="s" responsive={false}>
-          {agentBuilder?.openChat ? (
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                iconType="addToChat"
-                data-test-subj="entityCentricLabFlyoutAddToChat"
-                onClick={handleAddToChat}
-              >
-                {i18n.translate('entityCentricLabFlyout.flyout.addToChat', {
-                  defaultMessage: 'Add to chat',
-                })}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
-          ) : null}
-          <EuiFlexItem grow={false}>
-            <EuiPopover
-              button={
-                <EuiButton
-                  fill
-                  iconType="chevronSingleDown"
-                  iconSide="right"
-                  data-test-subj="entityCentricLabFlyoutTakeAction"
-                  onClick={() => setIsActionMenuOpen((open) => !open)}
-                >
-                  {i18n.translate('entityCentricLabFlyout.flyout.takeAction', {
-                    defaultMessage: 'Take action',
-                  })}
-                </EuiButton>
-              }
-              isOpen={isActionMenuOpen}
-              closePopover={closeActionMenu}
-              panelPaddingSize="none"
-              anchorPosition="upRight"
-              data-test-subj="entityCentricLabFlyoutTakeActionMenu"
-            >
-              <EuiContextMenu
-                initialPanelId={0}
-                panels={takeActionPanels}
-                size="s"
-              />
-            </EuiPopover>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-        </>
-      )}
-    </EuiFlyoutResizable>
+      </EuiFlyoutResizable>
     </FlyoutTimeRangeProvider>
   );
 };
@@ -1717,9 +1870,7 @@ const TabContent = ({
         />
       );
     case 'logs':
-      return (
-        <LogsTab entityName={entityName} logs={tabsData.logs} flyoutType={flyoutType} />
-      );
+      return <LogsTab entityName={entityName} logs={tabsData.logs} flyoutType={flyoutType} />;
     case 'traces':
       // The override path may surface this tab on a kind that doesn't
       // emit trace data — render the placeholder in that case rather
@@ -1734,9 +1885,7 @@ const TabContent = ({
     case 'slos':
       return <SlosTab slos={tabsData.slos} />;
     case 'services':
-      return (
-        <ServicesTab entityName={entityName} hostedApmServiceNames={hostedApmServiceNames} />
-      );
+      return <ServicesTab entityName={entityName} hostedApmServiceNames={hostedApmServiceNames} />;
     case 'processes':
       return <ProcessesTab entityName={entityName} />;
     case 'kubernetesEvents':

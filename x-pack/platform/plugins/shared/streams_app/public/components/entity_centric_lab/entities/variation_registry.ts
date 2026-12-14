@@ -71,7 +71,7 @@ export const DETAIL_DIMENSION: VariationDimension = {
     {
       id: 'flyoutExpandable',
       label: 'Expandable flyout',
-      description: 'Flyout with expand-to-full-page button',
+      description: 'Flyout that can widen in place or open as a full page',
     },
     { id: 'fullPage', label: 'Full page', description: 'Dedicated detail page' },
   ],
@@ -145,9 +145,7 @@ export const TABLE_STYLE_DIMENSION: VariationDimension = {
 export type DashboardStyleVariation = 'embedded' | 'list' | 'listWithPreview';
 
 /** Dashboard style default when no explicit prototype override is stored. */
-export const getDashboardStyleDefaultForPhase = (
-  phase: PhaseVariation
-): DashboardStyleVariation =>
+export const getDashboardStyleDefaultForPhase = (phase: PhaseVariation): DashboardStyleVariation =>
   phase === 'phase1' ? 'listWithPreview' : 'list';
 
 /**
