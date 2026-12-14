@@ -11,6 +11,7 @@ import type { BaselineComparisonResult } from './baseline_comparison';
 import { DETECTION_ENGINE_API_PATH } from './constants';
 import type { IdentityResult } from './identity';
 import type { DependencyGraph } from './dependency_map';
+import type { JoinRelation, JoinTopology } from './join_candidates';
 
 /** Path of `POST /internal/nightshift/detection/_judge_case_replay`. */
 export const JUDGE_CASE_REPLAY_PATH = `${DETECTION_ENGINE_API_PATH}/_judge_case_replay`;
@@ -48,8 +49,47 @@ export interface IdentityReplay {
   result: IdentityResult;
 }
 
+/** What join scoring made of one other signal standing in as an open event. */
+export type JoinReplayOutcome =
+  | {
+      kind: 'candidate';
+      relation: JoinRelation;
+      via: string;
+      minutes_apart: number;
+      reason: string;
+    }
+  | {
+      kind: 'outside_window';
+      relation: JoinRelation;
+      via: string;
+      minutes_apart: number;
+      window_minutes: number;
+    }
+  | { kind: 'other_source' }
+  | { kind: 'no_relation' };
+
+/** TEMPORARY (#2080): another breached signal of the replay, read as a one-member open event. */
+export interface JoinReplayStandIn {
+  title: string;
+  strategy: string;
+  entity: { type: string; name: string };
+  source_id: string;
+  outcome: JoinReplayOutcome;
+}
+
+/**
+ * TEMPORARY (#2080): what join scoring lists for a signal. No engine events exist yet, so each other
+ * breached signal of the replay stands in as an open event of one member. Candidates come first,
+ * best first; the others follow with why they are not candidates.
+ */
+export type JoinReplay =
+  | { skipped: string }
+  | { topology: JoinTopology; stand_ins: JoinReplayStandIn[] };
+
 /** What names a replayed signal, so it can be found again in Discover. */
 interface JudgeCaseReplaySignalRef {
+  /** TEMPORARY (debugging view until #2080): the open events the signal could join. */
+  joins?: JoinReplay;
   /** The signal's series and its identity outcome; temporary, for the inspector. */
   identity?: IdentityReplay;
   group_hash: string;

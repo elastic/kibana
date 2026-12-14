@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
+import type { JoinReplayOutcome, JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
 import type { CaseDiagnostics, JudgeCase } from '../../../server/lib/judge_case/judge_case_types';
 import { CasesView } from './cases_view';
 
@@ -224,6 +224,88 @@ describe('CasesView', () => {
     const identityLine = screen.getByTestId('nightshiftDetectionInspectorCaseIdentity');
     expect(identityLine).toHaveTextContent('none (no_owner)');
     expect(identityLine).toHaveTextContent(`case ${judgeCase.kind}`);
+  });
+
+  it('shows the joins what-if: the candidates first, and why each other signal is not one', () => {
+    const entry = {
+      group_hash: 'h',
+      bucket_start: 7,
+      title: 'Checkout errors',
+      case: judgeCase,
+      diagnostics,
+      evidence_status: { found: 0, empty: 0, error: 0, skipped: 0 },
+      size_chars: 100,
+    };
+    const standIn = (title: string, outcome: JoinReplayOutcome) => ({
+      title,
+      strategy: 'known_failures',
+      entity: { type: 'service', name: title.toLowerCase() },
+      source_id: 'src-1',
+      outcome,
+    });
+    render(
+      <CasesView
+        result={{
+          reader: READER,
+          cases: [
+            {
+              ...entry,
+              joins: {
+                topology: {
+                  status: 'read',
+                  coverage: 'partial',
+                  reason: 'stale',
+                  in_topology: false,
+                },
+                stand_ins: [
+                  standIn('Payments', {
+                    kind: 'candidate',
+                    relation: 'ki_edge',
+                    via: 'payments',
+                    minutes_apart: 10,
+                    reason: 'checkout depends on payments, a service of the event.',
+                  }),
+                  standIn('Search', {
+                    kind: 'outside_window',
+                    relation: 'ki_edge',
+                    via: 'search',
+                    minutes_apart: 45,
+                    window_minutes: 30,
+                  }),
+                  standIn('Inventory', { kind: 'no_relation' }),
+                  standIn('Cart', { kind: 'other_source' }),
+                ],
+              },
+            },
+            {
+              ...entry,
+              group_hash: 'i',
+              title: 'Recovered',
+              joins: { skipped: 'It is recovered.' },
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByText('1 · best KI edge')).toBeInTheDocument();
+    openRow(0);
+    expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsCount')).toHaveTextContent(
+      '1 of 4 other breached signals is a candidate'
+    );
+    expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsTopology')).toHaveTextContent(
+      'Partial (stale)'
+    );
+    const table = screen.getByTestId('nightshiftDetectionInspectorCaseJoinsTable');
+    expect(table).toHaveTextContent('checkout depends on payments, a service of the event.');
+    expect(table).toHaveTextContent(
+      'KI edge applies, but the signals are 45 minutes apart and its window is 30.'
+    );
+    expect(table).toHaveTextContent('Events join only within their own source.');
+    openRow(1);
+    expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsSkipped')).toHaveTextContent(
+      'It is recovered.'
+    );
   });
 
   it('says so when the space has no signals', () => {

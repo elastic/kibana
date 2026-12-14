@@ -30,6 +30,7 @@ import type {
   JudgeCaseReplayEntry,
   JudgeCaseReplayResponse,
 } from '../../../common/judge_case_replay';
+import { JoinsView, formatJoinsSummary } from './joins_view';
 
 const STATUSES = ['found', 'empty', 'error', 'skipped'] as const;
 
@@ -300,6 +301,16 @@ function CaseDetails({ entry }: CaseDetailsProps) {
           </EuiCodeBlock>
         </>
       )}
+      {entry.joins && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="xs">
+            <strong>Joins</strong> <EuiBadge color="hollow">what-if</EuiBadge>
+          </EuiText>
+          <EuiSpacer size="xs" />
+          <JoinsView joins={entry.joins} />
+        </>
+      )}
       <EuiSpacer size="s" />
       <EuiText size="xs">
         <strong>Case</strong>
@@ -367,6 +378,11 @@ export function CasesView({ result }: CasesViewProps) {
       name: 'Dependencies',
       width: '14em',
       render: ({ entry }: CaseItem) => formatDependencies(entry.dependencies),
+    },
+    {
+      name: 'Joins',
+      width: '12em',
+      render: ({ entry }: CaseItem) => formatJoinsSummary(entry.joins),
     },
     {
       name: 'Size',

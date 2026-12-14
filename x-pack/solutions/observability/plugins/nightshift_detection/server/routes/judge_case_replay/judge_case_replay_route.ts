@@ -34,6 +34,7 @@ import { EngineRouteContext } from '../engine_route_context';
 import { compareReplayedSignals } from './compare_replayed_signals';
 import { readReplayedDependencies } from './read_replayed_dependencies';
 import { getReplayedIdentity } from './replayed_identity';
+import { replayJoins } from './replayed_joins';
 
 /**
  * A replay reads the evidence of up to 8 signals one after another, which can outlast Kibana's
@@ -132,11 +133,19 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
               logger: this.logger,
             });
 
+            // TEMPORARY (debugging view until #2080): remove with replayed_joins.ts.
+            const joins = await replayJoins({
+              signals,
+              dependencyMap: scope.get(DependencyMap),
+              logger: this.logger,
+            });
+
             return {
               cases: cases.map((entry, index) => ({
                 ...entry,
                 baseline: baselines[index],
                 dependencies: dependencies[index],
+                joins: joins[index],
               })),
               reader: reader.stats(),
             };
