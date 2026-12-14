@@ -611,10 +611,6 @@ export class AlertService {
   }
 
   /**
-   * Rejects CPS/CCS index references before any `mget` — rule_registry's own authorization check
-   * silently skips (doesn't throw) a hit missing `_source`, which is what a cross-project `mget` returns.
-   */
-  /**
    * Rejects wildcard, comma-separated and `_all` index references: the space check falls back to an
    * internal search of the referenced index, which must not reach indices the reference only
    * matches by pattern.
@@ -631,6 +627,10 @@ export class AlertService {
     }
   }
 
+  /**
+   * Rejects CPS/CCS index references before any `mget` — rule_registry's own authorization check
+   * silently skips (doesn't throw) a hit missing `_source`, which is what a cross-project `mget` returns.
+   */
   private rejectNonLocalIndices(alerts: AlertInfo[], label: string): void {
     const nonLocalAlert = alerts.find((alert) => isNonLocalIndexName(alert.index));
 
