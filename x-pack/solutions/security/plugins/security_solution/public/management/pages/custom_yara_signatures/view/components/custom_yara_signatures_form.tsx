@@ -115,8 +115,6 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
     const [hasBeenOsVisited, setHasBeenOsVisited] = useState(false);
     const [hasBeenDefinitionVisited, setHasBeenDefinitionVisited] = useState(false);
 
-    const [hasNameError, setHasNameError] = useState(!item.name?.trim());
-    const [hasOsError, setHasOsError] = useState(!(item.os_types?.length ?? 0));
     const [hasCommentError, setHasCommentError] = useState(false);
     const [signatureEditorInstance, setSignatureEditorInstance] =
       useState<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -137,6 +135,8 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
       return (item.entries[0] || EMPTY_YARA_ENTRY) as CustomYaraSignatureEntry;
     }, [item.entries]);
 
+    const hasNameError = useMemo(() => !item.name?.trim(), [item]);
+    const hasOsError = useMemo(() => !(item.os_types?.length ?? 0), [item]);
     const hasDefinitionEmptyError = useMemo(
       () => yaraEntry.value.trim().length === 0,
       [yaraEntry.value]
@@ -206,7 +206,6 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
     const handleOnChangeName = useCallback(
       (event: React.ChangeEvent<HTMLInputElement>) => {
         const name = event.target.value;
-        setHasNameError(!name.trim());
         notifyOfChange({ name });
       },
       [notifyOfChange]
@@ -248,7 +247,6 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
           .filter(({ value }) => value)
           .map(({ value }) => value as OperatingSystem);
 
-        setHasOsError(osTypes.length === 0);
         notifyOfChange({ os_types: osTypes }, false);
       },
       [notifyOfChange]
