@@ -26,7 +26,7 @@ describe('handleTree', () => {
   const findMock = jest.fn();
   const getRacClientWithRequest = jest.fn().mockResolvedValue({ find: findMock });
 
-  const run = async (indexPatterns: string[], unreadable: string[]) => {
+  const run = async (indexPatterns: string[], unreadable: string[], cpsRead = false) => {
     const client = elasticsearchServiceMock.createScopedClusterClient();
     client.asCurrentUser.security.hasPrivileges.mockImplementation((async (params: {
       index: Array<{ names: string[] }>;
@@ -40,7 +40,7 @@ describe('handleTree', () => {
     const handler = handleTree(
       (async () => ({ getRacClientWithRequest })) as never,
       (async () => ({ license$: of({ hasAtLeast: () => true }) })) as never,
-      (async () => ({ client, cpsRead: false })) as never
+      (async () => ({ client, cpsRead })) as never
     );
     const response = { ok: jest.fn() };
     const context = {
@@ -110,5 +110,14 @@ describe('handleTree', () => {
 
     expect(treeMock).not.toHaveBeenCalled();
     expect(response.ok).toHaveBeenCalledWith({ body: [] });
+  });
+
+  it('does not filter indices under CPS, because hasPrivileges only sees the origin project and would drop indices readable on linked projects', async () => {
+    const { client } = await run([EVENTS_PATTERN, ALERTS_INDEX], [ALERTS_INDEX], true);
+
+    expect(client.asCurrentUser.security.hasPrivileges).not.toHaveBeenCalled();
+    expect(treeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ indexPatterns: [EVENTS_PATTERN, ALERTS_INDEX] })
+    );
   });
 });

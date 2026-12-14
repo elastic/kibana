@@ -49,10 +49,10 @@ export function handleTree(
       ? await (await getRuleRegistry()).getRacClientWithRequest(req)
       : undefined;
     const fetcher = new Fetcher(client, alertsClient);
-    const indexPatterns = await filterReadableIndexPatterns(
-      client,
-      stripRemoteIndexPatterns(req.body.indexPatterns, cpsRead)
-    );
+    const requestedIndexPatterns = stripRemoteIndexPatterns(req.body.indexPatterns, cpsRead);
+    const indexPatterns = cpsRead
+      ? requestedIndexPatterns
+      : await filterReadableIndexPatterns(client, requestedIndexPatterns);
     if (indexPatterns.length === 0) {
       return res.ok({
         body: req.body.includeHits ? { alertIds: undefined, statsNodes: [] } : [],
