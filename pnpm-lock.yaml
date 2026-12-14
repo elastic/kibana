@@ -299,7 +299,7 @@ overrides:
   vega-expression: 6.1.0
   vega-force: 5.1.0
   vega-format: 2.1.0
-  vega-functions: 6.1.1
+  vega-functions: 6.2.2
   vega-geo: 5.1.0
   vega-hierarchy: 5.1.0
   vega-label: 2.1.0
@@ -311,7 +311,7 @@ overrides:
   vega-scale: 8.1.0
   vega-scenegraph: 5.1.0
   vega-selections: 6.1.2
-  vega-time: 3.1.0
+  vega-time: 3.3.0
   vega-view: 6.1.0
   vega-voronoi: 5.1.0
   vega-wordcloud: 5.1.0
@@ -15091,8 +15091,9 @@ packages:
     engines: {node: '>=12'}
     hasBin: true
 
-  d3-ease@1.0.6:
-    resolution: {integrity: sha512-SZ/lVU7LRXafqp7XtIcBdxnWl8yyLpgOmzAk0mWBI9gXNzLDx5ybZgnRbH9dN/yY5tzVBqCQ9avltSnqVwessQ==}
+  d3-ease@3.0.1:
+    resolution: {integrity: sha512-wR/XK3D3XcLIZwpbvQwQ5fK+8Ykds1ip7A2Txe0yxncXSdq1L9skcG7blcedkOX+ZcgxGAmLX1FrRGbADwzi0w==}
+    engines: {node: '>=12'}
 
   d3-force@3.0.0:
     resolution: {integrity: sha512-zxV/SsA+U4yte8051P4ECydjD/S+qeYtnaIyAs9tgHCqfguma/aAQDjo85A9Z6EKhBirHRJHXIgJUlffT4wdLg==}
@@ -16639,6 +16640,7 @@ packages:
   glob@13.0.7:
     resolution: {integrity: sha512-wfsFgXQ8A3SEI9XGf7Nl3Y9l7ffSrGh7SUCT7vU/2CzYPep9kjxAn1S40F9OPKxAMGCVl7HtNlJhrCJUeUq83g==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
@@ -22265,8 +22267,8 @@ packages:
   vega-format@2.1.0:
     resolution: {integrity: sha512-i9Ht33IgqG36+S1gFDpAiKvXCPz+q+1vDhDGKK8YsgMxGOG4PzinKakI66xd7SdV4q97FgpR7odAXqtDN2wKqw==}
 
-  vega-functions@6.1.1:
-    resolution: {integrity: sha512-Due6jP0y0FfsGMTrHnzUGnEwXPu7VwE+9relfo+LjL/tRPYnnKqwWvzt7n9JkeBuZqjkgYjMzm/WucNn6Hkw5A==}
+  vega-functions@6.2.2:
+    resolution: {integrity: sha512-PaiDvSDhpGm3MkMFJC7dS6piepQsPM7L9PVCpv8tSrFjT/CyOb6IVVJ224jzKB7V+JTlcWVD73BMQ+WRWTFTPw==}
 
   vega-geo@5.1.0:
     resolution: {integrity: sha512-H8aBBHfthc3rzDbz/Th18+Nvp00J73q3uXGAPDQqizioDm/CoXCK8cX4pMePydBY9S6ikBiGJrLKFDa80wI20g==}
@@ -22321,8 +22323,8 @@ packages:
   vega-statistics@2.0.0:
     resolution: {integrity: sha512-dGPfDXnBlgXbZF3oxtkb8JfeRXd5TYHx25Z/tIoaa9jWua4Vf/AoW2wwh8J1qmMy8J03/29aowkp1yk4DOPazQ==}
 
-  vega-time@3.1.0:
-    resolution: {integrity: sha512-G93mWzPwNa6UYQRkr8Ujur9uqxbBDjDT/WpXjbDY0yygdSkRT+zXF+Sb4gjhW0nPaqdiwkn0R6kZcSPMj1bMNA==}
+  vega-time@3.3.0:
+    resolution: {integrity: sha512-bm9uMPrGIPQ52jD3Ltr6gUspogDtO0G8pEzLKvLySX84reeShHTH6jOd9YXwISNfuS4LT+cmPr9Ct6TMgvPMOA==}
 
   vega-tooltip@1.1.0:
     resolution: {integrity: sha512-PP4CxC8gX//SBUtlcJkwffmvdZBvzAsqS0EANBKvImJ9PxV/KtJkcs7RCqp+A7nh2cjWdVzyOBWAvqKhXJStTQ==}
@@ -31289,7 +31291,7 @@ snapshots:
       iconv-lite: 0.6.3
       rw: 1.3.3
 
-  d3-ease@1.0.6: {}
+  d3-ease@3.0.1: {}
 
   d3-force@3.0.0:
     dependencies:
@@ -31380,7 +31382,7 @@ snapshots:
     dependencies:
       d3-color: 3.1.0
       d3-dispatch: 3.0.1
-      d3-ease: 1.0.6
+      d3-ease: 3.0.1
       d3-interpolate: 3.0.1
       d3-selection: 3.0.0
       d3-timer: 3.0.1
@@ -39762,13 +39764,14 @@ snapshots:
       d3-array: 3.2.4
       d3-format: 3.1.0
       d3-time-format: 4.1.0
-      vega-time: 3.1.0
+      vega-time: 3.3.0
       vega-util: 2.1.0
 
-  vega-functions@6.1.1:
+  vega-functions@6.2.2:
     dependencies:
       d3-array: 3.2.4
       d3-color: 3.1.0
+      d3-ease: 3.0.1
       d3-geo: 3.1.1
       vega-dataflow: 6.1.0
       vega-expression: 6.1.0
@@ -39776,7 +39779,7 @@ snapshots:
       vega-scenegraph: 5.1.0
       vega-selections: 6.1.2
       vega-statistics: 2.0.0
-      vega-time: 3.1.0
+      vega-time: 3.3.0
       vega-util: 2.1.0
 
   vega-geo@5.1.0:
@@ -39828,7 +39831,7 @@ snapshots:
     dependencies:
       vega-dataflow: 6.1.0
       vega-event-selector: 4.0.0
-      vega-functions: 6.1.1
+      vega-functions: 6.2.2
       vega-scale: 8.1.0
       vega-util: 2.1.0
 
@@ -39856,7 +39859,7 @@ snapshots:
       d3-interpolate: 3.0.1
       d3-scale: 4.0.2
       d3-scale-chromatic: 3.1.0
-      vega-time: 3.1.0
+      vega-time: 3.3.0
       vega-util: 2.1.0
 
   vega-scenegraph@5.1.0:
@@ -39882,7 +39885,7 @@ snapshots:
     dependencies:
       d3-array: 3.2.4
 
-  vega-time@3.1.0:
+  vega-time@3.3.0:
     dependencies:
       d3-array: 3.2.4
       d3-time: 3.1.0
@@ -39897,7 +39900,7 @@ snapshots:
       d3-array: 3.2.4
       vega-dataflow: 6.1.0
       vega-statistics: 2.0.0
-      vega-time: 3.1.0
+      vega-time: 3.3.0
       vega-util: 2.1.0
 
   vega-typings@2.1.0:
@@ -39921,7 +39924,7 @@ snapshots:
       d3-timer: 3.0.1
       vega-dataflow: 6.1.0
       vega-format: 2.1.0
-      vega-functions: 6.1.1
+      vega-functions: 6.2.2
       vega-runtime: 7.1.0
       vega-scenegraph: 5.1.0
       vega-util: 2.1.0
@@ -39949,7 +39952,7 @@ snapshots:
       vega-expression: 6.1.0
       vega-force: 5.1.0
       vega-format: 2.1.0
-      vega-functions: 6.1.1
+      vega-functions: 6.2.2
       vega-geo: 5.1.0
       vega-hierarchy: 5.1.0
       vega-label: 2.1.0
@@ -39961,7 +39964,7 @@ snapshots:
       vega-scale: 8.1.0
       vega-scenegraph: 5.1.0
       vega-statistics: 2.0.0
-      vega-time: 3.1.0
+      vega-time: 3.3.0
       vega-transforms: 5.1.0
       vega-typings: 2.1.0
       vega-util: 2.1.0
