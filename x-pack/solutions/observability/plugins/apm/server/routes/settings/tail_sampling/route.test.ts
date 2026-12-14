@@ -374,6 +374,9 @@ describe('tail sampling routes', () => {
       tailSamplingRouteRepository['POST /internal/tail_sampling/_local_control_api/fail'];
     const ok = tailSamplingRouteRepository['POST /internal/tail_sampling/_local_control_api/ok'];
     const save = tailSamplingRouteRepository['PUT /internal/tail_sampling'];
+    type SaveResources = Parameters<typeof save.handler>[0];
+    const getSaveResources = (overrides: { body: unknown }) =>
+      getResources(overrides) as SaveResources;
 
     it('returns 404 when the feature flag is off', async () => {
       await expect(fail.handler(getResources({ flag: false }))).rejects.toMatchObject({
@@ -396,13 +399,13 @@ describe('tail sampling routes', () => {
     it('makes the next save end with policyState "failed", and "ok" brings it back', async () => {
       expect(await fail.handler(getResources())).toEqual({ mode: 'fail' });
       const failed = await save.handler(
-        getResources({ body: { processor: 'tail_sampling', config: { policies } } })
+        getSaveResources({ body: { processor: 'tail_sampling', config: { policies } } })
       );
       expect(failed).toMatchObject({ enabled: true, policyState: 'failed' });
 
       expect(await ok.handler(getResources())).toEqual({ mode: 'ok' });
       const fixed = await save.handler(
-        getResources({
+        getSaveResources({
           body: { processor: 'tail_sampling', config: { policies }, version: failed.version },
         })
       );
