@@ -123,7 +123,8 @@ export const RunStepOutputSchema = lazySchema(() =>
     attack_discoveries: z.array(AttackDiscoverySchema).nullable().optional(),
     discovery_count: z.number().int().optional(),
     execution_uuid: z.string(),
-    status: z.enum(['pending', 'completed']),
+    // Absent when the step errored: only `execution_uuid` is kept so a consumer can join the failed call.
+    status: z.enum(['pending', 'completed']).optional(),
   })
 );
 
