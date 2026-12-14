@@ -18,6 +18,7 @@ import {
   EuiLink,
   EuiSkeletonText,
   EuiSpacer,
+  EuiStat,
   EuiText,
   EuiTitle,
   useGeneratedHtmlId,
@@ -52,7 +53,7 @@ import {
 import { useApplicationData } from '../../../../hooks/use_application_data';
 import { useApplicationLinks } from '../../../../hooks/use_application_links';
 import { useFormatters } from '../../../../hooks/use_formatters';
-import { EVENTS_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../../labels';
+import { EVENTS_LABEL, SESSIONS_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../../labels';
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { appVersionFilterRt } from '../../../../utils/sessions_list_query';
 import {
@@ -303,7 +304,7 @@ export function VersionComparisonFlyout({
     [searchParams, version]
   );
   const { response, isLoading, error, refresh } = useApplicationData(serviceName, request);
-  const { formatDate } = useFormatters();
+  const { formatDate, formatNumber } = useFormatters();
   const { versionErrorsHref, sessionsHref } = useApplicationLinks(
     serviceName,
     APPLICATION_SOURCE.otel
@@ -323,45 +324,65 @@ export function VersionComparisonFlyout({
           <h2 id={titleId}>{titleLabel(version)}</h2>
         </EuiTitle>
         {response?.version && (
-          <EuiText size="s" color="subdued">
-            <p>
-              {firstSeenLabel(formatDate(response.version.firstSeen), response.version.isBaseline)}
-            </p>
-          </EuiText>
-        )}
-        <EuiSpacer size="s" />
-        <EuiFlexGroup gutterSize="m" responsive={false} wrap>
-          {appVersionFilterRt.is(version) && (
-            <EuiFlexItem grow={false}>
-              <EuiText size="s">
-                <EuiLink
-                  href={sessionsHref({ appVersion: version })}
-                  data-test-subj="digitalExperienceOverviewVersionSessionsLink"
-                  {...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS,
-                    element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_SESSIONS_LINK,
-                  })}
-                >
-                  {VIEW_SESSIONS_LABEL}
-                </EuiLink>
-              </EuiText>
-            </EuiFlexItem>
-          )}
-          <EuiFlexItem grow={false}>
-            <EuiText size="s">
-              <EuiLink
-                href={versionErrorsHref(version)}
-                data-test-subj="digitalExperienceOverviewVersionErrorsLink"
-                {...getEbtProps({
-                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
-                  element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_ERRORS_LINK,
-                })}
-              >
-                {VIEW_ERRORS_LABEL}
-              </EuiLink>
+          <>
+            <EuiText size="s" color="subdued">
+              <p>
+                {firstSeenLabel(
+                  formatDate(response.version.firstSeen),
+                  response.version.isBaseline
+                )}
+              </p>
             </EuiText>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+            <EuiSpacer size="m" />
+            <EuiFlexGroup gutterSize="xl" responsive={false} wrap>
+              <EuiFlexItem grow={false}>
+                <EuiStat
+                  titleSize="xs"
+                  description={SESSIONS_LABEL}
+                  title={
+                    // The Sessions tab can't filter by a version longer than its filter allows
+                    appVersionFilterRt.is(version) ? (
+                      <EuiLink
+                        href={sessionsHref({ appVersion: version })}
+                        aria-label={viewSessionsLabel(response.version.sessions)}
+                        data-test-subj="digitalExperienceOverviewVersionSessionsLink"
+                        {...getEbtProps({
+                          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS,
+                          element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_SESSIONS_LINK,
+                        })}
+                      >
+                        {formatNumber(response.version.sessions)}
+                      </EuiLink>
+                    ) : (
+                      formatNumber(response.version.sessions)
+                    )
+                  }
+                  data-test-subj="digitalExperienceOverviewVersionStat-sessions"
+                />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiStat
+                  titleSize="xs"
+                  description={JS_ERRORS_LABEL}
+                  title={
+                    <EuiLink
+                      href={versionErrorsHref(version)}
+                      aria-label={viewErrorsLabel(response.version.jsErrors)}
+                      data-test-subj="digitalExperienceOverviewVersionErrorsLink"
+                      {...getEbtProps({
+                        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
+                        element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_ERRORS_LINK,
+                      })}
+                    >
+                      {formatNumber(response.version.jsErrors)}
+                    </EuiLink>
+                  }
+                  data-test-subj="digitalExperienceOverviewVersionStat-jsErrors"
+                />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </>
+        )}
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         {error ? (
@@ -513,15 +534,23 @@ function ComparisonBody({
   );
 }
 
-const VIEW_SESSIONS_LABEL = i18n.translate(
-  'xpack.digitalExperience.overview.versions.comparison.viewSessions',
-  { defaultMessage: 'View the sessions of this version' }
+const JS_ERRORS_LABEL = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.jsErrors',
+  { defaultMessage: 'JS errors' }
 );
 
-const VIEW_ERRORS_LABEL = i18n.translate(
-  'xpack.digitalExperience.overview.versions.comparison.viewErrors',
-  { defaultMessage: 'View the errors of this version' }
-);
+const viewSessionsLabel = (count: number) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.comparison.viewSessions', {
+    defaultMessage: 'View the {count, plural, one {# session} other {# sessions}} of this version',
+    values: { count },
+  });
+
+const viewErrorsLabel = (count: number) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.comparison.viewErrors', {
+    defaultMessage:
+      'View the {count, plural, one {# JS error} other {# JS errors}} of this version',
+    values: { count },
+  });
 
 const lowSampleTitle = i18n.translate(
   'xpack.digitalExperience.overview.versions.comparison.lowSampleTitle',

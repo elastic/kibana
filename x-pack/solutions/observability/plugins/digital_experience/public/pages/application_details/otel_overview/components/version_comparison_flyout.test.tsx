@@ -135,6 +135,13 @@ describe('VersionComparisonFlyout', () => {
       'href',
       '/sessions?appVersion=4.13.0'
     );
+    // The stats on top are the links, with the version's numbers
+    expect(screen.getByTestId('digitalExperienceOverviewVersionStat-sessions')).toHaveTextContent(
+      /Sessions\s*1,?000/
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewVersionStat-jsErrors')).toHaveTextContent(
+      /JS errors\s*100/
+    );
     expect(screen.getByTestId('digitalExperienceOverviewVersionErrorsLink')).toHaveAttribute(
       'href',
       '/errors?version=4.13.0'
