@@ -48,6 +48,7 @@ import {
   type BranchThresholds,
   type PreviousIssues,
 } from './markdown';
+import { highImpactNote, isHighImpact } from './impact';
 import type { FlakySuite } from './suites';
 
 /** Namespace of the hidden `kibanaCiData` block at the end of the issue body and comments. */
@@ -130,6 +131,11 @@ export interface FlakySuiteIssueMetadata {
    */
   'report.shownTestIds'?: string[];
   /**
+   * The report that first found the suite high impact (`isHighImpact`), when the issue was
+   * labelled for it. Kept from then on, so the label is added once and stays off if removed.
+   */
+  'report.highImpactAt'?: string;
+  /**
    * Issues the suite issue replaces that its tests table doesn't name: those it replaced after it
    * was filed, and those of tests beyond the table's rows. The body's "Previously tracked in" line
    * lists them.
@@ -173,6 +179,7 @@ export const readFlakySuiteIssueMetadata = (
   const count = metadataValue(body, 'report.count');
   const history = metadataValue(body, 'report.history');
   const commentedAt = metadataValue(body, 'report.commentedAt');
+  const highImpactAt = metadataValue(body, 'report.highImpactAt');
   return {
     'suite.filePath': filePath,
     'suite.title': typeof title === 'string' ? title : undefined,
@@ -185,6 +192,7 @@ export const readFlakySuiteIssueMetadata = (
     'report.history': Array.isArray(history) ? history.filter(isSnapshot) : [],
     'report.commentedAt': typeof commentedAt === 'string' ? commentedAt : undefined,
     'report.shownTestIds': stringsOf(metadataValue(body, 'report.shownTestIds')),
+    'report.highImpactAt': typeof highImpactAt === 'string' ? highImpactAt : undefined,
   };
 };
 
@@ -259,6 +267,9 @@ export const flakySuiteIssueMetadata = (
     !previous || comment
       ? union(shownNow, previous?.['report.shownTestIds'])
       : previous['report.shownTestIds'];
+  const highImpactAt =
+    previous?.['report.highImpactAt'] ??
+    (isHighImpact(suite) ? report.generatedAt.toISOString() : undefined);
   return {
     'suite.filePath': suite.filePath,
     ...(suite.suiteTitle ? { 'suite.title': suite.suiteTitle } : {}),
@@ -278,6 +289,7 @@ export const flakySuiteIssueMetadata = (
     'report.history': history.slice(-MAX_REPORT_HISTORY),
     ...(commentedAt ? { 'report.commentedAt': commentedAt } : {}),
     ...(shownTestIds ? { 'report.shownTestIds': shownTestIds } : {}),
+    ...(highImpactAt ? { 'report.highImpactAt': highImpactAt } : {}),
   };
 };
 
@@ -595,6 +607,26 @@ const statusByBranch = (suite: FlakySuite, { thresholds }: FlakyTestReport): str
 /** What frameworks without a Scout target (Jest, FTR, Cypress) record as the target mode. */
 const UNKNOWN_TARGET_MODE = 'unknown';
 
+/** The branch each pipeline judged on its own ran the suite on, when it is a single one. */
+const singleBranchByPipeline = (suite: FlakySuite): Map<string, string> => {
+  const branchesByPipeline = new Map<string, Set<string>>();
+  for (const test of suite.tests) {
+    for (const { branch, pipeline } of test.byBranch) {
+      if (pipeline !== undefined) {
+        branchesByPipeline.set(
+          pipeline,
+          (branchesByPipeline.get(pipeline) ?? new Set<string>()).add(branch)
+        );
+      }
+    }
+  }
+  return new Map(
+    [...branchesByPipeline]
+      .filter(([, branches]) => branches.size === 1)
+      .map(([pipeline, [branch]]) => [pipeline, branch])
+  );
+};
+
 /**
  * Which Scout targets the suite fails on and which it does not, with where each ran (local
  * deployment or serverless simulation, ECH, MKI). Runs that recorded no target are left out, so
@@ -604,19 +636,24 @@ const statusByTarget = (suite: FlakySuite): string | undefined => {
   const targets = worstPerKey(
     suite,
     (test) => test.byTarget.filter((stats) => stats.mode !== UNKNOWN_TARGET_MODE),
-    // a pipeline judged on its own, such as FIPS, has rows of its own for the same targets
-    (stats) => [stats.mode, stats.type, stats.pipeline ?? ''].join(' · ')
+    // a pipeline judged on its own, such as FIPS, has rows of its own, one per run scope
+    (stats) => [stats.mode, stats.type, stats.pipeline ?? '', stats.scope ?? ''].join(' · ')
   );
   if (targets.length === 0) {
     return undefined;
   }
-  const rows = targets.map((row) => [
-    `${
-      row.worst.failedBuilds > 0 ? '🔴 **Failures**' : '✅ **No failures**'
-    }: ${pipelineTargetEnvironment(row.worst)}`,
-    inlineCode(row.worst.mode),
-    ...failuresCells(row),
-  ]);
+  const branches = singleBranchByPipeline(suite);
+  const rows = targets.map((row) => {
+    const { failedBuilds, mode, pipeline } = row.worst;
+    const branch = pipeline === undefined ? undefined : branches.get(pipeline);
+    return [
+      `${
+        failedBuilds > 0 ? '🔴 **Failures**' : '✅ **No failures**'
+      }: ${pipelineTargetEnvironment({ ...row.worst, branch })}`,
+      inlineCode(mode),
+      ...failuresCells(row),
+    ];
+  });
   return [
     '#### Status by Target',
     '',
@@ -905,18 +942,20 @@ export const SKIP_TIP =
 
 /**
  * Full issue body for a new suite issue, including the hidden metadata. The issues it replaces are
- * named next to their test in the tests table.
+ * named next to their test in the tests table. A high impact suite's says why it has the label.
  */
 export const renderFlakySuiteIssueBody = (
   suite: FlakySuite,
   ctx: FlakySuiteIssueContext
 ): string => {
   const unlisted = unlistedPreviousIssues(suite, ctx);
+  const highImpact = highImpactNote(suite, ctx.report);
   return updateIssueMetadata(
     joinSections([
       opening(suite, ctx.report),
       ...reportSections(suite, ctx),
       suiteLine(suite),
+      highImpact ? `> [!IMPORTANT]\n> ${highImpact}` : undefined,
       '### Failures',
       ...failureSections(suite, ctx.report),
       SKIP_TIP,

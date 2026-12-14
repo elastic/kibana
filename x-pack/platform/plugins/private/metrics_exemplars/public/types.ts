@@ -10,3 +10,9 @@ export interface Exemplar {
   readonly value: number;
   readonly fields: Readonly<Record<string, unknown>>;
 }
+
+/** The span an exemplar was recorded in. APM looks spans up by trace ID and span ID together. */
+export interface SpanReference {
+  readonly traceId: string;
+  readonly spanId: string;
+}

@@ -52,5 +52,9 @@ export const createStartMock = (extensionsStorage: UIExtensionsStorage = {}): Mo
       registerIngestFlow: jest.fn(),
       navigationAvailable$: of(false),
     },
+    addIntegrationModal: {
+      useIsEnabled: jest.fn().mockReturnValue(false),
+      Component: jest.fn().mockReturnValue(null),
+    },
   };
 };

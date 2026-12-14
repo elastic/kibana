@@ -16,11 +16,13 @@ import type {
   AttachmentService,
   TemplatesService,
   FieldDefinitionsService,
+  ObservableService,
 } from '.';
 import type { AttachmentGetter } from './attachments/operations/get';
 import type { DeleteAttachmentArgs } from './attachments/types';
 import type { LicensingService } from './licensing';
 import type { EmailNotificationService } from './notifications/email_notification_service';
+import type { ObservableGetter } from './observables/operations/get';
 import type { UserActionPersister } from './user_actions/operations/create';
 import type { UserActionFinder } from './user_actions/operations/find';
 
@@ -33,7 +35,12 @@ interface AttachmentServiceOperations {
   getter: AttachmentGetterServiceMock;
 }
 
+interface ObservableServiceOperations {
+  getter: ObservableGetterServiceMock;
+}
+
 export type AttachmentGetterServiceMock = jest.Mocked<AttachmentGetter>;
+export type ObservableGetterServiceMock = jest.Mocked<ObservableGetter>;
 
 export type CaseServiceMock = jest.Mocked<CasesService>;
 export type CaseConfigureServiceMock = jest.Mocked<CaseConfigureService>;
@@ -49,6 +56,7 @@ export type LicensingServiceMock = jest.Mocked<LicensingService>;
 export type NotificationServiceMock = jest.Mocked<EmailNotificationService>;
 export type TemplatesServiceMock = jest.Mocked<TemplatesService>;
 export type FieldDefinitionsServiceMock = jest.Mocked<FieldDefinitionsService>;
+export type ObservableServiceMock = jest.Mocked<ObservableService & ObservableServiceOperations>;
 
 export const createCaseServiceMock = (): CaseServiceMock => {
   const service: PublicMethodsOf<CaseServiceMock> = lazyObject({
@@ -270,4 +278,50 @@ export const createFieldDefinitionsServiceMock = (): FieldDefinitionsServiceMock
   });
 
   return service as unknown as FieldDefinitionsServiceMock;
+};
+
+const createObservableGetterServiceMock = (): ObservableGetterServiceMock => {
+  const service: PublicMethodsOf<ObservableGetter> = lazyObject({
+    getForCase: jest.fn().mockImplementation(async (_caseId: string, ids: string[]) => ({
+      found: [],
+      missingIds: ids,
+    })),
+    countForCase: jest.fn().mockResolvedValue(0),
+    findIdsForCases: jest.fn().mockResolvedValue([]),
+    findExisting: jest.fn().mockResolvedValue([]),
+    findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }),
+    getPreviews: jest.fn().mockResolvedValue(new Map()),
+  });
+
+  return service as unknown as ObservableGetterServiceMock;
+};
+
+/** Makes `getPreviews` behave as the getter does when its search fails. */
+export const mockObservablesPreviewSearchFailure = ({
+  getter,
+}: Pick<ObservableServiceMock, 'getter'>): void => {
+  getter.getPreviews.mockImplementation(async (_cases, { ignoreErrors = false } = {}) => {
+    if (ignoreErrors) {
+      return new Map();
+    }
+    throw new Error('search failed');
+  });
+};
+
+type FakeObservableService = PublicMethodsOf<ObservableService> & ObservableServiceOperations;
+
+export const createObservableServiceMock = (): ObservableServiceMock => {
+  const service: FakeObservableService = lazyObject({
+    getter: createObservableGetterServiceMock(),
+    bulkCreate: jest.fn(),
+    update: jest.fn(),
+    bulkDelete: jest
+      .fn()
+      .mockImplementation(
+        async (observables: Parameters<ObservableService['bulkDelete']>[0]) => observables.length
+      ),
+    deleteForDeletedCases: jest.fn().mockResolvedValue(undefined),
+  });
+
+  return service as unknown as ObservableServiceMock;
 };

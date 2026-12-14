@@ -36,12 +36,12 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/zod'
   - '@kbn/change-history'
-  - '@kbn/core-spaces-common'
 tags:
   - plugin
   - prod
   - group-platform
   - private
+  - actions-registry-publisher
 fileGroups:
   src:
     - public/**/*

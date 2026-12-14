@@ -9,9 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ComposerQuery } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { EsqlOutput, TracedElasticsearchClient } from '@kbn/traced-es-client';
-import { CRASH_DELAY_MS } from '../../common/mobile/crash_time';
-import { MOBILE_FIELDS } from '../../common/mobile/fields';
-import { CRASH_EVENTS, ENVIRONMENT_FIELDS } from '../../common/otel_data';
+import { ENVIRONMENT_FIELDS } from '../../common/otel_data';
 import { environmentFilter } from './helpers/environment';
 
 const UNKNOWN_INDEX = /Unknown index/;
@@ -27,8 +25,9 @@ const isUnknownIndexError = (error: unknown): boolean => {
 
 /**
  * The rows of an ES|QL query, traced as `operationName`; none when its indices don't exist.
- * A wildcard that matches nothing already answers with no rows; a concrete index name that doesn't
- * exist fails with "Unknown index" instead, which counts as no rows too.
+ * A wildcard that matches nothing has no columns, so a query that reads its fields fails with
+ * "Unknown column" unless it nullifies unmapped fields; a concrete index name that doesn't exist
+ * fails with "Unknown index" instead, which counts as no rows.
  * A failed shard fails the query, as partial counts would pass for complete ones.
  */
 export const runEsql = async <TRow extends object>(
@@ -73,32 +72,6 @@ export const timeFilter = (
   bool: {
     filter: [
       { range: { '@timestamp': { gte: start, lt: end, format: 'epoch_millis' } } },
-      environmentFilter(ENVIRONMENT_FIELDS, environment),
-    ],
-  },
-});
-
-/**
- * The documents of `[start, end)` and the crashes sent up to `CRASH_DELAY_MS` after `end`, which
- * `withCrashEventsInRange` dates when they happened, so no other late document is read.
- */
-export const mobileTimeFilter = (
-  start: number,
-  end: number,
-  environment: string | undefined
-): estypes.QueryDslQueryContainer => ({
-  bool: {
-    filter: [
-      { range: { '@timestamp': { gte: start, lt: end + CRASH_DELAY_MS, format: 'epoch_millis' } } },
-      {
-        bool: {
-          should: [
-            { range: { '@timestamp': { lt: end, format: 'epoch_millis' } } },
-            { terms: { [MOBILE_FIELDS.eventName]: [...CRASH_EVENTS] } },
-          ],
-          minimum_should_match: 1,
-        },
-      },
       environmentFilter(ENVIRONMENT_FIELDS, environment),
     ],
   },

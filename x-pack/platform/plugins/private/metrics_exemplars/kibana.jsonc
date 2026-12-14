@@ -9,7 +9,8 @@
     "id": "metricsExemplars",
     "browser": true,
     "server": false,
-    "requiredPlugins": ["lens"],
+    "requiredPlugins": ["lens", "unifiedDocViewer", "dataViews"],
+    "optionalPlugins": ["apmSourcesAccess", "logsDataAccess"],
     "requiredBundles": []
   }
 }
