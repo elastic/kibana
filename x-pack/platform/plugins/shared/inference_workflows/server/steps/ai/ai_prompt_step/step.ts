@@ -306,11 +306,24 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         });
         if (!invocationResult.parsed) {
           // `parsed` is null when the model returned no `extract_structured_response` tool call
-          const { content, response_metadata: responseMetadata } = invocationResult.raw;
+          const maxResponseDetailsLength = 500;
+          const {
+            content,
+            additional_kwargs: additionalKwargs,
+            response_metadata: responseMetadata,
+          } = invocationResult.raw;
+          const refusal = additionalKwargs?.refusal;
+          const responseDetails = JSON.stringify({
+            content,
+            responseMetadata,
+            ...(typeof refusal === 'string' ? { refusal } : {}),
+          });
+          const truncatedResponseDetails =
+            responseDetails.length > maxResponseDetailsLength
+              ? `${responseDetails.slice(0, maxResponseDetailsLength)}... (truncated)`
+              : responseDetails;
           throw new Error(
-            `The model response did not match the schema. Raw content: ${JSON.stringify(
-              content
-            )}; response metadata: ${JSON.stringify(responseMetadata ?? {})}`
+            `The model response did not match the schema. Response details: ${truncatedResponseDetails}`
           );
         }
         return {

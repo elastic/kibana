@@ -325,7 +325,33 @@ describe('aiPromptStepDefinition', () => {
         expect(mockChatModel.invoke).not.toHaveBeenCalled();
       });
 
-      it('fails with a clear error when the model returns no tool call', async () => {
+      it('fails with bounded response details when the model returns no tool call', async () => {
+        const contextWithSchema = {
+          ...mockContext,
+          input: {
+            ...mockContext.input,
+            schema: { type: 'object', properties: { summary: { type: 'string' } } },
+          },
+        };
+        const content = 'a'.repeat(1000);
+        const responseMetadata = {
+          tokenUsage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+        };
+        mockRunnable.invoke.mockResolvedValue({
+          parsed: null,
+          raw: { content, response_metadata: responseMetadata },
+        });
+        const responseDetails = JSON.stringify({ content, responseMetadata });
+
+        await expect(handler(contextWithSchema)).rejects.toThrow(
+          `The model response did not match the schema. Response details: ${responseDetails.slice(
+            0,
+            500
+          )}... (truncated)`
+        );
+      });
+
+      it('includes the refusal when the model refuses', async () => {
         const contextWithSchema = {
           ...mockContext,
           input: {
@@ -335,11 +361,16 @@ describe('aiPromptStepDefinition', () => {
         };
         mockRunnable.invoke.mockResolvedValue({
           parsed: null,
-          raw: { content: '', response_metadata: { finish_reason: 'stop' } },
+          raw: {
+            content: '',
+            response_metadata: {},
+            additional_kwargs: { refusal: 'I cannot help with that.' },
+          },
         });
 
-        await expect(handler(contextWithSchema)).rejects.toThrow(/did not match the schema/);
-        await expect(handler(contextWithSchema)).rejects.toThrow(/finish_reason/);
+        await expect(handler(contextWithSchema)).rejects.toThrow(
+          /"refusal":"I cannot help with that\."/
+        );
       });
 
       it('should report the token usage and connector under metadata.usage', async () => {
