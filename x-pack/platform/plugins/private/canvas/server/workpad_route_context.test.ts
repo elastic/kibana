@@ -17,9 +17,12 @@ import type { CanvasWorkpad } from '../types';
 
 import { createWorkpadRouteContext } from './workpad_route_context';
 
+const mockGetReplacementPanel = jest.fn();
+
 jest.mock('./kibana_services', () => ({
   embeddableService: {
     getTransforms: () => ({
+      getReplacementPanel: mockGetReplacementPanel,
       transformIn: jest.fn((config: any) => {
         const { savedObjectId, ...remainingConfig } = config;
         return {
@@ -160,6 +163,9 @@ describe('workpad route context', () => {
 
       expect(mockContext.core.savedObjects.client.get).toHaveBeenCalledWith(CANVAS_TYPE, id);
       expect(result.attributes).toEqual(expectedAttributes);
+      expect(mockGetReplacementPanel).toHaveBeenCalledWith(expect.any(Object), {
+        savedObjectsClient,
+      });
     });
   });
 
@@ -185,6 +191,9 @@ describe('workpad route context', () => {
         throw new Error('Expected a successful saved object result');
       }
       expect(result.saved_object.attributes).toEqual(expectedAttributes);
+      expect(mockGetReplacementPanel).toHaveBeenCalledWith(expect.any(Object), {
+        savedObjectsClient,
+      });
     });
   });
 
@@ -255,6 +264,7 @@ config="${encode({
           overwrite: true,
         }
       );
+      expect(mockGetReplacementPanel).not.toHaveBeenCalled();
     });
   });
 });

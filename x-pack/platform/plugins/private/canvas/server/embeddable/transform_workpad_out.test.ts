@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import type { SavedObjectReference } from '@kbn/core/server';
 
 import { fromExpression } from '@kbn/interpreter';
@@ -57,14 +58,14 @@ describe('transformWorkpadOut', () => {
     jest.clearAllMocks();
   });
 
-  it('does not apply transforms to non-embeddable elements', () => {
+  it('does not apply transforms to non-embeddable elements', async () => {
     const expression = 'shape "square" | render';
-    transformWorkpadOut(makeWorkpad(expression), []);
+    await transformWorkpadOut(makeWorkpad(expression), []);
     expect(embeddableService?.getTransforms).not.toHaveBeenCalled();
   });
 
   describe('embeddable', () => {
-    it('applies transformOut to embeddable config', () => {
+    it('applies transformOut to embeddable config', async () => {
       const expression = `embeddable type="lens" config="${encode({
         title: 'Test lens embeddable',
         savedObjectId: 'test-id',
@@ -78,7 +79,7 @@ describe('transformWorkpadOut', () => {
         { id: 'test-id-5', name: 'other-element-id:savedObjectRef', type: 'lens' },
       ] as SavedObjectReference[];
 
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
         title: 'Test lens embeddable',
         savedObjectId: 'test-id',
@@ -90,14 +91,14 @@ describe('transformWorkpadOut', () => {
       );
     });
 
-    it('applies transformOut to embeddable config with an explicit saved object id without references', () => {
+    it('applies transformOut to embeddable config with an explicit saved object id without references', async () => {
       const expression = `embeddable type="visualization" config="${encode({
         savedObjectId: 'embeddable-id',
         timeRange: DEFAULT_TIME_RANGE,
       })}" | render`;
       const workpad = makeWorkpad(expression);
       const references = [] as SavedObjectReference[];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
         timeRange: DEFAULT_TIME_RANGE,
@@ -116,14 +117,14 @@ describe('transformWorkpadOut', () => {
       );
     });
 
-    it('overrides the legacy reference names with savedObjectRef', () => {
+    it('overrides the legacy reference names with savedObjectRef', async () => {
       const expression = `embeddable type="map" config="${encode({
         title: 'Test map embeddable',
         savedObjectId: 'embeddable.id',
       })}" | render`;
       const workpad = makeWorkpad(expression);
       const references = [{ id: 'test-id', name: 'element-id:embeddable.id', type: 'map' }];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
         title: 'Test map embeddable',
         savedObjectId: 'test-id',
@@ -139,11 +140,11 @@ describe('transformWorkpadOut', () => {
 
 describe('legacy expressions', () => {
   describe('savedLens', () => {
-    it('migrates savedLens to an embeddable expression with transforms applied', () => {
+    it('migrates savedLens to an embeddable expression with transforms applied', async () => {
       const expression = 'savedLens id="savedLens.id" | render';
       const workpad = makeWorkpad(expression);
       const references = [{ id: 'lens-id', name: 'element-id:l0_savedLens.id', type: 'lens' }];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -157,11 +158,11 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedLens with an explicit title', () => {
+    it('migrates savedLens with an explicit title', async () => {
       const expression = 'savedLens id="savedLens.id" title="My Lens" | render';
       const workpad = makeWorkpad(expression);
       const references = [{ id: 'lens-id', name: 'element-id:l1_savedLens.id', type: 'lens' }];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -176,12 +177,12 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedLens with an explicit timerange', () => {
+    it('migrates savedLens with an explicit timerange', async () => {
       const expression =
         'savedLens id="savedLens.id" timerange={timerange from="now-7d" to="now"} | render';
       const workpad = makeWorkpad(expression);
       const references = [{ id: 'lens-id', name: 'element-id:l2_savedLens.id', type: 'lens' }];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -195,11 +196,11 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedLens with an explicit saved object id without references', () => {
+    it('migrates savedLens with an explicit saved object id without references', async () => {
       const expression = 'savedLens id="lens-id" | render';
       const workpad = makeWorkpad(expression);
       const references = [] as SavedObjectReference[];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -221,13 +222,13 @@ describe('legacy expressions', () => {
   });
 
   describe('savedVisualization', () => {
-    it('migrates savedVisualization to an embeddable expression with transforms applied', () => {
+    it('migrates savedVisualization to an embeddable expression with transforms applied', async () => {
       const expression = 'savedVisualization id="savedVisualization.id" | render';
       const workpad = makeWorkpad(expression);
       const references = [
         { id: 'vis-id', name: 'element-id:l0_savedVisualization.id', type: 'visualization' },
       ];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -241,13 +242,13 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedVisualization with an explicit title', () => {
+    it('migrates savedVisualization with an explicit title', async () => {
       const expression = 'savedVisualization id="savedVisualization.id" title="My Viz" | render';
       const workpad = makeWorkpad(expression);
       const references = [
         { id: 'vis-id', name: 'element-id:l1_savedVisualization.id', type: 'visualization' },
       ];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -262,14 +263,14 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedVisualization with an explicit timerange', () => {
+    it('migrates savedVisualization with an explicit timerange', async () => {
       const expression =
         'savedVisualization id="savedVisualization.id" timerange={timerange from="now-7d" to="now"} | render';
       const workpad = makeWorkpad(expression);
       const references = [
         { id: 'vis-id', name: 'element-id:l2_savedVisualization.id', type: 'visualization' },
       ];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual(
@@ -282,13 +283,13 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedVisualization with hideLegend=true', () => {
+    it('migrates savedVisualization with hideLegend=true', async () => {
       const expression = 'savedVisualization id="savedVisualization.id" hideLegend=true | render';
       const workpad = makeWorkpad(expression);
       const references = [
         { id: 'vis-id', name: 'element-id:l3_savedVisualization.id', type: 'visualization' },
       ];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -309,13 +310,13 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedVisualization with an hideLegend=false', () => {
+    it('migrates savedVisualization with an hideLegend=false', async () => {
       const expression = 'savedVisualization id="savedVisualization.id" hideLegend=false | render';
       const workpad = makeWorkpad(expression);
       const references = [
         { id: 'vis-id', name: 'element-id:l4_savedVisualization.id', type: 'visualization' },
       ];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -329,11 +330,11 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedVisualization with an explicit saved object id without references', () => {
+    it('migrates savedVisualization with an explicit saved object id without references', async () => {
       const expression = 'savedVisualization id="vis-id" | render';
       const workpad = makeWorkpad(expression);
       const references = [] as SavedObjectReference[];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -355,11 +356,11 @@ describe('legacy expressions', () => {
   });
 
   describe('savedMap', () => {
-    it('migrates savedMap to an embeddable expression with transforms applied', () => {
+    it('migrates savedMap to an embeddable expression with transforms applied', async () => {
       const expression = 'savedMap id="savedMap.id" | render';
       const workpad = makeWorkpad(expression);
       const references = [{ id: 'map-id', name: 'element-id:l0_savedMap.id', type: 'map' }];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -378,11 +379,11 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedMap with an explicit title', () => {
+    it('migrates savedMap with an explicit title', async () => {
       const expression = 'savedMap id="savedMap.id" title="My Map" | render';
       const workpad = makeWorkpad(expression);
       const references = [{ id: 'map-id', name: 'element-id:l1_savedMap.id', type: 'map' }];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -398,12 +399,12 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedMap with an explicit timerange', () => {
+    it('migrates savedMap with an explicit timerange', async () => {
       const expression =
         'savedMap id="savedMap.id" timerange={timerange from="now-7d" to="now"} | render';
       const workpad = makeWorkpad(expression);
       const references = [{ id: 'map-id', name: 'element-id:l2_savedMap.id', type: 'map' }];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
         timeRange: { from: 'now-7d', to: 'now' },
@@ -421,12 +422,12 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedMap with an explicit hideLayer', () => {
+    it('migrates savedMap with an explicit hideLayer', async () => {
       const expression =
         'savedMap id="savedMap.id" hideLayer="layer-id-1" hideLayer="layer-id-2" | render';
       const workpad = makeWorkpad(expression);
       const references = [{ id: 'map-id', name: 'element-id:l3_savedMap.id', type: 'map' }];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -445,12 +446,12 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedMap with an explicit center', () => {
+    it('migrates savedMap with an explicit center', async () => {
       const expression =
         'savedMap id="savedMap.id" center={mapCenter lat=37.7749 lon=-122.4194 zoom=12} | render';
       const workpad = makeWorkpad(expression);
       const references = [{ id: 'map-id', name: 'element-id:l4_savedMap.id', type: 'map' }];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
         timeRange: DEFAULT_TIME_RANGE,
@@ -474,11 +475,11 @@ describe('legacy expressions', () => {
       );
     });
 
-    it('migrates savedMap with an explicit saved object id without references', () => {
+    it('migrates savedMap with an explicit saved object id without references', async () => {
       const expression = 'savedMap id="map-id" | render';
       const workpad = makeWorkpad(expression);
       const references = [] as SavedObjectReference[];
-      const transformedWorkpad = transformWorkpadOut(workpad, references);
+      const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
       expect(getExpressionFunctionName(transformedWorkpad)).toBe('embeddable');
       expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -500,7 +501,7 @@ describe('legacy expressions', () => {
     });
   });
 
-  it('logs warnings when transformation fails and returns the original embeddable config', () => {
+  it('logs warnings when transformation fails and returns the original embeddable config', async () => {
     (mockLensTransforms.transformOut as jest.Mock).mockImplementationOnce(() => {
       throw new Error('Transform failed');
     });
@@ -511,7 +512,7 @@ describe('legacy expressions', () => {
     })}" | render`;
     const workpad = makeWorkpad(expression);
     const references = [] as SavedObjectReference[];
-    const transformedWorkpad = transformWorkpadOut(workpad, references);
+    const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
     expect(getDecodedConfig(transformedWorkpad)).toEqual({
       title: 'Test',
@@ -549,30 +550,30 @@ describe('transformWorkpadOut panel type migrations', () => {
     getTransforms.mockImplementation(getTransformsImplementation);
   });
 
-  it('replaces the embeddable type and config when migratePanelTypes is true', () => {
-    const transformedWorkpad = transformWorkpadOut(workpad, references, true);
+  it('replaces the embeddable type and config when migratePanelTypes is true', async () => {
+    const transformedWorkpad = await transformWorkpadOut(workpad, references, true);
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
     expect(getDecodedConfig(transformedWorkpad)).toEqual({ title: 'Migrated', type: 'vega' });
-    expect(getReplacementPanel).toHaveBeenCalledWith({
-      title: 'Legacy vis',
-      savedObjectId: 'vis-id',
-    });
+    expect(getReplacementPanel).toHaveBeenCalledWith(
+      { title: 'Legacy vis', savedObjectId: 'vis-id' },
+      {}
+    );
   });
 
-  it('does not migrate when migratePanelTypes is false', () => {
-    const transformedWorkpad = transformWorkpadOut(workpad, references);
+  it('does not migrate when migratePanelTypes is false', async () => {
+    const transformedWorkpad = await transformWorkpadOut(workpad, references);
 
     expect(getEmbeddableType(transformedWorkpad)).toBe(VISUALIZE_EMBEDDABLE_TYPE);
     expect(getReplacementPanel).not.toHaveBeenCalled();
   });
 
-  it('keeps the transformed element and logs a warning when the migration throws', () => {
+  it('keeps the transformed element and logs a warning when the migration throws', async () => {
     getReplacementPanel.mockImplementation(() => {
       throw new Error('Migration failed');
     });
 
-    const transformedWorkpad = transformWorkpadOut(workpad, references, true);
+    const transformedWorkpad = await transformWorkpadOut(workpad, references, true);
 
     expect(getEmbeddableType(transformedWorkpad)).toBe(VISUALIZE_EMBEDDABLE_TYPE);
     expect(getDecodedConfig(transformedWorkpad)).toEqual({
@@ -584,8 +585,36 @@ describe('transformWorkpadOut panel type migrations', () => {
     );
   });
 
-  it('migrates the stored config of a type without transformOut', () => {
-    const transformedWorkpad = transformWorkpadOut(
+  it('awaits an async replacement', async () => {
+    getReplacementPanel.mockResolvedValue({ type: 'vega', config: { title: 'Async' } });
+
+    const transformedWorkpad = await transformWorkpadOut(workpad, references, true);
+
+    expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
+    expect(getDecodedConfig(transformedWorkpad)).toEqual({ title: 'Async', type: 'vega' });
+  });
+
+  it('keeps the transformed element and logs a warning when an async replacement rejects', async () => {
+    getReplacementPanel.mockRejectedValue(new Error('Read failed'));
+
+    const transformedWorkpad = await transformWorkpadOut(workpad, references, true);
+
+    expect(getEmbeddableType(transformedWorkpad)).toBe(VISUALIZE_EMBEDDABLE_TYPE);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Error transforming element [element-id] out: Read failed'
+    );
+  });
+
+  it('passes the saved objects client to the replacement', async () => {
+    const savedObjectsClient = savedObjectsClientMock.create();
+
+    await transformWorkpadOut(workpad, references, true, savedObjectsClient);
+
+    expect(getReplacementPanel).toHaveBeenCalledWith(expect.any(Object), { savedObjectsClient });
+  });
+
+  it('migrates the stored config of a type without transformOut', async () => {
+    const transformedWorkpad = await transformWorkpadOut(
       makeWorkpad(
         `embeddable type="no_transforms" config="${encode({ title: 'Stored' })}" | render`
       ),
@@ -594,6 +623,6 @@ describe('transformWorkpadOut panel type migrations', () => {
     );
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
-    expect(getReplacementPanel).toHaveBeenCalledWith({ title: 'Stored' });
+    expect(getReplacementPanel).toHaveBeenCalledWith({ title: 'Stored' }, {});
   });
 });

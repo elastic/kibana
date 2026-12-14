@@ -76,7 +76,7 @@ export const hasContentChanged = (
  * Builds the snapshot to record in history from the stored attributes, always in the dashboard-app
  * panel format. Returns undefined if the snapshot cannot be built, since history is best-effort.
  */
-export const getHistorySnapshot = ({
+export const getHistorySnapshot = async ({
   dashboardId,
   attributes,
   references,
@@ -86,9 +86,9 @@ export const getHistorySnapshot = ({
   attributes: DashboardSavedObjectAttributes;
   references: SavedObjectReference[];
   strictValidationSchema: ReturnType<typeof getDashboardStateSchema>;
-}): DashboardState | undefined => {
+}): Promise<DashboardState | undefined> => {
   try {
-    const { dashboardState } = transformDashboardOut(
+    const { dashboardState } = await transformDashboardOut(
       attributes,
       references,
       true,

@@ -263,12 +263,12 @@ describe('getHistorySnapshot', () => {
     strictValidationSchema: {} as never,
   };
 
-  it('transforms the stored state using the dashboard-app panel format', () => {
-    (transformDashboardOut as jest.Mock).mockReturnValue({
+  it('transforms the stored state using the dashboard-app panel format', async () => {
+    (transformDashboardOut as jest.Mock).mockResolvedValue({
       dashboardState: { title: 'New' },
       warnings: [],
     });
-    const snapshot = getHistorySnapshot(args);
+    const snapshot = await getHistorySnapshot(args);
 
     expect(transformDashboardOut).toHaveBeenCalledWith(
       args.attributes,
@@ -279,11 +279,9 @@ describe('getHistorySnapshot', () => {
     expect(snapshot).toEqual({ title: 'New' });
   });
 
-  it('returns undefined when the state cannot be transformed', () => {
-    (transformDashboardOut as jest.Mock).mockImplementation(() => {
-      throw new Error('bad panel');
-    });
-    expect(getHistorySnapshot(args)).toBeUndefined();
+  it('returns undefined when the state cannot be transformed', async () => {
+    (transformDashboardOut as jest.Mock).mockRejectedValue(new Error('bad panel'));
+    expect(await getHistorySnapshot(args)).toBeUndefined();
     expect(mockWarn).toHaveBeenCalledWith(expect.stringContaining('dash-1'));
   });
 });

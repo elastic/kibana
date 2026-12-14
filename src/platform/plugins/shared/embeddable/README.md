@@ -359,11 +359,18 @@ read**. The stored saved object is not changed until it is saved with the migrat
 - **Registration**: add `getReplacementPanel` to the source type's server definition, passed to
   `registerEmbeddableServerDefinition`. The owner of the source type dispatches to other target types
   itself.
-- **Replacement**: `getReplacementPanel(config)` is synchronous and receives one panel's config, as
-  the source type's `transformOut` returns it, or the stored config when the type has no
-  `transformOut`. Return `{ type, config }` to replace the panel with the given target `type`, or
-  `undefined` to leave it unchanged. If `getReplacementPanel` throws, Dashboard drops the panel with
-  a warning, and Canvas logs a warning and keeps the element as its stored type.
+- **Replacement**: `getReplacementPanel(config, context)` receives one panel's config, as the source
+  type's `transformOut` returns it, or the stored config when the type has no `transformOut`. Return,
+  or resolve to, `{ type, config }` to replace the panel with the given target `type`, or `undefined`
+  to leave it unchanged. Containers await the hook, and run it for the panels of one dashboard or
+  workpad concurrently. If `getReplacementPanel` throws or rejects, Dashboard drops the panel with a
+  warning, and Canvas logs a warning and keeps the element as its stored type, so expected failures
+  should return `undefined` instead of throwing.
+- **Context**: `context.savedObjectsClient` is the requesting user's saved objects client. Only reads
+  pass it: the Dashboard read (public and Dashboard app) and Canvas workpad get and resolve. Every
+  other caller (dashboard search, delete, sanitize, scans, change history, and the internal read of a
+  workpad update) passes none, so a replacement that needs to read saved objects returns `undefined`
+  there. Create and update responses never replace panels; they return what was stored.
 - **Validation**: Dashboard validates a migrated panel against its target type's schema, if it has
   one. A migrated panel whose target type has no schema is kept without validation, the same as any
   other panel without a schema: Dashboard REST endpoints drop it, but the Dashboard app keeps it.
@@ -373,3 +380,19 @@ read**. The stored saved object is not changed until it is saved with the migrat
   again. Migrate directly to the final type instead of registering a chain (`A → B` and `B → C`).
 - **Lookup**: containers get `getReplacementPanel` from `embeddableStart.getTransforms(type)`, with the
   type's other transforms.
+
+### Panel to store (server)
+
+A panel type can choose the panel that containers store in its place **when they save** it, for
+example to store again the panel it replaced on read.
+
+- **Registration**: add `getPanelToStore` to the type's server definition.
+- **Choice**: `getPanelToStore(config)` is synchronous and receives the panel config the container
+  saves. Return `{ type, config }` to store that panel instead, or `undefined` to store the panel as
+  it is.
+- **Storing**: Dashboard calls it in transform-in on every create and update (public and Dashboard
+  app), before the handler validates the panel. Public routes validate the request body first, so
+  there the incoming config must still pass the panel's own schema. Dashboard then validates the
+  returned panel with its own type's schema and runs that type's `transformIn`, keeping the panel id
+  and grid. The returned panel's type is not asked again.
+- **Lookup**: containers get `getPanelToStore` from `embeddableStart.getTransforms(type)`.

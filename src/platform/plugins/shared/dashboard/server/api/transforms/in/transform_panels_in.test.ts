@@ -159,4 +159,125 @@ describe('transformPanelsIn', () => {
       `);
     });
   });
+
+  describe('panel to store', () => {
+    const sourceSchema = z.object({ legacy: z.string() }).strict();
+    const targetSchema = z.object({ title: z.string().max(10) }).strict();
+    const getPanelToStore = jest.fn();
+    const grid = { h: 15, w: 24, x: 0, y: 0 };
+
+    beforeAll(() => {
+      // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
+      require('../../../kibana_services').embeddableService = {
+        getTransforms: (type: string) => {
+          if (type === 'source') {
+            return {
+              schema: sourceSchema,
+              getPanelToStore,
+              transformIn: (config: object) => ({ state: { ...config, fromSource: true } }),
+            };
+          }
+          if (type === 'target') {
+            return {
+              schema: targetSchema,
+              transformIn: (config: { title: string }) => ({
+                state: { storedTitle: config.title },
+                references: [{ name: 'ref', type: 'target-so', id: 'target-id' }],
+              }),
+            };
+          }
+        },
+      };
+    });
+
+    beforeEach(() => {
+      getPanelToStore.mockReset();
+    });
+
+    it.each([
+      ['public', false],
+      ['Dashboard app', true],
+    ])(
+      'stores the returned panel as its own type, under the same id and grid (%s request)',
+      (_, isDashboardAppRequest) => {
+        getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Stored' } });
+        const config = { legacy: 'x' };
+
+        const { panelsJSON, references } = transformPanelsIn(
+          [{ type: 'source', config, grid, id: 'panel-1' }],
+          isDashboardAppRequest
+        );
+
+        expect(getPanelToStore).toHaveBeenCalledWith(config);
+        expect(JSON.parse(panelsJSON)).toEqual([
+          {
+            type: 'target',
+            embeddableConfig: { storedTitle: 'Stored' },
+            panelIndex: 'panel-1',
+            gridData: { ...grid, i: 'panel-1' },
+          },
+        ]);
+        expect(references).toEqual([{ name: 'panel-1:ref', type: 'target-so', id: 'target-id' }]);
+      }
+    );
+
+    it('runs before the Dashboard app handler validates the panel', () => {
+      getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Stored' } });
+
+      const { panelsJSON } = transformPanelsIn(
+        [{ type: 'source', config: { not: 'valid for source' }, grid }],
+        true
+      );
+
+      expect(JSON.parse(panelsJSON)).toEqual([expect.objectContaining({ type: 'target' })]);
+    });
+
+    it.each([
+      ['public', false],
+      ['Dashboard app', true],
+    ])('validates the returned panel with its own schema (%s request)', (_, isAppRequest) => {
+      getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Much too long' } });
+
+      expect(() =>
+        transformPanelsIn([{ type: 'source', config: { legacy: 'x' }, grid }], isAppRequest)
+      ).toThrow('Unable to transform 1 panels');
+    });
+
+    it('stores the panel as it is when nothing is returned', () => {
+      getPanelToStore.mockReturnValue(undefined);
+
+      const { panelsJSON } = transformPanelsIn(
+        [{ type: 'source', config: { legacy: 'x' }, grid, id: 'panel-1' }],
+        true
+      );
+
+      expect(JSON.parse(panelsJSON)).toEqual([
+        expect.objectContaining({
+          type: 'source',
+          embeddableConfig: { legacy: 'x', fromSource: true },
+        }),
+      ]);
+    });
+
+    it('stores the returned panel for panels in sections', () => {
+      getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Stored' } });
+
+      const { panelsJSON } = transformPanelsIn([
+        {
+          title: 'Section',
+          collapsed: false,
+          grid: { y: 0 },
+          id: 'section-1',
+          panels: [{ type: 'source', config: { legacy: 'x' }, grid, id: 'panel-1' }],
+        },
+      ]);
+
+      expect(JSON.parse(panelsJSON)).toEqual([
+        expect.objectContaining({
+          type: 'target',
+          gridData: { ...grid, i: 'panel-1', sectionId: 'section-1' },
+        }),
+      ]);
+    });
+  });
 });

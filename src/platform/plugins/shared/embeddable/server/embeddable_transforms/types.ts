@@ -9,6 +9,7 @@
 
 import type { ZodObjectType } from '@kbn/zod';
 import type { SavedObjectReference } from '@kbn/core/types';
+import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { MaybePromise } from '@kbn/utility-types';
 import type { StateComparators } from '@kbn/presentation-publishing';
 import type { DrilldownTransforms } from '../../common';
@@ -99,10 +100,33 @@ export type EmbeddableServerDefinition<
   throwOnUnmappedPanel?: (config: EmbeddableState) => void;
 
   /**
-   * Returns the panel that replaces a panel of this type when containers, such as dashboard, read it.
-   * Receives the EmbeddableState that transformOut returns, and returns the replacement panel type and
-   * config, which the replacement type's schema validates, or `undefined` to leave the panel unchanged.
-   * Throwing drops the panel with a warning.
+   * Returns, or resolves to, the panel that replaces a panel of this type when containers read it, or `undefined` to keep it.
    */
-  getReplacementPanel?: (state: EmbeddableState) => { type: string; config: object } | undefined;
+  getReplacementPanel?: (
+    state: EmbeddableState,
+    context: ReplacementPanelContext
+  ) => MaybePromise<EmbeddablePanel | undefined>;
+
+  /**
+   * Returns the panel that containers store in place of a panel of this type when they save it, or `undefined` to store it as it is.
+   */
+  getPanelToStore?: (state: EmbeddableState) => EmbeddablePanel | undefined;
 };
+
+/**
+ * A panel's type and config, as containers, such as dashboard, read and save them.
+ */
+export interface EmbeddablePanel {
+  type: string;
+  config: object;
+}
+
+/**
+ * Passed to `getReplacementPanel`.
+ */
+export interface ReplacementPanelContext {
+  /**
+   * The requesting user's saved objects client, present only on reads such as a dashboard read.
+   */
+  savedObjectsClient?: SavedObjectsClientContract;
+}

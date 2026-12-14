@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { getDashboardStateSchema } from '../../dashboard_state_schemas';
 import { transformPanelsOut } from './transform_panels_out';
 
@@ -25,7 +26,7 @@ beforeEach(() => {
 });
 
 describe('transformPanelsOut', () => {
-  it('should drop panels with missing sectionId', () => {
+  it('should drop panels with missing sectionId', async () => {
     const panelsJSON = JSON.stringify([
       {
         type: 'DASHBOARD_MARKDOWN',
@@ -42,7 +43,7 @@ describe('transformPanelsOut', () => {
       },
     ]);
 
-    expect(transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
+    expect(await transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
       Object {
         "panels": Array [],
         "warnings": Array [
@@ -59,7 +60,7 @@ describe('transformPanelsOut', () => {
     `);
   });
 
-  it('should drop panel when panel transform throws', () => {
+  it('should drop panel when panel transform throws', async () => {
     mockGetTransforms.mockImplementation((type: string) => {
       return {
         transformOut: () => {
@@ -82,7 +83,7 @@ describe('transformPanelsOut', () => {
       },
     ]);
 
-    expect(transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
+    expect(await transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
       Object {
         "panels": Array [],
         "warnings": Array [
@@ -100,7 +101,7 @@ describe('transformPanelsOut', () => {
     `);
   });
 
-  it('should drop invalid panels', () => {
+  it('should drop invalid panels', async () => {
     mockGetTransforms.mockImplementation((type: string) => {
       if (type === 'DASHBOARD_MARKDOWN') {
         return {
@@ -150,7 +151,7 @@ describe('transformPanelsOut', () => {
       },
     ]);
 
-    expect(transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
+    expect(await transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
       Object {
         "panels": Array [
           Object {
@@ -182,7 +183,7 @@ describe('transformPanelsOut', () => {
     `);
   });
 
-  it('should combine panelsJSON and sections', () => {
+  it('should combine panelsJSON and sections', async () => {
     const panelsJSON =
       '[{"type":"DASHBOARD_MARKDOWN","embeddableConfig":{"content":"Markdown panel outside sections"},"panelIndex":"2e814ac0-33c2-4676-9d29-e1f868cddebd","gridData":{"h":15,"i":"2e814ac0-33c2-4676-9d29-e1f868cddebd","w":24,"x":0,"y":0}},{"type":"DASHBOARD_MARKDOWN","embeddableConfig":{"content":"Markdown panel inside section 1"},"panelIndex":"d724d87b-2256-4c8b-8aa3-55bc0b8881c6","gridData":{"h":15,"i":"d724d87b-2256-4c8b-8aa3-55bc0b8881c6","w":24,"x":0,"y":0,"sectionId":"bcebc09a-270f-42ef-8d45-daf5f5f4f511"}}]';
     const sections = [
@@ -195,7 +196,7 @@ describe('transformPanelsOut', () => {
         },
       },
     ];
-    const panelsOut = transformPanelsOut(panelsJSON, sections, [], false);
+    const panelsOut = await transformPanelsOut(panelsJSON, sections, [], false);
     getDashboardStateSchema(true).parse({ title: 'My dashboard', panels: panelsOut.panels });
     expect(panelsOut).toMatchInlineSnapshot(`
       Object {
@@ -260,13 +261,13 @@ describe('transformPanelsOut', () => {
         return undefined;
       });
 
-    it('replaces type and config when a migration succeeds', () => {
+    it('replaces type and config when a migration succeeds', async () => {
       const getReplacementPanel = jest
         .fn()
         .mockReturnValue({ type: 'target', config: { migrated: true } });
       mockSourceGetReplacementPanel(getReplacementPanel);
 
-      expect(transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
+      expect(await transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
         panels: [
           {
             config: { migrated: true },
@@ -277,34 +278,34 @@ describe('transformPanelsOut', () => {
         ],
         warnings: [],
       });
-      expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' });
+      expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' }, {});
     });
 
-    it('does not migrate panels when migratePanelTypes is false', () => {
+    it('does not migrate panels when migratePanelTypes is false', async () => {
       const getReplacementPanel = jest.fn();
       mockSourceGetReplacementPanel(getReplacementPanel);
 
-      const result = transformPanelsOut(panelsJSON, [], [], false);
+      const result = await transformPanelsOut(panelsJSON, [], [], false);
       expect(getReplacementPanel).not.toHaveBeenCalled();
       expect(result.panels).toEqual([expect.objectContaining({ type: 'source' })]);
     });
 
-    it('keeps a panel unchanged when the migration returns undefined', () => {
+    it('keeps a panel unchanged when the migration returns undefined', async () => {
       mockSourceGetReplacementPanel(() => undefined);
 
-      const result = transformPanelsOut(panelsJSON, [], [], false, true);
+      const result = await transformPanelsOut(panelsJSON, [], [], false, true);
       expect(result.panels).toEqual([
         expect.objectContaining({ type: 'source', config: { foo: 'bar' } }),
       ]);
       expect(result.warnings).toEqual([]);
     });
 
-    it('drops a panel when the migration throws', () => {
+    it('drops a panel when the migration throws', async () => {
       mockSourceGetReplacementPanel(() => {
         throw new Error('migration failed');
       });
 
-      expect(transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
+      expect(await transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
         panels: [],
         warnings: [
           {
@@ -318,7 +319,7 @@ describe('transformPanelsOut', () => {
       });
     });
 
-    it('drops a migrated panel when target schema validation fails', () => {
+    it('drops a migrated panel when target schema validation fails', async () => {
       mockGetTransforms.mockImplementation((type: string) =>
         type === 'target'
           ? {
@@ -334,7 +335,7 @@ describe('transformPanelsOut', () => {
             }
       );
 
-      const result = transformPanelsOut(panelsJSON, [], [], false, true);
+      const result = await transformPanelsOut(panelsJSON, [], [], false, true);
       expect(result.panels).toEqual([]);
       expect(result.warnings).toEqual([
         expect.objectContaining({
@@ -343,10 +344,81 @@ describe('transformPanelsOut', () => {
       ]);
     });
 
-    it('keeps a migrated panel without validation when the target type has no schema', () => {
+    it('awaits an async replacement and validates it with the target schema', async () => {
+      mockGetTransforms.mockImplementation((type: string) => {
+        if (type === 'source') {
+          return {
+            schema: passThroughSchema,
+            getReplacementPanel: async () => ({ type: 'target', config: { migrated: true } }),
+          };
+        }
+        if (type === 'target') {
+          return { schema: { parse: (config: object) => ({ ...config, defaulted: true }) } };
+        }
+      });
+
+      expect(await transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
+        panels: [
+          {
+            config: { migrated: true, defaulted: true },
+            grid: { h: 10, w: 10, x: 0, y: 0 },
+            id: 'panel-1',
+            type: 'target',
+          },
+        ],
+        warnings: [],
+      });
+    });
+
+    it('drops a panel when an async replacement rejects', async () => {
+      mockSourceGetReplacementPanel(async () => {
+        throw new Error('read failed');
+      });
+
+      const result = await transformPanelsOut(panelsJSON, [], [], false, true);
+      expect(result.panels).toEqual([]);
+      expect(result.warnings).toEqual([
+        expect.objectContaining({
+          type: 'dropped_panel',
+          message: 'Unable to transform panel config. Error: read failed',
+        }),
+      ]);
+    });
+
+    it('passes the saved objects client to the replacement', async () => {
+      const getReplacementPanel = jest.fn().mockResolvedValue(undefined);
+      mockSourceGetReplacementPanel(getReplacementPanel);
+      const savedObjectsClient = savedObjectsClientMock.create();
+
+      await transformPanelsOut(panelsJSON, [], [], false, true, savedObjectsClient);
+      expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' }, { savedObjectsClient });
+    });
+
+    it('replaces panels in sections', async () => {
+      mockSourceGetReplacementPanel(async () => ({ type: 'target', config: { migrated: true } }));
+      const sectionPanelsJSON = JSON.stringify([
+        {
+          type: 'source',
+          embeddableConfig: { foo: 'bar' },
+          panelIndex: 'panel-1',
+          gridData: { h: 10, i: 'panel-1', w: 10, x: 0, y: 0, sectionId: 'section-1' },
+        },
+      ]);
+      const sections = [{ title: 'Section', gridData: { i: 'section-1', y: 0 } }];
+
+      const { panels } = await transformPanelsOut(sectionPanelsJSON, sections, [], false, true);
+      expect(panels).toEqual([
+        expect.objectContaining({
+          id: 'section-1',
+          panels: [expect.objectContaining({ type: 'target', config: { migrated: true } })],
+        }),
+      ]);
+    });
+
+    it('keeps a migrated panel without validation when the target type has no schema', async () => {
       mockSourceGetReplacementPanel(() => ({ type: 'unregistered', config: { migrated: true } }));
 
-      const result = transformPanelsOut(panelsJSON, [], [], false, true);
+      const result = await transformPanelsOut(panelsJSON, [], [], false, true);
       expect(result.panels).toEqual([
         expect.objectContaining({ type: 'unregistered', config: { migrated: true } }),
       ]);

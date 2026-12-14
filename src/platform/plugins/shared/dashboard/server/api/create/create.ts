@@ -68,7 +68,7 @@ export async function create(
   );
   // Rebuilt from stored attributes, not createBody: restore replays snapshots in dashboard-app format,
   // and panel IDs are only generated on the way in.
-  const snapshot = getHistorySnapshot({
+  const snapshot = await getHistorySnapshot({
     dashboardId: savedObject.id,
     attributes: soAttributes,
     references: soReferences,
@@ -86,7 +86,7 @@ export async function create(
     });
   }
 
-  return getDashboardCRUResponseBody(
+  return await getDashboardCRUResponseBody(
     savedObject,
     'create',
     strictValidationSchema,

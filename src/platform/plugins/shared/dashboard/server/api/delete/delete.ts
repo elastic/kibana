@@ -31,7 +31,7 @@ export async function deleteDashboard(
   );
   const {
     dashboardState: { title, tags },
-  } = transformDashboardOut(
+  } = await transformDashboardOut(
     savedObject.attributes,
     savedObject.references,
     undefined,
@@ -40,7 +40,7 @@ export async function deleteDashboard(
   await services.savedObjects.client.delete(DASHBOARD_SAVED_OBJECT_TYPE, id);
   const deletedAt = new Date().toISOString(); // SO client does not provide deletedAt timestamp, so this is the next-best thing
 
-  const snapshot = getHistorySnapshot({
+  const snapshot = await getHistorySnapshot({
     dashboardId: id,
     attributes: savedObject.attributes,
     references: savedObject.references,

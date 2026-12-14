@@ -8,12 +8,13 @@
  */
 
 import type { SavedObject } from '@kbn/core-saved-objects-api-server';
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import type { DashboardSavedObjectAttributes } from '../dashboard_saved_object';
 import { getDashboardCRUResponseBody } from './get_cru_response_body';
 import { transformDashboardOut } from './transforms';
 
 jest.mock('./transforms', () => ({
-  transformDashboardOut: jest.fn().mockReturnValue({
+  transformDashboardOut: jest.fn().mockResolvedValue({
     dashboardState: { title: 'Test' },
     warnings: [],
   }),
@@ -39,9 +40,32 @@ describe('getDashboardCRUResponseBody', () => {
     ['read', true],
     ['create', false],
     ['update', false],
-  ] as const)('%s sets migratePanelTypes to %s', (operation, migratePanelTypes) => {
-    getDashboardCRUResponseBody(savedObject, operation, jest.fn() as never);
+  ] as const)('%s sets migratePanelTypes to %s', async (operation, migratePanelTypes) => {
+    await getDashboardCRUResponseBody(savedObject, operation, jest.fn() as never);
 
     expect(jest.mocked(transformDashboardOut).mock.calls[0][4]).toBe(migratePanelTypes);
   });
+
+  test.each([
+    ['read', true],
+    ['create', false],
+    ['update', false],
+  ] as const)(
+    '%s passes the saved objects client to panel replacement: %s',
+    async (operation, passesClient) => {
+      const savedObjectsClient = savedObjectsClientMock.create();
+      await getDashboardCRUResponseBody(
+        savedObject,
+        operation,
+        jest.fn() as never,
+        false,
+        undefined,
+        savedObjectsClient
+      );
+
+      expect(jest.mocked(transformDashboardOut).mock.calls[0][5]).toBe(
+        passesClient ? savedObjectsClient : undefined
+      );
+    }
+  );
 });
