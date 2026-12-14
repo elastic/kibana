@@ -90,6 +90,16 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
     super(step, stepExecutionRuntime, connectorExecutor, workflowState);
   }
 
+  protected override usesSecrets(): boolean {
+    const { contextManager } = this.stepExecutionRuntime;
+    const { workflowSecrets } = contextManager.getDependencies();
+    return (
+      Boolean(workflowSecrets) &&
+      canStepUseSecrets(this.step.type) &&
+      contextManager.getReferencedSecretNames(this.step.with).length > 0
+    );
+  }
+
   public getInput(): Promise<Record<string, unknown>> {
     const { contextManager } = this.stepExecutionRuntime;
     const template = this.step.with || {};

@@ -740,4 +740,58 @@ describe('ConnectorStepImpl', () => {
       expect.objectContaining({ input: expect.objectContaining(rendered) })
     );
   });
+
+  it('re-renders secret inputs on re-entry instead of replaying masked recorded input', async () => {
+    const { stepExecutionRuntime, connectorExecutor, workflowRuntime, workflowLogger } =
+      createMocks();
+    const { contextManager } = stepExecutionRuntime;
+    const rendered = {
+      url: 'https://example.com',
+      headers: { Authorization: 'Bearer sup3r-s3cret' },
+    };
+    const recordedMasked = {
+      url: 'https://example.com',
+      headers: { Authorization: 'Bearer [secrets.api_key]' },
+    };
+    contextManager.getDependencies.mockReturnValue({
+      workflowSecrets: { values: new Map([['api_key', 'sup3r-s3cret']]) },
+    });
+    contextManager.getReferencedSecretNames.mockReturnValue(['api_key']);
+    contextManager.renderObjectAccordingToContextAsync.mockResolvedValue(rendered);
+    connectorExecutor.executeSystemConnector.mockResolvedValue({
+      status: 'ok',
+      actionId: 'a',
+      data: {},
+    });
+    const reenteredRuntime = {
+      ...stepExecutionRuntime,
+      isInputRecorded: true,
+      getCurrentStepInput: jest.fn().mockResolvedValue(recordedMasked),
+    };
+
+    const step = {
+      name: 'http-step',
+      stepId: 'http-step',
+      type: 'http',
+      with: {
+        url: 'https://example.com',
+        headers: { Authorization: 'Bearer {{ secrets.api_key }}' },
+      },
+    };
+
+    const impl = new ConnectorStepImpl(
+      step,
+      reenteredRuntime as any,
+      connectorExecutor as any,
+      workflowRuntime as any,
+      workflowLogger as any
+    );
+
+    await impl.run();
+
+    expect(reenteredRuntime.getCurrentStepInput).not.toHaveBeenCalled();
+    expect(connectorExecutor.executeSystemConnector).toHaveBeenCalledWith(
+      expect.objectContaining({ input: expect.objectContaining(rendered) })
+    );
+  });
 });
