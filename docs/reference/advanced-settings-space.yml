@@ -1898,8 +1898,10 @@ groups:
 
   - group: Rollup
     id: kibana-rollups-settings
-    warning: |
+    description: |
+      :::{warning}
       Rollups were deprecated in 8.11.0. Rollups are deprecated and will be removed in a future version. Use [downsampling](docs-content://manage-data/data-store/data-streams/downsampling-time-series-data-stream.md) instead.
+      :::
     settings:
 
       - setting: "rollups:enableIndexPatterns"

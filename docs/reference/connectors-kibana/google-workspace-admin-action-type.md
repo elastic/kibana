@@ -51,7 +51,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 #### Bearer token [google-workspace-admin-bearer]
 
-The bearer token option isn't offered when you create a connector in {{kib}}. You can create a connector that uses it only with the [Create a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id) API, for example for a short test. Put `authType` and `token` in the request's `secrets` object, with `token` set to an OAuth 2.0 access token of a Workspace administrator:
+The bearer token option isn't offered when you create a connector in {{kib}}. You can create a connector that uses it only with the [Create a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id) API, for example for a short test. Put `authType` and `token` in the request's `secrets` object, with `token` set to an OAuth 2.0 access token of a Workspace administrator:
 
 ```console
 POST kbn:/api/actions/connector
