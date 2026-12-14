@@ -57,6 +57,9 @@ const emptyElements: DigitalExperienceRouteElements = {
   applicationsList: emptyElement,
 };
 
+export const SESSIONS_ROUTE = '/{serviceName}/sessions';
+export const SESSION_DETAIL_ROUTE = '/{serviceName}/sessions/{sessionId}';
+
 /**
  * Builds the Digital Experience route tree with caller-supplied page elements.
  * Keeping route schemas separate from page components lets tests and link builders import
@@ -108,7 +111,7 @@ export const createDigitalExperienceRoutes = (
           // Links without a source open the Classic Overview.
           defaults: { query: { source: DEFAULT_APPLICATION_SOURCE } },
           children: {
-            '/{serviceName}/sessions/{sessionId}': {
+            [SESSION_DETAIL_ROUTE]: {
               element: elements.sessionDetail,
               // The list's state too, so the Sessions breadcrumb leads back to the same list.
               params: t.type({
@@ -122,7 +125,7 @@ export const createDigitalExperienceRoutes = (
             '/{serviceName}/frustration': {
               element: elements.frustration,
             },
-            '/{serviceName}/sessions': {
+            [SESSIONS_ROUTE]: {
               element: elements.sessions,
               // Kept in the URL by `useSessionsListQuery`, so a link or reload shows the same list.
               params: t.type({ query: sessionsListQueryRt }),
