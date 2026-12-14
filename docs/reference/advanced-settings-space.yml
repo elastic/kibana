@@ -672,6 +672,7 @@ groups:
           eck: ga
           self: ga
           serverless: ga
+        note: "On Security projects, this setting is unavailable on the Security Essentials tier."
 
       - setting: "agentBuilder:bashSupport"
         id: agent-builder-bash-support
@@ -686,6 +687,7 @@ groups:
           eck: ga
           self: ga
           serverless: ga
+        note: "On Security projects, this setting is unavailable on the Security Essentials tier."
 
       - setting: "agentBuilder:experimentalFeatures"
         id: agent-builder-experimental-features
@@ -700,6 +702,7 @@ groups:
           eck: ga
           self: ga
           serverless: ga
+        note: "On Security projects, this setting is unavailable on the Security Essentials tier."
 
       - setting: "agentBuilder:includeFrozenByDefault"
         id: agent-builder-include-frozen-by-default
