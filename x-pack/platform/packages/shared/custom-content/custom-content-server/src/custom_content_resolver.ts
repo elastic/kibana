@@ -144,7 +144,7 @@ An element can filter the whole dashboard when it is clicked. Declare it with da
 - data-cc-value is the value of that same column in the same row, written as {{ row["host"].value }}. Never type a value into the template. For a numeric field it must be a plain number.
 - data-cc-op is "is" (the default) or "is_not" to exclude the value.
 - One action per element, and nothing else is supported: no other action, attribute or value.
-- Keep it honest and visible: the element has a visible label that says what it is, \`cursor: pointer\` and a hover state. Never make the whole panel, an empty element or a transparent one clickable.
+- Keep it honest and visible: the button's text is the value itself, as in the example (no "Filter by ..." wording, and no \`title\` that describes the action), with \`cursor: pointer\` and a hover state. Never make the whole panel, an empty element or a transparent one clickable.
 - When refining a template, keep every existing data-cc-* element unless the user asks to remove it.`;
 
 const MULTI_QUERY_DATA_MODEL_GUIDANCE = `MULTIPLE QUERIES — this panel has more than one ES|QL query:
