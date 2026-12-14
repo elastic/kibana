@@ -48,3 +48,11 @@ export const useSessionExpirationReminder = (
 
   return reminder;
 };
+
+/**
+ * Splits seconds before logout into the unit and count that screen reader announcements use.
+ */
+export const getTimeLeft = (seconds: number): { unit: 'minute' | 'second'; count: number } =>
+  seconds >= 60
+    ? { unit: 'minute', count: Math.round(seconds / 60) }
+    : { unit: 'second', count: Math.round(seconds) };

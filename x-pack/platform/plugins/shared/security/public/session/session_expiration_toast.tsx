@@ -16,7 +16,7 @@ import { FormattedMessage, FormattedRelativeTime } from '@kbn/i18n-react';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 
 import type { SessionState } from './session_timeout';
-import { useSessionExpirationReminder } from './use_session_expiration_reminder';
+import { getTimeLeft, useSessionExpirationReminder } from './use_session_expiration_reminder';
 import type { StartServices } from '..';
 import { SESSION_GRACE_PERIOD_MS } from '../../common/constants';
 
@@ -43,8 +43,8 @@ export const SessionExpirationToast: FunctionComponent<SessionExpirationToastPro
     notifyScreenReader(
       i18n.translate('xpack.security.sessionExpirationToast.reminder', {
         defaultMessage:
-          'Session timeout. You will be logged out in {seconds, plural, =60 {1 minute} one {# second} other {# seconds}}. Please save your work and log in again.',
-        values: { seconds: reminder },
+          'Session timeout. You will be logged out in {unit, select, minute {{count, plural, one {# minute} other {# minutes}}} other {{count, plural, one {# second} other {# seconds}}}}. Please save your work and log in again.',
+        values: getTimeLeft(reminder),
       }),
       { key: 'sessionExpirationReminder' }
     );

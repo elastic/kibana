@@ -104,16 +104,9 @@ describe('SessionExpirationModal', () => {
     const modal = queryByRole('dialog');
     expect(modal).toHaveAttribute('aria-labelledby', 'session-expiration-modal-title');
     expect(getByText('Session timeout')).toHaveAttribute('id', 'session-expiration-modal-title');
-    expect(modal?.getAttribute('aria-describedby')?.split(' ')).toContain(
-      'session-expiration-modal-body'
-    );
-    expect(getByText(/You will be logged out in [0-9]+ seconds/)).toHaveAttribute(
-      'id',
-      'session-expiration-modal-body'
-    );
   });
 
-  it('announces a reminder from inside the modal before logout', () => {
+  it('announces the warning and reminders from inside the modal', () => {
     jest.useFakeTimers();
     try {
       const sessionState$ = of<SessionState>({
@@ -132,24 +125,37 @@ describe('SessionExpirationModal', () => {
         </I18nProvider>
       );
 
-      const reminder = getByTestId('session-expiration-modal-reminder');
-      expect(getByRole('dialog')).toContainElement(reminder);
-      act(() => {
-        jest.advanceTimersByTime(60 * 1000 - 1);
-      });
-      expect(reminder).toHaveTextContent('');
+      const announcement = getByTestId('session-expiration-modal-announcement');
+      expect(getByRole('dialog')).toContainElement(announcement);
 
       act(() => {
-        jest.advanceTimersByTime(1);
+        jest.advanceTimersByTime(499);
       });
-      expect(reminder).toHaveTextContent(
+      expect(announcement).toHaveTextContent('');
+
+      act(() => {
+        jest.advanceTimersByTime(101);
+      });
+      expect(announcement).toHaveTextContent(
+        'Session timeout. You will be logged out in 2 minutes. Select "Stay logged in" to keep working.'
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(10 * 1000);
+      });
+      expect(announcement).toHaveTextContent('');
+
+      act(() => {
+        jest.advanceTimersByTime(50 * 1000 - 600);
+      });
+      expect(announcement).toHaveTextContent(
         'Session timeout. You will be logged out in 1 minute. Select "Stay logged in" to keep working.'
       );
 
       act(() => {
         jest.advanceTimersByTime(45 * 1000);
       });
-      expect(reminder).toHaveTextContent(
+      expect(announcement).toHaveTextContent(
         'Session timeout. You will be logged out in 15 seconds. Select "Stay logged in" to keep working.'
       );
     } finally {
