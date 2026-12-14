@@ -82,7 +82,7 @@ export interface MobileEndpoint {
 export interface MobileConnection {
   /** `null` when the SDK reports no connection type. */
   connectionType: string | null;
-  /** `null` off cellular, and where the SDK reports no carrier. */
+  /** `null` off cellular (`cell`), and where the SDK reports no carrier. */
   carrier: string | null;
   count: number;
   /** 95th percentile of the duration in milliseconds, `null` without a timed request. */

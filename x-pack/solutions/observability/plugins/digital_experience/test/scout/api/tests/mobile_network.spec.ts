@@ -319,14 +319,14 @@ apiTest.describe('Digital Experience mobile network API', { tag: DIGITAL_EXPERIE
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
       const { connections } = await getNetwork(apiClient, cookieHeader, MOBILE_NETWORK_APP, {
-        filters: mobileFilters({}, { network: ['cellular'] }),
+        filters: mobileFilters({}, { network: ['cell'] }),
       });
 
       expect(
         connections.map(({ connectionType, count }) => ({ connectionType, count }))
       ).toStrictEqual(
         MOBILE_NETWORK_EXPECTED.connections
-          .filter(({ connectionType }) => connectionType !== 'cellular')
+          .filter(({ connectionType }) => connectionType !== 'cell')
           .map(({ connectionType, count }) => ({ connectionType, count }))
       );
     }

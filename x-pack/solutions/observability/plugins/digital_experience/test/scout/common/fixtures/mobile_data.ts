@@ -643,7 +643,7 @@ export const MOBILE_NETWORK_EXPECTED = {
   orders: {
     endpoint: '/api/orders/{id}/items',
     count: 11,
-    /** One request has neither a status nor an error: a request, but not in the failure rate. */
+    /** One request has the status 0 and no error: a request, but not in the failure rate. */
     withOutcome: 10,
     clientErrors: 1,
     serverErrors: 1,
@@ -656,14 +656,15 @@ export const MOBILE_NETWORK_EXPECTED = {
     iosFailureRate: 1 / 3,
   },
   /**
-   * The requests by connection type and carrier, by count. Wifi has no carrier and has the orders'
-   * 404 and the request without an outcome; the orders' 503 and transport error are on the first
-   * carrier; the reports report no connection at all.
+   * The requests by connection type and carrier, by count. Wifi has no carrier, though the search
+   * requests on it report the SIM's, and has the orders' 404 and the request without an outcome;
+   * the orders' 503 and transport error are on the first carrier; the reports report no connection
+   * at all.
    */
   connections: [
     { connectionType: 'wifi', carrier: null, count: 69, p95Ms: 100, failureRate: 1 / 68 },
-    { connectionType: 'cellular', carrier: 'Orange', count: 22, p95Ms: 100, failureRate: 2 / 22 },
-    { connectionType: 'cellular', carrier: 'Vodafone', count: 20, p95Ms: 100, failureRate: 0 },
+    { connectionType: 'cell', carrier: 'Orange', count: 22, p95Ms: 100, failureRate: 2 / 22 },
+    { connectionType: 'cell', carrier: 'Vodafone', count: 20, p95Ms: 100, failureRate: 0 },
     { connectionType: null, carrier: null, count: 4, p95Ms: 2000, failureRate: 0 },
   ],
 } as const;
@@ -694,21 +695,24 @@ interface NetworkRequest {
   /** After the other requests, which all start together. */
   offsetMs?: number;
   traceId?: string;
-  /** What the SDK reports of the network; the carrier only on cellular. */
-  connectionType?: 'wifi' | 'cellular';
+  /** What the SDK reports of the network, `network.connection.type` as OpenTelemetry names it. */
+  connectionType?: 'wifi' | 'cell';
   carrier?: string;
 }
 
-/** The search requests on wifi, and on each of the two carriers after them. */
+/**
+ * The search requests on wifi, with the SIM's carrier that the route leaves out there, and on each
+ * of the two carriers after them.
+ */
 const SEARCH_WIFI_COUNT = 60;
 const SEARCH_CARRIER_COUNT = 20;
 
 const searchConnection = (index: number): Pick<NetworkRequest, 'connectionType' | 'carrier'> => {
   if (index < SEARCH_WIFI_COUNT) {
-    return { connectionType: 'wifi' };
+    return { connectionType: 'wifi', carrier: 'Orange' };
   }
   return {
-    connectionType: 'cellular',
+    connectionType: 'cell',
     carrier: index < SEARCH_WIFI_COUNT + SEARCH_CARRIER_COUNT ? 'Orange' : 'Vodafone',
   };
 };
@@ -734,9 +738,9 @@ const NETWORK_REQUESTS: NetworkRequest[] = [
       os: [1, 3, 7].includes(index) ? 'iOS' : 'Android',
       path: `/api/orders/${id}/items`,
       durationMs: 50,
-      // The 503 and the transport error are on cellular, the rest on wifi.
+      // The 503 and the transport error are on cell, the rest on wifi.
       ...(index >= 8
-        ? { connectionType: 'cellular' as const, carrier: 'Orange' }
+        ? { connectionType: 'cell' as const, carrier: 'Orange' }
         : { connectionType: 'wifi' as const }),
     };
     // The 404, the 503, and a transport error that never got a status.
@@ -761,10 +765,11 @@ const NETWORK_REQUESTS: NetworkRequest[] = [
         : {}),
     };
   }),
-  // A request the SDK recorded neither a status nor an error for.
+  // A request that got no response, with the status 0, which the SDK didn't mark as failed.
   {
     os: 'Android',
     path: '/api/orders/1819/items',
+    status: 0,
     durationMs: 50,
     connectionType: 'wifi',
   },
@@ -841,6 +846,8 @@ export const MOBILE_NETWORK_URL_CASES = [
     endpoint: '/v1/items/abc123',
   },
   { url: 'https://api.example.com', host: 'api.example.com', endpoint: '/' },
+  // `URI_PARTS` can't parse it: no host and no endpoint, rather than the root's row.
+  { url: 'not a valid uri', host: null, endpoint: null },
 ] as const;
 
 /** An EDOT Android client span per `MOBILE_NETWORK_URL_CASES` entry, with only its `url.full`. */
@@ -875,12 +882,35 @@ const urlSpans = (startMs: number) =>
 /** How long before now `ingestMobileNetworkData` starts the requests. */
 const MOBILE_NETWORK_AGE_MS = 60 * 60_000;
 
-/** The requests `ingestMobileNetworkData` writes, each with an id of its own span. */
-const networkDocuments = (startMs: number) =>
-  [...networkSpans(startMs), ...urlSpans(startMs)].map((document) => ({
+/**
+ * Spans of `MOBILE_NETWORK_APP` the route must not count, so the expected totals stay as they are: a
+ * second export of the first search request, the same request without a span id, and a client span
+ * without an HTTP method.
+ */
+const ignoredNetworkSpans = (startMs: number) => {
+  const [first] = networkSpans(startMs);
+  return [
+    { id: `dx-mobile-network-retry-${first.span_id}`, document: first },
+    { id: 'dx-mobile-network-no-span-id', document: { ...first, span_id: undefined } },
+    {
+      id: 'dx-mobile-network-no-method',
+      document: {
+        ...first,
+        span_id: 'f'.repeat(16),
+        attributes: { ...first.attributes, 'http.request.method': undefined },
+      },
+    },
+  ];
+};
+
+/** The documents `ingestMobileNetworkData` writes, each with an id of its own. */
+const networkDocuments = (startMs: number) => [
+  ...[...networkSpans(startMs), ...urlSpans(startMs)].map((document) => ({
     id: `dx-mobile-network-${document.span_id}`,
     document,
-  }));
+  })),
+  ...ignoredNetworkSpans(startMs),
+];
 
 /** Deletes the requests `ingestMobileNetworkData` writes by their ids, leaving the rest. */
 export const deleteMobileNetworkData = async (esClient: EsClient): Promise<void> => {

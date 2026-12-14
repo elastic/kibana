@@ -58,10 +58,14 @@ export interface MobileRequestOptions {
   metadataFields?: readonly string[];
 }
 
+/** The `network.connection.type` of a cellular connection, as OpenTelemetry names it. */
+const CELLULAR_CONNECTION_TYPE = 'cell';
+
 /**
  * Every HTTP request of a mobile app, as the browser's requests table counts them: a client span
  * with a method. The `has_outcome` column marks the ones with a status code or an error span
- * status, which the failure rate divides by. Requests are classified by status code, never by
+ * status, which the failure rate divides by; the status 0 counts as none, as in the session
+ * summaries, as no response came back. Requests are classified by status code, never by
  * `error.type`. Paths are normalized here, before any `STATS`, because percentiles can't be merged
  * across the endpoints that normalizing joins. `endpoint` is null when the span records no URL.
  */
@@ -99,17 +103,15 @@ const classifyMobileHttpRequests = (
 
   const spanIsError = esql.exp`COALESCE(${mobileColumn('spanStatus')} == ${SPAN_STATUS_ERROR}, false)`;
 
-  // The SDK's own host and path first, else those `URI_PARTS` reads from `url.full`; a span with
-  // neither URL has no path, so its endpoint stays null instead of joining the host's `/`.
+  // The SDK's own host and path first, else those `URI_PARTS` reads from `url.full`: an empty path
+  // for a root URL, and none for a missing or unparseable one, whose endpoint stays null instead of
+  // joining the host's `/`.
   const host = nonEmptyOr(mobileColumn('serverAddress'), esql.exp`url_parts.domain`);
-  const path = nonEmptyOr(
-    mobileColumn('urlPath'),
-    esql.exp`CASE(${nonEmpty(mobileColumn('urlFull'))} IS NOT NULL, COALESCE(url_parts.path, ""))`
-  );
+  const path = nonEmptyOr(mobileColumn('urlPath'), esql.exp`url_parts.path`);
 
   // `URI_PARTS` is in technical preview since 9.4; this plugin ships from 9.7.
   return query.pipe`URI_PARTS url_parts = ${mobileColumn('urlFull')}`.pipe`EVAL
-      http_status = TO_LONG(${mobileColumn('httpStatusCode')}),
+      http_status = CASE(TO_LONG(${mobileColumn('httpStatusCode')}) != 0, TO_LONG(${mobileColumn('httpStatusCode')})),
       ${resultColumn('method')} = TO_STRING(${mobileColumn('httpMethod')}),
       ${resultColumn('host')} = ${host},
       endpoint_path = REPLACE(
@@ -124,8 +126,7 @@ const classifyMobileHttpRequests = (
       has_outcome = http_status IS NOT NULL OR ${spanIsError},
       is_4xx = COALESCE(http_status >= 400 AND http_status < 500, false),
       is_5xx = COALESCE(http_status >= 500 AND http_status < 600, false),
-      is_network_failure = COALESCE(http_status IS NULL OR http_status == 0, true) AND ${spanIsError}`
-    .pipe`EVAL
+      is_network_failure = http_status IS NULL AND ${spanIsError}`.pipe`EVAL
       is_failure = is_4xx OR is_5xx OR is_network_failure,
       ${resultColumn('durationMs')} = CASE(
         ${mobileColumn('spanDuration')} >= 0,
@@ -184,7 +185,8 @@ const spanCluster = () =>
 /**
  * The app's HTTP requests, each once by its trace and span ids, as an SDK can export a span twice:
  * its start as `@timestamp`, its classification, its connection and the cluster it was read from.
- * Spans without a span id are left out, as they can't be told apart.
+ * Spans without a span id are left out, as they can't be told apart. The carrier is kept on cellular
+ * only, as an SDK can report the SIM's carrier on wifi too.
  */
 const requestsPerSpan = (
   filters: MobilePanelFilters,
@@ -199,7 +201,9 @@ const requestsPerSpan = (
       ${resultColumn('host')} = MAX(${resultColumn('host')}),
       ${resultColumn('endpoint')} = MAX(${resultColumn('endpoint')}),
       ${resultColumn('connectionType')} = MAX(${nonEmpty(mobileColumn('networkConnectionType'))}),
-      ${resultColumn('carrier')} = MAX(${nonEmpty(mobileColumn('carrierName'))}),
+      ${resultColumn('carrier')} = MAX(
+        CASE(${mobileColumn('networkConnectionType')} == ${CELLULAR_CONNECTION_TYPE}, ${nonEmpty(mobileColumn('carrierName'))})
+      ),
       has_outcome = MAX(has_outcome),
       is_4xx = MAX(is_4xx),
       is_5xx = MAX(is_5xx),

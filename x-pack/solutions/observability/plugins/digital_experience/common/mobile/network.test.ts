@@ -47,7 +47,7 @@ describe('mobileHttpRequests', () => {
       /CASE\(`attributes\.server\.address` != "", `attributes\.server\.address`, `?url_parts\.domain`?\)/
     );
     expect(query).toMatch(
-      /CASE\(`attributes\.url\.path` != "", `attributes\.url\.path`, CASE\(CASE\(`attributes\.url\.full` != "", `attributes\.url\.full`, NULL\) IS NOT NULL, COALESCE\(`?url_parts\.path`?, ""\)\)\)/
+      /CASE\(`attributes\.url\.path` != "", `attributes\.url\.path`, `?url_parts\.path`?\)/
     );
     expect(query.indexOf('DROP url_parts.*')).toBeGreaterThan(query.indexOf('endpoint_path ='));
   });
@@ -61,11 +61,13 @@ describe('mobileHttpRequests', () => {
 
   it('classifies by status code, with one assertion per class', () => {
     const query = buildQuery();
-    expect(query).toContain('http_status = TO_LONG(`attributes.http.response.status_code`)');
+    expect(query).toContain(
+      'http_status = CASE(TO_LONG(`attributes.http.response.status_code`) != 0, TO_LONG(`attributes.http.response.status_code`))'
+    );
     expect(query).toContain('is_4xx = COALESCE(http_status >= 400 AND http_status < 500, FALSE)');
     expect(query).toContain('is_5xx = COALESCE(http_status >= 500 AND http_status < 600, FALSE)');
     expect(query).toContain(
-      'is_network_failure = (COALESCE(http_status IS NULL OR http_status == 0, TRUE) AND COALESCE(`status.code` == "Error", FALSE))'
+      'is_network_failure = (http_status IS NULL AND COALESCE(`status.code` == "Error", FALSE))'
     );
     expect(query).toContain('is_failure = (is_4xx OR is_5xx OR is_network_failure)');
     expect(query).toContain(
@@ -149,6 +151,12 @@ describe('mobileConnectionsQuery', () => {
       positionOf(query, 'BY connection_type, carrier')
     );
     expect(query).toContain('p95 = PERCENTILE(duration_ms, 95)');
+  });
+
+  it('keeps the carrier on cellular only, so wifi is one row whatever SIM reports it', () => {
+    expect(query).toContain(
+      'carrier = MAX(CASE(`attributes.network.connection.type` == "cell", CASE(`attributes.network.carrier.name` != "", `attributes.network.carrier.name`, NULL)))'
+    );
   });
 
   it('rates the failures over the known outcomes', () => {
