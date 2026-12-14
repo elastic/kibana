@@ -627,4 +627,8 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
+  [
+    '.cyberhaven',
+    lazy(() => import(/* webpackChunkName: "connectorIconCyberhaven" */ './specs/cyberhaven/icon')),
+  ],
 ]);
