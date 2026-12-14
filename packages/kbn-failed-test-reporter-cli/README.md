@@ -154,18 +154,19 @@ know the pipelines:
 
 The numbers are under it, collapsed ("📊 Run counts, day-by-day history and pipelines"):
 
-- a table of the branches (and pipelines judged on their own) and the pull requests it failed on,
-  with the runs it failed in, its latest failing build, and a square per day of the window, oldest
-  first: 🟥 for a day it failed on every attempt, retries included, 🟨 for a day every failure
-  passed on a retry, 🟩 for one it only passed on, ⬜ for one it didn't run on. The days come from
-  `failedDaysAgo`, `ranDaysAgo` and `unrecoveredDaysAgo` in the report's `byBranch[]` and
-  `files[].byPipeline[]`; reports written before those were recorded get no squares, or no 🟨.
-  The branches it ran on without failing follow in a line ("🟢 No failures on `9.5` (84 runs).");
 - a table of its environments, in words ("Stateful, on CI with FIPS", "Serverless Security
   (complete), local simulation on CI", "Stateful, on Elastic Cloud (ECH)"), those it ran on
   without failing marked 🟢. A suite of a framework without Scout targets has none;
-- a table of every pipeline its file ran on, in the report scope or not, with the branches it
-  failed on in each.
+- a table of everywhere it ran, by pipeline and branch, with the runs it failed in, its latest
+  failing build, and a square per day of the window, oldest first: 🟥 for a day it failed on every
+  attempt, retries included, 🟨 for a day every failure passed on a retry, 🟩 for one it only
+  passed on, ⬜ for one it didn't run on. A pipeline of the report scope has a row per branch,
+  those it ran on without failing included, by the counts of the suite's worst test
+  (`byBranch[]`): the pipelines judged together share their rows (`` `kibana-on-merge`,
+  `kibana-batch-testing` · `main` ``), a pipeline judged on its own has its own. The pull requests
+  and every other pipeline have one row each, by the counts of the file (`files[].byPipeline[]`),
+  with the branches it failed on. The days come from `failedDaysAgo`, `ranDaysAgo` and
+  `unrecoveredDaysAgo`; reports written before those were recorded get no squares, or no 🟨.
 
 **Errors** shows the suite's most common error in full and the next ones collapsed, each with its
 share of the failed runs and its latest build: the newest on a pipeline of the report scope when

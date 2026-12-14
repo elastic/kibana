@@ -434,7 +434,7 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(body).toContain('and 1 more flaky test in this file.');
   });
 
-  it('collapses the numbers: the branches and pull requests it failed on, its environments, then every pipeline', () => {
+  it('collapses the numbers: its environments, then everywhere it ran by pipeline and branch', () => {
     const { suite, report } = singleTestReport();
     const body = renderFlakySuiteIssueBody(suite, { report });
     const strip = ['🟥', '🟩', '🟥', '🟥', '🟩', '🟥', '🟥'].join('\u2060');
@@ -443,35 +443,73 @@ describe('renderFlakySuiteIssueBody', () => {
         '<details>',
         '<summary>📊 Run counts, day-by-day history and pipelines</summary>',
         '',
-        '| Branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |',
-        '|---|---|---|---|',
-        // its pull requests are the file's, on the pipeline that builds them
-        '| Pull requests | - | **70**&nbsp;of&nbsp;661&nbsp;(11%) | ' +
-          '[#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |',
-        `| \`main\` | ${strip} | **49**&nbsp;of&nbsp;509&nbsp;(10%) | ` +
-          '[#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |',
-        '',
-        // no retries known: every day it failed on is red
-        "> 🟥 failed · 🟩 no failures · ⬜ didn't run · one square per day, oldest first",
-        '',
         '| Environment | Runs it failed in | Latest failure |',
         '|---|---|---|',
         '| Stateful, on CI | 49&nbsp;of&nbsp;509&nbsp;(10%) | ' +
           '[#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |',
         '| 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |',
         '',
-        '| Pipeline | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |',
+        '| Pipeline · branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |',
         '|---|---|---|---|',
+        // its pull requests are the file's, on the pipeline that builds them
         '| `kibana-pull-request` · `main`, 63 PRs | - | 70&nbsp;of&nbsp;661&nbsp;(11%) | ' +
           '[#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |',
-        '| `kibana-on-merge` · `main` | - | 49&nbsp;of&nbsp;509&nbsp;(10%) | ' +
+        // a pipeline of the report scope has a row per branch, by the counts of the worst test
+        `| \`kibana-on-merge\` · \`main\` | ${strip} | 49&nbsp;of&nbsp;509&nbsp;(10%) | ` +
           '[#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |',
         // a report written before the names and the build were recorded
         '| `kibana-elasticsearch-snapshot-verify` · 1 | - | 1&nbsp;of&nbsp;5&nbsp;(20%) | 9&nbsp;Sep |',
         '',
+        // no retries known: every day it failed on is red
+        "> 🟥 failed · 🟩 no failures · ⬜ didn't run · one square per day, oldest first",
+        '',
         '</details>',
       ].join('\n')
     );
+  });
+
+  it('has one row per branch for the pipelines judged together, and one for a pipeline judged on its own', () => {
+    const [main] = flakyTest().byBranch;
+    const fips = { ...main, pipeline: 'kibana-fips', builds: 14, failedBuilds: 4 };
+    const base = flakyReport(
+      [flakyTest({ byBranch: [main, { ...main, branch: '9.6', failedBuilds: 0 }, fips] })],
+      [
+        {
+          filePath: SUITE_PATH,
+          framework: 'playwright',
+          testIds: [flakyTest().testId],
+          byPipeline: [
+            pipelineStats(),
+            pipelineStats({ pipeline: 'kibana-batch-testing', builds: 6, failedBuilds: 2 }),
+            pipelineStats({ pipeline: 'kibana-fips', builds: 14, failedBuilds: 4 }),
+            pipelineStats({
+              pipeline: 'kibana-elasticsearch-snapshot-verify',
+              builds: 5,
+              failedBuilds: 1,
+            }),
+          ],
+        },
+      ]
+    );
+    const report = {
+      ...base,
+      scope: {
+        ...base.scope,
+        pipelines: ['kibana-on-merge', 'kibana-batch-testing', 'kibana-fips'],
+        judgedTogether: ['kibana-on-merge', 'kibana-batch-testing'],
+      },
+    };
+    const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky, report.files)[0], {
+      report,
+    });
+    const [, pipelines] = body.match(/\| Pipeline · branch \|[^\n]*\n\|[-|]+\n((?:\|[^\n]*\n)+)/)!;
+    expect(pipelines.match(/^\| [^|]+/gm)).toEqual([
+      '| `kibana-on-merge`, `kibana-batch-testing` · `main` ',
+      '| `kibana-fips` · `main` ',
+      // outside the report scope: by pipeline, with the branches it failed on
+      '| `kibana-elasticsearch-snapshot-verify` · `main` ',
+      '| `kibana-on-merge`, `kibana-batch-testing` · `9.6` ',
+    ]);
   });
 
   it('names each environment in words, a pipeline judged on its own apart from the others', () => {
@@ -577,7 +615,7 @@ describe('renderFlakySuiteIssueBody', () => {
     });
     const strip = (squares: string[]) => squares.join('\u2060');
     const pullRequests = strip(['⬜', '⬜', '⬜', '⬜', '🟨', '🟨', '🟩']);
-    expect(body).toContain(`| Pull requests | ${pullRequests} |`);
+    // the file ran on no pipeline judged together that the report knows of: the branch alone
     expect(body).toContain(`| \`main\` | ${strip(['🟨', '🟩', '🟥', '🟨', '🟩', '🟨', '🟥'])} |`);
     expect(body).toContain(
       '> 🟥 failed, even after retries · 🟨 failed, then passed on a retry · 🟩 no failures · ' +
@@ -592,7 +630,7 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(body).toContain('**49 builds** on `main`, on 6 of the last 7 days. ');
   });
 
-  it('names the branches it ran on without failing, and marks the branches it is skipped on', () => {
+  it('has a row for the branches it ran on without failing, and marks the branches it is skipped on', () => {
     const { suite, report } = multiTestReport();
     const skippedOn92 = {
       ...suite,
@@ -605,7 +643,9 @@ describe('renderFlakySuiteIssueBody', () => {
     };
     const body = renderFlakySuiteIssueBody(skippedOn92, { report });
     expect(body).toContain('| `9.2` (skipped) |');
-    expect(body).toContain('\n\n🟢 No failures on `9.1` (58 runs).\n\n> 🟥 failed · ');
+    expect(body).toContain('| `9.1` | - | 0&nbsp;of&nbsp;58 | - |');
+    // no day recorded anywhere, so no squares to explain
+    expect(body).not.toContain('one square per day');
   });
 
   it("shows the suite's most common error in full and the next ones collapsed, merged across tests", () => {
@@ -1285,7 +1325,7 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
         'on 5 of the last 7 days.'
     );
     expect(body).toMatch(
-      /\n\| `kibana-fips` · `main` \| [^|]+ \| \*\*4\*\*&nbsp;of&nbsp;14&nbsp;\(29%\) \|/
+      /\n\| `kibana-fips` · `main` \| [^|]+ \| 4&nbsp;of&nbsp;14&nbsp;\(29%\) \|/
     );
     expect(body).toMatch(/\n\| `main` \| [^|]+ \| 1&nbsp;of&nbsp;509&nbsp;\(<1%\) \|/);
     expect(readFlakySuiteIssueMetadata(body)?.['suite.branches']).toEqual(['main']);

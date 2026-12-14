@@ -20,20 +20,17 @@ They failed in **4 pull requests** and **52 branch builds** (\`main\` 49, \`9.2\
 <details>
 <summary>📊 Run counts, day-by-day history and pipelines</summary>
 
-| Branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
-|---|---|---|---|
-| \`main\` | - | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
-| \`9.2\` | - | **3**&nbsp;of&nbsp;64&nbsp;(5%) | [#12290](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200),&nbsp;7&nbsp;Sep |
-
-🟢 No failures on \`9.1\` (58 runs).
-
-> 🟥 failed · 🟩 no failures · ⬜ didn't run · one square per day, oldest first
-
 | Environment | Runs it failed in | Latest failure |
 |---|---|---|
 | Stateful, on CI | 49&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
 | Serverless Security (complete), on Elastic Cloud (MKI) | 3&nbsp;of&nbsp;64&nbsp;(5%) | 7&nbsp;Sep |
 | 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |
+
+| Pipeline · branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
+|---|---|---|---|
+| \`main\` | - | 49&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| \`9.2\` | - | 3&nbsp;of&nbsp;64&nbsp;(5%) | [#12290](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200),&nbsp;7&nbsp;Sep |
+| \`9.1\` | - | 0&nbsp;of&nbsp;58 | - |
 
 </details>
 
@@ -84,23 +81,18 @@ It failed in **1 pull request** and **49 builds** on \`main\`. All failures are 
 <details>
 <summary>📊 Run counts, day-by-day history and pipelines</summary>
 
-| Branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
-|---|---|---|---|
-| Pull requests | - | **70**&nbsp;of&nbsp;661&nbsp;(11%) | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |
-| \`main\` | 🟥⁠🟩⁠🟥⁠🟥⁠🟩⁠🟥⁠🟥 | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
-
-> 🟥 failed · 🟩 no failures · ⬜ didn't run · one square per day, oldest first
-
 | Environment | Runs it failed in | Latest failure |
 |---|---|---|
 | Stateful, on CI | 49&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
 | 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |
 
-| Pipeline | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
+| Pipeline · branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |
 |---|---|---|---|
 | \`kibana-pull-request\` · \`main\`, 63 PRs | - | 70&nbsp;of&nbsp;661&nbsp;(11%) | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |
-| \`kibana-on-merge\` · \`main\` | - | 49&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| \`kibana-on-merge\` · \`main\` | 🟥⁠🟩⁠🟥⁠🟥⁠🟩⁠🟥⁠🟥 | 49&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
 | \`kibana-elasticsearch-snapshot-verify\` · 1 | - | 1&nbsp;of&nbsp;5&nbsp;(20%) | 9&nbsp;Sep |
+
+> 🟥 failed · 🟩 no failures · ⬜ didn't run · one square per day, oldest first
 
 </details>
 
