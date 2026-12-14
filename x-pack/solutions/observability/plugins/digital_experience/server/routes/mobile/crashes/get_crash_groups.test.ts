@@ -477,26 +477,29 @@ describe('getCrashGroups', () => {
         { range: { times: { gte: START, lt: END, format: 'epoch_millis' } } },
       ])
     );
-    // The first crash and the new check look 30 days back on the whole application, whatever the
-    // page filters, so a group is never new for a device or country it only now reached.
+    // The first crash and the new check look 30 days back on the selected OS, whose builds can
+    // number their releases apart, whatever the other page filters, so a group is never new for a
+    // device or country it only now reached.
     expect(historyRequest.query).toContain('WHERE fingerprint IN ("npe")');
     expect(filtersOf(historyRequest)).toEqual(
       expect.arrayContaining([
         { term: { 'service.name': 'trailmap-android' } },
+        { terms: { 'os.name': ['Android'] } },
         { range: { times: { gte: END - 30 * DAY, lt: END, format: 'epoch_millis' } } },
       ])
     );
-    // The newest release is the sessions' that started in the lookback.
+    // The newest release is the sessions' of the selected OS that started in the lookback.
     expect(filtersOf(latestRequest)).toEqual(
       expect.arrayContaining([
         { term: { 'service.name': 'trailmap-android' } },
+        { terms: { 'os.name': ['Android'] } },
         { range: { start_time: { gte: END - 30 * DAY, lt: END, format: 'epoch_millis' } } },
       ])
     );
     for (const request of [historyRequest, latestRequest]) {
       const filter = JSON.stringify(request.filter);
       expect(filter).toContain('production');
-      expect(filter).not.toMatch(/Android|4\.2\.0|"ES"/);
+      expect(filter).not.toMatch(/4\.2\.0|"ES"/);
     }
   });
 

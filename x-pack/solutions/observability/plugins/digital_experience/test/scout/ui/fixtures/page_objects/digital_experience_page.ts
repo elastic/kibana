@@ -154,6 +154,8 @@ export class DigitalExperiencePage {
   public readonly mobileOverviewTab: Locator;
   public readonly mobileCrashesTab: Locator;
   public readonly mobileCrashGroupLinks: Locator;
+  /** The Crashes tab's prompt once its request answers with no groups. */
+  public readonly mobileCrashesEmpty: Locator;
   public readonly mobileCrashGroupNewBadges: Locator;
   public readonly mobileCrashFlyout: Locator;
   public readonly mobileCrashStacktrace: Locator;
@@ -294,6 +296,7 @@ export class DigitalExperiencePage {
     this.mobileOverviewTab = page.getByTestId('digitalExperienceTab-overview');
     this.mobileCrashesTab = page.getByTestId('digitalExperienceTab-crashes');
     this.mobileCrashGroupLinks = page.getByTestId('digitalExperienceMobileCrashGroup');
+    this.mobileCrashesEmpty = page.getByTestId('digitalExperienceMobileCrashesEmpty');
     this.mobileCrashGroupNewBadges = page.getByTestId('digitalExperienceMobileCrashGroupNew');
     this.mobileCrashFlyout = page.getByTestId('digitalExperienceMobileCrashFlyout');
     this.mobileCrashStacktrace = page.getByTestId('digitalExperienceMobileCrashStacktrace');

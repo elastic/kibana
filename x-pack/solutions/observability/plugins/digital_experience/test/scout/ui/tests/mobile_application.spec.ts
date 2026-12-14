@@ -402,6 +402,10 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
 
       await digitalExperience.submitOverviewKuery('release : "9.9.9"');
       await expect(page).toHaveURL(/crashesKuery=/);
+      // The links also go while the request loads: only the prompt says it answered with none.
+      await expect(digitalExperience.mobileCrashesEmpty).toContainText(
+        'No crash of this application matches the selected environment and filters'
+      );
       await expect(digitalExperience.mobileCrashGroupLinks).toHaveCount(0);
 
       await digitalExperience.mobileOverviewTab.click();
