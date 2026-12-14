@@ -6,11 +6,13 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useEuiTheme } from '@elastic/eui';
+import { EuiLoadingChart, useEuiTheme } from '@elastic/eui';
 import type { DashboardApi, DashboardCreationOptions } from '@kbn/dashboard-plugin/public';
 import { DashboardRenderer } from '@kbn/dashboard-plugin/public';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
+import { useIndices } from '../../../hooks/use_indices';
 import type { TimeRange } from '../../../hooks/use_time_range';
 import { FRUSTRATION_DESCRIPTION } from '../frustration_description';
 import type { FrustrationSessionSource } from '../utils/frustration_esql';
@@ -55,6 +57,7 @@ const usePanels = (
   serviceName: string,
   environment: string,
   sessionSource: FrustrationSessionSource,
+  indices: DigitalExperienceIndices,
   colors: FrustrationColors
 ): { panels: FrustrationPanels } | { error: Error } => {
   const { rage, dead, error } = colors;
@@ -63,14 +66,14 @@ const usePanels = (
     try {
       return {
         panels: buildFrustrationPanels(
-          { serviceName, environment, sessionSource },
+          { serviceName, environment, sessionSource, indices },
           { rage, dead, error }
         ),
       };
     } catch (buildError) {
       return { error: toError(buildError) };
     }
-  }, [serviceName, environment, sessionSource, rage, dead, error]);
+  }, [serviceName, environment, sessionSource, indices, rage, dead, error]);
 };
 
 /**
@@ -102,7 +105,8 @@ export function FrustrationDashboard({
   const publishedForRef = useRef<string | undefined>();
 
   const { danger, warning, accent } = euiTheme.colors;
-  const result = usePanels(serviceName, environment ?? '', sessionSource, {
+  const { indices, isLoading: isIndicesLoading } = useIndices();
+  const result = usePanels(serviceName, environment ?? '', sessionSource, indices, {
     rage: danger,
     dead: warning,
     error: accent,
@@ -113,6 +117,8 @@ export function FrustrationDashboard({
     serviceName,
     environment ?? '',
     sessionSource,
+    indices.logs,
+    indices.browserSessions,
     danger,
     warning,
     accent,
@@ -161,6 +167,12 @@ export function FrustrationDashboard({
     }),
     [panels, rangeFrom, rangeTo, serviceName, environment, sessionSource]
   );
+
+  // The panels' queries embed the indices, so the dashboard waits for them instead of being
+  // mounted on this cluster's alone and again once the remote clusters arrive.
+  if (isIndicesLoading) {
+    return <EuiLoadingChart size="l" />;
+  }
 
   if (buildError || !panels) {
     return (

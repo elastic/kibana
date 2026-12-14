@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { generateKeyPairSync, webcrypto } from 'crypto';
+import { webcrypto } from 'crypto';
 import { Readable } from 'stream';
 import axios from 'axios';
 import type {
@@ -18,7 +18,6 @@ import type {
 } from '@kbn/connector-emulate';
 import { createEmulatorFetch, issueAccessToken } from '@kbn/connector-emulate';
 import type { Logger } from '@kbn/logging';
-import { z } from '@kbn/zod/v4';
 import { authTypeSpecs } from '../../../server';
 import type {
   ActionContext,
@@ -27,8 +26,12 @@ import type {
   NormalizedAuthType,
 } from '../../connector_spec';
 import { getSchemaForAuthType } from '../../lib';
+import { sampleAuthSecrets } from '../sample_auth_secrets';
 import type { FieldUse } from './field_use';
 import { markReturned, recordSentFields, trackFieldUse } from './field_use';
+import { trackGraphQLFieldUse } from './graphql_field_use';
+import { isGraphQLOperation, matchedOperationOf } from './matched_operation';
+import { recordedActionsOf } from './recorded_actions';
 
 export interface ContractContextOptions extends EmulatorOptions {
   readonly connector: ConnectorSpec;
@@ -65,30 +68,6 @@ const findAuthType = (id: string): NormalizedAuthType => {
   return authType as NormalizedAuthType;
 };
 
-let privateKey: string | undefined;
-
-// A key auth types can sign with, generated once, as the mock accepts any signature.
-const samplePrivateKey = (): string => {
-  privateKey ??= generateKeyPairSync('rsa', {
-    modulusLength: 2048,
-    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-    publicKeyEncoding: { type: 'spki', format: 'pem' },
-  }).privateKey;
-  return privateKey;
-};
-
-const sampleServiceAccountJson = (): string =>
-  JSON.stringify({
-    type: 'service_account',
-    project_id: 'contract-mock',
-    private_key_id: 'contract-mock',
-    private_key: samplePrivateKey(),
-    client_email: 'contract-mock@contract-mock.iam.gserviceaccount.com',
-    client_id: 'contract-mock',
-    auth_uri: 'https://accounts.google.com/o/oauth2/auth',
-    token_uri: 'https://oauth2.googleapis.com/token',
-  });
-
 const FORM_BOUNDARY = 'contract-mock-boundary';
 
 // The http adapter sends FormData as multipart; axios' fetch adapter would label it
@@ -113,58 +92,6 @@ const toMultipart = async (form: FormData): Promise<Buffer> => {
   return Buffer.concat(parts);
 };
 
-// Secrets whose schema takes any string, but that auth types decode.
-const DECODED_PLACEHOLDERS: Readonly<Record<string, () => string>> = {
-  serviceAccountJson: sampleServiceAccountJson,
-  accountKey: () => Buffer.from('contract-mock-accountKey').toString('base64'),
-};
-
-const placeholdersFor = (key: string): readonly string[] => [
-  ...(key in DECODED_PLACEHOLDERS ? [DECODED_PLACEHOLDERS[key]()] : []),
-  `contract-mock-${key}`,
-  'https://contract-mock.invalid/',
-  // For schemas that fix the path of a URL, such as ThreatQ's `/api/token`.
-  'https://contract-mock.invalid/api/token',
-  // For schemas that fix the host and path of a URL, such as PingOne's token URL.
-  'https://auth.pingone.com/00000000-0000-4000-8000-000000000000/as/token',
-  // OneLogin's token URL, on the account's own subdomain.
-  'https://contract-mock.onelogin.com/auth/oauth2/v2/token',
-  // For schemas that fix the login domain and path of a URL, such as Zscaler's token URL.
-  'https://contract-mock.zslogin.net/oauth2/v1/token',
-  'contract-mock@example.com',
-  samplePrivateKey(),
-];
-
-const toSecrets = (
-  schema: z.ZodObject,
-  provided: Readonly<Record<string, unknown>>
-): Record<string, unknown> => {
-  const secrets: Record<string, unknown> = { ...provided };
-  for (const [key, field] of Object.entries(schema.shape)) {
-    if (key in secrets) {
-      continue;
-    }
-    const fallback = field.safeParse(undefined);
-    if (fallback.success && fallback.data !== undefined) {
-      secrets[key] = fallback.data;
-      continue;
-    }
-    // A sampled scope would be scope checked, though nobody configured it; left out, the auth
-    // type requests its own default, as it would in Kibana.
-    if (key === 'scope' && fallback.success) {
-      continue;
-    }
-    const options = field instanceof z.ZodEnum ? field.options : [];
-    const placeholder = [...options, ...placeholdersFor(key)].find(
-      (value) => field.safeParse(value).success
-    );
-    if (placeholder !== undefined) {
-      secrets[key] = placeholder;
-    }
-  }
-  return schema.parse(secrets);
-};
-
 // Axios sends JSON bodies as strings; other bodies have no fields to record.
 const parseJsonBody = (data: unknown): unknown => {
   if (typeof data !== 'string') {
@@ -175,6 +102,20 @@ const parseJsonBody = (data: unknown): unknown => {
   } catch {
     return undefined;
   }
+};
+
+// A GraphQL request carries its query in the body of a POST, and in the URL of a GET, with the
+// variables as JSON.
+const graphQLRequestOf = (method: string | undefined, body: unknown, url: URL): unknown => {
+  if (method?.toLowerCase() !== 'get') {
+    return body;
+  }
+  const variables = url.searchParams.get('variables');
+  return {
+    query: url.searchParams.get('query') ?? undefined,
+    operationName: url.searchParams.get('operationName') ?? undefined,
+    variables: variables === null ? undefined : parseJsonBody(variables),
+  };
 };
 
 // Not a jest mock, so the vendor API recorder can run outside jest.
@@ -223,6 +164,39 @@ const holdWeakly = (target: Emulator): typeof fetch => {
     return held.fetch(input, init);
   };
 };
+
+// AWS STS speaks the awsQuery protocol, which the mock has no spec model for. AssumeRole only
+// authenticates the run, like a token request, so it is answered here rather than recorded.
+const STS_HOST_PATTERN = /^sts(\.[a-z0-9-]+)?\.amazonaws\.com$/;
+const STS_ASSUME_ROLE_RESPONSE = `<AssumeRoleResponse><AssumeRoleResult><Credentials>
+  <AccessKeyId>ASIACONTRACTMOCK</AccessKeyId>
+  <SecretAccessKey>contract-mock-temporary-secret</SecretAccessKey>
+  <SessionToken>contract-mock-session-token</SessionToken>
+  <Expiration>2999-01-01T00:00:00Z</Expiration>
+</Credentials></AssumeRoleResult></AssumeRoleResponse>`;
+
+// STS takes its action in the form body, so only an AssumeRole request gets the canned answer; any other
+// STS call goes on to the mock like every other request.
+const isAssumeRole = async (
+  input: Request | string | URL,
+  init?: RequestInit
+): Promise<boolean> => {
+  const body = input instanceof Request ? await input.clone().text() : init?.body;
+  return typeof body === 'string' && new URLSearchParams(body).get('Action') === 'AssumeRole';
+};
+
+const withStsAssumeRole =
+  (next: typeof fetch): typeof fetch =>
+  async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (STS_HOST_PATTERN.test(new URL(url).hostname) && (await isAssumeRole(input, init))) {
+      return new Response(STS_ASSUME_ROLE_RESPONSE, {
+        status: 200,
+        headers: { 'content-type': 'text/xml' },
+      });
+    }
+    return next(input, init);
+  };
 
 let guards = 0;
 let globalFetch: typeof fetch | undefined;
@@ -287,12 +261,12 @@ export const createContractContext = async ({
     throw new Error(`${connector.metadata.id} has no auth type ${authType}`);
   }
   const { id, schema } = getSchemaForAuthType(definition);
-  const authSecrets = toSecrets(schema, { ...secrets, authType: id });
+  const authSecrets = sampleAuthSecrets(schema, { ...secrets, authType: id });
 
   const streamed = new WeakSet<object>();
   const client = axios.create({
     adapter: 'fetch',
-    env: { fetch: holdWeakly(mock) },
+    env: { fetch: withStsAssumeRole(holdWeakly(mock)) },
   });
   // Registered first, so it runs after the interceptors that connectors add.
   client.interceptors.request.use(async (requestConfig) => {
@@ -316,10 +290,25 @@ export const createContractContext = async ({
       return response;
     }
     // The operation this very request matched, recorded while it was in flight.
-    const matched =
-      response.request instanceof Request ? matchedOf.get(response.request) : undefined;
-    if (!matched || !('method' in matched)) {
+    const matched = matchedOperationOf(
+      response.request instanceof Request ? matchedOf.get(response.request) : undefined
+    );
+    if (!matched) {
       return response;
+    }
+    // A GraphQL response answers each root field the query selects, under its alias.
+    if (isGraphQLOperation(matched)) {
+      const request = graphQLRequestOf(
+        response.config.method,
+        parseJsonBody(response.config.data),
+        new URL(client.getUri(response.config))
+      );
+      return {
+        ...response,
+        data: trackGraphQLFieldUse(response.data, request, (field) =>
+          trackFields({ ...field, source: matched.source })
+        ),
+      };
     }
     const use = trackFields(matched);
     recordSentFields(parseJsonBody(response.config.data), use);
@@ -350,7 +339,7 @@ export const createContractContext = async ({
   };
 
   const runAction = async (name: string, input: unknown): Promise<unknown> => {
-    const action = connector.actions[name];
+    const action = recordedActionsOf(connector)[name];
     if (!action) {
       throw new Error(`${connector.metadata.id} has no action ${name}`);
     }

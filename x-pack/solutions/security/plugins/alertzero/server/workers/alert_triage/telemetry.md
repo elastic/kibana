@@ -25,7 +25,7 @@ The items are the batch's alerts: `candidates_found` is the alerts in the batch,
 - `degraded_partial`: some alerts have no verdict (`degraded_reason: missing_data`).
 - `produced`: every alert has a verdict.
 
-A batch that fails (Alert Analysis turned off, no alert loaded, a failed classification, a closure review that ended without a decision) never reaches its reports. The engine's failed-run event covers it.
+A batch that fails (no alert loaded, a failed classification, a closure review that ended without a decision) never reaches its reports. The engine's failed-run event covers it.
 
 ## Closes
 
@@ -88,7 +88,7 @@ Emitted by the Alert Triage closure review once its proposal has settled and the
 | Field | Type | Required | Description |
 |---|---|---|---|
 | envelope | | | See [the envelope](../../telemetry/README.md#the-envelope) |
-| `outcome` | keyword | yes | `approved`, `dismissed`, `expired` or `unknown` (any other gate state, which leaves the Investigation open) |
+| `outcome` | keyword | yes | `approved`, `dismissed`, `expired` (nobody decided by the deadline), `aborted` (the gate stopped before the deadline, with no decision) or `unknown` (any other gate state, which leaves the Investigation open) |
 | `alerts_proposed` | long | yes | Alerts the closure proposal covered |
 | `alerts_retag_failed` | long | yes | Alerts a dismissal could not re-tag from `az:false_positive`, `0` on any other outcome |
 | `revisions` | long | yes | Revisions the proposal reached when it settled, counting the first as `1`. More than `1` means alerts joined it |

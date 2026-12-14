@@ -15,6 +15,7 @@ import type { ConnectorSpec } from '../../../connector_spec';
 import type { ActionDrift, ConnectorDrift, DetectDriftOptions, SpecChange } from './detect_drift';
 import { classifyChange, detectDrift, reviewOfChange } from './detect_drift';
 import type { OasdiffEntry } from './run_oasdiff';
+import { renderDriftIssue } from './drift_issue';
 import { updateVendorApi } from '../record/update_vendor_api';
 
 const BASE = 'https://api.example.com';
@@ -24,6 +25,7 @@ const specYaml = ({
   version = '1.0',
   itemsPath = '/items',
   itemProperties = '{ name: { type: string } }',
+  conflict = false,
 } = {}) => `
 openapi: 3.0.3
 info: { title: Example, version: '${version}' }
@@ -39,6 +41,7 @@ paths:
               schema:
                 type: object
                 properties: ${itemProperties}
+${conflict ? "        '409': { description: conflict }" : ''}
 `;
 
 const connector: ConnectorSpec = {
@@ -59,6 +62,27 @@ const connector: ConnectorSpec = {
     },
   },
 };
+
+// Returns a result instead of throwing when the vendor answers with this status.
+const swallowing = (status: number): ConnectorSpec => ({
+  ...connector,
+  actions: {
+    getItems: {
+      scope: 'read',
+      input: z.object({}),
+      handler: async ({ client }) => {
+        try {
+          return (await client.get(`${BASE}/items`)).data;
+        } catch (error) {
+          if ((error as { response?: { status?: number } }).response?.status === status) {
+            return { conflict: true };
+          }
+          throw error;
+        }
+      },
+    },
+  },
+});
 
 const entry = (id: string, level: number): OasdiffEntry => ({
   id,
@@ -141,6 +165,14 @@ describe('detectDrift', () => {
           fieldChanges: [],
         },
       ],
+      coverage: {
+        trackedActions: 1,
+        totalActions: 1,
+        followingSources: ['main'],
+        capturedSources: [],
+        pinnedSources: [],
+        unmatchedRequests: 0,
+      },
       otherProblems: { snapshot: [], latest: [] },
       staleCorrections: [],
     });
@@ -392,6 +424,73 @@ actions:
     expect(drift.actions?.[0].fieldUse?.['main GET /items']).toMatchObject({ sent: ['?limit'] });
   });
 
+  it('compares GraphQL schemas by the fields the actions use', async () => {
+    const GRAPHQL = 'https://api.example.com/graphql';
+    const SCHEMA_URL = 'https://api.example.com/schema.graphql';
+    const schema = (item: string) =>
+      `type Query { items: [Item!]! }\ntype Item { id: ID!, ${item} }`;
+    const lister: ConnectorSpec = {
+      ...connector,
+      actions: {
+        listNames: {
+          scope: 'read',
+          input: z.object({}),
+          handler: async ({ client }) => {
+            const { data } = await client.post(GRAPHQL, { query: '{ items { name } }' });
+            return data.data.items.map(({ name }: { name: string }) => name);
+          },
+        },
+      },
+    };
+    const graphqlDirectory = path.join(directory, 'graphql');
+    await fs.mkdir(graphqlDirectory);
+    documents[SCHEMA_URL] = schema('name: String!, size: Int');
+    await updateVendorApi({
+      connector: lister,
+      directory: graphqlDirectory,
+      sources: { api: SCHEMA_URL },
+      formats: { api: 'graphql' },
+      endpoints: { api: [GRAPHQL] },
+      fetchText: async (url) => documents[url],
+      now: () => new Date('2026-10-07T12:00:00.000Z'),
+      log: { info: () => {}, warning: () => {} },
+    });
+    documents[SCHEMA_URL] = schema('name: String! @deprecated(reason: "use title"), title: String');
+
+    const drift = await detect({
+      connector: lister,
+      directory: graphqlDirectory,
+      folder: 'src/specs/example',
+    });
+
+    expect(diff).not.toHaveBeenCalled();
+    expect(drift).toMatchObject({ verdict: 'healthy', outcome: 'issue' });
+    expect(drift.sources.api).toMatchObject({ status: 'changed' });
+    expect(
+      drift.sources.api.changes?.map(({ kind, id, coordinate }) => `${kind} ${id} ${coordinate}`)
+    ).toEqual([
+      'breaking response-property-removed Item.size',
+      'non-breaking response-optional-property-added Item.title',
+      'deprecation response-property-deprecated Item.name',
+    ]);
+    expect(drift.actions?.[0]).toMatchObject({
+      operations: [{ source: 'api', operation: 'QUERY items', latest: { status: 'present' } }],
+      latestProblems: [],
+      fieldChanges: [{ operation: 'QUERY items', field: 'items/name', changes: ['deprecated'] }],
+      graphqlUse: { 'api QUERY items': { read: ['Item.name'] } },
+    });
+
+    const { title, body } = renderDriftIssue(drift, { owners: [] });
+    expect(title).toBe('[Connectors][Validation] `.example`: 1 action needs attention');
+    expect(body).toContain(
+      '| `listNames` | `QUERY items` | ✅ Passes | ⚠️ Vendor response has changed, including fields Connector reads: `items/name` (deprecated) |'
+    );
+    expect(body).toContain('vendor_api/snapshots/api.graphql');
+    expect(body).toContain(
+      "| `QUERY items` | Response field `Item.title` | `listNames` | No, no action's query selects it |"
+    );
+  });
+
   it('proposes a refresh for a breaking response change to fields no action reads', async () => {
     documents[SPEC_URL] = specYaml({ itemProperties: '{ name: { type: integer } }' });
     diffEntries = [entry('response-property-type-changed', 3)];
@@ -480,6 +579,43 @@ components:
     );
   });
 
+  describe('how the handlers handle responses', () => {
+    const PROBLEM = (status: number) =>
+      `getItems: returned a result for HTTP ${status} from main GET /items`;
+
+    it('is vendor drift when the latest spec declares an error status a handler swallows', async () => {
+      // Only the latest spec declares the 409 the handler returns a result for.
+      documents[SPEC_URL] = specYaml({ conflict: true });
+
+      const drift = await detect({ connector: swallowing(409) });
+
+      expect(drift.snapshotProblems).toEqual([]);
+      expect(drift.latestProblems).toEqual([PROBLEM(409)]);
+      expect(drift.actions?.[0].latestProblems).toEqual([PROBLEM(409)]);
+      expect(drift.verdict).toBe('vendor-drift');
+      expect(drift.outcome).toBe('issue');
+    });
+
+    it('is a Kibana regression when a handler already swallows a failure against the snapshots', async () => {
+      const drift = await detect({ connector: swallowing(500) });
+
+      expect(drift.snapshotProblems).toEqual([PROBLEM(500)]);
+      expect(drift.actions?.[0].snapshotProblems).toEqual([PROBLEM(500)]);
+      expect(drift.verdict).toBe('kibana-regression');
+      expect(drift.outcome).toBe('issue');
+    });
+
+    it('does not count a problem the snapshots have as drift as well', async () => {
+      documents[SPEC_URL] = specYaml({ conflict: true });
+
+      const drift = await detect({ connector: swallowing(500) });
+
+      expect(drift.latestProblems).toEqual([]);
+      expect(drift.actions?.[0].latestProblems).toEqual([]);
+      expect(drift.verdict).toBe('kibana-regression');
+    });
+  });
+
   describe('with a captured source', () => {
     const EXTRA_URL = 'https://specs.example.com/extra.yaml';
     const NOTE = 'The vendor only serves this spec to a request carrying credentials.';
@@ -505,7 +641,7 @@ components:
       }
     };
 
-    it('reports it as pinned without fetching it, so a source only credentials open raises nothing', async () => {
+    it('reports it as captured without fetching it, so a source only credentials open raises nothing', async () => {
       await capture('main');
       const fetchText = jest.fn(async () => {
         throw new Error('401 Unauthorized');
@@ -514,7 +650,7 @@ components:
       const drift = await detect({ fetchText });
 
       expect(fetchText).not.toHaveBeenCalled();
-      expect(drift.sources).toEqual({ main: { status: 'pinned' } });
+      expect(drift.sources).toEqual({ main: { status: 'captured' } });
       expect(drift).toMatchObject({ verdict: 'healthy', outcome: 'none' });
     });
 
@@ -530,9 +666,266 @@ components:
 
       expect(sources).toEqual({
         main: { status: 'unreachable', error: '404 Not Found', url: SPEC_URL },
-        extra: { status: 'pinned' },
+        extra: { status: 'captured' },
       });
       expect(outcome).toBe('issue');
+    });
+  });
+
+  describe('with a source that loads while another does not', () => {
+    const EXTRA_URL = 'https://specs.example.com/v1/extra.yaml';
+    const RELEASES_URL = 'https://specs.example.com/releases';
+
+    beforeEach(async () => {
+      const manifestFile = path.join(directory, 'manifest.json');
+      const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+      manifest.sources.extra = {
+        format: 'openapi',
+        url: EXTRA_URL,
+        fetchedAt: '2026-10-07T12:00:00.000Z',
+        latest: { url: RELEASES_URL, pattern: '/(v\\d+)/' },
+      };
+      await fs.writeFile(manifestFile, JSON.stringify(manifest));
+      documents[EXTRA_URL] = documents[SPEC_URL];
+      delete documents[SPEC_URL];
+    });
+
+    it('reports it as not compared, with its newer-version check', async () => {
+      const { sources, outcome } = await detect();
+
+      expect(sources).toEqual({
+        main: { status: 'unreachable', error: '404 Not Found', url: SPEC_URL },
+        extra: {
+          status: 'not-compared',
+          url: EXTRA_URL,
+          newerVersionError: expect.any(String),
+        },
+      });
+      expect(outcome).toBe('issue');
+    });
+
+    it('reports a newer version of it', async () => {
+      documents[RELEASES_URL] = 'see /v1/ and /v2/';
+
+      const { sources } = await detect();
+
+      expect(sources.extra).toEqual({
+        status: 'not-compared',
+        url: EXTRA_URL,
+        newerVersion: { current: 'v1', latest: 'v2', match: '/v2/' },
+      });
+    });
+  });
+
+  describe('with a source at a fixed URL', () => {
+    const pin = async () => {
+      const manifestFile = path.join(directory, 'manifest.json');
+      const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+      manifest.sources.main = {
+        ...manifest.sources.main,
+        pinned: true,
+        note: 'The vendor publishes a file per release and no URL for the latest.',
+      };
+      await fs.writeFile(manifestFile, JSON.stringify(manifest));
+    };
+
+    it('reports it as unchanged and marks it pinned when it answers with the snapshot', async () => {
+      await pin();
+
+      const { sources, outcome } = await detect();
+
+      expect(sources.main).toMatchObject({ status: 'unchanged', pinned: true, url: SPEC_URL });
+      expect(outcome).toBe('none');
+    });
+
+    it('still reports a change, and a source the vendor removed, marked pinned', async () => {
+      await pin();
+      documents[SPEC_URL] = specYaml({
+        itemProperties: '{ name: { type: string }, color: { type: string } }',
+      });
+
+      expect((await detect()).sources.main).toMatchObject({ status: 'changed', pinned: true });
+
+      delete documents[SPEC_URL];
+
+      expect((await detect()).sources.main).toMatchObject({ status: 'unreachable', pinned: true });
+    });
+
+    it('marks no source that the manifest does not pin', async () => {
+      const { sources } = await detect();
+
+      expect(sources.main).not.toHaveProperty('pinned');
+    });
+  });
+
+  describe('with a page naming the latest version', () => {
+    const VERSIONED_URL = 'https://specs.example.com/v1/openapi.yaml';
+    const RELEASES_URL = 'https://specs.example.com/releases';
+
+    beforeEach(async () => {
+      const manifestFile = path.join(directory, 'manifest.json');
+      const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+      manifest.sources.main = {
+        ...manifest.sources.main,
+        url: VERSIONED_URL,
+        latest: { url: RELEASES_URL, pattern: '/(v\\d+)/' },
+      };
+      await fs.writeFile(manifestFile, JSON.stringify(manifest));
+      documents[VERSIONED_URL] = documents[SPEC_URL];
+    });
+
+    it('reports a higher version than the URL without deciding the outcome', async () => {
+      documents[RELEASES_URL] = 'see /v1/ and /v2/';
+
+      const { sources, outcome } = await detect();
+
+      expect(sources.main).toMatchObject({
+        status: 'unchanged',
+        newerVersion: { current: 'v1', latest: 'v2' },
+      });
+      expect(outcome).toBe('none');
+    });
+
+    it('raises nothing when the URL is at the highest version', async () => {
+      documents[RELEASES_URL] = 'see /v1/';
+
+      const { sources, outcome } = await detect();
+
+      expect(sources.main.newerVersion).toBeUndefined();
+      expect(outcome).toBe('none');
+    });
+
+    it('warns, and opens no issue, when the page cannot be read', async () => {
+      const warnings: string[] = [];
+
+      const { outcome } = await detect({
+        log: { info: () => {}, warning: (warning) => warnings.push(warning) },
+      });
+
+      expect(outcome).toBe('none');
+      expect(warnings).toEqual([
+        expect.stringContaining("couldn't check main for a newer version"),
+      ]);
+    });
+
+    it('records that the page could not be read, so an open issue is not closed', async () => {
+      const { sources } = await detect();
+
+      expect(sources.main.newerVersionError).toEqual(expect.any(String));
+    });
+
+    describe('the newer version', () => {
+      const NEWER_URL = 'https://specs.example.com/v2/openapi.yaml';
+
+      beforeEach(() => {
+        documents[RELEASES_URL] = 'see /v1/ and /v2/';
+      });
+
+      it('validates when the actions pass against it, at the URL with the version replaced', async () => {
+        documents[NEWER_URL] = specYaml({
+          itemProperties: '{ name: { type: string }, color: { type: string } }',
+        });
+
+        const { newer, outcome } = await detect();
+
+        expect(newer).toMatchObject({
+          sources: { main: { current: 'v1', latest: 'v2', url: NEWER_URL } },
+          validates: true,
+          sentByConnector: false,
+        });
+        expect(newer?.drift).toMatchObject({
+          verdict: 'healthy',
+          sources: { main: { status: 'changed', url: NEWER_URL } },
+        });
+        expect(outcome).toBe('none');
+      });
+
+      it('does not validate when the actions break against it', async () => {
+        documents[NEWER_URL] = specYaml({ itemsPath: '/things' });
+
+        const { newer, outcome } = await detect();
+
+        expect(newer).toMatchObject({
+          validates: false,
+          drift: { verdict: 'vendor-drift', outcome: 'issue' },
+        });
+        expect(outcome).toBe('none');
+      });
+
+      it('compares it with the latest spec, so a refresh is not a change of the newer version', async () => {
+        const withColor = specYaml({
+          itemProperties: '{ name: { type: string }, color: { type: string } }',
+        });
+        documents[VERSIONED_URL] = withColor;
+        documents[NEWER_URL] = withColor;
+
+        const { sources, outcome, newer } = await detect();
+
+        expect(sources.main.status).toBe('changed');
+        expect(outcome).toBe('refresh');
+        expect(newer).toMatchObject({
+          validates: true,
+          drift: { sources: { main: { status: 'unchanged' } } },
+        });
+      });
+
+      it('is not checked when the latest specs need an issue already', async () => {
+        documents[VERSIONED_URL] = specYaml({ itemsPath: '/things' });
+        documents[NEWER_URL] = documents[SPEC_URL];
+
+        const { outcome, newer } = await detect();
+
+        expect(outcome).toBe('issue');
+        expect(newer).toMatchObject({
+          validates: false,
+          error: 'Not checked, as the latest specs need an issue first.',
+          sources: { main: { url: NEWER_URL } },
+        });
+        expect(newer?.drift).toBeUndefined();
+      });
+
+      it('is not checked when a latest spec does not load', async () => {
+        delete documents[VERSIONED_URL];
+        documents[NEWER_URL] = documents[SPEC_URL];
+
+        const { newer } = await detect();
+
+        expect(newer).toBeUndefined();
+      });
+
+      it('does not validate when it does not load', async () => {
+        const { newer } = await detect();
+
+        expect(newer).toMatchObject({ validates: false });
+        expect(newer?.error).toContain(`main at ${NEWER_URL} didn't load`);
+        expect(newer?.drift).toBeUndefined();
+      });
+
+      it('notes that the connector sends the version itself, at a URL of its own', async () => {
+        const manifestFile = path.join(directory, 'manifest.json');
+        const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+        const next = 'https://specs.example.com/stable/{version}/openapi.yaml';
+        manifest.sources.main.latest = {
+          ...manifest.sources.main.latest,
+          next,
+          sentByConnector: true,
+        };
+        await fs.writeFile(manifestFile, JSON.stringify(manifest));
+        documents['https://specs.example.com/stable/v2/openapi.yaml'] = documents[VERSIONED_URL];
+
+        const { newer } = await detect();
+
+        expect(newer).toMatchObject({
+          sources: {
+            main: {
+              url: 'https://specs.example.com/stable/v2/openapi.yaml',
+              sentByConnector: true,
+            },
+          },
+          validates: true,
+          sentByConnector: true,
+        });
+      });
     });
   });
 
@@ -712,6 +1105,50 @@ describe('reviewOfChange', () => {
     expect(review('main', change('request-parameter-max-decreased', 'POST /scrape'))).toEqual({
       needsReview: true,
       actions: ['scrape'],
+    });
+  });
+
+  it('reviews a changed GraphQL default for the callers that leave the argument out', () => {
+    const graphqlAction = (name: string, omitted: string[]) =>
+      action(name, 'QUERY items', {
+        graphqlUse: {
+          'main QUERY items': {
+            read: [],
+            passed: [],
+            types: [],
+            selectedFields: [],
+            sent: [],
+            sentTypes: [],
+            sentValues: [],
+            omitted,
+          },
+        },
+      });
+    const healthy: Omit<ConnectorDrift, 'outcome'> = {
+      ...drift,
+      verdict: 'healthy',
+      latestProblems: [],
+      actions: [
+        // Some call of it leaves the argument out, whatever the others send
+        graphqlAction('leavesOut', ['Query.items(limit:)']),
+        // Every call sends it, or never selects the field the default belongs to
+        graphqlAction('sends', []),
+        action('untracked', 'QUERY items', { tracked: false }),
+      ],
+    };
+    const defaultChange: SpecChange = {
+      kind: 'breaking',
+      id: 'request-parameter-default-value-changed',
+      text: 'Query.items(limit:) has changed defaultValue from 100 to 1.',
+      operation: 'QUERY items',
+      coordinate: 'Query.items(limit:)',
+    };
+
+    // A mock accepts either default, so passing proves nothing; one whose calls all send the
+    // argument is not affected
+    expect(reviewOfChange(healthy)('main', defaultChange)).toEqual({
+      needsReview: true,
+      actions: ['leavesOut', 'untracked'],
     });
   });
 
