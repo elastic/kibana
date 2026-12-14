@@ -7,3 +7,6 @@
 
 export const EXTERNAL_SOURCE_NOT_FOUND_DESCRIPTION =
   'Indicates an external source with the given ID does not exist.';
+
+export const EXTERNAL_SOURCE_ALREADY_EXISTS_DESCRIPTION =
+  'Indicates an external source with the given ID already exists.';

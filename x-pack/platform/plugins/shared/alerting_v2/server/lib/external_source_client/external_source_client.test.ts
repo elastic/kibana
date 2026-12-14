@@ -16,6 +16,10 @@ import {
   type ExternalSourceSavedObjectServiceMock,
 } from '../services/external_source_saved_object_service/external_source_saved_object_service.mock';
 import type { ExternalSourceSavedObjectDoc } from '../services/external_source_saved_object_service/types';
+import {
+  createExternalSourceConnectorServiceMock,
+  type ExternalSourceConnectorServiceMock,
+} from '../services/external_source_connector_service/external_source_connector_service.mock';
 import { createLoggerService } from '../services/logger_service/logger_service.mock';
 import { createUserService } from '../services/user_service/user_service.mock';
 import { ExternalSourceClient } from './external_source_client';
@@ -37,7 +41,6 @@ const createData = (
     tags: ['datadog'],
     routing_tags: ['team-a'],
   },
-  connector_id: 'connector-1',
   ...overrides,
 });
 
@@ -75,17 +78,20 @@ const getBoomData = (error: unknown) => (Boom.isBoom(error) ? error.data : undef
 
 describe('ExternalSourceClient', () => {
   let savedObjectService: ExternalSourceSavedObjectServiceMock;
+  let connectorService: ExternalSourceConnectorServiceMock;
   let mockLogger: ReturnType<typeof createLoggerService>['mockLogger'];
   let client: ExternalSourceClient;
 
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(new Date(NOW));
     savedObjectService = createExternalSourceSavedObjectServiceMock();
+    connectorService = createExternalSourceConnectorServiceMock();
     const logger = createLoggerService();
     mockLogger = logger.mockLogger;
     client = new ExternalSourceClient(
       savedObjectService,
       createUserService().userService,
+      connectorService,
       logger.loggerService
     );
   });
@@ -95,10 +101,15 @@ describe('ExternalSourceClient', () => {
   });
 
   describe('createExternalSource', () => {
-    it('stores the attributes and a connector reference, and returns the external source', async () => {
+    it('creates a connector from the type, stores it with the attributes and a connector reference, and returns the external source', async () => {
       savedObjectService.create.mockResolvedValue({ id: 'import-1', version: 'WzEsMV0=' });
 
       const result = await client.createExternalSource({ data: createData({ id: 'import-1' }) });
+
+      expect(connectorService.create).toHaveBeenCalledWith({
+        type: 'datadog',
+        name: 'Datadog production',
+      });
 
       expect(savedObjectService.create).toHaveBeenCalledWith({
         id: 'import-1',
@@ -156,7 +167,7 @@ describe('ExternalSourceClient', () => {
       expect(result.metadata).toEqual({ name: 'Signals only' });
     });
 
-    it('throws EXTERNAL_SOURCE_ALREADY_EXISTS when the id is taken', async () => {
+    it('throws EXTERNAL_SOURCE_ALREADY_EXISTS and deletes the new connector when the id is taken', async () => {
       savedObjectService.create.mockRejectedValue(
         SavedObjectsErrorHelpers.createConflictError(EXTERNAL_SOURCE_SAVED_OBJECT_TYPE, 'import-1')
       );
@@ -164,6 +175,8 @@ describe('ExternalSourceClient', () => {
       const error = await client
         .createExternalSource({ data: createData({ id: 'import-1' }) })
         .catch((e) => e);
+
+      expect(connectorService.delete).toHaveBeenCalledWith('connector-1');
 
       expect(error.output.statusCode).toBe(409);
       expect(getBoomData(error)).toEqual({
@@ -175,7 +188,7 @@ describe('ExternalSourceClient', () => {
     it('throws INVALID_EXTERNAL_SOURCE_DATA when the data fails validation', async () => {
       const error = await client
         .createExternalSource({
-          data: { ...createData(), connector_id: '' },
+          data: { ...createData(), type: 'pagerduty' as never },
         })
         .catch((e) => e);
 
@@ -186,7 +199,33 @@ describe('ExternalSourceClient', () => {
           details: expect.objectContaining({ context: 'create' }),
         })
       );
+      expect(connectorService.create).not.toHaveBeenCalled();
       expect(savedObjectService.create).not.toHaveBeenCalled();
+    });
+
+    it('does not create the external source when the connector cannot be created', async () => {
+      const failure = new Error('Unauthorized to create connectors');
+      connectorService.create.mockRejectedValue(failure);
+
+      await expect(client.createExternalSource({ data: createData() })).rejects.toBe(failure);
+      expect(savedObjectService.create).not.toHaveBeenCalled();
+    });
+
+    it('logs and keeps the saved object error when the new connector cannot be deleted', async () => {
+      const failure = new Error('cluster unavailable');
+      savedObjectService.create.mockRejectedValue(failure);
+      connectorService.delete.mockRejectedValue(new Error('connector delete failed'));
+
+      await expect(client.createExternalSource({ data: createData() })).rejects.toBe(failure);
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          labels: expect.objectContaining({
+            code: ALERTING_LOG_CODES.EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED,
+            connector_id: 'connector-1',
+          }),
+        })
+      );
     });
 
     it('rejects routing tags on a signal external source', async () => {
@@ -463,13 +502,42 @@ describe('ExternalSourceClient', () => {
   });
 
   describe('deleteExternalSource', () => {
-    it('reads and then deletes the external source', async () => {
+    it('reads the external source, deletes it and then deletes its connector', async () => {
       savedObjectService.get.mockResolvedValue(storedDoc());
 
       await client.deleteExternalSource({ id: 'import-1' });
 
       expect(savedObjectService.get).toHaveBeenCalledWith('import-1');
       expect(savedObjectService.delete).toHaveBeenCalledWith({ id: 'import-1' });
+      expect(connectorService.delete).toHaveBeenCalledWith('connector-1');
+    });
+
+    it('keeps the connector when the external source cannot be deleted', async () => {
+      const failure = new Error('cluster unavailable');
+      savedObjectService.get.mockResolvedValue(storedDoc());
+      savedObjectService.delete.mockRejectedValue(failure);
+
+      await expect(client.deleteExternalSource({ id: 'import-1' })).rejects.toBe(failure);
+      expect(connectorService.delete).not.toHaveBeenCalled();
+    });
+
+    it('still deletes the external source and logs when its connector cannot be deleted', async () => {
+      savedObjectService.get.mockResolvedValue(storedDoc());
+      connectorService.delete.mockRejectedValue(new Error('connector delete failed'));
+
+      await client.deleteExternalSource({ id: 'import-1' });
+
+      expect(savedObjectService.delete).toHaveBeenCalledWith({ id: 'import-1' });
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          labels: expect.objectContaining({
+            code: ALERTING_LOG_CODES.EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED,
+            connector_id: 'connector-1',
+            external_source_id: 'import-1',
+          }),
+        })
+      );
     });
 
     it('throws EXTERNAL_SOURCE_NOT_FOUND without deleting when the external source does not exist', async () => {
