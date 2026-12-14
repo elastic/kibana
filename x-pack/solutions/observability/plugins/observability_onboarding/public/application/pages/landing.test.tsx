@@ -256,7 +256,7 @@ const createObservabilityServices = (
 const renderWithFlag = (enabled: boolean | undefined, initialPath: string = '/') => {
   const coreStart = coreMock.createStart();
   coreStart.featureFlags.useBooleanValue.mockImplementation((id, fallback) =>
-    id === IS_ADD_DATA_PAGE_V2_ENABLED ? (enabled ?? fallback) : fallback
+    id === IS_ADD_DATA_PAGE_V2_ENABLED ? enabled ?? fallback : fallback
   );
   createCallApi(coreStart);
   const services = createObservabilityServices(coreStart);
@@ -346,14 +346,41 @@ describe('LandingPage', () => {
     expect(renderWithFlag(false).queryByTestId('addDataPageV2')).not.toBeInTheDocument();
   });
 
-  it('renders the API endpoints section in the V2 layout', () => {
+  it('opens on the All integrations tab, without the endpoints widget', () => {
     const view = renderWithFlag(true);
+    expect(view.getByRole('tab', { name: 'All integrations' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(view.getByRole('tab', { name: 'Endpoints' })).toHaveAttribute('aria-selected', 'false');
+    expect(
+      view.queryByTestId('observabilityOnboardingApiEndpointTab-elasticsearch')
+    ).not.toBeInTheDocument();
+  });
+
+  it('links the Endpoints tab to its own url', () => {
+    const view = renderWithFlag(true);
+    expect(view.getByTestId('observabilityOnboardingAddDataTab-endpoints')).toHaveAttribute(
+      'href',
+      '/endpoints'
+    );
+  });
+
+  it('renders the endpoints widget on the Endpoints tab', () => {
+    const view = renderFlowAtPath(true, '/endpoints');
+    expect(view.getByRole('tab', { name: 'Endpoints' })).toHaveAttribute('aria-selected', 'true');
     expect(
       view.queryByTestId('observabilityOnboardingApiEndpointTab-elasticsearch')
     ).toBeInTheDocument();
     expect(
       view.getByRole('heading', { level: 2, name: 'Connect directly to the endpoint' })
     ).toBeInTheDocument();
+    expect(view.queryByTestId('addDataDocsLinks')).not.toBeInTheDocument();
+  });
+
+  it('shows the V1 page at /endpoints when V2 is off', () => {
+    const view = renderFlowAtPath(false, '/endpoints');
+    expect(view.queryByTestId('onboardingFlowFormStub')).toBeInTheDocument();
   });
 
   it('renders the documentation and support section in the V2 layout', () => {

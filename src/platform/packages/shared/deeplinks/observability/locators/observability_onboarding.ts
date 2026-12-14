@@ -21,14 +21,11 @@ export interface ObservabilityOnboardingLocatorParams extends SerializableRecord
     | 'kubernetes'
     | 'kubernetes-otel'
     | 'otel-logs'
-    | 'firehose';
+    | 'firehose'
+    | 'endpoints';
   category?: 'host' | 'kubernetes' | 'application' | 'cloud';
-  /** Opens the page at a section. `apiEndpoints` scrolls to the managed
-   * ingest endpoint widget and moves keyboard focus to its heading.
-   */
-  section?: 'apiEndpoints';
-  /** With `section: 'apiEndpoints'`, selects this endpoint in the widget.
-   * Without it, the widget opens on its heading with no endpoint implied.
+  /** With `source: 'endpoints'` (the Endpoints tab of Add data), selects this
+   * endpoint. Without it, the tab opens with no endpoint implied.
    */
   endpoint?: 'opentelemetry' | 'prometheus' | 'elasticsearch' | 'supabase' | 'vercel';
 }

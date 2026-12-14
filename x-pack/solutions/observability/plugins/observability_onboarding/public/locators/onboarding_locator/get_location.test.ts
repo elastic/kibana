@@ -69,27 +69,27 @@ describe('getLocation', () => {
     });
   });
 
-  it('should link to the endpoint widget without selecting an endpoint', () => {
-    const result = getLocation({ section: 'apiEndpoints' });
+  it('should link to the Endpoints tab without selecting an endpoint', () => {
+    const result = getLocation({ source: 'endpoints' });
 
     expect(result).toEqual({
       app: PLUGIN_ID,
-      path: '/?section=apiEndpoints',
+      path: '/endpoints',
       state: {},
     });
   });
 
-  it('should link to the endpoint widget with a selected endpoint', () => {
-    const result = getLocation({ section: 'apiEndpoints', endpoint: 'elasticsearch' });
+  it('should link to the Endpoints tab with a selected endpoint', () => {
+    const result = getLocation({ source: 'endpoints', endpoint: 'elasticsearch' });
 
     expect(result).toEqual({
       app: PLUGIN_ID,
-      path: '/?section=apiEndpoints&endpoint=elasticsearch',
+      path: '/endpoints?endpoint=elasticsearch',
       state: {},
     });
   });
 
-  it('should ignore an endpoint without a section', () => {
+  it('should ignore an endpoint outside the Endpoints tab', () => {
     const result = getLocation({ endpoint: 'opentelemetry' });
 
     expect(result).toEqual({

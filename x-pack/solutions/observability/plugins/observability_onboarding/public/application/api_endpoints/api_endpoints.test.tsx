@@ -466,24 +466,19 @@ describe('ApiEndpoints', () => {
       mockUseApiEndpoints.mockReturnValue(threeTabs);
     });
 
-    it('focuses the section heading when the link names the section', () => {
-      renderApiEndpoints('/?section=apiEndpoints');
+    it('selects the first tab when the link names no endpoint', () => {
+      renderApiEndpoints('/endpoints');
 
       expect(
-        screen.getByRole('heading', { name: 'Connect directly to the endpoint' })
-      ).toHaveFocus();
-    });
-
-    it('does not move focus without the section param', () => {
-      renderApiEndpoints('/');
-
+        screen.getByTestId(`observabilityOnboardingApiEndpointTab-${ApiEndpointId.Prometheus}`)
+      ).toHaveAttribute('aria-selected', 'true');
       expect(
-        screen.getByRole('heading', { name: 'Connect directly to the endpoint' })
-      ).not.toHaveFocus();
+        screen.queryByTestId('observabilityOnboardingApiEndpointsDeepLinkUnavailable')
+      ).not.toBeInTheDocument();
     });
 
     it('selects the linked endpoint tab', () => {
-      renderApiEndpoints('/?section=apiEndpoints&endpoint=elasticsearch');
+      renderApiEndpoints('/endpoints?endpoint=elasticsearch');
 
       expect(
         screen.getByTestId(`observabilityOnboardingApiEndpointTab-${ApiEndpointId.Elasticsearch}`)
@@ -491,7 +486,7 @@ describe('ApiEndpoints', () => {
     });
 
     it('selects the tab that lists a linked vendor endpoint', () => {
-      renderApiEndpoints('/?section=apiEndpoints&endpoint=supabase');
+      renderApiEndpoints('/endpoints?endpoint=supabase');
 
       expect(
         screen.getByTestId(`observabilityOnboardingApiEndpointTab-${ApiEndpointId.OpenTelemetry}`)
@@ -499,7 +494,7 @@ describe('ApiEndpoints', () => {
     });
 
     it('explains when the linked endpoint is not available', () => {
-      renderApiEndpoints('/?section=apiEndpoints&endpoint=vercel');
+      renderApiEndpoints('/endpoints?endpoint=vercel');
 
       expect(
         screen.getByTestId('observabilityOnboardingApiEndpointsDeepLinkUnavailable')
@@ -510,7 +505,7 @@ describe('ApiEndpoints', () => {
     });
 
     it('labels the managed _bulk endpoint as the managed bulk endpoint', () => {
-      renderApiEndpoints('/?section=apiEndpoints&endpoint=elasticsearch');
+      renderApiEndpoints('/endpoints?endpoint=elasticsearch');
 
       expect(screen.getByTestId('endpointFieldStub')).toHaveAttribute(
         'data-label',

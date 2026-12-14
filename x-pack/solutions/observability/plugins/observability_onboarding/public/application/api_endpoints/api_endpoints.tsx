@@ -23,7 +23,7 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { ObservabilityOnboardingAppServices } from '../..';
 import { ApiEndpointId } from '../../../common/api_endpoints';
@@ -44,25 +44,25 @@ const API_ENDPOINTS_SECTION_ID = 'apiEndpoints';
 const TITLE_ID = `${API_ENDPOINTS_SECTION_ID}Title`;
 
 /**
- * Reads the deep link params set by the onboarding locator:
- * `?section=apiEndpoints[&endpoint=<id>]`.
+ * Reads the endpoint the onboarding locator asked for, from the Endpoints tab
+ * link: `/endpoints?endpoint=<id>`.
  */
-function useDeepLinkParams() {
+function useRequestedEndpointId() {
   const { search } = useLocation();
-  const params = new URLSearchParams(search);
-  const isSectionRequested = params.get('section') === API_ENDPOINTS_SECTION_ID;
-  return {
-    isSectionRequested,
-    requestedEndpointId: isSectionRequested ? params.get('endpoint') ?? undefined : undefined,
-  };
+  return new URLSearchParams(search).get('endpoint') ?? undefined;
 }
 
 export interface ApiEndpointsProps {
   /** Heading tag for the section title. Defaults to `h3`, V2 passes `h2`. */
   titleTag?: 'h2' | 'h3';
+  /** Rule above the section, separating it from content above. Defaults to `true`. */
+  showTopRule?: boolean;
 }
 
-export const ApiEndpoints = ({ titleTag: TitleTag = 'h3' }: ApiEndpointsProps) => {
+export const ApiEndpoints = ({
+  titleTag: TitleTag = 'h3',
+  showTopRule = true,
+}: ApiEndpointsProps) => {
   const {
     services: { share, application },
   } = useKibana<ObservabilityOnboardingAppServices>();
@@ -81,19 +81,7 @@ export const ApiEndpoints = ({ titleTag: TitleTag = 'h3' }: ApiEndpointsProps) =
   const canCreateApiKey = Boolean(application.capabilities.api_keys?.save);
   const [selectedEndpointId, setSelectedEndpointId] = useState<string | undefined>(undefined);
   const [apiKeysManagementUrl, setApiKeysManagementUrl] = useState<string | undefined>(undefined);
-  const { isSectionRequested, requestedEndpointId } = useDeepLinkParams();
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const hasFocusedFromDeepLink = useRef(false);
-  const hasEndpoints = endpoints.length > 0;
-
-  useEffect(() => {
-    if (!isSectionRequested || !hasEndpoints || hasFocusedFromDeepLink.current) {
-      return;
-    }
-    hasFocusedFromDeepLink.current = true;
-    titleRef.current?.scrollIntoView?.({ block: 'start' });
-    titleRef.current?.focus({ preventScroll: true });
-  }, [isSectionRequested, hasEndpoints]);
+  const requestedEndpointId = useRequestedEndpointId();
 
   useEffect(() => {
     const locator = share.url.locators.get('MANAGEMENT_APP_LOCATOR');
@@ -150,10 +138,10 @@ export const ApiEndpoints = ({ titleTag: TitleTag = 'h3' }: ApiEndpointsProps) =
 
   return (
     <>
-      <EuiHorizontalRule margin="xl" />
+      {showTopRule && <EuiHorizontalRule margin="xl" />}
       <section id={API_ENDPOINTS_SECTION_ID} aria-labelledby={TITLE_ID}>
         <EuiTitle size="s">
-          <TitleTag id={TITLE_ID} ref={titleRef} tabIndex={-1}>
+          <TitleTag id={TITLE_ID}>
             {i18n.translate('xpack.observability_onboarding.apiEndpoints.title', {
               defaultMessage: 'Connect directly to the endpoint',
             })}

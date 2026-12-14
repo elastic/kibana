@@ -16,6 +16,7 @@ import {
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
+import type { EuiPageHeaderProps } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
@@ -24,7 +25,12 @@ import illustrationUrl from './hero_illustration.svg';
 const ILLUSTRATION_WIDTH = 120;
 const HEADER_CONTENT_MIN_HEIGHT = '140px';
 
-export const LandingHeader = () => {
+export interface LandingHeaderProps {
+  /** Page-level tabs, rendered by the page header below the title. */
+  tabs?: EuiPageHeaderProps['tabs'];
+}
+
+export const LandingHeader = ({ tabs }: LandingHeaderProps) => {
   const { euiTheme } = useEuiTheme();
 
   return (
@@ -32,6 +38,7 @@ export const LandingHeader = () => {
       paddingSize="none"
       restrictWidth
       bottomBorder={false}
+      tabs={tabs}
       css={css`
         padding: ${euiTheme.size.l} ${euiTheme.size.xl} 0;
       `}

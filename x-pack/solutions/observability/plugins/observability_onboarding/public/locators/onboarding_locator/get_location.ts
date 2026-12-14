@@ -9,7 +9,7 @@ import type { ObservabilityOnboardingLocatorParams } from '@kbn/deeplinks-observ
 import { PLUGIN_ID } from '../../../common';
 
 export function getLocation(params: ObservabilityOnboardingLocatorParams) {
-  const { source, category, section, endpoint } = params;
+  const { source, category, endpoint } = params;
 
   const query = new URLSearchParams();
 
@@ -17,11 +17,8 @@ export function getLocation(params: ObservabilityOnboardingLocatorParams) {
     query.set('category', category);
   }
 
-  if (section) {
-    query.set('section', section);
-    if (endpoint) {
-      query.set('endpoint', endpoint);
-    }
+  if (source === 'endpoints' && endpoint) {
+    query.set('endpoint', endpoint);
   }
 
   const search = query.toString();
