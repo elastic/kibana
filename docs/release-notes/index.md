@@ -921,21 +921,21 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 
 ### Features and enhancements [kibana-9.5.8-features-enhancements]
 
-**Elastic Agent Builder**:
+#### Elastic Agent Builder [kibana-9.5.8-features-agent-builder]
 * Update the PagerDuty (MCP) connector, available in Agent Builder and Workflows, to support the consolidated `browse_*` and `manage_*` tools that PagerDuty now provides. The connector no longer has its previous read actions. To migrate, refer to [{{kib}} 9.5.8 breaking changes](breaking-changes.md#kibana-9.5.8-breaking-changes) [#306563]({{kib-pull}}306563).
 
-**Data ingestion and {{fleet}}**:
+#### Data ingestion and {{fleet}} [kibana-9.5.8-features-data-ingestion-fleet]
 * Add support for `secret: true` on package variables of `type: yaml`. {{fleet}} stores their values as secrets instead of as plain text in the package policy [#308415]({{kib-pull}}308415).
 
-**{{product.observability}} solution**:
+#### {{product.observability}} solution [kibana-9.5.8-features-observability-solution]
 For the {{product.observability}} 9.5.8 release information, refer to [{{product.observability}} Solution Release Notes](docs-content://release-notes/elastic-observability/index.md).
 
-**{{elastic-sec}} solution**:
+#### {{elastic-sec}} solution [kibana-9.5.8-features-security-solution]
 For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Solution Release Notes](docs-content://release-notes/elastic-security/index.md).
 
 ### Fixes [kibana-9.5.8-fixes]
 
-**Alerting and cases**:
+#### Alerting and cases [kibana-9.5.8-fixes-alerting-and-cases]
 * Fix the rule details page staying empty, with only an `Unable to load rule` error, when you don't have permission to view the rule or the rule isn't found. The page now shows that you don't have permission, or that the rule wasn't found [#310246]({{kib-pull}}310246).
 * Fix one-time maintenance windows that you create through the API without `recurring` getting a second occurrence one year later, and moving to the `upcoming` status, when you unarchive or cancel them [#309244]({{kib-pull}}309244).
 * Fix the `[Elastic Cloud Trial]` prefix missing from the subject of emails that the built-in Elastic email service sends from {{ech}} trial deployments [#307748]({{kib-pull}}307748).
@@ -944,12 +944,12 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 * Fix {{kib}} crashing with an `EPIPE` error when a headless browser that has started exits while {{kib}} is sending it a command [#304934]({{kib-pull}}304934).
 * Fix updating a case with `PATCH /api/cases` accepting a case template that belongs to a different solution. The request now fails with a `400` error when the template doesn't exist or belongs to a different solution [#305937]({{kib-pull}}305937).
 
-**Dashboards and Visualizations**:
+#### Dashboards and Visualizations [kibana-9.5.8-fixes-dashboards-visualizations]
 * Fix ad hoc data views, such as the ones that {{esql}} visualizations create, appearing in the **Data view** list when you add a control [#307355]({{kib-pull}}307355).
 * Fix URL drilldown and TSVB markdown templates failing with a `not defined` or `unknown variable` error when they use block parameters, such as `{{#each items as |item|}}`, or `{{this}}` [#306742]({{kib-pull}}306742).
 * Fix keyboard focus stopping on the document count badge of each option in an options list control, even though screen readers hide the badge [#294203]({{kib-pull}}294203).
 
-**Data ingestion and {{fleet}}**:
+#### Data ingestion and {{fleet}} [kibana-9.5.8-fixes-data-ingestion-fleet]
 * Fix agent policies showing `0` unprivileged agents when agents run unprivileged. The FIPS agent count had the same problem [#309624]({{kib-pull}}309624).
 * Fix duplicating an agent policy not copying its advanced settings, such as the agent logging level, or its `keep_monitoring_alive` and `required_versions` settings [#309923]({{kib-pull}}309923), [#309936]({{kib-pull}}309936).
 * Reject agent policy API requests that set a global data tag with an empty name, with a `400` error [#310062]({{kib-pull}}310062).
@@ -976,31 +976,31 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 * Return a `400` error when a {{fleet}} agent list request sorts by a field that {{fleet}} doesn't support for agents, or when an agent report request exports or sorts on one. Queries that name an unsupported field or use a wildcard in a field name, such as `host*:value`, also return a `400` error on every path that lists agents. Sorting and searching on supported agent fields, wildcard values, and free-text searches work as before [#304105]({{kib-pull}}304105).
 * Limit free-text search in {{fleet}} agent queries to supported agent fields. A search term with no field name, such as `my-host` or `web-*`, no longer matches fields outside the agent mappings, such as `upgrade_details.metadata.reason`. Searches that name a field, and free-text searches on supported fields, return the same results as before [#307032]({{kib-pull}}307032).
 
-**Data management**:
+#### Data management [kibana-9.5.8-fixes-data-management]
 * Fix the Ingest Pipelines processor form crashing when the `if` condition of a processor is a script object. The form now shows the script `source` and keeps `lang` and `params` when you save [#307660]({{kib-pull}}307660).
 
-**Developer tools**:
+#### Developer tools [kibana-9.5.8-fixes-developer-tools]
 * Fix Console suggesting the names of other properties as values when a comment is followed by an indented line in a request body [#303070]({{kib-pull}}303070).
 
-**Discover**:
+#### Discover [kibana-9.5.8-fixes-discover]
 * Stop Discover from reloading the full field list of a data view after every search when a field has conflicting types across indices [#306760]({{kib-pull}}306760).
 
-**{{product.observability}} solution**:
+#### {{product.observability}} solution [kibana-9.5.8-fixes-observability-solution]
 For the {{product.observability}} 9.5.8 release information, refer to [{{product.observability}} Solution Release Notes](docs-content://release-notes/elastic-observability/index.md).
 
-**{{elastic-sec}} solution**:
+#### {{elastic-sec}} solution [kibana-9.5.8-fixes-security-solution]
 For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Solution Release Notes](docs-content://release-notes/elastic-security/index.md).
 
-**{{kib}} platform**:
+#### {{kib}} platform [kibana-9.5.8-fixes-kibana-platform]
 * Fix role saves failing when an index privilege entry has more than 100 index names. Role arrays, such as index names, remote index names, and `run_as` users, now accept up to 1,000 entries [#306413]({{kib-pull}}306413).
 * Fix reindexing indices with large documents, such as `.ml-state-*`, failing in Upgrade Assistant with circuit breaker or memory errors. Upgrade Assistant now lowers the batch size based on the average document size [#306853]({{kib-pull}}306853).
 * Fix Upgrade Assistant treating a reindex as complete when {{es}} ends the `_reindex` task with a top-level error, such as a circuit breaker exception. Upgrade Assistant could then switch aliases to an empty index and delete the original index. The reindex now fails and keeps the original index [#306850]({{kib-pull}}306850).
 
-**Machine learning and {{infer}}**:
+#### Machine learning and {{infer}} [kibana-9.5.8-fixes-machine-learning-inference]
 * Fix Google Vertex AI rejecting requests with a `400` error when a tool or structured-output schema defines a string `const` value without a `type` [#307062]({{kib-pull}}307062).
 * Fix the index data visualizer showing an approximate document count, instead of the exact count, for some data sets of fewer than 100,000 documents [#301594]({{kib-pull}}301594).
 
-**Workflows**:
+#### Workflows [kibana-9.5.8-fixes-workflows]
 * Fix the **Workflows** editor flagging valid Liquid map lookups with a variable key, such as `{{ inputs.payload.rules[ep.rule_id].name }}`, as invalid [#289418]({{kib-pull}}289418).
 * Fix a connector step running a connector whose type doesn't match the step `type`, such as a `slack` step that runs a Server log connector. The step now fails with an error that names both types. When `connector-id` is a name that several connectors share, the step uses the connector whose type matches [#309165]({{kib-pull}}309165).
 
