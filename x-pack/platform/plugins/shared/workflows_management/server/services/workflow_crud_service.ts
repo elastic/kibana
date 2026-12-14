@@ -1288,10 +1288,21 @@ export class WorkflowCrudService {
           validationErrors.push(...yamlResult.validationErrors);
           shouldUpdateScheduler = shouldUpdateScheduler || yamlResult.shouldUpdateScheduler;
         } else if (!workflowYaml) {
-          const fieldResult = applyFieldUpdates(workflow, existingSource);
+          const fieldResult = applyFieldUpdates(workflow, existingSource, {
+            checkSecrets: this.deps.secretsEnabled,
+          });
+          if (fieldResult.patch.yaml !== undefined) {
+            assertGlobalWorkflowUsesNoSecrets({
+              yaml: fieldResult.patch.yaml,
+              spaceId: existingSource.spaceId,
+              secretsEnabled: this.deps.secretsEnabled,
+            });
+          }
           updatedData = { ...updatedData, ...fieldResult.patch };
           validationErrors.length = 0;
           validationErrors.push(...fieldResult.validationErrors);
+          // A workflow made invalid here is switched off: its scheduled tasks must go.
+          shouldUpdateScheduler = shouldUpdateScheduler || fieldResult.patch.valid === false;
         }
 
         const merged: WorkflowProperties = { ...existingSource, ...updatedData };

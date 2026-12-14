@@ -38,26 +38,24 @@ const getGlobalVariablePaths = (text: string): VariablePaths | null => {
   }
 };
 
+/** Whether the paths of a text, or a text that cannot be analyzed, read the `secrets` variable. */
+const readsSecrets = (paths: VariablePaths | null): boolean =>
+  paths ? paths.some(([root]) => root === SECRETS_ROOT) : true;
+
 /**
  * Whether a text reads the `secrets` variable. A text that cannot be analyzed is searched for the
  * word instead, which can find more.
  */
-const usesSecrets = (text: string): boolean => {
+const usesSecrets = (text: string): boolean =>
   // Checked first because almost no text uses secrets, and analyzing one means parsing it.
-  if (!SECRETS_VARIABLE.test(text)) {
-    return false;
-  }
-  const paths = getGlobalVariablePaths(text);
-  return paths ? paths.some(([root]) => root === SECRETS_ROOT) : true;
-};
+  SECRETS_VARIABLE.test(text) && readsSecrets(getGlobalVariablePaths(text));
 
 /**
  * The names a text writes as `secrets.<name>`. A computed name, `secrets[foreach.item]`, or the
  * whole `secrets` names none. A text that cannot be analyzed is searched for the pattern instead,
  * which can find more.
  */
-const findNames = (text: string): string[] => {
-  const paths = getGlobalVariablePaths(text);
+const findNames = (text: string, paths: VariablePaths | null): string[] => {
   const names = paths
     ? paths.flatMap(([root, name]) =>
         root === SECRETS_ROOT && typeof name === 'string' ? [name] : []
@@ -75,13 +73,16 @@ const findNames = (text: string): string[] => {
  *
  * The whole expressions are removed and the rest must use no secret. Splitting the text into
  * expressions instead would be wrong: a quoted string such as `"}}"` ends an expression early.
+ *
+ * The text must use secrets, so when no whole expression is removed the rest does too, without
+ * analyzing the same text again.
  */
 const transformsSecrets = (text: string): boolean => {
   const rest = text.replace(WHOLE_SECRET_OUTPUTS, '');
-  if (usesSecrets(rest)) {
+  if (rest === text || usesSecrets(rest)) {
     return true;
   }
-  return rest !== text && rest.includes(TAG_START);
+  return rest.includes(TAG_START);
 };
 
 export interface SecretsInText {
@@ -92,7 +93,13 @@ export interface SecretsInText {
 }
 
 /** How a text of a workflow uses secrets, or `undefined` when it uses none. */
-export const analyzeSecretsInText = (text: string): SecretsInText | undefined =>
-  usesSecrets(text)
-    ? { names: findNames(text), transformsSecrets: transformsSecrets(text) }
+export const analyzeSecretsInText = (text: string): SecretsInText | undefined => {
+  if (!SECRETS_VARIABLE.test(text)) {
+    return undefined;
+  }
+  // Analyzed once for both the check and the names: analyzing a long text is the cost.
+  const paths = getGlobalVariablePaths(text);
+  return readsSecrets(paths)
+    ? { names: findNames(text, paths), transformsSecrets: transformsSecrets(text) }
     : undefined;
+};

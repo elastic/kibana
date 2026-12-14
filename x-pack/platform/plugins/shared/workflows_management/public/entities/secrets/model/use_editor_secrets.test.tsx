@@ -62,6 +62,27 @@ describe('useEditorSecrets', () => {
     expect(result.current).toEqual({ list: undefined });
   });
 
+  it('gives no list when the secrets fail to refresh, rather than an out of date one', async () => {
+    const services = createServices({ enabled: true, names: ['token'] });
+    services.http.post.mockResolvedValue(createSecretMetadataMock('created'));
+    const silentQueryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+      logger: { log: () => {}, warn: () => {}, error: () => {} },
+    });
+    const { result } = renderHook(
+      () => ({ editorSecrets: useEditorSecrets(), createSecret: useCreateSecret() }),
+      { wrapper: getTestProvider({ services, queryClient: silentQueryClient }) }
+    );
+    await waitFor(() => expect(result.current.editorSecrets?.list).toHaveLength(1));
+
+    services.http.get.mockRejectedValue(new Error('Forbidden'));
+    await act(() =>
+      result.current.createSecret.mutateAsync({ name: 'created', value: 'long-enough-value' })
+    );
+
+    await waitFor(() => expect(result.current.editorSecrets?.list).toBeUndefined());
+  });
+
   it('refreshes after a secret is created', async () => {
     const names = ['token'];
     const services = createServices({ enabled: true, names });

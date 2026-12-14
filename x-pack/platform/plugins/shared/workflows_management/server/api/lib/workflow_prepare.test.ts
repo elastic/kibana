@@ -97,24 +97,26 @@ describe('applyFieldUpdates', () => {
   };
 
   it('returns empty patch when no fields are provided', () => {
-    const { patch, validationErrors } = applyFieldUpdates({}, baseSource);
+    const { patch, validationErrors } = applyFieldUpdates({}, baseSource, { checkSecrets: false });
     expect(patch).toEqual({});
     expect(validationErrors).toEqual([]);
   });
 
   it('patches name and synchronizes YAML', () => {
-    const { patch } = applyFieldUpdates({ name: 'New Name' }, baseSource);
+    const { patch } = applyFieldUpdates({ name: 'New Name' }, baseSource, { checkSecrets: false });
     expect(patch.name).toBe('New Name');
     expect(patch.yaml).toBeDefined();
   });
 
   it('patches description', () => {
-    const { patch } = applyFieldUpdates({ description: 'New desc' }, baseSource);
+    const { patch } = applyFieldUpdates({ description: 'New desc' }, baseSource, {
+      checkSecrets: false,
+    });
     expect(patch.description).toBe('New desc');
   });
 
   it('patches tags', () => {
-    const { patch } = applyFieldUpdates({ tags: ['a', 'b'] }, baseSource);
+    const { patch } = applyFieldUpdates({ tags: ['a', 'b'] }, baseSource, { checkSecrets: false });
     expect(patch.tags).toEqual(['a', 'b']);
   });
 
@@ -135,7 +137,7 @@ describe('applyFieldUpdates', () => {
         tags: definition.tags,
         yaml: stringify(definition),
       };
-      const { patch } = applyFieldUpdates({ tags }, source);
+      const { patch } = applyFieldUpdates({ tags }, source, { checkSecrets: false });
       const updated = { ...source, ...patch };
       expect(updated.tags).toEqual(tags);
       expect(parse(updated.yaml).tags).toEqual(tags);
@@ -155,13 +157,14 @@ describe('applyFieldUpdates', () => {
     };
     const { patch } = applyFieldUpdates(
       { tags: [], enabled: false },
-      { ...baseSource, definition, yaml: stringify(definition) }
+      { ...baseSource, definition, yaml: stringify(definition) },
+      { checkSecrets: false }
     );
     expect(patch.definition).toEqual({ ...definition, tags: [], enabled: false });
   });
 
   it('does not create a definition when updating tags on an invalid workflow', () => {
-    const { patch } = applyFieldUpdates({ tags: [] }, baseSource);
+    const { patch } = applyFieldUpdates({ tags: [] }, baseSource, { checkSecrets: false });
     expect(patch.tags).toEqual([]);
     expect(patch).not.toHaveProperty('definition');
   });
@@ -171,7 +174,7 @@ describe('applyFieldUpdates', () => {
       ...baseSource,
       definition: { name: 'Original', enabled: true, version: '1' } as WorkflowYaml,
     };
-    const { patch } = applyFieldUpdates({ enabled: false }, sourceWithDef);
+    const { patch } = applyFieldUpdates({ enabled: false }, sourceWithDef, { checkSecrets: false });
     expect(patch.enabled).toBe(false);
     expect(patch.definition).toBeDefined();
     expect(patch.definition?.enabled).toBe(false);
@@ -185,7 +188,9 @@ describe('applyFieldUpdates', () => {
       enabled: false,
       definition: { name: 'Original', enabled: false, version: '1' } as WorkflowYaml,
     };
-    const { patch, validationErrors } = applyFieldUpdates({ enabled: true }, sourceWithDefinition);
+    const { patch, validationErrors } = applyFieldUpdates({ enabled: true }, sourceWithDefinition, {
+      checkSecrets: false,
+    });
     expect(patch.enabled).toBe(true);
     expect(patch.definition).toBeDefined();
     expect(patch.definition?.enabled).toBe(true);
@@ -193,14 +198,16 @@ describe('applyFieldUpdates', () => {
   });
 
   it('does not set definition in patch when definition is null', () => {
-    const { patch } = applyFieldUpdates({ enabled: false }, baseSource); // baseSource has definition: null
+    const { patch } = applyFieldUpdates({ enabled: false }, baseSource, { checkSecrets: false }); // baseSource has definition: null
     expect(patch.enabled).toBe(false);
     expect(patch.definition).toBeUndefined();
   });
 
   it('surfaces a validation error and does not rewrite YAML when enabling a workflow without a definition', () => {
     const sourceWithoutDef = { ...baseSource, enabled: false, definition: null };
-    const { patch, validationErrors } = applyFieldUpdates({ enabled: true }, sourceWithoutDef);
+    const { patch, validationErrors } = applyFieldUpdates({ enabled: true }, sourceWithoutDef, {
+      checkSecrets: false,
+    });
     expect(patch.enabled).toBeUndefined();
     expect(patch.yaml).toBeUndefined();
     expect(validationErrors).toEqual([
@@ -210,7 +217,7 @@ describe('applyFieldUpdates', () => {
 
   it('does not update YAML when source has no yaml', () => {
     const sourceNoYaml = { ...baseSource, yaml: '' };
-    const { patch } = applyFieldUpdates({ name: 'New' }, sourceNoYaml);
+    const { patch } = applyFieldUpdates({ name: 'New' }, sourceNoYaml, { checkSecrets: false });
     expect(patch.name).toBe('New');
     expect(patch.yaml).toBeUndefined();
   });

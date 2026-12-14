@@ -115,7 +115,7 @@ describe('snapshot restore completeness', () => {
 
   it('restores enabled state after an enable/disable toggle-only update', async () => {
     const source = await makeSourceDocument(workflowYamlV1);
-    const { patch } = applyFieldUpdates({ enabled: false }, source);
+    const { patch } = applyFieldUpdates({ enabled: false }, source, { checkSecrets: false });
     const afterToggle = { ...source, ...patch };
 
     expect(afterToggle.enabled).toBe(false);
@@ -131,7 +131,9 @@ describe('snapshot restore completeness', () => {
 
   it('restores tags after a tag-only API update without a YAML body', async () => {
     const source = await makeSourceDocument(workflowYamlV1);
-    const { patch } = applyFieldUpdates({ tags: ['team-a', 'security'] }, source);
+    const { patch } = applyFieldUpdates({ tags: ['team-a', 'security'] }, source, {
+      checkSecrets: false,
+    });
     const afterTagUpdate = { ...source, ...patch };
 
     expect(afterTagUpdate.tags).toEqual(['team-a', 'security']);
@@ -147,7 +149,9 @@ describe('snapshot restore completeness', () => {
 
   it('logs yaml-only snapshots that include field-synced metadata', async () => {
     const source = await makeSourceDocument(workflowYamlV1);
-    const { patch } = applyFieldUpdates({ enabled: false, tags: ['restored-tag'] }, source);
+    const { patch } = applyFieldUpdates({ enabled: false, tags: ['restored-tag'] }, source, {
+      checkSecrets: false,
+    });
     const documentAfterWrite = { ...source, ...patch, version: 4 };
 
     const loggedSnapshot = { yaml: documentAfterWrite.yaml };

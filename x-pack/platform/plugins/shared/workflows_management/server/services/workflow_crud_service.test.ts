@@ -3467,12 +3467,14 @@ describe('WorkflowCrudService', () => {
       expect(applyFieldUpdatesSpy).toHaveBeenNthCalledWith(
         1,
         { tags: ['t1', 't2'] },
-        expect.objectContaining({ name: 'Before' })
+        expect.objectContaining({ name: 'Before' }),
+        { checkSecrets: expect.any(Boolean) }
       );
       expect(applyFieldUpdatesSpy).toHaveBeenNthCalledWith(
         2,
         { tags: ['t1', 't2'] },
-        expect.objectContaining({ name: 'Concurrent Name' })
+        expect.objectContaining({ name: 'Concurrent Name' }),
+        { checkSecrets: expect.any(Boolean) }
       );
 
       applyFieldUpdatesSpy.mockRestore();
@@ -6035,7 +6037,48 @@ describe('WorkflowCrudService secrets', () => {
     );
   });
 
+  it.each([
+    { secretsEnabled: true, valid: false, enabled: false },
+    { secretsEnabled: false, valid: true, enabled: true },
+  ])(
+    'stores a field-only update that puts a secret in the description with valid=$valid when secretsEnabled=$secretsEnabled',
+    async ({ secretsEnabled, valid, enabled }) => {
+      const { deps, client } = makeDeps(undefined, { secretsEnabled });
+      client.search.mockResolvedValue(existingWorkflowHits('default'));
+
+      const response = await new WorkflowCrudService(deps).updateWorkflow(
+        'wf-1',
+        { description: '{{ secrets.token }}' },
+        'default',
+        request,
+        { isManaged: false }
+      );
+
+      expect(client.index).toHaveBeenCalledWith(
+        expect.objectContaining({ document: expect.objectContaining({ valid, enabled }) })
+      );
+      expect(response.valid).toBe(valid);
+      expect(response.validationErrors).toHaveLength(valid ? 0 : 1);
+    }
+  );
+
   describe('a workflow shared across all spaces, while secrets are enabled', () => {
+    it('cannot get a secret through a field-only update', async () => {
+      const { deps, client } = makeDeps(undefined, { secretsEnabled: true });
+      client.search.mockResolvedValue(existingWorkflowHits(GLOBAL_WORKFLOW_SPACE_ID));
+
+      await expect(
+        new WorkflowCrudService(deps).updateWorkflow(
+          'wf-1',
+          { description: '{{ secrets.token }}' },
+          GLOBAL_WORKFLOW_SPACE_ID,
+          request,
+          { isManaged: true }
+        )
+      ).rejects.toThrow(WorkflowValidationError);
+      expect(client.index).not.toHaveBeenCalled();
+    });
+
     it('cannot be installed when it uses a secret', async () => {
       const { deps } = makeDeps(undefined, { secretsEnabled: true });
 

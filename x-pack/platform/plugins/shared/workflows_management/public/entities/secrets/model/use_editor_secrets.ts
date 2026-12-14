@@ -19,6 +19,8 @@ export interface EditorSecrets {
 /** The secrets of the space for the editor, or undefined while secrets are disabled. */
 export const useEditorSecrets = (): EditorSecrets | undefined => {
   const enabled = useSecretsEnabled();
-  const { data } = useSecrets({ enabled });
-  return useMemo(() => (enabled ? { list: data?.secrets } : undefined), [enabled, data]);
+  const { data, isSuccess } = useSecrets({ enabled });
+  // A failed refetch keeps the previous data, which may be out of date: names are then not checked.
+  const list = isSuccess ? data.secrets : undefined;
+  return useMemo(() => (enabled ? { list } : undefined), [enabled, list]);
 };
