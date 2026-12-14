@@ -75,7 +75,7 @@ export interface ListCallDetailProps {
   list: ListCallDiagnostics;
 }
 
-/** Browser and server times of one `_list` call, and the status and stats of each probe and query. */
+/** Browser and server times of one `_list` or `_details` call, and the status and stats of each probe and query; the row count only for `_list`. */
 export const ListCallDetail = ({ call, list }: ListCallDetailProps) => {
   const { euiTheme } = useEuiTheme();
   // Below these widths a table would squeeze its labels, so the Elasticsearch table wraps under the timings.
@@ -90,13 +90,13 @@ export const ListCallDetail = ({ call, list }: ListCallDetailProps) => {
   });
   const { browserMs, route, startedAt, status } = call;
   const { timings, queries, probes, rowCount, truncated, unavailableColumns } = list;
-  const unavailable = dedupeUnavailableColumns(unavailableColumns);
+  const unavailable = dedupeUnavailableColumns(unavailableColumns ?? []);
 
   const subtitle = [
     new Date(startedAt).toLocaleTimeString(),
     STATUS_LABELS[status],
     ROUND_TRIP(formatMs(browserMs)),
-    formatCount(rowCount, 'rows'),
+    ...(rowCount === undefined ? [] : [formatCount(rowCount, 'rows')]),
     ...(truncated ? [TRUNCATED] : []),
   ].join(' · ');
 

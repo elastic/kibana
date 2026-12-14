@@ -74,7 +74,7 @@ const workflow = parse(NIGHTSHIFT_INVESTIGATION_WORKFLOW.yaml) as {
 describe('Nightshift investigation workflow', () => {
   it('records the investigation through the agent tools rather than persist steps', () => {
     expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.id).toBe('system-nightshift-investigation');
-    expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.version).toBe(7);
+    expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.version).toBe(8);
     expect(investigation.name).toBe('Nightshift Investigation');
     expect(investigation.steps.map((step) => step.name)).toEqual([
       'resolve_model',
@@ -88,6 +88,10 @@ describe('Nightshift investigation workflow', () => {
       'classify_for_online_evals',
       'start_online_evals',
     ]);
+  });
+
+  it('names the service account on the message, since its Serverless username is an id', () => {
+    expect(requireStep('investigate').with?.author_name).toBe('kibana/nightshift_agent');
   });
 
   describe('trigger context attachment', () => {

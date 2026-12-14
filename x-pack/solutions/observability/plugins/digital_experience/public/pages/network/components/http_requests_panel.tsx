@@ -16,6 +16,7 @@ import { formatDurationMs } from '../../../utils/format_duration';
 import { badgeColumnPreset, metricColumnPreset } from '../../../utils/column_presets';
 import { DataPanel } from '../../../components/data_panel';
 import { TruncatedUrl } from '../../../components/truncated_url';
+import { RequestTraces } from './request_traces';
 
 const TITLE = i18n.translate('xpack.digitalExperience.network.httpRequests.title', {
   defaultMessage: 'HTTP requests',
@@ -23,7 +24,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.network.httpRequests.title
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.network.httpRequests.subtitle', {
   defaultMessage:
-    'The fetch and XHR calls made the most. A failure is an error status or no response.',
+    'The fetch and XHR calls made the most. A failure is an error status or no response. Open the trace of a slow or failed call to see what the backend did; a call whose trace has no backend spans is not linked, and one APM cannot open opens in Discover.',
 });
 
 const METHOD_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.method', {
@@ -48,6 +49,10 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.network.httpReques
 
 const FAILED_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.failed', {
   defaultMessage: 'Failed',
+});
+
+const TRACE_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.trace', {
+  defaultMessage: 'Trace',
 });
 
 /** The requests the browser made the most, by method and URL, with their duration and failures. */
@@ -111,6 +116,17 @@ export function HttpRequestsPanel({
           >
             {`${formatPercent(failedRatio)} (${formatNumber(failedCount)})`}
           </EuiText>
+        );
+      },
+    },
+    {
+      name: TRACE_LABEL,
+      render: ({ slowestRequest, slowestFailedRequest }: HttpRequestGroup) => {
+        return (
+          <RequestTraces
+            slowestRequest={slowestRequest}
+            slowestFailedRequest={slowestFailedRequest}
+          />
         );
       },
     },

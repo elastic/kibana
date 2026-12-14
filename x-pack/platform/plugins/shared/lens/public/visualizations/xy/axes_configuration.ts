@@ -24,7 +24,7 @@ export interface AxisGroupConfiguration {
   series: Array<{ layer: string; accessor: string }>;
 }
 
-export function isFormatterCompatible(
+function isFormatterCompatible(
   formatter1: SerializedFieldFormat,
   formatter2: SerializedFieldFormat
 ) {

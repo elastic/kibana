@@ -17,13 +17,21 @@ import {
   MOBILE_CRASHES_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useQueryParam } from '../../../hooks/use_query_param';
-import { MobileToolbar, useMobileFilters } from '../mobile_overview/mobile_toolbar';
+import { useDateRange } from '../../../hooks/use_date_range';
+import { MobileSummariesCallout } from '../mobile_overview/mobile_summaries_callout';
+import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
+import { useMobileSummariesReady } from '../mobile_overview/use_mobile_summaries_ready';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { CRASH_KIND_LABELS } from './crash_kind_labels';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
 import { MobileCrashGroupsTable } from './mobile_crash_groups_table';
 import { useCrashGroupKind } from './use_crash_group_kind';
 import { useMobileCrashGroups } from './use_mobile_crash_groups';
+
+const SUMMARIES_NOT_READY_BODY = i18n.translate(
+  'xpack.digitalExperience.mobile.crashes.summariesNotReady.body',
+  { defaultMessage: 'The groups show up here as the mobile sessions are built.' }
+);
 
 const KIND_LEGEND = i18n.translate('xpack.digitalExperience.mobile.crashes.kind.legend', {
   defaultMessage: 'Group crashes or freezes',
@@ -73,12 +81,15 @@ export function MobileCrashesTab({
     serviceName,
     kind
   );
-  const { isFiltered, clearFiltersButton } = useMobileFilters();
+  const { isFiltered, clearFiltersButton } = useMobileFilterState('crashes');
+  const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
+  const { start: rangeStart } = useDateRange();
   // In the URL, so a reload or a shared link reopens the group's detail.
   const { value: crashGroup, setValue: setCrashGroup } = useQueryParam('crashGroup');
   const refreshAll = () => {
     kpisState.refresh();
     refresh();
+    refreshSummariesStatus();
   };
 
   const renderContent = () => {
@@ -91,6 +102,19 @@ export function MobileCrashesTab({
           title={labels.loadError}
           error={error}
           onRetry={refresh}
+        />
+      );
+    }
+    const areSummariesReady =
+      summariesStatus === undefined || (summariesStatus.installed && !summariesStatus.rebuilding);
+    // Not built yet: no groups isn't no crashes, and the callout above says so.
+    if (response && response.crashGroups.length === 0 && !areSummariesReady && !isFiltered) {
+      return (
+        <EuiEmptyPrompt
+          data-test-subj="digitalExperienceMobileCrashesSummariesNotReady"
+          iconType="clock"
+          titleSize="s"
+          body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
         />
       );
     }
@@ -119,15 +143,15 @@ export function MobileCrashesTab({
   return (
     <>
       <MobileToolbar
-        kpis={kpisState.kpis}
+        tab="crashes"
         // What crashed, kept while the list refreshes: crashes sent after the range are listed too.
-        releaseOptions={{ buckets: lastResponse?.releases }}
-        osOptions={{ buckets: lastResponse?.osNames }}
-        environmentOptions={{ environments: lastResponse?.environments }}
+        filterOptions={lastResponse?.filterOptions}
+        environments={lastResponse?.environments}
         isLoading={isLoading}
         onRefresh={refreshAll}
       />
       <EuiSpacer size="m" />
+      <MobileSummariesCallout status={summariesStatus} rangeStart={rangeStart} />
       {!error && response?.isPartial && (
         <>
           <KbnWarningCallout

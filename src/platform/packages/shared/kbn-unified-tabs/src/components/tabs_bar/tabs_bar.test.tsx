@@ -8,7 +8,8 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { TabsBar } from './tabs_bar';
 import { TabStatus } from '../../types';
 import { servicesMock } from '../../../__mocks__/services';
@@ -95,6 +96,69 @@ describe('TabsBar', () => {
     expect(onAdd).toHaveBeenCalled();
 
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps non-tab controls outside of the tablist, which owns the tabs via aria-owns', () => {
+    render(
+      <TabsBar
+        tabContentId={tabContentId}
+        items={items}
+        recentlyClosedItems={recentlyClosedItems}
+        selectedItem={items[0]}
+        services={servicesMock}
+        onAdd={onAdd}
+        onLabelEdited={onLabelEdited}
+        onSelect={onSelect}
+        onSelectRecentlyClosed={onSelectRecentlyClosed}
+        onRestoreRecentlyClosedGroup={onRestoreRecentlyClosedGroup}
+        onClearRecentlyClosed={onClearRecentlyClosed}
+        onClose={onClose}
+        onReorder={onReorder}
+        getPreviewData={getPreviewData}
+        getTabMenuItems={() => []}
+        onEBTEvent={onEBTEvent}
+      />
+    );
+
+    const tablist = screen.getByRole('tablist');
+    expect(tablist).toBeEmptyDOMElement();
+
+    const ownedIds = (tablist.getAttribute('aria-owns') ?? '').split(' ');
+    const tabIds = screen.getAllByRole('tab').map((tab) => tab.id);
+    expect(ownedIds).toEqual(tabIds);
+
+    screen.getAllByRole('button', { name: /^Close tab/ }).forEach((button) => {
+      expect(tablist).not.toContainElement(button);
+    });
+  });
+
+  it('moves focus to the selected tab on Escape from the close button of an inactive tab', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <TabsBar
+        tabContentId={tabContentId}
+        items={items}
+        recentlyClosedItems={recentlyClosedItems}
+        selectedItem={items[0]}
+        services={servicesMock}
+        onAdd={onAdd}
+        onLabelEdited={onLabelEdited}
+        onSelect={onSelect}
+        onSelectRecentlyClosed={onSelectRecentlyClosed}
+        onRestoreRecentlyClosedGroup={onRestoreRecentlyClosedGroup}
+        onClearRecentlyClosed={onClearRecentlyClosed}
+        onClose={onClose}
+        onReorder={onReorder}
+        getPreviewData={getPreviewData}
+        onEBTEvent={onEBTEvent}
+      />
+    );
+
+    act(() => screen.getByTestId(`unifiedTabs_closeTabBtn_${items[2].id}`).focus());
+    await user.keyboard('{Escape}');
+
+    expect(screen.getByTestId(`unifiedTabs_selectTabBtn_${items[0].id}`)).toHaveFocus();
   });
 
   it('renders customNewTabButton when provided', () => {

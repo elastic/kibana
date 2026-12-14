@@ -9,6 +9,7 @@ import type { ESQLCallbacks } from '@kbn/esql-types';
 import {
   collectAllSteps,
   collectIgnoredKibanaFetcherOccurrences,
+  DEPRECATED_SETTINGS_TIMEZONE_MESSAGE,
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   validateStepNameUniqueness,
 } from '@kbn/workflows';
@@ -18,7 +19,6 @@ import type { WorkflowDiagnostic } from '@kbn/workflows/types/v1';
 import type { CalledWorkflowOutputs, WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import {
   InvalidYamlSchemaError,
-  InvalidYamlSyntaxError,
   isDynamicValue,
   isRecord,
   parseWorkflowYamlToJSON,
@@ -125,165 +125,207 @@ const withCalledWorkflowOutputs = async (
   }
 };
 
+interface DiagnosticsResult {
+  diagnostics: WorkflowDiagnostic[];
+  notChecked: string[];
+}
+
+// The YAML could not be parsed, or parsed into something that violates the workflow schema.
+const collectParseErrorDiagnostics = (error: Error): WorkflowDiagnostic[] => {
+  if (!(error instanceof InvalidYamlSchemaError)) {
+    return [
+      {
+        severity: 'error',
+        message: error.message,
+        source: 'yaml-syntax',
+        ruleId: 'yamlSyntaxError',
+      },
+    ];
+  }
+  const issues = error.formattedZodError?.issues;
+  if (!issues) {
+    return [
+      { severity: 'error', message: error.message, source: 'schema', ruleId: 'schemaViolation' },
+    ];
+  }
+  return issues.map((issue) => ({
+    severity: 'error',
+    message: issue.message,
+    source: 'schema',
+    path: issue.path as (string | number)[],
+    ruleId: 'schemaViolation',
+  }));
+};
+
+const collectStepNameDiagnostics = (workflow: WorkflowYaml): WorkflowDiagnostic[] => {
+  try {
+    return validateStepNameUniqueness(workflow).errors.map((stepError) => ({
+      severity: 'error',
+      message: stepError.message,
+      source: 'step-name',
+      ruleId: 'duplicateStepName',
+    }));
+  } catch {
+    // Structure too malformed for step name validation
+    return [];
+  }
+};
+
+const collectTriggerDiagnostics = (
+  workflow: WorkflowYaml,
+  triggerDefinitions: ValidateWorkflowYamlOptions['triggerDefinitions']
+): WorkflowDiagnostic[] => {
+  if (!triggerDefinitions) {
+    return [];
+  }
+  return validateTriggers(workflow, triggerDefinitions).errors.map((triggerError) => ({
+    severity: 'error',
+    message: triggerError.message,
+    source: 'trigger',
+    ruleId: 'invalidTriggerCondition',
+  }));
+};
+
+// Compile the parsed definition into its execution graph. The schema can be
+// valid while the graph build rejects an unsupported structure (e.g. nested
+// flow-control inside a parallel branch). Catching it here marks the workflow
+// invalid at create/update time with the actionable message, instead of
+// letting it pass as `valid: true` and crash the run task later (which would
+// surface only an opaque TaskRecoveryError with no step records).
+const buildWorkflowGraph = (
+  workflow: WorkflowYaml
+): { workflowGraph?: WorkflowGraph; diagnostics: WorkflowDiagnostic[] } => {
+  try {
+    return { workflowGraph: WorkflowGraph.fromWorkflowDefinition(workflow), diagnostics: [] };
+  } catch (error) {
+    // The GraphBuildError message already names the offending step, so a plain
+    // diagnostic carries enough context for the author without extending the
+    // diagnostic shape with graph-specific fields.
+    const message =
+      isGraphBuildError(error) || error instanceof Error ? error.message : String(error);
+    return {
+      diagnostics: [{ severity: 'error', message, source: 'graph', ruleId: 'graphBuildError' }],
+    };
+  }
+};
+
+const collectDeprecationDiagnostics = (workflow: WorkflowYaml): WorkflowDiagnostic[] => {
+  const diagnostics: WorkflowDiagnostic[] = collectIgnoredKibanaFetcherOccurrences(
+    workflow.steps
+  ).map((occurrence) => ({
+    severity: 'warning',
+    message: IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
+    source: 'deprecation',
+    path: occurrence.path,
+    ruleId: 'ignoredFetcherSetting',
+  }));
+
+  if (workflow.settings?.timezone !== undefined) {
+    diagnostics.push({
+      severity: 'warning',
+      message: DEPRECATED_SETTINGS_TIMEZONE_MESSAGE,
+      source: 'deprecation',
+      path: ['settings', 'timezone'],
+      ruleId: 'ignoredTimezoneSetting',
+    });
+  }
+  return diagnostics;
+};
+
+const collectVariableValidation = async (
+  yaml: string,
+  workflow: WorkflowYaml,
+  workflowGraph: WorkflowGraph,
+  { variableValidationRegistry, loadCalledWorkflowOutputs }: ValidateWorkflowYamlOptions
+): Promise<DiagnosticsResult> => {
+  if (!variableValidationRegistry) {
+    return { diagnostics: [], notChecked: [] };
+  }
+  const calledWorkflowOutputs = await withCalledWorkflowOutputs(
+    variableValidationRegistry,
+    workflow,
+    loadCalledWorkflowOutputs
+  );
+  const { diagnostics, notCheckedReason } = collectVariableDiagnostics(
+    calledWorkflowOutputs.registry,
+    yaml,
+    workflow,
+    workflowGraph
+  );
+  return {
+    diagnostics,
+    notChecked: [calledWorkflowOutputs.notCheckedReason, notCheckedReason].filter(
+      (reason): reason is string => Boolean(reason)
+    ),
+  };
+};
+
+// Everything that needs a workflow that passed schema validation.
+const collectWorkflowDiagnostics = async (
+  yaml: string,
+  workflow: WorkflowYaml,
+  options: ValidateWorkflowYamlOptions
+): Promise<DiagnosticsResult> => {
+  const { workflowGraph, diagnostics: graphDiagnostics } = buildWorkflowGraph(workflow);
+
+  // Variable validation resolves references against the step graph, so it only
+  // runs once the graph builds. Same guard the editor applies.
+  const variableValidation = workflowGraph
+    ? await collectVariableValidation(yaml, workflow, workflowGraph, options)
+    : { diagnostics: [], notChecked: [] };
+
+  return {
+    diagnostics: [
+      ...collectStepNameDiagnostics(workflow),
+      ...(options.isManaged !== undefined
+        ? collectStepExposureDiagnostics(workflow, options.isManaged)
+        : []),
+      ...collectTriggerDiagnostics(workflow, options.triggerDefinitions),
+      ...graphDiagnostics,
+      ...collectDeprecationDiagnostics(workflow),
+      ...variableValidation.diagnostics,
+    ],
+    notChecked: variableValidation.notChecked,
+  };
+};
+
 export async function validateWorkflowYaml(
   yaml: string,
   zodSchema: z.ZodType,
-  options?: ValidateWorkflowYamlOptions
+  options: ValidateWorkflowYamlOptions = {}
 ): Promise<ValidateWorkflowResponseDto> {
-  const diagnostics: WorkflowDiagnostic[] = [];
-  const notChecked: string[] = [];
-  let parsedWorkflow: WorkflowYaml | undefined;
-
   const parseResult = parseWorkflowYamlToJSON(yaml, zodSchema, {
     connectorParamsSchemaResolver,
   });
 
-  if (!parseResult.success) {
-    const { error } = parseResult;
-
-    if (error instanceof InvalidYamlSyntaxError) {
-      diagnostics.push({
-        severity: 'error',
-        message: error.message,
-        source: 'yaml-syntax',
-        ruleId: 'yamlSyntaxError',
-      });
-    } else if (error instanceof InvalidYamlSchemaError) {
-      if (error.formattedZodError?.issues) {
-        for (const issue of error.formattedZodError.issues) {
-          diagnostics.push({
-            severity: 'error',
-            message: issue.message,
-            source: 'schema',
-            path: issue.path as (string | number)[],
-            ruleId: 'schemaViolation',
-          });
-        }
-      } else {
-        diagnostics.push({
-          severity: 'error',
-          message: error.message,
-          source: 'schema',
-          ruleId: 'schemaViolation',
-        });
-      }
-    } else {
-      diagnostics.push({
-        severity: 'error',
-        message: error.message,
-        source: 'yaml-syntax',
-        ruleId: 'yamlSyntaxError',
-      });
-    }
-  }
-
+  let parsedWorkflow: WorkflowYaml | undefined;
+  let parsed: DiagnosticsResult;
   if (parseResult.success) {
     parsedWorkflow = parseResult.data as unknown as WorkflowYaml;
-
-    try {
-      const stepValidation = validateStepNameUniqueness(parsedWorkflow);
-      for (const stepError of stepValidation.errors) {
-        diagnostics.push({
-          severity: 'error',
-          message: stepError.message,
-          source: 'step-name',
-          ruleId: 'duplicateStepName',
-        });
-      }
-    } catch {
-      // Structure too malformed for step name validation
-    }
-
-    if (options?.isManaged !== undefined) {
-      diagnostics.push(...collectStepExposureDiagnostics(parsedWorkflow, options.isManaged));
-    }
-
-    if (options?.triggerDefinitions) {
-      const triggerValidation = validateTriggers(parsedWorkflow, options.triggerDefinitions);
-      for (const triggerError of triggerValidation.errors) {
-        diagnostics.push({
-          severity: 'error',
-          message: triggerError.message,
-          source: 'trigger',
-          ruleId: 'invalidTriggerCondition',
-        });
-      }
-    }
-
-    // Compile the parsed definition into its execution graph. The schema can be
-    // valid while the graph build rejects an unsupported structure (e.g. nested
-    // flow-control inside a parallel branch). Catching it here marks the workflow
-    // invalid at create/update time with the actionable message, instead of
-    // letting it pass as `valid: true` and crash the run task later (which would
-    // surface only an opaque TaskRecoveryError with no step records).
-    let workflowGraph: WorkflowGraph | undefined;
-    try {
-      workflowGraph = WorkflowGraph.fromWorkflowDefinition(parsedWorkflow);
-    } catch (error) {
-      // The GraphBuildError message already names the offending step, so a plain
-      // diagnostic carries enough context for the author without extending the
-      // diagnostic shape with graph-specific fields.
-      const message =
-        isGraphBuildError(error) || error instanceof Error ? error.message : String(error);
-      diagnostics.push({ severity: 'error', message, source: 'graph', ruleId: 'graphBuildError' });
-    }
-
-    for (const occurrence of collectIgnoredKibanaFetcherOccurrences(parsedWorkflow.steps)) {
-      diagnostics.push({
-        severity: 'warning',
-        message: IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
-        source: 'deprecation',
-        path: occurrence.path,
-        ruleId: 'ignoredFetcherSetting',
-      });
-    }
-
-    // Variable validation resolves references against the step graph, so it only
-    // runs once the graph builds. Same guard the editor applies.
-    if (options?.variableValidationRegistry && workflowGraph) {
-      const calledWorkflowOutputs = await withCalledWorkflowOutputs(
-        options.variableValidationRegistry,
-        parsedWorkflow,
-        options.loadCalledWorkflowOutputs
-      );
-      if (calledWorkflowOutputs.notCheckedReason) {
-        notChecked.push(calledWorkflowOutputs.notCheckedReason);
-      }
-      const variableValidation = collectVariableDiagnostics(
-        calledWorkflowOutputs.registry,
-        yaml,
-        parsedWorkflow,
-        workflowGraph
-      );
-      diagnostics.push(...variableValidation.diagnostics);
-      if (variableValidation.notCheckedReason) {
-        notChecked.push(variableValidation.notCheckedReason);
-      }
-    }
+    parsed = await collectWorkflowDiagnostics(yaml, parsedWorkflow, options);
+  } else {
+    parsed = { diagnostics: collectParseErrorDiagnostics(parseResult.error), notChecked: [] };
   }
 
-  const liquidErrors = validateLiquidTemplate(yaml, parseResult.document);
-  for (const liquidError of liquidErrors) {
-    diagnostics.push({
-      severity: 'error',
-      message: liquidError.message,
-      source: 'liquid',
-      ruleId: 'liquidSyntaxError',
-    });
-  }
+  const liquidDiagnostics: WorkflowDiagnostic[] = validateLiquidTemplate(
+    yaml,
+    parseResult.document
+  ).map((liquidError) => ({
+    severity: 'error',
+    message: liquidError.message,
+    source: 'liquid',
+    ruleId: 'liquidSyntaxError',
+  }));
 
-  if (options?.esqlCallbacks) {
-    const esqlValidation = await collectEsqlDiagnostics(
-      yaml,
-      options.esqlCallbacks,
-      options.esqlMaxSteps
-    );
-    diagnostics.push(...esqlValidation.diagnostics);
-    notChecked.push(...esqlValidation.notChecked);
-  }
+  const esqlValidation = options.esqlCallbacks
+    ? await collectEsqlDiagnostics(yaml, options.esqlCallbacks, options.esqlMaxSteps)
+    : { diagnostics: [], notChecked: [] };
+
+  const diagnostics = [...parsed.diagnostics, ...liquidDiagnostics, ...esqlValidation.diagnostics];
+  const notChecked = [...parsed.notChecked, ...esqlValidation.notChecked];
 
   return {
-    valid: diagnostics.filter((d) => d.severity === 'error').length === 0,
+    valid: diagnostics.every((d) => d.severity !== 'error'),
     diagnostics,
     parsedWorkflow,
     ...(notChecked.length > 0 ? { notChecked } : {}),
