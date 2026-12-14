@@ -27,6 +27,7 @@ describe('Cisco Secure Access connector', () => {
       id: '.cisco_secure_access',
       displayName: 'Cisco Secure Access',
       minimumLicense: 'enterprise',
+      isTechnicalPreview: true,
       supportedFeatureIds: ['agentBuilder', 'workflows'],
     });
   });
