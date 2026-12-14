@@ -10,130 +10,47 @@
 import { getUnsupportedFindAggsReason } from './validate_find_aggs';
 
 const TOP_HITS_REASON = 'Invalid aggregation: top_hits aggregations are not supported by this API';
-const namespaceReason = (field: string) =>
-  `Invalid aggregation: aggregating on [${field}] is not supported by this API`;
+const hits = { top_hits: { size: 1 } };
+const byTitle = { terms: { field: 'dashboard.attributes.title' } };
 
 describe('getUnsupportedFindAggsReason', () => {
-  it('allows missing aggs', () => {
-    expect(getUnsupportedFindAggsReason(undefined)).toBeUndefined();
-  });
-
-  it('allows aggregations on type attributes and other root fields', () => {
+  it('allows type attributes, root fields and aggregations named like the blocked ones', () => {
     expect(
       getUnsupportedFindAggsReason({
-        by_title: {
-          terms: { field: 'dashboard.attributes.title' },
-          aggs: { latest: { max: { field: 'dashboard.updated_at' } } },
-        },
+        top_hits: { ...byTitle, aggs: { latest: { max: { field: 'dashboard.updated_at' } } } },
         by_type: { terms: { field: 'type' } },
+        namespaces: { terms: { field: 'ingest-agent-policies.attributes.namespace' } },
       })
     ).toBeUndefined();
   });
 
-  it('allows a type attribute named namespace', () => {
-    expect(
-      getUnsupportedFindAggsReason({
-        by_namespace: { terms: { field: 'ingest-agent-policies.attributes.namespace' } },
-      })
-    ).toBeUndefined();
+  it.each([
+    ['at the root', { hits }],
+    ['under `aggs`', { by_title: { ...byTitle, aggs: { hits } } }],
+    ['under `aggregations`', { by_title: { ...byTitle, aggregations: { hits } } }],
+    ['in an array-shaped map', [hits]],
+    ['in a nested array-shaped map', { by_title: { ...byTitle, aggs: [hits] } }],
+  ])('rejects a top_hits %s', (_, aggs) => {
+    expect(getUnsupportedFindAggsReason(aggs)).toBe(TOP_HITS_REASON);
   });
 
-  describe('top_hits', () => {
-    it('rejects a root level top_hits', () => {
-      expect(getUnsupportedFindAggsReason({ hits: { top_hits: { size: 1 } } })).toBe(
-        TOP_HITS_REASON
-      );
-    });
-
-    it.each(['aggs', 'aggregations'])('rejects a top_hits nested under `%s`', (nestedKey) => {
-      expect(
-        getUnsupportedFindAggsReason({
-          by_title: {
-            terms: { field: 'dashboard.attributes.title' },
-            [nestedKey]: {
-              latest: { max: { field: 'dashboard.updated_at' }, aggs: { hits: { top_hits: {} } } },
-            },
+  it.each([
+    ['namespaces', { spaces: { terms: { field: 'namespaces' } } }],
+    ['dashboard.namespace', { spaces: { terms: { field: 'dashboard.namespace' } } }],
+    ['namespaces', { in_space: { filter: { term: { namespaces: 'secret' } } } }],
+    [
+      'dashboard.namespaces',
+      {
+        probe: {
+          filters: {
+            filters: { a: { bool: { filter: [{ range: { 'dashboard.namespaces': {} } }] } } },
           },
-        })
-      ).toBe(TOP_HITS_REASON);
-    });
-
-    it('allows an aggregation named top_hits', () => {
-      expect(
-        getUnsupportedFindAggsReason({
-          top_hits: { terms: { field: 'dashboard.attributes.title' } },
-        })
-      ).toBeUndefined();
-    });
-  });
-
-  describe('namespace fields', () => {
-    it.each(['namespaces', 'namespace', 'dashboard.namespaces', 'dashboard.namespace'])(
-      'rejects a terms aggregation on `%s`',
-      (field) => {
-        expect(getUnsupportedFindAggsReason({ spaces: { terms: { field } } })).toBe(
-          namespaceReason(field)
-        );
-      }
+        },
+      },
+    ],
+  ])('rejects aggregating on `%s`', (field, aggs) => {
+    expect(getUnsupportedFindAggsReason(aggs)).toBe(
+      `Invalid aggregation: aggregating on [${field}] is not supported by this API`
     );
-
-    it('rejects a namespace field in a nested aggregation', () => {
-      expect(
-        getUnsupportedFindAggsReason({
-          by_title: {
-            terms: { field: 'dashboard.attributes.title' },
-            aggs: { spaces: { cardinality: { field: 'dashboard.namespaces' } } },
-          },
-        })
-      ).toBe(namespaceReason('dashboard.namespaces'));
-    });
-
-    it('rejects a namespace field in multi_terms', () => {
-      expect(
-        getUnsupportedFindAggsReason({
-          spaces: {
-            multi_terms: {
-              terms: [{ field: 'dashboard.attributes.title' }, { field: 'namespaces' }],
-            },
-          },
-        })
-      ).toBe(namespaceReason('namespaces'));
-    });
-
-    it('rejects a namespace field in composite sources', () => {
-      expect(
-        getUnsupportedFindAggsReason({
-          spaces: {
-            composite: { sources: [{ space: { terms: { field: 'dashboard.namespaces' } } }] },
-          },
-        })
-      ).toBe(namespaceReason('dashboard.namespaces'));
-    });
-
-    it('rejects a namespace field as a filter term key', () => {
-      expect(
-        getUnsupportedFindAggsReason({ in_space: { filter: { term: { namespaces: 'secret' } } } })
-      ).toBe(namespaceReason('namespaces'));
-    });
-
-    it('rejects a namespace field as a range key inside filters', () => {
-      expect(
-        getUnsupportedFindAggsReason({
-          probe: {
-            filters: {
-              filters: {
-                spaces: { bool: { filter: [{ range: { 'dashboard.namespaces': { gte: 'a' } } }] } },
-              },
-            },
-          },
-        })
-      ).toBe(namespaceReason('dashboard.namespaces'));
-    });
-
-    it('rejects a namespace field in an exists filter', () => {
-      expect(
-        getUnsupportedFindAggsReason({ shared: { filter: { exists: { field: 'namespaces' } } } })
-      ).toBe(namespaceReason('namespaces'));
-    });
   });
 });

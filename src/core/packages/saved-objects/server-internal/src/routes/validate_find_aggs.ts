@@ -28,9 +28,13 @@ interface Entry {
 
 const isRecord = (value: unknown): value is JsonRecord => isPlainObject(value);
 
+// The repository reads aggregation maps with `Object.entries`, so an array is a valid map with index keys.
+const isAggMap = (value: unknown): value is JsonRecord | unknown[] =>
+  isRecord(value) || Array.isArray(value);
+
 // Every aggregation body in the tree: the values of the `aggs` map and of any nested `aggs` / `aggregations` maps.
 const collectAggBodies = (aggs: unknown): JsonRecord[] =>
-  isRecord(aggs)
+  isAggMap(aggs)
     ? Object.values(aggs)
         .filter(isRecord)
         .flatMap((body) => [
