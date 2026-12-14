@@ -67,8 +67,16 @@ endpoint/
 │   └── steps/              # find step common definition
 ├── integration_knowledge/  # security.searchIntegrationKnowledge: .integration_knowledge grounding
 ├── policies/               # typed policy reads, change assessment and apply
+├── response_actions/       # response action steps (security.isolateHost), registered on their own flag
+│   ├── isolate_host/       # validate, pre-flight, dispatch and poll for security.isolateHost
+│   ├── poll_settings.ts    # poll policy and attempt ceilings shared by response action steps
+│   └── register_response_action_steps.ts
 └── register_workflow_steps.ts
 ```
+
+Response action steps change host state, so they follow the response action contract (shared
+input/output schemas, status and error codes under `common/.../endpoint/response_actions/`) instead of
+the read-step rules above: one dispatch that is never retried, then a durable poll.
 
 `hosts/` (resolve, diagnostics, inventory counts), `package/` (package status)
 and `configuration_troubleshooting/` (finalize) land with the Automatic

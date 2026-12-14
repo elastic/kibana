@@ -8,10 +8,11 @@
  */
 
 import { parse } from 'yaml';
+import { ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID } from './floor_alert_analysis';
+import FLOOR_ALERT_ANALYSIS_YAML from './floor_alert_analysis.yaml';
 import FLOOR_ALERT_TRIAGE_BATCH_YAML from './floor_alert_triage_batch.yaml';
 import FLOOR_ALERT_TRIAGE_REVIEW_YAML from './floor_alert_triage_review.yaml';
 import { ConcurrencySettingsSchema } from '../../../spec/schema';
-import ALERT_ANALYSIS_YAML from '../alert_analysis/alert_analysis_workflow.yaml';
 
 interface YamlStep {
   name: string;
@@ -41,7 +42,7 @@ const flatten = (steps: YamlStep[]): YamlStep[] =>
 
 const batch = parse(FLOOR_ALERT_TRIAGE_BATCH_YAML) as ParsedWorkflow;
 const review = parse(FLOOR_ALERT_TRIAGE_REVIEW_YAML) as ParsedWorkflow;
-const analysis = parse(ALERT_ANALYSIS_YAML) as ParsedWorkflow;
+const analysis = parse(FLOOR_ALERT_ANALYSIS_YAML) as ParsedWorkflow;
 
 const batchSteps = flatten(batch.steps);
 const stepByName = (name: string) => {
@@ -141,8 +142,8 @@ describe('Alert Triage batch workflow', () => {
     });
   });
 
-  describe('Alert Analysis contract (batch → Alert Analysis)', () => {
-    it('passes only inputs Alert Analysis declares', () => {
+  describe('classification contract (batch → Alert Triage classification)', () => {
+    it('passes only inputs the classification workflow declares', () => {
       const declared = Object.keys(manualInputs(analysis)?.properties ?? {});
       const passed = Object.keys(
         (stepByName('classify_alerts').with?.inputs as Record<string, unknown>) ?? {}
@@ -151,24 +152,39 @@ describe('Alert Triage batch workflow', () => {
       expect(passed.filter((input) => !declared.includes(input))).toEqual([]);
     });
 
-    it('hands it the loaded documents, with auto-close off and the Worker path on', () => {
+    it('hands it the loaded documents, with auto-close off, on the Efficient tier', () => {
       expect(stepByName('classify_alerts').with).toEqual(
         expect.objectContaining({
-          'workflow-id': 'system-security-alert-analysis',
+          'workflow-id': 'system-security-floor-alert-analysis',
           inputs: expect.objectContaining({
             alerts: '${{ steps.load_alerts.output.alerts }}',
             autoCloseEnabled: false,
-            calledByWorker: true,
+            connectorIdByFeature: 'alertzero_efficient',
             autoCloseConfidenceScoreMinThreshold: '${{ inputs.confidence_floor }}',
           }),
         })
       );
     });
-  });
 
-  describe('Alert Analysis standalone backwards compatibility', () => {
-    it('declares no required input, so the alert-trigger path runs with today’s inputs only', () => {
-      expect(manualInputs(analysis)?.required).toBeUndefined();
+    // The copy has no calledByWorker input and rejects undeclared ones, so the run would fail.
+    it('does not send the flag the copy no longer declares', () => {
+      const passed = stepByName('classify_alerts').with?.inputs as Record<string, unknown>;
+      expect(passed).not.toHaveProperty('calledByWorker');
+      expect(manualInputs(analysis)?.properties).not.toHaveProperty('calledByWorker');
+    });
+
+    it('supplies every input the classification workflow requires', () => {
+      const passed = Object.keys(stepByName('classify_alerts').with?.inputs as object);
+      expect(manualInputs(analysis)?.required).toEqual(['alerts']);
+      expect((manualInputs(analysis)?.required ?? []).filter((i) => !passed.includes(i))).toEqual(
+        []
+      );
+    });
+
+    it('calls the managed copy that AlertZero installs, not the standalone workflow', () => {
+      expect(stepByName('classify_alerts').with?.['workflow-id']).toBe(
+        ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID
+      );
     });
   });
 
@@ -213,7 +229,6 @@ describe('Alert Triage batch workflow', () => {
 
     it.each([
       'release_claims_no_alerts',
-      'release_claims_analysis_disabled',
       'release_claims_load_failed',
       'release_claims_classify_failed',
       'release_unverdicted_claims_call',

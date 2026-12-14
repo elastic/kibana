@@ -44,6 +44,8 @@ import {
   useMultipleAgentPolicies,
   useFleetStatus,
   sendCreatePackagePolicyForRq,
+  getSysMonitoringPackageName,
+  useIsOtlpDataOutput,
 } from '../../../../../hooks';
 import {
   getAgentVersionBlockFromError,
@@ -92,15 +94,19 @@ export async function createAgentPolicy({
   packagePolicy,
   newAgentPolicy,
   withSysMonitoring,
+  isOtlpDataOutput = false,
 }: {
   packagePolicy: NewPackagePolicy;
   newAgentPolicy: NewAgentPolicy;
   withSysMonitoring: boolean;
+  isOtlpDataOutput?: boolean;
 }): Promise<AgentPolicy> {
-  // do not create agent policy with system integration if package policy already is for system package
-  const packagePolicyIsSystem = packagePolicy?.package?.name === FLEET_SYSTEM_PACKAGE;
+  // do not create agent policy with system monitoring if the package policy is already for the
+  // system monitoring package (`system`, or the OTel host metrics package with an OTLP data output)
+  const packagePolicyIsSysMonitoring =
+    packagePolicy?.package?.name === getSysMonitoringPackageName(isOtlpDataOutput);
   const resp = await sendCreateAgentPolicy(newAgentPolicy, {
-    withSysMonitoring: withSysMonitoring && !packagePolicyIsSystem,
+    withSysMonitoring: withSysMonitoring && !packagePolicyIsSysMonitoring,
   });
   if (resp.error) {
     throw resp.error;
@@ -117,12 +123,15 @@ export const createAgentPolicyIfNeeded = async ({
   newAgentPolicy,
   packagePolicy,
   packageInfo,
+  isOtlpDataOutput = false,
 }: {
   selectedPolicyTab: SelectedPolicyTab;
   withSysMonitoring: boolean;
   newAgentPolicy: NewAgentPolicy;
   packagePolicy: NewPackagePolicy;
   packageInfo?: PackageInfo;
+  /** With an OTLP data output, Fleet adds the OTel host metrics package instead of `system`. */
+  isOtlpDataOutput?: boolean;
 }): Promise<AgentPolicy | undefined> => {
   if (selectedPolicyTab === SelectedPolicyTab.NEW) {
     // Skip policy creation for agentless as it's done through the managed integrations API, which
@@ -139,7 +148,9 @@ export const createAgentPolicyIfNeeded = async ({
       if (packageInfo && packageInfo.type !== 'input') {
         packagesToPreinstall.push({ name: packageInfo.name, version: packageInfo.version });
       }
-      if (withSysMonitoring) {
+      // With an OTLP data output, agent policy creation installs the OTel host metrics package
+      // instead of `system`, so there is nothing to preinstall for system monitoring
+      if (withSysMonitoring && !isOtlpDataOutput) {
         packagesToPreinstall.push(FLEET_SYSTEM_PACKAGE);
       }
       if (newAgentPolicy.monitoring_enabled?.length ?? 0 > 0) {
@@ -155,6 +166,7 @@ export const createAgentPolicyIfNeeded = async ({
       newAgentPolicy,
       packagePolicy,
       withSysMonitoring,
+      isOtlpDataOutput,
     });
   }
 };
@@ -301,6 +313,9 @@ export function useOnSubmit({
   const confirmForceInstall = useConfirmForceInstall();
   const spaceSettings = useSpaceSettingsContext();
   const { canUseMultipleAgentPolicies } = useMultipleAgentPolicies();
+  const { isOtlpDataOutput, isLoading: isDataOutputLoading } = useIsOtlpDataOutput(
+    newAgentPolicy.data_output_id
+  );
   const varGroups = packageInfo?.var_groups;
 
   // only used to store the resulting policy (package or agentless) once saved
@@ -664,6 +679,10 @@ export function useOnSubmit({
       skipConfirmModal?: boolean;
     } = {}) => {
       if (isIdentityFederationSaveBlocked) return;
+      // The system monitoring package of a new agent policy depends on its data output type
+      if (selectedPolicyTab === SelectedPolicyTab.NEW && withSysMonitoring && isDataOutputLoading) {
+        return;
+      }
 
       setSubmitAttempted(true);
       if (formState === 'VALID' && hasErrors) {
@@ -705,6 +724,7 @@ export function useOnSubmit({
             withSysMonitoring,
             packageInfo,
             selectedPolicyTab,
+            isOtlpDataOutput,
           });
           if (newPolicy) {
             createdPolicy = newPolicy;
@@ -954,6 +974,8 @@ export function useOnSubmit({
       packagePolicy,
       newAgentPolicy,
       withSysMonitoring,
+      isOtlpDataOutput,
+      isDataOutputLoading,
       updatePackagePolicy,
       notifications.toasts,
       docLinks.links.fleet.agentlessIntegrations,
