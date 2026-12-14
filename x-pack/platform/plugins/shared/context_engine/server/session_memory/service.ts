@@ -8,11 +8,14 @@
 import { randomUUID } from 'crypto';
 import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import type { ESQLSearchResponse } from '@kbn/es-types';
+import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
 import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
 import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
+  ListSessionMemoriesInput,
   SearchSessionMemoriesInput,
   SessionMemory,
   SessionMemoryScope,
@@ -68,6 +71,25 @@ const afterCursor = (since: string, after: string | undefined): QueryDslQueryCon
     minimum_should_match: 1,
   },
 });
+
+/**
+ * Lists the live memories in scope, newest first. `INLINE STATS` finds the newest revision of each
+ * id among every revision in scope, in any session, before the tombstone and session checks run.
+ * Running those checks first would bring back an older revision of a forgotten or moved memory.
+ * The whole revision is read from `_source` because `attributes` is a flattened field.
+ */
+const listQuery = (sessionId: string | undefined): string =>
+  [
+    `FROM ${SESSION_MEMORY_DATA_STREAM} METADATA _source`,
+    '| WHERE space == ?space AND user_id == ?user_id',
+    '| INLINE STATS latest = MAX(@timestamp) BY id',
+    `| WHERE @timestamp == latest AND deleted_at IS NULL${
+      sessionId !== undefined ? ' AND session_id == ?session_id' : ''
+    }`,
+    '| SORT @timestamp DESC, id ASC',
+    '| LIMIT ?size',
+    '| KEEP _source',
+  ].join('\n');
 
 /** Whether a revision is the tombstone forget writes. */
 export const isTombstone = (revision: StoredSessionMemory): revision is StoredTombstone =>
@@ -324,6 +346,39 @@ export const createSessionMemoryService = (
         return [toSessionMemory(entry.revision)];
       })
       .slice(0, size);
+  },
+
+  list: async (scope, { sessionId, size }: ListSessionMemoriesInput) => {
+    assertScope(scope);
+    let response: ESQLSearchResponse;
+    try {
+      // A failed shard could hold the newest revision of a memory, so a partial result is an error.
+      response = (await esClient.esql.query({
+        query: listQuery(sessionId),
+        params: [
+          { space: scope.space },
+          { user_id: scope.userId },
+          ...(sessionId !== undefined ? [{ session_id: sessionId }] : []),
+          { size },
+        ],
+        allow_partial_results: false,
+      })) as unknown as ESQLSearchResponse;
+    } catch (error) {
+      // Elasticsearch creates the data stream on the first write. Before that there is nothing to list.
+      if (isEsqlUnknownIndexError(error)) {
+        return [];
+      }
+      throw error;
+    }
+
+    // Two revisions of one memory written in the same millisecond are both its newest. The first wins.
+    const memories = new Map<string, SessionMemory>();
+    for (const [revision] of response.values as Array<[StoredMemoryRevision]>) {
+      if (!memories.has(revision.id)) {
+        memories.set(revision.id, toSessionMemory(revision));
+      }
+    }
+    return [...memories.values()];
   },
 
   hasAny: async (scope, aiIndexId) => {

@@ -10,6 +10,7 @@ import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import {
   ENDPOINT_CONFIGURATION_TROUBLESHOOTING_WORKFLOW_IDS,
   ENDPOINT_KNOWLEDGE_SEARCH_WORKFLOW_ID,
+  ENDPOINT_POLICY_MANAGEMENT_WORKFLOW_IDS,
 } from '@kbn/workflows/managed';
 import type { ManagedWorkflowId, TemplatedManagedWorkflowId } from '@kbn/workflows/managed';
 import type { ExperimentalFeatures } from '../../../common/experimental_features';
@@ -17,7 +18,7 @@ import type { SecurityManagedWorkflowsClient } from '../managed_workflows';
 
 export type EndpointWorkflowConsumerFlags = Pick<
   ExperimentalFeatures,
-  'automaticTroubleshootingUniversalSkill'
+  'automaticTroubleshootingUniversalSkill' | 'elasticDefendPolicyManagementUniversalSkill'
 >;
 
 const workflowGroups: ReadonlyArray<{
@@ -31,8 +32,16 @@ const workflowGroups: ReadonlyArray<{
     warningLabel: 'endpoint configuration troubleshooting',
   },
   {
+    workflowIds: ENDPOINT_POLICY_MANAGEMENT_WORKFLOW_IDS,
+    consumerFlags: ['elasticDefendPolicyManagementUniversalSkill'],
+    warningLabel: 'endpoint policy management',
+  },
+  {
     workflowIds: [ENDPOINT_KNOWLEDGE_SEARCH_WORKFLOW_ID],
-    consumerFlags: ['automaticTroubleshootingUniversalSkill'],
+    consumerFlags: [
+      'automaticTroubleshootingUniversalSkill',
+      'elasticDefendPolicyManagementUniversalSkill',
+    ],
     warningLabel: 'endpoint knowledge',
   },
 ];

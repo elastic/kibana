@@ -623,6 +623,97 @@ export const triggerMaintainerRun = async (
   }
 };
 
+/** The stop and start routes are `PUT`, which `ForceLogExtractionApiClient` doesn't cover. */
+type MaintainerApiClient = ForceLogExtractionApiClient & {
+  put(
+    url: string,
+    options: {
+      headers: Record<string, string>;
+      responseType: 'json';
+      body: unknown;
+    }
+  ): Promise<{ statusCode: number; body: unknown }>;
+};
+
+const MAINTAINER_SETTLE_TIMEOUT_MS = 60_000;
+const MAINTAINER_SETTLE_POLL_MS = 1_000;
+// A run counts as finished once the run counter holds still for this many polls.
+const MAINTAINER_SETTLE_QUIET_POLLS = 5;
+
+const readMaintainer = async (
+  apiClient: MaintainerApiClient,
+  headers: Record<string, string>,
+  maintainerId: string
+) => {
+  const response = await apiClient.get(
+    `${ENTITY_STORE_ROUTES.internal.ENTITY_MAINTAINERS_GET}?ids=${maintainerId}`,
+    { headers, responseType: 'json' }
+  );
+  expect(response.statusCode).toBe(200);
+  return (response.body as GetEntityMaintainersResponse).maintainers.find(
+    (item) => item.id === maintainerId
+  );
+};
+
+/**
+ * Stops a maintainer and waits until it has no run in flight.
+ *
+ * A started maintainer keeps its schedule, so the scheduler's runs interleave
+ * with the runs a test triggers, and both write the whole task state back. The
+ * later write wins, which loses whatever the other run recorded. A stopped
+ * maintainer still serves `?sync=true` runs, which ignore `taskStatus`, so a
+ * test keeps full control of when the maintainer runs.
+ *
+ * Stopping only flips `taskStatus`. A run claimed just before it still finishes
+ * and commits the state it read at claim time, so waiting for the run counter
+ * to hold still keeps that write from landing on top of the test's own.
+ */
+export const stopMaintainerAndSettle = async (
+  apiClient: MaintainerApiClient,
+  headers: Record<string, string>,
+  maintainerId = 'automated-resolution'
+): Promise<void> => {
+  const stopped = await apiClient.put(
+    ENTITY_STORE_ROUTES.internal.ENTITY_MAINTAINERS_STOP(maintainerId),
+    { headers, responseType: 'json', body: {} }
+  );
+  expect(stopped.statusCode).toBe(200);
+
+  const deadline = Date.now() + MAINTAINER_SETTLE_TIMEOUT_MS;
+  let previousRuns: number | undefined;
+  let quietPolls = 0;
+
+  while (Date.now() < deadline) {
+    const maintainer = await readMaintainer(apiClient, headers, maintainerId);
+    quietPolls = maintainer?.runs === previousRuns ? quietPolls + 1 : 0;
+    previousRuns = maintainer?.runs;
+
+    if (quietPolls >= MAINTAINER_SETTLE_QUIET_POLLS) {
+      expect(maintainer?.taskStatus).toBe('stopped');
+      return;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, MAINTAINER_SETTLE_POLL_MS));
+  }
+
+  throw new Error(
+    `Maintainer '${maintainerId}' kept running ${MAINTAINER_SETTLE_TIMEOUT_MS}ms after it was stopped`
+  );
+};
+
+/** Restores a maintainer stopped by `stopMaintainerAndSettle`. */
+export const startMaintainer = async (
+  apiClient: MaintainerApiClient,
+  headers: Record<string, string>,
+  maintainerId = 'automated-resolution'
+): Promise<void> => {
+  const started = await apiClient.put(
+    ENTITY_STORE_ROUTES.internal.ENTITY_MAINTAINERS_START(maintainerId),
+    { headers, responseType: 'json', body: {} }
+  );
+  expect(started.statusCode).toBe(200);
+};
+
 const readSidRuleWatermark = async (
   apiClient: ForceLogExtractionApiClient,
   headers: Record<string, string>

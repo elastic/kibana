@@ -18,6 +18,7 @@ import {
   EuiLoadingSpinner,
   EuiSwitch,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import {
   SignificantEventsWorkflowStatus,
@@ -25,8 +26,14 @@ import {
 } from '@kbn/significant-events-schema';
 import React, { useState } from 'react';
 import { useIsCpsMultiProject } from '@kbn/cps-utils';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_DETAILS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../common/ebt_constants';
 import { useKibana } from '../../hooks/use_kibana';
 import { KnowledgeIndicatorsColumn } from './knowledge_indicators_column';
+import { OnboardingCancellationBadge } from './onboarding_cancellation_badge';
 import { QueriesColumn } from './queries_column';
 import { SignificantEventsColumn } from './significant_events_column';
 import { SourceActionsColumn } from './source_actions_column';
@@ -160,12 +167,17 @@ export function SourcesTable({
           checked={enabled}
           disabled={!canChangeSources || pendingEnabledSourceId === source.id}
           onChange={(event) => onToggleSourceEnabled(source, event.target.checked)}
+          {...getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_SOURCE,
+            element: NIGHTSHIFT_EBT_ELEMENTS.SOURCES_TABLE,
+            detail: enabled ? NIGHTSHIFT_EBT_DETAILS.DISABLE : NIGHTSHIFT_EBT_DETAILS.ENABLE,
+          })}
         />
       ),
     },
     {
       name: ONBOARDING_STATUS_COLUMN_HEADER,
-      width: '120px',
+      width: '150px',
       align: 'left',
       render: (source: NightshiftSource) => {
         const onboardingResult = onboardingResultMap[source.id];
@@ -185,8 +197,14 @@ export function SourcesTable({
           case SignificantEventsWorkflowStatus.BeingCanceled:
             return <EuiLoadingSpinner size="m" />;
           case SignificantEventsWorkflowStatus.NotStarted:
-          case SignificantEventsWorkflowStatus.Canceled:
             return '-';
+          case SignificantEventsWorkflowStatus.Canceled:
+            return (
+              <OnboardingCancellationBadge
+                cancellation={onboardingResult.cancellation}
+                finishedAt={onboardingResult.finishedAt}
+              />
+            );
           case SignificantEventsWorkflowStatus.Completed:
             return <EuiIcon type="checkCircleFill" color="success" size="m" aria-hidden={true} />;
           case SignificantEventsWorkflowStatus.Failed:

@@ -5,14 +5,15 @@
  * 2.0.
  */
 
+import { lazySchema, z } from '@kbn/zod/v4';
 import type { ApplicationErrorsResponse } from '../../../common/types/errors';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
-  documentFilteredApplicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import { documentFilteredTimeRangeQuery, serviceNameParam } from '../params';
 import { getOtelErrors } from './otel/get_otel_errors';
 
 export const APPLICATION_ERRORS_ENDPOINT =
@@ -23,8 +24,16 @@ export const errorsRouteRepository = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_ERRORS_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: documentFilteredApplicationTabRouteParams,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: documentFilteredTimeRangeQuery().safeExtend({
+        includeImpact: z.union([z.boolean(), z.stringbool()]).optional(),
+      }),
+    })
+  ),
   handler: async (resources): Promise<ApplicationErrorsResponse> => {
-    return getOtelErrors(await toApplicationSearch(resources));
+    const search = await toApplicationSearch(resources);
+    return getOtelErrors({ ...search, includeImpact: resources.params.query.includeImpact });
   },
 });

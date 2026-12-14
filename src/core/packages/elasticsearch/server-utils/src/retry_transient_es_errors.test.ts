@@ -82,4 +82,32 @@ describe('retryTransientEsErrors', () => {
     );
     expect(call).toHaveBeenCalledTimes(1);
   });
+
+  it('names the call "Elasticsearch operation" when no operation is given', async () => {
+    await retryTransientEsErrors(failingWith(connectionError()), {
+      ...options,
+      operation: undefined,
+    });
+
+    expect(logger.warn.mock.calls[0][0]).toMatch(/^Elasticsearch operation failed .* retry 1 of 3/);
+  });
+
+  it('retries without a limit with `maxRetries: Infinity`', async () => {
+    const call = failingWith(...Array.from({ length: 12 }, () => responseError(429)));
+
+    await expect(retryTransientEsErrors(call, { ...options, maxRetries: Infinity })).resolves.toBe(
+      'done'
+    );
+    expect(call).toHaveBeenCalledTimes(13);
+    expect(logger.warn.mock.calls[11][0]).toMatch(/retry 12: /);
+  });
+
+  it('retries the errors a custom `isRetryable` accepts, given the retry number', async () => {
+    const isRetryable = jest.fn((error: Error, retry: number) => retry < 3);
+    const call = failingWith(new Error('a'), new Error('b'), new Error('c'));
+
+    await expect(retryTransientEsErrors(call, { ...options, isRetryable })).rejects.toThrow('c');
+    expect(call).toHaveBeenCalledTimes(3);
+    expect(isRetryable.mock.calls.map(([, retry]) => retry)).toEqual([1, 2, 3]);
+  });
 });
