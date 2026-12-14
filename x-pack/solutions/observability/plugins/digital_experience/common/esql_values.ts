@@ -17,6 +17,12 @@ import { SOURCE_APP_VERSION_FIELDS } from './otel_source_fields';
 export const TIME_BUCKETS = 50;
 
 /**
+ * The most rows a chart over time reads, above ES|QL's default of 1,000 that a long range of
+ * buckets, or many series, passes: sorted by time, a query cut there loses the latest buckets.
+ */
+export const MAX_SERIES_ROWS = 10_000;
+
+/**
  * The environment as a `WHERE` condition, as the routes' `environmentFilter` reads it: any of
  * `fields`, or for "Not defined" APM's sentinel in `notDefinedField` or none of `fields` set;
  * none for all environments.

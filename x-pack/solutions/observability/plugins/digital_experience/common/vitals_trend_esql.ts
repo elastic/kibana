@@ -8,7 +8,7 @@
 import { escapeStringValue } from '@kbn/esql-utils';
 import type { CoreWebVital } from './core_web_vitals';
 import { applicationConditions, type ApplicationQueryParams } from './application_esql';
-import { TIME_BUCKETS } from './esql_values';
+import { MAX_SERIES_ROWS, TIME_BUCKETS } from './esql_values';
 import type { DigitalExperienceIndices } from './indices';
 import { EVENT_WEB_VITAL } from './otel_data';
 import {
@@ -26,12 +26,6 @@ import {
 
 /** The columns of `vitalTrendQuery`'s rows. */
 export const VITAL_TREND_COLUMNS = { time: 'time', p75: 'p75' } as const;
-
-/**
- * The most rows a trend split by a column reads: ES|QL cuts a query without a `LIMIT` to 1,000
- * rows, and sorted by time that drops the latest buckets once there are many series.
- */
-const BREAKDOWN_ROWS = 10000;
 
 export interface VitalTrendQueryParams extends ApplicationQueryParams {
   filters?: OverviewFilters;
@@ -86,6 +80,6 @@ export const vitalTrendQuery = (
       breakdown ? `, ${breakdown.column}` : ''
     }`,
     `| SORT ${time}`,
-    ...(breakdown ? [`| LIMIT ${BREAKDOWN_ROWS}`] : []),
+    ...(breakdown ? [`| LIMIT ${MAX_SERIES_ROWS}`] : []),
   ].join('\n');
 };

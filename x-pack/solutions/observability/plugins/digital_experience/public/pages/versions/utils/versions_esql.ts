@@ -7,7 +7,12 @@
 
 import { escapeStringValue } from '@kbn/esql-utils';
 import type { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
-import { APP_VERSION_ESQL, TIME_BUCKETS, cleanedValue } from '../../../../common/esql_values';
+import {
+  APP_VERSION_ESQL,
+  MAX_SERIES_ROWS,
+  TIME_BUCKETS,
+  cleanedValue,
+} from '../../../../common/esql_values';
 import { vitalTrendQuery } from '../../../../common/vitals_trend_esql';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import {
@@ -29,12 +34,6 @@ export interface VersionsQueryParams {
   /** The index expressions the panels read, remote clusters' included. */
   indices: DigitalExperienceIndices;
 }
-
-/**
- * The most rows a chart reads: ES|QL cuts a query without a `LIMIT` to 1,000 rows, and sorted by
- * time that would drop the latest buckets of an application with many versions.
- */
-const SERIES_ROWS = 10000;
 
 /** The version of a document, as the Overview reads it: the resource attribute's, else the event's. */
 const VERSION_EVAL = `version = ${APP_VERSION_ESQL}`;
@@ -58,7 +57,7 @@ export const sessionsByVersionQuery = (params: VersionsQueryParams): string =>
 | WHERE version IS NOT NULL AND session IS NOT NULL
 | STATS sessions = COUNT_DISTINCT(session) BY ${TIME_BUCKET}, version
 | SORT time
-| LIMIT ${SERIES_ROWS}`;
+| LIMIT ${MAX_SERIES_ROWS}`;
 
 /** The 75th percentile of one core web vital per version and bucket of the time range. */
 export const vitalByVersionQuery = (
@@ -84,4 +83,4 @@ export const jsErrorsByVersionQuery = (params: VersionsQueryParams): string =>
 | EVAL errors_per_load = CASE(loads > 0, TO_DOUBLE(errors) / loads)
 | KEEP time, version, errors_per_load
 | SORT time
-| LIMIT ${SERIES_ROWS}`;
+| LIMIT ${MAX_SERIES_ROWS}`;

@@ -26,7 +26,7 @@ import {
 
 const OVERVIEW_TEXT = i18n.translate('xpack.digitalExperience.versionsDashboard.overview.text', {
   defaultMessage:
-    'A version is a release of the application, as its `service.version`. The first time a version shows up marks its release, so a version that takes over from another is a rollout, and one that stays small is a canary. Compare versions on the Overview, in the panel above, to see what a release changed.',
+    'A version is a release of the application, as its `service.version`. The first time a version shows up marks its release, so a version that takes over from another is a rollout, and one that stays small is a canary. Compare versions in the Versions panel of the application’s Overview to see what a release changed.',
 });
 
 const VITALS_TEXT = i18n.translate('xpack.digitalExperience.versionsDashboard.vitals.text', {

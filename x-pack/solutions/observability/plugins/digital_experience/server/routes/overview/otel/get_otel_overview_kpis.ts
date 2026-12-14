@@ -8,7 +8,8 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { termQuery } from '@kbn/es-query';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
-import { getPreviousPeriod, toComparedValue } from '../../../../common/mobile/kpis';
+import { toComparedValue } from '../../../../common/compared_value';
+import { getPreviousPeriod } from '../../../../common/mobile/kpis';
 import { BROWSER_SDK_LANGUAGE } from '../../../../common/otel_data';
 import {
   DEFAULT_OVERVIEW_PERCENTILE,

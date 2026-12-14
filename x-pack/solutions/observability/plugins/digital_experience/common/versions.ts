@@ -35,13 +35,22 @@ export interface VersionIdentity {
   isBaseline?: boolean;
 }
 
+const compareNames = (a: VersionIdentity, b: VersionIdentity): number =>
+  a.version.localeCompare(b.version, 'en', { numeric: true });
+
 /**
  * Orders versions by when they were first seen, oldest first, not by their text (`10.0` sorts
- * before `9.0` as a string). Versions first seen at the same time fall back to their names, numbers
- * in them read as numbers, so the order never depends on the order the versions arrive in.
+ * before `9.0` as a string). The baseline versions come first, ordered by their names, as their
+ * first sighting is when they were first read and not their release. Versions first seen at the
+ * same time fall back to their names, numbers in them read as numbers, so the order never depends
+ * on the order the versions arrive in.
  */
-export const compareByFirstSeen = (a: VersionIdentity, b: VersionIdentity): number =>
-  a.firstSeen - b.firstSeen || a.version.localeCompare(b.version, 'en', { numeric: true });
+export const compareByFirstSeen = (a: VersionIdentity, b: VersionIdentity): number => {
+  if (Boolean(a.isBaseline) !== Boolean(b.isBaseline)) {
+    return a.isBaseline ? -1 : 1;
+  }
+  return (a.isBaseline ? 0 : a.firstSeen - b.firstSeen) || compareNames(a, b);
+};
 
 /**
  * `versions` with those that were already running when the data starts marked as the baseline: the

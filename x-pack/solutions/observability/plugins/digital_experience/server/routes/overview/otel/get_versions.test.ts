@@ -189,11 +189,11 @@ describe('getVersions', () => {
 
   it('orders versions that were already running when the lookback began by their names', async () => {
     const { client, esClient } = createTracedEsClientMock();
-    // The window cut both: their first documents in it are minutes apart, newest name first
+    // The window cut both, and 1.10.0 logged first in it though 1.9.0 is the older release
     mockVersionRows(client, {
       firstSeen: [
-        { app_version: '1.10.0', first_seen: isoOf(START - 30 * DAY + 5 * 60 * 1000) },
-        { app_version: '1.9.0', first_seen: isoOf(START - 30 * DAY + 1 * 60 * 1000) },
+        { app_version: '1.10.0', first_seen: isoOf(START - 30 * DAY + 1 * 60 * 1000) },
+        { app_version: '1.9.0', first_seen: isoOf(START - 30 * DAY + 5 * 60 * 1000) },
         { app_version: '2.0.0', first_seen: isoOf(START - DAY) },
       ],
       counts: [COUNTS('1.9.0'), COUNTS('1.10.0'), COUNTS('2.0.0')],

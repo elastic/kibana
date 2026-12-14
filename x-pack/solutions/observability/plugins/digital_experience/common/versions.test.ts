@@ -112,12 +112,12 @@ describe('markBaselineVersions', () => {
 
 describe('ordering the baseline', () => {
   it('orders the versions that were already running by their names, not by their first sighting', () => {
-    // Both ran before the lookback began: their first documents in it are minutes apart, in
-    // an order that says nothing about which came first
+    // Both ran before the lookback began, and 1.10.0 logged first in it though 1.9.0 is the older
+    // release: their first documents say nothing about which came first
     const versions = markBaselineVersions(
       [
-        version('1.10.0', 5 * 60 * 1000),
-        version('1.9.0', 1 * 60 * 1000),
+        version('1.10.0', 1 * 60 * 1000),
+        version('1.9.0', 5 * 60 * 1000),
         version('2.0.0', 3 * DAY),
       ],
       0
@@ -128,6 +128,16 @@ describe('ordering the baseline', () => {
       '1.10.0',
       '2.0.0',
     ]);
+  });
+
+  it('puts the baseline before a release even when its first sighting is later', () => {
+    // 1.0.0 is a release first seen after the data starts, 0.9.0 was already running but logged later
+    const versions = [
+      { ...version('1.0.0', 1 * 60 * 1000), isBaseline: false },
+      { ...version('0.9.0', 5 * 60 * 1000), isBaseline: true },
+    ];
+
+    expect(sortByFirstSeen(versions).map(({ version: name }) => name)).toEqual(['0.9.0', '1.0.0']);
   });
 
   it('puts the baseline before any version that came after it', () => {
