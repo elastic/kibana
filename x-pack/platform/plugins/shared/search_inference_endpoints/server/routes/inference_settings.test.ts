@@ -511,6 +511,22 @@ describe('Inference Settings API', () => {
       });
     });
 
+    it('should reject a feature with no endpoints', async () => {
+      await mockRouter.callRoute({
+        body: { features: [{ feature_id: 'agent_builder', endpoints: [] }] },
+      });
+
+      expect(mockSOClient.create).not.toHaveBeenCalled();
+      expect(mockRouter.response.badRequest).toHaveBeenCalledWith({
+        body: {
+          message: 'Invalid inference settings',
+          attributes: {
+            errors: ['Feature "agent_builder" must have at least one endpoint'],
+          },
+        },
+      });
+    });
+
     it('should use hidden types client', async () => {
       const settingsAttrs = {
         features: [

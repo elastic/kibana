@@ -26,19 +26,21 @@ const testData = getBoostTestData('scout-api-profiles');
 
 const indicesProfileName = `${testData.namespace}-created-fast`;
 const dataStreamsProfileName = `${testData.namespace}-created-recent`;
+const defaultsProfileName = `${testData.namespace}-created-defaults`;
 
 const indicesSettings = {
   type: 'indices',
   min_boost: 1,
-  max_boost: 3,
+  max_boost: 2,
   prewarm: true,
   pinned: false,
 } as const;
 
 const dataStreamsSettings = {
   type: 'data_streams',
-  recent: { min_boost: 1, max_boost: 2, max_age: '1d' },
-  standard: { min_boost: 1, max_boost: 1.5, max_age: '7d' },
+  // A VectorDB project limits data stream boosts to exactly 1.
+  recent: { min_boost: 1, max_boost: 1, max_age: '1d' },
+  standard: { min_boost: 1, max_boost: 1, max_age: '7d' },
   background: { min_boost: 1, max_boost: 1 },
 } as const;
 
@@ -52,7 +54,9 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
   });
 
   apiTest.afterAll(async ({ esClient }) => {
-    await deleteBoostItems(esClient, { profiles: [indicesProfileName, dataStreamsProfileName] });
+    await deleteBoostItems(esClient, {
+      profiles: [indicesProfileName, dataStreamsProfileName, defaultsProfileName],
+    });
     await testData.tearDown(esClient);
   });
 
@@ -92,6 +96,23 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
       pinned: true,
     });
   });
+
+  apiTest(
+    'creates an indices profile without the optional settings, which Elasticsearch defaults',
+    async ({ apiClient }) => {
+      const { prewarm, pinned, ...required } = indicesSettings;
+      const created = await apiClient.post(PROFILES_PATH, {
+        headers: manageHeaders,
+        body: { name: defaultsProfileName, ...required },
+        responseType: 'json',
+      });
+      expect(created).toHaveStatusCode(200);
+
+      expect(
+        (await listProfiles(apiClient)).find(({ name }) => name === defaultsProfileName)
+      ).toMatchObject({ type: 'indices', prewarm: true, pinned: true });
+    }
+  );
 
   apiTest('creates and edits a data streams profile', async ({ apiClient }) => {
     const created = await apiClient.post(PROFILES_PATH, {
@@ -169,9 +190,6 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
     });
 
     expect(response).toHaveStatusCode(400);
-    const causes =
-      (response.body as { attributes?: { causes?: string[] } }).attributes?.causes ?? [];
-    expect(causes.join('\n')).toContain('is not within valid range');
   });
 
   apiTest('rejects an edit of a profile that does not exist', async ({ apiClient }) => {

@@ -755,6 +755,26 @@ describe('getExecutionLogAggregation', () => {
       },
     });
   });
+
+  test('should generate a wildcard query when a keyword value contains a space', () => {
+    const { aggs } = getExecutionLogAggregation({
+      page: 1,
+      perPage: 10,
+      sort: [{ timestamp: { order: 'asc' } }],
+      filter: 'rule.name: foo bar*',
+    }).excludeExecuteStart;
+    const wildcardFilter = {
+      bool: {
+        minimum_should_match: 1,
+        should: [{ wildcard: { 'rule.name': { value: 'foo bar*' } } }],
+      },
+    };
+
+    expect(aggs.executionUuidCardinalityBuckets.aggs.ruleExecution.filter.bool.filter).toEqual(
+      wildcardFilter
+    );
+    expect(aggs.executionUuid.aggs.ruleExecution.filter.bool.filter).toEqual(wildcardFilter);
+  });
 });
 
 describe('formatExecutionLogResult', () => {
@@ -2496,6 +2516,17 @@ describe('getExecutionKPIAggregation', () => {
             },
           },
         },
+      },
+    });
+  });
+
+  test('should generate a wildcard query when a keyword value contains a space', () => {
+    const { aggs } = getExecutionKPIAggregation('rule.name: foo bar*').excludeExecuteStart;
+
+    expect(aggs.executionUuid.aggs.ruleExecution.filter.bool.filter).toEqual({
+      bool: {
+        minimum_should_match: 1,
+        should: [{ wildcard: { 'rule.name': { value: 'foo bar*' } } }],
       },
     });
   });

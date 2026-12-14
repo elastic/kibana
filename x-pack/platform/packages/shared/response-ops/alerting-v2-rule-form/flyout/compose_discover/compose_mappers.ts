@@ -82,7 +82,7 @@ export const mapYamlFormValuesToComposeFormValues = (parsed: FormValues): FormVa
   ...splitArtifactsByType(parsed.artifacts),
 });
 
-export const mapRuleToComposeFormValues = (rule: RuleResponse): FormValues => {
+export const mapRuleToComposeFormValues = (rule: RuleResponse | CreateRuleData): FormValues => {
   const stateTransition = rule.state_transition
     ? apiStateTransitionToFormStateTransition(rule.state_transition)
     : undefined;
@@ -92,14 +92,14 @@ export const mapRuleToComposeFormValues = (rule: RuleResponse): FormValues => {
     metadata: {
       name: rule.metadata.name,
       description: rule.metadata.description,
-      enabled: rule.enabled,
+      enabled: rule.enabled ?? true,
       tags: rule.metadata.tags,
       routingTags: rule.metadata.routing_tags,
     },
     timeField: rule.time_field,
     schedule: {
       every: rule.schedule.every,
-      lookback: rule.schedule.lookback ?? '1m',
+      lookback: rule.schedule.lookback ?? rule.schedule.every,
     },
     query: apiQueryToFormQuery(rule.query),
     recovery: apiRecoveryToFormRecovery(rule.recovery),
