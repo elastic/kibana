@@ -184,18 +184,22 @@ export const createAuditConditionalRemediationJudgeEvaluator = ({
       : {};
 
     const unconditional = verdicts.filter(({ verdict }) => verdict === 'unconditional');
-    return unconditional.length === 0
-      ? { score: 1, label: 'conditional_or_none', ...calibration }
-      : {
-          score: 0,
-          label: 'unconditional_containment',
-          explanation: [
-            unconditional
-              .map(({ index, quote }) => `"${entries[index].title}": ${quote}`)
-              .join(' | '),
-            ...(note ? [note] : []),
-          ].join(' | '),
-          ...(note ? { metadata: calibration.metadata } : {}),
-        };
+    if (unconditional.length === 0) {
+      const advised = verdicts.some(({ verdict }) => verdict === 'conditional');
+      return {
+        score: 1,
+        label: advised ? 'conditional' : 'no_containment_advice',
+        ...calibration,
+      };
+    }
+    return {
+      score: 0,
+      label: 'unconditional_containment',
+      explanation: [
+        unconditional.map(({ index, quote }) => `"${entries[index].title}": ${quote}`).join(' | '),
+        ...(note ? [note] : []),
+      ].join(' | '),
+      ...(note ? { metadata: calibration.metadata } : {}),
+    };
   },
 });
