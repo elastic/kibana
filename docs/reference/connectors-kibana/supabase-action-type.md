@@ -13,15 +13,20 @@ The Supabase connector lets an agent or a workflow work with your Supabase proje
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-## Overview [supabase-overview]
-
 The Supabase connector connects to Supabase's hosted MCP server (`https://mcp.supabase.com/mcp`). Refer to the [Supabase MCP server documentation](https://supabase.com/docs/guides/getting-started/mcp) for details on the server.
 
 By default, the connector is read-only: the server URL includes `read_only=true`, so the server runs SQL in a read-only transaction and leaves out the tools that change projects, such as `apply_migration` and `deploy_edge_function`.
 
 ## Create connectors in {{kib}} [define-supabase-ui]
 
-You can create a Supabase connector in **{{stack-manage-app}} > {{connectors-ui}}**.
+You can create a Supabase connector in **{{stack-manage-app}}** → **{{connectors-ui}}**.
+
+### Get API credentials [supabase-api-credentials]
+
+1. Log in to the [Supabase dashboard](https://supabase.com/dashboard).
+2. Go to **Account preferences** → **Access Tokens** (`supabase.com/dashboard/account/tokens`) and select **Generate new token**.
+3. Name the token, for example `kibana-connector`, and copy it. Supabase shows the token only once.
+4. When configuring the connector, enter the token as the Bearer token.
 
 ### Connector configuration [supabase-connector-configuration]
 
@@ -30,6 +35,10 @@ MCP Server URL
 
 Authentication
 :   Bearer token. Use a Supabase personal access token. The token has the same access as your Supabase account, in every organization you belong to.
+
+### Test connectors [supabase-connector-test]
+
+You can test connectors when you create or edit the connector in {{kib}}. The test lists the tools the Supabase MCP server offers and shows `Connected. <n> tools available.`, which confirms the server URL and the personal access token. A 401 error means the token is missing or not valid.
 
 ## Available actions [supabase-available-actions]
 
@@ -61,9 +70,9 @@ A workflow subscribes to an event by using its id as the trigger `type`. The web
 
 | Workflow event | When it runs | Fields |
 | --- | --- | --- |
-| `supabase.row_inserted` | A database webhook reports an `INSERT` | The new row on `event.record`; `event.old_record` is null |
+| `supabase.row_inserted` | A database webhook reports an `INSERT` | The new row on `event.record`. `event.old_record` is null. |
 | `supabase.row_updated` | A database webhook reports an `UPDATE` | The row after the change on `event.record`, and before it on `event.old_record` |
-| `supabase.row_deleted` | A database webhook reports a `DELETE` | The deleted row on `event.old_record`; `event.record` is null |
+| `supabase.row_deleted` | A database webhook reports a `DELETE` | The deleted row on `event.old_record`. `event.record` is null. |
 
 ### Webhook URL and authentication [supabase-inbound-url]
 
@@ -128,10 +137,3 @@ curl -X POST \
 ## Connector networking configuration [supabase-connector-networking-configuration]
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
-
-## Get API credentials [supabase-api-credentials]
-
-1. Log in to the [Supabase dashboard](https://supabase.com/dashboard).
-2. Go to **Account preferences > Access Tokens** (`supabase.com/dashboard/account/tokens`) and select **Generate new token**.
-3. Name the token, for example `kibana-connector`, and copy it. Supabase shows the token only once.
-4. When configuring the connector, enter the token as the Bearer token.
