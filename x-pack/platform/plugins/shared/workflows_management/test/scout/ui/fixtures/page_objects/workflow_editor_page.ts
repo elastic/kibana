@@ -661,6 +661,20 @@ export class WorkflowEditorPage {
     await this.setEditorValue(executeModalInputsEditor, JSON.stringify(inputs, null, 2));
   }
 
+  async triggerStepAutocompleteAfter(
+    yamlContent: string,
+    stepId: string,
+    searchText: string
+  ): Promise<void> {
+    await this.setYamlEditorValue(yamlContent);
+    await this.setCursorToText(`name: ${stepId}`);
+    // The step lookup and the trigger schema come from the same YAML computation.
+    await this.page.testSubj
+      .locator(`workflowStepActionsContainer-${stepId}`)
+      .waitFor({ state: 'attached', timeout: EDITOR_READY_TIMEOUT });
+    await this.triggerSuggestAfter(searchText);
+  }
+
   /**
    * Trigger autocomplete at a specific text position using the Monaco API.
    * Finds the first occurrence of `searchText` in the editor and places the cursor
@@ -676,7 +690,10 @@ export class WorkflowEditorPage {
     // Wait for the workflow definition to be parsed after setting the YAML.
     // The autocomplete context schema depends on the parsed definition (e.g., triggers).
     await this.page.waitForTimeout(1000);
+    await this.triggerSuggestAfter(searchText, textToInsert);
+  }
 
+  private async triggerSuggestAfter(searchText: string, textToInsert: string = ''): Promise<void> {
     // Use Monaco API to find the text and position cursor right after it
     const uri = await this.getEditorUri(this.yamlEditor);
     await this.page.evaluate(
