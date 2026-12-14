@@ -19,7 +19,6 @@ import type {
   RecallYamlResponse,
 } from '@kbn/context-engine-common';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { apiPrivileges } from '../../common/features';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { memoryRecallAuditEvent } from '../audit/audit_events';
@@ -75,7 +74,6 @@ export interface RecallClientDeps {
     'uiSettings' | 'savedObjects' | 'userProfile' | 'security' | 'elasticsearch'
   >;
   authz: Pick<SecurityPluginStart['authz'], 'checkPrivilegesDynamicallyWithRequest' | 'actions'>;
-  spaces?: SpacesPluginStart;
   recallService: RecallService;
   getAiIndexDataReadService: (params: GetAiIndexDataReadServiceParams) => AiIndexDataReadServiceApi;
   analyticsService: Pick<ContextEngineAnalyticsService, 'reportRecall'>;
@@ -95,14 +93,7 @@ const toSafeAuditError = (error: unknown): Error => {
 
 /** Creates the recall client for one request. */
 export const createRecallClient = (
-  {
-    core,
-    authz,
-    spaces,
-    recallService,
-    getAiIndexDataReadService,
-    analyticsService,
-  }: RecallClientDeps,
+  { core, authz, recallService, getAiIndexDataReadService, analyticsService }: RecallClientDeps,
   request: KibanaRequest
 ): RecallClient => {
   const auditLogger = core.security.audit.asScoped(request);
@@ -178,7 +169,7 @@ export const createRecallClient = (
         esClient: core.elasticsearch.client.asScoped(request).asCurrentUser,
         request,
       });
-      const spaceId = resolveSpaceId(spaces, request);
+      const spaceId = resolveSpaceId(request);
       return recallService.recall(
         { aiIndexDataReadService, spaceId },
         {

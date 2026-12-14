@@ -9,7 +9,6 @@ import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
-import { getErrorGroupId } from '../../../common/alert_templates';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useOverviewKuery } from '../../hooks/use_overview_search';
@@ -187,12 +186,12 @@ describe('CreateAlertFlyout', () => {
     );
   });
 
-  it('hashes error stacktrace into errorGroupId when scoping an error group alert', async () => {
+  it('scopes an error group alert to the fingerprint of the group', async () => {
     await renderFlyout({
       serviceName: 'otel-shop',
       templateId: 'error_group_spike',
       errorType: 'TypeError',
-      errorStacktrace: 'at checkout (app.js:10:5)',
+      errorGroupId: 'f19b4db68b7b40f5578a948290577ff6da1871ca1832217f77eaea53cb0f3ffa',
     });
 
     fireEvent.click(screen.getByTestId('digitalExperienceAlertCreateSubmit'));
@@ -205,7 +204,7 @@ describe('CreateAlertFlyout', () => {
         params: {
           body: expect.objectContaining({
             errorType: 'TypeError',
-            errorGroupId: getErrorGroupId('TypeError', 'at checkout (app.js:10:5)'),
+            errorGroupId: 'f19b4db68b7b40f5578a948290577ff6da1871ca1832217f77eaea53cb0f3ffa',
           }),
         },
       })

@@ -376,10 +376,6 @@ export class ContextEnginePlugin implements Plugin<
       },
       getWorkflowsManagementApi: () => this.workflowsManagementApiPromise,
       getDreamingScheduleService,
-      getSpaces: async () => {
-        const [, startDeps] = await coreSetup.getStartServices();
-        return startDeps.spaces;
-      },
       analyticsService,
     });
 
@@ -439,10 +435,6 @@ export class ContextEnginePlugin implements Plugin<
     // Read-only Signals routes (reads run as the current user, scoped to the active space).
     registerSignalRoutes({
       router,
-      getSpaces: async () => {
-        const [, startDeps] = await coreSetup.getStartServices();
-        return startDeps.spaces;
-      },
       // Reads the current value at request time (assigned in start(), after this setup() runs).
       getFeedbackLoopEnabled: () => this.isFeedbackLoopEnabled(),
     });
@@ -452,20 +444,12 @@ export class ContextEnginePlugin implements Plugin<
       router,
       logger: this.logger.get('spend'),
       getSpendService,
-      getSpaces: async () => {
-        const [, startDeps] = await coreSetup.getStartServices();
-        return startDeps.spaces;
-      },
       getWorkflowsManagement: () => this.workflowsManagementApiPromise,
     });
 
     registerAutomationSuggestionRoutes({
       router,
       getAiIndexService,
-      getSpaces: async () => {
-        const [, startDeps] = await coreSetup.getStartServices();
-        return startDeps.spaces;
-      },
       getSecurity: async () => {
         const [, startDeps] = await coreSetup.getStartServices();
         return startDeps.security;
@@ -596,7 +580,6 @@ export class ContextEnginePlugin implements Plugin<
     const sessionMemoryClientDeps: SessionMemoryClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
-      spaces: startDeps.spaces,
       aiIndexService,
       sessionEvents,
       sessionMemory,
@@ -615,7 +598,7 @@ export class ContextEnginePlugin implements Plugin<
     this.createAiIndexDataReadService = ({ esClient, request }) =>
       new AiIndexDataReadService({
         esClient,
-        spaceId: resolveSpaceId(startDeps.spaces, request),
+        spaceId: resolveSpaceId(request),
         auditLogger: coreStart.security.audit.asScoped(request),
         aiIndexService,
         logger: this.logger,
@@ -629,7 +612,6 @@ export class ContextEnginePlugin implements Plugin<
     const recallClientDeps: RecallClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
-      spaces: startDeps.spaces,
       recallService: createRecallService({
         sessionMemoryService: sessionMemory,
         sessionEventsService: sessionEvents,
