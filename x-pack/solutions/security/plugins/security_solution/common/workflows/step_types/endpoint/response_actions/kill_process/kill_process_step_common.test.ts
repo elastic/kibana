@@ -23,9 +23,9 @@ describe('kill_process_step_common', () => {
       category: StepCategory.KibanaSecurity,
       stability: 'tech_preview',
       label: 'Kill process (Elastic Defend)',
-      inputSchema: killProcessInputSchema,
-      outputSchema: killProcessOutputSchema,
     });
+    expect(killProcessStepCommonDefinition.inputSchema).toBe(killProcessInputSchema);
+    expect(killProcessStepCommonDefinition.outputSchema).toBe(killProcessOutputSchema);
     expect(killProcessStepCommonDefinition.description).toBe(
       'Kill a process on Elastic Defend hosts and wait for each host to confirm.'
     );
