@@ -14,11 +14,15 @@ import { DefaultSLOGlobalSettingsRepository } from './slo_global_settings_reposi
 
 const UPDATED_AT = '2026-11-24T10:00:00.000Z';
 
-const aSavedObject = (attributes: StoredSLOGlobalSettings & { internal?: object }) => ({
+const aSavedObject = (
+  attributes: StoredSLOGlobalSettings & { internal?: object },
+  version?: string
+) => ({
   id: 'slo-global-settings-singleton',
   type: 'slo-global-settings',
   references: [],
   attributes,
+  version,
 });
 
 describe('DefaultSLOGlobalSettingsRepository', () => {
@@ -161,6 +165,76 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('Invalid stored default SLI index rounding')
       );
+    });
+  });
+
+  describe('getRoundingState', () => {
+    it('returns no requested rounding and no installer state when nothing is stored', async () => {
+      soClient.get.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          'slo-global-settings',
+          'slo-global-settings-singleton'
+        )
+      );
+
+      await expect(repository.getRoundingState()).resolves.toEqual({
+        requested: undefined,
+        internal: {},
+        version: undefined,
+      });
+    });
+
+    it('returns the requested rounding, the installer state and the saved object version', async () => {
+      const internal = { defaultRounding: 'M', roundingSchedule: [{ from: null, rounding: 'M' }] };
+      soClient.get.mockResolvedValueOnce(
+        aSavedObject(
+          { sliIndexRounding: { rounding: 'daily', updatedAt: UPDATED_AT }, internal },
+          'v7'
+        )
+      );
+
+      await expect(repository.getRoundingState()).resolves.toEqual({
+        requested: 'daily',
+        internal,
+        version: 'v7',
+      });
+    });
+
+    it('throws on an invalid stored schedule', async () => {
+      soClient.get.mockResolvedValueOnce(
+        aSavedObject({ internal: { roundingSchedule: [{ from: '2027-01-01', rounding: 'M' }] } })
+      );
+
+      await expect(repository.getRoundingState()).rejects.toThrow(
+        'Invalid stored SLI index rounding schedule'
+      );
+    });
+  });
+
+  describe('saveInternal', () => {
+    const internal = { defaultRounding: 'w' as const, roundingSchedule: [] };
+
+    it('creates the saved object without overwriting when none was read', async () => {
+      await repository.saveInternal(internal, undefined);
+
+      expect(soClient.create).toHaveBeenCalledWith(
+        'slo-global-settings',
+        { internal },
+        { id: 'slo-global-settings-singleton', overwrite: false }
+      );
+      expect(soClient.update).not.toHaveBeenCalled();
+    });
+
+    it('updates only the installer state of the saved object version read', async () => {
+      await repository.saveInternal(internal, 'v3');
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        'slo-global-settings',
+        'slo-global-settings-singleton',
+        { internal },
+        { version: 'v3' }
+      );
+      expect(soClient.create).not.toHaveBeenCalled();
     });
   });
 

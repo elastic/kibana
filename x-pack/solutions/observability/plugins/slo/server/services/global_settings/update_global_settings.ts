@@ -15,7 +15,7 @@ import { RESOURCES_RECONCILE_TASK_ID } from '../tasks/resources_reconcile_task/r
 import { toGlobalSettingsResponse } from './to_global_settings_response';
 
 interface Params {
-  repository: SLOGlobalSettingsRepository;
+  repository: Pick<SLOGlobalSettingsRepository, 'get' | 'getInstalledRounding' | 'save'>;
   taskManager: Pick<TaskManagerStartContract, 'runSoon'>;
   logger: Logger;
   override?: SliRetention;

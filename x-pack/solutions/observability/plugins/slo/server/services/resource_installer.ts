@@ -36,8 +36,9 @@ import { isAbortError } from '../utils/with_deadline';
 import type { RetryOptions } from '../utils/retry';
 import { DEFAULT_RETRY_OPTIONS, retryTransientEsErrors } from '../utils/retry';
 import { measureSliVolume } from './sli_rounding_schedule/measure_sli_volume';
+import type { SLOGlobalSettingsRepository } from './global_settings/slo_global_settings_repository';
+import { ensureRoundingSchedule } from './sli_rounding_schedule/ensure_rounding_schedule';
 import type { RoundingSchedule } from './sli_rounding_schedule/rounding_schedule';
-import type { RoundingScheduleStore } from './sli_rounding_schedule/rounding_schedule_store';
 
 export interface ResourceInstaller {
   install(signal?: AbortSignal): Promise<void>;
@@ -66,7 +67,7 @@ const BASE_INDICES: readonly string[] = [
 ];
 
 interface RoutingDependencies {
-  scheduleStore: Pick<RoundingScheduleStore, 'ensureSchedule'>;
+  settingsRepository: Pick<SLOGlobalSettingsRepository, 'getRoundingState' | 'saveInternal'>;
   now: () => Date;
 }
 
@@ -128,9 +129,11 @@ export class DefaultResourceInstaller implements ResourceInstaller {
   }
 
   private ensureRoundingSchedule(): Promise<RoundingSchedule> {
-    const { scheduleStore, now } = this.routing;
+    const { settingsRepository, now } = this.routing;
     const measuredAt = now();
-    return scheduleStore.ensureSchedule({
+    return ensureRoundingSchedule({
+      repository: settingsRepository,
+      logger: this.logger,
       now: measuredAt,
       measure: () =>
         measureSliVolume({

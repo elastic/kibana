@@ -51,7 +51,6 @@ import {
 } from './services';
 import { DefaultCompositeSLORepository } from './services/composites/composite_slo_repository';
 import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
-import { RoundingScheduleStore } from './services/sli_rounding_schedule/rounding_schedule_store';
 import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
 import { SummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
@@ -206,7 +205,7 @@ export class SLOPlugin implements Plugin<
     const resourceInstallState = new ResourceInstallState({
       installerFactory: async (retryOptions) => {
         const [coreStart] = await core.getStartServices();
-        const scheduleStore = new RoundingScheduleStore(
+        const settingsRepository = new DefaultSLOGlobalSettingsRepository(
           new SavedObjectsClient(
             coreStart.savedObjects.createInternalRepository([SO_SLO_GLOBAL_SETTINGS_TYPE])
           ),
@@ -215,7 +214,7 @@ export class SLOPlugin implements Plugin<
         return new DefaultResourceInstaller(
           coreStart.elasticsearch.client.asInternalUser,
           this.logger,
-          { scheduleStore, now: () => new Date() },
+          { settingsRepository, now: () => new Date() },
           retryOptions
         );
       },

@@ -14,7 +14,9 @@ import { updateGlobalSettings } from './update_global_settings';
 const SAVED_AT = new Date('2026-11-24T12:00:00.000Z');
 
 describe('updateGlobalSettings', () => {
-  let repository: jest.Mocked<SLOGlobalSettingsRepository>;
+  let repository: jest.Mocked<
+    Pick<SLOGlobalSettingsRepository, 'get' | 'getInstalledRounding' | 'save'>
+  >;
   let taskManager: { runSoon: jest.Mock };
   let logger: MockedLogger;
 
