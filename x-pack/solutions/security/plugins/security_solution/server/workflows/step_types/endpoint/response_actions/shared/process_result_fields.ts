@@ -5,10 +5,11 @@
  * 2.0.
  */
 
+import {
+  PROCESS_COMMAND_MAX_LENGTH,
+  PROCESS_ENTITY_ID_MAX_LENGTH,
+} from '../../../../../../common/workflows/step_types/endpoint/response_actions/process_target';
 import type { ToResultFields } from './poll';
-
-const PROCESS_ENTITY_ID_MAX_LENGTH = 256;
-const PROCESS_COMMAND_MAX_LENGTH = 1024;
 
 /** Reads bounded process fields from an agent response. */
 export const toProcessResultFields: ToResultFields = (content) => {
