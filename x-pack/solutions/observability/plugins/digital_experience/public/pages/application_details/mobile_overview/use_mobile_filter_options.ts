@@ -19,18 +19,30 @@ export interface MobileFilterOptionsState {
   refresh: () => void;
 }
 
-/** The values of each mobile filter with their sessions, over the URL's filters and range. */
-export const useMobileFilterOptions = (serviceName: string): MobileFilterOptionsState => {
+/**
+ * The values of each mobile filter with their sessions, over the URL's filters and range, and the
+ * Overview's KQL query unless `withKuery` is false: a tab with its own query on other fields, e.g.
+ * the Network tab's on the request spans, lists every session's values.
+ */
+export const useMobileFilterOptions = (
+  serviceName: string,
+  { withKuery = true }: { withKuery?: boolean } = {}
+): MobileFilterOptionsState => {
   const apiClient = useApiClient();
   const { toQuery } = useMobileFiltersQuery();
 
   const { value, loading, error, refresh } = useAbortableAsync(
-    async ({ signal }) =>
-      apiClient.fetch(
+    async ({ signal }) => {
+      const { kuery, ...query } = toQuery();
+      return apiClient.fetch(
         'GET /internal/digital_experience/mobile_applications/{serviceName}/filter_options',
-        { signal, params: { path: { serviceName }, query: toQuery() } }
-      ),
-    [apiClient, serviceName, toQuery],
+        {
+          signal,
+          params: { path: { serviceName }, query: withKuery ? { ...query, kuery } : query },
+        }
+      );
+    },
+    [apiClient, serviceName, toQuery, withKuery],
     { unsetValueOnError: true }
   );
   return { options: value?.options, isLoading: loading, error, refresh };

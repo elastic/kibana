@@ -8,6 +8,9 @@
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../fixtures';
 import {
+  MOBILE_NETWORK_APP,
+  MOBILE_NETWORK_EXPECTED,
+  MOBILE_NETWORK_HOST,
   SUMMARIES_APP,
   SUMMARIES_BUSY_APP,
   SUMMARIES_BUSY_RELEASE,
@@ -328,6 +331,62 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       await expect(digitalExperience.mobilePill('release')).toBeHidden();
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
       await expect(digitalExperience.mobileReleaseFilter('2.0.0')).toBeVisible();
+    });
+  });
+
+  test('lists the Network tab and shows the normalized endpoints of an application', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await test.step('opens from the tab list', async () => {
+      // The tab reads the request spans the global setup writes, an hour back.
+      await digitalExperience.gotoApplication(MOBILE_NETWORK_APP, {
+        ...SUMMARIES_TIME_RANGE,
+        source: 'otel',
+        applicationType: 'mobile',
+      });
+      await expect(digitalExperience.mobileNetworkTab).toBeVisible();
+
+      await digitalExperience.mobileNetworkTab.click();
+
+      await expect(page).toHaveURL(/\/network\?/);
+      await expect(digitalExperience.mobileNetworkEndpoints).toBeVisible();
+    });
+
+    await test.step('shows a row per normalized endpoint, on its host', async () => {
+      const { orders, search } = MOBILE_NETWORK_EXPECTED;
+      const rows = digitalExperience.mobileNetworkEndpoints.getByRole('row');
+
+      await expect(rows.filter({ hasText: search.endpoint })).toHaveCount(1);
+      const ordersRow = rows.filter({ hasText: orders.endpoint });
+      await expect(ordersRow).toHaveCount(1);
+      await expect(ordersRow.getByTestId('digitalExperienceMobileNetworkHost')).toHaveText(
+        MOBILE_NETWORK_HOST
+      );
+      // One 404 in the ten requests with an outcome.
+      await expect(
+        ordersRow.getByTestId('digitalExperienceMobileNetworkClientErrors')
+      ).toContainText('10');
+    });
+
+    await test.step("narrows the endpoints by the Network tab's own KQL query", async () => {
+      const { orders, search } = MOBILE_NETWORK_EXPECTED;
+      const rows = digitalExperience.mobileNetworkEndpoints.getByRole('row');
+
+      await digitalExperience.submitOverviewKuery(`attributes.url.path : "${search.endpoint}"`);
+
+      await expect(page).toHaveURL(/networkKuery=/);
+      await expect(page).not.toHaveURL(/[?&]kuery=/);
+      await expect(rows.filter({ hasText: orders.endpoint })).toHaveCount(0);
+      await expect(rows.filter({ hasText: search.endpoint })).toHaveCount(1);
+
+      await digitalExperience.submitOverviewKuery('');
+      await expect(rows.filter({ hasText: orders.endpoint })).toHaveCount(1);
+    });
+
+    await test.step('has no accessibility violations on the Network tab', async () => {
+      const { violations } = await page.checkA11y({ include: ['main'] });
+      expect(violations).toHaveLength(0);
     });
   });
 

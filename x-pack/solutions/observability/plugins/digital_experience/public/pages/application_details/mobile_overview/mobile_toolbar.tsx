@@ -44,12 +44,19 @@ const MOBILE_KUERY_PLACEHOLDER = i18n.translate(
   }
 );
 
+const MOBILE_NETWORK_KUERY_PLACEHOLDER = i18n.translate(
+  'xpack.digitalExperience.mobile.network.kuery.placeholder',
+  {
+    defaultMessage: 'Filter by any field, e.g. attributes.server.address : "api.example.com"',
+  }
+);
+
 /** The tabs with a toolbar, each with its own KQL query. */
 export type MobileToolbarTab = keyof typeof MOBILE_KUERY_PARAMS;
 
 /**
- * The summaries each tab reads, which its KQL query is on: the sessions on the Overview, the crash
- * and freeze groups on the Crashes tab.
+ * The data each tab reads, which its KQL query is on: the sessions on the Overview, the crash
+ * and freeze groups on the Crashes tab, the request spans on the Network tab.
  */
 export const MOBILE_KUERY_SOURCES: Readonly<Record<MobileToolbarTab, KuerySource>> = {
   overview: {
@@ -61,6 +68,11 @@ export const MOBILE_KUERY_SOURCES: Readonly<Record<MobileToolbarTab, KuerySource
     indexPattern: ({ mobileCrashGroups }) => mobileCrashGroups,
     timeFieldName: 'times',
     placeholder: MOBILE_KUERY_PLACEHOLDER,
+  },
+  network: {
+    indexPattern: ({ traces }) => traces,
+    timeFieldName: '@timestamp',
+    placeholder: MOBILE_NETWORK_KUERY_PLACEHOLDER,
   },
 };
 

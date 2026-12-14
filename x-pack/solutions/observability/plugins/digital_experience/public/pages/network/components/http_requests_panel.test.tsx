@@ -240,6 +240,31 @@ describe('HttpRequestsPanel', () => {
     ).not.toBeInTheDocument();
   });
 
+  it("links a remote cluster's trace whose spans could not be counted in Discover there, not APM", () => {
+    renderPanel([
+      {
+        ...REQUESTS[0],
+        slowestRequest: {
+          ...SLOWEST,
+          backendSpanCount: null,
+          openableInApm: null,
+          cluster: 'eu-west',
+        },
+        slowestFailedRequest: null,
+      },
+    ]);
+
+    const link = screen.getByTestId('digitalExperienceNetworkSlowestDiscoverLink');
+    expect(link).toHaveAttribute('aria-label', 'View the trace of the slowest request');
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
+    ).not.toBeInTheDocument();
+    expect(toDiscoverHref).toHaveBeenCalledWith(
+      SLOWEST.traceId,
+      expect.objectContaining({ cluster: 'eu-west' })
+    );
+  });
+
   it('links a trace to APM when it is not known whether APM can open it', () => {
     renderPanel([{ ...REQUESTS[0], slowestRequest: { ...SLOWEST, openableInApm: null } }]);
 

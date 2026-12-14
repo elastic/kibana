@@ -85,6 +85,8 @@ type MobileKpi =
   | 'crashFreeSessions'
   | 'crashFreeUsers'
   | 'errorRate'
+  | 'failedHttpRequests'
+  | 'requestLatency'
   | (typeof APP_START_KPIS)[StartType];
 
 /** The KPI tiles, in order, the average cold and warm start last. */
@@ -163,6 +165,34 @@ const MOBILE_KPIS: ReadonlyArray<
     changeUnit: 'relative',
     higherIsBetter: false,
     formatValue: ({ formatErrorRate }) => formatErrorRate,
+  },
+  {
+    kpi: 'failedHttpRequests',
+    'data-test-subj': 'digitalExperienceMobileKpiFailedHttpRequests',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.failedHttpRequests', {
+      defaultMessage: 'Failed HTTP requests',
+    }),
+    tooltip: i18n.translate('xpack.digitalExperience.mobile.kpi.failedHttpRequestsTooltip', {
+      defaultMessage:
+        'The share of the HTTP requests with a known outcome (a status code, or an error status) that failed, in the sessions of the time range: a 4xx or 5xx status, or no status with an error, as the Network tab counts them. A session that overlaps the time range counts all of its requests.',
+    }),
+    changeUnit: 'percentagePoints',
+    higherIsBetter: false,
+    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
+  },
+  {
+    kpi: 'requestLatency',
+    'data-test-subj': 'digitalExperienceMobileKpiRequestLatency',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.requestLatency', {
+      defaultMessage: 'Avg request latency',
+    }),
+    tooltip: i18n.translate('xpack.digitalExperience.mobile.kpi.requestLatencyTooltip', {
+      defaultMessage:
+        'The average duration of the HTTP requests in the sessions of the time range, each request once. A session that overlaps the time range counts all of its requests.',
+    }),
+    changeUnit: 'relative',
+    higherIsBetter: false,
+    formatValue: () => formatDurationMs,
   },
   ...START_TYPE_LIST.map((startType) => ({
     kpi: APP_START_KPIS[startType],

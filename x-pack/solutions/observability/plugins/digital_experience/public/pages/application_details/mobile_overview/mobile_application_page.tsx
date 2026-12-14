@@ -36,8 +36,9 @@ import { AlertsTab } from '../../alerts/alerts_tab';
 import { useCreateAlertMenuItem } from '../../alerts/use_create_alert_menu_item';
 import { useCreateSloMenuItem } from '../../slos/use_create_slo_menu_item';
 import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
+import { MobileNetworkTab } from '../mobile_network/mobile_network_tab';
 import { MobileOverview } from './mobile_overview';
-import { useMobileDiscoverHref } from './use_mobile_discover_href';
+import { useIsDiscoverLocalOnly, useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
 import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 import { useMobileKuery } from './use_mobile_kuery';
@@ -57,7 +58,7 @@ const DISCOVER_KUERY_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.mobile.openInDiscoverKueryTooltip',
   {
     defaultMessage:
-      "Discover lists the events without the KQL query, which is on the summaries' fields.",
+      'Discover lists the events without the KQL query, which is on the fields of the summaries or request spans the tab reads.',
   }
 );
 
@@ -72,9 +73,15 @@ const platformBadges = (platforms: MobilePlatform[]): AppHeaderBadge[] =>
 const isMobileTab = (tab: ApplicationTabId): tab is MobileApplicationTabId =>
   MOBILE_APPLICATION_TAB_IDS.some((id) => id === tab);
 
+// Discover's link reads this cluster's events; the views read the selected remote clusters too.
+const OPEN_IN_DISCOVER_LOCAL_LABEL = i18n.translate(
+  'xpack.digitalExperience.mobile.openInDiscoverLocalLabel',
+  { defaultMessage: 'Open in Discover (this cluster)' }
+);
+
 /**
  * A mobile application's page, all its platforms: its header, with its platforms as badges and
- * Open in Discover as an action, as the Session page has it, and its Overview and Crashes tabs.
+ * Open in Discover as an action, as the Session page has it, and its Overview, Crashes and Network tabs.
  * The page fetches the KPIs for its platform badges and the Overview, refreshed from either tab.
  */
 export function MobileApplicationPage({
@@ -86,19 +93,21 @@ export function MobileApplicationPage({
 }) {
   const history = useHistory();
   const applicationsHref = useApplicationsHref();
-  const { overviewHref, overviewPath, crashesHref, alertsHref } = useApplicationLinks(
+  const { overviewHref, overviewPath, crashesHref, networkHref, alertsHref } = useApplicationLinks(
     serviceName,
     SOURCE
   );
   const tabHrefs: Record<MobileApplicationTabId, string> = {
     overview: overviewHref,
     crashes: crashesHref,
+    network: networkHref,
     alerts: alertsHref,
   };
   // A web application's tab isn't one of this page's: its URL is replaced by the Overview's.
   const tab: MobileApplicationTabId = isMobileTab(selectedTab) ? selectedTab : 'overview';
   const shareAction = useShareAction({ serviceName, source: SOURCE, tab });
   const discoverHref = useMobileDiscoverHref(serviceName, tab);
+  const isDiscoverLocalOnly = useIsDiscoverLocalOnly();
   const kpisState = useMobileKpis(serviceName);
   const { readyKey } = useMobileSummariesReady();
   const { refresh: refreshKpis } = kpisState;
@@ -161,7 +170,9 @@ export function MobileApplicationPage({
                   {
                     id: 'openInDiscover',
                     order: 1,
-                    label: OPEN_IN_DISCOVER_LABEL,
+                    label: isDiscoverLocalOnly
+                      ? OPEN_IN_DISCOVER_LOCAL_LABEL
+                      : OPEN_IN_DISCOVER_LABEL,
                     iconType: 'discoverApp',
                     href: discoverHref,
                     tooltipContent: discoverTooltip || undefined,
@@ -186,6 +197,8 @@ export function MobileApplicationPage({
         <EuiPageSection paddingSize="m" restrictWidth={false}>
           {tab === 'crashes' ? (
             <MobileCrashesTab key={readyKey} serviceName={serviceName} kpisState={kpisState} />
+          ) : tab === 'network' ? (
+            <MobileNetworkTab key={readyKey} serviceName={serviceName} kpisState={kpisState} />
           ) : tab === 'alerts' ? (
             <AlertsTab serviceName={serviceName} isMobile platforms={kpisState.kpis?.platforms} />
           ) : (

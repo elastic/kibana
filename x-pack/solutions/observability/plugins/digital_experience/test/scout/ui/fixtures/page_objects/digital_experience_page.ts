@@ -156,6 +156,8 @@ export class DigitalExperiencePage {
   public readonly mobileOpenInDiscover: Locator;
   public readonly mobileOverviewTab: Locator;
   public readonly mobileCrashesTab: Locator;
+  public readonly mobileNetworkTab: Locator;
+  public readonly mobileNetworkEndpoints: Locator;
   public readonly mobileCrashGroupLinks: Locator;
   /** The Crashes tab's prompt once its request answers with no groups. */
   public readonly mobileCrashesEmpty: Locator;
@@ -315,6 +317,8 @@ export class DigitalExperiencePage {
     this.mobileOpenInDiscover = page.getByTestId('digitalExperienceMobileOpenInDiscover');
     this.mobileOverviewTab = page.getByTestId('digitalExperienceTab-overview');
     this.mobileCrashesTab = page.getByTestId('digitalExperienceTab-crashes');
+    this.mobileNetworkTab = page.getByTestId('digitalExperienceTab-network');
+    this.mobileNetworkEndpoints = page.getByTestId('digitalExperienceMobileNetworkEndpoints');
     this.mobileCrashGroupLinks = page.getByTestId('digitalExperienceMobileCrashGroup');
     this.mobileCrashesEmpty = page.getByTestId('digitalExperienceMobileCrashesEmpty');
     this.mobileCrashGroupNewBadges = page.getByTestId('digitalExperienceMobileCrashGroupNew');
@@ -342,11 +346,11 @@ export class DigitalExperiencePage {
 
   /**
    * The legend item of the series `name` in a chart of the mobile Overview (`chart`), which only
-   * shows once the chart is drawn. `@elastic/charts` names it by the series; there's no test
-   * subject to add.
+   * shows once the chart is drawn. `@elastic/charts` gives it no test subject, so it is the list
+   * item labelled exactly `name`, which the panel's title of the same name is not.
    */
   mobileChartSeries(chart: Locator, name: string): Locator {
-    return chart.locator(`[data-ech-series-name="${name}"]`);
+    return chart.getByRole('listitem').filter({ has: this.page.getByText(name, { exact: true }) });
   }
 
   mobileFilter(name: MobileFilterName): Locator {

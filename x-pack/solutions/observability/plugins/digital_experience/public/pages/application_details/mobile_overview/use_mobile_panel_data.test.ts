@@ -22,7 +22,10 @@ jest.mock('../../../hooks/use_formatters', () => ({
 }));
 jest.mock('../../../hooks/use_mobile_filters');
 jest.mock('./use_mobile_kuery', () => ({
-  useMobileKuery: () => ({ kuery: undefined, setKuery: jest.fn() }),
+  useMobileKuery: (tab: string) => ({
+    kuery: tab === 'network' ? 'host : "api.example.com"' : undefined,
+    setKuery: jest.fn(),
+  }),
 }));
 jest.mock('../../../hooks/use_time_range');
 
@@ -70,6 +73,16 @@ describe('useMobilePanelData', () => {
     expect(fetch.mock.calls[0][1].params.query).toEqual(
       expect.objectContaining({ timeZone: 'UTC', start: TIME_RANGE.rangeFrom })
     );
+  });
+
+  it("sends the tab's own KQL query, the Overview's by default", async () => {
+    const overview = renderHook(() => useMobilePanelData(request, 'shop-mobile'));
+    await waitFor(() => expect(overview.result.current.isLoading).toBe(false));
+    expect(fetch.mock.calls[0][1].params.query.kuery).toBeUndefined();
+
+    const network = renderHook(() => useMobilePanelData(request, 'shop-mobile', 'network'));
+    await waitFor(() => expect(network.result.current.isLoading).toBe(false));
+    expect(fetch.mock.calls[1][1].params.query.kuery).toBe('host : "api.example.com"');
   });
 
   it('shows no response of the last filters from the render the filters change in', async () => {

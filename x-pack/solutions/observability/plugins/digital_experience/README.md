@@ -194,16 +194,18 @@ on serverless and stateful.
   sessions on Overview and the selected event type on Crashes.
   In push mode, Environment and Views move into the panel, which stays open across tabs and reloads.
 - **Mobile KQL:** the bar (the web Overview's `OverviewSearchBar`, with a `KuerySource`) queries the
-  summaries the tab reads: the session summaries on the Overview, the crash and freeze group
-  summaries on the Crashes tab, and suggests their fields through an ad hoc data view. As the two
-  summaries have different fields, each tab keeps its own query (`use_mobile_kuery.ts`): the
-  Overview the same `kuery` URL param as the web Overview's, the Crashes tab `crashesKuery`, so
-  neither reaches the other. Both are validated and translated the same way (`kueryToQuery`, a 400
-  for a query that does not parse), and the summary scopes (`mobileSummariesScopeQuery`,
-  `mobileCrashGroupsScopeQuery`) apply them as they do the filters: not to an application's
-  environments, platforms or crash history. Neither Open in Discover, which reads the events
-  rather than the summaries, nor Create alert applies the query: Discover's tooltip says so, and
-  the alert flyout warns about the tab's own query, which `toMobileAlertScope` passes to it.
+  data the tab reads: the session summaries on the Overview, the crash and freeze group summaries
+  on the Crashes tab, the request spans on the Network tab, and suggests their fields through an
+  ad hoc data view. As they have different fields, each tab keeps its own query
+  (`use_mobile_kuery.ts`): the Overview the same `kuery` URL param as the web Overview's, the
+  Crashes tab `crashesKuery`, the Network tab `networkKuery`, so none reaches another; the locator
+  and the tabs' links keep them all. They are validated and translated the same way
+  (`kueryToQuery`, a 400 for a query that does not parse), and the summary scopes
+  (`mobileSummariesScopeQuery`, `mobileCrashGroupsScopeQuery`) apply them as they do the filters:
+  not to an application's environments, platforms or crash history; the Network tab's reads apply
+  it with the time range. Neither Open in Discover, which reads the events rather than the
+  summaries or spans the tab reads, nor Create alert applies the query: Discover's tooltip says
+  so, and the alert flyout warns about the tab's own query, which `toMobileAlertScope` passes to it.
 - **Mobile filters:** quick filters apply inclusions and exclusions immediately. The panel offers
   search, sorting and selected-only mode. Push mode supports auto-apply; overlay requires Apply.
   Country explains the GeoIP requirement when no session has a country. Remove individual
@@ -359,9 +361,11 @@ on serverless and stateful.
   `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
   span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
   page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields, as the
-  ES|QL reads' `filter` and Lens's.
-  Reading the spans is interim: once requests are pre-aggregated at ingestion time the
-  queries in `network.ts` change and the response shape doesn't. A remote cluster's sample is
+  ES|QL reads' `filter` and Lens's. Long ranges read many spans, so once the requests have loaded
+  for 3 seconds (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected. The header's Discover
+  link reads the URL's range and carries every filter, as the other tabs' do. Reading the spans is
+  interim: once requests are pre-aggregated at ingestion time the queries in `network.ts` change
+  and the response shape doesn't. A remote cluster's sample is
   enriched there; a miss counts as no backend spans only when every shard and cluster answered, and
   remote traces open in Discover on their cluster, never in APM.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release

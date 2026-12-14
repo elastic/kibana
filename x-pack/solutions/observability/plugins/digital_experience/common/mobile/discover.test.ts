@@ -9,7 +9,9 @@ import { parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
 import {
   mobileCrashesDiscoverEsql,
   mobilePanelDiscoverEsql,
+  mobileNetworkDiscoverEsql,
   mobileSessionDiscoverEsql,
+  mobileTabDiscoverEsql,
 } from './discover';
 
 describe('mobilePanelDiscoverEsql', () => {
@@ -152,5 +154,20 @@ describe('mobileSessionDiscoverEsql', () => {
     expect(query).toContain('`attributes.session.id` IN ("Df831c22", "df831c22", "DF831C22")');
     expect(query).not.toMatch(/\?\w/);
     expect(query.trim()).toMatch(/\| SORT @timestamp ASC$/);
+  });
+});
+
+describe('mobileTabDiscoverEsql', () => {
+  const filters = { serviceName: 'shop-mobile' };
+
+  it.each([
+    ['crashes', mobileCrashesDiscoverEsql(filters, { environment: 'production', kind: 'freezes' })],
+    ['network', mobileNetworkDiscoverEsql(filters, { environment: 'production' })],
+    ['overview', mobilePanelDiscoverEsql(filters, { environment: 'production' })],
+    ['alerts', mobilePanelDiscoverEsql(filters, { environment: 'production' })],
+  ] as const)('opens the %s tab with its own query', (tab, expected) => {
+    expect(
+      mobileTabDiscoverEsql(tab, filters, { environment: 'production', crashKind: 'freezes' })
+    ).toBe(expected);
   });
 });

@@ -102,9 +102,10 @@ const TRACE_KINDS = {
 
 /**
  * One request's trace: a link to it in APM, or, when no service but the browser reported a span for
- * it, the reason there is nothing to open. A trace APM has no transaction of is read in Discover
- * instead. A request whose spans could not be counted links to APM like one that has some, and
- * nothing shows where the user can't open what it would link to.
+ * it, the reason there is nothing to open. A trace APM has no transaction of, or of a remote
+ * cluster, is read in Discover instead. A request of this cluster whose spans could not be counted
+ * links to APM like one that has some, and nothing shows where the user can't open what it would
+ * link to.
  */
 function RequestTrace({
   kind,
@@ -151,12 +152,16 @@ function RequestTrace({
     );
   }
 
-  if (backendSpanCount !== null && openableInApm === false) {
+  // A remote cluster's trace is read in Discover there, as APM reads this cluster's indices only;
+  // so is one with spans but no transaction. A remote count not made links there unlabelled.
+  const isRemote = request.cluster !== undefined;
+  if ((backendSpanCount !== null && openableInApm === false) || isRemote) {
     const discoverHref = toDiscoverHref(traceId, request);
     if (!discoverHref) {
       return null;
     }
-    const discoverLabel = discoverDescription(backendSpanCount);
+    const discoverLabel =
+      backendSpanCount === null ? description(null) : discoverDescription(backendSpanCount);
     return (
       <EuiFlexItem grow={false}>
         <EuiButtonEmpty

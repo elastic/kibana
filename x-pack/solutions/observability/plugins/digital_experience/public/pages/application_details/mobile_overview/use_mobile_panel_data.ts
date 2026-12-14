@@ -6,6 +6,7 @@
  */
 
 import { useAbortableAsync } from '@kbn/react-hooks';
+import type { MobileApplicationTabId } from '../../../../common/types/applications';
 import type { DigitalExperienceApiClient } from '../../../hooks/use_api_client';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useFormatters } from '../../../hooks/use_formatters';
@@ -31,14 +32,18 @@ export interface MobilePanelDataState<TResponse> {
   refresh: () => void;
 }
 
-/** A section of a mobile application's Overview, over the URL's filters and range. */
+/**
+ * A section of a mobile application's tab, over the URL's filters and range and the tab's KQL
+ * query, the Overview's by default.
+ */
 export const useMobilePanelData = <TResponse>(
   request: MobilePanelRequest<TResponse>,
-  serviceName: string
+  serviceName: string,
+  tab: MobileApplicationTabId = 'overview'
 ): MobilePanelDataState<TResponse> => {
   const apiClient = useApiClient();
   const { timeZone } = useFormatters();
-  const { toQuery, key } = useMobileFiltersQuery({ timeZone });
+  const { toQuery, key } = useMobileFiltersQuery({ timeZone, tab });
   // The URL's params, not the times they resolve to, so a refresh resolves "now" again
   const paramsKey = JSON.stringify([serviceName, key]);
 

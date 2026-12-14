@@ -30,7 +30,7 @@ beforeEach(() => {
   jest
     .mocked(useApiClient)
     .mockReturnValue({ fetch } as unknown as ReturnType<typeof useApiClient>);
-  const toQuery = () => ({ start: 'now-1d', end: 'now' });
+  const toQuery = () => ({ start: 'now-1d', end: 'now', kuery: 'os.name : "iOS"' });
   jest.mocked(useMobileFiltersQuery).mockReturnValue({
     toQuery,
     key: 'key',
@@ -62,5 +62,22 @@ describe('useMobileFilterOptions', () => {
 
     await waitFor(() => expect(result.current.error?.message).toBe('Request timed out'));
     expect(result.current.options).toBeUndefined();
+  });
+
+  it("sends the Overview's KQL query, unless the tab has its own on other fields", async () => {
+    fetch.mockResolvedValue({ options: OPTIONS });
+    const withKuery = renderHook(() => useMobileFilterOptions('shop-mobile'));
+    await waitFor(() => expect(withKuery.result.current.options).toEqual(OPTIONS));
+    expect(fetch.mock.calls[0][1].params.query).toEqual({
+      start: 'now-1d',
+      end: 'now',
+      kuery: 'os.name : "iOS"',
+    });
+
+    const withoutKuery = renderHook(() =>
+      useMobileFilterOptions('shop-mobile', { withKuery: false })
+    );
+    await waitFor(() => expect(withoutKuery.result.current.options).toEqual(OPTIONS));
+    expect(fetch.mock.calls[1][1].params.query).toEqual({ start: 'now-1d', end: 'now' });
   });
 });

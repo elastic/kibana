@@ -8,18 +8,24 @@
 import { renderHook } from '@testing-library/react';
 import {
   mobileCrashesDiscoverEsql,
+  mobileNetworkDiscoverEsql,
   mobilePanelDiscoverEsql,
 } from '../../../../common/mobile/discover';
 import type { MobileFilters } from '../../../../common/mobile/mobile_filters';
 import type { MobileApplicationTabId } from '../../../../common/types/applications';
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { useDiscoverHref } from '../../../hooks/use_discover_href';
+import { useIndices } from '../../../hooks/use_indices';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
+import { useProjectRouting } from '../../../hooks/use_project_routing';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
-import { useMobileDiscoverHref } from './use_mobile_discover_href';
+import { useIsDiscoverLocalOnly, useMobileDiscoverHref } from './use_mobile_discover_href';
 
 jest.mock('../../../hooks/use_discover_href');
+jest.mock('../../../hooks/use_indices');
+jest.mock('../../../hooks/use_project_routing');
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_mobile_filters');
 jest.mock('../../../hooks/use_query_param');
@@ -58,6 +64,10 @@ const mockUrl = ({
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useDiscoverHref).mockReturnValue('/app/discover');
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
+  jest.mocked(useProjectRouting).mockReturnValue(undefined);
 });
 
 describe('useMobileDiscoverHref', () => {
@@ -143,6 +153,46 @@ describe('useMobileDiscoverHref', () => {
     expect(overviewEsql).toBe(mobilePanelDiscoverEsql({ serviceName: 'ride-ios' }, {}));
   });
 
+  it("opens the Network tab's HTTP requests with the URL's filters and range", () => {
+    const filters = { os: include('iOS'), network: [{ value: 'cell', exclude: true }] };
+    mockUrl({ environment: 'production', filters });
+
+    renderHook(() => useMobileDiscoverHref('shop-mobile', 'network'));
+
+    const [esql, timeRange] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
+    expect(esql).toBe(
+      mobileNetworkDiscoverEsql(
+        { serviceName: 'shop-mobile', filters },
+        { environment: 'production' }
+      )
+    );
+    expect(esql).toContain('`resource.attributes.os.name` IN ("iOS")');
+    expect(esql).toContain('NOT (`attributes.network.connection.type` IN ("cell"))');
+    expect(esql).toContain('SORT @timestamp DESC');
+    expect(timeRange).toEqual({ from: 'now-2h', to: 'now' });
+  });
+
+  it("carries the space's project routing under cross-project search, and none otherwise", () => {
+    mockUrl();
+    jest.mocked(useProjectRouting).mockReturnValue('_alias:*');
+    jest.mocked(useIndices).mockReturnValue({
+      indices: { ...LOCAL_INDICES, isCrossProjectSearch: true },
+      isLoading: false,
+      isCrossProjectSearch: true,
+    });
+
+    const { rerender } = renderHook(() => useMobileDiscoverHref('shop-mobile', 'overview'));
+    const [esql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
+    expect(esql).toContain('SET project_routing = "_alias:*";');
+
+    jest
+      .mocked(useIndices)
+      .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
+    rerender();
+    const [localEsql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
+    expect(localEsql).not.toContain('project_routing');
+  });
+
   it('has no link without access to Discover', () => {
     mockUrl();
     jest.mocked(useDiscoverHref).mockReturnValue(undefined);
@@ -150,5 +200,23 @@ describe('useMobileDiscoverHref', () => {
     expect(
       renderHook(() => useMobileDiscoverHref('shop-mobile', 'overview')).result.current
     ).toBeUndefined();
+  });
+});
+
+describe('useIsDiscoverLocalOnly', () => {
+  it('is true when classic remote clusters are selected', () => {
+    jest.mocked(useIndices).mockReturnValue({
+      indices: resolveIndices(['eu-west']),
+      isLoading: false,
+      isCrossProjectSearch: false,
+    });
+    expect(renderHook(() => useIsDiscoverLocalOnly()).result.current).toBe(true);
+  });
+
+  it('is false for this cluster alone', () => {
+    jest
+      .mocked(useIndices)
+      .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
+    expect(renderHook(() => useIsDiscoverLocalOnly()).result.current).toBe(false);
   });
 });
