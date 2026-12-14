@@ -10,20 +10,20 @@ import { startRunRecord, type RunRecord } from './run_record';
 
 const PREFIX = 'Graph daily job run run-1 ';
 
-const debugLogger = () => {
+const infoLogger = () => {
   const logger = loggingSystemMock.createLogger();
-  logger.isLevelEnabled.mockImplementation((level) => level === 'debug');
+  logger.isLevelEnabled.mockImplementation((level) => level === 'info');
   return logger;
 };
 
 /** The lines logged under one name, parsed. */
-const linesOf = (logger: ReturnType<typeof debugLogger>, name: string) =>
-  logger.debug.mock.calls
+const linesOf = (logger: ReturnType<typeof infoLogger>, name: string) =>
+  logger.info.mock.calls
     .map(([message]) => String(message))
     .filter((message) => message.startsWith(`${PREFIX}${name}: `))
     .map((message) => JSON.parse(message.slice(`${PREFIX}${name}: `.length)));
 
-const start = (logger = debugLogger()) => {
+const start = (logger = infoLogger()) => {
   const record = startRunRecord({
     runId: 'run-1',
     namespace: 'default',
@@ -64,14 +64,14 @@ const passesRun = (record: RunRecord) => {
 };
 
 describe('startRunRecord', () => {
-  it('measures nothing unless the logger is at debug', () => {
+  it('measures nothing when the logger is set above info', () => {
     const logger = loggingSystemMock.createLogger();
     logger.isLevelEnabled.mockReturnValue(false);
 
     expect(
       startRunRecord({ runId: 'run-1', namespace: 'default', mode: 'memory', settings: {}, logger })
     ).toBeUndefined();
-    expect(logger.debug).not.toHaveBeenCalled();
+    expect(logger.info).not.toHaveBeenCalled();
   });
 
   it("logs each hop as it ends, with Elasticsearch's share of its searches", () => {

@@ -128,9 +128,9 @@ const relationshipsClient = {
 
 const PREFIX = /^Graph daily job run [0-9a-f-]+ /;
 
-const setup = ({ mode, debug }: { mode: GraphDailyJobMode; debug: boolean }) => {
+const setup = ({ mode, info }: { mode: GraphDailyJobMode; info: boolean }) => {
   const logger = loggingSystemMock.createLogger();
-  logger.isLevelEnabled.mockImplementation((level) => debug && level === 'debug');
+  logger.isLevelEnabled.mockImplementation((level) => info && level === 'info');
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   esClient.indices.exists.mockResolvedValue(false);
   esClient.deleteByQuery.mockResolvedValue({ deleted: 0 });
@@ -158,9 +158,9 @@ const setup = ({ mode, debug }: { mode: GraphDailyJobMode; debug: boolean }) => 
     crudClient: {},
     relationshipsClient,
   } as unknown as Parameters<typeof run>[0];
-  /** The lines logged at debug under one name, parsed. */
+  /** The lines logged at info under one name, parsed. */
   const lines = (name: string) =>
-    logger.debug.mock.calls
+    logger.info.mock.calls
       .map(([message]) => String(message).replace(PREFIX, ''))
       .filter((message) => message.startsWith(`${name}: `))
       .map((message) => JSON.parse(message.slice(name.length + 2)));
@@ -172,8 +172,8 @@ const WRITE_STEPS = ['writeDetails', 'clearOlderRuns', 'writeSummaries'];
 const ALL = ['A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8'];
 
 describe('the graph daily job maintainer', () => {
-  it('measures nothing and logs no record unless the logger is at debug', async () => {
-    const { run, lines, bulk } = setup({ mode: 'memory', debug: false });
+  it('measures nothing and logs no record when the logger is set above info', async () => {
+    const { run, lines, bulk } = setup({ mode: 'memory', info: false });
 
     const state = await run();
 
@@ -184,7 +184,7 @@ describe('the graph daily job maintainer', () => {
   });
 
   it('with the graph in memory, logs the read, each algorithm and each step of the write', async () => {
-    const { run, lines } = setup({ mode: 'memory', debug: true });
+    const { run, lines } = setup({ mode: 'memory', info: true });
 
     const state = await run();
 
@@ -253,7 +253,7 @@ describe('the graph daily job maintainer', () => {
   });
 
   it('with the graph left in Elasticsearch, logs each hop of the walk and each pass', async () => {
-    const { run, lines } = setup({ mode: 'passes', debug: true });
+    const { run, lines } = setup({ mode: 'passes', info: true });
 
     const state = await run();
 
@@ -333,8 +333,8 @@ describe('the graph daily job maintainer', () => {
   });
 
   it('writes the same run document whether or not it measures', async () => {
-    const quiet = setup({ mode: 'passes', debug: false });
-    const measured = setup({ mode: 'passes', debug: true });
+    const quiet = setup({ mode: 'passes', info: false });
+    const measured = setup({ mode: 'passes', info: true });
     await quiet.run();
     await measured.run();
 
@@ -364,7 +364,7 @@ describe('the graph daily job maintainer', () => {
   });
 
   it('logs the record of a run that fails, with the steps it had ended', async () => {
-    const { run, lines, esClient } = setup({ mode: 'memory', debug: true });
+    const { run, lines, esClient } = setup({ mode: 'memory', info: true });
     esClient.deleteByQuery.mockRejectedValue(new Error('no shard'));
 
     await expect(run()).rejects.toThrow('no shard');

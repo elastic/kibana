@@ -17,8 +17,8 @@ import type { Logger } from '@kbn/core/server';
 import type { WalkHop } from '@kbn/graph-algorithms';
 
 // Measurement only, for performance tests, under the names the blast radius run record uses where
-// the two jobs do the same thing. Off unless the maintainer's logger is at debug; then it logs lines
-// starting "Graph daily job run <run id>":
+// the two jobs do the same thing. It logs at info, so every run is measured unless the maintainer's
+// logger is set above info. The lines start "Graph daily job run <run id>":
 //   "hop: {…}"     each hop of the walk back from the crown jewels as it ends, with its searches'
 //                  took against their round trip in Kibana;
 //   "step: {…}"    each step as it ends, with its seconds, CPU, event loop utilisation, garbage
@@ -220,7 +220,7 @@ const byAlgorithm = (
   return result;
 };
 
-/** The record of a run, or nothing when the logger isn't at debug: then nothing is measured. */
+/** The record of a run, or nothing when the logger is set above info: then nothing is measured. */
 export const startRunRecord = ({
   runId,
   namespace,
@@ -234,9 +234,9 @@ export const startRunRecord = ({
   settings: Readonly<Record<string, unknown>>;
   logger: Logger;
 }): RunRecord | undefined => {
-  if (!logger.isLevelEnabled('debug')) return undefined;
+  if (!logger.isLevelEnabled('info')) return undefined;
   const log = (line: string, value: unknown): void =>
-    logger.debug(`Graph daily job run ${runId} ${line}: ${JSON.stringify(value)}`);
+    logger.info(`Graph daily job run ${runId} ${line}: ${JSON.stringify(value)}`);
 
   const started = mark();
   const startRss = process.memoryUsage().rss;

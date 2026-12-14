@@ -67,7 +67,7 @@ interface JobContext {
   readonly runId: string;
   /** Called at each step's end, where the job holds the most. */
   readonly sampleMemory: () => void;
-  /** The run's measurements, when the logger is at debug. */
+  /** The run's measurements, unless the logger is set above info. */
   readonly record?: RunRecord;
 }
 
@@ -377,7 +377,7 @@ export const createGraphDailyJobMaintainer =
       `Graph daily job run ${run.runId} started in ${mode} mode, relationships setting ${relationshipsFormat}`
     );
 
-    // Measurement only: nothing unless the logger is at debug.
+    // Measurement only, logged at info: nothing when the logger is set above it.
     const record = startRunRecord({ runId: run.runId, namespace, mode, settings: config, logger });
 
     // The most memory the Kibana process held at any step end.
