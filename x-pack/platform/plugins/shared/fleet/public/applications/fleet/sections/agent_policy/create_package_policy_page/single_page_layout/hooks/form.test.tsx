@@ -289,7 +289,6 @@ describe('useOnSubmit', () => {
         additional_datastreams_permissions: null,
         condition: null,
         inputs: null,
-        vars: null,
       });
     });
 
