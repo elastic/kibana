@@ -71,7 +71,7 @@ export const TYPE_DESCRIPTION = i18n.translate('xpack.searchBoost.profileFlyout.
 
 export const TYPE_DESCRIPTIONS: Readonly<Record<BoostProfileType, string>> = {
   indices: i18n.translate('xpack.searchBoost.profileFlyout.indicesTypeDescription', {
-    defaultMessage: 'Regular indices. Supports an extra copy, prewarm, and pinned data.',
+    defaultMessage: 'Regular indices. Supports prewarm and pinned data.',
   }),
   data_streams: i18n.translate('xpack.searchBoost.profileFlyout.dataStreamsTypeDescription', {
     defaultMessage: 'Time-series data, boosted by age: recent, standard, and background.',
