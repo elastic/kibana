@@ -99,7 +99,13 @@ const componentStyles = {
 };
 
 /** The page heading, form, and the outcome of a submit. */
-export const PageApp = ({ http, token }: { http: HttpSetup; token: string | undefined }) => {
+export const PageApp = ({
+  http,
+  pageLinkId,
+}: {
+  http: HttpSetup;
+  pageLinkId: string | undefined;
+}) => {
   const styles = useMemoCss(componentStyles);
   const [loadState, setLoadState] = useState<LoadState>({ status: 'loading' });
   const [formData, setFormData] = useState<PageFormData>({});
@@ -110,13 +116,13 @@ export const PageApp = ({ http, token }: { http: HttpSetup; token: string | unde
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
-    if (!token) {
+    if (!pageLinkId) {
       setLoadState({ status: 'not_found' });
       return;
     }
     let isMounted = true;
     http
-      .get<WorkflowPageDefinition>(getWorkflowPageApiPath(token))
+      .get<WorkflowPageDefinition>(getWorkflowPageApiPath(pageLinkId))
       .then((definition) => isMounted && setLoadState({ status: 'ready', definition }))
       .catch(
         (error) => isMounted && setLoadState({ status: isNotFound(error) ? 'not_found' : 'failed' })
@@ -124,7 +130,7 @@ export const PageApp = ({ http, token }: { http: HttpSetup; token: string | unde
     return () => {
       isMounted = false;
     };
-  }, [http, token, loadAttempt]);
+  }, [http, pageLinkId, loadAttempt]);
 
   const definition = loadState.status === 'ready' ? loadState.definition : undefined;
   const inputs = definition?.inputs;
@@ -136,14 +142,16 @@ export const PageApp = ({ http, token }: { http: HttpSetup; token: string | unde
 
   const onSubmit = useCallback(
     async ({ formData: submitted }: IChangeEvent<PageFormData>) => {
-      if (!token) {
+      if (!pageLinkId) {
         return;
       }
       setIsSubmitting(true);
       setSubmitError(undefined);
       setServerErrors(undefined);
       try {
-        await http.post(getWorkflowPageApiPath(token), { body: JSON.stringify(submitted ?? {}) });
+        await http.post(getWorkflowPageApiPath(pageLinkId), {
+          body: JSON.stringify(submitted ?? {}),
+        });
         setIsSubmitted(true);
       } catch (error) {
         const issues = getSubmitIssues(error);
@@ -156,7 +164,7 @@ export const PageApp = ({ http, token }: { http: HttpSetup; token: string | unde
         setIsSubmitting(false);
       }
     },
-    [http, token]
+    [http, pageLinkId]
   );
 
   let content: React.ReactNode;
@@ -329,9 +337,11 @@ export const PageApp = ({ http, token }: { http: HttpSetup; token: string | unde
 
 /** Mounts the page app. The server checked the secret in the URL before it served the app. */
 export const renderPageApp = (coreStart: CoreStart, element: HTMLElement): (() => void) => {
-  const token = parseWorkflowPagePath(coreStart.http.basePath.remove(window.location.pathname));
+  const pageLinkId = parseWorkflowPagePath(
+    coreStart.http.basePath.remove(window.location.pathname)
+  );
   ReactDOM.render(
-    coreStart.rendering.addContext(<PageApp http={coreStart.http} token={token} />),
+    coreStart.rendering.addContext(<PageApp http={coreStart.http} pageLinkId={pageLinkId} />),
     element
   );
   return () => ReactDOM.unmountComponentAtNode(element);

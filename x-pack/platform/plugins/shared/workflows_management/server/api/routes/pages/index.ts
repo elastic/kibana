@@ -16,7 +16,7 @@ import {
   getPageKey,
   limitPageRequest,
 } from '../../../pages/page_rate_limits';
-import { decodePageToken } from '../../../pages/page_secret';
+import { decodePageLinkId } from '../../../pages/page_secret';
 import type { PageRequest, PageResult, PageSubmissionDeps } from '../../../pages/page_submission';
 import {
   getPageDefinition,
@@ -36,9 +36,9 @@ import type { RouteDependencies } from '../types';
 const PAGE_BODY_MAX_BYTES = 64 * 1024;
 const PAGE_FIELD_NAME_MAX_LENGTH = 256;
 
-// A token of the wrong form gets the same 404 as a wrong token, so the schema only bounds it.
+// A link id of the wrong form gets the same 404 as a wrong one, so the schema only bounds it.
 const pageParamsSchema = schema.object({
-  token: schema.string({ minLength: 1, maxLength: 128 }),
+  pageLinkId: schema.string({ minLength: 1, maxLength: 128 }),
 });
 
 type PageParams = typeof pageParamsSchema.type;
@@ -123,17 +123,17 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
     run: (pageRequest: PageRequest) => Promise<PageResult>
   ): Promise<PageResult> => {
     const { spaceId } = request;
-    const token = decodePageToken(request.params.token);
-    // A malformed token names no page: it never takes an in-flight slot or reaches Elasticsearch.
+    const link = decodePageLinkId(request.params.pageLinkId);
+    // A malformed link id names no page: it never takes an in-flight slot or reaches Elasticsearch.
     // Fails closed: an unexpected error looks like any other miss to the visitor.
-    const result = !token
+    const result = !link
       ? pageNotFound('page_not_found')
       : await limitPageRequest({
           limits,
-          page: { spaceId, pageObjectId: token.pageObjectId },
+          page: { spaceId, pageObjectId: link.pageObjectId },
           run: async () =>
             (await isAvailable(context))
-              ? run({ spaceId, ...token })
+              ? run({ spaceId, ...link })
               : pageNotFound('pages_disabled'),
         });
     const { ref } = result;

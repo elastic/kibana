@@ -18,7 +18,7 @@ describe('WorkflowsPagesPlugin', () => {
   });
 
   it('sends no referrer from a page URL, which holds the page secret', () => {
-    window.history.replaceState(null, '', '/pages/the-token');
+    window.history.replaceState(null, '', '/pages/the-page-link-id');
     const core = coreMock.createSetup();
 
     new WorkflowsPagesPlugin().setup(core);

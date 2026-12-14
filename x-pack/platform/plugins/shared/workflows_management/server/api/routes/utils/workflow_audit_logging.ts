@@ -642,7 +642,7 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
        * definition, `submit` posts it.
        */
       kind: 'view' | 'load' | 'submit';
-      /** The page the URL token named. Unset until its secret matched. */
+      /** The page the link id named. Unset until its secret matched. */
       ref?: { workflowId: string; pageId: string };
       spaceId: string;
       outcome: WorkflowPageRequestOutcome;

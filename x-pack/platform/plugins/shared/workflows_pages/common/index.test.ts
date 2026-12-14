@@ -8,7 +8,7 @@
 import { getWorkflowPageApiPath, parseWorkflowPagePath } from '.';
 
 describe('parseWorkflowPagePath', () => {
-  it('reads the token', () => {
+  it('reads the link id', () => {
     expect(parseWorkflowPagePath('/pages/abc_-9')).toBe('abc_-9');
   });
 
@@ -18,7 +18,7 @@ describe('parseWorkflowPagePath', () => {
 
   it.each([
     ['another app', '/app/workflows'],
-    ['a missing token', '/pages/'],
+    ['a missing link id', '/pages/'],
     ['an extra segment', '/pages/abc/extra'],
     ['a character outside base64url', '/pages/a%20b'],
   ])('returns undefined for %s', (_, path) => {
@@ -27,7 +27,7 @@ describe('parseWorkflowPagePath', () => {
 });
 
 describe('getWorkflowPageApiPath', () => {
-  it('puts the token in the API path', () => {
+  it('puts the link id in the API path', () => {
     expect(getWorkflowPageApiPath('abc')).toBe('/internal/workflows/pages/abc');
   });
 });

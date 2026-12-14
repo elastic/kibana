@@ -148,25 +148,25 @@ apiTest.describe(
       return response.body.results as WorkflowExecutionDto[];
     };
 
-    // A page token is the 16-byte page saved object id and the 32-byte secret, as base64url.
+    // A page link id is the 16-byte page saved object id and the 32-byte secret, as base64url.
     const PAGE_OBJECT_ID_BYTES = 16;
     // A default-space path starts with `pages/`, a space path with `s/{space}/pages/`.
-    const tokenOf = (path: string) => path.split('pages/')[1];
-    const tokenBytes = (path: string) => Buffer.from(tokenOf(path), 'base64url');
-    /** A token with the page of one URL and the secret of another. */
-    const mixTokens = (pagePath: string, secretPath: string) =>
+    const linkIdOf = (path: string) => path.split('pages/')[1];
+    const linkIdBytes = (path: string) => Buffer.from(linkIdOf(path), 'base64url');
+    /** A link id with the page of one URL and the secret of another. */
+    const mixLinkIds = (pagePath: string, secretPath: string) =>
       Buffer.concat([
-        tokenBytes(pagePath).subarray(0, PAGE_OBJECT_ID_BYTES),
-        tokenBytes(secretPath).subarray(PAGE_OBJECT_ID_BYTES),
+        linkIdBytes(pagePath).subarray(0, PAGE_OBJECT_ID_BYTES),
+        linkIdBytes(secretPath).subarray(PAGE_OBJECT_ID_BYTES),
       ]).toString('base64url');
-    /** The token of a page URL with one secret byte changed. */
+    /** The link id of a page URL with one secret byte changed. */
     const withWrongSecret = (path: string) => {
-      const bytes = tokenBytes(path);
+      const bytes = linkIdBytes(path);
       bytes[bytes.length - 1] = (bytes[bytes.length - 1] + 1) % 256;
       return bytes.toString('base64url');
     };
 
-    /** The JSON API of a page URL: the same space and token. */
+    /** The JSON API of a page URL: the same space and link id. */
     const toApiPath = (path: string) =>
       path.replace(/(^|\/)pages\//, '$1internal/workflows/pages/');
 
@@ -235,10 +235,10 @@ apiTest.describe(
 
           for (const path of [
             // The secret of page A against page B.
-            `pages/${mixTokens(pageB.path, pageA.path)}`,
+            `pages/${mixLinkIds(pageB.path, pageA.path)}`,
             // Page A in another space, and page C outside its space.
-            `s/${space}/pages/${tokenOf(pageA.path)}`,
-            `pages/${tokenOf(pageC.path)}`,
+            `s/${space}/pages/${linkIdOf(pageA.path)}`,
+            `pages/${linkIdOf(pageC.path)}`,
           ]) {
             expect(await apiClient.get(path, { responseType: 'text' }), path).toHaveStatusCode(404);
             expect(await getDefinition(apiClient, path), path).toHaveStatusCode(404);

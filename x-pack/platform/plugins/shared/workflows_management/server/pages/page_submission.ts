@@ -59,7 +59,7 @@ export const PAGE_RATE_LIMITED_HTML = renderExternalResumeErrorPage(
   PAGE_RATE_LIMITED_TITLE
 );
 
-/** One request to a page URL: the page its token names, and the secret. */
+/** One request to a page URL: the page its link id names, and the secret. */
 export type PageRequest = WorkflowPageObjectRef & { secret: string };
 
 /** Why a page request was refused: a 404, or a 429 for the rate limits. Only the audit log sees it. */
@@ -92,7 +92,7 @@ export interface PageSubmissionDeps {
 
 /**
  * The result of one page request, and what to audit about it. The route turns it into a response.
- * `ref` is the page the token named, set once its secret matched.
+ * `ref` is the page the link id named, set once its secret matched.
  */
 export type PageResult = (
   | { status: 'shell'; outcome: 'served'; reason?: undefined }

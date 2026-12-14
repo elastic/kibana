@@ -202,11 +202,11 @@ export const pageRef: WorkflowPageRef = {
   pageId: 'default',
 };
 
-/** Real page secrets, so the page URL token of a test page decodes. */
+/** Real page secrets, as a page link id carries them. */
 export const PAGE_SECRET = generatePageSecret();
 export const OTHER_PAGE_SECRET = generatePageSecret();
 
-/** Checks a secret against a page, as the public routes do after they decode the URL token. */
+/** Checks a secret against a page, as the public routes do after they decode the link id. */
 export const verifyPage = (
   client: Pick<WorkflowPagesSystemClient, 'verifyPageSecret'>,
   ref: WorkflowPageRef,

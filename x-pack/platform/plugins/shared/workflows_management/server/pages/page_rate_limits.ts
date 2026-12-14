@@ -46,7 +46,7 @@ export const getPageKey = ({ spaceId, workflowId, pageId }: WorkflowPageRef): st
   `${spaceId}\0${workflowId}\0${pageId}`;
 
 /**
- * Runs one page request inside the in-flight cap. The cap counts per page the token names, not per
+ * Runs one page request inside the in-flight cap. The cap counts per page the link id names, not per
  * secret, so a new secret does not get a new budget. A thrown error answers the same 404 as a miss.
  */
 export const limitPageRequest = async ({

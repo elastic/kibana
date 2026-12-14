@@ -21,7 +21,7 @@ export interface ResolveWorkflowPageDeps {
   serviceAccountBindings: PageServiceAccountBindings;
 }
 
-/** `ref` is the page the token named, set once its secret matched. */
+/** `ref` is the page the link id named, set once its secret matched. */
 export type ResolveWorkflowPageResult =
   | { workflow: WorkflowProperties; ref: WorkflowPageRef }
   | { reason: WorkflowPageMissReason; ref?: WorkflowPageRef };
