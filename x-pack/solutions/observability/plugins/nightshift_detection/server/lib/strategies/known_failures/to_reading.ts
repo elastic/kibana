@@ -12,8 +12,8 @@ import { compileCountEvidenceQuery, compileEvidenceQuery } from './compile_known
 import { KNOWN_FAILURES_SETTINGS, KNOWN_FAILURES_STRATEGY_ID } from './constants';
 import type { KnownFailureRise } from './rises';
 import type { UnusualMinute } from './unusual_minutes';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 /**
  * The ids of computed features, which a query lists beside the features it is about. A query's
  * feature link has an `id` and no type, and a computed feature's id is its type.

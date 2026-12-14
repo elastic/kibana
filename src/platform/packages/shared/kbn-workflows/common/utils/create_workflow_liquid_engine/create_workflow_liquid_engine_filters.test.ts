@@ -22,6 +22,63 @@
 import { createWorkflowLiquidEngine } from './create_workflow_liquid_engine';
 
 describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
+  describe('base64url filters', () => {
+    const engine = createWorkflowLiquidEngine({ strictFilters: true });
+
+    it('encodes without padding and uses the URL-safe alphabet', () => {
+      expect(engine.parseAndRenderSync('{{ "subjects?" | base64url_encode }}')).toBe(
+        Buffer.from('subjects?').toString('base64url')
+      );
+      expect(engine.parseAndRenderSync('{{ "Hello World" | base64url_encode }}')).toBe(
+        'SGVsbG8gV29ybGQ'
+      );
+    });
+
+    it('round-trips unicode', () => {
+      const encoded = engine.parseAndRenderSync('{{ text | base64url_encode }}', { text: 'héllo' });
+      expect(engine.parseAndRenderSync('{{ encoded | base64url_decode }}', { encoded })).toBe(
+        'héllo'
+      );
+    });
+
+    it('rejects a value that is not base64url', () => {
+      expect(() => engine.parseAndRenderSync('{{ "a+b" | base64url_decode }}')).toThrow(
+        'Invalid base64url value'
+      );
+      expect(() => engine.parseAndRenderSync('{{ "abcde" | base64url_decode }}')).toThrow(
+        'Invalid base64url value'
+      );
+      expect(() => engine.parseAndRenderSync('{{ "SGVsbG8==" | base64url_decode }}')).toThrow(
+        'Invalid base64url value'
+      );
+    });
+
+    it('accepts padded input', () => {
+      expect(engine.parseAndRenderSync('{{ "SGVsbG8=" | base64url_decode }}')).toBe('Hello');
+    });
+
+    it('keeps a leading byte order mark', () => {
+      const encoded = engine.parseAndRenderSync('{{ text | base64url_encode }}', {
+        text: '\uFEFFhello',
+      });
+      expect(engine.parseAndRenderSync('{{ encoded | base64url_decode }}', { encoded })).toBe(
+        '\uFEFFhello'
+      );
+    });
+
+    it('decodes the URL-safe alphabet without Buffer', () => {
+      const { Buffer: NodeBuffer } = globalThis;
+      Reflect.deleteProperty(globalThis, 'Buffer');
+      try {
+        expect(engine.parseAndRenderSync('{{ "c3ViamVjdHM_Pz4-" | base64url_decode }}')).toBe(
+          'subjects??>>'
+        );
+      } finally {
+        globalThis.Buffer = NodeBuffer;
+      }
+    });
+  });
+
   describe('base64_decode_bytes filter', () => {
     it('preserves arbitrary binary data', () => {
       const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe]);

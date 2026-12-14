@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "cursorParam": "after",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "results",
+            "nextPath": "paging.next.after"
+          },
+          "style": "cursor"
+        },
+        "path": "/crm/v3/objects/contacts",
+        "source": "contacts_v3"
+      }
+    ],
     "getCrmObject": [
       {
         "method": "post",
@@ -187,7 +206,7 @@
   "sources": {
     "associations_v3": {
       "apiVersion": "v3",
-      "fetchedAt": "2026-12-07T11:15:06.908Z",
+      "fetchedAt": "2026-12-14T11:16:53.550Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/HubSpot/HubSpot-public-api-spec-collection/main/PublicApiSpecs/CRM/Associations/Rollouts/120891/v3/associations.json"
     },
@@ -217,7 +236,7 @@
     },
     "owners_v3": {
       "apiVersion": "v3",
-      "fetchedAt": "2026-11-23T11:11:27.252Z",
+      "fetchedAt": "2026-12-14T11:16:53.902Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/HubSpot/HubSpot-public-api-spec-collection/main/PublicApiSpecs/CRM/Crm%20Owners/Rollouts/146888/v3/crmOwners.json"
     },

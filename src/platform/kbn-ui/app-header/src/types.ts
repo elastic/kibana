@@ -127,6 +127,9 @@ export interface AppHeaderTab {
   href?: string;
   badge?: AppHeaderTabBadge;
   'data-test-subj'?: string;
+  'data-ebt-action'?: string;
+  'data-ebt-element'?: string;
+  'data-ebt-detail'?: string;
   disabled?: boolean;
   toolTipContent?: string;
   /**
@@ -181,6 +184,38 @@ export interface AppHeaderMetadataHealthItem {
   label: string;
   color: string;
   'data-test-subj'?: string;
+}
+
+/**
+ * Status dot color. Rendered as the matching `EuiHealth` named color; `unknown` renders as
+ * `subdued`.
+ */
+export type AppHeaderStatusColor =
+  | 'unknown'
+  | 'success'
+  | 'neutral'
+  | 'warning'
+  | 'risk'
+  | 'danger';
+
+export interface AppHeaderStatusSummaryItem {
+  label: string;
+  count: number;
+  color: AppHeaderStatusColor;
+  'data-test-subj'?: string;
+}
+
+/**
+ * Clickable total with a status breakdown. The first 3 statuses render inline; all render in a
+ * popover opened from the total.
+ */
+export interface AppHeaderStatusSummary {
+  /** Shown on the trigger and in the popover header. Supplied by the app, never summed. */
+  total: number;
+  /** Names what is counted, e.g. "Agent status". Titles the popover and names the trigger. */
+  popoverTitle: string;
+  /** All statuses, in display order. Zero counts still render. */
+  statuses: readonly AppHeaderStatusSummaryItem[];
 }
 
 export type AppHeaderTitleSaveResult = string | void;
@@ -283,8 +318,8 @@ interface AppHeaderConfigBase {
   experimentalDashboardAiAction?: AppHeaderExperimentalDashboardAiAction;
   /**
    * Defaults to `standard`, except a sparse header (no title, badges, tabs, description, metadata,
-   * title append, favorite, share, or experimental dashboard AI action) defaults to `compact`.
-   * An explicit value always wins.
+   * status summary, title append, favorite, share, or experimental dashboard AI action) defaults to
+   * `compact`. An explicit value always wins.
    */
   spacing?: AppHeaderSpacing;
 }
@@ -293,10 +328,17 @@ type AppHeaderSecondaryContent =
   | {
       description?: AppHeaderDescription;
       metadata?: never;
+      statusSummary?: never;
     }
   | {
       description?: never;
       metadata?: AppHeaderMetadataItems;
+      statusSummary?: never;
+    }
+  | {
+      description?: never;
+      metadata?: never;
+      statusSummary?: AppHeaderStatusSummary;
     };
 
 export type AppHeaderConfig = AppHeaderConfigBase & AppHeaderSecondaryContent;
