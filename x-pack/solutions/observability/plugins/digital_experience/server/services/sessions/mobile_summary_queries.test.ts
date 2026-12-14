@@ -229,19 +229,19 @@ describe('mobileSessionSummaryQuery', () => {
 });
 
 describe('mobileSessionRequestDurationQuery', () => {
-  const { query, params } = mobileSessionRequestDurationQuery(
+  const keys = [
+    { service: 'shop', session: 'abc-1' },
+    { service: 'cart', session: 'abc-1' },
+  ];
+  const { query, params, filter } = mobileSessionRequestDurationQuery(
     REBUILD,
     ['ABC-1'],
-    [
-      { service: 'shop', session: 'abc-1' },
-      { service: 'cart', session: 'abc-1' },
-    ],
+    keys,
     500
   );
 
-  it('reads the timed client spans of the sessions from the traces, as sent and lowercased', () => {
+  it('reads the timed client spans from the traces', () => {
     expect(query).toContain('FROM traces-*.otel-*\n');
-    expect(query).toContain('attributes.session.id IN ("ABC-1", "abc-1")');
     expect(query).toContain('AND kind == "Client"\n');
     expect(query).toContain('AND TO_DOUBLE(duration) >= 0 AND span_id IS NOT NULL');
     expect(query).toContain('| WHERE is_http_request');
@@ -249,6 +249,31 @@ describe('mobileSessionRequestDurationQuery', () => {
       { rebuild_from: REBUILD.rebuildFrom },
       { changed_to: REBUILD.changedTo },
     ]);
+  });
+
+  it('filters the sessions, as sent and lowercased, and their services outside the statement', () => {
+    expect(filter).toEqual({
+      bool: {
+        filter: [
+          { terms: { 'attributes.session.id': ['ABC-1', 'abc-1'] } },
+          { terms: { 'resource.attributes.service.name': ['shop', 'cart'] } },
+        ],
+      },
+    });
+    expect(query).not.toContain('abc-1');
+    expect(query).not.toContain('ABC-1');
+    expect(query).not.toContain('"shop"');
+  });
+
+  it('keeps the statement the same size however many sessions it reads', () => {
+    const ids = Array.from({ length: 5000 }, (_, index) => `session-${index}`);
+    const { query: large } = mobileSessionRequestDurationQuery(
+      REBUILD,
+      ids,
+      ids.map((session) => ({ service: 'shop', session })),
+      500
+    );
+    expect(large).toBe(query);
   });
 
   it('takes each request once, by trace and span id, before summing per session', () => {
@@ -264,15 +289,5 @@ describe('mobileSessionRequestDurationQuery', () => {
 
   it('returns at most one row per session, within the row limit', () => {
     expect(query).toMatch(/\| LIMIT 500$/);
-  });
-
-  it('reads only the sessions the summary query returned, by service and session', () => {
-    expect(query).toContain('resource.attributes.service.name IN ("shop", "cart")');
-    expect(query).toContain(
-      '| WHERE (service == "shop" AND session IN ("abc-1")) OR (service == "cart" AND session IN ("abc-1"))'
-    );
-    const keyFilter = query.indexOf('| WHERE (service ==');
-    expect(keyFilter).toBeGreaterThan(query.indexOf('trace = trace_id, span = span_id'));
-    expect(keyFilter).toBeLessThan(query.indexOf('STATS http_request_duration_sum_ms'));
   });
 });

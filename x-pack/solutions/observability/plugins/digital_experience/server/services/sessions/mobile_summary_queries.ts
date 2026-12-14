@@ -15,7 +15,7 @@ import {
   TELEMETRY_SDK_NAME,
 } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
-import { groupBy, mapValues } from 'lodash';
+import { uniq } from 'lodash';
 import {
   BROWSER_SDK_LANGUAGE,
   CRASH_EVENTS,
@@ -308,26 +308,22 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
 });
 
 /**
- * One row per session of `keys`, the sessions of `sessionIds` the summary query returned, with the summed duration
- * and count of its timed HTTP requests, each request once: a retried export can store a span twice,
- * so the durations are taken per trace and span id first. Requests without a span id are left out,
- * as the request counts leave them out. Joined to the summary query's rows by `service` and
- * `session`, and read for those keys only, so it holds at most one row per summary row.
+ * One row per session of `keys`, the sessions of `sessionIds` the summary query returned, with the
+ * summed duration and count of its timed HTTP requests, each request once: a retried export can
+ * store a span twice, so the durations are taken per trace and span id first. Requests without a
+ * span id are left out, as the request counts leave them out. The sessions and services are a
+ * Query DSL filter, so the statement does not grow with the batch. Its events are a subset of the
+ * summary query's, which returns every service and session of the batch unless one session filled
+ * it, so each row joins a summary row by `service` and `session`.
  */
 export const mobileSessionRequestDurationQuery: SupplementQueryOf = (
   { changedTo, rebuildFrom },
   sessionIds,
   keys,
   maxRows = ESQL_MAX_ROWS
-) => {
-  const sessionsByService = mapValues(groupBy(keys, 'service'), (serviceKeys) =>
-    serviceKeys.map(({ session }) => session)
-  );
-  return {
-    query: `${NULLIFY_UNMAPPED_FIELDS}
+) => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
 ${mobileSessionTraceEvents('rebuild_from', 'changed_to')}
-  AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})
-  AND ${SOURCE_SERVICE_NAME_FIELD} IN (${texts(Object.keys(sessionsByService))})
   AND ${KIND} == ${escapeStringValue(SPAN_KIND_CLIENT)}
   AND TO_DOUBLE(${DURATION}) >= 0 AND ${OTEL_SPAN_ID} IS NOT NULL
 | EVAL ${HTTP_REQUEST_EVALS}${cancelledRequestEval()}
@@ -335,16 +331,17 @@ ${mobileSessionTraceEvents('rebuild_from', 'changed_to')}
 | STATS http_duration_ms = MAX(TO_DOUBLE(${DURATION}) / ${NANOSECONDS_PER_MILLISECOND})
   BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD}),
      trace = ${OTEL_TRACE_ID}, span = ${OTEL_SPAN_ID}
-| WHERE ${Object.entries(sessionsByService)
-    .map(
-      ([service, sessions]) =>
-        `(service == ${escapeStringValue(service)} AND session IN (${texts(sessions)}))`
-    )
-    .join(' OR ')}
 | STATS http_request_duration_sum_ms = SUM(http_duration_ms),
         http_request_duration_count = COUNT(*)
   BY service, session
 | LIMIT ${maxRows}`,
-    params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
-  };
-};
+  params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+  filter: {
+    bool: {
+      filter: [
+        { terms: { [SOURCE_SESSION_ID_FIELD]: sessionIdVariants(sessionIds) } },
+        { terms: { [SOURCE_SERVICE_NAME_FIELD]: uniq(keys.map(({ service }) => service)) } },
+      ],
+    },
+  },
+});

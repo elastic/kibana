@@ -285,8 +285,9 @@ on serverless and stateful.
   weigh twice: the counts by distinct `span.id`, and the duration from a second query of the batch
   (`mobileSessionRequestDurationQuery`, a `SessionsPlatform.supplementQueries` entry) that takes one
   duration per trace and span id before summing per session, and whose row per session joins the
-  summary row by `service` and `session`; it reads only the sessions the summary query returned,
-  and a negative duration counts as none. Requests the SDKs
+  summary row by `service` and `session`; it reads only the client spans of the traces of the
+  sessions the summary query returned, passed as a Query DSL `terms` filter so its statement does
+  not grow with the batch, and a negative duration counts as none. Requests the SDKs
   mark as cancelled (`HTTP_CANCELLED_ERROR_TYPES`, empty until the marker is agreed) are left out.
   The tiles and the tab use the same definition, but needn't match: the tab counts each request at
   its own time. Mobile summaries stay at version 1 while the feature is in preview, so summaries

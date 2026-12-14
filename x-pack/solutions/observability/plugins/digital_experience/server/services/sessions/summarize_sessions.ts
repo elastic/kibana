@@ -6,7 +6,6 @@
  */
 
 import { Readable } from 'stream';
-import { groupBy, sumBy } from 'lodash';
 import { setImmediate as yieldToEventLoop } from 'timers/promises';
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
@@ -166,11 +165,14 @@ export const lookbackStart = (now: number): number => {
 
 export const queryEsql = (
   esClient: ElasticsearchClient,
-  { query, params }: SummaryQuery,
+  { query, params, filter }: SummaryQuery,
   signal: AbortSignal
 ): Promise<estypes.EsqlEsqlResult> =>
   // A shard that fails fails the query, so a failure never writes partial summaries.
-  esClient.esql.query({ query, params, allow_partial_results: false }, { signal });
+  esClient.esql.query(
+    { query, params, ...(filter ? { filter } : {}), allow_partial_results: false },
+    { signal }
+  );
 
 export const runEsql = async (
   esClient: ElasticsearchClient,
@@ -495,61 +497,13 @@ async function* companionPages(
 
 const SESSION_KEY_COLUMNS = ['service', 'session'] as const;
 
-/**
- * The most bytes of literals one supplement query names, as each key's service and session and
- * the case variants of its batch ids: long ids could pass ES|QL's statement size limit.
- */
-export const SUPPLEMENT_QUERY_BUDGET_BYTES = 256 * 1024;
-
-// Each literal's quotes and the `, ` that follows it.
-const LITERAL_OVERHEAD_BYTES = 4;
-// An id as sent, lowercased and uppercased.
-const SESSION_ID_VARIANTS = 3;
-
-const literalBytes = (value: string): number => Buffer.byteLength(value) + LITERAL_OVERHEAD_BYTES;
-
-/**
- * The keys in chunks within `budgetBytes`, each with the batch's ids of its sessions alone, for one
- * supplement query each; a key over the budget gets a chunk of its own.
- */
-export const supplementChunksOf = (
+/** The batch ids of the sessions of `keys`, as sent, so a supplement reads those sessions alone. */
+export const supplementSessionIdsOf = (
   batch: readonly string[],
-  keys: readonly SessionKey[],
-  budgetBytes = SUPPLEMENT_QUERY_BUDGET_BYTES
-): Array<{ sessionIds: string[]; keys: SessionKey[] }> => {
-  const idsBySession = groupBy(batch, (id) => id.toLowerCase());
-  const keyChunks: SessionKey[][] = [];
-  let chunkBytes = 0;
-  for (const key of keys) {
-    const { service, session } = key;
-    const keyBytes =
-      literalBytes(service) +
-      literalBytes(session) +
-      SESSION_ID_VARIANTS * sumBy(idsBySession[session] ?? [], literalBytes);
-    const current = keyChunks[keyChunks.length - 1];
-    if (current && chunkBytes + keyBytes <= budgetBytes) {
-      current.push(key);
-      chunkBytes += keyBytes;
-    } else {
-      keyChunks.push([key]);
-      chunkBytes = keyBytes;
-    }
-  }
-  return keyChunks.map((chunkKeys) => {
-    const sessions = new Set(chunkKeys.map(({ session }) => session));
-    return {
-      sessionIds: batch.filter((id) => sessions.has(id.toLowerCase())),
-      keys: chunkKeys,
-    };
-  });
-};
-
-/** One response with the rows of `responses`, which share their columns. */
-const concatResponses = (responses: estypes.EsqlEsqlResult[]): estypes.EsqlEsqlResult => {
-  const [first, ...rest] = responses;
-  return rest.length === 0
-    ? first
-    : { ...first, values: responses.flatMap(({ values }) => values) };
+  keys: readonly SessionKey[]
+): string[] => {
+  const sessions = new Set(keys.map(({ session }) => session));
+  return batch.filter((id) => sessions.has(id.toLowerCase()));
 };
 
 /** The sessions of the summary rows, as their `service` and `session` columns key them. */
@@ -638,22 +592,16 @@ const summarizeBatch = async (
     const half = Math.ceil(batch.length / 2);
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
-  // Read for the sessions the summary returned, so a cut response never joins another's row; with
-  // at most one row per key, they always fit.
-  const keyChunks = supplementChunksOf(batch, sessionKeysOf(summaryResponse));
+  // Read for the sessions the summary returned, so a cut response never joins another's row.
+  const keys = sessionKeysOf(summaryResponse);
+  const sessionIds = supplementSessionIdsOf(batch, keys);
   const supplementResponses =
-    keyChunks.length === 0
+    keys.length === 0
       ? []
       : await Promise.all(
-          supplementQueries.map(async (query) => {
-            const responses: estypes.EsqlEsqlResult[] = [];
-            for (const { sessionIds, keys } of keyChunks) {
-              responses.push(
-                await queryEsql(esClient, query(window, sessionIds, keys, maxRows), signal)
-              );
-            }
-            return concatResponses(responses);
-          })
+          supplementQueries.map((query) =>
+            queryEsql(esClient, query(window, sessionIds, keys, maxRows), signal)
+          )
         );
   const written = await writeSummaries(
     esClient,
