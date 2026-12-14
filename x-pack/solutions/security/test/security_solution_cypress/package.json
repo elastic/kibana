@@ -11,7 +11,7 @@
 
 
     "cypress:open:ess": "TZ=UTC node ../../plugins/security_solution/scripts/start_cypress_parallel open --spec './cypress/e2e/**/*.cy.ts' --config-file ./test/security_solution_cypress/cypress/cypress.config.ts --ftr-config-file ./cli_config",
-    "cypress:asset_inventory:run:ess": "pnpm cypress:ess --spec '.cypress/screens/asset_inventory/**/*.cy.ts'",
+    "cypress:asset_inventory:run:ess": "pnpm cypress:ess --spec './cypress/e2e/asset_inventory/**/*.cy.ts'",
     "cypress:entity_analytics:run:ess": "pnpm cypress:ess --spec './cypress/e2e/entity_analytics/**/*.cy.ts'",
     "cypress:run:cases:ess": "pnpm cypress:ess --spec './cypress/e2e/explore/cases/*.cy.ts'",
     "cypress:ess": "TZ=UTC node ../../plugins/security_solution/scripts/start_cypress_parallel run --config-file ./test/security_solution_cypress/cypress/cypress_ci.config.ts --ftr-config-file ./cli_config",
@@ -31,7 +31,7 @@
     "cypress:burn:ess": "pnpm cypress:ess --env burn=5",
     "cypress:serverless": "TZ=UTC node ../../plugins/security_solution/scripts/start_cypress_parallel --config-file ./test/security_solution_cypress/cypress/cypress_ci_serverless.config.ts --ftr-config-file ./serverless_config",
     "cypress:ai4dsoc:serverless": "TZ=UTC node ../../plugins/security_solution/scripts/start_cypress_parallel --config-file ./test/security_solution_cypress/cypress/cypress_ci_serverless.config.ts --ftr-config-file ./ai4dsoc_serverless_config",
-    "cypress:asset_inventory:run:serverless": "pnpm cypress:serverless --spec './cypress/screens/asset_inventory/**/*.cy.ts'",
+    "cypress:asset_inventory:run:serverless": "pnpm cypress:serverless --spec './cypress/e2e/asset_inventory/**/*.cy.ts'",
     "cypress:cloud:serverless": "TZ=UTC NODE_TLS_REJECT_UNAUTHORIZED=0 ../../../../../node_modules/.bin/cypress",
     "cypress:open:cloud:serverless": "pnpm cypress:cloud:serverless open --config-file ./cypress/cypress_serverless.config.ts --env CLOUD_SERVERLESS=true",
     "cypress:open:serverless": "pnpm cypress:serverless open --config-file ./test/security_solution_cypress/cypress/cypress_serverless.config.ts --spec './cypress/e2e/**/*.cy.ts'",
