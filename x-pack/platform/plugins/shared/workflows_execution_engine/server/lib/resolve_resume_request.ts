@@ -5,23 +5,19 @@
  * 2.0.
  */
 
-import Boom from '@hapi/boom';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { EsWorkflowExecution } from '@kbn/workflows';
+import { assertRunAsSupported } from './unsupported_run_as_mode';
 
-/** The request a resume answered by a person hands off with, by whose identity the run acts as. */
+/** External resumes keep their wake task; interactive resumes hand off the approver's request. */
 export const resolveResumeRequest = (
-  { effectiveIdentity }: Pick<EsWorkflowExecution, 'effectiveIdentity'>,
-  approverRequest: KibanaRequest
-): KibanaRequest => {
-  switch (effectiveIdentity?.type) {
-    case undefined:
-    case 'service_account':
-      // A bound run mints its service account when it resumes, with the approver as its caller.
-      return approverRequest;
-    case 'user':
-      throw Boom.badRequest(
-        `Resuming a workflow that runs as its ${effectiveIdentity.mode} isn't supported yet.`
-      );
-  }
+  {
+    workflowDefinition,
+    effectiveIdentity,
+  }: Partial<Pick<EsWorkflowExecution, 'workflowDefinition' | 'effectiveIdentity'>>,
+  approverRequest?: KibanaRequest
+): KibanaRequest | undefined => {
+  assertRunAsSupported(workflowDefinition?.settings, effectiveIdentity);
+  // A bound run mints its service account when it resumes, with the approver as its caller.
+  return approverRequest;
 };

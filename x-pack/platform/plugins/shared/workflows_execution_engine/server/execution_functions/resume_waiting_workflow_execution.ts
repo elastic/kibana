@@ -113,7 +113,7 @@ const prepareResume = async (
     );
   }
 
-  const handOffRequest = request && resolveResumeRequest(execution, request);
+  const handOffRequest = resolveResumeRequest(execution, request);
   const resolvedResumedBy = resumedBy ?? (await deps.resolveResumedBy(request));
   const resumedAt = new Date().toISOString();
 

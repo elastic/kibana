@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
@@ -34,15 +33,21 @@ jest.mock('./lib/get_user', () => ({
 // A credential other than the starter's, as Owner mode will resolve.
 const runRequest = httpServerMock.createKibanaRequest();
 Object.defineProperty(runRequest, 'isFakeRequest', { value: true });
+const { resolveRunRequest: actualResolveRunRequest } = jest.requireActual<
+  typeof import('./lib/resolve_run_request')
+>('./lib/resolve_run_request');
 const mockResolveRunRequest = jest.fn(
-  async ({ starterRequest }: { starterRequest: KibanaRequest }): Promise<RunRequests> => ({
+  async ({
+    starterRequest,
+  }: Parameters<typeof actualResolveRunRequest>[0]): Promise<RunRequests> => ({
     starterRequest,
     runRequest,
   })
 );
 jest.mock('./lib/resolve_run_request', () => ({
   ...jest.requireActual('./lib/resolve_run_request'),
-  resolveRunRequest: (args: { starterRequest: KibanaRequest }) => mockResolveRunRequest(args),
+  resolveRunRequest: (args: Parameters<typeof actualResolveRunRequest>[0]) =>
+    mockResolveRunRequest(args),
 }));
 
 const mockRunWorkflow = jest.fn().mockResolvedValue(undefined);
@@ -165,9 +170,12 @@ describe('starter and run requests', () => {
       ...workflow,
       definition: { ...workflow.definition, settings: { run_as: 'owner' } },
     };
+    mockResolveRunRequest.mockImplementationOnce(actualResolveRunRequest);
 
     await expect(
       pluginStart.executeWorkflowStep(ownerWorkflow, 'step-1', {}, {}, starterRequest)
-    ).rejects.toThrow('Workflow run_as mode "owner" is not supported by this Kibana version.');
+    ).rejects.toThrow("Run as owner isn't supported on this path yet.");
+    expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+    expect(taskManager.schedule).not.toHaveBeenCalled();
   });
 });

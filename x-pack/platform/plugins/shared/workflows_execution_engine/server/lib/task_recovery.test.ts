@@ -922,6 +922,29 @@ describe('failExecutionMissingIdentity', () => {
     );
   });
 
+  it('reports the unsupported mode when a keyless execution is claimed after rollback', async () => {
+    mockExecutionLookup(workflowExecutionsDataClient, {
+      id: 'exec-1',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.WAITING,
+      effectiveIdentity: { type: 'user', mode: 'owner', username: 'alice', realm: 'native' },
+    } as EsWorkflowExecution);
+
+    await failExecutionMissingIdentity({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'exec-1',
+      spaceId: 'default',
+      logger,
+    });
+
+    expectFailedWorkflowUpdate(workflowExecutionsDataClient, 'exec-1', {
+      type: 'UnsupportedRunAsModeError',
+      message: "Run as owner isn't supported on this path yet.",
+    });
+  });
+
   it('leaves already-terminal executions untouched', async () => {
     mockExecutionLookup(workflowExecutionsDataClient, {
       id: 'exec-1',

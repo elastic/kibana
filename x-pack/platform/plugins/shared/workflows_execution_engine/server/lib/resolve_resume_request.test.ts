@@ -38,6 +38,6 @@ describe('resolveResumeRequest', () => {
         },
         approverRequest
       )
-    ).toThrow(`Resuming a workflow that runs as its ${mode} isn't supported yet.`);
+    ).toThrow(`Run as ${mode} isn't supported on this path yet.`);
   });
 });

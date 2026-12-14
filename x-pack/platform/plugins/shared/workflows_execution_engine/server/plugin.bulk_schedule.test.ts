@@ -196,6 +196,176 @@ describe('bulkScheduleWorkflow', () => {
     });
   });
 
+  const workflowWithRunAs = (runAs: string) => {
+    const workflow = createWorkflow(runAs);
+    if (!workflow.definition) throw new Error('Missing definition');
+    workflow.definition.settings = { run_as: runAs };
+    return workflow;
+  };
+
+  describe.each(['owner', 'initiator'])('unsupported Run as %s', (mode) => {
+    const message = `Run as ${mode} isn't supported on this path yet.`;
+
+    it.each([
+      'manual',
+      'scheduled',
+      'alert',
+      'event',
+      'child',
+      'inherited child',
+      'saved test',
+      'draft test',
+      'step test',
+      'service account shortcut',
+    ])('refuses a %s before binding, persistence or scheduling', async (path) => {
+      const workflow = workflowWithRunAs(mode);
+      const context = { spaceId: 'default' };
+      const accounts = coreStart.security.serviceAccounts;
+      jest.spyOn(accounts, 'isEnabled').mockReturnValue(true);
+      mockGetWorkflow.mockResolvedValue(null);
+      const start = () => {
+        switch (path) {
+          case 'alert':
+          case 'event':
+            return pluginStart.scheduleWorkflow(
+              workflow,
+              { ...context, triggeredBy: path === 'event' ? 'connector.test' : 'alert' },
+              request,
+              { authenticatedUser: 'starter' }
+            );
+          case 'child':
+          case 'inherited child':
+            return pluginStart.executeWorkflow(
+              workflow,
+              {
+                ...context,
+                triggeredBy: 'workflow-step',
+                inheritParentIdentity: path === 'inherited child',
+              },
+              request
+            );
+          case 'saved test':
+          case 'draft test':
+            return pluginStart.executeWorkflow(
+              { ...workflow, isTestRun: true, isEphemeral: path === 'draft test' },
+              context,
+              request
+            );
+          case 'step test':
+            return pluginStart.executeWorkflowStep(workflow, 'step', undefined, {}, request);
+          case 'service account shortcut':
+            return pluginStart.executeWorkflowAsServiceAccount(workflow, context);
+          default:
+            return pluginStart.executeWorkflow(
+              workflow,
+              { ...context, triggeredBy: path },
+              request
+            );
+        }
+      };
+
+      await expect(start()).rejects.toThrow(message);
+      expect(accounts.getWorkloadBinding).not.toHaveBeenCalled();
+      expect(accounts.withScopedRequestForWorkload).not.toHaveBeenCalled();
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
+      expect(taskManager.schedule).not.toHaveBeenCalled();
+    });
+
+    it.each(['manual', 'draft', 'step'])(
+      'rejects a %s run that omits a stored mode',
+      async (path) => {
+        mockGetWorkflow.mockResolvedValueOnce(workflowWithRunAs(mode));
+        const workflow = createWorkflow(mode, {
+          isTestRun: path !== 'manual',
+          isEphemeral: path !== 'manual',
+          spaceId: 'test-space',
+        });
+        const run =
+          path === 'step'
+            ? pluginStart.executeWorkflowStep(workflow, 'step', undefined, {}, request)
+            : pluginStart.executeWorkflow(workflow, { spaceId: 'test-space' }, request);
+
+        await expect(run).rejects.toThrow(message);
+        expect(mockGetWorkflow).toHaveBeenCalledWith(mode, 'test-space', expect.anything());
+        expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+        expect(taskManager.schedule).not.toHaveBeenCalled();
+      }
+    );
+
+    it('rejects a stale service account shortcut before minting a request', async () => {
+      const accounts = coreStart.security.serviceAccounts;
+      jest.spyOn(accounts, 'isEnabled').mockReturnValue(true);
+      mockGetWorkflow.mockResolvedValueOnce(workflowWithRunAs(mode));
+      const stale = { ...workflowWithRunAs('kibana/runner'), id: mode };
+      await expect(
+        pluginStart.executeWorkflowAsServiceAccount(stale, { spaceId: 'default' })
+      ).rejects.toThrow(message);
+      expect(accounts.withScopedRequestForWorkload).not.toHaveBeenCalled();
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('rejects repeated bulk items that omit a stored mode with one saved lookup', async () => {
+      const item = { workflow: createWorkflow(mode), context: { spaceId: 'default' } };
+      mockGetWorkflowExecutionStates.mockResolvedValue(
+        new Map([[`default:${mode}`, { enabled: true }]])
+      );
+      mockGetWorkflow.mockResolvedValueOnce(workflowWithRunAs(mode));
+      const result = await pluginStart.bulkScheduleWorkflow([item, item], request);
+      expect(result).toEqual([
+        { status: 'error', error: { message } },
+        { status: 'error', error: { message } },
+      ]);
+      expect(mockGetWorkflow).toHaveBeenCalledTimes(1);
+      expect(mockBulkCreateWorkflowExecutions).not.toHaveBeenCalled();
+      expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each(['draft', 'step'])('runs an unsaved %s without a mode as the starter', async (path) => {
+    mockGetWorkflow.mockResolvedValueOnce(null);
+    const workflow = createWorkflow('draft', { isTestRun: true, isEphemeral: true });
+    if (path === 'step') {
+      await pluginStart.executeWorkflowStep(workflow, 'step', undefined, {}, request);
+    } else {
+      await pluginStart.executeWorkflow(workflow, { spaceId: 'default' }, request);
+    }
+    expect(mockCreateWorkflowExecution.mock.calls[0][0]).not.toHaveProperty('effectiveIdentity');
+    expect(mockIsWorkflowEnabled).not.toHaveBeenCalled();
+    expect(taskManager.schedule).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ request })
+    );
+  });
+
+  it('only persists and schedules the supported items of a mixed bulk run', async () => {
+    const workflows = [
+      workflowWithRunAs('owner'),
+      createWorkflow('legacy'),
+      workflowWithRunAs('initiator'),
+    ];
+    mockGetWorkflowExecutionStates.mockResolvedValue(
+      new Map(workflows.map(({ id }) => [`default:${id}`, { enabled: true }]))
+    );
+    mockBulkCreateWorkflowExecutions.mockImplementationOnce(
+      async (executions: Array<{ id: string }>) => executions.map(({ id }) => ({ id }))
+    );
+    const result = await pluginStart.bulkScheduleWorkflow(
+      workflows.map((workflow) => ({ workflow, context: { spaceId: 'default' } })),
+      request
+    );
+    expect(result).toEqual([
+      { status: 'error', error: { message: "Run as owner isn't supported on this path yet." } },
+      { status: 'scheduled', workflowExecutionId: expect.any(String) },
+      { status: 'error', error: { message: "Run as initiator isn't supported on this path yet." } },
+    ]);
+    expect(mockBulkCreateWorkflowExecutions).toHaveBeenCalledWith(
+      [expect.objectContaining({ workflowId: 'legacy' })],
+      { refresh: 'wait_for' }
+    );
+    expect(taskManager.bulkSchedule.mock.calls[0][0]).toHaveLength(1);
+  });
+
   const enableBoundWorkflow = () => {
     const workflow = createWorkflow('bound');
     if (!workflow.definition) throw new Error('Missing definition');

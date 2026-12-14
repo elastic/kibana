@@ -7,7 +7,18 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { findRunAsMode } from './run_as';
+import { findRunAsMode, getRunAsServiceAccountId } from './run_as';
+
+describe('getRunAsServiceAccountId', () => {
+  it.each([undefined, null, {}, { run_as: ' Owner ' }, { run_as: 'INITIATOR' }, { run_as: '' }])(
+    'does not treat %p as a binding',
+    (settings) => expect(getRunAsServiceAccountId(settings)).toBeUndefined()
+  );
+
+  it.each(['kibana/owner', 'uiam-AbC'])('preserves the exact id %s', (id) => {
+    expect(getRunAsServiceAccountId({ run_as: id })).toBe(id);
+  });
+});
 
 describe('findRunAsMode', () => {
   it.each([

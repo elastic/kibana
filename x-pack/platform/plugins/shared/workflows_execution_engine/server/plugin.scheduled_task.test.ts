@@ -276,6 +276,43 @@ describe('workflow:scheduled task runner', () => {
     });
   });
 
+  it.each([
+    { mode: 'owner', keyed: true },
+    { mode: 'initiator', keyed: true },
+    { mode: 'owner', keyed: false },
+    { mode: 'initiator', keyed: false },
+  ])(
+    'refuses a stored $mode schedule (keyed: $keyed) before deduplication',
+    async ({ mode, keyed }) => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        yaml: boundYaml,
+        definition: { triggers: [{ type: 'scheduled' }], settings: { run_as: mode } },
+      });
+      const setCustomTaskRunEventFields = jest.fn();
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE].createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: createTaskInstance(),
+          fakeRequest: keyed ? ({} as KibanaRequest) : undefined,
+          setCustomTaskRunEventFields,
+        })
+      );
+
+      await expect(runner.run()).rejects.toThrow(
+        `Run as ${mode} isn't supported on this path yet.`
+      );
+      expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
+        expect.objectContaining({ workflow_id: workflowId, outcome: 'failed' })
+      );
+      expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
+      expect(getAuthenticatedUser).not.toHaveBeenCalled();
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockRunWorkflow).not.toHaveBeenCalled();
+    }
+  );
+
   it('rejects a scheduled bound execution if deletion wins during its write', async () => {
     setupPlugin();
     mockGetWorkflow.mockResolvedValue({
