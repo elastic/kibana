@@ -114,19 +114,6 @@ const resolvePackIdByName = async (
   return packId;
 };
 
-const assertPackIdNotBlank = (id: string): string => {
-  // The step schema rejects a blank pack_id, including a rendered one; this guards other callers.
-  if (id.trim() === '') {
-    throw stepError(
-      PreDispatchErrorCode.PACK_NOT_FOUND,
-      'pack_id is empty after rendering the workflow templates.',
-      'NotFoundError'
-    );
-  }
-
-  return id;
-};
-
 const encodePackPathId = (id: string): string => {
   if (
     id === '.' ||
@@ -212,7 +199,7 @@ export const resolvePack = async (
     input.pack !== undefined
       ? await resolvePackIdByName(contextManager, input.pack)
       : input.pack_id !== undefined
-        ? assertPackIdNotBlank(input.pack_id)
+        ? input.pack_id
         : await resolvePrebuiltPackId(contextManager, input.prebuilt_pack as string);
   // Messages name the pack the way the workflow does.
   const label = input.pack ?? input.pack_id ?? (input.prebuilt_pack as string);

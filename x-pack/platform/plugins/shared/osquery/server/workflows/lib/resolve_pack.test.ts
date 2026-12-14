@@ -88,17 +88,6 @@ describe('resolvePack', () => {
       });
     });
 
-    it('rejects a blank id after template rendering without any API call', async () => {
-      const contextManager = createContextManager({});
-
-      await expect(resolvePack(contextManager, { pack_id: '  ' })).rejects.toMatchObject({
-        type: 'NotFoundError',
-        details: { code: 'PACK_NOT_FOUND' },
-        message: 'pack_id is empty after rendering the workflow templates.',
-      });
-      expect(contextManager.callKibanaApi).not.toHaveBeenCalled();
-    });
-
     it.each(['a/b', 'a%2Fb', 'a\\b', '.', '..'])(
       'rejects invalid pack_id path segment %s without any API call',
       async (packId) => {

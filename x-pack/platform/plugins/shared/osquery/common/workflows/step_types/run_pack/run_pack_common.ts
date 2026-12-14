@@ -31,7 +31,8 @@ export const runPackInputSchema = lazySchema(() =>
     .strictObject({
       pack: z.string().min(1).max(256).optional().describe(PACK_DESCRIPTION),
       // A saved-object id is one URL path segment. Catching a blank or slashed id here fails the
-      // workflow when it is saved; the resolver checks the rendered value again before the read.
+      // workflow when it is saved; the step parses the rendered input against this schema again
+      // before it reads the pack.
       pack_id: z
         .string()
         .min(1)
