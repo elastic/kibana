@@ -110,7 +110,6 @@ export class AlertZeroPlugin implements Plugin<
   private readonly setServerlessTierAvailable = (available: boolean): void => {
     this.serverlessTierAvailable = available;
   };
-  private spaces?: AlertZeroStartDependencies['spaces'];
   private taskManager?: AlertZeroStartDependencies['taskManager'];
   private workflowsManagementApi?: WorkflowsServerPluginSetup['management'];
   /** Resolved during `start`; the report step awaits it for its owner-bound managed check. */
@@ -322,21 +321,24 @@ export class AlertZeroPlugin implements Plugin<
 
     coreSetup.http.registerRouteHandlerContext<AlertZeroRequestHandlerContext, 'alertzero'>(
       'alertzero',
-      async (context, request) => ({
-        hasRequiredDependencies: Boolean(
-          agentBuilder && proposals && agenticInvestigations && this.serviceAccountsEnabled
-        ),
-        isSpaceSupported: await isSpaceSupported({
-          isServerless: this.isServerless,
-          spaces: this.spaces,
-          request,
-        }),
-        subscription: getSubscriptionAvailability({
-          isServerless: this.isServerless,
-          serverlessTierAvailable: this.serverlessTierAvailable,
-          license: this.isServerless ? undefined : (await context.licensing).license,
-        }),
-      })
+      async (context, request) => {
+        const [, { spaces }] = await coreSetup.getStartServices();
+        return {
+          hasRequiredDependencies: Boolean(
+            agentBuilder && proposals && agenticInvestigations && this.serviceAccountsEnabled
+          ),
+          isSpaceSupported: await isSpaceSupported({
+            isServerless: this.isServerless,
+            spaces,
+            request,
+          }),
+          subscription: getSubscriptionAvailability({
+            isServerless: this.isServerless,
+            serverlessTierAvailable: this.serverlessTierAvailable,
+            license: this.isServerless ? undefined : (await context.licensing).license,
+          }),
+        };
+      }
     );
     const router = coreSetup.http.createRouter<AlertZeroRequestHandlerContext>();
 
@@ -374,7 +376,6 @@ export class AlertZeroPlugin implements Plugin<
   }
 
   start(core: CoreStart, plugins: AlertZeroStartDependencies): AlertZeroPluginStart {
-    this.spaces = plugins.spaces;
     this.taskManager = plugins.taskManager;
     this.coreStart = core;
     this.workerFeatureFlagValuesSubscription = this.workerFeatureFlagValues.followCoreFeatureFlags(
@@ -584,7 +585,7 @@ export class AlertZeroPlugin implements Plugin<
   }
 
   private getSpaceId(request: KibanaRequest): string {
-    return this.spaces?.spacesService.getSpaceId(request) ?? 'default';
+    return request.spaceId;
   }
 
   stop() {
