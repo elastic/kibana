@@ -27,6 +27,12 @@ export interface RunContext {
 /** The tick's identity. Bound per tick scope: by the `_tick` route from the request, by tests directly. */
 export const RunContext = createToken<RunContext>('nightshiftDetection.RunContext');
 
+/**
+ * The space an account scope was built for. Services that read space-bound data take the space from
+ * here, so no caller can pass another one. Bound per account scope.
+ */
+export const ScopeSpaceId = createToken<string>('nightshiftDetection.ScopeSpaceId');
+
 /** The sources of the scope's space. */
 export interface Sources {
   /**
@@ -56,8 +62,10 @@ export const KnowledgeIndicators = createToken<KnowledgeIndicatorReader>(
  * and write on `.nightshift-detection_engine-*` goes through it, so the indices stay writable
  * without giving the detection service account any privilege on them.
  *
- * No service takes a client from `core` directly; it asks for this token or for
- * {@link DetectionEngineDataClient}.
+ * Services ask for this token or for {@link DetectionEngineDataClient} rather than a client from
+ * `core`. The one exception is the writes to the engine's data streams, which go through Core's
+ * `dataStreams.initializeClient`: the only path that installs a lazily registered stream's
+ * template. Core's client is `asInternalUser` too, so the identity is the same.
  */
 export const DetectionEngineSystemClient = createToken<ElasticsearchClient>(
   'nightshiftDetection.EngineSystemClient'

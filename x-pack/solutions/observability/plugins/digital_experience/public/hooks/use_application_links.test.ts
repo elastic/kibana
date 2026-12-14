@@ -7,8 +7,9 @@
 
 import { renderHook } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
+import { mobileFiltersParam } from '../../common/mobile/mobile_filters';
 import { encodeOverviewFilters } from '../../common/overview_filters_param';
-import { digitalExperienceRouter } from '../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../route_definitions';
 import { useApplicationLinks } from './use_application_links';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useDigitalExperienceRouter } from './use_digital_experience_router';
@@ -58,20 +59,24 @@ const mockRouteQuery = (query: Record<string, string>) =>
   } as unknown as ReturnType<typeof useDigitalExperienceParams>);
 
 describe('useApplicationLinks', () => {
-  it("keeps a mobile application's type, OS and release, as the route validated them", () => {
+  it("keeps a mobile application's type and filters, as the route validated them", () => {
+    const mobileFilters =
+      mobileFiltersParam.encode({ osVersion: [{ value: 'iOS 18', exclude: true }] }) ?? '';
     jest
       .mocked(useListQuery)
       .mockReturnValue({ rangeFrom: 'now-15m', rangeTo: 'now', applicationType: 'mobile' });
-    mockSearch('?source=otel&applicationType=mobile&osName=iOS&release=2.0.0');
-    mockRouteQuery({ source: 'otel', applicationType: 'mobile', osName: 'iOS', release: '2.0.0' });
+    mockSearch(`?source=otel&applicationType=mobile&mobileFilters=${mobileFilters}`);
+    mockRouteQuery({ source: 'otel', applicationType: 'mobile', mobileFilters });
 
     const { result } = renderHook(() => useApplicationLinks('shop-mobile', 'otel'));
 
-    expect(result.current.overviewHref).toBe(
-      '/app/digital_experience/shop-mobile?applicationType=mobile&osName=iOS&rangeFrom=now-15m&rangeTo=now&release=2.0.0&source=otel'
+    [result.current.overviewHref, result.current.crashesHref].forEach((href) =>
+      expect(new URL(href, 'http://localhost').searchParams.get('mobileFilters')).toBe(
+        mobileFilters
+      )
     );
-    expect(result.current.crashesHref).toBe(
-      '/app/digital_experience/shop-mobile/crashes?applicationType=mobile&osName=iOS&rangeFrom=now-15m&rangeTo=now&release=2.0.0&source=otel'
+    expect(result.current.crashesHref).toMatch(
+      /^\/app\/digital_experience\/shop-mobile\/crashes\?/
     );
   });
 
@@ -89,14 +94,50 @@ describe('useApplicationLinks', () => {
     ).toBe('true');
   });
 
-  it('leaves the OS and release out of the links of a web application', () => {
-    mockSearch('?source=otel&osName=iOS&release=2.0.0&compare=true');
-    mockRouteQuery({ source: 'otel', osName: 'iOS', release: '2.0.0', compare: 'true' });
+  it("keeps a mobile application's crash kind and Crashes query, so the Crashes tab still shows them on the way back", () => {
+    jest
+      .mocked(useListQuery)
+      .mockReturnValue({ rangeFrom: 'now-15m', rangeTo: 'now', applicationType: 'mobile' });
+    mockSearch('?source=otel&applicationType=mobile&crashKind=freezes');
+    mockRouteQuery({
+      source: 'otel',
+      applicationType: 'mobile',
+      crashKind: 'freezes',
+      crashesKuery: 'release : "1.0.0"',
+    });
+
+    const { result } = renderHook(() => useApplicationLinks('shop-mobile', 'otel'));
+    const { overviewHref, crashesHref } = result.current;
+
+    [overviewHref, crashesHref].forEach((href) => {
+      const { searchParams } = new URL(href, 'http://localhost');
+      expect(searchParams.get('crashKind')).toBe('freezes');
+      expect(searchParams.get('crashesKuery')).toBe('release : "1.0.0"');
+    });
+  });
+
+  it('links a session with the part of its page to bring into view', () => {
+    mockSearch('?source=otel');
+    mockRouteQuery({ source: 'otel' });
+
+    const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+    const { sessionHref } = result.current;
+
+    expect(
+      new URL(sessionHref('s-1', {}, 'replay'), 'http://localhost').searchParams.get('focus')
+    ).toBe('replay');
+    expect(sessionHref('s-1')).not.toContain('focus=');
+  });
+
+  it('leaves the mobile filters out of the links of a web application', () => {
+    const mobileFilters =
+      mobileFiltersParam.encode({ os: [{ value: 'iOS', exclude: false }] }) ?? '';
+    mockSearch(`?source=otel&mobileFilters=${mobileFilters}&compare=true`);
+    mockRouteQuery({ source: 'otel', mobileFilters, compare: 'true' });
 
     const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
 
-    expect(result.current.overviewHref).not.toContain('osName=');
-    expect(result.current.overviewHref).not.toContain('release=');
+    expect(result.current.overviewHref).not.toContain('mobileFilters=');
   });
 
   it("keeps a web application's Compare in every tab, so the Overview still has it on the way back", () => {

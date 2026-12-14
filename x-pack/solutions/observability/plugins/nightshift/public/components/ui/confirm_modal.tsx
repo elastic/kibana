@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { noop } from 'lodash';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -26,6 +27,7 @@ interface ConfirmModalProps {
   confirmEbt: EbtClickAttrs;
   cancelEbt: EbtClickAttrs;
   buttonColor?: EuiButtonProps['color'];
+  isLoading?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   children?: React.ReactNode;
@@ -39,6 +41,7 @@ export function ConfirmModal({
   confirmEbt,
   cancelEbt,
   buttonColor = 'primary',
+  isLoading = false,
   onCancel,
   onConfirm,
   children,
@@ -49,7 +52,8 @@ export function ConfirmModal({
 
   return (
     <EuiModal
-      onClose={onCancel}
+      // A running action can't be cancelled, so the dialog stays until it settles.
+      onClose={isLoading ? noop : onCancel}
       role="alertdialog"
       maxWidth={448}
       aria-labelledby={titleId}
@@ -63,6 +67,7 @@ export function ConfirmModal({
       <EuiModalFooter>
         <EuiButtonEmpty
           onClick={onCancel}
+          isDisabled={isLoading}
           data-test-subj="confirmModalCancelButton"
           {...getEbtProps(cancelEbt)}
         >
@@ -71,6 +76,7 @@ export function ConfirmModal({
         <EuiButton
           fill
           color={buttonColor}
+          isLoading={isLoading}
           onClick={onConfirm}
           data-test-subj="confirmModalConfirmButton"
           {...getEbtProps(confirmEbt)}

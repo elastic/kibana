@@ -6,26 +6,40 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { MobileKpisResponse } from '../../../common/types/mobile';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { mobileFiltersParam, type MobileFilters } from '../../../common/mobile/mobile_filters';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
+import type { MobileFilterOptions, MobileKpisResponse } from '../../../common/types/mobile';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
 } from '../application_tab_route';
 import { hasPartialReadAccess } from '../applications/get_partial_access';
 import { getMobileAppStarts } from './get_mobile_app_starts';
+import { getMobileCrashRate } from './get_mobile_crash_rate';
+import { getMobileSessionFilterOptions } from './get_mobile_filter_options';
+import { getMobileFreezeRates } from './get_mobile_freeze_rates';
+import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileReleases } from './get_mobile_releases';
 import {
   MOBILE_APP_STARTS_ENDPOINT,
+  MOBILE_CRASH_RATE_ENDPOINT,
+  MOBILE_FILTER_OPTIONS_ENDPOINT,
+  MOBILE_FREEZE_RATES_ENDPOINT,
+  MOBILE_FREEZES_ENDPOINT,
   MOBILE_KPIS_ENDPOINT,
   MOBILE_RELEASES_ENDPOINT,
   mobileRouteRepository,
 } from './route';
 
 jest.mock('./get_mobile_kpis');
+jest.mock('./get_mobile_filter_options');
 jest.mock('./get_mobile_releases');
 jest.mock('./get_mobile_app_starts');
+jest.mock('./get_mobile_crash_rate');
+jest.mock('./get_mobile_freezes');
+jest.mock('./get_mobile_freeze_rates');
 jest.mock('../applications/get_partial_access');
 
 const START = '2021-01-18T12:00:00.000Z';
@@ -35,40 +49,57 @@ const KPIS: Omit<MobileKpisResponse, 'isPartial'> = {
   hasData: true,
   sessions: { value: 7, previous: 5, delta: 2 },
   users: { value: 3, previous: 3, delta: 0 },
+  crashRate: { value: 0, previous: 0, delta: 0 },
+  crashFreeSessions: { value: 1, previous: 1, delta: 0 },
+  crashFreeUsers: { value: 1, previous: 1, delta: 0 },
   errorRate: { value: 0.5, previous: null, delta: null },
   coldStart: { value: 1200, previous: 1000, delta: 200, count: 4, previousCount: 3 },
   warmStart: { value: null, previous: null, delta: null, count: 0, previousCount: 0 },
-  releases: [{ key: '1.2.3', count: 7 }],
-  osNames: [{ key: 'iOS', count: 7 }],
   platforms: ['ios'],
   environments: ['production'],
 };
 
+const filtersOf = (os: string, release: string): MobileFilters => ({
+  os: [{ value: os, exclude: false }],
+  release: [{ value: release, exclude: false }],
+});
+
+/** The `filters` param of an OS and a release, as the page sends it. */
+const filtersParamOf = (os: string, release: string): string =>
+  mobileFiltersParam.encode(filtersOf(os, release)) ?? '';
+
+const TOO_LONG_RELEASE_PARAM =
+  mobileFiltersParam.encode({ release: [{ value: 'x'.repeat(1025), exclude: false }] }) ?? '';
+
 const esClient = { esql: { query: jest.fn() } };
 const internalEsClient = { indices: { resolveIndex: jest.fn() } };
 
-const runHandler = ({
+const createResources = (query: Record<string, string>) => ({
+  params: { path: { serviceName: 'shop-mobile' }, query },
+  context: {
+    core: Promise.resolve({
+      elasticsearch: { client: { asCurrentUser: esClient, asInternalUser: internalEsClient } },
+      featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+    }),
+  },
+  request: { events: { aborted$: NEVER } },
+  plugins: {},
+  isServerless: false,
+  isUxEnabled: true,
+  logger: loggingSystemMock.createLogger(),
+  getSessionsServices: async () => ({ taskManager: undefined }),
+  isCrossProjectSearch: () => false,
+});
+
+const runKpisHandler = ({
   query = { start: START, end: END },
 }: {
-  query?: { start: string; end: string; environment?: string; osName?: string; release?: string };
+  query?: Record<string, string>;
 }) => {
   const handler = mobileRouteRepository[MOBILE_KPIS_ENDPOINT].handler as unknown as (
     resources: unknown
   ) => Promise<MobileKpisResponse>;
-  return handler({
-    params: { path: { serviceName: 'shop-mobile' }, query },
-    context: {
-      core: Promise.resolve({
-        elasticsearch: { client: { asCurrentUser: esClient, asInternalUser: internalEsClient } },
-        featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
-      }),
-    },
-    request: { events: { aborted$: NEVER } },
-    plugins: {},
-    isServerless: false,
-    isUxEnabled: true,
-    logger: loggingSystemMock.createLogger(),
-  });
+  return handler(createResources(query));
 };
 
 beforeEach(() => {
@@ -78,13 +109,12 @@ beforeEach(() => {
 
 describe('mobile KPIs route', () => {
   it('queries the KPIs with the filters and the time range', async () => {
-    const response = await runHandler({
+    const response = await runKpisHandler({
       query: {
         start: START,
         end: END,
         environment: 'production',
-        osName: 'iPadOS',
-        release: '1.2.3',
+        filters: filtersParamOf('iPadOS', '1.2.3'),
       },
     });
 
@@ -93,7 +123,7 @@ describe('mobile KPIs route', () => {
       expect.objectContaining({
         // The plugin's traced client, over the user's.
         esClient: expect.objectContaining({ client: esClient }),
-        filters: { serviceName: 'shop-mobile', osName: 'iPadOS', release: '1.2.3' },
+        filters: { serviceName: 'shop-mobile', filters: filtersOf('iPadOS', '1.2.3') },
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',
@@ -101,10 +131,41 @@ describe('mobile KPIs route', () => {
     );
   });
 
-  it("reports partial values when the user can't read every OTel index", async () => {
+  it('reads the mobile summaries of every remote cluster the space searches, and checks the access to this cluster only', async () => {
+    const resources = createResources({ start: START, end: END });
+    const core = await resources.context.core;
+    const getSettings = jest.fn().mockResolvedValue({
+      attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+    });
+    const handler = mobileRouteRepository[MOBILE_KPIS_ENDPOINT].handler as unknown as (
+      resources: unknown
+    ) => Promise<MobileKpisResponse>;
+
+    await handler({
+      ...resources,
+      context: {
+        core: Promise.resolve({ ...core, savedObjects: { client: { get: getSettings } } }),
+      },
+    });
+
+    expect(jest.mocked(getMobileKpis)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indices: expect.objectContaining({
+          mobileSessions: `${MOBILE_SESSIONS_READ_PATTERN},*:${MOBILE_SESSIONS_READ_PATTERN}`,
+          remoteClusters: ['*'],
+        }),
+      })
+    );
+    // Remote clusters' expressions can't be resolved by the check, which covers this cluster's.
+    await expect(
+      jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN]);
+  });
+
+  it("reports partial values when the user can't read the mobile session summaries", async () => {
     jest.mocked(hasPartialReadAccess).mockResolvedValue(true);
 
-    const response = await runHandler({});
+    const response = await runKpisHandler({});
 
     expect(response.isPartial).toBe(true);
     expect(jest.mocked(hasPartialReadAccess)).toHaveBeenCalledWith(
@@ -112,7 +173,7 @@ describe('mobile KPIs route', () => {
     );
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN]);
   });
 
   describe('params', () => {
@@ -123,106 +184,60 @@ describe('mobile KPIs route', () => {
     const isValid = (query: Record<string, string>) =>
       schema.shape.query.safeParse({ start: START, end: END, ...query }).success;
 
-    it('accepts no filter, an OS and a release', () => {
+    it('accepts no filter, and filters on an OS and a release', () => {
       expect(isValid({})).toBe(true);
-      expect(isValid({ osName: 'iPadOS', release: '1.2.3' })).toBe(true);
+      expect(isValid({ filters: filtersParamOf('iPadOS', '1.2.3') })).toBe(true);
     });
 
-    it('rejects a range that starts after it ends, an empty or too long OS, a too long release', () => {
+    it('rejects a range that starts after it ends, filters it cannot read, a too long release', () => {
       expect(isValid({ start: END, end: START })).toBe(false);
-      expect(isValid({ osName: '' })).toBe(false);
-      expect(isValid({ osName: 'x'.repeat(65) })).toBe(false);
-      expect(isValid({ release: 'x'.repeat(1025) })).toBe(false);
+      expect(isValid({ filters: 'not rison' })).toBe(false);
+      expect(isValid({ filters: TOO_LONG_RELEASE_PARAM })).toBe(false);
     });
+
+    it('takes a KQL query, but not an empty one', () => {
+      expect(isValid({ kuery: 'device.model : "Pixel 8"' })).toBe(true);
+      expect(isValid({ kuery: '' })).toBe(false);
+    });
+  });
+
+  it('narrows the KPIs by the KQL query, translated, and answers a query that does not parse with a 400', async () => {
+    await runKpisHandler({ query: { start: START, end: END, kuery: 'device.model : "Pixel 8"' } });
+
+    expect(jest.mocked(getMobileKpis).mock.calls[0][0].filters).toEqual({
+      serviceName: 'shop-mobile',
+      filters: {},
+      kuery: expect.objectContaining({ bool: expect.anything() }),
+    });
+    await expect(
+      runKpisHandler({ query: { start: START, end: END, kuery: 'device.model :' } })
+    ).rejects.toMatchObject({ output: { statusCode: 400 } });
   });
 });
 
-describe('mobile releases route', () => {
-  const { params, handler } = mobileRouteRepository[MOBILE_RELEASES_ENDPOINT];
+describe.each([
+  ['releases', MOBILE_RELEASES_ENDPOINT, getMobileReleases],
+  ['crash rate', MOBILE_CRASH_RATE_ENDPOINT, getMobileCrashRate],
+  ['app starts', MOBILE_APP_STARTS_ENDPOINT, getMobileAppStarts],
+  ['freeze rates', MOBILE_FREEZE_RATES_ENDPOINT, getMobileFreezeRates],
+] as const)('mobile %s route', (_name, endpoint, fetchSeries) => {
+  const { params, handler } = mobileRouteRepository[endpoint];
   const schema = params as unknown as {
     shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
   };
   const isValid = (query: Record<string, string>) =>
     schema.shape.query.safeParse({ start: START, end: END, ...query }).success;
 
-  it('takes the same params as the KPI route', () => {
+  it('validates filters and timeZone, and shares tab route options and security', () => {
     expect(isValid({})).toBe(true);
-    expect(isValid({ osName: 'iPadOS', release: '1.2.3' })).toBe(true);
+    expect(isValid({ filters: filtersParamOf('iPadOS', '1.2.3') })).toBe(true);
     expect(isValid({ start: END, end: START })).toBe(false);
-    expect(isValid({ osName: '' })).toBe(false);
-    expect(isValid({ release: 'x'.repeat(1025) })).toBe(false);
-    // The time zone of the charts' buckets, as the applications and Overview routes take it
+    expect(isValid({ filters: 'not rison' })).toBe(false);
+    expect(isValid({ filters: TOO_LONG_RELEASE_PARAM })).toBe(false);
     expect(isValid({ timeZone: 'America/New_York' })).toBe(true);
     expect(isValid({ timeZone: '+05:30' })).toBe(true);
     expect(isValid({ timeZone: 'Mars/Olympus' })).toBe(false);
-    // The options and security of every application tab route, as the KPI route has them.
-    ([MOBILE_RELEASES_ENDPOINT, MOBILE_KPIS_ENDPOINT] as const).forEach((endpoint) =>
-      expect(mobileRouteRepository[endpoint]).toEqual(
-        expect.objectContaining({
-          options: APPLICATION_TAB_ROUTE_OPTIONS,
-          security: APPLICATION_TAB_ROUTE_SECURITY,
-        })
-      )
-    );
-  });
-
-  it('queries the releases with the filters and the time range', async () => {
-    const releases = { histogram: { interval: { value: 1, unit: 's' }, start: 0, end: 1 } };
-    jest.mocked(getMobileReleases).mockResolvedValue(releases as never);
-
-    const response = await (handler as unknown as (resources: unknown) => Promise<unknown>)({
-      params: {
-        path: { serviceName: 'shop-mobile' },
-        query: {
-          start: START,
-          end: END,
-          environment: 'production',
-          osName: 'iOS',
-          release: '1.2.3',
-          timeZone: 'Europe/Madrid',
-        },
-      },
-      context: {
-        core: Promise.resolve({
-          elasticsearch: { client: { asCurrentUser: esClient, asInternalUser: internalEsClient } },
-          featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
-        }),
-      },
-      request: { events: { aborted$: NEVER } },
-      plugins: {},
-      isServerless: false,
-      isUxEnabled: true,
-      logger: loggingSystemMock.createLogger(),
-    });
-
-    expect(response).toBe(releases);
-    expect(jest.mocked(getMobileReleases)).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '1.2.3' },
-        start: Date.parse(START),
-        end: Date.parse(END),
-        environment: 'production',
-        timeZone: 'Europe/Madrid',
-      })
-    );
-  });
-});
-
-describe('mobile app starts route', () => {
-  const { params, handler } = mobileRouteRepository[MOBILE_APP_STARTS_ENDPOINT];
-  const schema = params as unknown as {
-    shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
-  };
-  const isValid = (query: Record<string, string>) =>
-    schema.shape.query.safeParse({ start: START, end: END, ...query }).success;
-
-  it('takes the params, options and security of the releases route', () => {
-    expect(isValid({ osName: 'iPadOS', release: '1.2.3', timeZone: 'Europe/Madrid' })).toBe(true);
-    expect(isValid({ start: END, end: START })).toBe(false);
-    expect(isValid({ osName: '' })).toBe(false);
-    expect(isValid({ release: 'x'.repeat(1025) })).toBe(false);
-    expect(isValid({ timeZone: 'Mars/Olympus' })).toBe(false);
-    expect(mobileRouteRepository[MOBILE_APP_STARTS_ENDPOINT]).toEqual(
+    expect(mobileRouteRepository[endpoint]).toEqual(
       expect.objectContaining({
         options: APPLICATION_TAB_ROUTE_OPTIONS,
         security: APPLICATION_TAB_ROUTE_SECURITY,
@@ -230,9 +245,59 @@ describe('mobile app starts route', () => {
     );
   });
 
-  it('queries the app starts with the filters and the time range', async () => {
-    const appStarts = { histogram: { interval: { value: 1, unit: 's' }, start: 0, end: 1 } };
-    jest.mocked(getMobileAppStarts).mockResolvedValue(appStarts as never);
+  it('queries the series with the filters, time range and timeZone', async () => {
+    const seriesResponse = { histogram: { interval: { value: 1, unit: 's' }, start: 0, end: 1 } };
+    jest.mocked(fetchSeries).mockResolvedValue(seriesResponse as never);
+
+    const response = await (handler as unknown as (resources: unknown) => Promise<unknown>)(
+      createResources({
+        start: START,
+        end: END,
+        environment: 'production',
+        filters: filtersParamOf('iOS', '1.2.3'),
+        timeZone: 'Europe/Madrid',
+      })
+    );
+
+    expect(response).toBe(seriesResponse);
+    expect(jest.mocked(fetchSeries)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },
+        start: Date.parse(START),
+        end: Date.parse(END),
+        environment: 'production',
+        timeZone: 'Europe/Madrid',
+      })
+    );
+  });
+});
+
+describe('mobile freezes route', () => {
+  const { params, handler } = mobileRouteRepository[MOBILE_FREEZES_ENDPOINT];
+  const schema = params as unknown as {
+    shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
+  };
+  const isValid = (query: Record<string, string>) =>
+    schema.shape.query.safeParse({ start: START, end: END, ...query }).success;
+
+  it('takes the params, options and security of the releases route', () => {
+    expect(
+      isValid({ filters: filtersParamOf('Android', '1.2.3'), timeZone: 'Europe/Madrid' })
+    ).toBe(true);
+    expect(isValid({ start: END, end: START })).toBe(false);
+    expect(isValid({ filters: TOO_LONG_RELEASE_PARAM })).toBe(false);
+    expect(isValid({ timeZone: 'Mars/Olympus' })).toBe(false);
+    expect(mobileRouteRepository[MOBILE_FREEZES_ENDPOINT]).toEqual(
+      expect.objectContaining({
+        options: APPLICATION_TAB_ROUTE_OPTIONS,
+        security: APPLICATION_TAB_ROUTE_SECURITY,
+      })
+    );
+  });
+
+  it('queries the freezes with the filters and the time range', async () => {
+    const freezes = { histogram: { interval: { value: 1, unit: 's' }, start: 0, end: 1 } };
+    jest.mocked(getMobileFreezes).mockResolvedValue(freezes as never);
 
     const response = await (handler as unknown as (resources: unknown) => Promise<unknown>)({
       params: {
@@ -241,8 +306,7 @@ describe('mobile app starts route', () => {
           start: START,
           end: END,
           environment: 'production',
-          osName: 'iOS',
-          release: '1.2.3',
+          filters: filtersParamOf('Android', '1.2.3'),
           timeZone: 'Europe/Madrid',
         },
       },
@@ -257,16 +321,69 @@ describe('mobile app starts route', () => {
       isServerless: false,
       isUxEnabled: true,
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
     });
 
-    expect(response).toBe(appStarts);
-    expect(jest.mocked(getMobileAppStarts)).toHaveBeenCalledWith(
+    expect(response).toBe(freezes);
+    expect(jest.mocked(getMobileFreezes)).toHaveBeenCalledWith(
       expect.objectContaining({
-        filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '1.2.3' },
+        filters: { serviceName: 'shop-mobile', filters: filtersOf('Android', '1.2.3') },
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',
         timeZone: 'Europe/Madrid',
+      })
+    );
+  });
+});
+
+describe('mobile filter options route', () => {
+  const { params, handler } = mobileRouteRepository[MOBILE_FILTER_OPTIONS_ENDPOINT];
+  const schema = params as unknown as {
+    shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
+  };
+  const isValid = (query: Record<string, string>) =>
+    schema.shape.query.safeParse({ start: START, end: END, ...query }).success;
+
+  it('takes the params, options and security of the KPIs route', () => {
+    expect(isValid({ filters: filtersParamOf('iOS', '1.2.3') })).toBe(true);
+    expect(isValid({ start: END, end: START })).toBe(false);
+    expect(isValid({ filters: TOO_LONG_RELEASE_PARAM })).toBe(false);
+    expect(mobileRouteRepository[MOBILE_FILTER_OPTIONS_ENDPOINT]).toEqual(
+      expect.objectContaining({
+        options: APPLICATION_TAB_ROUTE_OPTIONS,
+        security: APPLICATION_TAB_ROUTE_SECURITY,
+      })
+    );
+  });
+
+  it('reads the options with the filters, the environment and the time range', async () => {
+    const options: MobileFilterOptions = {
+      release: [{ key: '1.2.3', count: 7 }],
+      os: [{ key: 'iOS', count: 7 }],
+      osVersion: [{ key: 'iOS 18', count: 7 }],
+      device: [{ key: 'iPhone15,2', count: 7 }],
+      network: [{ key: 'wifi', count: 7 }],
+      country: [],
+    };
+    jest.mocked(getMobileSessionFilterOptions).mockResolvedValue(options);
+
+    const response = await (handler as unknown as (resources: unknown) => Promise<unknown>)(
+      createResources({
+        start: START,
+        end: END,
+        environment: 'production',
+        filters: filtersParamOf('iOS', '1.2.3'),
+      })
+    );
+
+    expect(response).toEqual({ options });
+    expect(jest.mocked(getMobileSessionFilterOptions)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },
+        start: Date.parse(START),
+        end: Date.parse(END),
+        environment: 'production',
       })
     );
   });

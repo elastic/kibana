@@ -6,12 +6,40 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import type { UnsupportedMetric } from '@kbn/entity-inventory-plugin/common';
 import type { SourceProblem } from '../../utils/list_source_problems';
 
 export const SOURCE_ERRORS_TITLE = i18n.translate(
   'xpack.entityInventoryApp.entityTable.sourceErrors.title',
   { defaultMessage: 'Some data sources failed or returned partial results' }
 );
+
+export const UNSUPPORTED_METRICS_TITLE = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.unsupportedMetrics.title',
+  { defaultMessage: 'Some metrics could not be computed' }
+);
+
+export const LIST_WARNINGS_TITLE = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.listWarnings.title',
+  { defaultMessage: 'Some data sources had issues' }
+);
+
+/** Tip title for the section-header warning icon (source problems and/or unsupported metrics). */
+export const getListWarningsTitle = ({
+  hasProblems,
+  hasUnsupportedMetrics,
+}: {
+  hasProblems: boolean;
+  hasUnsupportedMetrics: boolean;
+}): string => {
+  if (hasProblems && hasUnsupportedMetrics) {
+    return LIST_WARNINGS_TITLE;
+  }
+  if (hasUnsupportedMetrics) {
+    return UNSUPPORTED_METRICS_TITLE;
+  }
+  return SOURCE_ERRORS_TITLE;
+};
 
 export const getSourceProblemText = ({ indexPattern, status, reason }: SourceProblem) =>
   status === null
@@ -23,6 +51,18 @@ export const getSourceProblemText = ({ indexPattern, status, reason }: SourcePro
         defaultMessage: '{indexPattern} ({status}): {reason}',
         values: { indexPattern, status, reason },
       });
+
+/** One line for a metric omitted because the plan engine cannot compute its aggregation. */
+export const getUnsupportedMetricText = ({
+  column,
+  agg,
+  engine,
+  indexPattern,
+}: UnsupportedMetric) =>
+  i18n.translate('xpack.entityInventoryApp.entityTable.diagnostics.unsupportedMetric', {
+    defaultMessage: '{column} ({agg}) omitted under {engine} on {indexPattern}',
+    values: { column, agg, engine, indexPattern },
+  });
 
 export const ENTITY_COUNT_LABEL = i18n.translate(
   'xpack.entityInventoryApp.entityTable.section.entityCountLabel',

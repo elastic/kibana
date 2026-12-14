@@ -100,16 +100,8 @@ export const createUnitRepository = ({
       signal: null,
     });
 
-    if (response.api_keys_may_remain) {
-      toasts?.addWarning({
-        title: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainTitle', {
-          defaultMessage: 'Some API keys may still be active',
-        }),
-        text: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainText', {
-          defaultMessage:
-            "Not all API keys for the removed sources or destinations could be revoked, for example keys created by other users. Revoke any that remain in Stack Management's API keys page.",
-        }),
-      });
+    if (response.api_keys_may_remain && toasts) {
+      notifyApiKeysMayRemain(toasts);
     }
 
     if (response.ui_metadata_not_persisted) {
@@ -136,6 +128,18 @@ export const createUnitRepository = ({
     return unit;
   },
 });
+
+export const notifyApiKeysMayRemain = (toasts: ToastsStart): void => {
+  toasts.addWarning({
+    title: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainTitle', {
+      defaultMessage: 'Some API keys may still be active',
+    }),
+    text: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainText', {
+      defaultMessage:
+        "Not all API keys for the removed sources or destinations could be revoked, for example keys created by other users. Revoke any that remain in Stack Management's API keys page.",
+    }),
+  });
+};
 
 type RemoteDestinationUnverified = NonNullable<
   APIReturnType<'PUT /internal/streams/unit/{id}'>['remote_destinations_unverified']
@@ -166,6 +170,18 @@ const getRemoteClusterUnverifiedText = ({
         values: { host },
       });
   }
+};
+
+// A proxy can answer with these while Kibana still handles the request.
+const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504]);
+
+/** Kibana answered with an error, so the request has finished. Lost responses and gateway errors don't count. */
+export const isKibanaErrorResponse = (error: unknown): boolean => {
+  if (!isHttpFetchError(error)) {
+    return false;
+  }
+  const statusCode = error.body?.statusCode;
+  return typeof statusCode === 'number' && !GATEWAY_ERROR_STATUSES.has(statusCode);
 };
 
 export const isNotFoundError = (error: unknown): boolean =>

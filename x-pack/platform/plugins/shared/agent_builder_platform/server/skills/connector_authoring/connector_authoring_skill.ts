@@ -46,14 +46,14 @@ Never ask the user to paste API keys, tokens, passwords, or webhook URLs into th
 
 ## Available Tools
 
-- **list_connector_types** — Enumerate the connector types that can be set up, with their ids, descriptions, auth methods, and the sub-actions you'd be able to call afterwards. Call this BEFORE \`propose_connector\`.
+- **list_connector_types** — Enumerate the connector types that can be set up, with their ids, descriptions and auth methods. Results are paged (\`limit\`, \`offset\`, \`next_offset\`); sub-actions are only returned with \`include_tool_actions\`. Call this BEFORE \`propose_connector\`.
 - **propose_connector** — Render an inline setup card for a chosen connector type. Returns an \`attachment_id\` for \`<render_attachment>\`.
 
 ## Workflow
 
 1. **Clarify intent.** Confirm what the user wants the agent to be able to do (e.g. "investigate issues in your GitHub repos"). If it's ambiguous which system they mean, ask a brief question.
 
-2. **Find the connector type.** Call \`list_connector_types\` and match the user's intent to a \`connector_type\` using the names and descriptions. Prefer the connector whose \`tool_actions\` cover what the user needs. If nothing fits, say so plainly rather than guessing.
+2. **Find the connector type.** Call \`list_connector_types\` and match the user's intent to a \`connector_type\` using the names and descriptions. The list is paged: if the connector isn't on the first page, keep calling with the returned \`next_offset\` until it is null. Set \`include_tool_actions\` to true only if you need to compare sub-actions. If nothing fits, say so plainly rather than guessing.
 
 3. **Mention what they'll need.** Briefly tell the user what the connector enables and, when \`auth_methods\` is non-empty, what kind of credential they'll provide (e.g. "GitHub uses a token or OAuth"). Some registry-only connectors return an empty \`auth_methods\` list — in that case say they'll configure credentials in the setup form. Do not collect credentials in chat.
 

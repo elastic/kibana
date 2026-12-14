@@ -27,7 +27,7 @@ import {
   CspInsightLeftPanelSubTab,
   EntityDetailsLeftPanelTab,
   type EntityDetailsPath,
-} from '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../../shared/components/left_panel_header';
 import {
   useGetGenericEntity,
   type UseGetGenericEntityParams,
@@ -48,8 +48,7 @@ export type GenericEntityProps = {
 /**
  * Standalone generic-entity details flyout content (for use with the entity flyout API).
  *
- * Runs the same data hooks as the v1 `GenericEntityPanel`, but without the expandable-flyout
- * navigation or preview-mode handling. Detail panels (fields table, CSP insights) open as separate
+ * Detail panels (fields table, CSP insights) open as separate
  * system flyouts via `useFlyoutApi`.
  */
 export const GenericEntity: FC<GenericEntityProps> = memo(function GenericEntity(params) {

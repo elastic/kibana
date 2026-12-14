@@ -55,15 +55,308 @@ function getNodeConditionString(node: GraphNodeUnion): string | undefined {
  * retries — memoising keyed by node reference removes the redundant scans
  * without retaining anything once the graph is GC'd.
  */
-const referencedStepIdsCache = new WeakMap<GraphNodeUnion, Set<string> | null>();
+const nodeReferencesCache = new WeakMap<GraphNodeUnion, ContextReferences>();
+
+/** Whether a template reads a step's input, output, error, or any combination of them. */
+export interface StepReference {
+  input: boolean;
+  output: boolean;
+  /** `steps.<id>.error`. The value lives on the step record, not the IO stream. */
+  error: boolean;
+}
 
 /**
- * Extracts the set of step IDs referenced by a node's template expressions.
+ * Fields of the foreach context.
+ * `item` and `items` mean the closest loop. A named `steps.<id>.item` or
+ * `steps.<id>.items` is recorded on the sets and does not set those flags.
+ */
+export interface ForeachReference {
+  item: boolean;
+  items: boolean;
+  index: boolean;
+  total: boolean;
+  /** Step ids named by `steps.<id>.item`. */
+  itemSteps: ReadonlySet<string>;
+  /** Step ids named by `steps.<id>.items`. */
+  itemsSteps: ReadonlySet<string>;
+}
+
+/** Fields of the while context. `iteration` lives on the step record. */
+export interface WhileReference {
+  iteration: boolean;
+}
+
+/** Fallback `error` root. Distinct from `steps.<id>.error`. */
+export interface ErrorReference {
+  type: boolean;
+  message: boolean;
+  details: boolean;
+  retryable: boolean;
+}
+
+/** Fields of `workflow`. */
+export interface WorkflowReference {
+  id: boolean;
+  name: boolean;
+  enabled: boolean;
+  spaceId: boolean;
+  version: boolean;
+}
+
+/** Fields of `parent`. */
+export interface ParentReference {
+  workflowId: boolean;
+  executionId: boolean;
+  depth: boolean;
+}
+
+/** Fields of `execution.effectiveIdentity`. */
+export interface EffectiveIdentityReference {
+  type: boolean;
+  id: boolean;
+  inheritedFrom: { workloadId: boolean };
+}
+
+/** Fields of `execution.usage`. */
+export interface UsageReference {
+  inputTokens: boolean;
+  outputTokens: boolean;
+  cachedTokens: boolean;
+  totalTokens: boolean;
+}
+
+/** Fields of `execution`. */
+export interface ExecutionReference {
+  id: boolean;
+  isTestRun: boolean;
+  startedAt: boolean;
+  url: boolean;
+  executedBy: boolean;
+  triggeredBy: boolean;
+  effectiveIdentity: EffectiveIdentityReference;
+  usage: UsageReference;
+}
+
+/** External HITL links under `context.hitl`. */
+export interface HitlReference {
+  externalFormLink: boolean;
+  externalQueryLink: boolean;
+  externalApproveLink: boolean;
+  externalRejectLink: boolean;
+}
+
+/** Step payload references plus every other referenced context root. */
+export interface ContextReferences {
+  /**
+   * `null` when a `steps` path is dynamic or the scan threw. Caller loads every predecessor output.
+   * A path that names the step and then stops sets every step flag: the field was not visible.
+   * `steps.<id>.item` and `steps.<id>.items` are recorded on `foreach.itemSteps` and
+   * `foreach.itemsSteps`. `index` and `total` are recorded on `foreach`.
+   * A `Map` so a template step name such as `__proto__` cannot touch `Object.prototype`.
+   */
+  steps: ReadonlyMap<string, StepReference> | null;
+  /** Paths whose root is not a known context field. `null` when the scan threw. */
+  contextPaths: ReadonlySet<string> | null;
+  foreach: ForeachReference;
+  while: WhileReference;
+  /** Any `variables` path. One flag loads every `data.set` output. */
+  variables: boolean;
+  inputs: boolean;
+  consts: boolean;
+  /** Workflow `output`, not `steps.<id>.output`. */
+  output: boolean;
+  metadata: boolean;
+  /** One flag: trigger payloads add their own fields. */
+  event: boolean;
+  kibanaUrl: boolean;
+  now: boolean;
+  page: { inputs: boolean };
+  error: ErrorReference;
+  workflow: WorkflowReference;
+  parent: ParentReference;
+  execution: ExecutionReference;
+  context: { hitl: HitlReference };
+}
+
+const BOOLEAN_ROOTS = [
+  'variables',
+  'inputs',
+  'consts',
+  'output',
+  'metadata',
+  'event',
+  'kibanaUrl',
+  'now',
+] as const;
+
+type BooleanRoot = (typeof BOOLEAN_ROOTS)[number];
+
+const FOREACH_FIELDS = ['item', 'items', 'index', 'total'] as const;
+type ForeachField = (typeof FOREACH_FIELDS)[number];
+
+const ERROR_FIELDS = ['type', 'message', 'details', 'retryable'] as const;
+const WORKFLOW_FIELDS = ['id', 'name', 'enabled', 'spaceId', 'version'] as const;
+const PARENT_FIELDS = ['workflowId', 'executionId', 'depth'] as const;
+const EXECUTION_FIELDS = [
+  'id',
+  'isTestRun',
+  'startedAt',
+  'url',
+  'executedBy',
+  'triggeredBy',
+] as const;
+const USAGE_FIELDS = ['inputTokens', 'outputTokens', 'cachedTokens', 'totalTokens'] as const;
+const HITL_FIELDS = [
+  'externalFormLink',
+  'externalQueryLink',
+  'externalApproveLink',
+  'externalRejectLink',
+] as const;
+
+const blankForeach = (): ForeachReference => ({
+  item: false,
+  items: false,
+  index: false,
+  total: false,
+  itemSteps: new Set(),
+  itemsSteps: new Set(),
+});
+
+const blankWhile = (): WhileReference => ({ iteration: false });
+
+const blankError = (): ErrorReference => ({
+  type: false,
+  message: false,
+  details: false,
+  retryable: false,
+});
+
+const blankWorkflow = (): WorkflowReference => ({
+  id: false,
+  name: false,
+  enabled: false,
+  spaceId: false,
+  version: false,
+});
+
+const blankParent = (): ParentReference => ({
+  workflowId: false,
+  executionId: false,
+  depth: false,
+});
+
+const blankIdentity = (): EffectiveIdentityReference => ({
+  type: false,
+  id: false,
+  inheritedFrom: { workloadId: false },
+});
+
+const blankUsage = (): UsageReference => ({
+  inputTokens: false,
+  outputTokens: false,
+  cachedTokens: false,
+  totalTokens: false,
+});
+
+const blankExecution = (): ExecutionReference => ({
+  id: false,
+  isTestRun: false,
+  startedAt: false,
+  url: false,
+  executedBy: false,
+  triggeredBy: false,
+  effectiveIdentity: blankIdentity(),
+  usage: blankUsage(),
+});
+
+const blankHitl = (): HitlReference => ({
+  externalFormLink: false,
+  externalQueryLink: false,
+  externalApproveLink: false,
+  externalRejectLink: false,
+});
+
+const filled = <T extends { [K in keyof T]: boolean }>(fields: readonly (keyof T)[]): T =>
+  Object.fromEntries(fields.map((field) => [field, true])) as T;
+
+const UNKNOWN_REFERENCES: ContextReferences = {
+  steps: null,
+  contextPaths: null,
+  foreach: {
+    ...filled<Pick<ForeachReference, (typeof FOREACH_FIELDS)[number]>>(FOREACH_FIELDS),
+    itemSteps: new Set(),
+    itemsSteps: new Set(),
+  },
+  while: { iteration: true },
+  variables: true,
+  inputs: true,
+  consts: true,
+  output: true,
+  metadata: true,
+  event: true,
+  kibanaUrl: true,
+  now: true,
+  page: { inputs: true },
+  error: filled<ErrorReference>(ERROR_FIELDS),
+  workflow: filled<WorkflowReference>(WORKFLOW_FIELDS),
+  parent: filled<ParentReference>(PARENT_FIELDS),
+  execution: {
+    ...filled<Pick<ExecutionReference, (typeof EXECUTION_FIELDS)[number]>>(EXECUTION_FIELDS),
+    effectiveIdentity: {
+      type: true,
+      id: true,
+      inheritedFrom: { workloadId: true },
+    },
+    usage: filled<UsageReference>(USAGE_FIELDS),
+  },
+  context: { hitl: filled<HitlReference>(HITL_FIELDS) },
+};
+
+interface ScanState {
+  steps: Map<string, StepReference>;
+  contextPaths: Set<string>;
+  stepsAmbiguous: boolean;
+  foreach: ForeachReference;
+  while: WhileReference;
+  booleans: Record<BooleanRoot, boolean>;
+  pageInputs: boolean;
+  error: ErrorReference;
+  workflow: WorkflowReference;
+  parent: ParentReference;
+  execution: ExecutionReference;
+  hitl: HitlReference;
+}
+
+const blankScan = (): ScanState => ({
+  steps: new Map(),
+  contextPaths: new Set(),
+  stepsAmbiguous: false,
+  foreach: blankForeach(),
+  while: blankWhile(),
+  booleans: {
+    variables: false,
+    inputs: false,
+    consts: false,
+    output: false,
+    metadata: false,
+    event: false,
+    kibanaUrl: false,
+    now: false,
+  },
+  pageInputs: false,
+  error: blankError(),
+  workflow: blankWorkflow(),
+  parent: blankParent(),
+  execution: blankExecution(),
+  hitl: blankHitl(),
+});
+
+/**
+ * Step payload references and other context paths used by a node's template expressions.
  *
- * Returns:
- * - `Set<string>` of referenced step IDs when all references can be statically resolved
- * - `null` when static analysis is ambiguous (e.g. dynamic bracket access like
- *    `steps[variables.x].output`) — caller should fall back to all predecessors
+ * `steps` is `null` when a `steps` path is dynamic (for example
+ * `steps[variables.x].output`): the caller loads every predecessor output.
+ * Context paths found on the same node are still returned.
  *
  * For condition-bearing nodes (enter-if, enter-while, exit-while, enter-continue,
  * condition branches), condition strings are also analyzed via `extractPropertyPathsFromKql`
@@ -71,77 +364,36 @@ const referencedStepIdsCache = new WeakMap<GraphNodeUnion, Set<string> | null>()
  * `configuration`, because some graph nodes render top-level fields or declare
  * `templateDependencies` for values rendered by their implementation.
  *
- * Result is memoised per-node — see {@link referencedStepIdsCache}.
+ * Result is memoised per-node — see {@link nodeReferencesCache}.
  */
-export function extractReferencedStepIds(node: GraphNodeUnion): Set<string> | null {
-  if (referencedStepIdsCache.has(node)) {
-    return referencedStepIdsCache.get(node) as Set<string> | null;
-  }
-  const result = computeReferencedStepIds(node);
-  referencedStepIdsCache.set(node, result);
-  return result;
-}
-
-const referencesVariablesCache = new WeakMap<GraphNodeUnion, boolean>();
-
-/**
- * Whether a node may read the `variables` context root (written by `data.set`).
- * Conservative: returns `true` when static analysis fails or hits a dynamic
- * bracket access, since the variable name could be hidden in the truncated path.
- */
-export function nodeMayReferenceVariables(node: GraphNodeUnion): boolean {
-  const cached = referencesVariablesCache.get(node);
-  if (cached !== undefined) {
+export function analyzeNodeReferences(node: GraphNodeUnion): ContextReferences {
+  const cached = nodeReferencesCache.get(node);
+  if (cached) {
     return cached;
   }
-  let result: boolean;
-  try {
-    result = pathsMayReferenceVariables(collectNodeVariables(node));
-  } catch {
-    result = true;
-  }
-  referencesVariablesCache.set(node, result);
+  const result = computeNodeReferences(node);
+  nodeReferencesCache.set(node, result);
   return result;
 }
 
-export interface ConditionReferences {
-  /** `null` when the condition cannot be analyzed and every predecessor may be read. */
-  stepIds: Set<string> | null;
-  mayReferenceVariables: boolean;
-}
-
 /**
- * Step and variable references in a condition evaluated on some other node's context.
- * Covers Liquid and bare KQL. A parse failure is ambiguous.
+ * Step payload references and context paths in a condition evaluated on some other node's context.
+ * Covers Liquid and bare KQL. A parse failure leaves `steps` and `contextPaths` null and sets every flag.
  */
-export function analyzeConditionString(condition: string): ConditionReferences {
+export function analyzeConditionString(condition: string): ContextReferences {
   try {
-    const variables = extractPropertyPathsFromKql(condition);
-    return {
-      stepIds: extractReferencedStepIdsFromVariables(variables),
-      mayReferenceVariables: pathsMayReferenceVariables(variables),
-    };
+    return extractReferencedStepIdsFromVariables(extractPropertyPathsFromKql(condition));
   } catch {
-    return { stepIds: null, mayReferenceVariables: true };
+    return UNKNOWN_REFERENCES;
   }
 }
 
-function pathsMayReferenceVariables(variables: string[]): boolean {
-  return variables.some(
-    (variable) =>
-      variable === 'steps' ||
-      variable === 'variables' ||
-      variable.startsWith('variables.') ||
-      variable.startsWith('variables[')
-  );
-}
-
-function computeReferencedStepIds(node: GraphNodeUnion): Set<string> | null {
+function computeNodeReferences(node: GraphNodeUnion): ContextReferences {
   try {
     return extractReferencedStepIdsFromVariables(collectNodeVariables(node));
   } catch {
-    // If template parsing fails for any reason, fall back to all predecessors
-    return null;
+    // If template parsing fails for any reason, fall back to all predecessors.
+    return UNKNOWN_REFERENCES;
   }
 }
 
@@ -168,35 +420,205 @@ function collectNodeVariables(node: GraphNodeUnion): string[] {
   return variables;
 }
 
-/**
- * Step id from a scanned `steps…` path via {@link parseJsPropertyAccess}.
- *
- * - `steps.myStep.output` → `myStep`
- * - `steps["my.produce"].output` → `my.produce` (Liquid keeps brackets when the key has a `.`)
- */
-function stepIdFromStepsPath(variable: string): string | undefined {
-  const parts = parseJsPropertyAccess(variable);
-  if (parts[0] !== 'steps' || parts.length < 2) {
-    return undefined;
+/** Marks the side a path reads. A missing field marks every side. */
+function recordStepReference(
+  steps: Map<string, StepReference>,
+  stepId: string,
+  field: string | undefined
+): void {
+  const current = steps.get(stepId) ?? { input: false, output: false, error: false };
+  if (field === 'input' || field === undefined) {
+    current.input = true;
   }
-  return parts[1] || undefined;
+  if (field === 'output' || field === undefined) {
+    current.output = true;
+  }
+  if (field === 'error' || field === undefined) {
+    current.error = true;
+  }
+  steps.set(stepId, current);
 }
 
-export function extractReferencedStepIdsFromVariables(variables: string[]): Set<string> | null {
-  const referencedStepIds = new Set<string>();
+const isBooleanRoot = (root: string): root is BooleanRoot =>
+  (BOOLEAN_ROOTS as readonly string[]).includes(root);
 
-  for (const variable of variables) {
-    if (variable === 'steps') {
-      // Bare `steps` reference means the path was truncated at a dynamic bracket access
-      // (e.g. `steps[variables.name].output`). We cannot determine the step ID statically.
-      return null;
-    }
+const isForeachField = (field: string): field is ForeachField =>
+  (FOREACH_FIELDS as readonly string[]).includes(field);
 
-    const stepId = stepIdFromStepsPath(variable);
-    if (stepId) {
-      referencedStepIds.add(stepId);
+/** Sets every listed flag when the path stops at this object, otherwise the named field. */
+function markFields<K extends string>(
+  target: Record<K, boolean>,
+  field: string | undefined,
+  fields: readonly K[]
+): void {
+  if (field === undefined) {
+    for (const key of fields) {
+      target[key] = true;
     }
+    return;
   }
+  if ((fields as readonly string[]).includes(field)) {
+    target[field as K] = true;
+  }
+}
 
-  return referencedStepIds;
+/** Records a named loop field without flipping the closest-loop flag. */
+function nameLoopStep(steps: ReadonlySet<string>, stepId: string): void {
+  (steps as Set<string>).add(stepId);
+}
+
+function recordSteps(state: ScanState, parts: string[]): void {
+  const stepId = parts[1];
+  if (!stepId) {
+    state.stepsAmbiguous = true;
+    return;
+  }
+  const field = parts[2];
+  recordStepReference(state.steps, stepId, field);
+  if (field === 'item') {
+    nameLoopStep(state.foreach.itemSteps, stepId);
+    return;
+  }
+  if (field === 'items') {
+    nameLoopStep(state.foreach.itemsSteps, stepId);
+    return;
+  }
+  if (field === 'iteration') {
+    state.while.iteration = true;
+    return;
+  }
+  if (field !== undefined && isForeachField(field)) {
+    state.foreach[field] = true;
+  }
+}
+
+function recordForeach(state: ScanState, field: string | undefined): void {
+  markFields(state.foreach, field, FOREACH_FIELDS);
+}
+
+function recordExecution(state: ScanState, parts: string[]): void {
+  const field = parts[1];
+  if (field === undefined) {
+    markFields(state.execution, undefined, EXECUTION_FIELDS);
+    markIdentity(state, undefined, undefined);
+    markFields(state.execution.usage, undefined, USAGE_FIELDS);
+    return;
+  }
+  if (field === 'effectiveIdentity') {
+    markIdentity(state, parts[2], parts[3]);
+    return;
+  }
+  if (field === 'usage') {
+    markFields(state.execution.usage, parts[2], USAGE_FIELDS);
+    return;
+  }
+  markFields(state.execution, field, EXECUTION_FIELDS);
+}
+
+function markIdentity(
+  state: ScanState,
+  field: string | undefined,
+  nested: string | undefined
+): void {
+  const identity = state.execution.effectiveIdentity;
+  if (field === undefined) {
+    identity.type = true;
+    identity.id = true;
+    identity.inheritedFrom.workloadId = true;
+    return;
+  }
+  if (field === 'type' || field === 'id') {
+    identity[field] = true;
+    return;
+  }
+  if (field === 'inheritedFrom' && (nested === undefined || nested === 'workloadId')) {
+    identity.inheritedFrom.workloadId = true;
+  }
+}
+
+function recordContext(state: ScanState, parts: string[]): void {
+  const section = parts[1];
+  if (section === undefined || section === 'hitl') {
+    markFields(state.hitl, section === undefined ? undefined : parts[2], HITL_FIELDS);
+  }
+}
+
+function recordPath(state: ScanState, variable: string): void {
+  const parts = parseJsPropertyAccess(variable);
+  const root = parts[0];
+  if (!root) {
+    return;
+  }
+  if (root === 'steps') {
+    recordSteps(state, parts);
+    return;
+  }
+  if (root === 'foreach') {
+    recordForeach(state, parts[1]);
+    return;
+  }
+  if (root === 'while') {
+    markFields(state.while, parts[1], ['iteration']);
+    return;
+  }
+  if (isBooleanRoot(root)) {
+    state.booleans[root] = true;
+    return;
+  }
+  if (root === 'page') {
+    state.pageInputs = true;
+    return;
+  }
+  if (root === 'error') {
+    markFields(state.error, parts[1], ERROR_FIELDS);
+    return;
+  }
+  if (root === 'workflow') {
+    markFields(state.workflow, parts[1], WORKFLOW_FIELDS);
+    return;
+  }
+  if (root === 'parent') {
+    markFields(state.parent, parts[1], PARENT_FIELDS);
+    return;
+  }
+  if (root === 'execution') {
+    recordExecution(state, parts);
+    return;
+  }
+  if (root === 'context') {
+    recordContext(state, parts);
+    return;
+  }
+  state.contextPaths.add(variable);
+}
+
+function toContextReferences(state: ScanState): ContextReferences {
+  return {
+    steps: state.stepsAmbiguous ? null : state.steps,
+    contextPaths: state.contextPaths,
+    foreach: state.foreach,
+    while: state.while,
+    variables: state.booleans.variables,
+    inputs: state.booleans.inputs,
+    consts: state.booleans.consts,
+    output: state.booleans.output,
+    metadata: state.booleans.metadata,
+    event: state.booleans.event,
+    kibanaUrl: state.booleans.kibanaUrl,
+    now: state.booleans.now,
+    page: { inputs: state.pageInputs },
+    error: state.error,
+    workflow: state.workflow,
+    parent: state.parent,
+    execution: state.execution,
+    context: { hitl: state.hitl },
+  };
+}
+
+export function extractReferencedStepIdsFromVariables(variables: string[]): ContextReferences {
+  const state = blankScan();
+  for (const variable of variables) {
+    recordPath(state, variable);
+  }
+  return toContextReferences(state);
 }

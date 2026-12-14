@@ -778,4 +778,20 @@ describe('useSingleAgentMenuItems', () => {
     expect(result.current).toHaveLength(1);
     expect(result.current[0].id).toBe('view-json');
   });
+
+  it('should label the view-json item "View collector JSON" for OPAMP agent', () => {
+    const { result } = renderer.renderHook(() =>
+      useSingleAgentMenuItems({
+        agent: createMockAgent({ type: 'OPAMP' }),
+        agentPolicy: createMockAgentPolicy(),
+        callbacks: mockCallbacks,
+      })
+    );
+    const viewJson = result.current.find((item) => item.id === 'view-json');
+    expect(viewJson?.['data-test-subj']).toBe('viewAgentDetailsJsonBtn');
+
+    const { getByText, queryByText } = renderer.render(<>{viewJson?.name}</>);
+    expect(getByText('View collector JSON')).toBeInTheDocument();
+    expect(queryByText('View agent JSON')).not.toBeInTheDocument();
+  });
 });

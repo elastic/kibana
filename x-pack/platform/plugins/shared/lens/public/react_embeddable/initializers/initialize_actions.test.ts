@@ -122,6 +122,14 @@ describe('Dashboard actions', () => {
       expect(api.canViewUnderlyingData$.getValue()).toBe(true);
     });
 
+    it('can open in Discover exactly when the underlying data can be viewed', async () => {
+      const api = setupActionsApi(undefined, visualizationContextMockOverrides);
+      expect(api.canOpenInDiscover$.getValue()).toBe(false);
+
+      api.loadViewUnderlyingData();
+      expect(api.canOpenInDiscover$.getValue()).toBe(true);
+    });
+
     it('should expose the "explore in discover" capability for ES|QL chart types', async () => {
       const api = setupActionsApi(
         getTextBasedLensSerializedStateMock(),

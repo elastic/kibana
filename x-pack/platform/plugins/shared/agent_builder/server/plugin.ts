@@ -47,6 +47,7 @@ import { AnalyticsService } from './telemetry';
 import { registerSampleData } from './register_sample_data';
 import { registerBeforeAgentWorkflowsHook } from './hooks/agent_workflows/register_before_agent_workflows_hook';
 import { registerAfterExecutionWorkflowsHook } from './hooks/agent_workflows/register_after_execution_workflows_hook';
+import { registerSessionEventsHook } from './hooks/session_events/register_session_events_hook';
 import { registerSkillToolsLoaderHook } from './hooks/skills/register_skill_tools_loader_hook';
 import { createRelevantSkillsCycleHook } from './services/execution/run_agent/cycle_hooks/relevant_skills_hook';
 import { registerTaskDefinitions } from './services/execution';
@@ -295,6 +296,12 @@ export class AgentBuilderPlugin implements Plugin<
       getInternalServices,
     });
 
+    registerSessionEventsHook(serviceSetups, {
+      logger: this.logger,
+      getInternalServices,
+      getStartServices: coreSetup.getStartServices,
+    });
+
     registerSkillToolsLoaderHook(serviceSetups, {
       analyticsService: this.analyticsService,
       trackingService: this.trackingService,
@@ -365,6 +372,9 @@ export class AgentBuilderPlugin implements Plugin<
         enableUpdatedTrigger: (optIn) => {
           this.conversationUpdatedOptIns.push(optIn);
         },
+        onConversationDeleted: (listener) => {
+          this.conversationEventBus.onConversationDeleted(listener);
+        },
       },
       callbacks: {
         registerConversationResolver: serviceSetups.callbacks.registerConversationResolver,
@@ -393,8 +403,16 @@ export class AgentBuilderPlugin implements Plugin<
       security: securityPlugin,
       isomer,
     } = startDeps;
-    const { elasticsearch, http, security, uiSettings, savedObjects, dataStreams, featureFlags } =
-      coreStart;
+    const {
+      elasticsearch,
+      http,
+      security,
+      userProfile,
+      uiSettings,
+      savedObjects,
+      dataStreams,
+      featureFlags,
+    } = coreStart;
 
     this.cleanupLegacySmlTasks(taskManager).catch((error) => {
       this.logger.warn(`Failed to clean up legacy SML tasks: ${(error as Error).message}`);
@@ -407,6 +425,7 @@ export class AgentBuilderPlugin implements Plugin<
     const startServices = this.serviceManager.startServices({
       logger: this.logger.get('services'),
       security,
+      userProfile,
       securityPlugin,
       elasticsearch,
       http,
@@ -429,6 +448,7 @@ export class AgentBuilderPlugin implements Plugin<
       }),
       deductiveRegister: this.config.deductive?.register ?? false,
       isomer,
+      contextEngine: startDeps.contextEngine,
       getSmlTypeDefinition: startDeps.agentBuilderSml.getTypeDefinition,
       cloud: this.cloudSetup,
       conversationEventBus: this.conversationEventBus,

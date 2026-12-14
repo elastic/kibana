@@ -11,9 +11,7 @@ applies_to:
 
 The Google Kubernetes Engine (GKE) connector lets an agent operate the managed infrastructure around a GKE cluster without an SRE running `gcloud` by hand. It discovers clusters and node pools, scales and autoscales node pools, upgrades and rolls back, toggles network and security policy, provisions and tears down clusters, and tracks the asynchronous operation every change returns.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(not yet available)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 It does not touch workloads. Pods, deployments, logs, and `kubectl`-style apply, scale, and rollout belong to the [Kubernetes connector](/reference/connectors-kibana/kubernetes-action-type.md). The `getCluster` action returns the API server endpoint and CA certificate that connector needs, and the same service account key authenticates there through its GKE authentication type.
 
@@ -23,7 +21,7 @@ The connector calls the [Kubernetes Engine API](https://cloud.google.com/kuberne
 
 Every mutating action returns an operation rather than the finished resource. Poll `getOperation` until `done` is true, then check `error`. GKE runs one operation per cluster at a time, so a second change on a busy cluster fails until the first completes.
 
-Cluster provisioning (`createCluster`) and deletion (`deleteCluster`) are not exposed as autonomous agent tools, and are not yet reachable through workflows either since this connector currently supports Agent Builder only (see the note above). `deleteCluster` additionally requires the cluster name to be repeated as a confirmation.
+Cluster provisioning (`createCluster`) and deletion (`deleteCluster`) are not exposed as agent tools. You can use them in workflows or run them with the Run a connector API. `deleteCluster` additionally requires the cluster name to be repeated as a confirmation.
 
 ## Create connectors in {{kib}} [define-google-gke-ui]
 
@@ -110,10 +108,10 @@ Every cluster action accepts an optional `projectId` and a `location` (the zone 
 
 ### Cluster lifecycle
 
-`createCluster` _(not yet available)_
+`createCluster` _(Not exposed to agents)_
 :   Provisions an Autopilot cluster, or a Standard cluster with one default node pool. Parameters: `location`, `clusterId`, and optional `autopilot`, `initialNodeCount`, `machineType`, `diskSizeGb`, `nodeLocations`, `initialClusterVersion`, `releaseChannel`, `network`, `subnetwork`, `enableWorkloadIdentity`, `enableNetworkPolicy`, `resourceLabels`, `resourceManagerTags`.
 
-`deleteCluster` _(not yet available)_
+`deleteCluster` _(Not exposed to agents)_
 :   Deletes a cluster and everything running in it. Requires `confirmClusterId` to equal `clusterId`.
 
 ## Usage notes [google-gke-usage-notes]

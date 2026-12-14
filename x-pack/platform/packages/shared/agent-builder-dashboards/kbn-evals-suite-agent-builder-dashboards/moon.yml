@@ -17,11 +17,14 @@ project:
   owner: '@elastic/kibana-dashboards'
   sourceRoot: x-pack/platform/packages/shared/agent-builder-dashboards/kbn-evals-suite-agent-builder-dashboards
 dependsOn:
+  - '@kbn/vega-constants'
   - '@kbn/agent-builder-common'
   - '@kbn/agent-builder-dashboards-common'
   - '@kbn/agent-builder-visualizations-common'
   - '@kbn/dashboard-agent-authoring'
+  - '@kbn/esql-utils'
   - '@kbn/evals'
+  - '@kbn/evals-suite-agent-builder-visualizations'
   - '@kbn/lens-common'
   - '@kbn/lens-embeddable-utils'
   - '@kbn/tooling-log'

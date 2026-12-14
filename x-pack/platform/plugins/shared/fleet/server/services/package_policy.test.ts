@@ -86,6 +86,7 @@ import {
   _validateRestrictedFieldsNotModifiedOrThrow,
   _normalizePackagePolicyKuery,
   _getAssetForTemplatePath,
+  withYamlSecretVarTypes,
 } from './package_policy';
 import { appContextService } from '.';
 
@@ -2724,6 +2725,76 @@ describe('Package policy service', () => {
           expect.anything(),
           'test_agent_policy',
           expect.objectContaining({ agentVersionConditionsUnchanged: expected })
+        );
+      }
+    );
+
+    it.each([
+      {
+        when: 'the package declares privileges alongside other elasticsearch keys',
+        pkgElasticsearch: {
+          index_mode: 'time_series',
+          index_template: { settings: { 'index.refresh_interval': '10s' } },
+          privileges: { cluster: ['monitor'] },
+        },
+        expected: { privileges: { cluster: ['monitor'] } },
+      },
+      {
+        when: 'the package declares elasticsearch keys without privileges',
+        pkgElasticsearch: { index_mode: 'time_series' },
+        expected: undefined,
+      },
+    ])(
+      'only persists elasticsearch.privileges when $when',
+      async ({ pkgElasticsearch, expected }) => {
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+        const soClient = createSavedObjectClientMock();
+        (getPackageInfo as jest.Mock).mockImplementation(async (params) => ({
+          ...(await mockedGetPackageInfo(params)),
+          name: 'test',
+          version: '0.0.1',
+          elasticsearch: pkgElasticsearch,
+        }));
+        jest
+          .spyOn(packagePolicyService, 'compilePackagePolicyForVersions')
+          .mockResolvedValueOnce(undefined);
+        soClient.bulkCreate.mockResolvedValueOnce({
+          saved_objects: [
+            {
+              id: 'test-package-policy-1',
+              attributes: {
+                package: { name: 'test', title: 'Test', version: '0.0.1' },
+                inputs: [],
+              },
+              references: [],
+              type: LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+            },
+          ],
+        });
+        mockAgentPolicyGet();
+
+        try {
+          await packagePolicyService.bulkCreate(soClient, esClient, [
+            {
+              id: 'test-package-policy-1',
+              name: 'Test Package Policy 1',
+              namespace: 'test',
+              enabled: true,
+              policy_id: 'test_agent_policy',
+              policy_ids: ['test_agent_policy'],
+              inputs: [],
+              package: { name: 'test', title: 'Test', version: '0.0.1' },
+              // e.g. carried over from the source policy when duplicating an agent policy
+              elasticsearch: { privileges: { cluster: ['all'] }, index_mode: 'standard' },
+            },
+          ]);
+        } finally {
+          (getPackageInfo as jest.Mock).mockImplementation(mockedGetPackageInfo);
+        }
+
+        const [[[createdPolicy]]] = soClient.bulkCreate.mock.calls;
+        expect((createdPolicy.attributes as PackagePolicySOAttributes).elasticsearch).toEqual(
+          expected
         );
       }
     );
@@ -15613,6 +15684,40 @@ describe('Package policy service', () => {
     });
   });
 
+  describe('getSpacesForPoliciesUsingOutput', () => {
+    function startWith(savedObjects: any[], total = savedObjects.length) {
+      const soClient = createSavedObjectClientMock();
+      soClient.find.mockResolvedValue({ saved_objects: savedObjects, total } as any);
+      appContextService.start(
+        createAppContextStartContractMock(undefined, false, {
+          internal: soClient,
+          withoutSpaceExtensions: soClient,
+        })
+      );
+    }
+
+    it('collects the namespaces of space-aware package policies', async () => {
+      startWith([
+        { id: 'p1', namespaces: ['default'] },
+        { id: 'p2', namespaces: ['space-a'] },
+      ]);
+
+      const { spaceIds } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
+
+      expect(spaceIds).toEqual(new Set(['default', 'space-a']));
+    });
+
+    it('reports truncation when more policies match than were returned', async () => {
+      startWith([{ id: 'p1', namespaces: ['default'] }], 2);
+
+      const { truncated } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
+
+      expect(truncated).toBe(true);
+    });
+  });
+
   describe('Package policy rollback', () => {
     const mockSoClient = createSavedObjectClientMock();
     const id = 'test-package-policy';
@@ -17722,6 +17827,64 @@ describe('Package policy service agent version guard', () => {
           .filter(({ error }) => error === agentQueryError)
           .map(({ packagePolicy }) => packagePolicy.id)
       ).toEqual(['with-condition']);
+    });
+  });
+
+  describe('withYamlSecretVarTypes', () => {
+    it('restores type yaml only for omitted-type secret refs defined as yaml secrets in the manifest', () => {
+      const yamlRef = {
+        isSecretRef: true,
+        ids: ['s-1'],
+        yaml: '{"Authorization":"$co.elastic.secret{s-1}"}',
+      };
+      const result = withYamlSecretVarTypes(
+        {
+          headers: { value: yamlRef },
+          plain_yaml: { value: yamlRef },
+          text_secret: { value: yamlRef },
+          explicit_text: { type: 'text', value: yamlRef },
+        },
+        [
+          { name: 'headers', type: 'yaml', secret: true } as RegistryVarsEntry,
+          { name: 'plain_yaml', type: 'yaml', secret: false } as RegistryVarsEntry,
+          { name: 'text_secret', type: 'text', secret: true } as RegistryVarsEntry,
+          { name: 'explicit_text', type: 'yaml', secret: true } as RegistryVarsEntry,
+        ]
+      );
+
+      expect(result.headers.type).toBe('yaml');
+      expect(result.plain_yaml.type).toBeUndefined();
+      expect(result.text_secret.type).toBeUndefined();
+      expect(result.explicit_text.type).toBe('text');
+    });
+
+    it('respects stream > input > package precedence when variable names collide across scopes', () => {
+      const yamlRef = {
+        isSecretRef: true,
+        ids: ['s-1'],
+        yaml: 'Authorization: "$co.elastic.secret{s-1}"\n',
+      };
+      const result = withYamlSecretVarTypes(
+        {
+          pkg_yaml_stream_text: { value: yamlRef },
+          pkg_text_stream_yaml: { value: yamlRef },
+          truthy_non_bool: { value: { isSecretRef: 1, ids: ['s-1'], yaml: yamlRef.yaml } },
+        },
+        [
+          { name: 'pkg_yaml_stream_text', type: 'yaml', secret: true } as RegistryVarsEntry,
+          { name: 'pkg_text_stream_yaml', type: 'text', secret: true } as RegistryVarsEntry,
+          { name: 'truthy_non_bool', type: 'yaml', secret: true } as RegistryVarsEntry,
+        ],
+        undefined,
+        [
+          { name: 'pkg_yaml_stream_text', type: 'text', secret: true } as RegistryVarsEntry,
+          { name: 'pkg_text_stream_yaml', type: 'yaml', secret: true } as RegistryVarsEntry,
+        ]
+      );
+
+      expect(result.pkg_yaml_stream_text.type).toBeUndefined();
+      expect(result.pkg_text_stream_yaml.type).toBe('yaml');
+      expect(result.truthy_non_bool.type).toBeUndefined();
     });
   });
 });

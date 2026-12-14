@@ -1283,7 +1283,7 @@ describe('RuleInlineContent integration', () => {
       expect(lastRegisteredLabels(registerActionButtons)).toEqual([]);
     });
 
-    it.each(['tuned-rule', 'coverage-rule'])(
+    it.each(['tuned-rule', 'coverage-rule', 'tuned-rule-exec-1', 'coverage-rule-rule-1-exec-1'])(
       'registers no buttons for the Detection Watch rule card "%s", even when it differs from the saved rule',
       (id) => {
         const { registerActionButtons } = renderCard({ savedRule: changedSavedRule, id });

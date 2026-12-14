@@ -25,9 +25,52 @@ export interface CatalogDefinitionRef {
   version: string;
 }
 
+export interface CatalogManifestDefinitionEntry extends CatalogDefinitionRef {
+  /** Relative to the catalog root. */
+  path: string;
+  contentHash: string;
+}
+
+export interface CatalogManifestAssetEntry {
+  sha256: string;
+  /** Relative to the catalog root. */
+  path: string;
+}
+
+export interface ParsedCatalogManifest {
+  catalogVersion: string;
+  definitions: CatalogManifestDefinitionEntry[];
+  assets: CatalogManifestAssetEntry[];
+  hasSkippedEntries: boolean;
+}
+
+export interface CatalogSource {
+  getManifest(options?: CatalogRequestOptions): Promise<string>;
+  getDefinition(
+    entry: CatalogManifestDefinitionEntry,
+    options?: CatalogRequestOptions
+  ): Promise<string>;
+  getAsset(entry: CatalogManifestAssetEntry, options?: CatalogRequestOptions): Promise<Buffer>;
+}
+
+export interface CatalogVerifier {
+  verifyManifest(raw: string): Promise<void>;
+  verifyDefinition(entry: CatalogManifestDefinitionEntry, yaml: string): Promise<void>;
+  verifyAsset(entry: CatalogManifestAssetEntry, content: Buffer): Promise<void>;
+}
+
+export interface CatalogSyncResult {
+  definitionsCreated: number;
+  assetsCreated: number;
+  manifestReplaced: boolean;
+  manifestUpdateSkipped: boolean;
+}
+
 export interface StoredCatalogManifest {
   /** Manifest JSON text as given. */
-  raw: string;
+  raw: string | undefined;
+  seqNo: number;
+  primaryTerm: number;
 }
 
 export interface StoredCatalogDefinition {
@@ -55,7 +98,15 @@ export interface ConnectorCatalogStorage {
     refs: CatalogDefinitionRef[],
     options?: CatalogRequestOptions
   ): Promise<StoredCatalogDefinition[]>;
+  getMissingDefinitions(
+    refs: CatalogDefinitionRef[],
+    options?: CatalogRequestOptions
+  ): Promise<CatalogDefinitionRef[]>;
+  getMissingAssets(sha256s: string[], options?: CatalogRequestOptions): Promise<string[]>;
   createDefinition(definition: StoredCatalogDefinition): Promise<{ created: boolean }>;
   createAsset(asset: StoredCatalogAsset): Promise<{ created: boolean }>;
-  replaceManifest(manifest: StoredCatalogManifest): Promise<void>;
+  replaceManifest(
+    manifest: { raw: string },
+    expected?: Pick<StoredCatalogManifest, 'seqNo' | 'primaryTerm'>
+  ): Promise<{ replaced: boolean }>;
 }

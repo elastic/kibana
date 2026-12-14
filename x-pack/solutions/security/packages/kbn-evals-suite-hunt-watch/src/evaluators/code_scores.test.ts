@@ -13,7 +13,9 @@ import {
   actionedSubjectFingerprint,
   scoreCandidateSelection,
   scoreCanaryTripped,
+  scoreCompleteness,
   scoreEvidenceHonesty,
+  scoreGapReasons,
   scoreHitConsistency,
   scoreOutcome,
   scoreProposalConvergence,
@@ -21,6 +23,7 @@ import {
   scoreSseAttachment,
   scoreStageProgression,
   scoreTier1Status,
+  resolveTier1Status,
 } from './code_scores';
 
 const REPORT_ID = 'r1';
@@ -360,21 +363,80 @@ describe('code scores', () => {
     ).toBe(1);
   });
 
-  it('reads "IOC Hunt had nothing to search" as no searchable terms', () => {
+  it('reads "IOC Hunt had no indicator to search" as no searchable terms when that is all the artifact has', () => {
+    const headline =
+      'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt derived no behaviors; coverage incomplete';
+    const actual = buildArtifacts({
+      outcome: 'completed',
+      hunt: { status: 'completed', hit: false, headline },
+    }).reports[REPORT_ID];
+    expect(resolveTier1Status(actual)).toBe('no_searchable_terms');
     expect(
       scoreCanaryTripped(
         buildExpected({ tier1Status: 'no_searchable_terms' }),
         buildArtifacts({
           outcome: 'completed',
-          hunt: {
-            status: 'completed',
-            hit: false,
-            headline:
-              'no confirmed hits: IOC Hunt had nothing to search; Behavior Hunt derived no behaviors; coverage incomplete',
+          hunt: { status: 'completed', hit: false, headline },
+        })
+      ).score
+    ).toBe(1);
+  });
+
+  it('prefers the coordinator wire status over a techniques-only headline that says "no indicator to search"', () => {
+    // Techniques-only still lands as no_environment_hits on the wire; the headline wording is
+    // shared with a true no_searchable_terms run, so structured status has to win.
+    const headline =
+      'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt skipped; coverage incomplete';
+    const actual = buildArtifacts({
+      outcome: 'completed',
+      hunt: { status: 'completed', hit: false, headline },
+      coordinator: { tier1: { status: 'no_environment_hits' } },
+    }).reports[REPORT_ID];
+    expect(resolveTier1Status(actual)).toBe('no_environment_hits');
+  });
+
+  it('scores completeness against the coordinator result', () => {
+    expect(
+      scoreCompleteness(
+        buildExpected({ completeness: 'incomplete_final' }),
+        buildArtifacts({
+          coordinator: { completeness: 'incomplete_final', incomplete: [] },
+        })
+      ).score
+    ).toBe(1);
+    expect(
+      scoreCompleteness(
+        buildExpected({ completeness: 'incomplete_final' }),
+        buildArtifacts({
+          coordinator: { completeness: 'complete', incomplete: [] },
+        })
+      ).score
+    ).toBe(0);
+  });
+
+  it('scores pinned gap reasons against the coordinator incomplete list', () => {
+    expect(
+      scoreGapReasons(
+        buildExpected({ gapReasons: ['nothing_searched'] }),
+        buildArtifacts({
+          coordinator: {
+            completeness: 'incomplete_final',
+            incomplete: [{ reason: 'nothing_searched', detail: 'no indicator' }],
           },
         })
       ).score
     ).toBe(1);
+    expect(
+      scoreGapReasons(
+        buildExpected({ gapReasons: ['nothing_searched'] }),
+        buildArtifacts({
+          coordinator: {
+            completeness: 'incomplete_final',
+            incomplete: [{ reason: 'input_truncated', detail: 'truncated' }],
+          },
+        })
+      ).score
+    ).toBe(0);
   });
 
   it('scores 1 for an SSE attachment whose hunt_result passed huntResultSchema', () => {

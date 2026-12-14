@@ -9,12 +9,14 @@
 
 import { readFile } from 'fs/promises';
 import { relative } from 'path';
-import { globbyStream } from 'globby';
+import { globby } from 'globby';
 
+import { asyncForEachWithLimit } from '@kbn/std';
 import type { ToolingLog } from '@kbn/tooling-log';
 
 const NOTICE_COMMENT_RE = /\/\*[\s\n\*]*@notice([\w\W]+?)\*\//g;
 const NEWLINE_RE = /\r?\n/g;
+const READ_CONCURRENCY = 64;
 
 interface Options {
   /**
@@ -36,7 +38,7 @@ interface Options {
 export async function generateNoticeFromSource({ productName, directory, log }: Options) {
   const select = [
     '**/*.{js,mjs,scss,css,ts,tsx}',
-    '!{node_modules,build,dist,data,built_assets,shared_built_assets}/**',
+    '!{node_modules,build,dist,data,built_assets}/**',
     '!packages/**/{node_modules,build,dist}/**',
     '!src/plugins/*/{node_modules,build,dist}/**',
     '!src/core/packages/**/{node_modules,build,dist}/**',
@@ -46,35 +48,34 @@ export async function generateNoticeFromSource({ productName, directory, log }: 
     '!x-pack/platform/**/{node_modules,build,dist}/**',
     '!x-pack/solutions/**/{node_modules,build,dist}/**',
     '!x-pack/plugins/**/{node_modules,build,dist}/**',
+    '!**/shared_built_assets/**',
     '!**/target/**',
   ];
 
   log.info(`Searching ${directory} for multi-line comments starting with @notice`);
 
-  const files = globbyStream(select, {
+  const files = await globby(select, {
     cwd: directory,
     followSymbolicLinks: false,
     absolute: true,
   });
-  const noticeComments: string[] = [];
-  for await (const file of files) {
+  const noticeComments = new Set<string>();
+  await asyncForEachWithLimit(files, READ_CONCURRENCY, async (file) => {
     const source = await readFile(file, 'utf-8');
-    const relativeFile = relative(directory, file.toString());
+    const relativeFile = relative(directory, file);
     log.verbose(`Checking for @notice comments in ${relativeFile}`);
-    let match;
-    while ((match = NOTICE_COMMENT_RE.exec(source)) !== null) {
+    if (!source.includes('@notice')) return;
+    for (const match of source.matchAll(NOTICE_COMMENT_RE)) {
       log.info(`Found @notice comment in ${relativeFile}`);
-      if (!noticeComments.includes(match[1])) {
-        noticeComments.push(match[1]);
-      }
+      noticeComments.add(match[1]);
     }
-  }
+  });
 
   let noticeText = '';
   noticeText += `${productName}\n`;
   noticeText += `Copyright 2012-${new Date().getUTCFullYear()} Elasticsearch B.V.\n`;
 
-  for (const comment of noticeComments.sort()) {
+  for (const comment of [...noticeComments].sort()) {
     noticeText += '\n---\n';
     noticeText += comment
       .split(NEWLINE_RE)

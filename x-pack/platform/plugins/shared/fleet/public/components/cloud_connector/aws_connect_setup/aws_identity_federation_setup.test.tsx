@@ -1254,6 +1254,290 @@ describe('AwsIdentityFederationSetup', () => {
     });
   });
 
+  // The host remounts the setup when the inputs change, so it holds the last launch that has not
+  // made an identity yet (a cancelled or expired wait) and hands it back.
+  // The host remounts the setup when the enabled inputs change; what the user typed on New
+  // Identity, and the tab they were on, must outlive that.
+  describe('New Identity draft held by the host', () => {
+    const draft = {
+      connectorName: 'typed-identity',
+      roleArn: NEW_ROLE_ARN,
+      stackArn: VALID_STACK_ARN,
+      tabId: 'new-connection',
+    };
+
+    it('reports the name, ARNs and tab as the user types', async () => {
+      const user = userEvent.setup();
+      const onNewIdentityDraftChange = jest.fn();
+      mockGetConnectors({ data: [] });
+      renderSetup({ cloud, integrations, onNewIdentityDraftChange });
+
+      await user.type(
+        screen.getByTestId('awsIdentityFederationSetup-connectorName'),
+        'typed-identity'
+      );
+      await user.type(screen.getByTestId('awsIdentityFederationSetup-roleArn'), NEW_ROLE_ARN);
+      await user.type(screen.getByTestId('awsIdentityFederationSetup-stackArn'), VALID_STACK_ARN);
+
+      expect(onNewIdentityDraftChange).toHaveBeenLastCalledWith(draft);
+    });
+
+    it('restores the name, ARNs and New Identity tab after a remount, even when identities exist', () => {
+      renderSetup({ cloud, integrations, newIdentityDraft: draft });
+
+      expect(screen.getByRole('tab', { name: 'New Identity' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.getByTestId('awsIdentityFederationSetup-connectorName')).toHaveValue(
+        'typed-identity'
+      );
+      expect(screen.getByTestId('awsIdentityFederationSetup-roleArn')).toHaveValue(NEW_ROLE_ARN);
+      expect(screen.getByTestId('awsIdentityFederationSetup-stackArn')).toHaveValue(
+        VALID_STACK_ARN
+      );
+    });
+
+    it('restores Existing Identity when the user was on it', async () => {
+      renderSetup({
+        cloud,
+        integrations,
+        newIdentityDraft: { ...draft, tabId: 'existing-connection' },
+      });
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: 'Existing Identity' })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
+    });
+
+    // The draft is newer than the launch: a name edited after Launch is the one kept.
+    it('prefers the drafted name over the name typed at launch', () => {
+      renderSetup({
+        cloud,
+        integrations,
+        newIdentityDraft: { ...draft, connectorName: 'renamed-after-launch' },
+        newIdentityLaunch: {
+          integrationsKey: JSON.stringify(integrations),
+          iac: RENDERED_IAC_CONFIRM,
+          connectorName: 'launched-identity',
+        },
+      });
+
+      expect(screen.getByTestId('awsIdentityFederationSetup-connectorName')).toHaveValue(
+        'renamed-after-launch'
+      );
+    });
+
+    // After the stack created the identity it is on the policy; its check runs on Existing
+    // Identity, and the reported ARNs must not reopen New Identity unlocked for a second Create.
+    it('does not restore the draft once an identity is selected, and opens Existing Identity', async () => {
+      renderSetup({
+        cloud,
+        integrations,
+        initialConnectorId: 'connector-1',
+        newIdentityDraft: draft,
+      });
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: 'Existing Identity' })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
+      expect(lastIacKeyCheckProps()?.cloudConnectorId).toBe('connector-1');
+    });
+
+    it('ignores the draft on the edit page, which always opens on the saved identity', async () => {
+      renderSetup({
+        cloud,
+        integrations,
+        isEditPage: true,
+        initialConnectorId: 'connector-1',
+        newIdentityDraft: draft,
+      });
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: 'Existing Identity' })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
+    });
+  });
+
+  describe('a launch that has not created an identity (New Identity tab)', () => {
+    const otherIntegrations: RenderIacTemplateIntegration[] = [
+      { name: 'aws', policyTemplates: [{ name: 'cloudtrail', enabledInputs: ['aws-s3'] }] },
+    ];
+    const launchFor = (launchedIntegrations: RenderIacTemplateIntegration[]) => ({
+      integrationsKey: JSON.stringify(launchedIntegrations),
+      iac: RENDERED_IAC_CONFIRM,
+      connectorName: 'launched-identity',
+    });
+
+    beforeEach(() => {
+      mockUseIacProvisioner.mockReturnValue({ isIacProvisionerEnabled: true });
+      mockUseCloudConnectorTemplate.mockReturnValue(provisionerHookResult(mockLaunchOnClick));
+      mockUseProvisioningCallback.mockReturnValue({
+        available: true,
+        isChecking: false,
+        status: 'idle',
+        created: undefined,
+        start: mockCallbackStart,
+        cancel: mockCallbackCancel,
+      });
+    });
+
+    it('reports a successful render as the launch, with its inputs, template and name', async () => {
+      const onNewIdentityLaunchChange = jest.fn();
+      mockGetConnectors({ data: [] });
+      mockUseCloudConnectorTemplate.mockReturnValue(
+        provisionerHookResult(mockLaunchOnClick, { iacConfirm: RENDERED_IAC_CONFIRM })
+      );
+      renderSetup({ cloud, integrations, onNewIdentityLaunchChange });
+
+      await waitFor(() =>
+        expect(onNewIdentityLaunchChange).toHaveBeenCalledWith({
+          integrationsKey: JSON.stringify(integrations),
+          iac: RENDERED_IAC_CONFIRM,
+          connectorName: '',
+        })
+      );
+    });
+
+    it('shows the update callout and blocks Create while the inputs differ from the launch', async () => {
+      const user = userEvent.setup();
+      mockGetConnectors({ data: [] });
+      renderSetup({ cloud, integrations, newIdentityLaunch: launchFor(otherIntegrations) });
+
+      const callout = await screen.findByTestId('cloudConnectorIacCheckCallout');
+      expect(callout).toHaveTextContent('CloudFormation stack update required');
+      expect(screen.queryByTestId('cloudConnectorIacCheckUpdateStackButton')).toBeNull();
+      // No stack ARN hint: on New Identity the way out is Launch, not the identity's details.
+      expect(callout).not.toHaveTextContent('stack ARN for this identity');
+
+      await user.type(screen.getByTestId('awsIdentityFederationSetup-roleArn'), NEW_ROLE_ARN);
+      expect(screen.getByTestId('awsIdentityFederationSetup-createButton')).toBeDisabled();
+      expect(screen.getByTestId('awsIdentityFederationSetup-launchCloudFormation')).toBeEnabled();
+    });
+
+    it("shows no callout when the inputs match the launch again, and Create stores the launch's template", async () => {
+      const user = userEvent.setup();
+      mockGetConnectors({ data: [] });
+      renderSetup({ cloud, integrations, newIdentityLaunch: launchFor(integrations) });
+
+      expect(screen.queryByTestId('cloudConnectorIacCheckCallout')).toBeNull();
+      await user.type(screen.getByTestId('awsIdentityFederationSetup-roleArn'), NEW_ROLE_ARN);
+      await user.click(screen.getByTestId('awsIdentityFederationSetup-createButton'));
+
+      expect(mockMutate).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'launched-identity', ...RENDERED_IAC_CONFIRM })
+      );
+    });
+
+    it('opens on New Identity with the name typed at launch, even when identities exist', () => {
+      renderSetup({ cloud, integrations, newIdentityLaunch: launchFor(otherIntegrations) });
+
+      expect(screen.getByRole('tab', { name: 'New Identity' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.getByTestId('awsIdentityFederationSetup-connectorName')).toHaveValue(
+        'launched-identity'
+      );
+    });
+
+    it('opens on Existing Identity when an identity is selected, whatever launch is held', async () => {
+      renderSetup({
+        cloud,
+        integrations,
+        initialConnectorId: 'connector-1',
+        newIdentityLaunch: launchFor(otherIntegrations),
+      });
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: 'Existing Identity' })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
+      expect(lastIacKeyCheckProps()?.cloudConnectorId).toBe('connector-1');
+    });
+
+    // The static package template is not rendered for an input set, so no input change can make
+    // it out of date.
+    it('clears the launch when Launch falls back to the static template', async () => {
+      const onNewIdentityLaunchChange = jest.fn();
+      mockGetConnectors({ data: [] });
+      mockUseCloudConnectorTemplate.mockReturnValue(
+        provisionerHookResult(mockLaunchOnClick, {
+          iacConfirm: { iac_key: null, iac_blueprint_id: null, iac_blueprint_version: null },
+        })
+      );
+      renderSetup({
+        cloud,
+        integrations,
+        newIdentityLaunch: launchFor(otherIntegrations),
+        onNewIdentityLaunchChange,
+      });
+
+      await waitFor(() => expect(onNewIdentityLaunchChange).toHaveBeenLastCalledWith(undefined));
+    });
+
+    it('clears the launch once Create makes the identity', async () => {
+      const onNewIdentityLaunchChange = jest.fn();
+      let onSuccess: ((connector: { id: string; name: string }) => void) | undefined;
+      mockUseCreateCloudConnector.mockImplementation((cb) => {
+        onSuccess = cb as typeof onSuccess;
+        return { mutate: mockMutate, isLoading: false } as unknown as ReturnType<
+          typeof useCreateCloudConnector
+        >;
+      });
+      mockGetConnectors({ data: [] });
+      renderSetup({
+        cloud,
+        integrations,
+        newIdentityLaunch: launchFor(integrations),
+        onNewIdentityLaunchChange,
+      });
+
+      act(() => {
+        onSuccess?.({ id: 'new-connector', name: 'launched-identity' });
+      });
+
+      expect(onNewIdentityLaunchChange).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('clears the launch once the stack reports and the identity is created', async () => {
+      const onNewIdentityLaunchChange = jest.fn();
+      mockGetConnectors({ data: [] });
+      mockUseProvisioningCallback.mockReturnValue({
+        available: true,
+        isChecking: false,
+        status: 'received',
+        created: {
+          id: 'reported',
+          name: 'launched-identity',
+          role_arn: REPORTED_ROLE_ARN,
+          stack_arn: VALID_STACK_ARN,
+        },
+        start: mockCallbackStart,
+        cancel: mockCallbackCancel,
+      });
+      renderSetup({
+        cloud,
+        integrations,
+        newIdentityLaunch: launchFor(integrations),
+        onNewIdentityLaunchChange,
+      });
+
+      await waitFor(() => expect(onNewIdentityLaunchChange).toHaveBeenLastCalledWith(undefined));
+    });
+  });
+
   describe('Existing Identity tab with integrations', () => {
     beforeEach(() => {
       mockUseIacProvisioner.mockReturnValue({ isIacProvisionerEnabled: true });
@@ -1281,6 +1565,19 @@ describe('AwsIdentityFederationSetup', () => {
       const props = lastIacKeyCheckProps();
       expect(props?.writeOnRender).toBe(false);
       expect(props?.onTemplateRecorded).toBe(onIacTemplateRecorded);
+    });
+
+    it('tells the check when the host saves whatever it says, and not otherwise', () => {
+      const { rerender } = renderSetup({
+        cloud,
+        integrations,
+        initialConnectorId: 'connector-1',
+        isIacUpdateOptional: true,
+      });
+      expect(lastIacKeyCheckProps()?.isUpdateOptional).toBe(true);
+
+      rerender(setupElement({ cloud, integrations, initialConnectorId: 'connector-1' }));
+      expect(lastIacKeyCheckProps()?.isUpdateOptional).toBe(false);
     });
 
     it('becomes ready once the check reports the launch, while its verdict is still key_mismatch', async () => {
@@ -1493,6 +1790,143 @@ describe('AwsIdentityFederationSetup', () => {
         expect(lastIacKeyCheckProps()?.cloudConnectorId).toBe('connector-2');
       });
       expect(lastReadyValue(onReadyChange)).toBe(false);
+    });
+  });
+
+  it('marks the Existing Identity content as the shared setup', async () => {
+    renderSetup({ cloud, integrations, isEditPage: true, initialConnectorId: 'connector-1' });
+
+    expect(
+      await screen.findByTestId('awsIdentityFederationSetup-existingIdentity')
+    ).toBeInTheDocument();
+  });
+
+  it('passes its telemetry surface to the coverage check', async () => {
+    mockUseIacProvisioner.mockReturnValue({ isIacProvisionerEnabled: true });
+    renderSetup({
+      cloud,
+      integrations,
+      isEditPage: true,
+      initialConnectorId: 'connector-1',
+      telemetrySurface: 'package_policy_editor',
+    });
+
+    await waitFor(() =>
+      expect(lastIacKeyCheckProps()?.telemetrySurface).toBe('package_policy_editor')
+    );
+  });
+
+  describe('onCallbackWaitingChange', () => {
+    const callbackWith = (status: 'idle' | 'pending' | 'receiving' | 'received') =>
+      mockUseProvisioningCallback.mockReturnValue({
+        available: true,
+        isChecking: false,
+        status,
+        created: undefined,
+        start: mockCallbackStart,
+        cancel: mockCallbackCancel,
+      });
+
+    it.each([
+      ['idle', false],
+      ['pending', true],
+      ['receiving', true],
+      ['received', false],
+    ] as const)('reports %s as waiting=%s', async (status, waiting) => {
+      callbackWith(status);
+      const onCallbackWaitingChange = jest.fn();
+
+      renderSetup({ cloud, integrations, onCallbackWaitingChange });
+
+      await waitFor(() => expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(waiting));
+    });
+
+    it('keeps the wait, and the lock, when Cancel fails because the record is still live', async () => {
+      callbackWith('pending');
+      mockCallbackCancel.mockResolvedValue('failed');
+      const user = userEvent.setup();
+      const onCallbackWaitingChange = jest.fn();
+
+      renderSetup({ cloud, integrations, onCallbackWaitingChange });
+      await waitFor(() => expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(true));
+      await user.click(screen.getByRole('tab', { name: 'New Identity' }));
+      await user.click(screen.getByTestId('awsIdentityFederationSetup-cancelCallback'));
+
+      await waitFor(() => expect(mockCallbackCancel).toHaveBeenCalled());
+      expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(true);
+      expect(onCallbackWaitingChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it('reports the wait over when it unmounts while waiting', async () => {
+      callbackWith('pending');
+      const onCallbackWaitingChange = jest.fn();
+
+      const { unmount } = renderSetup({ cloud, integrations, onCallbackWaitingChange });
+      await waitFor(() => expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(true));
+      unmount();
+
+      expect(onCallbackWaitingChange).toHaveBeenLastCalledWith(false);
+    });
+  });
+
+  describe('edit page', () => {
+    beforeEach(() => {
+      mockUseIacProvisioner.mockReturnValue({ isIacProvisionerEnabled: true });
+    });
+
+    it('blocks on the check for the saved identity, as on create', async () => {
+      renderSetup({ cloud, integrations, isEditPage: true, initialConnectorId: 'connector-1' });
+      await waitFor(() => expect(onReadyChange).toHaveBeenCalled());
+
+      act(() => {
+        lastIacKeyCheckProps()?.onValidityChange?.(false);
+      });
+      expect(lastReadyValue(onReadyChange)).toBe(false);
+
+      act(() => {
+        lastIacKeyCheckProps()?.onValidityChange?.(true);
+      });
+      expect(lastReadyValue(onReadyChange)).toBe(true);
+    });
+
+    // The host blocks Save with no input enabled, so a stack update offered here could never be
+    // saved; launching it would narrow the stack under the policy's saved inputs.
+    it('runs no check, and offers no update, when every input of the edited policy is off', async () => {
+      renderSetup({
+        cloud,
+        integrations: [],
+        isEditPage: true,
+        initialConnectorId: 'connector-1',
+      });
+
+      await waitFor(() => expect(onReadyChange).toHaveBeenCalled());
+      expect(mockIacKeyCheck).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('mockIacKeyCheck')).not.toBeInTheDocument();
+    });
+
+    it('marks the Existing Identity tab with the check verdict', async () => {
+      renderSetup({
+        cloud,
+        integrations,
+        isEditPage: true,
+        initialConnectorId: 'connector-1',
+      });
+      const existingIdentity = await screen.findByTestId(
+        'awsIdentityFederationSetup-existingIdentity'
+      );
+
+      await waitFor(() => expect(lastIacKeyCheckProps()).toBeDefined());
+      expect(existingIdentity).toHaveAttribute('data-iac-check-verdict', 'pending');
+
+      act(() => {
+        lastIacKeyCheckProps()?.onValidityChange?.(false);
+      });
+      expect(existingIdentity).toHaveAttribute('data-iac-check-verdict', 'invalid');
+
+      act(() => {
+        lastIacKeyCheckProps()?.onValidityChange?.(true);
+      });
+      expect(existingIdentity).toHaveAttribute('data-iac-check-verdict', 'valid');
     });
   });
 });

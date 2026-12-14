@@ -36,8 +36,11 @@ export const runOnceSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () =
       return response.badRequest({ body: { message: 'Monitor data is empty.' } });
     }
 
+    // A manual run executes the monitor even when it is disabled in the form (`testNowConfigs`
+    // forces it enabled), so validate it as an enabled monitor to keep the checks that
+    // `validateMonitor` skips for disabled ones.
     const validationResult = validateMonitor(
-      monitor,
+      { ...monitor, [ConfigKey.ENABLED]: true },
       spaceId,
       server.cloud?.isServerlessEnabled,
       isSecretConnectionsEnabled(server.config)
