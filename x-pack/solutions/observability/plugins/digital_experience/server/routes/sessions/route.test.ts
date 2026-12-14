@@ -41,6 +41,7 @@ import {
   type SessionsSetUpBackoff,
 } from '../../services/sessions/sessions_set_up_backoff';
 import { disableSessions } from '../../services/sessions/disable_sessions';
+import { runSessionsSoon } from '../../services/sessions/run_sessions_soon';
 import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_sessions_privilege';
 import type { SessionsServices } from '../create_digital_experience_server_route';
 import { getSession, getSessionVisits } from './get_session';
@@ -50,6 +51,7 @@ import {
   SESSIONS_DISABLE_ENDPOINT,
   SESSIONS_ENABLE_ENDPOINT,
   SESSIONS_LIST_ENDPOINT,
+  SESSIONS_RUN_ENDPOINT,
   SESSIONS_STATUS_ENDPOINT,
   SESSION_DETAIL_ENDPOINT,
   SESSION_REPLAY_EVENTS_ENDPOINT,
@@ -65,6 +67,7 @@ jest.mock('./session_replay', () => ({
 jest.mock('./list_sessions');
 jest.mock('../../services/sessions/sessions_status');
 jest.mock('../../services/sessions/disable_sessions');
+jest.mock('../../services/sessions/run_sessions_soon');
 jest.mock('../../services/sessions/has_sessions_source_data');
 jest.mock('../../services/sessions/manage_sessions_privilege');
 jest.mock('../../services/sessions/enable_sessions', () => ({
@@ -89,6 +92,7 @@ const browserStatus: SessionsStatus = {
   summarizedUntil: '2026-10-27T11:58:30.000Z',
   lastRunAt: '2026-10-27T11:59:30.000Z',
   lastSuccessAt: '2026-10-27T11:59:30.000Z',
+  lastWriteAt: null,
   lastError: null,
   retentionError: null,
   enabledBy: 'ana',
@@ -208,6 +212,7 @@ describe('sessions routes', () => {
 
   it.each<[Endpoint, string]>([
     [SESSIONS_DISABLE_ENDPOINT, 'manage_digital_experience_sessions'],
+    [SESSIONS_RUN_ENDPOINT, 'read_digital_experience'],
     [SESSIONS_LIST_ENDPOINT, 'read_digital_experience'],
     [SESSION_DETAIL_ENDPOINT, 'read_digital_experience'],
   ])('%s requires %s', (endpoint, privilege) => {
@@ -856,6 +861,42 @@ describe('sessions routes', () => {
 
       expect((await clientErrorOf(result)).statusCode).toBe(500);
       expect(disableSessions).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('run', () => {
+    it('runs the summaries task now and says it started', async () => {
+      jest.mocked(runSessionsSoon).mockResolvedValue(true);
+      const { result, logger, services } = runHandler(SESSIONS_RUN_ENDPOINT);
+
+      expect(await result).toEqual({ started: true });
+      expect(runSessionsSoon).toHaveBeenCalledWith({ taskManager: services.taskManager, logger });
+    });
+
+    it('says it did not start when the task is not due', async () => {
+      jest.mocked(runSessionsSoon).mockResolvedValue(false);
+      const { result } = runHandler(SESSIONS_RUN_ENDPOINT);
+
+      expect(await result).toEqual({ started: false });
+    });
+
+    it('answers without Task Manager, which builds the summaries', async () => {
+      const { result } = runHandler(SESSIONS_RUN_ENDPOINT, {
+        services: { taskManager: undefined, canEncrypt: true, authz: undefined },
+      });
+
+      expect(await result).toEqual({ started: false });
+      expect(runSessionsSoon).not.toHaveBeenCalled();
+    });
+
+    it('never fails, as the task runs on its interval anyway', async () => {
+      jest.mocked(runSessionsSoon).mockRejectedValue(new Error('Task Manager is down'));
+      const { result, logger } = runHandler(SESSIONS_RUN_ENDPOINT);
+
+      expect(await result).toEqual({ started: false });
+      expect(logger.debug).toHaveBeenCalledWith(
+        'Could not run the sessions task now: Task Manager is down'
+      );
     });
   });
 

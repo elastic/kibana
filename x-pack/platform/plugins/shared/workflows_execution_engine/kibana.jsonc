@@ -19,7 +19,6 @@
     "optionalPlugins": [
       "usageApi",
       "cloud",
-      "spaces",
       "secrets",
     ],
   }
