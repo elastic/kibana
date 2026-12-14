@@ -12,6 +12,7 @@ import type {
 import { useService } from '@kbn/core-di-browser';
 import { useQuery } from '@kbn/react-query';
 import { RuleTemplatesApi } from '../services/rule_templates_api';
+import { toFindRuleTemplatesRequest } from '../utils/to_find_rule_templates_request';
 import { ruleTemplateKeys } from './query_key_factory';
 
 const DEFAULT_PAGE = 1;
@@ -23,6 +24,7 @@ export interface UseFetchRuleTemplatesParams {
   perPage?: number;
   search?: string;
   tags?: string[];
+  excludedTags?: string[];
   sortField?: FindRuleTemplatesSortField;
   sortOrder?: 'asc' | 'desc';
   enabled?: boolean;
@@ -34,6 +36,7 @@ export const useFetchRuleTemplates = ({
   perPage = DEFAULT_PER_PAGE,
   search,
   tags,
+  excludedTags,
   sortField,
   sortOrder,
   enabled = true,
@@ -41,16 +44,27 @@ export const useFetchRuleTemplates = ({
   const ruleTemplatesApi = useService(RuleTemplatesApi);
 
   return useQuery<FindRuleTemplatesResponse, Error>({
-    queryKey: ruleTemplateKeys.list({ page, perPage, search, tags, sortField, sortOrder }),
+    queryKey: ruleTemplateKeys.list({
+      page,
+      perPage,
+      search,
+      tags,
+      excludedTags,
+      sortField,
+      sortOrder,
+    }),
     queryFn: () =>
-      ruleTemplatesApi.listRuleTemplates({
-        page,
-        per_page: perPage,
-        search,
-        tags,
-        sort_field: sortField,
-        sort_order: sortOrder,
-      }),
+      ruleTemplatesApi.listRuleTemplates(
+        toFindRuleTemplatesRequest({
+          page,
+          perPage,
+          search,
+          tags,
+          excludedTags,
+          sortField,
+          sortOrder,
+        })
+      ),
     enabled,
     staleTime: TEMPLATES_STALE_TIME_MS,
     retry: false,

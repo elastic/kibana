@@ -22,25 +22,20 @@ jest.mock('@kbn/core-di-browser', () => ({
   useService: jest.fn(),
 }));
 
-const createTemplate = (
-  id: string,
-  name: string,
-  description?: string | null
-): RuleTemplateResponse =>
-  ({
-    id,
-    engine: 'v2',
-    rule: {
-      kind: 'alert',
-      metadata: {
-        name,
-        ...(description !== undefined ? { description } : {}),
-      },
-      schedule: { every: '1m' },
-      query: { base: 'FROM logs-*' },
-      time_field: '@timestamp',
+const createTemplate = (id: string, name: string, description?: string): RuleTemplateResponse => ({
+  id,
+  engine: 'v2',
+  rule: {
+    kind: 'alert',
+    metadata: {
+      name,
+      ...(description === undefined ? {} : { description }),
     },
-  }) as RuleTemplateResponse;
+    schedule: { every: '1m' },
+    query: { base: 'FROM logs-*' },
+    time_field: '@timestamp',
+  },
+});
 
 const createResponse = (items: RuleTemplateResponse[]): FindRuleTemplatesResponse => ({
   items,
@@ -191,7 +186,7 @@ describe('useTemplatesSearchSection', () => {
 
   it('maps templates to search items without headerAction and invokes onSelectTemplate', async () => {
     const withDescription = createTemplate('tpl-1', 'High CPU', 'Monitors host CPU');
-    const withoutDescription = createTemplate('tpl-2', 'Error spike', null);
+    const withoutDescription = createTemplate('tpl-2', 'Error spike');
     listRuleTemplates.mockResolvedValue(createResponse([withDescription, withoutDescription]));
 
     const { result } = renderHook(() => useTemplatesSearchSection('cpu', { onSelectTemplate }), {
