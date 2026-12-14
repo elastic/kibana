@@ -8,7 +8,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { WebCrawlerProvider } from './context';
+import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { WebCrawlerServices } from './types';
 import { WebCrawlsPage } from './web_crawls_page';
 
@@ -19,9 +19,9 @@ export const renderApp = (services: WebCrawlerServices, element: HTMLElement): (
   root.render(
     services.rendering.addContext(
       <QueryClientProvider client={queryClient}>
-        <WebCrawlerProvider services={services}>
+        <KibanaContextProvider services={services}>
           <WebCrawlsPage />
-        </WebCrawlerProvider>
+        </KibanaContextProvider>
       </QueryClientProvider>
     )
   );

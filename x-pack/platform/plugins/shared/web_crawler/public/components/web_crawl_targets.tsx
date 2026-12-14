@@ -71,30 +71,28 @@ export interface CrawlTargetFields {
   areSeedUrlsInvalid: boolean;
   areSitemapUrlsInvalid: boolean;
   isInvalid: boolean;
-  /** Empty index name = index named after the site, no inference ID = default endpoint */
-  targets: Required<Omit<CrawlTargets, 'indexName' | 'inferenceId'>> &
-    Pick<CrawlTargets, 'indexName' | 'inferenceId'>;
+  /** Empty index name = index named after the site */
+  targets: Required<Omit<CrawlTargets, 'indexName'>> & Pick<CrawlTargets, 'indexName'>;
 }
 
 interface CrawlTargetFieldsOptions {
   url?: string;
-  initial?: CrawlTargets;
   inferenceEndpoints?: WebCrawlInferenceEndpoint[];
 }
 
 export const useCrawlTargetFields = ({
   url = '',
-  initial = {},
   inferenceEndpoints = NO_INFERENCE_ENDPOINTS,
 }: CrawlTargetFieldsOptions = {}): CrawlTargetFields => {
-  const [typedIndexName, setIndexName] = useState(initial.indexName);
+  const [typedIndexName, setIndexName] = useState<string>();
   const trimmedUrl = url.trim();
   const suggestedIndexName = isCrawlableUrl(trimmedUrl) ? getCrawlIndexName(trimmedUrl) : '';
   const indexName = typedIndexName ?? suggestedIndexName;
-  const [chosenInferenceId, setInferenceId] = useState(initial.inferenceId);
-  const [seedUrls, setSeedUrls] = useState(initial.seedUrls?.join('\n') ?? '');
-  const [sitemapUrls, setSitemapUrls] = useState(initial.sitemapUrls?.join('\n') ?? '');
-  const [fileExtensions, setFileExtensions] = useState(initial.fileExtensions ?? []);
+  const [chosenInferenceId, setInferenceId] = useState<string>();
+  const inferenceId = chosenInferenceId ?? inferenceEndpoints[0]?.inferenceId ?? '';
+  const [seedUrls, setSeedUrls] = useState('');
+  const [sitemapUrls, setSitemapUrls] = useState('');
+  const [fileExtensions, setFileExtensions] = useState<string[]>([]);
   const trimmedIndexName = indexName.trim();
   const parsedSeedUrls = parseUrlList(seedUrls);
   const parsedSitemapUrls = parseUrlList(sitemapUrls);
@@ -104,7 +102,7 @@ export const useCrawlTargetFields = ({
 
   return {
     indexName,
-    inferenceId: chosenInferenceId ?? inferenceEndpoints[0]?.inferenceId ?? '',
+    inferenceId,
     inferenceEndpoints,
     seedUrls,
     sitemapUrls,
@@ -120,7 +118,7 @@ export const useCrawlTargetFields = ({
     isInvalid: isIndexNameInvalid || areSeedUrlsInvalid || areSitemapUrlsInvalid,
     targets: {
       indexName: trimmedIndexName === '' ? undefined : trimmedIndexName,
-      inferenceId: chosenInferenceId,
+      inferenceId,
       seedUrls: parsedSeedUrls,
       sitemapUrls: parsedSitemapUrls,
       fileExtensions,

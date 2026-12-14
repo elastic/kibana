@@ -40,8 +40,8 @@ The page takes a website URL and crawls it into a `web-crawl-<host>` index, or i
 the user names. The crawl runs as a
 Task Manager task, so it survives the request, runs on background task nodes where a deployment has
 them, and stays off the request path. Kibana never fetches the site itself: each page is fetched and
-converted to markdown by a `document_extraction` inference endpoint, preferring the Elastic
-Inference Service one, and Kibana only extracts the links from that markdown.
+converted to markdown by the crawl's `document_extraction` inference endpoint, and Kibana only
+extracts the links from that markdown.
 
 A crawl follows same-site links from the URL it was given. The pages listed in the site's sitemaps
 (the ones `robots.txt` names, or `/sitemap.xml`) join the links of that first page, one link away.
@@ -79,9 +79,9 @@ never are. The start URLs are always crawled. Links with more than 16 path segme
 10 query parameters are not followed, as those are mostly calendars and faceted listings. Each crawl counts the links it skipped because of
 `robots.txt` and because of the path rules.
 
-A crawl uses the Elastic Inference Service `document_extraction` endpoint when there is one, and
-the first other one otherwise; `inferenceId` picks another. Without any such endpoint a crawl is
-refused, and the crawls page shows a warning.
+A crawl is given the `document_extraction` endpoint to use in `inferenceId`. The crawls page
+preselects the Elastic Inference Service one when there is one, and the first other one otherwise.
+Without any such endpoint the page shows a warning and cannot start a crawl.
 
 Links to files are not followed unless the crawl is given their extensions in `fileExtensions`. The
 ones in `WEB_CRAWL_FILE_EXTENSIONS` can be asked for: PDF and Office documents, CSV and JSON files,
@@ -160,8 +160,8 @@ The page lists running and past crawls and starts, stops, repeats and deletes th
 Recurring crawls are workflows. With the optional `workflowsExtensions` plugin, this plugin
 registers the `webCrawl.run` step, which starts a crawl as the workflow's user and waits for it to
 finish, so later steps can use its outcome. The page creates a workflow with a scheduled trigger
-and that step, tagged `web-crawl`, either for a website entered in the "Schedule a crawl" dialog or,
-from a crawl's schedule action, for that crawl's website, index and options. Pausing, changing and deleting
+and that step, tagged `web-crawl`, from a crawl's schedule action, for that crawl's website, index
+and options. Pausing, changing and deleting
 a schedule happens in Workflows. Scheduling is offered to users who can create workflows.
 
 ## Public API

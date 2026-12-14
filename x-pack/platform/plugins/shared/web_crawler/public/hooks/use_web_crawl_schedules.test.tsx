@@ -22,6 +22,7 @@ const API_VERSION = '2023-10-31';
 
 const scheduleRequest: WebCrawlScheduleRequest = {
   url: 'https://example.com',
+  inferenceId: '.jina-reader',
   maxDepth: 3,
   maxDocuments: 250,
   every: 2,

@@ -16,8 +16,7 @@ export interface WebCrawlStartRequest {
   /** Path prefixes to skip. Wins over `includePaths`. */
   excludePaths?: string[];
   indexName?: string;
-  /** Defaults to the Elastic Inference Service endpoint, or the first one available */
-  inferenceId?: string;
+  inferenceId: string;
   seedUrls?: string[];
   sitemapUrls?: string[];
   fileExtensions?: string[];
@@ -26,7 +25,7 @@ export interface WebCrawlStartRequest {
 export interface WebCrawl {
   id: string;
   indexName: string;
-  inferenceId?: string;
+  inferenceId: string;
   url: string;
   status: WebCrawlStatus;
   maxDepth: number;

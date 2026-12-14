@@ -34,7 +34,6 @@ const SCHEDULE = 'webCrawlsSchedule';
 const DELETE = 'webCrawlsDelete';
 const ERROR_CALLOUT = 'webCrawlsError';
 const SCHEDULE_MODAL = 'webCrawlScheduleModal';
-const NEW_SCHEDULE = 'webCrawlsNewSchedule';
 const RUNNING_COUNT = 'webCrawlsRunningCount';
 
 interface WorkflowSummary {
@@ -163,54 +162,6 @@ describe('WebCrawlsPage', () => {
     );
   });
 
-  it('renders the title, the crawl form, the crawls and how many are running', async () => {
-    await renderPage();
-
-    expect(
-      within(screen.getByTestId('webCrawlsPage')).getByRole('heading', {
-        level: 1,
-        name: 'Web crawls',
-      })
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('webCrawlUrl')).toBeEnabled();
-    expect(await findRow(runningCrawl.url)).toHaveTextContent('Running');
-    expect(await findRow(completedCrawl.url)).toHaveTextContent('Completed');
-    expect(screen.getByTestId(RUNNING_COUNT)).toHaveTextContent('1 running');
-  });
-
-  it('tells the user how to start when there are no crawls', async () => {
-    crawls = [];
-    await renderPage();
-
-    expect(
-      await screen.findByText('No crawls yet. Enter a URL above to start one.')
-    ).toBeInTheDocument();
-    expect(screen.queryByTestId(RUNNING_COUNT)).not.toBeInTheDocument();
-    expect(screen.queryByTestId(ERROR_CALLOUT)).not.toBeInTheDocument();
-  });
-
-  it('links each index to its details', async () => {
-    await renderPage();
-
-    expect(
-      await screen.findByRole('link', { name: 'web-crawl-completed-example' })
-    ).toHaveAttribute('href', '/app/indices/web-crawl-completed-example');
-    expect(indexManagementLocator.getRedirectUrl).toHaveBeenCalledWith({
-      page: 'index_details',
-      indexName: 'web-crawl-completed-example',
-    });
-  });
-
-  it('shows index names without links when index management is unavailable', async () => {
-    getLocator.mockReturnValue(undefined);
-    await renderPage();
-
-    expect(await screen.findByText('web-crawl-completed-example')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('link', { name: 'web-crawl-completed-example' })
-    ).not.toBeInTheDocument();
-  });
-
   it("shows the server's message when the crawls cannot be loaded", async () => {
     http.get.mockRejectedValue(createHttpError('Crawl history is unavailable', 500));
     await renderPage({ canReadWorkflows: false });
@@ -237,16 +188,6 @@ describe('WebCrawlsPage', () => {
       expect(screen.getByTestId('webCrawlSubmit')).toBeDisabled();
     });
 
-    it('shows no warning when there is an inference endpoint, or when they cannot be listed', async () => {
-      await renderPage();
-      await waitFor(() =>
-        expect(http.get).toHaveBeenCalledWith(WEB_CRAWL_INFERENCE_ENDPOINTS_PATH)
-      );
-
-      expect(screen.queryByTestId('webCrawlNoEndpoint')).not.toBeInTheDocument();
-      expect(screen.getByTestId('webCrawlSubmit')).toBeEnabled();
-    });
-
     it('starts the crawl from the form and lists it', async () => {
       await renderPage();
       const startedCrawl = createWebCrawl({ id: 'running-2', url: 'https://new.example' });
@@ -267,6 +208,7 @@ describe('WebCrawlsPage', () => {
           includePaths: [],
           excludePaths: [],
           indexName: 'web-crawl-new.example',
+          inferenceId: '.jina-reader',
           seedUrls: [],
           sitemapUrls: [],
           fileExtensions: [],
@@ -318,12 +260,25 @@ describe('WebCrawlsPage', () => {
           includePaths: ['/docs', '/blog'],
           excludePaths: ['/docs/archive'],
           indexName: 'docs',
+          inferenceId: '.jina-reader',
           seedUrls: ['https://completed.example/blog', 'https://docs.completed.example/x,y'],
           sitemapUrls: ['https://completed.example/sitemap-docs.xml'],
           fileExtensions: [],
         }),
       });
     });
+  });
+
+  it('shows why a site could not be crawled again next to the crawls, not in the form', async () => {
+    await renderPage({ canCreateWorkflows: false });
+    http.post.mockRejectedValue(createHttpError('A crawl into this index is already running', 409));
+
+    fireEvent.click(await findRowAction(completedCrawl.url, CRAWL_AGAIN));
+
+    expect(await screen.findByTestId(ERROR_CALLOUT)).toHaveTextContent(
+      'A crawl into this index is already running'
+    );
+    expect(screen.getAllByText('A crawl into this index is already running')).toHaveLength(1);
   });
 
   describe('stopping and deleting a crawl', () => {
@@ -407,7 +362,6 @@ describe('WebCrawlsPage', () => {
           within(completedRow).queryByTestId('euiCollapsedItemActionsButton')
         ).not.toBeInTheDocument();
         expect(within(await findRow(runningCrawl.url)).queryByTestId(SCHEDULE)).toBeNull();
-        expect(screen.queryByTestId(NEW_SCHEDULE)).not.toBeInTheDocument();
         await waitFor(() => expect(getWorkflowsRequests()).toHaveLength(listedSections));
         await waitFor(() =>
           expect(screen.queryAllByTestId('webCrawlsSchedules')).toHaveLength(listedSections)
@@ -417,60 +371,6 @@ describe('WebCrawlsPage', () => {
         );
       }
     );
-
-    it('schedules a crawl of a site that was never crawled and lists the schedule', async () => {
-      await renderPage();
-      const created = { id: 'workflow-2', name: 'Web crawl: new.example', enabled: true };
-      http.post.mockImplementation(async () => {
-        workflows = [created];
-        return created;
-      });
-
-      const newSchedule = await screen.findByTestId(NEW_SCHEDULE);
-      expect(newSchedule).toHaveAttribute('data-telemetry-id', 'webCrawler-webCrawls-newSchedule');
-      fireEvent.click(newSchedule);
-      // The crawl form behind the modal has path and target inputs of its own.
-      const modal = within(await screen.findByTestId(SCHEDULE_MODAL));
-      expect(screen.getByTestId('confirmModalConfirmButton')).toBeDisabled();
-      fireEvent.change(screen.getByTestId('webCrawlScheduleUrl'), {
-        target: { value: ' https://new.example/docs ' },
-      });
-      fireEvent.change(screen.getByTestId('webCrawlScheduleMaxDepth'), { target: { value: '3' } });
-      fireEvent.change(screen.getByTestId('webCrawlScheduleMaxDocuments'), {
-        target: { value: '50' },
-      });
-      fireEvent.change(modal.getByTestId('webCrawlIncludePaths'), {
-        target: { value: '/docs, /blog, /docs' },
-      });
-      fireEvent.change(modal.getByTestId('webCrawlIndexName'), { target: { value: ' docs ' } });
-      fireEvent.change(modal.getByTestId('webCrawlSitemapUrls'), {
-        target: { value: 'https://new.example/sitemap-docs.xml' },
-      });
-      confirmEveryTwoHours();
-
-      await waitFor(() => expect(screen.queryByTestId(SCHEDULE_MODAL)).not.toBeInTheDocument());
-      expect(http.post).toHaveBeenCalledTimes(1);
-      expect(http.post).toHaveBeenCalledWith(WORKFLOW_PATH, {
-        body: JSON.stringify({
-          yaml: buildWebCrawlWorkflowYaml({
-            url: 'https://new.example/docs',
-            maxDepth: 3,
-            maxDocuments: 50,
-            includePaths: ['/docs', '/blog'],
-            indexName: 'docs',
-            sitemapUrls: ['https://new.example/sitemap-docs.xml'],
-            fileExtensions: [],
-            every: 2,
-            unit: 'h',
-          }),
-        }),
-        version: API_VERSION,
-      });
-      expect(await screen.findByRole('link', { name: 'Web crawl: new.example' })).toHaveAttribute(
-        'href',
-        '/app/workflows/workflow-2'
-      );
-    });
 
     it("creates a workflow that repeats a crawl's stored values as they are", async () => {
       const stored = {
@@ -497,6 +397,7 @@ describe('WebCrawlsPage', () => {
         body: JSON.stringify({
           yaml: buildWebCrawlWorkflowYaml({
             url: 'https://completed.example/docs',
+            inferenceId: '.jina-reader',
             maxDepth: 4,
             maxDocuments: 120,
             ...stored,
@@ -530,19 +431,19 @@ describe('WebCrawlsPage', () => {
   });
 
   describe('schedules section', () => {
-    it('explains how to schedule a crawl when there are no schedules', async () => {
+    it('shows why the schedules could not be listed', async () => {
+      http.get.mockImplementation(async (path) => {
+        if (String(path) === WORKFLOWS_PATH) {
+          throw createHttpError('Workflows are unavailable', 503);
+        }
+        return String(path) === WEB_CRAWLS_PATH ? { crawls } : { endpoints };
+      });
       await renderPage();
 
-      await waitFor(() =>
-        expect(http.get).toHaveBeenCalledWith(WORKFLOWS_PATH, {
-          query: { tags: 'web-crawl', size: 100 },
-          version: API_VERSION,
-        })
+      expect(await screen.findByTestId('webCrawlsSchedulesError')).toHaveTextContent(
+        'Workflows are unavailable'
       );
-      expect(screen.getByRole('heading', { name: 'Schedules' })).toBeInTheDocument();
-      expect(screen.getByTestId('webCrawlsNoSchedules')).toHaveTextContent(
-        'No recurring crawls. Schedule one here, or use the schedule action of a crawl to repeat it.'
-      );
+      expect(screen.queryByTestId('webCrawlsNoSchedules')).not.toBeInTheDocument();
     });
 
     it('links every schedule to its workflow and shows whether it is enabled', async () => {

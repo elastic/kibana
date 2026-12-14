@@ -5,28 +5,30 @@
  * 2.0.
  */
 
+import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useQuery } from '@kbn/react-query';
 import { PLUGIN_ID, WEB_CRAWL_INFERENCE_ENDPOINTS_PATH } from '../../common/constants';
 import type {
   WebCrawlInferenceEndpoint,
   WebCrawlInferenceEndpointsResponse,
 } from '../../common/types';
-import { useWebCrawlerServices } from '../context';
+import type { WebCrawlerServices } from '../types';
 import type { WebCrawlHttpError } from './use_web_crawls';
+import { getWebCrawlErrorMessage } from './use_web_crawls';
 
 export const WEB_CRAWL_INFERENCE_ENDPOINTS_QUERY_KEY = [PLUGIN_ID, 'inferenceEndpoints'];
 
-/**
- * The inference endpoints a crawl can fetch pages with, the default one first. Undefined until
- * they are known, and when they could not be listed: the server then answers for a crawl.
- */
-export const useWebCrawlInferenceEndpoints = (): WebCrawlInferenceEndpoint[] | undefined => {
-  const { http } = useWebCrawlerServices();
-  const { data } = useQuery<WebCrawlInferenceEndpointsResponse, WebCrawlHttpError>({
+/** `endpoints` has the default one first, and is undefined until they're listed */
+export const useWebCrawlInferenceEndpoints = (): {
+  endpoints?: WebCrawlInferenceEndpoint[];
+  errorMessage?: string;
+} => {
+  const { http } = useKibana<WebCrawlerServices>().services;
+  const { data, error } = useQuery<WebCrawlInferenceEndpointsResponse, WebCrawlHttpError>({
     queryKey: WEB_CRAWL_INFERENCE_ENDPOINTS_QUERY_KEY,
     queryFn: () => http.get<WebCrawlInferenceEndpointsResponse>(WEB_CRAWL_INFERENCE_ENDPOINTS_PATH),
     retry: false,
     refetchOnWindowFocus: true,
   });
-  return data?.endpoints;
+  return { endpoints: data?.endpoints, errorMessage: getWebCrawlErrorMessage(error) };
 };

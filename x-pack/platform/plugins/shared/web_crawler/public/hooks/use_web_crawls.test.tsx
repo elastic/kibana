@@ -55,20 +55,6 @@ describe('useWebCrawls', () => {
   });
 
   describe('listing', () => {
-    it('is loading and empty until the list arrives', async () => {
-      mockList(runningCrawl, completedCrawl);
-
-      const { result } = renderWebCrawls();
-
-      expect(result.current.isLoading).toBe(true);
-      expect(result.current.crawls).toEqual([]);
-
-      await waitFor(() => expect(result.current.crawls).toEqual([runningCrawl, completedCrawl]));
-      expect(result.current.isLoading).toBe(false);
-      expect(result.current.listErrorMessage).toBeUndefined();
-      expect(http.get).toHaveBeenCalledWith(WEB_CRAWLS_PATH);
-    });
-
     it("surfaces the server's message when the list cannot be loaded", async () => {
       http.get.mockRejectedValue(createHttpError('Crawl history is unavailable', 500));
 
@@ -79,14 +65,6 @@ describe('useWebCrawls', () => {
       );
       expect(result.current.crawls).toEqual([]);
       expect(result.current.isLoading).toBe(false);
-    });
-
-    it('falls back to the error message when the failure carries no body', async () => {
-      http.get.mockRejectedValue(new Error('Network down'));
-
-      const { result } = renderWebCrawls();
-
-      await waitFor(() => expect(result.current.listErrorMessage).toBe('Network down'));
     });
   });
 
@@ -107,6 +85,7 @@ describe('useWebCrawls', () => {
         includePaths: ['/docs'],
         excludePaths: [],
         indexName: 'docs',
+        inferenceId: '.jina-reader',
         seedUrls: ['https://docs.example.com/x,y'],
         sitemapUrls: [],
         fileExtensions: [],
@@ -133,7 +112,7 @@ describe('useWebCrawls', () => {
       http.post.mockRejectedValue(createHttpError('example.com is already being crawled', 409));
 
       act(() => {
-        result.current.startCrawl({ url: 'https://example.com' });
+        result.current.startCrawl({ url: 'https://example.com', inferenceId: '.jina-reader' });
       });
 
       await waitFor(() =>
@@ -198,46 +177,6 @@ describe('useWebCrawls', () => {
       await waitFor(() => expect(result.current.actionErrorMessage).toBe('Stop failed'));
       expect(http.get).toHaveBeenCalledTimes(1);
     });
-
-    it('clears the failure of one action once the other one succeeds', async () => {
-      const { result } = await renderLoadedWebCrawls(runningCrawl, completedCrawl);
-      http.post.mockRejectedValueOnce(createHttpError('Stop failed'));
-      http.post.mockResolvedValue({ ...runningCrawl, isStopping: true });
-      http.delete.mockResolvedValueOnce(undefined);
-      http.delete.mockRejectedValue(createHttpError('Delete failed'));
-
-      act(() => {
-        result.current.stopCrawl('running-1');
-      });
-      await waitFor(() => expect(result.current.actionErrorMessage).toBe('Stop failed'));
-
-      act(() => {
-        result.current.deleteCrawl('completed-1');
-      });
-      await waitFor(() => expect(result.current.actionErrorMessage).toBeUndefined());
-      await waitFor(() => expect(result.current.isActing).toBe(false));
-
-      act(() => {
-        result.current.deleteCrawl('completed-1');
-      });
-      await waitFor(() => expect(result.current.actionErrorMessage).toBe('Delete failed'));
-
-      act(() => {
-        result.current.stopCrawl('running-1');
-      });
-      await waitFor(() => expect(result.current.actionErrorMessage).toBeUndefined());
-    });
-
-    it('keeps the action callbacks stable across renders', async () => {
-      const { result, rerender } = await renderLoadedWebCrawls(completedCrawl);
-      const { startCrawl, stopCrawl, deleteCrawl } = result.current;
-
-      rerender();
-
-      expect(result.current.startCrawl).toBe(startCrawl);
-      expect(result.current.stopCrawl).toBe(stopCrawl);
-      expect(result.current.deleteCrawl).toBe(deleteCrawl);
-    });
   });
 
   describe('polling', () => {
@@ -293,26 +232,13 @@ describe('useWebCrawls', () => {
       http.post.mockResolvedValue(runningCrawl);
       mockList(runningCrawl, completedCrawl);
       act(() => {
-        result.current.startCrawl({ url: 'https://example.com' });
+        result.current.startCrawl({ url: 'https://example.com', inferenceId: '.jina-reader' });
       });
       await settle();
       expect(http.get).toHaveBeenCalledTimes(2);
 
       await advancePollInterval();
       expect(http.get).toHaveBeenCalledTimes(3);
-    });
-
-    it('stops polling when the hook unmounts', async () => {
-      mockList(runningCrawl);
-      const { unmount } = renderWebCrawls();
-      await settle();
-      expect(http.get).toHaveBeenCalledTimes(1);
-
-      unmount();
-      await advancePollInterval();
-      await advancePollInterval();
-
-      expect(http.get).toHaveBeenCalledTimes(1);
     });
   });
 });

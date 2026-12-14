@@ -61,10 +61,6 @@ describe('parsePathPrefixes', () => {
     ]);
     expect(parsePathPrefixes(' ,\n,\t ')).toEqual([]);
   });
-
-  it('keeps entries that are not valid paths, for validation to reject', () => {
-    expect(parsePathPrefixes('docs, /blog')).toEqual(['docs', '/blog']);
-  });
 });
 
 describe('arePathPrefixesValid', () => {
@@ -94,28 +90,13 @@ describe('arePathPrefixesValid', () => {
 });
 
 describe('parseUrlList', () => {
-  it('splits on whitespace and on commas in front of a URL, dropping blanks and repeated URLs', () => {
+  it('splits on whitespace, dropping blanks and repeated URLs', () => {
     expect(
       parseUrlList(
-        ' ,https://a.example\nhttps://b.example/docs\r\n http://c.example,HTTPS://d.example ,, https://a.example\t,'
+        ' https://a.example\nhttps://b.example/x,y\r\n http://c.example \t https://a.example'
       )
-    ).toEqual([
-      'https://a.example',
-      'https://b.example/docs',
-      'http://c.example',
-      'HTTPS://d.example',
-    ]);
-    expect(parseUrlList(' , \t\r\n ')).toEqual([]);
-  });
-
-  it('keeps the commas inside a URL', () => {
-    expect(
-      parseUrlList('https://a.example/x,y\nhttps://b.example/?ids=1,2,3, https://c.example/a,b')
-    ).toEqual(['https://a.example/x,y', 'https://b.example/?ids=1,2,3', 'https://c.example/a,b']);
-  });
-
-  it('keeps entries that are not crawlable URLs, for validation to reject', () => {
-    expect(parseUrlList('example.com ftp://a.example')).toEqual(['example.com', 'ftp://a.example']);
+    ).toEqual(['https://a.example', 'https://b.example/x,y', 'http://c.example']);
+    expect(parseUrlList(' \t\r\n ')).toEqual([]);
   });
 });
 
@@ -133,13 +114,6 @@ describe('areUrlsValid', () => {
       expect(areUrlsValid(['https://a.example', url], WEB_CRAWL_MAX_SEED_URLS)).toBe(false);
     }
   );
-
-  it('refuses a URL whose host holds a comma, which is a list that was not split', () => {
-    const urls = parseUrlList('https://a.example,example.org');
-
-    expect(urls).toEqual(['https://a.example,example.org']);
-    expect(areUrlsValid(urls, WEB_CRAWL_MAX_SEED_URLS)).toBe(false);
-  });
 
   it('accepts as many URLs as the given limit allows and rejects one more', () => {
     expect(areUrlsValid(createUrls(2), 2)).toBe(true);

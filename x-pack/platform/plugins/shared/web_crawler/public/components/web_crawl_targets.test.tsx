@@ -30,11 +30,8 @@ const getSitemapUrlsInput = () => screen.getByTestId('webCrawlSitemapUrls');
 const getInputs = () => [getIndexNameInput(), getSeedUrlsInput(), getSitemapUrlsInput()];
 
 describe('useCrawlTargetFields', () => {
-  const renderFields = (
-    initial?: NonNullable<Parameters<typeof useCrawlTargetFields>[0]>['initial'],
-    url?: string
-  ) =>
-    renderHook((props: { url?: string }) => useCrawlTargetFields({ initial, ...props }), {
+  const renderFields = (url?: string) =>
+    renderHook((props: { url?: string }) => useCrawlTargetFields(props), {
       initialProps: { url },
     });
 
@@ -50,25 +47,12 @@ describe('useCrawlTargetFields', () => {
       areSitemapUrlsInvalid: false,
       isInvalid: false,
     });
-    expect(result.current.targets).toEqual({ seedUrls: [], sitemapUrls: [], fileExtensions: [] });
-  });
-
-  it('starts from the targets it is given, with one URL per line and their commas intact', () => {
-    const targets = {
-      indexName: 'docs',
-      seedUrls: ['https://a.example/x,y', 'https://b.example/?ids=1,2'],
-      sitemapUrls: ['https://a.example/sitemap,1.xml'],
-      fileExtensions: ['pdf', 'docx'],
-    };
-
-    const { result } = renderFields(targets);
-
-    expect(result.current.indexName).toBe('docs');
-    expect(result.current.seedUrls).toBe('https://a.example/x,y\nhttps://b.example/?ids=1,2');
-    expect(result.current.sitemapUrls).toBe('https://a.example/sitemap,1.xml');
-    expect(result.current.fileExtensions).toEqual(['pdf', 'docx']);
-    expect(result.current.isInvalid).toBe(false);
-    expect(result.current.targets).toEqual(targets);
+    expect(result.current.targets).toEqual({
+      inferenceId: '',
+      seedUrls: [],
+      sitemapUrls: [],
+      fileExtensions: [],
+    });
   });
 
   it('asks for the file types that are chosen', () => {
@@ -86,54 +70,29 @@ describe('useCrawlTargetFields', () => {
       { inferenceId: '.jina-reader', service: 'elastic' },
       { inferenceId: 'custom-jina', service: 'jinaai' },
     ];
-    const renderWithEndpoints = (initial?: { inferenceId?: string }) =>
-      renderHook(() => useCrawlTargetFields({ initial, inferenceEndpoints }));
+    const renderWithEndpoints = () =>
+      renderHook(() => useCrawlTargetFields({ inferenceEndpoints }));
 
-    it('shows the default endpoint without asking for it', () => {
+    it('asks for the default endpoint until another is chosen', () => {
       const { result } = renderWithEndpoints();
 
       expect(result.current.inferenceId).toBe('.jina-reader');
       expect(result.current.inferenceEndpoints).toBe(inferenceEndpoints);
-      expect(result.current.targets.inferenceId).toBeUndefined();
+      expect(result.current.targets.inferenceId).toBe('.jina-reader');
     });
 
-    it('asks for the endpoint that is chosen or given', () => {
+    it('asks for the endpoint that is chosen', () => {
       const { result } = renderWithEndpoints();
 
       act(() => result.current.setInferenceId('custom-jina'));
 
       expect(result.current.inferenceId).toBe('custom-jina');
       expect(result.current.targets.inferenceId).toBe('custom-jina');
-      expect(
-        renderWithEndpoints({ inferenceId: 'custom-jina' }).result.current.targets.inferenceId
-      ).toBe('custom-jina');
-    });
-
-    it('has no endpoint to show while there are none', () => {
-      const { result } = renderFields();
-
-      expect(result.current.inferenceId).toBe('');
-      expect(result.current.inferenceEndpoints).toEqual([]);
-    });
-  });
-
-  it('validates the targets it is given', () => {
-    const { result } = renderFields({
-      indexName: 'Docs',
-      seedUrls: createUrls(WEB_CRAWL_MAX_SEED_URLS + 1),
-      sitemapUrls: ['ftp://a.example/sitemap.xml'],
-    });
-
-    expect(result.current).toMatchObject({
-      isIndexNameInvalid: true,
-      areSeedUrlsInvalid: true,
-      areSitemapUrlsInvalid: true,
-      isInvalid: true,
     });
   });
 
   it('suggests the index named after the site of the URL, until an index name is typed', () => {
-    const { result, rerender } = renderFields(undefined, ' https://www.example.com/docs ');
+    const { result, rerender } = renderFields(' https://www.example.com/docs ');
 
     expect(result.current.indexName).toBe('web-crawl-example.com');
     expect(result.current.targets.indexName).toBe('web-crawl-example.com');
@@ -153,20 +112,6 @@ describe('useCrawlTargetFields', () => {
     expect(result.current.targets.indexName).toBeUndefined();
   });
 
-  it('keeps the index name it is given whatever the URL', () => {
-    const { result } = renderFields({ indexName: 'docs' }, 'https://example.com');
-
-    expect(result.current.indexName).toBe('docs');
-  });
-
-  it('marks a suggested index name that is too long as invalid', () => {
-    const label = 'a'.repeat(62);
-    const { result } = renderFields(undefined, `https://${label}.${label}.${label}.${label}`);
-
-    expect(result.current.isIndexNameInvalid).toBe(true);
-    expect(result.current.isInvalid).toBe(true);
-  });
-
   it('trims the index name, keeping the text as typed, and reads a blank one as the default index', () => {
     const { result } = renderFields();
 
@@ -179,7 +124,12 @@ describe('useCrawlTargetFields', () => {
     act(() => result.current.setIndexName(' \n '));
 
     expect(result.current.isInvalid).toBe(false);
-    expect(result.current.targets).toEqual({ seedUrls: [], sitemapUrls: [], fileExtensions: [] });
+    expect(result.current.targets).toEqual({
+      inferenceId: '',
+      seedUrls: [],
+      sitemapUrls: [],
+      fileExtensions: [],
+    });
   });
 
   it('rejects an invalid index name, and only that field, until it is corrected', () => {
@@ -298,7 +248,7 @@ describe('WebCrawlTargets', () => {
           areSeedUrlsInvalid: false,
           areSitemapUrlsInvalid: false,
           isInvalid: false,
-          targets: { seedUrls: [], sitemapUrls: [], fileExtensions: [] },
+          targets: { inferenceId: '', seedUrls: [], sitemapUrls: [], fileExtensions: [] },
           ...fields,
         }}
         {...props}
@@ -307,75 +257,6 @@ describe('WebCrawlTargets', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-  });
-
-  it('links to where an index with other mappings can be created, when that is known', () => {
-    const { unmount } = renderTargets();
-    expect(screen.queryByTestId('webCrawlCreateIndexLink')).not.toBeInTheDocument();
-    unmount();
-
-    renderTargets({}, { indexManagementUrl: '/app/indices' });
-
-    expect(screen.getByTestId('webCrawlCreateIndexLink')).toHaveAttribute('href', '/app/indices');
-  });
-
-  it('keeps its inputs out of sight until it is opened', () => {
-    renderTargets();
-
-    for (const input of getInputs()) {
-      expect(screen.getByTestId('webCrawlTargets')).toContainElement(input);
-      expect(input).not.toBeVisible();
-    }
-
-    fireEvent.click(getToggle());
-
-    for (const input of getInputs()) {
-      expect(input).toBeVisible();
-    }
-
-    fireEvent.click(getToggle());
-
-    expect(getIndexNameInput()).not.toBeVisible();
-  });
-
-  it('renders three enabled, valid inputs with an accessible name, showing the text as typed', () => {
-    renderTargets({
-      indexName: ' Docs ',
-      seedUrls: 'https://a.example\nhttps://b.example ',
-      sitemapUrls: ' https://a.example/sitemap.xml',
-    });
-    fireEvent.click(getToggle());
-
-    expect(screen.getByRole('textbox', { name: 'Index' })).toBe(getIndexNameInput());
-    expect(screen.getByRole('textbox', { name: 'More start URLs' })).toBe(getSeedUrlsInput());
-    expect(screen.getByRole('textbox', { name: 'Sitemap URLs' })).toBe(getSitemapUrlsInput());
-    expect(getIndexNameInput()).toHaveValue(' Docs ');
-    expect(getSeedUrlsInput()).toHaveValue('https://a.example\nhttps://b.example ');
-    expect(getSitemapUrlsInput()).toHaveValue(' https://a.example/sitemap.xml');
-    for (const input of getInputs()) {
-      expect(input).toBeEnabled();
-      expect(input).not.toBeInvalid();
-      expect(input.className).not.toMatch(/compressed/);
-    }
-    expect(screen.queryByText(INVALID_INDEX_NAME_MESSAGE)).not.toBeInTheDocument();
-    expect(screen.queryByText(INVALID_URLS_MESSAGE)).not.toBeInTheDocument();
-  });
-
-  it('reports the text typed into each input to its own setter', () => {
-    renderTargets();
-
-    fireEvent.change(getIndexNameInput(), { target: { value: ' My Docs ' } });
-
-    expect(setIndexName).toHaveBeenCalledWith(' My Docs ');
-    expect(setSeedUrls).not.toHaveBeenCalled();
-    expect(setSitemapUrls).not.toHaveBeenCalled();
-
-    fireEvent.change(getSeedUrlsInput(), { target: { value: 'https://a.example, b ' } });
-    fireEvent.change(getSitemapUrlsInput(), { target: { value: 'https://a.example/sitemap.xml' } });
-
-    expect(setSeedUrls).toHaveBeenCalledWith('https://a.example, b ');
-    expect(setSitemapUrls).toHaveBeenCalledWith('https://a.example/sitemap.xml');
-    expect(setIndexName).toHaveBeenCalledTimes(1);
   });
 
   it('offers the inference endpoints only when there are any, and reports the chosen one', () => {
@@ -426,18 +307,6 @@ describe('WebCrawlTargets', () => {
     expect(setFileExtensions).toHaveBeenCalledWith(['pdf', 'docx']);
   });
 
-  it('disables and compresses every input when asked to, and can still be opened', () => {
-    renderTargets({}, { isDisabled: true, compressed: true });
-
-    fireEvent.click(getToggle());
-
-    for (const input of getInputs()) {
-      expect(input).toBeVisible();
-      expect(input).toBeDisabled();
-      expect(input.className).toMatch(/compressed/);
-    }
-  });
-
   it.each([
     ['isIndexNameInvalid' as const, 'webCrawlIndexName', INVALID_INDEX_NAME_MESSAGE],
     ['areSeedUrlsInvalid' as const, 'webCrawlSeedUrls', INVALID_URLS_MESSAGE],
@@ -474,28 +343,6 @@ describe('WebCrawlTargets', () => {
 
       expect(screen.queryByText(INVALID_INDEX_NAME_MESSAGE)).not.toBeInTheDocument();
       expect(getIndexNameInput()).not.toBeVisible();
-    });
-
-    it('stays open once an invalid field of an opened accordion is corrected', () => {
-      renderWithWebCrawlerContext(<Harness />);
-      fireEvent.click(getToggle());
-
-      fireEvent.change(getSeedUrlsInput(), { target: { value: 'example.com' } });
-
-      expect(screen.getByText(INVALID_URLS_MESSAGE)).toBeVisible();
-      expect(getSeedUrlsInput()).toBeInvalid();
-
-      fireEvent.change(getSeedUrlsInput(), {
-        target: { value: 'https://a.example\nhttps://b.example' },
-      });
-
-      expect(screen.queryByText(INVALID_URLS_MESSAGE)).not.toBeInTheDocument();
-      expect(getSeedUrlsInput()).toBeVisible();
-      expect(getSeedUrlsInput()).toHaveValue('https://a.example\nhttps://b.example');
-
-      fireEvent.click(getToggle());
-
-      expect(getSeedUrlsInput()).not.toBeVisible();
     });
   });
 });

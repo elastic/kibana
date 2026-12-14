@@ -35,6 +35,7 @@
     "@kbn/std",
     "@kbn/core-security-common",
     "@kbn/management-plugin",
-    "@kbn/features-plugin"
+    "@kbn/features-plugin",
+    "@kbn/kibana-react-plugin"
   ]
 }

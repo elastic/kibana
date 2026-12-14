@@ -34,7 +34,11 @@ const getUrlListSchema = (maxSize: number) =>
 
 export const webCrawlStepInputSchema = lazySchema(() =>
   z.object({
-    url: z.string().min(1).max(2048).describe('The page the crawl starts from.'),
+    url: z
+      .string()
+      .min(1)
+      .max(WEB_CRAWL_MAX_URL_LENGTH)
+      .describe('The page the crawl starts from.'),
     max_depth: z
       .number()
       .int()
@@ -73,10 +77,7 @@ export const webCrawlStepInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(WEB_CRAWL_MAX_INFERENCE_ID_LENGTH)
-      .optional()
-      .describe(
-        'The document_extraction inference endpoint that fetches the pages. Defaults to the Elastic Inference Service one, or the first one there is.'
-      ),
+      .describe('The document_extraction inference endpoint that fetches the pages.'),
     seed_urls: getUrlListSchema(WEB_CRAWL_MAX_SEED_URLS)
       .optional()
       .describe('More pages to start from, on the same site or on other sites.'),
@@ -136,6 +137,7 @@ steps:
     type: ${WEB_CRAWL_STEP_ID}
     with:
       url: "https://www.elastic.co/docs"
+      inference_id: "my-document-extraction-endpoint"
       max_depth: 2
       max_documents: 500
 \`\`\``,

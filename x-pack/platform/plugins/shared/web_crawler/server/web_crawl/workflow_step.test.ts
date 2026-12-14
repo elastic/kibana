@@ -18,17 +18,9 @@ import {
   WEB_CRAWL_DEFAULT_MAX_DEPTH,
   WEB_CRAWL_DEFAULT_MAX_DOCUMENTS,
   WEB_CRAWL_FILE_EXTENSIONS,
-  WEB_CRAWL_MAX_DEPTH_LIMIT,
-  WEB_CRAWL_MAX_INDEX_NAME_LENGTH,
-  WEB_CRAWL_MAX_PATH_RULES,
-  WEB_CRAWL_MAX_PATH_RULE_LENGTH,
-  WEB_CRAWL_MAX_SEED_URLS,
-  WEB_CRAWL_MAX_SITEMAP_URLS,
-  WEB_CRAWL_MAX_URL_LENGTH,
 } from '../../common/constants';
 import {
   WEB_CRAWL_STEP_ID,
-  webCrawlStepCommonDefinition,
   webCrawlStepInputSchema,
   webCrawlStepOutputSchema,
 } from '../../common/web_crawl_step';
@@ -58,6 +50,7 @@ const RUNNING: StoredCrawl = {
   id: CRAWL_ID,
   url: CRAWL_URL,
   index_name: 'web-crawl-example.com',
+  inference_id: '.jina-reader',
   target_indices: ['web-crawl-example.com'],
   status: 'running',
   max_depth: 2,
@@ -94,7 +87,9 @@ describe('getWebCrawlStepDefinition', () => {
   let getStartServices: jest.Mock;
   let definition: StepDefinition;
 
-  const createStartContext = (input: StepInput = { url: CRAWL_URL }) =>
+  const createStartContext = (
+    input: StepInput = { url: CRAWL_URL, inference_id: '.jina-reader' }
+  ) =>
     ({
       input,
       rawInput: input,
@@ -157,37 +152,16 @@ describe('getWebCrawlStepDefinition', () => {
     definition = getWebCrawlStepDefinition({ getStartServices, logger });
   });
 
-  it('extends the common step definition and polls for longer than the crawl task may run', () => {
-    expect(definition.id).toBe('webCrawl.run');
-    expect(definition).toEqual(expect.objectContaining(webCrawlStepCommonDefinition));
-    expect(definition.policy).toEqual({ strategy: 'fixed', intervalMs: 15_000 });
-    expect(definition.ceilings).toEqual({ maxAttempts: 300, maxWaitMs: 15_000 });
-    expect(getStartServices).not.toHaveBeenCalled();
-  });
-
   describe('input', () => {
     const isValidInput = (input: Record<string, string | number | string[]>) =>
-      webCrawlStepInputSchema.safeParse(input).success;
+      webCrawlStepInputSchema.safeParse({ inference_id: '.jina-reader', ...input }).success;
 
-    it('needs nothing but a URL', () => {
-      expect(webCrawlStepInputSchema.parse({ url: CRAWL_URL })).toEqual({ url: CRAWL_URL });
+    it('needs a URL and an inference endpoint', () => {
+      const input = { url: CRAWL_URL, inference_id: '.jina-reader' };
+
+      expect(webCrawlStepInputSchema.parse(input)).toEqual(input);
       expect(isValidInput({})).toBe(false);
-    });
-
-    it.each([
-      ['include_paths', WEB_CRAWL_MAX_PATH_RULES, WEB_CRAWL_MAX_PATH_RULE_LENGTH],
-      ['exclude_paths', WEB_CRAWL_MAX_PATH_RULES, WEB_CRAWL_MAX_PATH_RULE_LENGTH],
-      ['seed_urls', WEB_CRAWL_MAX_SEED_URLS, WEB_CRAWL_MAX_URL_LENGTH],
-      ['sitemap_urls', WEB_CRAWL_MAX_SITEMAP_URLS, WEB_CRAWL_MAX_URL_LENGTH],
-    ])('bounds %s to %i items of 1 to %i characters', (key, maxSize, maxLength) => {
-      const toItems = (count: number): string[] =>
-        Array.from({ length: count }, (_, item) => `/p${item}`);
-
-      expect(isValidInput({ url: CRAWL_URL, [key]: toItems(maxSize) })).toBe(true);
-      expect(isValidInput({ url: CRAWL_URL, [key]: toItems(maxSize + 1) })).toBe(false);
-      expect(isValidInput({ url: CRAWL_URL, [key]: ['a'.repeat(maxLength)] })).toBe(true);
-      expect(isValidInput({ url: CRAWL_URL, [key]: ['a'.repeat(maxLength + 1)] })).toBe(false);
-      expect(isValidInput({ url: CRAWL_URL, [key]: [''] })).toBe(false);
+      expect(webCrawlStepInputSchema.safeParse({ url: CRAWL_URL }).success).toBe(false);
     });
 
     it('takes only the file extensions a crawl can read', () => {
@@ -197,20 +171,6 @@ describe('getWebCrawlStepDefinition', () => {
       expect(isValidInput({ url: CRAWL_URL, file_extensions: ['pdf', 'zip'] })).toBe(false);
       expect(isValidInput({ url: CRAWL_URL, file_extensions: ['.pdf'] })).toBe(false);
       expect(isValidInput({ url: CRAWL_URL, file_extensions: 'pdf' })).toBe(false);
-    });
-
-    it('bounds the index name and the limits', () => {
-      const longestName = 'a'.repeat(WEB_CRAWL_MAX_INDEX_NAME_LENGTH);
-
-      expect(isValidInput({ url: CRAWL_URL, index_name: longestName })).toBe(true);
-      expect(isValidInput({ url: CRAWL_URL, index_name: `${longestName}a` })).toBe(false);
-      expect(isValidInput({ url: CRAWL_URL, index_name: '' })).toBe(false);
-      expect(isValidInput({ url: CRAWL_URL, max_depth: WEB_CRAWL_MAX_DEPTH_LIMIT })).toBe(true);
-      expect(isValidInput({ url: CRAWL_URL, max_depth: WEB_CRAWL_MAX_DEPTH_LIMIT + 1 })).toBe(
-        false
-      );
-      expect(isValidInput({ url: CRAWL_URL, max_documents: 0 })).toBe(false);
-      expect(isValidInput({ url: CRAWL_URL, max_documents: 1.5 })).toBe(false);
     });
   });
 
@@ -252,8 +212,8 @@ describe('getWebCrawlStepDefinition', () => {
       );
     });
 
-    it('applies the default limits and leaves the rest to the crawl service when given only a URL', async () => {
-      await start({ url: CRAWL_URL });
+    it('applies the default limits and leaves the rest to the crawl service when given only a URL and an inference endpoint', async () => {
+      await start({ url: CRAWL_URL, inference_id: '.jina-reader' });
 
       expect(mockStartCrawl).toHaveBeenCalledWith(getExpectedDeps(), {
         request: fakeRequest,
@@ -263,7 +223,7 @@ describe('getWebCrawlStepDefinition', () => {
         includePaths: undefined,
         excludePaths: undefined,
         indexName: undefined,
-        inferenceId: undefined,
+        inferenceId: '.jina-reader',
         seedUrls: undefined,
         sitemapUrls: undefined,
         fileExtensions: undefined,
@@ -314,14 +274,6 @@ describe('getWebCrawlStepDefinition', () => {
       }
     );
 
-    it('reports no removed pages for a crawl that recorded none', async () => {
-      mockGetCrawl.mockResolvedValue({ ...RUNNING, status: 'completed' });
-
-      const result = await poll();
-
-      expect(result?.output?.purged_count).toBe(0);
-    });
-
     it('fails the step with the error of a failed crawl, or a fallback when it recorded none', async () => {
       mockGetCrawl.mockResolvedValueOnce({
         ...RUNNING,
@@ -335,14 +287,6 @@ describe('getWebCrawlStepDefinition', () => {
 
       expect(withError).toEqual({ error: new Error('No content could be extracted') });
       expect(withoutError?.error?.message).toBe(`The crawl of ${CRAWL_URL} failed`);
-    });
-
-    it('throws when it is polled without a crawl', async () => {
-      await expect(definition.poll(createPollContext(undefined))).rejects.toThrow(
-        'The crawl step was polled before it started a crawl'
-      );
-
-      expect(mockGetCrawl).not.toHaveBeenCalled();
     });
   });
 

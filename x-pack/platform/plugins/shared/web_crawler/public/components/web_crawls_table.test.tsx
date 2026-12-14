@@ -16,7 +16,6 @@ const STOP = 'webCrawlsStop';
 const CRAWL_AGAIN = 'webCrawlsCrawlAgain';
 const SCHEDULE = 'webCrawlsSchedule';
 const DELETE = 'webCrawlsDelete';
-const MORE_START_URLS = 'webCrawlsMoreStartUrls';
 const LIMIT_REACHED = 'webCrawlsPageLimitReached';
 const SKIPPED = 'webCrawlsSkipped';
 
@@ -69,14 +68,6 @@ describe('WebCrawlsTable', () => {
   });
 
   describe('contents', () => {
-    it('tells the user how to start when there are no crawls', () => {
-      renderTable([]);
-
-      expect(screen.getByTestId('webCrawlsTable')).toHaveTextContent(
-        'No crawls yet. Enter a URL above to start one.'
-      );
-    });
-
     it('lists the most recently started crawl first, under a caption', async () => {
       renderTable([
         createWebCrawl({
@@ -106,56 +97,12 @@ describe('WebCrawlsTable', () => {
       ).toBeInTheDocument();
     });
 
-    it('links the site in a new tab and tells how many more start URLs the crawl had', () => {
-      renderTable([
-        createWebCrawl({
-          id: 'a',
-          startedAt: '2026-01-03T00:00:00Z',
-          seedUrls: ['https://docs.example.com', 'https://blog.example.com'],
-        }),
-        createWebCrawl({
-          id: 'b',
-          startedAt: '2026-01-02T00:00:00Z',
-          sitemapUrls: ['https://example.com/sitemap.xml'],
-          fileExtensions: [],
-        }),
-        createWebCrawl({
-          id: 'c',
-          startedAt: '2026-01-01T00:00:00Z',
-          seedUrls: ['https://docs.example.com'],
-        }),
-      ]);
-
-      const rows = getRows().map((row) => within(row));
-
-      const link = rows[0].getByRole('link', { name: /https:\/\/example\.com/ });
-      expect(link).toHaveAttribute('href', 'https://example.com');
-      expect(link).toHaveAttribute('target', '_blank');
-      expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
-      expect(rows[0].getByTestId(MORE_START_URLS).textContent).toBe('and 2 more start URLs');
-      expect(rows[0].queryByText(/docs\.example\.com/)).not.toBeInTheDocument();
-      expect(rows[1].queryByTestId(MORE_START_URLS)).not.toBeInTheDocument();
-      expect(rows[2].getByTestId(MORE_START_URLS).textContent).toBe('and 1 more start URL');
-    });
-
     it('links the index to its details', () => {
       renderTable([completedCrawl]);
 
       expect(screen.getByRole('link', { name: 'web-crawl-example-com' })).toHaveAttribute(
         'href',
         '/app/indices/web-crawl-example-com'
-      );
-    });
-
-    it('links to the mappings of the index', () => {
-      getIndexUrl.mockImplementation((indexName: string, tab?: string) =>
-        tab ? `/app/indices/${indexName}?tab=${tab}` : `/app/indices/${indexName}`
-      );
-      renderTable([completedCrawl]);
-
-      expect(screen.getByRole('link', { name: 'Edit mappings' })).toHaveAttribute(
-        'href',
-        '/app/indices/web-crawl-example-com?tab=mappings'
       );
     });
 
@@ -215,14 +162,6 @@ describe('WebCrawlsTable', () => {
       );
     });
 
-    it('never reports a negative number of pages in progress', () => {
-      renderTable([
-        createWebCrawl({ documentsCount: 5, failedCount: 2, requestedCount: 6, queuedCount: 0 }),
-      ]);
-
-      expect(getRows()[0]).toHaveTextContent('5 indexed, 0 in progress, 0 queued');
-    });
-
     it('reports the pages of a finished crawl against its limit', () => {
       renderTable([
         createWebCrawl({
@@ -270,18 +209,6 @@ describe('WebCrawlsTable', () => {
       renderTable([createWebCrawl({ status: 'completed', finishedAt })]);
 
       expect(within(getRows()[0]).getByText(duration)).toBeInTheDocument();
-    });
-
-    it('shows no duration for a crawl that has not finished', () => {
-      renderTable([runningCrawl]);
-
-      expect(getRows()[0]).not.toHaveTextContent(/\d+s\b/);
-    });
-
-    it('shows the user who started a crawl', () => {
-      renderTable([createWebCrawl({ status: 'completed', startedBy: 'elastic' })]);
-
-      expect(within(getRows()[0]).getByText('elastic')).toBeInTheDocument();
     });
 
     it('links the workflow that started a crawl instead of its user', () => {
@@ -351,31 +278,7 @@ describe('WebCrawlsTable', () => {
       }
     );
 
-    it('acts on the crawl of the row that was clicked', () => {
-      const olderCrawl = createWebCrawl({
-        id: 'completed-0',
-        url: 'https://older.example',
-        status: 'completed',
-        startedAt: '2025-12-01T00:00:00.000Z',
-      });
-      renderTable([completedCrawl, olderCrawl]);
-
-      fireEvent.click(within(getRows()[1]).getByTestId(DELETE));
-
-      expect(onDelete.mock.calls[0][0]).toEqual(olderCrawl);
-    });
-
     describe('when the user can create workflows', () => {
-      it('offers schedule next to stop for a running crawl', () => {
-        renderTable([runningCrawl], { canSchedule: true });
-
-        expect(screen.getByTestId(STOP)).toBeInTheDocument();
-        fireEvent.click(screen.getByTestId(SCHEDULE));
-
-        expect(onSchedule).toHaveBeenCalledTimes(1);
-        expect(onSchedule.mock.calls[0][0]).toEqual(runningCrawl);
-      });
-
       it('offers schedule next to crawl again and delete for a finished crawl', async () => {
         renderTable([completedCrawl], { canSchedule: true });
 

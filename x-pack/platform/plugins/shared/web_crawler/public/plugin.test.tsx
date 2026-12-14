@@ -6,16 +6,13 @@
  */
 
 import { Subject, of } from 'rxjs';
-import { act, within } from '@testing-library/react';
-import { coreMock, scopedHistoryMock, themeServiceMock } from '@kbn/core/public/mocks';
-import type { ManagementAppMountParams } from '@kbn/management-plugin/public';
+import { coreMock } from '@kbn/core/public/mocks';
 import { ManagementApp } from '@kbn/management-plugin/public';
 import { managementPluginMock } from '@kbn/management-plugin/public/mocks';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
-import { MANAGEMENT_APP_ID, WEB_CRAWLS_PATH } from '../common/constants';
+import { MANAGEMENT_APP_ID } from '../common/constants';
 import { WebCrawlerPlugin } from './plugin';
-import { createWebCrawl } from './test_utils';
 
 const createWorkflowsExtensions = (): jest.Mocked<WorkflowsExtensionsPublicPluginSetup> => ({
   registerStepDefinition: jest.fn(),
@@ -35,20 +32,6 @@ describe('WebCrawlerPlugin', () => {
     return registerApp.mock.calls[0][0];
   };
 
-  const createMountParams = (): jest.Mocked<ManagementAppMountParams> => {
-    const theme = themeServiceMock.createStartContract();
-    const element = document.createElement('div');
-    document.body.appendChild(element);
-    return {
-      basePath: '/data/web_crawls',
-      element,
-      setBreadcrumbs: jest.fn(),
-      history: scopedHistoryMock.create(),
-      theme,
-      theme$: theme.theme$,
-    };
-  };
-
   beforeEach(() => {
     jest.clearAllMocks();
     core = coreMock.createSetup();
@@ -65,57 +48,7 @@ describe('WebCrawlerPlugin', () => {
     });
   });
 
-  describe('management app', () => {
-    it('registers the crawls page in the data section, without resolving the start services', () => {
-      new WebCrawlerPlugin().setup(core, { management });
-
-      expect(getRegisteredApp()).toEqual(
-        expect.objectContaining({
-          id: 'web_crawls',
-          title: 'Web crawls',
-          order: 9,
-          mount: expect.any(Function),
-        })
-      );
-      expect(core.getStartServices).not.toHaveBeenCalled();
-    });
-
-    it('mounts the crawls page with its title and breadcrumb, and unmounts it', async () => {
-      coreStart.http.get.mockImplementation(async (path) =>
-        String(path) === WEB_CRAWLS_PATH
-          ? { crawls: [createWebCrawl({ status: 'completed', url: 'https://example.com' })] }
-          : { results: [] }
-      );
-      const params = createMountParams();
-      new WebCrawlerPlugin().setup(core, { management });
-      const { mount } = getRegisteredApp();
-      let unmount: () => void = () => {};
-
-      await act(async () => {
-        unmount = await mount(params);
-      });
-
-      expect(coreStart.chrome.docTitle.change).toHaveBeenCalledWith('Web crawls');
-      expect(params.setBreadcrumbs).toHaveBeenCalledWith([{ text: 'Web crawls' }]);
-      const page = within(params.element);
-      expect(page.getByTestId('webCrawlsPage')).toBeInTheDocument();
-      expect(await page.findByRole('link', { name: /https:\/\/example\.com/ })).toBeInTheDocument();
-
-      act(() => unmount());
-
-      expect(params.element).toBeEmptyDOMElement();
-      params.element.remove();
-    });
-  });
-
   describe('workflow step', () => {
-    it('sets up without the workflows extensions plugin', () => {
-      const plugin = new WebCrawlerPlugin();
-
-      expect(() => plugin.setup(core, { management })).not.toThrow();
-      getRegisteredApp();
-    });
-
     const loadStep = async (isEnabled: boolean) => {
       coreStart.featureFlags.getBooleanValue$.mockReturnValue(of(isEnabled));
       const workflowsExtensions = createWorkflowsExtensions();

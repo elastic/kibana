@@ -5,27 +5,26 @@
  * 2.0.
  */
 
+import { omitBy } from 'lodash';
 import { stringifyWorkflowDefinition } from '@kbn/workflows-yaml';
+import { WEB_CRAWL_WORKFLOW_TAG } from './constants';
 import type { WebCrawlScheduleRequest } from './types';
 import { WEB_CRAWL_STEP_ID } from './web_crawl_step';
 
-/** Lets the crawls page find the workflows it created */
-export const WEB_CRAWL_WORKFLOW_TAG = 'web-crawl';
-export const WORKFLOWS_API_VERSION = '2023-10-31';
-export const WORKFLOWS_PATH = '/api/workflows';
-export const WORKFLOW_PATH = '/api/workflows/workflow';
+const isUnset = (value: unknown): boolean =>
+  value === undefined || (Array.isArray(value) && value.length === 0);
 
 export const buildWebCrawlWorkflowYaml = ({
   url,
   maxDepth,
   maxDocuments,
-  includePaths = [],
-  excludePaths = [],
+  includePaths,
+  excludePaths,
   indexName,
   inferenceId,
-  seedUrls = [],
-  sitemapUrls = [],
-  fileExtensions = [],
+  seedUrls,
+  sitemapUrls,
+  fileExtensions,
   every,
   unit,
 }: WebCrawlScheduleRequest): string =>
@@ -40,18 +39,21 @@ export const buildWebCrawlWorkflowYaml = ({
       {
         name: 'crawl',
         type: WEB_CRAWL_STEP_ID,
-        with: {
-          url,
-          ...(maxDepth === undefined ? {} : { max_depth: maxDepth }),
-          ...(maxDocuments === undefined ? {} : { max_documents: maxDocuments }),
-          ...(includePaths.length === 0 ? {} : { include_paths: includePaths }),
-          ...(excludePaths.length === 0 ? {} : { exclude_paths: excludePaths }),
-          ...(indexName === undefined ? {} : { index_name: indexName }),
-          ...(inferenceId === undefined ? {} : { inference_id: inferenceId }),
-          ...(seedUrls.length === 0 ? {} : { seed_urls: seedUrls }),
-          ...(sitemapUrls.length === 0 ? {} : { sitemap_urls: sitemapUrls }),
-          ...(fileExtensions.length === 0 ? {} : { file_extensions: fileExtensions }),
-        },
+        with: omitBy(
+          {
+            url,
+            max_depth: maxDepth,
+            max_documents: maxDocuments,
+            include_paths: includePaths,
+            exclude_paths: excludePaths,
+            index_name: indexName,
+            inference_id: inferenceId,
+            seed_urls: seedUrls,
+            sitemap_urls: sitemapUrls,
+            file_extensions: fileExtensions,
+          },
+          isUnset
+        ),
       },
     ],
   });

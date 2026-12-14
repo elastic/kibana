@@ -134,9 +134,10 @@ export const registerWebCrawlRoutes = (
           indexName: schema.maybe(
             schema.string({ minLength: 1, maxLength: WEB_CRAWL_MAX_INDEX_NAME_LENGTH })
           ),
-          inferenceId: schema.maybe(
-            schema.string({ minLength: 1, maxLength: WEB_CRAWL_MAX_INFERENCE_ID_LENGTH })
-          ),
+          inferenceId: schema.string({
+            minLength: 1,
+            maxLength: WEB_CRAWL_MAX_INFERENCE_ID_LENGTH,
+          }),
           seedUrls: seedUrlsSchema,
           sitemapUrls: sitemapUrlsSchema,
           fileExtensions: fileExtensionsSchema,

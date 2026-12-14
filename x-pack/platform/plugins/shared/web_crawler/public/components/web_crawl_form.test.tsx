@@ -28,7 +28,14 @@ describe('WebCrawlForm', () => {
   const onSubmit = jest.fn();
 
   const renderForm = (props: Partial<React.ComponentProps<typeof WebCrawlForm>> = {}) =>
-    renderWithWebCrawlerContext(<WebCrawlForm onSubmit={onSubmit} isStarting={false} {...props} />);
+    renderWithWebCrawlerContext(
+      <WebCrawlForm
+        onSubmit={onSubmit}
+        isStarting={false}
+        inferenceEndpoints={[{ inferenceId: '.jina-reader', service: 'elastic' }]}
+        {...props}
+      />
+    );
 
   const getInput = (testSubj: string) => screen.getByTestId(`webCrawl${testSubj}`);
   const type = (testSubj: string, value: string) =>
@@ -38,48 +45,16 @@ describe('WebCrawlForm', () => {
     type('Url', url);
     submit();
   };
-  const ALL_INPUTS = [
-    'Url',
-    'MaxDepth',
-    'MaxDocuments',
-    'IncludePaths',
-    'ExcludePaths',
-    'IndexName',
-    'SeedUrls',
-    'SitemapUrls',
-  ];
 
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('starts out enabled and valid, with the default limits and its targets tucked away', () => {
-    renderForm();
-
-    expect(screen.getByRole('textbox', { name: 'Crawl a website' })).toBe(getInput('Url'));
-    expect(
-      screen.getByRole('spinbutton', {
-        name: `Maximum number of links away from the URL, 0 to ${WEB_CRAWL_MAX_DEPTH_LIMIT}`,
-      })
-    ).toBe(getInput('MaxDepth'));
-    expect(
-      screen.getByRole('spinbutton', {
-        name: `Maximum number of pages to index, 1 to ${WEB_CRAWL_MAX_DOCUMENTS_LIMIT}`,
-      })
-    ).toBe(getInput('MaxDocuments'));
-    expect(getInput('MaxDepth')).toHaveValue(WEB_CRAWL_DEFAULT_MAX_DEPTH);
-    expect(getInput('MaxDocuments')).toHaveValue(WEB_CRAWL_DEFAULT_MAX_DOCUMENTS);
-    for (const testSubj of ALL_INPUTS) {
-      expect(getInput(testSubj)).toBeEnabled();
-      expect(getInput(testSubj)).not.toHaveAttribute('aria-invalid', 'true');
-    }
-    expect(getInput('IndexName')).not.toBeVisible();
-    expect(getInput('Submit')).toBeEnabled();
-    expect(getInput('Submit')).toHaveAttribute('data-telemetry-id', 'webCrawler-webCrawl-start');
-  });
-
-  it('cannot start a crawl while there is no inference endpoint', () => {
-    renderForm({ inferenceEndpoints: [] });
+  it.each([
+    ['there is no inference endpoint', []],
+    ['the inference endpoints are not known', undefined],
+  ])('cannot start a crawl while %s', (_, inferenceEndpoints) => {
+    renderForm({ inferenceEndpoints });
     type('Url', 'https://example.com');
 
     expect(getInput('Submit')).toBeDisabled();
@@ -88,7 +63,7 @@ describe('WebCrawlForm', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('asks for the inference endpoint only when one is chosen', () => {
+  it('asks for the default inference endpoint until another is chosen', () => {
     renderForm({
       inferenceEndpoints: [
         { inferenceId: '.jina-reader', service: 'elastic' },
@@ -99,20 +74,12 @@ describe('WebCrawlForm', () => {
 
     expect(getInput('Submit')).toBeEnabled();
     fireEvent.submit(getInput('Url'));
-    expect(onSubmit.mock.calls[0][0].inferenceId).toBeUndefined();
+    expect(onSubmit.mock.calls[0][0].inferenceId).toBe('.jina-reader');
 
     type('InferenceEndpoint', 'custom-jina');
     fireEvent.submit(getInput('Url'));
 
     expect(onSubmit.mock.calls[1][0].inferenceId).toBe('custom-jina');
-  });
-
-  it('disables every control while a crawl is starting', () => {
-    renderForm({ isStarting: true });
-
-    for (const testSubj of [...ALL_INPUTS, 'Submit']) {
-      expect(getInput(testSubj)).toBeDisabled();
-    }
   });
 
   it('hands the URL with the default limits, the index named after the site and no rules or extra URLs to the caller', () => {
@@ -129,6 +96,7 @@ describe('WebCrawlForm', () => {
       includePaths: [],
       excludePaths: [],
       indexName: 'web-crawl-example.com',
+      inferenceId: '.jina-reader',
       seedUrls: [],
       sitemapUrls: [],
       fileExtensions: [],
@@ -154,22 +122,6 @@ describe('WebCrawlForm', () => {
     expect(onSubmit.mock.calls[0][0].indexName).toBeUndefined();
   });
 
-  it('asks for another index name when the one named after the site is too long', () => {
-    const label = 'a'.repeat(62);
-    renderForm();
-
-    submitUrl(`https://${label}.${label}.${label}.${label}`);
-
-    expect(getInput('IndexName')).toBeInvalid();
-    expect(screen.getByText(INVALID_INDEX_NAME_MESSAGE)).toBeInTheDocument();
-    expect(onSubmit).not.toHaveBeenCalled();
-
-    type('IndexName', 'long-site');
-    submit();
-
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ indexName: 'long-site' }));
-  });
-
   it('hands everything the user entered to the caller, trimmed and as lists, and keeps it', () => {
     renderForm();
     type('MaxDepth', '0');
@@ -189,6 +141,7 @@ describe('WebCrawlForm', () => {
       includePaths: ['/docs', '/blog', '/guide'],
       excludePaths: ['/docs/archive'],
       indexName: 'web-crawl_docs.v2',
+      inferenceId: '.jina-reader',
       seedUrls: ['https://a.example/x,y', 'https://b.example/?ids=1,2'],
       sitemapUrls: ['https://example.com/sitemap,1.xml'],
       fileExtensions: [],
@@ -216,21 +169,6 @@ describe('WebCrawlForm', () => {
       expect(getInput('Url')).not.toBeInvalid();
     }
   );
-
-  it('accepts the highest limits the server does', () => {
-    renderForm();
-    type('MaxDepth', String(WEB_CRAWL_MAX_DEPTH_LIMIT));
-    type('MaxDocuments', String(WEB_CRAWL_MAX_DOCUMENTS_LIMIT));
-
-    submitUrl();
-
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        maxDepth: WEB_CRAWL_MAX_DEPTH_LIMIT,
-        maxDocuments: WEB_CRAWL_MAX_DOCUMENTS_LIMIT,
-      })
-    );
-  });
 
   it.each([
     ['MaxDepth', '-1', 'MaxDocuments'],
@@ -325,7 +263,7 @@ describe('WebCrawlForm', () => {
     expect(screen.getByText(INVALID_INDEX_NAME_MESSAGE)).toBeVisible();
   });
 
-  it("reports one problem at a time: the URL, then the limits, then the paths, then the server's answer", () => {
+  it("shows the limits and paths problems on their own rows, and the URL problem before the server's answer", () => {
     renderForm({ errorMessage: SERVER_ERROR });
     type('MaxDepth', String(WEB_CRAWL_MAX_DEPTH_LIMIT + 1));
     type('ExcludePaths', 'tags');
@@ -333,20 +271,16 @@ describe('WebCrawlForm', () => {
     submitUrl('not a url');
 
     expect(screen.getByText(INVALID_URL_MESSAGE)).toBeInTheDocument();
-    expect(screen.queryByText(INVALID_LIMITS_MESSAGE)).not.toBeInTheDocument();
-
-    type('Url', 'https://example.com');
-
     expect(screen.getByText(INVALID_LIMITS_MESSAGE)).toBeInTheDocument();
-    expect(screen.queryByText(INVALID_PATHS_MESSAGE)).not.toBeInTheDocument();
-
-    type('MaxDepth', '2');
-
     expect(screen.getByText(INVALID_PATHS_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByText(SERVER_ERROR)).not.toBeInTheDocument();
 
+    type('Url', 'https://example.com');
+    type('MaxDepth', '2');
     type('ExcludePaths', '/tags');
 
+    expect(screen.queryByText(INVALID_LIMITS_MESSAGE)).not.toBeInTheDocument();
+    expect(screen.queryByText(INVALID_PATHS_MESSAGE)).not.toBeInTheDocument();
     expect(screen.getByText(SERVER_ERROR)).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });

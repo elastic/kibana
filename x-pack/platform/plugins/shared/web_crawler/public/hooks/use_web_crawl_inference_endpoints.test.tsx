@@ -33,7 +33,7 @@ describe('useWebCrawlInferenceEndpoints', () => {
     http = httpServiceMock.createStartContract();
   });
 
-  it('is undefined until the endpoints arrive, then lists them in the order of the server', async () => {
+  it('has no endpoints until they arrive, then lists them in the order of the server', async () => {
     const endpoints = [
       { inferenceId: '.jina-reader', service: 'elastic' },
       { inferenceId: 'custom-jina', service: 'jinaai' },
@@ -42,25 +42,16 @@ describe('useWebCrawlInferenceEndpoints', () => {
 
     const { result } = renderEndpoints();
 
-    expect(result.current).toBeUndefined();
-    await waitFor(() => expect(result.current).toEqual(endpoints));
+    expect(result.current).toEqual({});
+    await waitFor(() => expect(result.current).toEqual({ endpoints }));
     expect(http.get).toHaveBeenCalledWith(WEB_CRAWL_INFERENCE_ENDPOINTS_PATH);
   });
 
-  it('reports an empty list when there is no endpoint', async () => {
-    http.get.mockResolvedValue({ endpoints: [] });
-
-    const { result } = renderEndpoints();
-
-    await waitFor(() => expect(result.current).toEqual([]));
-  });
-
-  it('stays undefined when the endpoints cannot be listed', async () => {
+  it('reports why the endpoints cannot be listed', async () => {
     http.get.mockRejectedValue(createHttpError('Forbidden', 403));
 
     const { result } = renderEndpoints();
 
-    await waitFor(() => expect(http.get).toHaveBeenCalledTimes(1));
-    expect(result.current).toBeUndefined();
+    await waitFor(() => expect(result.current).toEqual({ errorMessage: 'Forbidden' }));
   });
 });

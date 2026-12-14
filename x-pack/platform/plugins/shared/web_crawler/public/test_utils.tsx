@@ -11,8 +11,8 @@ import { render } from '@testing-library/react';
 import { EuiThemeProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient } from '@kbn/react-query';
+import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { WebCrawl } from '../common/types';
-import { WebCrawlerProvider } from './context';
 import type { WebCrawlerServices } from './types';
 
 interface WebCrawlerTestContextOptions {
@@ -25,7 +25,9 @@ const WebCrawlerTestContext = ({
 }: PropsWithChildren<WebCrawlerTestContextOptions>) => (
   <EuiThemeProvider>
     <I18nProvider>
-      <WebCrawlerProvider services={services as WebCrawlerServices}>{children}</WebCrawlerProvider>
+      <KibanaContextProvider services={services as WebCrawlerServices}>
+        {children}
+      </KibanaContextProvider>
     </I18nProvider>
   </EuiThemeProvider>
 );
@@ -50,6 +52,7 @@ export const createTestQueryClient = (): QueryClient =>
 export const createWebCrawl = (overrides: Partial<WebCrawl> = {}): WebCrawl => ({
   id: 'crawl-1',
   indexName: 'web-crawl-example-com',
+  inferenceId: '.jina-reader',
   url: 'https://example.com',
   status: 'running',
   maxDepth: 2,

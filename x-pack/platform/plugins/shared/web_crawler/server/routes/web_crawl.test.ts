@@ -201,7 +201,7 @@ describe('registerWebCrawlRoutes', () => {
     return params;
   };
 
-  const callStart = async (body: object = { url: CRAWL_URL }) => {
+  const callStart = async (body: object = { url: CRAWL_URL, inferenceId: '.jina-reader' }) => {
     const request = httpServerMock.createKibanaRequest({ body: getBodySchema().validate(body) });
     const response = httpServerMock.createResponseFactory();
     await getRoutes().startRoute[1](createContext(), request, response);
@@ -308,11 +308,14 @@ describe('registerWebCrawlRoutes', () => {
   });
 
   describe('request validation', () => {
-    const validateBody = (body: object) => () => getBodySchema().validate(body);
+    const validateBody = (body: object) => () =>
+      getBodySchema().validate({ inferenceId: '.jina-reader', ...body });
 
-    it('needs only a URL to start a crawl, and applies the default limits', () => {
+    it('needs a URL and an inference endpoint to start a crawl, and applies the default limits', () => {
+      expect(() => getBodySchema().validate({ url: CRAWL_URL })).toThrow(/\[inferenceId\]/);
       expect(validateBody({ url: CRAWL_URL })()).toEqual({
         url: CRAWL_URL,
+        inferenceId: '.jina-reader',
         maxDepth: WEB_CRAWL_DEFAULT_MAX_DEPTH,
         maxDocuments: WEB_CRAWL_DEFAULT_MAX_DOCUMENTS,
         includePaths: [],

@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useState } from 'react';
 import {
   EuiBadge,
-  EuiButton,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
@@ -23,19 +22,20 @@ import {
   INDEX_MANAGEMENT_LOCATOR_ID,
   type IndexManagementLocatorParams,
 } from '@kbn/index-management-shared-types';
+import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { WebCrawl } from '../common/types';
 import { WebCrawlForm } from './components/web_crawl_form';
 import { WebCrawlNoEndpointCallout } from './components/web_crawl_no_endpoint_callout';
 import { WebCrawlScheduleModal } from './components/web_crawl_schedule_modal';
 import { WebCrawlsTable } from './components/web_crawls_table';
-import { getTelemetryId, useWebCrawlerServices } from './context';
 import { useWebCrawlInferenceEndpoints } from './hooks/use_web_crawl_inference_endpoints';
 import { useWebCrawlSchedules } from './hooks/use_web_crawl_schedules';
 import { useWebCrawls } from './hooks/use_web_crawls';
+import type { WebCrawlerServices } from './types';
 
 export const WebCrawlsPage = () => {
-  const { share } = useWebCrawlerServices();
+  const { share } = useKibana<WebCrawlerServices>().services;
   const {
     crawls,
     isLoading,
@@ -45,6 +45,7 @@ export const WebCrawlsPage = () => {
     startErrorMessage,
     stopCrawl,
     deleteCrawl,
+    crawlAgain,
     actionErrorMessage,
     isActing,
   } = useWebCrawls();
@@ -52,59 +53,29 @@ export const WebCrawlsPage = () => {
     canRead: canReadSchedules,
     canCreate: canSchedule,
     schedules,
+    listErrorMessage: schedulesErrorMessage,
     createSchedule,
     isCreating: isCreatingSchedule,
     createErrorMessage: scheduleErrorMessage,
     resetCreate: resetSchedule,
     getWorkflowUrl,
   } = useWebCrawlSchedules();
-  const inferenceEndpoints = useWebCrawlInferenceEndpoints();
-  const [scheduleTarget, setScheduleTarget] = useState<WebCrawl | 'new' | null>(null);
+  const { endpoints: inferenceEndpoints, errorMessage: endpointsErrorMessage } =
+    useWebCrawlInferenceEndpoints();
+  const [scheduleTarget, setScheduleTarget] = useState<WebCrawl | null>(null);
 
   const indexManagementLocator = share.url.locators.get<IndexManagementLocatorParams>(
     INDEX_MANAGEMENT_LOCATOR_ID
   );
   const indexManagementUrl = indexManagementLocator?.getRedirectUrl({ page: 'index_list' });
-  const getIndexUrl = useCallback(
-    (indexName: string, tab?: string) =>
-      indexManagementLocator?.getRedirectUrl({ page: 'index_details', indexName, tab }),
-    [indexManagementLocator]
-  );
-  const handleStop = useCallback(({ id }: WebCrawl) => stopCrawl(id), [stopCrawl]);
-  const handleDelete = useCallback(({ id }: WebCrawl) => deleteCrawl(id), [deleteCrawl]);
-  const handleCrawlAgain = useCallback(
-    ({
-      url,
-      maxDepth,
-      maxDocuments,
-      includePaths,
-      excludePaths,
-      indexName,
-      inferenceId,
-      seedUrls,
-      sitemapUrls,
-      fileExtensions,
-    }: WebCrawl) =>
-      startCrawl({
-        url,
-        maxDepth,
-        maxDocuments,
-        includePaths,
-        excludePaths,
-        indexName,
-        inferenceId,
-        seedUrls,
-        sitemapUrls,
-        fileExtensions,
-      }),
-    [startCrawl]
-  );
+  const getIndexUrl = (indexName: string, tab?: string) =>
+    indexManagementLocator?.getRedirectUrl({ page: 'index_details', indexName, tab });
   const closeScheduleModal = () => {
     setScheduleTarget(null);
     resetSchedule();
   };
 
-  const errorMessage = listErrorMessage ?? actionErrorMessage;
+  const errorMessage = listErrorMessage ?? endpointsErrorMessage ?? actionErrorMessage;
   const runningCount = crawls.filter(({ status }) => status === 'running').length;
 
   return (
@@ -177,46 +148,33 @@ export const WebCrawlsPage = () => {
           isActing={isActing}
           getIndexUrl={getIndexUrl}
           getWorkflowUrl={getWorkflowUrl}
-          onStop={handleStop}
-          onCrawlAgain={handleCrawlAgain}
+          onStop={({ id }) => stopCrawl(id)}
+          onCrawlAgain={crawlAgain}
           onSchedule={setScheduleTarget}
-          onDelete={handleDelete}
+          onDelete={({ id }) => deleteCrawl(id)}
         />
         {canReadSchedules && (
           <>
             <EuiSpacer size="l" />
-            <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiTitle size="xs">
-                  <h2>
-                    {i18n.translate('xpack.webCrawler.crawls.schedulesTitle', {
-                      defaultMessage: 'Schedules',
-                    })}
-                  </h2>
-                </EuiTitle>
-              </EuiFlexItem>
-              {canSchedule && (
-                <EuiFlexItem grow={false}>
-                  <EuiButton
-                    size="s"
-                    iconType="calendar"
-                    onClick={() => setScheduleTarget('new')}
-                    data-test-subj="webCrawlsNewSchedule"
-                    data-telemetry-id={getTelemetryId('webCrawls-newSchedule')}
-                  >
-                    {i18n.translate('xpack.webCrawler.crawls.newSchedule', {
-                      defaultMessage: 'Schedule a crawl',
-                    })}
-                  </EuiButton>
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
+            <EuiTitle size="xs">
+              <h2>
+                {i18n.translate('xpack.webCrawler.crawls.schedulesTitle', {
+                  defaultMessage: 'Schedules',
+                })}
+              </h2>
+            </EuiTitle>
             <EuiSpacer size="s" />
-            {schedules.length === 0 ? (
+            {schedulesErrorMessage ? (
+              <KbnDangerCallout
+                size="s"
+                title={schedulesErrorMessage}
+                data-test-subj="webCrawlsSchedulesError"
+              />
+            ) : schedules.length === 0 ? (
               <EuiText size="s" color="subdued" data-test-subj="webCrawlsNoSchedules">
                 {i18n.translate('xpack.webCrawler.crawls.noSchedules', {
                   defaultMessage:
-                    'No recurring crawls. Schedule one here, or use the schedule action of a crawl to repeat it.',
+                    'No recurring crawls. Use the schedule action of a crawl to repeat it.',
                 })}
               </EuiText>
             ) : (
@@ -232,7 +190,7 @@ export const WebCrawlsPage = () => {
                       <EuiFlexItem grow={false}>
                         <EuiLink
                           href={getWorkflowUrl(workflowId)}
-                          data-telemetry-id={getTelemetryId('webCrawls-openWorkflow')}
+                          data-telemetry-id="webCrawler-webCrawls-openWorkflow"
                         >
                           {name}
                         </EuiLink>
@@ -258,11 +216,9 @@ export const WebCrawlsPage = () => {
       </div>
       {scheduleTarget && (
         <WebCrawlScheduleModal
-          crawl={scheduleTarget === 'new' ? undefined : scheduleTarget}
+          crawl={scheduleTarget}
           isCreating={isCreatingSchedule}
           errorMessage={scheduleErrorMessage}
-          inferenceEndpoints={inferenceEndpoints}
-          indexManagementUrl={indexManagementUrl}
           onCancel={closeScheduleModal}
           onConfirm={(request) => createSchedule(request, { onSuccess: closeScheduleModal })}
         />
