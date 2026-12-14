@@ -78,6 +78,76 @@ beforeEach(() => {
 });
 
 describe('VitalsTrendPanel', () => {
+  it('starts short-range event queries without waiting for the Overview', () => {
+    jest.mocked(useOverviewKuery).mockReturnValue({ kuery: '', setKuery: jest.fn() });
+    render(
+      <EuiProvider>
+        <VitalsTrendPanel serviceName="shop" isSourceLoading />
+      </EuiProvider>
+    );
+    expect(queryOf(lastProps())).toContain(`FROM ${LOCAL_INDICES.logs}`);
+  });
+
+  it.each([
+    ['now-24h', ''],
+    ['now-90d', 'user.id : "u-1"'],
+  ])('ignores a stale summary scope after switching to %s with KQL "%s"', (rangeFrom, kuery) => {
+    jest.mocked(useOverviewKuery).mockReturnValue({ kuery, setKuery: jest.fn() });
+    jest.mocked(useTimeRange).mockReturnValue({
+      timeRange: { rangeFrom, rangeTo: 'now' },
+      isTimeRangeInUrl: true,
+      setTimeRange: jest.fn(),
+    });
+    const summariesQuery = { term: { 'service.name': 'shop' } };
+    render(
+      <EuiProvider>
+        <VitalsTrendPanel serviceName="shop" summariesQuery={summariesQuery} />
+      </EuiProvider>
+    );
+    expect(queryOf(lastProps())).toContain(`FROM ${LOCAL_INDICES.logs}`);
+    expect(lastProps().attributes.state.filters).toHaveLength(0);
+    expect(screen.queryByText(/Estimated from session start times/)).not.toBeInTheDocument();
+  });
+
+  it('waits for the source and scopes the selected histogram to the same sessions in Lens', () => {
+    jest.mocked(useOverviewKuery).mockReturnValue({ kuery: '', setKuery: jest.fn() });
+    jest.mocked(useTimeRange).mockReturnValue({
+      timeRange: { rangeFrom: 'now-90d', rangeTo: 'now' },
+      isTimeRangeInUrl: true,
+      setTimeRange: jest.fn(),
+    });
+    const summariesQuery = {
+      bool: {
+        filter: [
+          { term: { 'service.name': 'shop' } },
+          { terms: { 'user_agent.name': ['Chrome'] } },
+        ],
+      },
+    };
+    const panel = (pending: boolean) => (
+      <EuiProvider>
+        <VitalsTrendPanel
+          serviceName="shop"
+          isSourceLoading={pending}
+          summariesQuery={summariesQuery}
+        />
+      </EuiProvider>
+    );
+    const { rerender } = render(panel(true));
+    expect(EmbeddableComponent).not.toHaveBeenCalled();
+    rerender(panel(false));
+    expect(queryOf(lastProps())).toContain(`FROM ${LOCAL_INDICES.browserSessions}`);
+    expect(queryOf(lastProps())).toContain('PERCENTILE(web_vital_histograms.lcp::tdigest, 75)');
+    expect(queryOf(lastProps())).toContain('BUCKET(start_time,');
+    expect(queryOf(lastProps())).toContain('start_time >= TO_DATETIME(?_tstart)');
+    expect(queryOf(lastProps())).toContain('start_time <= TO_DATETIME(?_tend)');
+    expect(queryOf(lastProps())).toContain(JSON.stringify(summariesQuery));
+    expect(screen.getByText(/Estimated from session start times/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewVitalTrend-cls'));
+    expect(queryOf(lastProps())).toContain('PERCENTILE(web_vital_histograms.cls::tdigest, 75)');
+    expect(queryOf(lastProps())).not.toContain('web_vital_histograms.lcp');
+  });
+
   it("charts LCP by default, over the Overview's range, query, environment and filters", () => {
     renderPanel();
 

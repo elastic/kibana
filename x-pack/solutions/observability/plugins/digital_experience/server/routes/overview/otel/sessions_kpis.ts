@@ -144,20 +144,16 @@ const toRow = (row: SessionsKpisEsqlRow | undefined): SessionsKpisRow => {
   };
 };
 
-/**
- * The KPIs of both periods from the session summaries, or `undefined` when they can't answer: the
- * user can't read them, neither period has a session, as when sessions are not enabled (yet), or
- * the sessions crossing either period's edges hold too much of a count (`withinEdgeShare`), and the
- * events have to.
- */
+/** A null previous period means missing history, not a measured zero. */
 export const getSessionsKpis = async (
   esClient: TracedElasticsearchClient,
   params: SessionsKpisParams,
-  previousPeriod: Pick<SessionsKpisParams, 'start' | 'end'>
-): Promise<{ current: SessionsKpisRow; previous: SessionsKpisRow } | undefined> => {
+  previousPeriod: Pick<SessionsKpisParams, 'start' | 'end'> | null
+): Promise<{ current: SessionsKpisRow; previous: SessionsKpisRow | null } | undefined> => {
   try {
-    const [current, previous] = await Promise.all(
-      [params, { ...params, ...previousPeriod }].map(async (period) => {
+    const periods = previousPeriod ? [params, { ...params, ...previousPeriod }] : [params];
+    const rows = await Promise.all(
+      periods.map(async (period) => {
         const [row] = await runEsql<SessionsKpisEsqlRow>(
           esClient,
           OVERVIEW_SESSIONS_KPIS_SPAN_NAME,
@@ -167,9 +163,9 @@ export const getSessionsKpis = async (
         return toRow(row);
       })
     );
-    const hasSessions = current.recorded_sessions > 0 || previous.recorded_sessions > 0;
-    return hasSessions &&
-      [current, previous].every(({ edge_counts: edges }) => withinEdgeShare(edges))
+    const [current, previous = null] = rows;
+    return rows.some((row) => row.recorded_sessions > 0) &&
+      rows.every(({ edge_counts: edges }) => withinEdgeShare(edges))
       ? { current, previous }
       : undefined;
   } catch (error) {

@@ -52,6 +52,10 @@ export interface OverviewSearchParams {
   histogram: HistogramParams;
   /** Whether to aggregate the web vitals, which the session summaries can give instead. */
   withWebVitals?: boolean;
+  /** Only buckets the summaries could not answer; omitted for an events-only trend. */
+  eventRanges?: estypes.QueryDslQueryContainer[];
+  /** Session summaries can supply all listed filter options except page URLs. */
+  onlyPageOptions?: boolean;
   /** The index expressions the logs are read from: this cluster's and the remote clusters'. */
   indices: DigitalExperienceIndices;
 }
@@ -77,6 +81,8 @@ export const logsSearch = ({
   kuery,
   histogram,
   withWebVitals = true,
+  eventRanges,
+  onlyPageOptions,
   indices,
 }: OverviewSearchParams): estypes.SearchRequest => ({
   ...otelSearchDefaults(indices.logs),
@@ -87,9 +93,14 @@ export const logsSearch = ({
         ...browserDocuments(start, end),
         ...serviceDocuments(serviceName),
         ...(kuery ? [kuery] : []),
-        // The events the metrics count, and the JS errors, which no metric here counts but whose
-        // environments the picker still lists, e.g. under a KQL query that keeps only them.
-        ...termsQuery(OTEL_EVENT_NAME, [EVENT_NAVIGATION_TIMING, EVENT_WEB_VITAL, EVENT_EXCEPTION]),
+        // Exceptions only contribute environments when the picker reads events.
+        ...(onlyPageOptions && !withWebVitals
+          ? termQuery(OTEL_EVENT_NAME, EVENT_NAVIGATION_TIMING)
+          : termsQuery(OTEL_EVENT_NAME, [
+              EVENT_NAVIGATION_TIMING,
+              EVENT_WEB_VITAL,
+              EVENT_EXCEPTION,
+            ])),
       ],
     },
   },
@@ -104,6 +115,9 @@ export const logsSearch = ({
               filter: [
                 ...termQuery(OTEL_EVENT_NAME, EVENT_NAVIGATION_TIMING),
                 ...pageLoadFilters(filters),
+                ...(eventRanges
+                  ? [eventRanges.length ? { bool: { should: eventRanges } } : { match_none: {} }]
+                  : []),
               ],
             },
           },
@@ -134,6 +148,6 @@ export const logsSearch = ({
       },
       documentFilters(filters)
     ),
-    ...filterOptionsAggs(filters, environment),
+    ...filterOptionsAggs(filters, environment, onlyPageOptions ? ['pageUrl'] : undefined),
   },
 });

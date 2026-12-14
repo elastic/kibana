@@ -197,6 +197,7 @@ function OverviewPanels({
         <EuiFlexItem grow={5} css={WIDE_PANEL_CSS}>
           <OverviewTrends
             points={overview.trend}
+            trendFromSummaries={overview.trendFromSummaries}
             histogram={trendHistogram}
             pageLoads={overview.pageLoads.count}
             loadTimePercentileMs={overview.loadTime.percentileMs}
@@ -256,6 +257,7 @@ function UsageAndErrorsPanels({
     frustratedElements,
     frustratedPages,
   } = response ?? EMPTY_USAGE;
+  const sessionTotals = response?.sessionTotals;
 
   return (
     <>
@@ -333,6 +335,7 @@ function UsageAndErrorsPanels({
           ) : (
             <JsErrorsPanel
               errors={topErrors.response?.errors ?? []}
+              sessionJsErrors={sessionTotals?.jsErrors}
               isLoading={topErrors.isLoading}
               maxRows={TOP_ERRORS_ROWS}
               viewAllHref={errorsHref}
@@ -344,7 +347,12 @@ function UsageAndErrorsPanels({
         </EuiFlexItem>
         {!error && (
           <EuiFlexItem grow={2} css={SIDE_PANEL_CSS}>
-            <TopClicksPanel clicks={topClicks} totalClicks={totalClicks} isLoading={isLoading} />
+            <TopClicksPanel
+              clicks={topClicks}
+              totalClicks={totalClicks}
+              sessionClicks={sessionTotals?.clicks}
+              isLoading={isLoading}
+            />
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
@@ -355,6 +363,7 @@ function UsageAndErrorsPanels({
             <EuiFlexItem css={{ minInlineSize: 0 }}>
               <FrustrationPanel
                 frustration={frustration}
+                sessionFrustration={sessionTotals?.frustration}
                 frustratedElements={frustratedElements}
                 frustratedPages={frustratedPages}
                 isLoading={isLoading}
@@ -523,12 +532,18 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
             <SessionsTrend
               serviceName={serviceName}
               lastReloadRequestTime={lastReloadRequestTime}
+              isSourceLoading={overview.isLoading}
+              summariesQuery={overview.response?.summariesQuery}
             />
           }
         />
       )}
-      {/* Its own Lens query, so it loads, fails and refreshes apart from the Overview's request. */}
-      <VitalsTrendPanel serviceName={serviceName} lastReloadRequestTime={lastReloadRequestTime} />
+      <VitalsTrendPanel
+        serviceName={serviceName}
+        lastReloadRequestTime={lastReloadRequestTime}
+        isSourceLoading={overview.isLoading}
+        summariesQuery={overview.response?.summariesQuery}
+      />
       <EuiSpacer size="m" />
       {/* Its own Lens query, so it loads, fails and refreshes apart from the rest; the list is the usage's. */}
       <AudienceMapPanel

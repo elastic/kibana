@@ -142,6 +142,21 @@ describe('getOtelUsage', () => {
         lcp: null,
         inp: null,
         recorded_sessions: sessions,
+        clicks: 100,
+        crossing_clicks: 2,
+        clicks_coverage: sessions,
+        js_errors_coverage: sessions,
+        frustration_coverage: sessions,
+        rage_clicks: 3,
+        dead_clicks: 2,
+        error_clicks: 1,
+        frustration: 6,
+        affected_sessions: 2,
+        crossing_rage_clicks: 0,
+        crossing_dead_clicks: 0,
+        crossing_error_clicks: 0,
+        crossing_frustration: 0,
+        crossing_affected_sessions: 0,
         country_vitals: 3,
       },
       // Not in order: FORK keeps no order across its branches.
@@ -167,6 +182,75 @@ describe('getOtelUsage', () => {
       client.search.mockResolvedValue({} as never);
       return { client, esClient };
     };
+
+    it('keeps recorded totals separate from event details when the logs are empty', async () => {
+      const { client, esClient } = setup(sessionsRows(4));
+      const usage = await getOtelUsage({ esClient, ...OVERVIEW });
+
+      expect(usage.sessionTotals).toEqual({
+        clicks: 100,
+        jsErrors: 2,
+        frustration: { rageClicks: 3, deadClicks: 2, errorClicks: 1, total: 6, sessions: 2 },
+      });
+      expect(usage.totalClicks).toBe(0);
+      expect(usage.frustration.total).toBe(0);
+      expect(usage.topClicks).toEqual([]);
+      expect(usage.topPages).toEqual([]);
+      expect(usage.frustratedElements).toEqual([]);
+      expect(usage.frustratedPages).toEqual([]);
+      expect(client.esql.query).toHaveBeenCalledTimes(1);
+      const [[{ query }]] = client.esql.query.mock.calls;
+      expect(query).toContain('SET unmapped_fields = "nullify"');
+      expect(query).toContain('clicks = SUM(click_count)');
+      expect(query).toContain('js_errors = SUM(js_error_count)');
+      expect(query).toContain('crossing_rage_clicks = SUM(rage_click_count) WHERE is_crossing');
+      expect(query).toContain('affected_sessions = COUNT(*) WHERE frustration_count > 0');
+      expect(query).toContain('frustration_coverage = COUNT(*) WHERE');
+      expect(query).not.toContain('sampling_rate');
+    });
+
+    it.each([
+      { frustration_coverage: 0, frustration: null },
+      { frustration_coverage: 99 },
+      { rage_clicks: 100, crossing_rage_clicks: 3, frustration: 103 },
+      { affected_sessions: 50, crossing_affected_sessions: 2, frustration: 120 },
+    ])('omits only frustration for missing or inaccurate counts: %j', async (counts) => {
+      const [total, ...rows] = sessionsRows(100);
+      const { esClient } = setup([{ ...total, ...counts }, ...rows]);
+      const usage = await getOtelUsage({ esClient, ...OVERVIEW });
+
+      expect(usage.sessionTotals).toEqual({ clicks: 100, jsErrors: 2 });
+      expect(usage.summariesQuery).not.toBeNull();
+    });
+
+    it('keeps measured zeros and bounds clicks and exceptions independently of breakdowns', async () => {
+      const [total, ...rows] = sessionsRows(4);
+      const { esClient } = setup([{ ...total, crossing_clicks: 3, js_errors: 0 }, ...rows]);
+      const usage = await getOtelUsage({ esClient, ...OVERVIEW });
+
+      expect(usage.sessionTotals?.clicks).toBeUndefined();
+      expect(usage.sessionTotals?.jsErrors).toBe(0);
+      expect(usage.sessionTotals?.frustration?.total).toBe(6);
+      expect(usage.summariesQuery).not.toBeNull();
+    });
+
+    it('omits partial or out-of-bounds totals without losing accurate breakdowns', async () => {
+      const [total, ...rows] = sessionsRows(100);
+      const { esClient } = setup([
+        {
+          ...total,
+          clicks_coverage: 99,
+          frustration_coverage: 0,
+          js_errors: 100,
+          crossing_js_errors: 3,
+        },
+        ...rows,
+      ]);
+      const usage = await getOtelUsage({ esClient, ...OVERVIEW });
+
+      expect(usage.sessionTotals).toBeUndefined();
+      expect(usage.summariesQuery).not.toBeNull();
+    });
 
     it('reads the breakdowns and their segments from the summaries, and leaves them out of the logs search', async () => {
       const { client, esClient } = setup(sessionsRows(4));
@@ -203,6 +287,25 @@ describe('getOtelUsage', () => {
       expect(logsAggs).not.toContain('segmentSignals');
     });
 
+    it('uses retained history for breakdowns, segments and the country map beyond the lookback', async () => {
+      const { client, esClient } = setup(sessionsRows(4));
+      const start = NOW - 90 * DAY;
+
+      const usage = await getOtelUsage({
+        ...OVERVIEW,
+        esClient,
+        start,
+        end: NOW,
+        summaries: { ...OVERVIEW.summaries, summarizedFrom: start },
+      });
+
+      expect(usage.breakdowns.countries).toMatchObject([{ name: 'ES', lcpP75Ms: 2000 }]);
+      expect(usage.sessionTotals?.clicks).toBe(100);
+      expect(usage.hasCountryVitals).toBe(true);
+      expect(usage.summariesQuery).not.toBeNull();
+      expect(JSON.stringify(client.search.mock.calls[0][0]?.aggs)).not.toContain('segmentSignals');
+    });
+
     it('bounds every country the map shades, and lists the first 50', async () => {
       const countries = Array.from({ length: 60 }, (_, index) =>
         row('countries', `C${index}`, 200 - index, 2000)
@@ -233,8 +336,9 @@ describe('getOtelUsage', () => {
       // 5 of Chrome's 200 page loads.
       const { client, esClient } = setup(sessionsRows(4, row('browsers', 'Chrome', 200, 2100, 5)));
 
-      const { summariesQuery } = await getOtelUsage({ esClient, ...OVERVIEW });
+      const { summariesQuery, sessionTotals } = await getOtelUsage({ esClient, ...OVERVIEW });
 
+      expect(sessionTotals?.clicks).toBe(100);
       expect(summariesQuery).toBeNull();
       expect(JSON.stringify(client.search.mock.calls[0][0]?.aggs)).toContain('"browsers"');
     });
@@ -242,32 +346,42 @@ describe('getOtelUsage', () => {
     it('reads the breakdowns from the logs when the period has no session', async () => {
       const { client, esClient } = setup(sessionsRows(0));
 
-      const { summariesQuery } = await getOtelUsage({ esClient, ...OVERVIEW });
+      const { summariesQuery, sessionTotals } = await getOtelUsage({ esClient, ...OVERVIEW });
 
+      expect(sessionTotals).toBeUndefined();
       expect(summariesQuery).toBeNull();
       expect(JSON.stringify(client.search.mock.calls[0][0]?.aggs)).toContain('"browsers"');
     });
 
-    it('reads the breakdowns from the logs when the user cannot read the summaries', async () => {
+    it.each([
+      { statusCode: 403, type: 'security_exception' },
+      { statusCode: 404, type: 'index_not_found_exception' },
+    ])('reads only events when the summaries return $statusCode', async ({ statusCode, type }) => {
       const { client, esClient } = setup([]);
       client.esql.query.mockRejectedValue(
         new errors.ResponseError({
-          statusCode: 403,
-          body: { error: { type: 'security_exception', reason: 'unauthorized' } },
+          statusCode,
+          body: { error: { type, reason: 'summaries unavailable' } },
           headers: {},
           meta: {} as never,
           warnings: [],
         })
       );
 
-      const { summariesQuery } = await getOtelUsage({ esClient, ...OVERVIEW });
+      const { summariesQuery, sessionTotals } = await getOtelUsage({ esClient, ...OVERVIEW });
 
+      expect(sessionTotals).toBeUndefined();
       expect(summariesQuery).toBeNull();
       expect(client.search).toHaveBeenCalledTimes(1);
     });
 
     it.each([
       ['the frustration page, which reads no segments', { withSegments: false }],
+      ['unknown history beyond the lookback', { start: NOW - 90 * DAY }],
+      [
+        'incomplete retained history',
+        { summaries: { ...OVERVIEW.summaries, summarizedFrom: OVERVIEW.start + 1 } },
+      ],
       ['a range shorter than 6 hours', { end: NOW - 2 * DAY + 5 * 60 * MINUTE }],
       ['a KQL query', { kuery: { term: { 'user.id': 'u-1' } } }],
       ['a page filter', { filters: { pageUrl: [{ value: '/cart', exclude: false }] } }],
@@ -275,8 +389,13 @@ describe('getOtelUsage', () => {
     ])('reads the breakdowns from the logs alone for %s', async (_name, narrowing) => {
       const { client, esClient } = setup(sessionsRows(4));
 
-      const { summariesQuery } = await getOtelUsage({ esClient, ...OVERVIEW, ...narrowing });
+      const { summariesQuery, sessionTotals } = await getOtelUsage({
+        esClient,
+        ...OVERVIEW,
+        ...narrowing,
+      });
 
+      expect(sessionTotals).toBeUndefined();
       expect(summariesQuery).toBeNull();
       expect(client.esql.query).not.toHaveBeenCalled();
       expect(client.search).toHaveBeenCalledTimes(1);

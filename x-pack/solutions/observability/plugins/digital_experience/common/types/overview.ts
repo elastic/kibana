@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { OverviewFilterOptions, OverviewPercentile } from '../overview_filters';
 import type { ComparedValue, HistogramBuckets, WebVitals } from './applications';
 
@@ -36,12 +37,16 @@ export interface ApplicationOverview {
   webVitals: WebVitals;
   /** The same buckets over the whole time range; empty ones included. */
   trend: OverviewTrendPoint[];
+  /** Some or all buckets assign page loads to the start of their session. */
+  trendFromSummaries?: boolean;
   /** The buckets of the trend. */
   trendHistogram: HistogramBuckets;
 }
 
 export interface ApplicationOverviewResponse {
   overview: ApplicationOverview;
+  /** The time-independent scope for the Web Vital trend when Lens can read the summaries. */
+  summariesQuery?: estypes.QueryDslQueryContainer;
   /**
    * The environments this application reported in the time range, whatever the `environment`
    * filter, for the picker. Each environment field (`service.environment` and

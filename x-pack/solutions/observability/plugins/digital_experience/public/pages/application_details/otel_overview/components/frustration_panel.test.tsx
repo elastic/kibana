@@ -65,11 +65,13 @@ const sessionsHref = (query: SessionsListUrlQuery) => {
 
 const renderPanel = ({
   frustration = FRUSTRATION,
+  sessionFrustration,
   elements = ELEMENTS,
   pages = PAGES,
   isLoading = false,
 }: {
   frustration?: typeof FRUSTRATION;
+  sessionFrustration?: typeof FRUSTRATION;
   elements?: FrustratedElement[];
   pages?: FrustratedPage[];
   isLoading?: boolean;
@@ -77,6 +79,7 @@ const renderPanel = ({
   return render(
     <FrustrationPanel
       frustration={frustration}
+      sessionFrustration={sessionFrustration}
       frustratedElements={elements}
       frustratedPages={pages}
       isLoading={isLoading}
@@ -106,6 +109,33 @@ describe('FrustrationPanel', () => {
     renderPanel({ frustration: { ...FRUSTRATION, total: 1, sessions: 1 } });
 
     expect(screen.getByText('1 signal in 1 session')).toBeInTheDocument();
+  });
+
+  it('shows the session totals by kind without inventing elements, pages or drilldowns', () => {
+    renderPanel({
+      frustration: NO_FRUSTRATION,
+      sessionFrustration: FRUSTRATION,
+      elements: [],
+      pages: [],
+    });
+
+    expect(screen.getByText(/Session summaries: 21 signals in 20 sessions/)).toHaveTextContent(
+      '10 rage, 7 dead, 4 error'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewFrustrationEmpty')).toHaveTextContent(
+      'No frustration signals in the available events.'
+    );
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.queryByText('Open sessions')).not.toBeInTheDocument();
+  });
+
+  it('bases element and page shares only on the available events', () => {
+    renderPanel({ frustration: { ...FRUSTRATION, total: 100 }, sessionFrustration: FRUSTRATION });
+
+    expect(screen.getByText(/Session summaries: 21 signals/)).toHaveTextContent(/available events/);
+    expect(screen.getByRole('list')).toHaveTextContent('14 · 14%');
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFrustrationPagesTab'));
+    expect(screen.getByRole('list')).toHaveTextContent('16 · 16%');
   });
 
   it('links the dashboard from the header', () => {

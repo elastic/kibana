@@ -39,6 +39,7 @@ import { DigitalExperienceLocatorDefinition } from '../common/locator';
 import type { DigitalExperienceConfig } from './config';
 import { describeError } from './lib/helpers/errors';
 import { getIndices } from './lib/helpers/get_indices';
+import { getSummariesReachFor } from './lib/helpers/get_summaries_reach_for';
 import { MANAGED_WORKFLOW_OWNER } from './lib/report/scheduled_reports_service';
 import { registerDigitalExperienceFeature } from './register_feature';
 import { getGlobalDigitalExperienceServerRouteRepository } from './routes/get_global_digital_experience_route_repository';
@@ -118,7 +119,7 @@ export class Plugin implements PluginType<
           return pluginsStart.security?.authz;
         },
         async (request) => {
-          const [coreStart] = await core.getStartServices();
+          const [coreStart, pluginsStart] = await core.getStartServices();
           const isCrossProjectSearch = plugins.cps?.getCpsEnabled() === true;
           const indices = await getIndices(
             Promise.resolve({
@@ -130,15 +131,21 @@ export class Plugin implements PluginType<
             }),
             this.logger
           );
+          const summaries = await getSummariesReachFor({
+            indices,
+            getSessionsServices: async () => ({ taskManager: pluginsStart.taskManager }),
+            logger: this.logger,
+          });
           // As the routes do under cross-project search: the user's client routed by the space.
           return isCrossProjectSearch
             ? {
                 indices,
+                summaries,
                 esClient: coreStart.elasticsearch.client.asScoped(request, {
                   projectRouting: 'space',
                 }).asCurrentUser,
               }
-            : { indices };
+            : { indices, summaries };
         }
       )
     );

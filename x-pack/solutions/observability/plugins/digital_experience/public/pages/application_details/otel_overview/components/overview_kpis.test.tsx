@@ -173,6 +173,25 @@ describe('OverviewKpis', () => {
     expect(screen.queryByTestId('digitalExperienceOverviewSessionsChange')).not.toBeInTheDocument();
   });
 
+  it('shows only the current values when the previous period was not retained', () => {
+    renderKpis({
+      isComparing: true,
+      kpis: {
+        ...KPIS,
+        sessions: compared(400, null),
+        errorFreeSessions: compared(0.95, null),
+        pageLoads: compared(1533, null),
+        loadTime: compared(2412.5, null),
+        jsErrors: compared(42, null),
+        failedHttpRequests: compared(0.125, null),
+        requestLatency: compared(180.4, null),
+      },
+    });
+
+    expect(kpi('Sessions')).toHaveTextContent('400');
+    expect(screen.queryAllByTestId(/Previous$|Change$/)).toHaveLength(0);
+  });
+
   it('colors each change by whether it went the better way', () => {
     renderKpis({ isComparing: true });
 

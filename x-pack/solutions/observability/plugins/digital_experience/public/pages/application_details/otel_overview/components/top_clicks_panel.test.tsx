@@ -20,9 +20,19 @@ const CLICKS: TopClick[] = [
   { cssSelector: '.card', tagName: null, count: 3 },
 ];
 
-const renderPanel = (clicks = CLICKS, isLoading = false, totalClicks = 1203) => {
+const renderPanel = (
+  clicks = CLICKS,
+  isLoading = false,
+  totalClicks = 1203,
+  sessionClicks?: number
+) => {
   return render(
-    <TopClicksPanel clicks={clicks} totalClicks={totalClicks} isLoading={isLoading} />,
+    <TopClicksPanel
+      clicks={clicks}
+      totalClicks={totalClicks}
+      isLoading={isLoading}
+      sessionClicks={sessionClicks}
+    />,
     {
       wrapper: EuiProvider,
     }
@@ -49,9 +59,21 @@ describe('TopClicksPanel', () => {
   });
 
   it('shares every click, including those outside the top rows', () => {
-    renderPanel([{ cssSelector: '#buy', tagName: null, count: 20 }], false, 200);
+    renderPanel([{ cssSelector: '#buy', tagName: null, count: 20 }], false, 200, 500);
 
+    expect(screen.getByText(/500 clicks in session summaries/)).toHaveTextContent(
+      /user action events/
+    );
     expect(screen.getByText(/10%/)).toBeInTheDocument();
+  });
+
+  it('shows the recorded total without claiming there were no clicks when selectors are missing', () => {
+    renderPanel([], false, 0, 1);
+
+    expect(screen.getByText(/1 click in session summaries/)).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewTopClicksEmpty')).toHaveTextContent(
+      'No clicked elements in the available events.'
+    );
   });
 
   it('shows a spinner while loading', () => {

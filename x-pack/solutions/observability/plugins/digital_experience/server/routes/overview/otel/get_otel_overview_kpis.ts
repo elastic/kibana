@@ -19,7 +19,11 @@ import type { ApplicationOverviewKpisResponse } from '../../../../common/types/o
 import { runEsql, timeFilter } from '../../../lib/esql';
 import { serviceDocuments } from '../../../lib/otel/queries';
 import type { SummariesReach } from '../../../services/sessions/summaries_reach';
-import { summariesCover } from '../../../services/sessions/summaries_cover';
+import {
+  retainedSummaries,
+  summariesCover,
+  summariesCoverPeriod,
+} from '../../../services/sessions/summaries_cover';
 import type { ApplicationSearch } from '../../application_tab_route';
 import { extrapolatedCount } from '../../../../common/session_sampling';
 import { overviewDiscoverQueries } from './discover_queries';
@@ -199,11 +203,7 @@ const getEventsKpis = async ({
   };
 };
 
-/**
- * Every KPI from the session summaries, which are cheap to read. `undefined` where the summaries
- * can't answer, don't cover both periods (`summariesCover`), or the request has a filter or a KQL
- * query that reads single events.
- */
+/** Compare only fully retained periods, without losing current KPIs when older events expire. */
 const getSummariesKpis = async ({
   esClient,
   start,
@@ -214,7 +214,8 @@ const getSummariesKpis = async ({
   previousPeriod,
   summaries,
 }: KpisSearch) => {
-  if (!canReadSummaries(filters, application.kuery) || !summariesCover(start, end, summaries)) {
+  const reach = retainedSummaries(summaries);
+  if (!canReadSummaries(filters, application.kuery) || !summariesCoverPeriod(start, end, reach)) {
     return undefined;
   }
   const sessions = await getSessionsKpis(
@@ -228,28 +229,18 @@ const getSummariesKpis = async ({
       percentile,
       indices: application.indices,
     },
-    previousPeriod
+    summariesCover(start, end, reach) ? previousPeriod : null
   );
   if (!sessions) {
     return undefined;
   }
-  const toPeriodKpis = ({
-    counts,
-    load_time: loadTime,
-    load_time_samples: loadTimeSamples,
-    request_latency_ms: requestLatencyMs,
-  }: SessionsKpisRow) =>
-    toKpis(
-      {
-        load_time: loadTime,
-        load_time_samples: loadTimeSamples,
-        request_latency_ms: requestLatencyMs,
-      },
-      // Scaled up by the sessions' rates in the query, as the events' counts are.
-      counts
-    );
-  return { current: toPeriodKpis(sessions.current), previous: toPeriodKpis(sessions.previous) };
+  return {
+    current: toSessionPeriodKpis(sessions.current),
+    previous: sessions.previous ? toSessionPeriodKpis(sessions.previous) : null,
+  };
 };
+
+export const toSessionPeriodKpis = (row: SessionsKpisRow): PeriodKpis => toKpis(row, row.counts);
 
 export const getOtelOverviewKpis = async ({
   esClient,
@@ -280,7 +271,7 @@ export const getOtelOverviewKpis = async ({
   };
   const { current, previous } = (await getSummariesKpis(search)) ?? (await getEventsKpis(search));
   return {
-    percentile,
+    ...comparePeriodKpis(current, previous, percentile),
     discover: overviewDiscoverQueries({
       serviceName: application.serviceName,
       environment: application.environment,
@@ -288,13 +279,25 @@ export const getOtelOverviewKpis = async ({
       kuery: kueryText,
       indices: application.indices,
     }),
-    sessions: toComparedValue(current.sessions, previous.sessions),
-    errorFreeSessions: toComparedValue(current.errorFreeSessions, previous.errorFreeSessions),
-    pageLoads: toComparedValue(current.pageLoads, previous.pageLoads),
-    loadTime: toComparedValue(current.loadTime, previous.loadTime),
-    jsErrors: toComparedValue(current.jsErrors, previous.jsErrors),
-    failedHttpRequests: toComparedValue(current.failedHttpRatio, previous.failedHttpRatio),
-    requestLatency: toComparedValue(current.requestLatency, previous.requestLatency),
+  };
+};
+
+export const comparePeriodKpis = (
+  current: PeriodKpis,
+  previous: PeriodKpis | null,
+  percentile: OverviewPercentile = DEFAULT_OVERVIEW_PERCENTILE
+): Omit<ApplicationOverviewKpisResponse, 'discover'> => {
+  const compared = (key: keyof PeriodKpis) =>
+    toComparedValue(current[key], previous?.[key] ?? null);
+  return {
+    percentile,
+    sessions: compared('sessions'),
+    errorFreeSessions: compared('errorFreeSessions'),
+    pageLoads: compared('pageLoads'),
+    loadTime: compared('loadTime'),
+    jsErrors: compared('jsErrors'),
+    failedHttpRequests: compared('failedHttpRatio'),
+    requestLatency: compared('requestLatency'),
     counts: {
       sessionsWithErrors: current.sessionsWithErrors,
       loadTimeSamples: current.loadTimeSamples,

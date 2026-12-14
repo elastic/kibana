@@ -21,13 +21,13 @@ import { SESSION_FACET_FIELDS } from '../../sessions/list_sessions';
  * the same event attributes as the filter (`SESSION_ATTRIBUTE_FIELDS`). The page filters and the
  * KQL query read single events, which a summary doesn't keep.
  */
-const SUMMARY_FILTER_FIELDS: ReadonlyArray<readonly [OverviewFilterName, string]> = [
+export const SUMMARY_FILTER_FIELDS = [
   ['browser', SESSION_FACET_FIELDS.browsers],
   ['os', SESSION_FACET_FIELDS.os],
   ['device', 'user_agent.device'],
   ['country', SESSION_FACET_FIELDS.countries],
   ['appVersion', 'service.version'],
-];
+] as const satisfies ReadonlyArray<readonly [OverviewFilterName, string]>;
 
 /** Sessions with any included value of each filter and none of the excluded ones. */
 export const summaryFilterClauses = (filters: OverviewFilters): QueryDslQueryContainer[] =>
@@ -51,7 +51,15 @@ export interface SummariesScope {
 }
 
 /** The summaries' environment field, as the Sessions list reads it. */
-const ENVIRONMENT_FIELD = 'environment';
+export const ENVIRONMENT_FIELD = 'environment';
+
+/** Only sessions crossing an edge can contribute samples from outside the range. */
+export const crossingSessionsFilter = (start: number, end: number): QueryDslQueryContainer => ({
+  bool: {
+    should: [{ range: { start_time: { lt: start } } }, { range: { end_time: { gt: end } } }],
+    minimum_should_match: 1,
+  },
+});
 
 const applicationClauses = ({
   serviceName,

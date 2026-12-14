@@ -41,7 +41,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', 
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.topPages.subtitle', {
   defaultMessage:
-    'The pages loaded the most, with their load time, web vitals (p75) and JS errors, grouped by route where the app reports one and by URL without its query string otherwise. Select a page to filter the Overview by it.',
+    'Pages with the most loads in the available events, with load time, web vitals (p75) and JS errors. Pages are grouped by route or, if unavailable, by URL without the query string. Select a page to filter the Overview.',
 });
 
 const NO_ROUTE_NOTE = i18n.translate('xpack.digitalExperience.overview.topPages.noRouteNote', {
@@ -58,7 +58,7 @@ const JS_ERRORS_LABEL = i18n.translate('xpack.digitalExperience.overview.topPage
 });
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.topPages.empty', {
-  defaultMessage: 'No page loads in this time range.',
+  defaultMessage: 'No page loads in the available events.',
 });
 
 const NO_SLOS: readonly DigitalExperienceSlo[] = [];

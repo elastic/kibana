@@ -489,6 +489,63 @@ describe('getOtelOverviewKpis', () => {
     };
     const SUMMARIES = { current: CURRENT_SUMMARY, previous: PREVIOUS_SUMMARY };
 
+    const quarter = (summarizedFrom: number | null) => ({
+      indices: LOCAL_INDICES,
+      serviceName: 'storefront-web',
+      start: 100 * DAY,
+      end: 190 * DAY,
+      summaries: { ...reach(190 * DAY), from: 160 * DAY, summarizedFrom },
+    });
+
+    it('compares two retained quarters beyond the rebuild lookback', async () => {
+      const { client, esClient } = setup();
+      mockKpis(client, { summaries: SUMMARIES }, 10 * DAY);
+
+      const kpis = await getOtelOverviewKpis({ esClient, ...quarter(10 * DAY) });
+
+      expect(queriesOf(client).summaries).toHaveLength(2);
+      expect(queriesOf(client).events).toHaveLength(0);
+      expect(kpis.sessions).toEqual({ value: 40, previous: 32, delta: 8 });
+    });
+
+    it('queries only the selected quarter when the previous one is partially retained', async () => {
+      const { client, esClient } = setup();
+      mockKpis(client, { summaries: SUMMARIES }, 10 * DAY);
+
+      const kpis = await getOtelOverviewKpis({ esClient, ...quarter(10 * DAY + 1) });
+
+      expect(queriesOf(client).summaries).toHaveLength(1);
+      expect(queriesOf(client).events).toHaveLength(0);
+      expect(kpis.sessions).toEqual({ value: 40, previous: null, delta: null });
+      expect(kpis.loadTime).toEqual({ value: 2900, previous: null, delta: null });
+      expect(kpis.counts.loadTimeSamples).toBe(100);
+    });
+
+    it.each([null, 100 * DAY + 1])(
+      'uses events when the current quarter is not covered (summarizedFrom: %s)',
+      async (summarizedFrom) => {
+        const { client, esClient } = setup();
+        mockKpis(client, { summaries: SUMMARIES }, 10 * DAY);
+
+        await getOtelOverviewKpis({ esClient, ...quarter(summarizedFrom) });
+
+        expect(queriesOf(client).summaries).toHaveLength(0);
+        expect(queriesOf(client).events).toHaveLength(4);
+      }
+    );
+
+    it('still checks crossing sessions when only the current quarter is retained', async () => {
+      const { client, esClient } = setup();
+      mockKpis(client, {
+        summaries: { current: { ...CURRENT_SUMMARY, crossing_page_loads: 3 } },
+      });
+
+      await getOtelOverviewKpis({ esClient, ...quarter(100 * DAY) });
+
+      expect(queriesOf(client).summaries).toHaveLength(1);
+      expect(queriesOf(client).events).toHaveLength(4);
+    });
+
     it('reads every KPI from the summaries, with no events query', async () => {
       const { client, esClient } = setup();
       mockKpis(client, { summaries: SUMMARIES }, DAY);

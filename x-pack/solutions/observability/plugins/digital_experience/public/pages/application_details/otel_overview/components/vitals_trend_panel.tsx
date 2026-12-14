@@ -18,9 +18,12 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { getDateRange } from '@kbn/timerange';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../../common/core_web_vitals';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
-import { vitalTrendQuery } from '../../../../../common/vitals_trend_esql';
+import { getHistogramInterval, supportsSessionTrends } from '../../../../../common/histogram';
+import type { ApplicationOverviewResponse } from '../../../../../common/types/overview';
+import { vitalTrendQuery, vitalTrendSummariesQuery } from '../../../../../common/vitals_trend_esql';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useIndices } from '../../../../hooks/use_indices';
 import { useProjectRouting } from '../../../../hooks/use_project_routing';
@@ -41,6 +44,10 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.vitalTrend.title'
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.vitalTrend.subtitle', {
   defaultMessage:
     'The 75th percentile of the vital over the selected range. Below the green band is good, above the red one is poor.',
+});
+
+const ESTIMATE = i18n.translate('xpack.digitalExperience.overview.vitalTrend.estimateDescription', {
+  defaultMessage: 'Estimated from session start times.',
 });
 
 const VITAL_LEGEND = i18n.translate('xpack.digitalExperience.overview.vitalTrend.vitalLegend', {
@@ -68,9 +75,13 @@ const CHART_HEIGHT = 220;
  */
 export function VitalsTrendPanel({
   serviceName,
+  summariesQuery,
+  isSourceLoading,
   lastReloadRequestTime,
 }: {
   serviceName: string;
+  summariesQuery?: ApplicationOverviewResponse['summariesQuery'];
+  isSourceLoading?: boolean;
   /**
    * When the Overview's Refresh was last clicked: a relative range like `now-24h` stays the same
    * strings, so without it the chart would keep its data while the other panels reload.
@@ -93,13 +104,23 @@ export function VitalsTrendPanel({
     CORE_WEB_VITAL.lcp
   );
 
+  const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
+  const wideBuckets = useMemo(() => {
+    const { startDate, endDate } = getDateRange(timeRange);
+    return supportsSessionTrends(getHistogramInterval(startDate, endDate));
+  }, [timeRange]);
+  const canUseSummaries = wideBuckets && !kuery;
+  const scope = canUseSummaries ? summariesQuery : undefined;
   const attributes = useMemo(
     () =>
       vitalTrendAttributes(
         vitalTrendConfig({
           vital,
           title: chartTitle(vital),
-          query: vitalTrendQuery(vital, { serviceName, environment, filters, indices }),
+          query: scope
+            ? vitalTrendSummariesQuery(vital, indices)
+            : vitalTrendQuery(vital, { serviceName, environment, filters, indices }),
+          scope,
           colors: {
             line: euiTheme.colors.vis.euiColorVis0,
             good: euiTheme.colors.success,
@@ -107,10 +128,9 @@ export function VitalsTrendPanel({
           },
         })
       ),
-    [vital, serviceName, environment, filters, indices, euiTheme]
+    [vital, serviceName, environment, filters, indices, euiTheme, scope]
   );
   const query = useMemo(() => ({ language: 'kuery', query: kuery ?? '' }), [kuery]);
-  const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
 
   if (!lens) {
     return null;
@@ -127,7 +147,7 @@ export function VitalsTrendPanel({
               <h2>{TITLE}</h2>
             </EuiTitle>
             <EuiText size="xs" color="subdued">
-              {SUBTITLE}
+              {SUBTITLE} {scope && ESTIMATE}
             </EuiText>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
@@ -142,12 +162,12 @@ export function VitalsTrendPanel({
         </EuiFlexGroup>
         <EuiSpacer size="s" />
         {/* Mounted anew for another vital: the embeddable keeps the title it was mounted with. */}
-        {isIndicesLoading ? (
+        {isIndicesLoading || (isSourceLoading && canUseSummaries) ? (
           <EuiLoadingChart size="l" />
         ) : (
           <EmbeddableComponent
             projectRouting={projectRouting}
-            key={vital}
+            key={`${vital}-${scope ? 'sessions' : 'events'}`}
             id={`digitalExperienceOverviewVitalTrend-${vital}`}
             attributes={attributes}
             timeRange={timeRange}

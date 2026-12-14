@@ -53,6 +53,7 @@ describe('TopPagesPanel', () => {
     renderPanel();
 
     expect(screen.getByRole('heading', { level: 2, name: 'Top pages' })).toBeInTheDocument();
+    expect(screen.getByText(/available events/)).toBeInTheDocument();
     expect(screen.getByText('1,533')).toBeInTheDocument();
     expect(screen.getByText('2.41 s')).toBeInTheDocument();
   });
@@ -182,7 +183,9 @@ describe('TopPagesPanel', () => {
   it('shows the empty state without pages', () => {
     renderPanel([]);
 
-    expect(screen.getByTestId('digitalExperienceOverviewTopPagesEmpty')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewTopPagesEmpty')).toHaveTextContent(
+      'No page loads in the available events.'
+    );
     expect(screen.getByTestId('digitalExperienceOverviewTopPagesDocsLink')).toHaveAttribute(
       'target',
       '_blank'
