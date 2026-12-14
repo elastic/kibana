@@ -794,11 +794,9 @@ describe('EntityDataGrid', () => {
 
       it('shows the count as unknown when the user turns the column on', async () => {
         render(
-          <I18nProvider>
-            <KibanaContextProvider services={createAppServicesMock()}>
-              <StatefulEntityDataGrid entityType={WIDGET_TYPE} list={UNUSABLE_LIST} />
-            </KibanaContextProvider>
-          </I18nProvider>
+          <Providers services={createAppServicesMock()}>
+            <StatefulEntityDataGrid entityType={WIDGET_TYPE} list={UNUSABLE_LIST} />
+          </Providers>
         );
         getColumnSelectorIds();
 
@@ -855,11 +853,9 @@ describe('EntityDataGrid', () => {
 
       const renderStatefulWidgetTable = (list: ListResponse) =>
         render(
-          <I18nProvider>
-            <KibanaContextProvider services={createAppServicesMock()}>
-              <StatefulEntityDataGrid entityType={WIDGET_TYPE} list={list} />
-            </KibanaContextProvider>
-          </I18nProvider>
+          <Providers services={createAppServicesMock()}>
+            <StatefulEntityDataGrid entityType={WIDGET_TYPE} list={list} />
+          </Providers>
         );
 
       /** Clicks a column's header sort action, "Sort" or "Unsort", ascending or descending. */
@@ -1033,11 +1029,9 @@ describe('EntityDataGrid', () => {
 
     it('shows the column again on reset', async () => {
       render(
-        <I18nProvider>
-          <KibanaContextProvider services={createAppServicesMock()}>
-            <StatefulEntityDataGrid entityType={WIDGET_TYPE} list={listWithCounts(COUNTS)} />
-          </KibanaContextProvider>
-        </I18nProvider>
+        <Providers services={createAppServicesMock()}>
+          <StatefulEntityDataGrid entityType={WIDGET_TYPE} list={listWithCounts(COUNTS)} />
+        </Providers>
       );
       const hideColumn = within(openColumnActions(ALERT_COUNT_COLUMN_ID))
         .getAllByRole('button')
