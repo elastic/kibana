@@ -9,7 +9,9 @@ applies_to:
 
 # National Vulnerability Database (NVD) connector [nvd-action-type]
 
-The National Vulnerability Database (NVD) connector looks up vulnerability data in the NVD, the public catalog of Common Vulnerabilities and Exposures (CVE) records that the US National Institute of Standards and Technology (NIST) maintains. Use it to enrich an alert or case with the CVE description, Common Vulnerability Scoring System (CVSS) scores, Common Weakness Enumeration (CWE) weaknesses, affected products, and whether the CVE is in the Known Exploited Vulnerabilities (KEV) catalog of the US Cybersecurity and Infrastructure Security Agency (CISA). The NVD is one public service, so the connector has no host or edition to choose.
+The National Vulnerability Database (NVD) connector looks up vulnerability data in the NVD, the public catalog of Common Vulnerabilities and Exposures (CVE) records that the US National Institute of Standards and Technology (NIST) maintains. The NVD is one public service, so the connector has no host or edition to select.
+
+Use it to enrich an alert or case with the CVE description, Common Vulnerability Scoring System (CVSS) scores, Common Weakness Enumeration (CWE) weaknesses, affected products, and whether the CVE is in the Known Exploited Vulnerabilities (KEV) catalog of the US Cybersecurity and Infrastructure Security Agency (CISA).
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -42,7 +44,7 @@ Authentication
 
 ### Connector networking configuration [nvd-connector-networking-configuration]
 
-Use the [Action configuration settings](https://www.elastic.co/guide/en/kibana/current/action-settings.html) to customize connector networking, such as proxies, certificates, or TLS settings.
+Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings.
 
 ### Test connectors [nvd-connector-test]
 
@@ -53,7 +55,11 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 The NVD connector exposes the following actions:
 
 `getCve`
-:   Gets the NVD records of 1 to 10 CVE IDs, for example `CVE-2021-44228`. Each record has the description, CVSS metrics when NVD has scored the CVE, CWE weaknesses, affected product configurations, references, analysis status (`vulnStatus`), published and last-modified dates, and the KEV fields when the CVE is in the KEV catalog. IDs that NVD doesn't know are listed in `notFound`. The action fails only when NVD knows none of the IDs. Each ID is one request to NVD, so without an API key, look up at most five IDs at a time. If a lookup fails, the action stops, and the error lists the IDs it already looked up and the IDs it didn't try.
+:   Gets the NVD records of 1 to 10 CVE IDs, for example `CVE-2021-44228`. Each record has the description, CVSS metrics when NVD has scored the CVE, CWE weaknesses, affected product configurations, references, analysis status (`vulnStatus`), published and last-modified dates, and the KEV fields when the CVE is in the KEV catalog.
+
+    * IDs that NVD doesn't know are listed in `notFound`. The action fails only when NVD knows none of the IDs.
+    * Each ID is one request to NVD, so without an API key, look up at most five IDs at a time.
+    * If a lookup fails, the action stops, and the error lists the IDs it already looked up and the IDs it didn't try.
 
 `searchCves`
 :   Searches CVE records by keyword, by product with a full Common Platform Enumeration (CPE) name (`cpeName`) or a partial one (`virtualMatchString`), by CVSS v3 or v4 severity, by KEV membership (`hasKev`), or by a published or last-modified date window. The severity filters `cvssV3Severity` and `cvssV4Severity` take the values NVD documents: `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL`. NVD includes rejected CVEs by default. Set `noRejected` to `true` to leave out CVEs with the `Rejected` status. Returns one page of results with `totalResults`, `startIndex`, `resultsPerPage`, and `vulnerabilities`.
