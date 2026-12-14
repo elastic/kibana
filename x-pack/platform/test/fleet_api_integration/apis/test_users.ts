@@ -195,11 +195,108 @@ export const testUsers: {
     username: 'integr_all',
     password: 'changeme',
   },
+  fleet_all_int_all_siem_all: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        siemV2: ['all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_all_int_all_siem_all',
+    password: 'changeme',
+  },
+  // Security write access through sub-feature-aware `minimal_all` (no sub-feature privileges).
+  fleet_all_int_all_siem_minimal_all: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        siemV2: ['minimal_all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_all_int_all_siem_minimal_all',
+    password: 'changeme',
+  },
+  // Security write access through the deprecated legacy `siem` feature.
+  fleet_all_int_all_siem_legacy_all: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        siem: ['all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_all_int_all_siem_legacy_all',
+    password: 'changeme',
+  },
+  // Read-only Security access: must not be allowed to upload security rules.
+  fleet_all_int_all_siem_read: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        siemV2: ['read'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_all_int_all_siem_read',
+    password: 'changeme',
+  },
+  fleet_all_int_all_assistant_all: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        securitySolutionAssistant: ['all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_all_int_all_assistant_all',
+    password: 'changeme',
+  },
+  fleet_all_int_all_siem_all_ml_all: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        siemV2: ['all'],
+        ml: ['all'],
+      },
+      spaces: ['*'],
+    },
+    username: 'fleet_all_int_all_siem_all_ml_all',
+    password: 'changeme',
+  },
+  // Has SIEM only in the default Space — used to verify that uploading into a Space
+  // where the caller lacks the gated-asset privilege is rejected even when the same user holds
+  // the privilege in the primary (default) Space.
+  fleet_all_int_all_siem_default_only: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+        siemV2: ['all'],
+      },
+      spaces: ['default'],
+    },
+    username: 'fleet_all_int_all_siem_default_only',
+    password: 'changeme',
+  },
 };
+
+const DEFAULT_SPACE_ONLY_ROLES = new Set([
+  'fleet_all_int_all_default_space_only',
+  'fleet_all_int_all_siem_default_only',
+]);
 
 export const setupTestUsers = async (security: SecurityService, spaceAwarenessEnabled = false) => {
   for (const roleName in testUsers) {
-    if (!spaceAwarenessEnabled && roleName === 'fleet_all_int_all_default_space_only') {
+    // fleetv2 privileges can only be restricted to specific spaces when space awareness is on.
+    if (!spaceAwarenessEnabled && DEFAULT_SPACE_ONLY_ROLES.has(roleName)) {
       continue;
     }
     if (Object.hasOwn(testUsers, roleName)) {
