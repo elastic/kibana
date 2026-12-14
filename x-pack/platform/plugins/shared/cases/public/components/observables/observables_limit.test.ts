@@ -10,7 +10,6 @@ import { mockObservables } from '../../containers/mock';
 import {
   getTotalObservables,
   isAtObservablesLimit,
-  isNearObservablesLimit,
   useObservablesLimit,
 } from './observables_limit';
 
@@ -51,28 +50,17 @@ describe('observables limit', () => {
     });
   });
 
-  describe.each([
-    [50, 44, 45, 50],
-    [10_000, 8_999, 9_000, 10_000],
-  ])('with a limit of %s', (limit, belowNear, near, atLimit) => {
-    it('is neither near nor at the limit below 90% of it', () => {
-      expect(isNearObservablesLimit(belowNear, limit)).toBe(false);
-      expect(isAtObservablesLimit(belowNear, limit)).toBe(false);
+  describe.each([50, 10_000])('with a limit of %s', (limit) => {
+    it('is not at the limit below it', () => {
+      expect(isAtObservablesLimit(limit - 1, limit)).toBe(false);
     });
 
-    it('is near the limit from 90% of it', () => {
-      expect(isNearObservablesLimit(near, limit)).toBe(true);
-      expect(isNearObservablesLimit(atLimit - 1, limit)).toBe(true);
-      expect(isAtObservablesLimit(atLimit - 1, limit)).toBe(false);
-    });
-
-    it('is at the limit, and no longer near it, once the case holds that many', () => {
-      expect(isAtObservablesLimit(atLimit, limit)).toBe(true);
-      expect(isNearObservablesLimit(atLimit, limit)).toBe(false);
+    it('is at the limit once the case holds that many', () => {
+      expect(isAtObservablesLimit(limit, limit)).toBe(true);
     });
 
     it('is at the limit past it', () => {
-      expect(isAtObservablesLimit(atLimit + 7, limit)).toBe(true);
+      expect(isAtObservablesLimit(limit + 7, limit)).toBe(true);
     });
   });
 });

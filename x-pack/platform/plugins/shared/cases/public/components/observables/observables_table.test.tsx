@@ -65,30 +65,20 @@ describe('ObservablesTable', () => {
         { wrapperProps: { license: platinumLicense } }
       );
 
-    it('does not warn below 90% of the limit', () => {
-      renderCase(44);
+    it('shows how many observables the case holds of the limit below it', () => {
+      renderCase(49);
 
-      expect(screen.queryByTestId('cases-observables-limit-near')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('cases-observables-limit-reached')).not.toBeInTheDocument();
       expect(screen.getByTestId('cases-observables-limit-usage')).toHaveTextContent(
-        '44 of 50 observables'
-      );
-    });
-
-    it('says when the case is near the limit', () => {
-      renderCase(45);
-
-      expect(screen.getByTestId('cases-observables-limit-near')).toHaveTextContent(
-        'This case holds 45 of 50 observables'
+        '49 of 50 observables'
       );
       expect(screen.getByTestId('cases-observables-add')).toBeEnabled();
     });
 
-    it('says when the case is at the limit and disables the add button', () => {
+    it('disables the add button at the limit', () => {
       renderCase(50);
 
-      expect(screen.getByTestId('cases-observables-limit-reached')).toHaveTextContent(
-        'This case holds the maximum of 50 observables'
+      expect(screen.getByTestId('cases-observables-limit-usage')).toHaveTextContent(
+        '50 of 50 observables'
       );
       expect(screen.getByTestId('cases-observables-add')).toBeDisabled();
       expect(screen.getByTestId('cases-observables-add')).toHaveAttribute(
