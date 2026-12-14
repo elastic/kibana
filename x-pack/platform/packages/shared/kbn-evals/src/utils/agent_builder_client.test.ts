@@ -196,51 +196,144 @@ describe('createAgentBuilderClient', () => {
       ),
       { status: 409 }
     );
+    const round = {
+      input: { message: 'follow up' },
+      status: 'completed',
+      steps: [{ type: 'tool_call', tool_id: 't1' }],
+      trace_id: ['trace-a', 'trace-b'],
+      model_usage: { input_tokens: 3, output_tokens: 2 },
+      response: { message: 'done' },
+    };
+    const earlierRound = {
+      input: { message: 'earlier turn' },
+      status: 'completed',
+      steps: [],
+      response: { message: 'old answer' },
+    };
+    const converseCalls = () =>
+      (http.fetch.mock.calls as unknown as Array<[string]>).filter(
+        ([path]) => path === '/api/agent_builder/converse'
+      );
 
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());
 
     it('waits for the in-flight round instead of sending the turn again', async () => {
-      const round = {
-        steps: [{ type: 'tool_call', tool_id: 't1' }],
-        trace_id: ['trace-a', 'trace-b'],
-        model_usage: { input_tokens: 3, output_tokens: 2 },
-        response: { message: 'done' },
-      };
       http.fetch
         .mockRejectedValueOnce(new Error('fetch failed'))
         .mockRejectedValueOnce(busyError)
-        .mockResolvedValueOnce({ rounds: [round], active_execution: { execution_id: 'e1' } })
-        .mockResolvedValueOnce({ rounds: [round] });
+        .mockResolvedValueOnce({
+          rounds: [earlierRound, round],
+          active_execution: { execution_id: 'e1' },
+        })
+        .mockResolvedValueOnce({ rounds: [earlierRound, round] });
 
       const pending = client.converse({
         agentId: 'my-agent',
         input: 'follow up',
         conversationId: 'conv-1',
       });
-      await jest.runAllTimersAsync();
+      await Promise.all([
+        expect(pending).resolves.toEqual({
+          message: 'done',
+          steps: round.steps,
+          structuredOutput: undefined,
+          conversationId: 'conv-1',
+          traceId: 'trace-b',
+          prompts: [],
+          tokensUsed: { prompt: 3, completion: 2, total: 5, cached: undefined },
+        }),
+        jest.runAllTimersAsync(),
+      ]);
+      expect(converseCalls()).toHaveLength(2);
+    });
 
-      await expect(pending).resolves.toEqual({
-        message: 'done',
-        steps: round.steps,
-        structuredOutput: undefined,
+    it('re-sends the turn when the lock is released but no round answers it', async () => {
+      // The earlier attempt died without persisting a round: the last round is the previous
+      // turn's, and returning it would score a stale answer as this turn's.
+      http.fetch
+        .mockRejectedValueOnce(busyError)
+        .mockResolvedValueOnce({ rounds: [earlierRound] })
+        .mockResolvedValueOnce({ response: { message: 'fresh' } });
+
+      const pending = client.converse({
+        agentId: 'my-agent',
+        input: 'follow up',
         conversationId: 'conv-1',
-        traceId: 'trace-b',
-        prompts: [],
-        tokensUsed: { prompt: 3, completion: 2, total: 5, cached: undefined },
       });
-      const calls = http.fetch.mock.calls as unknown as Array<[string, unknown]>;
-      const converseCalls = calls.filter(([path]) => path === '/api/agent_builder/converse');
-      expect(converseCalls).toHaveLength(2);
+      await Promise.all([
+        expect(pending).resolves.toMatchObject({ message: 'fresh' }),
+        jest.runAllTimersAsync(),
+      ]);
+      expect(converseCalls()).toHaveLength(2);
+    });
+
+    it('re-sends the turn when the lock is released and its round never completed', async () => {
+      http.fetch
+        .mockRejectedValueOnce(busyError)
+        .mockResolvedValueOnce({
+          rounds: [earlierRound, { ...round, status: 'in_progress', response: undefined }],
+        })
+        .mockResolvedValueOnce({ response: { message: 'fresh' } });
+
+      const pending = client.converse({
+        agentId: 'my-agent',
+        input: 'follow up',
+        conversationId: 'conv-1',
+      });
+      await Promise.all([
+        expect(pending).resolves.toMatchObject({ message: 'fresh' }),
+        jest.runAllTimersAsync(),
+      ]);
+      expect(converseCalls()).toHaveLength(2);
+    });
+
+    it('treats a finished execution as released even when the lock is still set', async () => {
+      // The server ignores a lock whose execution has ended; a client that only looks at
+      // `active_execution` would wait on it until the deadline.
+      http.fetch.mockRejectedValueOnce(busyError).mockResolvedValueOnce({
+        rounds: [earlierRound, round],
+        active_execution: { execution_id: 'e1' },
+        execution: { status: 'completed' },
+      });
+
+      const pending = client.converse({
+        agentId: 'my-agent',
+        input: 'follow up',
+        conversationId: 'conv-1',
+      });
+      await Promise.all([
+        expect(pending).resolves.toMatchObject({ message: 'done' }),
+        jest.runAllTimersAsync(),
+      ]);
+      expect(converseCalls()).toHaveLength(1);
+    });
+
+    it('fails once, without re-sending the turn, when the busy wait times out', async () => {
+      http.fetch.mockImplementation(async (path: unknown) =>
+        path === '/api/agent_builder/converse'
+          ? Promise.reject(busyError)
+          : { rounds: [earlierRound], active_execution: { execution_id: 'e1' } }
+      );
+
+      const pending = client.converse({
+        agentId: 'my-agent',
+        input: 'follow up',
+        conversationId: 'conv-1',
+      });
+      await Promise.all([
+        expect(pending).rejects.toThrow('Conversation conv-1 was still busy after 15 minutes'),
+        jest.runAllTimersAsync(),
+      ]);
+
+      expect(converseCalls()).toHaveLength(1);
     });
 
     it('rethrows conversationBusy when the turn starts a new conversation', async () => {
       http.fetch.mockRejectedValue(busyError);
 
       const pending = client.converse({ agentId: 'my-agent', input: 'question' });
-      const assertion = expect(pending).rejects.toBe(busyError);
-      await jest.runAllTimersAsync();
-      await assertion;
+      await Promise.all([expect(pending).rejects.toBe(busyError), jest.runAllTimersAsync()]);
 
       expect(http.fetch).not.toHaveBeenCalledWith(
         expect.stringContaining('/api/agent_builder/conversations/'),

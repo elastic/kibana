@@ -88,6 +88,8 @@ interface AgentBuilderConverseApiResponse {
 }
 
 interface PersistedRound {
+  input?: { message?: string };
+  status?: string;
   steps?: ConverseStep[];
   trace_id?: string | string[];
   model_usage?: RoundModelUsage;
@@ -97,8 +99,15 @@ interface PersistedRound {
 
 interface PersistedConversation {
   rounds?: PersistedRound[];
+  /** The run lock. The server ignores it once `execution` has ended, so read both. */
   active_execution?: unknown;
+  execution?: { status?: string };
 }
+
+const ENDED_EXECUTION_STATUSES = new Set(['completed', 'failed', 'aborted']);
+
+const isLockReleased = ({ active_execution: lock, execution }: PersistedConversation): boolean =>
+  !lock || (execution?.status !== undefined && ENDED_EXECUTION_STATUSES.has(execution.status));
 
 const RETRIES = 2;
 const MIN_TIMEOUT_MS = 2000;
@@ -214,35 +223,61 @@ export function createAgentBuilderClient({
         log.warning(
           `[AgentBuilderClient] converse(${agentId}): conversation ${conversationId} is busy with an earlier attempt of this turn; waiting for it to finish`
         );
-        return awaitInFlightRound(conversationId);
+        return awaitInFlightRound({ conversationId, input, promptResponses });
       }
     };
 
     return retryOnFail(`converse(${agentId})`, callOrAwaitInFlightRound);
   };
 
-  const awaitInFlightRound = async (
-    conversationId: string
-  ): Promise<AgentBuilderClientResponse> => {
+  /**
+   * Polls the conversation until its run lock is released, then returns the round that answers
+   * this turn. A released lock with no completed round for the turn means the earlier attempt
+   * died, so the error is a plain one and `retryOnFail` re-sends the turn. A wait that reaches
+   * the deadline is not retried: another attempt would only queue behind the same lock.
+   */
+  const awaitInFlightRound = async ({
+    conversationId,
+    input,
+    promptResponses,
+  }: {
+    conversationId: string;
+    input?: string;
+    promptResponses?: Record<string, unknown>;
+  }): Promise<AgentBuilderClientResponse> => {
     const deadline = Date.now() + BUSY_WAIT_TIMEOUT_MS;
     while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, BUSY_POLL_INTERVAL_MS));
       const conversation = await getConversation<PersistedConversation>(conversationId);
-      const round = conversation.rounds?.at(-1);
-      if (!conversation.active_execution && round) {
-        return {
-          message: round.response?.message ?? '',
-          steps: round.steps ?? [],
-          structuredOutput: round.response?.structured_output,
-          conversationId,
-          traceId: lastTraceId(round.trace_id),
-          prompts: round.pending_prompts ?? [],
-          tokensUsed: toTokensUsed(round.model_usage),
-        };
+      if (!isLockReleased(conversation)) {
+        continue;
       }
+      const rounds = conversation.rounds ?? [];
+      // A prompt answer resumes the latest round; a message starts one that carries it as input.
+      const round = promptResponses
+        ? rounds.at(-1)
+        : rounds.findLast((candidate) => candidate.input?.message === input);
+      if (!round || round.status === 'in_progress') {
+        throw new Error(
+          `Conversation ${conversationId} released its lock without completing a round for this turn`
+        );
+      }
+      return {
+        message: round.response?.message ?? '',
+        steps: round.steps ?? [],
+        structuredOutput: round.response?.structured_output,
+        conversationId,
+        traceId: lastTraceId(round.trace_id),
+        prompts: round.pending_prompts ?? [],
+        tokensUsed: toTokensUsed(round.model_usage),
+      };
     }
-    throw new Error(
-      `Conversation ${conversationId} was still busy after ${BUSY_WAIT_TIMEOUT_MS / 60_000} minutes`
+    throw new pRetry.AbortError(
+      new Error(
+        `Conversation ${conversationId} was still busy after ${
+          BUSY_WAIT_TIMEOUT_MS / 60_000
+        } minutes`
+      )
     );
   };
 
