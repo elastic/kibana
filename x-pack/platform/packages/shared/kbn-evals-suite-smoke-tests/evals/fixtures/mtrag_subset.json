@@ -1,0 +1,118 @@
+{
+  "source": "MT-RAG benchmark, mtrag-human/conversations/conversations.json (https://github.com/IBM/mt-rag-benchmark), Apache License 2.0. Passages come from the ClapNQ corpus, derived from Wikipedia (CC BY-SA). Each conversation keeps its first three turns and the passages annotators marked relevant to them.",
+  "conversations": [
+    {
+      "id": "mtrag-46",
+      "domain": "clapnq",
+      "passages": [
+        {
+          "id": "815546445_881-1363-0-482",
+          "title": "A Child's Garden of Verses",
+          "text": "A Child's Garden of Verses\nA Child 's Garden of Verses is a collection of poetry for children about darkness and solitude by the Scottish author Robert Louis Stevenson . The collection first appeared in 1885 under the title Penny Whistles , but has been reprinted many times , often in illustrated versions . It contains about 65 poems including the cherished classics `` Foreign Children , '' `` The Lamplighter , '' `` The Land of Counterpane , '' `` Bed in Summer , '' `` My Shadow '' and `` The Swing . ''"
+        },
+        {
+          "id": "815546445_1364-1547-0-183",
+          "title": "A Child's Garden of Verses",
+          "text": "A Child's Garden of Verses\nThe classical scholar Terrot Reaveley Glover published a translation of the poems into Latin in 1922 under the title Carmina non prius audita de ludis et hortis virginibus puerisque ."
+        },
+        {
+          "id": "815546445_2827-3534-0-705",
+          "title": "A Child's Garden of Verses",
+          "text": "A Child's Garden of Verses\nDisneyland Record released a LP record of the poems set to music . Gwyn Conger wrote the music which was performed by Francis Archer and Beverly Gile . The Italian composer Carlo Deri composed , in 2005 , a song for voice and piano , The Unseen Playmate , on Stevenson 's poem . This song is also included in Deri 's one - act opera Markheim ( 2008 ) . The contemporary Lithuanian composer Giedrius Alkauskas ( b . 1978 ) arranged five poems -- `` The Wind '' ( two alternative arrangements ) , `` Rain '' , `` Singing '' , `` Marching Song '' , and `` At the Sea - side '' -- as a six - song cycle , `` A Child 's Garden of Songs '' , for mezzo - soprano , piano , and trumpet in B ♭ , released in 2014 ."
+        },
+        {
+          "id": "815546445_1737-2410-0-673",
+          "title": "A Child's Garden of Verses",
+          "text": "A Child's Garden of Verses\nTo Alison Cunningham Bed in Summer A Thought At the Sea - side Young Night Thought Whole Duty of Children Rain Pirate Story ( poem ) Foreign Lands Windy Nights Travelling Singing Looking Forward A Good Play Where Go the Boats ? Auntie 's Skirts The Land of Counterpane The Land of Nod My Shadow System A Good Boy Escape at Bedtime Marching Song The Cow Happy Thought The Wind Keepsake Mill Good and Bad Children Foreign Children The Sun 's Travels The Lamplighter My Bed is a Boat The Moon The Swing Time to Rise Looking - glass River Fairy Bread From a Railway Carriage Winter - time The Hayloft Farewell to the Farm Northwest Passage : Good Night , Shadow March , In Port"
+        }
+      ],
+      "turns": [
+        {
+          "user": "robert louis stevenson a child's garden of verses",
+          "agent": "Robert Louis Stevenson is the author of A Child's Garden of Verses, a collection of poetry for children about darkness and solitude. The collection was first published in 1885 under the title Penny Whistles and contains about 65 poems, including classics such as \"Foreign Children,\" \"The Lamplighter,\" \"The Land of Counterpane,\" \"Bed in Summer,\" \"My Shadow,\" and \"The Swing.\"",
+          "multi_turn": [
+            "N/A"
+          ]
+        },
+        {
+          "user": "is a child's garden of verses only in English?",
+          "agent": "No, A Child's Garden of Verses is not only in English. It has been translated into Latin by Terrot Reaveley Glover in 1922 under the title Carmina non prius audita de ludis et hortis virginibus puerisque.",
+          "multi_turn": [
+            "Follow-up"
+          ]
+        },
+        {
+          "user": "what are the contents of a child's garden of verses",
+          "agent": "Here are the contents of the a child's garden of verses: * Foreign Children * The Lamplighter * The Land of Counterpane * Bed in Summer * My Shadow * The Swing * The Land of Nod * My Bed is a Boat * The Moon * Time to Rise * Looking-glass River * Winter-time * The Hayloft * Farewell to the Farm * Northwest Passage: Good Night, Shadow March, In Port.",
+          "multi_turn": [
+            "Follow-up"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mtrag-71",
+      "domain": "clapnq",
+      "passages": [
+        {
+          "id": "834226571_4749-5081-0-332",
+          "title": "Storm drain",
+          "text": "Storm drain\nSome of the heavier sediment and small objects may settle in a catchbasin , or sump , which lies immediately below the outlet , where water from the top of the catchbasin reservoir overflows into the sewer proper . The catchbasin serves much the same function as the `` trap '' in household wastewater plumbing in trapping objects ."
+        },
+        {
+          "id": "834226571_7232-7729-0-497",
+          "title": "Storm drain",
+          "text": "Storm drain\nMost drains have a single large exit at their point of discharge ( often covered by a grating ) into a canal , river , lake , reservoir , sea or ocean . Other than catchbasins , typically there are no treatment facilities in the piping system . Small storm drains may discharge into individual dry wells . Storm drains may be interconnected using slotted pipe , to make a larger dry well system . Storm drains may discharge into man - made excavations known as recharge basins or retention ponds ."
+        },
+        {
+          "id": "834226571_6342-6558-0-216",
+          "title": "Storm drain",
+          "text": "Storm drain\nCatchbasins act as a first - line pretreatment for other treatment practices , such as retention basins , by capturing large sediments and street litter from urban runoff before it enters the storm drainage pipes . A"
+        },
+        {
+          "id": "834226571_5082-5403-0-321",
+          "title": "Storm drain",
+          "text": "Storm drain\nIn the United States , unlike the plumbing trap , the catchbasin does not necessarily prevent sewer gases such as hydrogen sulfide and methane from escaping . However , in the United Kingdom , where they are called gully pots , they are designed as true water - filled traps and do block the egress of gases and rodents ."
+        },
+        {
+          "id": "834226571_6020-6341-0-321",
+          "title": "Storm drain",
+          "text": "Storm drain\nThe performance of catchbasins at removing sediment and other pollutants depends on the design of the catchbasin ( for example , the size of the sump ) , and on routine maintenance to retain the storage available in the sump to capture sediment . Municipalities typically have large vacuum trucks that perform this task ."
+        },
+        {
+          "id": "834226571_11488-12059-0-571",
+          "title": "Storm drain",
+          "text": "Storm drain\nCatch basins are commonly designed with a sump area below the outlet pipe level which is a reservoir for water and debris to help prevent the pipe from clogging . Unless they are constructed with permeable bottoms to allow water to infiltrate into the underlying soil , this subterranean basin can become a perfect mosquito breeding area because it is cool , dark , and retains stagnant water for long periods of time . Combined with standard grates which have holes large enough for mosquitoes to enter and leave the basin , this is a major problem in mosquito control ."
+        },
+        {
+          "id": "834226571_12060-12659-0-599",
+          "title": "Storm drain",
+          "text": "Storm drain\nBasins can be filled with concrete up to the pipe level to prevent this reservoir from forming . Without proper maintenance , the functionality of the basin is questionable , as these catch basins are most commonly not cleaned annually as is needed to make them perform as designed . The trapping of debris serves no purpose because once filled they operate as if no basins were present , but continue to allow a shallow area of water retention for the breeding of mosquito . Moreover , even if cleaned and maintained , the water reservoir remains filled , accommodating the breeding of mosquitoes ."
+        }
+      ],
+      "turns": [
+        {
+          "user": "where does water go after it enters a storm drain",
+          "agent": "The water that enters a storm drain like some of the heavier sediment and small objects may settle in a catchbasin , or sump , which lies immediately below the outlet , where water from the top of the catchbasin reservoir overflows into the sewer proper . Most drains have a single large exit at their point of discharge ( often covered by a grating ) into a canal , river , lake , reservoir , sea or ocean . Storm drains may discharge into man - made excavations known as recharge basins or retention ponds .",
+          "multi_turn": [
+            "N/A"
+          ]
+        },
+        {
+          "user": "What is a catchbasin and how they are designed?",
+          "agent": "A catchbasin is a component in a storm drain system that serves as a first-line pretreatment for other treatment practices. It functions similarly to the trap in household wastewater plumbing by capturing large sediments and street litter from urban runoff before it enters the storm drainage pipes. It is designed with a single large exit at its point of discharge, often covered by a grating, and lies immediately below the outlet of the storm drain. Water from the top of the catchbasin reservoir overflows into the sewer proper, and most catchbasins are connected to a piping system that leads to a canal, river, lake, reservoir, sea, or ocean.  Unlike the plumbing trap , the catchbasin does not necessarily prevent sewer gases such as hydrogen sulfide and methane from escaping. Its performance at removing sediment and other pollutants depends on the design of the catchbasin ( for example , the size of the sump ) , and on routine maintenance to retain the storage available in the sump to capture sediment . Some  catch basins are also commonly designed with a sump area below the outlet pipe level which is a reservoir for water and debris to help prevent the pipe from clogging",
+          "multi_turn": [
+            "Follow-up"
+          ]
+        },
+        {
+          "user": "Does the basin really capture the litter  and debris from the water from the streets, roads, roofs?",
+          "agent": "As I mentioned before the are commonly designed to capture large sediments and street litter from urban runoff before it enters the storm drainage pipes. However its  functionality is questionable , as these catch basins are most commonly not cleaned annually as is needed to make them perform as designed . The trapping of debris serves no purpose because once filled they operate as if no basins were present , but continue to allow a shallow area of water retention for the breeding of mosquito since it is cool , dark , and retains stagnant water for long periods of time . Combined with standard grates which have holes large enough for mosquitoes to enter and leave the basin , this is a major problem in mosquito control .  . Moreover , even if cleaned and maintained , the water reservoir remains filled , accommodating the breeding of mosquitoes .",
+          "multi_turn": [
+            "Follow-up"
+          ]
+        }
+      ]
+    }
+  ]
+}

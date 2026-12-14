@@ -126,7 +126,18 @@ export type {
   StartConversationParams,
 } from './src/conversation';
 export type { DefaultEvaluators, EvaluatorKind, ReportDisplayOptions } from './src/types';
-export type { Direction } from '@kbn/evals-common';
+export type {
+  Direction,
+  EvaluatorScope,
+  EvaluatorScopeConfig,
+  MultiTurnExampleInput,
+  MultiTurnExampleOutput,
+  RunKey,
+  Transcript,
+  TranscriptConversation,
+  TranscriptFailure,
+  TranscriptTurn,
+} from '@kbn/evals-common';
 export type { EvaluationCriterion, EvaluationCriterionStructured } from './src/evaluators/criteria';
 export { createCriteriaEvaluator } from './src/evaluators/criteria';
 export { withScope } from './src/evaluators/with_scope';
