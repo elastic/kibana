@@ -1,5 +1,5 @@
 {
-  "sha1": "5f15b6d0cf59a3dfc6d310093e5664acdaa8b125",
+  "sha1": "5a38deafd447aa4c2c94362e5edf2a15ddfb7cb3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -152,8 +152,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
-        "line": 22,
-        "column": 13
+        "line": 34,
+        "column": 1
       }
     },
     {
@@ -166,8 +166,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
-        "line": 34,
-        "column": 11
+        "line": 47,
+        "column": 76
       }
     },
     {
@@ -180,13 +180,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
-        "line": 54,
-        "column": 61
+        "line": 69,
+        "column": 23
       }
     },
     {
-      "id": "74bcf4992516272-3f4d58fd6459248",
-      "title": "Digital Experience errors API groups the missing and empty stack traces of a type together",
+      "id": "74bcf4992516272-66060416accdf07",
+      "title": "Digital Experience errors API groups the missing and empty stack traces of a type and message together",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -194,8 +194,50 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
-        "line": 75,
-        "column": 22
+        "line": 88,
+        "column": 14
+      }
+    },
+    {
+      "id": "74bcf4992516272-824db68266695ee",
+      "title": "Digital Experience errors API groups one bug thrown from other builds and browsers, and falls back to the message",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
+        "line": 113,
+        "column": 19
+      }
+    },
+    {
+      "id": "74bcf4992516272-de219b357756f5e",
+      "title": "Digital Experience errors API groups a stored key with computed keys for stale, empty and missing fingerprints",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
+        "line": 127,
+        "column": 18
+      }
+    },
+    {
+      "id": "74bcf4992516272-b539de39b6a4481",
+      "title": "Digital Experience errors API gives every error the fingerprint of the rules, as Elasticsearch computes it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
+        "line": 149,
+        "column": 5
       }
     },
     {
@@ -208,8 +250,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/errors.spec.ts",
-        "line": 93,
-        "column": 14
+        "line": 169,
+        "column": 25
       }
     },
     {
@@ -1663,7 +1705,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/global.teardown.ts",
-        "line": 16,
+        "line": 17,
         "column": 35
       }
     },
@@ -1678,7 +1720,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/global.teardown.ts",
-        "line": 44,
+        "line": 47,
         "column": 10
       }
     }
