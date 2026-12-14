@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/core/server';
 import type { ApplicationNetworkResponse } from '../../../../common/types/network';
 import { sortEnvironments } from '../../../lib/helpers/environment';
 import { pickerEnvironments } from '../../../lib/otel/environments';
@@ -15,12 +16,22 @@ import {
 } from '../constants';
 import { httpRequestsSearch, resourcesSearch } from './search_requests';
 import { toHttpRequests, toSlowestResources } from './to_network';
+import { withBackendSpans } from './with_backend_spans';
 
-/** The HTTP requests and slowest resources of one EDOT Browser application, for its Network tab. */
+/**
+ * The HTTP requests and slowest resources of one EDOT Browser application, for its Network tab,
+ * the requests with the backend spans of their sample traces counted.
+ */
 export const getOtelNetwork = async ({
   esClient,
+  getBackendIndices,
+  logger,
   ...searchParams
-}: ApplicationSearch): Promise<ApplicationNetworkResponse> => {
+}: ApplicationSearch & {
+  /** The indices backend spans are in, read only when a request has a trace. */
+  getBackendIndices: () => Promise<string>;
+  logger: Logger;
+}): Promise<ApplicationNetworkResponse> => {
   const [{ aggregations: resources }, { aggregations: requests }] = await Promise.all([
     esClient.search(NETWORK_RESOURCES_SEARCH_SPAN_NAME, resourcesSearch(searchParams)),
     esClient.search(NETWORK_HTTP_REQUESTS_SEARCH_SPAN_NAME, httpRequestsSearch(searchParams)),
@@ -28,7 +39,11 @@ export const getOtelNetwork = async ({
 
   return {
     serviceName: searchParams.serviceName,
-    httpRequests: toHttpRequests(requests),
+    httpRequests: await withBackendSpans(toHttpRequests(requests), {
+      esClient,
+      getBackendIndices,
+      logger,
+    }),
     slowestResources: toSlowestResources(resources),
     // Browser logs and client spans can each hold an environment the other lacks.
     environments: sortEnvironments([

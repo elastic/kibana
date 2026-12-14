@@ -9,20 +9,20 @@ import type { JsonValue } from '@kbn/utility-types';
 import type {
   EsWorkflowExecution,
   EsWorkflowStepExecution,
-  SerializedError,
   StackFrame,
   WorkflowTokenUsage,
 } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { GraphNodeUnion } from '@kbn/workflows/graph';
-import { ExecutionError } from '@kbn/workflows/server';
+import { ExecutionError, executionIoId } from '@kbn/workflows/server';
 import { buildStepIoContextId } from './parallel_branch_scope';
 import type { StepIoBatchValue, StepIoService } from './step_io_service';
 import type { WorkflowContextManager } from './workflow_context_manager';
 import type { WorkflowExecutionState } from './workflow_execution_state';
 import type { RuntimeGraphView } from './workflow_runtime_graph';
 import { WorkflowScopeStack } from './workflow_scope_stack';
-import { STEP_SIZE_LIMIT_EXCEEDED, toExecutionError } from '../step/errors';
+import { SecretScrubbingError } from '../secrets/secret_scrubber';
+import { safeOutputSize, STEP_SIZE_LIMIT_EXCEEDED, toExecutionError } from '../step/errors';
 import { extractConnectorId, extractTokenUsage, parseDuration, renderDuration } from '../utils';
 
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
@@ -160,33 +160,23 @@ export class StepExecutionRuntime {
     return this.readCurrent('output');
   }
 
-  /** Reads this step's error. A missing step execution returns `undefined`. */
-  public async getCurrentStepError(): Promise<ExecutionError | undefined> {
-    const error = await this.readCurrent('error');
-    if (error == null || typeof error !== 'object') {
-      return undefined;
-    }
-    return new ExecutionError(error as SerializedError);
+  /** Reads this step's error from the step execution. A missing step execution returns `undefined`. */
+  public getCurrentStepError(): ExecutionError | undefined {
+    return this.stepExecution?.error ? new ExecutionError(this.stepExecution.error) : undefined;
   }
 
   private stepIoContextId(): string {
     return buildStepIoContextId(this.node.stepId, this.stackFrames);
   }
 
-  private async readCurrent(
-    type: 'input' | 'output' | 'error'
-  ): Promise<StepIoBatchValue | undefined> {
+  private async readCurrent(type: 'input' | 'output'): Promise<StepIoBatchValue | undefined> {
     if (!this.stepExecutionExists()) {
       return undefined;
     }
-    const values = await this.stepIoService.readBatch({
-      type,
-      refs: [{ executionId: this.stepExecutionId, contextId: this.stepIoContextId() }],
-    });
-    if (!values.has(this.stepExecutionId)) {
-      return undefined;
-    }
-    return values.get(this.stepExecutionId);
+    const values = await this.stepIoService.readBatch([
+      { executionId: this.stepExecutionId, contextId: this.stepIoContextId(), type },
+    ]);
+    return values.get(executionIoId(type, this.stepExecutionId));
   }
 
   public getCurrentStepState(): Record<string, unknown> | undefined {
@@ -224,12 +214,18 @@ export class StepExecutionRuntime {
   }
 
   public setInput(input: Record<string, unknown>): void {
-    this.stepIoService.write({
+    const inputDoc = this.stepIoService.write({
       executionId: this.stepExecutionId,
       contextId: this.stepIoContextId(),
       type: 'input',
-      value: input as JsonValue,
+      value: this.scrubSecrets(input) as JsonValue,
     });
+    this.workflowExecutionState.upsertStep({
+      id: this.stepExecutionId,
+      inputId: inputDoc.id,
+      inputSize: inputDoc.size,
+    });
+
     if (this.isInputRecorded) {
       return;
     }
@@ -276,27 +272,36 @@ export class StepExecutionRuntime {
    *   step has no output to size.
    */
   public finishStep(stepOutput?: unknown, sizeBytes?: number): void {
+    // Before anything is saved: an output that cannot be checked fails the step.
+    const output = this.scrubSecrets(stepOutput);
+    // A mask can be longer or shorter than the value it replaces.
+    const outputSize =
+      sizeBytes !== undefined && output !== stepOutput
+        ? (safeOutputSize(output) ?? undefined)
+        : sizeBytes;
     const startedStepExecution = this.workflowExecutionState.getStepExecution(this.stepExecutionId);
     const finishedAt = new Date().toISOString();
     const executionTimeMs = startedStepExecution?.startedAt
       ? new Date(finishedAt).getTime() - new Date(startedStepExecution.startedAt).getTime()
       : undefined;
 
-    const usage = this.recordTokenUsage(stepOutput);
+    const usage = this.recordTokenUsage(output);
 
+    const outputDoc = this.stepIoService.write({
+      executionId: this.stepExecutionId,
+      contextId: this.stepIoContextId(),
+      type: 'output',
+      value: (output ?? null) as JsonValue | null,
+      sizeBytes: outputSize,
+    });
     this.workflowExecutionState.upsertStep({
       id: this.stepExecutionId,
       status: ExecutionStatus.COMPLETED,
       finishedAt,
       ...(usage ? { usage } : {}),
       ...(executionTimeMs !== undefined ? { executionTimeMs } : {}),
-    });
-    this.stepIoService.write({
-      executionId: this.stepExecutionId,
-      contextId: this.stepIoContextId(),
-      type: 'output',
-      value: (stepOutput ?? null) as JsonValue | null,
-      sizeBytes,
+      outputId: outputDoc.id,
+      outputSize: outputDoc.size,
     });
     this.logStepComplete({
       id: this.stepExecutionId,
@@ -345,7 +350,14 @@ export class StepExecutionRuntime {
       ? new Date(finishedAt).getTime() - new Date(startedStepExecution.startedAt).getTime()
       : undefined;
 
-    const usage = this.recordTokenUsage(partialOutput);
+    const savedOutput = this.scrubSecretsOrDrop(partialOutput);
+    const usage = this.recordTokenUsage(savedOutput);
+    const outputDoc = this.stepIoService.write({
+      executionId: this.stepExecutionId,
+      contextId: this.stepIoContextId(),
+      type: 'output',
+      value: savedOutput !== undefined ? (savedOutput as JsonValue) : null,
+    });
     this.workflowExecutionState.upsertStep({
       id: this.stepExecutionId,
       stepId: this.node.stepId,
@@ -356,12 +368,8 @@ export class StepExecutionRuntime {
       finishedAt,
       ...(usage ? { usage } : {}),
       ...(executionTimeMs !== undefined ? { executionTimeMs } : {}),
-    });
-    this.stepIoService.write({
-      executionId: this.stepExecutionId,
-      contextId: this.stepIoContextId(),
-      type: 'output',
-      value: partialOutput !== undefined ? (partialOutput as JsonValue) : null,
+      outputId: outputDoc.id,
+      outputSize: outputDoc.size,
     });
     this.logStepFail(executionError);
   }
@@ -390,6 +398,12 @@ export class StepExecutionRuntime {
       ? new Date(finishedAt).getTime() - new Date(startedStepExecution.startedAt).getTime()
       : undefined;
 
+    const outputDoc = this.stepIoService.write({
+      executionId: this.stepExecutionId,
+      contextId: this.stepIoContextId(),
+      type: 'output',
+      value: null,
+    });
     this.workflowExecutionState.upsertStep({
       id: this.stepExecutionId,
       stepId: this.node.stepId,
@@ -399,14 +413,31 @@ export class StepExecutionRuntime {
       finishedAt,
       error: serializedError,
       ...(executionTimeMs !== undefined ? { executionTimeMs } : {}),
-    });
-    this.stepIoService.write({
-      executionId: this.stepExecutionId,
-      contextId: this.stepIoContextId(),
-      type: 'output',
-      value: null,
+      outputId: outputDoc.id,
+      outputSize: outputDoc.size,
     });
     this.logStepFail(executionError);
+  }
+
+  /**
+   * The value without the secret values of this run, which is how everything a step saves must
+   * pass. Throws `SecretScrubbingError` when it cannot be checked.
+   */
+  private scrubSecrets(value: unknown): unknown {
+    const scrubber = this.contextManager.getDependencies().workflowSecrets?.scrubber;
+    return scrubber ? scrubber.scrub(value) : value;
+  }
+
+  /** The same, but a value that cannot be checked is dropped: a failing step must not fail again. */
+  private scrubSecretsOrDrop(value: unknown): unknown {
+    try {
+      return this.scrubSecrets(value);
+    } catch (error) {
+      if (error instanceof SecretScrubbingError) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   /**

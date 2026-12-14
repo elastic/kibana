@@ -6,12 +6,7 @@
  */
 
 import { Builder, esql } from '@elastic/esql';
-import type {
-  ESQLAstExpression,
-  ESQLBinaryExpression,
-  ESQLColumn,
-  ESQLSingleAstItem,
-} from '@elastic/esql/types';
+import type { ESQLAstExpression, ESQLBinaryExpression, ESQLColumn } from '@elastic/esql/types';
 import {
   EXCEPTION_MESSAGE,
   EXCEPTION_TYPE,
@@ -91,6 +86,11 @@ export const MOBILE_FIELDS = {
   httpMethod: attributeField(HTTP_REQUEST_METHOD),
   httpStatusCode: attributeField(HTTP_RESPONSE_STATUS_CODE),
   urlFull: attributeField('url.full'),
+  /** The connection an event was sent on, e.g. `wifi` or `cell`; `exception` span events have none. */
+  networkConnectionType: attributeField('network.connection.type'),
+  /** From GeoIP at ingest, on the event or its resource, as the session summaries read it. */
+  countryIso: attributeField('client.geo.country_iso_code'),
+  resourceCountryIso: resourceAttributeField('client.geo.country_iso_code'),
   screenName: attributeField(APP_SCREEN_NAME),
   widgetName: attributeField(APP_WIDGET_NAME),
   widgetId: attributeField(APP_WIDGET_ID),
@@ -130,19 +130,17 @@ export const RESULT_COLUMNS = {
   numericRelease: 'numeric_release',
   newestRelease: 'newest_release',
   firstSeen: 'first_seen',
+  appFirstSeen: 'app_first_seen',
   lastFirstSeen: 'last_first_seen',
   releaseGroup: 'release_group',
   bucket: 'bucket',
   osName: 'os_name',
   environments: 'environments',
-  environmentNames: 'environment_names',
   crashTime: 'crash_time',
   releaseEnd: 'release_end',
-  releaseSeenAt: 'release_seen_at',
   crashRelease: 'crash_release',
-  releaseSighting: 'release_sighting',
-  isCrash: 'is_crash',
   crashOsVersion: 'crash_os_version',
+  isCrash: 'is_crash',
   reportedAt: 'reported_at',
   fingerprint: 'fingerprint',
   events: 'events',
@@ -154,7 +152,6 @@ export const RESULT_COLUMNS = {
   releases: 'releases',
   unversioned: 'unversioned',
   iosReports: 'ios_reports',
-  storedFingerprints: 'stored_fingerprints',
   storedFingerprint: 'stored_fingerprint',
   computedFingerprint: 'computed_fingerprint',
   computedFrames: 'computed_frames',
@@ -171,8 +168,6 @@ export const RESULT_COLUMNS = {
   page: 'page',
   documentKey: 'document_key',
   keptKey: 'kept_key',
-  coldStartMs: 'cold_start_ms',
-  warmStartMs: 'warm_start_ms',
   coldStart: 'cold_start',
   coldStarts: 'cold_starts',
   warmStart: 'warm_start',
@@ -190,8 +185,8 @@ export const RESULT_COLUMNS = {
   anrSessions: 'anr_sessions',
   androidSessions: 'android_sessions',
   iosSessions: 'ios_sessions',
-  durationBin: 'duration_bin',
   threshold: 'threshold',
+  thresholds: 'thresholds',
   fatal: 'fatal',
   hangs: 'hangs',
 } as const;
@@ -209,9 +204,18 @@ export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
 export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${column} != "", ${column}, NULL)`;
 
-/** Lowercased `session.id`, as EDOT iOS writes uppercase UUIDs in crash reports; `NULL` when empty. */
-export const normalizedSessionId = (): ESQLAstExpression =>
-  esql.exp`TO_LOWER(${nonEmpty(mobileColumn('sessionId'))})`;
+/** A field as session attributes keep it: trimmed, and empty or the literal `null` as missing. */
+export const cleanedValueOf = (column: ESQLAstExpression): ESQLAstExpression =>
+  esql.exp`CASE(TRIM(TO_STRING(${column})) IN ("", "null"), NULL, TRIM(TO_STRING(${column})))`;
+
+/**
+ * `column` unless it's empty or missing, else `fallback`. One `CASE` rather than `COALESCE` over
+ * `nonEmpty`, which Elasticsearch evaluates about ten times slower on every document.
+ */
+export const nonEmptyOr = (
+  column: ESQLAstExpression,
+  fallback: ESQLAstExpression
+): ESQLAstExpression => esql.exp`CASE(${column} != "", ${column}, ${fallback})`;
 
 /** The device's model: its name, or its identifier where the name is missing or empty. */
 export const deviceModelOf = (): ESQLAstExpression =>
@@ -219,21 +223,23 @@ export const deviceModelOf = (): ESQLAstExpression =>
     mobileColumn('deviceModelIdentifier')
   )})`;
 
-/** Distinct sessions (`session.id`, case-insensitive), as a `STATS` field. */
-export const sessionsStat = (): ESQLSingleAstItem =>
-  esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${normalizedSessionId()})`;
+/** `value IN (values)`, the values as escaped string literals. */
+export const isAnyOf = (
+  value: ESQLAstExpression,
+  values: readonly string[]
+): ESQLBinaryExpression =>
+  Builder.expression.func.binary('in', [
+    value,
+    Builder.expression.list.tuple({
+      values: values.map((item) => Builder.expression.literal.string(item)),
+    }),
+  ]);
 
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (
   field: keyof typeof MOBILE_FIELDS,
   values: readonly string[]
-): ESQLBinaryExpression =>
-  Builder.expression.func.binary('in', [
-    mobileColumn(field),
-    Builder.expression.list.tuple({
-      values: values.map((value) => Builder.expression.literal.string(value)),
-    }),
-  ]);
+): ESQLBinaryExpression => isAnyOf(mobileColumn(field), values);
 
 /**
  * The resource `os.name` of each platform. Not `os.type`, which can't tell them apart (Android

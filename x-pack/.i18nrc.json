@@ -269,7 +269,9 @@
       "platform/packages/shared/kbn-streamlang-yaml-editor"
     ]
   },
-  "exclude": ["examples"],
+  "pathOverrides": {
+    "examples": { "untrackedCheck": "skip", "reason": "example plugins, not shipped" }
+  },
   "translations": [
     "@kbn/translations-plugin/translations/zh-CN.json",
     "@kbn/translations-plugin/translations/ja-JP.json",

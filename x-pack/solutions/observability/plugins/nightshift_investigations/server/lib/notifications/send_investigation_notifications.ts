@@ -19,7 +19,6 @@ import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '../automations/generate_workflo
 import {
   deliverInvestigationNotifications,
   getSentMessageTs,
-  getStartedMessageTs,
 } from './deliver_investigation_notifications';
 import type { DeliverInvestigationNotificationsResult } from './deliver_investigation_notifications';
 
@@ -148,8 +147,9 @@ export const sendInvestigationNotificationsForExecution = async (
 
 /**
  * Claims each Slack thread this run's root post started, so a mention or reply in it reaches the
- * investigation. Only the Elastic app's posts carry the thread key. A failure is logged rather
- * than thrown: the post is already delivered and recorded.
+ * investigation, and records the root post as the thread's status message so the Slack thread
+ * workflow edits it instead of posting its own. Only the Elastic app's posts carry the thread key.
+ * A failure is logged rather than thrown: the post is already delivered and recorded.
  */
 const claimRootSlackThreads = async ({
   client,
@@ -197,15 +197,25 @@ const claimRootSlackThreads = async ({
     if (!rootPost?.external_conversation_id) {
       continue;
     }
+    const { channel } = destination.thread;
+    const threadTs = rootPost.message_ts ?? destination.thread.thread_ts;
     try {
-      await client.claimSlackThread({
+      const claimed = await client.claimSlackThread({
         investigationId,
         externalConversationId: rootPost.external_conversation_id,
-        channel: destination.thread.channel,
-        threadTs: rootPost.message_ts ?? destination.thread.thread_ts,
+        channel,
+        threadTs,
         workspace: rootPost.workspace,
         summary: title,
       });
+      if (claimed && rootPost.message_ts) {
+        await client.recordSlackThreadStatusMessage({
+          investigationId,
+          channel,
+          threadTs,
+          messageTs: rootPost.message_ts,
+        });
+      }
     } catch (error) {
       logger.warn(
         `Could not claim the Slack thread for investigation "${investigationId}": ${
@@ -252,7 +262,7 @@ const recordSlackThreadStatusMessages = async ({
       }
       // A later phase edits a confirmed started message, which was already handed off.
       const messageTs =
-        phase === 'started' || !getStartedMessageTs(routing, executionId, destination)
+        phase === 'started' || !getSentMessageTs(routing, executionId, destination, 'started')
           ? getSentMessageTs(routing, executionId, destination, phase)
           : undefined;
       const channel = destination.thread?.channel ?? destination.params.channel;

@@ -59,7 +59,7 @@ describe('getCompletionItemProvider', () => {
     mockModel = {
       uri: { toString: () => 'file:///test.yaml' },
       getValueInRange: jest.fn(),
-      getLineContent: jest.fn(),
+      getLineContent: jest.fn(() => ''),
     } as any;
 
     mockPosition = {
@@ -215,6 +215,53 @@ describe('getCompletionItemProvider', () => {
       );
       expect(byLabel['#/definitions/UserSchema']).toBe('#/definitions/UserSchema');
       expect(byLabel['already-quoted']).toBe("'#/kibana/definitions/alertingV2NotificationGroup'");
+    });
+
+    describe('deprecated settings keys', () => {
+      const getTags = async (yamlLines: string[], cursorLine: number) => {
+        (mockModel.getLineContent as jest.Mock).mockImplementation((n: number) => yamlLines[n - 1]);
+        const lastColumn = yamlLines[cursorLine - 1].length + 1;
+        monaco.languages.registerCompletionItemProvider(YAML_LANG_ID, {
+          provideCompletionItems: jest.fn().mockResolvedValue({
+            suggestions: [
+              { label: 'timezone', insertText: 'timezone: ' },
+              { label: 'timeout', insertText: 'timeout: ' },
+            ],
+          }),
+        });
+
+        const provider = getCompletionItemProvider(emptyRegistry, getState);
+        const result = await provider.provideCompletionItems!(
+          mockModel,
+          { lineNumber: cursorLine, column: lastColumn } as monaco.Position,
+          mockCompletionContext,
+          {} as monaco.CancellationToken
+        );
+        return Object.fromEntries(
+          (result?.suggestions ?? []).map((s) => [
+            typeof s.label === 'string' ? s.label : s.label.label,
+            s.tags,
+          ])
+        );
+      };
+
+      it('strikes through timezone, but not the settings that work, when typing under settings', async () => {
+        const tags = await getTags(['name: x', 'settings:', '  timeout: 5m', '  ti'], 4);
+
+        expect(tags).toEqual({
+          timezone: [monaco.languages.CompletionItemTag.Deprecated],
+          timeout: undefined,
+        });
+      });
+
+      it('does not tag a timezone suggestion for a key outside settings', async () => {
+        const tags = await getTags(
+          ['name: x', 'steps:', '  - name: a', '    with:', '      ti'],
+          5
+        );
+
+        expect(tags).toEqual({ timezone: undefined, timeout: undefined });
+      });
     });
 
     it('should merge workflow suggestions with YAML provider suggestions', async () => {

@@ -10,7 +10,7 @@
 import type { monaco } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 
-export type HeatLevel = 'hot' | 'warm' | 'cool';
+type HeatLevel = 'hot' | 'warm' | 'cool';
 
 /** Where one command of a query spent its time. */
 export interface EditorCommandHeatEntry {

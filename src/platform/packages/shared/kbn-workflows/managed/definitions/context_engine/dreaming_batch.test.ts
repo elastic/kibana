@@ -83,6 +83,12 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
       }),
     ]);
     expect(workflow.settings).not.toHaveProperty('concurrency');
+    expect(workflow.settings).toEqual(
+      expect.objectContaining({
+        'max-step-size': '10mb',
+        liquid: { parseLimit: 150000, renderLimit: 2000, memoryLimit: 30000000 },
+      })
+    );
   });
 
   it('writes the dreaming config into the consts exactly as given', () => {

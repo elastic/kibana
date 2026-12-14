@@ -16,16 +16,16 @@ import {
   LazyAgentEnrollmentFlyout,
   LazyAwsStaticKeysForm,
   LazyAwsTemporaryKeysForm,
-  useGetAgentPoliciesQuery,
-  agentPolicyFormValidation,
-} from '../../../../..';
+} from '../../../../lazy_fleet_components';
+import { useGetAgentPoliciesQuery } from '../../../../../hooks/use_request/agent_policy';
+import { agentPolicyFormValidation } from '../../../../../applications/fleet/sections/agent_policy/components/agent_policy_validation';
 import type {
   AgentPolicy,
-  AwsStaticKeyCredentials,
-  AwsTemporaryKeyCredentials,
   NewAgentPolicy,
-} from '../../../../..';
-import { LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE } from '../../../../../../common';
+} from '../../../../../../common/types/models/agent_policy';
+import type { AwsStaticKeyCredentials } from '../../../../../components/cloud_connector/aws_connect_setup/aws_static_keys_form';
+import type { AwsTemporaryKeyCredentials } from '../../../../../components/cloud_connector/aws_connect_setup/aws_temporary_keys_form';
+import { LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE } from '../../../../../../common/constants/agent_policy';
 import type { AgentCredentialVars } from '../package_inputs';
 import { fetchPackagePolicySecretRefs, useExistingSecretRefs } from '../secret_refs';
 

@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { EuiFieldNumber, EuiFormRow } from '@elastic/eui';
 import { useDebouncedValue } from '@kbn/visualization-utils';
 
-export const DEFAULT_FLOATING_COLUMNS = 1;
+const DEFAULT_FLOATING_COLUMNS = 1;
 
 interface ColumnsNumberSettingProps {
   /**

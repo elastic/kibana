@@ -15,7 +15,7 @@ import { configureAxiosInstanceWithSsl } from '../lib/configure_axios_instance_w
 import type { PemCaTlsFields } from './pem_ca_tls_schema';
 
 /**
- * Applies an optional pasted PEM CA / verification mode to the axios instance.
+ * Applies an optional uploaded PEM CA / verification mode to the axios instance.
  * The CA is provided as PEM text (not a base64-encoded file upload), so it is
  * passed to the SSL layer as a UTF-8 buffer.
  */

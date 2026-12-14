@@ -13,7 +13,7 @@ import {
 } from '@elastic/eui';
 import React, { createContext, useState, useContext, useEffect } from 'react';
 
-export const PrependWidthContext = createContext<{
+const PrependWidthContext = createContext<{
   minWidth: number;
   onResize: EuiResizeObserverProps['onResize'];
 }>({

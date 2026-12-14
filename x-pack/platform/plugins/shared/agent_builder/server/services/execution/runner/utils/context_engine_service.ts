@@ -94,7 +94,10 @@ export const createContextEngineService = ({
         call: async (plugin) => {
           const { results } = await plugin.getRecallClient(request).recall({
             query,
-            include: aiIndexIds.map((id) => `${RECALL_AI_INDEX_PREFIX}${id}` as const),
+            include: [
+              ...aiIndexIds.map((id) => `${RECALL_AI_INDEX_PREFIX}${id}` as const),
+              'session_memory',
+            ],
             tokenBudget: MAX_RECALL_TOKEN_BUDGET,
           });
           return results;
