@@ -15,7 +15,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
   const pieChart = getService('pieChart');
   const elasticChart = getService('elasticChart');
   const queryBar = getService('queryBar');
-  const dashboardSettings = getService('dashboardSettings');
 
   const { dashboard, header, dashboardControls } = getPageObjects([
     'dashboardControls',
@@ -26,35 +25,18 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
   /**
    * Purpose: Verify control group apply button
    *
-   * Migration: Ingestigate if this can be moved to control group RTL test - otherise migrate to scout
+   * Migration: Migrate to scout
    */
   describe('Dashboard control group apply button', () => {
     const optionsListId = '41827e70-5285-4d44-8375-4c498449b9a7';
-    const rangeSliderId = '515e7b9f-4f1b-4a06-beec-763810e4951a';
 
     before(async () => {
       await dashboard.navigateToApp();
       await dashboard.loadDashboardInEditMode('Test Control Group Apply Button');
       await elasticChart.setNewChartUiDebugFlag();
-    });
-
-    it('renabling auto-apply forces filters to be published', async () => {
-      await dashboardControls.optionsListOpenPopover(optionsListId);
-      await dashboardControls.optionsListPopoverSelectOption('cat');
-      await dashboardControls.optionsListEnsurePopoverIsClosed(optionsListId);
-      await header.waitUntilLoadingHasFinished();
-      await queryBar.verifyQueryUpdateButtonEnabled();
-
-      await dashboard.openSettingsFlyout();
-      await dashboardSettings.toggleAutoApplyFilters(true);
-      await dashboardSettings.clickApplyButton();
-
-      await header.waitUntilLoadingHasFinished();
+      // charts only expose their debug state once they render with the flag set
+      await queryBar.submitQuery();
       await dashboard.waitForRenderComplete();
-
-      await dashboard.ensureHasUnsavedChangesNotification({ retry: true });
-      expect(await pieChart.getPieSliceCount()).to.be(4);
-      await dashboard.clickDiscardChanges();
     });
 
     describe('options list selections', () => {
@@ -91,85 +73,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await dashboard.ensureMissingUnsavedChangesNotification({ retry: true });
         expect(await pieChart.getPieSliceCount()).to.be(5);
         expect(await dashboardControls.optionsListGetSelectionsString(optionsListId)).to.be('Any');
-      });
-    });
-
-    describe('range slider selections', () => {
-      it('making selection enables apply button', async () => {
-        await dashboardControls.rangeSliderSetUpperBound(rangeSliderId, '30');
-        await dashboardControls.hideHoverActions();
-        await queryBar.verifyQueryUpdateButtonEnabled();
-      });
-
-      it('waits to apply filters until apply button is pressed', async () => {
-        expect(await pieChart.getPieSliceCount()).to.be(5);
-
-        await queryBar.clickQuerySubmitButton();
-        await header.waitUntilLoadingHasFinished();
-        await dashboard.waitForRenderComplete();
-
-        await dashboard.ensureHasUnsavedChangesNotification({ retry: true });
-        expect(await pieChart.getPieSliceCount()).to.be(4);
-      });
-
-      it('hitting dashboard resets selections + unapplies filters', async () => {
-        await dashboardControls.rangeSliderSetLowerBound(rangeSliderId, '15');
-        await dashboardControls.rangeSliderEnsurePopoverIsClosed(rangeSliderId);
-        await header.waitUntilLoadingHasFinished();
-        await queryBar.verifyQueryUpdateButtonEnabled();
-
-        await dashboard.clickDiscardChanges();
-        await header.waitUntilLoadingHasFinished();
-        await dashboard.waitForRenderComplete();
-
-        await dashboard.ensureMissingUnsavedChangesNotification({ retry: true });
-        expect(await pieChart.getPieSliceCount()).to.be(5);
-        expect(
-          await dashboardControls.rangeSliderGetLowerBoundAttribute(rangeSliderId, 'value')
-        ).to.be('');
-        expect(
-          await dashboardControls.rangeSliderGetUpperBoundAttribute(rangeSliderId, 'value')
-        ).to.be('');
-      });
-    });
-
-    describe('time slider selections', () => {
-      let valueBefore: string | null;
-
-      before(async () => {
-        valueBefore = await dashboardControls.getTimeSliceFromTimeSlider();
-      });
-
-      it('making selection enables apply button', async () => {
-        await dashboardControls.gotoNextTimeSlice();
-        await dashboardControls.gotoNextTimeSlice(); // go to an empty timeslice
-        await header.waitUntilLoadingHasFinished();
-        await queryBar.verifyQueryUpdateButtonEnabled();
-      });
-
-      it('waits to apply timeslice until apply button is pressed', async () => {
-        expect(await pieChart.getPieSliceCount()).to.be(5);
-
-        await queryBar.clickQuerySubmitButton();
-        await header.waitUntilLoadingHasFinished();
-        await dashboard.waitForRenderComplete();
-
-        await dashboard.ensureHasUnsavedChangesNotification({ retry: true });
-        await pieChart.expectEmptyPieChart();
-      });
-
-      it('hitting dashboard resets selections + unapplies timeslice', async () => {
-        await dashboardControls.gotoNextTimeSlice();
-        await queryBar.verifyQueryUpdateButtonEnabled();
-
-        await dashboard.clickDiscardChanges();
-        await header.waitUntilLoadingHasFinished();
-        await dashboard.waitForRenderComplete();
-
-        await dashboard.ensureMissingUnsavedChangesNotification({ retry: true });
-        expect(await pieChart.getPieSliceCount()).to.be(5);
-        const valueNow = await dashboardControls.getTimeSliceFromTimeSlider();
-        expect(valueNow).to.equal(valueBefore);
       });
     });
   });

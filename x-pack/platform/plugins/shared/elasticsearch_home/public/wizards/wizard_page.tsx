@@ -30,7 +30,6 @@ import { useHomeConfig, useHomeServices, useTelemetryId } from '../context';
 import { useHomeAppHref } from '../hooks/use_home_app_href';
 import type { ElasticsearchHomeServices } from '../types';
 
-/** One documentation link. */
 export interface WizardDocumentationEntry {
   id: string;
   title: string;
@@ -38,19 +37,14 @@ export interface WizardDocumentationEntry {
   href: (links: ElasticsearchHomeServices['docLinks']['links']) => string;
 }
 
-/** One wizard step. `EuiSteps` assigns `step` from the array index, so wizards must not set it. */
 export type WizardStep = Omit<EuiStepProps, 'step'>;
 
 interface WizardPageProps {
-  /** Prefixes the page's test and telemetry IDs, e.g. `sampleApp`. */
   wizardId: string;
   title: string;
-  /** Content below the heading: the description and anything the wizard shows with it. */
   intro: ReactNode;
   steps: WizardStep[];
-  /** Actions after "Return to home". Pass `EuiFlexItem` elements. */
   footerActions?: ReactNode;
-  /** Documentation links shown below the footer. Hrefs are filled from the doc link map. */
   documentation?: readonly WizardDocumentationEntry[];
 }
 
@@ -96,14 +90,6 @@ const WizardDocumentation = ({ entries }: { entries: readonly WizardDocumentatio
   );
 };
 
-/**
- * Shared layout for Elasticsearch home wizards: back link, in-page title, intro, steps,
- * documentation, and a footer with "Return to home".
- *
- * The document title carries the wizard name for the browser tab and the Chrome page announcer,
- * which falls back to it when no app header title is registered. `change` produces
- * `[title, 'Elastic']`; `reset` on unmount restores the default so home falls back to the nav title.
- */
 export const WizardPage = ({
   wizardId,
   title,

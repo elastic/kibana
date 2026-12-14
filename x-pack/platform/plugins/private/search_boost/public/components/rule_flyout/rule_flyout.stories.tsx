@@ -150,8 +150,8 @@ const meta: Meta<RuleFlyoutProps> = {
     rules: RULES,
     targets: TARGETS,
     isSaving: false,
-    onCreateProfile: async (type) => {
-      action('onCreateProfile')(type);
+    onCreateProfile: async (request) => {
+      action('onCreateProfile')(request);
       return undefined;
     },
     onSave: action('onSave'),

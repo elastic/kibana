@@ -40,6 +40,12 @@ import { useSessionsStatus } from '../../application/sessions_status_provider';
 import type { SessionsStatusState } from '../sessions/hooks/use_sessions_status';
 
 jest.mock('../../application/sessions_status_provider');
+jest.mock('../../hooks/use_remote_clusters_settings_menu', () => ({
+  useRemoteClustersSettingsMenu: () => ({ menuItem: undefined, flyout: null }),
+}));
+jest.mock('../../components/remote_clusters/remote_clusters_callout', () => ({
+  RemoteClustersCallout: () => null,
+}));
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_environment');
@@ -116,6 +122,7 @@ const HEALTHY_SESSIONS: SessionsStatus = {
   summarizedUntil: '2026-10-20T10:05:00.000Z',
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
+  lastWriteAt: null,
   lastError: null,
   retentionError: null,
   enabledBy: null,
@@ -152,6 +159,7 @@ const mockSessionsStatus = (
     loading: false,
     error: undefined,
     refresh: refreshSessionsStatus,
+    refreshIfIdle: refreshSessionsStatus,
     enable: enableSessions,
     enabling: false,
     enableError: undefined,
