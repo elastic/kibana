@@ -12,7 +12,7 @@ import { storeApplicationUsageMock } from './store_ui_report.test.mocks';
 import { savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { METRIC_TYPE } from '@kbn/analytics';
 import type { ReportSchemaType } from './schema';
-import { storeUiReport } from './store_ui_report';
+import { MAX_USER_AGENT_COUNTER_NAME_LENGTH, storeUiReport } from './store_ui_report';
 import { usageCountersServiceMock } from '../usage_counters/usage_counters_service.mock';
 
 describe('store_ui_report', () => {
@@ -81,40 +81,24 @@ describe('store_ui_report', () => {
         Array [
           "test-app-name",
         ],
-      ]
-    `);
-    expect(repository.create.mock.calls).toMatchInlineSnapshot(`
-      Array [
         Array [
-          "ui-metric",
-          Object {
-            "count": 1,
-          },
-          Object {
-            "id": "key-user-agent:test-user-agent",
-            "overwrite": true,
-            "refresh": false,
-          },
+          "test-app-name",
         ],
       ]
     `);
+    // The deprecated `ui-metric` saved objects are no longer written
+    expect(repository.create).not.toHaveBeenCalled();
+    expect(repository.incrementCounter).not.toHaveBeenCalled();
 
-    expect(repository.incrementCounter.mock.calls).toMatchInlineSnapshot(`
-      Array [
-        Array [
-          "ui-metric",
-          "test-app-name:test-event-name",
-          Array [
-            Object {
-              "fieldName": "count",
-              "incrementBy": 3,
-            },
-          ],
-        ],
-      ]
-    `);
     expect((usageCounterMock.incrementCounter as jest.Mock).mock.calls).toMatchInlineSnapshot(`
       Array [
+        Array [
+          Object {
+            "counterName": "test-user-agent",
+            "counterType": "user_agent",
+            "source": "ui",
+          },
+        ],
         Array [
           Object {
             "counterName": "test-event-name",
@@ -140,6 +124,27 @@ describe('store_ui_report', () => {
       Object.values(report.application_usage!),
       expect.any(Date)
     );
+  });
+
+  test('truncates long User-Agent values so they fit in the usage counter ID', async () => {
+    const userAgent = 'a'.repeat(MAX_USER_AGENT_COUNTER_NAME_LENGTH + 10);
+    await storeUiReport(repository, usageCountersServiceSetup, {
+      reportVersion: 3,
+      userAgent: {
+        'kibana-user_agent': {
+          key: 'kibana-user_agent',
+          type: METRIC_TYPE.USER_AGENT,
+          appName: 'kibana',
+          userAgent,
+        },
+      },
+    });
+
+    expect(usageCounterMock.incrementCounter).toHaveBeenCalledWith({
+      counterName: userAgent.slice(0, MAX_USER_AGENT_COUNTER_NAME_LENGTH),
+      counterType: METRIC_TYPE.USER_AGENT,
+      source: 'ui',
+    });
   });
 
   test('it should not fail if nothing to store', async () => {
