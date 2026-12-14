@@ -1,0 +1,163 @@
+{
+  "description": "Shared multi-turn examples and transcripts. The TypeScript (@kbn/evals-runner) and Python SDK tests read these files, so both clients apply the same rules.",
+  "examples": {
+    "sessions_then_question": {
+      "input": {
+        "conversations": [
+          {
+            "id": "session-1",
+            "turns": [
+              {
+                "id": "s1-t1",
+                "message": "My name is Ana and I work on checkout.",
+                "reference_reply": "Nice to meet you, Ana."
+              }
+            ]
+          },
+          {
+            "id": "question",
+            "turns": [{ "id": "q1", "message": "Who works on checkout?" }]
+          }
+        ],
+        "seeding_data": {
+          "history_ref": "checkout/initial-history.json",
+          "turns": [{ "id": "q1", "history_ref": "checkout/ownership-change.json" }]
+        }
+      },
+      "output": {
+        "expected": "Ana works on checkout.",
+        "rubrics": ["Uses the name the user gave in the earlier session"],
+        "turns": [{ "id": "q1", "expected": "Ana" }]
+      }
+    },
+    "single_conversation": {
+      "input": {
+        "turns": [
+          { "id": "t1", "message": "What is Elasticsearch?", "reference_reply": "A search engine." },
+          { "id": "t2", "message": "Who makes it?", "reference_reply": "Elastic." },
+          { "id": "t3", "message": "Is it open source?" }
+        ]
+      },
+      "output": {
+        "expected": "Elasticsearch is a search engine made by Elastic and is available under open licenses.",
+        "turns": [
+          { "id": "t1", "expected": "A distributed search and analytics engine." },
+          { "id": "t2", "expected": "Elastic." }
+        ]
+      }
+    },
+    "legacy_output": {
+      "input": {
+        "turns": [
+          { "id": "t1", "message": "Create a rule." },
+          { "id": "t2", "message": "Yes, go ahead." }
+        ]
+      },
+      "output": { "criteria": ["Creates the rule after confirmation"] }
+    }
+  },
+  "transcripts": {
+    "sessions_then_question": {
+      "conversations": [
+        {
+          "id": "session-1",
+          "target_conversation_id": "conv-a",
+          "turns": [
+            {
+              "id": "s1-t1",
+              "index": 0,
+              "conversation_id": "session-1",
+              "message": "My name is Ana and I work on checkout.",
+              "reply": "Nice to meet you, Ana!",
+              "trace_ids": ["0af7651916cd43dd8448eb211c80319c"],
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": "question",
+          "target_conversation_id": "conv-b",
+          "turns": [
+            {
+              "id": "q1",
+              "index": 1,
+              "conversation_id": "question",
+              "message": "Who works on checkout?",
+              "reply": "Ana works on checkout.",
+              "trace_ids": ["1bf7651916cd43dd8448eb211c80319d"],
+              "status": "completed"
+            }
+          ]
+        }
+      ]
+    },
+    "single_conversation": {
+      "conversations": [
+        {
+          "id": "default",
+          "turns": [
+            {
+              "id": "t1",
+              "index": 0,
+              "conversation_id": "default",
+              "message": "What is Elasticsearch?",
+              "reply": "A distributed search engine.",
+              "trace_ids": ["2cf7651916cd43dd8448eb211c80319e"],
+              "status": "completed"
+            },
+            {
+              "id": "t2",
+              "index": 1,
+              "conversation_id": "default",
+              "message": "Who makes it?",
+              "reply": "Elastic.",
+              "trace_ids": ["3df7651916cd43dd8448eb211c80319f", "4ef7651916cd43dd8448eb211c8031a0"],
+              "status": "completed"
+            },
+            {
+              "id": "t3",
+              "index": 2,
+              "conversation_id": "default",
+              "message": "Is it open source?",
+              "reply": "Yes, under several licenses.",
+              "trace_ids": ["5ff7651916cd43dd8448eb211c8031a1"],
+              "status": "completed"
+            }
+          ]
+        }
+      ]
+    },
+    "failed_midway": {
+      "conversations": [
+        {
+          "id": "default",
+          "turns": [
+            {
+              "id": "t1",
+              "index": 0,
+              "conversation_id": "default",
+              "message": "What is Elasticsearch?",
+              "reply": "A distributed search engine.",
+              "trace_ids": ["2cf7651916cd43dd8448eb211c80319e"],
+              "status": "completed"
+            },
+            {
+              "id": "t2",
+              "index": 1,
+              "conversation_id": "default",
+              "message": "Who makes it?",
+              "trace_ids": [],
+              "status": "failed"
+            }
+          ]
+        }
+      ],
+      "failure": {
+        "phase": "agent_call",
+        "message": "Request failed with status 502",
+        "conversation_id": "default",
+        "turn_id": "t2"
+      }
+    }
+  }
+}
