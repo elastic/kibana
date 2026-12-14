@@ -88,10 +88,11 @@ FIPS mode (`kibana-fips`), newer Elasticsearch versions
 (`kibana-es-forward-compatibility-testing-9-dot-x`) and Elastic Cloud (ECH and MKI), with far fewer
 builds. A test failing 4
 of the 14 FIPS builds on `main` is flaky there, even with 500 clean on-merge builds of `main`.
-Their branch entries carry the pipeline (`byBranch[].pipeline`), and the issue names it: "`main`
-in `kibana-fips`". The issue's `suite.branches` only lists the branch, so `/skip` skips the suite
-on that branch in every pipeline. A pipeline added to the report is judged on its own unless it is
-added to those judged together too.
+Their branch entries carry the pipeline (`byBranch[].pipeline`), and the issue says what sets it
+apart: "`main` with FIPS", "`main` on Elastic Cloud (ECH)", or "`main` in `some-pipeline`" for a
+pipeline it has no words for. The issue's `suite.branches` only lists the branch, so `/skip` skips
+the suite on that branch in every pipeline. A pipeline added to the report is judged on its own
+unless it is added to those judged together too.
 
 Breakages don't count as flakiness. A breakage is a run of at least 3 builds in a row in one
 pipeline, run scope, config and target where the test failed every attempt, with less than a 1%
@@ -128,47 +129,52 @@ first and at most `--max-new-issues` per run (default 10). The issue is titled
 `elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report
 runs and where the `failed-test-label` triage script reads them from. The owners the report
 recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
-The body has three sections. **Summary** names the test and links the suite's file (or lists the
-tests, each with its
+The body leads with numbers and tables to scan, in words that need no knowledge of the pipelines.
+
+It opens, under no heading, with the test and a link to the suite's file (or a list of the tests,
+each with its
 [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history)),
-with the rank of its worst test among the report's flaky tests by failed builds on `main` (when in
-the top 10) and the days of the window it failed on, on a branch of the report scope or a pull
-request: "We identified **`sorts by status`** in `Default status alert` as the **top 5 flaky
-test on `main`**, with failures on each of the last 7 days." The days are left out when a place it
-failed on records none. Under it, on one line, come the owners, the test's failure history and the
-issues it replaces ("Previously tracked in #N").
+then a row of the numbers to read first, a cell each:
 
-**CI impact** says what the suite cost and where, in a sentence or two, for a reader who doesn't
-know the pipelines:
+| Rank on `main`       | Days it failed      | Failed builds on `main` | Failed pull requests |
+| -------------------- | ------------------- | ----------------------- | -------------------- |
+| **Top 5** flaky test | **6** of the last 7 | 🔴 **49** of 509 (10%)  | **183**              |
 
-- the pull requests its tests failed in and the branch builds they failed, by branch: "It failed
-  in **183 pull requests** and **61 branch builds** (`main` 42, `9.6` 19)."
-- for a suite that ran on several Scout targets, the environment it fails on, and where it ran
-  without failing: "Almost all failures are on **stateful** (63 of 700 runs, against 2 of 454 on
-  the local Serverless Security simulation), and none on Elastic Cloud or `9.5`." An environment
-  is a target mode in a location (`byTarget[]` in the report), the pipelines judged on their own
-  counted with the others. One with 60% of the failed runs or more is singled out ("Most", "Almost
-  all" from 90%, "All"); below that the sentence lists up to three ("Failures are spread over …").
-  Elastic Cloud is named once when none of its targets failed. A serverless target on CI is called
-  a local simulation, as it is not a serverless project.
+- the rank of its worst test among the report's flaky tests by failed builds on `main`, when in the
+  top 10;
+- the days of the window it failed on, on a branch of the report scope or a pull request. Left out
+  when a place it failed on records none;
+- the builds its worst test failed on one branch: the one that makes the suite high impact
+  (below), else `main`, else the one it failed the most builds on;
+- the pull requests its tests failed in.
 
-The numbers are under it, collapsed ("Run counts, day-by-day history and pipelines"), under a
-small heading each:
+A number that is zero, or that the report doesn't have, has no cell. 🔴 marks the builds and the
+pull requests that make the suite [high impact](#high-impact-suites). Under the row, on one line,
+come the owners, the test's failure history and the issues it replaces ("Previously tracked in
+#N").
 
-- "By environment": a table of its environments, in words ("Stateful, on CI with FIPS",
-  "Serverless Security (complete), local simulation on CI", "Stateful, on Elastic Cloud (ECH)"),
-  🟡 for those it failed on and 🟢 for the others. A suite of a framework without Scout targets
-  has none;
-- "By pipeline and branch": a table of everywhere it ran, with the runs it failed in, its latest
-  failing build, and a square per day of the window, oldest first: 🟥 for a day it failed on every
-  attempt, retries included, 🟨 for a day every failure passed on a retry, 🟩 for one it only
-  passed on, ⬜ for one it didn't run on. A pipeline of the report scope has a row per branch,
-  those it ran on without failing included, by the counts of the suite's worst test
-  (`byBranch[]`): the pipelines judged together share their rows (`` `kibana-on-merge`,
-  `kibana-batch-testing` · `main` ``), a pipeline judged on its own has its own. The pull requests
-  and every other pipeline have one row each, by the counts of the file (`files[].byPipeline[]`),
-  with the branches it failed on. The days come from `failedDaysAgo`, `ranDaysAgo` and
-  `unrecoveredDaysAgo`; reports written before those were recorded get no squares, or no 🟨.
+Two tables follow, with the runs the suite failed in and its latest failing build on each row:
+
+- **By branch**: a row for the pull requests, by the counts of the file on the pipeline that
+  builds them (`files[].byPipeline[]`), and a row per branch of the report scope, by the counts of
+  the suite's worst test (`byBranch[]`). The pipelines judged together share the row of their
+  branch, a pipeline judged on its own has its own ("`main` with FIPS"). The branches it ran on
+  without failing are summed up in one row when there are several ("4 other branches, e.g. …"),
+  and a branch every test of the suite is skipped on is marked "⏭️ skipped". Each row has a square
+  per day of the window, oldest first: 🟩 for a day it only passed on, 🟨 for a day every failure
+  passed on a retry, 🟥 for a day it failed on every attempt, retries included, ⬜ for one it
+  didn't run on. The days come from `failedDaysAgo`, `ranDaysAgo` and `unrecoveredDaysAgo`;
+  reports written before those were recorded get no squares, or no 🟨.
+- **By environment**: a row per Scout target (`byTarget[]`), in words ("Stateful, on CI with
+  FIPS", "Serverless Security (complete), local simulation on CI", "Stateful, on Elastic Cloud
+  (ECH)"). Those it failed on come first, marked 🟡. Those it didn't are marked 🟢, the ones that
+  ran in the same places sharing a row ("Serverless Observability (complete, logs essentials):
+  local simulation on CI, on Elastic Cloud (MKI)"). A serverless target on CI is called a local
+  simulation, as it is not a serverless project. A suite of a framework without Scout targets has
+  no such table.
+
+The pipelines outside the report scope the file ran on are under them, collapsed ("Other pipelines
+it ran on"), a row each with the branches it failed on.
 
 **Errors** shows the suite's most common error in full and the next ones collapsed, each with its
 share of the failed runs and its latest build: the newest on a pipeline of the report scope when
@@ -197,7 +203,7 @@ label alone notifies nobody.
 A refresh that adds it says why at the end of its comment, with the numbers that got it the
 label: "Adding the `impact:high` label because, in the past 7 days, a test failed 42 builds on
 `main` (threshold: 40) and the suite failed in 107 pull requests (threshold: 100)." A new issue
-says how many pull requests and builds it failed in, under **CI impact**.
+marks the numbers that make it high impact with 🔴, in the row at its top.
 
 The label is added once (`report.highImpactAt` in the metadata records the report that did). It is
 not removed when the suite fails less, and not added again when someone removes it.

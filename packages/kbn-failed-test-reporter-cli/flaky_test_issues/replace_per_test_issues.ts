@@ -11,7 +11,7 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import type { GithubApi, GithubIssue } from '../failed_tests_reporter/github_api';
 import { getIssueMetadata, updateIssueMetadata } from '../failed_tests_reporter/issue_metadata';
 import {
-  CI_IMPACT,
+  BY_BRANCH,
   FLAKY_TEST_SUITE_METADATA_PREFIX,
   isSummaryLine,
   SUMMARY_LINE_SEPARATOR,
@@ -106,7 +106,7 @@ const withPreviouslyTrackedLine = (body: string, numbers: readonly number[]): st
   const [text, metadata] = splitBody(body);
   const existing = [...text.matchAll(PREVIOUSLY_TRACKED_LINE)][0];
   const rest = text.replace(PREVIOUSLY_TRACKED_LINE, '');
-  const afterSummary = rest.indexOf(`\n\n### ${CI_IMPACT}`);
+  const afterSummary = rest.indexOf(`\n\n${BY_BRANCH}`);
   const at = existing?.index ?? (afterSummary !== -1 ? afterSummary : rest.length);
   const before = rest.slice(0, at);
   const separator =

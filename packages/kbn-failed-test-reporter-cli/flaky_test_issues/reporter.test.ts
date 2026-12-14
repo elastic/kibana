@@ -427,7 +427,7 @@ describe('reportFlakySuiteIssues', () => {
 
       expect(github.createIssue).toHaveBeenCalledTimes(1);
       const [, body] = github.createIssue.mock.calls[0];
-      expect(body).toContain(' · Previously tracked in #43.\n\n### CI impact');
+      expect(body).toContain(' · Previously tracked in #43.\n\n### By branch');
       expect(body).not.toContain('Possibly related');
       expect(summary.actions).toEqual([
         {
@@ -485,7 +485,7 @@ describe('reportFlakySuiteIssues', () => {
         supersedes: [expect.objectContaining({ number: 44 })],
       });
       const [, body] = github.createIssue.mock.calls[0];
-      expect(body).toContain(' · Previously tracked in #44.\n\n### CI impact');
+      expect(body).toContain(' · Previously tracked in #44.\n\n### By branch');
       expect(body).toContain('Possibly related: #43.');
     });
 
@@ -607,7 +607,7 @@ describe('reportFlakySuiteIssues', () => {
       const summary = await run(github, { report: flakyReport([trackedTest()]), ...replacing });
 
       const [, body] = github.createIssue.mock.calls[0];
-      expect(body).toContain(' · Previously tracked in #43.\n\n### CI impact');
+      expect(body).toContain(' · Previously tracked in #43.\n\n### By branch');
       expect(body).toContain('Possibly related: #7.');
       expect(github.closeAsDuplicate).toHaveBeenCalledTimes(1);
       expect(github.closeAsDuplicate).toHaveBeenCalledWith(43, 1900);
@@ -640,7 +640,7 @@ describe('reportFlakySuiteIssues', () => {
       expect(github.closeAsDuplicate).toHaveBeenCalledWith(43, 1042);
       // the body lists it at the end of its summary, the comment of this refresh names it
       const [[, { body }]] = github.editIssue.mock.calls;
-      expect(body).toContain(') · Previously tracked in #43.\n\n### CI impact\n\n');
+      expect(body).toContain(') · Previously tracked in #43.\n\n### By branch\n\n');
       expect(previousIssuesOf(body)).toEqual([43]);
       expect(github.addIssueComment.mock.calls).toEqual([
         [42, expect.stringMatching(/\n\nPreviously tracked in #43\.$/)],
@@ -659,8 +659,8 @@ describe('reportFlakySuiteIssues', () => {
         {
           ...filed,
           body: filed.body.replace(
-            '\n\n### CI impact',
-            ' · Previously tracked in #40.\n\n### CI impact'
+            '\n\n### By branch',
+            ' · Previously tracked in #40.\n\n### By branch'
           ),
         },
         scoutTestIssue(43, 'pw-1'),
@@ -669,7 +669,7 @@ describe('reportFlakySuiteIssues', () => {
       await run(github, { report: flakyReport([trackedTest()]), ...replacing });
 
       const [[, { body }]] = github.editIssue.mock.calls;
-      expect(body).toContain(') · Previously tracked in #40, #43.\n\n### CI impact\n\n');
+      expect(body).toContain(') · Previously tracked in #40, #43.\n\n### By branch\n\n');
       expect(body.match(/Previously tracked in/g)).toHaveLength(1);
       expect(previousIssuesOf(body)).toEqual([40, 43]);
     });
@@ -684,7 +684,8 @@ describe('reportFlakySuiteIssues', () => {
       await run(github, { report: flakyReport([trackedTest()]), ...replacing });
 
       const [[, { body }]] = github.editIssue.mock.calls;
-      expect(body).toContain(' days.\n\nPreviously tracked in #43.\n\n### CI impact\n\n');
+      // after the row of its numbers, which a line cannot join
+      expect(body).toContain(' | **1** |\n\nPreviously tracked in #43.\n\n### By branch\n\n');
     });
 
     it('names a per-test issue it replaces in a comment right away, even when none is due', async () => {
@@ -767,7 +768,7 @@ describe('reportFlakySuiteIssues', () => {
 
       const [title, body] = github.createIssue.mock.calls[0];
       expect(title).toBe('Flaky Cypress suite: Timeline');
-      expect(body).toContain(' · Previously tracked in #43.\n\n### CI impact');
+      expect(body).toContain(' · Previously tracked in #43.\n\n### By branch');
       // the hook's issue is about another failure: it stays open
       expect(body).toContain('Possibly related: #44.');
       expect(github.closeAsDuplicate.mock.calls).toEqual([[43, 1900]]);

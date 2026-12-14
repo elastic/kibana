@@ -54,16 +54,11 @@ export const table = (header: string[], rows: string[][]): string =>
 export const plural = (count: number, singular: string, pluralForm = `${singular}s`): string =>
   `${count} ${count === 1 ? singular : pluralForm}`;
 
-const wordList = (items: readonly string[], conjunction: string): string =>
+/** `a`, `a and b`, `a, b and c` */
+export const andList = (items: readonly string[]): string =>
   items.length <= 1
     ? items.join('')
-    : `${items.slice(0, -1).join(', ')} ${conjunction} ${items[items.length - 1]}`;
-
-/** `a`, `a and b`, `a, b and c` */
-export const andList = (items: readonly string[]): string => wordList(items, 'and');
-
-/** `a`, `a or b`, `a, b or c` */
-export const orList = (items: readonly string[]): string => wordList(items, 'or');
+    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 
 /** `#1, #2` */
 export const issueList = (numbers: readonly number[]): string =>
@@ -185,36 +180,42 @@ const targetVariant = ({ type, pipeline, scope }: TestTarget): string => {
 };
 
 /**
- * `Stateful, on CI with FIPS`, `Serverless Security (complete), local simulation on CI`,
- * `Stateful, on Elastic Cloud (ECH)`: a target in words that need no knowledge of the pipelines.
- * A serverless target on CI is a simulation of serverless on a local deployment, not a project.
+ * `on CI with FIPS`, `local simulation on CI`, `on Elastic Cloud (ECH)`: where a target ran. A
+ * serverless target on CI is a simulation of serverless on a local deployment, not a project.
  */
-export const targetLabel = (target: TestTarget): string => {
+export const targetWhere = (target: TestTarget): string => {
   const serverless = isServerless(target.mode);
-  const where =
-    target.type === 'local'
-      ? `${serverless ? 'local simulation on CI' : 'on CI'}${targetVariant(target)}`
-      : target.type === 'cloud'
-        ? `on Elastic Cloud (${serverless ? 'MKI' : 'ECH'})`
-        : target.type;
-  return `${targetKind(target.mode)}, ${where}`;
+  if (target.type === 'local') {
+    return `${serverless ? 'local simulation on CI' : 'on CI'}${targetVariant(target)}`;
+  }
+  return target.type === 'cloud' ? `on Elastic Cloud (${serverless ? 'MKI' : 'ECH'})` : target.type;
 };
 
 /**
- * A target within a sentence, its pipeline left out: `stateful`, `the local Serverless Security
- * simulation`, `Serverless Security on Elastic Cloud`. The tier is named only `withTier`, when
- * the sentence would not tell two targets apart without it.
+ * `Stateful, on CI with FIPS`, `Serverless Security (complete), local simulation on CI`,
+ * `Stateful, on Elastic Cloud (ECH)`: a target in words that need no knowledge of the pipelines.
  */
-export const targetPhrase = (
-  { mode, type }: Pick<TestTarget, 'mode' | 'type'>,
-  { tier = false } = {}
-): string => {
-  const kind = targetKind(mode, { tier });
-  const name = kind.startsWith('Stateful') ? `s${kind.slice(1)}` : kind;
-  if (type === 'cloud') {
-    return `${name} on Elastic Cloud`;
+export const targetLabel = (target: TestTarget): string =>
+  `${targetKind(target.mode)}, ${targetWhere(target)}`;
+
+/**
+ * `Serverless Observability (complete, logs essentials), Serverless Search`: what several modes
+ * ran against, the tiers of a solution named together.
+ */
+export const targetKinds = (modes: readonly string[]): string => {
+  const bySolution = new Map<string, string[]>();
+  for (const mode of modes) {
+    const solution = targetSolution(mode);
+    bySolution.set(solution, [...(bySolution.get(solution) ?? []), mode]);
   }
-  return type === 'local' && isServerless(mode) ? `the local ${name} simulation` : name;
+  return [...bySolution.values()]
+    .map((sameSolution) => {
+      const tiers = sameSolution.map((mode) => targetParts(mode).tier);
+      return sameSolution.length > 1 && sameSolution.every(isServerless) && tiers.every(Boolean)
+        ? `${targetKind(sameSolution[0], { tier: false })} (${tiers.join(', ')})`
+        : sameSolution.map((mode) => targetKind(mode)).join(', ');
+    })
+    .join(', ');
 };
 
 /** `2026-09-08 16:05 UTC` */
@@ -256,9 +257,31 @@ export const branchesByFailedBuilds = (
   );
 };
 
-/** `` `main` ``, or `` `main` in `kibana-fips` `` for a pipeline judged on its own. */
-export const formatScope = ({ branch, pipeline }: JudgedScope): string =>
-  pipeline === undefined ? inlineCode(branch) : `${inlineCode(branch)} in ${inlineCode(pipeline)}`;
+/** Where the pipelines that test deployments on Elastic Cloud run, in the words of `targetWhere`. */
+const PIPELINE_CLOUDS: Readonly<Record<string, string>> = {
+  'appex-qa-stateful-kibana-ftr-tests': 'on Elastic Cloud (ECH)',
+  'appex-qa-stateful-kibana-scout-tests': 'on Elastic Cloud (ECH)',
+  'appex-qa-serverless-kibana-ftr-tests': 'on Elastic Cloud (MKI)',
+  'appex-qa-serverless-kibana-scout-tests': 'on Elastic Cloud (MKI)',
+};
+
+/** `with FIPS`, `on Elastic Cloud (ECH)`: what sets a pipeline judged on its own apart, if known. */
+const pipelinePlace = (pipeline: string): string | undefined => {
+  const variant = PIPELINE_ES_VERSIONS[pipeline] ?? PIPELINE_ENVIRONMENTS[pipeline];
+  return variant ? `with ${variant}` : PIPELINE_CLOUDS[pipeline];
+};
+
+/**
+ * `` `main` ``, or for a pipeline judged on its own what sets it apart, in the words of the
+ * environments: `` `main` with FIPS ``, `` `main` on Elastic Cloud (ECH) ``. A pipeline it has no
+ * words for is named: `` `main` in `some-pipeline` ``.
+ */
+export const formatScope = ({ branch, pipeline }: JudgedScope): string => {
+  if (pipeline === undefined) {
+    return inlineCode(branch);
+  }
+  return `${inlineCode(branch)} ${pipelinePlace(pipeline) ?? `in ${inlineCode(pipeline)}`}`;
+};
 
 /** The thresholds a branch has to clear on its own for the test to count as flaky there. */
 export type BranchThresholds = Pick<

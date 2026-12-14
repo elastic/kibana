@@ -34,6 +34,27 @@ export const failedPullRequests = ({ tests }: Pick<FlakySuite, 'tests'>): number
   ).size;
 
 /**
+ * Whether the builds a test failed on a branch are enough to make its suite high impact. Never
+ * for a pull request.
+ */
+export const isHighImpactBranch = ({
+  branch,
+  builds,
+  failedBuilds,
+}: {
+  branch: string;
+  builds: number;
+  failedBuilds: number;
+}): boolean =>
+  !isPullRequestRef(branch) &&
+  (failedBuilds >= MIN_FAILED_BUILDS ||
+    (builds >= MIN_BUILDS_FOR_FAIL_RATE && failedBuilds / builds >= MIN_FAIL_RATE));
+
+/** Whether the pull requests a suite failed in are enough to make it high impact. */
+export const isHighImpactPullRequests = (pullRequests: number): boolean =>
+  pullRequests >= MIN_PULL_REQUESTS;
+
+/**
  * What makes the suite high impact, each with its own numbers; nothing when it is not:
  *
  * - a test failed `MIN_FAILED_BUILDS` builds of a branch in the report window, or `MIN_FAIL_RATE`
@@ -46,12 +67,7 @@ export const failedPullRequests = ({ tests }: Pick<FlakySuite, 'tests'>): number
 const highImpactReasons = (suite: Pick<FlakySuite, 'tests'>): string[] => {
   const [worst] = suite.tests
     .flatMap(({ byBranch }) => byBranch)
-    .filter(
-      ({ branch, builds, failedBuilds }) =>
-        !isPullRequestRef(branch) &&
-        (failedBuilds >= MIN_FAILED_BUILDS ||
-          (builds >= MIN_BUILDS_FOR_FAIL_RATE && failedBuilds / builds >= MIN_FAIL_RATE))
-    )
+    .filter(isHighImpactBranch)
     .sort((a, b) => b.failedBuilds - a.failedBuilds);
   const pullRequests = failedPullRequests(suite);
   const reasons: string[] = [];
@@ -67,7 +83,7 @@ const highImpactReasons = (suite: Pick<FlakySuite, 'tests'>): string[] => {
         `(threshold: ${formatPercent(MIN_FAIL_RATE)})`
     );
   }
-  if (pullRequests >= MIN_PULL_REQUESTS) {
+  if (isHighImpactPullRequests(pullRequests)) {
     reasons.push(
       `the suite failed in ${pullRequests} pull requests (threshold: ${MIN_PULL_REQUESTS})`
     );

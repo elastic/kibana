@@ -15,12 +15,12 @@ import {
   formatBuildLink,
   formatFailedBranches,
   formatFullFailureMessage,
-  orList,
+  formatScope,
   pipelineBuildLink,
   scopeEnvironment,
   targetEnvironment,
+  targetKinds,
   targetLabel,
-  targetPhrase,
   formatFailureMessage,
   formatPercent,
 } from './markdown';
@@ -58,13 +58,6 @@ describe('andList', () => {
     expect(andList(['a'])).toBe('a');
     expect(andList(['a', 'b'])).toBe('a and b');
     expect(andList(['a', 'b', 'c'])).toBe('a, b and c');
-  });
-});
-
-describe('orList', () => {
-  it('joins the last two items with "or"', () => {
-    expect(orList(['a'])).toBe('a');
-    expect(orList(['a', 'b', 'c'])).toBe('a, b or c');
   });
 });
 
@@ -190,18 +183,37 @@ describe('targetLabel', () => {
   });
 });
 
-describe('targetPhrase', () => {
-  it('names a target within a sentence, the tier only when asked', () => {
-    expect(targetPhrase({ mode: 'stateful-classic', type: 'local' })).toBe('stateful');
-    expect(targetPhrase({ mode: 'stateful-classic', type: 'cloud' })).toBe(
-      'stateful on Elastic Cloud'
+describe('formatScope', () => {
+  it('names a branch, and what sets a pipeline judged on its own apart', () => {
+    expect(formatScope({ branch: 'main' })).toBe('`main`');
+    expect(formatScope({ branch: '8.19', pipeline: 'kibana-fips' })).toBe('`8.19` with FIPS');
+    expect(formatScope({ branch: 'main', pipeline: 'appex-qa-stateful-kibana-scout-tests' })).toBe(
+      '`main` on Elastic Cloud (ECH)'
     );
-    expect(targetPhrase({ mode: 'serverless-security_complete', type: 'local' })).toBe(
-      'the local Serverless Security simulation'
+    expect(formatScope({ branch: 'main', pipeline: 'appex-qa-serverless-kibana-ftr-tests' })).toBe(
+      '`main` on Elastic Cloud (MKI)'
     );
+  });
+
+  it('names a pipeline it has no words for', () => {
+    expect(formatScope({ branch: 'main', pipeline: 'some-pipeline' })).toBe(
+      '`main` in `some-pipeline`'
+    );
+  });
+});
+
+describe('targetKinds', () => {
+  it('names the tiers of a solution together and the other modes one by one', () => {
     expect(
-      targetPhrase({ mode: 'serverless-security_complete', type: 'cloud' }, { tier: true })
-    ).toBe('Serverless Security (complete) on Elastic Cloud');
+      targetKinds([
+        'serverless-observability_complete',
+        'serverless-observability_logs_essentials',
+        'serverless-search',
+        'stateful-classic',
+      ])
+    ).toBe('Serverless Observability (complete, logs essentials), Serverless Search, Stateful');
+    expect(targetKinds(['serverless-security_complete'])).toBe('Serverless Security (complete)');
+    expect(targetKinds(['custom-a_x', 'custom-a_y'])).toBe('`custom-a_x`, `custom-a_y`');
   });
 });
 
