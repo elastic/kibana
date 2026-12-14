@@ -8,6 +8,7 @@
 import type { z } from '@kbn/zod/v4';
 import {
   RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES,
+  RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES,
   RESPONSE_ACTION_STEP_OUTPUT_ERROR_CODES,
   RESPONSE_ACTION_STEP_WAIT_TIMEOUT_LIMITS,
 } from './constants';
@@ -185,7 +186,11 @@ describe('response action step schemas', () => {
         'UNSUPPORTED_AGENT_TYPE_COMMAND',
         'AGENTS_NOT_IN_SPACE',
         'MISSING_PRIVILEGE',
+        'UNSUPPORTED_AGENT_CAPABILITY',
       ]);
+      expect(RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES).not.toContain(
+        'UNSUPPORTED_AGENT_CAPABILITY'
+      );
     });
   });
 });

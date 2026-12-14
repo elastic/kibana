@@ -23,7 +23,10 @@ export class NotFoundError extends EndpointError {}
  */
 export const ENDPOINT_ROUTE_ERROR_CODES = {
   AGENT_NOT_IN_SPACE: 'AGENT_NOT_IN_SPACE',
+  UNSUPPORTED_AGENT_CAPABILITY: 'UNSUPPORTED_AGENT_CAPABILITY',
 } as const;
+export type EndpointRouteErrorCode =
+  (typeof ENDPOINT_ROUTE_ERROR_CODES)[keyof typeof ENDPOINT_ROUTE_ERROR_CODES];
 
 /** An agent does not exist in the active space (it may exist in another one). Returned as a `404`. */
 export class EndpointAgentNotInSpaceError extends NotFoundError {

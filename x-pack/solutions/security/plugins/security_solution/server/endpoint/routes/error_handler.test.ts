@@ -6,6 +6,7 @@
  */
 
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { ResponseActionsUnsupportedCapabilityError } from '../services/actions/clients/errors';
 import { errorHandler } from './error_handler';
 import {
   ENDPOINT_ROUTE_ERROR_CODES,
@@ -30,6 +31,20 @@ describe('endpoint route errorHandler', () => {
         message: 'Agent 123 not found',
         attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE },
       },
+    });
+  });
+
+  it('should return 400 with the capability code in the response body', () => {
+    const error = new ResponseActionsUnsupportedCapabilityError('Unsupported capability');
+
+    errorHandler(logger, res, error);
+
+    expect(res.customError).toHaveBeenCalledWith({
+      statusCode: 400,
+      body: expect.objectContaining({
+        message: 'Unsupported capability',
+        attributes: { code: 'UNSUPPORTED_AGENT_CAPABILITY' },
+      }),
     });
   });
 
