@@ -183,17 +183,6 @@ If you use `callTool` with the previous PagerDuty MCP tool names, such as `list_
 View [#306563]({{kib-pull}}306563).
 ::::
 
-$$$kibana-309087$$$
-::::{dropdown} Grant the Settings privilege to roles that set `outputs`, `fleet`, or `agent.download` overrides on agent policies
-**Details**<br> Setting the `outputs`, `fleet`, or `agent.download` keys in the `overrides` of an agent policy now requires the {{fleet}} **Settings: All** privilege, in addition to **Agent policies: All**. These keys change where agents send data, which {{fleet-server}} they use, and where they download binaries from. The check applies to the create and update agent policy APIs, and it matches the keys whether you write them as dotted keys, such as `agent.download.sourceURI`, or as nested objects. Overrides that you set in `kibana.yml` with `xpack.fleet.agentPolicies` don't need the privilege.
-
-**Impact**<br> A create or update agent policy request that sets one of these override keys fails with a `403` error if the user's role doesn't include **Settings: All**. This affects scripts, automation, and API keys that have only **Agent policies: All**. Requests that set other overrides, or none, work as before.
-
-**Action**<br> Grant the **Settings: All** privilege (`fleetv2: settings_all`) to the roles that set these overrides, or remove the `outputs`, `fleet`, and `agent.download` overrides from those requests.
-
-View [#309087]({{kib-pull}}309087).
-::::
-
 ## 9.5.2 [kibana-9.5.2-breaking-changes]
 
 $$$kibana-283150$$$
