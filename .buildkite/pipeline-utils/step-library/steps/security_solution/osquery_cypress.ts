@@ -14,14 +14,14 @@ import type { Step } from '../../types.ts';
 export const osqueryCypressSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/osquery_cypress.sh',
+    command: '.buildkite/scripts/steps/functional/osquery_cypress.sh cypress:run',
     label: 'Osquery Cypress Tests',
     key: 'osquery-cypress',
     parallelism: 4,
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_serverless_osquery.sh',
+    command: '.buildkite/scripts/steps/functional/osquery_cypress.sh cypress:serverless:run',
     label: 'Osquery Cypress Tests on Serverless',
     key: 'osquery-serverless',
     if: mainTargetBranchOnly,

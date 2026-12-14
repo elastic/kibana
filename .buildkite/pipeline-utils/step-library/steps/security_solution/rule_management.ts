@@ -14,7 +14,8 @@ import type { Step } from '../../types.ts';
 export const ruleManagementSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_serverless_rule_management.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:run:serverless',
     label: 'Serverless Rule Management - Security Solution Cypress Tests',
     key: 'security-serverless-rule-management',
     if: mainTargetBranchOnly,
@@ -23,7 +24,7 @@ export const ruleManagementSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
     command:
-      '.buildkite/scripts/steps/functional/security_serverless_rule_management_prebuilt_rules_customization.sh',
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:customization:run:serverless',
     label:
       'Serverless Rule Management - Prebuilt Rules Customization - Security Solution Cypress Tests',
     key: 'security-serverless-rule-management-prebuilt-customization',
@@ -33,7 +34,7 @@ export const ruleManagementSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
     command:
-      '.buildkite/scripts/steps/functional/security_serverless_rule_management_prebuilt_rules_installation.sh',
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:installation:run:serverless',
     label:
       'Serverless Rule Management - Prebuilt Rules Installation - Security Solution Cypress Tests',
     key: 'security-serverless-rule-management-prebuilt-installation',
@@ -43,7 +44,7 @@ export const ruleManagementSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
     command:
-      '.buildkite/scripts/steps/functional/security_serverless_rule_management_prebuilt_rules_management.sh',
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:management:run:serverless',
     label:
       'Serverless Rule Management - Prebuilt Rules Management - Security Solution Cypress Tests',
     key: 'security-serverless-rule-management-prebuilt-management',
@@ -53,7 +54,7 @@ export const ruleManagementSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
     command:
-      '.buildkite/scripts/steps/functional/security_serverless_rule_management_prebuilt_rules_upgrade.sh',
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:upgrade:run:serverless',
     label: 'Serverless Rule Management - Prebuilt Rules Upgrade - Security Solution Cypress Tests',
     key: 'security-serverless-rule-management-prebuilt-upgrade',
     if: mainTargetBranchOnly,
@@ -61,7 +62,8 @@ export const ruleManagementSteps = (): readonly Step[] => [
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_solution_rule_management.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:run:ess',
     label: 'Rule Management - Security Solution Cypress Tests',
     key: 'security-rule-management',
     parallelism: 6,
@@ -69,33 +71,45 @@ export const ruleManagementSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
     command:
-      '.buildkite/scripts/steps/functional/security_solution_rule_management_prebuilt_rules_customization.sh',
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:customization:run:ess',
     label: 'Rule Management - Prebuilt Rules Customization - Security Solution Cypress Tests',
     key: 'security-rule-management-prebuilt-customization',
+    env: {
+      CYPRESS_SHARE_STACKS: 'true',
+    },
     parallelism: 1,
   }),
   commandStep({
     ...testDefaults,
     command:
-      '.buildkite/scripts/steps/functional/security_solution_rule_management_prebuilt_rules_installation.sh',
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:installation:run:ess',
     label: 'Rule Management - Prebuilt Rules Installation - Security Solution Cypress Tests',
     key: 'security-rule-management-prebuilt-installation',
+    env: {
+      CYPRESS_SHARE_STACKS: 'true',
+    },
     parallelism: 1,
   }),
   commandStep({
     ...testDefaults,
     command:
-      '.buildkite/scripts/steps/functional/security_solution_rule_management_prebuilt_rules_management.sh',
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:management:run:ess',
     label: 'Rule Management - Prebuilt Rules Management - Security Solution Cypress Tests',
     key: 'security-rule-management-prebuilt-management',
+    env: {
+      CYPRESS_SHARE_STACKS: 'true',
+    },
     parallelism: 1,
   }),
   commandStep({
     ...testDefaults,
     command:
-      '.buildkite/scripts/steps/functional/security_solution_rule_management_prebuilt_rules_upgrade.sh',
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:upgrade:run:ess',
     label: 'Rule Management - Prebuilt Rules Upgrade - Security Solution Cypress Tests',
     key: 'security-rule-management-prebuilt-upgrade',
+    env: {
+      CYPRESS_SHARE_STACKS: 'true',
+    },
     parallelism: 2,
   }),
 ];

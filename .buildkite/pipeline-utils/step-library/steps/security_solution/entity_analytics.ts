@@ -14,7 +14,8 @@ import type { Step } from '../../types.ts';
 export const entityAnalyticsSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_serverless_entity_analytics.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:entity_analytics:run:serverless',
     label: 'Serverless Entity Analytics - Security Cypress Tests',
     key: 'security-serverless-entity-analytics',
     if: mainTargetBranchOnly,
@@ -22,7 +23,8 @@ export const entityAnalyticsSteps = (): readonly Step[] => [
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_solution_entity_analytics.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:entity_analytics:run:ess',
     label: 'Entity Analytics - Security Solution Cypress Tests',
     key: 'security-entity-analytics',
     parallelism: 2,

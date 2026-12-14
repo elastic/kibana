@@ -245,9 +245,9 @@ describe('pull_request pipeline generation', () => {
     await importPipelineModule();
     const output = await emitted;
 
-    expect(output).not.toContain('security_serverless_explore.sh');
-    expect(output).not.toContain('security_solution_explore.sh');
-    expect(output).not.toContain('security_solution_investigations.sh');
+    expect(output).not.toContain('security_solution_cypress.sh cypress:explore:run:serverless');
+    expect(output).not.toContain('security_solution_cypress.sh cypress:explore:run:ess');
+    expect(output).not.toContain('security_solution_cypress.sh cypress:investigations:run:ess');
   });
 
   it('triggers Cypress suites for product changes in the same plugin', async () => {
@@ -263,7 +263,7 @@ describe('pull_request pipeline generation', () => {
     await importPipelineModule();
     const output = await emitted;
 
-    expect(output).toContain('security_serverless_explore.sh');
+    expect(output).toContain('security_solution_cypress.sh cypress:explore:run:serverless');
   });
 
   it.each([

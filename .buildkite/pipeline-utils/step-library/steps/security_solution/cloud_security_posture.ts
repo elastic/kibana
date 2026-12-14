@@ -14,17 +14,27 @@ import type { Step } from '../../types.ts';
 export const cloudSecurityPostureSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/cloud_security_posture.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:cloud_security_posture:run:ess',
     label: 'Cloud Security Posture Cypress Tests',
     key: 'cloud-security-posture',
+    env: {
+      JOB: 'kibana-cloud-security-posture-cypress',
+      SKIP_BK_ANALYTICS: 'true',
+    },
     parallelism: 1,
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/cloud_security_posture_serverless.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:cloud_security_posture:run:serverless',
     label: 'Cloud Security Posture Cypress Tests on Serverless',
     key: 'cloud-security-posture-serverless',
     if: mainTargetBranchOnly,
+    env: {
+      JOB: 'kibana-cloud-security-posture-serverless-cypress',
+      SKIP_BK_ANALYTICS: 'true',
+    },
     parallelism: 1,
   }),
 ];

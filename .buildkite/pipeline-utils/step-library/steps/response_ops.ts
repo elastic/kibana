@@ -14,9 +14,13 @@ import type { Step } from '../types.ts';
 export const responseOpsSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/response_ops.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:run:respops:ess',
     label: 'Rules, Alerts and Exceptions ResponseOps Cypress Tests on Security Solution',
     key: 'response-ops',
+    env: {
+      SKIP_BK_ANALYTICS: 'true',
+    },
     parallelism: 11,
   }),
 ];

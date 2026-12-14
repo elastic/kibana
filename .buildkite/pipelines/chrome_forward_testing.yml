@@ -81,7 +81,7 @@ steps:
         - exit_status: '*'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_entity_analytics.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:entity_analytics:run:serverless
     label: 'Serverless Entity Analytics - Security Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -97,7 +97,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_explore.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:explore:run:serverless
     label: 'Serverless Explore - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -113,7 +113,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_investigations.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:investigations:run:serverless
     label: 'Serverless Investigations - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -129,7 +129,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_rule_management.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:run:serverless
     label: 'Serverless Rule Management - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -145,7 +145,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_rule_management_prebuilt_rules_customization.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:customization:run:serverless
     label: 'Serverless Rule Management - Prebuilt Rules Customization - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -161,7 +161,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_rule_management_prebuilt_rules_installation.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:installation:run:serverless
     label: 'Serverless Rule Management - Prebuilt Rules Installation - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -177,7 +177,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_rule_management_prebuilt_rules_management.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:management:run:serverless
     label: 'Serverless Rule Management - Prebuilt Rules Management - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -193,7 +193,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_rule_management_prebuilt_rules_upgrade.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:upgrade:run:serverless
     label: 'Serverless Rule Management - Prebuilt Rules Upgrade - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -211,7 +211,7 @@ steps:
         - exit_status: '*'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_rule_management.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:run:ess
     label: 'Rule Management - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -227,7 +227,9 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_rule_management_prebuilt_rules_customization.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:customization:run:ess
+    env:
+      CYPRESS_SHARE_STACKS: 'true'
     label: 'Rule Management - Prebuilt Rules Customization - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -243,7 +245,9 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_rule_management_prebuilt_rules_installation.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:installation:run:ess
+    env:
+      CYPRESS_SHARE_STACKS: 'true'
     label: 'Rule Management - Prebuilt Rules Installation - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -259,7 +263,9 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_rule_management_prebuilt_rules_management.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:management:run:ess
+    env:
+      CYPRESS_SHARE_STACKS: 'true'
     label: 'Rule Management - Prebuilt Rules Management - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -275,7 +281,9 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_rule_management_prebuilt_rules_upgrade.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:rule_management:prebuilt_rules:upgrade:run:ess
+    env:
+      CYPRESS_SHARE_STACKS: 'true'
     label: 'Rule Management - Prebuilt Rules Upgrade - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -291,7 +299,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_detection_engine.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:run:serverless
     label: 'Serverless Detection Engine - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -307,7 +315,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_detection_engine_exceptions.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:exceptions:run:serverless
     label: 'Serverless Detection Engine - Exceptions - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -323,7 +331,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_detection_engine.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:run:ess
     label: 'Detection Engine - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -339,7 +347,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_detection_engine_exceptions.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:detection_engine:exceptions:run:ess
     label: 'Detection Engine - Exceptions - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -355,7 +363,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_ai_assistant.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:ai_assistant:run:serverless
     label: 'Serverless AI Assistant - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -371,7 +379,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_ai_assistant.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:ai_assistant:run:ess
     label: 'AI Assistant - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -387,7 +395,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_entity_analytics.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:entity_analytics:run:ess
     label: 'Entity Analytics - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -403,7 +411,9 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_explore.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:explore:run:ess
+    env:
+      CYPRESS_SHARE_STACKS: 'true'
     label: 'Explore - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -419,7 +429,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_solution_investigations.sh
+  - command: .buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:investigations:run:ess
     label: 'Investigations - Security Solution Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -435,7 +445,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/osquery_cypress.sh
+  - command: .buildkite/scripts/steps/functional/osquery_cypress.sh cypress:run
     label: 'Osquery Cypress Tests'
     agents:
       machineType: n2-standard-4
@@ -451,7 +461,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_osquery.sh
+  - command: .buildkite/scripts/steps/functional/osquery_cypress.sh cypress:serverless:run
     label: 'Osquery Cypress Tests on Serverless'
     agents:
       machineType: n2-standard-4
@@ -467,7 +477,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/defend_workflows.sh
+  - command: .buildkite/scripts/steps/functional/defend_workflows_cypress.sh cypress:dw:run
     label: 'Defend Workflows Cypress Tests'
     agents:
       enableNestedVirtualization: true
@@ -481,7 +491,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/defend_workflows_serverless.sh
+  - command: .buildkite/scripts/steps/functional/defend_workflows_cypress.sh cypress:dw:serverless:run
     label: 'Defend Workflows Cypress Tests on Serverless'
     agents:
       enableNestedVirtualization: true
