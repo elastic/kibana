@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { JobSuggestion } from '../../../../common/types/job_suggestions';
 import type { SuggestionTimeRange } from './job_suggestion_service';
 

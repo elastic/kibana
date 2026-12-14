@@ -7,7 +7,7 @@
 
 import type { CoreStart } from '@kbn/core/public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { ObservabilityPublicPluginsStart } from '../plugin';
 import type { TelemetryServiceStart } from '../services/telemetry/types';
 

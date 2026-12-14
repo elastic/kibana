@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { useMlKibana } from '../../contexts/kibana';
 import { clearRun, getPreviousRun, saveRun } from './previous_runs';
 import type { SuggestionRun } from './previous_runs';

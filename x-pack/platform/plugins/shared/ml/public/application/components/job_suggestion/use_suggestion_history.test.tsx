@@ -6,7 +6,7 @@
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { JOB_TYPE } from '../../../../common/constants/new_job';
 import type { JobSuggestion } from '../../../../common/types/job_suggestions';
 import { getPreviousRun, saveRun } from './previous_runs';

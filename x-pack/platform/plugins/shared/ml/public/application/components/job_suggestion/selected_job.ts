@@ -6,7 +6,7 @@
  */
 
 import { BehaviorSubject } from 'rxjs';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 
 const STORAGE_KEY = 'ml.discoverADManagement.selectedJobs';
 // Bounds what is kept in the browser. The index patterns which had a job selected least recently are forgotten first.

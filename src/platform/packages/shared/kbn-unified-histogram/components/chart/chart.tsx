@@ -26,7 +26,9 @@ import type {
   EmbeddableComponentProps,
   LensEmbeddableInput,
   LensEmbeddableOutput,
+  TypedLensByValueInput,
 } from '@kbn/lens-plugin/public';
+import type { TimeRange } from '@kbn/es-query';
 import type { Datatable, DefaultInspectorAdapters } from '@kbn/expressions-plugin/common';
 import type { DataViewField } from '@kbn/data-views-plugin/public';
 import { apiPublishesEsql } from '@kbn/presentation-publishing';
@@ -66,6 +68,13 @@ import { addAnomalyOverlayToAttributes } from '../../utils/anomaly_overlay';
 import { buildBucketInterval } from './utils/build_bucket_interval';
 import { ChartSectionTemplate } from './chart_section_template';
 
+/** What the chart shows, for consumers adding their own toolbar actions. */
+export interface UnifiedHistogramChartActionContext {
+  /** The Lens attributes without their embedded ES|QL result tables. */
+  attributes: TypedLensByValueInput['attributes'];
+  relativeTimeRange: TimeRange;
+}
+
 export interface UnifiedHistogramChartProps {
   isChartAvailable: boolean;
   hiddenPanel?: boolean;
@@ -93,6 +102,10 @@ export interface UnifiedHistogramChartProps {
   withLensActions?: boolean;
   lensActionsOptions?: UnifiedHistogramLensActionsOptions;
   onApiAvailable?: EmbeddableComponentProps['onApiAvailable'];
+  /** Extra toolbar buttons for the rendered chart. */
+  getAdditionalActions?: (
+    context: UnifiedHistogramChartActionContext
+  ) => IconButtonGroupProps['buttons'];
 }
 
 // The buttons of the toolbar all look the same, so the icon fills the button with the background
@@ -149,6 +162,7 @@ export function UnifiedHistogramChart({
   onApiAvailable: consumerOnApiAvailable,
   withLensActions = true,
   lensActionsOptions,
+  getAdditionalActions,
   ...histogramProps
 }: UnifiedHistogramChartProps) {
   const lensVisServiceCurrentSuggestionContext = lensVisServiceState.currentSuggestionContext;
@@ -413,6 +427,15 @@ export function UnifiedHistogramChart({
       'data-test-subj': 'unifiedHistogramSaveVisualization',
       onClick: () => setIsSaveModalVisible(true),
     });
+  }
+
+  if (getAdditionalActions && visContext?.attributes) {
+    actions.push(
+      ...getAdditionalActions({
+        attributes: removeTablesFromLensAttributes(visContext.attributes).attributes,
+        relativeTimeRange,
+      })
+    );
   }
 
   // Anomaly detection has a group of its own, left of the other actions, with a switch to show the anomalies
