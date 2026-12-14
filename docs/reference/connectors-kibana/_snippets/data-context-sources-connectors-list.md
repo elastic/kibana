@@ -1,5 +1,6 @@
 **Third-party search**
 
+- [Amazon DynamoDB](/reference/connectors-kibana/amazon-dynamodb-action-type.md): List tables, describe schemas, and query or scan items in Amazon DynamoDB.
 - [Amazon EKS](/reference/connectors-kibana/aws-eks-action-type.md): Discover EKS clusters and node groups, scale node groups, manage cluster access entries, and mint Kubernetes tokens.
 - [Amazon S3](/reference/connectors-kibana/amazon-s3-action-type.md): List and download content from AWS S3 buckets.
 - [Ansible Control Server](/reference/connectors-kibana/ansible-controller-action-type.md): Launch and monitor Ansible Automation Controller / AWX jobs.
@@ -56,6 +57,7 @@
 - [Oracle Database](/reference/connectors-kibana/oracle-action-type.md): Query tables, search rows, explore schema, and execute SQL in an Oracle Database.
 - [Outlook](/reference/connectors-kibana/outlook-action-type.md): Search emails, list folders, and read messages and attachments in Microsoft Outlook.
 - [PagerDuty](/reference/connectors-kibana/pagerduty-mcp-action-type.md): Access and manage incidents, escalation policies, schedules, on-calls, users, and teams in PagerDuty.
+- [PostgreSQL](/reference/connectors-kibana/postgresql-action-type.md): Query tables, search rows, explore schema, and execute SQL in a PostgreSQL database.
 - [PostHog](/reference/connectors-kibana/posthog-action-type.md): Triage error-tracking issues, run HogQL queries, and control feature flags.
 - [Prometheus](/reference/connectors-kibana/prometheus-action-type.md): Run PromQL queries, and read, silence, and manage alerts and alert groups in Alertmanager.
 - [Redis](/reference/connectors-kibana/redis-action-type.md): Browse keys, read values of every data type, inspect server info, and run commands in Redis.
@@ -102,10 +104,12 @@
 
 **Email security**
 
+- [Abnormal AI](/reference/connectors-kibana/abnormal-security-action-type.md): Investigate email threats, cases, and reported campaigns, remediate threats, and update case status in Abnormal AI.
 - [Sublime Security](/reference/connectors-kibana/sublime-security-action-type.md): Search flagged email, get verdicts, and quarantine, trash, or restore message groups in Sublime Security.
 
 **Network security**
 
+- [Cisco Secure Firewall Management Center](/reference/connectors-kibana/cisco-fmc-action-type.md): Block addresses with network groups and access rules, review staged changes, and deploy them to managed firewalls.
 - [Forescout DEX](/reference/connectors-kibana/forescout-dex-action-type.md): Update host properties and add or remove values in Forescout lists to drive policy enforcement.
 - [Cato Networks](/reference/connectors-kibana/cato-action-type.md): Block domains and IP addresses, quarantine users, isolate hosts, revoke sessions, and read XDR stories, events and policy rules in Cato SASE Cloud.
 - [Forescout eyeSight](/reference/connectors-kibana/forescout-eyesight-action-type.md): Find endpoints by IP address, MAC address, or policy, and read their properties, policies, and host fields.

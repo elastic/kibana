@@ -38,34 +38,37 @@ export const buildValidMitreIdsFromBuckets = (buckets: {
 });
 
 /**
- * Returns the unique MITRE IDs (tactic, technique, or subtechnique) referenced by a
- * rule's threat mappings that are not present in the valid id sets of their framework.
- * Returns an empty array when all referenced IDs are known.
+ * Returns, per framework, the unique MITRE IDs (tactic, technique, or subtechnique)
+ * referenced by a rule's threat mappings that are not present in the valid id sets of
+ * their framework. Frameworks with no invalid ids are omitted. Keys are `MitreFramework` ids;
+ * the record is typed by `string` to match the coverage overview response shape.
  *
  * Each entity is checked against `validIdsByFramework[entity.framework]`. When no sets
  * are provided for a framework (e.g. its data could not be loaded), entities from that
  * framework are skipped rather than flagged, so unavailable data never produces false
- * positives.
- *
- * Each invalid ID is reported at most once even if it is referenced multiple
- * times across the `threats` array, so callers can safely use the result to
- * key React elements.
+ * positives. The same id under two frameworks is validated and reported per framework.
  *
  * Threat entries whose framework is not recognized are skipped. A missing or empty
- * `threats` value results in an empty array.
+ * `threats` value results in an empty object.
  */
-export const findInvalidMitreIds = (
+export const findInvalidMitreIdsByFramework = (
   threats: Threats | undefined,
   validIdsByFramework: ValidMitreIdSetsByFramework
-): string[] => {
-  const invalidIds = new Set<string>();
+): Record<string, string[]> => {
+  const invalidIdsByFramework = new Map<MitreFramework, Set<string>>();
 
   for (const { type, id, framework } of iterateMitreThreatEntities(threats)) {
     const validIds = validIdsByFramework[framework];
     if (validIds !== undefined && !validIds[type].has(id)) {
+      const invalidIds = invalidIdsByFramework.get(framework) ?? new Set<string>();
       invalidIds.add(id);
+      invalidIdsByFramework.set(framework, invalidIds);
     }
   }
 
-  return Array.from(invalidIds);
+  const result: Record<string, string[]> = {};
+  for (const [framework, invalidIds] of invalidIdsByFramework) {
+    result[framework] = Array.from(invalidIds);
+  }
+  return result;
 };

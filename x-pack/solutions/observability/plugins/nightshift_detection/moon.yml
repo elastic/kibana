@@ -62,6 +62,7 @@ tags:
   - prod
   - group-observability
   - private
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests

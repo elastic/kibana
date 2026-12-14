@@ -36,6 +36,8 @@ const SESSION: SessionSummary = {
   frustration: emptyFrustration(),
   bounced: false,
   hasReplay: null,
+  cluster: null,
+  kibanaUrl: null,
   entryPage: '/',
   exitPage: '/cart',
   journey: ['/', '/products', '/cart'],
