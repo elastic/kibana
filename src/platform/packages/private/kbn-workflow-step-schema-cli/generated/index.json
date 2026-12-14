@@ -85,6 +85,7 @@
     ".monday_com",
     ".mongodb",
     ".mysql",
+    ".netskope",
     ".new_relic",
     ".notion",
     ".okta",
@@ -420,7 +421,6 @@
     "box.getHubItems",
     "box.listFolderContent",
     "box.listHubs",
-    "box.listRecentItems",
     "box.listTools",
     "box.searchByMetadata",
     "box.searchFilesKeyword",
@@ -1247,6 +1247,17 @@
     "mysql.listTables",
     "mysql.query",
     "mysql.searchRows",
+    "netskope.appendToUrlList",
+    "netskope.deleteUrlList",
+    "netskope.deployUrlLists",
+    "netskope.listAlerts",
+    "netskope.listEvents",
+    "netskope.listIncidents",
+    "netskope.listScimUsers",
+    "netskope.listUrlLists",
+    "netskope.updateIncident",
+    "netskope.updateScimGroupMembership",
+    "netskope.updateUrlList",
     "new_relic.acknowledgeIssue",
     "new_relic.createAlertPolicy",
     "new_relic.createDeploymentMarker",
@@ -1944,11 +1955,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "9b4bcd6a7f21ddfee9ad94cad95864fcfa8db8d1ed851af6c83a9a04da452544"
+      "sha256": "8f09d3e60e1e7e39ee380fd7ecd9c565d0bc3a080f270e2ac1f7bf3d64b4a217"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "5c239ab939b54473c0c97016f56419858b5d689f5f25a836db6d37e920e06dda"
+      "sha256": "3b7d3ace51df05bdbc27eece0af6a9d0471f4eb912cc2ac40bb4e4ebe4155736"
     }
   }
 }

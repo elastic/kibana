@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { FilterValue } from './filter_values';
+import type { FilterSelection } from './filters_param';
 import { SESSIONS_LIST_MAX_FACET_LENGTHS, type FacetBucket } from './sessions';
 
 /** The filters of the Overview, in display order. */
@@ -54,12 +54,8 @@ export type ListedFilterName = Exclude<OverviewFilterName, FreeTextFilterName>;
 export const isFreeTextFilter = (name: OverviewFilterName): name is FreeTextFilterName =>
   FREE_TEXT_FILTER_NAMES.some((freeText) => freeText === name);
 
-/**
- * The selected values of each filter, included or excluded; a filter without any is not applied.
- * Several included values keep the documents with any of them, and the excluded values leave out
- * those with any of them.
- */
-export type OverviewFilters = Partial<Record<OverviewFilterName, FilterValue[]>>;
+/** The selected values of each of the Overview's filters (see `FilterSelection`). */
+export type OverviewFilters = FilterSelection<OverviewFilterName>;
 
 /**
  * What narrows the Overview's data in a request: the filters as one `filters` param (see
