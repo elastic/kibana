@@ -115,7 +115,8 @@ import {
   useCanvasProcessingFlyout,
   useCanvasUnitSaveRequest,
 } from './state_management';
-import { runLeaveDiscard } from './state_management/wait_for_unit_settled';
+import { discardBeforeLeaving } from './state_management/wait_for_unit_settled';
+import { useUnitReview } from './use_unit_review';
 import type { CanvasEditSnapshot } from './state_management/types';
 import {
   useSourceApiKeyGenerationDeps,
@@ -167,9 +168,6 @@ import { StatsManagerProvider } from '../../../unit_stats/state_management/use_s
 const KEYBOARD_INSTRUCTIONS_ID = 'streamsCanvasKbdInstructions';
 
 const noop = () => {};
-const DISCARD_REFUSED_MESSAGE = i18n.translate('xpack.streams.canvas.leaveModal.discardRefused', {
-  defaultMessage: 'The map is busy. Try again in a moment.',
-});
 const NO_DESTINATION_INDICES: ResolvedDestinationIndex[] = [];
 const canvasColumnStyles = css`
   display: flex;
@@ -263,43 +261,30 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
   const unitChanges = useCanvasUnitChanges();
   const hasUnsavedChanges = unitChanges.length > 0;
   const isSaving = useCanvasIsSaving();
-  const [isReviewOpen, setIsReviewOpen] = useState(false);
-  const [reviewSaveStarted, setReviewSaveStarted] = useState(false);
+  const leaveDiscardUnit = useCallback(
+    () => discardBeforeLeaving(service, discardUnit),
+    [discardUnit, service]
+  );
+  const {
+    isReviewOpen,
+    reviewSaveStarted,
+    openReview,
+    closeReview,
+    saveFromReview,
+    reviewBeforeLeaving,
+    leaveDiscard,
+  } = useUnitReview({
+    saveUnit,
+    isSaving,
+    hasUnsavedChanges,
+    discardBeforeLeaving: leaveDiscardUnit,
+  });
   const saveError = useCanvasSaveError();
   const saveDiagnostics = useCanvasSaveDiagnostics();
   const reviewProblems = useMemo(
     () => (isReviewOpen ? getUnitProblems(unitDefinition) : []),
     [isReviewOpen, unitDefinition]
   );
-  // Settles the review that the leave modal opened, with whether the Map saved.
-  const leaveReviewRef = useRef<(saved: boolean) => void>();
-  const openReview = useCallback(() => setIsReviewOpen(true), []);
-  const finishReview = useCallback((saved: boolean) => {
-    setIsReviewOpen(false);
-    setReviewSaveStarted(false);
-    leaveReviewRef.current?.(saved);
-    leaveReviewRef.current = undefined;
-  }, []);
-  const closeReview = useCallback(() => finishReview(false), [finishReview]);
-  const reviewBeforeLeaving = useCallback(
-    () =>
-      new Promise<boolean>((resolve) => {
-        // A second leave attempt replaces the first, which then stays on the map.
-        leaveReviewRef.current?.(false);
-        leaveReviewRef.current = resolve;
-        setIsReviewOpen(true);
-      }),
-    []
-  );
-  useEffect(() => () => leaveReviewRef.current?.(false), []);
-  const saveFromReview = useCallback(() => {
-    setReviewSaveStarted(saveUnit());
-  }, [saveUnit]);
-  useEffect(() => {
-    if (isReviewOpen && reviewSaveStarted && !isSaving && !hasUnsavedChanges) {
-      finishReview(true);
-    }
-  }, [finishReview, hasUnsavedChanges, isReviewOpen, isSaving, reviewSaveStarted]);
   const isDiscarding = useCanvasIsDiscarding();
   const discardError = useCanvasDiscardError();
   const unitSaveRequest = useCanvasUnitSaveRequest();
@@ -320,16 +305,6 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
   const confirmDiscard = useCallback(() => {
     setDiscardStarted(discardUnit());
   }, [discardUnit]);
-  const discardBeforeLeaving = useCallback(async (): Promise<Error | undefined> => {
-    const outcome = await runLeaveDiscard(service, discardUnit);
-    if (outcome === 'discarded') {
-      return undefined;
-    }
-    if (outcome === 'refused') {
-      return new Error(DISCARD_REFUSED_MESSAGE);
-    }
-    return service.getSnapshot().context.discardError ?? new Error(DISCARD_REFUSED_MESSAGE);
-  }, [discardUnit, service]);
   useEffect(() => {
     if (isDiscardOpen && discardStarted && !isDiscarding && !discardError) {
       closeDiscard();
@@ -397,7 +372,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     hasUnsavedChanges: hasUnsavedChanges && !readOnly,
     changeCount: unitChanges.length,
     reviewAndSave: reviewBeforeLeaving,
-    discard: discardBeforeLeaving,
+    discard: leaveDiscard,
   });
   const savedConnectedDestinationIds = useMemo(
     () =>
@@ -648,9 +623,9 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       if (!origin || !target) {
         return;
       }
-      stageUserEdit(connectLine(unitDefinition, origin, target));
+      stageUserEdit(connectLine(unitDefinition, origin, target, savedUnit));
     },
-    [readConnectionOrigin, readConnectionTarget, stageUserEdit, unitDefinition]
+    [readConnectionOrigin, readConnectionTarget, savedUnit, stageUserEdit, unitDefinition]
   );
 
   const onConnectStart = useCallback<OnConnectStart>(

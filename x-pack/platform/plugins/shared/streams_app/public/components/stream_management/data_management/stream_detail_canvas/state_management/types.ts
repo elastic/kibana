@@ -119,6 +119,8 @@ export interface CanvasState {
   routingSignalEdits?: RoutingSignalEdits;
   /** Why the last Discard failed to load the stored unit. */
   discardError?: Error;
+  /** The last Discard loaded a stored unit other than `unit`, so an unanswered Save may have landed. */
+  savedUnitChangedOnDiscard?: boolean;
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;
   error?: Error;
@@ -143,6 +145,8 @@ export type CanvasUrlEvent =
   | { type: 'unit.stage'; unitDefinition: Unit }
   /** Undo or Redo puts back a unit with the routing signal edits recorded next to it. */
   | { type: 'unit.restore'; unitDefinition: Unit; routingSignalEdits?: RoutingSignalEdits }
+  /** Raised once an edit is stored, so guards see the unit it left. */
+  | { type: 'unit.edited' }
   | { type: 'unit.save' }
   | { type: 'unit.discard' }
   | { type: 'unit.reload' }

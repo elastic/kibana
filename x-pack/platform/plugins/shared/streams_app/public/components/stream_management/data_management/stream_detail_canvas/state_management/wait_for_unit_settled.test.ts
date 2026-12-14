@@ -61,6 +61,14 @@ describe('waitForUnitSettled', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('resolves changed when the reload brings another unit than the Map had', async () => {
+    const { service, emit } = createService(snapshot('discarding'));
+    const outcome = waitForUnitSettled(service);
+    emit(snapshot('ready', { nextUnit: saved, savedUnitChangedOnDiscard: true }));
+
+    await expect(outcome).resolves.toBe('changed');
+  });
+
   it('resolves failed when the reload fails', async () => {
     const { service, emit } = createService(snapshot('discarding'));
     const outcome = waitForUnitSettled(service);

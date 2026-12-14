@@ -11,7 +11,10 @@ import { EMPTY } from 'rxjs';
 import { coreMock } from '@kbn/core/public/mocks';
 import { createKbnUrlStateStorage, type IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { createStreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
-import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
+import {
+  STREAMS_DEFAULT_UNIT_ID,
+  UNIT_REJECTED_BEFORE_WRITE_CODE,
+} from '@kbn/streams-plugin/common';
 import { createActor, createMachine, waitFor, type Actor, type SnapshotFrom } from 'xstate';
 import {
   canConnectLine,
@@ -38,6 +41,8 @@ import type { DestinationApiKeyGenerationDeps } from '../../../../streams_layout
 import type { sourcesStateMachine } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
 import { getUnitSources, withUnitSources } from '../../../../streams_layout/sources/source_models';
 import { defaultCanvasUrlState } from './types';
+import { waitForUnitSettled } from './wait_for_unit_settled';
+import { selectIsDiscardRunning } from './use_canvas_state';
 
 const timeState: TimeState = {
   timeRange: { from: 'now-15m', to: 'now' },
@@ -129,7 +134,7 @@ const openSourceCreation = async ({
   persist?: jest.Mock<Promise<Unit>, [Unit]>;
   history?: Parameters<typeof startCanvas>[2];
 } = {}) => {
-  const { canvas, load, http } = startCanvas(persist, saved, history);
+  const { canvas, load, http, toasts } = startCanvas(persist, saved, history);
   await waitForUnitReady(canvas);
   const { sourcesRef } = canvas.getSnapshot().context;
   await waitFor(sourcesRef, (snapshot) => snapshot.matches({ environment: 'ready' }));
@@ -137,7 +142,7 @@ const openSourceCreation = async ({
     canvas.send({ type: 'unit.stage', unitDefinition: staged });
   }
   sourcesRef.send({ type: 'modal.openCreate' });
-  return { canvas, load, http, persist, sourcesRef };
+  return { canvas, load, http, persist, sourcesRef, toasts };
 };
 
 const createSourceInModal = async (
@@ -419,6 +424,34 @@ describe('canvas processing flyout', () => {
     canvas.stop();
   });
 
+  it('reloads the saved unit when Apply removes the processor after a Save with no answer', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas, load, toasts } = startCanvas(persist);
+    await waitForUnitReady(canvas);
+    expect(canvas.getSnapshot().context.unit.unit).not.toHaveProperty('processors');
+    stageProcessorAndSave(canvas);
+    const landed = canvas.getSnapshot().context.nextUnit;
+    persist.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    canvas.send({ type: 'unit.save' });
+    await waitFor(canvas, failed);
+    expect(canvas.getSnapshot().context.saveOutcomeUnknown).toBe(true);
+    load.mockResolvedValueOnce(landed);
+
+    openFlyout(canvas);
+    canvas.send({ type: 'processing.save', slot: sourceSlot, processors: [] });
+    expect(canvas.getSnapshot().matches({ ready: { unit: 'resyncing' } })).toBe(true);
+    await waitForUnitReady(canvas);
+
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(canvas.getSnapshot().context.unit).toBe(landed);
+    expect(canvas.getSnapshot().context.nextUnit).toBe(landed);
+    expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+    expect(toasts.addWarning).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'The saved Map has changed' })
+    );
+    canvas.stop();
+  });
+
   it('closes the flyout without touching the unit', async () => {
     const { canvas } = startCanvas(async (unit) => unit);
     await waitForUnitReady(canvas);
@@ -591,6 +624,44 @@ describe('canvas routing flyout', () => {
 
     canvas.send({ type: 'routing.close' });
     expect(canvas.getSnapshot().context.routingFlyout).toBeUndefined();
+  });
+
+  it('reloads the saved unit when Apply restores a rule after a Save with no answer', async () => {
+    const routed = loadedUnit();
+    routed.unit.pipelines[0].config = [
+      { name: 'sources', value: ['src'] },
+      { name: 'routes', value: [{ when: 'body == "x"', destinations: ['es'] }] },
+    ];
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas, load, toasts } = startCanvas(persist, routed);
+    await waitForUnitReady(canvas);
+    const applyRule = (when: string) => {
+      canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
+      const ref = canvas.getSnapshot().context.routingFlyout?.ref;
+      ref?.send({ type: 'rule.update', key: 'rule-0', changes: { when } });
+      ref?.send({ type: 'flyout.save' });
+    };
+    applyRule('body == "y"');
+    const landed = canvas.getSnapshot().context.nextUnit;
+    expect(landed).not.toBe(routed);
+    persist.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    canvas.send({ type: 'unit.save' });
+    await waitFor(canvas, failed);
+    expect(canvas.getSnapshot().context.saveOutcomeUnknown).toBe(true);
+    load.mockResolvedValueOnce(landed);
+
+    applyRule('body == "x"');
+    expect(canvas.getSnapshot().matches({ ready: { unit: 'resyncing' } })).toBe(true);
+    await waitForUnitReady(canvas);
+
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(canvas.getSnapshot().context.unit).toBe(landed);
+    expect(canvas.getSnapshot().context.nextUnit).toBe(landed);
+    expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+    expect(toasts.addWarning).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'The saved Map has changed' })
+    );
+    canvas.stop();
   });
 
   it('rejects a save whose line can no longer be routed', async () => {
@@ -1311,11 +1382,13 @@ describe('canvas saves and discards with local destinations and new sources', ()
   let load: jest.Mock;
   let core: ReturnType<typeof coreMock.createStart>;
   let actor: CanvasActor;
+  let historyMock: { record: jest.Mock; reset: jest.Mock };
 
   beforeEach(async () => {
     persist = jest.fn(async (unitDefinition: Unit) => unitDefinition);
     load = jest.fn(async () => unit);
     core = coreMock.createStart();
+    historyMock = { record: jest.fn(), reset: jest.fn() };
     const implementations = createCanvasMachineImplementations({
       core,
       urlStateStorageContainer: {
@@ -1330,9 +1403,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
       timeState$: EMPTY,
       loadUnitDefinition: load,
       persistUnitDefinition: persist,
-      createHistoryRef: {
-        current: { record: jest.fn(), reset: jest.fn() },
-      },
+      createHistoryRef: { current: historyMock },
     });
     const idle = createMachine({ initial: 'idle', states: { idle: {} } });
     actor = createActor(
@@ -1389,6 +1460,110 @@ describe('canvas saves and discards with local destinations and new sources', ()
     expect(context().error).toBeDefined();
     expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
     expect(context().saveOutcomeUnknown).toBe(false);
+  });
+
+  it('knows nothing was stored when Kibana refuses the Save before any write', async () => {
+    const unavailable = (data?: object) =>
+      Object.assign(kibanaError(503), {
+        body: {
+          statusCode: 503,
+          error: 'Service Unavailable',
+          message: 'Rejected',
+          attributes: { data },
+        },
+      });
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(unavailable({ code: UNIT_REJECTED_BEFORE_WRITE_CODE }));
+
+    await save(failed);
+    expect(context().saveOutcomeUnknown).toBe(false);
+
+    persist.mockRejectedValueOnce(unavailable());
+    await save(failed);
+    expect(context().saveOutcomeUnknown).toBe(true);
+  });
+
+  describe('an edit back to the saved unit after a Save with no answer', () => {
+    const loseSave = async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(lostResponse());
+      await save(failed);
+      expect(context().saveOutcomeUnknown).toBe(true);
+    };
+    const undoToSaved = () => actor.send({ type: 'unit.restore', unitDefinition: unit });
+    const resyncing = (snapshot: CanvasSnapshot) =>
+      snapshot.matches({ ready: { unit: 'resyncing' } });
+
+    it('reloads the saved unit once and warns when the Save landed', async () => {
+      await loseSave();
+      load.mockResolvedValueOnce(unitWithLocal);
+      historyMock.reset.mockClear();
+
+      undoToSaved();
+      expect(resyncing(actor.getSnapshot())).toBe(true);
+      expect(selectIsDiscardRunning(actor.getSnapshot())).toBe(false);
+      actor.send({ type: 'unit.stage', unitDefinition: withLocal(unit, 'other-es') });
+      await waitFor(actor, ready);
+
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(context().unit).toBe(unitWithLocal);
+      expect(context().nextUnit).toBe(unitWithLocal);
+      expect(context().saveOutcomeUnknown).toBeUndefined();
+      expect(historyMock.reset).toHaveBeenCalled();
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'The saved Map has changed' })
+      );
+    });
+
+    it('reloads without a warning when the saved unit did not change', async () => {
+      await loseSave();
+
+      undoToSaved();
+      await waitFor(actor, ready);
+
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(context().saveOutcomeUnknown).toBeUndefined();
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+    });
+
+    it('stays silent and keeps the outcome unknown when the reload fails', async () => {
+      await loseSave();
+      const errorToasts = core.notifications.toasts.addError.mock.calls.length;
+      load.mockRejectedValueOnce(new Error('unavailable'));
+
+      undoToSaved();
+      await waitFor(actor, ready);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(context().saveOutcomeUnknown).toBe(true);
+      expect(context().discardError).toBeUndefined();
+      expect(actor.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+      expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(errorToasts);
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+    });
+
+    it('does not reload after a Save that Kibana rejected', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(kibanaError(400));
+      await save(failed);
+
+      undoToSaved();
+
+      expect(resyncing(actor.getSnapshot())).toBe(false);
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not reload while the Map still has changes', async () => {
+      await loseSave();
+
+      actor.send({ type: 'unit.stage', unitDefinition: withLocal(unit, 'other-es') });
+
+      expect(resyncing(actor.getSnapshot())).toBe(false);
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(context().saveOutcomeUnknown).toBe(true);
+    });
   });
 
   describe('new sources', () => {
@@ -1530,6 +1705,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
         canvas,
         load: loadUnit,
         persist: persistUnit,
+        toasts,
       } = await addSourceAndLine(
         jest
           .fn(async (unitDefinition: Unit) => unitDefinition)
@@ -1545,8 +1721,77 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(loadUnit).toHaveBeenCalledTimes(2);
       expect(persistUnit).toHaveBeenCalledTimes(1);
       expect(hasUnitChanges(canvas.getSnapshot().context)).toBe(false);
+      expect(canvas.getSnapshot().context.savedUnitChangedOnDiscard).toBeUndefined();
+      expect(toasts.addWarning).not.toHaveBeenCalled();
+      await expect(waitForUnitSettled(canvas)).resolves.toBe('discarded');
       canvas.stop();
     });
+
+    it('warns when the reload after a Save with no answer brings another unit', async () => {
+      const {
+        canvas,
+        load: loadUnit,
+        toasts,
+      } = await addSourceAndLine(
+        jest
+          .fn(async (unitDefinition: Unit) => unitDefinition)
+          .mockRejectedValueOnce(lostResponse())
+      );
+      canvas.send({ type: 'unit.save' });
+      await waitFor(canvas, failed);
+      const landed = canvas.getSnapshot().context.nextUnit;
+      loadUnit.mockResolvedValueOnce(landed);
+
+      canvas.send({ type: 'unit.discard' });
+      await waitForUnitReady(canvas);
+
+      const { context: discarded } = canvas.getSnapshot();
+      expect(discarded.unit).toBe(landed);
+      expect(hasUnitChanges(discarded)).toBe(false);
+      expect(discarded.savedUnitChangedOnDiscard).toBe(true);
+      expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(toasts.addWarning).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'The saved Map has changed' })
+      );
+      await expect(waitForUnitSettled(canvas)).resolves.toBe('changed');
+
+      canvas.send({
+        type: 'unit.stage',
+        unitDefinition: disconnectLine(
+          landed,
+          { kind: 'source', id: 'new-intake' },
+          { kind: 'destination', id: 'es' }
+        ),
+      });
+      expect(canvas.getSnapshot().context.savedUnitChangedOnDiscard).toBeUndefined();
+      canvas.stop();
+    });
+  });
+
+  it('does not warn when the first load or a reload brings another unit', async () => {
+    const reloaded = connectLine(
+      withUnitSources(loadedUnit(), [
+        ...getUnitSources(loadedUnit()),
+        { id: 'other', type: 'otlp', supported_telemetry: ['logs'] },
+      ]),
+      { kind: 'source', id: 'other' },
+      { kind: 'destination', id: 'es' }
+    );
+    const {
+      canvas,
+      load: loadUnit,
+      toasts,
+    } = startCanvas(async (unitDefinition: Unit) => unitDefinition);
+    await waitForUnitReady(canvas);
+    loadUnit.mockResolvedValueOnce(reloaded);
+
+    canvas.send({ type: 'unit.reload' });
+    await waitForUnitReady(canvas);
+
+    expect(canvas.getSnapshot().context.unit).toBe(reloaded);
+    expect(canvas.getSnapshot().context.savedUnitChangedOnDiscard).toBeUndefined();
+    expect(toasts.addWarning).not.toHaveBeenCalled();
+    canvas.stop();
   });
 });
 

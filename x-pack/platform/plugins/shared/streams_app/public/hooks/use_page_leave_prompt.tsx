@@ -15,6 +15,7 @@ import {
   UNIT_LEAVE_MODAL_TITLE_ID,
   type UnitLeaveModalProps,
 } from '../components/stream_management/data_management/stream_detail_canvas/unit_leave_modal';
+import type { LeaveDiscardResult } from '../components/stream_management/data_management/stream_detail_canvas/state_management/saved_unit_changed';
 import { useKibana } from './use_kibana';
 
 // `block` callbacks get the parent-level pathname and `history.location` the scoped one, so
@@ -39,8 +40,8 @@ export interface PageLeaveChoices {
   changeCount: number;
   /** Opens the review modal and resolves whether the Map saved. */
   reviewAndSave: () => Promise<boolean>;
-  /** Resolves why the Discard failed, or nothing once it went through. */
-  discard: () => Promise<Error | undefined>;
+  /** Resolves why the Discard failed, nothing once it went through, or that it loaded another saved Map. */
+  discard: () => Promise<LeaveDiscardResult>;
 }
 
 type LeaveModalChoices = Pick<PageLeaveChoices, 'changeCount'>;

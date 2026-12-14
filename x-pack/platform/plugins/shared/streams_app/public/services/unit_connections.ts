@@ -735,8 +735,16 @@ export const disconnectSourceFromDestination = (
     destinationId
   );
 
+/** The config without sources, with destinations in one order, since a line drawn again appends. */
 const withoutSources = (config: PipelineConfig): PipelineConfig =>
-  config.filter(({ name }) => name !== PIPELINE_ENTRY.sources);
+  config.flatMap((entry): PipelineConfigEntry[] => {
+    if (entry.name === PIPELINE_ENTRY.sources) {
+      return [];
+    }
+    return entry.name === PIPELINE_ENTRY.destinations
+      ? [{ ...entry, value: [...entry.value].sort() }]
+      : [entry];
+  });
 
 /** What every part of a split pipeline shares with it: all but its id, sources and signals. */
 const splitShape = (pipeline: UnitPipeline) => ({
@@ -1346,8 +1354,7 @@ const lineOrigin = (origin: UnitLineOrigin): UnitLineOrigin =>
       }
     : origin;
 
-/** Draws a line from `origin` to `target`, or returns `unit` unchanged when it cannot be drawn. */
-export const connectLine = (unit: Unit, origin: UnitLineOrigin, target: UnitLineTarget): Unit => {
+const addLine = (unit: Unit, origin: UnitLineOrigin, target: UnitLineTarget): Unit => {
   const from = lineOrigin(origin);
   switch (from.kind) {
     case GRAPH_ENDPOINT_KIND.source:
@@ -1361,6 +1368,20 @@ export const connectLine = (unit: Unit, origin: UnitLineOrigin, target: UnitLine
     case GRAPH_ENDPOINT_KIND.rule:
       return connectRouteToTarget(unit, from.rule, target);
   }
+};
+
+/**
+ * Draws a line from `origin` to `target`, or returns `unit` unchanged when it cannot be drawn.
+ * With the saved unit, a split saved shared pipeline is put back as in {@link disconnectLine}.
+ */
+export const connectLine = (
+  unit: Unit,
+  origin: UnitLineOrigin,
+  target: UnitLineTarget,
+  saved?: Unit
+): Unit => {
+  const next = addLine(unit, origin, target);
+  return saved && next !== unit ? mergeSplitPipelines(next, saved) : next;
 };
 
 export const canConnectLine = (
@@ -1438,7 +1459,7 @@ export const moveLine = (unit: Unit, move: UnitLineMove, saved?: Unit): Unit => 
   if (released === unit) {
     return unit;
   }
-  const connected = connectLine(released, origin, move.target);
+  const connected = connectLine(released, origin, move.target, saved);
   return connected === released ? unit : connected;
 };
 

@@ -432,7 +432,7 @@ export const diffUnits = (
   const processorsChanged = (ids: readonly string[]): boolean =>
     ids.some((id) => !isEqual(savedProcessors.get(id), unsavedProcessors.get(id)));
   const pipelineIds = [...new Set([...savedPipelines.keys(), ...unsavedPipelines.keys()])];
-  /** Pipelines whose node was added or removed. Lines that put it into a flow go with that row. */
+  /** Pipelines whose routing or processing was added or removed, see `readNodeEnds`. */
   const foldAll = new Set<string>();
   /** Pipelines whose routing node was added. Their new outgoing lines go with that row. */
   const addedRoutingNodes = new Set<string>();
@@ -530,8 +530,7 @@ export const diffUnits = (
       }
     });
   }
-  // The lines of a removed pipeline go with its routing or processing row. A flow it stopped
-  // gets a row of its own, from the source to the destination.
+  // The lines of a removed pipeline go with its routing or processing row.
   const removedPipelines = [...savedPipelines.keys()].filter((id) => !unsavedPipelines.has(id));
   for (const pipelineId of removedPipelines) {
     removedNodes.add(endpointRefKey({ kind: 'pipeline', pipelineId }));
@@ -541,22 +540,28 @@ export const diffUnits = (
   const unsavedLines = readLines(unsaved);
   const isIn = (pipelines: ReadonlySet<string>, ref: EndpointRef) =>
     ref.kind === 'pipeline' && pipelines.has(ref.pipelineId);
-  const isChangedPipeline = (ref: EndpointRef) => isIn(foldAll, ref);
-  /** The ends of the lines into and out of each added or removed pipeline in one unit. */
-  const readNodeEnds = (lines: Map<string, Line>) => {
+  const endsOf = (lines: Map<string, Line>): Set<string> =>
+    new Set([...lines.values()].flatMap(({ from, to }) => [from, to].map(endpointRefKey)));
+  /**
+   * The ends of the lines into and out of each node of `foldAll` that only this unit has. A node
+   * in both units, with a slot added or removed, folds and carries no lines.
+   */
+  const readNodeEnds = (lines: Map<string, Line>, otherEnds: ReadonlySet<string>) => {
+    const isNode = (ref: EndpointRef) => isIn(foldAll, ref) && !otherEnds.has(endpointRefKey(ref));
     const inputs = new Map<string, Set<string>>();
     const outputs = new Map<string, Set<string>>();
     for (const { from, to } of lines.values()) {
-      if (isChangedPipeline(to)) {
+      if (isNode(to)) {
         const key = endpointRefKey(to);
         inputs.set(key, (inputs.get(key) ?? new Set()).add(endpointRefKey(from)));
       }
-      if (isChangedPipeline(from)) {
+      if (isNode(from)) {
         const key = endpointRefKey(from);
         outputs.set(key, (outputs.get(key) ?? new Set()).add(endpointRefKey(to)));
       }
     }
     return {
+      isNode,
       inputsOf: (node: string): ReadonlySet<string> => inputs.get(node) ?? new Set(),
       outputsOf: (node: string): ReadonlySet<string> => outputs.get(node) ?? new Set(),
       nodes: [...new Set([...inputs.keys(), ...outputs.keys()])],
@@ -576,30 +581,42 @@ export const diffUnits = (
    * into a flow the other unit already had. Any other line gets a row of its own.
    */
   const foldsIntoNode = (
-    { inputsOf, outputsOf }: NodeEnds,
+    { isNode, inputsOf, outputsOf }: NodeEnds,
     other: Map<string, Line>,
-    routingNodes: ReadonlySet<string>
+    routingNodes: ReadonlySet<string>,
+    { onlyOneFlow }: { onlyOneFlow: boolean }
   ) => {
     const reached = (from: string, to: string) => other.has(endsKey(from, to));
     const intoFlow = (input: string, node: string) =>
       [...outputsOf(node)].some((output) => reached(input, output));
+    const flowingInputs = (node: string) =>
+      [...inputsOf(node)].filter((input) => intoFlow(input, node));
     // Every input that had a flow through the node must already have reached this output.
     const outOfFlow = (node: string, output: string) => {
-      const flowing = [...inputsOf(node)].filter((input) => intoFlow(input, node));
+      const flowing = flowingInputs(node);
       return flowing.length > 0 && flowing.every((input) => reached(input, output));
     };
+    // The unit does not record which line an added node was put on, so with two candidates
+    // neither line folds.
+    const foldsAmong = (candidates: number) => !onlyOneFlow || candidates === 1;
     return ({ from, to }: Line) => {
       const fromKey = endpointRefKey(from);
       const toKey = endpointRefKey(to);
+      // A routing node also takes the lines to targets its input did not reach before.
+      const foldsOut =
+        isNode(from) && outOfFlow(fromKey, toKey)
+          ? foldsAmong(
+              [...outputsOf(fromKey)].filter((output) => outOfFlow(fromKey, output)).length
+            )
+          : isIn(routingNodes, from);
       return (
-        isIn(routingNodes, from) ||
-        (isChangedPipeline(from) && outOfFlow(fromKey, toKey)) ||
-        (isChangedPipeline(to) && intoFlow(fromKey, toKey))
+        foldsOut ||
+        (isNode(to) && intoFlow(fromKey, toKey) && foldsAmong(flowingInputs(toKey).length))
       );
     };
   };
-  const savedEnds = readNodeEnds(savedLines);
-  const unsavedEnds = readNodeEnds(unsavedLines);
+  const savedEnds = readNodeEnds(savedLines, endsOf(unsavedLines));
+  const unsavedEnds = readNodeEnds(unsavedLines, endsOf(savedLines));
   const carriedNow = bypasses(unsavedEnds);
   const carriedBefore = bypasses(savedEnds);
   const coveredByNode = (line: Line, foldsIntoChangedPipeline: (line: Line) => boolean) =>
@@ -607,8 +624,12 @@ export const diffUnits = (
     isIn(foldOutgoing, line.from) ||
     removedNodes.has(endpointRefKey(line.from)) ||
     removedNodes.has(endpointRefKey(line.to));
-  const addedLineFolds = foldsIntoNode(unsavedEnds, savedLines, addedRoutingNodes);
-  const removedLineFolds = foldsIntoNode(savedEnds, unsavedLines, removedRoutingNodes);
+  const addedLineFolds = foldsIntoNode(unsavedEnds, savedLines, addedRoutingNodes, {
+    onlyOneFlow: true,
+  });
+  const removedLineFolds = foldsIntoNode(savedEnds, unsavedLines, removedRoutingNodes, {
+    onlyOneFlow: false,
+  });
 
   const connectionChanges: UnitChange[] = [];
   for (const [key, line] of unsavedLines) {
@@ -628,7 +649,13 @@ export const diffUnits = (
   const stillThere = (ref: EndpointRef) =>
     (ref.kind === 'source' && unsavedSources.has(ref.id)) ||
     (ref.kind === 'destination' && unsavedDestinations.has(ref.id));
-  for (const pipelineId of removedPipelines) {
+  // A flow a removed pipeline or removed routing stopped gets a row of its own, from the source
+  // to the destination.
+  const stoppingNodes = new Set([
+    ...removedPipelines,
+    ...[...removedRoutingNodes].filter((id) => unsavedPipelines.has(id)),
+  ]);
+  for (const pipelineId of stoppingNodes) {
     const node: EndpointRef = { kind: 'pipeline', pipelineId };
     const outputs = [...walkFrom(savedDownstream, node).values()].filter(
       (ref) => ref.kind === 'destination' && stillThere(ref)
@@ -654,7 +681,7 @@ export const diffUnits = (
   const [publishedSaved, publishedUnsaved] = getPublished();
   if (
     changes.length === 0
-      ? !isEqual(publishedSaved, publishedUnsaved)
+      ? !isEqual(withoutUnorderedLists(publishedSaved), withoutUnorderedLists(publishedUnsaved))
       : hasUnlistedSignalChange(publishedSaved, publishedUnsaved, changes, [
           ...savedLines.values(),
           ...unsavedLines.values(),
@@ -664,6 +691,26 @@ export const diffUnits = (
   }
   return changes;
 };
+
+/**
+ * The unit with each pipeline's sources and destinations sorted and a missing processors list
+ * empty. The spec defines neither order nor that difference, while pipelines and routes are ordered.
+ */
+const withoutUnorderedLists = ({ unit, ...rest }: Unit): Unit => ({
+  ...rest,
+  unit: {
+    ...unit,
+    processors: unit.processors ?? [],
+    pipelines: unit.pipelines.map((pipeline) => ({
+      ...pipeline,
+      config: pipeline.config.map((entry) =>
+        entry.name === PIPELINE_ENTRY.sources || entry.name === PIPELINE_ENTRY.destinations
+          ? { ...entry, value: [...entry.value].sort() }
+          : entry
+      ),
+    })),
+  },
+});
 
 /**
  * A pipeline whose published signals changed with no row naming it, its lines or a node on them.
@@ -694,24 +741,53 @@ const hasUnlistedSignalChange = (
         break;
     }
   }
-  // Pipelines downstream of a routing row's node on saved or unsaved lines publish what it carries.
-  const delegating = changes.flatMap((change) =>
+  // Pipelines downstream of a routing row's node publish what it carries, and pipelines upstream
+  // of it narrow with it, on saved or unsaved lines.
+  const routingNodes = changes.flatMap((change) =>
     change.kind === 'routing'
       ? [endpointRefKey({ kind: 'pipeline', pipelineId: change.pipelineId })]
       : []
   );
-  const covered = new Set(delegating);
-  while (delegating.length > 0) {
-    const fromKey = delegating.pop();
-    for (const { from, to } of lines) {
-      const toKey = endpointRefKey(to);
-      if (to.kind === 'pipeline' && endpointRefKey(from) === fromKey && !covered.has(toKey)) {
-        covered.add(toKey);
-        delegating.push(toKey);
+  const coverPipelines = (upstream: boolean) => {
+    const pending = [...routingNodes];
+    const covered = new Set(routingNodes);
+    for (let key = pending.pop(); key; key = pending.pop()) {
+      for (const line of lines) {
+        const [start, end] = upstream ? [line.to, line.from] : [line.from, line.to];
+        const endKey = endpointRefKey(end);
+        if (end.kind === 'pipeline' && endpointRefKey(start) === key && !covered.has(endKey)) {
+          covered.add(endKey);
+          pending.push(endKey);
+        }
       }
     }
+    covered.forEach((covering) => listed.add(covering));
+  };
+  coverPipelines(false);
+  coverPipelines(true);
+  // A source to destination row names no pipeline, so it lists the ones that carry it.
+  const directRows = changes.flatMap((change) =>
+    change.kind === 'connection' &&
+    change.from.kind === 'source' &&
+    change.to.kind === 'destination'
+      ? [{ sourceId: change.from.id, destinationId: change.to.id }]
+      : []
+  );
+  for (const { config, id } of [
+    ...publishedSaved.unit.pipelines,
+    ...publishedUnsaved.unit.pipelines,
+  ]) {
+    const sourceIds = readEntryIds(config, PIPELINE_ENTRY.sources);
+    const destinationIds = readEntryIds(config, PIPELINE_ENTRY.destinations);
+    if (
+      directRows.some(
+        ({ sourceId, destinationId }) =>
+          sourceIds.includes(sourceId) && destinationIds.includes(destinationId)
+      )
+    ) {
+      listed.add(endpointRefKey({ kind: 'pipeline', pipelineId: id }));
+    }
   }
-  covered.forEach((key) => listed.add(key));
   for (const { from, to } of lines) {
     if (changedNodes.has(endpointRefKey(from)) || changedNodes.has(endpointRefKey(to))) {
       listed.add(endpointRefKey(from)).add(endpointRefKey(to));

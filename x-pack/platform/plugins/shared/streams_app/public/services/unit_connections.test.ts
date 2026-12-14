@@ -525,6 +525,67 @@ describe('unit connections', () => {
     });
   });
 
+  describe('a line of a saved shared pipeline drawn again or moved back', () => {
+    const otlp = source('otlp-input');
+    const esLogs = destination('es-logs');
+    const sharedSaved = (destinations: string[]): Unit =>
+      unitWith([
+        {
+          id: 'main',
+          supported_telemetry: ['logs'],
+          config: [
+            { name: 'sources', value: ['otlp-input', 'bulk-input'] },
+            { name: 'destinations', value: destinations },
+          ],
+        },
+      ]);
+    const expectSaved = (next: Unit, saved: Unit) => {
+      expect(next).toEqual(saved);
+      expect(diffUnits(saved, next)).toEqual([]);
+    };
+
+    it('puts the shared pipeline back when an unhooked line is connected again', () => {
+      const saved = sharedSaved(['es-logs']);
+      const unhooked = disconnectLine(saved, otlp, esLogs, saved);
+
+      expectSaved(connectLine(unhooked, otlp, esLogs, saved), saved);
+    });
+
+    it('puts the shared pipeline back when a line is moved away and back', () => {
+      const saved = sharedSaved(['es-logs']);
+      const there = { previousOrigin: otlp, previousTarget: esLogs, origin: otlp };
+      const moved = moveLine(saved, { ...there, target: destination('debug-out') }, saved);
+      const back = moveLine(
+        moved,
+        {
+          previousOrigin: otlp,
+          previousTarget: destination('debug-out'),
+          origin: otlp,
+          target: esLogs,
+        },
+        saved
+      );
+
+      expectSaved(back, saved);
+    });
+
+    it('puts the shared pipeline back whatever order its destinations come back in', () => {
+      const saved = sharedSaved(['es-logs', 'es-metrics']);
+      const unhooked = disconnectLine(saved, otlp, esLogs, saved);
+
+      expectSaved(connectLine(unhooked, otlp, esLogs, saved), saved);
+    });
+
+    it('connects as before in a unit with no split pipeline', () => {
+      const saved = processedUnit();
+      const target = destination('es-metrics');
+
+      expect(connectLine(saved, source('nop-input'), target, saved)).toEqual(
+        connectLine(saved, source('nop-input'), target)
+      );
+    });
+  });
+
   it('reuses the pipeline ID when reconnecting a source after a disconnect', () => {
     const saved = connectSourceToDestination(unitWith([]), 'otlp-input', 'es-logs');
     const origin = source('otlp-input');

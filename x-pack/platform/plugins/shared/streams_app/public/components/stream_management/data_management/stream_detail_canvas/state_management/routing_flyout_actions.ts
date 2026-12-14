@@ -121,6 +121,7 @@ export const getRoutingStageUpdate = ({
   const nextUnit = getRoutingDraft(context, event);
   return {
     nextUnit,
+    savedUnitChangedOnDiscard: undefined,
     error: undefined,
     routingSignalEdits:
       target.kind === 'pipeline'

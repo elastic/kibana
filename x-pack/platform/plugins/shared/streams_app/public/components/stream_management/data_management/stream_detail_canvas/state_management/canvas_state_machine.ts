@@ -50,6 +50,7 @@ import {
 } from '../../../../../services/unit_diagnostics';
 import { getFormattedError } from '../../../../../util/errors';
 import { getUnitSaveRequest, type UnitSaveRequest } from './unit_save_request';
+import { getSavedUnitChangedText, getSavedUnitChangedTitle } from './saved_unit_changed';
 import {
   CANVAS_URL_STATE_KEY,
   canvasUrlSchema,
@@ -99,6 +100,7 @@ const APPLY_PROCESSING_DRAFT = [
   'syncNextUnitToDestinations',
   'notifyProcessingSaved',
   ...CLOSE_PROCESSING_FLYOUT,
+  'raiseUnitEdited',
 ] as const;
 
 const SAVE_FAILURE_TRANSITION = {
@@ -128,6 +130,8 @@ const DISCARD_TRANSITIONS = [
   },
 ] as const;
 
+const RESYNC_TRANSITION = { guard: 'shouldResyncSavedUnit', target: 'resyncing' } as const;
+
 /** Whether the Map has changes that Save would store or Discard would drop. */
 export const hasUnitChanges = ({ unit, nextUnit, routingSignalEdits }: CanvasState): boolean =>
   diffUnits(unit, nextUnit, { routingSignalEdits }).length > 0;
@@ -142,6 +146,7 @@ const contextForStoredUnit = ({ unit }: CanvasSaveResult): Partial<CanvasState> 
   reservedIds: undefined,
   routingSignalEdits: undefined,
   saveOutcomeUnknown: undefined,
+  savedUnitChangedOnDiscard: undefined,
   error: undefined,
 });
 
@@ -159,6 +164,7 @@ const COMPONENT_CHANGE_TRANSITIONS = [
       'storeNextUnit',
       'notifySourceStaged',
       'syncNextUnitToDestinations',
+      'raiseUnitEdited',
     ],
   },
   {
@@ -170,6 +176,7 @@ const COMPONENT_CHANGE_TRANSITIONS = [
       'storeDraftDestinationCredentials',
       'notifyDestinationStaged',
       'syncNextUnitToSources',
+      'raiseUnitEdited',
     ],
   },
   // Nothing on the Map sends a delete through a child machine. If one does, this resyncs the
@@ -236,10 +243,18 @@ export const canvasStateMachine = setup({
             nextUnit: isEqual(event.unitDefinition, context.unit)
               ? context.unit
               : event.unitDefinition,
+            savedUnitChangedOnDiscard: undefined,
             error: undefined,
           }
         : {}
     ),
+    storeDiscardedUnitChange: assign(({ context, event }) =>
+      event.type === 'xstate.done.actor.loadUnitDefinition'
+        ? { savedUnitChangedOnDiscard: isEqual(event.output, context.unit) ? undefined : true }
+        : {}
+    ),
+    notifySavedUnitChanged: getPlaceholderFor(createNotifySavedUnitChangedAction),
+    raiseUnitEdited: raise({ type: 'unit.edited' }),
     storeLoadedUnitDefinition: assign(({ context, event }) => {
       if (event.type !== 'xstate.done.actor.loadUnitDefinition') {
         return context;
@@ -272,6 +287,7 @@ export const canvasStateMachine = setup({
       reservedIds: undefined,
       routingSignalEdits: undefined,
       discardError: undefined,
+      savedUnitChangedOnDiscard: undefined,
       error: undefined,
     })),
     clearDiscardError: assign({ discardError: undefined }),
@@ -430,6 +446,12 @@ export const canvasStateMachine = setup({
     hasUnitChanges: ({ context }) => hasUnitChanges(context),
     /** A local Discard would rest on a saved unit that the unanswered Save may have replaced. */
     saveOutcomeUnknown: ({ context }) => context.saveOutcomeUnknown === true,
+    /** With no changes left, Discard and the leave prompt are off, so only a reload shows what the Save did. */
+    shouldResyncSavedUnit: and([
+      'saveOutcomeUnknown',
+      not('hasUnitChanges'),
+      'isDestinationKeyIdle',
+    ]),
     isDestinationKeyIdle: ({ context }) => {
       const destinations = context.destinationsRef.getSnapshot();
       return (
@@ -442,6 +464,7 @@ export const canvasStateMachine = setup({
       not(stateIn({ ready: { unit: 'persisting' } })),
       not(stateIn({ ready: { unit: 'discarding' } })),
       not(stateIn({ ready: { unit: 'reloading' } })),
+      not(stateIn({ ready: { unit: 'resyncing' } })),
     ]),
     isSourceCreate: ({ event }) =>
       event.type === 'unit.changed' && event.intent === 'create' && 'sourceIds' in event,
@@ -492,6 +515,7 @@ export const canvasStateMachine = setup({
             'storeNextUnit',
             'syncNextUnitToSources',
             'syncNextUnitToDestinations',
+            'raiseUnitEdited',
           ],
         },
         'unit.restore': {
@@ -502,6 +526,7 @@ export const canvasStateMachine = setup({
             'restoreRoutingSignalEdits',
             'syncNextUnitToSources',
             'syncNextUnitToDestinations',
+            'raiseUnitEdited',
           ],
         },
         'flyout.open': {
@@ -583,6 +608,7 @@ export const canvasStateMachine = setup({
               'syncNextUnitToDestinations',
               'notifyRoutingStaged',
               ...CLOSE_ROUTING_FLYOUT,
+              'raiseUnitEdited',
             ],
           },
           { guard: 'canEditUnit', actions: 'rejectMissingRoutingSave' },
@@ -640,12 +666,32 @@ export const canvasStateMachine = setup({
               entry: ['notifySourcesUnitSaveFinished', 'notifyDestinationsUnitSaveFinished'],
               on: {
                 'unit.changed': COMPONENT_CHANGE_TRANSITIONS,
+                'unit.edited': RESYNC_TRANSITION,
                 'unit.save': {
                   guard: 'canSaveUnit',
                   target: 'validating',
                 },
                 'unit.discard': DISCARD_TRANSITIONS,
                 'unit.reload': { target: 'reloading' },
+              },
+            },
+            // An edit back to the saved unit after an unanswered Save. Not a Discard: a failure
+            // keeps the outcome unknown and stays silent.
+            resyncing: {
+              entry: ['notifySourcesUnitSaveStarted', 'notifyDestinationsUnitSaveStarted'],
+              invoke: {
+                id: 'loadUnitDefinition',
+                src: 'loadUnitDefinition',
+                onDone: {
+                  target: 'ready',
+                  actions: [
+                    'storeDiscardedUnitChange',
+                    'storeLoadedUnitDefinition',
+                    ...FINISH_DISCARD,
+                    'notifySavedUnitChanged',
+                  ],
+                },
+                onError: { target: 'ready' },
               },
             },
             reloading: {
@@ -716,7 +762,12 @@ export const canvasStateMachine = setup({
                 src: 'loadUnitDefinition',
                 onDone: {
                   target: 'ready',
-                  actions: ['storeLoadedUnitDefinition', ...FINISH_DISCARD],
+                  actions: [
+                    'storeDiscardedUnitChange',
+                    'storeLoadedUnitDefinition',
+                    ...FINISH_DISCARD,
+                    'notifySavedUnitChanged',
+                  ],
                 },
                 onError: { target: 'ready', actions: 'storeDiscardFailure' },
               },
@@ -725,6 +776,7 @@ export const canvasStateMachine = setup({
               entry: ['notifySourcesUnitSaveFinished', 'notifyDestinationsUnitSaveFinished'],
               on: {
                 'unit.changed': COMPONENT_CHANGE_TRANSITIONS,
+                'unit.edited': RESYNC_TRANSITION,
                 'unit.save': {
                   guard: 'canSaveUnit',
                   target: 'validating',
@@ -803,6 +855,7 @@ export function createCanvasMachineImplementations({
       syncUrlState: createUrlSyncAction({ urlStateStorageContainer }),
       notifyUnitFailure: createNotifyUnitFailureAction({ core }),
       notifyUnitSaved: createNotifyUnitSavedAction({ core }),
+      notifySavedUnitChanged: createNotifySavedUnitChangedAction({ core }),
       recordHistory: createRecordHistoryAction(createHistoryRef),
       resetHistory: createResetHistoryAction(createHistoryRef),
     },
@@ -897,6 +950,18 @@ function createNotifyUnitSavedAction({ core }: Pick<CanvasStateServiceDeps, 'cor
       title: i18n.translate('xpack.streams.streamDetailCanvas.mapSavedSuccessTitle', {
         defaultMessage: 'Map saved',
       }),
+    });
+  };
+}
+
+function createNotifySavedUnitChangedAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
+  return ({ context }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
+    if (!context.savedUnitChangedOnDiscard) {
+      return;
+    }
+    core.notifications.toasts.addWarning({
+      title: getSavedUnitChangedTitle(),
+      text: getSavedUnitChangedText(),
     });
   };
 }

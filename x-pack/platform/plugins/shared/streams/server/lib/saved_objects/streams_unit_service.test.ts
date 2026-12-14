@@ -20,6 +20,7 @@ import {
 import type { Logger } from '@kbn/logging';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { StreamsUnit } from '@kbn/streams-schema';
+import { UNIT_REJECTED_BEFORE_WRITE_CODE } from '../../../common/constants';
 import { StatusError } from '../streams/errors/status_error';
 import { StreamsUnitService } from './streams_unit_service';
 import { createConfigDistributorClient } from '../unit_config/config_distributor_client';
@@ -904,7 +905,7 @@ describe('StreamsUnitService', () => {
 
     await expect(
       service.upsertUnit({ unitId: 'default', unit, ui_metadata: {}, secrets })
-    ).rejects.toMatchObject({ statusCode: 503 });
+    ).rejects.toMatchObject({ statusCode: 503, data: { code: UNIT_REJECTED_BEFORE_WRITE_CODE } });
     expect(validateUnit).not.toHaveBeenCalled();
     expect(soClient.create).not.toHaveBeenCalled();
   });
@@ -2298,7 +2299,7 @@ describe('StreamsUnitService', () => {
     });
   });
 
-  it('rejects upsert when encrypted saved objects cannot encrypt', async () => {
+  it('rejects upsert when encrypted saved objects cannot encrypt, marked as before any write', async () => {
     const soClient = createSoClient();
     const service = createService({ soClient, canEncrypt: false });
 
@@ -2311,6 +2312,7 @@ describe('StreamsUnitService', () => {
       })
     ).rejects.toMatchObject({
       statusCode: 503,
+      data: { code: UNIT_REJECTED_BEFORE_WRITE_CODE },
     });
     expect(soClient.create).not.toHaveBeenCalled();
   });

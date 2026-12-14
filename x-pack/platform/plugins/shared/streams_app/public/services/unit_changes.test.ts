@@ -12,15 +12,18 @@ import {
   connectLine,
   disconnectLine,
   getNewRoutingRules,
+  isolateSourceLine,
   moveLine,
   routeLine,
   toPublishedUnit,
   writePipelineRoutes,
 } from './unit_connections';
 import { applyProcessingDraft } from './unit_processing';
+import { getUnitProblems } from './unit_problems';
 import {
   diffUnits,
   recordRoutingSignalEdit,
+  type EndpointRef,
   type RoutingSignalEdits,
   type UnitChange,
 } from './unit_changes';
@@ -428,6 +431,51 @@ describe('diffUnits', () => {
         UnitChange[]
       >([{ kind: 'routing', op: 'edited', pipelineId: 'r', newRuleLines: [] }]);
     });
+
+    describe('a delegated child routing node whose signals are limited', () => {
+      const delegatingToChild = (): Unit => {
+        const unit = allSignals();
+        return toPublishedUnit({
+          ...unit,
+          unit: {
+            ...unit.unit,
+            pipelines: [
+              {
+                id: 'r',
+                supported_telemetry: ['logs', 'metrics'],
+                config: [
+                  { name: 'sources', value: ['src'] },
+                  { name: 'routes', value: [{ when: 'attributes.a == 1', pipelines: ['q'] }] },
+                ],
+              },
+              {
+                id: 'q',
+                supported_telemetry: ['logs', 'metrics'],
+                config: [{ name: 'routes', value: [{ destinations: ['es'] }] }],
+              },
+            ],
+          },
+        });
+      };
+      const limitPipelineToLogs = (unit: Unit, pipelineId: string): Unit =>
+        writePipelineRoutes(unit, pipelineId, routesOf(unit, pipelineId), ['logs']);
+
+      it('lists only the child routing row, which covers the parent it narrows', () => {
+        const saved = delegatingToChild();
+        const unsaved = limitPipelineToLogs(saved, 'q');
+        expect(diffUnits(saved, unsaved, withEdits(applied(saved, unsaved, 'q')))).toEqual<
+          UnitChange[]
+        >([{ kind: 'routing', op: 'edited', pipelineId: 'q', newRuleLines: [] }]);
+      });
+
+      it('still lists a parent with a signal edit of its own', () => {
+        const saved = delegatingToChild();
+        const unsaved = limitPipelineToLogs(saved, 'r');
+        expect(diffUnits(saved, unsaved, withEdits(applied(saved, unsaved, 'r')))).toEqual<
+          UnitChange[]
+        >([{ kind: 'routing', op: 'edited', pipelineId: 'r', newRuleLines: [] }]);
+      });
+    });
   });
 
   describe('rules edited together with a reorder or a delete', () => {
@@ -672,6 +720,18 @@ describe('diffUnits', () => {
       {
         kind: 'connection',
         op: 'added',
+        from: { kind: 'source', id: 'src' },
+        to: { kind: 'pipeline', pipelineId: 'p-src' },
+      },
+      {
+        kind: 'connection',
+        op: 'added',
+        from: { kind: 'source', id: 'src2' },
+        to: { kind: 'pipeline', pipelineId: 'p-src' },
+      },
+      {
+        kind: 'connection',
+        op: 'added',
         from: { kind: 'pipeline', pipelineId: 'p-src' },
         to: { kind: 'destination', id: 'es' },
       },
@@ -702,6 +762,12 @@ describe('diffUnits', () => {
         op: 'added',
         from: { kind: 'pipeline', pipelineId },
         to: { kind: 'destination', id: 'es2' },
+      },
+      {
+        kind: 'connection',
+        op: 'removed',
+        from: { kind: 'source', id: 'src' },
+        to: { kind: 'destination', id: 'es' },
       },
     ]);
   });
@@ -850,6 +916,448 @@ describe('diffUnits', () => {
       );
       const unsaved = disconnectLine(moved, src, es2, saved);
       expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([]);
+    });
+  });
+
+  describe('an added or changed node next to another flow', () => {
+    const src = { kind: 'source', id: 'src' } as const;
+    const src2 = { kind: 'source', id: 'src2' } as const;
+    const es = { kind: 'destination', id: 'es' } as const;
+    const es2 = { kind: 'destination', id: 'es2' } as const;
+    const node = (pipelineId: string): EndpointRef => ({ kind: 'pipeline', pipelineId });
+    const added = (from: EndpointRef, to: EndpointRef): UnitChange => ({
+      kind: 'connection',
+      op: 'added',
+      from,
+      to,
+    });
+    const removed = (from: EndpointRef, to: EndpointRef): UnitChange => ({
+      kind: 'connection',
+      op: 'removed',
+      from,
+      to,
+    });
+    const changed = (before: Unit, after: Unit): Unit => {
+      if (after === before) {
+        throw new Error('Expected the line change to be allowed');
+      }
+      return after;
+    };
+    const withPipelines = (pipelines: Unit['unit']['pipelines']): Unit => {
+      const unit = savedUnit();
+      return { ...unit, unit: { ...unit.unit, pipelines } };
+    };
+    const twoFlowsIntoEs = {
+      'two pipelines': () =>
+        withPipelines([
+          ...savedUnit().unit.pipelines,
+          {
+            id: 'p-src2',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['src2'] },
+              { name: 'destinations', value: ['es'] },
+            ],
+          },
+        ]),
+      'one shared pipeline': () =>
+        withPipelines([
+          {
+            id: 'p-src',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['src', 'src2'] },
+              { name: 'destinations', value: ['es'] },
+            ],
+          },
+        ]),
+    };
+    const fanOut = (): Unit =>
+      withPipelines([
+        {
+          id: 'p-src',
+          supported_telemetry: ['logs'],
+          config: [
+            { name: 'sources', value: ['src'] },
+            { name: 'destinations', value: ['es', 'es2'] },
+          ],
+        },
+      ]);
+    const routingProcessing = (unit: Unit, pipelineId: string): Unit => {
+      const line = {
+        origin: { kind: 'processing', ref: { kind: 'pipeline', pipelineId } } as const,
+        destinationId: 'es',
+      };
+      return changed(unit, routeLine(unit, line, getNewRoutingRules(unit, line)));
+    };
+
+    it.each(Object.entries(twoFlowsIntoEs))(
+      'lists both inputs of processing that a second flow was moved onto, with %s',
+      (_, build) => {
+        const saved = build();
+        const isolated = isolateSourceLine(saved, 'src', 'es');
+        if (!isolated) {
+          throw new Error('Expected the line to be isolated');
+        }
+        const { pipelineId } = isolated;
+        const processed = withProcessors(isolated.unit, pipelineId);
+        const unhooked = changed(processed, disconnectLine(processed, src2, es));
+        const unsaved = changed(
+          unhooked,
+          connectLine(unhooked, src2, { kind: 'pipeline', id: pipelineId })
+        );
+        expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+          { kind: 'processing', op: 'added', slot: { kind: 'pipeline', pipelineId } },
+          added(src, node(pipelineId)),
+          added(src2, node(pipelineId)),
+        ]);
+      }
+    );
+
+    it.each(Object.entries(twoFlowsIntoEs))(
+      'lists both inputs of routing that a second flow was moved onto, with %s',
+      (_, build) => {
+        const saved = build();
+        const line = { origin: src, destinationId: 'es' };
+        const routed = changed(saved, routeLine(saved, line, getNewRoutingRules(saved, line)));
+        const pipelineId = routingPipelineId(routed);
+        const unhooked = changed(routed, disconnectLine(routed, src2, es));
+        const unsaved = changed(
+          unhooked,
+          connectLine(unhooked, src2, { kind: 'pipeline', id: pipelineId })
+        );
+        expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+          {
+            kind: 'routing',
+            op: 'added',
+            pipelineId,
+            newRuleLines: [{ ruleIndex: 0, target: es }],
+          },
+          added(src, node(pipelineId)),
+          added(src2, node(pipelineId)),
+        ]);
+      }
+    );
+
+    it('lists both outputs of processing added on one line of a fan-out and wired to the other', () => {
+      const saved = fanOut();
+      const isolated = isolateSourceLine(saved, 'src', 'es');
+      if (!isolated) {
+        throw new Error('Expected the line to be isolated');
+      }
+      const { pipelineId } = isolated;
+      const processed = withProcessors(isolated.unit, pipelineId);
+      const unhooked = changed(processed, disconnectLine(processed, src, es2));
+      const unsaved = changed(
+        unhooked,
+        connectLine(unhooked, { kind: 'processing', ref: { kind: 'pipeline', pipelineId } }, es2)
+      );
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+        { kind: 'processing', op: 'added', slot: { kind: 'pipeline', pipelineId } },
+        added(node(pipelineId), es),
+        added(node(pipelineId), es2),
+      ]);
+    });
+
+    it('lists a direct line that replaced an output of processed routing', () => {
+      const saved = withProcessors(fanOut(), 'p-src');
+      const routed = routingProcessing(saved, 'p-src');
+      const unhooked = changed(
+        routed,
+        disconnectLine(routed, { kind: 'rule', rule: { pipelineId: 'p-src', ruleIndex: 0 } }, es2)
+      );
+      const unsaved = changed(unhooked, connectLine(unhooked, src, es2));
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+        {
+          kind: 'routing',
+          op: 'added',
+          pipelineId: 'p-src',
+          newRuleLines: [{ ruleIndex: 0, target: es }],
+        },
+        added(src, es2),
+        removed(node('p-src'), es2),
+      ]);
+    });
+
+    it('lists a flow moved onto routing added to processing', () => {
+      const saved = connectLine(withProcessors(savedUnit(), 'p-src'), src2, es);
+      const routed = routingProcessing(saved, 'p-src');
+      const unhooked = changed(routed, disconnectLine(routed, src2, es));
+      const unsaved = changed(
+        unhooked,
+        connectLine(unhooked, src2, { kind: 'pipeline', id: 'p-src' })
+      );
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+        {
+          kind: 'routing',
+          op: 'added',
+          pipelineId: 'p-src',
+          newRuleLines: [{ ruleIndex: 0, target: es }],
+        },
+        added(src2, node('p-src')),
+        removed(src2, es),
+      ]);
+    });
+
+    it('lists both outputs of routing added on one line of a fan-out and wired to the other', () => {
+      const saved = fanOut();
+      const line = { origin: src, destinationId: 'es' };
+      const routed = changed(saved, routeLine(saved, line, getNewRoutingRules(saved, line)));
+      const pipelineId = routingPipelineId(routed);
+      const unhooked = changed(routed, disconnectLine(routed, src, es2));
+      const unsaved = changed(
+        unhooked,
+        connectLine(unhooked, { kind: 'rule', rule: { pipelineId, ruleIndex: 0 } }, es2)
+      );
+      expect(getUnitProblems(unsaved)).toEqual([]);
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+        {
+          kind: 'routing',
+          op: 'added',
+          pipelineId,
+          newRuleLines: [
+            { ruleIndex: 0, target: es },
+            { ruleIndex: 0, target: es2 },
+          ],
+        },
+        added(node(pipelineId), es),
+        added(node(pipelineId), es2),
+      ]);
+    });
+
+    it('folds a line from new routing to a destination its input did not reach', () => {
+      const saved = savedUnit();
+      const line = { origin: src, destinationId: 'es' };
+      const routed = changed(saved, routeLine(saved, line, getNewRoutingRules(saved, line)));
+      const pipelineId = routingPipelineId(routed);
+      const unsaved = changed(
+        routed,
+        connectLine(routed, { kind: 'rule', rule: { pipelineId, ruleIndex: 0 } }, es2)
+      );
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+        {
+          kind: 'routing',
+          op: 'added',
+          pipelineId,
+          newRuleLines: [
+            { ruleIndex: 0, target: es },
+            { ruleIndex: 0, target: es2 },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe('routing removed from processing', () => {
+    const src = { kind: 'source', id: 'src' } as const;
+    const processingOf = (pipelineId: string) =>
+      ({ kind: 'processing', ref: { kind: 'pipeline', pipelineId } }) as const;
+    const stopped = (destinationId: string): UnitChange => ({
+      kind: 'connection',
+      op: 'removed',
+      from: src,
+      to: { kind: 'destination', id: destinationId },
+    });
+    const processedRouting = (destinations: string[]) => {
+      const routed = routedUnit();
+      const pipelineId = routingPipelineId(routed);
+      const [rule] = routesOf(routed, pipelineId);
+      const saved = withProcessors(
+        writePipelineRoutes(routed, pipelineId, [{ ...rule, destinations } as RouteRule]),
+        pipelineId
+      );
+      return { saved, pipelineId, unrouted: writePipelineRoutes(saved, pipelineId, []) };
+    };
+    const routingRemoved = (pipelineId: string): UnitChange => ({
+      kind: 'routing',
+      op: 'removed',
+      pipelineId,
+      newRuleLines: [],
+    });
+
+    it('lists the flow the last rule carried', () => {
+      const { saved, pipelineId, unrouted } = processedRouting(['es']);
+      expect(diffUnits(saved, unrouted)).toEqual<UnitChange[]>([
+        routingRemoved(pipelineId),
+        stopped('es'),
+      ]);
+    });
+
+    it('lists the flow that processing reconnected to one destination no longer carries', () => {
+      const { saved, pipelineId, unrouted } = processedRouting(['es', 'es2']);
+      const unsaved = connectLine(unrouted, processingOf(pipelineId), {
+        kind: 'destination',
+        id: 'es',
+      });
+      expect(unsaved).not.toBe(unrouted);
+      expect(getUnitProblems(unsaved)).toEqual([]);
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+        routingRemoved(pipelineId),
+        stopped('es2'),
+      ]);
+    });
+
+    it('lists only the routing row once processing is reconnected to every destination', () => {
+      const { saved, pipelineId, unrouted } = processedRouting(['es', 'es2']);
+      const unsaved = ['es', 'es2'].reduce(
+        (unit, id) => connectLine(unit, processingOf(pipelineId), { kind: 'destination', id }),
+        unrouted
+      );
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([routingRemoved(pipelineId)]);
+    });
+  });
+
+  describe('a line edit that changes the signals of a plain pipeline', () => {
+    const src = { kind: 'source', id: 'src' } as const;
+    const es2 = { kind: 'destination', id: 'es2' } as const;
+    const allSignals = ['logs', 'metrics', 'traces'] as const;
+    const wideUnit = (): Unit => {
+      const unit = savedUnit();
+      return {
+        ...unit,
+        unit: {
+          ...unit.unit,
+          sources: unit.unit.sources.map((source) => ({
+            ...source,
+            supported_telemetry: [...allSignals],
+          })),
+          destinations: (unit.unit.destinations ?? []).map((destination) =>
+            destination.id === 'es2'
+              ? { ...destination, supported_telemetry: [...allSignals] }
+              : destination
+          ),
+        },
+      };
+    };
+
+    it('lists only the line connected to a destination that takes more signals', () => {
+      const saved = wideUnit();
+      const unsaved = connectLine(saved, src, es2);
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+        { kind: 'connection', op: 'added', from: src, to: es2 },
+      ]);
+    });
+
+    it('lists only the line unhooked from the one destination that took more signals', () => {
+      const saved = connectLine(wideUnit(), src, es2);
+      const unsaved = disconnectLine(saved, src, es2);
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+        { kind: 'connection', op: 'removed', from: src, to: es2 },
+      ]);
+    });
+
+    it('still lists a signal change on a pipeline that no row touches', () => {
+      const unit = wideUnit();
+      const saved: Unit = {
+        ...unit,
+        unit: {
+          ...unit.unit,
+          pipelines: [
+            ...unit.unit.pipelines,
+            {
+              id: 'p-src2',
+              supported_telemetry: ['logs'],
+              config: [
+                { name: 'sources', value: ['src2'] },
+                { name: 'destinations', value: ['es2'] },
+              ],
+            },
+          ],
+        },
+      };
+      const widened: Unit = {
+        ...saved,
+        unit: {
+          ...saved.unit,
+          pipelines: saved.unit.pipelines.map((pipeline) =>
+            pipeline.id === 'p-src2'
+              ? { ...pipeline, supported_telemetry: [...allSignals] }
+              : pipeline
+          ),
+        },
+      };
+      const unsaved = addDestination(widened, 'es3');
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([
+        { kind: 'destination', op: 'added', id: 'es3', name: 'es3' },
+        { kind: 'other' },
+      ]);
+    });
+  });
+
+  describe('an edit undone by hand', () => {
+    const src = { kind: 'source', id: 'src' } as const;
+    const es = { kind: 'destination', id: 'es' } as const;
+    const fanOut = (): Unit => {
+      const unit = savedUnit();
+      return {
+        ...unit,
+        unit: {
+          ...unit.unit,
+          pipelines: [
+            {
+              id: 'p-src',
+              supported_telemetry: ['logs'],
+              config: [
+                { name: 'sources', value: ['src'] },
+                { name: 'destinations', value: ['es', 'es2'] },
+              ],
+            },
+          ],
+        },
+      };
+    };
+    const destinationsOf = (unit: Unit, pipelineId: string) =>
+      (unit.unit.pipelines.find(({ id }) => id === pipelineId)?.config ?? []).flatMap((entry) =>
+        entry.name === 'destinations' ? entry.value : []
+      );
+
+    it('has no changes once all processing added to a pipeline is deleted again', () => {
+      const saved = savedUnit();
+      const cleared = applyProcessingDraft(
+        withProcessors(saved, 'p-src'),
+        { kind: 'pipeline', pipelineId: 'p-src' },
+        []
+      );
+      if (!cleared.ok) {
+        throw new Error('Expected the processors to be deleted');
+      }
+      expect(saved.unit).not.toHaveProperty('processors');
+      expect(cleared.unit.unit.processors).toEqual([]);
+      expect(diffUnits(saved, cleared.unit)).toEqual<UnitChange[]>([]);
+    });
+
+    it('has no changes once a line of a fan-out is unhooked and drawn again', () => {
+      const saved = fanOut();
+      const unsaved = connectLine(disconnectLine(saved, src, es), src, es);
+      expect(destinationsOf(unsaved, 'p-src')).toEqual(['es2', 'es']);
+      expect(diffUnits(saved, unsaved)).toEqual<UnitChange[]>([]);
+    });
+
+    it('still lists two routing rules swapped', () => {
+      const routed = routedUnit();
+      const pipelineId = routingPipelineId(routed);
+      const [rule] = routesOf(routed, pipelineId);
+      const second = { ...rule, when: 'attributes["team"] == "ops"' } as RouteRule;
+      const saved = writePipelineRoutes(routed, pipelineId, [rule, second]);
+      const unsaved = writePipelineRoutes(saved, pipelineId, [second, rule]);
+      expect(diffUnits(saved, unsaved)).not.toEqual([]);
+    });
+
+    it('still lists two processors swapped', () => {
+      const saved = withProcessors(savedUnit(), 'p-src', 2);
+      const swapped: Unit = {
+        ...saved,
+        unit: {
+          ...saved.unit,
+          pipelines: saved.unit.pipelines.map((pipeline) => ({
+            ...pipeline,
+            config: pipeline.config.map((entry) =>
+              entry.name === 'processors' ? { ...entry, value: [...entry.value].reverse() } : entry
+            ),
+          })),
+        },
+      };
+      expect(diffUnits(saved, swapped)).not.toEqual([]);
     });
   });
 });

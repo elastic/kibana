@@ -5,10 +5,14 @@
  * 2.0.
  */
 
+import { get } from 'lodash';
 import type { ToastsStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { isHttpFetchError } from '@kbn/server-route-repository-client';
-import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
+import {
+  STREAMS_DEFAULT_UNIT_ID,
+  UNIT_REJECTED_BEFORE_WRITE_CODE,
+} from '@kbn/streams-plugin/common';
 import type { APIReturnType, StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { DEFAULT_SUPPORTED_TELEMETRY, PIPELINE_ENTRY } from './unit_pipeline';
@@ -208,13 +212,22 @@ export const getRemoteClusterUncheckedText = (unverified: RemoteDestinationUnver
 // A proxy can answer with these while Kibana still handles the request.
 const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504]);
 
-/** Kibana answered with an error, so the request has finished. Lost responses and gateway errors don't count. */
+/**
+ * Kibana answered with an error, so the request has finished. Lost responses and gateway errors
+ * don't count, unless Kibana marked the gateway status as sent before any write.
+ */
 export const isKibanaErrorResponse = (error: unknown): boolean => {
   if (!isHttpFetchError(error)) {
     return false;
   }
   const statusCode = error.body?.statusCode;
-  return typeof statusCode === 'number' && !GATEWAY_ERROR_STATUSES.has(statusCode);
+  if (typeof statusCode !== 'number') {
+    return false;
+  }
+  return (
+    !GATEWAY_ERROR_STATUSES.has(statusCode) ||
+    get(error.body, 'attributes.data.code') === UNIT_REJECTED_BEFORE_WRITE_CODE
+  );
 };
 
 export const isNotFoundError = (error: unknown): boolean =>

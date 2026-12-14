@@ -19,6 +19,12 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { DiscardErrorCallout } from './unit_discard_modal';
+import {
+  SAVED_UNIT_CHANGED,
+  getSavedUnitChangedText,
+  getSavedUnitChangedTitle,
+  type LeaveDiscardResult,
+} from './state_management/saved_unit_changed';
 
 export const UNIT_LEAVE_MODAL_TITLE_ID = 'streamsCanvasLeaveModalTitle';
 
@@ -26,10 +32,23 @@ export interface UnitLeaveModalProps {
   changeCount: number;
   onStay: () => void;
   onSave: () => void;
-  /** Resolves why the Discard failed, or nothing once it went through. */
-  onDiscard: () => Promise<Error | undefined>;
+  onDiscard: () => Promise<LeaveDiscardResult>;
+  /** Leaves the page once the Discard went through. */
   onDiscarded: () => void;
 }
+
+const StayButton = ({ onStay, isDisabled }: { onStay: () => void; isDisabled?: boolean }) => (
+  <EuiButtonEmpty
+    flush="left"
+    onClick={onStay}
+    isDisabled={isDisabled}
+    data-test-subj="streamsCanvasLeaveStay"
+  >
+    {i18n.translate('xpack.streams.canvas.leaveModal.stay', {
+      defaultMessage: 'Stay on map',
+    })}
+  </EuiButtonEmpty>
+);
 
 /** Core's `openModal` provides the frame. */
 export function UnitLeaveModal({
@@ -41,18 +60,60 @@ export function UnitLeaveModal({
 }: UnitLeaveModalProps) {
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [error, setError] = useState<Error>();
+  const [isSavedUnitChanged, setIsSavedUnitChanged] = useState(false);
 
   const discard = async () => {
     setIsDiscarding(true);
     setError(undefined);
-    const failure = await onDiscard();
-    if (failure) {
-      setError(failure);
+    const result = await onDiscard();
+    if (result === SAVED_UNIT_CHANGED) {
+      setIsSavedUnitChanged(true);
+      setIsDiscarding(false);
+      return;
+    }
+    if (result) {
+      setError(result);
       setIsDiscarding(false);
       return;
     }
     onDiscarded();
   };
+
+  if (isSavedUnitChanged) {
+    return (
+      <>
+        <EuiModalHeader>
+          <EuiModalHeaderTitle id={UNIT_LEAVE_MODAL_TITLE_ID}>
+            {getSavedUnitChangedTitle()}
+          </EuiModalHeaderTitle>
+        </EuiModalHeader>
+        <EuiModalBody>
+          <EuiText size="s">
+            <p>{getSavedUnitChangedText()}</p>
+          </EuiText>
+        </EuiModalBody>
+        <EuiModalFooter>
+          <EuiFlexGroup
+            justifyContent="spaceBetween"
+            alignItems="center"
+            gutterSize="s"
+            responsive={false}
+          >
+            <EuiFlexItem grow={false}>
+              <StayButton onStay={onStay} />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButton fill onClick={onDiscarded} data-test-subj="streamsCanvasLeaveConfirm">
+                {i18n.translate('xpack.streams.canvas.leaveModal.leave', {
+                  defaultMessage: 'Leave',
+                })}
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiModalFooter>
+      </>
+    );
+  }
 
   return (
     <>
@@ -87,16 +148,7 @@ export function UnitLeaveModal({
           responsive={false}
         >
           <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              flush="left"
-              onClick={onStay}
-              isDisabled={isDiscarding}
-              data-test-subj="streamsCanvasLeaveStay"
-            >
-              {i18n.translate('xpack.streams.canvas.leaveModal.stay', {
-                defaultMessage: 'Stay on map',
-              })}
-            </EuiButtonEmpty>
+            <StayButton onStay={onStay} isDisabled={isDiscarding} />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiFlexGroup gutterSize="s" responsive={false}>

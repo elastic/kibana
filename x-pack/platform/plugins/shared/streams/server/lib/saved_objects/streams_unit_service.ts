@@ -19,6 +19,7 @@ import {
   STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
   STREAMS_METADATA_REFERENCE_NAME,
   STREAMS_UI_METADATA_SAVED_OBJECT_TYPE,
+  UNIT_REJECTED_BEFORE_WRITE_CODE,
   getStreamsUiMetadataSavedObjectId,
 } from '../../../common/constants';
 import {
@@ -742,10 +743,13 @@ export class StreamsUnitService {
     }
   > {
     if (!this.canEncrypt) {
-      throw new StatusError(
+      const error = new StatusError(
         'Cannot store Streams unit credentials: encrypted saved objects are not configured.',
         503
       );
+      // Nothing was minted or written yet, so the client need not treat the save as unanswered.
+      error.data = { code: UNIT_REJECTED_BEFORE_WRITE_CODE };
+      throw error;
     }
 
     const references = collectCredentialReferences(unit);
@@ -874,6 +878,12 @@ export class StreamsUnitService {
         secrets: previousSecrets,
         sealed: existingConfiguration?.attributes.sealed_credentials ?? [],
       },
+    }).catch((error: unknown) => {
+      // Nothing was minted or written yet, so the client need not treat the save as unanswered.
+      if (error instanceof StatusError && error.statusCode === 503) {
+        error.data = { code: UNIT_REJECTED_BEFORE_WRITE_CODE };
+      }
+      throw error;
     });
 
     return {
