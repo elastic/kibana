@@ -30,6 +30,21 @@ Serverless Logs Essentials hides the feature (`xpack.features.overrides`), as th
 
 `xpack.digital_experience.enabled` is deprecated and ignored; Kibana logs a warning when it is set.
 
+## Browser error fingerprinting
+
+The Errors tab and new error group spike rules group browser exceptions at query time in ES|QL.
+No ingest pipeline, session summaries, new index or backfill is required.
+
+The group key is the SHA-256 of the exception type, a `|` separator and the normalized stack
+frames. If stripping the header leaves no stack body, the normalized message replaces the frames.
+If a nonempty body reduces to positions alone, only the type contributes to the key. Source maps
+aren't applied, so renamed minified functions can still split a bug across builds.
+
+Both queries also accept a precomputed `attributes.browser.error.fingerprint` when it is nonempty
+and `attributes.browser.error.fingerprint_version` is `1`. Producers must use the same rules as
+`common/js_error_fingerprint.ts`. Missing, empty or differently versioned keys fall back to ES|QL.
+Stored and computed keys are grouped together before counting errors and selecting examples.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with

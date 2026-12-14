@@ -53,6 +53,7 @@ import {
 import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
 import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { UserAttributes } from '@kbn/inference-tracing';
 import { collectAndWriteEvents, handleAgentExecution, setUserAttributes } from './execution_runner';
 import {
@@ -505,7 +506,7 @@ describe('handleAgentExecution', () => {
       } as RoundCompleteEvent)
     );
 
-    const request = { headers: {} } as never;
+    const request = httpServerMock.createKibanaRequest({ spaceId: asSpaceId('marketing') });
     const soClient = { id: 'so-marketing' };
     const uiSettingsClient = { id: 'ui-marketing' };
     const privacySettings = {
@@ -529,10 +530,6 @@ describe('handleAgentExecution', () => {
       getScopedClient;
     (deps as { uiSettings: { asScopedToClient: jest.Mock } }).uiSettings.asScopedToClient =
       asScopedToClient;
-    (deps as { spaces: { spacesService: { getSpaceId: jest.Mock } } }).spaces = {
-      spacesService: { getSpaceId: jest.fn().mockReturnValue('marketing') },
-    };
-
     const events$ = await handleAgentExecution({
       execution: {
         executionId: 'execution-1',

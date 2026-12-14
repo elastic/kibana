@@ -28169,7 +28169,6 @@
     "xpack.elasticAssistant.assistant.settings.evaluationSettings.showTraceOptionsLabel": "トレースオプションを表示（内部ユーザー専用）",
     "xpack.elasticAssistant.assistant.settings.flyout.cancelButtonTitle": "キャンセル",
     "xpack.elasticAssistant.assistant.settings.flyout.saveButtonTitle": "保存",
-    "xpack.elasticAssistant.assistant.settings.genAiSettingsButton": "生成AI設定",
     "xpack.elasticAssistant.assistant.settings.installingText": "インストール中...",
     "xpack.elasticAssistant.assistant.settings.installProductDocButtonLabel": "インストール",
     "xpack.elasticAssistant.assistant.settings.knowledgeBase": "ナレッジベース",

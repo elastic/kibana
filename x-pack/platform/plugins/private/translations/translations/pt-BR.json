@@ -28192,7 +28192,6 @@
     "xpack.elasticAssistant.assistant.settings.evaluationSettings.showTraceOptionsLabel": "Mostrar opções de rastreamento (apenas para uso interno)",
     "xpack.elasticAssistant.assistant.settings.flyout.cancelButtonTitle": "Cancelar",
     "xpack.elasticAssistant.assistant.settings.flyout.saveButtonTitle": "Salvar",
-    "xpack.elasticAssistant.assistant.settings.genAiSettingsButton": "Configurações do GenAI",
     "xpack.elasticAssistant.assistant.settings.installingText": "Instalando...",
     "xpack.elasticAssistant.assistant.settings.installProductDocButtonLabel": "Instalar",
     "xpack.elasticAssistant.assistant.settings.knowledgeBase": "Base de conhecimento",

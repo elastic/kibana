@@ -373,6 +373,27 @@
         },
         "type": "object"
       },
+      "sessionGetUserInfoResponse": {
+        "properties": {
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "iss": {
+            "type": "string"
+          },
+          "loggedIn": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "title": "The current user's userInfo info",
+        "type": "object"
+      },
       "v1FieldsV1": {
         "properties": {
           "Raw": {
@@ -3598,6 +3619,32 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/projectDetailedProjectsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/runtimeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/session/userinfo": {
+      "get": {
+        "operationId": "SessionService_GetUserInfo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sessionGetUserInfoResponse"
                 }
               }
             }

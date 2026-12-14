@@ -1,0 +1,72 @@
+overlay: 1.0.0
+info:
+  title: Mattermost API corrections
+  version: 1.0.0
+actions:
+  - target: $.components.schemas.User.properties.id
+    description: &id >-
+      The spec leaves Mattermost's ids unbounded, but every id is a 26-character string, generated
+      by model.NewId in the Mattermost server. The handler rejects an id longer than 200 characters
+      as a malformed response, which an unbounded id at the schema's bounds always is.
+    update:
+      maxLength: 26
+  - target: $.components.schemas.Team.properties.id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.Channel.properties.id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.Channel.properties.team_id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.ChannelMember.properties.channel_id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.ChannelMember.properties.user_id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.ChannelStats.properties.channel_id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.Post.properties.id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.Post.properties.user_id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.Post.properties.channel_id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.Post.properties.root_id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.Post.properties.original_id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.Post.properties.file_ids.items
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.PostList.properties.order.items
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.PostList.properties.next_post_id
+    description: *id
+    update:
+      maxLength: 26
+  - target: $.components.schemas.PostList.properties.prev_post_id
+    description: *id
+    update:
+      maxLength: 26

@@ -28167,7 +28167,6 @@
     "xpack.elasticAssistant.assistant.settings.evaluationSettings.showTraceOptionsLabel": "显示跟踪选项（仅限内部使用）",
     "xpack.elasticAssistant.assistant.settings.flyout.cancelButtonTitle": "取消",
     "xpack.elasticAssistant.assistant.settings.flyout.saveButtonTitle": "保存",
-    "xpack.elasticAssistant.assistant.settings.genAiSettingsButton": "GenAI 设置",
     "xpack.elasticAssistant.assistant.settings.installingText": "正在安装......",
     "xpack.elasticAssistant.assistant.settings.installProductDocButtonLabel": "安装",
     "xpack.elasticAssistant.assistant.settings.knowledgeBase": "知识库",
