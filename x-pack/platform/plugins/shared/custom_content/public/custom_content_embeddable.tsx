@@ -322,7 +322,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         if (!esql || otherQueries.length) return;
         const { filters, query, timeRange, isApproximate } = currentFetchContext();
         return {
-          ...getEsqlDiscoverParams({ esql, query, filters, parentApi }),
+          ...(await getEsqlDiscoverParams({ esql, query, filters, parentApi })),
           timeRange,
           esqlApproximation: Boolean(isApproximate),
         };
