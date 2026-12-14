@@ -69,6 +69,22 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       );
     });
 
+    it('rejects a signature that is not canonical base64url', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(() => engine.evalValueSync(`"${token.slice(0, -1)}x" | jwt_verify: "secret"`)).toThrow(
+        'Invalid JWT signature'
+      );
+    });
+
+    it('rejects a crit header', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const critical =
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImNyaXQiOlsiZXhwIl19.eyJzdWIiOiIxMjMifQ.TiopElhavfVSFFRSBjwgIT78iK5ebDpSW_Q3DA5Sq70';
+      expect(() => engine.evalValueSync(`"${critical}" | jwt_verify: "secret"`)).toThrow(
+        'JWT crit header is not supported'
+      );
+    });
+
     it('rejects expired, not yet active and malformed time claims', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
       const now = Math.floor(Date.now() / 1000);

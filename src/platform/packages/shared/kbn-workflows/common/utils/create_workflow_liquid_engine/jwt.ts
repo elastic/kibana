@@ -89,11 +89,14 @@ const verifyJwt = (token: string, secret: string): unknown => {
     throw new Error('Invalid JWT');
   }
   const [header, body, signature] = parts;
-  const { alg } = (parseJsonPart(header) ?? {}) as { alg?: unknown };
+  const { alg, crit } = (parseJsonPart(header) ?? {}) as { alg?: unknown; crit?: unknown };
   if (alg !== 'HS256') {
     throw new Error('JWT algorithm must be HS256');
   }
-  if (!sameBytes(hmacSha256(secret, `${header}.${body}`), decodeBase64Url(signature))) {
+  if (crit !== undefined) {
+    throw new Error('JWT crit header is not supported');
+  }
+  if (!sameBytes(encodeBase64Url(hmacSha256(secret, `${header}.${body}`)), signature)) {
     throw new Error('Invalid JWT signature');
   }
   const payload = parseJsonPart(body);
