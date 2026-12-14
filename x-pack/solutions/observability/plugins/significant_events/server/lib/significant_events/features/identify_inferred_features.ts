@@ -6,7 +6,11 @@
  */
 
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
-import { isRequestAbortedError } from '@kbn/agent-builder-common';
+import {
+  AgentExecutionErrorCode,
+  isAgentExecutionError,
+  isRequestAbortedError,
+} from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { Logger } from '@kbn/logging';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
@@ -204,10 +208,18 @@ type FeatureIdentificationFailureCode = Exclude<
 export const isFeatureIdentificationCanceled = (error: unknown, signal: AbortSignal): boolean =>
   signal.aborted || isRequestAbortedError(error);
 
+// Agent Builder rewraps a provider error that carries an HTTP status as connector_error.
+const isConnectorError = (error: unknown): boolean =>
+  isAgentExecutionError(error) && error.meta.errCode === AgentExecutionErrorCode.connectorError;
+
 export const toFeatureIdentificationFailureCode = (
   error: unknown
-): FeatureIdentificationFailureCode =>
-  error instanceof FeatureIdentificationAgentError ? error.reason : 'internal_error';
+): FeatureIdentificationFailureCode => {
+  if (error instanceof FeatureIdentificationAgentError) {
+    return error.reason;
+  }
+  return isConnectorError(error) ? 'connector_error' : 'internal_error';
+};
 
 export function buildTelemetry(
   ctx: TelemetryContext,

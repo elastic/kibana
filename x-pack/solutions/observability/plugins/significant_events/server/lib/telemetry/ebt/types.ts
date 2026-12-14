@@ -50,6 +50,7 @@ interface KnowledgeIndicatorQueriesGeneratedProps
 type KnowledgeIndicatorFeaturesIdentificationFailureCode =
   | 'agent_did_not_finalize'
   | 'invalid_finalize_output'
+  | 'connector_error'
   | 'aborted'
   | 'internal_error';
 

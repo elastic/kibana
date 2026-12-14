@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { createRequestAbortedError } from '@kbn/agent-builder-common';
+import {
+  AgentBuilderErrorCode,
+  AgentExecutionErrorCode,
+  createAgentBuilderError,
+  createRequestAbortedError,
+} from '@kbn/agent-builder-common';
 import type { Feature } from '@kbn/significant-events-schema';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
@@ -163,6 +168,25 @@ describe('buildTelemetry', () => {
 describe('toFeatureIdentificationFailureCode', () => {
   it('maps unrecognized errors to internal_error', () => {
     expect(toFeatureIdentificationFailureCode(new Error('boom'))).toBe('internal_error');
+  });
+
+  it('maps a provider error rewrapped by Agent Builder to connector_error', () => {
+    const error = createAgentBuilderError(
+      AgentBuilderErrorCode.agentExecutionError,
+      'rate limited',
+      {
+        errCode: AgentExecutionErrorCode.connectorError,
+        statusCode: 429,
+      }
+    );
+    expect(toFeatureIdentificationFailureCode(error)).toBe('connector_error');
+  });
+
+  it('keeps other agent execution errors as internal_error', () => {
+    const error = createAgentBuilderError(AgentBuilderErrorCode.agentExecutionError, 'boom', {
+      errCode: AgentExecutionErrorCode.unknownError,
+    });
+    expect(toFeatureIdentificationFailureCode(error)).toBe('internal_error');
   });
 });
 
