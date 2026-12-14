@@ -1,0 +1,44 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import moment from 'moment';
+import type { TimelineItem } from './types';
+
+export const itemDate = (item: TimelineItem): string =>
+  item.kind === 'agentTurn' ? item.startedAt : item.event.created_at;
+
+/**
+ * The date line goes before a person's message that is sent on a different day than the previous
+ * person's message (or the start of the thread). Replies and other events never get one.
+ */
+export const showsDateDivider = (items: TimelineItem[], index: number): boolean => {
+  const item = items[index];
+  if (item.kind !== 'userMessage') return false;
+
+  const previous = items
+    .slice(0, index)
+    .findLast(({ kind }) => kind === 'userMessage' || kind === 'threadStarted');
+  return !previous || !moment(itemDate(item)).isSame(moment(itemDate(previous)), 'day');
+};
+
+export type TimelineSpace = 'none' | 'xs' | 'l' | 'xl';
+
+/**
+ * The space above an item. A person's message reserves its footer row, so a reply directly under
+ * it needs none, and the next message after a person's is only 4px away. A reply is followed by
+ * 32px, measured from the bottom of its own footer row.
+ */
+export const spaceBefore = (
+  previous: TimelineItem | undefined,
+  item: TimelineItem
+): TimelineSpace => {
+  if (!previous) return 'none';
+  if (previous.kind === 'agentTurn') return 'xl';
+  if (previous.kind === 'userMessage' && item.kind === 'userMessage') return 'xs';
+  if (previous.kind === 'userMessage' && item.kind === 'agentTurn') return 'none';
+  return 'l';
+};

@@ -221,13 +221,19 @@ describe('Timeline', () => {
       expect(screen.getByRole('separator')).toHaveAttribute('aria-label', 'Today');
     });
 
-    it('dates an attachment item by its event', () => {
+    it('draws no divider before a reply or an attachment, even on a new day', () => {
       const attachment = createAttachmentItem({
         key: 'a1',
         event: createAttachmentAddedEvent({ id: 'a1', created_at: '2025-01-02T09:00:00.000Z' }),
       });
       const { container } = render(
-        <Timeline items={[message('u1', '2025-01-01T09:00:00.000Z'), attachment]} />
+        <Timeline
+          items={[
+            message('u1', '2025-01-01T09:00:00.000Z'),
+            attachment,
+            turn('t1', '2025-01-03T09:00:00.000Z'),
+          ]}
+        />
       );
 
       const children = Array.from(container.querySelector('.euiFlexGroup')!.children);
@@ -236,7 +242,21 @@ describe('Timeline', () => {
           ? 'divider'
           : el.getAttribute('data-timeline-item-key')
       );
-      expect(kinds).toEqual(['divider', 'u1', 'divider', 'a1']);
+      expect(kinds).toEqual(['divider', 'u1', 'a1', 't1']);
+    });
+
+    it('compares a message with the previous person message, not with the replies between', () => {
+      render(
+        <Timeline
+          items={[
+            message('u1', '2025-01-01T09:00:00.000Z'),
+            turn('t1', '2025-01-02T09:00:00.000Z'),
+            message('u2', '2025-01-01T17:00:00.000Z'),
+          ]}
+        />
+      );
+
+      expect(screen.getAllByRole('separator')).toHaveLength(1);
     });
   });
 });
