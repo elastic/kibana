@@ -28824,7 +28824,7 @@ snapshots:
     dependencies:
       '@mapbox/point-geometry': 1.1.0
       '@types/geojson': 7946.0.16
-      pbf: 5.1.2
+      pbf: 5.1.0
 
   '@maplibre/geojson-vt@6.3.0':
     dependencies:
