@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import type { StreamsUnit } from '@kbn/streams-schema';
+import type {
+  ComponentCatalogue,
+  ComponentValidationRequest,
+  ComponentValidationResult,
+  StreamsUnit,
+} from '@kbn/streams-schema';
 
 /**
  * One credential as the config-distributor `credentials[]` sidecar expects: the name a
@@ -46,6 +51,7 @@ export type PrepareUnitCredentials = (
 export interface ValidateUnitConfigParams {
   unit: StreamsUnit.Configuration;
   credentials: UnitCredential[];
+  signal?: AbortSignal;
 }
 
 export type ValidateUnitConfig = (
@@ -56,17 +62,20 @@ export interface PublishUnitConfigParams {
   unitId: string;
   unit: StreamsUnit.Configuration;
   credentials: UnitCredential[];
+  signal?: AbortSignal;
 }
 
 export type PublishUnitConfig = (params: PublishUnitConfigParams) => Promise<void>;
 
 /**
- * Result of config-distributor `POST /v1/validate` when the unit compiles.
+ * Result of config-distributor `POST /v1/units/validate` when the unit compiles.
  * `compiled_config` is the raw OpenTelemetry collector YAML when the
  * distributor returns it.
  */
 export interface UnitValidationResult {
   compiled_config?: string;
+  /** Warning and info findings of a valid unit. */
+  diagnostics?: StreamsUnit.Diagnostic[];
 }
 
 /**
@@ -76,7 +85,7 @@ export interface UnitValidationResult {
  */
 export interface UnitConfigHooks {
   /**
-   * Unit validation via config-distributor `POST /v1/validate`, before the
+   * Unit validation via config-distributor `POST /v1/units/validate`, before the
    * configuration saved object is written. Throw to reject the PUT.
    */
   validate?: ValidateUnitConfig;
@@ -90,4 +99,56 @@ export interface UnitConfigHooks {
    * `credentials[]` sidecar. Kibana at-rest protection is Encrypted Saved Objects on `secrets`.
    */
   prepareCredentials?: PrepareUnitCredentials;
+  /** Checks a new or changed remote Elasticsearch destination before the unit is stored. */
+  probeRemoteDestination?: ProbeRemoteDestination;
 }
+
+export type RemoteProbeResult =
+  | { outcome: 'ok' }
+  | { outcome: 'rejected'; message: string; status?: number }
+  | {
+      outcome: 'unverified';
+      reason: StreamsUnit.RemoteDestinationUnverifiedReason;
+      status?: number;
+    };
+
+export type RemoteDestinationUnverified = StreamsUnit.RemoteDestinationUnverified;
+
+export type ProbeRemoteDestination = (params: {
+  endpoint: string;
+  apiKey: string | undefined;
+  signal?: AbortSignal;
+}) => Promise<RemoteProbeResult>;
+
+/** Creates the API key of a local Elasticsearch destination as the current user, and records it. */
+export type MintDestinationApiKey = (params: {
+  unitId: string;
+  destinationId: string;
+  patterns: string[];
+}) => Promise<{ id: string; encoded: string }>;
+
+/** Throws a 403 StatusError when the current user may not create one of these destination keys. */
+export type AssertCanMintDestinationApiKeys = (
+  keys: ReadonlyArray<{ destinationId: string; patterns: string[] }>
+) => Promise<void>;
+
+export type ComponentCatalogueFetchResult =
+  | { notModified: true }
+  | { notModified: false; catalogue: ComponentCatalogue; etag?: string };
+
+export type FetchComponentCatalogue = (params: {
+  /** ETag of the catalogue the caller holds, sent as `If-None-Match`. */
+  etag?: string;
+  signal?: AbortSignal;
+}) => Promise<ComponentCatalogueFetchResult>;
+
+export type ValidateComponent = (
+  params: ComponentValidationRequest & { signal?: AbortSignal }
+) => Promise<ComponentValidationResult>;
+
+export type RepublishUnitOutcome =
+  | 'republished'
+  | 'resealed'
+  | 'conflict'
+  | 'aborted'
+  | 'not_found';

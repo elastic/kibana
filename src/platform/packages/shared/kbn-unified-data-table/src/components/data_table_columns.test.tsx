@@ -16,6 +16,7 @@ import { dataTableContextMock } from '../../__mocks__/table_context';
 import { servicesMock } from '../../__mocks__/services';
 import { ROWS_HEIGHT_OPTIONS, kibanaJSON } from '../constants';
 import type { UnifiedDataTableSettingsColumn } from '../types';
+import type { DataSource } from '@kbn/data-source';
 import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 
 const columns = ['extension', 'message'];
@@ -512,6 +513,46 @@ describe('Data table columns', function () {
     });
   });
 
+  describe('Summary column without a data view field', () => {
+    it('still has cell actions when the data view has no _source field, as in ES|QL', () => {
+      const getByName = dataViewWithTimefieldMock.fields.getByName.bind(
+        dataViewWithTimefieldMock.fields
+      );
+      const getByNameSpy = jest
+        .spyOn(dataViewWithTimefieldMock.fields, 'getByName')
+        .mockImplementation((name: string) => (name === '_source' ? undefined : getByName(name)));
+
+      const actual = getEuiGridColumns({
+        documentsDisplayMode: 'table',
+        columns: ['_source'],
+        settings: {},
+        dataView: dataViewWithTimefieldMock,
+        isSummaryOnlyColumn: false,
+        isSortEnabled: false,
+        valueToStringConverter: dataTableContextMock.valueToStringConverter,
+        rowsCount: 100,
+        headerRowHeightLines: 5,
+        services: {
+          uiSettings: servicesMock.uiSettings,
+          toastNotifications: servicesMock.toastNotifications,
+          uiActions: servicesMock.uiActions,
+        },
+        hasEditDataViewPermission: () =>
+          servicesMock.dataViewFieldEditor.userPermissions.editIndexPattern(),
+        onFilter: () => {},
+        dataSource: createMockEsqlSource([]),
+        onResize: () => {},
+        cellActionsHandling: 'replace',
+      });
+
+      getByNameSpy.mockRestore();
+
+      expect(actual.find((column) => column.id === '_source')?.cellActions?.length).toBeGreaterThan(
+        0
+      );
+    });
+  });
+
   describe('JSON column', () => {
     it('does not apply custom grid column configuration to the _source column in JSON mode', () => {
       const customizeSourceColumn = jest.fn(({ column }) => ({
@@ -549,6 +590,47 @@ describe('Data table columns', function () {
       expect(actual[0].displayAsText).toBe('JSON');
       expect(actual[0].isExpandable).toBe(false);
       expect(actual[0].cellActions).toEqual([]);
+    });
+  });
+
+  describe('Score column', () => {
+    const getColumn = (columnName: string, dataSource?: DataSource) =>
+      getEuiGridColumns({
+        documentsDisplayMode: 'table',
+        columns: [columnName],
+        settings: {},
+        dataView: dataViewWithTimefieldMock,
+        dataSource,
+        isSummaryOnlyColumn: false,
+        isSortEnabled: true,
+        valueToStringConverter: dataTableContextMock.valueToStringConverter,
+        rowsCount: 100,
+        headerRowHeightLines: 5,
+        services: {
+          uiSettings: servicesMock.uiSettings,
+          toastNotifications: servicesMock.toastNotifications,
+          uiActions: servicesMock.uiActions,
+        },
+        hasEditDataViewPermission: () =>
+          servicesMock.dataViewFieldEditor.userPermissions.editIndexPattern(),
+        onFilter: () => {},
+        onResize: () => {},
+        cellActionsHandling: 'replace',
+      })[0];
+
+    const getDisplayType = (columnName: string, dataSource?: DataSource) =>
+      (getColumn(columnName, dataSource).display as React.ReactElement).type;
+
+    it('uses the score header with the sort warning for a data view', () => {
+      expect(getDisplayType('_score')).not.toBe(getDisplayType('message'));
+    });
+
+    it('uses the regular header for ES|QL', () => {
+      const esqlSource = createMockEsqlSource([
+        { name: '_score', type: 'number', source: 'index' },
+        { name: 'message', type: 'string', source: 'index' },
+      ]);
+      expect(getDisplayType('_score', esqlSource)).toBe(getDisplayType('message', esqlSource));
     });
   });
 

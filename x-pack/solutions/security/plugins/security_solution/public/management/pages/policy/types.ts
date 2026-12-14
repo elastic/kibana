@@ -21,6 +21,7 @@ import type {
   UIPolicyConfig,
   MaybeImmutable,
   DeviceControlFields,
+  AiDataCollectionFields,
 } from '../../../../common/endpoint/types';
 import type { ServerApiError } from '../../../common/types';
 import type { ImmutableMiddlewareAPI } from '../../../common/store';
@@ -86,8 +87,7 @@ export interface PolicyDetailsArtifactsPageListLocationParams {
   filter: string;
 }
 
-export interface PolicyDetailsArtifactsPageLocation
-  extends PolicyDetailsArtifactsPageListLocationParams {
+export interface PolicyDetailsArtifactsPageLocation extends PolicyDetailsArtifactsPageListLocationParams {
   show?: 'list';
 }
 
@@ -134,6 +134,11 @@ export type BehaviorProtectionOSes = KeysByValueCriteria<
 export type DeviceControlOSes = KeysByValueCriteria<
   UIPolicyConfig,
   { device_control?: DeviceControlFields }
+>;
+
+export type AiDataCollectionOSes = KeysByValueCriteria<
+  UIPolicyConfig,
+  { ai_data_collection?: AiDataCollectionFields }
 >;
 
 /**

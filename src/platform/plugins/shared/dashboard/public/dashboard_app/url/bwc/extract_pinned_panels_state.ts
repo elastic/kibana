@@ -9,6 +9,7 @@
 
 import { DEFAULT_AUTO_APPLY_SELECTIONS, DEFAULT_DATA_CONTROL_STATE } from '@kbn/controls-constants';
 import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
+import { transformControlType } from '@kbn/controls-transforms';
 import { get } from 'lodash';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 
@@ -84,26 +85,6 @@ export function extractPinnedPanelsState(state: { [key: string]: unknown }): {
       }) as DashboardState['pinned_panels'];
   }
 
-  function transformControlType(type: string) {
-    if (type === 'timeSlider') {
-      return 'time_slider_control';
-    }
-
-    if (type === 'rangeSliderControl') {
-      return 'range_slider_control';
-    }
-
-    if (type === 'optionsListControl') {
-      return 'options_list_control';
-    }
-
-    if (type === 'esqlControl') {
-      return 'esql_control';
-    }
-
-    return type;
-  }
-
   standardizedPinnedPanels = standardizedPinnedPanels.map((control) => ({
     ...control,
     type: transformControlType(control.type),
@@ -122,7 +103,7 @@ export function extractPinnedPanelsState(state: { [key: string]: unknown }): {
       const ignoreParentSettings = controlState.ignoreParentSettings ?? {};
       const legacyIgnoreFilters = Boolean(
         ('ignoreFilters' in ignoreParentSettings && ignoreParentSettings.ignoreFilters) ||
-          ('ignoreQuery' in ignoreParentSettings && ignoreParentSettings.ignoreQuery)
+        ('ignoreQuery' in ignoreParentSettings && ignoreParentSettings.ignoreQuery)
       );
       useGlobalFilters = !legacyIgnoreFilters;
       ignoreValidations = Boolean(

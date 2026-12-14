@@ -130,11 +130,19 @@ export interface CreateDatasetFormValues {
     formatWasAutoDetected: boolean;
     additionalCommonSettingsIsOpen: boolean;
     additionalAdvancedSettingsIsOpen: boolean;
+    /** Data sources connected from within this wizard session. */
+    createdDataSourceNames: string[];
     /**
      * Passthrough-only dataset settings not managed by the wizard UI.
      * Used to preserve API-supported settings on edit, and included in request output.
      */
     unmanagedSettings: SerializableRecord;
+    /**
+     * The loaded dataset set `file_exclusions: []`, which turns off Elasticsearch's default
+     * exclusions. The form can't distinguish an empty list from an omitted one, so this keeps
+     * the explicit empty list in the request while the list stays empty.
+     */
+    fileExclusionsExplicitlyEmpty: boolean;
   } & Record<ComboBoxValidityFlag, boolean>;
   mappings: MappingEditorValue;
 }

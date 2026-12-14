@@ -93,7 +93,14 @@ export const FLYOUT_TAB_TIMELINE = i18n.translate(
 export const FLYOUT_TAB_METADATA = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.flyout.tab.metadata',
   {
-    defaultMessage: 'Metadata',
+    defaultMessage: 'Data container',
+  }
+);
+
+export const FLYOUT_METADATA_LOADING = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.metadataLoading',
+  {
+    defaultMessage: 'Loading data container',
   }
 );
 
@@ -135,6 +142,20 @@ export const FLYOUT_ALERT_ID_COPIED = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.flyout.infoBlock.alertIdCopied',
   {
     defaultMessage: 'Alert ID copied',
+  }
+);
+
+export const FLYOUT_LOADING_TRIGGERED = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.loading.triggered',
+  {
+    defaultMessage: 'triggered time',
+  }
+);
+
+export const FLYOUT_LOADING_STATUS = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.loading.status',
+  {
+    defaultMessage: 'status',
   }
 );
 
@@ -213,10 +234,6 @@ export const FLYOUT_TAKE_ACTION = i18n.translate(
     defaultMessage: 'Take action',
   }
 );
-
-export const FLYOUT_CLOSE = i18n.translate('xpack.alertingV2EpisodesUi.details.flyout.close', {
-  defaultMessage: 'Close',
-});
 
 /** --- Header --- */
 export const HEADER_EPISODE_TITLE_FALLBACK = i18n.translate(
@@ -361,6 +378,13 @@ export const METADATA_LIST_GROUPING_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.metadataList.groupingError',
   {
     defaultMessage: 'Could not load grouping.',
+  }
+);
+
+export const METADATA_LIST_REASON_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.metadataList.reasonLabel',
+  {
+    defaultMessage: 'Reason',
   }
 );
 

@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { FilterableField } from '@kbn/data-source';
 import React from 'react';
 
 import { DataViewField } from '@kbn/data-views-plugin/common';
@@ -15,12 +16,15 @@ import type { CreateControlTypeAction } from '../../../actions/control_panel_act
 
 interface ControlTypeContext {
   state: { field_name: string };
+  source?: unknown;
 }
 
 const mockIsCompatible = (
-  { state: { field_name } }: ControlTypeContext,
-  isFieldCompatible: (field: DataViewField) => boolean
+  { state: { field_name }, source }: ControlTypeContext,
+  isFieldCompatible: (field: FilterableField) => boolean
 ) => {
+  // like the real control types, a field is only checked against a source
+  if (!source) return Promise.resolve(false);
   const field =
     stubFields.find((f) => f.name === field_name) ??
     new DataViewField({
@@ -33,11 +37,11 @@ const mockIsCompatible = (
 };
 
 export const getMockedSearchControlFactory = (api: any): CreateControlTypeAction => {
-  const isFieldCompatible = (field: DataViewField) =>
-    field.aggregatable &&
-    field.searchable &&
-    field.spec.type === 'string' &&
-    (field.spec.esTypes ?? []).includes('text');
+  const isFieldCompatible = (field: FilterableField) =>
+    Boolean(field.aggregatable) &&
+    Boolean(field.searchable) &&
+    field.type === 'string' &&
+    (field.esTypes ?? []).includes('text');
   return {
     id: 'search',
     type: 'search',
@@ -55,9 +59,9 @@ export const getMockedSearchControlFactory = (api: any): CreateControlTypeAction
 };
 
 export const getMockedOptionsListControlFactory = (api: any): CreateControlTypeAction => {
-  const isFieldCompatible = (field: DataViewField) =>
-    field.aggregatable &&
-    !field.spec.scripted &&
+  const isFieldCompatible = (field: FilterableField) =>
+    Boolean(field.aggregatable) &&
+    !field.scripted &&
     ['string', 'boolean', 'ip', 'date', 'number'].includes(field.type);
 
   return {
@@ -67,8 +71,10 @@ export const getMockedOptionsListControlFactory = (api: any): CreateControlTypeA
     getDisplayName: () => 'Options list',
     isCompatible: (context) => mockIsCompatible(context as ControlTypeContext, isFieldCompatible),
     extension: {
-      CustomOptionsComponent: () => (
-        <div data-test-subj="optionsListCustomSettings">Custom options list component</div>
+      CustomOptionsComponent: ({ canBeRequired }) => (
+        <div data-test-subj="optionsListCustomSettings" data-can-be-required={canBeRequired}>
+          Custom options list component
+        </div>
       ),
       isFieldCompatible,
     },
@@ -80,7 +86,8 @@ export const getMockedOptionsListControlFactory = (api: any): CreateControlTypeA
 };
 
 export const getMockedRangeSliderControlFactory = (api: any): CreateControlTypeAction => {
-  const isFieldCompatible = (field: DataViewField) => field.aggregatable && field.type === 'number';
+  const isFieldCompatible = (field: FilterableField) =>
+    Boolean(field.aggregatable) && field.type === 'number';
   return {
     id: 'rangeSlider',
     type: 'rangeSlider',

@@ -388,14 +388,14 @@ export const Settings = lazySchema(() =>
      */
     syncAlerts: z.boolean().describe('Turns alert syncing on or off.'),
     /**
-      * When true, observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments. When omitted on create, the space configuration default is used. Falls back to the owner's default when no space configuration exists: `true` for Security, `false` for Stack and Observability. Precedence: explicit value > template setting > space config > owner default. For owners that do not support observable extraction (currently Observability), an omitted value resolves to `false` regardless of the space configuration.
+      * When true, observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments. When omitted on create, the space configuration default is used. Falls back to the owner's default when no space configuration exists: `true` for Security, `false` for Stack and Observability. Precedence: explicit value > template setting > space config > owner default. Observable extraction is available only for Security cases. For Stack and Observability cases, a value that is not sent resolves to `false`, even if the template or space configuration says `true`. Sending `true` returns a 400 error unless the case already stores `true`.
 
       */
     extractObservables: z
       .boolean()
       .optional()
       .describe(
-        "When true, observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments. When omitted on create, the space configuration default is used. Falls back to the owner's default when no space configuration exists: `true` for Security, `false` for Stack and Observability. Precedence: explicit value > template setting > space config > owner default. For owners that do not support observable extraction (currently Observability), an omitted value resolves to `false` regardless of the space configuration.\n"
+        "When true, observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments. When omitted on create, the space configuration default is used. Falls back to the owner's default when no space configuration exists: `true` for Security, `false` for Stack and Observability. Precedence: explicit value > template setting > space config > owner default. Observable extraction is available only for Security cases. For Stack and Observability cases, a value that is not sent resolves to `false`, even if the template or space configuration says `true`. Sending `true` returns a 400 error unless the case already stores `true`.\n"
       ),
   })
 );
@@ -1247,6 +1247,105 @@ export const Templates = lazySchema(() =>
 export type Templates = z.infer<typeof Templates>;
 
 /**
+  * The custom observable types. If you send this array, it replaces all existing custom types, and any type you leave out is deleted. To change how a type is auto-extracted, use `observableTypeSettings`.
+
+  */
+export const ObservableTypesRequest = lazySchema(() =>
+  z
+    .array(
+      z.object({
+        /**
+         * The observable type key.
+         */
+        key: z
+          .string()
+          .min(1)
+          .max(36)
+          .regex(/^[a-z0-9_-]+$/)
+          .describe('The observable type key.'),
+        /**
+         * The observable type label.
+         */
+        label: z.string().min(1).max(50).describe('The observable type label.'),
+      })
+    )
+    .max(10)
+);
+export type ObservableTypesRequest = z.infer<typeof ObservableTypesRequest>;
+
+/**
+  * The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. A create request without this array removes all existing settings. Only owners that support automatic observable extraction can set it.
+
+  */
+export const ObservableTypeSettingsRequest = lazySchema(() =>
+  z
+    .array(
+      z.object({
+        /**
+      * The key of a preset or custom observable type.
+
+      */
+        key: z
+          .string()
+          .min(1)
+          .max(36)
+          .regex(/^[a-z0-9_-]+$/)
+          .describe('The key of a preset or custom observable type.\n'),
+        /**
+      * The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.
+
+      */
+        paths: z
+          .array(
+            z.object({
+              /**
+      * The alert or event field name, matched exactly against the flattened `_source`
+
+      */
+              path: z
+                .string()
+                .min(1)
+                .max(256)
+                .describe(
+                  'The alert or event field name, matched exactly against the flattened `_source`\n'
+                ),
+              /**
+               * When `false`, auto-extract skips this field.
+               */
+              enabled: z.boolean().describe('When `false`, auto-extract skips this field.'),
+              /**
+      * Values to skip. Matching is exact and case-sensitive.
+
+      */
+              excludedValues: z
+                .array(z.string().min(1).max(256))
+                .max(50)
+                .optional()
+                .describe('Values to skip. Matching is exact and case-sensitive.\n'),
+            })
+          )
+          .max(50)
+          .optional()
+          .describe(
+            'The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.\n'
+          ),
+        /**
+      * An RE2 regular expression that values must match. Custom types only.
+
+      */
+        valuePattern: z
+          .string()
+          .min(1)
+          .max(256)
+          .optional()
+          .describe('An RE2 regular expression that values must match. Custom types only.\n'),
+      })
+    )
+    .max(19)
+);
+export type ObservableTypeSettingsRequest = z.infer<typeof ObservableTypeSettingsRequest>;
+
+/**
  * External connection details, such as the closure type and default connector for cases.
  */
 export const SetCaseConfigurationRequest = lazySchema(() =>
@@ -1342,15 +1441,17 @@ export const SetCaseConfigurationRequest = lazySchema(() =>
         'Custom fields case configuration. Deprecated. Use the field library (`/api/cases/field_definitions`) to manage field definitions and `extended_fields` on case create/update to set field values.\n'
       ),
     /**
-      * Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. When omitted, defaults to the owner's default: `true` for Security, `false` for Stack and Observability. For owners that do not support observable extraction (currently Observability), setting this to `true` has no effect on case creation; new cases for those owners always use `false`.
+      * Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. When omitted, defaults to the owner's default: `true` for Security, `false` for Stack and Observability. Observable extraction is available only for Security cases. For Stack and Observability cases, a value that is not sent resolves to `false`, and setting it to `true` returns a 400 error.
 
       */
     extractObservables: z
       .boolean()
       .optional()
       .describe(
-        "Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. When omitted, defaults to the owner's default: `true` for Security, `false` for Stack and Observability. For owners that do not support observable extraction (currently Observability), setting this to `true` has no effect on case creation; new cases for those owners always use `false`.\n"
+        "Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. When omitted, defaults to the owner's default: `true` for Security, `false` for Stack and Observability. Observable extraction is available only for Security cases. For Stack and Observability cases, a value that is not sent resolves to `false`, and setting it to `true` returns a 400 error.\n"
       ),
+    observableTypes: ObservableTypesRequest.optional(),
+    observableTypeSettings: ObservableTypeSettingsRequest.optional(),
     owner: Owner,
     templates: Templates.optional(),
     /**
@@ -1465,15 +1566,17 @@ export const UpdateCaseConfigurationRequest = lazySchema(() =>
         'Custom fields case configuration. Deprecated. Use the field library (`/api/cases/field_definitions`) to manage field definitions and `extended_fields` on case create/update to set field values.\n'
       ),
     /**
-      * Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events.
+      * Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. Observable extraction is available only for Security cases. For Stack and Observability cases, changing it to `true` returns a 400 error. A request that keeps an already stored `true` is accepted.
 
       */
     extractObservables: z
       .boolean()
       .optional()
       .describe(
-        'Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events.\n'
+        'Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. Observable extraction is available only for Security cases. For Stack and Observability cases, changing it to `true` returns a 400 error. A request that keeps an already stored `true` is accepted.\n'
       ),
+    observableTypes: ObservableTypesRequest.optional(),
+    observableTypeSettings: ObservableTypeSettingsRequest.optional(),
     templates: Templates.optional(),
     /**
       * Workflow tags that limit which workflows appear in Cases workflow selectors. An empty array shows all workflows.
@@ -1667,14 +1770,14 @@ export const TemplateWriteRequest = lazySchema(() =>
       ),
     owner: Owner,
     /**
-      * The template definition as a YAML string: case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`.
+      * The template definition as a YAML string: case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`. Observable extraction (`settings.extractObservables`) is available only for Security templates. For Stack and Observability templates, setting it to `true` returns a 400 error. An update that keeps an already stored `true` for the same owner is accepted.
 
       */
     definition: z
       .string()
       .max(30000)
       .describe(
-        "The template definition as a YAML string: case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`.\n"
+        "The template definition as a YAML string: case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`. Observable extraction (`settings.extractObservables`) is available only for Security templates. For Stack and Observability templates, setting it to `true` returns a 400 error. An update that keeps an already stored `true` for the same owner is accepted.\n"
       ),
     /**
      * A description of the template.
@@ -2172,6 +2275,166 @@ export const AlertResponseProperties = lazySchema(() =>
   })
 );
 export type AlertResponseProperties = z.infer<typeof AlertResponseProperties>;
+
+/**
+  * The ID of the attached item, such as an alert or a dashboard. To attach several alerts, use an array. This isn't the attachment's own ID (`id`).
+
+  */
+export const UnifiedAttachmentAttachmentId = lazySchema(() =>
+  z.union([z.string(), z.array(z.string())])
+);
+export type UnifiedAttachmentAttachmentId = z.infer<typeof UnifiedAttachmentAttachmentId>;
+
+/**
+  * The attachment's content. Required for comments, where `content` is the comment text (up to 30,000 characters). In requests, it can be up to 524,288 characters when serialized as JSON and nest up to 30 levels deep.
+
+  */
+export const UnifiedAttachmentData = lazySchema(() =>
+  z.object({}).catchall(z.unknown()).nullable()
+);
+export type UnifiedAttachmentData = z.infer<typeof UnifiedAttachmentData>;
+
+/**
+  * Extra details about the attachment. For alerts, this is the alert's index and rule. Required for some types, such as `dashboard`. In requests, it can be up to 524,288 characters when serialized as JSON and nest up to 30 levels deep.
+
+  */
+export const UnifiedAttachmentMetadata = lazySchema(() =>
+  z.object({}).catchall(z.unknown()).nullable()
+);
+export type UnifiedAttachmentMetadata = z.infer<typeof UnifiedAttachmentMetadata>;
+
+/**
+  * The attachment type, such as `comment`, `security.alert`, `observability.alert`, `stack.alert`, `security.event`, `lens`, `dashboard`, or `file`. `security.*` types only work on Security cases, `observability.*` on Observability cases, and `stack.*` on Stack Management cases. Use `comment` (not the legacy `user` type) and a `*.alert` type (not `alert`). You can't add or replace file attachments with this API. To add a file, use `POST /api/cases/{caseId}/files`.
+
+  */
+export const UnifiedAttachmentType = lazySchema(() => z.string());
+export type UnifiedAttachmentType = z.infer<typeof UnifiedAttachmentType>;
+
+export const UnifiedAttachmentResponse = lazySchema(() =>
+  z.object({
+    attachmentId: UnifiedAttachmentAttachmentId.optional(),
+    created_at: isoDateTime(),
+    created_by: CaseResponseCreatedByProperties,
+    data: UnifiedAttachmentData.optional(),
+    /**
+     * The attachment identifier.
+     */
+    id: z.string().describe('The attachment identifier.'),
+    metadata: UnifiedAttachmentMetadata.optional(),
+    owner: Owner,
+    /**
+      * When this attachment was last pushed to an external system, such as Jira. Is `null` if it hasn't been pushed.
+
+      */
+    pushed_at: isoDateTime()
+      .nullable()
+      .describe(
+        "When this attachment was last pushed to an external system, such as Jira. Is `null` if it hasn't been pushed.\n"
+      ),
+    pushed_by: CaseResponsePushedByProperties,
+    type: UnifiedAttachmentType,
+    updated_at: isoDateTime().nullable(),
+    updated_by: CaseResponseUpdatedByProperties,
+    /**
+     * The attachment's current version. Include it when you replace the attachment.
+     */
+    version: z
+      .string()
+      .describe("The attachment's current version. Include it when you replace the attachment."),
+  })
+);
+export type UnifiedAttachmentResponse = z.infer<typeof UnifiedAttachmentResponse>;
+
+export const UnifiedAttachmentsFindResponse = lazySchema(() =>
+  z.object({
+    /**
+     * The attachments on the requested page.
+     */
+    data: z.array(UnifiedAttachmentResponse).describe('The attachments on the requested page.'),
+    /**
+     * The current page number.
+     */
+    page: z.number().int().describe('The current page number.'),
+    /**
+     * The number of items per page.
+     */
+    per_page: z.number().int().describe('The number of items per page.'),
+    /**
+      * The total number of matching attachments you can access. Attachments with invalid or unsupported data are counted but not returned, so a page can have fewer than `per_page` items.
+
+      */
+    total: z
+      .number()
+      .int()
+      .describe(
+        'The total number of matching attachments you can access. Attachments with invalid or unsupported data are counted but not returned, so a page can have fewer than `per_page` items.\n'
+      ),
+  })
+);
+export type UnifiedAttachmentsFindResponse = z.infer<typeof UnifiedAttachmentsFindResponse>;
+
+/**
+  * The attachment to add to the case. Reference attachment types, such as alerts, require `attachmentId`. Value attachment types, such as comments, require `data` and don't accept `attachmentId`. The `owner` must match the owner of the case. Unknown properties are rejected.
+
+  */
+export const UnifiedAttachmentRequest = lazySchema(() =>
+  z.union([
+    z
+      .object({
+        attachmentId: UnifiedAttachmentAttachmentId,
+        data: UnifiedAttachmentData.optional(),
+        metadata: UnifiedAttachmentMetadata.optional(),
+        owner: Owner,
+        type: UnifiedAttachmentType,
+      })
+      .strict(),
+    z
+      .object({
+        data: UnifiedAttachmentData,
+        metadata: UnifiedAttachmentMetadata.optional(),
+        owner: Owner,
+        type: UnifiedAttachmentType,
+      })
+      .strict(),
+  ])
+);
+export type UnifiedAttachmentRequest = z.infer<typeof UnifiedAttachmentRequest>;
+
+/**
+  * The current version of the attachment. To retrieve it, use the get case attachment API. If the attachment changed since you read it, the request fails with a 409 status code.
+
+  */
+export const UnifiedAttachmentVersion = lazySchema(() => z.string());
+export type UnifiedAttachmentVersion = z.infer<typeof UnifiedAttachmentVersion>;
+
+/**
+  * The full replacement for the attachment. The `type` and `owner` must match the existing attachment. Reference attachment types require `attachmentId`. Value attachment types require `data` and don't accept `attachmentId`. Unknown properties are rejected.
+
+  */
+export const UnifiedAttachmentPutRequest = lazySchema(() =>
+  z.union([
+    z
+      .object({
+        attachmentId: UnifiedAttachmentAttachmentId,
+        data: UnifiedAttachmentData.optional(),
+        metadata: UnifiedAttachmentMetadata.optional(),
+        owner: Owner,
+        type: UnifiedAttachmentType,
+        version: UnifiedAttachmentVersion,
+      })
+      .strict(),
+    z
+      .object({
+        data: UnifiedAttachmentData,
+        metadata: UnifiedAttachmentMetadata.optional(),
+        owner: Owner,
+        type: UnifiedAttachmentType,
+        version: UnifiedAttachmentVersion,
+      })
+      .strict(),
+  ])
+);
+export type UnifiedAttachmentPutRequest = z.infer<typeof UnifiedAttachmentPutRequest>;
 
 /**
   * The alert identifiers. It is required only when `type` is `alert`. You can use an array of strings to add multiple alerts to a case, provided that they all relate to the same rule; `index` must also be an array with the same length or number of elements. Adding multiple alerts in this manner is recommended rather than calling the API multiple times. This functionality is in technical preview and may be changed or removed in a future release. Elastic will work to fix any issues, but features in technical preview are not subject to the support SLA of official GA features.

@@ -144,24 +144,19 @@ export function aggregationStats(fields: EntityField[], renameToRecent: boolean 
     .join(',\n ');
 }
 
-export function fieldsToKeep(definitionFields: EntityField[], defaultFields: string[]): string {
-  const allFieldPatterns = definitionFields
+/**
+ * Final KEEP list: only columns the extraction owns, named explicitly.
+ * First-segment wildcards (`entity*`) would also match managed columns (risk, watchlists, ...)
+ * that LOOKUP JOIN adds from the latest index, and the bulk update would write stale values back.
+ */
+export const fieldsToKeep = (definitionFields: EntityField[], defaultFields: string[]): string => {
+  const extractionOwned = definitionFields
     .filter((field) => field.retention.operation !== 'managed')
     .map(({ destination }) => destination)
-    .concat(defaultFields)
-    .map((field) => {
-      const dotIndex = field.indexOf('.');
-      // not a pattern
-      if (dotIndex === -1) {
-        return field;
-      }
+    .concat(defaultFields);
 
-      const firstPart = field.substring(0, dotIndex);
-      return `${firstPart}*`;
-    });
-
-  return [...new Set(allFieldPatterns)].join(',\n');
-}
+  return [...new Set(extractionOwned)].join(',\n');
+};
 
 export function extractPaginationParams(
   esqlResponse: ESQLSearchResponse,
@@ -409,21 +404,28 @@ function fieldValueToEsqlExpressionAfterStats(
   return `CONCAT(${parts.join(', ')})`;
 }
 
-export function buildPaginationSection(
-  docsLimit: number,
+/**
+ * Drops everything at or before the entity cursor. Returns nothing on the first page.
+ * It only compares the id column, so it can run on raw rows before `STATS ... BY id`
+ * as well as on the aggregated rows after it, with the same result.
+ */
+export function buildPaginationCursorFilter(
   paginationFields: PaginationFields,
   pagination?: PaginationParams
 ): string[] {
-  const parts = [];
-  parts.push(`| SORT ${paginationFields.idFieldInQuery} ASC`);
-
-  if (pagination) {
-    const escapedId = escapeEsqlStringLiteral(pagination.idCursor);
-    parts.push(`| WHERE ${paginationFields.idFieldInQuery} > "${escapedId}"`);
+  if (!pagination) {
+    return [];
   }
+  const escapedId = escapeEsqlStringLiteral(pagination.idCursor);
+  return [`| WHERE ${paginationFields.idFieldInQuery} > "${escapedId}"`];
+}
 
-  parts.push(`| LIMIT ${docsLimit}`);
-  return parts;
+/** Orders the aggregated entity rows by id and keeps the first `docsLimit` of them. */
+export function buildPaginationSortAndLimit(
+  docsLimit: number,
+  paginationFields: PaginationFields
+): string[] {
+  return [`| SORT ${paginationFields.idFieldInQuery} ASC`, `| LIMIT ${docsLimit}`];
 }
 
 export function hasFieldEvaluations(entityDefinition: EntityDefinition): boolean {

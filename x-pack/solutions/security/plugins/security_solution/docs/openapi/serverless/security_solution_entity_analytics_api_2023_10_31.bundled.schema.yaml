@@ -381,7 +381,9 @@ paths:
     post:
       deprecated: true
       description: '**Deprecated in 9.4.0.** Initializes the Privilege Monitoring
-        Engine, setting up the required resources and starting the engine.'
+        Engine, setting up the required resources and starting the engine.
+        **Retired in 9.7.0:** the engine no longer runs, so this API responds
+        with 410.'
       operationId: InitMonitoringEngine
       responses:
         '200':
@@ -395,6 +397,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/MonitoringEngineDescriptor'
           description: Successful response
+        '410':
+          content:
+            application/json:
+              examples:
+                InitMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: The privilege monitoring engine has been retired, so this API no longer
+                      does anything. Use Watchlists instead.
+                    status_code: 410
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+          description: Gone - the privilege monitoring engine has been retired
         '500':
           content:
             application/json:
@@ -415,7 +435,9 @@ paths:
     post:
       deprecated: true
       description: '**Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine
-        to run as soon as possible, triggering an immediate monitoring cycle.'
+        to run as soon as possible, triggering an immediate monitoring cycle.
+        **Retired in 9.7.0:** the engine no longer runs, so this API responds
+        with 410.'
       operationId: ScheduleMonitoringEngine
       responses:
         '200':
@@ -448,6 +470,24 @@ paths:
                     description: Error message indicating the engine is already running
                     type: string
           description: Conflict - Monitoring engine is already running
+        '410':
+          content:
+            application/json:
+              examples:
+                ScheduleMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: The privilege monitoring engine has been retired, so this API no longer
+                      does anything. Use Watchlists instead.
+                    status_code: 410
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+          description: Gone - the privilege monitoring engine has been retired
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
@@ -807,98 +847,6 @@ paths:
       summary: List all monitored users
       tags:
         - Security Entity Analytics API
-  /api/entity_analytics/privileged_user_monitoring/pad/install:
-    post:
-      description: Installs the privileged access detection integration package and
-        sets up the associated ML modules required for the Entity Analytics
-        privileged user monitoring experience.
-      operationId: InstallPrivilegedAccessDetectionPackage
-      responses:
-        '200':
-          content:
-            application/json:
-              examples:
-                InstallPrivilegedAccessDetectionPackageResponse:
-                  summary: Package installed successfully
-                  value:
-                    message: Privileged access detection package installed successfully
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                required:
-                  - message
-          description: Successful response
-      summary: Installs the privileged access detection package for the Entity
-        Analytics privileged user monitoring experience
-      tags:
-        - Security Entity Analytics API
-  /api/entity_analytics/privileged_user_monitoring/pad/status:
-    get:
-      description: Returns the installation and ML module setup status of the
-        privileged access detection package, along with the state of each
-        associated ML job.
-      operationId: GetPrivilegedAccessDetectionPackageStatus
-      responses:
-        '200':
-          content:
-            application/json:
-              examples:
-                GetPrivilegedAccessDetectionPackageStatusResponse:
-                  summary: Package fully installed and running
-                  value:
-                    jobs:
-                      - description: Detects high-risk login patterns
-                        job_id: pad-high-risk-login
-                        state: opened
-                      - description: Detects privilege escalation events
-                        job_id: pad-privilege-escalation
-                        state: opened
-                    ml_module_setup_status: complete
-                    package_installation_status: complete
-              schema:
-                type: object
-                properties:
-                  jobs:
-                    items:
-                      type: object
-                      properties:
-                        description:
-                          type: string
-                        job_id:
-                          type: string
-                        state:
-                          enum:
-                            - closing
-                            - closed
-                            - opened
-                            - failed
-                            - opening
-                          type: string
-                      required:
-                        - job_id
-                        - state
-                    type: array
-                  ml_module_setup_status:
-                    enum:
-                      - complete
-                      - incomplete
-                    type: string
-                  package_installation_status:
-                    enum:
-                      - complete
-                      - incomplete
-                    type: string
-                required:
-                  - package_installation_status
-                  - ml_module_setup_status
-                  - jobs
-          description: Privileged access detection status retrieved
-      summary: Gets the status of the privileged access detection package for the
-        Entity Analytics privileged user monitoring experience
-      tags:
-        - Security Entity Analytics API
   /api/entity_analytics/watchlists:
     post:
       description: Creates a new entity analytics watchlist with an optional set of
@@ -1020,6 +968,27 @@ paths:
                           $ref: '#/components/schemas/MonitoringEntitySource'
                         type: array
           description: Watchlist created successfully
+        '409':
+          content:
+            application/json:
+              examples:
+                DuplicateWatchlistName:
+                  summary: Name already used
+                  value:
+                    message: A watchlist named "High Risk Vendors" already exists
+                    status_code: 409
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: integer
+                required:
+                  - status_code
+                  - message
+          description: Conflict. Another watchlist in the current space already has this
+            name, or the name is reserved for a system watchlist.
       summary: Create a new watchlist
       tags:
         - Security Entity Analytics API
@@ -1060,7 +1029,8 @@ paths:
       x-state: Technical Preview
     put:
       description: Updates the name, description, risk modifier, or managed status of
-        an existing entity analytics watchlist.
+        an existing entity analytics watchlist. Optionally also sets its
+        rule-based data sources in the same request
       operationId: UpdateWatchlist
       parameters:
         - description: The ID of the watchlist to update
@@ -1081,6 +1051,16 @@ paths:
                   managed: false
                   name: High Risk Vendors
                   riskModifier: 1.5
+              UpdateWatchlistWithSourcesRequest:
+                summary: Update watchlist and replace its data source
+                value:
+                  description: High risk vendor watchlist
+                  entitySources:
+                    - name: High Risk Vendors-store
+                      queryRule: 'entity.name: *-vendor'
+                      type: store
+                  name: High Risk Vendors
+                  riskModifier: 1.5
             schema:
               type: object
               properties:
@@ -1088,6 +1068,52 @@ paths:
                   description: Description of the watchlist
                   maxLength: 1000
                   type: string
+                entitySources:
+                  description: The rule-based data sources (entity store or index) the watchlist
+                    should have after the update, at most one of each type. Omit
+                    it to leave the data sources as they are; an empty array
+                    removes them. A watchlist that is not managed can have only
+                    one rule-based source in this array; its integration sources
+                    are not counted and are not changed. An entity store source
+                    requires a non-empty `queryRule`. An index source requires
+                    Elasticsearch `read` privileges on its `indexPattern` (and
+                    encrypted saved objects to be configured on self-managed
+                    deployments), and accepts a `range`; `range` is ignored for
+                    entity store sources. Managed data sources are not changed.
+                  items:
+                    additionalProperties: false
+                    type: object
+                    properties:
+                      enabled:
+                        type: boolean
+                      identifierField:
+                        description: Field used to query the entity store for index-type sources
+                        maxLength: 256
+                        type: string
+                      indexPattern:
+                        maxLength: 1000
+                        type: string
+                      name:
+                        maxLength: 256
+                        type: string
+                      queryRule:
+                        description: KQL query. For an index source, it filters the documents read from
+                          the index pattern. For an entity store source, it
+                          filters the entity store and is required.
+                        maxLength: 4096
+                        type: string
+                      range:
+                        $ref: '#/components/schemas/DateRange'
+                      type:
+                        enum:
+                          - index
+                          - store
+                        type: string
+                    required:
+                      - type
+                      - name
+                  maxItems: 2
+                  type: array
                 managed:
                   description: Indicates if the watchlist is managed by the system
                   type: boolean
@@ -1122,6 +1148,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/WatchlistObject'
           description: Watchlist updated successfully
+        '409':
+          content:
+            application/json:
+              examples:
+                DuplicateWatchlistName:
+                  summary: Name already used
+                  value:
+                    message: A watchlist named "High Risk Vendors" already exists
+                    status_code: 409
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: integer
+                required:
+                  - status_code
+                  - message
+          description: Conflict. Another watchlist in the current space already has the
+            new name, the name is reserved for a system watchlist, or a data
+            source name is already used.
       summary: Update an existing watchlist
       tags:
         - Security Entity Analytics API
@@ -1457,8 +1505,10 @@ paths:
       x-state: Technical Preview
   /api/risk_score/engine/dangerously_delete_data:
     delete:
-      description: Cleaning up the the Risk Engine by removing the indices, mapping
-        and transforms
+      description: Stops risk scoring for the space. Removes the risk score data
+        stream, the lookup index and its template, the risk engine
+        configuration, and the risk score maintainer task, and clears risk
+        fields stored on entity documents.
       operationId: CleanUpRiskEngine
       responses:
         '200':
@@ -1621,61 +1671,6 @@ paths:
                 $ref: '#/components/schemas/ConfigureRiskEngineSavedObjectErrorResponse'
           description: Unexpected error
       summary: Configure the Risk Engine Saved Object
-      tags:
-        - Security Entity Analytics API
-  /api/risk_score/engine/schedule_now:
-    post:
-      description: Schedule the risk scoring engine to run as soon as possible. You
-        can use this to recalculate entity risk scores after updating their
-        asset criticality.
-      operationId: ScheduleRiskEngineNow
-      requestBody:
-        content:
-          application/json:
-            examples:
-              emptyRequest:
-                summary: No request body
-                value: {}
-            schema:
-              type: object
-      responses:
-        '200':
-          content:
-            application/json:
-              examples:
-                ScheduleRiskEngineNowResponse:
-                  summary: Successful schedule response
-                  value:
-                    success: true
-              schema:
-                $ref: '#/components/schemas/RiskEngineScheduleNowResponse'
-          description: Successful response
-        '400':
-          content:
-            application/json:
-              examples:
-                taskManagerUnavailable:
-                  summary: Task manager is unavailable
-                  value:
-                    message: Task Manager is unavailable, but is required by the risk engine. Please
-                      enable the taskManager plugin and try again.
-                    status_code: 400
-              schema:
-                $ref: '#/components/schemas/TaskManagerUnavailableResponse'
-          description: Task manager is unavailable
-        default:
-          content:
-            application/json:
-              examples:
-                scheduleNowError:
-                  summary: Schedule now failed
-                  value:
-                    full_error: '{}'
-                    message: Internal server error
-              schema:
-                $ref: '#/components/schemas/RiskEngineScheduleNowErrorResponse'
-          description: Unexpected error
-      summary: Run the risk scoring engine
       tags:
         - Security Entity Analytics API
   /api/risk_score/history:
@@ -2273,21 +2268,6 @@ components:
         - uploaded
         - failedOperations
         - totalOperations
-    RiskEngineScheduleNowErrorResponse:
-      type: object
-      properties:
-        full_error:
-          type: string
-        message:
-          type: string
-      required:
-        - message
-        - full_error
-    RiskEngineScheduleNowResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
     RiskScoreHistoryEntry:
       type: object
       properties:

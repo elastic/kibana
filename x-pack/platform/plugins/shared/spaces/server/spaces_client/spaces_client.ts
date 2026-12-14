@@ -10,6 +10,7 @@ import Boom from '@hapi/boom';
 import { isEqual } from 'lodash';
 
 import type { BuildFlavor } from '@kbn/config/src/types';
+import { sanitizeImageDataUrl } from '@kbn/content-sanitization';
 import type {
   ISavedObjectsPointInTimeFinder,
   ISavedObjectsRepository,
@@ -86,6 +87,10 @@ export interface ISpacesClient {
   /**
    * Returns a {@link ISavedObjectsPointInTimeFinder} to help page through
    * saved objects within the specified space.
+   *
+   * It reads through the Spaces client's repository, which applies no object-level security
+   * (OLS), so it also returns objects the caller cannot view. Use it only for system work, such
+   * as deleting a space.
    * @param id the id of the space to search.
    */
   createSavedObjectFinder(id: string): ISavedObjectsPointInTimeFinder<unknown, unknown>;
@@ -235,6 +240,9 @@ export class SpacesClient implements ISpacesClient {
       throw Boom.badRequest('Unable to create Space, solution property cannot be empty');
     }
 
+    // Sanitize before any side effects so an invalid image never leaves a partial write behind.
+    const imageUrl = this.sanitizeImageUrl(space.imageUrl);
+
     let projectRoutingExpression: string | undefined;
     if (Object.hasOwn(space, 'projectRouting')) {
       if (!this.npreClient) {
@@ -255,7 +263,11 @@ export class SpacesClient implements ISpacesClient {
     this.debugLogger(`SpacesClient.create(), using RBAC. Attempting to create space`);
 
     const id = space.id;
-    const attributes = this.generateSpaceAttributes({ ...space, name: space.name.trim() });
+    const attributes = this.generateSpaceAttributes({
+      ...space,
+      name: space.name.trim(),
+      imageUrl,
+    });
 
     const createdSavedObject = await this.repository.create('space', attributes, { id });
 
@@ -295,6 +307,9 @@ export class SpacesClient implements ISpacesClient {
     if (Object.hasOwn(space, 'solution') && !space.solution) {
       throw Boom.badRequest('Unable to update Space, solution property cannot be empty');
     }
+
+    // Sanitize before any side effects so an invalid image never leaves a partial write behind.
+    const imageUrl = this.sanitizeImageUrl(space.imageUrl);
 
     const npreName = getSpaceDefaultNpreName(id);
     if (Object.hasOwn(space, 'projectRouting')) {
@@ -338,7 +353,7 @@ export class SpacesClient implements ISpacesClient {
       existingSpaceSavedObject.attributes.solutionSetupRequired === true &&
       Boolean(space.solution);
     const attributes = {
-      ...this.generateSpaceAttributes({ ...spaceToPersist, name: resolvedName }),
+      ...this.generateSpaceAttributes({ ...spaceToPersist, name: resolvedName, imageUrl }),
       ...(completesInitialSolutionSetup ? { solutionSetupRequired: false } : {}),
     };
     await this.repository.update('space', id, attributes);
@@ -434,6 +449,22 @@ export class SpacesClient implements ISpacesClient {
       ...(!this.isServerless && space.solution ? { solution: space.solution } : {}),
     };
   };
+
+  /**
+   * Strips active content (scripts, event handlers, links) from SVG avatars before they are persisted.
+   * Raster images and empty values are returned unchanged.
+   */
+  private sanitizeImageUrl(imageUrl: string | undefined) {
+    if (!imageUrl) {
+      return imageUrl;
+    }
+
+    try {
+      return sanitizeImageDataUrl(imageUrl);
+    } catch (error) {
+      throw Boom.badRequest(`Unable to save Space, the image is not a valid SVG: ${error.message}`);
+    }
+  }
 
   /**
    * Collects a map of all deprecated feature IDs and the feature IDs that replace them.

@@ -11,6 +11,8 @@ export { deriveSuccessCount, deriveTotalTokensUsed } from './iteration_state';
 export {
   identifyInferredFeatures,
   buildTelemetry,
+  isFeatureIdentificationCanceled,
+  toFeatureIdentificationFailureCode,
   KNOWN_FEATURE_IDS_MAX_CHARS,
 } from './identify_inferred_features';
 export type {
@@ -28,6 +30,7 @@ export {
   compactInferenceDocuments,
 } from '@kbn/nightshift-ai';
 export { prepareInferredSampling } from './prepare_inferred_sampling';
+export { MAX_ENTITY_FILTERS } from './get_entity_filters';
 export type { PrepareInferredSamplingResult } from './prepare_inferred_sampling';
 
 export { identifyComputedFeatures } from './identify_computed_features';

@@ -56,6 +56,10 @@ describe('runInvalidate', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     clock.reset();
+    internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(() => ({
+      find: async function* find() {},
+      close: jest.fn().mockResolvedValue(undefined),
+    }));
   });
 
   [
@@ -507,7 +511,6 @@ describe('runInvalidate', () => {
           per_page: 100,
           page: 1,
         });
-
         if (encrypted) {
           encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
             mockInvalidatePendingApiKeyObject1
@@ -704,7 +707,6 @@ describe('runInvalidate', () => {
           per_page: 100,
           page: 1,
         });
-
         if (encrypted) {
           encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
             mockInvalidatePendingApiKeyObject1
@@ -842,4 +844,159 @@ describe('runInvalidate', () => {
       });
     }
   );
+
+  describe('keys replaced during a task run', () => {
+    const type = 'api_key_to_invalidate';
+    const startedAt = '2021-01-01T11:00:00.000Z';
+    const futureRetryAt = '2021-01-01T13:00:00.000Z';
+
+    const pendingSo = (
+      id: string,
+      apiKeyId: string,
+      task?: { taskId: string; taskStartedAt: string }
+    ) => ({
+      id,
+      type,
+      score: 0,
+      attributes: {
+        apiKeyId,
+        createdAt: '2020-01-01T00:00:00.000Z',
+        ...(task ?? {}),
+      },
+      references: [],
+    });
+
+    const findPage = (
+      savedObjects: Array<ReturnType<typeof pendingSo>>,
+      total: number,
+      page: number
+    ) => ({
+      saved_objects: savedObjects,
+      total,
+      per_page: 100,
+      page,
+    });
+
+    const runningTask = (id: string, taskStartedAt: string) => ({
+      id,
+      type: 'task',
+      attributes: { status: 'running', startedAt: taskStartedAt, retryAt: futureRetryAt },
+      references: [],
+    });
+
+    const run = () =>
+      runInvalidate({
+        removalDelay: '1h',
+        invalidateApiKeyFn,
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: type,
+        savedObjectTypesToQuery: [],
+      });
+
+    const mockPendingObjects = (savedObjects: Array<ReturnType<typeof pendingSo>>) => {
+      internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(() => ({
+        find: async function* find() {
+          if (savedObjects.length > 0) {
+            yield {
+              saved_objects: savedObjects,
+              total: savedObjects.length,
+              per_page: savedObjects.length,
+              page: 1,
+            };
+          }
+        },
+        close: jest.fn().mockResolvedValue(undefined),
+      }));
+    };
+
+    beforeEach(() => {
+      invalidateApiKeyFn.mockResolvedValue({
+        invalidated_api_keys: ['other-key'],
+        previously_invalidated_api_keys: [],
+        error_count: 0,
+      });
+    });
+
+    test('leaves a key in place when a newer running-task marker is not eligible yet', async () => {
+      internalSavedObjectsRepository.find.mockResolvedValueOnce(
+        findPage([pendingSo('1', 'other-key'), pendingSo('2', 'shared-key')], 2, 1)
+      );
+      mockPendingObjects([
+        pendingSo('3', 'shared-key', { taskId: 'task-1', taskStartedAt: startedAt }),
+      ]);
+      internalSavedObjectsRepository.bulkGet.mockResolvedValueOnce({
+        saved_objects: [runningTask('task-1', startedAt)],
+      });
+
+      const result = await run();
+
+      expect(result.totalInvalidated).toEqual(1);
+      expect(invalidateApiKeyFn).toHaveBeenCalledTimes(1);
+      expect(invalidateApiKeyFn).toHaveBeenCalledWith({ ids: ['other-key'] });
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '1');
+      expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(1);
+      expect(internalSavedObjectsRepository.createPointInTimeFinder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type,
+          filter: `${type}.attributes.apiKeyId: "other-key" OR ${type}.attributes.apiKeyId: "shared-key"`,
+          sort: [
+            { field: 'createdAt', order: 'asc' },
+            { field: '_shard_doc', order: 'asc' },
+          ],
+        })
+      );
+      expect(
+        internalSavedObjectsRepository.createPointInTimeFinder.mock.calls[0][0].filter
+      ).not.toContain('createdAt');
+    });
+
+    test('invalidates the eligible object once the recorded run has finished', async () => {
+      internalSavedObjectsRepository.find.mockResolvedValueOnce(
+        findPage([pendingSo('1', 'shared-key')], 1, 1)
+      );
+      mockPendingObjects([
+        pendingSo('2', 'shared-key', { taskId: 'task-1', taskStartedAt: startedAt }),
+      ]);
+      internalSavedObjectsRepository.bulkGet.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: 'task-1',
+            type: 'task',
+            attributes: { status: 'idle', startedAt: null, retryAt: futureRetryAt },
+            references: [],
+          },
+        ],
+      });
+
+      const result = await run();
+
+      expect(result.totalInvalidated).toEqual(1);
+      expect(invalidateApiKeyFn).toHaveBeenCalledWith({ ids: ['shared-key'] });
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '1');
+    });
+
+    test('leaves every object for a key when its marker is on the eligible page', async () => {
+      internalSavedObjectsRepository.find.mockResolvedValueOnce(
+        findPage(
+          [
+            pendingSo('1', 'shared-key', { taskId: 'task-1', taskStartedAt: startedAt }),
+            pendingSo('2', 'shared-key'),
+          ],
+          2,
+          1
+        )
+      );
+      internalSavedObjectsRepository.bulkGet.mockResolvedValueOnce({
+        saved_objects: [runningTask('task-1', startedAt)],
+      });
+
+      const result = await run();
+
+      expect(result.totalInvalidated).toEqual(0);
+      expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(1);
+      expect(invalidateApiKeyFn).not.toHaveBeenCalled();
+    });
+  });
 });

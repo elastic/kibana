@@ -15,7 +15,7 @@ import { AlertsTableExpandedAlertView } from '../alerts_flyout/alerts_table_expa
 import type { ObservabilityPublicStart } from '../..';
 import AlertActions from '../alert_actions/alert_actions';
 import { useKibana } from '../../utils/kibana_react';
-import { casesFeatureId, observabilityFeatureId } from '../../../common';
+import { observabilityFeatureId } from '../../../common';
 import type {
   GetObservabilityAlertsTableProp,
   ObservabilityAlertsTableContext,
@@ -35,11 +35,13 @@ const initialSort = [
 ];
 
 const caseConfiguration: GetObservabilityAlertsTableProp<'casesConfiguration'> = {
-  featureId: casesFeatureId,
   owner: [observabilityFeatureId],
 };
 
-export function ObservabilityAlertsTable(props: ObservabilityAlertsTableProps) {
+export function ObservabilityAlertsTable({
+  onRemoveFromCase,
+  ...props
+}: ObservabilityAlertsTableProps) {
   const { observability } = useKibana<{ observability?: ObservabilityPublicStart }>().services;
   const { observabilityRuleTypeRegistry, config } = usePluginContext();
 
@@ -58,6 +60,7 @@ export function ObservabilityAlertsTable(props: ObservabilityAlertsTableProps) {
         observabilityRuleTypeRegistry:
           observabilityRuleTypeRegistry ?? observability?.observabilityRuleTypeRegistry,
         config,
+        onRemoveFromCase,
       }}
       renderCellValue={AlertsTableCellValue}
       renderActionsCell={AlertActions}

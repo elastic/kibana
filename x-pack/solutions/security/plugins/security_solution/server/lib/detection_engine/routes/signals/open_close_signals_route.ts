@@ -32,6 +32,7 @@ import {
 import {
   auditAlertUpdateFailure,
   auditAlertUpdateIntent,
+  type AuditAlertUpdateTarget,
   auditAlertUpdateResponseFailure,
   auditAlertUpdatePreOperationFailure,
   auditAlertWorkflowStatusChange,
@@ -94,10 +95,6 @@ export const setSignalsStatusRoute = (
           reason: 'reason' in request.body ? request.body.reason : undefined,
         });
         if (!closingReason.valid) {
-          auditAlertUpdatePreOperationFailure(
-            securitySolution?.getAuditLogger(),
-            'Invalid alert update request'
-          );
           return siemResponse.error({ statusCode: 400, body: closingReason.message });
         }
         const reason = closingReason.reason;
@@ -169,7 +166,9 @@ export const setSignalsStatusRoute = (
               reason,
             });
 
-            if (eventBus) {
+            // A version conflict can make Elasticsearch skip every matched alert and still
+            // answer with a success. The prefetch list then names alerts that did not change.
+            if (eventBus && body.updated) {
               emitAlertStatusChangedWithCap(
                 eventBus,
                 request,
@@ -202,10 +201,6 @@ export const setSignalsStatusRoute = (
               ...Object.keys(passthroughRuntimeMappings ?? {}),
             ]);
             if (runtimeFieldUnion.size > MAX_RUNTIME_FIELDS_PER_REQUEST) {
-              auditAlertUpdatePreOperationFailure(
-                securitySolution?.getAuditLogger(),
-                'Invalid alert update request'
-              );
               return siemResponse.error({
                 statusCode: 400,
                 body: `runtime_fields and runtime_mappings combined are limited to ${MAX_RUNTIME_FIELDS_PER_REQUEST} entries per request, received ${runtimeFieldUnion.size} unique field names`,
@@ -267,7 +262,9 @@ export const setSignalsStatusRoute = (
             // at most MAX_ALERTS_PER_TRIGGER hits, and `truncated` reports the overflow.
             const { ids: changingIds, previousStatuses: changingStatuses } =
               collectStatusTransitions(prefetchedHits, status);
-            if (changingIds.length > 0 || truncated) {
+            // `conflicts: proceed` lets Elasticsearch skip every matched alert and still answer
+            // with a success, so the prefetch list can name alerts that did not change.
+            if ((changingIds.length > 0 || truncated) && body.updated) {
               void eventBus?.emitAlertStatusChanged(request, {
                 alertIds: changingIds,
                 status,
@@ -335,7 +332,7 @@ const updateSignalsStatusByQuery = async (
     ...(hasRuntimeMappings ? { runtime_mappings: runtimeMappings } : {}),
   };
 
-  const target = { query };
+  const target: AuditAlertUpdateTarget = { query, operation: 'workflow status' };
   auditAlertUpdateIntent(auditLogger, target);
 
   try {

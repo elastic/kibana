@@ -7,7 +7,7 @@
 
 import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
 import { ALERT_EPISODE_STATUS } from './alert_action_schema';
-import { groupHashSchema, tagsSchema } from './common';
+import { groupHashSchema, seriesIdSchema, tagsSchema } from './common';
 import { ID_MAX_LENGTH } from './constants';
 
 export const alertEpisodeStatusSchema = lazySchema(() =>
@@ -35,6 +35,11 @@ export const alertEpisodeSchema = lazySchema(() =>
       'episode.status': alertEpisodeStatusSchema,
       'rule.id': z.string().min(1).max(ID_MAX_LENGTH),
       group_hash: groupHashSchema,
+      /**
+       * Identifier of the series (space, rule or source, and `group_hash`) the
+       * episode belongs to; null when the stored event carries no owner.
+       */
+      series_id: seriesIdSchema.nullable().optional(),
       first_timestamp: isoDateTime(),
       last_timestamp: isoDateTime(),
       duration: z.number(),
@@ -55,6 +60,11 @@ export const alertEpisodeSchema = lazySchema(() =>
       episode_data: z.string().nullable().optional(),
       /** Latest top-level `severity` from a breached rule event, when present. */
       severity: z.string().min(1).nullable().optional(),
+      /**
+       * Latest rendered `reason` of the rule events of the episode. Recovery events carry none, so it
+       * is the one of the last event that had a reason, not of the last event.
+       */
+      reason: z.string().nullable().optional(),
       /** Source that originated the alert (e.g. "zabbix", "datadog"). Native Elastic rules use "internal". */
       source: z.string().min(1).nullable().optional(),
     })

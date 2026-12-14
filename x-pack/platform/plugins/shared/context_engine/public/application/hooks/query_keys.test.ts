@@ -10,10 +10,17 @@ import { contextEngineQueryKeys } from './query_keys';
 
 describe('contextEngineQueryKeys.aiIndex.listKi', () => {
   it('differs when size changes', () => {
-    const base = contextEngineQueryKeys.aiIndex.listKi('idx', 25, undefined, KI_LIFECYCLE_STATUSES);
+    const base = contextEngineQueryKeys.aiIndex.listKi(
+      'idx',
+      25,
+      undefined,
+      undefined,
+      KI_LIFECYCLE_STATUSES
+    );
     const otherSize = contextEngineQueryKeys.aiIndex.listKi(
       'idx',
       50,
+      undefined,
       undefined,
       KI_LIFECYCLE_STATUSES
     );
@@ -26,12 +33,14 @@ describe('contextEngineQueryKeys.aiIndex.listKi', () => {
       'idx',
       25,
       undefined,
+      undefined,
       KI_LIFECYCLE_STATUSES
     );
     const withType = contextEngineQueryKeys.aiIndex.listKi(
       'idx',
       25,
       'playbook',
+      undefined,
       KI_LIFECYCLE_STATUSES
     );
 
@@ -40,16 +49,59 @@ describe('contextEngineQueryKeys.aiIndex.listKi', () => {
     expect(withType[5]).toBe('playbook');
   });
 
+  it('differs when query changes and uses empty string for undefined query', () => {
+    const withoutQuery = contextEngineQueryKeys.aiIndex.listKi(
+      'idx',
+      25,
+      undefined,
+      undefined,
+      KI_LIFECYCLE_STATUSES
+    );
+    const withQuery = contextEngineQueryKeys.aiIndex.listKi(
+      'idx',
+      25,
+      undefined,
+      'refund',
+      KI_LIFECYCLE_STATUSES
+    );
+
+    expect(withoutQuery).not.toEqual(withQuery);
+    expect(withoutQuery[6]).toBe('');
+    expect(withQuery[6]).toBe('refund');
+  });
+
   it('differs when lifecycle status filter changes', () => {
+    const omitted = contextEngineQueryKeys.aiIndex.listKi('idx', 25, undefined, undefined);
+    const activeOnly = contextEngineQueryKeys.aiIndex.listKi('idx', 25, undefined, undefined, [
+      'active',
+    ]);
     const allStatuses = contextEngineQueryKeys.aiIndex.listKi(
       'idx',
       25,
       undefined,
+      undefined,
       KI_LIFECYCLE_STATUSES
     );
-    const activeOnly = contextEngineQueryKeys.aiIndex.listKi('idx', 25, undefined, ['active']);
 
+    expect(omitted).not.toEqual(activeOnly);
     expect(allStatuses).not.toEqual(activeOnly);
+  });
+
+  it('keeps excluded types as a sorted array, so type names with commas never clash', () => {
+    const key = (excludeTypes?: string[]) =>
+      contextEngineQueryKeys.aiIndex.listKi(
+        'idx',
+        25,
+        undefined,
+        undefined,
+        [],
+        'updated',
+        excludeTypes
+      );
+
+    expect(key(['b', 'a'])).toEqual(key(['a', 'b']));
+    expect(key(['a,b'])).not.toEqual(key(['a', 'b']));
+    expect(key()).not.toEqual(key(['a']));
   });
 });
 
@@ -83,6 +135,7 @@ describe('contextEngineQueryKeys.aiIndex.viewKi', () => {
       'idx',
       25,
       undefined,
+      undefined,
       KI_LIFECYCLE_STATUSES
     );
     const viewKey = contextEngineQueryKeys.aiIndex.viewKi(
@@ -95,5 +148,44 @@ describe('contextEngineQueryKeys.aiIndex.viewKi', () => {
     expect(listKey).not.toEqual(viewKey);
     expect(listKey[3]).toBe('list_ki');
     expect(viewKey[3]).toBe('ki');
+  });
+});
+
+describe('contextEngineQueryKeys.aiIndex.kiTypeCounts', () => {
+  it('sits under the list_ki prefix, so KI mutations invalidate it too', () => {
+    const key = contextEngineQueryKeys.aiIndex.kiTypeCounts('idx');
+    expect(key.slice(0, 4)).toEqual(['context_engine', 'ai_index', 'idx', 'list_ki']);
+    expect(key[4]).toBe('_type_counts');
+  });
+
+  it('differs when type patterns change', () => {
+    const withoutTypes = contextEngineQueryKeys.aiIndex.kiTypeCounts('idx');
+    const withTypes = contextEngineQueryKeys.aiIndex.kiTypeCounts('idx', ['fact.*', 'entity.*']);
+
+    expect(withoutTypes).not.toEqual(withTypes);
+    expect(withoutTypes[5]).toEqual([]);
+    expect(withTypes[5]).toEqual(['fact.*', 'entity.*']);
+  });
+
+  it('differs when the status or search filter changes', () => {
+    const counts = (status?: Array<'active' | 'expired'>, query?: string) =>
+      contextEngineQueryKeys.aiIndex.kiTypeCounts('idx', undefined, status, query);
+
+    expect(counts()).not.toEqual(counts(['active']));
+    expect(counts(['active'])).not.toEqual(counts(['active', 'expired']));
+    expect(counts(['active'])).not.toEqual(counts(['active'], 'cluster'));
+    expect(counts(['active'], 'cluster')).toEqual(counts(['active'], 'cluster'));
+  });
+});
+
+describe('contextEngineQueryKeys.aiIndex.kiHistogram', () => {
+  it('sits under the list_ki prefix, so KI mutations invalidate it too', () => {
+    expect(contextEngineQueryKeys.aiIndex.kiHistogram('idx')).toEqual([
+      'context_engine',
+      'ai_index',
+      'idx',
+      'list_ki',
+      '_histogram',
+    ]);
   });
 });

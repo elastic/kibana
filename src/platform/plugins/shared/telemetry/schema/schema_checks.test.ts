@@ -28,12 +28,22 @@ const SCHEMA_FILES = [
 
 // The idea behind this test is to apply usual checks to the telemetry schema, and avoid the need of a human PR review every time the schemas are updated.
 describe('Telemetry Schema Checks', () => {
-  test.each(SCHEMA_FILES)('[%s] DYNAMIC_KEY usage requires human review', async (schemaFile) => {
-    const schema = JSON.parse(await readFile(schemaFile, 'utf8'));
-    const flattenedSchema = getFlattenedObject(schema);
-    const dynamicKeys = Object.keys(flattenedSchema).filter((key) => key.includes('DYNAMIC_KEY'));
-    expect(dynamicKeys).toMatchSnapshot();
-  });
+  /**
+   * The snapshot is the grandfathered list of DYNAMIC_KEY usages: it may shrink, but must not grow.
+   * Instead of adding a new DYNAMIC_KEY, report an array of objects that keeps the dynamic value as
+   * a property of each item (it can be decomposed later at index time). For example, instead of
+   * `{ by_type: { [type]: { total } } }`, report `{ by_type: [{ type, total }] }`.
+   * If you only removed existing DYNAMIC_KEY usages, update the snapshot by running this test with `-u`.
+   */
+  test.each(SCHEMA_FILES)(
+    '[%s] DYNAMIC_KEY usage is not allowed: use an array of objects instead',
+    async (schemaFile) => {
+      const schema = JSON.parse(await readFile(schemaFile, 'utf8'));
+      const flattenedSchema = getFlattenedObject(schema);
+      const dynamicKeys = Object.keys(flattenedSchema).filter((key) => key.includes('DYNAMIC_KEY'));
+      expect(dynamicKeys).toMatchSnapshot();
+    }
+  );
 
   test('Avoid additional descriptions "Non-default value of setting."', async () => {
     const schema = JSON.parse(
@@ -57,7 +67,7 @@ describe('Telemetry Schema Checks', () => {
      * setting description instead. When you remove an entry from the list below, decrement
      * `EXPECTED_COUNT`. The goal is for both this count and the list to reach zero.
      */
-    const EXPECTED_COUNT = 145;
+    const EXPECTED_COUNT = 144;
 
     expect(keysWithNonDefaultDescriptions).toHaveLength(EXPECTED_COUNT);
     expect(keysWithNonDefaultDescriptions).toEqual([
@@ -174,7 +184,6 @@ describe('Telemetry Schema Checks', () => {
       'securitySolution:defaultValueReportMinutes',
       'securitySolution:defaultValueReportRate',
       'securitySolution:defaultValueReportTitle',
-      'securitySolution:enableAlertsAndAttacksAlignment',
       'securitySolution:enableAssetCriticality',
       'securitySolution:enableAssetInventory',
       'securitySolution:enableCloudConnector',

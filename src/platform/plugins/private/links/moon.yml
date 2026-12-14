@@ -38,7 +38,6 @@ dependsOn:
   - '@kbn/share-plugin'
   - '@kbn/es-query'
   - '@kbn/presentation-util'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/dashboard-navigation-options-common'
   - '@kbn/dashboard-navigation-options-components'
   - '@kbn/dashboard-navigation-options-schema'
@@ -51,12 +50,16 @@ dependsOn:
   - '@kbn/as-code-shared-transforms'
   - '@kbn/as-code-shared-telemetry'
   - '@kbn/scout'
+  - '@kbn/dashboard-constants'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
   - group-platform
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - '*.ts'
@@ -67,6 +70,4 @@ fileGroups:
     - test/scout/**/*
     - test/scout_links_external_url_policy/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

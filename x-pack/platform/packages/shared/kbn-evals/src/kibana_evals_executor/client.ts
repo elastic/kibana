@@ -20,6 +20,7 @@ import type {
   ExperimentTask,
   OnEvaluationComplete,
   OnExperimentStart,
+  OnExperimentComplete,
   DatasetRunResult,
   TaskOutput,
 } from '../types';
@@ -65,6 +66,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       ) => Promise<EvaluationDataset | EvaluationDatasetWithId | null>;
       onEvaluationComplete?: OnEvaluationComplete;
       onExperimentStart?: OnExperimentStart;
+      onExperimentComplete?: OnExperimentComplete;
     }
   ) {}
 
@@ -104,7 +106,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
 
   async runExperiment<
     TEvaluationDataset extends EvaluationDataset,
-    TTaskOutput extends TaskOutput = TaskOutput
+    TTaskOutput extends TaskOutput = TaskOutput,
   >(
     {
       name,
@@ -113,6 +115,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       metadata: experimentMetadata,
       concurrency,
       trustUpstreamDataset = false,
+      selectExample,
     }: {
       name?: string;
       datasets: TEvaluationDataset[];
@@ -120,6 +123,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       task: ExperimentTask<TEvaluationDataset['examples'][number], TTaskOutput>;
       concurrency?: number;
       trustUpstreamDataset?: boolean;
+      selectExample?: (example: TEvaluationDataset['examples'][number], index: number) => boolean;
     },
     evaluators: Array<Evaluator<TEvaluationDataset['examples'][number], TTaskOutput>>
   ): Promise<DatasetRunResult[]> {
@@ -137,6 +141,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
             metadata: experimentMetadata,
             concurrency: runConcurrency,
             trustUpstreamDataset,
+            selectExample,
           },
           evaluators
         )
@@ -165,7 +170,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
 
   private async runSingleDatasetExperiment<
     TEvaluationDataset extends EvaluationDataset,
-    TTaskOutput extends TaskOutput = TaskOutput
+    TTaskOutput extends TaskOutput = TaskOutput,
   >(
     {
       experimentName,
@@ -174,6 +179,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       metadata: experimentMetadata,
       concurrency,
       trustUpstreamDataset = false,
+      selectExample = () => true,
     }: {
       experimentName: string;
       dataset: TEvaluationDataset;
@@ -181,6 +187,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       task: ExperimentTask<TEvaluationDataset['examples'][number], TTaskOutput>;
       concurrency: number;
       trustUpstreamDataset?: boolean;
+      selectExample?: (example: TEvaluationDataset['examples'][number], index: number) => boolean;
     },
     evaluators: Array<Evaluator<TEvaluationDataset['examples'][number], TTaskOutput>>
   ): Promise<DatasetRunResult> {
@@ -215,8 +222,13 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
         `🧪 Starting experiment "${experimentName} - Dataset: ${resolvedDataset.name}" with ${evaluators.length} evaluators and ${runConcurrency} concurrent runs`
       );
 
+      // Selected up front, so a selector that throws fails the experiment before any task starts.
+      const selectedExamples = resolvedDataset.examples.flatMap((example, exampleIndex) =>
+        selectExample(example, exampleIndex) ? [{ example, exampleIndex }] : []
+      );
+
       for (let rep = 0; rep < repetitions; rep++) {
-        resolvedDataset.examples.forEach((example, exampleIndex) => {
+        selectedExamples.forEach(({ example, exampleIndex }) => {
           runJobs.push(
             limiter(async () => {
               const runKey = `${exampleIndex}-${rep}-${randomUUID()}`;
@@ -348,7 +360,23 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
         });
       }
 
-      await Promise.all(runJobs);
+      // A failing job fails the experiment straight away. Nothing cancels the other jobs, so
+      // they keep running in the background (until the worker shuts down) and may report
+      // after the hook, which runs either way.
+      try {
+        await Promise.all(runJobs);
+      } finally {
+        if (this.options.onExperimentComplete) {
+          try {
+            await this.options.onExperimentComplete({ experimentId });
+          } catch (err) {
+            this.options.log.warning(
+              `Experiment completion hook failed for experiment "${experimentName}": ${err}`
+            );
+          }
+        }
+      }
+
       this.options.log.info(`✅ Experiment ${experimentId} completed`);
 
       const result: DatasetRunResult = {

@@ -51,7 +51,7 @@ describe('Create Default Policy tests ', () => {
     trustedDevices: true,
     customYaraSignaturesEnabled: true,
     linuxRansomwareProtection: true,
-    perOsPolicySettings: true,
+    endpointAiDataCollection: true,
   } as ExperimentalFeatures;
 
   const createDefaultPolicyCallback = async (
@@ -262,7 +262,7 @@ describe('Create Default Policy tests ', () => {
       const config = createEndpointConfig({ preset: 'EDRComplete' });
       const policy = await createDefaultPolicyCallback(config, {
         ...experimentalFeatures,
-        perOsPolicySettings: true,
+        registryCredentialHardening: true,
       });
       const license = 'platinum';
       const isCloud = true;
@@ -285,7 +285,7 @@ describe('Create Default Policy tests ', () => {
       const config = createEndpointConfig({ preset: 'EDRComplete' });
       const policy = await createDefaultPolicyCallback(config, {
         ...experimentalFeatures,
-        perOsPolicySettings: true,
+        registryCredentialHardening: true,
       });
       const license = 'enterprise';
       const isCloud = true;
@@ -435,29 +435,21 @@ describe('Create Default Policy tests ', () => {
       ['enterprise', Enterprise],
     ];
     const presets: Preset[] = ['DataCollection', 'NGAV', 'EDREssential', 'EDRComplete'];
-    const perOsFlagStates = [false, true];
 
-    // Cross product, so a failure names the exact (tier, preset, flag) triple.
-    const cases: Array<[tier: string, preset: Preset, perOs: boolean, license: ILicense]> =
-      tiers.flatMap(([tier, license]) =>
-        presets.flatMap((preset) =>
-          perOsFlagStates.map((perOs): [string, Preset, boolean, ILicense] => [
-            tier,
-            preset,
-            perOs,
-            license,
-          ])
-        )
-      );
+    // Cross product, so a failure names the exact (tier, preset) pair.
+    const cases: Array<[tier: string, preset: Preset, license: ILicense]> = tiers.flatMap(
+      ([tier, license]) =>
+        presets.map((preset): [string, Preset, ILicense] => [tier, preset, license])
+    );
 
     it.each(cases)(
-      'should create a policy that satisfies isEndpointPolicyValidForLicense on %s with the %s preset (perOsPolicySettings: %s)',
-      async (_tier, preset, perOs, license) => {
+      'should create a policy that satisfies isEndpointPolicyValidForLicense on %s with the %s preset',
+      async (_tier, preset, license) => {
         licenseEmitter.next(license);
 
         const policy = await createDefaultPolicyCallback(
           { type: 'endpoint', endpointConfig: { preset } },
-          { ...experimentalFeatures, perOsPolicySettings: perOs }
+          experimentalFeatures
         );
 
         expect(isEndpointPolicyValidForLicense(policy, license)).toBe(true);
@@ -474,21 +466,17 @@ describe('Create Default Policy tests ', () => {
   describe('macOS ransomware default', () => {
     type Preset = PolicyCreateEndpointConfig['endpointConfig']['preset'];
 
-    const perOsExperimentalFeatures: ExperimentalFeatures = {
-      ...experimentalFeatures,
-      perOsPolicySettings: true,
-    };
     const createEndpointConfig = (preset: Preset): PolicyCreateEndpointConfig => ({
       type: 'endpoint',
       endpointConfig: { preset },
     });
 
     it.each<Preset>(['EDRComplete', 'EDREssential', 'NGAV'])(
-      'should enable macOS ransomware prevention for the %s preset when perOsPolicySettings is on',
+      'should enable macOS ransomware prevention for the %s preset',
       async (preset) => {
         const policy = await createDefaultPolicyCallback(
           createEndpointConfig(preset),
-          perOsExperimentalFeatures
+          experimentalFeatures
         );
 
         expect(policy.mac.ransomware).toEqual({ mode: ProtectionModes.prevent, supported: true });
@@ -502,7 +490,7 @@ describe('Create Default Policy tests ', () => {
 
       const policy = await createDefaultPolicyCallback(
         createEndpointConfig('EDRComplete'),
-        perOsExperimentalFeatures
+        experimentalFeatures
       );
 
       expect(policy.mac.ransomware.mode).toBe(ProtectionModes.prevent);
@@ -513,7 +501,7 @@ describe('Create Default Policy tests ', () => {
       ['no integration config', undefined],
       ['a cloud config', { type: 'cloud' }],
     ])('should keep macOS ransomware off for %s', async (_name, config) => {
-      const policy = await createDefaultPolicyCallback(config, perOsExperimentalFeatures);
+      const policy = await createDefaultPolicyCallback(config, experimentalFeatures);
 
       expect(policy.mac.ransomware.mode).toBe(ProtectionModes.off);
       expect(policy.mac.popup.ransomware.enabled).toBe(false);
@@ -529,7 +517,7 @@ describe('Create Default Policy tests ', () => {
 
         const policy = await createDefaultPolicyCallback(
           createEndpointConfig('EDRComplete'),
-          perOsExperimentalFeatures
+          experimentalFeatures
         );
 
         expect(policy.mac.ransomware).toEqual({ mode: ProtectionModes.off, supported: false });
@@ -545,21 +533,10 @@ describe('Create Default Policy tests ', () => {
 
       const policy = await createDefaultPolicyCallback(
         createEndpointConfig('EDRComplete'),
-        perOsExperimentalFeatures
+        experimentalFeatures
       );
 
       expect(policy.mac.ransomware.mode).toBe(ProtectionModes.off);
-    });
-
-    // Without the per-OS form, macOS ransomware has no card, so it must stay opt-in.
-    it('should keep macOS ransomware off when perOsPolicySettings is off', async () => {
-      const policy = await createDefaultPolicyCallback(createEndpointConfig('EDRComplete'), {
-        ...experimentalFeatures,
-        perOsPolicySettings: false,
-      });
-
-      expect(policy.mac.ransomware).toEqual({ mode: ProtectionModes.off, supported: true });
-      expect(policy.windows.ransomware.mode).toBe(ProtectionModes.prevent);
     });
   });
 
@@ -689,7 +666,6 @@ describe('Create Default Policy tests ', () => {
         trustedDevices: true,
         linuxDnsEvents: true,
         linuxRansomwareProtection: true,
-        perOsPolicySettings: true,
         customYaraSignaturesEnabled: false,
       } as ExperimentalFeatures;
 
@@ -716,7 +692,6 @@ describe('Create Default Policy tests ', () => {
         trustedDevices: true,
         linuxDnsEvents: true,
         linuxRansomwareProtection: true,
-        perOsPolicySettings: true,
         customYaraSignaturesEnabled: false,
       } as ExperimentalFeatures;
 
@@ -777,7 +752,6 @@ describe('Create Default Policy tests ', () => {
           trustedDevices: true,
           linuxDnsEvents: true,
           linuxRansomwareProtection: true,
-          perOsPolicySettings: true,
           customYaraSignaturesEnabled: false,
         } as ExperimentalFeatures;
 
@@ -865,6 +839,115 @@ describe('Create Default Policy tests ', () => {
     });
   });
 
+  describe('Registry credential hardening gating', () => {
+    const edrCompleteConfig: PolicyCreateEndpointConfig = {
+      type: 'endpoint',
+      endpointConfig: { preset: 'EDRComplete' },
+    };
+    const edrEssentialConfig: PolicyCreateEndpointConfig = {
+      type: 'endpoint',
+      endpointConfig: { preset: 'EDREssential' },
+    };
+    const ngavConfig: PolicyCreateEndpointConfig = {
+      type: 'endpoint',
+      endpointConfig: { preset: 'NGAV' },
+    };
+    const dataCollectionConfig: PolicyCreateEndpointConfig = {
+      type: 'endpoint',
+      endpointConfig: { preset: 'DataCollection' },
+    };
+    const cloudConfig: PolicyCreateCloudConfig = { type: 'cloud' };
+
+    const enabledExperimentalFeatures: ExperimentalFeatures = {
+      ...experimentalFeatures,
+      registryCredentialHardening: true,
+    };
+
+    const getRegistryCredentialHardening = (policy: PolicyConfig) =>
+      policy.windows.attack_surface_reduction.registry_credential_hardening;
+
+    it.each<[name: string, config: AnyPolicyCreateConfig]>([
+      ['EDRComplete', edrCompleteConfig],
+      ['EDREssential', edrEssentialConfig],
+      ['NGAV', ngavConfig],
+    ])(
+      'should enable registry credential hardening for the %s preset on Enterprise when the flag and product feature are on',
+      async (_name, config) => {
+        licenseEmitter.next(Enterprise);
+
+        const policy = await createDefaultPolicyCallback(config, enabledExperimentalFeatures);
+
+        expect(getRegistryCredentialHardening(policy)).toEqual({ enabled: true });
+      }
+    );
+
+    it.each<[name: string, config: AnyPolicyCreateConfig]>([
+      ['DataCollection', dataCollectionConfig],
+      ['cloud', cloudConfig],
+    ])(
+      'should disable registry credential hardening for the %s preset on Enterprise when the flag and product feature are on',
+      async (_name, config) => {
+        licenseEmitter.next(Enterprise);
+
+        const policy = await createDefaultPolicyCallback(config, enabledExperimentalFeatures);
+
+        expect(getRegistryCredentialHardening(policy)).toEqual({ enabled: false });
+      }
+    );
+
+    it('should disable registry credential hardening for the EDRComplete preset on a Platinum license', async () => {
+      const policy = await createDefaultPolicyCallback(
+        edrCompleteConfig,
+        enabledExperimentalFeatures
+      );
+
+      expect(getRegistryCredentialHardening(policy)).toEqual({ enabled: false });
+    });
+
+    it('should omit registry credential hardening when the experimental flag is off', async () => {
+      licenseEmitter.next(Enterprise);
+
+      const policy = await createDefaultPolicyCallback(edrCompleteConfig, {
+        ...experimentalFeatures,
+        registryCredentialHardening: false,
+      });
+
+      expect(getRegistryCredentialHardening(policy)).toBeUndefined();
+    });
+
+    it('should omit registry credential hardening when the endpointRegistryCredentialHardening product feature is off', async () => {
+      licenseEmitter.next(Enterprise);
+      productFeaturesService = createProductFeaturesServiceMock(
+        ALL_PRODUCT_FEATURE_KEYS.filter(
+          (key) => key !== ProductFeatureSecurityKey.endpointRegistryCredentialHardening
+        )
+      );
+
+      const policy = await createDefaultPolicyCallback(
+        edrCompleteConfig,
+        enabledExperimentalFeatures
+      );
+
+      expect(getRegistryCredentialHardening(policy)).toBeUndefined();
+    });
+
+    it('should not enable registry credential hardening when the endpointPolicyProtections product feature is off (serverless)', async () => {
+      licenseEmitter.next(Enterprise);
+      productFeaturesService = createProductFeaturesServiceMock(
+        ALL_PRODUCT_FEATURE_KEYS.filter(
+          (key) => key !== ProductFeatureSecurityKey.endpointPolicyProtections
+        )
+      );
+
+      const policy = await createDefaultPolicyCallback(
+        edrCompleteConfig,
+        enabledExperimentalFeatures
+      );
+
+      expect(getRegistryCredentialHardening(policy)?.enabled).not.toBe(true);
+    });
+  });
+
   describe('Linux DNS Events Feature Flag', () => {
     describe('with linuxDnsEvents feature flag disabled', () => {
       const createDefaultPolicyWithFeature = async (
@@ -874,7 +957,6 @@ describe('Create Default Policy tests ', () => {
           trustedDevices: true,
           linuxDnsEvents: false,
           linuxRansomwareProtection: true,
-          perOsPolicySettings: true,
         } as ExperimentalFeatures;
 
         const esClientInfo = await elasticsearchServiceMock
@@ -978,7 +1060,6 @@ describe('Create Default Policy tests ', () => {
           trustedDevices: true,
           linuxDnsEvents: true,
           linuxRansomwareProtection: true,
-          perOsPolicySettings: true,
         } as ExperimentalFeatures;
 
         const esClientInfo = await elasticsearchServiceMock
@@ -1077,14 +1158,8 @@ describe('Create Default Policy tests ', () => {
   });
 
   describe('Linux Ransomware Feature Flag', () => {
-    type LinuxRansomwareFlags = Pick<
-      ExperimentalFeatures,
-      'linuxRansomwareProtection' | 'perOsPolicySettings'
-    >;
-    const bothFlagsOn: LinuxRansomwareFlags = {
-      linuxRansomwareProtection: true,
-      perOsPolicySettings: true,
-    };
+    type LinuxRansomwareFlags = Pick<ExperimentalFeatures, 'linuxRansomwareProtection'>;
+    const flagOn: LinuxRansomwareFlags = { linuxRansomwareProtection: true };
 
     const createDefaultPolicyWithFeature = async (
       flags: LinuxRansomwareFlags,
@@ -1112,11 +1187,11 @@ describe('Create Default Policy tests ', () => {
       );
     };
 
-    describe('with linuxRansomwareProtection and perOsPolicySettings feature flags enabled', () => {
+    describe('with the linuxRansomwareProtection feature flag enabled', () => {
       it.each(['EDRComplete', 'EDREssential', 'NGAV'] as const)(
         'should enable and support Linux ransomware on platinum with the %s preset',
         async (preset) => {
-          const policy = await createDefaultPolicyWithFeature(bothFlagsOn, {
+          const policy = await createDefaultPolicyWithFeature(flagOn, {
             type: 'endpoint',
             endpointConfig: { preset },
           });
@@ -1131,7 +1206,7 @@ describe('Create Default Policy tests ', () => {
         async (preset) => {
           licenseEmitter.next(Gold);
 
-          const policy = await createDefaultPolicyWithFeature(bothFlagsOn, {
+          const policy = await createDefaultPolicyWithFeature(flagOn, {
             type: 'endpoint',
             endpointConfig: { preset },
           });
@@ -1142,7 +1217,7 @@ describe('Create Default Policy tests ', () => {
       );
 
       it('should turn Linux ransomware mode off for the Data Collection preset', async () => {
-        const policy = await createDefaultPolicyWithFeature(bothFlagsOn, {
+        const policy = await createDefaultPolicyWithFeature(flagOn, {
           type: 'endpoint',
           endpointConfig: { preset: 'DataCollection' },
         });
@@ -1153,7 +1228,7 @@ describe('Create Default Policy tests ', () => {
       });
 
       it('should turn Linux ransomware mode off for a cloud config', async () => {
-        const policy = await createDefaultPolicyWithFeature(bothFlagsOn, { type: 'cloud' });
+        const policy = await createDefaultPolicyWithFeature(flagOn, { type: 'cloud' });
 
         expect(policy.linux.ransomware?.mode).toBe('off');
         expect(policy.linux.popup.ransomware).toEqual({ message: '', enabled: false });
@@ -1165,7 +1240,7 @@ describe('Create Default Policy tests ', () => {
           ALL_PRODUCT_FEATURE_KEYS.filter((key) => key !== 'endpoint_policy_protections')
         );
 
-        const policy = await createDefaultPolicyWithFeature(bothFlagsOn, {
+        const policy = await createDefaultPolicyWithFeature(flagOn, {
           type: 'endpoint',
           endpointConfig: { preset: 'EDRComplete' },
         });
@@ -1176,13 +1251,8 @@ describe('Create Default Policy tests ', () => {
       });
     });
 
-    describe.each<[string, LinuxRansomwareFlags]>([
-      [
-        'linuxRansomwareProtection',
-        { linuxRansomwareProtection: false, perOsPolicySettings: true },
-      ],
-      ['perOsPolicySettings', { linuxRansomwareProtection: true, perOsPolicySettings: false }],
-    ])('with the %s feature flag disabled', (_flag, flags) => {
+    describe('with the linuxRansomwareProtection feature flag disabled', () => {
+      const flags: LinuxRansomwareFlags = { linuxRansomwareProtection: false };
       const tiers: Array<[tier: string, license: ILicense]> = [
         ['basic', Basic],
         ['gold', Gold],
@@ -1206,6 +1276,133 @@ describe('Create Default Policy tests ', () => {
 
         expect(policy.linux).not.toHaveProperty('ransomware');
         expect(policy.linux.popup).not.toHaveProperty('ransomware');
+      });
+    });
+  });
+
+  describe('AI Data Collection Feature Flag', () => {
+    const osList = ['windows', 'mac', 'linux'] as const;
+
+    const expectAiDataCollectionEnabled = (policy: PolicyConfig) => {
+      for (const os of osList) {
+        expect(policy[os].ai_data_collection).toEqual({ enabled: true });
+      }
+    };
+
+    const expectAiDataCollectionAbsent = (policy: PolicyConfig) => {
+      for (const os of osList) {
+        expect(policy[os]).not.toHaveProperty('ai_data_collection');
+      }
+    };
+
+    const createPolicyWithFlags = async (
+      flags: { endpointAiDataCollection: boolean },
+      config: AnyPolicyCreateConfig | undefined,
+      license: ILicense,
+      productFeatures: ProductFeaturesService
+    ): Promise<PolicyConfig> => {
+      licenseEmitter.next(license);
+
+      const experimentalFeaturesWithFlags = {
+        trustedDevices: true,
+        ...flags,
+      } as ExperimentalFeatures;
+
+      const esClientInfo = await elasticsearchServiceMock
+        .createClusterClient()
+        .asInternalUser.info();
+      esClientInfo.cluster_name = '';
+      esClientInfo.cluster_uuid = '';
+
+      return createDefaultPolicy(
+        licenseService,
+        config,
+        cloud,
+        esClientInfo,
+        productFeatures,
+        telemetryConfigProviderMock,
+        experimentalFeaturesWithFlags
+      );
+    };
+
+    describe('with endpointAiDataCollection enabled', () => {
+      const flagEnabled = { endpointAiDataCollection: true };
+      const edrCompleteConfig: PolicyCreateEndpointConfig = {
+        type: 'endpoint',
+        endpointConfig: { preset: 'EDRComplete' },
+      };
+      // `endpoint_policy_protections` disabled emulates the serverless essentials tier.
+      const serverlessEssentialsProductFeatures = createProductFeaturesServiceMock(
+        ALL_PRODUCT_FEATURE_KEYS.filter(
+          (key) => key !== ProductFeatureSecurityKey.endpointPolicyProtections
+        )
+      );
+
+      it.each<
+        [
+          name: string,
+          config: AnyPolicyCreateConfig | undefined,
+          license: ILicense,
+          productFeatures: 'default' | 'serverlessEssentials',
+        ]
+      >([
+        [
+          'the NGAV preset',
+          { type: 'endpoint', endpointConfig: { preset: 'NGAV' } },
+          Platinum,
+          'default',
+        ],
+        [
+          'the EDREssential preset',
+          { type: 'endpoint', endpointConfig: { preset: 'EDREssential' } },
+          Platinum,
+          'default',
+        ],
+        ['the EDRComplete preset', edrCompleteConfig, Platinum, 'default'],
+        [
+          'the DataCollection preset',
+          { type: 'endpoint', endpointConfig: { preset: 'DataCollection' } },
+          Platinum,
+          'default',
+        ],
+        ['a cloud config', { type: 'cloud' } as PolicyCreateCloudConfig, Platinum, 'default'],
+        ['a below-platinum license', edrCompleteConfig, Gold, 'default'],
+        [
+          'the endpoint_policy_protections product feature disabled',
+          edrCompleteConfig,
+          Platinum,
+          'serverlessEssentials',
+        ],
+      ])(
+        'enables ai_data_collection on every OS for %s',
+        async (_name, config, license, productFeaturesVariant) => {
+          const productFeatures =
+            productFeaturesVariant === 'serverlessEssentials'
+              ? serverlessEssentialsProductFeatures
+              : productFeaturesService;
+
+          const policy = await createPolicyWithFlags(flagEnabled, config, license, productFeatures);
+
+          expectAiDataCollectionEnabled(policy);
+        }
+      );
+    });
+
+    describe('with endpointAiDataCollection disabled', () => {
+      it('omits ai_data_collection on every OS', async () => {
+        const config: PolicyCreateEndpointConfig = {
+          type: 'endpoint',
+          endpointConfig: { preset: 'EDRComplete' },
+        };
+
+        const policy = await createPolicyWithFlags(
+          { endpointAiDataCollection: false },
+          config,
+          Platinum,
+          productFeaturesService
+        );
+
+        expectAiDataCollectionAbsent(policy);
       });
     });
   });

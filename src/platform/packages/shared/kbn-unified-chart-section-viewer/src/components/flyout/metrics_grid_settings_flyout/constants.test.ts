@@ -24,6 +24,8 @@ describe('grid_settings constants', () => {
       counterAggregation: 'sum',
       gaugeAggregation: 'avg',
       histogramPercentile: 'p95',
+      histogramVisualization: 'lnsHeatmap',
+      showExemplars: false,
       dimensions: [],
       searchTerm: '',
     });

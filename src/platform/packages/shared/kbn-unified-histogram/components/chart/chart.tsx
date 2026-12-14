@@ -17,7 +17,9 @@ import type {
   EmbeddableComponentProps,
   LensEmbeddableInput,
   LensEmbeddableOutput,
+  TypedLensByValueInput,
 } from '@kbn/lens-plugin/public';
+import type { TimeRange } from '@kbn/es-query';
 import type { Datatable, DefaultInspectorAdapters } from '@kbn/expressions-plugin/common';
 import type { DataViewField } from '@kbn/data-views-plugin/public';
 import { apiPublishesEsql } from '@kbn/presentation-publishing';
@@ -35,6 +37,7 @@ import type {
   UnifiedHistogramFetch$,
   UnifiedHistogramFetchParams,
   UnifiedHistogramHitsContext,
+  UnifiedHistogramLensActionsOptions,
   UnifiedHistogramServices,
   UnifiedHistogramSuggestionContext,
   LensVisServiceState,
@@ -51,6 +54,13 @@ import { removeTablesFromLensAttributes } from '../../utils/lens_vis_from_table'
 import { useLensProps } from './hooks/use_lens_props';
 import { buildBucketInterval } from './utils/build_bucket_interval';
 import { ChartSectionTemplate } from './chart_section_template';
+
+/** What the chart shows, for consumers adding their own toolbar actions. */
+export interface UnifiedHistogramChartActionContext {
+  /** The Lens attributes without their embedded ES|QL result tables. */
+  attributes: TypedLensByValueInput['attributes'];
+  relativeTimeRange: TimeRange;
+}
 
 export interface UnifiedHistogramChartProps {
   isChartAvailable: boolean;
@@ -77,7 +87,12 @@ export interface UnifiedHistogramChartProps {
   onBrushEnd?: LensEmbeddableInput['onBrushEnd'];
   withDefaultActions?: EmbeddableComponentProps['withDefaultActions'];
   withLensActions?: boolean;
+  lensActionsOptions?: UnifiedHistogramLensActionsOptions;
   onApiAvailable?: EmbeddableComponentProps['onApiAvailable'];
+  /** Extra toolbar buttons for the rendered chart. */
+  getAdditionalActions?: (
+    context: UnifiedHistogramChartActionContext
+  ) => IconButtonGroupProps['buttons'];
 }
 
 const RequestStatusError: typeof RequestStatus.ERROR = 2;
@@ -103,6 +118,8 @@ export function UnifiedHistogramChart({
   onChartLoad,
   onApiAvailable: consumerOnApiAvailable,
   withLensActions = true,
+  lensActionsOptions,
+  getAdditionalActions,
   ...histogramProps
 }: UnifiedHistogramChartProps) {
   const lensVisServiceCurrentSuggestionContext = lensVisServiceState.currentSuggestionContext;
@@ -160,7 +177,7 @@ export function UnifiedHistogramChart({
   const isEsql = dataSource.kind === 'esql';
   const hasLensSuggestions = Boolean(
     isEsql &&
-      lensVisServiceCurrentSuggestionContext?.type === UnifiedHistogramSuggestionType.lensSuggestion
+    lensVisServiceCurrentSuggestionContext?.type === UnifiedHistogramSuggestionType.lensSuggestion
   );
 
   useTotalHits({
@@ -249,6 +266,7 @@ export function UnifiedHistogramChart({
     dataSource,
     relativeTimeRange,
     lensAttributes: visContext?.attributes,
+    lensEditorOptions: lensActionsOptions?.navigation,
   });
 
   const toolbarToggleActions = useMemo(() => renderToggleActions(), [renderToggleActions]);
@@ -322,7 +340,7 @@ export function UnifiedHistogramChart({
     actions.push({
       label: editLabel,
       toolTipContent: editLabel,
-      iconType: 'lensApp',
+      iconType: 'pencil',
       'data-test-subj': 'unifiedHistogramEditVisualization',
       onClick: onEditVisualization,
     });
@@ -339,6 +357,15 @@ export function UnifiedHistogramChart({
       'data-test-subj': 'unifiedHistogramSaveVisualization',
       onClick: () => setIsSaveModalVisible(true),
     });
+  }
+
+  if (getAdditionalActions && visContext?.attributes) {
+    actions.push(
+      ...getAdditionalActions({
+        attributes: removeTablesFromLensAttributes(visContext.attributes).attributes,
+        relativeTimeRange,
+      })
+    );
   }
 
   return (
@@ -408,6 +435,7 @@ export function UnifiedHistogramChart({
           onClose={() => setIsSaveModalVisible(false)}
           isSaveable={false}
           controlsState={controlsState}
+          telemetrySource={lensActionsOptions?.telemetrySource}
         />
       )}
       {isFlyoutVisible && !!visContext && !!lensVisServiceCurrentSuggestionContext && (

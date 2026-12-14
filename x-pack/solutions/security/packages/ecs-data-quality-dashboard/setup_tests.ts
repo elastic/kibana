@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-// eslint-disable-next-line import/no-extraneous-dependencies
+// eslint-disable-next-line @kbn/compat/import-no-extraneous-dependencies
 import '@testing-library/jest-dom';
 
 // context:
 // https://github.com/elastic/eui/issues/4408#issuecomment-754125867
-jest.mock('@elastic/eui/lib/services/accessibility/html_id_generator', () => ({
-  ...jest.requireActual('@elastic/eui/lib/services/accessibility/html_id_generator'),
+jest.mock('@elastic/eui/es/services/accessibility/html_id_generator', () => ({
+  ...jest.requireActual('@elastic/eui/es/services/accessibility/html_id_generator'),
   htmlIdGenerator: () => () => `id-${Math.random()}`,
 }));
 

@@ -12,7 +12,7 @@ import type { ISearchRequestParams } from '@kbn/search-types';
 import { ENHANCED_ES_SEARCH_STRATEGY } from '@kbn/data-plugin/common';
 import type { CoreStart } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import { ACTION_RESPONSES_DATA_STREAM_INDEX, ACTIONS_INDEX } from '../../../common/constants';
 import type { OsqueryAppContext } from '../../lib/osquery_app_context_services';
 import { hasOsqueryReadPrivilege } from '../../lib/has_osquery_read_privilege';
@@ -217,6 +217,7 @@ export const osquerySearchStrategyProvider = <T extends FactoryQueryTypes>(
               ...('startDate' in request ? { startDate: request.startDate } : {}),
               ...('agentId' in request ? { agentId: request.agentId } : {}),
               ...('agentIds' in request ? { agentIds: request.agentIds } : {}),
+              ...('agentsCount' in request ? { agentsCount: request.agentsCount } : {}),
               ...('policyIds' in request ? { policyIds: request.policyIds } : {}),
               ...('integrationNamespaces' in request
                 ? { integrationNamespaces: request.integrationNamespaces }
@@ -277,8 +278,8 @@ export const osquerySearchStrategyProvider = <T extends FactoryQueryTypes>(
               const indices = Array.isArray(searchDsl.index)
                 ? searchDsl.index
                 : searchDsl.index
-                ? [searchDsl.index]
-                : [];
+                  ? [searchDsl.index]
+                  : [];
 
               return shouldUseInternalSearchClient(indices, cpsActive)
                 ? data.search.searchAsInternalUser

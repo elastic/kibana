@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import userEvent from '@testing-library/user-event';
 import type { CommonAttachmentListViewProps } from '@kbn/cases-plugin/public';
@@ -38,6 +38,7 @@ import {
   REMOVE_ATTACK_MODAL_TEST_ID,
   SHOW_ATTACK_BUTTON_TEST_ID,
 } from '../../../../../common/cases/attachments/attack/test_ids';
+import { REMOVE_FROM_CASE_ACTION_ID } from '../../../../common/constants/action_ids';
 import { TestProviders } from '../../../../common/mock/test_providers';
 import { useKibana as mockUseKibana } from '../../../../common/lib/kibana/__mocks__';
 import { allCasesPermissions } from '../../../../cases_test_utils';
@@ -56,15 +57,9 @@ jest.mock('../../../../common/lib/kibana');
 jest.mock('../../../../attack_discovery/pages/use_find_attack_discoveries');
 jest.mock('../../../../assistant/use_assistant_availability');
 jest.mock('../hooks/use_investigate_attack_in_timeline');
-jest.mock('@kbn/expandable-flyout', () => ({
-  useExpandableFlyoutApi: () => ({ openFlyout: jest.fn() }),
-}));
 const mockOpenAttackFlyout = jest.fn();
 jest.mock('../../../../flyout_v2/use_flyout_api', () => ({
   useFlyoutApi: () => ({ openAttackFlyout: mockOpenAttackFlyout }),
-}));
-jest.mock('../../../../common/hooks/use_is_new_flyout_enabled', () => ({
-  useIsNewFlyoutEnabled: () => true,
 }));
 
 /** EUI's own handles on the data grid controls, which have no constant of ours to come from. */
@@ -114,7 +109,7 @@ const buildCaseData = (comments: unknown[]) =>
     id: 'case-1',
     owner: 'securitySolution',
     comments,
-  } as CommonAttachmentListViewProps['caseData']);
+  }) as CommonAttachmentListViewProps['caseData'];
 
 const liveAttack = {
   id: 'attack-id-1',
@@ -874,7 +869,7 @@ describe('AttackTabContent', () => {
       );
     });
 
-    it('offers no way to remove an attachment', async () => {
+    it('offers no way to remove an attachment when the user cannot remove', async () => {
       renderTab();
 
       await user.click(moreActionsButton('so-1'));
@@ -972,6 +967,36 @@ describe('AttackTabContent', () => {
           )
         ).toBeInTheDocument();
       });
+
+      it('removes the attack from the case by its attack id', async () => {
+        const onRemove = jest.fn();
+        renderTab({ onRemove });
+
+        await user.click(moreActionsButton('so-1'));
+        await user.click(within(moreActionsMenu()).getByTestId(REMOVE_FROM_CASE_ACTION_ID));
+
+        expect(onRemove).toHaveBeenCalledWith({ attachmentIds: ['attack-id-1'] });
+      });
+
+      it('offers only the removal for an attack that could not be resolved', async () => {
+        mockFindResult([]);
+        const onRemove = jest.fn();
+        renderTab({ onRemove });
+
+        expect(moreActionsButton('so-1')).not.toBeDisabled();
+
+        await user.click(moreActionsButton('so-1'));
+
+        expect(
+          within(moreActionsMenu())
+            .getAllByRole('menuitem')
+            .map(({ textContent }) => textContent)
+        ).toEqual(['Remove from case']);
+
+        await user.click(within(moreActionsMenu()).getByTestId(REMOVE_FROM_CASE_ACTION_ID));
+
+        expect(onRemove).toHaveBeenCalledWith({ attachmentIds: ['attack-id-1'] });
+      });
     });
   });
 
@@ -1007,12 +1032,12 @@ describe('AttackTabContent', () => {
     };
 
     const showTenRowsPerPage = async () => {
-      await user.click(screen.getByTestId(EUI_PAGINATION_TEST_ID));
-      await user.click(await screen.findByTestId(EUI_TEN_ROWS_PER_PAGE_TEST_ID));
+      fireEvent.click(screen.getByTestId(EUI_PAGINATION_TEST_ID));
+      fireEvent.click(await screen.findByTestId(EUI_TEN_ROWS_PER_PAGE_TEST_ID));
     };
 
-    const goToPage = async (pageNumber: number) => {
-      await user.click(screen.getByTestId(euiPaginationButtonTestId(pageNumber)));
+    const goToPage = (pageNumber: number) => {
+      fireEvent.click(screen.getByTestId(euiPaginationButtonTestId(pageNumber)));
     };
 
     it('leads the row, ahead of the actions column', () => {
@@ -1062,11 +1087,11 @@ describe('AttackTabContent', () => {
       renderTwelveAttachments();
       await showTenRowsPerPage();
 
-      await user.click(selectAllCheckbox());
+      fireEvent.click(selectAllCheckbox());
 
       expect(rowCheckbox('so-0')).toBeChecked();
 
-      await goToPage(2);
+      goToPage(2);
 
       expect(rowCheckbox('so-10')).toBeChecked();
       expect(rowCheckbox('so-11')).toBeChecked();
@@ -1086,9 +1111,9 @@ describe('AttackTabContent', () => {
       renderTwelveAttachments();
       await showTenRowsPerPage();
 
-      await user.click(rowCheckbox('so-0'));
-      await goToPage(2);
-      await goToPage(1);
+      fireEvent.click(rowCheckbox('so-0'));
+      goToPage(2);
+      goToPage(1);
 
       expect(rowCheckbox('so-0')).toBeChecked();
     });
@@ -1096,7 +1121,7 @@ describe('AttackTabContent', () => {
     it('clears the selection when the page size changes', async () => {
       renderTwelveAttachments();
 
-      await user.click(rowCheckbox('so-0'));
+      fireEvent.click(rowCheckbox('so-0'));
       expect(rowCheckbox('so-0')).toBeChecked();
 
       await showTenRowsPerPage();
@@ -1224,6 +1249,32 @@ describe('AttackTabContent', () => {
 
       await user.click(rowCheckbox('so-1'));
       await user.click(rowCheckbox('so-1'));
+
+      expect(screen.queryByTestId(ATTACK_TAB_BULK_ACTIONS_TEST_ID)).not.toBeInTheDocument();
+    });
+
+    it('removes the selected attacks from the case, clearing the selection once removed', async () => {
+      mockResolvedAttacks(['attack-id-1', 'attack-id-2']);
+      const onRemove = jest.fn();
+      renderTab({
+        caseData: buildCaseData([
+          buildAttachment(),
+          buildAttachment({ id: 'so-2', attachmentId: 'attack-id-2' }),
+        ]),
+        onRemove,
+      });
+
+      await user.click(rowCheckbox('so-1'));
+      await user.click(rowCheckbox('so-2'));
+      await openBulkActionsMenu();
+      await user.click(within(bulkActionsMenu()).getByTestId(REMOVE_FROM_CASE_ACTION_ID));
+
+      expect(onRemove).toHaveBeenCalledWith(
+        { attachmentIds: ['attack-id-1', 'attack-id-2'] },
+        { onSuccess: expect.any(Function) }
+      );
+
+      act(() => onRemove.mock.calls[0][1].onSuccess());
 
       expect(screen.queryByTestId(ATTACK_TAB_BULK_ACTIONS_TEST_ID)).not.toBeInTheDocument();
     });

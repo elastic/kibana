@@ -10,9 +10,7 @@ import { memoize } from 'lodash';
 import type { KibanaRequest, Logger, RequestHandlerContext } from '@kbn/core/server';
 
 import type { BuildFlavor } from '@kbn/config';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { MonitoringEntitySourceDataClient } from './lib/entity_analytics/privilege_monitoring/data_sources/monitoring_entity_source_data_client';
-import { PadPackageInstallationClient } from './lib/entity_analytics/privilege_monitoring/privileged_access_detection/pad_package_installation_client';
 import type { Immutable } from '../common/endpoint/types';
 import type { EndpointAuthz } from '../common/endpoint/types/authz';
 import { AppClientFactory } from './client';
@@ -21,7 +19,6 @@ import type { EndpointAppContextService } from './endpoint/endpoint_app_context_
 import { createDetectionRulesClient } from './lib/detection_engine/rule_management/logic/detection_rules_client/detection_rules_client';
 import type { IRuleMonitoringService } from './lib/detection_engine/rule_monitoring';
 import { AssetCriticalityDataClient } from './lib/entity_analytics/asset_criticality';
-import { RiskEngineDataClient } from './lib/entity_analytics/risk_engine/risk_engine_data_client';
 import { RiskScoreDataClient } from './lib/entity_analytics/risk_score/risk_score_data_client';
 import { buildMlAuthz } from './lib/machine_learning/authz';
 import type { ProductFeaturesService } from './lib/product_features_service';
@@ -98,11 +95,9 @@ export class RequestContextFactory implements IRequestContextFactory {
       request
     );
 
-    const getSpaceId = (): string =>
-      startPlugins.spaces?.spacesService?.getSpaceId(request) || DEFAULT_SPACE_ID;
+    const getSpaceId = (): string => request.spaceId;
 
     appClientFactory.setup({
-      getSpaceId: startPlugins.spaces?.spacesService?.getSpaceId,
       config,
       kibanaVersion: options.kibanaVersion,
       kibanaBranch: options.kibanaBranch,
@@ -150,7 +145,7 @@ export class RequestContextFactory implements IRequestContextFactory {
 
       getEndpointAuthz: async (): Promise<Immutable<EndpointAuthz>> => {
         if (!endpointAuthz) {
-          // eslint-disable-next-line require-atomic-updates
+          // eslint-disable-next-line @kbn/compat/eslint-require-atomic-updates
           endpointAuthz = await endpointAppContextService.getEndpointAuthz(request);
         }
 
@@ -254,17 +249,6 @@ export class RequestContextFactory implements IRequestContextFactory {
 
       getInternalFleetServices: memoize(() => endpointAppContextService.getInternalFleetServices()),
 
-      getRiskEngineDataClient: memoize(
-        () =>
-          new RiskEngineDataClient({
-            logger: options.logger,
-            kibanaVersion: options.kibanaVersion,
-            esClient: coreContext.elasticsearch.client.asCurrentUser,
-            soClient: coreContext.savedObjects.client,
-            namespace: getSpaceId(),
-            auditLogger: getAuditLogger(),
-          })
-      ),
       getRiskScoreDataClient: memoize(
         () =>
           new RiskScoreDataClient({
@@ -307,15 +291,6 @@ export class RequestContextFactory implements IRequestContextFactory {
           clusterClient: coreContext.elasticsearch.client,
           namespace: getSpaceId(),
           soClient,
-        });
-      }),
-      getPadPackageInstallationClient: memoize(() => {
-        return new PadPackageInstallationClient({
-          clusterClient: coreContext.elasticsearch.client,
-          soClient: coreContext.savedObjects.client,
-          logger: options.logger,
-          namespace: getSpaceId(),
-          dataViewsService,
         });
       }),
       getEntityStoreUpdateClient: memoize(() => {
