@@ -37,6 +37,16 @@ Run `node scripts/check.js --scope=local|staged|branch` to validate changes (Jes
 ### Scout (UI/API with Playwright)
 `node scripts/scout run-tests --arch stateful --domain classic --config <scoutConfigPath>` (or `--testFiles <specPath1,specPath2>`)
 - When iterating, start the stack once with `node scripts/scout start-server --arch stateful --domain classic` and run `run-tests` against it, instead of rebooting ES+Kibana on every run.
+- Before creating or editing anything under `test/scout*`, load the `scout-ui-testing` or `scout-api-testing` skill. Before opening the PR, run `scout-best-practices-reviewer` on the diff. When migrating an FTR or Cypress test, use `scout-migrate-from-ftr` or `cypress-to-scout-migration` and compare the removed scenarios with the new ones.
+
+### Test quality
+- A new test must fail without the change: for every new branch, guard, limit, error path or multi-step write, add a test that fails if that line is removed or inverted. A bug-fix test must fail on the pre-fix code.
+- Test the registered listener, route or form, not only the helper it calls; do not mock the path you changed.
+- Assert concrete values: status and error `code` (not message text), exact sets (not `arrayContaining`), real contents (not `toBeDefined()`, key lists or call counts).
+- Do not compare a value to a copy of itself, and do not pin prose or ordering that the contract does not define.
+- No conditionals inside tests, no wall-clock time (use fake timers with a fixed `now`), and restore globals and spies in `afterEach`.
+- Setup and teardown must touch only data the test created, and restore a shared setting or flag to its prior value instead of clearing or forcing it.
+- Cover boundary values (at, below and above a limit) and, for data stored per space, a second space.
 
 ## Code Style Guidelines
 Follow existing patterns in the target area first; below are common defaults.
@@ -80,6 +90,9 @@ Follow existing patterns in the target area first; below are common defaults.
 - Prefer early returns and positive conditions.
 - Handle errors explicitly; return typed errors from APIs when possible.
 - Keep async logic linear; avoid nested `try` blocks when possible.
+- Never map a failure to an empty, complete or zero result; keep loading, empty, error and partial states distinct. Do not swallow failures (`Promise.allSettled`, empty `catch`) without logging them.
+- Match errors by type or status code, not by message substring; if there is no typed error to match, add one. Expected conditions (not found, conflict, an upstream 4xx) map to 404/409 or the upstream status and `debug` logs, not 400/500 or `error`.
+- Use a `Map` or `Object.hasOwn` for lookups keyed by user or data input (`constructor` and `__proto__` are valid keys).
 
 ### UI Component Selection and Styling
 - Reuse existing components from the target module and shared packages it can depend on. Prefer `@kbn/ui-*` packages under `src/platform/kbn-ui` over equivalent `@elastic/eui` components — they encode Kibana-specific behavior and conventions.
@@ -91,6 +104,16 @@ Follow existing patterns in the target area first; below are common defaults.
 ### Schema validation
 - When adding `schema.string()` / `schema.arrayOf()` / `schema.recordOf()` / `schema.mapOf()` (`@kbn/config-schema`) or `z.string()` / `z.array()` (`zod`) for HTTP request input, always bound them (`maxLength` / `maxSize` / `.max()`) to prevent unbounded-input DoS.
 - For semantic string fields, prefer the built-in helpers from `@kbn/config-schema` / `@kbn/zod` (`savedObjectId`, `savedObjectType`, `savedObjectVersion`, `spaceId`, `displayName`, `description`, `searchFilter`, `aggregation`, `querySortField`, `urlString`, `pemCertificate`, `version`) over ad-hoc limits; override with `{ maxLength }` only to keep an existing stricter contract. When no semantic helper fits the field, use `boundedString({ maxLength })`. On existing routes with unknown real-world lengths, use `.warn({ label })` (static label only) to report instead of reject. If a field truly can't be bounded, use `unboundedString({ reason })` instead of a CodeQL suppression. See `docs/extend/key-concepts/security/bounded-string-schemas.md`.
+- Bounds are not only for HTTP request strings and arrays. Also bound numbers (`min` / `max`), page sizes (not above `index.max_result_window`), intervals, and the inputs of workflow steps, connector specs, tasks and agent tools. Bound the combined payload, not only each value; use bytes for size limits.
+
+## Data and Privilege Safety
+- Check the Elasticsearch response, not only the throw: `timed_out`, `_shards.failed`, bulk `errors`, and `updateByQuery` / `deleteByQuery` `failures` and `version_conflicts`. Stop destructive steps on a partial result. Page with a unique tiebreaker, and do not present a truncated total as exact.
+- Code that runs as the internal user (`asInternalUser`, unscoped saved object clients, task, event and cascade handlers) must re-check the caller's privilege and space, or state why a lower-privileged caller cannot trigger it. Authorize before validating against stored data. Never take identity from a header, request id or workflow context that the caller can set. Do not return raw upstream or ES error text to users, and do not store, log or return secrets or sensitive fields (credentials, tokens, prompts, personal data) in metadata, execution history or read paths.
+- For multi-step writes, decide what happens when each step fails. Make handlers idempotent on terminal states, retry 409s, do destructive steps last, and forward the abort signal in loops and tasks.
+- When you add or change a stored index, stream, cursor or message ID, say how existing data, delete cascades, retention and multi-node startup behave.
+- A new restriction, validation or default must keep existing valid inputs, saved data and configurations working; say how you checked.
+- For aggregations, time windows, units and time zones, state the semantics (inclusive or exclusive bounds, unit, zone) and test a boundary.
+- Run user-supplied regular expressions with a bounded engine (for example `re2js`), not a plain `RegExp`.
 
 ## Internationalization (i18n)
 - Guidelines are found in src/platform/packages/shared/kbn-i18n/GUIDELINE.md
@@ -103,6 +126,11 @@ Follow existing patterns in the target area first; below are common defaults.
 - Unsure: read more code; if still stuck, ask w/ short options. Never guess.
 - Fix root cause (not band-aid).
 - Make focused changes; avoid unrelated refactors.
-- Update docs and tests when behavior or usage changes.
+- Update docs and tests when behavior or usage changes. Search `docs/`, READMEs, OpenAPI text, JSDoc, tests and the PR description for the old claim, and state only what the code guarantees.
+- Before adding a helper, constant, regex, type, limit or component, search the repo (including the owning plugin's `common/`) for an existing one and import it. Define each value once.
+- Before finishing, re-read your diff for unused exports, parameters and constants, branches an earlier check made unreachable, names left over from a rename, and plugin dependencies left behind in `kibana.jsonc`, `tsconfig.json` or `moon.yml`. Do not add defensive checks for states the types or callers already rule out.
+- When you fix or change one code path, check the sibling paths that do the same thing (other routes, consumers, registries, generated clients) and update them in the same PR or say why not.
+- For anything under `docs/`, read `docs/AGENTS.md`.
+- Before opening a PR, run the `pre-pr-self-review` skill on your diff.
 - Never remove, skip, or comment out tests to make them pass; fix the underlying code.
 - Only comment exported functions with one concise sentence and non-trivial code paths.
