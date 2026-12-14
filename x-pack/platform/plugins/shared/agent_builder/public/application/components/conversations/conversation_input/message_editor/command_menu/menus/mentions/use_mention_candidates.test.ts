@@ -265,6 +265,24 @@ describe('useMentionCandidates', () => {
 
       expect(names('')).toContain('Julian Rosado');
     });
+
+    it('does not list the creator of a thread who was removed from its parent', () => {
+      const { conversation } = privateChatSharedWith(['andrew']);
+
+      mockUseConversation.mockReturnValue({
+        conversation: {
+          ...conversation,
+          user: { id: 'pierre', username: 'pierre.gayvallet' },
+          parent_conversation: {
+            id: 'parent-1',
+            relation: ConversationParentRelation.thread,
+            user: { id: 'julian', username: 'julian.rosado' },
+          },
+        },
+      });
+
+      expect(names('')).toEqual(['Elastic AI Agent', 'Andrew Brown', 'Julian Rosado']);
+    });
   });
 
   it('lists nobody in a private chat that is not shared', () => {
