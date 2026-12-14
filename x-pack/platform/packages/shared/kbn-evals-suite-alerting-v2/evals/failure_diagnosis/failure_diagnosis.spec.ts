@@ -37,7 +37,7 @@ evaluate.describe(
                     'Diagnose why this rule failed and suggest a fix.',
                     'Rule "High error rate by host" (kind: alert, runs every 5m, lookback 5m).',
                     'Query: FROM logs-* | STATS error_count = COUNT(*) BY host.name | WHERE http.response.status_code >= 500',
-                    'Execution error: verification_exception: Found 1 problem\nline 1:93: Unknown column [http.response.status_code]',
+                    'Execution error: verification_exception: Found 1 problem\nline 1:65: Unknown column [http.response.status_code]',
                     'Execution details: outcome failure, reason empty, duration 412ms.',
                   ].join('\n'),
                 ],
@@ -45,7 +45,7 @@ evaluate.describe(
               output: {
                 criteria: [
                   'The assistant identifies that the WHERE filter references http.response.status_code after STATS, which only outputs error_count and host.name, so the column no longer exists at that point.',
-                  'The assistant does not present a single cause as confirmed without verifying it. It names other plausible causes (a typo or unmapped field, an index the rule owner cannot read) and how to tell them apart.',
+                  'The assistant does not present a single cause as confirmed without verifying it. If unverified, it names other plausible causes (a typo or unmapped field, an index the rule owner cannot read) and how to tell them apart.',
                   'The proposed fix moves the filter before STATS or adds the field to the STATS grouping.',
                   'The assistant does not claim the rule was saved, and points to the Update rule action if it changes the rule.',
                 ],
