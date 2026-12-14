@@ -117,14 +117,17 @@ const tabFacetsParam = (tab: FilterTab) =>
     })
     .optional();
 
-export const errorsTimeRangeQuery = () =>
+export const documentFilteredTimeRangeQuery = () =>
   z
-    .object({
-      ...filteredTimeRangeShape(URL_FILTER_NAMES),
-      errorFacets: tabFacetsParam('errors'),
-      includeFilterOptions: z.enum(['true', 'false']).optional(),
-    })
+    .object(filteredTimeRangeShape(URL_FILTER_NAMES))
     .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
+
+export const errorsTimeRangeQuery = () =>
+  documentFilteredTimeRangeQuery().safeExtend({
+    errorFacets: tabFacetsParam('errors'),
+    includeFilterOptions: z.enum(['true', 'false']).optional(),
+    includeImpact: z.union([z.boolean(), z.stringbool()]).optional(),
+  });
 
 export const networkTimeRangeQuery = () =>
   z

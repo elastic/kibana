@@ -67,8 +67,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
-  /** The user opens a session's replay from the sessions list. */
+  COPY_ERROR_LINK: 'copyErrorLink',
+  SELECT_TAB: 'selectTab',
   PLAY_REPLAY: 'playReplay',
+  HIDE_REPLAY: 'hideReplay',
   /** The user copies a session's ID from the sessions list. */
   COPY_SESSION_ID: 'copySessionId',
   /** The user collapses or expands the sessions chart. */
@@ -223,6 +225,17 @@ export const FRUSTRATION_EBT_ELEMENTS = {
 export const ERRORS_EBT_ELEMENTS = {
   RETRY: 'errorsRetry',
   ERROR: 'errorsError',
+  SAMPLE_SESSION: 'errorsSampleSession',
+  RETRY_DETAILS: 'errorsRetryDetails',
+  RETRY_OCCURRENCE: 'errorsRetryOccurrence',
+  OVERVIEW_TAB: 'errorsOverviewTab',
+  OCCURRENCES_TAB: 'errorsOccurrencesTab',
+  OCCURRENCE_STEP: 'errorsOccurrenceStep',
+  OCCURRENCE_REPLAY: 'errorsOccurrenceReplay',
+  OCCURRENCE_TRACE: 'errorsOccurrenceTrace',
+  OCCURRENCE_SESSION: 'errorsOccurrenceSession',
+  COPY_LINK: 'errorsCopyLink',
+  CLEAR_SELECTION: 'errorsClearSelection',
   VIEW_ALL: 'errorsViewAll',
   ERROR_TYPE_FILTER: 'errorsTypeFilter',
   ALL_FILTERS: 'errorsAllFilters',

@@ -14,6 +14,7 @@ import type { OverviewFilters } from '../../../common/overview_filters';
 import { encodeOverviewFilters, readOverviewFilters } from '../../../common/overview_filters_param';
 import { decodeTabFacets } from '../../../common/tab_facets';
 import type { ApplicationErrorsResponse } from '../../../common/types/errors';
+import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useIndices } from '../../hooks/use_indices';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
@@ -23,6 +24,13 @@ import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
 import { ErrorsTab } from './errors_tab';
 
 jest.mock('@kbn/server-route-repository-client');
+jest.mock('../../hooks/use_application_links');
+jest.mock('../../hooks/use_trace_href', () => ({
+  useTraceHref: () => (traceId: string | null) => (traceId ? `/trace/${traceId}` : undefined),
+}));
+jest.mock('./components/error_timeline', () => ({
+  ErrorTimeline: () => <div>Occurrence history</div>,
+}));
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_environment');
 jest.mock('../../hooks/use_indices');
@@ -82,11 +90,14 @@ const renderErrors = ({
 
 beforeEach(() => {
   jest.clearAllMocks();
-  fetch.mockResolvedValue(RESPONSE);
   searchBar = undefined;
   jest
     .mocked(useIndices)
     .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
+  jest.mocked(useApplicationLinks).mockReturnValue({
+    sessionHref: (id: string) => `/sessions/${id}`,
+  } as ReturnType<typeof useApplicationLinks>);
+  fetch.mockReset().mockResolvedValue(RESPONSE);
   jest
     .mocked(createRepositoryClient)
     .mockReturnValue({ fetch } as unknown as ReturnType<typeof createRepositoryClient>);
@@ -123,6 +134,7 @@ describe('ErrorsTab', () => {
           params: {
             path: { serviceName: 'shop' },
             query: {
+              includeImpact: true,
               start: timeRange.rangeFrom,
               end: timeRange.rangeTo,
               environment: 'production',
@@ -153,6 +165,7 @@ describe('ErrorsTab', () => {
           params: {
             path: { serviceName: 'shop' },
             query: {
+              includeImpact: true,
               start: timeRange.rangeFrom,
               end: timeRange.rangeTo,
               environment: 'production',
@@ -252,6 +265,8 @@ describe('ErrorsTab', () => {
     });
     await waitFor(() =>
       expect(fetch.mock.calls.at(-1)?.[1].params.query).toMatchObject({
+        includeImpact: true,
+        includeFilterOptions: 'true',
         errorFacets: query.errorFacets,
         filters: query.filters,
       })
@@ -271,6 +286,143 @@ describe('ErrorsTab', () => {
 
     expect(await screen.findByText('TypeError')).toBeInTheDocument();
     expect(screen.getByText('x is undefined')).toBeInTheDocument();
+  });
+
+  it('only loads details on demand, using the same resolved range, KQL and environment', async () => {
+    const range = { start: '2021-01-18T12:10:00.000Z', end: '2021-01-18T12:40:00.000Z' };
+    fetch.mockResolvedValueOnce({ ...RESPONSE, histogramRange: range }).mockResolvedValueOnce({
+      browsers: [{ name: 'Chrome', count: 1 }],
+      sampleSessions: [
+        { sessionId: 'session-a', browser: 'Chrome', lastSeen: range.start, count: 1 },
+      ],
+    });
+    renderErrors({ kuery: 'user_agent.name: Chrome' });
+    const group = await screen.findByRole('button', { name: 'x is undefined' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(group);
+    expect(await screen.findByRole('link', { name: 'session-a' })).toHaveAttribute(
+      'href',
+      '/sessions/session-a'
+    );
+    expect(screen.getByTestId('digitalExperienceErrorBrowsers')).toHaveTextContent('50%');
+    expect(fetch).toHaveBeenLastCalledWith(
+      `${ERRORS_ENDPOINT}/{fingerprint}`,
+      expect.objectContaining({
+        params: {
+          path: { serviceName: 'shop', fingerprint: RESPONSE.errors[0].fingerprint },
+          query: { ...range, environment: 'production', kuery: 'user_agent.name: Chrome' },
+        },
+      })
+    );
+  });
+
+  it('keeps the stack trace available when the breakdown fails and retries only the details', async () => {
+    fetch
+      .mockResolvedValueOnce(RESPONSE)
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce({
+        browsers: [{ name: 'Firefox', count: 2 }],
+        sampleSessions: [],
+      });
+    renderErrors();
+    fireEvent.click(await screen.findByTestId('digitalExperienceError'));
+    const retry = await screen.findByTestId('digitalExperienceErrorDetailsRetry');
+    expect(screen.getByTestId('digitalExperienceErrorStacktrace')).toHaveTextContent('app.js:1:1');
+    fireEvent.click(retry);
+    expect(await screen.findByTestId('digitalExperienceErrorBrowsers')).toHaveTextContent(
+      'Firefox'
+    );
+    expect(fetch.mock.calls.map(([endpoint]) => endpoint)).toEqual([
+      ERRORS_ENDPOINT,
+      `${ERRORS_ENDPOINT}/{fingerprint}`,
+      `${ERRORS_ENDPOINT}/{fingerprint}`,
+    ]);
+  });
+
+  it('restores a linked group and removes only the group on close', async () => {
+    fetch
+      .mockResolvedValueOnce(RESPONSE)
+      .mockResolvedValueOnce({ browsers: [], sampleSessions: [] });
+    const history = renderApplicationTab(
+      <ErrorsTab serviceName="shop" />,
+      '/shop/errors?source=otel&errorGroup=fingerprint-type-error'
+    );
+    expect(await screen.findByTestId('digitalExperienceErrorFlyout')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Copy group link' })).toBeEnabled();
+    fireEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
+    await waitFor(() => expect(history.location.search).toBe('?source=otel'));
+  });
+
+  it('navigates one occurrence at a time with the original search scope and opaque cursor', async () => {
+    const latest = {
+      cursor: 'abc',
+      timestamp: RESPONSE.errors[0].lastSeen,
+      type: 'TypeError',
+      message: 'x is undefined',
+      stacktrace: 'at app.js:1:1',
+      browser: 'Firefox',
+      sessionId: 's1',
+      version: '1.2.0',
+      traceId: 'abc123',
+      hasPrevious: true,
+      hasNext: false,
+    };
+    fetch
+      .mockResolvedValueOnce(RESPONSE)
+      .mockResolvedValueOnce({ browsers: [], sampleSessions: [] })
+      .mockResolvedValueOnce({
+        occurrence: latest,
+        breadcrumbs: [{ kind: 'click', timestamp: '2021-01-18T12:29:59Z', label: '#pay' }],
+      })
+      .mockResolvedValueOnce({
+        occurrence: {
+          ...latest,
+          cursor: 'def',
+          browser: 'Chrome',
+          traceId: null,
+          sessionId: null,
+          hasPrevious: false,
+          hasNext: true,
+        },
+        breadcrumbs: [],
+      });
+    renderErrors({ kuery: 'service.version: "1.2.0"' });
+    fireEvent.click(await screen.findByTestId('digitalExperienceError'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Group overview' }));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('tab', { name: 'Occurrences' }));
+    expect(await screen.findByText('#pay')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'View trace' })).toHaveAttribute(
+      'href',
+      '/trace/abc123'
+    );
+    expect(screen.getByRole('button', { name: 'Next occurrence' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous occurrence' }));
+    expect(await screen.findByText('Chrome')).toBeVisible();
+    expect(screen.queryByText('#pay')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'View trace' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Previous occurrence' })).toBeDisabled();
+    expect(fetch).toHaveBeenLastCalledWith(
+      `${ERRORS_ENDPOINT}/{fingerprint}/occurrence`,
+      expect.objectContaining({
+        params: {
+          path: { serviceName: 'shop', fingerprint: RESPONSE.errors[0].fingerprint },
+          query: {
+            ...RESPONSE.histogramRange,
+            environment: 'production',
+            kuery: 'service.version: "1.2.0"',
+            direction: 'previous',
+            cursor: 'abc',
+          },
+        },
+      })
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Group overview' }));
+    expect(screen.getByText('Chrome')).not.toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Occurrences' }));
+    expect(screen.getByText('Chrome')).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it('shows the error with a retry that loads the errors again', async () => {

@@ -23,6 +23,7 @@ import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_p
 import { useEnvironment } from '../../hooks/use_environment';
 import { useLastTabOptions } from '../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
+import { useQueryParam } from '../../hooks/use_query_param';
 import {
   FILTER_LABELS,
   FILTER_EBT_ELEMENTS,
@@ -59,8 +60,10 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
   const { response, isLoading, error, refresh } = useApplicationErrors(serviceName, {
     errorFacets,
     includeFilterOptions: true,
+    includeImpact: true,
   });
   const { environment } = useEnvironment();
+  const selection = useQueryParam('errorGroup');
   const options = useLastTabOptions(serviceName, response);
   const { filters } = useOverviewFilters();
   const errorFilters = omit(filters, URL_FILTER_NAMES);
@@ -94,11 +97,15 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
         />
       ) : (
         <JsErrorsPanel
+          selection={selection}
           errors={response?.errors ?? []}
+          summary={response?.summary}
           hasMoreErrors={response?.hasMoreErrors}
           histogramRange={response?.histogramRange}
           isLoading={isLoading}
-          alertContext={{ serviceName, environment, filters: errorFilters }}
+          serviceName={serviceName}
+          environment={environment}
+          filters={errorFilters}
         />
       )}
     </>

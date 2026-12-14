@@ -45,6 +45,34 @@ and `attributes.browser.error.fingerprint_version` is `1`. Producers must use th
 `common/js_error_fingerprint.ts`. Missing, empty or differently versioned keys fall back to ES|QL.
 Stored and computed keys are grouped together before counting errors and selecting examples.
 
+### Investigating browser errors
+
+The Errors tab compares the selected range with the immediately preceding range of equal length,
+using the same environment, filters and KQL. **From 0** means no occurrences in that previous window,
+not necessarily the first occurrence ever. The Overview keeps its lighter current-period query.
+
+- The timeline, group count and occurrence shares include all errors, even when the table lists
+  only the 100 most frequent groups. Hover or focus a group to see its contribution to the timeline.
+- Affected sessions estimates distinct nonempty session IDs from exception events. A session can
+  encounter multiple error groups, so adding the per-group counts can overstate the total.
+  The affected percentage uses sessions observed on matching navigation or error events, not all
+  users or saved session summaries.
+- The JS error rate is occurrences per 100 page views, not a percentage of users. Both periods
+  use navigation events unless neither has any, in which case both use navigation timing events.
+  A period without views from the chosen source has no rate.
+- Version markers indicate when a version first appeared in the two windows, not a deployment.
+  The first observation provides a baseline if there is no earlier version history.
+- **Group overview** compares the top versions and browsers against page views. A highlighted
+  segment has at least twice its traffic share in errors and a gap of at least 10 percentage
+  points, with at least 20 errors in the group and 10 errors and 100 page views in the segment.
+  This is a correlation, not a diagnosis. **Copy group link** pins the time window and selection.
+- **Occurrences** loads one example at a time and remembers it when switching tabs. First,
+  previous, next and latest stay within the selected group and range. Up to eight earlier clicks,
+  navigations, HTTP client spans and errors provide context. Resource timings are excluded.
+  Trace links require a trace ID and APM access. When a recording covers the error, opening the
+  replay starts up to five seconds before it. Neither grouping nor playback requires a session
+  summary; following a session link to the full journey does.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with

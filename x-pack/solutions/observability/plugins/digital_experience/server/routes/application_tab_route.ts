@@ -20,6 +20,7 @@ import { getIndices } from '../lib/helpers/get_indices';
 import { kueryToQuery } from '../lib/helpers/kuery';
 import type { DigitalExperienceRouteHandlerResources } from './create_digital_experience_server_route';
 import {
+  documentFilteredTimeRangeQuery,
   errorsTimeRangeQuery,
   filteredTimeRangeQuery,
   networkTimeRangeQuery,
@@ -74,14 +75,19 @@ export const filteredApplicationTabRouteParams = lazySchema(() => {
   });
 });
 
-export const errorsApplicationTabRouteParams = lazySchema(() => {
+/** The params of a tab's route whose data has no URL: the filters but the URL text. */
+export const documentFilteredApplicationTabRouteParams = lazySchema(() => {
   return z.object({
     path: z.object({
       serviceName: serviceNameParam(),
     }),
-    query: errorsTimeRangeQuery(),
+    query: documentFilteredTimeRangeQuery(),
   });
 });
+
+export const errorsApplicationTabRouteParams = lazySchema(() =>
+  documentFilteredApplicationTabRouteParams.extend({ query: errorsTimeRangeQuery() })
+);
 
 /**
  * The search params of a tab's route, the ISO range as epoch milliseconds, and the current user's

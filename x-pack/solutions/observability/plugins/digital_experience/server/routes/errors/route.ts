@@ -25,10 +25,11 @@ export const errorsRouteRepository = createDigitalExperienceServerRoute({
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: errorsApplicationTabRouteParams,
   handler: async (resources): Promise<ApplicationErrorsResponse> => {
-    const { errorFacets, includeFilterOptions } = resources.params.query;
+    const { errorFacets, includeFilterOptions, includeImpact } = resources.params.query;
     return getOtelErrors({
       ...(await toApplicationSearch(resources)),
       facets: errorFacets,
+      includeImpact,
       includeFilterOptions: includeFilterOptions === 'true',
     });
   },

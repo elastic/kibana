@@ -120,7 +120,7 @@ test.describe(
 
       await expect(digitalExperience.errorsPanel).toContainText('x is undefined');
       await digitalExperience.errorsPanel
-        .getByRole('button', { name: 'TypeError', exact: true })
+        .getByRole('button', { name: 'x is undefined', exact: true })
         .click();
       await expect(digitalExperience.errorFlyout).toContainText('at checkout (app.js:10:5)');
     });
@@ -140,18 +140,44 @@ test.describe(
       await expect(digitalExperience.errorsPanel.getByTestId('digitalExperienceError')).toHaveCount(
         4
       );
+      const summary = page.getByTestId('digitalExperienceErrorSummary');
+      await expect(summary).toContainText('Affected sessions');
+      await expect(summary.getByText('8', { exact: true })).toBeVisible();
 
       // The most frequent group has four errors
-      await digitalExperience.errorsPanel
+      const group = digitalExperience.errorsPanel
         .getByRole('row')
         .filter({ has: page.getByText('4', { exact: true }) })
-        .getByTestId('digitalExperienceError')
-        .click();
+        .getByTestId('digitalExperienceError');
+      await group.hover();
+      await expect(summary).toContainText('Other groups');
+      await group.click();
+      await expect(digitalExperience.errorFlyout).toContainText('Occurrence history');
+      await expect(
+        digitalExperience.errorFlyout.getByTestId('digitalExperienceErrorBrowsers')
+      ).toContainText('Firefox');
+      await expect(
+        digitalExperience.errorFlyout.getByRole('link', { name: 'session-3', exact: true })
+      ).toHaveAttribute('href', /sessions\/session-3/);
       await expect(digitalExperience.errorFlyout).toContainText('Latest stack trace');
       // The latest error is Firefox's, whose frames are `fn@url`.
       await expect(digitalExperience.errorFlyout).toContainText(
         'submitTransfer@https://shop.example.com/assets/index-Zq81xKpL.js'
       );
+      await expect(page).toHaveURL(/errorGroup=[a-f0-9]{64}/);
+      await page.reload();
+      await digitalExperience.errorFlyout.getByRole('tab', { name: 'Occurrences' }).click();
+      const occurrence = digitalExperience.errorFlyout.getByTestId(
+        'digitalExperienceErrorOccurrence'
+      );
+      await expect(occurrence).toContainText('/checkout');
+      await expect(occurrence).toContainText('Version 1.1');
+      await expect(occurrence.getByRole('button', { name: 'Next occurrence' })).toBeDisabled();
+      await occurrence.getByRole('button', { name: 'First occurrence' }).click();
+      await expect(occurrence).toContainText('Version 1.0');
+      await expect(occurrence.getByRole('button', { name: 'Previous occurrence' })).toBeDisabled();
+      await occurrence.getByRole('button', { name: 'Latest occurrence' }).click();
+      await expect(occurrence).toContainText('/checkout');
     });
 
     test('shows the requests and the render-blocking resources on the Network tab', async ({
