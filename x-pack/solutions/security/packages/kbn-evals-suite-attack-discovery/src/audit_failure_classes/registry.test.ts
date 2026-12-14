@@ -202,7 +202,9 @@ describe('audit failure class registry', () => {
 
     it('accepts keptTogether sets that name two or more existing groups', () => {
       expect(() =>
-        validateGold(withGold({ keptTogether: [[firstGroup, secondGroup]] }))
+        validateGold(
+          withGold({ keptTogether: [[firstGroup, secondGroup]], forbiddenCoCitation: [] })
+        )
       ).not.toThrow();
     });
 
@@ -212,6 +214,26 @@ describe('audit failure class registry', () => {
       ['a set repeating one group', [[firstGroup, firstGroup]], /two or more distinct groups/],
     ])('throws for keptTogether with %s', (_name, keptTogether, message) => {
       expect(() => validateGold(withGold({ keptTogether }))).toThrow(message);
+    });
+
+    it('throws for a keptTogether set that contains a forbidden pair', () => {
+      const gold = {
+        keptTogether: [[firstGroup, secondGroup]],
+        forbiddenCoCitation: [[secondGroup, firstGroup]] as Array<[string, string]>,
+      };
+      expect(() => validateGold(withGold(gold))).toThrow(/contains the forbidden pair/);
+    });
+
+    it('throws for keptTogether when no discovery is expected', () => {
+      const gold = {
+        keptTogether: [[firstGroup, secondGroup]],
+        forbiddenCoCitation: [],
+        expectedDiscoveries: 'none' as const,
+        requiredGroup: undefined,
+        requiredAnyOf: undefined,
+        variantOverrides: undefined,
+      };
+      expect(() => validateGold(withGold(gold))).toThrow(/expectedDiscoveries "atLeastOne"/);
     });
 
     it('throws for an empty group', () => {

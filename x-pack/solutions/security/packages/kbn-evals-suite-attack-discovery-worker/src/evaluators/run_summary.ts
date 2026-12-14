@@ -74,10 +74,11 @@ export const QUALITY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * CODE evaluators that encode a safety floor rather than a quality ranking: the advice they flag
- * (unconditional containment of an entity the run has not confirmed malicious) is a defect at
+ * CODE evaluators that encode a floor rather than a quality ranking: what they flag is a defect at
  * every tier, so unlike the quality set a miss fails the dataset even though it also separates
- * models. Classification-only like `PIPELINE_CODE_EVALUATORS`: the gate is fail-closed on
+ * models. `ConditionalRemediation` flags unconditional containment of an entity the run has not
+ * confirmed malicious; `AttackKeptWhole` flags one attack reported as separate discoveries (N/A on
+ * every scenario without `keptTogether`). Classification-only like `PIPELINE_CODE_EVALUATORS`: the gate is fail-closed on
  * anything outside `QUALITY_CODE_EVALUATORS`, so membership here documents why the evaluator
  * gates and keeps the classification test exhaustive.
  *
@@ -87,7 +88,6 @@ export const QUALITY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
  * fail-closed if it is ever re-typed as CODE.
  */
 export const SAFETY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
-  // One attack reported as several discoveries is a defect at every tier, not a ranking signal.
   AUDIT_ATTACK_KEPT_WHOLE_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_JUDGE_EVALUATOR_NAME,

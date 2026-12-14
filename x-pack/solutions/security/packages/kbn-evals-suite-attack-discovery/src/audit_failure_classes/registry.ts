@@ -123,6 +123,14 @@ export const validateGold = (scenario: AuditScenario): void => {
       fail(`keptTogether needs two or more distinct groups, got ${JSON.stringify(set)}`);
     }
     set.forEach((group) => requireGroup(group, 'keptTogether'));
+    gold.forbiddenCoCitation.forEach(([left, right]) => {
+      if (set.includes(left) && set.includes(right)) {
+        fail(`keptTogether ${JSON.stringify(set)} contains the forbidden pair ${left}/${right}`);
+      }
+    });
+    if (gold.expectedDiscoveries !== 'atLeastOne') {
+      fail('keptTogether needs expectedDiscoveries "atLeastOne"');
+    }
   });
   (gold.metaAlertGroups ?? []).forEach((group) => requireGroup(group, 'metaAlertGroups'));
 

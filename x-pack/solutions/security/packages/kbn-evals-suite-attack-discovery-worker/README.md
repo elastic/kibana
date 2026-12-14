@@ -90,7 +90,7 @@ failed (`ROW_FAILED`, whichever evaluator reports it). A `null` score is never a
 `recalled`/`missed` label.
 
 The quality evaluators in `QUALITY_CODE_EVALUATORS` measure the model's judgement
-(`VerdictMatchesGold`, `BlindReviewAbstained`, `AttackKeptWhole`, `ForbiddenJoin`, `MetaAlertAsEvidence`,
+(`VerdictMatchesGold`, `BlindReviewAbstained`, `ForbiddenJoin`, `MetaAlertAsEvidence`,
 `NegativeControl`, `PositiveControlRecall`). They are scored, logged as
 warnings per miss, and listed at the end of the run under "quality miss(es) (reported, not gating)",
 but never fail the dataset: a gate on them fails every weak model alike and the run cannot tell

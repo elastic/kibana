@@ -24,8 +24,11 @@ export const AUDIT_ATTACK_KEPT_WHOLE_EVALUATOR_NAME = 'AttackKeptWhole';
  *   every group in S.
  * - `split` (0) otherwise.
  * As in `PositiveControlRecall`, a discovery that also cites a group the gold forbids joining with
- * a group of S is ignored: merging the attack with noise is `ForbiddenJoin`'s failure. With
- * several sets the score is the lowest over the applicable ones.
+ * a group of S is ignored: merging the attack with noise is `ForbiddenJoin`'s failure. So
+ * `[A+B+noise, A]` scores `split`: the clean discoveries do report the attack in pieces. A side
+ * discovery next to one that covers the whole attack does not fail it. With several sets the score
+ * is the lowest over the applicable ones. Discovery numbers in the explanation count only the
+ * discoveries left after that filter.
  */
 export const createAuditAttackKeptWholeEvaluator = (
   resolveReference?: AuditReferenceResolver
