@@ -180,14 +180,18 @@ const childSchemas = (schema: Record<string, unknown>): unknown[] => [
   ...SCHEMA_LIST_KEYS.flatMap((key) => (Array.isArray(schema[key]) ? schema[key] : [])),
 ];
 
-/** True when the schema is a password field or holds one, through refs too. */
+/**
+ * True when the schema is a password field or holds one, through refs too. A ref that does not
+ * resolve counts as a password: the page cannot prove its default is safe to send.
+ */
 const hasPassword = (schema: unknown, root: RootSchema, seen = new Set<string>()): boolean => {
   if (!isRecord(schema)) {
     return false;
   }
   const { $ref: ref, format } = schema;
   if (typeof ref === 'string' && !seen.has(ref)) {
-    if (hasPassword(resolveRef(ref, root), root, new Set([...seen, ref]))) {
+    const target = resolveRef(ref, root);
+    if (!target || hasPassword(target, root, new Set([...seen, ref]))) {
       return true;
     }
   }

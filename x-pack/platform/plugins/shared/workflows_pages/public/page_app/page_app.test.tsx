@@ -160,6 +160,39 @@ describe('PageApp', () => {
     expect(screen.queryByTestId('workflowPageSubmitted')).not.toBeInTheDocument();
   });
 
+  it('shows the errors of an object itself, not only of its fields', async () => {
+    const http = setup({
+      title: 'Reach us',
+      inputs: {
+        type: 'object',
+        properties: {
+          contact: {
+            type: 'object',
+            title: 'Contact',
+            properties: { email: { type: 'string', title: 'Email' } },
+          },
+        },
+      },
+    });
+    http.post.mockRejectedValue({
+      body: {
+        message: 'Some fields are not valid.',
+        attributes: {
+          issues: [
+            { path: [], message: 'Pick one option' },
+            { path: ['contact'], message: 'Give an email or a phone' },
+          ],
+        },
+      },
+    });
+    await screen.findByRole('heading', { name: 'Reach us' });
+
+    fireEvent.submit(screen.getByTestId('workflowPageSubmit').closest('form') as HTMLFormElement);
+
+    expect(await screen.findByText('Pick one option')).toBeInTheDocument();
+    expect(screen.getByText('Give an email or a phone')).toBeInTheDocument();
+  });
+
   it('sends date, date-time, time, and URL fields in their JSON Schema formats', async () => {
     const http = setup({
       title: 'Book a slot',

@@ -11,6 +11,7 @@ import {
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiFormErrorText,
   EuiFormRow,
   EuiIconTip,
   EuiSpacer,
@@ -125,7 +126,15 @@ const FieldTemplate = ({
   // An object lays out its own fields. A leaf field, a list, or a JSON object gets a form row.
   const isJsonObject = uiSchema?.['ui:field'] === JsonObjectField;
   if (schema.type === 'object' && !isJsonObject) {
-    return children;
+    // An error of the object itself, such as no `oneOf` option matching, shows under its fields.
+    return (
+      <>
+        {children}
+        {rawErrors?.map((error) => (
+          <EuiFormErrorText key={error}>{error}</EuiFormErrorText>
+        ))}
+      </>
+    );
   }
   const widget = uiSchema?.['ui:widget'];
   // RJSF hides the label of a list and a JSON object, but they need their name above them.
