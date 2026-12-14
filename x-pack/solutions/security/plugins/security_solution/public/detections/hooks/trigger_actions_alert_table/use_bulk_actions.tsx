@@ -12,6 +12,7 @@ import type {
 import type { SerializableRecord } from '@kbn/utility-types';
 import { isEqual } from 'lodash';
 import type { Filter } from '@kbn/es-query';
+import { buildEsQuery } from '@kbn/es-query';
 import { useCallback, useMemo } from 'react';
 import type { TableId } from '@kbn/securitysolution-data-table';
 import type {
@@ -26,6 +27,7 @@ import { useBulkAlertTagsItems } from '../../../common/components/toolbar/bulk_a
 import { useGlobalTime } from '../../../common/containers/use_global_time';
 import { useAddBulkToTimelineAction } from '../../components/alerts_table/timeline_actions/use_add_bulk_to_timeline';
 import { useBulkAlertActionItems } from './use_alert_actions';
+import { buildTimeRangeFilter } from '../../components/alerts_table/helpers';
 import { useDeepEqualSelector } from '../../../common/hooks/use_selector';
 import type { inputsModel } from '../../../common/store';
 import { inputsSelectors } from '../../../common/store';
@@ -84,11 +86,16 @@ export const useBulkActionsByTableType = (
   const filters = useMemo(() => {
     return getFiltersForDSLQuery(query);
   }, [query]);
+  const getSelectAllQuery = useCallback(
+    () => buildEsQuery(undefined, [], [...buildTimeRangeFilter(from, to), ...filters], undefined),
+    [filters, from, to]
+  );
   const assigneeProps = useMemo(() => {
     return {
       onAssigneesUpdate: refresh,
+      getSelectAllQuery,
     };
-  }, [refresh]);
+  }, [getSelectAllQuery, refresh]);
 
   const { alertAssigneesItems, alertAssigneesPanels } = useBulkAlertAssigneesItems(assigneeProps);
 

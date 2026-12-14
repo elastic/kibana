@@ -160,7 +160,7 @@ describe('BulkAlertAssigneesPanel', () => {
 
     expect(onSubmit).toHaveBeenCalledWith(
       { add: ['user-id-3'], remove: [] },
-      ['test-id', 'test-id-2'],
+      { ids: ['test-id', 'test-id-2'] },
       expect.anything(),
       expect.anything()
     );
@@ -179,7 +179,7 @@ describe('BulkAlertAssigneesPanel', () => {
 
     expect(onSubmit).toHaveBeenCalledWith(
       { add: ['user-id-3'], remove: [] },
-      ['test-id', 'test-id-2'],
+      { ids: ['test-id', 'test-id-2'] },
       expect.anything(),
       expect.anything()
     );
@@ -198,7 +198,7 @@ describe('BulkAlertAssigneesPanel', () => {
 
     expect(onSubmit).toHaveBeenCalledWith(
       { add: [], remove: ['user-id-1', 'user-id-2'] },
-      ['test-id', 'test-id-2'],
+      { ids: ['test-id', 'test-id-2'] },
       expect.anything(),
       expect.anything()
     );
@@ -218,7 +218,7 @@ describe('BulkAlertAssigneesPanel', () => {
 
     expect(onSubmit).toHaveBeenCalledWith(
       { add: ['user-id-3'], remove: ['user-id-1', 'user-id-2'] },
-      ['test-id', 'test-id-2'],
+      { ids: ['test-id', 'test-id-2'] },
       expect.anything(),
       expect.anything()
     );
@@ -234,7 +234,7 @@ describe('BulkAlertAssigneesPanel', () => {
 
     expect(onSubmit).toHaveBeenCalledWith(
       { add: ['user-id-2'], remove: [] },
-      ['test-id', 'test-id-2'],
+      { ids: ['test-id', 'test-id-2'] },
       expect.anything(),
       expect.anything()
     );
@@ -250,7 +250,7 @@ describe('BulkAlertAssigneesPanel', () => {
 
     expect(onSubmit).toHaveBeenCalledWith(
       { add: [], remove: ['user-id-2'] },
-      ['test-id', 'test-id-2'],
+      { ids: ['test-id', 'test-id-2'] },
       expect.anything(),
       expect.anything()
     );
@@ -327,7 +327,7 @@ describe('BulkAlertAssigneesPanel', () => {
         add: ['user-id-4', 'user-id-3'],
         remove: ['user-id-1', 'user-id-2'],
       },
-      ['test-id', 'test-id'],
+      { ids: ['test-id', 'test-id'] },
       expect.anything(), // An anonymous callback defined in the onSubmit function
       mockedSetIsLoading
     );

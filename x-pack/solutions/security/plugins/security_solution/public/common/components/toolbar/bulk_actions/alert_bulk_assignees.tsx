@@ -11,12 +11,15 @@ import React, { memo, useCallback, useMemo } from 'react';
 import type { TimelineItem } from '@kbn/securitysolution-timeline-common';
 import { ALERT_WORKFLOW_ASSIGNEE_IDS } from '@kbn/rule-data-utils';
 
+import type { AlertAssigneesTarget } from '../../../containers/alert_assignees/api';
 import type { SetAlertAssigneesFunc } from './use_set_alert_assignees';
 import type { AssigneesApplyPanelProps } from '../../assignees/assignees_apply_panel';
 import { AssigneesApplyPanel } from '../../assignees/assignees_apply_panel';
 
 export interface BulkAlertAssigneesPanelComponentProps {
   alertItems: TimelineItem[];
+  /** The alerts to update. Omit it to update the alert items. */
+  target?: AlertAssigneesTarget;
   setIsLoading: (isLoading: boolean) => void;
   refresh?: () => void;
   clearSelection?: () => void;
@@ -25,13 +28,17 @@ export interface BulkAlertAssigneesPanelComponentProps {
 }
 const BulkAlertAssigneesPanelComponent: React.FC<BulkAlertAssigneesPanelComponentProps> = ({
   alertItems,
+  target,
   refresh,
   setIsLoading,
   clearSelection,
   closePopoverMenu,
   onSubmit,
 }) => {
-  const alertIds = useMemo(() => alertItems.map((item) => item._id), [alertItems]);
+  const resolvedTarget = useMemo<AlertAssigneesTarget>(
+    () => target ?? { ids: alertItems.map((item) => item._id) },
+    [alertItems, target]
+  );
   const { assignedUserIds, mixedUserIds } = useMemo(() => {
     const assigneesByAlert = alertItems.map(
       (item) => item.data.find((data) => data.field === ALERT_WORKFLOW_ASSIGNEE_IDS)?.value ?? []
@@ -53,10 +60,10 @@ const BulkAlertAssigneesPanelComponent: React.FC<BulkAlertAssigneesPanelComponen
       closePopoverMenu();
       if (onSubmit) {
         closePopoverMenu();
-        await onSubmit(assignees, alertIds, onSuccess, setIsLoading);
+        await onSubmit(assignees, resolvedTarget, onSuccess, setIsLoading);
       }
     },
-    [alertIds, closePopoverMenu, onSubmit, onSuccess, setIsLoading]
+    [closePopoverMenu, onSubmit, onSuccess, resolvedTarget, setIsLoading]
   );
 
   return (

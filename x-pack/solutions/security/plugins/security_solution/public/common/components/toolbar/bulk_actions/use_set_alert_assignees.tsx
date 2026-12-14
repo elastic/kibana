@@ -9,21 +9,22 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { AlertAssignees } from '../../../../../common/api/detection_engine';
 import { useAppToasts } from '../../../hooks/use_app_toasts';
 import * as i18n from './translations';
+import type { AlertAssigneesTarget } from '../../../containers/alert_assignees/api';
 import { setAlertAssignees } from '../../../containers/alert_assignees/api';
 
 export type SetAlertAssigneesFunc = (
   assignees: AlertAssignees,
-  ids: string[],
+  target: AlertAssigneesTarget,
   onSuccess: () => void,
   setTableLoading: (param: boolean) => void
 ) => Promise<void>;
 export type ReturnSetAlertAssignees = SetAlertAssigneesFunc | null;
 
 /**
- * Update alert assignees by query
+ * Update alert assignees by ids or by query
  *
  * @param assignees to add and/or remove from a batch of alerts
- * @param ids alert ids that will be used to create the update query.
+ * @param target alert ids, or a query matching the alerts to update
  * @param onSuccess a callback function that will be called on successful api response
  * @param setTableLoading a function that sets the alert table in a loading state for bulk actions
  *
@@ -47,12 +48,12 @@ export const useSetAlertAssignees = (): ReturnSetAlertAssignees => {
   );
 
   const onSetAlertAssignees: SetAlertAssigneesFunc = useCallback(
-    async (assignees, ids, onSuccess, setTableLoading) => {
+    async (assignees, target, onSuccess, setTableLoading) => {
       try {
         setTableLoading(true);
         const response = await setAlertAssignees({
           assignees,
-          ids,
+          target,
           signal: abortCtrl.current.signal,
         });
         onSuccess();
