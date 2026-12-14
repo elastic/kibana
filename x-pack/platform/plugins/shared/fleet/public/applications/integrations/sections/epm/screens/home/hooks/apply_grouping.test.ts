@@ -15,13 +15,6 @@ jest.mock('../card_utils', () => ({
   mapToCard: (...args: unknown[]) => mockMapToCard(...args),
 }));
 
-jest.mock('../integration_groups', () => ({
-  INTEGRATION_GROUPS: {
-    nginx: { title: 'Nginx', description: 'Nginx description', icons: [] },
-    redis: { title: 'Redis', description: 'Redis description', icons: [] },
-  },
-}));
-
 const makePackage = (overrides: Record<string, unknown> = {}): PackageListItem =>
   ({
     id: 'test-pkg',
