@@ -142,6 +142,7 @@ describe('ES FLS allowlist cross-repo sync', () => {
       // before user-credentialed queries can read it.
       'executionChain.*',
       'concurrencyGroupKey',
+      'labels',
       'version',
       'stepType',
       'workflowRunId',

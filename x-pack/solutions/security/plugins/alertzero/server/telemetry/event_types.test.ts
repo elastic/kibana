@@ -46,6 +46,7 @@ import { ENDPOINT_ANALYSIS_EVENT_FIXTURES } from '../workers/endpoint_analysis/t
 import { RULE_COVERAGE_EVENT_FIXTURES } from '../workers/rule_coverage/telemetry.fixture';
 import { RULE_TUNING_EVENT_FIXTURES } from '../workers/rule_tuning/telemetry.fixture';
 import { CONTINUOUS_THREAT_HUNT_EVENT_FIXTURES } from '../workers/continuous_threat_hunt/telemetry.fixture';
+import { HUNT_LIBRARY_EVENT_FIXTURES } from '../hunt_library/telemetry.fixture';
 import { registerAlertZeroTelemetryEvents } from './register_telemetry_events';
 
 /** Identity and free-text field names no AlertZero event may declare, at any nesting depth. */
@@ -174,6 +175,7 @@ const FIXTURES: {
   ...RULE_COVERAGE_EVENT_FIXTURES,
   ...CONTINUOUS_THREAT_HUNT_EVENT_FIXTURES,
   ...ENDPOINT_ANALYSIS_EVENT_FIXTURES,
+  ...HUNT_LIBRARY_EVENT_FIXTURES,
 };
 
 const README_PATH = join(__dirname, 'README.md');
@@ -583,6 +585,50 @@ describe('AlertZero telemetry event types', () => {
       expect(() =>
         analytics.reportEvent(ALERTZERO_TELEMETRY_EVENTS.WorkerRunCompleted, payload)
       ).toThrow();
+    });
+  });
+
+  describe('Hunt Library events', () => {
+    const HUNT_EVENTS = [
+      ALERTZERO_TELEMETRY_EVENTS.HuntSessionPreserved,
+      ALERTZERO_TELEMETRY_EVENTS.HuntEvidenceAppended,
+      ALERTZERO_TELEMETRY_EVENTS.HuntContinued,
+      ALERTZERO_TELEMETRY_EVENTS.HuntInvestigationCreated,
+    ] as const;
+
+    const schemaOf = (eventType: string): Record<string, unknown> =>
+      (ALERTZERO_TELEMETRY_EVENT_TYPES.find((opts) => opts.eventType === eventType)?.schema ??
+        {}) as Record<string, unknown>;
+
+    it.each(HUNT_EVENTS.map((eventType) => [eventType]))(
+      '%s carries the hunt id and no query, filter, row or model field',
+      (eventType) => {
+        const fields = Object.keys(schemaOf(eventType));
+
+        expect(fields).toContain('hunt_id');
+        expect(
+          fields.filter((field) =>
+            /query|filter|row|evidence_rows|candidate|summary|rationale|field_value/.test(field)
+          )
+        ).toEqual([]);
+      }
+    );
+
+    it.each(HUNT_EVENTS.map((eventType) => [eventType]))(
+      '%s rejects a payload without a hunt id in dev mode',
+      (eventType) => {
+        const analytics = createAnalytics({ isDev: true, logger: loggerMock.create() });
+        registerAlertZeroTelemetryEvents(analytics);
+        const { hunt_id: _omitted, ...payload } = FIXTURES[eventType];
+
+        expect(() => analytics.reportEvent(eventType, payload)).toThrow();
+      }
+    );
+
+    it('sends only counts alongside the hunt id on a preservation', () => {
+      expect(Object.keys(schemaOf(ALERTZERO_TELEMETRY_EVENTS.HuntSessionPreserved)).sort()).toEqual(
+        ['added_count', 'evidence_count', 'hunt_id']
+      );
     });
   });
 

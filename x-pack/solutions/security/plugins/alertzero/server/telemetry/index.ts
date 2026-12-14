@@ -44,6 +44,13 @@ export type { AlertZeroRuleTuningReviewCompletedPayload } from '../workers/rule_
 export type { AlertZeroRuleCoverageReviewCompletedPayload } from '../workers/rule_coverage/telemetry';
 export type { AlertZeroHuntReportCompletedPayload } from '../workers/continuous_threat_hunt/telemetry';
 export type { AlertZeroEndpointAnalysisCompletedPayload } from '../workers/endpoint_analysis/telemetry';
+export { HUNT_INVESTIGATION_TRIGGERS } from '../hunt_library/telemetry';
+export type {
+  AlertZeroHuntContinuedPayload,
+  AlertZeroHuntEvidencePreservedPayload,
+  AlertZeroHuntInvestigationCreatedPayload,
+  HuntInvestigationTrigger,
+} from '../hunt_library/telemetry';
 export { readTelemetryOptIn } from './read_telemetry_opt_in';
 export { registerAlertZeroTelemetryEvents } from './register_telemetry_events';
 export { createAlertZeroTelemetryReporter, safeReportEvent } from './safe_report_event';
