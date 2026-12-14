@@ -96,8 +96,22 @@ export type {
   AgentBuilderTurnTerminal,
   ConverseStep,
 } from './src/utils/agent_builder_client';
-export { agentBuilderTarget, modelConnectorTarget, customTarget } from './src/conversation/targets';
+export {
+  agentBuilderTarget,
+  modelConnectorTarget,
+  customTarget,
+  createConversationTask,
+  scripted,
+  reactive,
+  buildPromptResponses,
+} from './src/conversation';
 export type {
+  ConversationHooks,
+  ConversationTaskOptions,
+  UserPolicy,
+  UserPolicyContext,
+  UserTurn,
+  PromptPolicy,
   AgentBuilderTargetOptions,
   ModelConnectorTargetOptions,
   CustomTargetOptions,
@@ -110,7 +124,7 @@ export type {
   ConversationTurnResult,
   ConversationTurnUsage,
   StartConversationParams,
-} from './src/conversation/targets';
+} from './src/conversation';
 export type { DefaultEvaluators, EvaluatorKind, ReportDisplayOptions } from './src/types';
 export type { Direction } from '@kbn/evals-common';
 export type { EvaluationCriterion, EvaluationCriterionStructured } from './src/evaluators/criteria';
@@ -120,6 +134,7 @@ export type {
   Example,
   TaskOutput,
   ExperimentTask,
+  ExperimentTaskContext,
   Evaluator,
   EvaluationResult,
   DatasetRunResult,
