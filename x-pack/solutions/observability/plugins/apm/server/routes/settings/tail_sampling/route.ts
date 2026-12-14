@@ -212,13 +212,17 @@ const disableTailSamplingRoute = createApmServerRoute({
 
 /**
  * Development only: switches how the LOCAL control API answers (see LocalControlApiMode), so the
- * failed and pending states can be tried without a real control API. They answer 404 as soon as a
- * real control API is configured, because only the local one can be switched.
+ * failed and pending states can be tried without a real control API. They answer 404 unless
+ * Kibana runs in dev mode, and when a real control API is configured, because only the local one
+ * can be switched.
  */
 async function simulateLocalControlApi(
   resources: APMRouteHandlerResources,
   mode: LocalControlApiMode
-) {
+): Promise<{ mode: LocalControlApiMode }> {
+  if (!resources.isDev) {
+    throw Boom.notFound();
+  }
   await throwNotFoundIfUnavailable(resources);
   const controlApi = getTailSamplingControlApi(resources.logger);
   if (!(controlApi instanceof LocalTailSamplingControlApi)) {
@@ -231,19 +235,22 @@ async function simulateLocalControlApi(
 const simulateOkRoute = createApmServerRoute({
   endpoint: 'POST /internal/tail_sampling/_local_control_api/ok',
   security: { authz: { requiredPrivileges: ['apm', 'apm_settings_write'] } },
-  handler: (resources) => simulateLocalControlApi(resources, 'ok'),
+  handler: (resources): Promise<{ mode: LocalControlApiMode }> =>
+    simulateLocalControlApi(resources, 'ok'),
 });
 
 const simulateFailRoute = createApmServerRoute({
   endpoint: 'POST /internal/tail_sampling/_local_control_api/fail',
   security: { authz: { requiredPrivileges: ['apm', 'apm_settings_write'] } },
-  handler: (resources) => simulateLocalControlApi(resources, 'fail'),
+  handler: (resources): Promise<{ mode: LocalControlApiMode }> =>
+    simulateLocalControlApi(resources, 'fail'),
 });
 
 const simulateSlowRoute = createApmServerRoute({
   endpoint: 'POST /internal/tail_sampling/_local_control_api/slow',
   security: { authz: { requiredPrivileges: ['apm', 'apm_settings_write'] } },
-  handler: (resources) => simulateLocalControlApi(resources, 'slow'),
+  handler: (resources): Promise<{ mode: LocalControlApiMode }> =>
+    simulateLocalControlApi(resources, 'slow'),
 });
 
 export const tailSamplingRouteRepository = {

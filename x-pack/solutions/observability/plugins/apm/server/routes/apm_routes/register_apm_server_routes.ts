@@ -78,6 +78,7 @@ export function registerRoutes({
   ruleDataClient,
   telemetryUsageCounter,
   kibanaVersion,
+  isDev,
 }: {
   core: APMRouteHandlerResources['core'];
   featureFlags: APMRouteHandlerResources['featureFlags'];
@@ -88,6 +89,7 @@ export function registerRoutes({
   ruleDataClient: APMRouteHandlerResources['ruleDataClient'];
   telemetryUsageCounter?: TelemetryUsageCounter;
   kibanaVersion: string;
+  isDev: boolean;
 }) {
   const routes = Object.values(repository);
 
@@ -154,6 +156,7 @@ export function registerRoutes({
             ),
             ruleDataClient,
             kibanaVersion,
+            isDev,
           }).then((value: Record<string, any> | undefined | null) => {
             return {
               aborted: false,
@@ -303,5 +306,7 @@ export interface APMRouteHandlerResources {
   ruleDataClient: IRuleDataClient;
   telemetryUsageCounter?: TelemetryUsageCounter;
   kibanaVersion: string;
+  /** True when Kibana runs in dev mode. Unset counts as false, so development-only routes stay closed. */
+  isDev?: boolean;
   getApmIndices: () => Promise<APMIndices>;
 }

@@ -70,10 +70,11 @@ const stored: TailSamplingToStore = {
 };
 
 function getResources(
-  overrides: { flag?: boolean; body?: unknown } = {}
+  overrides: { flag?: boolean; isDev?: boolean; body?: unknown } = {}
 ): APMRouteHandlerResources {
-  const { flag = true, body } = overrides;
+  const { flag = true, isDev = true, body } = overrides;
   return {
+    isDev,
     context: { core: Promise.resolve({ featureFlags: { getBooleanValue: () => flag } }) },
     logger: loggingSystemMock.createLogger(),
     params: { body },
@@ -380,6 +381,12 @@ describe('tail sampling routes', () => {
 
     it('returns 404 when the feature flag is off', async () => {
       await expect(fail.handler(getResources({ flag: false }))).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+    });
+
+    it('returns 404 when Kibana does not run in dev mode, even with the feature flag on', async () => {
+      await expect(fail.handler(getResources({ isDev: false }))).rejects.toMatchObject({
         output: { statusCode: 404 },
       });
     });
