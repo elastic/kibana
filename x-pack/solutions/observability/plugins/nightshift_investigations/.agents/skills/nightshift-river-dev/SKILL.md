@@ -32,9 +32,9 @@ Stateful (stop the River `elasticsearch` service first, since it starts Elastics
 ```bash
 eval "$(river proxy)"
 river service stop elasticsearch
-pnpm es snapshot --license trial -E xpack.inference.elastic.url=http://127.0.0.1:3002   # terminal 1
+node scripts/es snapshot --license trial -E xpack.inference.elastic.url=http://127.0.0.1:3002   # terminal 1
 KIBANA_EIS_CCM_API_KEY=river-eis-relay node scripts/eis.js                              # once it is green
-grpc_proxy=$RIVER_PROXY_URL pnpm start                                                   # terminal 2
+grpc_proxy=$RIVER_PROXY_URL node scripts/kibana --dev                                     # terminal 2
 node x-pack/solutions/observability/plugins/nightshift_investigations/scripts/setup_local_dev.js --river
 ```
 
@@ -44,9 +44,9 @@ first, they use the same ports):
 ```bash
 eval "$(river proxy)"
 river service stop elasticsearch; river service stop kibana
-pnpm es serverless --projectType observability --productTier complete -E xpack.inference.elastic.url=http://host.docker.internal:3002
+node scripts/es serverless --projectType observability --productTier complete -E xpack.inference.elastic.url=http://host.docker.internal:3002
 KIBANA_EIS_CCM_API_KEY=river-eis-relay node scripts/eis.js
-grpc_proxy=$RIVER_PROXY_URL pnpm start --serverless=oblt --no-base-path --server.publicBaseUrl=http://localhost:5601
+grpc_proxy=$RIVER_PROXY_URL node scripts/kibana --dev --serverless=oblt --no-base-path --server.publicBaseUrl=http://localhost:5601
 node x-pack/solutions/observability/plugins/nightshift_investigations/scripts/setup_local_dev.js --river
 ```
 
@@ -58,6 +58,11 @@ managed block in `config/kibana.dev.yml`, with `xpack.sandbox.ssl.certificate_au
 the proxy's CA bundle, creates the connector with the placeholder, and checks sandbox-api through
 the proxy. It skips the direct ORCA count, which needs the real key. The ORCA URL defaults to the
 evals cluster; override it with `--orca-url`.
+
+Run the node scripts, not `pnpm es` or `pnpm start`. A branch that pins another pnpm version than the one
+in River's image makes the `pnpm` shim download and verify that version, and the verification fails in
+the sandbox because sigstore is not reachable. `node scripts/jest` and `node scripts/type_check` are the
+same kind of call.
 
 ## Order matters
 
@@ -92,6 +97,24 @@ background (`setsid nohup`, logs in `/tmp/stack`), registers EIS, writes the con
 Kibana with `grpc_proxy`, runs `--connector-only`, and waits for
 `/internal/nightshift/investigations/availability` to answer `{"available":true}`. It takes about two
 to three minutes on a warm image. Elasticsearch and Kibana keep running afterwards.
+
+The script passes `--xpack.sandbox.host` and `--xpack.sandbox.port` to Kibana (default
+`sandbox-api.zt.qa.elastic.cloud:443`, overridable with `SANDBOX_API_HOST` and `SANDBOX_API_PORT`),
+so a branch whose config names an older sandbox-api host still works. River's proxy relays only the
+address its control plane is configured for; for any other host the call fails within seconds with
+`14 UNAVAILABLE` while the stack still looks healthy.
+
+It also writes two helpers and ends with a line such as
+`CAPABILITIES: telemetry=yes (/tmp/ebt-events) slack-stub=yes (/tmp/slack-stub)`:
+
+- `/tmp/ebt-events <event-type>...` prints the server-side telemetry events Kibana emitted so far, from
+  the analytics test plugin (`analytics_ftr_helpers`) that the script loads with `--plugin-path` and opts
+  in. Event types are dashed, for example `nightshift-investigation-ended`. Branches that predate the
+  plugin report `telemetry=no`.
+- `/tmp/slack-stub post <text> | messages | calls` drives the Slack stub of the Relay dev container on
+  `:3100` as a user in `#general`, and reads what the Relay posted and which Slack API calls it made. See
+  [Drive the Slack stub](../nightshift-local-dev/SKILL.md#drive-the-slack-stub). Branches that predate the
+  Relay setup report `slack-stub=no`.
 
 ## Run an investigation
 
@@ -129,6 +152,10 @@ agent-browser set viewport 1600 1000
 agent-browser screenshot /tmp/nightshift.png
 ```
 
+To share a screenshot outside the session, run `river artifact upload /tmp/nightshift.png`. It prints
+a public URL (PNG, JPEG, GIF, WebP or Markdown, up to 10 MiB), and anyone with the URL can view the file.
+The sandbox itself cannot open those URLs.
+
 Open an investigation's details flyout by clicking its title in the list, or go to
 `/app/nightshift?investigationId=<id>`.
 
@@ -164,6 +191,9 @@ the foreground of your tool calls: start them with `setsid nohup ... &` and a lo
   `orca-es`.
 - **`Unauthenticated` from sandbox-api:** River has no sandbox-api key for this repository; ask a
   River maintainer.
+- **An investigation fails within seconds with `14 UNAVAILABLE`:** Kibana called a sandbox-api host
+  that River does not relay (`xpack.sandbox.host` and `xpack.sandbox.port`). Use the address in the next
+  item, which `stack_up.sh` passes on the command line.
 - **`host is not allowed` or the call hangs:** River does not list the sandbox-api address for this
   repository, or `grpc_proxy` is not set on Kibana. River's `RIVER_SANDBOX_API_ADDRESS` must be
   exactly `sandbox-api.zt.qa.elastic.cloud:443`.
@@ -183,5 +213,5 @@ the foreground of your tool calls: start them with `setsid nohup ... &` and a lo
   them (`stack_up.sh` does), or stop the process once it has printed the success line.
 - **A health check on `http://localhost:9200` returns an empty reply (serverless):** serverless
   Elasticsearch serves HTTPS. Use `curl -sk -u elastic_serverless:changeme https://localhost:9200/_cluster/health`.
-- **`pnpm es serverless` fails right after an earlier attempt:** containers from the first attempt are
+- **`node scripts/es serverless` fails right after an earlier attempt:** containers from the first attempt are
   still there. Remove them with `docker rm -f $(docker ps -aq)` and start again.
