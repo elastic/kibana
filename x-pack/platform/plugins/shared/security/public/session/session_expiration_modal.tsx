@@ -9,6 +9,7 @@ import {
   EuiButton,
   EuiFlexGroup,
   EuiIcon,
+  EuiLiveAnnouncer,
   EuiModal,
   EuiModalBody,
   EuiModalFooter,
@@ -26,6 +27,7 @@ import { FormattedMessage, FormattedRelativeTime } from '@kbn/i18n-react';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 
 import type { SessionState } from './session_timeout';
+import { useSessionExpirationReminder } from './use_session_expiration_reminder';
 import type { StartServices } from '..';
 import { SESSION_GRACE_PERIOD_MS } from '../../common/constants';
 
@@ -42,6 +44,7 @@ export const SessionExpirationModal: FunctionComponent<SessionExpirationModalPro
 }) => {
   const state = useObservable(sessionState$);
   const [{ loading }, extend] = useAsyncFn(onExtend);
+  const reminder = useSessionExpirationReminder(state);
 
   if (!state || !state.expiresInMs) {
     return null;
@@ -53,8 +56,8 @@ export const SessionExpirationModal: FunctionComponent<SessionExpirationModalPro
     <EuiModal
       onClose={onClose}
       initialFocus="[data-test-subj=session-expiration-extend-button]"
-      role="dialog"
       aria-labelledby="session-expiration-modal-title"
+      aria-describedby="session-expiration-modal-body"
     >
       <EuiModalHeader>
         <EuiModalHeaderTitle id="session-expiration-modal-title">
@@ -72,13 +75,25 @@ export const SessionExpirationModal: FunctionComponent<SessionExpirationModalPro
       </EuiModalHeader>
 
       <EuiModalBody>
-        <FormattedMessage
-          id="xpack.security.sessionExpirationModal.body"
-          defaultMessage="You will be logged out {timeout}. Please save your work and log in again."
-          values={{
-            timeout: <FormattedRelativeTime value={timeoutSeconds} updateIntervalInSeconds={1} />,
-          }}
-        />
+        <p id="session-expiration-modal-body">
+          <FormattedMessage
+            id="xpack.security.sessionExpirationModal.body"
+            defaultMessage="You will be logged out {timeout}. Please save your work and log in again."
+            values={{
+              timeout: <FormattedRelativeTime value={timeoutSeconds} updateIntervalInSeconds={1} />,
+            }}
+          />
+        </p>
+        {/* VoiceOver ignores live regions outside an open modal, so announce from inside it. */}
+        <EuiLiveAnnouncer clearAfterMs={10000} data-test-subj="session-expiration-modal-reminder">
+          {reminder
+            ? i18n.translate('xpack.security.sessionExpirationModal.reminder', {
+                defaultMessage:
+                  'Session timeout. You will be logged out in {seconds, plural, =60 {1 minute} one {# second} other {# seconds}}. Select "Stay logged in" to keep working.',
+                values: { seconds: reminder },
+              })
+            : ''}
+        </EuiLiveAnnouncer>
       </EuiModalBody>
 
       <EuiModalFooter>
