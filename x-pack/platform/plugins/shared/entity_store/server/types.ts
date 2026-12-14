@@ -33,6 +33,7 @@ import type { SpacesPluginSetup, SpacesPluginStart } from '@kbn/spaces-plugin/se
 import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type { ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
+import type { WorkflowsClient } from '@kbn/workflows/server';
 import type { AssetManagerClient } from './domain/asset_manager';
 import type {
   EntityMaintainersClient,
@@ -48,6 +49,7 @@ import type { RelationshipsClient } from './domain/relationships';
 import type { ResolutionClient } from './domain/resolution';
 import type { ResolutionRulesClient } from './domain/resolution/rules';
 import type { CustomResolutionRulesClient } from './domain/resolution/rules';
+import type { EntityStoreManagedWorkflowsClient } from './workflow/managed/install_relationship_workflows';
 import type { RegisterEntityMaintainerConfig } from './tasks/entity_maintainers/types';
 import type { TelemetryReporter } from './telemetry/events';
 import type {
@@ -94,6 +96,13 @@ export interface EntityStoreApiRequestHandlerContext {
   security: SecurityPluginStart;
   namespace: string;
   analytics: TelemetryReporter;
+  isServerless: boolean;
+  /** Whether the deployment has service accounts (`xpack.security.serviceAccounts.enabled`). */
+  areServiceAccountsEnabled: () => boolean;
+  /** The Workflows client of the request, which installs workflows bound to a service account. */
+  getWorkflowsClient: () => Promise<WorkflowsClient>;
+  /** The requestless client that reads the managed workflows this plugin owns. */
+  getManagedWorkflowsClient: () => Promise<EntityStoreManagedWorkflowsClient>;
 }
 
 export type EntityStoreRequestHandlerContext = CustomRequestHandlerContext<{

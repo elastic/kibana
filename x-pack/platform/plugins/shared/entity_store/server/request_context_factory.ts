@@ -31,6 +31,7 @@ import { ResolutionRulesClient } from './domain/resolution/rules';
 import { CustomResolutionRulesClient } from './domain/resolution/rules';
 import type { TelemetryReporter } from './telemetry/events';
 import { createWorkflowTriggerEmitter } from './workflow/create_workflow_trigger_emitter';
+import { PLUGIN_ID } from '../common';
 
 interface EntityStoreApiRequestHandlerContextDeps {
   coreSetup: EntityStoreCoreSetup;
@@ -185,5 +186,10 @@ export async function createRequestHandlerContext({
     security: startPlugins.security,
     namespace,
     analytics,
+    isServerless,
+    areServiceAccountsEnabled: () => coreStart.security.serviceAccounts.isEnabled(),
+    getWorkflowsClient: () => startPlugins.workflowsExtensions.getClient(request),
+    getManagedWorkflowsClient: () =>
+      startPlugins.workflowsExtensions.initManagedWorkflowsClient(PLUGIN_ID),
   };
 }

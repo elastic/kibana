@@ -110,7 +110,8 @@ export class EntityStorePlugin implements Plugin<
 
     registerTasks(plugins.taskManager, this.logger, core, this.isServerless);
     registerTriggers(plugins.workflowsExtensions);
-    registerSteps(plugins.workflowsExtensions, core);
+    registerSteps(plugins.workflowsExtensions, core, this.logger);
+    plugins.workflowsExtensions.registerManagedWorkflowOwner(PLUGIN_ID);
     this.logger.debug('Registering routes');
     registerRoutes(router);
 
@@ -174,6 +175,15 @@ export class EntityStorePlugin implements Plugin<
         `Failed to schedule latest index mappings migration: ${getErrorMessage(error)}`
       );
     });
+
+    plugins.workflowsExtensions
+      .initManagedWorkflowsClient(PLUGIN_ID)
+      .then((managedWorkflowsClient) => managedWorkflowsClient.ready())
+      .catch((error) => {
+        this.logger.error(
+          `Failed to upgrade the installed managed workflows: ${getErrorMessage(error)}`
+        );
+      });
 
     subscribeToDualProcessFlag({
       coreStart: core,
