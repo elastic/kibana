@@ -37,7 +37,7 @@ describe('useSpaceItems', () => {
       createSpace({ id: 'beta', name: 'Beta' }),
     ];
 
-    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpaceId: 'beta' }));
+    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpace: spaces[1] }));
 
     expect(result.current.spaceItems).toHaveLength(2);
     expect(result.current.spaceItems[0]).toMatchObject({ id: 'alpha', name: 'Alpha' });
@@ -45,27 +45,30 @@ describe('useSpaceItems', () => {
     expect(result.current.activeSpaceItem).toMatchObject({ id: 'beta', name: 'Beta' });
   });
 
-  it('has no active space item when the active space is unknown or not set', () => {
+  it('has no active space item when activeSpace is null', () => {
     const spaces = [createSpace({ id: 'alpha' })];
 
-    const unknown = renderHook(() => useSpaceItems({ spaces, activeSpaceId: 'missing' }));
-    expect(unknown.result.current.activeSpaceItem).toBeUndefined();
-
-    const unset = renderHook(() => useSpaceItems({ spaces, activeSpaceId: null }));
-    expect(unset.result.current.activeSpaceItem).toBeUndefined();
+    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpace: null }));
+    expect(result.current.activeSpaceItem).toBeUndefined();
   });
 
-  it('returns no items while spaces are not loaded', () => {
-    const { result } = renderHook(() => useSpaceItems({ activeSpaceId: 'alpha' }));
+  it('falls back to activeSpace while spaces are not loaded', () => {
+    const activeSpace = createSpace({ id: 'alpha', name: 'Alpha', solution: 'security' });
+    const { result } = renderHook(() => useSpaceItems({ activeSpace }));
 
     expect(result.current.spaceItems).toEqual([]);
-    expect(result.current.activeSpaceItem).toBeUndefined();
+    expect(result.current.activeSpaceItem).toMatchObject({
+      id: 'alpha',
+      name: 'Alpha',
+      solution: 'Security',
+      solutionIcon: 'logoSecurity',
+    });
   });
 
   it('derives the solution label and icon from the space solution', () => {
     const spaces = [createSpace({ id: 'sec', name: 'Security', solution: 'security' })];
 
-    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpaceId: 'sec' }));
+    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpace: spaces[0] }));
 
     expect(result.current.spaceItems[0].solution).toBe('Security');
     expect(result.current.spaceItems[0].solutionIcon).toBe('logoSecurity');
@@ -78,7 +81,7 @@ describe('useSpaceItems', () => {
   it('falls back to the classic solution when the space has none', () => {
     const spaces = [createSpace({ id: 'plain', name: 'Plain' })];
 
-    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpaceId: 'plain' }));
+    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpace: spaces[0] }));
 
     expect(result.current.spaceItems[0].solution).toBe('Classic');
     expect(result.current.spaceItems[0].solutionIcon).toBe('logoElasticStack');
@@ -87,7 +90,7 @@ describe('useSpaceItems', () => {
   it('always provides a badge; showing it is up to the context switcher', () => {
     const spaces = [createSpace({ id: 'sec', solution: 'security' })];
 
-    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpaceId: 'sec' }));
+    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpace: spaces[0] }));
 
     expect(result.current.spaceItems[0].badge).toBeDefined();
   });
@@ -101,7 +104,7 @@ describe('useSpaceItems', () => {
     const { result } = renderHook(() =>
       useSpaceItems({
         spaces,
-        activeSpaceId: 'a',
+        activeSpace: spaces[0],
         isServerless: true,
         serverlessProjectType: 'security',
       })
@@ -118,7 +121,7 @@ describe('useSpaceItems', () => {
     const spaces = [createSpace({ id: 'a', name: 'A', solution: 'oblt' })];
 
     const { result } = renderHook(() =>
-      useSpaceItems({ spaces, activeSpaceId: 'a', isServerless: true })
+      useSpaceItems({ spaces, activeSpace: spaces[0], isServerless: true })
     );
 
     expect(result.current.spaceItems[0].solution).toBe('Observability');
@@ -128,7 +131,7 @@ describe('useSpaceItems', () => {
     const spaces = [createSpace({ id: 'a', name: 'A', solution: 'oblt' })];
 
     const { result } = renderHook(() =>
-      useSpaceItems({ spaces, activeSpaceId: 'a', serverlessProjectType: 'security' })
+      useSpaceItems({ spaces, activeSpace: spaces[0], serverlessProjectType: 'security' })
     );
 
     expect(result.current.spaceItems[0].solution).toBe('Observability');
@@ -141,7 +144,7 @@ describe('useSpaceItems', () => {
       (props: { serverlessProjectType: 'security' | 'observability' }) =>
         useSpaceItems({
           spaces,
-          activeSpaceId: 'a',
+          activeSpace: spaces[0],
           isServerless: true,
           serverlessProjectType: props.serverlessProjectType,
         }),

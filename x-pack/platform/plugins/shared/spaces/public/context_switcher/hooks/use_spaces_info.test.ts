@@ -92,7 +92,7 @@ describe('useSpacesInfo', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.activeSpaceId).toBe(spaceB.id);
+      expect(result.current.activeSpace).toEqual(spaceB);
       expect(result.current.spaces).toEqual([spaceA, spaceB]);
     });
 
@@ -122,7 +122,7 @@ describe('useSpacesInfo', () => {
       activeSpace$.next(spaceA);
     });
 
-    expect(result.current.activeSpaceId).toBe(spaceA.id);
+    expect(result.current.activeSpace).toEqual(spaceA);
     expect(result.current.spaces).toBe(previousSpaces);
     expect(spacesManager.getSpaces).toHaveBeenCalledTimes(1);
   });
@@ -149,7 +149,7 @@ describe('useSpacesInfo', () => {
       activeSpace$.next(spaceA);
     });
 
-    expect(result.current.activeSpaceId).toBe(spaceA.id);
+    expect(result.current.activeSpace).toEqual(spaceA);
     expect(result.current.spaces).toBeUndefined();
     expect(result.current.isLoading).toBe(true);
     expect(spacesManager.getSpaces).toHaveBeenCalledTimes(1);
@@ -165,5 +165,41 @@ describe('useSpacesInfo', () => {
     });
 
     expect(spacesManager.getSpaces).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps isLoading false during background refetches once spaces are cached', async () => {
+    const spaceA = createSpace({ id: 'alpha', name: 'Alpha' });
+    const spaceB = createSpace({ id: 'beta', name: 'Beta' });
+
+    let resolveRefetch!: (spaces: Space[]) => void;
+    const refetchPromise = new Promise<Space[]>((resolve) => {
+      resolveRefetch = resolve;
+    });
+
+    const spacesManager = spacesManagerMock.create();
+    spacesManager.getSpaces.mockResolvedValueOnce([spaceA]).mockReturnValueOnce(refetchPromise);
+
+    const { result } = renderHookWithQueryClient(() => useSpacesInfo(spacesManager));
+
+    await waitFor(() => {
+      expect(result.current.spaces).toEqual([spaceA]);
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    let refetchCall!: Promise<unknown>;
+    act(() => {
+      refetchCall = result.current.refetch();
+    });
+
+    expect(result.current.isLoading).toBe(false);
+
+    await act(async () => {
+      resolveRefetch([spaceA, spaceB]);
+      await refetchCall;
+    });
+
+    await waitFor(() => {
+      expect(result.current.spaces).toEqual([spaceA, spaceB]);
+    });
   });
 });

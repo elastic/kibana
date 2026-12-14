@@ -23,7 +23,6 @@ import {
   useSpaceItems,
   useSpacesInfo,
 } from './hooks';
-import type { Space } from '../../common';
 import { ENTER_SPACE_PATH, SPACE_SEARCH_COUNT_THRESHOLD } from '../../common';
 import type { SpacesManager } from '../spaces_manager';
 
@@ -56,10 +55,10 @@ const ContextSwitcherInner = ({
   isServerless,
   allowSolutionVisibility: allowSpaceSolutionVisibility,
 }: ContextSwitcherComponentProps) => {
-  const { spaces, isLoading, activeSpaceId, refetch } = useSpacesInfo(spacesManager);
+  const { spaces, isLoading, activeSpace, refetch } = useSpacesInfo(spacesManager);
 
   const { spaceItems, activeSpaceItem } = useSpaceItems({
-    activeSpaceId,
+    activeSpace,
     isServerless,
     serverlessProjectType: isServerless ? cloud?.serverless.projectType : undefined,
     spaces,
@@ -75,8 +74,7 @@ const ContextSwitcherInner = ({
     application: core.application,
     cloud,
     isServerless,
-    activeSpaceSolution: spaces?.find((space) => space.id === activeSpaceId)
-      ?.solution as Space['solution'],
+    activeSpaceSolution: activeSpace?.solution,
   });
 
   const managementActions = useManagementActions({
