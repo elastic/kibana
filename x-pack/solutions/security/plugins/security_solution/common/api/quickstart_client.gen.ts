@@ -680,9 +680,9 @@ Requires the **Timeline and Notes** write privilege (`notes_write`).
     this.log.info(`${new Date().toISOString()} Calling API BulkCreateAlertNotes`);
     return this.kbnClient
       .request<BulkCreateAlertNotesResponse>({
-        path: '/internal/notes/alerts/_bulk_create',
+        path: '/api/note/alerts/_bulk_create',
         headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
         },
         method: 'POST',
         body: props.body,

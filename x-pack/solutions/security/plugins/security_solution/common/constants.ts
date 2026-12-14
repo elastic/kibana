@@ -412,7 +412,7 @@ export const TIMELINE_PREPACKAGED_URL = `${TIMELINE_URL}/_prepackaged` as const;
 export const TIMELINE_COPY_URL = `${TIMELINE_URL}/_copy` as const;
 
 export const NOTE_URL = '/api/note' as const;
-export const BULK_CREATE_ALERT_NOTES_URL = '/internal/notes/alerts/_bulk_create' as const;
+export const BULK_CREATE_ALERT_NOTES_URL = '/api/note/alerts/_bulk_create' as const;
 export const PINNED_EVENT_URL = '/api/pinned_event' as const;
 
 /**

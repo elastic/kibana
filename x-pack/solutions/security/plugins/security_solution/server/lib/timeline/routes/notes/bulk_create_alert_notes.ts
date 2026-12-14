@@ -54,14 +54,20 @@ export const bulkCreateAlertNotesRoute = (
           requiredPrivileges: ['notes_write'],
         },
       },
-      access: 'internal',
+      access: 'public',
+      options: {
+        availability: {
+          since: '9.7.0',
+          stability: 'experimental',
+        },
+      },
     })
     .addVersion(
       {
         validate: {
           request: { body: buildRouteValidationWithZod(BulkCreateAlertNotesRequestBody) },
         },
-        version: '1',
+        version: '2023-10-31',
       },
       async (
         context,

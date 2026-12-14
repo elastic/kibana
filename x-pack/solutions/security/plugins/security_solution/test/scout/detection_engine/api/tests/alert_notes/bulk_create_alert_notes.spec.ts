@@ -21,7 +21,7 @@ interface BulkCreateResponse {
   errors: Array<{ alert_id: string; message: string; status_code: number }>;
 }
 
-const INTERNAL_HEADERS = { ...PUBLIC_HEADERS, 'elastic-api-version': '1' };
+const API_HEADERS = { ...PUBLIC_HEADERS, 'elastic-api-version': '2023-10-31' };
 
 const ALERTS_ALIAS = '.alerts-security.alerts-default';
 
@@ -47,7 +47,7 @@ const headersFor = async (
   role: KibanaRole
 ): Promise<Record<string, string>> => {
   const { cookieHeader } = await samlAuth.asInteractiveUser(role);
-  return { ...cookieHeader, ...INTERNAL_HEADERS };
+  return { ...cookieHeader, ...API_HEADERS };
 };
 
 const SEED_INDEX = '.internal.alerts-security.alerts-default-000001';

@@ -138,12 +138,12 @@ Requires the **Timeline and Notes** write privilege (`notes_write`).
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, BulkCreateAlertNotesResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/internal/notes/alerts/_bulk_create`;
+    const path = `${basePath}/api/note/alerts/_bulk_create`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, BulkCreateAlertNotesResponse>>(path, {
       headers: {
         'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
         [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
         ...options.headers,
       },

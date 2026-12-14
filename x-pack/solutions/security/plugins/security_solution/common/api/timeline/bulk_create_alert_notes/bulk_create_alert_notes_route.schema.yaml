@@ -1,15 +1,17 @@
 openapi: 3.0.0
 info:
   title: Elastic Security - Timeline - Bulk create alert notes API
-  version: '1'
+  version: '2023-10-31'
 paths:
-  /internal/notes/alerts/_bulk_create:
+  /api/note/alerts/_bulk_create:
     post:
       x-labels: [serverless, ess]
-      x-internal: true
       x-codegen-enabled: true
+      x-state: Technical Preview; added in 9.7.0
       operationId: BulkCreateAlertNotes
       summary: Add notes to many alerts
+      tags:
+        - access:securitySolution
       description: |
         Creates one independent note on each listed alert. Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
         An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.

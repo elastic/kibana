@@ -59,9 +59,9 @@ Requires the **Timeline and Notes** write privilege (`notes_write`).
       */
   bulkCreateAlertNotes(props: BulkCreateAlertNotesProps, kibanaSpace: string = 'default') {
     return supertest
-      .post(getRouteUrlForSpace('/internal/notes/alerts/_bulk_create', kibanaSpace))
+      .post(getRouteUrlForSpace('/api/note/alerts/_bulk_create', kibanaSpace))
       .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .send(props.body as object);
   },
