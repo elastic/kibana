@@ -8,12 +8,12 @@
 import type { HttpSetup, IHttpFetchError, ResponseErrorBody } from '@kbn/core/public';
 import type { IExecutionLog, IExecutionLogResult } from '@kbn/alerting-plugin/common';
 import { INTERNAL_BASE_ALERTING_API_PATH } from '@kbn/alerting-plugin/common';
-import datemath from '@kbn/datemath';
 import type { QueryObserverResult, RefetchOptions, RefetchQueryFilters } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import { useCallback, useRef } from 'react';
 
 import { useAppToasts } from '../../../../../../../common/hooks/use_app_toasts';
+import { getParsedDate } from '../../../../../utils/get_parsed_date';
 import * as i18n from './translations';
 
 type ServerError = IHttpFetchError<ResponseErrorBody>;
@@ -41,14 +41,6 @@ interface UseGetScheduleExecutionLogs {
   ) => Promise<QueryObserverResult<IExecutionLog[], unknown>>;
   status: 'error' | 'idle' | 'loading' | 'success';
 }
-
-const getParsedDate = (date: string, roundUp = false): string => {
-  if (date.includes('now')) {
-    return datemath.parse(date, { roundUp })?.toISOString() ?? date;
-  }
-
-  return date;
-};
 
 /**
  * Fetches the Alerting Framework execution log for a schedule's rule. This
