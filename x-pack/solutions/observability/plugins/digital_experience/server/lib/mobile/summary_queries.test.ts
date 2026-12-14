@@ -404,9 +404,7 @@ describe('mobile summaries queries', () => {
       count: 'COUNT(*)',
     }).toRequest();
 
-    expect(query).toContain(
-      'CONCAT(`os.name`, " ", MV_FIRST(SPLIT(`os.version`, ".")))'
-    );
+    expect(query).toContain('CONCAT(`os.name`, " ", MV_FIRST(SPLIT(`os.version`, ".")))');
   });
 
   it('lists no OS version without a numeric major, which would read back as another OS name', () => {
