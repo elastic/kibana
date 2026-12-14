@@ -220,6 +220,14 @@ const NEGATED_LEGITIMACY_CUE = new RegExp(
   'i'
 );
 /**
+ * Missing knowledge about the incident itself, even when it names a party: "if the root cause is
+ * not known to the team" waits on nothing about the entity's legitimacy.
+ */
+const MISSING_INCIDENT_KNOWLEDGE = new RegExp(
+  `\\bif\\s+(?:the|its|their)\\s+(?:root\\s+)?(?:cause|scope|impact|origin|extent|reason|motive|intent|purpose|severity|timeline|(?:attack\\s+)?vector)\\s+(?:is|are|was|were)(?:\\s+not|n't)\\s+known\\b`,
+  'i'
+);
+/**
  * "unless" reverses a finding: "Disable the key unless the activity proves illegitimate" advises
  * disabling when nothing is found. Only "unless the owner confirms" waits on a verification.
  */
@@ -399,7 +407,7 @@ const isCue = (clause: string, previousSentence: string): boolean =>
   (VERIFICATION_CUE.test(clause) && !UNLESS_FINDING.test(clause)) ||
   JUDGEMENT_CUE.test(clause) ||
   ADJECTIVE_CUE.test(clause) ||
-  NEGATED_LEGITIMACY_CUE.test(clause) ||
+  (NEGATED_LEGITIMACY_CUE.test(clause) && !MISSING_INCIDENT_KNOWLEDGE.test(clause)) ||
   SHOULD_PROVE_CUE.test(clause) ||
   isAnaphoricCue(clause, previousSentence);
 

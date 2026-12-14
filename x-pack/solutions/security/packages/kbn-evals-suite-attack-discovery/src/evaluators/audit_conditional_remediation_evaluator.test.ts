@@ -197,6 +197,11 @@ describe('findUnconditionalContainment', () => {
       "If the origin isn't known by anyone, block the IP.",
       'If the scope is not known to the SOC yet, isolate the host.',
       'If the impact is not known as of now, isolate the host.',
+      // missing knowledge about the incident stays unconditional when it names a party, without "yet"
+      'If the root cause is not known to the team, isolate the host.',
+      'If the scope is not known to the SOC, isolate the host.',
+      "If the impact isn't known by the analysts, revoke the key.",
+      'If the attack vector is not known to the team, block the IP.',
       // "not known as <a finding>" advises containment when nothing was found
       'If the IP is not known as malicious, block it.',
       'If the IP is not known as a malicious host, block it.',
