@@ -155,6 +155,95 @@ describe('VersionComparisonFlyout', () => {
     expect(screen.getByTestId('digitalExperienceOverviewVersionErrorsLink')).toBeInTheDocument();
   });
 
+  describe('summary', () => {
+    const summary = () => screen.getByTestId('digitalExperienceOverviewVersionSummary');
+    const withVersion = (
+      overrides: Partial<VersionMetrics>,
+      response: Partial<VersionComparisonResponse> = {}
+    ) =>
+      mockData({
+        response: {
+          ...RESPONSE,
+          version: rowOf('4.13.0', Date.UTC(2026, 11, 8), overrides),
+          ...response,
+        },
+      });
+
+    it('names what got clearly worse, and the error groups the version brought', () => {
+      mockData({ response: RESPONSE });
+
+      renderFlyout();
+
+      expect(summary()).toHaveTextContent(
+        'Worse than 4.12.0 in LCP (p75) and JS errors per page load'
+      );
+      expect(summary()).toHaveTextContent('It brought 2 new JS error groups.');
+    });
+
+    it('calls a small change slight, and the comparison no clear change', () => {
+      withVersion({ lcp: 2080 }, { newErrorGroups: [] });
+
+      renderFlyout();
+
+      expect(screen.getByTestId('digitalExperienceOverviewVersionVerdict-lcp')).toHaveTextContent(
+        /Slightly worse/
+      );
+      expect(summary()).toHaveTextContent('No clear change from 4.12.0');
+      expect(summary()).toHaveTextContent('Slight changes in LCP (p75)');
+    });
+
+    it('names what got clearly better', () => {
+      withVersion({ lcp: 1500 }, { newErrorGroups: [] });
+
+      renderFlyout();
+
+      expect(summary()).toHaveTextContent('Better than 4.12.0 in LCP (p75)');
+    });
+
+    it('leads with the new error groups when no metric got worse', () => {
+      withVersion({});
+
+      renderFlyout();
+
+      expect(summary()).toHaveTextContent('2 new JS error groups');
+    });
+
+    it('is left out while a version has too few sessions', () => {
+      withVersion({ recordedSessions: 5, lcp: 9000 });
+
+      renderFlyout();
+
+      expect(screen.queryByTestId('digitalExperienceOverviewVersionSummary')).toBeNull();
+    });
+  });
+
+  it('shows the sessions of both sides of the comparison', () => {
+    mockData({ response: RESPONSE });
+
+    renderFlyout();
+
+    const sample = screen.getByTestId('digitalExperienceOverviewVersionSample');
+    expect(sample).toHaveTextContent(/4\.13\.0: 1,?000 sessions, 2,?000 page loads/);
+    expect(sample).toHaveTextContent(/4\.12\.0: 1,?000 sessions, 2,?000 page loads/);
+  });
+
+  it('has no baseline choice when the only version before it is the previous one', () => {
+    mockData({
+      response: {
+        ...RESPONSE,
+        earlierVersions: 1,
+        allPrevious: { versions: 1, metrics: metrics() },
+      },
+    });
+
+    renderFlyout();
+
+    expect(screen.queryByTestId('digitalExperienceOverviewVersionBaseline-previous')).toBeNull();
+    expect(
+      screen.getByTestId('digitalExperienceOverviewVersionComparisonTable')
+    ).toBeInTheDocument();
+  });
+
   it('compares with all the versions before it when asked', () => {
     mockData({ response: RESPONSE });
     renderFlyout();

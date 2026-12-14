@@ -6,7 +6,7 @@
  */
 
 import { getDirection, type ChangeVerdict } from './change_direction';
-import type { ChangeUnit } from './negligible_change';
+import { isBelow, type ChangeUnit } from './negligible_change';
 import { isRolloutAfter } from './release_markers';
 import { TOP_ROWS } from './top_rows';
 import type { VersionMetrics } from './types/versions';
@@ -121,6 +121,19 @@ export const VERSION_METRIC_CHANGE_UNITS: Record<VersionComparedMetric, ChangeUn
   failedHttpRatio: 'percentagePoints',
 };
 
+/**
+ * Below this relative change, a change called better or worse reads as slight: a p75 or a rate over a
+ * few hundred sessions moves about this much by chance.
+ */
+export const SLIGHT_RELATIVE_CHANGE = 0.05;
+/** The same for a share, in percentage points. */
+export const SLIGHT_PERCENTAGE_POINTS = 1;
+
+const isSlightChange = (value: number, baseline: number, unit: ChangeUnit): boolean =>
+  unit === 'percentagePoints'
+    ? isBelow((value - baseline) * 100, SLIGHT_PERCENTAGE_POINTS)
+    : baseline !== 0 && isBelow((value - baseline) / baseline, SLIGHT_RELATIVE_CHANGE);
+
 /** JS errors per page load; `null` without a page load. */
 export const jsErrorsPerLoadOf = ({ jsErrors, pageLoads }: VersionMetrics): number | null =>
   pageLoads > 0 ? jsErrors / pageLoads : null;
@@ -156,6 +169,8 @@ export interface VersionMetricComparison {
   /** `value - baseline`, `null` when either is missing. */
   delta: number | null;
   verdict: VersionVerdict;
+  /** A better or worse change under `SLIGHT_RELATIVE_CHANGE` (`SLIGHT_PERCENTAGE_POINTS` for shares). */
+  isSlight: boolean;
 }
 
 const verdictOf = (
@@ -182,12 +197,41 @@ export const compareVersionMetrics = (
   return VERSION_COMPARED_METRICS.map((metric) => {
     const value = metricValueOf(selected, metric);
     const baselineValue = metricValueOf(baseline, metric);
+    const verdict = verdictOf(metric, value, baselineValue, hasEnoughSessions);
     return {
       metric,
       value,
       baseline: baselineValue,
       delta: value !== null && baselineValue !== null ? value - baselineValue : null,
-      verdict: verdictOf(metric, value, baselineValue, hasEnoughSessions),
+      verdict,
+      isSlight:
+        (verdict === 'better' || verdict === 'worse') &&
+        value !== null &&
+        baselineValue !== null &&
+        isSlightChange(value, baselineValue, VERSION_METRIC_CHANGE_UNITS[metric]),
     };
   });
+};
+
+/** The metrics a comparison calls clearly worse, clearly better or slightly changed. */
+export interface VersionComparisonSummary {
+  worse: VersionComparedMetric[];
+  better: VersionComparedMetric[];
+  slight: VersionComparedMetric[];
+  /** False when no metric has a verdict, e.g. with too few sessions. */
+  hasVerdict: boolean;
+}
+
+/** What a comparison says at a glance: the metrics that clearly got worse or better. */
+export const summarizeVersionComparison = (
+  comparisons: readonly VersionMetricComparison[]
+): VersionComparisonSummary => {
+  const metricsWhere = (matches: (comparison: VersionMetricComparison) => boolean) =>
+    comparisons.filter(matches).map(({ metric }) => metric);
+  return {
+    worse: metricsWhere(({ verdict, isSlight }) => verdict === 'worse' && !isSlight),
+    better: metricsWhere(({ verdict, isSlight }) => verdict === 'better' && !isSlight),
+    slight: metricsWhere(({ isSlight }) => isSlight),
+    hasVerdict: comparisons.some(({ verdict }) => verdict !== 'unknown'),
+  };
 };

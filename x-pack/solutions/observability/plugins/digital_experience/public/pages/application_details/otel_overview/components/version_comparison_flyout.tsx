@@ -26,7 +26,7 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { KbnInfoCallout, KbnSuccessCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import type { OverviewSearchParams } from '../../../../../common/overview_filters';
 import type {
   NewErrorGroup,
@@ -35,7 +35,10 @@ import type {
 } from '../../../../../common/types/versions';
 import {
   MIN_VERSION_SESSIONS,
+  SLIGHT_RELATIVE_CHANGE,
   compareVersionMetrics,
+  summarizeVersionComparison,
+  type VersionComparedMetric,
   type VersionMetricComparison,
   type VersionVerdict,
 } from '../../../../../common/versions';
@@ -156,6 +159,21 @@ const VERDICT_BADGES: Partial<Record<VersionVerdict, { color: string; label: str
   },
 };
 
+const SLIGHT_BADGES: Partial<Record<VersionVerdict, { color: string; label: string }>> = {
+  better: {
+    color: 'default',
+    label: i18n.translate('xpack.digitalExperience.overview.versions.verdict.slightlyBetter', {
+      defaultMessage: 'Slightly better',
+    }),
+  },
+  worse: {
+    color: 'default',
+    label: i18n.translate('xpack.digitalExperience.overview.versions.verdict.slightlyWorse', {
+      defaultMessage: 'Slightly worse',
+    }),
+  },
+};
+
 const titleLabel = (version: string) =>
   i18n.translate('xpack.digitalExperience.overview.versions.comparison.title', {
     defaultMessage: 'Version {version}',
@@ -192,11 +210,76 @@ const lowSampleBody = (selected: number, baseline: number) =>
     values: { min: MIN_VERSION_SESSIONS, selected, baseline },
   });
 
-const sampleLabel = (sessions: number, pageLoads: number) =>
+const sampleLabel = (name: string, sessions: number, pageLoads: number) =>
   i18n.translate('xpack.digitalExperience.overview.versions.comparison.sample', {
-    defaultMessage: '{sessions} sessions, {pageLoads} page loads',
-    values: { sessions, pageLoads },
+    defaultMessage: '{name}: {sessions} sessions, {pageLoads} page loads',
+    values: { name, sessions, pageLoads },
   });
+
+/** The metrics as one list, `LCP (p75) and INP (p75)`. */
+const metricList = (metrics: readonly VersionComparedMetric[]) =>
+  new Intl.ListFormat(i18n.getLocale(), { type: 'conjunction' }).format(
+    metrics.map((metric) => VERSION_METRIC_LABELS[metric])
+  );
+
+const worseTitle = (baseline: string, metrics: readonly VersionComparedMetric[]) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.summary.worse', {
+    defaultMessage: 'Worse than {baseline} in {metrics}',
+    values: { baseline, metrics: metricList(metrics) },
+  });
+
+const betterTitle = (baseline: string, metrics: readonly VersionComparedMetric[]) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.summary.better', {
+    defaultMessage: 'Better than {baseline} in {metrics}',
+    values: { baseline, metrics: metricList(metrics) },
+  });
+
+const betterText = (metrics: readonly VersionComparedMetric[]) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.summary.betterText', {
+    defaultMessage: 'Better in {metrics}.',
+    values: { metrics: metricList(metrics) },
+  });
+
+const noChangeTitle = (baseline: string) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.summary.noChange', {
+    defaultMessage: 'No clear change from {baseline}',
+    values: { baseline },
+  });
+
+const newGroupsTitle = (count: number, hasMore: boolean) =>
+  hasMore
+    ? i18n.translate('xpack.digitalExperience.overview.versions.summary.manyNewGroupsTitle', {
+        defaultMessage: 'More than {count} new JS error groups',
+        values: { count },
+      })
+    : i18n.translate('xpack.digitalExperience.overview.versions.summary.newGroupsTitle', {
+        defaultMessage: '{count, plural, one {# new JS error group} other {# new JS error groups}}',
+        values: { count },
+      });
+
+const newGroupsText = (count: number, hasMore: boolean) =>
+  hasMore
+    ? i18n.translate('xpack.digitalExperience.overview.versions.summary.manyNewGroupsText', {
+        defaultMessage: 'It brought more than {count} new JS error groups.',
+        values: { count },
+      })
+    : i18n.translate('xpack.digitalExperience.overview.versions.summary.newGroupsText', {
+        defaultMessage:
+          'It brought {count, plural, one {# new JS error group} other {# new JS error groups}}.',
+        values: { count },
+      });
+
+const slightText = (metrics: readonly VersionComparedMetric[]) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.summary.slight', {
+    defaultMessage:
+      'Slight changes in {metrics}: under {percent}%, which a few hundred sessions can move by chance.',
+    values: { percent: SLIGHT_RELATIVE_CHANGE * 100, metrics: metricList(metrics) },
+  });
+
+const allPreviousBaselineName = i18n.translate(
+  'xpack.digitalExperience.overview.versions.summary.allPrevious',
+  { defaultMessage: 'the previous versions' }
+);
 
 /**
  * One version of the application against the version first seen right before it, or against all of
@@ -335,6 +418,11 @@ function ComparisonBody({
   const selectedBaseline: Baseline = baseline === 'previous' && !previous ? 'all' : baseline;
   const baselineMetrics: VersionMetrics | undefined =
     selectedBaseline === 'previous' ? (previous ?? undefined) : allPrevious?.metrics;
+  const baselineName =
+    selectedBaseline === 'previous' && previous ? previous.version : allPreviousName;
+  const comparisons = baselineMetrics ? compareVersionMetrics(version, baselineMetrics) : [];
+  // With one version before it, the pooled baseline is the same version, so there is no choice.
+  const hasBaselineChoice = !(previous && allPrevious && allPrevious.versions === 1);
   const options = [
     {
       id: 'previous',
@@ -354,19 +442,33 @@ function ComparisonBody({
     <>
       {baselineMetrics ? (
         <>
-          <EuiButtonGroup
-            legend={BASELINE_LEGEND}
-            buttonSize="compressed"
-            isFullWidth
-            options={options}
-            idSelected={selectedBaseline}
-            onChange={(id) => onChangeBaseline(id === 'all' ? 'all' : 'previous')}
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_VERSION_BASELINE,
-              element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_BASELINE,
-            })}
+          {hasBaselineChoice && (
+            <>
+              <EuiButtonGroup
+                legend={BASELINE_LEGEND}
+                buttonSize="compressed"
+                isFullWidth
+                options={options}
+                idSelected={selectedBaseline}
+                onChange={(id) => onChangeBaseline(id === 'all' ? 'all' : 'previous')}
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_VERSION_BASELINE,
+                  element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_BASELINE,
+                })}
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
+          <ComparisonSummary
+            comparisons={comparisons}
+            baselineName={
+              selectedBaseline === 'previous' && previous
+                ? previous.version
+                : allPreviousBaselineName
+            }
+            newErrorGroups={response.newErrorGroups.length}
+            hasMoreNewErrorGroups={response.hasMoreNewErrorGroups}
           />
-          <EuiSpacer size="m" />
           {(version.recordedSessions < MIN_VERSION_SESSIONS ||
             baselineMetrics.recordedSessions < MIN_VERSION_SESSIONS) && (
             <>
@@ -383,9 +485,8 @@ function ComparisonBody({
           <ComparisonTable
             version={version}
             baselineMetrics={baselineMetrics}
-            baselineName={
-              selectedBaseline === 'previous' && previous ? previous.version : allPreviousName
-            }
+            baselineName={baselineName}
+            comparisons={comparisons}
           />
         </>
       ) : response.earlierVersions > 0 ? (
@@ -440,24 +541,28 @@ function ComparisonTable({
   version,
   baselineMetrics,
   baselineName,
+  comparisons,
 }: {
   version: VersionMetrics & { version: string };
   baselineMetrics: VersionMetrics;
   baselineName: string;
+  comparisons: VersionMetricComparison[];
 }) {
   const { formatMetric, formatChange } = useVersionMetricFormat();
-  const items: ComparisonRow[] = compareVersionMetrics(version, baselineMetrics).map(
-    (comparison) => ({ ...comparison, label: VERSION_METRIC_LABELS[comparison.metric] })
-  );
+  const items: ComparisonRow[] = comparisons.map((comparison) => ({
+    ...comparison,
+    label: VERSION_METRIC_LABELS[comparison.metric],
+  }));
   const valueCell = (row: ComparisonRow, value: number | null, which: 'version' | 'baseline') => {
     if (value === null) {
       return <EmptyCellValue />;
     }
-    // The vitals are colored by their rating, as on the Overview
+    // Not colored by their rating: here the colors are the change's, and the rating is on hover
     return isVitalMetric(row.metric) ? (
       <WebVitalValue
         vital={row.metric}
         value={value}
+        isColored={false}
         data-test-subj={`digitalExperienceOverviewVersionVital-${which}-${row.metric}`}
       />
     ) : (
@@ -483,7 +588,7 @@ function ComparisonTable({
       name: CHANGE_LABEL,
       render: (row: ComparisonRow) => {
         const change = formatChange(row);
-        const badge = VERDICT_BADGES[row.verdict];
+        const badge = (row.isSlight ? SLIGHT_BADGES : VERDICT_BADGES)[row.verdict];
         if (!badge) {
           return change ?? <EmptyCellValue />;
         }
@@ -513,9 +618,70 @@ function ComparisonTable({
         data-test-subj="digitalExperienceOverviewVersionComparisonTable"
       />
       <EuiSpacer size="s" />
-      <EuiText size="xs" color="subdued">
-        <p>{sampleLabel(version.sessions, version.pageLoads)}</p>
+      <EuiText size="xs" color="subdued" data-test-subj="digitalExperienceOverviewVersionSample">
+        <p>
+          {sampleLabel(version.version, version.sessions, version.pageLoads)}
+          <br />
+          {sampleLabel(baselineName, baselineMetrics.sessions, baselineMetrics.pageLoads)}
+        </p>
       </EuiText>
+    </>
+  );
+}
+
+/**
+ * The comparison at a glance: the metrics that got clearly worse or better than the baseline, and
+ * the error groups the version brought. Nothing while no metric has a verdict.
+ */
+function ComparisonSummary({
+  comparisons,
+  baselineName,
+  newErrorGroups,
+  hasMoreNewErrorGroups,
+}: {
+  comparisons: VersionMetricComparison[];
+  baselineName: string;
+  newErrorGroups: number;
+  hasMoreNewErrorGroups: boolean;
+}) {
+  const { worse, better, slight, hasVerdict } = summarizeVersionComparison(comparisons);
+  if (!hasVerdict) {
+    return null;
+  }
+  const hasNewGroups = newErrorGroups > 0;
+  const newGroups = hasNewGroups ? newGroupsText(newErrorGroups, hasMoreNewErrorGroups) : '';
+  const slightPart = slight.length > 0 ? slightText(slight) : '';
+  const props = { 'data-test-subj': 'digitalExperienceOverviewVersionSummary' };
+  const text = (...parts: string[]) => {
+    const sentences = parts.filter(Boolean);
+    return sentences.length > 0 ? <p>{sentences.join(' ')}</p> : undefined;
+  };
+  const callout =
+    worse.length > 0 ? (
+      <KbnWarningCallout
+        {...props}
+        title={worseTitle(baselineName, worse)}
+        text={text(better.length > 0 ? betterText(better) : '', newGroups, slightPart)}
+      />
+    ) : hasNewGroups ? (
+      <KbnWarningCallout
+        {...props}
+        title={newGroupsTitle(newErrorGroups, hasMoreNewErrorGroups)}
+        text={text(better.length > 0 ? betterText(better) : '', slightPart)}
+      />
+    ) : better.length > 0 ? (
+      <KbnSuccessCallout
+        {...props}
+        title={betterTitle(baselineName, better)}
+        text={text(slightPart)}
+      />
+    ) : (
+      <KbnInfoCallout {...props} title={noChangeTitle(baselineName)} text={text(slightPart)} />
+    );
+  return (
+    <>
+      {callout}
+      <EuiSpacer size="m" />
     </>
   );
 }

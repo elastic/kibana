@@ -10,6 +10,7 @@ import {
   MIN_VERSION_SESSIONS,
   compareByFirstSeen,
   compareVersionMetrics,
+  summarizeVersionComparison,
   selectVersions,
   markBaselineVersions,
   sortByFirstSeen,
@@ -251,6 +252,24 @@ describe('compareVersionMetrics', () => {
     ).toBe('worse');
   });
 
+  it('marks a change under 5% (1 point for shares) as slight, but not a rise from zero', () => {
+    const comparisons = byMetric(
+      compareVersionMetrics(
+        metrics({ lcp: 2080, inp: 220, jsErrors: 5, failedHttpRequests: 160 }),
+        metrics({ lcp: 2000, inp: 200, jsErrors: 0, failedHttpRequests: 100 })
+      )
+    );
+
+    // 4% more is worse, past the 2% noise, but slight
+    expect(comparisons.lcp).toMatchObject({ verdict: 'worse', isSlight: true });
+    // 10% more is not slight
+    expect(comparisons.inp).toMatchObject({ verdict: 'worse', isSlight: false });
+    // 1.6% against 1.0%: 0.6 points is past the noise, but slight
+    expect(comparisons.failedHttpRatio).toMatchObject({ verdict: 'worse', isSlight: true });
+    // Errors that an error-free baseline did not have are never slight
+    expect(comparisons.jsErrorsPerLoad).toMatchObject({ verdict: 'worse', isSlight: false });
+  });
+
   it('calls a change within the noise the same', () => {
     const comparisons = byMetric(
       compareVersionMetrics(metrics({ lcp: 2010 }), metrics({ lcp: 2000 }))
@@ -300,5 +319,31 @@ describe('compareVersionMetrics', () => {
     );
 
     expect(comparisons.jsErrorsPerLoad.verdict).toBe('worse');
+  });
+});
+
+describe('summarizeVersionComparison', () => {
+  it('lists the metrics that got clearly worse or better, and the slight changes apart', () => {
+    expect(
+      summarizeVersionComparison(
+        compareVersionMetrics(
+          metrics({ lcp: 3000, inp: 180, cls: 0.104 }),
+          metrics({ lcp: 2000, inp: 200, cls: 0.1 })
+        )
+      )
+    ).toEqual({
+      worse: ['lcp'],
+      better: ['inp'],
+      slight: ['cls'],
+      hasVerdict: true,
+    });
+  });
+
+  it('has no verdict while a version has too few sessions', () => {
+    expect(
+      summarizeVersionComparison(
+        compareVersionMetrics(metrics({ recordedSessions: 5, lcp: 9000 }), metrics())
+      )
+    ).toEqual({ worse: [], better: [], slight: [], hasVerdict: false });
   });
 });

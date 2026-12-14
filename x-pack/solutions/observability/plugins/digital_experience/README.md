@@ -828,7 +828,12 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   are scaled up by the sampling rate), and so does the one it is compared with, for a change to be
   called better or worse (`compareVersionMetrics`); canary
   and internal traffic skew a young version, so the sessions are shown, and a version below the
-  floor says so. A change within the noise (`negligible_change.ts`) reads as the same. Errors with
+  floor says so. A change within the noise (`negligible_change.ts`) reads as the same, and one under
+  5% (1 point for shares, `SLIGHT_RELATIVE_CHANGE`) reads as slightly better or worse, in grey. A
+  summary above the table names the metrics that got clearly worse or better and the error groups
+  the version brought (`summarizeVersionComparison`). The values in the table keep the text color,
+  as the badges carry the change; a vital's rating shows on hover. Both sides' sessions are shown,
+  and the baseline choice is left out when only one version came before. Errors with
   minified stack frames can look new in every build, until stack traces are readable.
   The flyout links to the Errors tab narrowed to the version (the other filters stay, a selected
   app version is replaced), and each new error group opens its group there
