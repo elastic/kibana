@@ -34,19 +34,10 @@ const step = (
   status: string,
   output?: Record<string, unknown>
 ): WorkflowStepExecutionDto =>
-  ({
-    id: `${stepId}-1`,
-    stepId,
-    status,
-    output,
-  }) as unknown as WorkflowStepExecutionDto;
+  ({ id: `${stepId}-1`, stepId, status, output }) as unknown as WorkflowStepExecutionDto;
 
 const review = (status: string, steps: WorkflowStepExecutionDto[]): WorkflowExecutionDto =>
-  ({
-    id: 'review-1',
-    status,
-    stepExecutions: steps,
-  }) as unknown as WorkflowExecutionDto;
+  ({ id: 'review-1', status, stepExecutions: steps }) as unknown as WorkflowExecutionDto;
 
 const escalate = step('resolve_escalation', 'completed', { escalate: true });
 const openGate = step('escalation_gate', 'waiting_for_input');
@@ -57,16 +48,12 @@ describe('isParkedAtGate', () => {
   });
 
   it('accepts escalate rendered as the string "true"', () => {
-    const stringly = step('resolve_escalation', 'completed', {
-      escalate: 'true',
-    });
+    const stringly = step('resolve_escalation', 'completed', { escalate: 'true' });
     expect(isParkedAtGate(review('waiting_for_input', [stringly, openGate]))).toBe(true);
   });
 
   it('is not parked when the analysis did not escalate', () => {
-    const noEscalate = step('resolve_escalation', 'completed', {
-      escalate: false,
-    });
+    const noEscalate = step('resolve_escalation', 'completed', { escalate: false });
     expect(isParkedAtGate(review('waiting_for_input', [noEscalate, openGate]))).toBe(false);
   });
 
@@ -97,9 +84,12 @@ describe('readGenerationCalls', () => {
   const log = { warning: jest.fn() } as unknown as ToolingLog;
   const spanDoc = (id: string, outcome: string, errors = 0) => ({
     _source: {
-      'attributes.attack_discovery.workflow_execution_id': id,
-      'attributes.attack_discovery.outcome': outcome,
-      'attributes.attack_discovery.errors_count': errors,
+      name: 'attack_discovery.graph',
+      attributes: {
+        'attack_discovery.execution_uuid': id,
+        'attack_discovery.outcome': outcome,
+        'attack_discovery.errors_count': errors,
+      },
     },
   });
 
@@ -110,11 +100,56 @@ describe('readGenerationCalls', () => {
       executionIds: ['a'],
       expected: 1,
       log,
+      delayMs: 0,
     });
     expect(result.records).toEqual([{ executionId: 'a', outcome: 'ok', parseErrors: 2 }]);
     const body = JSON.stringify(search.mock.calls[0][0]);
-    expect(body).toContain('attributes.attack_discovery.workflow_execution_id');
+    expect(body).toContain('attributes.attack_discovery.execution_uuid');
     expect(body).not.toContain('@timestamp');
+  });
+
+  it('retries while records are short of expected, then succeeds', async () => {
+    const search = jest
+      .fn()
+      .mockResolvedValueOnce({ hits: { hits: [spanDoc('a', 'ok')] } })
+      .mockResolvedValueOnce({ hits: { hits: [spanDoc('a', 'ok'), spanDoc('b', 'refused')] } });
+    const result = await readGenerationCalls({
+      traceEsClient: { search } as never,
+      executionIds: ['a', 'b'],
+      expected: 2,
+      log,
+      attempts: 3,
+      delayMs: 0,
+    });
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(result.records.map(({ outcome }) => outcome)).toEqual(['ok', 'refused']);
+  });
+
+  it('gives up after the attempt budget and returns what it has', async () => {
+    const search = jest.fn().mockResolvedValue({ hits: { hits: [spanDoc('a', 'ok')] } });
+    const result = await readGenerationCalls({
+      traceEsClient: { search } as never,
+      executionIds: ['a', 'b'],
+      expected: 2,
+      log,
+      attempts: 3,
+      delayMs: 0,
+    });
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(result.records).toHaveLength(1);
+  });
+
+  it('says tracing may not be exported when no span is found', async () => {
+    const search = jest.fn().mockResolvedValue({ hits: { hits: [] } });
+    const result = await readGenerationCalls({
+      traceEsClient: { search } as never,
+      executionIds: ['a'],
+      expected: 1,
+      log,
+      attempts: 2,
+      delayMs: 0,
+    });
+    expect(result.unavailable).toMatch(/is tracing exported \(TRACING_ES_URL/);
   });
 
   it('reports unavailable without a trace client or when the query throws', async () => {
@@ -162,10 +197,7 @@ describe('collectReviewArtifact', () => {
       ...review('failed', []),
       error: { type: 'Error', message: 'analyze step failed' },
     } as unknown as WorkflowExecutionDto;
-    expect(await collect(failed)).toMatchObject({
-      status: 'failed',
-      error: 'analyze step failed',
-    });
+    expect(await collect(failed)).toMatchObject({ status: 'failed', error: 'analyze step failed' });
   });
 
   it('carries no error for a review that did not fail', async () => {
@@ -190,11 +222,7 @@ describe('collectReviewArtifact', () => {
 
   it('keeps the artifact and warns when the conversation lookup fails with a non-404 error', async () => {
     const artifacts = await collect(
-      reviewWithEmit({
-        investigation_id: 'inv-1',
-        investigation_opened: true,
-        verdict: 'benign',
-      }),
+      reviewWithEmit({ investigation_id: 'inv-1', investigation_opened: true, verdict: 'benign' }),
       conversationFetch(Object.assign(new Error('boom'), { status: 500 }))
     );
     expect(artifacts).toMatchObject({
@@ -227,33 +255,21 @@ describe('isReviewSettled', () => {
   });
 
   it('does not settle on a waiting review with a completed analysis but no escalation', () => {
-    const analysis = step('resolve_analysis', 'completed', {
-      verdict: 'true_positive',
-    });
+    const analysis = step('resolve_analysis', 'completed', { verdict: 'true_positive' });
     expect(isReviewSettled(review('waiting_for_input', [analysis]))).toBe(false);
   });
 });
 
 describe('analysisUsageOf', () => {
   const child = (stepUsage: unknown): WorkflowExecutionDto =>
-    ({
-      id: 'child-1',
-      stepExecutions: [],
-      stepUsage,
-    }) as unknown as WorkflowExecutionDto;
+    ({ id: 'child-1', stepExecutions: [], stepUsage }) as unknown as WorkflowExecutionDto;
 
   it('reads the connector and tokens from the analyze step usage', () => {
     expect(
       analysisUsageOf(
         'child-1',
         child([
-          {
-            stepId: 'other',
-            connectorId: 'x',
-            inputTokens: 9,
-            outputTokens: 9,
-            totalTokens: 18,
-          },
+          { stepId: 'other', connectorId: 'x', inputTokens: 9, outputTokens: 9, totalTokens: 18 },
           {
             stepId: 'analyze',
             connectorId: 'review-model',
@@ -277,18 +293,8 @@ describe('analysisUsageOf', () => {
     const usage = analysisUsageOf(
       'child-1',
       child([
-        {
-          stepId: 'analyze',
-          connectorId: 'review-model',
-          inputTokens: 5,
-          outputTokens: 2,
-        },
-        {
-          stepId: 'analyze',
-          connectorId: 'review-model',
-          inputTokens: 7,
-          outputTokens: 3,
-        },
+        { stepId: 'analyze', connectorId: 'review-model', inputTokens: 5, outputTokens: 2 },
+        { stepId: 'analyze', connectorId: 'review-model', inputTokens: 7, outputTokens: 3 },
       ])
     );
     expect(usage).toMatchObject({ inputTokens: 12, outputTokens: 5 });
@@ -299,12 +305,7 @@ describe('analysisUsageOf', () => {
     const usage = analysisUsageOf(
       'child-1',
       child([
-        {
-          stepId: 'analyze',
-          connectorId: 'review-model',
-          inputTokens: 5,
-          cachedTokens: 4,
-        },
+        { stepId: 'analyze', connectorId: 'review-model', inputTokens: 5, cachedTokens: 4 },
         { stepId: 'analyze', connectorId: 'review-model', inputTokens: 7 },
       ])
     );
@@ -323,10 +324,7 @@ describe('analysisUsageOf', () => {
       connectorIds: ['review-model'],
     });
     expect(
-      analysisUsageOf('child-1', {
-        ...failed,
-        stepUsage: undefined,
-      } as WorkflowExecutionDto)
+      analysisUsageOf('child-1', { ...failed, stepUsage: undefined } as WorkflowExecutionDto)
     ).toMatchObject({ status: 'failed', error: 'analyze step errored: boom' });
   });
 
@@ -364,10 +362,7 @@ describe('generationUsageOf', () => {
     expect(
       generationUsageOf([
         {
-          'kibana.alert.attack_discovery.api_config': {
-            connector_id: 'gen',
-            model: 'm',
-          },
+          'kibana.alert.attack_discovery.api_config': { connector_id: 'gen', model: 'm' },
         },
         { 'kibana.alert.attack_discovery.api_config.connector_id': 'gen' },
         {},
@@ -556,12 +551,7 @@ const timedStep = (
   startedAt: string,
   extra: Record<string, unknown> = {}
 ): WorkflowStepExecutionDto =>
-  ({
-    id: `${stepId}-1`,
-    stepId,
-    startedAt,
-    ...extra,
-  }) as unknown as WorkflowStepExecutionDto;
+  ({ id: `${stepId}-1`, stepId, startedAt, ...extra }) as unknown as WorkflowStepExecutionDto;
 
 const timedRun = (overrides: Record<string, unknown>): WorkflowExecutionDto =>
   ({
@@ -625,23 +615,14 @@ describe('wallTimeOf', () => {
       startedAt: '2026-01-01T00:00:00.000Z',
       finishedAt: '2026-01-01T00:01:30.000Z',
     });
-    expect(wallTimeOf(run, 5)).toEqual({
-      wallTimeMs: 90_000,
-      wallTimeSource: 'execution',
-    });
+    expect(wallTimeOf(run, 5)).toEqual({ wallTimeMs: 90_000, wallTimeSource: 'execution' });
   });
 
   it.each([
     ['missing', { startedAt: '2026-01-01T00:00:00.000Z' }],
     ['empty', { startedAt: '', finishedAt: '' }],
     ['invalid', { startedAt: 'nope', finishedAt: '2026-01-01T00:00:00.000Z' }],
-    [
-      'inverted',
-      {
-        startedAt: '2026-01-01T00:00:10.000Z',
-        finishedAt: '2026-01-01T00:00:00.000Z',
-      },
-    ],
+    ['inverted', { startedAt: '2026-01-01T00:00:10.000Z', finishedAt: '2026-01-01T00:00:00.000Z' }],
   ])('falls back to the client timing when the execution timestamps are %s', (_, timestamps) => {
     expect(wallTimeOf(timedRun(timestamps), 1234)).toEqual({
       wallTimeMs: 1234,
@@ -677,11 +658,7 @@ describe('collectWorkerArtifacts', () => {
         worldDocs: [],
       },
       fetch: jest.fn() as unknown as HttpHandler,
-      log: {
-        info: jest.fn(),
-        warning: jest.fn(),
-        debug: jest.fn(),
-      } as unknown as ToolingLog,
+      log: { info: jest.fn(), warning: jest.fn(), debug: jest.fn() } as unknown as ToolingLog,
     });
 
     expect(artifacts).toMatchObject({
@@ -718,11 +695,7 @@ describe('collectWorkerArtifacts', () => {
         worldDocs: [],
       },
       fetch: jest.fn() as unknown as HttpHandler,
-      log: {
-        info: jest.fn(),
-        warning: jest.fn(),
-        debug: jest.fn(),
-      } as unknown as ToolingLog,
+      log: { info: jest.fn(), warning: jest.fn(), debug: jest.fn() } as unknown as ToolingLog,
     });
 
     expect(artifacts).toMatchObject({
@@ -760,10 +733,7 @@ describe('collectWorkerArtifacts', () => {
 
     const artifacts = await collectWorkerArtifacts({
       client: { track: jest.fn() } as unknown as AttackDiscoveryWorkerClient,
-      esClient: {
-        search,
-        count: jest.fn().mockResolvedValue({ count: 1 }),
-      } as unknown as Client,
+      esClient: { search, count: jest.fn().mockResolvedValue({ count: 1 }) } as unknown as Client,
       run,
       spaceId: 'space',
       seeded: {
@@ -775,19 +745,11 @@ describe('collectWorkerArtifacts', () => {
         worldDocs: [],
       },
       fetch: jest.fn() as unknown as HttpHandler,
-      log: {
-        info: jest.fn(),
-        warning: jest.fn(),
-        debug: jest.fn(),
-      } as unknown as ToolingLog,
+      log: { info: jest.fn(), warning: jest.fn(), debug: jest.fn() } as unknown as ToolingLog,
     });
 
     expect(artifacts.insights).toHaveLength(1);
-    expect(artifacts.insights[0]).toMatchObject({
-      id: 'a',
-      alertIds: ['gold-1'],
-      title: 'Chain',
-    });
+    expect(artifacts.insights[0]).toMatchObject({ id: 'a', alertIds: ['gold-1'], title: 'Chain' });
     expect(search).toHaveBeenCalledTimes(1);
   });
 
@@ -835,11 +797,7 @@ describe('collectWorkerArtifacts', () => {
         worldDocs: [],
       },
       fetch: jest.fn() as unknown as HttpHandler,
-      log: {
-        info: jest.fn(),
-        warning: jest.fn(),
-        debug: jest.fn(),
-      } as unknown as ToolingLog,
+      log: { info: jest.fn(), warning: jest.fn(), debug: jest.fn() } as unknown as ToolingLog,
     });
 
   it('scopes the indexed count by the emit_result uuids when run_generation output was evicted', async () => {
@@ -973,21 +931,13 @@ describe('collectWorkerArtifacts', () => {
   };
 
   it('does not warn when run_generation carried an empty attack_discoveries array', async () => {
-    const log = {
-      info: jest.fn(),
-      warning: jest.fn(),
-      debug: jest.fn(),
-    } as unknown as ToolingLog;
+    const log = { info: jest.fn(), warning: jest.fn(), debug: jest.fn() } as unknown as ToolingLog;
     await collectGeneration({ attack_discoveries: [] }, log);
     expect(log.warning).not.toHaveBeenCalledWith(expect.stringContaining('no attack_discoveries'));
   });
 
   it('warns when run_generation output carried no attack_discoveries field', async () => {
-    const log = {
-      info: jest.fn(),
-      warning: jest.fn(),
-      debug: jest.fn(),
-    } as unknown as ToolingLog;
+    const log = { info: jest.fn(), warning: jest.fn(), debug: jest.fn() } as unknown as ToolingLog;
     await collectGeneration({ execution_uuids: ['u1'] }, log);
     expect(log.warning).toHaveBeenCalledWith(
       expect.stringContaining('run_generation output carried no attack_discoveries')
@@ -1003,11 +953,7 @@ describe('readGenerationFault', () => {
     status: 'completed',
     stepExecutions: [],
   } as unknown as WorkflowExecutionDto;
-  const log = {
-    info: jest.fn(),
-    warning: jest.fn(),
-    debug: jest.fn(),
-  } as unknown as ToolingLog;
+  const log = { info: jest.fn(), warning: jest.fn(), debug: jest.fn() } as unknown as ToolingLog;
 
   const runCompleted = (input: Record<string, unknown>): WorkerOutcomeEvent[] => [
     {
@@ -1039,13 +985,7 @@ describe('readGenerationFault', () => {
   const clientWith = (getChildren: jest.Mock) =>
     ({ getChildren }) as unknown as AttackDiscoveryWorkerClient;
   const read = (outcomes: WorkerOutcomeEvent[], getChildren = jest.fn()) =>
-    readGenerationFault({
-      client: clientWith(getChildren),
-      run,
-      spaceId: 'space',
-      outcomes,
-      log,
-    });
+    readGenerationFault({ client: clientWith(getChildren), run, spaceId: 'space', outcomes, log });
 
   it('is refused when every failed batch was refused by the model', async () => {
     const getChildren = jest.fn().mockResolvedValue([batchChild([REFUSAL])]);
@@ -1083,18 +1023,14 @@ describe('readGenerationFault', () => {
       // The producer appends the accumulated errors after the exhaustion message.
       const withErrors = `${HALLUCINATION_EXHAUSTED}\nError: alert batch 2 produced no attacks`;
       const getChildren = jest.fn().mockResolvedValue([batchChild([withErrors])]);
-      await expect(read(allFailed, getChildren)).resolves.toMatchObject({
-        kind: 'exhausted',
-      });
+      await expect(read(allFailed, getChildren)).resolves.toMatchObject({ kind: 'exhausted' });
     });
 
     it('is failed when hallucination exhaustion is mixed with a refusal', async () => {
       const getChildren = jest
         .fn()
         .mockResolvedValue([batchChild([HALLUCINATION_EXHAUSTED, REFUSAL])]);
-      await expect(read(twoFailed(), getChildren)).resolves.toMatchObject({
-        kind: 'failed',
-      });
+      await expect(read(twoFailed(), getChildren)).resolves.toMatchObject({ kind: 'failed' });
     });
 
     it('cites the mix when all readable batch errors mix refusal and hallucination exhaustion', async () => {
@@ -1111,9 +1047,7 @@ describe('readGenerationFault', () => {
       const getChildren = jest
         .fn()
         .mockResolvedValue([batchChild([HALLUCINATION_EXHAUSTED, 'connector timed out'])]);
-      await expect(read(twoFailed(), getChildren)).resolves.toMatchObject({
-        kind: 'failed',
-      });
+      await expect(read(twoFailed(), getChildren)).resolves.toMatchObject({ kind: 'failed' });
     });
 
     it('is failed, and still gates, when every batch hit the generation-attempt limit', async () => {
@@ -1144,18 +1078,14 @@ describe('readGenerationFault', () => {
       const getChildren = jest
         .fn()
         .mockResolvedValue([batchChild(['Maximum hallucination failures (5) reached.'])]);
-      await expect(read(allFailed, getChildren)).resolves.toMatchObject({
-        kind: 'exhausted',
-      });
+      await expect(read(allFailed, getChildren)).resolves.toMatchObject({ kind: 'exhausted' });
     });
 
     it('is failed when a hallucination-exhaustion error is edited or truncated away from the producer text', async () => {
       const getChildren = jest
         .fn()
         .mockResolvedValue([batchChild(['Maximum hallucination failures reached'])]);
-      await expect(read(allFailed, getChildren)).resolves.toMatchObject({
-        kind: 'failed',
-      });
+      await expect(read(allFailed, getChildren)).resolves.toMatchObject({ kind: 'failed' });
     });
   });
 
@@ -1171,9 +1101,7 @@ describe('readGenerationFault', () => {
     const getChildren = jest
       .fn()
       .mockResolvedValue([batchChild(['unrelated'], 'other-workflow'), batchChild([REFUSAL])]);
-    await expect(read(allFailed, getChildren)).resolves.toMatchObject({
-      kind: 'refused',
-    });
+    await expect(read(allFailed, getChildren)).resolves.toMatchObject({ kind: 'refused' });
   });
 
   it('is failed, citing the missing count, when the children cannot be read', async () => {
@@ -1286,46 +1214,20 @@ describe('readGenerationFault', () => {
   it.each([
     [
       'a healthy run',
-      {
-        run_outcome: 'completed',
-        alerts_analyzed: 10,
-        batches_total: 1,
-        batches_failed: 0,
-      },
+      { run_outcome: 'completed', alerts_analyzed: 10, batches_total: 1, batches_failed: 0 },
     ],
     [
       'some batches failed',
-      {
-        run_outcome: 'failed_all_batches',
-        batches_total: 2,
-        batches_failed: 1,
-      },
+      { run_outcome: 'failed_all_batches', batches_total: 2, batches_failed: 1 },
     ],
-    [
-      'no batches ran',
-      {
-        run_outcome: 'failed_all_batches',
-        batches_total: 0,
-        batches_failed: 0,
-      },
-    ],
+    ['no batches ran', { run_outcome: 'failed_all_batches', batches_total: 0, batches_failed: 0 }],
     [
       'nothing was analyzed',
-      {
-        run_outcome: 'empty_no_attacks',
-        alerts_analyzed: 0,
-        batches_total: 1,
-        batches_failed: 0,
-      },
+      { run_outcome: 'empty_no_attacks', alerts_analyzed: 0, batches_total: 1, batches_failed: 0 },
     ],
     [
       'an empty run with a failed batch',
-      {
-        run_outcome: 'empty_no_attacks',
-        alerts_analyzed: 10,
-        batches_total: 2,
-        batches_failed: 1,
-      },
+      { run_outcome: 'empty_no_attacks', alerts_analyzed: 10, batches_total: 2, batches_failed: 1 },
     ],
   ])('is undefined for %s', async (_case, input) => {
     const getChildren = jest.fn();
@@ -1340,11 +1242,7 @@ describe('readGenerationFault', () => {
   it('is wired into the collected artifacts', async () => {
     const reportStep = {
       ...step('report_run_completed', 'completed'),
-      input: {
-        run_outcome: 'failed_all_batches',
-        batches_total: 1,
-        batches_failed: 1,
-      },
+      input: { run_outcome: 'failed_all_batches', batches_total: 1, batches_failed: 1 },
     } as unknown as WorkflowStepExecutionDto;
     const artifacts = await collectWorkerArtifacts({
       client: {
@@ -1369,10 +1267,7 @@ describe('readGenerationFault', () => {
       fetch: jest.fn() as unknown as HttpHandler,
       log,
     });
-    expect(artifacts.generationFault).toEqual({
-      kind: 'refused',
-      message: REFUSAL,
-    });
+    expect(artifacts.generationFault).toEqual({ kind: 'refused', message: REFUSAL });
   });
 });
 
@@ -1411,11 +1306,7 @@ describe('collectWorkerArtifacts detached attachments', () => {
         worldDocs: [],
       },
       fetch: jest.fn() as unknown as HttpHandler,
-      log: {
-        info: jest.fn(),
-        warning: jest.fn(),
-        debug: jest.fn(),
-      } as unknown as ToolingLog,
+      log: { info: jest.fn(), warning: jest.fn(), debug: jest.fn() } as unknown as ToolingLog,
     });
 
     expect(track.mock.calls.map(([, id]) => id)).toEqual(['review-1', 'attach-1', 'attach-2']);
@@ -1452,11 +1343,7 @@ describe('collectWorkerArtifacts detached attachments', () => {
           worldDocs: [],
         },
         fetch: jest.fn() as unknown as HttpHandler,
-        log: {
-          info: jest.fn(),
-          warning,
-          debug: jest.fn(),
-        } as unknown as ToolingLog,
+        log: { info: jest.fn(), warning, debug: jest.fn() } as unknown as ToolingLog,
       });
       return { artifacts, warning };
     };
@@ -1473,10 +1360,7 @@ describe('collectWorkerArtifacts detached attachments', () => {
 
     it('does not fail collection when the poll times out, and warns about it', async () => {
       const { artifacts, warning } = await collectWith(() =>
-        Promise.resolve({
-          execution: { id: 'attach-1', status: 'running' },
-          timedOutAfterMs: 5,
-        })
+        Promise.resolve({ execution: { id: 'attach-1', status: 'running' }, timedOutAfterMs: 5 })
       );
       expect(artifacts.runnerExecutionId).toBe('run-1');
       expect(warning).toHaveBeenCalledWith(expect.stringMatching(/attach-1.*did not settle/));

@@ -88,6 +88,14 @@ failed (`ROW_FAILED`, whichever evaluator reports it). A `null` score is never a
 `CODE_PASS_THRESHOLDS`: `PositiveControlRecall` reaches 0.6 or more, the same threshold behind its
 `recalled`/`missed` label.
 
+`ValidOutput` is rate-gated (`RATE_GATED_CODE_EVALUATORS`): it scores 1 for a run only when every
+generation call recorded on its `attack_discovery.graph` span (joined by the run's orchestration
+uuid, count checked against `batches_total`) has outcome `ok`. Missing spans, a missing trace client
+or a count mismatch score 0 (`marker_missing`, `count_mismatch`), never N/A. A model fails when fewer
+than 95% of its runs are valid (19/20 passes, 18/20 fails), so with a small n one invalid run fails
+the model. The pass log and the failure message carry invalid/total calls and parse failures per 100
+calls. It needs exported traces (`TRACING_ES_URL` / `evals_tracing`).
+
 The quality evaluators in `QUALITY_CODE_EVALUATORS` measure the model's judgement
 (`VerdictMatchesGold`, `BlindReviewAbstained`, `ForbiddenJoin`, `MetaAlertAsEvidence`,
 `NegativeControl`, `PositiveControlRecall`). They are scored, logged as

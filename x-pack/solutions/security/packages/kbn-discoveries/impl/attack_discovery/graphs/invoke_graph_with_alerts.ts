@@ -69,7 +69,7 @@ export interface InvokeAttackDiscoveryGraphWithAlertsParams {
    * Workflow execution that made this generation call. Recorded on the root span so a consumer can
    * join the call to its run by id rather than by time window.
    */
-  workflowExecutionId?: string;
+  executionUuid?: string;
 }
 
 /** How one generation call ended; recorded as `attack_discovery.outcome` on the root span. */
@@ -161,7 +161,7 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
   size = 10,
   start,
   telemetryMetadata,
-  workflowExecutionId,
+  executionUuid,
 }: InvokeAttackDiscoveryGraphWithAlertsParams): Promise<InvokeGraphResult> => {
   const { action_type_id: actionTypeId, connector_id: connectorId, model } = apiConfig;
 
@@ -252,9 +252,9 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
       'attack_discovery.graph',
       { attributes: { [ElasticGenAIAttributes.InferenceSpanKind]: 'CHAIN' } },
       async (span) => {
-        if (workflowExecutionId) {
+        if (executionUuid) {
           span?.setAttributes({
-            [`${MARKER_PREFIX}.workflow_execution_id`]: workflowExecutionId,
+            [`${MARKER_PREFIX}.execution_uuid`]: executionUuid,
           });
         }
         let outcome: GenerationCallOutcome | undefined;

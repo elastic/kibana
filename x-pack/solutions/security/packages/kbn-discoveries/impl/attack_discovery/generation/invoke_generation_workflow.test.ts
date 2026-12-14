@@ -417,6 +417,18 @@ describe('invokeGenerationWorkflow', () => {
       );
     });
 
+    it('passes the run executionUuid as execution_uuid in workflow inputs', async () => {
+      await invokeGenerationWorkflow(defaultProps);
+
+      expect(mockWorkflowsManagementApi.scheduleWorkflow).toHaveBeenCalledWith(
+        expect.anything(),
+        'default',
+        expect.objectContaining({ execution_uuid: 'test-execution-uuid' }),
+        mockRequest,
+        'attack-discovery-pipeline'
+      );
+    });
+
     it('does NOT include plugin_id or aggregate_by in workflow inputs when unset', async () => {
       await invokeGenerationWorkflow(defaultProps);
 

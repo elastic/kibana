@@ -147,6 +147,7 @@ const buildWorkflowInputs = ({
   alertsIndexPattern,
   apiConfig,
   end,
+  executionUuid,
   filter,
   logger,
   size,
@@ -158,6 +159,7 @@ const buildWorkflowInputs = ({
   alertsIndexPattern: string;
   apiConfig: ParsedApiConfig;
   end?: string;
+  executionUuid: string;
   filter?: Record<string, unknown>;
   logger: Logger;
   size?: number;
@@ -193,6 +195,8 @@ const buildWorkflowInputs = ({
     // Connector name for validation step (use connectorName from retrieval if available)
     connector_name: alertRetrievalResult.connectorName ?? apiConfig.connector_id,
     end: end ?? undefined,
+    // Join key for the generation call's trace span: the id the runner reports for this run.
+    execution_uuid: executionUuid,
     esql_query: workflowConfig.esql_query,
     filter: filter ?? undefined,
     alert_retrieval_mode: workflowConfig.alert_retrieval_mode,
@@ -635,6 +639,7 @@ export const invokeGenerationWorkflow = async ({
       alertsIndexPattern,
       apiConfig,
       end,
+      executionUuid,
       filter,
       logger,
       size,

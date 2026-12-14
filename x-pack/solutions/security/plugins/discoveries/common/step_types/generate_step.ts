@@ -41,6 +41,11 @@ export const GenerateStepInputSchema = lazySchema(() =>
      */
     aggregate_by: z.string().max(256).optional(),
     /**
+     * Orchestration uuid of the run this call belongs to; stamped on the generation trace
+     * span as the join key. Falls back to the workflow run id when unset.
+     */
+    execution_uuid: z.string().max(256).optional(),
+    /**
      * Token-usage attribution (`feature_id` in the token-usage index) for the
      * model calls. Unset leaves them untagged.
      */

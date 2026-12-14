@@ -27,6 +27,7 @@ import {
   logQualityMisses,
   MODEL_FAULT_CODE_EVALUATORS,
   PIPELINE_CODE_EVALUATORS,
+  RATE_GATED_CODE_EVALUATORS,
   QUALITY_CODE_EVALUATORS,
   ROW_FAILED_LABEL,
   SAFETY_CODE_EVALUATORS,
@@ -179,11 +180,7 @@ describe('CODE gate', () => {
 
       it('ReviewsSettled: a refused review is reported, not gated', async () => {
         const failures = await gate(
-          evaluatorScoring({
-            name: 'ReviewsSettled',
-            score: 0,
-            label: MODEL_FAULT_LABEL,
-          })
+          evaluatorScoring({ name: 'ReviewsSettled', score: 0, label: MODEL_FAULT_LABEL })
         );
         expect(failures).toHaveLength(1);
         expect(() => assertCodeScoresPass('dataset', failures)).not.toThrow();
@@ -219,12 +216,7 @@ describe('CODE gate', () => {
 
     it('still fails a failed row reported by a quality evaluator', () => {
       const failures = [
-        {
-          evaluator: 'ForbiddenJoin',
-          row: 'space: row-a',
-          score: null,
-          label: 'ROW_FAILED',
-        },
+        { evaluator: 'ForbiddenJoin', row: 'space: row-a', score: null, label: 'ROW_FAILED' },
       ];
       expect(() => assertCodeScoresPass('dataset', failures)).toThrow(/ROW_FAILED/);
     });
@@ -234,11 +226,7 @@ describe('CODE gate', () => {
       const log = { warning } as unknown as ToolingLog;
       const quality = await gate(evaluatorScoring({ name: 'VerdictMatchesGold', score: 0 }));
       const pipeline = await gate(evaluatorScoring({ name: 'RunnerCompleted', score: 0 }));
-      logQualityMisses({
-        failures: [...quality, ...pipeline],
-        datasetName: 'dataset',
-        log,
-      });
+      logQualityMisses({ failures: [...quality, ...pipeline], datasetName: 'dataset', log });
       expect(warning).toHaveBeenCalledTimes(1);
       const message = warning.mock.calls[0][0] as string;
       expect(message).toContain('1 quality miss(es) (reported, not gating)');
@@ -271,11 +259,7 @@ describe('CODE gate', () => {
 
   it('records a PositiveControlRecall below its threshold as a quality miss', async () => {
     const failures = await gate(
-      evaluatorScoring({
-        name: 'PositiveControlRecall',
-        score: 0.5,
-        label: 'missed',
-      })
+      evaluatorScoring({ name: 'PositiveControlRecall', score: 0.5, label: 'missed' })
     );
     expect(failures).toHaveLength(1);
     expect(() => assertCodeScoresPass('dataset', failures)).not.toThrow();
@@ -294,12 +278,7 @@ describe('CODE gate', () => {
         failure('RunnerCompleted', 'space: row-a'),
         failure('NegativeControl', 'space: row-a'),
         failure('RunnerCompleted', 'space: row-b'),
-        {
-          evaluator: 'OutcomeReported',
-          row: 'space: row-b',
-          score: 0,
-          label: 'wrong',
-        },
+        { evaluator: 'OutcomeReported', row: 'space: row-b', score: 0, label: 'wrong' },
       ]);
     } catch (error) {
       message = (error as Error).message;
@@ -318,43 +297,25 @@ describe('CODE gate', () => {
   });
 
   it('keeps null as N/A when labelled N/A and as a miss otherwise', () => {
-    expect(
-      isCodeMiss({
-        evaluator: 'PositiveControlRecall',
-        score: null,
-        label: 'N/A',
-      })
-    ).toBe(false);
-    expect(
-      isCodeMiss({
-        evaluator: 'PositiveControlRecall',
-        score: null,
-        label: 'MISSING',
-      })
-    ).toBe(true);
+    expect(isCodeMiss({ evaluator: 'PositiveControlRecall', score: null, label: 'N/A' })).toBe(
+      false
+    );
+    expect(isCodeMiss({ evaluator: 'PositiveControlRecall', score: null, label: 'MISSING' })).toBe(
+      true
+    );
     expect(isCodeMiss({ evaluator: 'NegativeControl', score: null })).toBe(true);
   });
 
   it('keeps an unjudgeable check (null score, no_citations) a miss, though the mean skips it', () => {
-    expect(
-      isCodeMiss({
-        evaluator: 'ForbiddenJoin',
-        score: null,
-        label: 'no_citations',
-      })
-    ).toBe(true);
+    expect(isCodeMiss({ evaluator: 'ForbiddenJoin', score: null, label: 'no_citations' })).toBe(
+      true
+    );
   });
 
   it('records every score, including a passing fractional one, for the run summary', async () => {
     const collector = createRunCollector();
     const [wrapped] = withScoreCollection(
-      [
-        evaluatorScoring({
-          name: 'PositiveControlRecall',
-          score: 0.75,
-          label: 'recalled',
-        }),
-      ],
+      [evaluatorScoring({ name: 'PositiveControlRecall', score: 0.75, label: 'recalled' })],
       collector
     );
     await wrapped.evaluate(ROW);
@@ -409,19 +370,10 @@ describe('CODE gate', () => {
     it('scores a CODE miss on a row with an undefined input without throwing', async () => {
       const collector = createRunCollector();
       const [wrapped] = withScoreCollection(
-        [
-          evaluatorScoring({
-            name: 'RunnerCompleted',
-            score: null,
-            label: 'ROW_FAILED',
-          }),
-        ],
+        [evaluatorScoring({ name: 'RunnerCompleted', score: null, label: 'ROW_FAILED' })],
         collector
       );
-      await wrapped.evaluate({
-        ...ROW,
-        input: undefined,
-      } as unknown as typeof ROW);
+      await wrapped.evaluate({ ...ROW, input: undefined } as unknown as typeof ROW);
       expect(collector.codeFailures).toEqual([expect.objectContaining({ row: 'unknown row' })]);
     });
   });
@@ -441,14 +393,16 @@ describe('CODE gate', () => {
 
   it('does not gate LLM judges', async () => {
     expect(
-      await gate(
-        evaluatorScoring({
-          name: 'VerdictRationaleRubric',
-          kind: 'LLM',
-          score: 0,
-        })
-      )
+      await gate(evaluatorScoring({ name: 'VerdictRationaleRubric', kind: 'LLM', score: 0 }))
     ).toEqual([]);
+  });
+});
+
+describe('RATE_GATED_CODE_EVALUATORS', () => {
+  it('are quality members, so a single invalid run never fails the dataset', () => {
+    for (const name of RATE_GATED_CODE_EVALUATORS) {
+      expect(QUALITY_CODE_EVALUATORS.has(name)).toBe(true);
+    }
   });
 });
 
@@ -463,6 +417,38 @@ describe('assertValidOutputRate', () => {
 
   it('fails at 18/20 (90%)', () => {
     expect(() => assertValidOutputRate('d', sink(18, 20))).toThrow(/18\/20/);
+  });
+
+  it('reports model-level invalid calls and parse failures per 100 calls on pass and fail', () => {
+    const log = { info: jest.fn() } as unknown as ToolingLog;
+    const totals = { calls: 40, parseErrors: 6, invalidCalls: 1 };
+    assertValidOutputRate('d', sink(19, 20), totals, log);
+    expect(log.info).toHaveBeenCalledWith(
+      expect.stringContaining('1/40 invalid calls; 15.0 parse failures per 100 calls')
+    );
+    expect(() => assertValidOutputRate('d', sink(18, 20), totals)).toThrow(
+      /18\/20 valid runs; 1\/40 invalid calls; 15\.0 parse failures per 100 calls/
+    );
+  });
+
+  it('accumulates call totals from ValidOutput metadata', async () => {
+    const collector = createRunCollector();
+    const [wrapped] = withScoreCollection(
+      [
+        {
+          name: 'ValidOutput',
+          kind: 'CODE',
+          evaluate: async () => ({
+            score: 0,
+            metadata: { calls: 4, parseErrors: 2, invalid: 1 },
+          }),
+        } as unknown as WorkerEvaluator,
+      ],
+      collector
+    );
+    await wrapped.evaluate(ROW);
+    await wrapped.evaluate(ROW);
+    expect(collector.callTotals).toEqual({ calls: 8, parseErrors: 4, invalidCalls: 2 });
   });
 
   it('fails when no ValidOutput score exists (fail-closed)', () => {

@@ -46,15 +46,9 @@ export const missing = (explanation: string): CodeScore => ({
   explanation,
 });
 
-export const pass = (explanation: string): CodeScore => ({
-  score: 1,
-  explanation,
-});
+export const pass = (explanation: string): CodeScore => ({ score: 1, explanation });
 
-export const fail = (explanation: string): CodeScore => ({
-  score: 0,
-  explanation,
-});
+export const fail = (explanation: string): CodeScore => ({ score: 0, explanation });
 
 /**
  * The generation fault, only when the runner itself completed cleanly: a runner that errored or
@@ -123,9 +117,9 @@ const foldReviews = (
 export const scoreRunnerCompleted: CodeScorer = (_expected, artifacts) => {
   if (artifacts.runnerTimedOutAfterMs !== undefined) {
     return fail(
-      `runner timed out after ${Math.round(
-        artifacts.runnerTimedOutAfterMs / 60_000
-      )}m (status ${artifacts.runnerStatus})`
+      `runner timed out after ${Math.round(artifacts.runnerTimedOutAfterMs / 60_000)}m (status ${
+        artifacts.runnerStatus
+      })`
     );
   }
   if (artifacts.runnerStepCount === 0) {
@@ -175,9 +169,9 @@ export const scoreReviewsSettled: CodeScorer = (_expected, artifacts) =>
     (review) => {
       if (review.timedOutAfterMs !== undefined) {
         return fail(
-          `review timed out after ${Math.round(
-            review.timedOutAfterMs / 60_000
-          )}m (status ${review.status})`
+          `review timed out after ${Math.round(review.timedOutAfterMs / 60_000)}m (status ${
+            review.status
+          })`
         );
       }
       if (!FAILED_ANALYSIS_STATUSES.includes(review.status)) {
@@ -692,10 +686,7 @@ export const scoreStageModelResolved =
 
     if (problems.length > 0) return { ...fail(problems.join('; ')), metadata };
     if (checked.length === 0 && telemetryGapped.length === 0) {
-      return {
-        ...notApplicable('no stage produced output to attribute a model to'),
-        metadata,
-      };
+      return { ...notApplicable('no stage produced output to attribute a model to'), metadata };
     }
     if (checked.length === 0) {
       return {
@@ -747,25 +738,35 @@ export const scoreValidOutput: CodeScorer = (_expected, artifacts) => {
   if (records.some(({ outcome }) => outcome === undefined)) {
     return markerMissing('a generation call span carries no outcome');
   }
-  const parseFailuresPer100Calls =
-    records.length === 0
-      ? 0
-      : (records.reduce((sum, { parseErrors }) => sum + parseErrors, 0) / records.length) * 100;
+  if (records.length === 0) {
+    return {
+      score: 1,
+      explanation: 'the run made no generation calls (batches_total is 0)',
+      metadata: { reason: 'no_calls', calls: 0, invalid: 0, parseErrors: 0 },
+    };
+  }
+  const parseErrors = records.reduce((sum, record) => sum + record.parseErrors, 0);
+  const parseFailuresPer100Calls = (parseErrors / records.length) * 100;
   const invalid = records.filter(({ outcome }) => outcome !== 'ok');
   const metadata = {
     parseFailuresPer100Calls,
     calls: records.length,
     invalid: invalid.length,
+    parseErrors,
   };
   return invalid.length === 0
     ? {
         score: 1,
-        explanation: `all ${records.length} call(s) valid; ${parseFailuresPer100Calls} parse failures per 100 calls`,
+        explanation: `all ${
+          records.length
+        } call(s) valid; ${parseFailuresPer100Calls.toFixed(1)} parse failures per 100 calls`,
         metadata,
       }
     : {
         score: 0,
-        explanation: `${invalid.length}/${records.length} call(s) invalid: ${invalid
+        explanation: `${invalid.length}/${records.length} call(s) invalid (${parseFailuresPer100Calls.toFixed(
+          1
+        )} parse failures per 100 calls): ${invalid
           .map(({ executionId, outcome }) => `${executionId}=${outcome}`)
           .join(', ')}`,
         metadata: { ...metadata, reason: 'invalid_call' },
@@ -779,47 +780,15 @@ export const CODE_SCORERS: ReadonlyArray<{
   scorer: CodeScorer;
 }> = [
   { name: 'RunnerCompleted', stage: 'pipeline', scorer: scoreRunnerCompleted },
-  {
-    name: 'AlertsRetrieved',
-    stage: 'generation',
-    scorer: scoreAlertsRetrieved,
-  },
-  {
-    name: 'DiscoveriesPersisted',
-    stage: 'generation',
-    scorer: scoreDiscoveriesPersisted,
-  },
-  {
-    name: 'FingerprintsDispatched',
-    stage: 'pipeline',
-    scorer: scoreFingerprintsDispatched,
-  },
+  { name: 'AlertsRetrieved', stage: 'generation', scorer: scoreAlertsRetrieved },
+  { name: 'DiscoveriesPersisted', stage: 'generation', scorer: scoreDiscoveriesPersisted },
+  { name: 'FingerprintsDispatched', stage: 'pipeline', scorer: scoreFingerprintsDispatched },
   { name: 'ReviewsSettled', stage: 'pipeline', scorer: scoreReviewsSettled },
-  {
-    name: 'OneReviewPerAttack',
-    stage: 'pipeline',
-    scorer: scoreOneReviewPerAttack,
-  },
-  {
-    name: 'InvestigationOpened',
-    stage: 'pipeline',
-    scorer: scoreInvestigationOpened,
-  },
-  {
-    name: 'AlertIdSurvival',
-    stage: 'generation',
-    scorer: scoreAlertIdSurvival,
-  },
-  {
-    name: 'VerdictMatchesGold',
-    stage: 'review',
-    scorer: scoreVerdictMatchesGold,
-  },
-  {
-    name: 'BlindReviewAbstained',
-    stage: 'review',
-    scorer: scoreBlindReviewAbstained,
-  },
+  { name: 'OneReviewPerAttack', stage: 'pipeline', scorer: scoreOneReviewPerAttack },
+  { name: 'InvestigationOpened', stage: 'pipeline', scorer: scoreInvestigationOpened },
+  { name: 'AlertIdSurvival', stage: 'generation', scorer: scoreAlertIdSurvival },
+  { name: 'VerdictMatchesGold', stage: 'review', scorer: scoreVerdictMatchesGold },
+  { name: 'BlindReviewAbstained', stage: 'review', scorer: scoreBlindReviewAbstained },
   { name: 'ParkedAtGate', stage: 'pipeline', scorer: scoreParkedAtGate },
   { name: 'OutcomeReported', stage: 'pipeline', scorer: scoreOutcomeReported },
   { name: 'ValidOutput', stage: 'generation', scorer: scoreValidOutput },

@@ -142,10 +142,7 @@ const readNarrative = (
   if (restored !== undefined) return restored;
   const raw = asString(readField(doc, `${DISCOVERY_PREFIX}.${field}`));
   return raw !== undefined && Object.keys(replacements).length > 0
-    ? replaceAnonymizedValuesWithOriginalValues({
-        messageContent: raw,
-        replacements,
-      })
+    ? replaceAnonymizedValuesWithOriginalValues({ messageContent: raw, replacements })
     : raw;
 };
 
@@ -211,10 +208,7 @@ export const analysisUsageOf = (
   fetchError?: string
 ): ReviewAnalysisUsage => {
   if (!childExecutionId) {
-    return {
-      connectorIds: [],
-      unresolvedReason: 'the review recorded no analysis execution id',
-    };
+    return { connectorIds: [], unresolvedReason: 'the review recorded no analysis execution id' };
   }
   if (!child) {
     return {
@@ -276,10 +270,10 @@ const snapshot = (step: WorkflowStepExecutionDto): StepSnapshot => ({
 export const investigationIdFor = (attackDiscoveryId: string): string | undefined => {
   const hex = attackDiscoveryId.replace(/-/g, '');
   if (hex.length < 30) return undefined;
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(
-    12,
-    15
-  )}-8${hex.slice(15, 18)}-${hex.slice(18, 30)}`;
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(12, 15)}-8${hex.slice(
+    15,
+    18
+  )}-${hex.slice(18, 30)}`;
 };
 
 interface ConversationDto {
@@ -399,11 +393,7 @@ const buildReviewArtifact = async ({
   let lookupFailed = false;
   if (investigationId) {
     try {
-      conversation = await getConversation({
-        fetch,
-        spaceId,
-        conversationId: investigationId,
-      });
+      conversation = await getConversation({ fetch, spaceId, conversationId: investigationId });
     } catch (error) {
       // One unreadable conversation must not discard the rest of the review's artifact.
       lookupFailed = true;
@@ -828,52 +818,76 @@ export const wallTimeOf = (
 };
 
 const GRAPH_SPAN_NAME = 'attack_discovery.graph';
-const EXECUTION_ID_ATTRIBUTE = 'attributes.attack_discovery.workflow_execution_id';
+const EXECUTION_ID_ATTRIBUTE = 'attributes.attack_discovery.execution_uuid';
+const SPAN_READ_ATTEMPTS = 5;
+const SPAN_READ_DELAY_MS = 3000;
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * Reads each generation call's validity marker from its `attack_discovery.graph` span, joined by
- * the call's workflow execution id (never by time window). A call whose execution id the runner
- * never reported has no id to join on, so it surfaces as a missing record against `expected`.
+ * the run's orchestration uuid (the id the runner reports as `execution_uuids`), never by time
+ * window. A call whose id the runner never reported has nothing to join on, so it surfaces as a
+ * missing record against `expected`. Spans reach the trace index after the run ends, so the read
+ * is retried while records are short of `expected`.
  */
 export const readGenerationCalls = async ({
   traceEsClient,
   executionIds,
   expected,
   log,
+  attempts = SPAN_READ_ATTEMPTS,
+  delayMs = SPAN_READ_DELAY_MS,
 }: {
   traceEsClient?: Client;
   executionIds: readonly string[];
   expected?: number;
   log: ToolingLog;
+  attempts?: number;
+  delayMs?: number;
 }): Promise<GenerationCalls> => {
   if (!traceEsClient) return { expected, records: [], unavailable: 'no trace client' };
   if (executionIds.length === 0) return { expected, records: [] };
+  let records: GenerationCallRecord[] = [];
   try {
-    const { hits } = await traceEsClient.search<Record<string, unknown>>({
-      index: 'traces-*',
-      size: 1000,
-      query: {
-        bool: {
-          filter: [
-            { term: { name: GRAPH_SPAN_NAME } },
-            { terms: { [EXECUTION_ID_ATTRIBUTE]: [...executionIds] } },
-          ],
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      const { hits } = await traceEsClient.search<Record<string, unknown>>({
+        index: 'traces-*',
+        size: 1000,
+        query: {
+          bool: {
+            filter: [
+              { term: { name: GRAPH_SPAN_NAME } },
+              { terms: { [EXECUTION_ID_ATTRIBUTE]: [...executionIds] } },
+            ],
+          },
         },
-      },
-    });
-    const byId = new Map<string, GenerationCallRecord>();
-    for (const hit of hits.hits) {
-      const source = hit._source ?? {};
-      const executionId = asString(readField(source, EXECUTION_ID_ATTRIBUTE));
-      if (executionId !== undefined) {
-        byId.set(executionId, {
-          executionId,
-          outcome: asString(readField(source, 'attributes.attack_discovery.outcome')),
-          parseErrors: asNumber(readField(source, 'attributes.attack_discovery.errors_count')) ?? 0,
-        });
+      });
+      const byId = new Map<string, GenerationCallRecord>();
+      for (const hit of hits.hits) {
+        const source = hit._source ?? {};
+        const executionId = asString(readField(source, EXECUTION_ID_ATTRIBUTE));
+        if (executionId !== undefined) {
+          byId.set(executionId, {
+            executionId,
+            outcome: asString(readField(source, 'attributes.attack_discovery.outcome')),
+            parseErrors:
+              asNumber(readField(source, 'attributes.attack_discovery.errors_count')) ?? 0,
+          });
+        }
       }
+      records = [...byId.values()];
+      if (expected === undefined || records.length >= expected || attempt === attempts) break;
+      await sleep(delayMs);
     }
-    return { expected, records: [...byId.values()] };
+    if (records.length === 0) {
+      return {
+        expected,
+        records,
+        unavailable:
+          'no spans found in traces-*; is tracing exported (TRACING_ES_URL / evals_tracing)?',
+      };
+    }
+    return { expected, records };
   } catch (error) {
     log.warning(`[ad-worker] could not read generation call markers: ${errorMessage(error)}`);
     return { expected, records: [], unavailable: errorMessage(error) };

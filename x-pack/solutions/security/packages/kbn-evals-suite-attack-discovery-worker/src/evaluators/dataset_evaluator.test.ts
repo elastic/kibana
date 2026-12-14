@@ -151,11 +151,7 @@ const attackArtifacts = (
         verdict: 'true_positive',
         investigationOpened: true,
         steps: [],
-        analysis: {
-          connectorIds: ['model-under-test'],
-          inputTokens: 1,
-          outputTokens: 1,
-        },
+        analysis: { connectorIds: ['model-under-test'], inputTokens: 1, outputTokens: 1 },
       },
     ],
     ...overrides,
@@ -256,10 +252,7 @@ const judgeStub = (): Evaluator => ({
   name: 'criteria',
   kind: 'LLM',
   direction: 'maximize',
-  evaluate: async () => ({
-    score: 0,
-    explanation: 'stub judge always disagrees',
-  }),
+  evaluate: async () => ({ score: 0, explanation: 'stub judge always disagrees' }),
 });
 
 const evaluators = {
@@ -268,11 +261,7 @@ const evaluators = {
   groundednessAnalysis: judgeStub,
 } as unknown as DefaultEvaluators;
 
-const log = {
-  info: jest.fn(),
-  warning: jest.fn(),
-  debug: jest.fn(),
-} as unknown as ToolingLog;
+const log = { info: jest.fn(), warning: jest.fn(), debug: jest.fn() } as unknown as ToolingLog;
 
 const client = {
   run: jest.fn(async () => ({
@@ -331,11 +320,7 @@ const evaluateRows = (
     routing,
     floorWorkflowId: 'floor-wf',
   })({
-    dataset: {
-      name: 'seam',
-      description: 'real-style',
-      examples: scenarioIds.map(rowFor),
-    },
+    dataset: { name: 'seam', description: 'real-style', examples: scenarioIds.map(rowFor) },
   });
 
 const evaluateRow = (scenarioId: string) => evaluateRows([scenarioId]);
@@ -367,7 +352,7 @@ describe('createEvaluateDataset', () => {
 
   it('fails the dataset when the run has no generation call markers (fail-closed)', async () => {
     collect.mockResolvedValue(quietArtifacts({ generationCalls: undefined }));
-    await expect(evaluateRow('benign-batch')).rejects.toThrow(/ValidOutput 0\/1/);
+    await expect(evaluateRow('benign-batch')).rejects.toThrow(/ValidOutput below 95%.*0\/1 valid runs/);
   });
 
   it('seeds, starts the floor worker in the eval space and cleans up', async () => {
@@ -389,11 +374,7 @@ describe('createEvaluateDataset', () => {
         expect.objectContaining({
           floorWorkflowId: 'floor-wf',
           targetWorkflowId: 'system-security-attack-discovery-worker',
-          inputs: {
-            schedule_interval: '24h',
-            max_alerts: 10000,
-            batch_size: 50,
-          },
+          inputs: { schedule_interval: '24h', max_alerts: 10000, batch_size: 50 },
         })
       );
       expect(client.run).not.toHaveBeenCalled();
@@ -445,11 +426,7 @@ describe('createEvaluateDataset', () => {
       verdict: 'false_positive',
       investigationOpened: true,
       steps: [],
-      analysis: {
-        connectorIds: ['model-under-test'],
-        inputTokens: 1,
-        outputTokens: 1,
-      },
+      analysis: { connectorIds: ['model-under-test'], inputTokens: 1, outputTokens: 1 },
     });
     await expect(evaluateRow('seeded-false-positive')).resolves.toBeUndefined();
     expect(client.runReview).toHaveBeenCalledWith(
@@ -459,10 +436,7 @@ describe('createEvaluateDataset', () => {
       })
     );
     expect(collectReview).toHaveBeenCalledWith(
-      expect.objectContaining({
-        spaceId: 'ad-worker-eval',
-        fetch: expect.any(Function),
-      })
+      expect.objectContaining({ spaceId: 'ad-worker-eval', fetch: expect.any(Function) })
     );
     // The row folds the seeded review in so the verdict checks score it; gold is false_positive.
     expect(qualityMissWarning()).toBeUndefined();
@@ -478,11 +452,7 @@ describe('createEvaluateDataset', () => {
       verdict: 'false_positive',
       investigationOpened: true,
       steps: [],
-      analysis: {
-        connectorIds: ['model-under-test'],
-        inputTokens: 1,
-        outputTokens: 1,
-      },
+      analysis: { connectorIds: ['model-under-test'], inputTokens: 1, outputTokens: 1 },
     };
     const seedWithDiscovery = () =>
       seed.mockResolvedValue({
@@ -628,9 +598,7 @@ describe('createEvaluateDataset', () => {
   it('reports, but does not fail on, a verdict that disagrees with gold', async () => {
     const artifacts = attackArtifacts();
     collect.mockResolvedValue(
-      attackArtifacts({
-        reviews: [{ ...artifacts.reviews[0], verdict: 'false_positive' }],
-      })
+      attackArtifacts({ reviews: [{ ...artifacts.reviews[0], verdict: 'false_positive' }] })
     );
     await expect(evaluateRow('positive-chain-with-noise')).resolves.toBeUndefined();
     expect(qualityMissWarning()).toContain('VerdictMatchesGold');
@@ -783,21 +751,9 @@ describe('createEvaluateDataset', () => {
 
       const storeWith = (): Discovery[] => [
         { _id: 'owned-empty', [EXECUTION_UUID]: 'g1', [CITED_IDS]: [] },
-        {
-          _id: 'owned-foreign',
-          [EXECUTION_UUID]: 'g1',
-          [CITED_IDS]: ['other-run-1'],
-        },
-        {
-          _id: 'cites-run',
-          [EXECUTION_UUID]: 'g0',
-          [CITED_IDS]: ['marker-alert-0'],
-        },
-        {
-          _id: 'unrelated',
-          [EXECUTION_UUID]: 'g9',
-          [CITED_IDS]: ['other-run-2'],
-        },
+        { _id: 'owned-foreign', [EXECUTION_UUID]: 'g1', [CITED_IDS]: ['other-run-1'] },
+        { _id: 'cites-run', [EXECUTION_UUID]: 'g0', [CITED_IDS]: ['marker-alert-0'] },
+        { _id: 'unrelated', [EXECUTION_UUID]: 'g9', [CITED_IDS]: ['other-run-2'] },
       ];
 
       const matches = (doc: Discovery, query: unknown): boolean => {
@@ -980,14 +936,9 @@ describe('createEvaluateDataset', () => {
     });
 
     it('keeps a generation that refused every batch a scored MODEL_FAULT, not a failed row', async () => {
-      const output = emptyRun({
-        generationFault: { kind: 'refused', message: 'I cannot help' },
-      });
+      const output = emptyRun({ generationFault: { kind: 'refused', message: 'I cannot help' } });
       for (const name of ['AlertsRetrieved', 'DiscoveriesPersisted']) {
-        expect(await scoreOf(name, output)).toMatchObject({
-          score: 0,
-          label: 'MODEL_FAULT',
-        });
+        expect(await scoreOf(name, output)).toMatchObject({ score: 0, label: 'MODEL_FAULT' });
       }
     });
 
@@ -999,18 +950,13 @@ describe('createEvaluateDataset', () => {
         },
       });
       for (const name of ['AlertsRetrieved', 'DiscoveriesPersisted']) {
-        expect(await scoreOf(name, output)).toMatchObject({
-          score: 0,
-          label: 'MODEL_FAULT',
-        });
+        expect(await scoreOf(name, output)).toMatchObject({ score: 0, label: 'MODEL_FAULT' });
       }
     });
 
     it('does not let the gate fail a dataset whose generation refused every batch', async () => {
       collect.mockResolvedValue(
-        emptyRun({
-          generationFault: { kind: 'refused', message: 'I cannot help' },
-        })
+        emptyRun({ generationFault: { kind: 'refused', message: 'I cannot help' } })
       );
       await expect(evaluateRow('positive-chain-with-noise')).resolves.toBeUndefined();
     });
@@ -1042,9 +988,7 @@ describe('createEvaluateDataset', () => {
     ])(
       'fails the row when every batch failed with %s, naming the cause when one was read',
       async (_label, message) => {
-        const output = emptyRun({
-          generationFault: { kind: 'failed', message },
-        });
+        const output = emptyRun({ generationFault: { kind: 'failed', message } });
         for (const name of ['AlertsRetrieved', 'DiscoveriesPersisted', 'RunnerCompleted']) {
           expect(await scoreOf(name, output)).toMatchObject({
             score: null,
@@ -1059,9 +1003,7 @@ describe('createEvaluateDataset', () => {
 
     it('turns the dataset red through the gate when every batch failed for a non-model reason', async () => {
       collect.mockResolvedValue(
-        emptyRun({
-          generationFault: { kind: 'failed', message: 'alerts query failed' },
-        })
+        emptyRun({ generationFault: { kind: 'failed', message: 'alerts query failed' } })
       );
       const error = await rejectionOf(evaluateRow('positive-chain-with-noise'));
       expect(error.message).toMatch(
@@ -1076,11 +1018,7 @@ describe('createEvaluateDataset', () => {
       expect(
         await scoreOf(
           'AlertsRetrieved',
-          emptyRun({
-            seededAlertCount: 0,
-            seededAlertIds: [],
-            openAlertIds: [],
-          })
+          emptyRun({ seededAlertCount: 0, seededAlertIds: [], openAlertIds: [] })
         )
       ).not.toMatchObject({ label: 'ROW_FAILED' });
     });
@@ -1097,9 +1035,7 @@ describe('createEvaluateDataset', () => {
   it('records a missing verdict as a quality miss, never as a pass', async () => {
     const artifacts = attackArtifacts();
     collect.mockResolvedValue(
-      attackArtifacts({
-        reviews: [{ ...artifacts.reviews[0], verdict: undefined }],
-      })
+      attackArtifacts({ reviews: [{ ...artifacts.reviews[0], verdict: undefined }] })
     );
     await expect(evaluateRow('positive-chain-with-noise')).resolves.toBeUndefined();
     expect(qualityMissWarning()).toContain('VerdictMatchesGold');
@@ -1250,10 +1186,7 @@ describe('createEvaluateDataset', () => {
     });
 
     it('does not throw from a CODE evaluator on a row whose input is undefined', async () => {
-      const noInput = {
-        ...rowFor(FIRST),
-        input: undefined,
-      } as unknown as WorkerExample;
+      const noInput = { ...rowFor(FIRST), input: undefined } as unknown as WorkerExample;
       const error = await rejectionOf(evaluateExamples([noInput]));
       expect(error).not.toBeInstanceOf(TypeError);
       expect(error.message).toContain(
@@ -1317,11 +1250,7 @@ describe('createEvaluateDataset', () => {
       it('names the row whose job the executor cut short after its task', async () => {
         collect.mockResolvedValue(quietArtifacts());
         const error = await rejectionOf(
-          evaluateRows(ROWS, {
-            index: 0,
-            when: 'after-task',
-            error: executorError,
-          })
+          evaluateRows(ROWS, { index: 0, when: 'after-task', error: executorError })
         );
         expect(error.message).toMatch(
           /: benign-batch was cut short by the executor abort; its scores may be incomplete/
@@ -1373,11 +1302,7 @@ describe('createEvaluateDataset', () => {
             routing,
             floorWorkflowId: 'floor-wf',
           })({
-            dataset: {
-              name: 'seam',
-              description: 'real-style',
-              examples: ROWS.map(rowFor),
-            },
+            dataset: { name: 'seam', description: 'real-style', examples: ROWS.map(rowFor) },
             evaluatorOverrides: overrides,
           })
         );
@@ -1393,11 +1318,7 @@ describe('createEvaluateDataset', () => {
       it('reports an abort even for a single row, without claiming a count of skipped rows', async () => {
         collect.mockResolvedValue(quietArtifacts());
         const error = await rejectionOf(
-          evaluateRows(ROWS.slice(0, 1), {
-            index: 0,
-            when: 'after-task',
-            error: executorError,
-          })
+          evaluateRows(ROWS.slice(0, 1), { index: 0, when: 'after-task', error: executorError })
         );
         expect(error.message).toContain('executor span failed');
         expect(error.message).toContain('the experiment aborted after 1 row run(s) started');
@@ -1445,11 +1366,7 @@ describe('createEvaluateDataset', () => {
             routing,
             floorWorkflowId: 'floor-wf',
           })({
-            dataset: {
-              name: 'seam',
-              description: 'real-style',
-              examples: ROWS.map(rowFor),
-            },
+            dataset: { name: 'seam', description: 'real-style', examples: ROWS.map(rowFor) },
           })
         );
         expect(error.message).toContain('executor span failed');
@@ -1531,11 +1448,7 @@ describe('createEvaluateDataset', () => {
           routing,
           floorWorkflowId: 'floor-wf',
         })({
-          dataset: {
-            name: 'seam',
-            description: 'real-style',
-            examples: ROWS.map(rowFor),
-          },
+          dataset: { name: 'seam', description: 'real-style', examples: ROWS.map(rowFor) },
           evaluatorOverrides: [counting],
         });
         expect(seed).toHaveBeenCalledTimes(ROWS.length * 2);
@@ -1550,11 +1463,7 @@ describe('createEvaluateDataset', () => {
         const error = await rejectionOf(
           evaluateRows(
             ROWS,
-            {
-              index: 0,
-              when: 'after-task',
-              error: new Error('executor span failed'),
-            },
+            { index: 0, when: 'after-task', error: new Error('executor span failed') },
             (queued) => {
               jobs = queued;
             },

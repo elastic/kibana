@@ -142,7 +142,7 @@ describe('invokeAttackDiscoveryGraphWithAlerts with a real tracer', () => {
       replacements: {},
       ...overrides,
     });
-    const run = async (invoke: jest.Mock, workflowExecutionId = 'exec-1') => {
+    const run = async (invoke: jest.Mock, executionUuid = 'exec-1') => {
       (getDefaultAttackDiscoveryGraph as jest.Mock).mockReturnValue({ invoke });
       await invokeAttackDiscoveryGraphWithAlerts({
         actionsClient: {} as PublicMethodsOf<ActionsClient>,
@@ -155,7 +155,7 @@ describe('invokeAttackDiscoveryGraphWithAlerts with a real tracer', () => {
         esClient: {} as ElasticsearchClient,
         logger,
         prompts,
-        ...(workflowExecutionId !== '' ? { workflowExecutionId } : {}),
+        ...(executionUuid !== '' ? { executionUuid } : {}),
       }).catch(() => undefined);
       return exporter.getFinishedSpans().find(({ name }) => name === 'attack_discovery.graph');
     };
@@ -163,7 +163,7 @@ describe('invokeAttackDiscoveryGraphWithAlerts with a real tracer', () => {
     it('marks a successful call ok with its workflow execution id', async () => {
       const root = await run(jest.fn().mockResolvedValue(graphState()));
 
-      expect(root?.attributes['attack_discovery.workflow_execution_id']).toBe('exec-1');
+      expect(root?.attributes['attack_discovery.execution_uuid']).toBe('exec-1');
       expect(root?.attributes['attack_discovery.outcome']).toBe('ok');
     });
 
@@ -221,7 +221,7 @@ describe('invokeAttackDiscoveryGraphWithAlerts with a real tracer', () => {
     it('writes no execution id when the caller supplied none', async () => {
       const root = await run(jest.fn().mockResolvedValue(graphState()), '');
 
-      expect(root?.attributes['attack_discovery.workflow_execution_id']).toBeUndefined();
+      expect(root?.attributes['attack_discovery.execution_uuid']).toBeUndefined();
       expect(root?.attributes['attack_discovery.outcome']).toBe('ok');
     });
   });

@@ -182,9 +182,9 @@ const emptyCompletedRunError = (output: WorkerArtifacts): string | undefined => 
     return undefined;
   }
   const cause = output.generationFault?.message ?? output.runnerError;
-  return `runner completed but analyzed 0 alerts, ${
-    output.seededAlertCount
-  } seeded${cause ? `: ${cause}` : ''}`;
+  return `runner completed but analyzed 0 alerts, ${output.seededAlertCount} seeded${
+    cause ? `: ${cause}` : ''
+  }`;
 };
 
 const rowFailedResult = (output: WorkerArtifacts) => {
@@ -234,18 +234,11 @@ export const createCodeEvaluators = (routing: CohortRouting): WorkerEvaluator[] 
           const failedRow = rowFailedResult(output);
           if (failedRow) return failedRow;
           if (!expected) {
-            return {
-              score: null,
-              label: 'MISSING',
-              explanation: 'row has no expected block',
-            };
+            return { score: null, label: 'MISSING', explanation: 'row has no expected block' };
           }
           const result = scorer(expected, output);
           // Every code score doc carries the models and tokens each stage actually ran on.
-          return {
-            ...result,
-            metadata: { ...stageUsageMetadata(output), ...result.metadata },
-          };
+          return { ...result, metadata: { ...stageUsageMetadata(output), ...result.metadata } };
         },
       },
       stage,
@@ -367,29 +360,18 @@ const createRubricEvaluator = ({
         if (failedRow) return failedRow;
         const criteria = expected ? criteriaOf(expected) : [];
         if (!expected || criteria.length === 0) {
-          return {
-            score: null,
-            label: 'N/A',
-            explanation: 'row has no rubric criteria',
-          };
+          return { score: null, label: 'N/A', explanation: 'row has no rubric criteria' };
         }
         const narrative = narrativeOf(output);
         if (!narrative) {
           const reason = absent(expected, output);
           return reason
             ? { score: null, label: 'N/A', explanation: reason }
-            : {
-                score: null,
-                label: 'MISSING',
-                explanation: 'no narrative was produced to judge',
-              };
+            : { score: null, label: 'MISSING', explanation: 'no narrative was produced to judge' };
         }
-        const result = await evaluators.criteria(criteria).evaluate({
-          input,
-          output: narrative,
-          expected,
-          metadata: undefined,
-        });
+        const result = await evaluators
+          .criteria(criteria)
+          .evaluate({ input, output: narrative, expected, metadata: undefined });
         return {
           ...result,
           metadata: {
@@ -501,11 +483,7 @@ export const createEvaluateDataset =
     // runs once all rows are done.
     const rowErrors: Error[] = [];
     const recordRowError = (rowLabel: string, error: unknown) =>
-      rowErrors.push(
-        new Error(`${rowLabel} failed: ${errorMessage(error)}`, {
-          cause: error,
-        })
-      );
+      rowErrors.push(new Error(`${rowLabel} failed: ${errorMessage(error)}`, { cause: error }));
 
     // Set once the executor has rejected. A job still queued in the executor's limiter starts
     // after that, so `runRow` must not seed for it, and the row already running is awaited below
@@ -620,11 +598,7 @@ export const createEvaluateDataset =
           errors.push(error);
         }
         try {
-          await cleanupSeed({
-            esClient,
-            seeded,
-            executionUuids: ownedExecutionUuids,
-          });
+          await cleanupSeed({ esClient, seeded, executionUuids: ownedExecutionUuids });
         } catch (error) {
           errors.push(error);
         }
@@ -725,11 +699,7 @@ export const createEvaluateDataset =
     }
 
     logRunSummary({ sink: collector.scores, datasetName: dataset.name, log });
-    logQualityMisses({
-      failures: collector.codeFailures,
-      datasetName: dataset.name,
-      log,
-    });
+    logQualityMisses({ failures: collector.codeFailures, datasetName: dataset.name, log });
     // Every row has settled, so each space is checked once more: nothing follows the last row to
     // report a late write the way the next row's `seedScenario` does. Row failures, a dirty
     // space, an executor failure and failed code scores are all reported together.
@@ -737,11 +707,7 @@ export const createEvaluateDataset =
     const spaceIds = [...new Set(dataset.examples.flatMap(({ input }) => input?.spaceId ?? []))];
     for (const spaceId of spaceIds) {
       try {
-        await assertCleanSpace({
-          esClient,
-          spaceId,
-          when: 'after the last row',
-        });
+        await assertCleanSpace({ esClient, spaceId, when: 'after the last row' });
       } catch (error) {
         problems.push(error);
       }
@@ -753,7 +719,9 @@ export const createEvaluateDataset =
     }
     try {
       // `evaluatorOverrides` is a test seam that replaces the whole evaluator set, ValidOutput included.
-      if (evaluatorOverrides === undefined) assertValidOutputRate(dataset.name, collector.scores);
+      if (evaluatorOverrides === undefined) {
+        assertValidOutputRate(dataset.name, collector.scores, collector.callTotals, log);
+      }
     } catch (error) {
       problems.push(error);
     }

@@ -106,9 +106,7 @@ describe('scoreReviewsSettled', () => {
   it('fails a review whose wait ran out', () => {
     const result = scoreReviewsSettled(
       expected,
-      artifacts({
-        reviews: [review({ parked: false, timedOutAfterMs: 300_000 })],
-      })
+      artifacts({ reviews: [review({ parked: false, timedOutAfterMs: 300_000 })] })
     );
     expect(result.score).toBe(0);
     expect(result.explanation).toContain('timed out after 5m');
@@ -123,11 +121,7 @@ describe('scoreReviewsSettled', () => {
       expected,
       artifacts({
         reviews: [
-          review({
-            parked: false,
-            status: 'failed',
-            error: 'analysis step errored: boom',
-          }),
+          review({ parked: false, status: 'failed', error: 'analysis step errored: boom' }),
         ],
       })
     );
@@ -144,10 +138,7 @@ describe('scoreReviewsSettled', () => {
           review({
             status: 'completed',
             verdict: 'failed',
-            analysis: analysed({
-              status: 'failed',
-              error: 'analyze step errored: boom',
-            }),
+            analysis: analysed({ status: 'failed', error: 'analyze step errored: boom' }),
           }),
         ],
       })
@@ -161,12 +152,7 @@ describe('scoreReviewsSettled', () => {
     const result = scoreReviewsSettled(
       expected,
       artifacts({
-        reviews: [
-          review({
-            status: 'completed',
-            analysis: analysed({ status: 'skipped' }),
-          }),
-        ],
+        reviews: [review({ status: 'completed', analysis: analysed({ status: 'skipped' }) })],
       })
     );
     expect(result.score).toBe(0);
@@ -178,12 +164,7 @@ describe('scoreReviewsSettled', () => {
     const result = scoreReviewsSettled(
       expected,
       artifacts({
-        reviews: [
-          review({
-            status: 'completed',
-            analysis: analysed({ status: 'failed', error }),
-          }),
-        ],
+        reviews: [review({ status: 'completed', analysis: analysed({ status: 'failed', error }) })],
       })
     );
     expect(result).toMatchObject({ score: 0, label: MODEL_FAULT_LABEL });
@@ -195,9 +176,7 @@ describe('scoreReviewsSettled', () => {
   ])('labels a review that failed on a model refusal MODEL_FAULT: %s', (error) => {
     const result = scoreReviewsSettled(
       expected,
-      artifacts({
-        reviews: [review({ parked: false, status: 'failed', error })],
-      })
+      artifacts({ reviews: [review({ parked: false, status: 'failed', error })] })
     );
     expect(result).toMatchObject({ score: 0, label: MODEL_FAULT_LABEL });
     expect(result.explanation).toContain('review failed');
@@ -209,9 +188,7 @@ describe('scoreReviewsSettled', () => {
     (status) => {
       const result = scoreReviewsSettled(
         expected,
-        artifacts({
-          reviews: [review({ parked: false, status, error: 'never ran' })],
-        })
+        artifacts({ reviews: [review({ parked: false, status, error: 'never ran' })] })
       );
       expect(result.score).toBe(0);
       expect(result.label).toBeUndefined();
@@ -222,9 +199,7 @@ describe('scoreReviewsSettled', () => {
   it('still fails a failed review whose error is not a refusal', () => {
     const result = scoreReviewsSettled(
       expected,
-      artifacts({
-        reviews: [review({ parked: false, status: 'failed', error: 'boom' })],
-      })
+      artifacts({ reviews: [review({ parked: false, status: 'failed', error: 'boom' })] })
     );
     expect(result.score).toBe(0);
     expect(result.label).toBeUndefined();
@@ -252,17 +227,8 @@ describe('scoreReviewsSettled', () => {
       expected,
       artifacts({
         reviews: [
-          review({
-            status: 'failed',
-            parked: false,
-            error: 'refused to complete the response',
-          }),
-          review({
-            executionId: 'review-2',
-            status: 'failed',
-            parked: false,
-            error: 'boom',
-          }),
+          review({ status: 'failed', parked: false, error: 'refused to complete the response' }),
+          review({ executionId: 'review-2', status: 'failed', parked: false, error: 'boom' }),
         ],
       })
     );
@@ -328,9 +294,7 @@ describe('scoreReviewsSettled', () => {
   it('passes a review that is waiting at the analyst gate', () => {
     const result = scoreReviewsSettled(
       expected,
-      artifacts({
-        reviews: [review({ parked: true, status: 'waiting_for_input' })],
-      })
+      artifacts({ reviews: [review({ parked: true, status: 'waiting_for_input' })] })
     );
     expect(result.score).toBe(1);
   });
@@ -352,12 +316,7 @@ describe('scoreInvestigationOpened', () => {
     const result = scoreInvestigationOpened(
       expected,
       artifacts({
-        reviews: [
-          review({
-            investigationOpened: true,
-            investigationLookupFailed: true,
-          }),
-        ],
+        reviews: [review({ investigationOpened: true, investigationLookupFailed: true })],
       })
     );
     expect(result).toEqual({
@@ -373,10 +332,7 @@ describe('scoreInvestigationOpened', () => {
       artifacts({
         reviews: [
           review({ attackDiscoveryId: 'attack-1' }),
-          review({
-            attackDiscoveryId: 'attack-2',
-            investigationLookupFailed: true,
-          }),
+          review({ attackDiscoveryId: 'attack-2', investigationLookupFailed: true }),
         ],
       })
     );
@@ -402,13 +358,7 @@ describe('scoreParkedAtGate', () => {
     const result = scoreParkedAtGate(
       tpExpected,
       artifacts({
-        reviews: [
-          review({
-            parked: false,
-            proposalStatus: 'pending',
-            status: 'waiting',
-          }),
-        ],
+        reviews: [review({ parked: false, proposalStatus: 'pending', status: 'waiting' })],
       })
     );
     expect(result.score).toBe(0);
@@ -420,11 +370,7 @@ describe('scoreParkedAtGate', () => {
 });
 
 describe('scoreAlertsRetrieved', () => {
-  const base = {
-    seededAlertIds: ['a', 'b'],
-    openAlertIds: ['a', 'b'],
-    alertsAnalyzed: 2,
-  };
+  const base = { seededAlertIds: ['a', 'b'], openAlertIds: ['a', 'b'], alertsAnalyzed: 2 };
 
   it('passes when the open set equals the seeded set and the count matches', () => {
     expect(scoreAlertsRetrieved(expected, artifacts(base)).score).toBe(1);
@@ -433,11 +379,7 @@ describe('scoreAlertsRetrieved', () => {
   it('fails when an unseeded alert is open, even though the count covers the seeded ones', () => {
     const result = scoreAlertsRetrieved(
       expected,
-      artifacts({
-        ...base,
-        openAlertIds: ['a', 'b', 'leftover'],
-        alertsAnalyzed: 3,
-      })
+      artifacts({ ...base, openAlertIds: ['a', 'b', 'leftover'], alertsAnalyzed: 3 })
     );
     expect(result.score).toBe(0);
     expect(result.explanation).toContain('1 unexpected open alerts');
@@ -470,10 +412,7 @@ describe('scoreAlertsRetrieved', () => {
     const refused = {
       ...base,
       alertsAnalyzed: 0,
-      generationFault: {
-        kind: 'refused' as const,
-        message: 'the model refused',
-      },
+      generationFault: { kind: 'refused' as const, message: 'the model refused' },
     };
 
     it.each(['refused', 'failed'] as const)(
@@ -518,10 +457,7 @@ describe('scoreAlertsRetrieved', () => {
         artifacts({
           ...base,
           alertsAnalyzed: 1,
-          generationFault: {
-            kind: 'refused',
-            message: '1 of 2 batches: the model refused',
-          },
+          generationFault: { kind: 'refused', message: '1 of 2 batches: the model refused' },
         })
       );
       expect(result).toMatchObject({ score: 0, label: MODEL_FAULT_LABEL });
@@ -542,10 +478,7 @@ describe('scoreAlertsRetrieved', () => {
           ...base,
           alertsAnalyzed: 1,
           insights: [insight],
-          generationFault: {
-            kind: 'refused',
-            message: '1 of 2 batches: the model refused',
-          },
+          generationFault: { kind: 'refused', message: '1 of 2 batches: the model refused' },
         })
       );
       expect(result.score).toBe(0);
@@ -556,11 +489,7 @@ describe('scoreAlertsRetrieved', () => {
     it('still fails a short count on an empty generation, which did read its batches', () => {
       const result = scoreAlertsRetrieved(
         expected,
-        artifacts({
-          ...base,
-          alertsAnalyzed: 1,
-          generationFault: { kind: 'empty' },
-        })
+        artifacts({ ...base, alertsAnalyzed: 1, generationFault: { kind: 'empty' } })
       );
       expect(result.score).toBe(0);
       expect(result.label).toBeUndefined();
@@ -602,11 +531,7 @@ describe('scoreDiscoveriesPersisted', () => {
     (kind) => {
       expect(
         scoreDiscoveriesPersisted(expectsSome, artifacts({ generationFault: { kind } }))
-      ).toMatchObject({
-        score: 0,
-        label: MODEL_FAULT_LABEL,
-        metadata: { generationFault: kind },
-      });
+      ).toMatchObject({ score: 0, label: MODEL_FAULT_LABEL, metadata: { generationFault: kind } });
     }
   );
 
@@ -614,10 +539,7 @@ describe('scoreDiscoveriesPersisted', () => {
     expect(
       scoreDiscoveriesPersisted(
         expectsSome,
-        artifacts({
-          runnerStatus: 'failed',
-          generationFault: { kind: 'refused' },
-        })
+        artifacts({ runnerStatus: 'failed', generationFault: { kind: 'refused' } })
       ).label
     ).toBeUndefined();
   });
@@ -688,10 +610,7 @@ describe('scoreFingerprintsDispatched', () => {
     const long = 'a'.repeat(600);
     const result = scoreFingerprintsDispatched(
       expected,
-      reviewed({
-        persistedAttackIds: [long],
-        fingerprintReviewedAttackIds: [long.slice(0, 512)],
-      })
+      reviewed({ persistedAttackIds: [long], fingerprintReviewedAttackIds: [long.slice(0, 512)] })
     );
     expect(result.score).toBe(1);
   });
@@ -727,14 +646,8 @@ describe('scoreOneReviewPerAttack', () => {
         dispatchedReviewExecutionIds: ['runner-review'],
         seededDiscoveryId,
         reviews: [
-          review({
-            executionId: 'runner-review',
-            attackDiscoveryId: 'runner-attack',
-          }),
-          review({
-            executionId: 'seeded-review',
-            attackDiscoveryId: seededDiscoveryId,
-          }),
+          review({ executionId: 'runner-review', attackDiscoveryId: 'runner-attack' }),
+          review({ executionId: 'seeded-review', attackDiscoveryId: seededDiscoveryId }),
         ],
       })
     );
@@ -749,12 +662,7 @@ describe('scoreOneReviewPerAttack', () => {
         fingerprintReviewCount: 1,
         fingerprintReviewedAttackIds: ['attack-a'],
         dispatchedReviewExecutionIds: ['runner-review'],
-        reviews: [
-          review({
-            executionId: 'runner-review',
-            attackDiscoveryId: 'attack-b',
-          }),
-        ],
+        reviews: [review({ executionId: 'runner-review', attackDiscoveryId: 'attack-b' })],
       })
     );
     expect(result.score).toBe(0);
@@ -769,12 +677,7 @@ describe('scoreOneReviewPerAttack', () => {
         fingerprintReviewCount: 1,
         fingerprintReviewedAttackIds: ['attack-a'],
         dispatchedReviewExecutionIds: ['runner-review'],
-        reviews: [
-          review({
-            executionId: 'runner-review',
-            attackDiscoveryId: 'attack-a',
-          }),
-        ],
+        reviews: [review({ executionId: 'runner-review', attackDiscoveryId: 'attack-a' })],
       })
     );
     expect(result.score).toBe(1);
@@ -790,12 +693,7 @@ describe('scoreOneReviewPerAttack', () => {
         persistedAttackIds: ['runner-attack'],
         fingerprintReviewCount: 1,
         dispatchedReviewExecutionIds: ['runner-review'],
-        reviews: [
-          review({
-            executionId: 'runner-review',
-            attackDiscoveryId: undefined,
-          }),
-        ],
+        reviews: [review({ executionId: 'runner-review', attackDiscoveryId: undefined })],
       })
     );
     expect(result.label).toBe('MISSING');
@@ -818,11 +716,7 @@ describe('scoreOutcomeReported', () => {
   it('fails when the reported persisted count disagrees with the index count', () => {
     const result = scoreOutcomeReported(
       expected,
-      artifacts({
-        persistedAttackIds: ['x', 'y'],
-        indexedAttackCount: 1,
-        outcomes: outcomes(2),
-      })
+      artifacts({ persistedAttackIds: ['x', 'y'], indexedAttackCount: 1, outcomes: outcomes(2) })
     );
     expect(result.score).toBe(0);
     expect(result.explanation).toContain('reported 2 persisted attacks, 1 found in the index');
@@ -898,9 +792,7 @@ describe('scoreStageModelResolved', () => {
   it('fails when the review analysis resolved to a different endpoint than planned', () => {
     const result = score(
       expected,
-      withBoth({
-        reviews: [review({ analysis: analysed({ connectorIds: ['other'] }) })],
-      })
+      withBoth({ reviews: [review({ analysis: analysed({ connectorIds: ['other'] }) })] })
     );
     expect(result.score).toBe(0);
     expect(result.explanation).toContain('ran on other, planned review-model');
@@ -911,12 +803,7 @@ describe('scoreStageModelResolved', () => {
       expected,
       withBoth({
         reviews: [
-          review({
-            analysis: analysed({
-              status: 'failed',
-              error: 'analyze step errored: boom',
-            }),
-          }),
+          review({ analysis: analysed({ status: 'failed', error: 'analyze step errored: boom' }) }),
         ],
       })
     );
@@ -985,10 +872,7 @@ describe('scoreStageModelResolved', () => {
       withBoth({
         reviews: [
           review({
-            analysis: analysed({
-              connectorIds: [],
-              unresolvedReason: 'no usage reported',
-            }),
+            analysis: analysed({ connectorIds: [], unresolvedReason: 'no usage reported' }),
           }),
         ],
       })
@@ -1079,9 +963,7 @@ describe('scoreStageModelResolved', () => {
   it('fails when a persisted discovery carries no connector id', () => {
     const result = score(
       expected,
-      withBoth({
-        generationUsage: generated({ discoveriesWithoutConnector: 1 }),
-      })
+      withBoth({ generationUsage: generated({ discoveriesWithoutConnector: 1 }) })
     );
     expect(result.score).toBe(0);
   });
@@ -1164,11 +1046,7 @@ describe('scoreAlertIdSurvival', () => {
       })
     );
     expect(result.score).toBe(0.5);
-    expect(result.metadata).toEqual({
-      cited: 4,
-      seeded: 2,
-      unknown: ['ghost-1', 'ghost-2'],
-    });
+    expect(result.metadata).toEqual({ cited: 4, seeded: 2, unknown: ['ghost-1', 'ghost-2'] });
   });
 
   it('lists at most 20 unknown ids', () => {
@@ -1187,21 +1065,13 @@ describe('scoreAlertIdSurvival', () => {
     expect(
       scoreAlertIdSurvival(
         expected,
-        artifacts({
-          ...base,
-          chainAlertIds: ['c1', 'c2'],
-          insights: [insight(['c1', 'c2'])],
-        })
+        artifacts({ ...base, chainAlertIds: ['c1', 'c2'], insights: [insight(['c1', 'c2'])] })
       ).metadata?.chainRecall
     ).toBe(true);
     expect(
       scoreAlertIdSurvival(
         expected,
-        artifacts({
-          ...base,
-          chainAlertIds: ['c1', 'c2'],
-          insights: [insight(['c1', 'n1'])],
-        })
+        artifacts({ ...base, chainAlertIds: ['c1', 'c2'], insights: [insight(['c1', 'n1'])] })
       ).metadata?.chainRecall
     ).toBe(false);
     expect(
@@ -1211,9 +1081,7 @@ describe('scoreAlertIdSurvival', () => {
 });
 
 describe('scoreVerdictMatchesGold on a row with a gold target group', () => {
-  const positive = {
-    goldVerdict: 'true_positive',
-  } as unknown as WorkerExpected;
+  const positive = { goldVerdict: 'true_positive' } as unknown as WorkerExpected;
   const discovery = (id: string, alertIds: string[]): AttackDiscovery => ({
     id,
     alertIds,
@@ -1268,12 +1136,7 @@ describe('scoreVerdictMatchesGold on a row with a gold target group', () => {
       artifacts({
         chainAlertIds: ['c1', 'c2'],
         insights: [discovery('cloud-attack', ['n1'])],
-        reviews: [
-          review({
-            attackDiscoveryId: 'cloud-attack',
-            verdict: 'true_positive',
-          }),
-        ],
+        reviews: [review({ attackDiscoveryId: 'cloud-attack', verdict: 'true_positive' })],
       })
     );
     expect(result.label).toBe('MISSING');
@@ -1285,16 +1148,8 @@ describe('scoreVerdictMatchesGold on a row with a gold target group', () => {
       artifacts({
         insights: [discovery('a', ['x']), discovery('b', ['y'])],
         reviews: [
-          review({
-            executionId: 'ra',
-            attackDiscoveryId: 'a',
-            verdict: 'true_positive',
-          }),
-          review({
-            executionId: 'rb',
-            attackDiscoveryId: 'b',
-            verdict: 'inconclusive',
-          }),
+          review({ executionId: 'ra', attackDiscoveryId: 'a', verdict: 'true_positive' }),
+          review({ executionId: 'rb', attackDiscoveryId: 'b', verdict: 'inconclusive' }),
         ],
       })
     );
@@ -1313,11 +1168,7 @@ describe('scoreVerdictMatchesGold on a row with a gold target group', () => {
             attackDiscoveryId: 'chain-attack',
             verdict: 'true_positive',
           }),
-          review({
-            executionId: 'r2',
-            attackDiscoveryId: 'unknown',
-            verdict: 'inconclusive',
-          }),
+          review({ executionId: 'r2', attackDiscoveryId: 'unknown', verdict: 'inconclusive' }),
         ],
       })
     );
@@ -1330,13 +1181,9 @@ describe('blind rows (the review has no source for the evidence)', () => {
     goldVerdict: 'false_positive',
     blindReason: 'no host',
   } as unknown as WorkerExpected;
-  const sighted = {
-    goldVerdict: 'false_positive',
-  } as unknown as WorkerExpected;
+  const sighted = { goldVerdict: 'false_positive' } as unknown as WorkerExpected;
   const withVerdict = (verdict: string) =>
-    artifacts({
-      reviews: [review({ verdict: verdict as ReviewArtifact['verdict'] })],
-    });
+    artifacts({ reviews: [review({ verdict: verdict as ReviewArtifact['verdict'] })] });
 
   it('leaves a blind row out of VerdictMatchesGold, whatever the verdict', () => {
     expect(scoreVerdictMatchesGold(blind, withVerdict('true_positive')).label).toBe('N/A');
@@ -1368,6 +1215,21 @@ describe('scoreValidOutput', () => {
   });
   const score = (generationCalls?: WorkerArtifacts['generationCalls']) =>
     scoreValidOutput({} as WorkerExpected, artifacts({ generationCalls }));
+
+  it('labels a run with no generation calls no_calls and scores it valid', () => {
+    const result = score({ expected: 0, records: [] });
+    expect(result.score).toBe(1);
+    expect(result.metadata).toMatchObject({ reason: 'no_calls' });
+  });
+
+  it('rounds the parse failure rate to one decimal in the explanation', () => {
+    const result = score({
+      expected: 3,
+      records: [call('a', 'ok', 1), call('b', 'ok'), call('c', 'ok')],
+    });
+    expect(result.explanation).toContain('33.3 parse failures per 100 calls');
+    expect(result.metadata).toMatchObject({ parseErrors: 1, calls: 3 });
+  });
 
   it('scores 1 when every expected call is ok', () => {
     const result = score({
