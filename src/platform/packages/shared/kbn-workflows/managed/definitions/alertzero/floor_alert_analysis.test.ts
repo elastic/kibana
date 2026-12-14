@@ -1436,6 +1436,23 @@ describe('ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW render-level tests', () => {
       expect(loaded).toContain('more columns not shown');
     });
 
+    it('counts the column names in the per-alert budget, so long aliases cannot swell a batch', () => {
+      const longNames = Object.fromEntries(
+        Array.from({ length: 25 }, (_, index) => [`${'n'.repeat(1000)}_${index}`, 'v'])
+      );
+      const bare = engine.parseAndRenderSync(
+        getMessageTemplate(),
+        makeRenderContext(Array.from({ length: 50 }, () => esqlAlert({})))
+      );
+      const loaded = engine.parseAndRenderSync(
+        getMessageTemplate(),
+        makeRenderContext(Array.from({ length: 50 }, () => esqlAlert(longNames)))
+      );
+
+      expect((loaded.length - bare.length) / 50).toBeLessThan(4500);
+      expect(loaded).toContain('more columns not shown');
+    });
+
     it('renders nothing for an alert without ES|QL columns', () => {
       const output = engine.parseAndRenderSync(
         getMessageTemplate(),

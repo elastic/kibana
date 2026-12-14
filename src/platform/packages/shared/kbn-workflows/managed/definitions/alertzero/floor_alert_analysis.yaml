@@ -1504,12 +1504,13 @@ steps:
                 {% if head == '{' -%}
                 {% assign shown = encoded -%}
                 {% endif -%}
+                {% assign esql_name = column[0] | escape -%}
                 {% assign cell = shown | truncate: 500 | escape -%}
-                {% assign esql_budget = esql_budget | minus: cell.size -%}
+                {% assign esql_budget = esql_budget | minus: esql_name.size | minus: cell.size -%}
                 {% if esql_budget < 0 -%}
                 {% break -%}
                 {% endif -%}
-                - Esql.{{ column[0] | escape }}: {{ cell }}
+                - Esql.{{ esql_name }}: {{ cell }}
                 {% assign esql_shown = esql_shown | plus: 1 -%}
                 {% endfor -%}
                 {% assign esql_hidden = a.Esql.size | minus: esql_shown -%}
