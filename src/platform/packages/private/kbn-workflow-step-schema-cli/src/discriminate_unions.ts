@@ -121,17 +121,43 @@ interface MemberPlan {
 }
 
 /**
+ * Move an inline union branch into `definitions` and return a `$ref` to it.
+ * ajv generates the code of inline discriminator branches into a single function
+ * (16 MB for ~1100 steps), which V8's Maglev JIT needs tens of GB to optimize; one
+ * `$ref` per branch compiles to one small function each. The key is derived from
+ * the property and literal so it is deterministic, and is suffixed with the member
+ * index when sanitizing makes it collide with an existing definition.
+ */
+const hoistBranch = (
+  root: JsonObject,
+  propertyName: string,
+  literal: string,
+  index: number,
+  branch: JsonObject
+): JsonObject => {
+  if (!isObject(root.definitions)) {
+    root.definitions = {};
+  }
+  const definitions = root.definitions as JsonObject;
+  const baseKey = `__${propertyName}_${literal.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+  const key = baseKey in definitions ? `${baseKey}_${index}` : baseKey;
+  definitions[key] = branch;
+  return { $ref: `#/definitions/${key}` };
+};
+
+/**
  * Resolve a single union member to the concrete object to normalize, and how to
  * reassign it. Members may be a bare object, a template wrapper
  * (`anyOf: [obj, __workflowTemplateValue]`), or a `$ref` to a (possibly wrapped)
- * definition. In every case the committed member is the concrete object so ajv's
- * native discriminator can read `properties.type`. Returns `undefined` when the
- * member has no determinable `type` literal.
+ * definition. In every case the committed member is the concrete object, or a
+ * `$ref` to it, so ajv's native discriminator can read `properties.type`. Returns
+ * `undefined` when the member has no determinable `type` literal.
  */
 const planMember = (
   root: JsonObject,
   members: JsonValue[],
-  index: number
+  index: number,
+  propertyName: string
 ): MemberPlan | undefined => {
   const concrete = unwrapTemplate(members[index]);
   if (!isObject(concrete)) {
@@ -173,7 +199,7 @@ const planMember = (
     target: concrete,
     literals,
     commit: () => {
-      members[index] = concrete;
+      members[index] = hoistBranch(root, propertyName, literals[0], index, concrete);
     },
   };
 };
@@ -202,7 +228,7 @@ const applyDiscriminator = (schema: JsonObject, propertyName: string): void => {
   const plans: MemberPlan[] = [];
   const seenLiterals = new Set<string>();
   for (let index = 0; index < members.length; index++) {
-    const plan = planMember(schema, members, index);
+    const plan = planMember(schema, members, index, propertyName);
     if (plan === undefined) {
       return;
     }

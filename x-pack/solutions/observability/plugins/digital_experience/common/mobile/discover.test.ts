@@ -74,6 +74,19 @@ describe('mobileCrashesDiscoverEsql', () => {
     expect(esql).toContain('`resource.attributes.os.name` == "iOS"');
     expect(esql).toContain('`service.environment` == "production"');
   });
+
+  it('opens the freezes instead when the tab groups them, by their own timestamp', () => {
+    const freezes = mobileCrashesDiscoverEsql(
+      { serviceName: 'ride-ios', release: '8.4.0' },
+      { kind: 'freezes' }
+    );
+
+    expect(freezes).toContain('TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang")');
+    expect(freezes).toContain('EVAL crash_time = @timestamp');
+    expect(freezes).not.toContain('event_name');
+    expect(freezes).toContain('WHERE crash_release == "8.4.0"');
+    expect(parseTimeFieldFromESQLQuery(freezes)).toBe('@timestamp');
+  });
 });
 
 describe('mobileSessionDiscoverEsql', () => {

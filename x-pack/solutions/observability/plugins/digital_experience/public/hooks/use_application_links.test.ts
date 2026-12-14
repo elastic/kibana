@@ -89,6 +89,34 @@ describe('useApplicationLinks', () => {
     ).toBe('true');
   });
 
+  it("keeps a mobile application's crash kind, so the Crashes tab still groups the freezes on the way back", () => {
+    jest
+      .mocked(useListQuery)
+      .mockReturnValue({ rangeFrom: 'now-15m', rangeTo: 'now', applicationType: 'mobile' });
+    mockSearch('?source=otel&applicationType=mobile&crashKind=freezes');
+    mockRouteQuery({ source: 'otel', applicationType: 'mobile', crashKind: 'freezes' });
+
+    const { result } = renderHook(() => useApplicationLinks('shop-mobile', 'otel'));
+    const { overviewHref, crashesHref } = result.current;
+
+    [overviewHref, crashesHref].forEach((href) => {
+      expect(new URL(href, 'http://localhost').searchParams.get('crashKind')).toBe('freezes');
+    });
+  });
+
+  it('links a session with the part of its page to bring into view', () => {
+    mockSearch('?source=otel');
+    mockRouteQuery({ source: 'otel' });
+
+    const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+    const { sessionHref } = result.current;
+
+    expect(
+      new URL(sessionHref('s-1', {}, 'replay'), 'http://localhost').searchParams.get('focus')
+    ).toBe('replay');
+    expect(sessionHref('s-1')).not.toContain('focus=');
+  });
+
   it('leaves the OS and release out of the links of a web application', () => {
     mockSearch('?source=otel&osName=iOS&release=2.0.0&compare=true');
     mockRouteQuery({ source: 'otel', osName: 'iOS', release: '2.0.0', compare: 'true' });

@@ -303,7 +303,7 @@ export class ActionsClient {
   }: {
     id: string;
     specVersion?: string;
-    configurationUtilities: ActionsConfigurationUtilities;
+    configurationUtilities?: ActionsConfigurationUtilities;
   }) {
     return getConnectorSpecAsJsonSchema({
       context: this.context,

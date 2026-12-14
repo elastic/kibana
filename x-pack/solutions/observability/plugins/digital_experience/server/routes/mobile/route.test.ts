@@ -7,6 +7,7 @@
 
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileKpisResponse } from '../../../common/types/mobile';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -15,12 +16,14 @@ import {
 import { hasPartialReadAccess } from '../applications/get_partial_access';
 import { getMobileAppStarts } from './get_mobile_app_starts';
 import { getMobileCrashRate } from './get_mobile_crash_rate';
+import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileReleases } from './get_mobile_releases';
 import {
   MOBILE_APP_STARTS_ENDPOINT,
   MOBILE_CRASH_RATE_ENDPOINT,
+  MOBILE_FREEZE_RATES_ENDPOINT,
   MOBILE_FREEZES_ENDPOINT,
   MOBILE_KPIS_ENDPOINT,
   MOBILE_RELEASES_ENDPOINT,
@@ -32,6 +35,7 @@ jest.mock('./get_mobile_releases');
 jest.mock('./get_mobile_app_starts');
 jest.mock('./get_mobile_crash_rate');
 jest.mock('./get_mobile_freezes');
+jest.mock('./get_mobile_freeze_rates');
 jest.mock('../applications/get_partial_access');
 
 const START = '2021-01-18T12:00:00.000Z';
@@ -69,6 +73,8 @@ const createResources = (query: Record<string, string>) => ({
   isServerless: false,
   isUxEnabled: true,
   logger: loggingSystemMock.createLogger(),
+  getSessionsServices: async () => ({ taskManager: undefined }),
+  isCrossProjectSearch: () => false,
 });
 
 const runKpisHandler = ({
@@ -112,7 +118,38 @@ describe('mobile KPIs route', () => {
     );
   });
 
-  it("reports partial values when the user can't read every OTel index", async () => {
+  it('reads the mobile summaries of every remote cluster the space searches, and checks the access to this cluster only', async () => {
+    const resources = createResources({ start: START, end: END });
+    const core = await resources.context.core;
+    const getSettings = jest.fn().mockResolvedValue({
+      attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+    });
+    const handler = mobileRouteRepository[MOBILE_KPIS_ENDPOINT].handler as unknown as (
+      resources: unknown
+    ) => Promise<MobileKpisResponse>;
+
+    await handler({
+      ...resources,
+      context: {
+        core: Promise.resolve({ ...core, savedObjects: { client: { get: getSettings } } }),
+      },
+    });
+
+    expect(jest.mocked(getMobileKpis)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indices: expect.objectContaining({
+          mobileSessions: `${MOBILE_SESSIONS_READ_PATTERN},*:${MOBILE_SESSIONS_READ_PATTERN}`,
+          remoteClusters: ['*'],
+        }),
+      })
+    );
+    // Remote clusters' expressions can't be resolved by the check, which covers this cluster's.
+    await expect(
+      jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN]);
+  });
+
+  it("reports partial values when the user can't read the mobile session summaries", async () => {
     jest.mocked(hasPartialReadAccess).mockResolvedValue(true);
 
     const response = await runKpisHandler({});
@@ -123,7 +160,7 @@ describe('mobile KPIs route', () => {
     );
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN]);
   });
 
   describe('params', () => {
@@ -152,6 +189,7 @@ describe.each([
   ['releases', MOBILE_RELEASES_ENDPOINT, getMobileReleases],
   ['crash rate', MOBILE_CRASH_RATE_ENDPOINT, getMobileCrashRate],
   ['app starts', MOBILE_APP_STARTS_ENDPOINT, getMobileAppStarts],
+  ['freeze rates', MOBILE_FREEZE_RATES_ENDPOINT, getMobileFreezeRates],
 ] as const)('mobile %s route', (_name, endpoint, fetchSeries) => {
   const { params, handler } = mobileRouteRepository[endpoint];
   const schema = params as unknown as {
@@ -254,6 +292,7 @@ describe('mobile freezes route', () => {
       isServerless: false,
       isUxEnabled: true,
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
     });
 
     expect(response).toBe(freezes);

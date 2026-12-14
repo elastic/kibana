@@ -62,16 +62,16 @@ the write already happened and is not undone. Rolled-back writes are not reporte
 A source is rows only. On create and update the ES|QL must:
 
 - parse without errors;
-- start with `FROM` or `TS`;
+- start with `FROM`. `TS` is rejected with "Metrics sources can't use TS yet. Use FROM instead.", because ES
+  refuses an ES|QL view that starts with `TS` and has no `STATS` after it;
 - contain nothing but `WHERE` after the source command (this also rejects subqueries);
 - not `FROM` a Nightshift source view, or a `$` wildcard that would match one (`$.nightshift.sources.*`,
   `$.nightshift.*`, `$.*`, `$.*.sources.*-*`), or the new view can match itself;
-- target exactly one kind of data. Every index in `FROM` or `TS` must classify as the same
+- target exactly one kind of data. Every index in `FROM` must classify as the same
   value, and `unknown` counts. `FROM logs-*, my-app-*` is rejected because `my-app-*` is not
   logs, metrics or traces. A single name that matches more than one kind (`logs-traces-*`) is
   rejected. One `logs`, `metrics` or `traces` segment wins over a dataset token, so
-  `metrics-logstash.node-*` is metrics, while `metrics-logs-*` is still a mix. A `TS` command
-  is metrics, so `TS logs-*` mixes logs and metrics, while `TS my-tsdb-*` is metrics. An
+  `metrics-logstash.node-*` is metrics, while `metrics-logs-*` is still a mix. An
   unscoped wildcard (`*`, `*log*`, `cluster:*`) is rejected. A remote cluster prefix is allowed
   and is not part of the type: `FROM remote:logs-*` and `FROM *:logs-*` are logs, and
   `FROM remote:logs-*, other:traces-*` is still a mix. An exclusion (`-cluster:*`,

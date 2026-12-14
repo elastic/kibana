@@ -1,5 +1,5 @@
 {
-  "sha1": "387aaf231fb17d9acfebae3c3e18ef60ceb47bbb",
+  "sha1": "c0175985bac01666a13b4284802ae5ef75d7671d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -20,8 +20,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -40,8 +40,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -60,8 +60,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -80,8 +80,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -100,8 +100,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -120,8 +120,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -140,8 +140,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -160,8 +160,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -180,8 +180,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -200,8 +200,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/blocked_saved_objects_api.spec.ts",
-        "line": 43,
-        "column": 12
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -213,8 +213,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/bundle_compression.spec.ts",
-        "line": 30,
-        "column": 10
+        "line": 25,
+        "column": 12
       }
     },
     {
@@ -226,8 +226,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/bundle_compression.spec.ts",
-        "line": 40,
-        "column": 10
+        "line": 34,
+        "column": 7
       }
     },
     {
@@ -239,8 +239,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/bundle_compression.spec.ts",
-        "line": 50,
-        "column": 10
+        "line": 42,
+        "column": 72
       }
     },
     {
@@ -252,8 +252,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/bundle_compression.spec.ts",
-        "line": 60,
-        "column": 10
+        "line": 52,
+        "column": 18
       }
     },
     {
@@ -272,8 +272,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/capabilities.spec.ts",
-        "line": 22,
-        "column": 10
+        "line": 18,
+        "column": 11
       }
     },
     {
@@ -292,8 +292,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/compression.spec.ts",
-        "line": 21,
-        "column": 10
+        "line": 17,
+        "column": 11
       }
     },
     {
@@ -312,8 +312,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/compression.spec.ts",
-        "line": 32,
-        "column": 10
+        "line": 25,
+        "column": 24
       }
     },
     {
@@ -325,8 +325,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/cookies.spec.ts",
-        "line": 21,
-        "column": 10
+        "line": 17,
+        "column": 48
       }
     },
     {
@@ -338,8 +338,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/cookies.spec.ts",
-        "line": 33,
-        "column": 10
+        "line": 26,
+        "column": 8
       }
     },
     {
@@ -351,8 +351,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/status_page_anonymous.spec.ts",
-        "line": 20,
-        "column": 12
+        "line": 16,
+        "column": 97
       }
     },
     {
@@ -371,8 +371,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/status.spec.ts",
-        "line": 27,
-        "column": 10
+        "line": 21,
+        "column": 5
       }
     },
     {
@@ -391,8 +391,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/status.spec.ts",
-        "line": 70,
-        "column": 10
+        "line": 58,
+        "column": 12
       }
     },
     {
@@ -411,8 +411,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/status.spec.ts",
-        "line": 90,
-        "column": 10
+        "line": 75,
+        "column": 23
       }
     },
     {
@@ -431,8 +431,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/translations.spec.ts",
-        "line": 33,
-        "column": 10
+        "line": 27,
+        "column": 38
       }
     },
     {
@@ -451,8 +451,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/translations.spec.ts",
-        "line": 50,
-        "column": 10
+        "line": 43,
+        "column": 12
       }
     },
     {
@@ -471,8 +471,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/translations.spec.ts",
-        "line": 70,
-        "column": 10
+        "line": 55,
+        "column": 14
       }
     },
     {
@@ -491,8 +491,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 40,
-        "column": 10
+        "line": 36,
+        "column": 45
       }
     },
     {
@@ -511,8 +511,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 61,
-        "column": 10
+        "line": 58,
+        "column": 52
       }
     },
     {
@@ -531,8 +531,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 78,
-        "column": 10
+        "line": 72,
+        "column": 22
       }
     },
     {
@@ -551,8 +551,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 91,
-        "column": 10
+        "line": 84,
+        "column": 13
       }
     },
     {
@@ -571,8 +571,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 108,
-        "column": 10
+        "line": 97,
+        "column": 80
       }
     },
     {
@@ -591,8 +591,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
-        "line": 121,
-        "column": 10
+        "line": 112,
+        "column": 12
       }
     },
     {
@@ -611,8 +611,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata_unauthenticated.spec.ts",
-        "line": 24,
-        "column": 14
+        "line": 21,
+        "column": 15
       }
     },
     {
@@ -631,8 +631,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata_unauthenticated.spec.ts",
-        "line": 24,
-        "column": 14
+        "line": 21,
+        "column": 15
       }
     },
     {
@@ -651,8 +651,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata.spec.ts",
-        "line": 58,
-        "column": 10
+        "line": 52,
+        "column": 11
       }
     },
     {
@@ -671,8 +671,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata.spec.ts",
-        "line": 78,
-        "column": 10
+        "line": 68,
+        "column": 13
       }
     },
     {
@@ -692,7 +692,7 @@
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_validate.spec.ts",
         "line": 31,
-        "column": 10
+        "column": 11
       }
     },
     {
@@ -711,8 +711,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_validate.spec.ts",
-        "line": 50,
-        "column": 10
+        "line": 47,
+        "column": 7
       }
     },
     {
@@ -731,8 +731,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_validate.spec.ts",
-        "line": 68,
-        "column": 10
+        "line": 65,
+        "column": 7
       }
     },
     {
@@ -751,8 +751,8 @@
       ],
       "location": {
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_validate.spec.ts",
-        "line": 85,
-        "column": 10
+        "line": 82,
+        "column": 7
       }
     }
   ]

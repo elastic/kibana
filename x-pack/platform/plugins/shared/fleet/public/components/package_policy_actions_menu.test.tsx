@@ -65,6 +65,7 @@ jest.mock(
 
 // Capture the textToCopy prop passed to EuiCopy so tests can assert the bundle text
 let capturedCopyText: string | undefined;
+const mockCopy = jest.fn();
 jest.mock('@elastic/eui', () => {
   const actual = jest.requireActual('@elastic/eui');
   return {
@@ -77,7 +78,7 @@ jest.mock('@elastic/eui', () => {
       children: (fn: () => void) => React.ReactNode;
     }) => {
       capturedCopyText = textToCopy;
-      return <>{children(() => {})}</>;
+      return <>{children(mockCopy)}</>;
     },
   };
 });
@@ -595,6 +596,22 @@ describe('PackagePolicyActionsMenu', () => {
       await waitFor(() => {
         expect(utils.getByTestId('PackagePolicyActionsCopySupportInfoItem')).not.toBeNull();
       });
+    });
+
+    it('should copy the support info and show a success toast when clicked', async () => {
+      mockCopy.mockClear();
+      const { useStartServices } = jest.requireMock('../hooks');
+      const { addSuccess } = useStartServices().notifications.toasts;
+      addSuccess.mockClear();
+      const agentPolicies = createMockAgentPolicies({ supports_agentless: true });
+      const packagePolicy = createMockPackagePolicy({ supports_agentless: true });
+      const { utils } = renderMenu({ agentPolicies, packagePolicy });
+      await waitFor(() => {
+        expect(utils.getByTestId('PackagePolicyActionsCopySupportInfoItem')).not.toBeNull();
+      });
+      fireEvent.click(utils.getByTestId('PackagePolicyActionsCopySupportInfoItem'));
+      expect(mockCopy).toHaveBeenCalledTimes(1);
+      expect(addSuccess).toHaveBeenCalledWith('Support info copied to clipboard');
     });
 
     it('should include deployment_id and policy_id from agentPolicy on ECH', async () => {

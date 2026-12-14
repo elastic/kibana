@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RenderIacTemplateIntegration } from '../../../..';
+import type { RenderIacTemplateIntegration } from '../../../../../common/types/rest_spec/iac_provisioner';
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import { getDefaultEnabledDataStreams, makeDsView } from '../../aws_service_matrix';
 import type { AuthenticateAndDeployStepState } from '../../onboarding_flow_context';

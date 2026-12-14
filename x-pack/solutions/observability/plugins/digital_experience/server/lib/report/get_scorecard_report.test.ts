@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import { toComparedValue } from '../../../common/mobile/kpis';
 import type { ApplicationSearch } from '../../routes/application_tab_route';
 import {
@@ -88,7 +89,23 @@ describe('getScorecardReport', () => {
   });
 
   const run = () =>
-    getScorecardReport({ esClient, serviceName: 'shop', start: 10 * HOUR, end: 12 * HOUR });
+    getScorecardReport({
+      esClient,
+      indices: LOCAL_INDICES,
+      serviceName: 'shop',
+      start: 10 * HOUR,
+      end: 12 * HOUR,
+    });
+
+  it('reads the KPIs from the events, like the baseline, not from the session summaries', async () => {
+    search.mockResolvedValue(response([]));
+
+    await run();
+
+    expect(getOtelOverviewKpis).toHaveBeenCalledWith(
+      expect.objectContaining({ start: 10 * HOUR, end: 12 * HOUR, summaries: null })
+    );
+  });
 
   it('searches the web vitals of the period and of the one before it, which end where it starts', async () => {
     search.mockResolvedValue(response([]));
@@ -200,6 +217,7 @@ describe('getScorecardReport', () => {
 
     const report = await getScorecardReport({
       esClient,
+      indices: LOCAL_INDICES,
       serviceName: 'shop',
       start: 10 * HOUR,
       end: 12 * HOUR,
@@ -231,6 +249,7 @@ describe('getScorecardReport', () => {
 
     const report = await getScorecardReport({
       esClient,
+      indices: LOCAL_INDICES,
       serviceName: 'shop',
       start: 10 * HOUR,
       end: 12 * HOUR,

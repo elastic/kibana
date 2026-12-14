@@ -5,19 +5,23 @@
  * 2.0.
  */
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../../hooks/use_request/package_policy', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/package_policy'),
   sendDeletePackagePolicy: jest.fn(),
   sendUpdatePackagePolicy: jest.fn(),
-  sendGetPackageInfoByKey: jest.fn(),
   sendGetOnePackagePolicy: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_request/epm', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/epm'),
+  sendGetPackageInfoByKey: jest.fn(),
 }));
 
 import {
   sendDeletePackagePolicy,
   sendUpdatePackagePolicy,
-  sendGetPackageInfoByKey,
   sendGetOnePackagePolicy,
-} from '../../../..';
+} from '../../../../hooks/use_request/package_policy';
+import { sendGetPackageInfoByKey } from '../../../../hooks/use_request/epm';
 
 import { cleanupAgentBasedPolicies } from './policy_cleanup_agent_based';
 import type { ServiceInstance } from '../service_settings_step/use_service_settings';

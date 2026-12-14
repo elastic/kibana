@@ -66,7 +66,8 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
     reader = new ManagedRuleReader(
       {} as Pick<RulesClientApi, 'findRules'>,
       esClient,
-      loggingSystemMock.createLogger()
+      loggingSystemMock.createLogger(),
+      'default'
     );
   });
 
@@ -92,7 +93,6 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
     });
 
     const result = await reader.readRows({
-      spaceId: 'default',
       ruleIds: ['rule-a', 'rule-b'],
       from: WINDOW_START,
       to: WINDOW_START + 2 * MINUTE_MS,
@@ -110,5 +110,20 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
         data: { 'service.name': 'cart', count: 3 },
       },
     ]);
+
+    // The same rule id and window, read from the other space's scope, gives only that space's row.
+    const otherSpaceReader = new ManagedRuleReader(
+      {} as Pick<RulesClientApi, 'findRules'>,
+      esClient,
+      loggingSystemMock.createLogger(),
+      'other'
+    );
+    expect(
+      await otherSpaceReader.readRows({
+        ruleIds: ['rule-a', 'rule-b'],
+        from: WINDOW_START,
+        to: WINDOW_START + 2 * MINUTE_MS,
+      })
+    ).toEqual([{ rule_id: 'rule-a', scheduled_timestamp: WINDOW_START, data: { count: 6 } }]);
   });
 });

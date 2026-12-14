@@ -15,12 +15,15 @@ import type {
 import { OccWriter, isElasticsearchWriteConflict } from '@kbn/occ';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type {
+  ConversationListOptions,
+  ConversationListResult,
   ConversationOrigin,
   ConversationRoundAuthor,
   ConversationRoundAuthorDecoration,
   ConversationUpdatedTriggerEvent,
   ConversationWriteSource,
   FeedbackChipId,
+  ThreadListResult,
 } from '@kbn/agent-builder-common';
 import {
   type ActivityEvent,
@@ -74,6 +77,7 @@ import type { ReportConversationFieldsChangedParams } from '@kbn/agent-builder-c
 import type {
   ConversationWithPermissions,
   ConversationWithoutRoundsWithPermissions,
+  ListThreadsResponse,
   UpdateConversationAccessControlRequestBody,
 } from '../../../../common/http_api/conversations';
 import type { AgentRegistry } from '../../agents/agent_registry';
@@ -97,11 +101,9 @@ import type {
   ConversationCreateRequest,
   ConversationUpdatableFields,
   ConversationUpdateRequest,
-  ConversationListOptions,
   ConversationWriteOptions,
   NormalizedConversation,
   ReplaceRoundEventsRequest,
-  ConversationListResult,
   CreateThreadRequest,
 } from './types';
 import { createSpaceDslFilter, isDefaultSpace } from '../../../utils/spaces';
@@ -155,16 +157,26 @@ import {
   createRequestToEs,
   isConversationDocument,
   toResponseConversation,
-  toResponseConversationWithoutRounds,
   updateConversation,
   type Document,
+  toConversationListResult,
 } from './converters';
 import { currentUserActor } from './rounds_to_events';
 import {
+  buildThreadsOfParentConversationsFilter,
   copyForThread,
   threadAccessControlError,
+  threadMetadataError,
   threadCreatedEvent,
+  threadLimitError,
+  nestedThreadError,
   threadStartedEvent,
+  toThread,
+  toThreadSummary,
+  THREAD_SOURCE_FIELDS,
+  THREAD_SUMMARY_SOURCE_FIELDS,
+  THREADS_PER_LIST_ROW_MAX,
+  THREADS_PER_PARENT_MAX,
   threadWithoutParentHistory,
 } from './threads';
 import type {
@@ -205,11 +217,11 @@ export interface ConversationClient {
     conversation: ConversationCreateRequest,
     options: ConversationWriteOptions & { activity?: ActivityContext }
   ): Promise<ConversationWithPermissions>;
-  /** Creates a thread of `parentId` and records it on the parent, or deletes it if that fails. */
   createThread(
     request: CreateThreadRequest,
     options: ConversationWriteOptions
   ): Promise<ConversationWithPermissions>;
+  listThreads(parentConversationId: string): Promise<ListThreadsResponse>;
   update(
     conversation: ConversationUpdateRequest,
     options: ConversationWriteOptions & {
@@ -335,18 +347,6 @@ const CONVERSATION_BULK_GET_SOURCE_FIELDS = [
   ...CONVERSATION_LIST_SOURCE_FIELDS,
   'parent_conversation',
 ];
-
-/**
- * Minimal shape relied on when mapping a list/search response to `ConversationListResult`:
- * `hits.total` in either its numeric or `{ value }` form, and hits loose enough to satisfy
- * `isConversationDocument`'s `Partial<Document>` guard.
- */
-interface ConversationListEsResponse {
-  hits: {
-    total?: number | { value: number };
-    hits: Array<Partial<Document>>;
-  };
-}
 
 export type OnConversationCreated = (params: { conversationId: string; agentId: string }) => void;
 
@@ -676,6 +676,7 @@ class ConversationClientImpl implements ConversationClient {
       perPage = MAX_CONVERSATIONS_PER_PAGE,
       sortOrder = 'desc',
       pinned,
+      includeThreads = false,
     } = options;
 
     const agentIds = await this.resolveAccessibleAgentIds(agentId);
@@ -700,7 +701,27 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    return this.mapListResponse(response);
+    const { results, total } = toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
+
+    if (!includeThreads || results.length === 0) {
+      return { results, total };
+    }
+
+    const threadsByParentConversation = await this.searchThreadsOfParentConversations(
+      results.map(({ id }) => id)
+    );
+
+    return {
+      results: results.map((conversation) => ({
+        ...conversation,
+        threads: threadsByParentConversation.get(conversation.id) ?? { results: [], total: 0 },
+      })),
+      total,
+    };
   }
 
   async bulkGet(ids: string[]): Promise<Map<string, ConversationWithoutRoundsWithPermissions>> {
@@ -730,7 +751,11 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    const { results } = this.mapListResponse(response);
+    const { results } = toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
 
     return new Map(results.map((conversation) => [conversation.id, conversation]));
   }
@@ -801,7 +826,11 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    return this.mapListResponse(response);
+    return toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
   }
 
   /**
@@ -1132,6 +1161,7 @@ class ConversationClientImpl implements ConversationClient {
       : undefined;
 
     const { createdAt, events, leadingEvents } = this.creationTimeline(conversation, {
+      id,
       accessControl: normalizedAccessControl,
       templateId: resolvedTemplateId,
       activity,
@@ -1207,16 +1237,26 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async createThread(
-    { parentId, threadId, cutEventId, title }: CreateThreadRequest,
+    { parentConversationId, threadId, cutEventId, title }: CreateThreadRequest,
     { source }: ConversationWriteOptions
   ): Promise<ConversationWithPermissions> {
     const parent = fromEs(
-      await this.getDocumentWithAccess({ conversationId: parentId, access: 'converse' }),
+      await this.getDocumentWithAccess({
+        conversationId: parentConversationId,
+        access: 'converse',
+      }),
       this.getUser()
     );
 
     if (isThread(parent)) {
-      throw createBadRequestError(`Conversation ${parentId} is a thread and cannot have threads`);
+      throw nestedThreadError(parentConversationId);
+    }
+
+    const { total } = (await this.searchThreads(parentConversationId, 0)).hits;
+    const threadCount = typeof total === 'number' ? total : (total?.value ?? 0);
+
+    if (threadCount >= THREADS_PER_PARENT_MAX) {
+      throw threadLimitError(parentConversationId);
     }
 
     const copy = copyForThread(parent, cutEventId);
@@ -1228,7 +1268,10 @@ class ConversationClientImpl implements ConversationClient {
         title: title ?? '',
         rounds: copy.rounds,
         events: copy.events,
-        parent_conversation: { id: parentId, relation: ConversationParentRelation.thread },
+        parent_conversation: {
+          id: parentConversationId,
+          relation: ConversationParentRelation.thread,
+        },
         ...(copy.compactionSummary
           ? { state: { compaction_summary: copy.compactionSummary } }
           : {}),
@@ -1249,7 +1292,7 @@ class ConversationClientImpl implements ConversationClient {
     try {
       await this.appendEvents(
         {
-          id: parentId,
+          id: parentConversationId,
           events: [threadCreated],
           ...(userId ? { readBy: { keepForUserId: userId } } : {}),
         },
@@ -1258,7 +1301,7 @@ class ConversationClientImpl implements ConversationClient {
     } catch (error) {
       await this.delete(thread.id).catch((deleteError) => {
         this.logger.error(
-          `Failed to delete thread ${thread.id} after it could not be recorded on conversation ${parentId}: ${deleteError}`
+          `Failed to delete thread ${thread.id} after it could not be recorded on conversation ${parentConversationId}: ${deleteError}`
         );
       });
 
@@ -1549,29 +1592,6 @@ class ConversationClientImpl implements ConversationClient {
     });
   }
 
-  /** Maps a list/search ES response to the shared `{ results, total }` shape. */
-  private mapListResponse(response: ConversationListEsResponse): ConversationListResult {
-    const hitsTotal = response.hits.total;
-    const total = Math.min(
-      typeof hitsTotal === 'number' ? hitsTotal : (hitsTotal?.value ?? 0),
-      MAX_RESULT_WINDOW
-    );
-
-    const results = response.hits.hits.map((hit) => {
-      if (!isConversationDocument(hit)) {
-        throw createInternalError('Conversation list search returned an incomplete hit');
-      }
-
-      return toResponseConversationWithoutRounds({
-        document: hit,
-        user: this.getUser(),
-        resolveTemplate: getTemplate,
-      });
-    });
-
-    return { results, total };
-  }
-
   async delete(conversationId: string): Promise<boolean> {
     return this.deleteWithCascade(conversationId, new Set<string>());
   }
@@ -1605,6 +1625,9 @@ class ConversationClientImpl implements ConversationClient {
 
     try {
       const { result } = await this.storage.getClient().delete({ id: conversationId });
+      if (result === 'deleted') {
+        await this.eventEmitter?.emitConversationDeleted({ conversationId, spaceId: this.space });
+      }
       return result === 'deleted';
     } catch (err) {
       if (err?.statusCode === 404) {
@@ -1791,6 +1814,10 @@ class ConversationClientImpl implements ConversationClient {
       access: 'owner',
       source,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadMetadataError(current.id);
+        }
+
         // Reject switching to a different template — one template per conversation.
         // Re-applying the same template is the explicit version-migration action.
         if (current.template_id && current.template_id !== templateId) {
@@ -1859,6 +1886,10 @@ class ConversationClientImpl implements ConversationClient {
       source,
       refresh,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadMetadataError(current.id);
+        }
+
         if (!current.template_id) {
           throw createBadRequestError(
             `Conversation "${conversationId}" has no template — apply a template before writing metadata`
@@ -1973,6 +2004,98 @@ class ConversationClientImpl implements ConversationClient {
     }
 
     return response as Document;
+  }
+
+  async listThreads(parentConversationId: string): Promise<ListThreadsResponse> {
+    const parent = fromEs(
+      await this.getDocumentWithAccess({
+        conversationId: parentConversationId,
+        access: 'converse',
+      }),
+      this.getUser()
+    );
+
+    if (isThread(parent)) {
+      throw nestedThreadError(parentConversationId);
+    }
+
+    const response = await this.searchThreads(parentConversationId);
+
+    return {
+      results: response.hits.hits.flatMap(({ _id: id, _source: source }) =>
+        id && source ? [toThreadSummary({ id, source, user: this.getUser() })] : []
+      ),
+    };
+  }
+
+  /**
+   * The newest threads of each parent conversation, newest first, and how many each has. Threads inherit
+   * their parent conversation's access, so the ids must be of conversations the caller can already read:
+   * the query carries no access filter.
+   */
+  private async searchThreadsOfParentConversations(
+    parentConversationIds: string[]
+  ): Promise<Map<string, ThreadListResult>> {
+    const response = await this.storage.getClient().search({
+      size: 0,
+      track_total_hits: false,
+      query: {
+        bool: {
+          filter: [
+            createSpaceDslFilter(this.space),
+            ...buildThreadsOfParentConversationsFilter(parentConversationIds),
+          ],
+        },
+      },
+      aggs: {
+        by_parent_conversation: {
+          terms: { field: 'parent_conversation.id', size: parentConversationIds.length },
+          aggs: {
+            threads: {
+              top_hits: {
+                size: THREADS_PER_LIST_ROW_MAX,
+                sort: [{ created_at: { order: 'desc' as const } }],
+                _source: THREAD_SOURCE_FIELDS,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const user = this.getUser();
+
+    return new Map(
+      (response.aggregations?.by_parent_conversation.buckets ?? []).map((bucket) => [
+        String(bucket.key),
+        {
+          results: bucket.threads.hits.hits.flatMap(({ _id: id, _source: source }) =>
+            id && source ? [toThread({ id, source, user })] : []
+          ),
+          total: bucket.doc_count,
+        },
+      ])
+    );
+  }
+
+  /**
+   * Threads inherit their parent conversation's access, so the caller checks the parent before searching.
+   * The total is counted up to `THREADS_PER_PARENT_MAX`; `size: 0` only counts.
+   */
+  private async searchThreads(parentConversationId: string, size = THREADS_PER_PARENT_MAX) {
+    return this.storage.getClient().search({
+      size,
+      track_total_hits: THREADS_PER_PARENT_MAX,
+      _source: THREAD_SUMMARY_SOURCE_FIELDS,
+      query: {
+        bool: {
+          filter: [
+            createSpaceDslFilter(this.space),
+            ...buildThreadsOfParentConversationsFilter([parentConversationId]),
+          ],
+        },
+      },
+    });
   }
 
   private async findChildConversationIds(parentId: string): Promise<string[]> {
@@ -2283,10 +2406,12 @@ class ConversationClientImpl implements ConversationClient {
   private creationTimeline(
     conversation: ConversationCreateRequest,
     {
+      id,
       accessControl,
       templateId,
       activity,
     }: {
+      id: string;
       accessControl: ConversationAccessControl | undefined;
       templateId: string | undefined;
       activity: ActivityContext | undefined;
@@ -2299,7 +2424,7 @@ class ConversationClientImpl implements ConversationClient {
     const now = new Date().toISOString();
 
     if (isThread(conversation)) {
-      const threadStarted = threadStartedEvent({
+      const threadStarted = threadStartedEvent(id, {
         created_at: now,
         actor: currentUserActor(this.getUser()),
       });

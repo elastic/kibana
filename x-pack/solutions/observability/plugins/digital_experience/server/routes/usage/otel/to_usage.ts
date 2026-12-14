@@ -73,9 +73,9 @@ const toBreakdowns = (logs?: UsageAggregations): Breakdowns => {
 
   return {
     pageLoads: pageLoads?.doc_count ?? 0,
-    browsers: toItems(pageLoads?.browsers.buckets, segments?.browsers),
-    operatingSystems: toItems(pageLoads?.operatingSystems.buckets, segments?.operatingSystems),
-    devices: toItems(pageLoads?.devices.buckets, segments?.devices),
+    browsers: toItems(pageLoads?.browsers?.buckets, segments?.browsers),
+    operatingSystems: toItems(pageLoads?.operatingSystems?.buckets, segments?.operatingSystems),
+    devices: toItems(pageLoads?.devices?.buckets, segments?.devices),
     countries: toItems(pageLoads?.countries?.buckets, segments?.countries),
   };
 };

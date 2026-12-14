@@ -5,8 +5,17 @@
  * 2.0.
  */
 
-import type { EntityDefinitionWithoutId } from '../definitions/entity_schema';
-import { isSingleFieldIdentity } from '../definitions/entity_schema';
+import type {
+  EntityDefinitionWithoutId,
+  FieldValueSchema,
+  SetFieldsByCondition,
+} from '../definitions/entity_schema';
+import {
+  getPostAggFilter,
+  getPostStatsFieldOverrides,
+  getPreAggFieldOverrides,
+  isSingleFieldIdentity,
+} from '../definitions/entity_schema';
 import { isEuidField, getSourceFieldNames } from './commons';
 
 export interface IdentitySourceFields {
@@ -18,6 +27,10 @@ export interface IdentitySourceFields {
    * This can be used to extract the ID fields from the document.
    */
   identitySourceFields: string[];
+  /** Other document fields the EUID evaluation reads: conditions, gates, namespace sources and
+   * overrides. Disjoint from `identitySourceFields`; request both to evaluate an EUID in memory.
+   */
+  evaluationSourceFields: string[];
 }
 
 export interface NamespaceSourceFields {
@@ -41,7 +54,8 @@ export interface NamespaceSourceFields {
  * Field evaluation destinations (e.g. entity.namespace) are excluded, since they are computed and not stored.
  *
  * @param definition - The entity definition
- * @returns requiresOneOf (same as identitySourceFields) and identitySourceFields from euidRanking
+ * @returns requiresOneOf (same as identitySourceFields), identitySourceFields from euidRanking, and
+ * the evaluationSourceFields the evaluation reads besides them
  */
 export function getEuidSourceFields(definition: EntityDefinitionWithoutId): IdentitySourceFields {
   const { identityField } = definition;
@@ -51,6 +65,7 @@ export function getEuidSourceFields(definition: EntityDefinitionWithoutId): Iden
     return {
       requiresOneOf: [field],
       identitySourceFields: [field],
+      evaluationSourceFields: [],
     };
   }
 
@@ -66,9 +81,13 @@ export function getEuidSourceFields(definition: EntityDefinitionWithoutId): Iden
     )
   );
   const identitySourceFields = allFields.filter((field) => !evaluationDestinations.has(field));
+  const evaluationSourceFields = collectReferencedFields(definition).filter(
+    (field) => !identitySourceFields.includes(field) && !evaluationDestinations.has(field)
+  );
   return {
     requiresOneOf: identitySourceFields,
     identitySourceFields,
+    evaluationSourceFields,
   };
 }
 
@@ -143,3 +162,74 @@ export function getEuidNamespaceSourcePrefix(
 
   return undefined;
 }
+
+const collectConditionFields = (condition: unknown, fields: Set<string>): void => {
+  if (condition == null || typeof condition !== 'object') {
+    return;
+  }
+  const { and, or, not, field } = condition as Record<string, unknown>;
+  [...(Array.isArray(and) ? and : []), ...(Array.isArray(or) ? or : []), not].forEach((sub) =>
+    collectConditionFields(sub, fields)
+  );
+  if (typeof field === 'string') {
+    fields.add(field);
+  }
+};
+
+const collectFieldValueFields = (value: FieldValueSchema, fields: Set<string>): void => {
+  if (typeof value === 'string') {
+    return;
+  }
+  if ('source' in value) {
+    fields.add(value.source);
+    return;
+  }
+  value.composition.fields.forEach((field) => fields.add(field));
+};
+
+const collectOverrideFields = (
+  overrides: SetFieldsByCondition[] | undefined,
+  fields: Set<string>
+): void =>
+  (overrides ?? []).forEach(({ condition, fields: overrideFields }) => {
+    collectConditionFields(condition, fields);
+    Object.values(overrideFields).forEach((value) => collectFieldValueFields(value, fields));
+  });
+
+const collectReferencedFields = (definition: EntityDefinitionWithoutId): string[] => {
+  const { identityField } = definition;
+  if (isSingleFieldIdentity(identityField)) {
+    return [identityField.singleField];
+  }
+
+  const fields = new Set<string>();
+  const { euidRanking, fieldEvaluations, documentsFilter } = identityField;
+
+  euidRanking.branches.forEach(({ when, ranking }) => {
+    collectConditionFields(when, fields);
+    ranking.forEach((composition) =>
+      composition.filter(isEuidField).forEach(({ field }) => fields.add(field))
+    );
+  });
+
+  (fieldEvaluations ?? []).forEach(({ sources, whenClauses }) => {
+    const { exactMatchFields, prefixMatchFields } = getSourceFieldNames(sources);
+    [...exactMatchFields, ...prefixMatchFields].forEach((field) => fields.add(field));
+    whenClauses.forEach((clause) => {
+      if (!('condition' in clause)) {
+        return;
+      }
+      collectConditionFields(clause.condition, fields);
+      if (typeof clause.then !== 'string') {
+        fields.add(clause.then.field);
+      }
+    });
+  });
+
+  collectConditionFields(documentsFilter, fields);
+  collectConditionFields(getPostAggFilter(definition), fields);
+  collectOverrideFields(getPreAggFieldOverrides(definition), fields);
+  collectOverrideFields(getPostStatsFieldOverrides(definition), fields);
+
+  return [...fields];
+};

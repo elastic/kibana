@@ -448,7 +448,16 @@ describe('AgentlessPoliciesService', () => {
                 secret_access_key: { isSecretRef: true, id: 'sibling-secret' },
               },
               inputs: {
-                'a-input': { vars: { token: { isSecretRef: true, ids: ['multi-1', 'multi-2'] } } },
+                'a-input': {
+                  vars: {
+                    token: { isSecretRef: true, ids: ['multi-1', 'multi-2'] },
+                    headers: {
+                      isSecretRef: true,
+                      ids: ['yaml-1', 'yaml-2'],
+                      yaml: '{"A":"$co.elastic.secret{yaml-1}","B":"$co.elastic.secret{yaml-2}"}',
+                    },
+                  },
+                },
               },
             })
           )
@@ -459,6 +468,8 @@ describe('AgentlessPoliciesService', () => {
           'multi-1',
           'multi-2',
           'sibling-secret',
+          'yaml-1',
+          'yaml-2',
         ]);
       });
 

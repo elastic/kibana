@@ -7,3 +7,7 @@
 
 /** Name of the APM span that traces the usage search. */
 export const USAGE_SEARCH_SPAN_NAME = 'get_digital_experience_otel_usage';
+
+/** Name of the APM span that traces the breakdowns search over the session summaries. */
+export const USAGE_SESSIONS_BREAKDOWNS_SPAN_NAME =
+  'get_digital_experience_otel_usage_sessions_breakdowns';

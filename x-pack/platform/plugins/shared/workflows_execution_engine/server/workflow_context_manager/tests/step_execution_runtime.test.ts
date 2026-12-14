@@ -9,12 +9,13 @@ import type { JsonValue } from '@kbn/utility-types';
 import type { EsWorkflowExecution, EsWorkflowStepExecution, StackFrame } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { GraphNodeUnion, WorkflowGraph } from '@kbn/workflows/graph';
-import { ExecutionError } from '@kbn/workflows/server';
+import { ExecutionError, executionIoId } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
+import type { EsExecutionIo } from '../../repositories/data_access_layer/implementations/executions_io/types';
 import { createMockWorkflowEventLogger } from '../../workflow_event_logger/mocks';
 import type { IWorkflowEventLogger } from '../../workflow_event_logger/types';
 import { INPUT_RECORDED_STATE_KEY, StepExecutionRuntime } from '../step_execution_runtime';
-import type { StepIoService } from '../step_io_service';
+import type { StepIoRef, StepIoService, StepIoWriteArgs } from '../step_io_service';
 import type { WorkflowContextManager } from '../workflow_context_manager';
 import type { WorkflowExecutionState } from '../workflow_execution_state';
 
@@ -24,7 +25,7 @@ import type { WorkflowExecutionState } from '../workflow_execution_state';
  * sovereign over `input` / `output`. Lifecycle writes still go through
  * `state.upsertStep`; the runtime tests assert against those calls directly.
  */
-function createPassthroughStepIoService(state: WorkflowExecutionState): StepIoService {
+function createPassthroughStepIoService(): StepIoService {
   const inputs = new Map<string, JsonValue>();
   const outputs = new Map<string, JsonValue | null>();
   const sizes = new Map<string, number>();
@@ -40,35 +41,30 @@ function createPassthroughStepIoService(state: WorkflowExecutionState): StepIoSe
       if (value != null) {
         inputs.set(executionId, value);
       }
-      return;
+    } else {
+      outputs.set(executionId, value);
+      if (sizeBytes !== undefined && Number.isFinite(sizeBytes) && sizeBytes >= 0) {
+        sizes.set(executionId, sizeBytes);
+      }
     }
-    outputs.set(executionId, value);
-    if (sizeBytes !== undefined && Number.isFinite(sizeBytes) && sizeBytes >= 0) {
-      sizes.set(executionId, sizeBytes);
-    }
+    return {
+      id: executionIoId(type, executionId),
+      size: sizeBytes,
+    };
   };
   return {
-    readBatch: jest.fn(
-      async (args: {
-        type: 'input' | 'output' | 'error';
-        refs: ReadonlyArray<{ executionId: string; contextId: string }>;
-      }) => {
-        const values = new Map<string, unknown>();
-        for (const { executionId } of args.refs) {
-          if (args.type === 'input' && inputs.has(executionId)) {
-            values.set(executionId, inputs.get(executionId));
-          }
-          if (args.type === 'output' && outputs.has(executionId)) {
-            values.set(executionId, outputs.get(executionId));
-          }
-          if (args.type === 'error') {
-            const error = state.getStepExecution(executionId)?.error;
-            if (error !== undefined) values.set(executionId, error);
-          }
+    readBatch: jest.fn(async (refs: readonly StepIoRef[]) => {
+      const values = new Map<string, unknown>();
+      for (const { executionId, type } of refs) {
+        if (type === 'input' && inputs.has(executionId)) {
+          values.set(executionIoId(type, executionId), inputs.get(executionId));
         }
-        return values;
+        if (type === 'output' && outputs.has(executionId)) {
+          values.set(executionIoId(type, executionId), outputs.get(executionId));
+        }
       }
-    ),
+      return values;
+    }),
     write: jest.fn(write),
     getOutputSizeStats: jest.fn(() => {
       let totalBytes = 0;
@@ -174,7 +170,7 @@ describe('StepExecutionRuntime', () => {
       }
     });
 
-    stepIoService = createPassthroughStepIoService(workflowExecutionState);
+    stepIoService = createPassthroughStepIoService();
 
     underTest = new StepExecutionRuntime({
       node: fakeNode,
@@ -214,11 +210,16 @@ describe('StepExecutionRuntime', () => {
 
       underTest.setInput({ message: 'hi' });
 
-      const inputs = await stepIoService.readBatch({
-        type: 'input',
-        refs: [{ executionId: fakeStepExecutionId, contextId: 'fakeStepId1' }],
-      });
-      expect(inputs.get(fakeStepExecutionId)).toEqual({ message: 'hi' });
+      const inputs = await stepIoService.readBatch([
+        { executionId: fakeStepExecutionId, contextId: 'fakeStepId1', type: 'input' },
+      ]);
+      expect(inputs.get(executionIoId('input', fakeStepExecutionId))).toEqual({ message: 'hi' });
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: fakeStepExecutionId,
+          inputId: executionIoId('input', fakeStepExecutionId),
+        })
+      );
       expect(underTest.isInputRecorded).toBe(true);
       expect(underTest.getCurrentStepState()).toEqual({
         dynamicTimeout: '72h',
@@ -282,13 +283,12 @@ describe('StepExecutionRuntime', () => {
 
       await expect(underTest.getCurrentStepInput()).resolves.toEqual({});
       await expect(underTest.getCurrentStepOutput()).resolves.toEqual({ success: true, data: {} });
-      await expect(underTest.getCurrentStepError()).resolves.toEqual(
+      expect(underTest.getCurrentStepError()).toEqual(
         new ExecutionError({ type: 'Error', message: 'Fake error' })
       );
       const ioRef = { executionId: fakeStepExecutionId, contextId: 'fakeStepId1' };
-      expect(stepIoService.readBatch).toHaveBeenCalledWith({ type: 'input', refs: [ioRef] });
-      expect(stepIoService.readBatch).toHaveBeenCalledWith({ type: 'output', refs: [ioRef] });
-      expect(stepIoService.readBatch).toHaveBeenCalledWith({ type: 'error', refs: [ioRef] });
+      expect(stepIoService.readBatch).toHaveBeenCalledWith([{ ...ioRef, type: 'input' }]);
+      expect(stepIoService.readBatch).toHaveBeenCalledWith([{ ...ioRef, type: 'output' }]);
     });
 
     it('returns undefined for a missing step execution', async () => {
@@ -296,7 +296,7 @@ describe('StepExecutionRuntime', () => {
 
       await expect(underTest.getCurrentStepInput()).resolves.toBeUndefined();
       await expect(underTest.getCurrentStepOutput()).resolves.toBeUndefined();
-      await expect(underTest.getCurrentStepError()).resolves.toBeUndefined();
+      expect(underTest.getCurrentStepError()).toBeUndefined();
       expect(stepIoService.readBatch).not.toHaveBeenCalled();
     });
   });
@@ -517,6 +517,7 @@ describe('StepExecutionRuntime', () => {
         expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
           expect.objectContaining({
             id: 'fake_step_execution_id',
+            outputId: executionIoId('output', 'fake_step_execution_id'),
           } as Partial<EsWorkflowStepExecution>)
         );
       });
@@ -951,6 +952,95 @@ describe('StepExecutionRuntime', () => {
         stepName: 'Display name',
         stepExecutionId: fakeStepExecutionId,
       });
+    });
+  });
+
+  describe('IO id and size', () => {
+    const inputDoc = { id: 'input:from-service', size: 18 };
+    const outputDoc = { id: 'output:from-service', size: 64 };
+
+    beforeEach(() => {
+      stepIoService.write = jest.fn((args: StepIoWriteArgs): EsExecutionIo => {
+        const recorded = args.type === 'input' ? inputDoc : outputDoc;
+        return {
+          ...recorded,
+          executionId: args.executionId,
+          type: args.type,
+          value: args.value,
+          '@timestamp': '2025-07-05T20:00:00.000Z',
+        };
+      });
+    });
+
+    it('stores the input id and size returned by the IO write', () => {
+      underTest.setInput({ message: 'hi' });
+
+      expect(workflowExecutionState.upsertStep).toHaveBeenNthCalledWith(1, {
+        id: fakeStepExecutionId,
+        inputId: inputDoc.id,
+        inputSize: inputDoc.size,
+      });
+    });
+
+    it('stores the output id and size returned by the IO write when the step completes', () => {
+      underTest.finishStep({ ok: true }, 99);
+
+      expect(stepIoService.write).toHaveBeenCalledWith(
+        expect.objectContaining({
+          executionId: fakeStepExecutionId,
+          type: 'output',
+          value: { ok: true },
+          sizeBytes: 99,
+        })
+      );
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: fakeStepExecutionId,
+          status: ExecutionStatus.COMPLETED,
+          outputId: outputDoc.id,
+          outputSize: outputDoc.size,
+        })
+      );
+    });
+
+    it('stores the output id and size when the step fails', () => {
+      underTest.failStep(new Error('boom'), { partial: true });
+
+      expect(stepIoService.write).toHaveBeenCalledWith(
+        expect.objectContaining({
+          executionId: fakeStepExecutionId,
+          type: 'output',
+          value: { partial: true },
+        })
+      );
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: fakeStepExecutionId,
+          status: ExecutionStatus.FAILED,
+          outputId: outputDoc.id,
+          outputSize: outputDoc.size,
+        })
+      );
+    });
+
+    it('stores the output id and size when the step times out', () => {
+      underTest.timeoutStep(new Error('timed out'));
+
+      expect(stepIoService.write).toHaveBeenCalledWith(
+        expect.objectContaining({
+          executionId: fakeStepExecutionId,
+          type: 'output',
+          value: null,
+        })
+      );
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: fakeStepExecutionId,
+          status: ExecutionStatus.TIMED_OUT,
+          outputId: outputDoc.id,
+          outputSize: outputDoc.size,
+        })
+      );
     });
   });
 

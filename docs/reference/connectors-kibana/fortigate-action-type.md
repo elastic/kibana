@@ -68,7 +68,7 @@ If the test fails because of the token, fix the token before you test again. For
 
 The connector has the following actions.
 
-Agents in Agent Builder can't use the policy actions (`createFirewallPolicy`, `updateFirewallPolicy`, `moveFirewallPolicy`, and `deleteFirewallPolicy`) or the actions that remove enforcement (`unblockIp`, `unblockDomain`, `unbanIp`, `updateFirewallAddressGroup`, and `deleteFirewallAddress`). A policy change affects all traffic through the firewall, and removing a block or a ban needs a person's decision. You can run these actions as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+Agents in Agent Builder can't use the policy actions (`createFirewallPolicy`, `updateFirewallPolicy`, `moveFirewallPolicy`, and `deleteFirewallPolicy`) or the actions that remove enforcement (`unblockIp`, `unblockDomain`, `unbanIp`, `updateFirewallAddressGroup`, and `deleteFirewallAddress`). A policy change affects all traffic through the firewall, and removing a block or a ban needs a person's decision. You can run these actions as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action of the connector, including the ones that change the firewall. To keep these actions from running, give the REST API administrator a profile with read access only: FortiOS then refuses every change, whatever {{kib}} sends.
 

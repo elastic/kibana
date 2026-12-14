@@ -5,13 +5,18 @@
  * 2.0.
  */
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../../hooks/use_request/agentless_policy', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/agentless_policy'),
   sendGetAgentlessPolicy: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_request/package_policy', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/package_policy'),
   sendGetOnePackagePolicy: jest.fn(),
 }));
 
 import { renderHook, waitFor } from '@testing-library/react';
-import { sendGetAgentlessPolicy, sendGetOnePackagePolicy } from '../../../..';
+import { sendGetAgentlessPolicy } from '../../../../hooks/use_request/agentless_policy';
+import { sendGetOnePackagePolicy } from '../../../../hooks/use_request/package_policy';
 
 import {
   detectSecretRefs,

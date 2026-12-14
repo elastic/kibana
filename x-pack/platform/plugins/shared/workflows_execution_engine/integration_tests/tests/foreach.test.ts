@@ -261,6 +261,44 @@ steps:
       });
     });
 
+    it('should resolve steps.outerForeachStep.item when the template does not mention foreach', async () => {
+      const yaml = `
+consts:
+  outerForeachArray: '${outerArrayExpression}'
+steps:
+  - name: outerForeachStep
+    foreach: '{{consts.outerForeachArray}}'
+    type: foreach
+    steps:
+      - name: innerForeachStep
+        foreach: '{{inputs.innerArray}}'
+        type: foreach
+        steps:
+          - name: innerForeachChildConnectorStep
+            type: slack
+            connector-id: ${FakeConnectors.slack2.name}
+            with:
+              message: 'OuterItem: {{steps.outerForeachStep.item}}'
+`;
+      await workflowRunFixture.runWorkflow({
+        workflowYaml: yaml,
+        inputs: { innerArray },
+      });
+
+      outerArray.forEach((outerItem) => {
+        innerArray.forEach(() => {
+          expect(workflowRunFixture.unsecuredActionsClientMock.execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+              id: FakeConnectors.slack2.id,
+              params: {
+                message: `OuterItem: ${outerItem}`,
+              },
+            })
+          );
+        });
+      });
+    });
+
     it('should resolve steps.outerForeachStep.index and total in inner foreach child step', async () => {
       const yaml = `
 consts:
@@ -405,6 +443,82 @@ steps:
       ).filter((se) => se.stepType === 'foreach-iteration');
       expect(iterations.find((se) => se.stepId === 'iteration-0')?.input).toEqual({ item: 'a' });
       expect(iterations.find((se) => se.stepId === 'iteration-1')?.input).toEqual({ item: 'b' });
+    });
+  });
+
+  describe('nested foreach list rebuilt from {{ foreach.item }}', () => {
+    it('resolves foreach.items after the snapshotted list is removed', async () => {
+      // One inner item so resume only covers the context rebuild, not the next
+      // enter-foreach-iteration that also re-reads the stripped input.
+      const outerItem = ['a'];
+      const yaml = `
+consts:
+  groups: '${JSON.stringify([outerItem])}'
+steps:
+  - name: outer
+    foreach: '{{consts.groups}}'
+    type: foreach
+    steps:
+      - name: inner
+        foreach: '{{ foreach.item }}'
+        type: foreach
+        steps:
+          - name: pause
+            type: wait
+            with:
+              duration: 20m
+          - name: log
+            type: slack
+            connector-id: ${FakeConnectors.slack1.name}
+            with:
+              message: 'items:{{ foreach.items | json }};item:{{ foreach.item }}'
+`;
+      await workflowRunFixture.runWorkflow({ workflowYaml: yaml });
+      expect(
+        workflowRunFixture.workflowExecutionRepositoryMock.workflowExecutions.get(
+          'fake_workflow_execution_id'
+        )?.status
+      ).toBe(ExecutionStatus.WAITING);
+
+      const innerForeach = Array.from(
+        workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+      ).find((step) => step.stepId === 'inner');
+      expect(innerForeach?.input).toEqual(
+        expect.objectContaining({
+          foreach: '{{ foreach.item }}',
+          items: outerItem,
+        })
+      );
+
+      // Older runs stored only the expression. Drop the list so resume must
+      // rebuild it from the outer item.
+      await workflowRunFixture.executionsIoClient.bulkCreate({
+        documents: [
+          {
+            executionId: innerForeach!.id,
+            type: 'input',
+            value: { foreach: '{{ foreach.item }}' },
+            size: 40,
+          },
+        ],
+      });
+
+      await workflowRunFixture.driveToTerminal();
+
+      const execution = workflowRunFixture.workflowExecutionRepositoryMock.workflowExecutions.get(
+        'fake_workflow_execution_id'
+      );
+      expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
+      expect(execution?.error).toBeUndefined();
+
+      expect(workflowRunFixture.unsecuredActionsClientMock.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: FakeConnectors.slack1.id,
+          params: {
+            message: `items:${JSON.stringify(outerItem)};item:a`,
+          },
+        })
+      );
     });
   });
 

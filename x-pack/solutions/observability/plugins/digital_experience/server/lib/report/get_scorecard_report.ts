@@ -110,7 +110,9 @@ export const getScorecardReport = async ({
   };
 
   const [kpis, current, previous, baselineKpis, baseline, worstPages] = await Promise.all([
-    getOtelOverviewKpis({ ...search, esClient }),
+    // From the events like the baseline, which reaches back further than the session summaries
+    // are kept: the two sources count differently, so the periods compare only on the same one.
+    getOtelOverviewKpis({ ...search, esClient, summaries: null }),
     webVitalsOf(start, end, includeFilterOptions),
     webVitalsOf(previousPeriod.start, previousPeriod.end),
     Promise.all(
