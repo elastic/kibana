@@ -22,6 +22,7 @@ import {
 import {
   sendBulkInstallPackages,
   sendCreateAgentPolicy,
+  sendCreatePackagePolicyForRq,
   sendGetPackagePolicies,
   useConfig,
 } from '../../../../../hooks';
@@ -73,6 +74,9 @@ jest.mock('../../../../../hooks', () => {
     useConfig: jest.fn(),
     sendBulkInstallPackages: jest.fn().mockResolvedValue({}),
     sendCreateAgentPolicy: jest.fn(),
+    sendCreatePackagePolicyForRq: jest
+      .fn()
+      .mockRejectedValue(new Error('mocked package policy api')),
   };
 });
 
@@ -267,6 +271,35 @@ describe('useOnSubmit', () => {
       // Only after attempting to save does submitAttempted flip to true.
       expect(renderResult.result.current.submitAttempted).toBe(true);
     });
+  });
+
+  it('keeps the form loading while the package policy saves after creating the agent policy', async () => {
+    jest.mocked(sendCreateAgentPolicy).mockResolvedValueOnce({
+      data: { item: { id: 'new-policy', name: 'test' } as AgentPolicy },
+      error: null,
+    });
+    // The package policy save never completes, so the form stays mid-save
+    jest.mocked(sendCreatePackagePolicyForRq).mockReturnValueOnce(new Promise(() => {}));
+    await render();
+    act(() => {
+      renderResult.result.current.setValidationResults({
+        name: null,
+        description: null,
+        namespace: null,
+        additional_datastreams_permissions: null,
+        condition: null,
+        inputs: null,
+        vars: null,
+      });
+    });
+
+    act(() => {
+      renderResult.result.current.onSubmit();
+    });
+
+    await waitFor(() => expect(sendCreatePackagePolicyForRq).toHaveBeenCalled());
+    expect(renderResult.result.current.packagePolicy.policy_ids).toEqual(['new-policy']);
+    expect(renderResult.result.current.formState).toBe('LOADING');
   });
 
   it('should set incremented name if other package policies exist', async () => {

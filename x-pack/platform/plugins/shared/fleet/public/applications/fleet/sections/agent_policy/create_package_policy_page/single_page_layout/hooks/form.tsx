@@ -609,6 +609,8 @@ export function useOnSubmit({
           onAgentPolicyCreated: (createdPolicy) => {
             setAgentPolicies([createdPolicy]);
             updatePackagePolicy({ policy_ids: [createdPolicy.id] });
+            // updatePackagePolicy revalidates the form; keep it loading while the save is in flight
+            setFormState('LOADING');
           },
         });
       } catch (error) {
