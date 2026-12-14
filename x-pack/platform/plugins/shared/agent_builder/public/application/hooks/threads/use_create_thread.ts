@@ -53,6 +53,9 @@ export const useCreateThread = (): UseMutationResult<
       queryClient.invalidateQueries({
         queryKey: queryKeys.conversations.byId(parentConversationId),
       });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.conversations.threads(parentConversationId),
+      });
 
       const trimmedMessage = message?.trim();
       if (trimmedMessage) {
