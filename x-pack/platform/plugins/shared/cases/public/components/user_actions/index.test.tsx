@@ -9,6 +9,7 @@ import React from 'react';
 import { screen, waitFor } from '@testing-library/react';
 
 import { UserActions } from '.';
+import { ActivityCollapseControls, ActivityCollapseProvider } from './activity_collapse_context';
 import { basicCase, getUserAction } from '../../containers/mock';
 import { UserActionActions } from '../../../common/types/domain';
 import { getCaseConnectorsMockResponse } from '../../common/mock/connectors';
@@ -311,6 +312,39 @@ describe('UserActions (redesign)', () => {
       );
 
       expect(await screen.findByText('Show 35 more activities')).toBeInTheDocument();
+    });
+
+    describe('"Showing X of Y" count', () => {
+      const renderWithControls = () =>
+        renderWithTestingProviders(
+          <ActivityCollapseProvider>
+            <ActivityCollapseControls />
+            <UserActions {...defaultProps} userActionsStats={bigCaseStats} />
+          </ActivityCollapseProvider>
+        );
+
+      it('counts the last page as shown once it has loaded', async () => {
+        mockInfinitePages(buildTitleActions('infinite', PER_PAGE));
+        mockLastPage(buildTitleActions('last', 5));
+
+        renderWithControls();
+
+        expect(await screen.findByTestId('case-user-actions-showing-count')).toHaveTextContent(
+          'Showing 15 of 45 activities'
+        );
+      });
+
+      it('shows no count while the last page is still loading', async () => {
+        mockInfinitePages(buildTitleActions('infinite', PER_PAGE));
+        useFindCaseUserActionsMock.mockReturnValue({ data: undefined, isLoading: true });
+
+        renderWithControls();
+
+        await waitFor(() => {
+          expect(screen.getByTestId('user-actions-loading')).toBeInTheDocument();
+        });
+        expect(screen.queryByTestId('case-user-actions-showing-count')).not.toBeInTheDocument();
+      });
     });
   });
 });

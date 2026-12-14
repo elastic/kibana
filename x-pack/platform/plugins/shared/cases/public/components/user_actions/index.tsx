@@ -160,7 +160,10 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     0
   );
 
-  useRegisterActivityFeedCount({ hidden: remainingActionCount, total: totalFilteredUserActions });
+  useRegisterActivityFeedCount({
+    hidden: isLoadingLastPageUserActions ? 0 : remainingActionCount,
+    total: totalFilteredUserActions,
+  });
 
   const allComments = useCommentsList({
     builtInfiniteActions,
