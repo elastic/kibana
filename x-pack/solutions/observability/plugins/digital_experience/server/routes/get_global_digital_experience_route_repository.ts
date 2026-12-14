@@ -8,6 +8,8 @@
 import { alertsRouteRepository } from './alerts/route';
 import { applicationsRouteRepository } from './applications/route';
 import { applicationsIngestRouteRepository } from './applications/ingest/route';
+import { errorDetailsRouteRepository } from './error_details/route';
+import { errorOccurrenceRouteRepository } from './error_occurrence/route';
 import { errorsRouteRepository } from './errors/route';
 import { mobileCrashesRouteRepository } from './mobile/crashes/route';
 import { mobileRouteRepository } from './mobile/route';
@@ -17,6 +19,7 @@ import { reportRouteRepository } from './report/route';
 import { scheduledReportsRouteRepository } from './report/scheduled_routes';
 import { sessionsRouteRepository } from './sessions/route';
 import { sessionsSettingsRouteRepository } from './sessions/settings_route';
+import { settingsRouteRepository } from './settings/route';
 import { usageRouteRepository } from './usage/route';
 import { savedViewsRouteRepository } from './views/route';
 
@@ -28,6 +31,8 @@ export const getGlobalDigitalExperienceServerRouteRepository = () => ({
   ...mobileCrashesRouteRepository,
   ...overviewRouteRepository,
   ...usageRouteRepository,
+  ...errorDetailsRouteRepository,
+  ...errorOccurrenceRouteRepository,
   ...errorsRouteRepository,
   ...reportRouteRepository,
   ...scheduledReportsRouteRepository,
@@ -35,6 +40,7 @@ export const getGlobalDigitalExperienceServerRouteRepository = () => ({
   ...sessionsRouteRepository,
   ...savedViewsRouteRepository,
   ...sessionsSettingsRouteRepository,
+  ...settingsRouteRepository,
 });
 
 export type DigitalExperienceServerRouteRepository = ReturnType<

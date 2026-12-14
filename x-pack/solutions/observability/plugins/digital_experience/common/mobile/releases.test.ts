@@ -10,7 +10,10 @@ import { OTHER_RELEASE_KEY, withRelease } from './releases';
 
 describe('release queries', () => {
   it('has an "Other" key no release can have: releases without a name are dropped', () => {
-    const query = mobilePanelQuery({ serviceName: 'shop-mobile', release: '2.0.0' });
+    const query = mobilePanelQuery({
+      serviceName: 'shop-mobile',
+      filters: { release: [{ value: '2.0.0', exclude: false }] },
+    });
 
     expect(OTHER_RELEASE_KEY).toBe('');
     expect(withRelease(query).print('basic')).toContain('!= ""');

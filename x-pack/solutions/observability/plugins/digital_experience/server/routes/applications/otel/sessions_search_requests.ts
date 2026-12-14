@@ -7,7 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
-import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { p75Of, sumOf } from '../../../lib/helpers/aggregations';
 import { environmentFilter, environmentNotDefinedFilter } from '../../../lib/helpers/environment';
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
@@ -22,6 +22,8 @@ export interface SearchParams {
   /** Only this environment's data when set. */
   environment?: string;
   histogram: HistogramParams;
+  /** The index expressions the summaries are read from. */
+  indices: DigitalExperienceIndices;
 }
 
 const ENVIRONMENT_FIELD = 'environment';
@@ -45,11 +47,12 @@ const applicationsTerms = {
 const overlappingSessions = ({
   start,
   end,
+  indices,
   filters = [],
-}: Pick<SearchParams, 'start' | 'end'> & {
+}: Pick<SearchParams, 'start' | 'end' | 'indices'> & {
   filters?: estypes.QueryDslQueryContainer[];
 }): SessionsSearchRequest => ({
-  index: SESSIONS_INDEX_PATTERN,
+  index: indices.browserSessions,
   size: 0,
   track_total_hits: false,
   // Before sessions are set up there is no index: no applications, which the app explains.
@@ -81,13 +84,14 @@ export const sessionsSearch = ({
   end,
   environment,
   histogram,
+  indices,
 }: SearchParams): SessionsSearchRequest => {
   const startedInRange: estypes.QueryDslQueryContainer = {
     range: { start_time: { gte: new Date(start).toISOString() } },
   };
 
   return {
-    ...overlappingSessions({ start, end }),
+    ...overlappingSessions({ start, end, indices }),
     aggs: {
       // Every environment for the picker, whatever the selected one.
       environments: { terms: { field: ENVIRONMENT_FIELD, size: MAX_ENVIRONMENTS } },
@@ -143,10 +147,12 @@ export const sessionsVitalsSearch = ({
   start,
   end,
   environment,
+  indices,
 }: Omit<SearchParams, 'histogram'>): SessionsSearchRequest => ({
   ...overlappingSessions({
     start,
     end,
+    indices,
     filters: [environmentFilter([ENVIRONMENT_FIELD], environment)],
   }),
   aggs: {
