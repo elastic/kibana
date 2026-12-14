@@ -7,22 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { Observable } from 'rxjs';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { dataService } from '../../../services/kibana_services';
 import { getESQLSingleColumnValues } from '../../../../common/options_list';
 import { getControlsTimezone } from '../../utils';
 
-interface EsqlColumnName {
-  fieldName?: string;
-  error?: Error;
-}
-
-const getEsqlColumnName = async (
+/** The name of the single column that an ES|QL values query returns, or the error of the query. */
+export const getEsqlColumnName = async (
   query: string | undefined,
-  esqlVariables: ESQLControlVariable[],
-  signal: AbortSignal
-): Promise<EsqlColumnName> => {
+  esqlVariables: ESQLControlVariable[]
+): Promise<{ fieldName?: string; error?: Error }> => {
   if (!query) return {};
   try {
     const result = await getESQLSingleColumnValues({
@@ -30,7 +24,6 @@ const getEsqlColumnName = async (
       // It goes on a line of its own, as the query may end with a line comment.
       query: `${query}\n| LIMIT 0`,
       search: dataService.search,
-      signal,
       esqlVariables,
       timeRange: dataService.query.timefilter.timefilter.getTime(),
       timezone: getControlsTimezone(),
@@ -43,27 +36,6 @@ const getEsqlColumnName = async (
     return { error };
   }
 };
-
-/**
- * Emits the name of the single column that an ES|QL values query returns, or the error of the query.
- * Unsubscribing before it emits cancels the query.
- */
-export const getEsqlColumnName$ = (
-  query: string | undefined,
-  esqlVariables: ESQLControlVariable[]
-): Observable<EsqlColumnName> =>
-  new Observable((subscriber) => {
-    const abortController = new AbortController();
-    let isPending = true;
-    getEsqlColumnName(query, esqlVariables, abortController.signal).then((result) => {
-      isPending = false;
-      subscriber.next(result);
-      subscriber.complete();
-    });
-    return () => {
-      if (isPending) abortController.abort();
-    };
-  });
 
 export const haveSameVariableKeys = (
   prev: ESQLControlVariable[],
