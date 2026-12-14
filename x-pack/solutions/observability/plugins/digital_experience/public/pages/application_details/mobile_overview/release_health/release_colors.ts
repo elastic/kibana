@@ -6,7 +6,7 @@
  */
 
 import type { EuiThemeComputed } from '@elastic/eui';
-import { range } from 'lodash';
+import { range, sortBy } from 'lodash';
 import type { MobileReleaseRow } from '../../../../../common/types/mobile';
 
 type VisColors = EuiThemeComputed['colors']['vis'];
@@ -24,7 +24,11 @@ const categoricalColors = (vis: VisColors): string[] => [
   vis.euiColorVis9,
 ];
 
-/** A colour per release, by its rank among every release so it keeps it when filtered. */
+/**
+ * A colour per release, by its rank among every release so it keeps it when filtered. Ranks a
+ * palette apart share a colour, so of two shown together the better ranked keeps it, and the other,
+ * as a release the ranking misses (e.g. while the OS changes), takes one no shown release has.
+ */
 export const getReleaseColors = (
   releases: readonly MobileReleaseRow[],
   vis: VisColors,
@@ -32,14 +36,25 @@ export const getReleaseColors = (
 ): Map<string, string> => {
   const palette = categoricalColors(vis);
   const named = releases.filter(({ isOther }) => !isOther).map(({ release }) => release);
-  const rankOf = (release: string) => rankedReleases.indexOf(release) % palette.length;
-  const used = new Set(named.map(rankOf).filter((rank) => rank >= 0));
-  // A release the ranking misses, e.g. while the OS changes, takes a colour no ranked one has
-  const free = range(palette.length).filter((index) => !used.has(index));
+  const rankOf = (release: string) => rankedReleases.indexOf(release);
+  const colorIndexes = new Map<string, number>();
+  sortBy(
+    named.filter((release) => rankOf(release) >= 0),
+    rankOf
+  ).forEach((release) => {
+    const index = rankOf(release) % palette.length;
+    if (![...colorIndexes.values()].includes(index)) {
+      colorIndexes.set(release, index);
+    }
+  });
+  const taken = new Set(colorIndexes.values());
+  const free = range(palette.length).filter((index) => !taken.has(index));
   const colors = new Map<string, string>();
   named.forEach((release) => {
-    const rank = rankOf(release);
-    colors.set(release, palette[rank >= 0 ? rank : (free.shift() ?? 0)]);
+    // More releases than colours share them, once none is free.
+    const index =
+      colorIndexes.get(release) ?? free.shift() ?? Math.max(rankOf(release), 0) % palette.length;
+    colors.set(release, palette[index]);
   });
   releases
     .filter(({ isOther }) => isOther)

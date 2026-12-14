@@ -49,6 +49,14 @@ const SUITES = {
       scoutDomain: 'observability_complete',
     },
     {
+      id: 'opt-out',
+      name: 'Opt Out',
+      ciLabels: ['evals:opt-out'],
+      configPath: 'x-pack/opt-out/playwright.config.ts',
+      defaultModelGroups: ['eis/openai-gpt-6-sol', 'eis/anthropic-claude-5-opus'],
+      excludeFromEvalsAll: true,
+    },
+    {
       id: 'pinned-judge',
       name: 'Pinned Judge',
       ciLabels: ['evals:pinned-judge'],
@@ -117,6 +125,18 @@ describe('eval_pipeline', () => {
     it('runs evals for a suite that pins defaultModelGroups even without a `models:*` label', () => {
       expect(shouldRunEvals('evals:smoke-tests')).toBe(true);
       expect(getEvalTriggerStep('evals:smoke-tests')).not.toBeNull();
+    });
+
+    it('leaves an `excludeFromEvalsAll` suite out of `evals:all`, with or without `models:*`', () => {
+      expect(getEvalPipeline('evals:all') as string).not.toContain('kbn-evals-opt-out');
+      expect(getEvalPipeline('evals:all,models:eis/openai-gpt-5.4') as string).not.toContain(
+        'kbn-evals-opt-out'
+      );
+    });
+
+    it('still runs an `excludeFromEvalsAll` suite on its own label, alongside `evals:all` too', () => {
+      expect(getEvalPipeline('evals:opt-out') as string).toContain('kbn-evals-opt-out');
+      expect(getEvalPipeline('evals:all,evals:opt-out') as string).toContain('kbn-evals-opt-out');
     });
 
     it('runs evals when both `evals:*` and `models:*` labels are present', () => {

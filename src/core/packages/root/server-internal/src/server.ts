@@ -452,6 +452,7 @@ export class Server {
       status: statusSetup,
       nodeRoles: this.nodeRoleNames,
       serviceVersion: this.serviceVersion,
+      readExecutionContext: () => executionContextSetup.get()?.toJSON(),
     });
 
     const customBrandingSetup = this.customBranding.setup();
@@ -668,6 +669,7 @@ export class Server {
     });
 
     const featureFlagsStart = this.featureFlags.start({ savedObjects: savedObjectsStart });
+    httpStart.observeCdnFeatureFlag(featureFlagsStart);
     this.eventLoopWatchdog.start({ featureFlags: featureFlagsStart });
     const pubsubStart = this.pubsub.start();
 

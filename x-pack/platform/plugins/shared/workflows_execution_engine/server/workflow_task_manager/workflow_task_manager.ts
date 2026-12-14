@@ -705,7 +705,15 @@ export class WorkflowTaskManager {
 
     if (idleTasksToRun.length) {
       // TODO: To use bulkRunSoon once available
-      await Promise.all(idleTasksToRun.map((idleTask) => this.taskManager.runSoon(idleTask.id)));
+      // Search results can be stale: a task returned as idle may have started running since, in
+      // which case it needs no wake.
+      await Promise.all(
+        idleTasksToRun.map((idleTask) =>
+          this.taskManager.runSoon(idleTask.id).catch((error) => {
+            if (!(error instanceof TaskAlreadyRunningError)) throw error;
+          })
+        )
+      );
       return;
     }
 
