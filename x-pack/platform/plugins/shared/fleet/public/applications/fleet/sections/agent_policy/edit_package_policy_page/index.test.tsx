@@ -1357,7 +1357,9 @@ describe('edit package policy page', () => {
 
       fireEvent.click(renderResult.getByText('Fleet Server Policy'));
 
-      await waitFor(() => Promise.resolve(null));
+      await waitFor(() =>
+        expect(renderResult.getByText(/Save integration/).closest('button')).toBeEnabled()
+      );
 
       fireEvent.click(renderResult.getByText(/Save integration/).closest('button')!);
 
