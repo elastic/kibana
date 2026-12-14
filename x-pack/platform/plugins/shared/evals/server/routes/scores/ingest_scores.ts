@@ -18,6 +18,7 @@ import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import { EVALS_API_PRIVILEGES } from '../../../common';
 import { findUnauthorizedTargetSpaces } from '../shared/authorize_target_spaces';
 import type { RouteDependencies } from '../register_routes';
+import type { WriteResult } from '../../storage/scores/write_result';
 
 const SCORE_INGEST_PAYLOAD_CAP_BYTES = 5 * 1024 * 1024;
 
@@ -60,6 +61,13 @@ const getResponseStatusCode = ({
 
   return 500;
 };
+
+/** Adds up the results of the score, turn-score and transcript writes for the status code. */
+const combineWriteResults = (results: WriteResult[]): WriteResult => ({
+  ingested: results.reduce((total, { ingested }) => total + ingested, 0),
+  conflicted: results.reduce((total, { conflicted }) => total + conflicted, 0),
+  failed: results.flatMap(({ failed }) => failed),
+});
 
 const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) {
@@ -130,23 +138,29 @@ export const registerIngestScoresRoute = ({
             });
           }
 
-          const evalsContext = await context.evals;
-          const result = await evalsContext.evaluationScoreService.write(request.body, spaceIds, {
-            waitForRefresh: request.query.refresh !== 'false',
-          });
+          const { evaluationScoreService, turnScoreService, transcriptService } =
+            await context.evals;
+          const writeOptions = { waitForRefresh: request.query.refresh !== 'false' };
+          const [result, turnScoresResult, transcriptsResult] = await Promise.all([
+            evaluationScoreService.write(request.body, spaceIds, writeOptions),
+            turnScoreService.write(request.body, spaceIds, writeOptions),
+            transcriptService.write(request.body, spaceIds, writeOptions),
+          ]);
 
-          const statusCode = getResponseStatusCode(result);
+          const body = {
+            ...result,
+            ...(request.body.turn_scores?.length ? { turn_scores: turnScoresResult } : {}),
+            ...(request.body.transcripts?.length ? { transcripts: transcriptsResult } : {}),
+          };
+          const statusCode = getResponseStatusCode(
+            combineWriteResults([result, turnScoresResult, transcriptsResult])
+          );
 
           if (statusCode === 200) {
-            return response.ok({
-              body: result,
-            });
+            return response.ok({ body });
           }
 
-          return response.custom({
-            statusCode,
-            body: result,
-          });
+          return response.custom({ statusCode, body });
         } catch (error) {
           logger.error(`Failed to ingest evaluation scores: ${error}`);
           return response.customError({

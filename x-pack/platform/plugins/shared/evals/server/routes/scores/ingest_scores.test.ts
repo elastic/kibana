@@ -99,13 +99,21 @@ describe('POST /internal/evals/scores', () => {
     const evaluationScoreService = {
       write: jest.fn().mockResolvedValue({ ingested: 1, conflicted: 0, failed: [] }),
     };
+    const turnScoreService = {
+      write: jest.fn().mockResolvedValue({ ingested: 0, conflicted: 0, failed: [] }),
+    };
+    const transcriptService = {
+      write: jest.fn().mockResolvedValue({ ingested: 0, conflicted: 0, failed: [] }),
+    };
     const context = coreMock.createCustomRequestHandlerContext({
       evals: {
         evaluationScoreService,
+        turnScoreService,
+        transcriptService,
       } as any,
     });
 
-    return { handler, context, evaluationScoreService, route };
+    return { handler, context, evaluationScoreService, turnScoreService, transcriptService, route };
   };
 
   const makeRequest = (
@@ -463,6 +471,96 @@ describe('POST /internal/evals/scores', () => {
     const routeConfig = versionedRouter.post.mock.calls[0][0];
 
     expect(routeConfig.options?.body?.maxBytes).toBe(5 * 1024 * 1024);
+  });
+
+  describe('multi-turn results', () => {
+    const getMultiTurnPayload = (): IngestScoresRequestBodyInput => ({
+      ...getBasePayload(),
+      turn_scores: [
+        {
+          example: { id: 'example-1', index: 0, dataset: { id: 'dataset-1', name: 'Dataset 1' } },
+          task: { repetition_index: 0 },
+          conversation: { key: 'default' },
+          turn: { id: 't1', index: 0 },
+          evaluator: { name: 'groundedness (per turn)', score: 1 },
+        },
+      ],
+      transcripts: [
+        {
+          example: { id: 'example-1', index: 0, dataset: { id: 'dataset-1', name: 'Dataset 1' } },
+          task: { repetition_index: 0 },
+          transcript: {
+            conversations: [
+              {
+                id: 'default',
+                turns: [
+                  {
+                    id: 't1',
+                    index: 0,
+                    conversation_id: 'default',
+                    message: 'hi',
+                    reply: 'hello',
+                    trace_ids: [],
+                    status: 'completed',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    it('writes turn scores and transcripts through the same route', async () => {
+      const { handler, context, evaluationScoreService, turnScoreService, transcriptService } =
+        setup();
+      turnScoreService.write.mockResolvedValueOnce({ ingested: 1, conflicted: 0, failed: [] });
+      transcriptService.write.mockResolvedValueOnce({ ingested: 1, conflicted: 0, failed: [] });
+      const payload = IngestScoresRequestBody.parse(getMultiTurnPayload());
+
+      const response = await handler(context as any, makeRequest(payload), kibanaResponseFactory);
+
+      for (const service of [evaluationScoreService, turnScoreService, transcriptService]) {
+        expect(service.write).toHaveBeenCalledWith(payload, ['default'], { waitForRefresh: true });
+      }
+      expect(response.status).toBe(200);
+      expect(response.payload).toEqual({
+        ingested: 1,
+        conflicted: 0,
+        failed: [],
+        turn_scores: { ingested: 1, conflicted: 0, failed: [] },
+        transcripts: { ingested: 1, conflicted: 0, failed: [] },
+      });
+    });
+
+    it('returns 207 when a transcript fails but the scores land', async () => {
+      const { handler, context, transcriptService } = setup();
+      transcriptService.write.mockResolvedValueOnce({
+        ingested: 0,
+        conflicted: 0,
+        failed: [{ index: 0, status: 400, reason: 'too large' }],
+      });
+      const payload = IngestScoresRequestBody.parse(getMultiTurnPayload());
+
+      const response = await handler(context as any, makeRequest(payload), kibanaResponseFactory);
+
+      expect(response.status).toBe(207);
+      expect(response.payload).toMatchObject({
+        transcripts: { failed: [{ index: 0, status: 400, reason: 'too large' }] },
+      });
+    });
+
+    it('leaves the response unchanged for requests without multi-turn results', async () => {
+      const { handler, context } = setup();
+
+      const response = await handler(
+        context as any,
+        makeRequest(getBasePayload()),
+        kibanaResponseFactory
+      );
+
+      expect(response.payload).toEqual({ ingested: 1, conflicted: 0, failed: [] });
+    });
   });
 
   it('returns 500 with error message when service throws', async () => {

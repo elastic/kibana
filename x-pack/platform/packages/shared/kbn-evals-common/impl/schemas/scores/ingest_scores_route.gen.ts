@@ -17,6 +17,116 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 import { Model, BuildkiteMetadata } from '../common_attributes.gen';
+import { MultiTurnId, Transcript } from '../multi_turn/multi_turn_attributes.gen';
+
+export const IngestScoreEvaluator = lazySchema(() =>
+  z.object({
+    name: z.string().max(256),
+    /**
+     * The evaluator version that produced the score, so a run stays reproducible after the definition moves on.
+     */
+    version: z
+      .string()
+      .max(64)
+      .optional()
+      .describe(
+        'The evaluator version that produced the score, so a run stays reproducible after the definition moves on.'
+      ),
+    score: z.number().nullable().optional(),
+    label: z.string().max(256).nullable().optional(),
+    explanation: z.string().max(4096).nullable().optional(),
+    metadata: z.object({}).catchall(z.unknown()).optional(),
+    trace_id: z.string().max(256).nullable().optional(),
+    /**
+     * Whether a higher score is an improvement (`maximize`), a lower score is an improvement (`minimize`), or the score cannot be compared across arms at all (`neutral`).
+     */
+    direction: z
+      .enum(['maximize', 'minimize', 'neutral'])
+      .optional()
+      .describe(
+        'Whether a higher score is an improvement (`maximize`), a lower score is an improvement (`minimize`), or the score cannot be compared across arms at all (`neutral`).'
+      ),
+    /**
+     * Model this evaluator judged with. When omitted, the top-level `evaluator_model` is used unless `kind` is `code`.
+     */
+    model: Model.optional().describe(
+      'Model this evaluator judged with. When omitted, the top-level `evaluator_model` is used unless `kind` is `code`.'
+    ),
+    /**
+     * Whether the evaluator invoked a model. `code` suppresses the top-level `evaluator_model` fallback so deterministic evaluators are not attributed a judge.
+     */
+    kind: z
+      .enum(['llm', 'code'])
+      .optional()
+      .describe(
+        'Whether the evaluator invoked a model. `code` suppresses the top-level `evaluator_model` fallback so deterministic evaluators are not attributed a judge.'
+      ),
+  })
+);
+export type IngestScoreEvaluator = z.infer<typeof IngestScoreEvaluator>;
+
+export const IngestScoreExampleRef = lazySchema(() =>
+  z.object({
+    id: z.string().max(1024),
+    index: z.number().int(),
+    dataset: z.object({
+      id: z.string().max(1024),
+      name: z.string().max(256),
+    }),
+  })
+);
+export type IngestScoreExampleRef = z.infer<typeof IngestScoreExampleRef>;
+
+export const IngestTurnScore = lazySchema(() =>
+  z.object({
+    example: IngestScoreExampleRef,
+    task: z.object({
+      repetition_index: z.number().int(),
+    }),
+    /**
+     * The example's conversation the turn belongs to.
+     */
+    conversation: z
+      .object({
+        key: MultiTurnId,
+      })
+      .describe("The example's conversation the turn belongs to."),
+    turn: z.object({
+      id: MultiTurnId,
+      index: z.number().int().min(0),
+      trace_ids: z.array(z.string().max(256)).max(50).optional(),
+    }),
+    evaluator: IngestScoreEvaluator,
+  })
+);
+export type IngestTurnScore = z.infer<typeof IngestTurnScore>;
+
+export const IngestTranscript = lazySchema(() =>
+  z.object({
+    example: IngestScoreExampleRef,
+    task: z.object({
+      trace_id: z.string().max(256).optional(),
+      repetition_index: z.number().int(),
+    }),
+    transcript: Transcript,
+  })
+);
+export type IngestTranscript = z.infer<typeof IngestTranscript>;
+
+export const IngestWriteSummary = lazySchema(() =>
+  z.object({
+    ingested: z.number().int(),
+    conflicted: z.number().int(),
+    failed: z.array(
+      z.object({
+        index: z.number().int(),
+        status: z.number().int(),
+        reason: z.string().max(1024),
+      })
+    ),
+  })
+);
+export type IngestWriteSummary = z.infer<typeof IngestWriteSummary>;
 
 export const IngestScoresRequestQuery = lazySchema(() =>
   z.object({
@@ -82,51 +192,30 @@ export const IngestScoresRequestBody = lazySchema(() =>
             repetition_index: z.number().int(),
             output: z.object({}).catchall(z.unknown()).optional(),
           }),
-          evaluator: z.object({
-            name: z.string().max(256),
-            /**
-             * The evaluator version that produced the score, so a run stays reproducible after the definition moves on.
-             */
-            version: z
-              .string()
-              .max(64)
-              .optional()
-              .describe(
-                'The evaluator version that produced the score, so a run stays reproducible after the definition moves on.'
-              ),
-            score: z.number().nullable().optional(),
-            label: z.string().max(256).nullable().optional(),
-            explanation: z.string().max(4096).nullable().optional(),
-            metadata: z.object({}).catchall(z.unknown()).optional(),
-            trace_id: z.string().max(256).nullable().optional(),
-            /**
-             * Whether a higher score is an improvement (`maximize`), a lower score is an improvement (`minimize`), or the score cannot be compared across arms at all (`neutral`).
-             */
-            direction: z
-              .enum(['maximize', 'minimize', 'neutral'])
-              .optional()
-              .describe(
-                'Whether a higher score is an improvement (`maximize`), a lower score is an improvement (`minimize`), or the score cannot be compared across arms at all (`neutral`).'
-              ),
-            /**
-             * Model this evaluator judged with. When omitted, the top-level `evaluator_model` is used unless `kind` is `code`.
-             */
-            model: Model.optional().describe(
-              'Model this evaluator judged with. When omitted, the top-level `evaluator_model` is used unless `kind` is `code`.'
-            ),
-            /**
-             * Whether the evaluator invoked a model. `code` suppresses the top-level `evaluator_model` fallback so deterministic evaluators are not attributed a judge.
-             */
-            kind: z
-              .enum(['llm', 'code'])
-              .optional()
-              .describe(
-                'Whether the evaluator invoked a model. `code` suppresses the top-level `evaluator_model` fallback so deterministic evaluators are not attributed a judge.'
-              ),
-          }),
+          evaluator: IngestScoreEvaluator,
         })
       )
       .max(1000),
+    /**
+     * Scores of individual turns, written to the turn-scores stream for drill-down. Send the example score for the same evaluator in `scores`.
+     */
+    turn_scores: z
+      .array(IngestTurnScore)
+      .max(5000)
+      .optional()
+      .describe(
+        'Scores of individual turns, written to the turn-scores stream for drill-down. Send the example score for the same evaluator in `scores`.'
+      ),
+    /**
+     * Transcripts of multi-turn examples, stored once per example and repetition. Scores for the same example point to them, so they can omit `task.output`.
+     */
+    transcripts: z
+      .array(IngestTranscript)
+      .max(100)
+      .optional()
+      .describe(
+        'Transcripts of multi-turn examples, stored once per example and repetition. Scores for the same example point to them, so they can omit `task.output`.'
+      ),
   })
 );
 export type IngestScoresRequestBody = z.infer<typeof IngestScoresRequestBody>;
@@ -143,6 +232,8 @@ export const IngestScoresResponse = lazySchema(() =>
         reason: z.string().max(1024),
       })
     ),
+    turn_scores: IngestWriteSummary.optional(),
+    transcripts: IngestWriteSummary.optional(),
   })
 );
 export type IngestScoresResponse = z.infer<typeof IngestScoresResponse>;
