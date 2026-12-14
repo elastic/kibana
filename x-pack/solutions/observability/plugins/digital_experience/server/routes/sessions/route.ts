@@ -39,6 +39,7 @@ import {
   type SessionsEnableStep,
 } from '../../services/sessions/enable_sessions';
 import { disableSessions } from '../../services/sessions/disable_sessions';
+import { runSessionsSoon } from '../../services/sessions/run_sessions_soon';
 import {
   hasPlatformsSourceData,
   hasSessionsSourceData,
@@ -75,6 +76,7 @@ import { withBackendSpans } from './with_backend_spans';
 export const SESSIONS_STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 export const SESSIONS_ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
 export const SESSIONS_DISABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/disable';
+export const SESSIONS_RUN_ENDPOINT = 'POST /internal/digital_experience/sessions/run';
 export const SESSIONS_LIST_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions';
 export const SESSION_DETAIL_ENDPOINT =
@@ -431,6 +433,30 @@ const disableRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/**
+ * Runs the browser summaries task now, for a user waiting for the first sessions of an application
+ * to show up. Best effort: it answers whether it started, and never fails, as the task runs on its
+ * interval anyway.
+ */
+const runRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSIONS_RUN_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  handler: async ({ getSessionsServices, logger }): Promise<{ started: boolean }> => {
+    const { taskManager } = await getSessionsServices();
+    if (!taskManager) {
+      return { started: false };
+    }
+    try {
+      return { started: await runSessionsSoon({ taskManager, logger }) };
+    } catch (error) {
+      // Every open empty tab asks every few seconds, so a task that can't be read doesn't flood the log.
+      logger.debug(`Could not run the sessions task now: ${describeError(error)}`);
+      return { started: false };
+    }
+  },
+});
+
 const facetValue = (maxLength: number) => z.string().min(1).max(maxLength).optional();
 const durationMs = () =>
   z.coerce.number().int().min(0).max(SESSIONS_LIST_MAX_DURATION_MS).optional();
@@ -705,6 +731,7 @@ export const sessionsRouteRepository = {
   ...statusRoute,
   ...enableRoute,
   ...disableRoute,
+  ...runRoute,
   ...listRoute,
   ...detailRoute,
   ...replayEventsRoute,

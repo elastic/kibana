@@ -7,7 +7,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiSpacer, useEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
@@ -55,7 +55,6 @@ import { BreakdownsPanel } from './components/breakdowns_panel';
 import { EntryPagesPanel } from './components/entry_pages_panel';
 import { CoreWebVitalsPanel } from './components/core_web_vitals_panel';
 import { FrustrationPanel } from './components/frustration_panel';
-import { OverviewFilterPills } from './components/overview_filters';
 import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
 import { SegmentsPanel } from './components/segments_panel';
@@ -63,6 +62,9 @@ import { SessionsTrend } from './components/sessions_trend_chart';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
 import { TopPagesPanel } from './components/top_pages_panel';
+import { ApplicationSloChips } from '../../slos/application_slo_chips';
+import type { DigitalExperienceSlo } from '../../slos/slo_items';
+import { useApplicationSlos } from '../../slos/use_application_slos';
 import {
   useOverviewDiscoverHrefs,
   type OverviewDiscoverHrefs,
@@ -220,6 +222,7 @@ function UsageAndErrorsPanels({
   topErrors,
   filters,
   alertContext,
+  slos,
   hasUnappliedFilters,
   isDrilldownBroader,
   onSelectFilter,
@@ -231,6 +234,8 @@ function UsageAndErrorsPanels({
   /** The Overview's filters, to show which rows are selected. */
   filters: OverviewFilters;
   alertContext: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  /** The SLOs of the application, whose pages' status the top pages show. */
+  slos: readonly DigitalExperienceSlo[];
   /** Whether a filter or query is set that the entry pages, from the session summaries, can't use. */
   hasUnappliedFilters: boolean;
   /** Whether a filter is set that the Sessions tab can't take, which a page's link leaves out. */
@@ -274,6 +279,7 @@ function UsageAndErrorsPanels({
               .map(({ value }) => value)}
             onSelectPage={(url) => onSelectFilter('pageUrl', url)}
             alertContext={alertContext}
+            slos={slos}
           />
           <EuiSpacer size="m" />
           <BreakdownsPanel
@@ -330,7 +336,9 @@ function UsageAndErrorsPanels({
               isLoading={topErrors.isLoading}
               maxRows={TOP_ERRORS_ROWS}
               viewAllHref={errorsHref}
-              alertContext={alertContext}
+              serviceName={serviceName}
+              environment={alertContext.environment}
+              filters={alertContext.filters}
             />
           )}
         </EuiFlexItem>
@@ -366,7 +374,6 @@ function UsageAndErrorsPanels({
  * users load and do and their top errors, over the selected environment, filters and time range.
  */
 export function OtelOverview({ serviceName }: { serviceName: string }) {
-  const { euiTheme } = useEuiTheme();
   const { setTimeRange } = useTimeRange();
   const { environment } = useEnvironment();
   const { filters, setFilter, setFilters, clearFilters } = useOverviewFilters();
@@ -374,6 +381,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     () => ({ serviceName, environment, filters }),
     [serviceName, environment, filters]
   );
+  const { slos, refresh: refreshSlos } = useApplicationSlos(serviceName);
   const { percentile, percentileParam, setPercentile } = useOverviewPercentile();
   const searchParams = useOverviewSearchParams();
   const formatters = useFormatters();
@@ -435,6 +443,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     usage.refresh();
     entryPages.refresh();
     topErrors.refresh();
+    refreshSlos();
   };
 
   return (
@@ -446,15 +455,12 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         filterOptions={pickerOptions?.filters}
         filters={filters}
         setFilter={setFilter}
+        onClearFilters={clearFilters}
         onOpenAllFilters={() => setIsFlyoutOpen(true)}
         isLoading={overview.isLoading}
         onRefresh={refreshAll}
         formatters={formatters}
       />
-      {/* With no pills it leaves as much room below the toolbar as there is above it. */}
-      <div css={{ marginBlockStart: euiTheme.size.s, minBlockSize: euiTheme.size.s }}>
-        <OverviewFilterPills filters={filters} setFilter={setFilter} onClear={clearFilters} />
-      </div>
       {isFlyoutOpen && (
         <AllFiltersFlyout
           options={pickerOptions?.filters}
@@ -484,6 +490,12 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           isLoading={kpis.isLoading}
           alertContext={alertContext}
         />
+      )}
+      {slos.length > 0 && (
+        <>
+          <EuiSpacer size="m" />
+          <ApplicationSloChips slos={slos} serviceName={serviceName} />
+        </>
       )}
       <EuiSpacer size="m" />
       {overview.error ? (
@@ -543,6 +555,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         topErrors={topErrors}
         filters={filters}
         alertContext={alertContext}
+        slos={slos}
         hasUnappliedFilters={
           PAGE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0) ||
           Boolean(searchParams.kuery)

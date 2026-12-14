@@ -14,6 +14,7 @@ import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { OverviewSearchBar } from './overview_search_bar';
 import { useIndices } from '../../../../hooks/use_indices';
 import { LOCAL_INDICES } from '../../../../../common/indices';
+import { OVERVIEW_KUERY_MAX_LENGTH } from '../../../../../common/overview_filters';
 
 jest.mock('../../../../hooks/use_indices');
 jest.mock('../../../../hooks/use_kibana_services');
@@ -202,6 +203,19 @@ describe('OverviewSearchBar', () => {
 
     expect(screen.getByTestId('digitalExperienceOverviewKueryError')).toHaveTextContent(
       'browser.* has a wildcard'
+    );
+    expect(setKuery).not.toHaveBeenCalled();
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it('refuses a query longer than the URL takes, and keeps the previous one', async () => {
+    mockKuery('user_agent.name: Chrome');
+    await renderBar();
+
+    submit(`user_agent.name: "${'x'.repeat(OVERVIEW_KUERY_MAX_LENGTH)}"`);
+
+    expect(screen.getByTestId('digitalExperienceOverviewKueryError')).toHaveTextContent(
+      `The query must be at most ${OVERVIEW_KUERY_MAX_LENGTH} characters`
     );
     expect(setKuery).not.toHaveBeenCalled();
     expect(onRefresh).not.toHaveBeenCalled();
