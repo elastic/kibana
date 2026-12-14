@@ -6,12 +6,18 @@
  */
 
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
+import type { ExperimentalFeatures } from '../../../common/experimental_features';
+
+export interface RegisterWorkflowStepsDeps {
+  experimentalFeatures: Pick<ExperimentalFeatures, 'rulesAiSearchEnabled'>;
+}
 
 /**
  * Registers all security workflow steps with the workflowsExtensions plugin.
  */
 export const registerWorkflowSteps = (
-  workflowsExtensions: WorkflowsExtensionsPublicPluginSetup
+  workflowsExtensions: WorkflowsExtensionsPublicPluginSetup,
+  deps: RegisterWorkflowStepsDeps
 ): void => {
   workflowsExtensions.registerStepDefinition(() =>
     import('./render_alert_narrative_step').then((m) => m.renderAlertNarrativeStepDefinition)
@@ -108,4 +114,12 @@ export const registerWorkflowSteps = (
       (m) => m.matchAttackFingerprintsStepDefinition
     )
   );
+
+  if (deps.experimentalFeatures.rulesAiSearchEnabled) {
+    workflowsExtensions.registerStepDefinition(() =>
+      import('./sync_rule_search_step/sync_rule_search_step').then(
+        (m) => m.syncRuleSearchStepDefinition
+      )
+    );
+  }
 };

@@ -25,12 +25,15 @@ import { restoreRuleFromHistoryRoute } from './rules/restore_rule_from_history/r
 import { updateRuleRoute } from './rules/update_rule/route';
 import { readTagsRoute } from './tags/read_tags/route';
 import { getCoverageOverviewRoute } from './rules/coverage_overview/route';
+import { ruleAiSearchRoutes } from './rules/ai_search/route';
+import type { RuleAiSearchService } from '../logic/search/ai_search';
 
 export const registerRuleManagementRoutes = (
   router: SecuritySolutionPluginRouter,
   config: ConfigType,
   ml: SetupPlugins['ml'],
-  logger: Logger
+  logger: Logger,
+  ruleAiSearch: RuleAiSearchService
 ) => {
   // Rules CRUD
   createRuleRoute(router);
@@ -48,7 +51,13 @@ export const registerRuleManagementRoutes = (
 
   // Rules search
   findRulesRoute(router, logger);
-  searchRulesRoute(router, logger);
+  const { rulesAiSearchEnabled } = config.experimentalFeatures;
+  searchRulesRoute(router, logger, rulesAiSearchEnabled ? ruleAiSearch : undefined);
+
+  // Rules AI search
+  if (rulesAiSearchEnabled) {
+    ruleAiSearchRoutes(router, ruleAiSearch);
+  }
 
   // Rule tags
   readTagsRoute(router);

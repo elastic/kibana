@@ -38,7 +38,9 @@ describe('registerWorkflowSteps (public)', () => {
   it('calls registerStepDefinition synchronously for all steps', () => {
     const workflowsExtensions = createWorkflowsExtensionsMock();
 
-    registerWorkflowSteps(workflowsExtensions);
+    registerWorkflowSteps(workflowsExtensions, {
+      experimentalFeatures: { rulesAiSearchEnabled: false },
+    });
 
     expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalledTimes(21);
     expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalledWith(expect.any(Function));
@@ -47,7 +49,9 @@ describe('registerWorkflowSteps (public)', () => {
   it('async loaders resolve to each step definition', async () => {
     const workflowsExtensions = createWorkflowsExtensionsMock();
 
-    registerWorkflowSteps(workflowsExtensions);
+    registerWorkflowSteps(workflowsExtensions, {
+      experimentalFeatures: { rulesAiSearchEnabled: false },
+    });
 
     const [
       loader1,

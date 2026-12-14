@@ -160,17 +160,6 @@ describe('validateSearchRulesRequestBody', () => {
     ).toContain('when search_after is provided, sort_field and sort_order must be set');
   });
 
-  it('rejects unsupported search.mode', () => {
-    const errors = validateSearchRulesRequestBody({
-      ...defaultInput,
-      search: {
-        term: 'x',
-        mode: 'vector',
-      } as unknown as SearchRulesRequestBodyInput['search'],
-    });
-    expect(errors).toContain('unsupported search.mode "vector"');
-  });
-
   it('rejects duplicate entries in aggregations.counts', () => {
     const errors = validateSearchRulesRequestBody({
       ...defaultInput,
