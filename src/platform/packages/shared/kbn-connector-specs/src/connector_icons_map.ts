@@ -140,6 +140,15 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconAzureBlob" */ './specs/azure_blob/icon')),
   ],
   [
+    '.azure_resource_manager',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconAzureResourceManager" */ './specs/azure_resource_manager/icon'
+        )
+    ),
+  ],
+  [
     '.firecrawl',
     lazy(() => import(/* webpackChunkName: "connectorIconFirecrawl" */ './specs/firecrawl/icon')),
   ],

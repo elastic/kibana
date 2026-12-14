@@ -1,0 +1,1109 @@
+{
+  "components": {
+    "schemas": {
+      "AccountImmutabilityPolicyProperties": {
+        "properties": {
+          "allowProtectedAppendWrites": {
+            "type": "boolean"
+          },
+          "immutabilityPeriodSinceCreationInDays": {
+            "format": "int32",
+            "maximum": 146000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "Unlocked",
+              "Locked",
+              "Disabled"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ActiveDirectoryProperties": {
+        "properties": {
+          "accountType": {
+            "enum": [
+              "User",
+              "Computer"
+            ],
+            "type": "string"
+          },
+          "azureStorageSid": {
+            "type": "string"
+          },
+          "domainGuid": {
+            "type": "string"
+          },
+          "domainName": {
+            "type": "string"
+          },
+          "domainSid": {
+            "type": "string"
+          },
+          "forestName": {
+            "type": "string"
+          },
+          "netBiosDomainName": {
+            "type": "string"
+          },
+          "samAccountName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domainName",
+          "domainGuid"
+        ]
+      },
+      "AzureFilesIdentityBasedAuthentication": {
+        "properties": {
+          "activeDirectoryProperties": {
+            "$ref": "#/components/schemas/ActiveDirectoryProperties"
+          },
+          "defaultSharePermission": {
+            "enum": [
+              "None",
+              "StorageFileDataSmbShareReader",
+              "StorageFileDataSmbShareContributor",
+              "StorageFileDataSmbShareElevatedContributor"
+            ],
+            "type": "string"
+          },
+          "directoryServiceOptions": {
+            "enum": [
+              "None",
+              "AADDS",
+              "AD",
+              "AADKERB"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "directoryServiceOptions"
+        ]
+      },
+      "BlobRestoreParameters": {
+        "properties": {
+          "blobRanges": {
+            "items": {
+              "$ref": "#/components/schemas/BlobRestoreRange"
+            },
+            "type": "array"
+          },
+          "timeToRestore": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timeToRestore",
+          "blobRanges"
+        ]
+      },
+      "BlobRestoreRange": {
+        "properties": {
+          "endRange": {
+            "type": "string"
+          },
+          "startRange": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "startRange",
+          "endRange"
+        ]
+      },
+      "BlobRestoreStatus": {
+        "properties": {
+          "failureReason": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/BlobRestoreParameters",
+            "readOnly": true
+          },
+          "restoreId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "InProgress",
+              "Complete",
+              "Failed"
+            ],
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "CustomDomain": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "useSubDomainName": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "Encryption": {
+        "properties": {
+          "identity": {
+            "$ref": "#/components/schemas/EncryptionIdentity"
+          },
+          "keySource": {
+            "default": "Microsoft.Storage",
+            "enum": [
+              "Microsoft.Storage",
+              "Microsoft.Keyvault"
+            ],
+            "type": "string"
+          },
+          "keyvaultproperties": {
+            "$ref": "#/components/schemas/KeyVaultProperties"
+          },
+          "requireInfrastructureEncryption": {
+            "type": "boolean"
+          },
+          "services": {
+            "$ref": "#/components/schemas/EncryptionServices"
+          }
+        }
+      },
+      "EncryptionIdentity": {
+        "properties": {
+          "federatedIdentityClientId": {
+            "type": "string"
+          },
+          "userAssignedIdentity": {
+            "type": "string"
+          }
+        }
+      },
+      "EncryptionService": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "keyType": {
+            "enum": [
+              "Service",
+              "Account"
+            ],
+            "type": "string"
+          },
+          "lastEnabledTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "EncryptionServices": {
+        "properties": {
+          "blob": {
+            "$ref": "#/components/schemas/EncryptionService"
+          },
+          "file": {
+            "$ref": "#/components/schemas/EncryptionService"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/EncryptionService"
+          },
+          "table": {
+            "$ref": "#/components/schemas/EncryptionService"
+          }
+        }
+      },
+      "Endpoints": {
+        "properties": {
+          "blob": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "dfs": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "file": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "internetEndpoints": {
+            "$ref": "#/components/schemas/StorageAccountInternetEndpoints"
+          },
+          "microsoftEndpoints": {
+            "$ref": "#/components/schemas/StorageAccountMicrosoftEndpoints"
+          },
+          "queue": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "table": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "web": {
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "ExtendedLocation": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ExtendedLocationType"
+          }
+        }
+      },
+      "ExtendedLocationType": {
+        "enum": [
+          "EdgeZone"
+        ],
+        "type": "string"
+      },
+      "GeoReplicationStats": {
+        "properties": {
+          "canFailover": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "canPlannedFailover": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "lastSyncTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "postFailoverRedundancy": {
+            "enum": [
+              "Standard_LRS",
+              "Standard_ZRS"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "postPlannedFailoverRedundancy": {
+            "enum": [
+              "Standard_GRS",
+              "Standard_GZRS",
+              "Standard_RAGRS",
+              "Standard_RAGZRS"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Live",
+              "Bootstrap",
+              "Unavailable"
+            ],
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "IPRule": {
+        "properties": {
+          "action": {
+            "default": "Allow",
+            "enum": [
+              "Allow"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "Identity": {
+        "properties": {
+          "principalId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "tenantId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "None",
+              "SystemAssigned",
+              "UserAssigned",
+              "SystemAssigned,UserAssigned"
+            ],
+            "type": "string"
+          },
+          "userAssignedIdentities": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/UserAssignedIdentity"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "ImmutableStorageAccount": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "immutabilityPolicy": {
+            "$ref": "#/components/schemas/AccountImmutabilityPolicyProperties"
+          }
+        },
+        "type": "object"
+      },
+      "KeyCreationTime": {
+        "properties": {
+          "key1": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "key2": {
+            "format": "date-time",
+            "type": "string"
+          }
+        }
+      },
+      "KeyPolicy": {
+        "properties": {
+          "keyExpirationPeriodInDays": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "keyExpirationPeriodInDays"
+        ]
+      },
+      "KeyVaultProperties": {
+        "properties": {
+          "currentVersionedKeyExpirationTimestamp": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "currentVersionedKeyIdentifier": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "keyname": {
+            "type": "string"
+          },
+          "keyvaulturi": {
+            "type": "string"
+          },
+          "keyversion": {
+            "type": "string"
+          },
+          "lastKeyRotationTimestamp": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "NetworkRuleSet": {
+        "properties": {
+          "bypass": {
+            "default": "AzureServices",
+            "enum": [
+              "None",
+              "Logging",
+              "Metrics",
+              "AzureServices"
+            ],
+            "type": "string"
+          },
+          "defaultAction": {
+            "default": "Allow",
+            "enum": [
+              "Allow",
+              "Deny"
+            ],
+            "type": "string"
+          },
+          "ipRules": {
+            "items": {
+              "$ref": "#/components/schemas/IPRule"
+            },
+            "type": "array"
+          },
+          "resourceAccessRules": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceAccessRule"
+            },
+            "type": "array"
+          },
+          "virtualNetworkRules": {
+            "items": {
+              "$ref": "#/components/schemas/VirtualNetworkRule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "defaultAction"
+        ]
+      },
+      "PrivateEndpoint": {
+        "properties": {
+          "id": {
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "PrivateEndpointConnection": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Resource"
+          }
+        ],
+        "properties": {
+          "properties": {
+            "$ref": "#/components/schemas/PrivateEndpointConnectionProperties"
+          }
+        }
+      },
+      "PrivateEndpointConnectionProperties": {
+        "properties": {
+          "privateEndpoint": {
+            "$ref": "#/components/schemas/PrivateEndpoint"
+          },
+          "privateLinkServiceConnectionState": {
+            "$ref": "#/components/schemas/PrivateLinkServiceConnectionState"
+          },
+          "provisioningState": {
+            "$ref": "#/components/schemas/PrivateEndpointConnectionProvisioningState"
+          }
+        },
+        "required": [
+          "privateLinkServiceConnectionState"
+        ]
+      },
+      "PrivateEndpointConnectionProvisioningState": {
+        "enum": [
+          "Succeeded",
+          "Creating",
+          "Deleting",
+          "Failed"
+        ],
+        "readOnly": true,
+        "type": "string"
+      },
+      "PrivateEndpointServiceConnectionStatus": {
+        "enum": [
+          "Pending",
+          "Approved",
+          "Rejected"
+        ],
+        "type": "string"
+      },
+      "PrivateLinkServiceConnectionState": {
+        "properties": {
+          "actionRequired": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PrivateEndpointServiceConnectionStatus"
+          }
+        }
+      },
+      "PublicNetworkAccess": {
+        "enum": [
+          "Enabled",
+          "Disabled",
+          "SecuredByPerimeter"
+        ],
+        "type": "string"
+      },
+      "Resource": {
+        "properties": {
+          "id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "type": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "title": "Resource",
+        "type": "object"
+      },
+      "ResourceAccessRule": {
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          }
+        }
+      },
+      "RoutingPreference": {
+        "properties": {
+          "publishInternetEndpoints": {
+            "type": "boolean"
+          },
+          "publishMicrosoftEndpoints": {
+            "type": "boolean"
+          },
+          "routingChoice": {
+            "enum": [
+              "MicrosoftRouting",
+              "InternetRouting"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "SasPolicy": {
+        "properties": {
+          "expirationAction": {
+            "default": "Log",
+            "enum": [
+              "Log",
+              "Block"
+            ],
+            "type": "string"
+          },
+          "sasExpirationPeriod": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sasExpirationPeriod",
+          "expirationAction"
+        ]
+      },
+      "Sku": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/SkuName"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/Tier"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "SkuName": {
+        "enum": [
+          "Standard_LRS",
+          "Standard_GRS",
+          "Standard_RAGRS",
+          "Standard_ZRS",
+          "Premium_LRS",
+          "Premium_ZRS",
+          "Standard_GZRS",
+          "Standard_RAGZRS"
+        ],
+        "type": "string"
+      },
+      "StorageAccount": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TrackedResource"
+          }
+        ],
+        "properties": {
+          "extendedLocation": {
+            "$ref": "#/components/schemas/ExtendedLocation"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/Identity"
+          },
+          "kind": {
+            "enum": [
+              "Storage",
+              "StorageV2",
+              "BlobStorage",
+              "FileStorage",
+              "BlockBlobStorage"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/StorageAccountProperties"
+          },
+          "sku": {
+            "$ref": "#/components/schemas/Sku",
+            "readOnly": true
+          }
+        }
+      },
+      "StorageAccountInternetEndpoints": {
+        "properties": {
+          "blob": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "dfs": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "file": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "web": {
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "StorageAccountMicrosoftEndpoints": {
+        "properties": {
+          "blob": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "dfs": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "file": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "queue": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "table": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "web": {
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "StorageAccountProperties": {
+        "properties": {
+          "accessTier": {
+            "enum": [
+              "Hot",
+              "Cool",
+              "Premium",
+              "Cold"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "accountMigrationInProgress": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "allowBlobPublicAccess": {
+            "type": "boolean"
+          },
+          "allowCrossTenantReplication": {
+            "type": "boolean"
+          },
+          "allowSharedKeyAccess": {
+            "type": "boolean"
+          },
+          "allowedCopyScope": {
+            "enum": [
+              "PrivateLink",
+              "AAD"
+            ],
+            "type": "string"
+          },
+          "azureFilesIdentityBasedAuthentication": {
+            "$ref": "#/components/schemas/AzureFilesIdentityBasedAuthentication"
+          },
+          "blobRestoreStatus": {
+            "$ref": "#/components/schemas/BlobRestoreStatus",
+            "readOnly": true
+          },
+          "creationTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "customDomain": {
+            "$ref": "#/components/schemas/CustomDomain",
+            "readOnly": true
+          },
+          "defaultToOAuthAuthentication": {
+            "type": "boolean"
+          },
+          "dnsEndpointType": {
+            "enum": [
+              "Standard",
+              "AzureDnsZone"
+            ],
+            "type": "string"
+          },
+          "enableExtendedGroups": {
+            "type": "boolean"
+          },
+          "encryption": {
+            "$ref": "#/components/schemas/Encryption",
+            "readOnly": true
+          },
+          "failoverInProgress": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "geoReplicationStats": {
+            "$ref": "#/components/schemas/GeoReplicationStats",
+            "readOnly": true
+          },
+          "immutableStorageWithVersioning": {
+            "$ref": "#/components/schemas/ImmutableStorageAccount"
+          },
+          "isHnsEnabled": {
+            "type": "boolean"
+          },
+          "isLocalUserEnabled": {
+            "type": "boolean"
+          },
+          "isNfsV3Enabled": {
+            "type": "boolean"
+          },
+          "isSftpEnabled": {
+            "type": "boolean"
+          },
+          "isSkuConversionBlocked": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "keyCreationTime": {
+            "$ref": "#/components/schemas/KeyCreationTime",
+            "readOnly": true
+          },
+          "keyPolicy": {
+            "$ref": "#/components/schemas/KeyPolicy",
+            "readOnly": true
+          },
+          "largeFileSharesState": {
+            "enum": [
+              "Disabled",
+              "Enabled"
+            ],
+            "type": "string"
+          },
+          "lastGeoFailoverTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "minimumTlsVersion": {
+            "enum": [
+              "TLS1_0",
+              "TLS1_1",
+              "TLS1_2",
+              "TLS1_3"
+            ],
+            "type": "string"
+          },
+          "networkAcls": {
+            "$ref": "#/components/schemas/NetworkRuleSet",
+            "readOnly": true
+          },
+          "primaryEndpoints": {
+            "$ref": "#/components/schemas/Endpoints",
+            "readOnly": true
+          },
+          "primaryLocation": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "privateEndpointConnections": {
+            "items": {
+              "$ref": "#/components/schemas/PrivateEndpointConnection"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "provisioningState": {
+            "enum": [
+              "Creating",
+              "ResolvingDNS",
+              "Succeeded"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "publicNetworkAccess": {
+            "$ref": "#/components/schemas/PublicNetworkAccess"
+          },
+          "routingPreference": {
+            "$ref": "#/components/schemas/RoutingPreference"
+          },
+          "sasPolicy": {
+            "$ref": "#/components/schemas/SasPolicy",
+            "readOnly": true
+          },
+          "secondaryEndpoints": {
+            "$ref": "#/components/schemas/Endpoints",
+            "readOnly": true
+          },
+          "secondaryLocation": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "statusOfPrimary": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "statusOfSecondary": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "storageAccountSkuConversionStatus": {
+            "$ref": "#/components/schemas/StorageAccountSkuConversionStatus"
+          },
+          "supportsHttpsTrafficOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StorageAccountSkuConversionStatus": {
+        "properties": {
+          "endTime": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "skuConversionStatus": {
+            "enum": [
+              "InProgress",
+              "Succeeded",
+              "Failed"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "startTime": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "targetSkuName": {
+            "$ref": "#/components/schemas/SkuName"
+          }
+        },
+        "type": "object"
+      },
+      "Tier": {
+        "enum": [
+          "Standard",
+          "Premium"
+        ],
+        "readOnly": true,
+        "type": "string"
+      },
+      "TrackedResource": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Resource"
+          }
+        ],
+        "properties": {
+          "location": {
+            "type": "string"
+          },
+          "tags": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "location"
+        ],
+        "title": "Tracked Resource",
+        "type": "object"
+      },
+      "UserAssignedIdentity": {
+        "properties": {
+          "clientId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "principalId": {
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "VirtualNetworkRule": {
+        "properties": {
+          "action": {
+            "default": "Allow",
+            "enum": [
+              "Allow"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "Provisioning",
+              "Deprovisioning",
+              "Succeeded",
+              "Failed",
+              "NetworkSourceDeleted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "azure_auth": {
+        "flows": {
+          "implicit": {
+            "authorizationUrl": "https://login.microsoftonline.com/common/oauth2/authorize",
+            "scopes": {
+              "user_impersonation": "impersonate your user account"
+            }
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "title": "StorageManagementClient"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Storage/storageAccounts/{accountName}": {
+      "get": {
+        "operationId": "StorageAccounts_GetProperties",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resourceGroupName",
+            "required": true,
+            "schema": {
+              "maxLength": 90,
+              "minLength": 1,
+              "pattern": "^[-\\w\\._\\(\\)]+$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "accountName",
+            "required": true,
+            "schema": {
+              "maxLength": 24,
+              "minLength": 3,
+              "pattern": "^[a-z0-9]+$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "api-version",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subscriptionId",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$expand",
+            "required": false,
+            "schema": {
+              "enum": [
+                "geoReplicationStats",
+                "blobRestoreStatus"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageAccount"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "azure_auth": [
+        "user_impersonation"
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://management.azure.com"
+    }
+  ]
+}

@@ -1,0 +1,561 @@
+{
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ApiErrorBase"
+            },
+            "type": "array"
+          },
+          "innererror": {
+            "$ref": "#/components/schemas/InnerError"
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiErrorBase": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AvailablePatchSummary": {
+        "properties": {
+          "assessmentActivityId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "criticalAndSecurityPatchCount": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ApiError",
+            "readOnly": true
+          },
+          "lastModifiedTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "otherPatchCount": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "rebootPending": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "startTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Unknown",
+              "InProgress",
+              "Failed",
+              "Succeeded",
+              "CompletedWithWarnings"
+            ],
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "BootDiagnosticsInstanceView": {
+        "properties": {
+          "consoleScreenshotBlobUri": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "serialConsoleLogBlobUri": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InstanceViewStatus",
+            "readOnly": true
+          }
+        }
+      },
+      "CloudError": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        },
+        "type": "object"
+      },
+      "DiskEncryptionSettings": {
+        "properties": {
+          "diskEncryptionKey": {
+            "$ref": "#/components/schemas/KeyVaultSecretReference"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "keyEncryptionKey": {
+            "$ref": "#/components/schemas/KeyVaultKeyReference"
+          }
+        }
+      },
+      "DiskInstanceView": {
+        "properties": {
+          "encryptionSettings": {
+            "items": {
+              "$ref": "#/components/schemas/DiskEncryptionSettings"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/InstanceViewStatus"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "InnerError": {
+        "properties": {
+          "errordetail": {
+            "type": "string"
+          },
+          "exceptiontype": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "InstanceViewStatus": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "displayStatus": {
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "Info",
+              "Warning",
+              "Error"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "KeyVaultKeyReference": {
+        "properties": {
+          "keyUrl": {
+            "type": "string"
+          },
+          "sourceVault": {
+            "$ref": "#/components/schemas/SubResource"
+          }
+        },
+        "required": [
+          "keyUrl",
+          "sourceVault"
+        ]
+      },
+      "KeyVaultSecretReference": {
+        "properties": {
+          "secretUrl": {
+            "type": "string"
+          },
+          "sourceVault": {
+            "$ref": "#/components/schemas/SubResource"
+          }
+        },
+        "required": [
+          "secretUrl",
+          "sourceVault"
+        ]
+      },
+      "LastPatchInstallationSummary": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ApiError",
+            "readOnly": true
+          },
+          "excludedPatchCount": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "failedPatchCount": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "installationActivityId": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "installedPatchCount": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "lastModifiedTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "maintenanceWindowExceeded": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "notSelectedPatchCount": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "pendingPatchCount": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "startTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Unknown",
+              "InProgress",
+              "Failed",
+              "Succeeded",
+              "CompletedWithWarnings"
+            ],
+            "readOnly": true,
+            "type": "string"
+          }
+        }
+      },
+      "MaintenanceRedeployStatus": {
+        "properties": {
+          "isCustomerInitiatedMaintenanceAllowed": {
+            "type": "boolean"
+          },
+          "lastOperationMessage": {
+            "type": "string"
+          },
+          "lastOperationResultCode": {
+            "enum": [
+              "None",
+              "RetryLater",
+              "MaintenanceAborted",
+              "MaintenanceCompleted"
+            ],
+            "type": "string"
+          },
+          "maintenanceWindowEndTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "maintenanceWindowStartTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "preMaintenanceWindowEndTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "preMaintenanceWindowStartTime": {
+            "format": "date-time",
+            "type": "string"
+          }
+        }
+      },
+      "SubResource": {
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VirtualMachineAgentInstanceView": {
+        "properties": {
+          "extensionHandlers": {
+            "items": {
+              "$ref": "#/components/schemas/VirtualMachineExtensionHandlerInstanceView"
+            },
+            "type": "array"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/InstanceViewStatus"
+            },
+            "type": "array"
+          },
+          "vmAgentVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "VirtualMachineExtensionHandlerInstanceView": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/InstanceViewStatus"
+          },
+          "type": {
+            "type": "string"
+          },
+          "typeHandlerVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "VirtualMachineExtensionInstanceView": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/InstanceViewStatus"
+            },
+            "type": "array"
+          },
+          "substatuses": {
+            "items": {
+              "$ref": "#/components/schemas/InstanceViewStatus"
+            },
+            "type": "array"
+          },
+          "type": {
+            "type": "string"
+          },
+          "typeHandlerVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "VirtualMachineHealthStatus": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/InstanceViewStatus",
+            "readOnly": true
+          }
+        }
+      },
+      "VirtualMachineInstanceView": {
+        "properties": {
+          "assignedHost": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "bootDiagnostics": {
+            "$ref": "#/components/schemas/BootDiagnosticsInstanceView"
+          },
+          "computerName": {
+            "type": "string"
+          },
+          "disks": {
+            "items": {
+              "$ref": "#/components/schemas/DiskInstanceView"
+            },
+            "type": "array"
+          },
+          "extensions": {
+            "items": {
+              "$ref": "#/components/schemas/VirtualMachineExtensionInstanceView"
+            },
+            "type": "array"
+          },
+          "hyperVGeneration": {
+            "enum": [
+              "V1",
+              "V2"
+            ],
+            "type": "string"
+          },
+          "isVMInStandbyPool": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "maintenanceRedeployStatus": {
+            "$ref": "#/components/schemas/MaintenanceRedeployStatus"
+          },
+          "osName": {
+            "type": "string"
+          },
+          "osVersion": {
+            "type": "string"
+          },
+          "patchStatus": {
+            "$ref": "#/components/schemas/VirtualMachinePatchStatus"
+          },
+          "platformFaultDomain": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "platformUpdateDomain": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rdpThumbPrint": {
+            "type": "string"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/InstanceViewStatus"
+            },
+            "type": "array"
+          },
+          "vmAgent": {
+            "$ref": "#/components/schemas/VirtualMachineAgentInstanceView"
+          },
+          "vmHealth": {
+            "$ref": "#/components/schemas/VirtualMachineHealthStatus",
+            "readOnly": true
+          }
+        }
+      },
+      "VirtualMachinePatchStatus": {
+        "properties": {
+          "availablePatchSummary": {
+            "$ref": "#/components/schemas/AvailablePatchSummary"
+          },
+          "configurationStatuses": {
+            "items": {
+              "$ref": "#/components/schemas/InstanceViewStatus"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "lastPatchInstallationSummary": {
+            "$ref": "#/components/schemas/LastPatchInstallationSummary"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "azure_auth": {
+        "flows": {
+          "implicit": {
+            "authorizationUrl": "https://login.microsoftonline.com/common/oauth2/authorize",
+            "scopes": {
+              "user_impersonation": "impersonate your user account"
+            }
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "title": "ComputeManagementClient"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Compute/virtualMachines/{vmName}/instanceView": {
+      "get": {
+        "operationId": "VirtualMachines_InstanceView",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resourceGroupName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "vmName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "api-version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subscriptionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VirtualMachineInstanceView"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "azure_auth": [
+        "user_impersonation"
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://management.azure.com"
+    }
+  ]
+}

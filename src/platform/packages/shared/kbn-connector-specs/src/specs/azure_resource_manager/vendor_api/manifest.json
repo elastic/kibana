@@ -1,0 +1,45 @@
+{
+  "operations": {
+    "getBlobServiceProperties": [
+      {
+        "method": "get",
+        "path": "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Storage/storageAccounts/{accountName}/blobServices/{BlobServicesName}",
+        "source": "blob"
+      }
+    ],
+    "getStorageAccount": [
+      {
+        "method": "get",
+        "path": "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Storage/storageAccounts/{accountName}",
+        "source": "storage"
+      }
+    ],
+    "getVirtualMachineStatus": [
+      {
+        "method": "get",
+        "path": "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Compute/virtualMachines/{vmName}/instanceView",
+        "source": "compute"
+      }
+    ]
+  },
+  "sources": {
+    "blob": {
+      "apiVersion": "2023-05-01",
+      "fetchedAt": "2026-12-14T16:15:54.709Z",
+      "format": "swagger",
+      "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/storage/resource-manager/Microsoft.Storage/Storage/stable/2023-05-01/blob.json"
+    },
+    "compute": {
+      "apiVersion": "2024-07-01",
+      "fetchedAt": "2026-12-14T16:15:32.316Z",
+      "format": "swagger",
+      "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/compute/resource-manager/Microsoft.Compute/Compute/stable/2024-07-01/virtualMachine.json"
+    },
+    "storage": {
+      "apiVersion": "2023-05-01",
+      "fetchedAt": "2026-12-14T16:15:44.022Z",
+      "format": "swagger",
+      "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/storage/resource-manager/Microsoft.Storage/Storage/stable/2023-05-01/storage.json"
+    }
+  }
+}

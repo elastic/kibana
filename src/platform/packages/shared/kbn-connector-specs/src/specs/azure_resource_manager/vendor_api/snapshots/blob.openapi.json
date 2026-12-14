@@ -1,0 +1,341 @@
+{
+  "components": {
+    "schemas": {
+      "BlobServiceProperties": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Resource"
+          }
+        ],
+        "properties": {
+          "properties": {
+            "properties": {
+              "automaticSnapshotPolicyEnabled": {
+                "type": "boolean"
+              },
+              "changeFeed": {
+                "$ref": "#/components/schemas/ChangeFeed"
+              },
+              "containerDeleteRetentionPolicy": {
+                "$ref": "#/components/schemas/DeleteRetentionPolicy"
+              },
+              "cors": {
+                "$ref": "#/components/schemas/CorsRules"
+              },
+              "defaultServiceVersion": {
+                "type": "string"
+              },
+              "deleteRetentionPolicy": {
+                "$ref": "#/components/schemas/DeleteRetentionPolicy"
+              },
+              "isVersioningEnabled": {
+                "type": "boolean"
+              },
+              "lastAccessTimeTrackingPolicy": {
+                "$ref": "#/components/schemas/LastAccessTimeTrackingPolicy"
+              },
+              "restorePolicy": {
+                "$ref": "#/components/schemas/RestorePolicyProperties"
+              }
+            }
+          },
+          "sku": {
+            "$ref": "#/components/schemas/Sku",
+            "readOnly": true
+          }
+        }
+      },
+      "ChangeFeed": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "retentionInDays": {
+            "format": "int32",
+            "maximum": 146000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        }
+      },
+      "CorsRule": {
+        "properties": {
+          "allowedHeaders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedMethods": {
+            "items": {
+              "enum": [
+                "DELETE",
+                "GET",
+                "HEAD",
+                "MERGE",
+                "POST",
+                "OPTIONS",
+                "PUT",
+                "PATCH",
+                "CONNECT",
+                "TRACE"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedOrigins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "exposedHeaders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "maxAgeInSeconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allowedOrigins",
+          "allowedMethods",
+          "maxAgeInSeconds",
+          "exposedHeaders",
+          "allowedHeaders"
+        ]
+      },
+      "CorsRules": {
+        "properties": {
+          "corsRules": {
+            "items": {
+              "$ref": "#/components/schemas/CorsRule"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "DeleteRetentionPolicy": {
+        "properties": {
+          "allowPermanentDelete": {
+            "type": "boolean"
+          },
+          "days": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LastAccessTimeTrackingPolicy": {
+        "properties": {
+          "blobType": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enable": {
+            "type": "boolean"
+          },
+          "name": {
+            "enum": [
+              "AccessTimeTracking"
+            ],
+            "type": "string"
+          },
+          "trackingGranularityInDays": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enable"
+        ]
+      },
+      "Resource": {
+        "properties": {
+          "id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "type": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "title": "Resource",
+        "type": "object"
+      },
+      "RestorePolicyProperties": {
+        "properties": {
+          "days": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "lastEnabledTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "minRestoreTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "Sku": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/SkuName"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/Tier"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "SkuName": {
+        "enum": [
+          "Standard_LRS",
+          "Standard_GRS",
+          "Standard_RAGRS",
+          "Standard_ZRS",
+          "Premium_LRS",
+          "Premium_ZRS",
+          "Standard_GZRS",
+          "Standard_RAGZRS"
+        ],
+        "type": "string"
+      },
+      "Tier": {
+        "enum": [
+          "Standard",
+          "Premium"
+        ],
+        "readOnly": true,
+        "type": "string"
+      }
+    },
+    "securitySchemes": {
+      "azure_auth": {
+        "flows": {
+          "implicit": {
+            "authorizationUrl": "https://login.microsoftonline.com/common/oauth2/authorize",
+            "scopes": {
+              "user_impersonation": "impersonate your user account"
+            }
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "title": "StorageManagementClient"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Storage/storageAccounts/{accountName}/blobServices/{BlobServicesName}": {
+      "get": {
+        "operationId": "BlobServices_GetServiceProperties",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resourceGroupName",
+            "required": true,
+            "schema": {
+              "maxLength": 90,
+              "minLength": 1,
+              "pattern": "^[-\\w\\._\\(\\)]+$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "accountName",
+            "required": true,
+            "schema": {
+              "maxLength": 24,
+              "minLength": 3,
+              "pattern": "^[a-z0-9]+$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "api-version",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subscriptionId",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "BlobServicesName",
+            "required": true,
+            "schema": {
+              "enum": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlobServiceProperties"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "azure_auth": [
+        "user_impersonation"
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://management.azure.com"
+    }
+  ]
+}
