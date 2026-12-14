@@ -352,7 +352,9 @@ describe('createEvaluateDataset', () => {
 
   it('fails the dataset when the run has no generation call markers (fail-closed)', async () => {
     collect.mockResolvedValue(quietArtifacts({ generationCalls: undefined }));
-    await expect(evaluateRow('benign-batch')).rejects.toThrow(/ValidOutput below 95%.*0\/1 valid runs/);
+    await expect(evaluateRow('benign-batch')).rejects.toThrow(
+      /ValidOutput below 95%.*0\/1 valid runs/
+    );
   });
 
   it('seeds, starts the floor worker in the eval space and cleans up', async () => {
