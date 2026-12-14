@@ -6,21 +6,15 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
-import {
-  EuiButton,
-  EuiInMemoryTable,
-  EuiSwitch,
-  EuiTextBlockTruncate,
-  EuiToolTip,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiButton, EuiInMemoryTable, EuiTextBlockTruncate, useEuiTheme } from '@elastic/eui';
 import { useHistory } from 'react-router-dom';
 import { reactRouterNavigate, useKibana } from '@kbn/kibana-react-plugin/public';
 
 import type { DataSetWithName, DataSource } from '../common';
 import { CREATE_DATASET_PATH, getEditDatasetPath } from './app_paths';
+import { BulkManageButton } from './bulk_manage_button';
 import { DatasetRowActions } from './dataset_row_actions';
 import { getDataSourceTypeVerbose } from './get_data_source_type_label';
 import {
@@ -45,44 +39,6 @@ export interface DatasetsTableProps {
   disabledDataSourceNames?: ReadonlySet<string>;
 }
 
-interface DatasetEnabledSwitchProps {
-  item: DataSetListRow;
-  isEnabled: boolean;
-  isDataSourceDisabled: boolean;
-  onEnabledChange: (name: string, enabled: boolean) => void;
-}
-
-const DatasetEnabledSwitch: FunctionComponent<DatasetEnabledSwitchProps> = ({
-  item,
-  isEnabled,
-  isDataSourceDisabled,
-  onEnabledChange,
-}) => {
-  const switchControl = (
-    <EuiSwitch
-      compressed
-      showLabel={false}
-      label={mainTranslations.columns.dataSets.enabledToggleAriaLabel(item.name)}
-      checked={isEnabled}
-      disabled={isDataSourceDisabled}
-      onChange={(event) => {
-        onEnabledChange(item.name, event.target.checked);
-      }}
-      data-test-subj={`dataSetsSetsEnabledSwitch-${item.name}`}
-    />
-  );
-
-  if (!isDataSourceDisabled) {
-    return switchControl;
-  }
-
-  return (
-    <EuiToolTip content={mainTranslations.columns.dataSets.enabledToggleDisabledBecauseDataSource}>
-      <span tabIndex={0}>{switchControl}</span>
-    </EuiToolTip>
-  );
-};
-
 export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
   items,
   selectedItems,
@@ -96,7 +52,25 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
     services: { discoverLocator },
   } = useKibana<DataFederationKibanaServices>();
   const { euiTheme } = useEuiTheme();
-  const [enabledByName, setEnabledByName] = useState<Record<string, boolean>>({});
+  const [closedDatasetNames, setClosedDatasetNames] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  // A dataset is also closed while its data source is.
+  const isDataSourceClosed = useCallback(
+    (item: DataSetListRow) => disabledDataSourceNames.has(item.data_source),
+    [disabledDataSourceNames]
+  );
+  const isDatasetOpen = useCallback(
+    (item: DataSetListRow) => !closedDatasetNames.has(item.name) && !isDataSourceClosed(item),
+    [closedDatasetNames, isDataSourceClosed]
+  );
+  const setDatasetsOpen = useCallback((names: readonly string[], isOpen: boolean) => {
+    setClosedDatasetNames((current) => {
+      const next = new Set(current);
+      names.forEach((name) => (isOpen ? next.delete(name) : next.add(name)));
+      return next;
+    });
+  }, []);
   const disabledRowCss = useMemo(() => getDisabledTableRowCss(euiTheme), [euiTheme]);
 
   const history = useHistory();
@@ -149,30 +123,31 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         'data-test-subj': 'dataSetsSetsColDescription',
       },
       {
-        name: mainTranslations.columns.dataSets.enabled,
-        width: '1%',
-        render: (item: DataSetListRow) => (
-          <DatasetEnabledSwitch
-            item={item}
-            isEnabled={
-              (enabledByName[item.name] ?? true) && !disabledDataSourceNames.has(item.data_source)
-            }
-            isDataSourceDisabled={disabledDataSourceNames.has(item.data_source)}
-            onEnabledChange={(name, enabled) => {
-              setEnabledByName((current) => ({ ...current, [name]: enabled }));
-            }}
-          />
-        ),
-        'data-test-subj': 'dataSetsSetsColEnabled',
+        name: mainTranslations.columns.dataSets.state,
+        width: '8%',
+        sortable: (item: DataSetListRow) => (isDatasetOpen(item) ? 0 : 1),
+        render: (item: DataSetListRow) =>
+          isDatasetOpen(item)
+            ? mainTranslations.columns.dataSets.stateOpen
+            : mainTranslations.columns.dataSets.stateClosed,
+        'data-test-subj': 'dataSetsSetsColState',
       },
       {
         name: mainTranslations.columns.dataSets.actions,
-        width: '8%',
+        // Fixed width so the Discover and menu buttons always sit side by side.
+        width: '96px',
         actions: [
           {
             render: (item, enabled) => (
               <DatasetRowActions
                 disabled={!enabled}
+                isOpen={isDatasetOpen(item)}
+                openDisabledReason={
+                  isDataSourceClosed(item)
+                    ? mainTranslations.columns.dataSets.openDisabledBecauseDataSourceClosed
+                    : undefined
+                }
+                onToggleOpen={() => setDatasetsOpen([item.name], !isDatasetOpen(item))}
                 onOpenInDiscover={
                   discoverLocator
                     ? () =>
@@ -189,7 +164,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         ],
       },
     ],
-    [discoverLocator, history, onDelete, enabledByName, disabledDataSourceNames]
+    [discoverLocator, history, onDelete, isDatasetOpen, isDataSourceClosed, setDatasetsOpen]
   );
 
   return (
@@ -199,9 +174,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
       columns={columns}
       css={disabledRowCss}
       rowProps={(item) =>
-        (enabledByName[item.name] ?? true) && !disabledDataSourceNames.has(item.data_source)
-          ? undefined
-          : { className: DISABLED_TABLE_ROW_CLASS }
+        isDatasetOpen(item) ? undefined : { className: DISABLED_TABLE_ROW_CLASS }
       }
       search={{
         onChange: () => {
@@ -234,16 +207,34 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         ],
         toolsLeft:
           selectedItems.length > 0 ? (
-            <EuiButton
-              color="danger"
-              data-test-subj="dataSetsSetsDeleteButton"
-              iconType="trash"
-              onClick={() => {
-                onDeleteSelected(selectedItems);
+            <BulkManageButton
+              labels={{
+                manage: mainTranslations.bulkActions.dataSets.manage(selectedItems.length),
+                open: mainTranslations.bulkActions.dataSets.open(selectedItems.length),
+                close: mainTranslations.bulkActions.dataSets.close(selectedItems.length),
+                delete: mainTranslations.bulkActions.dataSets.delete(selectedItems.length),
               }}
-            >
-              {mainTranslations.actions.deleteButtonLabel}
-            </EuiButton>
+              canOpen={selectedItems.some(
+                (item) => !isDatasetOpen(item) && !isDataSourceClosed(item)
+              )}
+              // With a mixed selection only offer to open, so the menu never shows both.
+              canClose={selectedItems.every(isDatasetOpen)}
+              canDelete
+              onOpen={() =>
+                setDatasetsOpen(
+                  selectedItems.map(({ name }) => name),
+                  true
+                )
+              }
+              onClose={() =>
+                setDatasetsOpen(
+                  selectedItems.map(({ name }) => name),
+                  false
+                )
+              }
+              onDelete={() => onDeleteSelected(selectedItems)}
+              data-test-subj="dataSetsSetsManageButton"
+            />
           ) : undefined,
         toolsRight: (
           <EuiButton

@@ -214,7 +214,8 @@ describe('DatasetsTable', () => {
       onDeleteSelected,
     });
 
-    fireEvent.click(getByTestId('dataSetsSetsDeleteButton'));
+    fireEvent.click(getByTestId('dataSetsSetsManageButton'));
+    fireEvent.click(getByTestId('dataSetsSetsManageButtonDelete'));
     expect(onDeleteSelected).toHaveBeenCalledTimes(1);
     expect(onDeleteSelected).toHaveBeenCalledWith(selectedItems);
   });

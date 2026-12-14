@@ -62,7 +62,7 @@ describe('DataSourcesTable', () => {
   it('disables the edit action for a data source with an unsupported type', async () => {
     const onEdit = jest.fn();
 
-    const { getAllByTestId } = render(
+    const { getAllByTestId, getByTestId } = render(
       <EuiProvider>
         <KibanaContextProvider services={{ docLinks: docLinksMock }}>
           <DataSourcesTable
@@ -82,18 +82,22 @@ describe('DataSourcesTable', () => {
       </EuiProvider>
     );
 
-    const editButtons = getAllByTestId('dataSetsEditButton');
-    expect(editButtons).toHaveLength(2);
+    const actionButtons = getAllByTestId('dataSetsActionsButton');
+    expect(actionButtons).toHaveLength(2);
 
-    expect(editButtons[0]).toBeEnabled();
-    expect(editButtons[1]).toBeDisabled();
+    // The menu of the previously opened row can still be animating out, so use the last match.
+    fireEvent.click(actionButtons[1]);
+    expect(getByTestId('dataSetsEditButton')).toBeDisabled();
 
-    fireEvent.click(editButtons[0]);
+    fireEvent.click(actionButtons[0]);
+    const editItems = getAllByTestId('dataSetsEditButton');
+    expect(editItems[editItems.length - 1]).toBeEnabled();
+    fireEvent.click(editItems[editItems.length - 1]);
     expect(onEdit).toHaveBeenCalledTimes(1);
     expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ name: 'supported' }));
   });
 
-  it('disables the delete action and checkbox when a data source has connected datasets', async () => {
+  it('disables the delete action when a data source has connected datasets', async () => {
     const onDelete = jest.fn();
 
     const dataSetsCountByDataSource = new Map<string, number>([
@@ -101,7 +105,7 @@ describe('DataSourcesTable', () => {
       ['Source B', 0],
     ]);
 
-    const { getAllByTestId, getByText } = render(
+    const { getAllByTestId, getByTestId, getByText } = render(
       <EuiProvider>
         <KibanaContextProvider services={{ docLinks: docLinksMock }}>
           <DataSourcesTable
@@ -118,16 +122,17 @@ describe('DataSourcesTable', () => {
       </EuiProvider>
     );
 
-    const deleteButtons = getAllByTestId('dataSetsDeleteIconButton');
-    expect(deleteButtons).toHaveLength(2);
+    const actionButtons = getAllByTestId('dataSetsActionsButton');
+    expect(actionButtons).toHaveLength(2);
 
-    expect(deleteButtons[0]).toBeDisabled();
-    expect(deleteButtons[1]).toBeEnabled();
+    // The menu of the previously opened row can still be animating out, so use the last match.
+    fireEvent.click(actionButtons[0]);
+    expect(getByTestId('dataSetsDeleteIconButton')).toBeDisabled();
 
-    fireEvent.click(deleteButtons[0]);
-    expect(onDelete).not.toHaveBeenCalled();
-
-    fireEvent.click(deleteButtons[1]);
+    fireEvent.click(actionButtons[1]);
+    const deleteItems = getAllByTestId('dataSetsDeleteIconButton');
+    expect(deleteItems[deleteItems.length - 1]).toBeEnabled();
+    fireEvent.click(deleteItems[deleteItems.length - 1]);
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ name: 'Source B' }));
 
@@ -137,7 +142,7 @@ describe('DataSourcesTable', () => {
     const checkboxA = rowA.querySelector('input[type="checkbox"]') as HTMLInputElement;
     const checkboxB = rowB.querySelector('input[type="checkbox"]') as HTMLInputElement;
 
-    expect(checkboxA).toBeDisabled();
+    expect(checkboxA).toBeEnabled();
     expect(checkboxB).toBeEnabled();
   });
 
@@ -162,8 +167,37 @@ describe('DataSourcesTable', () => {
       </EuiProvider>
     );
 
-    fireEvent.click(getByTestId('dataSetsDeleteButton'));
+    fireEvent.click(getByTestId('dataSetsManageButton'));
+    fireEvent.click(getByTestId('dataSetsManageButtonDelete'));
     expect(onDeleteSelected).toHaveBeenCalledTimes(1);
     expect(onDeleteSelected).toHaveBeenCalledWith(selectedDataSources);
+  });
+
+  it('hides bulk delete when a selected data source has connected datasets', () => {
+    const selectedDataSources = [
+      createDataSource('Source A', 's3'),
+      createDataSource('Source B', 's3'),
+    ];
+
+    const { getByTestId, queryByTestId } = render(
+      <EuiProvider>
+        <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+          <DataSourcesTable
+            dataSources={selectedDataSources}
+            selectedDataSources={selectedDataSources}
+            dataSetsCountByDataSource={new Map([['Source A', 1]])}
+            onSelectionChange={jest.fn()}
+            onCreate={jest.fn()}
+            onEdit={jest.fn()}
+            onDelete={jest.fn()}
+            onDeleteSelected={jest.fn()}
+          />
+        </KibanaContextProvider>
+      </EuiProvider>
+    );
+
+    fireEvent.click(getByTestId('dataSetsManageButton'));
+    expect(getByTestId('dataSetsManageButtonClose')).toBeInTheDocument();
+    expect(queryByTestId('dataSetsManageButtonDelete')).not.toBeInTheDocument();
   });
 });

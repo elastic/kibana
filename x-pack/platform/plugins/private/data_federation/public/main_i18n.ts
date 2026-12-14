@@ -119,22 +119,29 @@ export const mainTranslations = {
       description: i18n.translate('xpack.dataFederation.table.columnDescription', {
         defaultMessage: 'Description',
       }),
-      enabled: i18n.translate('xpack.dataFederation.table.columnEnabled', {
-        defaultMessage: 'Enabled',
+      state: i18n.translate('xpack.dataFederation.table.columnState', {
+        defaultMessage: 'State',
       }),
-      enabledToggleAriaLabel: (name: string) =>
-        i18n.translate('xpack.dataFederation.table.enabledToggleAriaLabel', {
-          defaultMessage: 'Enabled {name}',
-          values: { name },
-        }),
+      stateOpen: i18n.translate('xpack.dataFederation.table.stateOpen', {
+        defaultMessage: 'Open',
+      }),
+      stateClosed: i18n.translate('xpack.dataFederation.table.stateClosed', {
+        defaultMessage: 'Closed',
+      }),
+      openAction: i18n.translate('xpack.dataFederation.table.openAction', {
+        defaultMessage: 'Open data source',
+      }),
+      closeAction: i18n.translate('xpack.dataFederation.table.closeAction', {
+        defaultMessage: 'Close data source',
+      }),
       actions: i18n.translate('xpack.dataFederation.table.columnActions', {
         defaultMessage: 'Actions',
       }),
+      moreActions: i18n.translate('xpack.dataFederation.table.moreActions', {
+        defaultMessage: 'More actions',
+      }),
       editAction: i18n.translate('xpack.dataFederation.table.editAction', {
         defaultMessage: 'Edit',
-      }),
-      editActionDescription: i18n.translate('xpack.dataFederation.table.editActionDescription', {
-        defaultMessage: 'Edit data source',
       }),
       editActionUnsupportedTypeDescription: i18n.translate(
         'xpack.dataFederation.table.editActionUnsupportedTypeDescription',
@@ -145,12 +152,6 @@ export const mainTranslations = {
       deleteAction: i18n.translate('xpack.dataFederation.table.deleteAction', {
         defaultMessage: 'Delete',
       }),
-      deleteActionDescription: i18n.translate(
-        'xpack.dataFederation.table.deleteActionDescription',
-        {
-          defaultMessage: 'Delete data source',
-        }
-      ),
       deleteActionHasDataSetsDescription: i18n.translate(
         'xpack.dataFederation.table.deleteActionHasDataSetsDescription',
         {
@@ -191,18 +192,25 @@ export const mainTranslations = {
       description: i18n.translate('xpack.dataFederation.setsTable.columnDescription', {
         defaultMessage: 'Description',
       }),
-      enabled: i18n.translate('xpack.dataFederation.setsTable.columnEnabled', {
-        defaultMessage: 'Enabled',
+      state: i18n.translate('xpack.dataFederation.setsTable.columnState', {
+        defaultMessage: 'State',
       }),
-      enabledToggleAriaLabel: (name: string) =>
-        i18n.translate('xpack.dataFederation.setsTable.enabledToggleAriaLabel', {
-          defaultMessage: 'Enabled {name}',
-          values: { name },
-        }),
-      enabledToggleDisabledBecauseDataSource: i18n.translate(
-        'xpack.dataFederation.setsTable.enabledToggleDisabledBecauseDataSource',
+      stateOpen: i18n.translate('xpack.dataFederation.setsTable.stateOpen', {
+        defaultMessage: 'Open',
+      }),
+      stateClosed: i18n.translate('xpack.dataFederation.setsTable.stateClosed', {
+        defaultMessage: 'Closed',
+      }),
+      openAction: i18n.translate('xpack.dataFederation.setsTable.openAction', {
+        defaultMessage: 'Open',
+      }),
+      closeAction: i18n.translate('xpack.dataFederation.setsTable.closeAction', {
+        defaultMessage: 'Close',
+      }),
+      openDisabledBecauseDataSourceClosed: i18n.translate(
+        'xpack.dataFederation.setsTable.openDisabledBecauseDataSourceClosed',
         {
-          defaultMessage: 'The data source is disabled, so this dataset cannot be enabled.',
+          defaultMessage: 'The data source is closed, so this dataset cannot be opened.',
         }
       ),
       actions: i18n.translate('xpack.dataFederation.setsTable.columnActions', {
@@ -245,12 +253,56 @@ export const mainTranslations = {
   },
 
   actions: {
-    deleteButtonLabel: i18n.translate('xpack.dataFederation.deleteButtonLabel', {
-      defaultMessage: 'Delete',
-    }),
     addButtonLabel: i18n.translate('xpack.dataFederation.addButtonLabel', {
       defaultMessage: 'Connect data source',
     }),
+  },
+
+  bulkActions: {
+    dataSources: {
+      manage: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.manageDataSources', {
+          defaultMessage: 'Manage {count, plural, one {# data source} other {# data sources}}',
+          values: { count },
+        }),
+      open: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.openDataSources', {
+          defaultMessage: 'Open {count, plural, one {data source} other {data sources}}',
+          values: { count },
+        }),
+      close: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.closeDataSources', {
+          defaultMessage: 'Close {count, plural, one {data source} other {data sources}}',
+          values: { count },
+        }),
+      delete: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.deleteDataSources', {
+          defaultMessage: 'Delete {count, plural, one {data source} other {data sources}}',
+          values: { count },
+        }),
+    },
+    dataSets: {
+      manage: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.manageDataSets', {
+          defaultMessage: 'Manage {count, plural, one {# dataset} other {# datasets}}',
+          values: { count },
+        }),
+      open: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.openDataSets', {
+          defaultMessage: 'Open {count, plural, one {dataset} other {datasets}}',
+          values: { count },
+        }),
+      close: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.closeDataSets', {
+          defaultMessage: 'Close {count, plural, one {dataset} other {datasets}}',
+          values: { count },
+        }),
+      delete: (count: number) =>
+        i18n.translate('xpack.dataFederation.bulkActions.deleteDataSets', {
+          defaultMessage: 'Delete {count, plural, one {dataset} other {datasets}}',
+          values: { count },
+        }),
+    },
   },
 
   filters: {

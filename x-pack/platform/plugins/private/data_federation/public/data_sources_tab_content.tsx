@@ -6,7 +6,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataSetWithName, DataSourceWithSecrets, DataSource } from '../common';
@@ -77,16 +77,6 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
     }
     return counts;
   }, [dataSets]);
-
-  useEffect(() => {
-    const filteredSelection = selectedDataSources.filter(
-      (item) => (dataSetsCountByDataSource.get(item.name) ?? 0) === 0
-    );
-    if (filteredSelection.length === selectedDataSources.length) {
-      return;
-    }
-    setSelectedDataSources(filteredSelection);
-  }, [dataSetsCountByDataSource, selectedDataSources]);
 
   const onClose = useCallback(
     (result?: { savedChanges?: boolean }) => {

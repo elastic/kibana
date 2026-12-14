@@ -151,7 +151,8 @@ export class DataFederationPage {
     description: string;
   }): Promise<void> {
     const row = this.getDataSourceRow(dataSourceName);
-    await row.locator('[data-test-subj="dataSetsEditButton"]').click();
+    await row.locator('[data-test-subj="dataSetsActionsButton"]').click();
+    await this.page.testSubj.locator('dataSetsEditButton').click();
     await this.editDataSourceFlyout.waitFor({ state: 'visible' });
 
     await this.createDataSourceFlyoutDescription.fill(description);
@@ -162,7 +163,8 @@ export class DataFederationPage {
 
   async deleteDataSource(dataSourceName: string): Promise<void> {
     const row = this.getDataSourceRow(dataSourceName);
-    await row.locator('[data-test-subj="dataSetsDeleteIconButton"]').click();
+    await row.locator('[data-test-subj="dataSetsActionsButton"]').click();
+    await this.page.testSubj.locator('dataSetsDeleteIconButton').click();
     await this.confirmModalConfirm();
     await row.waitFor({ state: 'hidden' });
   }
