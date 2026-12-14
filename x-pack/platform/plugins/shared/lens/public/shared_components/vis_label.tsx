@@ -74,7 +74,10 @@ export function VisLabel({
           fullWidth
           compressed
           data-test-subj={`${dataTestSubj}-select`}
-          aria-label="Label"
+          aria-label={i18n.translate('xpack.lens.label.modeAriaLabel', {
+            defaultMessage: '{header} mode',
+            values: { header },
+          })}
           onChange={({ target }) => {
             handleChange({
               // reset title to undefined when switching mode
