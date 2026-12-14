@@ -12,8 +12,9 @@ ES_SHA_PATTERN="^[0-9a-f]{40}$"
 VERSION="$(jq -r '.version' package.json)-SNAPSHOT"
 ECCTL_LOGS=$(mktemp --suffix ".json")
 
-# PleXus proof of concept: the Rust engine runs inside the Kibana container, so give it the largest one.
-KIBANA_MEMORY_SIZE=${KIBANA_MEMORY_SIZE:-8192}
+# PleXus proof of concept: the Kibana size under test. The graph daily job is run in each of 8192,
+# 4096, 2048 and 1024 in turn; an update applies this size to a deployment that already exists.
+KIBANA_MEMORY_SIZE=${KIBANA_MEMORY_SIZE:-4096}
 case "$KIBANA_MEMORY_SIZE" in
   1024|2048|4096|8192)
     echo "--- Kibana node memory size: ${KIBANA_MEMORY_SIZE}MB"
@@ -121,6 +122,7 @@ else
   ecctl deployment show "$CLOUD_DEPLOYMENT_ID" --generate-update-payload | jq '
     .resources.kibana[0].plan.kibana.docker_image = "'$KIBANA_CLOUD_IMAGE'" |
     (.. | select(.version? != null).version) = "'$VERSION'" |
+    .resources.kibana[0].plan.cluster_topology[0].size.value = '$KIBANA_MEMORY_SIZE' |
     (.resources.elasticsearch[0].plan.cluster_topology[]? | select(.zone_count != null) | .zone_count) = '$ES_ZONE_COUNT' |
     (.resources.elasticsearch[0].plan.cluster_topology[]? | select(.id == "hot_content") | .size.value) = '$ES_HOT_TIER_MEMORY_SIZE'
     ' > /tmp/deploy.json
