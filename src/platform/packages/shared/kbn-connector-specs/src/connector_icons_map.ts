@@ -631,5 +631,9 @@ export const ConnectorIconsMap: Map<
     '.netskope',
     lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
   ],
+  [
+    '.supabase',
+    lazy(() => import(/* webpackChunkName: "connectorIconSupabase" */ './specs/supabase/icon')),
+  ],
   ['.nvd', lazy(() => import(/* webpackChunkName: "connectorIconNvd" */ './specs/nvd/icon'))],
 ]);

@@ -14,7 +14,11 @@ import { run } from '@kbn/dev-cli-runner';
 import { createFailError, createFlagError } from '@kbn/dev-cli-errors';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { timeoutSignal } from '@kbn/std';
-import { getCodeOwnersEntries, getOwningTeamsForPath } from '@kbn/code-owners';
+import {
+  getCodeOwnersEntries,
+  getOwningTeamsForPath,
+  getTeamByGithubHandle,
+} from '@kbn/code-owners';
 import type { DriftReportEntry } from '../src/test/vendor_api/drift/detect_drift';
 import { detectDrift } from '../src/test/vendor_api/drift/detect_drift';
 import {
@@ -40,6 +44,7 @@ import {
   SOURCE_NAME_PATTERN,
 } from '../src/test/vendor_api/manifest';
 import { createSpecCache } from '../src/test/vendor_api/spec/spec_cache';
+import { HttpStatusError } from '../src/test/vendor_api/spec/http_status_error';
 import { surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
 import { updateVendorApi } from '../src/test/vendor_api/record/update_vendor_api';
 import { errorMessage } from '../src/test/vendor_api/values';
@@ -120,7 +125,7 @@ const fetchText = async (url: string): Promise<string> => {
   try {
     const response = await fetch(url, { signal: deadline, headers: authorizationFor(url) });
     if (!response.ok) {
-      throw new Error(`${response.status} ${response.statusText}`);
+      throw new HttpStatusError(response.status, response.statusText);
     }
     return response.text();
   } finally {
@@ -187,20 +192,28 @@ run(
       const report: DriftReportEntry[] = JSON.parse(await fs.readFile(reportPath, 'utf8'));
       const repo = flagsReader.requiredString('github-repo');
       const connectors = await listConnectors();
-      const directories = new Map(
-        connectors.map(({ connector, directory }) => [connector.metadata.id, directory])
+      const specModules = new Map(
+        connectors.map(({ connector, specModule }) => [connector.metadata.id, specModule])
       );
       const codeOwners = getCodeOwnersEntries();
+      // The owners of the connector's module, not of its `vendor_api` folder, which CODEOWNERS
+      // gives to the team owning this check whatever the connector.
+      const ownersOf = (connector: string): readonly string[] => {
+        const specModule = specModules.get(connector);
+        return specModule ? getOwningTeamsForPath(specModule, codeOwners) : [];
+      };
       const summary = await surfaceDrift({
         report,
         tracker: createGhIssueTracker(repo),
         repo,
         dryRun: flagsReader.boolean('dry-run'),
-        ownersOf: (connector) => {
-          const directory = directories.get(connector);
-          // A path inside the connector's folder: `specs/<connector>/**` doesn't match the folder.
-          return directory ? getOwningTeamsForPath(directory, codeOwners) : [];
-        },
+        ownersOf,
+        // The label teams.jsonc gives each owning team; a team without one adds none.
+        teamLabelsOf: (connector) => [
+          ...new Set(
+            ownersOf(connector).flatMap((team) => getTeamByGithubHandle(team)?.github.label ?? [])
+          ),
+        ],
         knownConnectors: new Set(
           connectors
             .filter(({ directory }) => existsSync(path.join(directory, 'manifest.json')))
