@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { Direction } from '@kbn/evals-common';
+import type { Direction, EvaluatorScope } from '@kbn/evals-common';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { Logger } from '@kbn/logging';
 import type { z } from '@kbn/zod/v4';
@@ -21,6 +21,11 @@ export interface EvaluatorContext<ReferenceData = Record<string, unknown>> {
   /** Absent when the round was passed in memory rather than read from a trace. */
   trace?: TraceAccessor;
   round: EvidenceRound;
+  /**
+   * For a multi-turn subject, the turns up to and including the graded one (every turn when
+   * the whole conversation is graded). Absent for single-turn subjects.
+   */
+  conversation?: EvidenceRound[];
   referenceData?: ReferenceData;
   inferenceClient?: BoundInferenceClient;
   log: Logger;
@@ -66,6 +71,11 @@ export interface RegisteredEvaluatorDefinition<ReferenceData = Record<string, un
    */
   referenceDataSchema?: z.ZodType<ReferenceData>;
   evidenceSchema?: z.ZodType<Partial<EvidenceRound>>;
+  /**
+   * What the evaluator grades in a multi-turn subject when the request sets no scope: the
+   * final turn when omitted. Trace metrics sum over every turn.
+   */
+  defaultScope?: EvaluatorScope;
   evaluate(ctx: EvaluatorContext<ReferenceData>): Promise<EvaluatorResult>;
 }
 

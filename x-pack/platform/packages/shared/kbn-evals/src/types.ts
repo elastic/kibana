@@ -14,6 +14,7 @@ import type {
   EvaluatorScopeConfig,
   Model as ScoreModel,
   RunKey,
+  Transcript,
 } from '@kbn/evals-common';
 import type { EsClient, ScoutWorkerFixtures } from '@kbn/scout';
 import type { EvalConnector } from './utils/eval_connector';
@@ -136,6 +137,23 @@ export interface Evaluator<
   defaultScope?: EvaluatorScope;
   /** A scope the suite chose with `withScope`; the score then gets a derived name. */
   scope?: EvaluatorScopeConfig;
+  /**
+   * Grades a whole transcript in one call and applies the scope itself, as Kibana-run
+   * evaluators do. When set, the executor calls it instead of grading turn by turn.
+   */
+  evaluateTranscript?: (params: TranscriptEvaluatorParams<TExample>) => Promise<{
+    result: EvaluationResult;
+    turnResults?: TurnEvaluationResult[];
+  }>;
+}
+
+export interface TranscriptEvaluatorParams<TExample extends Example = Example> {
+  input: TExample['input'];
+  transcript: Transcript;
+  /** The example's expected output as the dataset has it. */
+  expected: TExample['output'];
+  metadata: TExample['metadata'];
+  scope: EvaluatorScopeConfig;
 }
 export interface DefaultEvaluators {
   criteria: (criteria: EvaluationCriterion[]) => Evaluator;

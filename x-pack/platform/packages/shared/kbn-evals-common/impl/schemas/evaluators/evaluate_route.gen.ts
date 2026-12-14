@@ -17,6 +17,7 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 import { EvaluationSubject, Model, Direction } from '../common_attributes.gen';
+import { EvaluatorScope } from '../multi_turn/multi_turn_attributes.gen';
 
 export const EvaluateResultEvaluator = lazySchema(() =>
   z.object({
@@ -62,13 +63,13 @@ export type EvaluateResultScore = z.infer<typeof EvaluateResultScore>;
 export const EvaluateResultError = lazySchema(() =>
   z.object({
     /**
-     * `evidence_unmet`: the round lacks the evidence the evaluator requires. `not_applicable`: the evaluator read the round and reported that it does not apply.
+     * `evidence_unmet`: the round lacks the evidence the evaluator requires. `not_applicable`: the evaluator read the round and reported that it does not apply. For a turn of a multi-turn subject, `reference_data_invalid`: the turn's reference data doesn't match what the evaluator reads, and `trace_not_ready`: the turn's trace could not be read.
      */
     code: z
-      .enum(['evidence_unmet', 'not_applicable'])
+      .enum(['evidence_unmet', 'not_applicable', 'reference_data_invalid', 'trace_not_ready'])
       .optional()
       .describe(
-        '`evidence_unmet`: the round lacks the evidence the evaluator requires. `not_applicable`: the evaluator read the round and reported that it does not apply.'
+        "`evidence_unmet`: the round lacks the evidence the evaluator requires. `not_applicable`: the evaluator read the round and reported that it does not apply. For a turn of a multi-turn subject, `reference_data_invalid`: the turn's reference data doesn't match what the evaluator reads, and `trace_not_ready`: the turn's trace could not be read."
       ),
     message: z.string().max(8192),
   })
@@ -206,6 +207,39 @@ export const EvaluateResultUsage = lazySchema(() =>
 );
 export type EvaluateResultUsage = z.infer<typeof EvaluateResultUsage>;
 
+/**
+ * What a multi-turn subject was graded at, and the name its scores are stored under. Absent for single-turn subjects.
+ */
+export const EvaluateResultScope = lazySchema(() =>
+  z.object({
+    scope: EvaluatorScope,
+    combine: z.enum(['mean', 'min', 'sum']).optional(),
+    turn_ids: z.array(z.string().max(256)).max(200).optional(),
+    /**
+     * The evaluator name with the scope applied, such as `groundedness (per turn)`. Scores are stored as `<name>` or `<name>.<score>`.
+     */
+    name: z
+      .string()
+      .max(512)
+      .describe(
+        'The evaluator name with the scope applied, such as `groundedness (per turn)`. Scores are stored as `<name>` or `<name>.<score>`.'
+      ),
+  })
+);
+export type EvaluateResultScope = z.infer<typeof EvaluateResultScope>;
+
+export const EvaluateResultTurn = lazySchema(() =>
+  z.object({
+    turn_id: z.string().max(256),
+    conversation_id: z.string().max(256),
+    turn_index: z.number().int().min(0),
+    status: z.enum(['ok', 'error']),
+    scores: z.array(EvaluateResultScore).optional(),
+    error: EvaluateResultError.optional(),
+  })
+);
+export type EvaluateResultTurn = z.infer<typeof EvaluateResultTurn>;
+
 export const EvaluateResult = lazySchema(() =>
   z.object({
     status: z.enum(['ok', 'error']),
@@ -213,6 +247,16 @@ export const EvaluateResult = lazySchema(() =>
     scores: z.array(EvaluateResultScore).optional(),
     error: EvaluateResultError.optional(),
     usage: EvaluateResultUsage.optional(),
+    scope: EvaluateResultScope.optional(),
+    /**
+     * For a multi-turn subject graded per turn or summed over turns, each graded turn's result. `scores` then holds the combined values.
+     */
+    turns: z
+      .array(EvaluateResultTurn)
+      .optional()
+      .describe(
+        "For a multi-turn subject graded per turn or summed over turns, each graded turn's result. `scores` then holds the combined values."
+      ),
   })
 );
 export type EvaluateResult = z.infer<typeof EvaluateResult>;

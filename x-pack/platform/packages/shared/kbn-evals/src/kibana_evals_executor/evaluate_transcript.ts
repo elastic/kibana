@@ -128,12 +128,15 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
   example,
   transcript,
   runEvaluate,
+  runInSpan = (fn) => fn(),
 }: {
   evaluator: Evaluator<TExample, TTaskOutput>;
   example: TExample;
   transcript: Transcript;
   /** Calls the evaluator, for example inside its trace span. */
   runEvaluate: (params: EvaluatorParams<TExample, TTaskOutput>) => Promise<EvaluationResult>;
+  /** Wraps a whole-transcript call, for example in the evaluator's trace span. */
+  runInSpan?: <T>(fn: () => Promise<T>) => Promise<T>;
 }): Promise<ScopedEvaluation> => {
   const config = resolveScopeConfig({
     defaultScope: evaluator.defaultScope,
@@ -145,6 +148,25 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
     config,
   });
   const metadata = (example.metadata ?? {}) as TExample['metadata'];
+
+  const { evaluateTranscript: evaluateWholeTranscript } = evaluator;
+  if (evaluateWholeTranscript) {
+    const { result, turnResults } = await runInSpan(() =>
+      evaluateWholeTranscript({
+        input: example.input as TExample['input'],
+        transcript,
+        expected: example.output as TExample['output'],
+        metadata,
+        scope: {
+          scope: config.scope,
+          combine: config.combine,
+          ...(config.turnIds ? { turn_ids: config.turnIds } : {}),
+        },
+      })
+    );
+    return { name, config, result, ...(turnResults ? { turnResults } : {}) };
+  }
+
   const turns = selectTurns(transcript, config);
 
   const evaluateTurn = (turn: TranscriptTurn, scope: EvaluatorScope) =>

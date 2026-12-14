@@ -379,13 +379,13 @@ export const EvaluationSubject = lazySchema(() =>
 export type EvaluationSubject = z.infer<typeof EvaluationSubject>;
 
 /**
- * Which parts of the normalized trace the judge is shown, and therefore requires: the user query (`input`), the agent response (`response`), and the tool calls (`steps`). Rendered into the prompt as `user_query`, `agent_response`, and `tool_calls`. A trace missing any of them is reported as unmet rather than judged.
+ * Which parts of the normalized trace the judge is shown, and therefore requires: the user query (`input`), the agent response (`response`), and the tool calls (`steps`). Rendered into the prompt as `user_query`, `agent_response`, and `tool_calls`. A trace missing any of them is reported as unmet rather than judged. Judges that opt in to `transcript` also receive every turn of a multi-turn conversation up to the one being graded, rendered as `transcript`; for a single-turn subject it holds that one turn.
  */
 export const JudgeEvidence = lazySchema(() =>
   z
-    .array(z.enum(['input', 'response', 'steps']))
+    .array(z.enum(['input', 'response', 'steps', 'transcript']))
     .min(1)
-    .max(3)
+    .max(4)
 );
 export type JudgeEvidence = z.infer<typeof JudgeEvidence>;
 
