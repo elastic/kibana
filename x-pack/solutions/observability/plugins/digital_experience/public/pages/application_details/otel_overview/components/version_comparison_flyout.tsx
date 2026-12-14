@@ -44,6 +44,7 @@ import {
   MIN_VERSION_SESSIONS,
   SLIGHT_RELATIVE_CHANGE,
   compareVersionMetrics,
+  sortByFirstSeen,
   summarizeVersionComparison,
   versionsBefore,
   type VersionComparedMetric,
@@ -211,6 +212,12 @@ const firstSeenLabel = (date: string, isBaseline: boolean) =>
 const previousLabel = (version: string) =>
   i18n.translate('xpack.digitalExperience.overview.versions.comparison.previousOption', {
     defaultMessage: 'Previous version ({version})',
+    values: { version },
+  });
+
+const latestLabel = (version: string) =>
+  i18n.translate('xpack.digitalExperience.overview.versions.comparison.latestOption', {
+    defaultMessage: 'Latest version ({version})',
     values: { version },
   });
 
@@ -544,15 +551,26 @@ function ComparisonBody({
         [...versions.filter((row) => row.version !== version.version), version],
         version.version
       ).map((row) => row.version);
+  // The newest version of the table, named, as an old version that long-lived tabs keep running
+  // is most often weighed against what users get now
+  const latest = sortByFirstSeen(versions).at(-1);
+  const latestOther = otherVersions.find((row) => row.version === latest?.version);
   const options = [
     ...(previous ? [{ value: 'previous', text: previousLabel(previous.version) }] : []),
     ...(hasAllPrevious && allPrevious
       ? [{ value: 'all', text: allPreviousLabel(allPrevious.versions) }]
       : []),
-    ...otherVersions.map((row) => ({
-      value: `${OTHER_VERSION_PREFIX}${row.version}`,
-      text: row.version,
-    })),
+    ...(latestOther
+      ? [
+          {
+            value: `${OTHER_VERSION_PREFIX}${latestOther.version}`,
+            text: latestLabel(latestOther.version),
+          },
+        ]
+      : []),
+    ...otherVersions
+      .filter((row) => row !== latestOther)
+      .map((row) => ({ value: `${OTHER_VERSION_PREFIX}${row.version}`, text: row.version })),
   ];
 
   return (

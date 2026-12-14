@@ -300,7 +300,7 @@ describe('VersionComparisonFlyout', () => {
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Previous version (4.12.0)',
       'All previous versions (3)',
-      '4.14.0-canary',
+      'Latest version (4.14.0-canary)',
       '4.11.0',
     ]);
     // The charts color the previous version as the baseline
@@ -308,6 +308,20 @@ describe('VersionComparisonFlyout', () => {
       'data-baseline',
       '4.12.0'
     );
+  });
+
+  it('offers no latest version when the compared one is the newest', () => {
+    mockData({ response: RESPONSE });
+
+    renderFlyout('4.13.0', {
+      versions: [
+        rowOf('4.13.0', Date.UTC(2026, 11, 8)),
+        rowOf('4.12.0', Date.UTC(2026, 11, 1)),
+        rowOf('4.11.0', Date.UTC(2026, 10, 20)),
+      ],
+    });
+
+    expect(screen.queryByRole('option', { name: /Latest version/ })).toBeNull();
   });
 
   it('compares with another version of the table when picked', () => {
