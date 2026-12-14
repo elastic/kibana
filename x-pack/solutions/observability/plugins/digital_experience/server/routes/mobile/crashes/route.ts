@@ -21,11 +21,15 @@ import {
   toApplicationSearch,
 } from '../../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../../create_digital_experience_server_route';
-import { mobileCrashGroupParams, mobileCrashGroupsParams } from '../mobile_params';
+import {
+  mobileCrashGroupParams,
+  mobileCrashGroupsParams,
+  toMobilePanelFilters,
+} from '../mobile_params';
 import { isMobilePartialRead } from '../partial_read';
 import { getMobileComparisonFrom } from '../../../services/sessions/summaries_reach';
 import { getCrashGroup } from './get_crash_group';
-import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_crash_groups';
+import { getCrashFilterOptions, getCrashGroups } from './get_crash_groups';
 
 export const MOBILE_CRASH_GROUPS_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/crash_groups';
@@ -44,27 +48,30 @@ const listRoute = createDigitalExperienceServerRoute({
     logger,
     getSessionsServices,
   }): Promise<MobileCrashGroupsResponse> => {
-    const { osName, release, kind } = params.query;
-    const [{ esClient, serviceName, start, end, environment }, { taskManager }] = await Promise.all(
-      [toApplicationSearch({ params, context, request, logger }), getSessionsServices()]
-    );
+    const { filters, kind } = params.query;
+    const [{ esClient, indices, serviceName, start, end, environment, kuery }, { taskManager }] =
+      await Promise.all([
+        toApplicationSearch({ params, context, request, logger }),
+        getSessionsServices(),
+      ]);
     // A lagging or rebuilding task may not have the newest release's sessions yet.
-    const summariesFrom = await getMobileComparisonFrom(taskManager, logger, end);
+    const summariesFrom = await getMobileComparisonFrom(taskManager, logger, end, indices);
     const search = {
       esClient,
-      filters: { serviceName, osName, release },
+      indices,
+      filters: toMobilePanelFilters(serviceName, filters, kuery),
       start,
       end,
       environment,
       kind,
     };
-    const isPartialRead = (indices: string[]) =>
-      isMobilePartialRead({ context, request, logger, indices });
-    const [crashGroups, releases, { osNames, environments }, isSummariesPartial, isLogsPartial] =
+    const isPartialRead = (patterns: string[]) =>
+      isMobilePartialRead({ context, request, logger, indices: patterns });
+    const [crashGroups, { filterOptions, environments }, isSummariesPartial, isLogsPartial] =
       await Promise.all([
         getCrashGroups({ ...search, summariesFrom }),
-        getCrashReleases(search),
         getCrashFilterOptions(search),
+        // The check covers this cluster's patterns only: the internal user can't resolve remote ones.
         isPartialRead([MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN]),
         // The groups' messages and frames are read from the logs.
         isPartialRead([OTEL_LOGS_INDEX]),
@@ -74,8 +81,7 @@ const listRoute = createDigitalExperienceServerRoute({
       crashGroups: isSummariesPartial
         ? crashGroups.map((group) => ({ ...group, newInRelease: null }))
         : crashGroups,
-      releases,
-      osNames,
+      filterOptions,
       environments,
       isPartial: isSummariesPartial || isLogsPartial,
     };
@@ -93,17 +99,14 @@ const detailRoute = createDigitalExperienceServerRoute({
     request,
     logger,
   }): Promise<MobileCrashGroupDetailResponse> => {
-    const { osName, release, kind } = params.query;
-    const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
-      params,
-      context,
-      request,
-      logger,
-    });
+    const { filters, kind } = params.query;
+    const { esClient, indices, serviceName, start, end, environment, kuery } =
+      await toApplicationSearch({ params, context, request, logger });
     const [detail, isPartial] = await Promise.all([
       getCrashGroup({
         esClient,
-        filters: { serviceName, osName, release },
+        indices,
+        filters: toMobilePanelFilters(serviceName, filters, kuery),
         fingerprint: params.path.fingerprint,
         start,
         end,

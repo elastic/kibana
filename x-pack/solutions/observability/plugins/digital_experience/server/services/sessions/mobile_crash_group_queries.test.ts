@@ -16,6 +16,7 @@ describe('mobileCrashGroupSummaryQuery', () => {
     // Crashes and freezes are log records, so the traces are never read
     expect(query).toContain('FROM logs-*.otel-*');
     expect(query).not.toContain('traces-*.otel-*');
+    expect(query).not.toContain('METADATA');
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
     expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")');
     expect(query).toContain(
@@ -63,9 +64,33 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).toContain(
       'sdk_name = LAST(`resource.attributes.telemetry.sdk.name`, crash_time)'
     );
-    expect(query).toContain('device_model = LAST(COALESCE(');
+    // The identifier, as the session summaries and the device filter have it; the name to show apart
+    expect(query).toContain(
+      'device_model = LAST(CASE(TRIM(TO_STRING(`resource.attributes.device.model.identifier`)) IN ("", "null"), NULL, TRIM(TO_STRING(`resource.attributes.device.model.identifier`))), crash_time)'
+    );
+    expect(query).toContain('device_model_name = LAST(COALESCE(');
     expect(query).toContain('ios_reports = COUNT(*) WHERE');
     expect(query).toContain('javascript_crashes = COUNT(*) WHERE');
+  });
+
+  // As the session summaries clean them, so the same release or OS filter keeps both
+  it('cleans the release, OS name and OS version as the session summaries do', () => {
+    expect(query).toContain(
+      'crash_release = COALESCE(CASE(TRIM(TO_STRING(crash_release)) IN ("", "null"), NULL, TRIM(TO_STRING(crash_release))), CASE(TRIM(TO_STRING(`resource.attributes.service.version`)) IN ("", "null"), NULL'
+    );
+    expect(query).toContain(
+      'crash_os_version = COALESCE(CASE(TRIM(TO_STRING(crash_os_version)) IN ("", "null"), NULL, TRIM(TO_STRING(crash_os_version))), CASE(TRIM(TO_STRING(`resource.attributes.os.version`)) IN ("", "null"), NULL'
+    );
+    expect(query).toContain(
+      'os_name = LAST(CASE(TRIM(TO_STRING(`resource.attributes.os.name`)) IN ("", "null"), NULL, TRIM(TO_STRING(`resource.attributes.os.name`))), crash_time)'
+    );
+  });
+
+  // The session's, from its summary row of the same batch
+  it('reads no network or country', () => {
+    expect(query).not.toContain('INLINE STATS');
+    expect(query).not.toContain('network_type');
+    expect(query).not.toContain('country_iso');
   });
 
   it('reads the stored release and environment, as the source indices have no aliases', () => {
