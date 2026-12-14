@@ -81,6 +81,21 @@ export interface ISavedObjectsEncryptionExtension {
   getEncryptedAttributes: (type: string) => ReadonlySet<string> | undefined;
 
   /**
+   * Returns whether two versions of the attributes of the same object are bound to the same
+   * additional authenticated data (AAD). The encrypted attributes of an object stay decryptable
+   * only as long as its AAD does not change.
+   * @param type - the string name of the object type
+   * @param attributes - all attributes of one version of the object
+   * @param otherAttributes - all attributes of the other version of the object
+   * @returns true if both versions produce the same AAD, or if the type is not encryptable
+   */
+  hasSameAAD: (
+    type: string,
+    attributes: Record<string, unknown>,
+    otherAttributes: Record<string, unknown>
+  ) => boolean;
+
+  /**
    * Given the attributes of a partial update, returns what the repository has to do to keep the
    * object decryptable once those attributes are merged into the stored ones.
    * @param type - the string name of the object type

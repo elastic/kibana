@@ -203,6 +203,19 @@ describe('#encryptAttributes', () => {
   });
 });
 
+describe('#hasSameAAD', () => {
+  test('returns what the service determines', () => {
+    const { extension, service } = setup();
+    service.hasSameAAD.mockReturnValue(false);
+
+    const attributes = { attrOne: 'stored', attrSecret: 'stored-secret' };
+    const otherAttributes = { attrOne: 'one', attrSecret: 'stored-secret' };
+    expect(extension.hasSameAAD(KNOWN_TYPE, attributes, otherAttributes)).toBe(false);
+    expect(service.hasSameAAD).toHaveBeenCalledTimes(1);
+    expect(service.hasSameAAD).toHaveBeenCalledWith(KNOWN_TYPE, attributes, otherAttributes);
+  });
+});
+
 describe('#getUpdateEncryptionRequirements', () => {
   test('returns the requirements determined by the service', () => {
     const { extension, service } = setup();

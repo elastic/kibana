@@ -79,6 +79,21 @@ export class EncryptionHelper {
   }
 
   /**
+   * Returns whether two versions of the attributes of an object are bound to the same AAD. Returns true if the type
+   * is not encryptable.
+   */
+  hasSameAAD(
+    type: string,
+    attributes: Record<string, unknown>,
+    otherAttributes: Record<string, unknown>
+  ): boolean {
+    if (!this.encryptionExtension?.isEncryptableType(type)) {
+      return true;
+    }
+    return this.encryptionExtension.hasSameAAD(type, attributes, otherAttributes);
+  }
+
+  /**
    * Returns how encryption must be handled when the attributes of a partial update are merged into a stored object.
    */
   getUpdateEncryptionRequirements(

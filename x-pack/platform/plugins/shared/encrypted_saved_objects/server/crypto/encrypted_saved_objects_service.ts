@@ -262,7 +262,7 @@ export class EncryptedSavedObjectsService {
     const changesAAD =
       suppliedAttributes.some((attributeName) =>
         typeDefinition.shouldBeIncludedInAAD(attributeName)
-      ) && !this.hasSameAAD(typeDefinition, storedAttributes, mergedAttributes);
+      ) && !this.hasSameAAD(type, storedAttributes, mergedAttributes);
 
     // No encrypted attribute gets a new value, and the stored ones are still bound to the same AAD.
     if (!suppliesSecretValue && !changesAAD) {
@@ -758,17 +758,37 @@ export class EncryptedSavedObjectsService {
 
   /**
    * Checks whether two versions of the attributes of the same saved object produce the same AAD.
-   * The descriptor is the same for both, so only the attributes that contribute to AAD are compared,
-   * in the form that is used for encryption.
-   * @param typeDefinition Encrypted saved object type definition.
+   * The descriptor is the same for both, so only the attributes that contribute to AAD are
+   * compared. A type that is not registered has no AAD, so its versions always match.
+   * @param type Saved object type.
    * @param attributes All attributes of one version of the saved object.
    * @param otherAttributes All attributes of the other version of the saved object.
    */
-  private hasSameAAD(
-    typeDefinition: EncryptedSavedObjectAttributesDefinition,
+  public hasSameAAD(
+    type: string,
     attributes: Record<string, unknown>,
     otherAttributes: Record<string, unknown>
-  ) {
+  ): boolean {
+    const typeDefinition = this.typeDefinitions.get(type);
+    if (typeDefinition === undefined) {
+      return true;
+    }
+
+    // Two versions that hold the same value for every AAD attribute produce the same AAD. A partial
+    // update leaves the attributes that it does not supply untouched, so this is the common case,
+    // and it avoids building the AAD of both versions.
+    let hasSameValues = true;
+    for (const attributeName of typeDefinition.attributesToIncludeInAAD ?? []) {
+      if (attributes[attributeName] !== otherAttributes[attributeName]) {
+        hasSameValues = false;
+        break;
+      }
+    }
+    if (hasSameValues) {
+      return true;
+    }
+
+    // Otherwise compare them in the form that is used for encryption.
     return (
       stableStringify(typeDefinition.collectAttributesForAAD(attributes)) ===
       stableStringify(typeDefinition.collectAttributesForAAD(otherAttributes))

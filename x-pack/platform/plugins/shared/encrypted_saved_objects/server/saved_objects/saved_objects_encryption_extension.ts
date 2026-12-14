@@ -97,6 +97,14 @@ export class SavedObjectsEncryptionExtension implements ISavedObjectsEncryptionE
     return this._service.encryptAttributes(normalizedDescriptor, attributes, { user });
   }
 
+  hasSameAAD(
+    type: string,
+    attributes: Record<string, unknown>,
+    otherAttributes: Record<string, unknown>
+  ): boolean {
+    return this._service.hasSameAAD(type, attributes, otherAttributes);
+  }
+
   getUpdateEncryptionRequirements(
     type: string,
     params: SavedObjectsUpdateEncryptionParams
