@@ -9,6 +9,7 @@ import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { nodeBuilder, nodeTypes } from '@kbn/es-query';
+import { TAGS_RESPONSE_LIMIT } from '@kbn/alerting-v2-constants';
 import { RULE_TEMPLATE_SAVED_OBJECT_TYPE } from '../../../common/saved_object_types';
 import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../errors/error_codes';
 import type { CreateRuleData, RuleResponse, RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
@@ -591,18 +592,143 @@ describe('RuleTemplatesClient', () => {
       });
     });
 
-    it('merges provider tags into getTags', async () => {
-      const { client, savedObjectsClient } = createClientWithProvider();
-      savedObjectsClient.find.mockResolvedValue({
+    it('merges provider tags into getTags ordered by usage, filtered by prefix, and capped at 20', async () => {
+      const savedObjectsClient = savedObjectsClientMock.create();
+      const registry = new RuleTemplateProviderRegistry();
+      registry.register({
+        id: 'apm',
+        getTemplates: jest.fn().mockResolvedValue([
+          providerTemplate,
+          {
+            ...providerTemplate,
+            id: 'apm-error-count',
+            rule: {
+              ...providerTemplate.rule,
+              metadata: {
+                ...providerTemplate.rule.metadata,
+                name: 'APM error count',
+                tags: ['apm', 'flat', 'errors'],
+              },
+            },
+          },
+        ]),
+      });
+      const { client } = createClient(savedObjectsClient, registry);
+
+      savedObjectsClient.find.mockResolvedValueOnce({
         saved_objects: [],
         total: 0,
         page: 1,
         per_page: 0,
-        aggregations: { tags: { buckets: [{ key: 'Kubernetes' }] } },
+        aggregations: {
+          tags: {
+            buckets: [
+              { key: 'Kubernetes', doc_count: 3 },
+              { key: 'apm', doc_count: 2 },
+            ],
+          },
+        },
+      });
+      // `apm` = 2 (SO) + 2 (providers) = 4, `Kubernetes` = 3, remaining = 1 sorted by code point.
+      await expect(client.getTags()).resolves.toEqual([
+        'apm',
+        'Kubernetes',
+        'errors',
+        'flat',
+        'latency',
+      ]);
+
+      // Prefix filtering matches `latency` but not substring `flat`.
+      savedObjectsClient.find.mockResolvedValueOnce({
+        saved_objects: [],
+        total: 0,
+        page: 1,
+        per_page: 0,
+        aggregations: { tags: { buckets: [] } },
+      });
+      await expect(client.getTags({ search: 'lat' })).resolves.toEqual(['latency']);
+
+      // Result is capped at TAGS_RESPONSE_LIMIT (20) with highest-usage tags kept first.
+      savedObjectsClient.find.mockResolvedValueOnce({
+        saved_objects: [],
+        total: 0,
+        page: 1,
+        per_page: 0,
+        aggregations: {
+          tags: {
+            buckets: [
+              { key: 'frequent', doc_count: 10 },
+              ...Array.from({ length: TAGS_RESPONSE_LIMIT }, (_, i) => ({
+                key: `so-tag-${String(i).padStart(2, '0')}`,
+                doc_count: 1,
+              })),
+            ],
+          },
+        },
+      });
+      const capped = await client.getTags();
+      expect(capped).toHaveLength(TAGS_RESPONSE_LIMIT);
+      expect(capped.slice(0, 2)).toEqual(['frequent', 'apm']);
+    });
+
+    it('interleaves provider and saved object templates in global sort order across pages', async () => {
+      const { client, savedObjectsClient } = createClientWithProvider();
+      savedObjectsClient.find.mockResolvedValue({
+        saved_objects: [
+          {
+            id: 'c-template',
+            type: RULE_TEMPLATE_SAVED_OBJECT_TYPE,
+            attributes: {
+              ...validTemplateAttributes,
+              rule: {
+                ...validTemplateAttributes.rule,
+                metadata: { ...validTemplateAttributes.rule.metadata, name: 'c-template' },
+              },
+            },
+            references: [],
+            score: 0,
+          },
+          {
+            id: '0-template',
+            type: RULE_TEMPLATE_SAVED_OBJECT_TYPE,
+            attributes: {
+              ...validTemplateAttributes,
+              rule: {
+                ...validTemplateAttributes.rule,
+                metadata: { ...validTemplateAttributes.rule.metadata, name: '0-template' },
+              },
+            },
+            references: [],
+            score: 0,
+          },
+        ],
+        total: 2,
+        page: 1,
+        per_page: 2,
       });
 
-      await expect(client.getTags()).resolves.toEqual(['apm', 'Kubernetes', 'latency']);
-      await expect(client.getTags({ search: 'lat' })).resolves.toEqual(['Kubernetes', 'latency']);
+      const descPage1 = await client.findRuleTemplates({
+        sortField: 'name',
+        sortOrder: 'desc',
+        page: 1,
+        perPage: 2,
+      });
+      expect(descPage1.total).toBe(3);
+      expect(descPage1.items.map(({ rule }) => rule.metadata.name)).toEqual([
+        'c-template',
+        'APM latency threshold',
+      ]);
+
+      const ascPage1 = await client.findRuleTemplates({
+        sortField: 'name',
+        sortOrder: 'asc',
+        page: 1,
+        perPage: 2,
+      });
+      expect(ascPage1.items.map(({ rule }) => rule.metadata.name)).toEqual([
+        '0-template',
+        'APM latency threshold',
+      ]);
     });
   });
 });
