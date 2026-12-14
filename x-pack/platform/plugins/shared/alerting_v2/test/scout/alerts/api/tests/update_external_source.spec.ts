@@ -82,12 +82,30 @@ apiTest.describe('Update external source API', { tag: testData.API_ENGINE_NON_MK
     expect(response).toHaveStatusCode(400);
   });
 
+  apiTest('should return 400 when sending a kind', async ({ apiClient }) => {
+    const response = await apiClient.patch(getExternalSourceUrl('scout-import-update'), {
+      headers: writerHeaders,
+      body: { kind: 'signal' },
+    });
+
+    expect(response).toHaveStatusCode(400);
+  });
+
   apiTest(
-    'should return 400 when switching to signal while routing tags are set',
-    async ({ apiClient }) => {
-      const response = await apiClient.patch(getExternalSourceUrl('scout-import-update'), {
+    'should return 400 when adding routing tags to a signal external source',
+    async ({ apiClient, apiServices }) => {
+      await apiServices.alertingV2.externalSourceSavedObject.create({
+        id: 'scout-import-update-signal',
+        attributes: buildExternalSourceAttributes({
+          kind: 'signal',
+          metadata: { name: 'Signal source' },
+          connector_id: 'scout-connector-update-signal',
+        }),
+      });
+
+      const response = await apiClient.patch(getExternalSourceUrl('scout-import-update-signal'), {
         headers: writerHeaders,
-        body: { kind: 'signal' },
+        body: { metadata: { routing_tags: ['scout'] } },
       });
 
       expect(response).toHaveStatusCode(400);
