@@ -671,6 +671,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
           showUpgradeable={showUpgradeable}
           agentPoliciesIndexedById={allAgentPoliciesIndexedById}
           onShowInList={onShowVersionInList}
+          onViewAgentActivity={onClickAgentActivity}
         />
       ) : (
         <>

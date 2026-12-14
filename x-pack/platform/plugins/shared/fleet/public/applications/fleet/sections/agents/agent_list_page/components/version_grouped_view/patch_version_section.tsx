@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiAccordion, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiAccordion, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 import type { AgentPolicy } from '../../../../../types';
@@ -19,6 +19,13 @@ import {
 import { PatchAgentsTable } from './patch_agents_table';
 import type { GroupUpgradeRequest } from './upgrade_group_button';
 import { UpgradeGroupButton } from './upgrade_group_button';
+import { UpgradeProgressStrip } from './upgrade_progress_strip';
+import {
+  isUpgradeActive,
+  minorUpgradeKey,
+  patchUpgradeKey,
+  type UpgradeTracking,
+} from './upgrade_tracking';
 import { VersionSectionHeader } from './version_section_header';
 
 export const PatchVersionSection: React.FC<{
@@ -30,6 +37,7 @@ export const PatchVersionSection: React.FC<{
   onShowInList: (versionKuery: string) => void;
   /** Undefined when the user cannot upgrade agents: the upgrade button is then not shown. */
   onUpgrade?: (request: GroupUpgradeRequest) => void;
+  upgrades: UpgradeTracking;
   showInactive: boolean;
   showAgentless: boolean;
   agentPoliciesIndexedById: Record<string, AgentPolicy>;
@@ -41,56 +49,80 @@ export const PatchVersionSection: React.FC<{
   onToggle,
   onShowInList,
   onUpgrade,
+  upgrades,
   showInactive,
   showAgentless,
   agentPoliciesIndexedById,
 }) => {
   const versionKuery = buildGroupKuery(group);
+  const groupKey = patchUpgradeKey(minorKey, group.key);
+  const upgrade = upgrades.byKey[groupKey];
+  // The agents of this version are also upgraded by an upgrade of their whole minor group
+  const isUpgradeDisabled =
+    isUpgradeActive(upgrades, groupKey) || isUpgradeActive(upgrades, minorUpgradeKey(minorKey));
 
   return (
-    <EuiAccordion
-      id={`agent-version-patch-${minorKey}-${group.key}`}
-      data-test-subj={`agentVersionPatch-${group.key}`}
-      arrowDisplay="left"
-      paddingSize="s"
-      forceState={isOpen ? 'open' : 'closed'}
-      onToggle={onToggle}
-      buttonContent={
-        <VersionSectionHeader
-          level="patch"
-          label={group.label}
-          total={group.total}
-          statusSummary={group.statusSummary}
-          isBehind={group.isBehind}
-          isLatest={group.isLatest}
+    <>
+      {upgrade && (
+        <>
+          <UpgradeProgressStrip
+            state={upgrade}
+            onDismiss={() => upgrades.onDismiss(groupKey)}
+            onViewActivity={upgrades.onViewActivity}
+          />
+          <EuiSpacer size="s" />
+        </>
+      )}
+      <EuiAccordion
+        id={`agent-version-patch-${minorKey}-${group.key}`}
+        data-test-subj={`agentVersionPatch-${group.key}`}
+        arrowDisplay="left"
+        paddingSize="s"
+        forceState={isOpen ? 'open' : 'closed'}
+        onToggle={onToggle}
+        buttonContent={
+          <VersionSectionHeader
+            level="patch"
+            label={group.label}
+            total={group.total}
+            statusSummary={group.statusSummary}
+            isBehind={group.isBehind}
+            isLatest={group.isLatest}
+          />
+        }
+        extraAction={
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                data-test-subj={`agentVersionShowInList-${group.key}`}
+                onClick={() => onShowInList(versionKuery)}
+              >
+                {i18n.translate('xpack.fleet.agentList.versionView.showInList', {
+                  defaultMessage: 'Show in list',
+                })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <UpgradeGroupButton
+                group={group}
+                groupKey={groupKey}
+                size="xs"
+                isDisabled={isUpgradeDisabled}
+                onUpgrade={onUpgrade}
+              />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        }
+      >
+        <PatchAgentsTable
+          kuery={combineKuery(baseKuery, versionKuery)}
+          isOpen={isOpen}
+          showInactive={showInactive}
+          showAgentless={showAgentless}
+          agentPoliciesIndexedById={agentPoliciesIndexedById}
         />
-      }
-      extraAction={
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              size="xs"
-              data-test-subj={`agentVersionShowInList-${group.key}`}
-              onClick={() => onShowInList(versionKuery)}
-            >
-              {i18n.translate('xpack.fleet.agentList.versionView.showInList', {
-                defaultMessage: 'Show in list',
-              })}
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <UpgradeGroupButton group={group} size="xs" onUpgrade={onUpgrade} />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      }
-    >
-      <PatchAgentsTable
-        kuery={combineKuery(baseKuery, versionKuery)}
-        isOpen={isOpen}
-        showInactive={showInactive}
-        showAgentless={showAgentless}
-        agentPoliciesIndexedById={agentPoliciesIndexedById}
-      />
-    </EuiAccordion>
+      </EuiAccordion>
+    </>
   );
 };

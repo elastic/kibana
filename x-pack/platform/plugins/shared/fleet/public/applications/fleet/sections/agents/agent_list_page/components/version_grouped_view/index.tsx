@@ -24,10 +24,13 @@ import type { AgentPolicy } from '../../../../../types';
 import { useAuthz } from '../../../../../hooks';
 import { AgentUpgradeAgentModal } from '../../../components';
 import { useAgentVersionSummary } from '../../hooks/use_agent_version_summary';
+import { useTrackedUpgrades } from '../../hooks/use_tracked_upgrades';
 import { combineKuery } from '../../utils/group_agent_versions';
 
 import { MinorVersionSection } from './minor_version_section';
 import type { GroupUpgradeRequest } from './upgrade_group_button';
+import { UpgradeProgressStrip } from './upgrade_progress_strip';
+import { minorUpgradeKey, patchUpgradeKey, type UpgradeTracking } from './upgrade_tracking';
 
 /** Minor groups rendered before "Show more". Only reached in the rare case of very many versions. */
 const INITIAL_VISIBLE_GROUPS = 100;
@@ -42,6 +45,8 @@ export const AgentVersionGroupedView: React.FC<{
   agentPoliciesIndexedById: Record<string, AgentPolicy>;
   /** Called with a KQL clause to add to the search, to list the agents of one version group. */
   onShowInList: (versionKuery: string) => void;
+  /** Opens the agent activity, where the details of an upgrade are listed. */
+  onViewAgentActivity?: () => void;
 }> = ({
   kuery,
   showInactive,
@@ -49,6 +54,7 @@ export const AgentVersionGroupedView: React.FC<{
   showUpgradeable,
   agentPoliciesIndexedById,
   onShowInList,
+  onViewAgentActivity,
 }) => {
   const { groups, latestVersion, totalAgents, otherAgents, isLoading, isError, refetch } =
     useAgentVersionSummary({ kuery, showInactive, showAgentless });
@@ -56,12 +62,27 @@ export const AgentVersionGroupedView: React.FC<{
 
   // The group being upgraded: its agents are the ones of the group within the current filters.
   const [groupToUpgrade, setGroupToUpgrade] = useState<
-    { kuery: string; agentCount: number } | undefined
+    { kuery: string; agentCount: number; groupKey: string; label: string } | undefined
   >();
   const onUpgrade = useCallback(
-    ({ versionKuery, agentCount }: GroupUpgradeRequest) =>
-      setGroupToUpgrade({ kuery: combineKuery(kuery, versionKuery), agentCount }),
+    ({ versionKuery, agentCount, groupKey, label }: GroupUpgradeRequest) =>
+      setGroupToUpgrade({
+        kuery: combineKuery(kuery, versionKuery),
+        agentCount,
+        groupKey,
+        label,
+      }),
     [kuery]
+  );
+
+  const { upgrades: trackedUpgrades, track, dismiss } = useTrackedUpgrades();
+  const upgradeTracking: UpgradeTracking = useMemo(
+    () => ({
+      byKey: Object.fromEntries(trackedUpgrades.map((state) => [state.groupKey, state])),
+      onDismiss: dismiss,
+      onViewActivity: onViewAgentActivity,
+    }),
+    [trackedUpgrades, dismiss, onViewAgentActivity]
   );
 
   const [openMinorKeys, setOpenMinorKeys] = useState<string[]>([]);
@@ -69,6 +90,30 @@ export const AgentVersionGroupedView: React.FC<{
   const [visibleGroups, setVisibleGroups] = useState(INITIAL_VISIBLE_GROUPS);
 
   const shownGroups = useMemo(() => groups.slice(0, visibleGroups), [groups, visibleGroups]);
+  // An upgrade whose group is gone, because all its agents were upgraded, keeps its progress here
+  const detachedUpgrades = useMemo(() => {
+    const shownKeys = new Set(
+      shownGroups.flatMap((group) => [
+        minorUpgradeKey(group.key),
+        ...group.patches.map((patch) => patchUpgradeKey(group.key, patch.key)),
+      ])
+    );
+    return trackedUpgrades.filter((state) => !shownKeys.has(state.groupKey));
+  }, [shownGroups, trackedUpgrades]);
+  const detachedUpgradeStrips = detachedUpgrades.length > 0 && (
+    <>
+      {detachedUpgrades.map((state) => (
+        <React.Fragment key={state.groupKey}>
+          <UpgradeProgressStrip
+            state={state}
+            onDismiss={() => dismiss(state.groupKey)}
+            onViewActivity={onViewAgentActivity}
+          />
+          <EuiSpacer size="s" />
+        </React.Fragment>
+      ))}
+    </>
+  );
   const listedAgents = useMemo(() => groups.reduce((sum, group) => sum + group.total, 0), [groups]);
 
   const onToggleMinor = useCallback((key: string, isOpen: boolean) => {
@@ -128,17 +173,20 @@ export const AgentVersionGroupedView: React.FC<{
 
   if (groups.length === 0) {
     return (
-      <EuiEmptyPrompt
-        data-test-subj="agentVersionViewEmpty"
-        iconType="magnify"
-        title={
-          <h3>
-            {i18n.translate('xpack.fleet.agentList.versionView.emptyTitle', {
-              defaultMessage: 'No agents match the search and filters',
-            })}
-          </h3>
-        }
-      />
+      <>
+        {detachedUpgradeStrips}
+        <EuiEmptyPrompt
+          data-test-subj="agentVersionViewEmpty"
+          iconType="magnify"
+          title={
+            <h3>
+              {i18n.translate('xpack.fleet.agentList.versionView.emptyTitle', {
+                defaultMessage: 'No agents match the search and filters',
+              })}
+            </h3>
+          }
+        />
+      </>
     );
   }
 
@@ -149,6 +197,15 @@ export const AgentVersionGroupedView: React.FC<{
           <AgentUpgradeAgentModal
             agents={groupToUpgrade.kuery}
             agentCount={groupToUpgrade.agentCount}
+            onActionCreated={({ actionId, version, agentCount }) =>
+              track(groupToUpgrade.groupKey, {
+                actionId,
+                targetVersion: version,
+                label: groupToUpgrade.label,
+                agentCount,
+                startedAt: new Date().toISOString(),
+              })
+            }
             onClose={() => {
               setGroupToUpgrade(undefined);
               refetch();
@@ -156,6 +213,7 @@ export const AgentVersionGroupedView: React.FC<{
           />
         </EuiPortal>
       )}
+      {detachedUpgradeStrips}
       {showUpgradeable && (
         <>
           <KbnInfoCallout
@@ -282,6 +340,7 @@ export const AgentVersionGroupedView: React.FC<{
             onTogglePatch={onTogglePatch}
             onShowInList={onShowInList}
             onUpgrade={canUpgradeAgents ? onUpgrade : undefined}
+            upgrades={upgradeTracking}
             showInactive={showInactive}
             showAgentless={showAgentless}
             agentPoliciesIndexedById={agentPoliciesIndexedById}

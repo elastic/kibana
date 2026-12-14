@@ -9,7 +9,7 @@ import React from 'react';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../../../../../../../mock';
-import { sendGetAgentsForRq, useAuthz } from '../../../../../hooks';
+import { sendGetActionStatus, sendGetAgentsForRq, useAuthz } from '../../../../../hooks';
 import { useAgentVersionSummary } from '../../hooks/use_agent_version_summary';
 import { groupAgentVersions } from '../../utils/group_agent_versions';
 
@@ -20,11 +20,16 @@ jest.mock('../../../../../hooks', () => ({
   ...jest.requireActual('../../../../../hooks'),
   sendGetAgentsForRq: jest.fn().mockResolvedValue({ items: [], total: 0 }),
   useAuthz: jest.fn(),
+  sendGetActionStatus: jest.fn(),
 }));
 jest.mock('../../../components', () => ({
   ...jest.requireActual('../../../components'),
-  AgentUpgradeAgentModal: ({ agents, agentCount, onClose }: any) => (
+  AgentUpgradeAgentModal: ({ agents, agentCount, onClose, onActionCreated }: any) => (
     <div data-test-subj="mockUpgradeModal" data-agents={agents} data-count={agentCount}>
+      <button
+        data-test-subj="mockUpgradeModalCreateAction"
+        onClick={() => onActionCreated({ actionId: 'action-1', version: '9.2.1', agentCount })}
+      />
       <button data-test-subj="mockUpgradeModalClose" onClick={onClose} />
     </div>
   ),
@@ -32,6 +37,7 @@ jest.mock('../../../components', () => ({
 
 const mockedUseAgentVersionSummary = jest.mocked(useAgentVersionSummary);
 const mockedUseAuthz = jest.mocked(useAuthz);
+const mockedSendGetActionStatus = jest.mocked(sendGetActionStatus);
 
 const statusSummary = {
   online: 0,
@@ -90,6 +96,8 @@ const render = (props: Partial<React.ComponentProps<typeof AgentVersionGroupedVi
 describe('AgentVersionGroupedView', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    sessionStorage.clear();
+    mockedSendGetActionStatus.mockResolvedValue({ data: { items: [] } } as any);
     mockedUseAuthz.mockReturnValue({ fleet: { allAgents: true } } as any);
     mockSummary();
   });
@@ -235,6 +243,94 @@ describe('AgentVersionGroupedView', () => {
 
       expect(queryByTestId('mockUpgradeModal')).not.toBeInTheDocument();
       expect(refetch).toHaveBeenCalled();
+    });
+
+    describe('following the progress', () => {
+      const startUpgrade = async (getByTestId: (id: string) => HTMLElement) => {
+        fireEvent.click(getByTestId('agentVersionUpgrade-9.1'));
+        await act(async () => {
+          fireEvent.click(getByTestId('mockUpgradeModalCreateAction'));
+        });
+        fireEvent.click(getByTestId('mockUpgradeModalClose'));
+      };
+
+      it('shows the progress of the upgrade in its group and disables the upgrade there', async () => {
+        mockedSendGetActionStatus.mockResolvedValue({
+          data: {
+            items: [
+              {
+                actionId: 'action-1',
+                status: 'IN_PROGRESS',
+                nbAgentsActioned: 5,
+                nbAgentsAck: 2,
+                nbAgentsFailed: 0,
+              },
+            ],
+          },
+        } as any);
+        const { getByTestId } = render();
+
+        await startUpgrade(getByTestId);
+
+        await waitFor(() =>
+          expect(getByTestId('agentVersionUpgradeProgress-minor:9.1')).toHaveTextContent(
+            'Upgrading to 9.2.1: 2 of 5 agents upgraded'
+          )
+        );
+        expect(getByTestId('agentVersionUpgrade-9.1')).toBeDisabled();
+      });
+
+      it('disables the upgrade of the patch versions while their group is upgraded', async () => {
+        const { getByTestId } = render();
+
+        await startUpgrade(getByTestId);
+        await act(async () => {
+          fireEvent.click(getByTestId('agentVersionViewExpandAll'));
+        });
+
+        expect(getByTestId('agentVersionUpgrade-9.1.3')).toBeDisabled();
+        expect(getByTestId('agentVersionUpgrade-9.1.2')).toBeDisabled();
+      });
+
+      it('keeps the progress of a group that has no agents left, until it is dismissed', async () => {
+        sessionStorage.setItem(
+          'fleet.agentListTrackedUpgrades',
+          JSON.stringify({
+            'minor:8.19': {
+              actionId: 'action-8',
+              targetVersion: '9.2.1',
+              label: '8.19.x',
+              agentCount: 4,
+              startedAt: new Date().toISOString(),
+            },
+          })
+        );
+        mockedSendGetActionStatus.mockResolvedValue({
+          data: {
+            items: [
+              {
+                actionId: 'action-8',
+                status: 'COMPLETE',
+                nbAgentsActioned: 4,
+                nbAgentsAck: 4,
+                nbAgentsFailed: 0,
+              },
+            ],
+          },
+        } as any);
+
+        const { getByTestId, queryByTestId } = render();
+
+        await waitFor(() =>
+          expect(getByTestId('agentVersionUpgradeProgress-minor:8.19')).toHaveTextContent(
+            'Upgrade to 9.2.1 complete: 4 agents upgraded'
+          )
+        );
+
+        fireEvent.click(getByTestId('agentVersionUpgradeDismiss'));
+
+        expect(queryByTestId('agentVersionUpgradeProgress-minor:8.19')).not.toBeInTheDocument();
+      });
     });
 
     it('offers the upgrade on a patch version too, from its own header', async () => {

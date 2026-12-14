@@ -28,6 +28,13 @@ import { PatchAgentsTable } from './patch_agents_table';
 import { PatchVersionSection } from './patch_version_section';
 import type { GroupUpgradeRequest } from './upgrade_group_button';
 import { UpgradeGroupButton } from './upgrade_group_button';
+import { UpgradeProgressStrip } from './upgrade_progress_strip';
+import {
+  isUpgradeActive,
+  minorUpgradeKey,
+  patchUpgradeKey,
+  type UpgradeTracking,
+} from './upgrade_tracking';
 import { VersionSectionHeader } from './version_section_header';
 
 /** Patch versions shown in a minor group before "Show more". */
@@ -43,6 +50,7 @@ export const MinorVersionSection: React.FC<{
   onShowInList: (versionKuery: string) => void;
   /** Undefined when the user cannot upgrade agents: the upgrade buttons are then not shown. */
   onUpgrade?: (request: GroupUpgradeRequest) => void;
+  upgrades: UpgradeTracking;
   showInactive: boolean;
   showAgentless: boolean;
   agentPoliciesIndexedById: Record<string, AgentPolicy>;
@@ -55,16 +63,38 @@ export const MinorVersionSection: React.FC<{
   onTogglePatch,
   onShowInList,
   onUpgrade,
+  upgrades,
   showInactive,
   showAgentless,
   agentPoliciesIndexedById,
 }) => {
   const [visiblePatches, setVisiblePatches] = useState(INITIAL_VISIBLE_PATCHES);
   const versionKuery = buildGroupKuery(group);
-  const hiddenPatches = group.patches.length - visiblePatches;
+  const groupKey = minorUpgradeKey(group.key);
+  const upgrade = upgrades.byKey[groupKey];
+  // An upgrade of one of the patch versions is going on in the agents of this group too
+  const isUpgradeDisabled =
+    isUpgradeActive(upgrades, groupKey) ||
+    group.patches.some((patch) => isUpgradeActive(upgrades, patchUpgradeKey(group.key, patch.key)));
+  // A version with an upgrade to follow is always shown, even beyond the first ones
+  const shownPatches = group.patches.filter(
+    (patch, index) =>
+      index < visiblePatches || Boolean(upgrades.byKey[patchUpgradeKey(group.key, patch.key)])
+  );
+  const hiddenPatches = group.patches.length - shownPatches.length;
 
   return (
     <EuiPanel hasBorder paddingSize="m" data-test-subj={`agentVersionGroup-${group.key}`}>
+      {upgrade && (
+        <>
+          <UpgradeProgressStrip
+            state={upgrade}
+            onDismiss={() => upgrades.onDismiss(groupKey)}
+            onViewActivity={upgrades.onViewActivity}
+          />
+          <EuiSpacer size="s" />
+        </>
+      )}
       <EuiAccordion
         id={`agent-version-minor-${group.key}`}
         arrowDisplay="left"
@@ -95,7 +125,13 @@ export const MinorVersionSection: React.FC<{
               </EuiButtonEmpty>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <UpgradeGroupButton group={group} size="s" onUpgrade={onUpgrade} />
+              <UpgradeGroupButton
+                group={group}
+                groupKey={groupKey}
+                size="s"
+                isDisabled={isUpgradeDisabled}
+                onUpgrade={onUpgrade}
+              />
             </EuiFlexItem>
           </EuiFlexGroup>
         }
@@ -111,7 +147,7 @@ export const MinorVersionSection: React.FC<{
           />
         ) : (
           <>
-            {group.patches.slice(0, visiblePatches).map((patch) => (
+            {shownPatches.map((patch) => (
               <React.Fragment key={patch.key}>
                 <PatchVersionSection
                   minorKey={group.key}
@@ -121,6 +157,7 @@ export const MinorVersionSection: React.FC<{
                   onToggle={(open) => onTogglePatch(`${group.key}/${patch.key}`, open)}
                   onShowInList={onShowInList}
                   onUpgrade={onUpgrade}
+                  upgrades={upgrades}
                   showInactive={showInactive}
                   showAgentless={showAgentless}
                   agentPoliciesIndexedById={agentPoliciesIndexedById}
