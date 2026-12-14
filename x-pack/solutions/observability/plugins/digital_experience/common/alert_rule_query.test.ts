@@ -26,6 +26,16 @@ const queriesOf = (input: CreateAlertRuleInput) => {
 };
 
 const cases: Array<[string, CreateAlertRuleInput]> = [
+  [
+    'a scoped release comparison with a custom percentage',
+    {
+      templateId: 'release_regression',
+      metric: 'js_error_rate',
+      serviceName: 'shop',
+      environment: 'staging & test',
+      threshold: 0.25,
+    },
+  ],
   ['a web vital with defaults', { templateId: 'web_vital', serviceName: 'otel-shop' }],
   [
     'a scoped, grouped web vital with filters and a custom recovery',

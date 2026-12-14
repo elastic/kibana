@@ -20,9 +20,10 @@ import {
 } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { AlertPreviewRow, AlertTemplateId, AlertWebVital } from '../../../common/types/alerts';
-import { formatAlertValue } from './alert_template_meta';
+import { formatAlertValue, formatReleaseGroup } from './alert_template_meta';
 import type { AlertRulePreview } from './use_alert_rule_preview';
 
 interface AlertRulePreviewPanelProps extends AlertRulePreview {
@@ -45,6 +46,7 @@ export const AlertRulePreviewPanel = ({
   lookback,
   footer,
 }: AlertRulePreviewPanelProps) => {
+  const isReleaseRegression = templateId === 'release_regression';
   const columns = useMemo<Array<EuiBasicTableColumn<AlertPreviewRow>>>(
     () => [
       {
@@ -52,6 +54,9 @@ export const AlertRulePreviewPanel = ({
           defaultMessage: 'Group',
         }),
         render: (row: AlertPreviewRow) => {
+          if (isReleaseRegression) {
+            return formatReleaseGroup(row.groupValues);
+          }
           const entries = Object.entries(row.groupValues);
           if (entries.length === 0) {
             return <span>{row.application}</span>;
@@ -70,9 +75,13 @@ export const AlertRulePreviewPanel = ({
         },
       },
       {
-        name: i18n.translate('xpack.digitalExperience.alerts.preview.valueColumn', {
-          defaultMessage: 'Recent value',
-        }),
+        name: isReleaseRegression
+          ? i18n.translate('xpack.digitalExperience.alerts.preview.relativeChangeLabel', {
+              defaultMessage: 'Relative change',
+            })
+          : i18n.translate('xpack.digitalExperience.alerts.preview.valueColumn', {
+              defaultMessage: 'Recent value',
+            }),
         align: 'right',
         render: (row: AlertPreviewRow) =>
           formatAlertValue({
@@ -82,9 +91,13 @@ export const AlertRulePreviewPanel = ({
           }),
       },
       {
-        name: i18n.translate('xpack.digitalExperience.alerts.preview.samplesColumn', {
-          defaultMessage: 'Samples',
-        }),
+        name: isReleaseRegression
+          ? i18n.translate('xpack.digitalExperience.alerts.preview.lowerSessionCountLabel', {
+              defaultMessage: 'Lower session count',
+            })
+          : i18n.translate('xpack.digitalExperience.alerts.preview.samplesColumn', {
+              defaultMessage: 'Samples',
+            }),
         align: 'right',
         render: (row: AlertPreviewRow) => row.samples.toLocaleString(),
       },
@@ -113,6 +126,16 @@ export const AlertRulePreviewPanel = ({
               </EuiHealth>
             );
           }
+          if (isReleaseRegression && row.value === null) {
+            return (
+              <EuiHealth color="subdued">
+                <FormattedMessage
+                  id="xpack.digitalExperience.alerts.preview.insufficientDataLabel"
+                  defaultMessage="Insufficient data"
+                />
+              </EuiHealth>
+            );
+          }
           return (
             <EuiHealth color="success">
               {i18n.translate('xpack.digitalExperience.alerts.preview.ok', {
@@ -123,7 +146,7 @@ export const AlertRulePreviewPanel = ({
         },
       },
     ],
-    [templateId, vital, preview?.minSamples, minSamples]
+    [templateId, vital, preview?.minSamples, minSamples, isReleaseRegression]
   );
 
   const breachingCount = preview?.rows.filter((row) => row.breaching).length ?? 0;
@@ -150,7 +173,7 @@ export const AlertRulePreviewPanel = ({
                     values: {
                       breaching: breachingCount,
                       total: preview.rows.length,
-                      lookback: preview.lookback,
+                      lookback: isReleaseRegression ? '24h' : preview.lookback,
                     },
                   })}
                 </EuiBadge>
@@ -201,11 +224,18 @@ export const AlertRulePreviewPanel = ({
               ? i18n.translate('xpack.digitalExperience.alerts.preview.loading', {
                   defaultMessage: 'Evaluating recent telemetry against the threshold…',
                 })
-              : i18n.translate('xpack.digitalExperience.alerts.preview.empty', {
-                  defaultMessage:
-                    'No matching telemetry in the last {lookback}. The rule will start evaluating as soon as events arrive.',
-                  values: { lookback },
-                })}
+              : isReleaseRegression
+                ? i18n.translate(
+                    'xpack.digitalExperience.alerts.preview.noReleasePairsDescription',
+                    {
+                      defaultMessage: 'No eligible release pairs in the last 24 hours.',
+                    }
+                  )
+                : i18n.translate('xpack.digitalExperience.alerts.preview.empty', {
+                    defaultMessage:
+                      'No matching telemetry in the last {lookback}. The rule will start evaluating as soon as events arrive.',
+                    values: { lookback },
+                  })}
           </p>
         </EuiText>
       )}

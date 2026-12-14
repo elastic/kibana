@@ -55,8 +55,10 @@ const GROUPING_COMBINATIONS: ReadonlyArray<readonly [readonly AlertGroupByField[
   [['page', 'version', 'environment']],
 ];
 
+const groupableTemplates = ALERT_TEMPLATE_IDS.filter((id) => id !== 'release_regression');
+
 const sampleInputFor = (
-  templateId: (typeof ALERT_TEMPLATE_IDS)[number],
+  templateId: (typeof groupableTemplates)[number],
   groupBy: readonly AlertGroupByField[] = []
 ): CreateAlertRuleInput => {
   const mutableGroupBy = [...groupBy];
@@ -100,12 +102,12 @@ describe('getAlertTemplateDefaults', () => {
     });
   });
 
-  it('defaults traffic_drop to a 30m lookback and others to 15m', () => {
+  it('defaults traffic_drop to a 30m lookback and other groupable rules to 15m', () => {
     expect(getAlertTemplateDefaults('traffic_drop')).toMatchObject({
       every: DEFAULT_ALERT_EVERY,
       lookback: TRAFFIC_DROP_DEFAULT_LOOKBACK,
     });
-    for (const id of ALERT_TEMPLATE_IDS.filter((templateId) => templateId !== 'traffic_drop')) {
+    for (const id of groupableTemplates.filter((templateId) => templateId !== 'traffic_drop')) {
       expect(getAlertTemplateDefaults(id)).toMatchObject({
         every: DEFAULT_ALERT_EVERY,
         lookback: DEFAULT_ALERT_LOOKBACK,
@@ -124,7 +126,39 @@ describe('getAlertTemplateDefaults', () => {
 });
 
 describe('buildAlertRuleData schema and ES|QL validation', () => {
-  describe.each(ALERT_TEMPLATE_IDS)('template %s', (templateId) => {
+  it.each(['lcp', 'inp', 'cls', 'js_error_rate'] as const)(
+    'compares consecutive releases for %s independently per environment',
+    (metric) => {
+      const input = { templateId: 'release_regression', serviceName: 'shop', metric } as const;
+      const rule = buildAlertRuleData(input);
+      expect(rule.schedule).toEqual({ every: '15m', lookback: '31d' });
+      expect(rule.grouping?.fields).toEqual([
+        'application',
+        'environment',
+        'current_version',
+        'previous_version',
+      ]);
+      const parsed = createRuleDataSchema.safeParse(rule);
+      expect(parsed.success ? true : parsed.error.issues).toBe(true);
+      const query = getBreachEsqlQuery(rule.query);
+      expect(validateEsqlQuery(query)).toBeUndefined();
+      expect(parseAlertRuleQuery(query)).toMatchObject({ ...input, threshold: 0.2 });
+      expect(query).toContain('MIN(@timestamp)');
+      expect(query).toContain('TO_DATETIME(?_tend) - 24 hours');
+      expect(query).toContain('samples >= 50');
+      expect(query).toContain('previous_value > 0');
+      expect(query).toContain('value >= threshold');
+      expect(rule.no_data?.strategy).toBe('keep_last');
+      for (const field of ['current_version', 'previous_version']) {
+        expect(rule.reason?.template).toContain(`{{data.${field}}}`);
+      }
+      for (const field of ['previous_value', 'current_value']) {
+        expect(rule.reason?.template).toContain(`{{data.${field} | round:`);
+      }
+    }
+  );
+
+  describe.each(groupableTemplates)('template %s', (templateId) => {
     it.each(GROUPING_COMBINATIONS)(
       'produces a valid CreateRuleData and ES|QL for grouping %j',
       (groupBy) => {
@@ -675,8 +709,8 @@ describe('grouping cap, view links, tags, and escaping', () => {
     expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
   });
 
-  it('includes up to 5 sample_sessions and time range params in every template query', () => {
-    for (const templateId of ALERT_TEMPLATE_IDS) {
+  it('includes up to 5 sample_sessions and time range params in every groupable template query', () => {
+    for (const templateId of groupableTemplates) {
       const rule = buildAlertRuleData(sampleInputFor(templateId));
       expect(rule.query.base).toContain('sample_sessions = VALUES(session_id)');
       expect(rule.query.base).toContain('MV_SLICE(sample_sessions, 0, 4)');

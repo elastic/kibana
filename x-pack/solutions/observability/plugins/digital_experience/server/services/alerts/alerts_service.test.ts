@@ -279,6 +279,29 @@ describe('alerts_service', () => {
     ]);
   });
 
+  it('creates a release rule with the fixed schedule and release pair grouping', async () => {
+    const input = {
+      templateId: 'release_regression',
+      serviceName: 'shop',
+      metric: 'inp',
+      threshold: 0.2,
+    } as const;
+    const result = await createAlertRule({
+      services: makeServices({ createRule: async ({ data }) => makeRuleResponse('rollout', data) }),
+      request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
+      input,
+    });
+
+    expect(result).toMatchObject({
+      templateId: 'release_regression',
+      serviceName: 'shop',
+      every: '15m',
+      lookback: '31d',
+      groupingFields: ['application', 'environment', 'current_version', 'previous_version'],
+    });
+  });
+
   it('leaves out a rule whose Digital Experience tag was removed', async () => {
     const shopRule = makeRuleResponse('rule-shop');
     const untaggedRule = { ...shopRule, metadata: { ...shopRule.metadata, tags: [] } };
@@ -380,6 +403,7 @@ describe('alerts_service', () => {
       previewAlertRule({
         esClient,
         request: makeRequest(),
+        signal: new AbortController().signal,
         input: { templateId: 'error_group_spike', serviceName: 'shop', filters: { pageUrl } },
       })
     ).rejects.toMatchObject({ output: { statusCode: 400 } });
@@ -409,6 +433,7 @@ describe('alerts_service', () => {
     const preview = await previewAlertRule({
       esClient,
       request: makeRequest('obs'),
+      signal: new AbortController().signal,
       input: {
         templateId: 'web_vital',
         serviceName: 'otel-shop',
@@ -450,6 +475,118 @@ describe('alerts_service', () => {
         sampleSessionIds: ['sess-3'],
       },
     ]);
+  });
+
+  it.each([undefined, 0.35])(
+    'previews the largest release increases first and includes equality at threshold %s',
+    async (threshold) => {
+      const esClient = elasticsearchServiceMock.createElasticsearchClient();
+      const signal = new AbortController().signal;
+      const boundary = threshold ?? 0.2;
+      esClient.esql.query.mockResponse({
+        columns: [
+          { name: 'environment', type: 'keyword' },
+          { name: 'current_version', type: 'keyword' },
+          { name: 'previous_version', type: 'keyword' },
+          { name: 'value', type: 'double' },
+          { name: 'samples', type: 'long' },
+        ],
+        values: [
+          ['prod', '2', '1', boundary, 50],
+          ['dev', '3', '2', boundary - 0.01, 200],
+        ],
+      });
+      const rangeFrom = '2026-11-06T12:15:00.000Z';
+      const rangeTo = '2026-12-07T12:15:00.000Z';
+      const preview = await previewAlertRule({
+        esClient,
+        request: makeRequest(),
+        signal,
+        input: { templateId: 'release_regression', serviceName: 'shop', metric: 'inp', threshold },
+        now: new Date(rangeTo),
+      });
+
+      expect(esClient.esql.query).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.stringContaining(
+            '| WHERE value IS NOT NULL\n| SORT value DESC\n| LIMIT 25'
+          ),
+          filter: { range: { '@timestamp': { gt: rangeFrom, lte: rangeTo } } },
+          params: [{ _tstart: rangeFrom }, { _tend: rangeTo }],
+          allow_partial_results: false,
+        }),
+        expect.objectContaining({ signal, maxRetries: 0 })
+      );
+      expect(preview).toMatchObject({
+        comparison: 'gte',
+        threshold: boundary,
+        minSamples: 50,
+        lookback: '31d',
+        rangeFrom,
+        rangeTo,
+        rows: [
+          {
+            application: 'shop',
+            groupValues: { environment: 'prod', current_version: '2', previous_version: '1' },
+            value: boundary,
+            samples: 50,
+            breaching: true,
+          },
+          { breaching: false },
+        ],
+      });
+    }
+  );
+
+  it('surfaces release query failures instead of reporting no regressions', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.esql.query.mockRejectedValue(new Error('Unknown index'));
+    await expect(
+      previewAlertRule({
+        esClient,
+        request: makeRequest(),
+        signal: new AbortController().signal,
+        input: { templateId: 'release_regression', serviceName: 'shop', metric: 'lcp' },
+      })
+    ).rejects.toThrow('Unknown index');
+  });
+
+  it('links a release alert to the measured day and environment without pinning a version', async () => {
+    const rule = makeRuleResponse(
+      'rollout',
+      buildAlertRuleData({
+        templateId: 'release_regression',
+        serviceName: 'shop',
+        metric: 'cls',
+      })
+    );
+    const findRules = jest.fn().mockResolvedValue({ items: [rule], total: 1 });
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    const groupValues = { environment: 'prod', current_version: '2', previous_version: '1' };
+    const rangeFrom = '2026-12-06T12:15:00.000Z';
+    const rangeTo = '2026-12-07T12:15:00.000Z';
+    esClient.esql.query.mockResponse({
+      columns: ['rule_id', 'first_timestamp', 'last_timestamp', 'data_json'].map((name) => ({
+        name,
+        type: 'keyword',
+      })),
+      values: [['rollout', '2026-12-07T12:00:00.000Z', rangeTo, JSON.stringify(groupValues)]],
+    });
+
+    const { alerts } = await listActiveAlerts({
+      services: makeServices({ findRules }),
+      request: makeRequest('obs'),
+      globalUiSettings: makeGlobalUiSettings(),
+      logger: loggingSystemMock.createLogger(),
+      esClient,
+    });
+    expect(alerts[0]).toMatchObject({ rangeFrom, rangeTo, groupValues });
+    const url = new URL(alerts[0].viewUrl, 'https://kibana.example.com');
+    expect(url.pathname).toBe('/s/obs/app/digital_experience/shop');
+    expect(url.searchParams.get('environment')).toBe('prod');
+    expect(url.searchParams.get('rangeFrom')).toBe(rangeFrom);
+    expect(url.searchParams.get('rangeTo')).toBe(rangeTo);
+    expect(url.searchParams.has('filters')).toBe(false);
   });
 
   it('lists active alerts with group-scoped view URLs, sample sessions, replay flags, and per-app counts', async () => {

@@ -33,6 +33,7 @@ export const ALERT_TEMPLATE_IDS = [
   'js_error_rate',
   'error_group_spike',
   'traffic_drop',
+  'release_regression',
   'mobile_crash_free_sessions',
   'mobile_freeze_rate',
 ] as const;
@@ -47,6 +48,9 @@ export type AlertGroupByField = (typeof ALERT_GROUP_BY_FIELDS)[number];
 export const ALERT_WEB_VITALS = ['lcp', 'inp', 'cls'] as const satisfies readonly CoreWebVital[];
 export type AlertWebVital = (typeof ALERT_WEB_VITALS)[number];
 
+export const RELEASE_REGRESSION_METRICS = [...ALERT_WEB_VITALS, 'js_error_rate'] as const;
+export type ReleaseRegressionMetric = (typeof RELEASE_REGRESSION_METRICS)[number];
+
 /** Metrics supported by the `traffic_drop` alert template. */
 export const TRAFFIC_DROP_METRICS = ['sessions', 'page_loads'] as const;
 export type TrafficDropMetric = (typeof TRAFFIC_DROP_METRICS)[number];
@@ -55,15 +59,16 @@ export const MOBILE_FREEZE_KINDS = ['anr', 'hang'] as const satisfies readonly F
 export type MobileFreezeKind = (typeof MOBILE_FREEZE_KINDS)[number];
 
 export const ALERT_LOOKBACKS = ['5m', '15m', '30m', '1h', '6h', '12h', '24h'] as const;
-export type AlertLookback = (typeof ALERT_LOOKBACKS)[number];
+export const RELEASE_REGRESSION_LOOKBACK = '31d' as const;
+export type AlertLookback = (typeof ALERT_LOOKBACKS)[number] | typeof RELEASE_REGRESSION_LOOKBACK;
 
-export const isAlertLookback = (value: string): value is AlertLookback =>
+export const isAlertLookback = (value: string): value is (typeof ALERT_LOOKBACKS)[number] =>
   (ALERT_LOOKBACKS as readonly string[]).includes(value);
 
 export const DEFAULT_ALERT_EVERY = '5m' as const;
 export const DEFAULT_ALERT_LOOKBACK: AlertLookback = '15m';
 export const TRAFFIC_DROP_DEFAULT_LOOKBACK: AlertLookback = '30m';
-/** The longest window a preview evaluates, as it runs the rule's query as the user. */
+/** The longest user-selectable preview window. Release history has its own fixed window. */
 export const MAX_ALERT_PREVIEW_LOOKBACK = '24h' as const;
 
 const DURATION_UNIT_MS: Readonly<Record<string, number>> = {
@@ -118,6 +123,11 @@ export interface WebVitalAlertInput extends BaseAlertRuleInput {
   filters?: OverviewFilters;
 }
 
+export interface ReleaseRegressionAlertInput extends BaseAlertRuleInput {
+  templateId: 'release_regression';
+  metric: ReleaseRegressionMetric;
+}
+
 export interface JsErrorRateAlertInput extends BaseAlertRuleInput {
   templateId: 'js_error_rate';
   filters?: OverviewFilters;
@@ -156,6 +166,7 @@ export interface MobileFreezeRateAlertInput extends BaseAlertRuleInput {
 
 export type CreateAlertRuleInput =
   | WebVitalAlertInput
+  | ReleaseRegressionAlertInput
   | JsErrorRateAlertInput
   | ErrorGroupSpikeAlertInput
   | TrafficDropAlertInput
@@ -194,12 +205,16 @@ export interface DeleteAlertRuleResponse {
   id: string;
 }
 
-export type AlertThresholdComparison = 'gt' | 'lt';
+export type AlertThresholdComparison = 'gt' | 'gte' | 'lt';
 
 export const getAlertTemplateComparison = (
   templateId: AlertTemplateId
-): AlertThresholdComparison =>
-  templateId === 'traffic_drop' || templateId === 'mobile_crash_free_sessions' ? 'lt' : 'gt';
+): AlertThresholdComparison => {
+  if (templateId === 'release_regression') {
+    return 'gte';
+  }
+  return templateId === 'traffic_drop' || templateId === 'mobile_crash_free_sessions' ? 'lt' : 'gt';
+};
 
 export interface AlertPreviewRow {
   application: string;

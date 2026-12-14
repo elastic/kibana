@@ -35,9 +35,11 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
-import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
+import { ENVIRONMENT_ALL_VALUE, getEnvironmentLabel } from '@kbn/apm-types';
 import { getSpaceIdFromPath } from '@kbn/core-spaces-common';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
   buildAlertRuleData,
@@ -51,6 +53,7 @@ import {
   ALERT_WEB_VITALS,
   DIGITAL_EXPERIENCE_ALERT_TAG,
   MOBILE_FREEZE_KINDS,
+  RELEASE_REGRESSION_METRICS,
   TRAFFIC_DROP_METRICS,
   durationToMs,
   getAlertTemplateComparison,
@@ -62,8 +65,13 @@ import {
   type AlertWebVital,
   type CreateAlertRuleInput,
   type MobileFreezeKind,
+  type ReleaseRegressionMetric,
   type TrafficDropMetric,
 } from '../../../common/types/alerts';
+import {
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  DIGITAL_EXPERIENCE_EBT_ELEMENTS,
+} from '../../ebt_constants';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useDiscoverHref } from '../../hooks/use_discover_href';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
@@ -78,6 +86,7 @@ import {
   WEB_ALERT_TEMPLATES,
   displayNumberToThreshold,
   formatAlertValue,
+  formatReleaseGroup,
   getFreezeKindLabel,
   getGroupByLabel,
   getMinSamplesCopy,
@@ -116,8 +125,7 @@ const summarizeFilters = (filters: OverviewFilters | undefined): string[] => {
   return pills;
 };
 
-// JS error rate is exceptions per page view and can legitimately exceed 100%; only mobile
-// fraction-of-sessions templates are bounded to [0, 1].
+// Neither relative increases nor exceptions per page view are bounded by 100%.
 const hasMaxPercentCeiling = (templateId: AlertTemplateId): boolean =>
   isPercentageTemplate(templateId) && isMobileAlertTemplate(templateId);
 
@@ -130,6 +138,9 @@ const parseThresholdValue = (templateId: AlertTemplateId, raw: string): number |
     return undefined;
   }
   const converted = displayNumberToThreshold(templateId, numeric);
+  if (templateId === 'release_regression' && converted === 0) {
+    return undefined;
+  }
   return hasMaxPercentCeiling(templateId) && converted > 1 ? undefined : converted;
 };
 
@@ -168,8 +179,12 @@ export function CreateAlertFlyout({
   });
 
   const [templateId, setTemplateId] = useState<AlertTemplateId>(initialTemplate);
+  const isReleaseRegression = templateId === 'release_regression';
   const [vital, setVital] = useState<AlertWebVital>(initialVital);
   const [metric, setMetric] = useState<TrafficDropMetric>(initialMetric);
+  const [releaseMetric, setReleaseMetric] = useState<ReleaseRegressionMetric>(
+    initialTemplate === 'js_error_rate' ? 'js_error_rate' : initialVital
+  );
   const [freezeKind, setFreezeKind] = useState<MobileFreezeKind>(initialFreezeKind);
   const [thresholdInput, setThresholdInput] = useState<string>(
     String(
@@ -216,6 +231,9 @@ export function CreateAlertFlyout({
 
   const handleTemplateChange = (nextTemplate: AlertTemplateId) => {
     setTemplateId(nextTemplate);
+    if (nextTemplate === 'release_regression') {
+      setUseCustomRecovery(false);
+    }
     applyTemplateDefaults(nextTemplate, { vital, freezeKind });
   };
 
@@ -269,10 +287,16 @@ export function CreateAlertFlyout({
       prefill.environment && prefill.environment !== ENVIRONMENT_ALL_VALUE
         ? prefill.environment
         : undefined;
-    const base = {
+    const scope = {
       serviceName: prefill.serviceName,
       ...(environment ? { environment } : {}),
       ...(parsedThreshold !== undefined ? { threshold: parsedThreshold } : {}),
+    };
+    if (templateId === 'release_regression') {
+      return { ...scope, templateId, metric: releaseMetric };
+    }
+    const base = {
+      ...scope,
       ...(parsedMinSamples !== undefined ? { minSamples: parsedMinSamples } : {}),
       every,
       lookback,
@@ -342,6 +366,7 @@ export function CreateAlertFlyout({
     templateId,
     vital,
     metric,
+    releaseMetric,
     freezeKind,
     includeErrorGroupScope,
   ]);
@@ -369,8 +394,8 @@ export function CreateAlertFlyout({
   const generatedQuery = useMemo(() => getBreachEsqlQuery(generatedRule.query), [generatedRule]);
 
   const preview = useAlertRulePreview(
-    previewInput,
-    `${templateId}:${vital}:${metric}:${freezeKind}`
+    isReleaseRegression && parsedThreshold === undefined ? null : previewInput,
+    `${templateId}:${vital}:${metric}:${releaseMetric}:${freezeKind}`
   );
 
   const handleSubmit = async () => {
@@ -406,16 +431,26 @@ export function CreateAlertFlyout({
     }
   };
 
-  const filterPills = useMemo(() => summarizeFilters(prefill.filters), [prefill.filters]);
+  const filterPills = useMemo(
+    () => (isReleaseRegression ? [] : summarizeFilters(prefill.filters)),
+    [isReleaseRegression, prefill.filters]
+  );
+  const environmentLabel = previewInput.environment
+    ? getEnvironmentLabel(previewInput.environment)
+    : '';
   const unitLabel = getThresholdUnitLabel({ templateId, vital, metric });
   const comparisonLabel =
-    comparison === 'gt'
-      ? i18n.translate('xpack.digitalExperience.alerts.comparison.above', {
-          defaultMessage: 'Alert when above',
+    comparison === 'gte'
+      ? i18n.translate('xpack.digitalExperience.alerts.comparison.increaseLabel', {
+          defaultMessage: 'Alert when the increase is at least',
         })
-      : i18n.translate('xpack.digitalExperience.alerts.comparison.below', {
-          defaultMessage: 'Alert when below',
-        });
+      : comparison === 'gt'
+        ? i18n.translate('xpack.digitalExperience.alerts.comparison.above', {
+            defaultMessage: 'Alert when above',
+          })
+        : i18n.translate('xpack.digitalExperience.alerts.comparison.below', {
+            defaultMessage: 'Alert when below',
+          });
 
   const groupByIdMap = useMemo<Record<AlertGroupByField, boolean>>(
     () => ({
@@ -435,7 +470,7 @@ export function CreateAlertFlyout({
       if (
         worst === undefined ||
         worst.value === null ||
-        (comparison === 'gt' ? row.value > worst.value : row.value < worst.value)
+        (comparison === 'lt' ? row.value < worst.value : row.value > worst.value)
       ) {
         worst = row;
       }
@@ -458,7 +493,10 @@ export function CreateAlertFlyout({
       );
     }
     if (worstRow && worstRow.value !== null) {
-      const group = Object.values(worstRow.groupValues).join(', ');
+      const group =
+        templateId === 'release_regression'
+          ? formatReleaseGroup(worstRow.groupValues)
+          : Object.values(worstRow.groupValues).join(', ');
       const value = formatAlertValue({
         templateId,
         value: worstRow.value,
@@ -519,6 +557,47 @@ export function CreateAlertFlyout({
                 text: item.toUpperCase(),
               }))}
               onChange={(event) => handleVitalChange(event.target.value as AlertWebVital)}
+            />
+          </EuiFormRow>
+        );
+      case 'release_regression':
+        return (
+          <EuiFormRow
+            label={i18n.translate(
+              'xpack.digitalExperience.alerts.createFlyout.regressionMetricLabel',
+              {
+                defaultMessage: 'Regression metric',
+              }
+            )}
+            fullWidth
+          >
+            <EuiSelect
+              fullWidth
+              data-test-subj="digitalExperienceAlertRegressionMetricSelect"
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_REGRESSION_METRIC,
+                element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.RELEASE_REGRESSION_METRIC,
+              })}
+              value={releaseMetric}
+              options={RELEASE_REGRESSION_METRICS.map((item) => ({
+                value: item,
+                text:
+                  item === 'js_error_rate'
+                    ? i18n.translate(
+                        'xpack.digitalExperience.alerts.createFlyout.regressionJsErrorsLabel',
+                        {
+                          defaultMessage: 'JS errors per page load',
+                        }
+                      )
+                    : i18n.translate(
+                        'xpack.digitalExperience.alerts.createFlyout.regressionVitalLabel',
+                        {
+                          defaultMessage: 'p75 {vital}',
+                          values: { vital: item.toUpperCase() },
+                        }
+                      ),
+              }))}
+              onChange={(event) => setReleaseMetric(event.target.value as ReleaseRegressionMetric)}
             />
           </EuiFormRow>
         );
@@ -611,17 +690,23 @@ export function CreateAlertFlyout({
           <EuiFlexItem grow={false}>
             <EuiBadge color="primary">{prefill.serviceName}</EuiBadge>
           </EuiFlexItem>
-          {prefill.environment && prefill.environment !== ENVIRONMENT_ALL_VALUE && (
+          {environmentLabel && (
             <EuiFlexItem grow={false}>
-              <EuiBadge color="hollow">env: {prefill.environment}</EuiBadge>
+              <EuiBadge color="hollow">
+                <FormattedMessage
+                  id="xpack.digitalExperience.alerts.createFlyout.environmentLabel"
+                  defaultMessage="env: {environment}"
+                  values={{ environment: environmentLabel }}
+                />
+              </EuiBadge>
             </EuiFlexItem>
           )}
-          {prefill.osName && (
+          {isMobile && prefill.osName && (
             <EuiFlexItem grow={false}>
               <EuiBadge color="hollow">os: {prefill.osName}</EuiBadge>
             </EuiFlexItem>
           )}
-          {prefill.release && (
+          {isMobile && prefill.release && (
             <EuiFlexItem grow={false}>
               <EuiBadge color="hollow">release: {prefill.release}</EuiBadge>
             </EuiFlexItem>
@@ -651,7 +736,23 @@ export function CreateAlertFlyout({
           </>
         )}
 
-        {prefill.hasUnsupportedFilters ? (
+        {isReleaseRegression ? (
+          <>
+            <EuiText size="s">
+              <p>
+                <FormattedMessage
+                  id="xpack.digitalExperience.alerts.createFlyout.releaseScopeDescription"
+                  defaultMessage="This rule follows new releases {scope, select, single {only in {environment}} other {in each environment separately}}. It ignores the selected version, other view filters and the KQL query."
+                  values={{
+                    scope: environmentLabel ? 'single' : 'all',
+                    environment: environmentLabel,
+                  }}
+                />
+              </p>
+            </EuiText>
+            <EuiSpacer size="m" />
+          </>
+        ) : prefill.hasUnsupportedFilters ? (
           <>
             <KbnWarningCallout
               size="s"
@@ -786,12 +887,19 @@ export function CreateAlertFlyout({
                   helpText={thresholdHelp}
                   isInvalid={parsedThreshold === undefined}
                   error={
-                    parsedThreshold === undefined
-                      ? i18n.translate(
-                          'xpack.digitalExperience.alerts.createFlyout.thresholdInvalid',
-                          { defaultMessage: 'Enter a valid non-negative threshold.' }
-                        )
-                      : undefined
+                    parsedThreshold !== undefined
+                      ? undefined
+                      : isReleaseRegression
+                        ? i18n.translate(
+                            'xpack.digitalExperience.alerts.createFlyout.regressionThresholdErrorMessage',
+                            {
+                              defaultMessage: 'Enter an increase greater than 0%.',
+                            }
+                          )
+                        : i18n.translate(
+                            'xpack.digitalExperience.alerts.createFlyout.thresholdInvalid',
+                            { defaultMessage: 'Enter a valid non-negative threshold.' }
+                          )
                   }
                   fullWidth
                 >
@@ -847,23 +955,26 @@ export function CreateAlertFlyout({
               </EuiFlexItem>
             </EuiFlexGroup>
 
-            <EuiSpacer size="m" />
-
-            <EuiSwitch
-              label={i18n.translate(
-                'xpack.digitalExperience.alerts.createFlyout.customRecoveryToggle',
-                { defaultMessage: 'Custom recovery threshold' }
-              )}
-              checked={useCustomRecovery}
-              onChange={(event) => {
-                const enabled = event.target.checked;
-                setUseCustomRecovery(enabled);
-                if (enabled && recoveryThresholdInput === '') {
-                  setRecoveryThresholdInput(thresholdInput);
-                }
-              }}
-              data-test-subj="digitalExperienceAlertCustomRecoveryToggle"
-            />
+            {!isReleaseRegression && (
+              <>
+                <EuiSpacer size="m" />
+                <EuiSwitch
+                  label={i18n.translate(
+                    'xpack.digitalExperience.alerts.createFlyout.customRecoveryToggle',
+                    { defaultMessage: 'Custom recovery threshold' }
+                  )}
+                  checked={useCustomRecovery}
+                  onChange={(event) => {
+                    const enabled = event.target.checked;
+                    setUseCustomRecovery(enabled);
+                    if (enabled && recoveryThresholdInput === '') {
+                      setRecoveryThresholdInput(thresholdInput);
+                    }
+                  }}
+                  data-test-subj="digitalExperienceAlertCustomRecoveryToggle"
+                />
+              </>
+            )}
 
             {useCustomRecovery && (
               <>
@@ -904,99 +1015,134 @@ export function CreateAlertFlyout({
 
           <EuiSpacer size="l" />
 
-          <AlertFormSection
-            title={i18n.translate('xpack.digitalExperience.alerts.createFlyout.scheduleSection', {
-              defaultMessage: 'Schedule',
-            })}
-          >
-            <EuiFlexGroup gutterSize="m">
-              <EuiFlexItem>
-                <EuiFormRow
-                  label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.everyLabel', {
-                    defaultMessage: 'Check every',
-                  })}
-                  fullWidth
-                >
-                  <EuiSelect
-                    fullWidth
-                    data-test-subj="digitalExperienceAlertEverySelect"
-                    value={every}
-                    options={[...ALERT_EVERY_OPTIONS]}
-                    onChange={(event) => setEvery(event.target.value)}
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem>
-                <EuiFormRow
-                  label={i18n.translate(
-                    'xpack.digitalExperience.alerts.createFlyout.lookbackLabel',
-                    { defaultMessage: 'Lookback window' }
-                  )}
-                  isInvalid={isLookbackTooShort}
-                  error={
-                    isLookbackTooShort
-                      ? i18n.translate(
-                          'xpack.digitalExperience.alerts.createFlyout.lookbackTooShort',
-                          {
-                            defaultMessage:
-                              'Must be at least as long as the check interval, or some events are never evaluated.',
-                          }
-                        )
-                      : undefined
+          {isReleaseRegression ? (
+            <EuiText size="s">
+              <p>
+                <FormattedMessage
+                  id="xpack.digitalExperience.alerts.createFlyout.releaseScheduleDescription"
+                  defaultMessage="Every 15 minutes, the rule compares the newest release with its immediate predecessor. It uses 31 days of history to order releases by when they first appeared."
+                />
+              </p>
+              <p>
+                <FormattedMessage
+                  id="xpack.digitalExperience.alerts.createFlyout.releaseEligibilityDescription"
+                  defaultMessage="The newest release must first appear in the last 24 hours. During that time, each release needs at least {minSamples} sessions and a measured value. The previous value must be greater than zero."
+                  values={{ minSamples: parsedMinSamples }}
+                />
+              </p>
+            </EuiText>
+          ) : (
+            <>
+              <AlertFormSection
+                title={i18n.translate(
+                  'xpack.digitalExperience.alerts.createFlyout.scheduleSection',
+                  {
+                    defaultMessage: 'Schedule',
                   }
+                )}
+              >
+                <EuiFlexGroup gutterSize="m">
+                  <EuiFlexItem>
+                    <EuiFormRow
+                      label={i18n.translate(
+                        'xpack.digitalExperience.alerts.createFlyout.everyLabel',
+                        {
+                          defaultMessage: 'Check every',
+                        }
+                      )}
+                      fullWidth
+                    >
+                      <EuiSelect
+                        fullWidth
+                        data-test-subj="digitalExperienceAlertEverySelect"
+                        value={every}
+                        options={[...ALERT_EVERY_OPTIONS]}
+                        onChange={(event) => setEvery(event.target.value)}
+                      />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                  <EuiFlexItem>
+                    <EuiFormRow
+                      label={i18n.translate(
+                        'xpack.digitalExperience.alerts.createFlyout.lookbackLabel',
+                        { defaultMessage: 'Lookback window' }
+                      )}
+                      isInvalid={isLookbackTooShort}
+                      error={
+                        isLookbackTooShort
+                          ? i18n.translate(
+                              'xpack.digitalExperience.alerts.createFlyout.lookbackTooShort',
+                              {
+                                defaultMessage:
+                                  'Must be at least as long as the check interval, or some events are never evaluated.',
+                              }
+                            )
+                          : undefined
+                      }
+                      fullWidth
+                    >
+                      <EuiSelect
+                        fullWidth
+                        isInvalid={isLookbackTooShort}
+                        data-test-subj="digitalExperienceAlertLookbackSelect"
+                        value={lookback}
+                        options={[...ALERT_LOOKBACK_OPTIONS]}
+                        onChange={(event) => {
+                          if (isAlertLookback(event.target.value)) setLookback(event.target.value);
+                        }}
+                      />
+                    </EuiFormRow>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              </AlertFormSection>
+
+              <EuiSpacer size="l" />
+
+              <AlertFormSection
+                title={i18n.translate(
+                  'xpack.digitalExperience.alerts.createFlyout.groupingSection',
+                  {
+                    defaultMessage: 'Grouping',
+                  }
+                )}
+              >
+                <EuiFormRow
+                  helpText={i18n.translate(
+                    'xpack.digitalExperience.alerts.createFlyout.groupByHelp',
+                    {
+                      defaultMessage:
+                        'Alerts are always grouped by application. Select dimensions to get a separate alert per value.',
+                    }
+                  )}
                   fullWidth
                 >
-                  <EuiSelect
-                    fullWidth
-                    isInvalid={isLookbackTooShort}
-                    data-test-subj="digitalExperienceAlertLookbackSelect"
-                    value={lookback}
-                    options={[...ALERT_LOOKBACK_OPTIONS]}
-                    onChange={(event) => {
-                      if (isAlertLookback(event.target.value)) setLookback(event.target.value);
+                  <EuiButtonGroup
+                    type="multi"
+                    legend={i18n.translate(
+                      'xpack.digitalExperience.alerts.createFlyout.groupByLabel',
+                      {
+                        defaultMessage: 'Group alerts by',
+                      }
+                    )}
+                    options={ALERT_GROUP_BY_FIELDS.map((field) => ({
+                      id: field,
+                      label: getGroupByLabel(field, isMobile),
+                      'data-test-subj': `digitalExperienceAlertGroupBy-${field}`,
+                    }))}
+                    idToSelectedMap={groupByIdMap}
+                    onChange={(id) => {
+                      const field = id as AlertGroupByField;
+                      setGroupBy((current) =>
+                        current.includes(field)
+                          ? current.filter((item) => item !== field)
+                          : [...current, field]
+                      );
                     }}
                   />
                 </EuiFormRow>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </AlertFormSection>
-
-          <EuiSpacer size="l" />
-
-          <AlertFormSection
-            title={i18n.translate('xpack.digitalExperience.alerts.createFlyout.groupingSection', {
-              defaultMessage: 'Grouping',
-            })}
-          >
-            <EuiFormRow
-              helpText={i18n.translate('xpack.digitalExperience.alerts.createFlyout.groupByHelp', {
-                defaultMessage:
-                  'Alerts are always grouped by application. Select dimensions to get a separate alert per value.',
-              })}
-              fullWidth
-            >
-              <EuiButtonGroup
-                type="multi"
-                legend={i18n.translate('xpack.digitalExperience.alerts.createFlyout.groupByLabel', {
-                  defaultMessage: 'Group alerts by',
-                })}
-                options={ALERT_GROUP_BY_FIELDS.map((field) => ({
-                  id: field,
-                  label: getGroupByLabel(field, isMobile),
-                  'data-test-subj': `digitalExperienceAlertGroupBy-${field}`,
-                }))}
-                idToSelectedMap={groupByIdMap}
-                onChange={(id) => {
-                  const field = id as AlertGroupByField;
-                  setGroupBy((current) =>
-                    current.includes(field)
-                      ? current.filter((item) => item !== field)
-                      : [...current, field]
-                  );
-                }}
-              />
-            </EuiFormRow>
-          </AlertFormSection>
+              </AlertFormSection>
+            </>
+          )}
 
           <EuiSpacer size="l" />
 
@@ -1087,7 +1233,7 @@ export function CreateAlertFlyout({
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-              {alertingVTwo && (
+              {alertingVTwo && !isReleaseRegression && (
                 <EuiFlexItem grow={false}>
                   <EuiToolTip
                     content={i18n.translate(

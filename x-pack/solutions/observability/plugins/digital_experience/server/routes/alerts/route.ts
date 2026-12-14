@@ -41,6 +41,7 @@ import {
   MAX_ALERT_GROUPS,
   MAX_ALERT_PREVIEW_LOOKBACK,
   MOBILE_FREEZE_KINDS,
+  RELEASE_REGRESSION_METRICS,
   TRAFFIC_DROP_METRICS,
   durationToMs,
   getAlertTemplateComparison,
@@ -155,6 +156,15 @@ const webPreviewShape = () => ({
   filters: overviewFiltersSchema().optional(),
 });
 
+// Only the generated release query may scan beyond the user-selectable preview window.
+const releaseRegressionShape = () => ({
+  templateId: z.literal('release_regression'),
+  serviceName: serviceNameParam(),
+  environment: environmentParam().optional(),
+  metric: z.enum(RELEASE_REGRESSION_METRICS),
+  threshold: z.number().finite().positive().optional(),
+});
+
 // In code points, as the mobile filters take a release: a code point is one or two UTF-16 units.
 const releaseParam = () =>
   boundedString({ maxLength: MAX_RELEASE_LENGTH * 2 })
@@ -193,6 +203,7 @@ const alertRulePreviewBody = () =>
       templateId: z.literal('traffic_drop'),
       metric: z.enum(TRAFFIC_DROP_METRICS).optional(),
     }),
+    z.strictObject(releaseRegressionShape()),
     z.object({
       ...mobilePreviewShape(),
       templateId: z.literal('mobile_crash_free_sessions'),
@@ -206,15 +217,19 @@ const alertRulePreviewBody = () =>
     }),
   ]);
 
-const baseCreateShape = () => ({
-  ...basePreviewShape(),
+const createMetadataShape = () => ({
   name: displayName({ maxLength: MAX_NAME_LENGTH })
     .trim()
     .refine((value) => value.length > 0, { message: 'Name must not be blank' })
     .optional(),
-  recoveryThreshold: z.number().finite().nonnegative().optional(),
   routingTags: tagsSchema.optional(),
   enabled: z.boolean().optional(),
+});
+
+const baseCreateShape = () => ({
+  ...basePreviewShape(),
+  ...createMetadataShape(),
+  recoveryThreshold: z.number().finite().nonnegative().optional(),
 });
 
 const webCreateShape = () => ({
@@ -253,6 +268,10 @@ const createAlertRuleBody = () =>
         templateId: z.literal('traffic_drop'),
         metric: z.enum(TRAFFIC_DROP_METRICS).optional(),
       }),
+      z.strictObject({
+        ...releaseRegressionShape(),
+        ...createMetadataShape(),
+      }),
       z.object({
         ...mobileCreateShape(),
         templateId: z.literal('mobile_crash_free_sessions'),
@@ -268,7 +287,7 @@ const createAlertRuleBody = () =>
       }),
     ])
     .superRefine((data, ctx) => {
-      if (data.recoveryThreshold === undefined) {
+      if (data.templateId === 'release_regression' || data.recoveryThreshold === undefined) {
         return;
       }
       const defaults = getAlertTemplateDefaults(data.templateId, {
@@ -408,6 +427,7 @@ export const alertsRouteRepository = {
         esClient: elasticsearch.client.asCurrentUser,
         publicBaseUrl: (await getAlertsServices()).publicBaseUrl,
         request,
+        signal: getRequestAbortedSignal(request.events.aborted$),
         input: params.body,
       });
     },

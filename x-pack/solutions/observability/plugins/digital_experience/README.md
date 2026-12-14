@@ -105,6 +105,25 @@ DEX loads history to preview missing rules or identify mobile platforms when the
 range has no platform data. If the last seven days also have no platform data, DEX checks only
 crash-free sessions and reports that platform coverage is unknown.
 
+## Browser release regressions
+
+From **Alerts → Create alert**, select **Release regression** and choose p75 LCP, INP,
+CLS or JavaScript errors per page load. One rule follows new releases of the application.
+It checks each environment independently, even when all environments are selected.
+Overview filters don't apply. A regression rule doesn't replace a fixed-threshold recommendation.
+
+Every 15 minutes, the rule orders `service.version` values by first sighting in 31 days of
+local EDOT logs and traces. The newest version must have appeared within the last 24 hours.
+It compares that day's measurements with the immediate predecessor's over the same 24 hours.
+Both versions need at least 50 sessions after sampling adjustment, a measurement, and a
+nonzero baseline. A low-volume canary never causes an older pair to be evaluated instead.
+
+The default threshold is a **20% relative increase**, inclusive. For example, p75 LCP rising
+from 2,000 ms to 2,400 ms qualifies. The reason names both versions and values and links to
+the Overview for the measurement window. Missing measurements hold an active alert open.
+A valid non-breach, a newer release or the end of the 24-hour rollout window retires the
+alert. The query retains up to 200 versions per environment for pair identification.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with

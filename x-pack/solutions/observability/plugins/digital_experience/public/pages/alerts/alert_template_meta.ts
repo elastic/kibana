@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getEnvironmentLabel } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
 import {
   ALERT_LOOKBACKS,
@@ -12,6 +13,7 @@ import {
   type AlertTemplateId,
   type AlertWebVital,
   type MobileFreezeKind,
+  type ReleaseRegressionMetric,
   type TrafficDropMetric,
 } from '../../../common/types/alerts';
 
@@ -31,6 +33,7 @@ export const WEB_ALERT_TEMPLATES: readonly AlertTemplateId[] = [
   'js_error_rate',
   'error_group_spike',
   'traffic_drop',
+  'release_regression',
 ];
 
 export const MOBILE_ALERT_TEMPLATES: readonly AlertTemplateId[] = [
@@ -51,6 +54,12 @@ export const ALERT_TEMPLATE_LABELS: Readonly<Record<AlertTemplateId, string>> = 
   traffic_drop: i18n.translate('xpack.digitalExperience.alerts.template.trafficDrop', {
     defaultMessage: 'Traffic drop',
   }),
+  release_regression: i18n.translate(
+    'xpack.digitalExperience.alerts.template.releaseRegressionLabel',
+    {
+      defaultMessage: 'Release regression',
+    }
+  ),
   mobile_crash_free_sessions: i18n.translate(
     'xpack.digitalExperience.alerts.template.mobileCrashFreeSessions',
     { defaultMessage: 'Crash-free sessions' }
@@ -75,6 +84,13 @@ export const ALERT_TEMPLATE_DESCRIPTIONS: Readonly<Record<AlertTemplateId, strin
     defaultMessage:
       'Alert when sessions or page loads in the recent half of the lookback window fall below a floor.',
   }),
+  release_regression: i18n.translate(
+    'xpack.digitalExperience.alerts.template.releaseRegressionDescription',
+    {
+      defaultMessage:
+        'Alert when a Core Web Vital or JS errors per page load increase after a release.',
+    }
+  ),
   mobile_crash_free_sessions: i18n.translate(
     'xpack.digitalExperience.alerts.templateDescription.mobileCrashFreeSessions',
     {
@@ -109,7 +125,7 @@ export const getGroupByLabel = (field: AlertGroupByField, isMobile: boolean): st
   }
 };
 
-/** Label and tooltip of the sample floor, or `null` for templates that don't use one. */
+/** Label and tooltip for templates with a configurable sample floor. */
 export const getMinSamplesCopy = (
   templateId: AlertTemplateId,
   metric?: TrafficDropMetric
@@ -135,6 +151,7 @@ export const getMinSamplesCopy = (
         }),
       };
     case 'error_group_spike':
+    case 'release_regression':
       return null;
     case 'traffic_drop':
       return {
@@ -175,6 +192,7 @@ export const getMinSamplesCopy = (
 
 export const isPercentageTemplate = (templateId: AlertTemplateId): boolean =>
   templateId === 'js_error_rate' ||
+  templateId === 'release_regression' ||
   templateId === 'mobile_crash_free_sessions' ||
   templateId === 'mobile_freeze_rate';
 
@@ -191,7 +209,7 @@ export const getThresholdUnitLabel = ({
 }: {
   templateId: AlertTemplateId;
   vital?: AlertWebVital;
-  metric?: TrafficDropMetric;
+  metric?: TrafficDropMetric | ReleaseRegressionMetric;
 }): string => {
   if (templateId === 'web_vital') {
     return vital === 'cls' ? 'score' : 'ms';
@@ -212,6 +230,16 @@ export const getThresholdUnitLabel = ({
         defaultMessage: 'sessions',
       });
 };
+
+export const formatReleaseGroup = (group: Record<string, string>): string =>
+  i18n.translate('xpack.digitalExperience.alerts.preview.releasePairLabel', {
+    defaultMessage: '{environment}: {previous} → {current}',
+    values: {
+      environment: getEnvironmentLabel(group.environment),
+      previous: group.previous_version,
+      current: group.current_version,
+    },
+  });
 
 export const formatAlertValue = ({
   templateId,

@@ -7,7 +7,8 @@
 
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { I18nProvider } from '@kbn/i18n-react';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
@@ -154,6 +155,148 @@ describe('CreateAlertFlyout', () => {
       })
     );
     expect(addSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches to a release comparison without inheriting view filters or advanced settings', async () => {
+    await renderFlyout({
+      serviceName: 'otel-shop',
+      environment: 'production',
+      templateId: 'web_vital',
+      filters: { appVersion: [{ value: '1.0', exclude: false }] },
+      groupBy: ['page'],
+      hasUnsupportedFilters: true,
+    });
+    fireEvent.click(screen.getByTestId('digitalExperienceAlertCustomRecoveryToggle'));
+    fireEvent.click(screen.getByTestId('digitalExperienceAlertTemplateSelect'));
+    fireEvent.click(await screen.findByText('Release regression'));
+
+    const metric = screen.getByTestId('digitalExperienceAlertRegressionMetricSelect');
+    expect(metric).toHaveValue('lcp');
+    expect(
+      within(metric)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['p75 LCP', 'p75 INP', 'p75 CLS', 'JS errors per page load']);
+    expect(screen.queryByText('appVersion: 1.0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceAlertFiltersIgnored')).not.toBeInTheDocument();
+    expect(screen.getByText(/only in production/)).toBeInTheDocument();
+    expect(screen.getByText(/ignores the selected version/)).toBeInTheDocument();
+    expect(screen.getByText(/at least 50 sessions/)).toHaveTextContent(/last 24 hours/);
+    for (const control of [
+      'CustomRecoveryToggle',
+      'RecoveryThresholdInput',
+      'MinSamplesInput',
+      'EverySelect',
+      'LookbackSelect',
+      'GroupBy-page',
+      'EditAsEsql',
+    ]) {
+      expect(screen.queryByTestId(`digitalExperienceAlert${control}`)).not.toBeInTheDocument();
+    }
+
+    const threshold = screen.getByTestId('digitalExperienceAlertThresholdInput');
+    expect(threshold).toHaveValue(20);
+    expect(screen.getByText('Alert when the increase is at least')).toBeInTheDocument();
+    fireEvent.change(threshold, { target: { value: '0' } });
+    expect(screen.getByTestId('digitalExperienceAlertCreateSubmit')).toBeDisabled();
+    expect(screen.getByText('Enter an increase greater than 0%.')).toBeInTheDocument();
+    fireEvent.change(metric, { target: { value: 'js_error_rate' } });
+    fetch.mockResolvedValueOnce({ ...PREVIEW_RESPONSE, rows: [] });
+    fireEvent.change(threshold, { target: { value: '25' } });
+    const body = {
+      serviceName: 'otel-shop',
+      environment: 'production',
+      templateId: 'release_regression',
+      metric: 'js_error_rate',
+      threshold: 0.25,
+    };
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        'POST /internal/digital_experience/alerts/preview',
+        expect.objectContaining({ params: { body } })
+      )
+    );
+    fireEvent.click(screen.getByTestId('digitalExperienceAlertCreateSubmit'));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledWith('POST /internal/digital_experience/alerts', {
+      params: { body: { ...body, routingTags: ['digital-experience'] } },
+    });
+  });
+
+  it('previews each environment’s release pair and clears stale results on metric change', async () => {
+    const row = {
+      application: 'otel-shop',
+      groupValues: { environment: 'production', previous_version: '1.9', current_version: '1.10' },
+      value: 0.2,
+      samples: 50,
+      breaching: true,
+      sampleSessionIds: [],
+    };
+    fetch.mockResolvedValueOnce({
+      ...PREVIEW_RESPONSE,
+      comparison: 'gte',
+      lookback: '31d',
+      threshold: 0.2,
+      minSamples: 50,
+      rows: [
+        row,
+        {
+          ...row,
+          groupValues: { ...row.groupValues, environment: 'test' },
+          value: 0.1,
+          breaching: false,
+        },
+        {
+          ...row,
+          groupValues: { ...row.groupValues, environment: 'dev' },
+          value: null,
+          breaching: false,
+        },
+      ],
+    });
+    await renderFlyout({
+      serviceName: 'otel-shop',
+      environment: ENVIRONMENT_ALL_VALUE,
+      templateId: 'release_regression',
+    });
+    const table = await screen.findByTestId('digitalExperienceAlertPreviewTable');
+    expect(screen.getByText(/each environment separately/)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      'POST /internal/digital_experience/alerts/preview',
+      expect.objectContaining({
+        params: {
+          body: {
+            serviceName: 'otel-shop',
+            templateId: 'release_regression',
+            metric: 'lcp',
+            threshold: 0.2,
+          },
+        },
+      })
+    );
+    expect(table).toHaveTextContent('production: 1.9 → 1.10');
+    expect(table).toHaveTextContent('20.0%');
+    expect(table).toHaveTextContent('Lower session count');
+    expect(table).toHaveTextContent('Insufficient data');
+    expect(screen.getByText(/Worst recent: 20.0%/)).toBeInTheDocument();
+    expect(screen.getByText(/breaching \(last 24h\)/)).toBeInTheDocument();
+    fetch.mockResolvedValueOnce({ ...PREVIEW_RESPONSE, rows: [] });
+    fireEvent.change(screen.getByTestId('digitalExperienceAlertRegressionMetricSelect'), {
+      target: { value: 'inp' },
+    });
+    expect(table).not.toBeInTheDocument();
+    expect(await screen.findByText(/No eligible release pairs/)).toBeInTheDocument();
+  });
+
+  it('does not offer release regressions on mobile', async () => {
+    await renderFlyout({ serviceName: 'otel-android', isMobile: true });
+    fireEvent.click(screen.getByTestId('digitalExperienceAlertTemplateSelect'));
+    const freezeOption = await screen.findByTestId(
+      'digitalExperienceAlertTemplateOption-mobile_freeze_rate'
+    );
+    expect(screen.queryByText('Release regression')).not.toBeInTheDocument();
+    fireEvent.click(freezeOption);
+    expect(await screen.findByTestId('digitalExperienceAlertFreezeKindSelect')).toBeInTheDocument();
   });
 
   it('supports optional custom recovery threshold and validates its direction', async () => {
