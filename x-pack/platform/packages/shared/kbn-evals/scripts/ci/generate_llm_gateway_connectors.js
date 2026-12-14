@@ -76,8 +76,8 @@ function die(message) {
   process.exit(1);
 }
 
-function getArg(argv, name, envName) {
-  return argv[name] || (envName ? process.env[envName] : undefined);
+function getArg(argv, name) {
+  return argv[name];
 }
 
 function parseModelList(raw) {
@@ -291,7 +291,7 @@ async function main() {
   if (!baseUrl) {
     die('The LLM Gateway URL is not set: set llmGateway.baseUrl in the config.');
   }
-  const token = getArg(argv, 'token', 'LLM_GATEWAY_TOKEN');
+  const token = process.env.LLM_GATEWAY_TOKEN;
   if (!token) {
     die('The LLM Gateway token is not set: set LLM_GATEWAY_TOKEN.');
   }
