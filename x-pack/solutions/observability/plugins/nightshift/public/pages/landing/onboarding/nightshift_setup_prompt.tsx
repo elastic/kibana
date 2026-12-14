@@ -7,29 +7,22 @@
 
 import React from 'react';
 import { css } from '@emotion/react';
-import {
-  EuiButton,
-  EuiCode,
-  EuiEmptyPrompt,
-  EuiIllustration,
-  EuiLink,
-  EuiPanel,
-  useEuiTheme,
-} from '@elastic/eui';
-import { openSourceAi } from '@elastic/eui-illustrations';
+import { EuiButton, EuiCode, EuiLink, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { InvestigatorServiceAccountStatus } from '@kbn/nightshift-investigations-plugin/common';
 import { getNightshiftCapabilities, getNightshiftServiceAccountName } from '@kbn/nightshift-shared';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useSetUpNightshiftServiceAccount } from '../../../data/service_accounts/use_investigator_service_account';
+import { IntroBannerVideo } from './intro_banner_video';
 
 /** The accounts, roles and privileges `_enable` grants, until product docs exist. */
 export const NIGHTSHIFT_SERVICE_ACCOUNT_PRIVILEGES_HREF =
   'https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/nightshift_investigations/README.md#accounts-and-roles';
 
 /**
- * The one "Enable Elastic nightshift" step, shown until the space is set up: a single click binds
+ * The "Enable Elastic nightshift" step content, shown until the space is set up: the intro video
+ * pitches Nightshift above the setup copy, so it goes away with the first step. A single click binds
  * the space to its service accounts and installs the investigation agent. Nightshift runs as its
  * service account, so nothing else works before an admin does it. Enabling requires Nightshift
  * manage, the Manage engines sub-privilege and `manage_security`; everyone else sees why the
@@ -63,8 +56,8 @@ export const NightshiftSetupPrompt = ({
   ) : canEnable ? (
     <p>
       <FormattedMessage
-        id="xpack.nightshift.setup.adminBody"
-        defaultMessage="Grant the agent a {account} account with {privilegesLink}. It will perform investigations and actions on behalf of users in this space. You can revoke privileges anytime in settings."
+        id="xpack.nightshift.setup.adminDescription"
+        defaultMessage="Grant a {account} account with {privilegesLink}. It investigates and acts on behalf of users in this space — revoke anytime in settings."
         values={{
           account: <EuiCode>{account}</EuiCode>,
           privilegesLink: (
@@ -118,53 +111,53 @@ export const NightshiftSetupPrompt = ({
   );
 
   return (
-    <EuiPanel hasBorder paddingSize="none" data-test-subj="nightshiftSetupPrompt">
-      <EuiEmptyPrompt
-        layout="vertical"
-        color="transparent"
-        paddingSize="l"
+    <div data-test-subj="nightshiftSetupPrompt">
+      <div
         css={css`
-          max-width: none;
+          position: relative;
+          aspect-ratio: 16 / 9;
         `}
-        icon={
-          <EuiIllustration
-            type={openSourceAi}
-            alt=""
-            css={css`
-              max-inline-size: 160px;
-              margin-inline: auto;
-            `}
-          />
-        }
-        title={
-          <h2
-            css={css`
-              font-size: ${euiTheme.size.base};
-            `}
-          >
-            {i18n.translate('xpack.nightshift.setup.title', {
-              defaultMessage: 'One-time admin setup required for this space',
+      >
+        <IntroBannerVideo />
+      </div>
+      <div
+        css={css`
+          padding: ${euiTheme.size.xl};
+        `}
+      >
+        <EuiTitle size="s">
+          <h2>
+            {i18n.translate('xpack.nightshift.setup.introTitle', {
+              defaultMessage:
+                'Elastic nightshift AI SRE co-worker helps you detect, investigate and resolve problems faster',
             })}
           </h2>
-        }
-        titleSize="xs"
-        body={body}
-        actions={
-          <EuiButton
-            size="s"
-            fill
-            iconType={canEnable ? undefined : 'lock'}
-            isDisabled={!canEnable}
-            isLoading={setUp.isLoading}
-            onClick={() => setUp.mutate()}
-            data-test-subj="nightshiftSetUpServiceAccount"
-          >
-            {i18n.translate('xpack.nightshift.setup.enableButton', {
-              defaultMessage: 'Enable Elastic nightshift',
-            })}
-          </EuiButton>
-        }
-      />
-    </EuiPanel>
+        </EuiTitle>
+        <EuiText
+          size="s"
+          color="subdued"
+          css={css`
+            margin-top: ${euiTheme.size.s};
+          `}
+        >
+          {body}
+        </EuiText>
+        <EuiButton
+          fill
+          iconType={canEnable ? undefined : 'lock'}
+          isDisabled={!canEnable}
+          isLoading={setUp.isLoading}
+          onClick={() => setUp.mutate()}
+          css={css`
+            margin-top: ${euiTheme.size.l};
+          `}
+          data-test-subj="nightshiftSetUpServiceAccount"
+        >
+          {i18n.translate('xpack.nightshift.setup.enableButton', {
+            defaultMessage: 'Enable Elastic nightshift',
+          })}
+        </EuiButton>
+      </div>
+    </div>
   );
 };

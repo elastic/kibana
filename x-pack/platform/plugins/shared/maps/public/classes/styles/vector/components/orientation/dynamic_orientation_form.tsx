@@ -32,7 +32,7 @@ export function DynamicOrientationForm({
   const onFieldChange = ({ field }: { field: StyleField | null }) => {
     onDynamicStyleChange(styleProperty.getStyleName(), {
       ...styleOptions,
-      field: field ?? undefined,
+      field: field ? { name: field.name, origin: field.origin } : undefined,
     });
   };
 

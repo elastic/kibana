@@ -11,7 +11,7 @@ import { act, waitFor } from '@testing-library/react';
 
 import type { TestRenderer } from '../../../../../../../mock';
 import { createFleetTestRendererMock } from '../../../../../../../mock';
-import type { NewAgentPolicy, PackageInfo } from '../../../../../types';
+import type { AgentPolicy, NewAgentPolicy, PackageInfo } from '../../../../../types';
 import { SetupTechnology } from '../../../../../types';
 import { sendCreateAgentlessPolicy } from '../../../../../../../hooks/use_request/agentless_policy';
 import {
@@ -19,7 +19,12 @@ import {
   sendVerifyCloudConnectorIacKey,
 } from '../../../../../../../hooks/use_request/cloud_connector';
 
-import { sendBulkInstallPackages, sendGetPackagePolicies, useConfig } from '../../../../../hooks';
+import {
+  sendBulkInstallPackages,
+  sendCreateAgentPolicy,
+  sendGetPackagePolicies,
+  useConfig,
+} from '../../../../../hooks';
 import { SelectedPolicyTab } from '../../components';
 
 import {
@@ -67,6 +72,7 @@ jest.mock('../../../../../hooks', () => {
       .mockResolvedValue({ data: { isReady: true, missing_requirements: [] } }),
     useConfig: jest.fn(),
     sendBulkInstallPackages: jest.fn().mockResolvedValue({}),
+    sendCreateAgentPolicy: jest.fn(),
   };
 });
 
@@ -371,6 +377,32 @@ describe('useOnSubmit', () => {
         // Regression guard: the pre-existing allowlisted field still carries over.
         expect(packagePolicy.additional_datastreams_permissions).toEqual(['logs-test-*']);
       });
+    });
+
+    // `elasticsearch` is server-owned: the create API rejects it, so a copy must not send it back.
+    it('does not carry elasticsearch over from the copy source', async () => {
+      renderResult = testRenderer.renderHook(() =>
+        useOnSubmit({
+          agentCount: 0,
+          packageInfo,
+          withSysMonitoring: false,
+          selectedPolicyTab: SelectedPolicyTab.NEW,
+          newAgentPolicy: { name: 'test', namespace: '' },
+          queryParamsPolicyId: undefined,
+          hasFleetAddAgentsPrivileges: true,
+          setNewAgentPolicy: jest.fn(),
+          setSelectedPolicyTab: jest.fn(),
+          defaultPolicyData: {
+            name: 'copied-policy',
+            elasticsearch: { privileges: { cluster: ['monitor'] }, index_mode: 'time_series' },
+          },
+        })
+      );
+
+      await waitFor(() => {
+        expect(renderResult.result.current.packagePolicy.name).toBe('copied-policy');
+      });
+      expect(renderResult.result.current.packagePolicy.elasticsearch).toBeUndefined();
     });
   });
 
@@ -1836,5 +1868,98 @@ describe('createAgentPolicyIfNeeded', () => {
 
     expect(created).toBeUndefined();
     expect(sendBulkInstallPackages).not.toHaveBeenCalled();
+  });
+
+  describe('system monitoring', () => {
+    const newAgentPolicy = { name: 'Agent policy 1', namespace: 'default' } as NewAgentPolicy;
+
+    beforeEach(() => {
+      const response: Awaited<ReturnType<typeof sendCreateAgentPolicy>> = {
+        data: { item: { id: 'new-policy' } as AgentPolicy },
+        error: null,
+      };
+      jest.mocked(sendCreateAgentPolicy).mockResolvedValue(response);
+    });
+
+    it('pre-installs the system package', async () => {
+      await createAgentPolicyIfNeeded({
+        selectedPolicyTab: SelectedPolicyTab.NEW,
+        withSysMonitoring: true,
+        newAgentPolicy,
+        packagePolicy: { name: 'aws-1' } as never,
+        packageInfo: awsPackageInfo,
+      });
+
+      expect(sendBulkInstallPackages).toHaveBeenCalledWith([
+        { name: 'aws', version: '8.17.0' },
+        'system',
+      ]);
+      expect(sendCreateAgentPolicy).toHaveBeenCalledWith(newAgentPolicy, {
+        withSysMonitoring: true,
+      });
+    });
+
+    it('does not pre-install the system package with an OTLP data output', async () => {
+      await createAgentPolicyIfNeeded({
+        selectedPolicyTab: SelectedPolicyTab.NEW,
+        withSysMonitoring: true,
+        newAgentPolicy,
+        packagePolicy: { name: 'aws-1' } as never,
+        packageInfo: awsPackageInfo,
+        isOtlpDataOutput: true,
+      });
+
+      expect(sendBulkInstallPackages).toHaveBeenCalledWith([{ name: 'aws', version: '8.17.0' }]);
+      // agent policy creation installs the OTel host metrics package instead
+      expect(sendCreateAgentPolicy).toHaveBeenCalledWith(newAgentPolicy, {
+        withSysMonitoring: true,
+      });
+    });
+
+    it('does not add system monitoring when the integration is the system package', async () => {
+      await createAgentPolicyIfNeeded({
+        selectedPolicyTab: SelectedPolicyTab.NEW,
+        withSysMonitoring: true,
+        newAgentPolicy,
+        packagePolicy: { name: 'system-1', package: { name: 'system' } } as never,
+      });
+
+      expect(sendCreateAgentPolicy).toHaveBeenCalledWith(newAgentPolicy, {
+        withSysMonitoring: false,
+      });
+    });
+
+    it('does not add system monitoring when the integration is the OTel host metrics package with an OTLP data output', async () => {
+      await createAgentPolicyIfNeeded({
+        selectedPolicyTab: SelectedPolicyTab.NEW,
+        withSysMonitoring: true,
+        newAgentPolicy,
+        packagePolicy: {
+          name: 'hostmetrics_input_otel-1',
+          package: { name: 'hostmetrics_input_otel' },
+        } as never,
+        isOtlpDataOutput: true,
+      });
+
+      expect(sendCreateAgentPolicy).toHaveBeenCalledWith(newAgentPolicy, {
+        withSysMonitoring: false,
+      });
+    });
+
+    it('adds system monitoring when the integration is the OTel host metrics package with an Elasticsearch data output', async () => {
+      await createAgentPolicyIfNeeded({
+        selectedPolicyTab: SelectedPolicyTab.NEW,
+        withSysMonitoring: true,
+        newAgentPolicy,
+        packagePolicy: {
+          name: 'hostmetrics_input_otel-1',
+          package: { name: 'hostmetrics_input_otel' },
+        } as never,
+      });
+
+      expect(sendCreateAgentPolicy).toHaveBeenCalledWith(newAgentPolicy, {
+        withSysMonitoring: true,
+      });
+    });
   });
 });

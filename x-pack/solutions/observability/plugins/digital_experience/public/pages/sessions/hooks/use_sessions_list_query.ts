@@ -6,8 +6,11 @@
  */
 
 import { useCallback, useMemo } from 'react';
+import { useParams, type TypeOf } from '@kbn/typed-react-router-config';
+import type { OverviewFilterName, OverviewFilters } from '../../../../common/overview_filters';
 import { SESSIONS_LIST_DEFAULT_PER_PAGE, type SessionSortField } from '../../../../common/sessions';
 import { useDigitalExperienceParams } from '../../../hooks/use_digital_experience_params';
+import type { DigitalExperienceRoutes } from '../../../routes';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import type { DurationBucket, SessionsListUrlQuery } from '../../../utils/sessions_list_query';
 
@@ -21,6 +24,8 @@ const FILTER_KEYS = [
   'withJsErrors',
   'withFailedRequests',
   'withFrustration',
+  'withReplay',
+  'withoutUser',
   'frustrationTarget',
   'frustrationPage',
   'duration',
@@ -35,6 +40,8 @@ export interface SessionsListState {
   withJsErrors: boolean;
   withFailedRequests: boolean;
   withFrustration: boolean;
+  withReplay: boolean;
+  withoutUser: boolean;
   frustrationTarget?: string;
   frustrationPage?: string;
   duration?: DurationBucket;
@@ -54,6 +61,8 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   withJsErrors: query.withJsErrors ?? false,
   withFailedRequests: query.withFailedRequests ?? false,
   withFrustration: query.withFrustration ?? false,
+  withReplay: query.withReplay ?? false,
+  withoutUser: query.withoutUser ?? false,
   frustrationTarget: query.frustrationTarget,
   frustrationPage: query.frustrationPage,
   duration: query.duration,
@@ -98,4 +107,43 @@ export const useSessionsListQuery = () => {
   const hasActiveFilters = hasSessionsListFilters(state);
 
   return { state, update, setSearch, clearFilters, hasActiveFilters };
+};
+
+const ALERT_FILTER_KEYS = ['browser', 'os', 'country'] as const satisfies ReadonlyArray<
+  (typeof FILTER_KEYS)[number] & OverviewFilterName
+>;
+
+export interface SessionsAlertFilters {
+  filters: OverviewFilters;
+  /** The list is also narrowed by a search or filter that alert rules can't apply. */
+  hasUnsupportedFilters: boolean;
+}
+
+/**
+ * The sessions list's facets as alert filters, from the URL; none off the Sessions tab. Browser, OS
+ * and country hold the same values as the Overview filters of those names.
+ */
+export const useSessionsAlertFilters = (): SessionsAlertFilters => {
+  const params = useParams('/{serviceName}/sessions', true) as
+    | TypeOf<DigitalExperienceRoutes, '/{serviceName}/sessions'>
+    | undefined;
+  const query = params?.query;
+
+  return useMemo(() => {
+    if (!query) {
+      return { filters: {}, hasUnsupportedFilters: false };
+    }
+    const state = sessionsListStateOf(query);
+    const filters: OverviewFilters = {};
+    ALERT_FILTER_KEYS.forEach((key) => {
+      const value = state[key];
+      if (value) {
+        filters[key] = [{ value, exclude: false }];
+      }
+    });
+    const hasUnsupportedFilters = FILTER_KEYS.some(
+      (key) => !ALERT_FILTER_KEYS.some((alertKey) => alertKey === key) && Boolean(state[key])
+    );
+    return { filters, hasUnsupportedFilters };
+  }, [query]);
 };

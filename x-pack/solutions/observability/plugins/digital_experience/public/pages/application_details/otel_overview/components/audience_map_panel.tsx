@@ -6,9 +6,13 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import type { estypes } from '@elastic/elasticsearch';
 import { EuiButtonGroup, EuiFlexGroup, EuiFlexItem, EuiPagination, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { audienceMapQuery } from '../../../../../common/audience_map_esql';
+import {
+  audienceMapQuery,
+  audienceMapSummariesQuery,
+} from '../../../../../common/audience_map_esql';
 import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
 import type { Breakdowns } from '../../../../../common/types/usage';
@@ -17,6 +21,8 @@ import type { SessionsListUrlQuery } from '../../../../utils/sessions_list_query
 import { DataPanel } from '../../../../components/data_panel';
 import { LoadErrorPrompt } from '../../../../components/load_error_prompt';
 import { useEnvironment } from '../../../../hooks/use_environment';
+import { useIndices } from '../../../../hooks/use_indices';
+import { useProjectRouting } from '../../../../hooks/use_project_routing';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
@@ -130,8 +136,14 @@ export function AudienceMapPanel({
   sessionsHref,
   onSelectFilter,
   lastReloadRequestTime,
+  summariesQuery,
 }: {
   serviceName: string;
+  /**
+   * The session summaries the usage's breakdowns read, which the map reads too, so that both
+   * count the same sessions; `null` when they come from the events, as the map then does.
+   */
+  summariesQuery: estypes.QueryDslQueryContainer | null;
   /** The page loads per country, for the list. */
   countries: Breakdowns['countries'];
   /** The denominator of each country's share. */
@@ -153,6 +165,8 @@ export function AudienceMapPanel({
   lastReloadRequestTime?: number;
 }) {
   const { lens } = useKibanaServices();
+  const projectRouting = useProjectRouting();
+  const { indices, isLoading: isIndicesLoading } = useIndices();
   const { environment } = useEnvironment();
   const { filters } = useOverviewFilters();
   const { kuery } = useOverviewKuery();
@@ -173,10 +187,14 @@ export function AudienceMapPanel({
         audienceMapConfig({
           vital,
           title: chartTitle(vital),
-          query: audienceMapQuery(vital, { serviceName, environment, filters }),
+          ...(summariesQuery
+            ? { query: audienceMapSummariesQuery(vital, indices), scope: summariesQuery }
+            : {
+                query: audienceMapQuery(vital, { serviceName, environment, filters, indices }),
+              }),
         })
       ),
-    [vital, serviceName, environment, filters]
+    [vital, serviceName, environment, filters, summariesQuery, indices]
   );
   const query = useMemo(() => ({ language: 'kuery', query: kuery ?? '' }), [kuery]);
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
@@ -222,16 +240,20 @@ export function AudienceMapPanel({
           )}
         </EuiFlexGroup>
       }
-      isLoading={!isMap && isUsageLoading}
+      // The map waits for the usage too: it says whether the map reads the summaries or the events.
+      // And for the indices, so it never draws this cluster's data before the remote ones arrive.
+      isLoading={isUsageLoading || isIndicesLoading}
       isEmpty={isMap ? !hasMapData : !usageError && countries.length === 0}
       emptyMessage={isMap ? EMPTY_MESSAGE : LIST_EMPTY_MESSAGE}
       showInstrumentationDocs
       data-test-subj="digitalExperienceOverviewAudienceMap"
     >
       {isMap && EmbeddableComponent ? (
-        // Mounted anew for another vital: the embeddable keeps the title it was mounted with.
+        // Mounted anew for another vital or source: the embeddable keeps the title and filters it
+        // was mounted with.
         <EmbeddableComponent
-          key={vital}
+          projectRouting={projectRouting}
+          key={`${vital}-${summariesQuery ? 'summaries' : 'events'}`}
           id={`digitalExperienceOverviewAudienceMap-${vital}`}
           attributes={attributes}
           timeRange={timeRange}

@@ -30,13 +30,13 @@ Manual fallback: trigger the build from the Buildkite UI as described in
 
 From `$ARGUMENTS` and the conversation, extract:
 
-| Field    | Required | Maps to                                         | Default                                       |
-| -------- | -------- | ----------------------------------------------- | --------------------------------------------- |
-| Suite(s) | yes      | `EVAL_SUITE_ID` (comma-separated)               | ask                                           |
-| Model(s) | no       | `EVAL_MODEL_GROUPS` / `EVAL_INCLUDE_EIS_MODELS` | the supported LLM Gateway models (CI default) |
-| Judge    | no       | `EVAL_CONNECTOR_ID`                             | CI default judge                              |
-| Branch   | no       | `--branch` (branch or `refs/pull/<N>/head`)     | current branch (Step 3)                       |
-| Grep     | no       | `EVAL_GREP`                                     | none                                          |
+| Field    | Required | Maps to                                         | Default                            |
+| -------- | -------- | ----------------------------------------------- | ---------------------------------- |
+| Suite(s) | yes      | `EVAL_SUITE_ID` (comma-separated)               | ask                                |
+| Model(s) | no       | `EVAL_MODEL_GROUPS` / `EVAL_INCLUDE_EIS_MODELS` | suite default models (CI default)  |
+| Judge    | no       | `EVAL_CONNECTOR_ID`                             | CI default judge                   |
+| Branch   | no       | `--branch` (branch or `refs/pull/<N>/head`)     | current branch (Step 3)            |
+| Grep     | no       | `EVAL_GREP`                                     | none                               |
 
 ## Step 1: Check `bk` authentication
 
@@ -101,8 +101,10 @@ Three sources of models exist. Pick based on what the user asked for.
 
 ### Default: no model mentioned
 
-Omit `EVAL_MODEL_GROUPS` and all EIS flags. CI runs the suite against the supported LLM Gateway
-models, the ones in `llmGateway.models` of the vault config.
+Omit `EVAL_MODEL_GROUPS` and all EIS flags. CI runs the suite's `defaultModelGroups` from
+`.buildkite/pipelines/evals/evals.suites.json`. A suite without `defaultModelGroups` runs against
+the supported LLM Gateway models, the ones in `llmGateway.models` of the vault config. This is the
+safe default.
 
 ### EIS models
 
@@ -131,8 +133,9 @@ not generate EIS connectors and the run fails with "No connectors matched EVAL_M
 
 ### All models
 
-"all", "all models", "every model", "all EIS": set `EVAL_INCLUDE_EIS_MODELS=1` and omit
-`EVAL_MODEL_GROUPS`. CI runs the supported LLM Gateway models plus every EIS model.
+"all", "all models", "every model", "all EIS": set `EVAL_INCLUDE_EIS_MODELS=1` and
+`EVAL_MODEL_GROUPS=all`. CI runs the supported LLM Gateway models plus every EIS model, even on a
+suite with `defaultModelGroups`.
 
 ### LLM Gateway models
 

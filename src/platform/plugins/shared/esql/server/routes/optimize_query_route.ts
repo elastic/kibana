@@ -22,6 +22,7 @@ import {
   noConnectorResponse,
   toUsableQuery,
 } from './ai_route_utils';
+import { routeSecurity } from './route_security';
 
 const OptimizeQuerySchema = lazySchema(() =>
   z
@@ -113,14 +114,9 @@ export const registerOptimizeQueryRoute = (
           profileContext: schema.string({ maxLength: 60000 }),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
-    async (requestHandlerContext, request, response) => {
+    async (_requestHandlerContext, request, response) => {
       const logger = context.logger.get();
       // Subscribed before anything is awaited, so an abort while a connector is looked up is not missed.
       const signal = getRequestAbortedSignal(request.events.aborted$);

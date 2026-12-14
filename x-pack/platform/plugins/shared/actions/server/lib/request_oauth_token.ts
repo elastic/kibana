@@ -119,7 +119,7 @@ export async function requestOAuthToken<T>(
   });
 
   if (res.status >= 300 && res.status < 400) {
-    const message = `OAuth token endpoint returned a redirect (HTTP ${res.status}). Configure the token URL it redirects to.`;
+    const message = `OAuth token endpoint returned a redirect (HTTP ${res.status}). Token requests do not follow redirects, so the configured URL must reach the token endpoint without one.`;
     logger.warn(`${message} Token URL: ${getUrlWithoutCredentials(tokenUrl)}`);
     throw new Error(message);
   }

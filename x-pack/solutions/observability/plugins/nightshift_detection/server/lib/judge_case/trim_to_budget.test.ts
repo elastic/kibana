@@ -12,11 +12,7 @@ const found = (id: string, extra: Partial<CaseEvidence> = {}): CaseEvidence =>
   ({
     id,
     title: `title ${id}`,
-    query: `FROM ${id}`,
-    result: 'found',
-    rows: [{ text: 'x'.repeat(100) }],
-    rows_truncated: false,
-    cells_truncated: false,
+    query: `FROM ${id} ${'x'.repeat(100)}`,
     ...extra,
   }) as CaseEvidence;
 
@@ -63,15 +59,15 @@ describe('trimToBudget', () => {
     });
   });
 
-  it('keeps the dropped item’s id, title and earlier_episode, and no query', () => {
-    const member = found('E2', { earlier_episode: true });
+  it('keeps the dropped item’s id and title, and no query', () => {
+    const member = found('E2');
 
     const { evidence } = trimToBudget({
       evidence: [found('E1'), member],
       maxEvidenceChars: sum([found('E1')]),
     });
 
-    expect(evidence[1]).toEqual(dropped('E2', { earlier_episode: true }));
+    expect(evidence[1]).toEqual(dropped('E2'));
   });
 
   it('never drops E1: when it is over the limit alone, the budget says so', () => {

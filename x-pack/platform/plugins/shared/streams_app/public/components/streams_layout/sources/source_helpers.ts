@@ -109,7 +109,7 @@ export const resolveSourceCapabilities = ({
   } else if (type === 'es_prometheus_remote_write') {
     endpoint = elasticsearchUrl ? `${elasticsearchUrl}/_prometheus/api/v1/write` : undefined;
   } else if (type === 'async_bulk' && managedInputUrl) {
-    const sourceInputUrl = `${managedInputUrl}/inputs/elasticsearch/${sourceId}`;
+    const sourceInputUrl = `${managedInputUrl}/sources/elasticsearch/${sourceId}`;
     endpoint = `${sourceInputUrl}/_bulk`;
     // `<target>` is a literal placeholder for the fallback index.
     endpoints = [
@@ -117,7 +117,7 @@ export const resolveSourceCapabilities = ({
       { id: 'bulkTarget', url: `${sourceInputUrl}/<target>/_bulk` },
     ];
   } else if (type === 'otlp' && managedInputUrl) {
-    endpoint = `${managedInputUrl}/inputs/otlp/${sourceId}`;
+    endpoint = `${managedInputUrl}/sources/otlp/${sourceId}`;
     const selectedSignals =
       signals && signals.length > 0
         ? OTLP_ENDPOINT_SIGNALS.filter((signal) => signals.includes(signal))
@@ -131,7 +131,7 @@ export const resolveSourceCapabilities = ({
     managedInputUrl &&
     (isServerless || managedOtlpPrwEndpointEnabled)
   ) {
-    endpoint = `${managedInputUrl}/inputs/prometheus-remote-write/${sourceId}/api/v1/write`;
+    endpoint = `${managedInputUrl}/sources/prometheus-remote-write/${sourceId}/api/v1/write`;
   }
 
   if (endpoint && endpoints.length === 0) {

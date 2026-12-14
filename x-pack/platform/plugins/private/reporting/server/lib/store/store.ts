@@ -231,6 +231,8 @@ export class ReportingStore {
         attempts: document._source?.attempts,
         created_at: document._source?.created_at,
         created_by: document._source?.created_by,
+        created_by_id: document._source?.created_by_id,
+        created_by_api_key_id: document._source?.created_by_api_key_id,
         max_attempts: document._source?.max_attempts,
         meta: document._source?.meta,
         metrics: document._source?.metrics,

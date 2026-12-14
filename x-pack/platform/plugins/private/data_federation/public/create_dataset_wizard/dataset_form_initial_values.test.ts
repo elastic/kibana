@@ -5,11 +5,14 @@
  * 2.0.
  */
 
+import { getByteLength, isValidIndexName, MAX_INDEX_NAME_BYTES } from '../../common';
 import type { DataSetWithName } from '../../common/dataset_types';
 import {
+  cloneDataSetToFormValues,
   dataSetFromListItem,
   dataSetToFormValues,
   emptyDatasetFormValues,
+  getClonedDatasetName,
 } from './dataset_form_initial_values';
 
 describe('dataset_form_initial_values', () => {
@@ -31,6 +34,7 @@ describe('dataset_form_initial_values', () => {
       errorModeIsValid: true,
       schemaResolutionIsValid: true,
       unmanagedSettings: {},
+      fileExclusionsExplicitlyEmpty: false,
     });
     expect(values.settings.format).toBe('');
     expect(values.settings.error_mode).toBe('');
@@ -131,5 +135,102 @@ describe('dataset_form_initial_values', () => {
     expect(result.settings.schema_resolution).toBe('union_by_name');
     expect(result.settings.partition_path).toBe('/year={year}/');
     expect(result.settings.file_exclusions).toEqual(['**/tmp/**']);
+    expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(false);
+  });
+
+  it.each([
+    ['an explicit empty list', { file_exclusions: [] }, true],
+    ['an omitted setting', { format: 'csv' as const }, false],
+    ['missing settings', undefined, false],
+  ])('flags file_exclusions as explicitly empty only for %s', (_label, settings, expected) => {
+    const result = dataSetToFormValues({
+      name: 'id',
+      data_source: 'source',
+      resource: 'r',
+      settings,
+    });
+
+    expect(result.settings.file_exclusions).toEqual([]);
+    expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(expected);
+  });
+
+  describe('getClonedDatasetName', () => {
+    it('appends "-copy" to a short name unchanged', () => {
+      expect(getClonedDatasetName('logs')).toBe('logs-copy');
+    });
+
+    it('shortens a 255-byte name so the copy name fits within the limit', () => {
+      const name = 'a'.repeat(MAX_INDEX_NAME_BYTES);
+      const cloned = getClonedDatasetName(name);
+
+      expect(cloned).toBe(`${'a'.repeat(MAX_INDEX_NAME_BYTES - 5)}-copy`);
+      expect(isValidIndexName(cloned)).toBe(true);
+    });
+
+    it('shortens a multibyte name on character boundaries', () => {
+      // '日' is 3 bytes and '😀' is 4 bytes (a surrogate pair) in UTF-8. The 247-byte prefix
+      // leaves 3 bytes before the suffix: room for a lone surrogate, but not the whole emoji.
+      const prefix = `${'日'.repeat(82)}a`;
+      expect(getByteLength(prefix)).toBe(247);
+      const name = `${prefix}😀`;
+
+      const cloned = getClonedDatasetName(name);
+
+      expect(cloned).toBe(`${prefix}-copy`);
+      expect(getByteLength(cloned)).toBeLessThanOrEqual(MAX_INDEX_NAME_BYTES);
+      expect(isValidIndexName(cloned)).toBe(true);
+    });
+  });
+
+  describe('WHEN a saved mapping has no path', () => {
+    const data: DataSetWithName = {
+      name: 'logs',
+      data_source: 'source',
+      resource: 'r',
+      mappings: {
+        properties: {
+          '@timestamp': { type: 'date' },
+          message: { type: 'keyword' },
+        },
+      },
+    };
+
+    it('uses the field name as the implicit source path of @timestamp', () => {
+      const { fields } = cloneDataSetToFormValues(data).mappings;
+
+      expect(fields.find(({ name }) => name === '@timestamp')?.path).toBe('@timestamp');
+    });
+
+    it('leaves the optional source path of other fields empty', () => {
+      const { fields } = dataSetToFormValues(data).mappings;
+
+      expect(fields.find(({ name }) => name === 'message')?.path).toBe('');
+    });
+  });
+
+  it('keeps an explicit empty file_exclusions when copying a dataset', () => {
+    const result = cloneDataSetToFormValues({
+      name: 'logs',
+      data_source: 'source',
+      resource: 'r',
+      settings: { file_exclusions: [] },
+    });
+
+    expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(true);
+  });
+
+  it('copies a dataset to form values with "-copy" appended to the name', () => {
+    const data: DataSetWithName = {
+      name: 'logs',
+      data_source: 'source',
+      resource: 'r',
+      description: 'desc',
+      settings: { format: 'csv', delimiter: ';', target_split_size: '64mb' },
+    };
+
+    expect(cloneDataSetToFormValues(data)).toEqual({
+      ...dataSetToFormValues(data),
+      name: 'logs-copy',
+    });
   });
 });

@@ -907,7 +907,33 @@ describe('WorkflowsService (facade)', () => {
             respondedBy: expect.any(String),
             respondedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
           }),
-          'default'
+          'default',
+          undefined
+        );
+      } finally {
+        markSpy.mockRestore();
+      }
+    });
+
+    it('forwards the refresh option to the query service', async () => {
+      const markSpy = jest
+        .spyOn(WorkflowExecutionQueryService.prototype, 'markStepAsResponded')
+        .mockResolvedValue(claim);
+      try {
+        const service = await buildService();
+        const request = { headers: {} } as unknown as Parameters<
+          typeof service.markStepAsResponded
+        >[2];
+        await service.markStepAsResponded('step-exec-1', 'run-1', request, 'proposals', 'default', {
+          refreshImmediately: true,
+        });
+
+        expect(markSpy).toHaveBeenCalledWith(
+          'step-exec-1',
+          'run-1',
+          expect.objectContaining({ channel: 'proposals' }),
+          'default',
+          { refreshImmediately: true }
         );
       } finally {
         markSpy.mockRestore();

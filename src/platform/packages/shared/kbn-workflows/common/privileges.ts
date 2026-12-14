@@ -88,4 +88,5 @@ export enum WorkflowsManagementUiActions {
   readManagedExecution = 'readManagedWorkflowExecution',
   cancelExecution = 'cancelWorkflowExecution',
   managePages = 'manageWorkflowPages',
+  manageSecrets = 'manageWorkflowSecrets',
 }

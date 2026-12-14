@@ -12,6 +12,7 @@ import type {
   ConversationRound,
   ConversationRoundStep,
   ConversationAttachmentSummary,
+  ConversationListResult,
   ConversationWithoutRounds,
   CurrentUser,
   ToolResult,
@@ -35,10 +36,13 @@ import {
   isLegacyTodosStep,
   isTimelineEvent,
   normalizeConversationAccessControl,
+  createInternalError,
 } from '@kbn/agent-builder-common';
 import { TimelineEventType } from '@kbn/agent-builder-common/chat/timeline_events';
+import { isThread } from '@kbn/agent-builder-common';
 import { isInternalTool } from '@kbn/agent-builder-common/tools';
 import { getToolResultId } from '@kbn/agent-builder-server';
+import { MAX_RESULT_WINDOW } from '../../../../common/constants';
 import type { ExecutionPeek } from '../../execution/persistence';
 import type {
   ConversationPermissions,
@@ -333,10 +337,8 @@ const withPermissions = <T extends ConversationWithoutRounds>({
     permissions: {
       rename: hasConversationRenameAccess({ conversation, user }),
       delete: hasConversationDeleteAccess({ conversation, user }),
-      update_access_control: hasConversationUpdateAccessControlAccess({
-        conversation,
-        user,
-      }),
+      update_access_control:
+        !isThread(conversation) && hasConversationUpdateAccessControlAccess({ conversation, user }),
     },
   };
 };
@@ -430,6 +432,48 @@ export const toResponseConversationWithoutRounds = ({
   return withPermissions({ conversation, user });
 };
 
+interface ConversationListEsResponse {
+  hits: {
+    total?: number | { value: number };
+    hits: Array<Partial<Document>>;
+  };
+}
+
+/** Maps a list or search response to `{ results, total }`. */
+export const toConversationListResult = ({
+  response,
+  user,
+  resolveTemplate,
+}: {
+  response: ConversationListEsResponse;
+  user: CurrentUser;
+  resolveTemplate: ConversationTemplateResolver;
+}): ConversationListResult => {
+  const hitsTotal = response.hits.total;
+  const total = Math.min(
+    typeof hitsTotal === 'number' ? hitsTotal : (hitsTotal?.value ?? 0),
+    MAX_RESULT_WINDOW
+  );
+
+  const results = response.hits.hits.map((hit) => {
+    if (!isConversationDocument(hit)) {
+      throw createInternalError('Conversation list search returned an incomplete hit');
+    }
+
+    return toResponseConversationWithoutRounds({ document: hit, user, resolveTemplate });
+  });
+
+  return { results, total };
+};
+
+/** Threads store no access control: their parent's decides. */
+const accessControlToEs = (
+  conversation: Pick<Conversation, 'access_control' | 'parent_conversation'>
+): Pick<ConversationProperties, 'access_control'> =>
+  isThread(conversation)
+    ? {}
+    : { access_control: normalizeConversationAccessControl(conversation.access_control) };
+
 export const toEs = (
   conversation: NormalizedConversation,
   space: string
@@ -458,7 +502,7 @@ export const toEs = (
     pinned: undefined,
     pinned_by: conversation.pinned_by ?? [],
     read_only: conversation.read_only,
-    access_control: normalizeConversationAccessControl(conversation.access_control),
+    ...accessControlToEs(conversation),
     ...(conversation.origin ? { origin: conversation.origin } : {}),
     ...(conversation.workspace_id ? { workspace_id: conversation.workspace_id } : {}),
     ...(conversation.parent_conversation
@@ -594,7 +638,7 @@ export const createRequestToEs = ({
     read_by: [],
     pinned_by: [],
     read_only: conversation.read_only ?? false,
-    access_control: normalizeConversationAccessControl(conversation.access_control),
+    ...accessControlToEs(conversation),
     ...(conversation.origin ? { origin: conversation.origin } : {}),
     ...(conversation.workspace_id ? { workspace_id: conversation.workspace_id } : {}),
     // Cast metadata to storage type — see note in toEs.
