@@ -145,6 +145,16 @@ export const responseActionStepOutputSchema = lazySchema(() =>
   })
 );
 
+/** Extends per-host output results with fields reported by a specific response action. */
+export const buildResponseActionStepOutputSchemaWithResultFields = <T extends z.ZodRawShape>(
+  resultShape: T
+) =>
+  responseActionStepOutputSchema.extend({
+    results: z
+      .array(responseActionStepEndpointResultSchema.extend(resultShape))
+      .max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE),
+  });
+
 export type ResponseActionStepEndpointResult = z.infer<
   typeof responseActionStepEndpointResultSchema
 >;

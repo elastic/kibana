@@ -6,6 +6,7 @@
  */
 
 import type { z } from '@kbn/zod/v4';
+import { processResultFieldsShape } from './process_target';
 import {
   RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES,
   RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES,
@@ -14,6 +15,7 @@ import {
 } from './constants';
 import {
   buildResponseActionStepCommonInputSchema,
+  buildResponseActionStepOutputSchemaWithResultFields,
   responseActionStepOutputSchema,
   waitTimeoutErrorMessage,
 } from './schemas';
@@ -127,6 +129,24 @@ describe('response action step schemas', () => {
         { endpoint_id: 'b', agent_type: 'endpoint', status: 'dropped' },
       ],
     };
+
+    it('should extend per-host results without changing the common output schema', () => {
+      const extended =
+        buildResponseActionStepOutputSchemaWithResultFields(processResultFieldsShape);
+      const result = { ...output.results[0], pid: 42, entity_id: 'e-42', command: '/bin/x' };
+      const withFields = { ...output, results: [result, output.results[1]] };
+      expect(extended.parse(withFields)).toEqual(withFields);
+      expect(responseActionStepOutputSchema.parse(withFields).results[0]).toEqual(
+        output.results[0]
+      );
+      expect(extended.safeParse({ ...output, results: [{ ...result, pid: 0 }] }).success).toBe(
+        false
+      );
+      expect(
+        extended.safeParse({ ...output, results: Array.from({ length: 251 }, () => result) })
+          .success
+      ).toBe(false);
+    });
 
     it('should parse a full output', () => {
       expect(responseActionStepOutputSchema.safeParse(output).success).toBe(true);
