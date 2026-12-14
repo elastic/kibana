@@ -67,6 +67,27 @@ describe('processVersionedRouter', () => {
     );
   });
 
+  it('adds x-space-agnostic only to space agnostic routes', async () => {
+    const spaceAgnosticRoute = createTestRoute();
+    spaceAgnosticRoute.options.spaceAgnostic = true;
+
+    const spaceAgnosticResult = await processVersionedRouter({
+      appRouter: { getRoutes: () => [spaceAgnosticRoute] } as unknown as CoreVersionedRouter,
+      converter: new OasConverter(),
+      getOpId: createOpIdGenerator(),
+      filters: { version: '2023-10-31', access: 'public' },
+    });
+    expect(spaceAgnosticResult.paths['/foo']?.get).toHaveProperty('x-space-agnostic', true);
+
+    const spaceAwareResult = await processVersionedRouter({
+      appRouter: { getRoutes: () => [createTestRoute()] } as unknown as CoreVersionedRouter,
+      converter: new OasConverter(),
+      getOpId: createOpIdGenerator(),
+      filters: { version: '2023-10-31', access: 'public' },
+    });
+    expect(spaceAwareResult.paths['/foo']?.get).not.toHaveProperty('x-space-agnostic');
+  });
+
   it('calls setXState with correct arguments', async () => {
     const testRouter = { getRoutes: () => [createTestRoute()] } as unknown as CoreVersionedRouter;
     await processVersionedRouter({

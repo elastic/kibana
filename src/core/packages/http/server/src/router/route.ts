@@ -506,6 +506,18 @@ export interface RouteConfigOptions<Method extends RouteMethod> {
   discontinued?: string;
 
   /**
+   * Set to `true` if this route ignores the space in the URL (`/s/{spaceId}`).
+   * A space agnostic route behaves the same whether or not it is called with a
+   * space prefix, for example because it manages global resources.
+   *
+   * Routes are assumed to be space aware when this is not set.
+   *
+   * @remarks This will be surfaced in OAS documentation as `x-space-agnostic`.
+   * @default false
+   */
+  spaceAgnostic?: boolean;
+
+  /**
    * Whether this endpoint is being used to serve generated or static HTTP resources
    * like JS, CSS or HTML. _Do not set to `true` for HTTP APIs._
    *

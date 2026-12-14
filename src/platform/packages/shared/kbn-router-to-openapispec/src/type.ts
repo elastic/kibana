@@ -54,6 +54,8 @@ export interface OpenAPIConverter {
 export type CustomOperationObject = OpenAPIV3.OperationObject<{
   // Custom OpenAPI from ES API spec based on @availability
   'x-state'?: string;
+  // Set when the route ignores the `/s/{spaceId}` URL prefix
+  'x-space-agnostic'?: boolean;
 }>;
 
 export type InternalRouterRoute = ReturnType<Router['getRoutes']>[0];

@@ -107,7 +107,7 @@ describe('processRouter', () => {
       {
         method: 'get',
         path: '/bar',
-        options: { access: 'public' },
+        options: { access: 'public', spaceAgnostic: true },
         handler: jest.fn(),
         validationSchemas: { request: { body: schema.object({}) } },
       },
@@ -205,6 +205,21 @@ describe('processRouter', () => {
     expect(result.paths['/quux']?.post?.description).toEqual(
       'This a test route description.<br/><br/>[Required authorization] Route required privileges: (manage_spaces AND taskmanager) AND (console OR devtools).'
     );
+  });
+
+  it('adds x-space-agnostic only to space agnostic routes', async () => {
+    const result = await processRouter({
+      appRouter: testRouter,
+      converter: new OasConverter(),
+      getOpId: createOpIdGenerator(),
+      filters: {
+        version: '2023-10-31',
+        access: 'public',
+      },
+    });
+
+    expect(result.paths['/bar']?.get).toHaveProperty('x-space-agnostic', true);
+    expect(result.paths['/baz']?.get).not.toHaveProperty('x-space-agnostic');
   });
 
   it('calls setXState with correct arguments', async () => {

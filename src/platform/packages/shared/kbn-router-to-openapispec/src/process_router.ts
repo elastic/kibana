@@ -89,6 +89,7 @@ export const processRouter = async ({
         ...(description ? { description } : {}),
         ...(hasDeprecations ? { deprecated: true } : {}),
         ...(route.options.discontinued ? { 'x-discontinued': route.options.discontinued } : {}),
+        ...(route.options.spaceAgnostic ? { 'x-space-agnostic': true } : {}),
         requestBody: !!validationSchemas?.body
           ? {
               content: {
