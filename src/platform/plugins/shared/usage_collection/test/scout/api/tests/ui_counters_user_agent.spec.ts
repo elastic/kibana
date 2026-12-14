@@ -49,16 +49,22 @@ apiTest.describe('UI counters API: User-Agent reports', { tag: tags.deploymentAg
     expect(response).toHaveStatusCode(200);
     expect(response.body).toMatchObject({ status: 'ok' });
 
-    // The ID contains the day in the server's timezone, which may be the local one or UTC
-    const now = new Date();
-    const candidateIds = [...new Set([toDayDate(now), toDayDate(now, { utc: true })])].map(
-      (dayDate) => `${domainId}:${userAgent}:${METRIC_TYPE.USER_AGENT}:ui:${dayDate}`
-    );
+    // The ID contains the day of the flush in the server's timezone, which may be the local one
+    // or UTC, and the flush may happen after midnight
+    const candidateDayDates = new Set<string>();
+    const getCandidateIds = () => {
+      const now = new Date();
+      candidateDayDates.add(toDayDate(now)).add(toDayDate(now, { utc: true }));
+      return [...candidateDayDates].map(
+        (dayDate) => `${domainId}:${userAgent}:${METRIC_TYPE.USER_AGENT}:ui:${dayDate}`
+      );
+    };
+    getCandidateIds();
 
     await expect
       .poll(
         async () => {
-          for (const id of candidateIds) {
+          for (const id of getCandidateIds()) {
             try {
               const { attributes } = await kbnClient.savedObjects.get<{ count: number }>({
                 type: USAGE_COUNTER_SAVED_OBJECT_TYPE,
