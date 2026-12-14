@@ -122,7 +122,9 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
           hasMoreErrors={response?.hasMoreErrors}
           histogramRange={response?.histogramRange}
           isLoading={isLoading}
-          alertContext={{ serviceName, environment, filters: errorFilters }}
+          serviceName={serviceName}
+          environment={environment}
+          filters={errorFilters}
         />
       )}
     </>

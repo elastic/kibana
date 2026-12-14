@@ -68,8 +68,9 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
   COPY_ERROR_LINK: 'copyErrorLink',
-  /** The user opens a session's replay from the sessions list. */
+  SELECT_TAB: 'selectTab',
   PLAY_REPLAY: 'playReplay',
+  HIDE_REPLAY: 'hideReplay',
   /** The user jumps from the session timeline to one of its page visits. */
   SELECT_PAGE_VISIT: 'selectPageVisit',
   /** The user opens or closes a page visit of a session's journey. */
@@ -211,7 +212,10 @@ export const ERRORS_EBT_ELEMENTS = {
   SAMPLE_SESSION: 'errorsSampleSession',
   RETRY_DETAILS: 'errorsRetryDetails',
   RETRY_OCCURRENCE: 'errorsRetryOccurrence',
+  OVERVIEW_TAB: 'errorsOverviewTab',
+  OCCURRENCES_TAB: 'errorsOccurrencesTab',
   OCCURRENCE_STEP: 'errorsOccurrenceStep',
+  OCCURRENCE_REPLAY: 'errorsOccurrenceReplay',
   OCCURRENCE_TRACE: 'errorsOccurrenceTrace',
   OCCURRENCE_SESSION: 'errorsOccurrenceSession',
   COPY_LINK: 'errorsCopyLink',

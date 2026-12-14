@@ -22,14 +22,18 @@ describe(APPLICATION_ERROR_DETAILS_ENDPOINT, () => {
     });
   });
 
-  it.each([undefined, '', fingerprint.slice(1), `${fingerprint}0`, 'z'.repeat(64)])(
-    'rejects an invalid fingerprint: %s',
-    (value) => {
-      expect(route.params.safeParse({ path: { ...path, fingerprint: value }, query }).success).toBe(
-        false
-      );
-    }
-  );
+  it.each([
+    undefined,
+    '',
+    fingerprint.slice(1),
+    `${fingerprint}0`,
+    'z'.repeat(64),
+    fingerprint.toUpperCase(),
+  ])('rejects an invalid fingerprint: %s', (value) => {
+    expect(route.params.safeParse({ path: { ...path, fingerprint: value }, query }).success).toBe(
+      false
+    );
+  });
 
   it('accepts the Errors tab filters but not URL text or a reversed range', () => {
     const page = [{ value: '/checkout', exclude: false }];

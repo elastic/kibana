@@ -139,6 +139,20 @@ describe('jsErrorImpactQuery', () => {
     );
   });
 
+  it('fingerprints only exceptions and collapses repeated stacks only for the group totals', () => {
+    const [beforeFork, branches] = query.split(' | FORK ');
+    expect(beforeFork).not.toMatch(/stack_body|SHA256/);
+    expect(
+      branches.match(/WHERE event_name == "exception" \| EVAL stored_fingerprint/g)
+    ).toHaveLength(2);
+    expect(branches).toContain(
+      'STATS BY `exception.type`, stored_fingerprint, stack_body, no_frames_message, is_current | EVAL stack_outline = REPLACE(stack_body,'
+    );
+    expect(branches.indexOf('COUNT_DISTINCT(session_id)')).toBeLessThan(
+      branches.indexOf('STATS BY `exception.type`')
+    );
+  });
+
   it('counts distinct observed sessions across navigation and errors, bucketing only current errors', () => {
     expect(query).toContain(
       'event_name IN ("exception", "browser.navigation", "browser.navigation_timing")'

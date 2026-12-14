@@ -359,6 +359,7 @@ describe('ErrorsTab', () => {
     mockSearch({ kuery: 'service.version: "1.2.0"' });
     render(<ErrorsTab serviceName="shop" />, { wrapper: Providers });
     fireEvent.click(await screen.findByTestId('digitalExperienceError'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Group overview' }));
     expect(fetch).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole('tab', { name: 'Occurrences' }));
     expect(await screen.findByText('#pay')).toBeVisible();
@@ -387,6 +388,12 @@ describe('ErrorsTab', () => {
         },
       })
     );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Group overview' }));
+    expect(screen.getByText('Chrome')).not.toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Occurrences' }));
+    expect(screen.getByText('Chrome')).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it('shows the error with a retry that loads the errors again', async () => {

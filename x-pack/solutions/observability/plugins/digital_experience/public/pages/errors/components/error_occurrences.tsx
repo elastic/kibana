@@ -236,10 +236,12 @@ function OccurrenceLinks({
 }
 
 export function ErrorOccurrences({
+  isActive,
   serviceName,
   fingerprint,
   range,
 }: {
+  isActive: boolean;
   serviceName: string;
   fingerprint: string;
   range: ApplicationErrorsResponse['histogramRange'];
@@ -344,7 +346,7 @@ export function ErrorOccurrences({
             breadcrumbs={response.breadcrumbs}
             contextUnavailable={response.contextUnavailable}
           />
-          {response.replay && occurrence.sessionId && (
+          {isActive && response.replay && occurrence.sessionId && (
             <>
               <EuiSpacer size="m" />
               <ErrorReplay

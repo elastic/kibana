@@ -30,9 +30,6 @@ describe(APPLICATION_ERROR_OCCURRENCE_ENDPOINT, () => {
       filters: encodeOverviewFilters({ pageUrl: page }),
     };
     expect(route.params.parse({ path, query: filtered })).toEqual({ path, query: filtered });
-    expect(route.params.safeParse({ path: { ...path, fingerprint: 'bad' }, query }).success).toBe(
-      false
-    );
     expect(
       route.params.safeParse({
         path,
@@ -43,6 +40,13 @@ describe(APPLICATION_ERROR_OCCURRENCE_ENDPOINT, () => {
       false
     );
   });
+
+  it.each(['bad', path.fingerprint.toUpperCase()])(
+    'rejects invalid fingerprint %s',
+    (fingerprint) => {
+      expect(route.params.safeParse({ path: { ...path, fingerprint }, query }).success).toBe(false);
+    }
+  );
 
   it.each([
     { direction: undefined },

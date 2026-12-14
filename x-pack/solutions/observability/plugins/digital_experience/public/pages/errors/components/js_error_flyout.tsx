@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   EuiBadge,
   EuiButtonEmpty,
@@ -16,7 +16,8 @@ import {
   EuiFlyoutBody,
   EuiFlyoutHeader,
   EuiSpacer,
-  EuiTabbedContent,
+  EuiTab,
+  EuiTabs,
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -127,6 +128,11 @@ export function JsErrorFlyout({
 }) {
   const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
   const titleId = useGeneratedHtmlId({ prefix: 'digitalExperienceJsErrorFlyoutTitle' });
+  // Mount occurrences only on first visit, then preserve the cursor and both responses.
+  const [tab, setTab] = useState<'overview' | 'occurrences'>();
+  const showOccurrences = tab === 'occurrences';
+  const overviewId = `${titleId}-overview`;
+  const occurrencesId = `${titleId}-occurrences`;
   const { type, count, firstSeen, lastSeen, sessions, previousCount } = error;
   const message = range ? error.message?.trim() || undefined : undefined;
   const details = [
@@ -216,37 +222,62 @@ export function JsErrorFlyout({
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         {serviceName && range ? (
-          <EuiTabbedContent
-            size="s"
-            tabs={[
-              {
-                id: 'impact',
-                name: i18n.translate('xpack.digitalExperience.errors.flyout.impact', {
+          <>
+            <EuiTabs size="s">
+              <EuiTab
+                id={overviewId}
+                aria-controls={`${overviewId}-panel`}
+                isSelected={!showOccurrences}
+                onClick={() => {
+                  if (showOccurrences) setTab('overview');
+                }}
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_TAB,
+                  element: ERRORS_EBT_ELEMENTS.OVERVIEW_TAB,
+                })}
+              >
+                {i18n.translate('xpack.digitalExperience.errors.flyout.impact', {
                   defaultMessage: 'Group overview',
-                }),
-                content: (
-                  <>
-                    <EuiSpacer size="m" />
-                    {overview}
-                  </>
-                ),
-              },
-              {
-                id: 'occurrences',
-                name: OCCURRENCES_LABEL,
-                content: (
-                  <>
-                    <EuiSpacer size="m" />
-                    <ErrorOccurrences
-                      serviceName={serviceName}
-                      fingerprint={error.fingerprint}
-                      range={range}
-                    />
-                  </>
-                ),
-              },
-            ]}
-          />
+                })}
+              </EuiTab>
+              <EuiTab
+                id={occurrencesId}
+                aria-controls={`${occurrencesId}-panel`}
+                isSelected={showOccurrences}
+                onClick={() => setTab('occurrences')}
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_TAB,
+                  element: ERRORS_EBT_ELEMENTS.OCCURRENCES_TAB,
+                })}
+              >
+                {OCCURRENCES_LABEL}
+              </EuiTab>
+            </EuiTabs>
+            <EuiSpacer size="m" />
+            <div
+              role="tabpanel"
+              id={`${overviewId}-panel`}
+              aria-labelledby={overviewId}
+              hidden={showOccurrences}
+            >
+              {overview}
+            </div>
+            <div
+              role="tabpanel"
+              id={`${occurrencesId}-panel`}
+              aria-labelledby={occurrencesId}
+              hidden={!showOccurrences}
+            >
+              {tab !== undefined && (
+                <ErrorOccurrences
+                  isActive={showOccurrences}
+                  serviceName={serviceName}
+                  fingerprint={error.fingerprint}
+                  range={range}
+                />
+              )}
+            </div>
+          </>
         ) : (
           overview
         )}

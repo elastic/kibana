@@ -96,21 +96,7 @@ const VIEW_ALL_LABEL = i18n.translate('xpack.digitalExperience.errors.table.view
   defaultMessage: 'View all errors',
 });
 
-/**
- * The errors grouped by type and stack trace, each row opening its latest stack trace in a flyout; with
- * `viewAllHref`, a compact list of the first `maxRows`.
- */
-export function JsErrorsPanel({
-  errors,
-  isLoading,
-  maxRows,
-  viewAllHref,
-  hasMoreErrors = false,
-  histogramRange,
-  summary,
-  selection,
-  alertContext,
-}: {
+interface JsErrorsPanelProps {
   errors: JsErrorGroup[];
   isLoading: boolean;
   /** Only the most frequent groups; all of them when left out. */
@@ -123,10 +109,50 @@ export function JsErrorsPanel({
   histogramRange?: ApplicationErrorsResponse['histogramRange'];
   summary?: ApplicationErrorsResponse['summary'];
   selection?: QueryParamState<string | undefined>;
-  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
-}) {
-  const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
+  serviceName?: string;
+  environment?: string;
+  filters?: OverviewFilters;
+}
+
+export function JsErrorsPanel(props: JsErrorsPanelProps) {
+  const { errors, summary, histogramRange } = props;
   const [highlighted, setHighlighted] = useState<string>();
+  return (
+    <>
+      {summary && histogramRange && (
+        <>
+          <JsErrorSummaryPanel
+            summary={summary}
+            range={histogramRange}
+            highlightedError={
+              highlighted
+                ? errors.find(({ fingerprint }) => fingerprint === highlighted)
+                : undefined
+            }
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
+      <JsErrorsTable {...props} setHighlighted={setHighlighted} />
+    </>
+  );
+}
+
+const JsErrorsTable = React.memo(function JsErrorsTable({
+  errors,
+  isLoading,
+  maxRows,
+  viewAllHref,
+  hasMoreErrors = false,
+  histogramRange,
+  summary,
+  selection,
+  serviceName,
+  environment,
+  filters,
+  setHighlighted,
+}: JsErrorsPanelProps & { setHighlighted: (fingerprint?: string) => void }) {
+  const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
   const { canManageRules } = useCreateAlert();
   // The fingerprint identifies a group across responses, whose latest stack trace changes.
   const [localFingerprint, setLocalFingerprint] = useState<string>();
@@ -275,7 +301,7 @@ export function JsErrorsPanel({
         );
       },
     },
-    ...(canManageRules && alertContext
+    ...(canManageRules && serviceName
       ? [
           {
             name: '',
@@ -293,7 +319,9 @@ export function JsErrorsPanel({
                 ariaLabel={`${CREATE_ALERT_LABEL}: ${error.type ?? UNKNOWN_ERROR_TYPE_LABEL}`}
                 data-test-subj="digitalExperienceErrorCreateAlert"
                 prefill={{
-                  ...alertContext,
+                  serviceName,
+                  environment,
+                  filters,
                   templateId: 'error_group_spike',
                   errorType: error.type ?? '',
                   errorGroupId: error.fingerprint,
@@ -328,20 +356,6 @@ export function JsErrorsPanel({
                 }),
               },
             }}
-          />
-          <EuiSpacer size="m" />
-        </>
-      )}
-      {summary && histogramRange && (
-        <>
-          <JsErrorSummaryPanel
-            summary={summary}
-            range={histogramRange}
-            highlightedError={
-              highlighted
-                ? errors.find(({ fingerprint }) => fingerprint === highlighted)
-                : undefined
-            }
           />
           <EuiSpacer size="m" />
         </>
@@ -397,7 +411,7 @@ export function JsErrorsPanel({
           <JsErrorFlyout
             key={selected.fingerprint}
             error={selected}
-            serviceName={alertContext?.serviceName}
+            serviceName={serviceName}
             range={histogramRange}
             total={summary?.current.total}
             onClose={() => {
@@ -408,4 +422,4 @@ export function JsErrorsPanel({
       </DataPanel>
     </>
   );
-}
+});

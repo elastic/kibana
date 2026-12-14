@@ -110,7 +110,7 @@ describe('getOtelErrors', () => {
     expect(response.errors[99]).toMatchObject({ fingerprint: 'group-99', previousCount: 99 });
     expect(response.summary).toEqual({
       current: { total: 240, groups: 120, sessions: 4, totalSessions: 8, pageViews: 12 },
-      previous: { total: 6000, groups: 250, sessions: 10, totalSessions: 15, pageViews: 5 },
+      previous: { total: 6000, groups: 250, sessions: 10, totalSessions: 15, pageViews: 0 },
       releases: [{ version: '2.0', firstSeen: HISTOGRAM_RANGE.start }],
       histogram: [240, ...Array(23).fill(0)],
     });

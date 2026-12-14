@@ -57,17 +57,18 @@ not necessarily the first occurrence ever. The Overview keeps its lighter curren
   encounter multiple error groups, so adding the per-group counts can overstate the total.
   The affected percentage uses sessions observed on matching navigation or error events, not all
   users or saved session summaries.
-- The JS error rate is occurrences per 100 page views, not a percentage of users. The denominator
-  uses navigation events, falling back to navigation timing events if needed. Without page views
-  the rate is unavailable.
+- The JS error rate is occurrences per 100 page views, not a percentage of users. Both periods
+  use navigation events unless neither has any, in which case both use navigation timing events.
+  A period without views from the chosen source has no rate.
 - Version markers indicate when a version first appeared in the two windows, not a deployment.
   The first observation provides a baseline if there is no earlier version history.
 - **Group overview** compares the top versions and browsers against page views. A highlighted
   segment has at least twice its traffic share in errors and a gap of at least 10 percentage
   points, with at least 20 errors in the group and 10 errors and 100 page views in the segment.
   This is a correlation, not a diagnosis. **Copy group link** pins the time window and selection.
-- **Occurrences** loads one example at a time. First, previous, next and latest stay within the
-  selected group and range. Up to eight earlier activities in the session provide context.
+- **Occurrences** loads one example at a time and remembers it when switching tabs. First,
+  previous, next and latest stay within the selected group and range. Up to eight earlier clicks,
+  navigations, HTTP client spans and errors provide context. Resource timings are excluded.
   Trace links require a trace ID and APM access. When a recording covers the error, opening the
   replay starts up to five seconds before it. Neither grouping nor playback requires a session
   summary; following a session link to the full journey does.

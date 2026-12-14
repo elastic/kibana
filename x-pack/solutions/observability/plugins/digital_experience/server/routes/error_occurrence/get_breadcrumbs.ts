@@ -29,10 +29,14 @@ import {
 import { SOURCE_SESSION_ID_FIELD } from '../../../common/otel_source_fields';
 import { toPagePath } from '../../../common/sessions';
 import type { JsErrorBreadcrumb } from '../../../common/types/errors';
-import { inEnvironmentFilter, otelSearchDefaults, serviceDocuments } from '../../lib/otel/queries';
+import {
+  httpRequestDocuments,
+  inEnvironmentFilter,
+  otelSearchDefaults,
+  serviceDocuments,
+} from '../../lib/otel/queries';
 import type { ApplicationSearch } from '../application_tab_route';
 import { attributeString, fieldString, type OtelEventFields } from '../sessions/event_fields';
-import { requestsQuery } from '../sessions/session_requests';
 
 const eventNames = [...PAGE_VIEW_EVENTS, ...CLICK_EVENTS, EVENT_EXCEPTION];
 const fields = [
@@ -122,7 +126,7 @@ export const getBreadcrumbs = async ({
         should: [
           { terms: { [OTEL_EVENT_NAME]: eventNames } },
           { terms: { [OTEL_SPAN_NAME]: eventNames } },
-          requestsQuery(),
+          { bool: { filter: httpRequestDocuments() } },
         ],
         minimum_should_match: 1,
       },

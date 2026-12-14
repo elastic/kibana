@@ -47,6 +47,7 @@ const observedVersions = (rows: readonly JsErrorSummaryRow[]) => {
 export const toJsErrorSummary = (rows: readonly JsErrorSummaryRow[]): JsErrorSummary => {
   const totals = (current: boolean) =>
     rows.find((row) => row.is_current === current && row.total != null);
+  const viewSource = rows.some((row) => row.nav_views) ? 'nav_views' : 'load_views';
   const metrics = (current: boolean): JsErrorMetrics => {
     const row = totals(current);
     return {
@@ -54,7 +55,7 @@ export const toJsErrorSummary = (rows: readonly JsErrorSummaryRow[]): JsErrorSum
       groups: rows.find((item) => item.is_current === current && item.groups != null)?.groups ?? 0,
       sessions: row?.sessions ?? 0,
       ...(row?.total_sessions != null && { totalSessions: row.total_sessions }),
-      pageViews: row?.nav_views || row?.load_views || 0,
+      pageViews: row?.[viewSource] ?? 0,
     };
   };
   const releases = observedVersions(rows);

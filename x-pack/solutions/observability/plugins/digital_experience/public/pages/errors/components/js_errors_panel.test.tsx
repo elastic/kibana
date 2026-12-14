@@ -12,14 +12,20 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { JsErrorGroup } from '../../../../common/types/errors';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
+import { ErrorHistogram } from './error_histogram';
 import { JsErrorsPanel } from './js_errors_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
 
 // The chart draws on a canvas, which jsdom has none of: its data is what the panel decides.
 jest.mock('./error_histogram', () => ({
-  ErrorHistogram: ({ histogram }: { histogram: number[] }) => (
+  ErrorHistogram: jest.fn(({ histogram }: { histogram: number[] }) => (
     <div data-test-subj="digitalExperienceErrorHistogram">{histogram.join(',')}</div>
+  )),
+}));
+jest.mock('./error_timeline', () => ({
+  ErrorTimeline: ({ highlightedError }: { highlightedError?: JsErrorGroup }) => (
+    <div>{highlightedError?.fingerprint}</div>
   ),
 }));
 
@@ -93,6 +99,26 @@ describe('JsErrorsPanel', () => {
     expect(
       screen.getAllByTestId('digitalExperienceErrorHistogram').map(({ textContent }) => textContent)
     ).toEqual(['0,1,1,0', '0,0,0,1']);
+  });
+
+  it('highlights the summary without redrawing the row charts', () => {
+    const metrics = { total: 3, groups: 2, sessions: 2, pageViews: 10 };
+    render(
+      <JsErrorsPanel
+        errors={ERRORS}
+        histogramRange={HISTOGRAM_RANGE}
+        summary={{ current: metrics, previous: metrics, histogram: [0, 1, 1, 1] }}
+        isLoading={false}
+      />,
+      { wrapper: Wrapper }
+    );
+    const row = screen.getAllByTestId('digitalExperienceError')[0];
+    jest.mocked(ErrorHistogram).mockClear();
+    fireEvent.mouseEnter(row);
+    expect(screen.getByText(ERRORS[0].fingerprint)).toBeVisible();
+    fireEvent.mouseLeave(row);
+    expect(screen.queryByText(ERRORS[0].fingerprint)).not.toBeInTheDocument();
+    expect(ErrorHistogram).not.toHaveBeenCalled();
   });
 
   it('has no histogram without the time range, or in the compact list', () => {

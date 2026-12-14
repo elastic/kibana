@@ -10,7 +10,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { inEnvironmentFilter } from '../../lib/otel/queries';
+import { httpRequestDocuments, inEnvironmentFilter } from '../../lib/otel/queries';
 import { errorsGroupsFilter } from '../errors/otel/errors_query';
 import { getErrorOccurrence, isValidCursor } from './get_error_occurrence';
 
@@ -158,6 +158,7 @@ describe('getErrorOccurrence', () => {
       sort: [{ '@timestamp': 'desc' }],
       query: {
         bool: {
+          should: expect.arrayContaining([{ bool: { filter: httpRequestDocuments() } }]),
           filter: expect.arrayContaining([
             {
               range: {

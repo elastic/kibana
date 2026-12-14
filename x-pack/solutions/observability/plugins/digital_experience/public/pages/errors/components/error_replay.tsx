@@ -10,7 +10,7 @@ import { EuiButton, EuiSpacer } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { JsErrorReplay } from '../../../../common/types/errors';
-import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../../../ebt_constants';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { SessionReplay } from '../../session_detail/components/session_replay';
 
 const LEAD_IN_MS = 5000;
@@ -33,8 +33,10 @@ const ReplayToggle = ({ serviceName, sessionId, timestamp, replay }: ErrorReplay
         onClick={() => setExpanded(!expanded)}
         data-test-subj="digitalExperienceErrorReplayToggle"
         {...getEbtProps({
-          action: expanded ? 'hideReplay' : DIGITAL_EXPERIENCE_EBT_ACTIONS.PLAY_REPLAY,
-          element: 'errorsOccurrenceReplay',
+          action: expanded
+            ? DIGITAL_EXPERIENCE_EBT_ACTIONS.HIDE_REPLAY
+            : DIGITAL_EXPERIENCE_EBT_ACTIONS.PLAY_REPLAY,
+          element: ERRORS_EBT_ELEMENTS.OCCURRENCE_REPLAY,
         })}
       >
         {expanded

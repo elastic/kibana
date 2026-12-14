@@ -29,7 +29,7 @@ export const errorDetailsRouteRepository = createDigitalExperienceServerRoute({
         fingerprint: z
           .string()
           .max(64)
-          .regex(/^[0-9a-f]{64}$/i),
+          .regex(/^[0-9a-f]{64}$/),
       }),
     })
   ),
