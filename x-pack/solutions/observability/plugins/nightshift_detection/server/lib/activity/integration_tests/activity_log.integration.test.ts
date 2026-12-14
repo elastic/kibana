@@ -89,7 +89,10 @@ describe('Activity log of a tick', () => {
       { list: async () => [] },
       esClient,
       { listQueries: async () => [], listFeatures: async () => [] },
-      { listManaged: async () => [], readRows: async () => [] } as unknown as ManagedRuleReader,
+      {
+        listManaged: async () => [],
+        queryRuleEvents: async () => [],
+      } as unknown as ManagedRuleReader,
       activity,
       new RunSummaryStore(dataStreams, esClient, logger),
       logger,

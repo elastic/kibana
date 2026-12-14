@@ -9,6 +9,12 @@
 export const KNOWN_FAILURES_STRATEGY_ID = 'known_failures';
 
 /**
+ * The `source` Alerting v2 stamps on every document a rule run writes to `.rule-events`. Its own
+ * constant is internal to the plugin, so it is repeated here for the stored series read.
+ */
+export const RULE_RUN_SOURCE = 'internal';
+
+/**
  * Every tunable of Known failures, in one place for the learning loop. The minutes and the schedule
  * are compiled into the rule, so tuning one gives the rules new ids and the reconciler replaces
  * them. The judgement settings, from `quiet_period_minutes` on, are only read by the generator.

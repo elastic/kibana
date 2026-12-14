@@ -78,7 +78,10 @@ function createRunner({
     { list: async () => [] },
     elasticsearchServiceMock.createElasticsearchClient(),
     { listQueries: async () => [], listFeatures: async () => [] },
-    { listManaged: async () => [], readRows: async () => [] } as unknown as ManagedRuleReader,
+    {
+      listManaged: async () => [],
+      queryRuleEvents: async () => [],
+    } as unknown as ManagedRuleReader,
     activity,
     { write: async (summary: RunSummary) => void summaries.push(summary) },
     logger,

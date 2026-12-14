@@ -81,8 +81,8 @@ export interface GeneratorContext {
   history: SignalHistoryReader;
   /** The space's knowledge indicators, read as the detection service account, once per tick. */
   knowledge: KnowledgeIndicatorReader;
-  /** The engine's managed rules in the space, and the rows they wrote. */
-  rules: Pick<ManagedRuleReader, 'listManaged' | 'readRows'>;
+  /** The engine's managed rules in the space, and what they wrote to `.rule-events`. */
+  rules: Pick<ManagedRuleReader, 'listManaged' | 'queryRuleEvents'>;
   /** Whether cross-project search is on, so a strategy builds the same rule queries as its resources. */
   cpsEnabled: boolean;
   /** Aborted when the run is out of time or cancelled; long queries should stop on it. */

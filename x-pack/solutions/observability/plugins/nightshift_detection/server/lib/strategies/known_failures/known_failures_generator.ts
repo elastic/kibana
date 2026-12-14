@@ -36,10 +36,11 @@ interface JudgedKnownFailure extends MeasuredKnownFailure {
 }
 
 /**
- * Judges what the Known failures rules measured in the window. A rule writes one row per run with
- * its knowledge indicator's newest per-minute counts, normal level, latest step or trend change and
- * earlier level. The generator reports each unusual minute, and a rise that still holds, as a
- * breached reading.
+ * Judges the knowledge indicators the Known failures rules count. The rules store per-minute counts
+ * in `.rule-events`; once a tick, one query rebuilds every indicator's six-hour series from them,
+ * and the generator measures each series' newest minutes, normal level, latest step or trend change
+ * and earlier level. It reports each unusual minute, and a rise that still holds, as a breached
+ * reading.
  */
 export class KnownFailuresGenerator implements DetectionSignalGenerator {
   public async generate(context: GeneratorContext): Promise<GenerateResult> {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import { uniq } from 'lodash';
 import { Parser, Walker } from '@elastic/esql';
 import type { ESQLCommand } from '@elastic/esql/types';
@@ -23,7 +24,7 @@ const OUTPUT_ONLY_COMMANDS = new Set(['keep', 'drop', 'sort']);
  * step from every later run. The other types (`distribution_change`, `non_stationary`, `stationary`,
  * `indeterminable`) say nothing about a rise.
  */
-const IS_LEVEL_CHANGE = 'change_point_type IN ("step_change", "trend_change")';
+export const IS_LEVEL_CHANGE = 'change_point_type IN ("step_change", "trend_change")';
 /** Lines an evidence query returns, enough to read what failed without flooding the judge. */
 const EVIDENCE_LINES = 100;
 /** Puts each column of a long `EVAL` or `STATS` on its own line. */
@@ -137,6 +138,33 @@ function getOwnTimeOrParamsReason(kept: ESQLCommand[]): string | undefined {
 export function getUncountableReason(esql: string): string | undefined {
   const filter = getFilterCommands(esql);
   return 'reason' in filter ? filter.reason : undefined;
+}
+
+/**
+ * Bump it when a stored count stops meaning what it meant, such as a new bucket size, so the series
+ * of the old counts is left behind instead of merged with the new ones.
+ */
+const COUNT_FORMAT_VERSION = 1;
+
+/**
+ * The series a knowledge indicator's per-minute counts are stored under. It hashes what decides the
+ * counts: the indicator's `FROM` and `WHERE` as written, and whether the query reaches every linked
+ * project. Not the rule id, the indicator id or the tuned settings: a rule replaced with the same
+ * filter keeps its stored history, and two indicators with the same filter share one series.
+ *
+ * @throws Error when the indicator cannot be counted, as {@link compileKnownFailureQuery} does.
+ */
+export function getKnownFailureSeriesKey({
+  esql,
+  cpsEnabled,
+}: {
+  esql: string;
+  cpsEnabled: boolean;
+}): string {
+  const { filters } = getCountableCommands(esql);
+  return createHash('sha256')
+    .update(JSON.stringify([COUNT_FORMAT_VERSION, filters, cpsEnabled]))
+    .digest('hex');
 }
 
 /**

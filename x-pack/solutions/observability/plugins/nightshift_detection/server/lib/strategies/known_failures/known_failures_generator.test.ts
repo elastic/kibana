@@ -7,14 +7,17 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { QueryLink } from '@kbn/significant-events-schema';
-import { MAX_ROWS, type RuleRow } from '../../rules/managed_rule_reader';
+import { MAX_ROWS } from '../../rules/managed_rule_reader';
 import { getSeriesKey } from '../series_key';
 import type { DetectionSignalReading, GeneratorContext } from '../types';
+import { getKnownFailureSeriesKey } from './compile_known_failure_query';
 import { getKnownFailureRuleId } from './known_failure_rule';
 import { KnownFailuresGenerator } from './known_failures_generator';
 
 const MINUTE_MS = 60_000;
 const WINDOW = { from: Date.UTC(2026, 10, 20, 10, 0), to: Date.UTC(2026, 10, 20, 10, 5) };
+/** Where the stored series read starts: six hours before the window ends. */
+const START = WINDOW.to - 360 * MINUTE_MS;
 
 const createQuery = (
   id: string,
@@ -36,41 +39,52 @@ const createQuery = (
 });
 
 const WATCHED = createQuery('watched', 'FROM logs | WHERE message : "timeout"');
+const SERIES = getKnownFailureSeriesKey({ esql: WATCHED.query.esql.query, cpsEnabled: false });
 const CREATED_AT = new Date(WINDOW.from - 60 * MINUTE_MS).toISOString();
 const RULE_ID = getKnownFailureRuleId({ spaceId: 'default', query: WATCHED, cpsEnabled: false });
 
-/** A run of the watched rule whose seven newest minutes, from `firstMinute` past the window start, hold `counts`. */
-const createRow = (
-  firstMinute: number,
-  counts: number[],
-  change: Record<string, unknown> = {}
-): RuleRow => ({
-  rule_id: RULE_ID,
-  scheduled_timestamp: WINDOW.from + (firstMinute + counts.length + 1) * MINUTE_MS,
-  data: {
-    newest_minute_counts: counts.map(
-      (count, index) =>
-        `${new Date(WINDOW.from + (firstMinute + index) * MINUTE_MS).toISOString()}=${count}`
-    ),
-    baseline_median: 2,
-    baseline_mad: 1,
-    baseline_mean: 2,
-    baseline_std_dev: 0.8,
-    recent_median: 2,
-    earlier_median: 2,
-    ...change,
-  },
+/**
+ * The row the stored series read returns for the watched indicator: `countAt` gives each minute's
+ * count by its start in minutes from the window start, `undefined` for a minute no document counted.
+ * The series runs from `from` to `end`, both in minutes from the window start.
+ */
+const createSeries = ({
+  countAt = () => 2,
+  from = (START - WINDOW.from) / MINUTE_MS,
+  end = 5,
+  changes = [],
+}: {
+  countAt?: (minute: number) => number | undefined;
+  from?: number;
+  end?: number;
+  changes?: number[];
+} = {}): Record<string, unknown> => ({
+  series: SERIES,
+  minute_counts: Array.from({ length: end - from }, (_, index) => from + index).flatMap(
+    (minute) => {
+      const count = countAt(minute);
+      const offset = (WINDOW.from + minute * MINUTE_MS - START) / MINUTE_MS;
+      return count === undefined ? [] : [`${offset}=${count}`];
+    }
+  ),
+  level_changes: changes.map(
+    (minute) => `${(WINDOW.from + minute * MINUTE_MS - START) / MINUTE_MS}=step_change=1.0E-20`
+  ),
 });
+
+/** About 5 a minute until an hour before the window, about 10 from then on: a lasting rise. */
+const STEP_AT = -60;
+const stepUp = (minute: number) => (minute < STEP_AT ? 5 : 10);
 
 /** The source's data has begun long before the window unless a test says otherwise. */
 const LONG_AGO = new Date(WINDOW.from - 24 * 60 * MINUTE_MS).toISOString();
 
 const createContext = ({
-  rows,
+  series,
   history = [],
   readDataStart = async () => ({ values: [[LONG_AGO]] }),
 }: {
-  rows: RuleRow[];
+  series: Array<Record<string, unknown>>;
   history?: DetectionSignalReading[];
   /** Answers the query for the first line of the indicator's index. */
   readDataStart?: () => Promise<{ values: unknown[][] }>;
@@ -97,13 +111,13 @@ const createContext = ({
     },
     rules: {
       listManaged: async () => [{ id: RULE_ID, enabled: true, created_at: CREATED_AT }],
-      readRows: async () => rows,
+      queryRuleEvents: async () => series,
     },
     // Filtered by series and time like the store, so a test sees what a too-narrow lookback would
     // miss. A reading without a fingerprint belongs to the unusual minutes' series.
     history: {
       readHistory: async ({
-        series,
+        series: historySeries,
         from,
         to,
       }: {
@@ -112,7 +126,7 @@ const createContext = ({
         to: number;
       }) =>
         new Map(
-          series.map((one) => [
+          historySeries.map((one) => [
             getSeriesKey(one),
             history.filter(
               ({ fingerprint = 'known_failures:watched', bucket_start: bucketStart }) =>
@@ -123,9 +137,12 @@ const createContext = ({
     },
   }) as unknown as GeneratorContext;
 
+/** A minute of 40 among minutes of 2. */
+const spikeAt = (spikeMinute: number) => (minute: number) => (minute === spikeMinute ? 40 : 2);
+
 describe('KnownFailuresGenerator', () => {
-  // A wrong id reads another indicator's rows, or none.
-  it('reads the window of the enabled rules that watch a current knowledge indicator', async () => {
+  // A wrong series key reads another indicator's counts, or none.
+  it('measures the enabled rules that watch a current knowledge indicator, and notes the silent ones', async () => {
     const offRule = createQuery('off', 'FROM logs | WHERE message : "refused"');
     // Scored down since the last reconcile: its rule is still on until the next one deletes it.
     const downgraded = createQuery('downgraded', 'FROM logs | WHERE message : "reset"', {
@@ -138,48 +155,48 @@ describe('KnownFailuresGenerator', () => {
     });
     const getId = (query: QueryLink) =>
       getKnownFailureRuleId({ spaceId: 'default', query, cpsEnabled: false });
-    const readRows = jest.fn().mockResolvedValue([]);
+    const queryRuleEvents = jest.fn().mockResolvedValue([createSeries({ countAt: spikeAt(2) })]);
 
     const result = await new KnownFailuresGenerator().generate({
-      ...createContext({ rows: [] }),
-      knowledge: { listQueries: async () => [WATCHED, offRule, downgraded, promoted] },
+      ...createContext({ series: [] }),
+      knowledge: {
+        ...createContext({ series: [] }).knowledge,
+        listQueries: async () => [WATCHED, offRule, downgraded, promoted],
+      },
       rules: {
         listManaged: async () => [
           { id: getId(WATCHED), enabled: true, created_at: CREATED_AT },
           { id: getId(offRule), enabled: false, created_at: CREATED_AT },
           { id: getId(downgraded), enabled: true, created_at: CREATED_AT },
           { id: getId(promoted), enabled: true, created_at: CREATED_AT },
-          // The rule of a knowledge indicator deleted since: nothing to describe its rows.
+          // The rule of a knowledge indicator deleted since: nothing to describe its counts.
           { id: 'orphan', enabled: true, created_at: CREATED_AT },
         ],
-        readRows,
+        queryRuleEvents,
       },
     } as unknown as GeneratorContext);
 
-    expect(readRows).toHaveBeenCalledWith(
-      expect.objectContaining({
-        ruleIds: [getId(WATCHED), getId(promoted)],
-        ...WINDOW,
-      })
+    // One read for the whole space, from where the oldest window minute can have been written.
+    expect(queryRuleEvents).toHaveBeenCalledTimes(1);
+    expect(queryRuleEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ sources: ['internal'], writtenFrom: START })
     );
-    // A rule that wrote nothing did not run, and a disabled rule watches nothing: silence must not
+    expect(result.readings).toEqual([
+      expect.objectContaining({ rule_id: RULE_ID, bucket_start: WINDOW.from + 2 * MINUTE_MS }),
+    ]);
+    // A rule that stored nothing did not run, and a disabled rule watches nothing: silence must not
     // read as a quiet indicator.
-    expect(result).toEqual({
-      readings: [],
-      notes: [
-        expect.stringMatching(/\[off\] has a disabled Known failures rule/),
-        expect.stringMatching(/of knowledge indicator \[watched\] wrote no row in the window/),
-        expect.stringMatching(/of knowledge indicator \[promoted\] wrote no row in the window/),
-      ],
-      truncated: false,
-    });
+    expect(result.notes).toEqual([
+      expect.stringMatching(/\[off\] has a disabled Known failures rule/),
+      expect.stringMatching(/of knowledge indicator \[promoted\] stored no count/),
+    ]);
   });
 
   // The rule may have failed to be created, as it did live for lack of an API key grant.
   it('notes a countable knowledge indicator that has no rule', async () => {
     const result = await new KnownFailuresGenerator().generate({
-      ...createContext({ rows: [] }),
-      rules: { listManaged: async () => [], readRows: async () => [] },
+      ...createContext({ series: [] }),
+      rules: { listManaged: async () => [], queryRuleEvents: async () => [] },
     } as unknown as GeneratorContext);
 
     expect(result.notes).toEqual([
@@ -190,18 +207,11 @@ describe('KnownFailuresGenerator', () => {
   it('reports a spike and a lasting rise once each, about the service the indicator watches', async () => {
     const result = await new KnownFailuresGenerator().generate(
       createContext({
-        rows: [
-          // Newest first, as the reader sorts them; the two runs share minutes 3 and 4.
-          createRow(3, [2, 40, 2, 2, 2, 2, 2], {
-            change_point_at: WINDOW.from - 60 * MINUTE_MS,
-            change_point_type: 'step_change',
-            change_point_pvalue: 1e-20,
-            change_point_median_before: 5,
-            change_point_minutes_before: 300,
-            change_point_median_after: 10,
-            recent_median: 10,
+        series: [
+          createSeries({
+            countAt: (minute) => (minute === 4 ? 40 : stepUp(minute)),
+            changes: [STEP_AT],
           }),
-          createRow(-2, [2, 2, 2, 2, 2, 2, 2]),
         ],
       })
     );
@@ -217,6 +227,7 @@ describe('KnownFailuresGenerator', () => {
       }),
       expect.objectContaining({
         fingerprint: 'known_failures_rise:watched',
+        bucket_start: WINDOW.from + 4 * MINUTE_MS,
         value: 10,
         details: expect.objectContaining({
           check: 'lasting_rise',
@@ -230,7 +241,7 @@ describe('KnownFailuresGenerator', () => {
 
   // The entity has the source as a fallback, so a feature read problem must not block the space.
   it('reports the source as entity and notes it when the entity features cannot be read', async () => {
-    const context = createContext({ rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])] });
+    const context = createContext({ series: [createSeries({ countAt: spikeAt(2) })] });
     const listFeatures = jest.fn().mockRejectedValue(new Error('features index unavailable'));
 
     const result = await new KnownFailuresGenerator().generate({
@@ -250,7 +261,7 @@ describe('KnownFailuresGenerator', () => {
   });
 
   it('fails the window when the entity features cannot be read because the tick was cancelled', async () => {
-    const context = createContext({ rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])] });
+    const context = createContext({ series: [createSeries({ countAt: spikeAt(2) })] });
     const listFeatures = jest.fn().mockRejectedValue(new Error('aborted'));
 
     await expect(
@@ -267,15 +278,10 @@ describe('KnownFailuresGenerator', () => {
   it('reports a spike and a rise on the same minute, each in its own series', async () => {
     const result = await new KnownFailuresGenerator().generate(
       createContext({
-        rows: [
-          createRow(0, [2, 2, 2, 2, 2, 2, 40], {
-            change_point_at: WINDOW.from - 60 * MINUTE_MS,
-            change_point_type: 'step_change',
-            change_point_pvalue: 1e-20,
-            change_point_median_before: 5,
-            change_point_minutes_before: 300,
-            change_point_median_after: 10,
-            recent_median: 10,
+        series: [
+          createSeries({
+            countAt: (minute) => (minute === 4 ? 40 : stepUp(minute)),
+            changes: [STEP_AT],
           }),
         ],
       })
@@ -284,41 +290,63 @@ describe('KnownFailuresGenerator', () => {
     expect(result.readings).toEqual([
       expect.objectContaining({
         fingerprint: 'known_failures:watched',
-        bucket_start: WINDOW.from + 6 * MINUTE_MS,
+        bucket_start: WINDOW.from + 4 * MINUTE_MS,
       }),
       expect.objectContaining({
         fingerprint: 'known_failures_rise:watched',
-        bucket_start: WINDOW.from + 6 * MINUTE_MS,
+        bucket_start: WINDOW.from + 4 * MINUTE_MS,
       }),
     ]);
   });
 
-  // A tick that reads two runs must report what two ticks reading one each would.
-  it('reports a rise that held in the older run of the tick and faded by the newer one', async () => {
-    const change = {
-      change_point_at: WINDOW.from - 60 * MINUTE_MS,
-      change_point_type: 'step_change',
-      change_point_pvalue: 1e-20,
-      change_point_median_before: 5,
-      change_point_minutes_before: 300,
-      change_point_median_after: 10,
-    };
+  // The series is read once a tick: a tick that comes late must judge every minute stored since
+  // the previous one, not only the newest seven.
+  it('judges every minute of a wider window', async () => {
+    const result = await new KnownFailuresGenerator().generate({
+      ...createContext({ series: [createSeries({ countAt: spikeAt(-10) })] }),
+      window: { from: WINDOW.from - 15 * MINUTE_MS, to: WINDOW.to },
+    } as unknown as GeneratorContext);
 
+    expect(result.readings).toEqual([
+      expect.objectContaining({ bucket_start: WINDOW.from - 10 * MINUTE_MS, value: 40 }),
+    ]);
+  });
+
+  // Minutes the rule missed are absent from the series, not zero: zeros in the normal hour would
+  // drag its level down and make the usual count look unusual.
+  it('measures a series with a gap on the minutes it stored', async () => {
     const result = await new KnownFailuresGenerator().generate(
       createContext({
-        rows: [
-          createRow(3, [2, 2, 2, 2, 2, 2, 2], { ...change, recent_median: 5 }),
-          createRow(-2, [2, 2, 2, 2, 2, 2, 2], { ...change, recent_median: 10 }),
+        series: [
+          createSeries({ countAt: (minute) => (minute >= -50 && minute < -20 ? undefined : 10) }),
         ],
       })
     );
 
-    expect(result.readings).toEqual([
-      expect.objectContaining({
-        bucket_start: WINDOW.from + 4 * MINUTE_MS,
-        value: 10,
-        details: expect.objectContaining({ check: 'lasting_rise' }),
-      }),
+    expect(result.readings).toEqual([]);
+    expect(result.notes).toEqual([]);
+  });
+
+  // A series that begins inside its window has no normal level or change point yet.
+  it('notes a series that does not reach back to its window start, and judges nothing of it', async () => {
+    const result = await new KnownFailuresGenerator().generate(
+      createContext({ series: [createSeries({ countAt: spikeAt(2), from: -90 })] })
+    );
+
+    expect(result.readings).toEqual([]);
+    expect(result.notes).toEqual([
+      expect.stringMatching(/1 knowledge indicator\(s\) warming up.*watched/),
+    ]);
+  });
+
+  it('notes a series whose rule stopped storing counts, and judges nothing of it', async () => {
+    const result = await new KnownFailuresGenerator().generate(
+      createContext({ series: [createSeries({ countAt: spikeAt(-20), end: -15 })] })
+    );
+
+    expect(result.readings).toEqual([]);
+    expect(result.notes).toEqual([
+      expect.stringMatching(/of knowledge indicator \[watched\] stored no count since/),
     ]);
   });
 
@@ -329,7 +357,7 @@ describe('KnownFailuresGenerator', () => {
       .mockResolvedValue({ values: [[new Date(WINDOW.from - 30 * MINUTE_MS).toISOString()]] });
 
     const result = await new KnownFailuresGenerator().generate(
-      createContext({ rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])], readDataStart })
+      createContext({ series: [createSeries({ countAt: spikeAt(2) })], readDataStart })
     );
 
     expect(result.readings).toEqual([]);
@@ -337,9 +365,9 @@ describe('KnownFailuresGenerator', () => {
     expect(result.notes).toEqual([
       expect.stringMatching(/dropped 1 finding\(s\) of knowledge indicator \[watched\]/),
     ]);
-    // An hour before the run's six-hour window, which ends after its newest minute: a sparse index
-    // with no line in the window's first minute still had data when the window began.
-    const lookupFrom = new Date(WINDOW.from + (7 - 360 - 60) * MINUTE_MS).toISOString();
+    // An hour before the series' six-hour window, which ends after its newest minute: a sparse
+    // index with no line in the window's first minute still had data when the window began.
+    const lookupFrom = new Date(WINDOW.to - (360 + 60) * MINUTE_MS).toISOString();
     expect(readDataStart).toHaveBeenCalledWith(
       {
         query: `FROM logs\n| WHERE @timestamp >= "${lookupFrom}"\n| SORT @timestamp\n| LIMIT 1\n| KEEP @timestamp`,
@@ -349,39 +377,11 @@ describe('KnownFailuresGenerator', () => {
     );
   });
 
-  // Dropping the older run also drops the event it opened, so the newer run's minutes are judged on
-  // their own threshold and found: as many findings as before, and the dropped ones must still show.
-  it('notes the findings it dropped when others take their place', async () => {
-    const result = await new KnownFailuresGenerator().generate(
-      createContext({
-        rows: [
-          createRow(8, [2, 2, 9, 9, 2, 2, 2]),
-          // A busier hour before it: the event its two spikes open keeps a threshold above 9.
-          createRow(0, [50, 50, 2, 2, 2, 2, 2], {
-            baseline_median: 10,
-            baseline_mean: 10,
-            baseline_std_dev: 1,
-          }),
-        ],
-        // After the older run's normal hour starts, before the newer one's.
-        readDataStart: async () => ({
-          values: [[new Date(WINDOW.from - 55 * MINUTE_MS).toISOString()]],
-        }),
-      })
-    );
-
-    expect(result.readings).toEqual([
-      expect.objectContaining({ bucket_start: WINDOW.from + 10 * MINUTE_MS, value: 9 }),
-      expect.objectContaining({ bucket_start: WINDOW.from + 11 * MINUTE_MS, value: 9 }),
-    ]);
-    expect(result.notes).toEqual([expect.stringMatching(/dropped 2 finding\(s\)/)]);
-  });
-
   // Fail open: a missed failure costs more than a source warming up reported once.
   it('reports what it found, with a note, when it cannot tell when the source’s data begins', async () => {
     const result = await new KnownFailuresGenerator().generate(
       createContext({
-        rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])],
+        series: [createSeries({ countAt: spikeAt(2) })],
         readDataStart: async () => {
           throw new Error('index_not_found_exception');
         },
@@ -393,33 +393,37 @@ describe('KnownFailuresGenerator', () => {
     expect(result.notes.join()).not.toContain('index_not_found_exception');
   });
 
-  // Indicators on one query share the lookup's rejected promise: one failure, one warning.
-  it('logs a failed data start lookup once for indicators that share it', async () => {
+  // Indicators with one filter share a series and the lookup's rejected promise: one failure, one
+  // warning, and both are judged.
+  it('judges indicators that share a filter on their one series, and logs a failed lookup once', async () => {
     const twin = createQuery('twin', WATCHED.query.esql.query);
     const twinRuleId = getKnownFailureRuleId({
       spaceId: 'default',
       query: twin,
       cpsEnabled: false,
     });
-    const row = createRow(0, [2, 2, 40, 2, 2, 2, 2]);
     // A multiline error, as ES|QL answers with a root causes block.
     const readDataStart = jest
       .fn()
       .mockRejectedValue(new Error('index_not_found_exception\nRoot causes:\n  logs-*'));
-    const base = createContext({ rows: [row], readDataStart });
+    const base = createContext({ series: [createSeries({ countAt: spikeAt(2) })], readDataStart });
 
     const result = await new KnownFailuresGenerator().generate({
       ...base,
       knowledge: { ...base.knowledge, listQueries: async () => [WATCHED, twin] },
       rules: {
+        ...base.rules,
         listManaged: async () => [
           { id: RULE_ID, enabled: true, created_at: CREATED_AT },
           { id: twinRuleId, enabled: true, created_at: CREATED_AT },
         ],
-        readRows: async () => [row, { ...row, rule_id: twinRuleId }],
       },
     } as unknown as GeneratorContext);
 
+    expect(result.readings).toEqual([
+      expect.objectContaining({ fingerprint: 'known_failures:watched', rule_id: RULE_ID }),
+      expect.objectContaining({ fingerprint: 'known_failures:twin', rule_id: twinRuleId }),
+    ]);
     expect(readDataStart).toHaveBeenCalledTimes(1);
     expect(base.logger.warn).toHaveBeenCalledTimes(1);
     expect(base.logger.warn).toHaveBeenCalledWith(
@@ -436,7 +440,7 @@ describe('KnownFailuresGenerator', () => {
 
   it('does not log a data start lookup that failed because the tick was cancelled', async () => {
     const base = createContext({
-      rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])],
+      series: [createSeries({ countAt: spikeAt(2) })],
       readDataStart: async () => {
         throw new Error('aborted');
       },
@@ -453,7 +457,7 @@ describe('KnownFailuresGenerator', () => {
   it('reports what it found, with a note, when the data start lookup finds no data', async () => {
     const result = await new KnownFailuresGenerator().generate(
       createContext({
-        rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])],
+        series: [createSeries({ countAt: spikeAt(2) })],
         readDataStart: async () => ({ values: [] }),
       })
     );
@@ -466,21 +470,24 @@ describe('KnownFailuresGenerator', () => {
     const readDataStart = jest.fn();
 
     await new KnownFailuresGenerator().generate(
-      createContext({ rows: [createRow(0, [2, 2, 2, 2, 2, 2, 2])], readDataStart })
+      createContext({ series: [createSeries()], readDataStart })
     );
 
     expect(readDataStart).not.toHaveBeenCalled();
   });
 
-  // The reader stops at its cap, so a full page means the window's oldest rows were left out.
+  // The read stops at its cap, so a full page means some series were left out.
   it.each([
     [MAX_ROWS, true],
     [MAX_ROWS - 1, false],
   ])('with %i rows read, reports truncated as %s', async (rowCount, truncated) => {
-    const row = createRow(0, [2, 2, 2, 2, 2, 2, 2]);
+    // Rows of other series fill the page; only their number matters.
+    const filler = { series: 'other', minute_counts: '0=1' };
 
     const result = await new KnownFailuresGenerator().generate(
-      createContext({ rows: Array.from({ length: rowCount }, () => row) })
+      createContext({
+        series: [createSeries(), ...Array.from({ length: rowCount - 1 }, () => filler)],
+      })
     );
 
     expect(result.truncated).toBe(truncated);
@@ -489,7 +496,7 @@ describe('KnownFailuresGenerator', () => {
   // A rule reconciled during the window has had no chance to run.
   it('does not note a rule created during the window as not running', async () => {
     const result = await new KnownFailuresGenerator().generate({
-      ...createContext({ rows: [] }),
+      ...createContext({ series: [] }),
       rules: {
         listManaged: async () => [
           {
@@ -498,17 +505,17 @@ describe('KnownFailuresGenerator', () => {
             created_at: new Date(WINDOW.from + MINUTE_MS).toISOString(),
           },
         ],
-        readRows: async () => [],
+        queryRuleEvents: async () => [],
       },
     } as unknown as GeneratorContext);
 
     expect(result.notes).toEqual([]);
   });
 
-  // The newest minutes of a run start before the window; a minute an earlier tick reported there
-  // must be found, or it is reported twice.
+  // The newest minutes start before the window; a minute an earlier tick reported there must be
+  // found, or it is reported twice.
   it('does not report again a minute an earlier tick reported just before the window', async () => {
-    const reportedMinute = WINDOW.from - 4 * MINUTE_MS;
+    const reportedMinute = WINDOW.from - 2 * MINUTE_MS;
     const earlierReading = {
       status: 'breached',
       rule_id: RULE_ID,
@@ -517,32 +524,26 @@ describe('KnownFailuresGenerator', () => {
     } as unknown as DetectionSignalReading;
 
     const result = await new KnownFailuresGenerator().generate(
-      createContext({ rows: [createRow(-4, [40, 2, 2, 2, 2, 2, 2])], history: [earlierReading] })
+      createContext({ series: [createSeries({ countAt: spikeAt(-2) })], history: [earlierReading] })
     );
 
     expect(result.readings).toEqual([]);
   });
 
   it('does not report again a rise an earlier tick reported on the same minute', async () => {
-    const row = createRow(-4, [2, 2, 2, 2, 2, 2, 2], {
-      change_point_at: WINDOW.from - 60 * MINUTE_MS,
-      change_point_type: 'step_change',
-      change_point_pvalue: 1e-20,
-      change_point_median_before: 5,
-      change_point_minutes_before: 300,
-      change_point_median_after: 10,
-      recent_median: 10,
-    });
     const earlierRise = {
       status: 'breached',
       fingerprint: 'known_failures_rise:watched',
       rule_id: RULE_ID,
-      bucket_start: WINDOW.from + 2 * MINUTE_MS,
+      bucket_start: WINDOW.from + 4 * MINUTE_MS,
       details: { check: 'lasting_rise' },
     } as unknown as DetectionSignalReading;
 
     const result = await new KnownFailuresGenerator().generate(
-      createContext({ rows: [row], history: [earlierRise] })
+      createContext({
+        series: [createSeries({ countAt: stepUp, changes: [STEP_AT] })],
+        history: [earlierRise],
+      })
     );
 
     expect(result.readings).toEqual([]);
@@ -557,22 +558,22 @@ describe('KnownFailuresGenerator', () => {
       bucket_start: WINDOW.from,
       details: { check: 'unusual_minute', threshold: 3 },
     } as unknown as DetectionSignalReading;
-    const rows = [createRow(0, [2, 2, minute, 2, 2, 2, 2])];
+    const series = [createSeries({ countAt: (at) => (at === 2 ? minute : 2) })];
 
     const withOldRule = await new KnownFailuresGenerator().generate(
-      createContext({ rows, history: [oldRuleReading] })
+      createContext({ series, history: [oldRuleReading] })
     );
     const withSameRule = await new KnownFailuresGenerator().generate(
-      createContext({ rows, history: [{ ...oldRuleReading, rule_id: RULE_ID }] })
+      createContext({ series, history: [{ ...oldRuleReading, rule_id: RULE_ID }] })
     );
 
     expect(withOldRule.readings).toEqual([]);
     expect(withSameRule.readings).toEqual([expect.objectContaining({ value: minute })]);
   });
 
-  // A row is stamped when it is indexed, so a slow query's minutes can start well before the
-  // window; the event they continue must still be found.
-  it('continues an open event from the oldest minute a run returned, not the window', async () => {
+  // A late tick measures minutes from well before its window; the event they continue must still
+  // be found.
+  it('continues an open event from the oldest minute measured, not the window', async () => {
     const minute = 9;
     const lastReported = {
       status: 'breached',
@@ -581,12 +582,13 @@ describe('KnownFailuresGenerator', () => {
       details: { check: 'unusual_minute', threshold: 3 },
     } as unknown as DetectionSignalReading;
 
-    const result = await new KnownFailuresGenerator().generate(
-      createContext({
-        rows: [createRow(-11, [minute, 2, 2, 2, 2, 2, 2])],
+    const result = await new KnownFailuresGenerator().generate({
+      ...createContext({
+        series: [createSeries({ countAt: (at) => (at === -11 ? minute : 2) })],
         history: [lastReported],
-      })
-    );
+      }),
+      window: { from: WINDOW.from - 10 * MINUTE_MS, to: WINDOW.to },
+    } as unknown as GeneratorContext);
 
     expect(result.readings).toEqual([
       expect.objectContaining({ bucket_start: WINDOW.from - 11 * MINUTE_MS, value: minute }),
@@ -595,33 +597,18 @@ describe('KnownFailuresGenerator', () => {
 
   // `Number('')` is 0, so an empty count would read as a quiet minute.
   it.each([
-    ['without the Known failures columns', { recent_max: 26 }],
-    [
-      'with an empty count',
-      { ...createRow(-5, [2]).data, newest_minute_counts: ['2026-11-20T10:00:00.000Z='] },
-    ],
-    [
-      'with a count too long to be a number',
-      {
-        ...createRow(-5, [2]).data,
-        newest_minute_counts: [`2026-11-20T10:00:00.000Z=${'9'.repeat(400)}`],
-      },
-    ],
-    [
-      'with a negative count',
-      { ...createRow(-5, [2]).data, newest_minute_counts: ['2026-11-20T10:00:00.000Z=-3'] },
-    ],
-  ])('notes a row %s and judges the others', async (_label, data) => {
+    ['an empty count', '1='],
+    ['a count too long to be a number', `1=${'9'.repeat(400)}`],
+    ['a negative count', '1=-3'],
+  ])('leaves out a series with %s instead of reading it as quiet', async (_label, packed) => {
+    const series = createSeries({ countAt: spikeAt(2) });
     const result = await new KnownFailuresGenerator().generate(
       createContext({
-        rows: [
-          createRow(0, [2, 2, 40, 2, 2, 2, 2]),
-          { rule_id: RULE_ID, scheduled_timestamp: WINDOW.from, data },
-        ],
+        series: [{ ...series, minute_counts: [...(series.minute_counts as string[]), packed] }],
       })
     );
 
-    expect(result.readings).toEqual([expect.objectContaining({ value: 40 })]);
-    expect(result.notes).toEqual([expect.stringMatching(/without the Known failures columns/)]);
+    expect(result.readings).toEqual([]);
+    expect(result.notes).toEqual([expect.stringMatching(/\[watched\] stored no count/)]);
   });
 });
