@@ -44,7 +44,7 @@ These are the causes found when the whole example library was rebuilt, one fixtu
    `with` field once.
 2. **A new fixture** when the case needs its own setup (a connector, an index, a setting), or the fixture has about 15
    steps: add `workflows/<name>.yaml`, an entry in `fixtures.ts`, and copy a spec from
-   `parallel_tests/workflow_graph_rebuild/` (change `FIXTURE` and the title). Then regenerate the manifest (below).
+   `parallel_tests/workflow_graph_rebuild/` (change `FIXTURE` and the title).
 3. The form writes schema defaults (`order: asc` on `data.aggregate`, `flatten: false` on `data.concat`). Write the
    default in the fixture, so the saved workflow equals it.
 4. A fixture uses the current YAML form (`event.inputs.*`, not `inputs.*`).
@@ -66,7 +66,8 @@ visible. A known gap that no longer occurs fails the test: remove it.
 
 A fixture that has steps with a `connector-id` writes a placeholder (`__SLACK_CONNECTOR_ID__`) and lists the
 connector in `connectors` (name, action type, secrets). The runner creates it before the rebuild, puts its id in the
-YAML, and deletes it afterwards. Creating a connector does not call out.
+YAML, and deletes it afterwards. Creating a connector does not call out. An id that belongs to a connector is picked
+from the list (the test fails when the list does not offer it); an id no connector has is typed.
 
 ## Running
 
