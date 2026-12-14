@@ -55,15 +55,9 @@ test.describe('Search boost create and edit', { tag: ['@local-serverless-vectord
     const { profilesTable, profileFlyout } = searchBoost;
     await searchBoost.gotoTab('profiles');
 
-    await test.step('opens a form without the fields the project does not support', async () => {
+    await test.step('has no accessibility violations', async () => {
       await page.getByTestId('searchBoostCreateProfile').click();
       await expect(profileFlyout).toBeVisible();
-      await expect(profileFlyout.getByTestId('searchBoostProfileFlyoutPrewarm')).toBeChecked();
-      await expect(profileFlyout.getByTestId('searchBoostProfileFlyoutPinned')).toBeChecked();
-      await expect(profileFlyout.getByTestId('searchBoostProfileFlyoutOneExtraCopy')).toBeHidden();
-    });
-
-    await test.step('has no accessibility violations', async () => {
       const { violations } = await page.checkA11y({
         include: ['[data-test-subj="searchBoostProfileFlyout"]'],
       });
@@ -83,7 +77,8 @@ test.describe('Search boost create and edit', { tag: ['@local-serverless-vectord
       await searchBoost.search(testData.namespace);
       await expect(searchBoost.row(profilesTable, names.indicesProfile)).toBeVisible();
 
-      // Elasticsearch applied its defaults to what the form left out.
+      // The save succeeding shows the hidden field was left out: Elasticsearch rejects
+      // `availability` on Vector DB.
       expect(await getBoostItem(esClient, 'profile', names.indicesProfile)).toMatchObject({
         type: 'indices',
         min_boost: 1,

@@ -24,8 +24,6 @@ import type {
 import type { ProfileFieldFlags } from '../../../common/profile_fields';
 import { INDICES_FIELD_DEFAULTS } from '../../../common/profile_fields';
 
-export type { BoostProfileInput };
-
 /** The numbers are the text in their fields, so they can be empty while the user retypes them. */
 export interface BoostRangeValues {
   minBoost: string;

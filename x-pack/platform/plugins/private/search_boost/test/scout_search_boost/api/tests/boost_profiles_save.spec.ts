@@ -31,7 +31,7 @@ const defaultsProfileName = `${testData.namespace}-created-defaults`;
 const indicesSettings = {
   type: 'indices',
   min_boost: 1,
-  max_boost: 3,
+  max_boost: 2,
   prewarm: true,
   pinned: false,
 } as const;

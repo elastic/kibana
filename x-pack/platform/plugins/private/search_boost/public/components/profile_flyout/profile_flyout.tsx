@@ -38,6 +38,7 @@ import { getBoostInputBounds } from '../../../common/profile_validation';
 import type {
   BoostLimitsByType,
   BoostProfile,
+  BoostProfileInput,
   BoostProfileType,
   BoostRuleMatch,
 } from '../../../common/types';
@@ -47,7 +48,7 @@ import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
 import { BoostFields } from './boost_fields';
 import { CardLabel, FLYOUT_PADDING_SIZE, FormSection, FullWidthRule } from './form_layout';
 import { IndicesOptions } from './indices_options';
-import type { BoostProfileInput, ProfileFormValues } from './profile_form_values';
+import type { ProfileFormValues } from './profile_form_values';
 import {
   getDefaultMinBoost,
   getDefaultValues,
@@ -69,8 +70,6 @@ import {
   TYPE_TITLE,
   getBoostDescription,
 } from './translations';
-
-export type { BoostProfileInput } from './profile_form_values';
 
 export interface ProfileSaveButton {
   /** Tells the buttons apart, and adds a suffix to their `data-test-subj`. */
