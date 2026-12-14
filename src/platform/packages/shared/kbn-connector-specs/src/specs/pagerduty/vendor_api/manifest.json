@@ -236,7 +236,8 @@
       {
         "method": "post",
         "path": "/response_plays/{id}/run",
-        "reason": "Response Plays were deprecated in favour of Incident Workflows with end-of-life in late 2023 and are no longer in PagerDuty's REST spec; see the 2023-02-22 and 2025-09-09 entries in https://github.com/PagerDuty/api-schema/blob/main/docs/CHANGELOG.md"
+        "reason": "Response Plays were deprecated in favour of Incident Workflows with end-of-life in late 2023 and are no longer in PagerDuty's REST spec; see the 2023-02-22 and 2025-09-09 entries in https://github.com/PagerDuty/api-schema/blob/main/docs/CHANGELOG.md. Removing or replacing the action: https://github.com/elastic/kibana/issues/306704",
+        "status": "removed"
       }
     ]
   }
