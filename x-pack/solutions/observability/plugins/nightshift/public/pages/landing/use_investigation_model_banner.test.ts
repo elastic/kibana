@@ -6,7 +6,7 @@
  */
 
 import { act, renderHook } from '@testing-library/react';
-import { useLoadConnectors } from '@kbn/inference-connectors';
+import { useConnectorById, useLoadConnectors } from '@kbn/inference-connectors';
 import {
   NIGHTSHIFT_DEFAULT_MODELS,
   NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
@@ -15,10 +15,14 @@ import { useKibana } from '../../hooks/use_kibana';
 import { useInvestigationModelBanner } from './use_investigation_model_banner';
 
 jest.mock('../../hooks/use_kibana');
-jest.mock('@kbn/inference-connectors', () => ({ useLoadConnectors: jest.fn() }));
+jest.mock('@kbn/inference-connectors', () => ({
+  useConnectorById: jest.fn(),
+  useLoadConnectors: jest.fn(),
+}));
 
 const mockUseKibana = useKibana as jest.Mock;
 const mockUseLoadConnectors = useLoadConnectors as jest.Mock;
+const mockUseConnectorById = useConnectorById as jest.Mock;
 
 const recommended = { id: NIGHTSHIFT_DEFAULT_MODELS.investigation, name: 'Claude Sonnet 5.5' };
 const other = { id: 'gpt-5.4', name: 'GPT-5.4' };
@@ -27,12 +31,18 @@ const another = { id: 'claude-opus', name: 'Claude Opus' };
 const mockConnectors = (connectors: Array<{ id: string; name: string }>, soEntryFound: boolean) =>
   mockUseLoadConnectors.mockReturnValue({ data: connectors, soEntryFound });
 
+const mockRecommendedLookup = () =>
+  mockUseConnectorById.mockImplementation(({ connectorId }: { connectorId?: string }) => ({
+    data: connectorId === recommended.id ? recommended : undefined,
+  }));
+
 describe('useInvestigationModelBanner', () => {
   beforeEach(() => {
     window.localStorage.clear();
     mockUseKibana.mockReturnValue({
       services: { http: { basePath: { get: () => '/s/team-a' } } },
     });
+    mockRecommendedLookup();
   });
 
   it('loads the models of the investigation feature', () => {
@@ -59,10 +69,13 @@ describe('useInvestigationModelBanner', () => {
     const { result } = renderHook(() => useInvestigationModelBanner());
 
     expect(result.current.isVisible).toBe(false);
+    expect(mockUseConnectorById).toHaveBeenLastCalledWith(
+      expect.objectContaining({ connectorId: undefined })
+    );
   });
 
   it('is visible while another model is picked, naming both models', () => {
-    mockConnectors([other, recommended], true);
+    mockConnectors([other], true);
 
     const { result } = renderHook(() => useInvestigationModelBanner());
 
@@ -75,6 +88,7 @@ describe('useInvestigationModelBanner', () => {
 
   it('falls back to the recommended model id when it is not available', () => {
     mockConnectors([other], true);
+    mockUseConnectorById.mockReturnValue({ data: undefined });
 
     const { result } = renderHook(() => useInvestigationModelBanner());
 

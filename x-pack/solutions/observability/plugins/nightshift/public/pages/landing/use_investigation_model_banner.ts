@@ -7,7 +7,7 @@
 
 import { useCallback } from 'react';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
-import { useLoadConnectors } from '@kbn/inference-connectors';
+import { useConnectorById, useLoadConnectors } from '@kbn/inference-connectors';
 import {
   NIGHTSHIFT_DEFAULT_MODELS,
   NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
@@ -45,8 +45,13 @@ export const useInvestigationModelBanner = (): InvestigationModelBannerState => 
   // never reports a saved entry; the default connector only banner covers that case.
   const [configuredModel] = soEntryFound ? connectors : [];
   const configuredModelId = configuredModel?.id;
-  const recommendedModelName =
-    connectors.find(({ id }) => id === recommendedModelId)?.name ?? recommendedModelId;
+  const usesOtherModel =
+    configuredModelId !== undefined && configuredModelId !== recommendedModelId;
+  // A saved entry lists only the configured models, so the recommended one is looked up on its own.
+  const { data: recommendedModel } = useConnectorById({
+    http,
+    connectorId: usesOtherModel ? recommendedModelId : undefined,
+  });
 
   const dismiss = useCallback(() => {
     if (configuredModelId) {
@@ -55,12 +60,9 @@ export const useInvestigationModelBanner = (): InvestigationModelBannerState => 
   }, [configuredModelId, setDismissedModelId]);
 
   return {
-    isVisible:
-      configuredModelId !== undefined &&
-      configuredModelId !== recommendedModelId &&
-      configuredModelId !== dismissedModelId,
+    isVisible: usesOtherModel && configuredModelId !== dismissedModelId,
     configuredModelName: configuredModel?.name,
-    recommendedModelName,
+    recommendedModelName: recommendedModel?.name ?? recommendedModelId,
     dismiss,
   };
 };
