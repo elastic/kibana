@@ -148,6 +148,21 @@ docker push <image>
 | `ALERTZERO_PERF_RESULTS_ES_URL`, `ALERTZERO_PERF_RESULTS_API_KEY` | optional; the long-lived results project |
 | `ALERTZERO_PERF_RESULTS_INDEX` | defaults to `alertzero-perf-results` |
 
+On Garrett's ElasticM4 machine the results cluster credentials live in the macOS keychain.
+Load them before `collect` (never commit or print the values):
+
+```sh
+export ALERTZERO_PERF_RESULTS_ES_URL="$(security find-generic-password -s alertzero-perf-results-es-url -w)"
+export ALERTZERO_PERF_RESULTS_API_KEY="$(security find-generic-password -s alertzero-perf-results-api-key -w)"
+```
+
+`collect` puts the `alertzero-perf-results` index template when it can, then indexes each row with a
+deterministic `_id` derived from the run, window and metric dimensions (not `@timestamp`), so a
+re-collect of the same window overwrites instead of double-counting. Expanding `--to` on a long
+run still writes new rows. If the writer key cannot manage templates, apply
+`src/collect/results_template.ts` once with the project admin password
+(`security find-generic-password -s alertzero-perf-results-admin-password -w`).
+
 Starting Geneve also needs `gcloud` and `obc` installed and logged in
 (`gh auth setup-git && brew install elastic/obvious/obc`). Each obc user has its own
 principal (`obc -r obc auth status -o json` reports it as `actor_gcp_identity.principal`), and that

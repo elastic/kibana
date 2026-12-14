@@ -394,7 +394,7 @@ export const runCli = (): Promise<void> =>
 
         const resultsStore = readResultsStore();
         if (resultsStore) {
-          await writeToResultsStore(resultsStore, docs);
+          await writeToResultsStore(resultsStore, docs, log);
           log.info(`Indexed ${docs.length} result rows into ${resultsStore.index}`);
         } else {
           log.warning(`${ENV.resultsUrl} is not set, results were only written locally`);

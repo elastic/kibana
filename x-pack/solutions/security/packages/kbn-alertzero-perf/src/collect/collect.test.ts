@@ -7,7 +7,16 @@
 
 import { ToolingLog } from '@kbn/tooling-log';
 import type { RunManifest } from '../manifest';
-import { buildRunLabels, collectMetrics, toNdjson, toResultDocs } from './collect';
+import {
+  buildRunLabels,
+  collectMetrics,
+  ensureResultsIndexTemplate,
+  resultDocumentId,
+  toNdjson,
+  toResultDocs,
+  writeToResultsStore,
+} from './collect';
+import { RESULTS_INDEX_TEMPLATE_NAME } from './results_template';
 
 const manifest: RunManifest = {
   runId: 'az-perf-20261210-153000',
@@ -159,5 +168,99 @@ describe('collectMetrics with a missing index', () => {
 describe('toNdjson', () => {
   it('ends every document with a newline', () => {
     expect(toNdjson([{ a: 1 }, { b: 2 }])).toBe('{"a":1}\n{"b":2}\n');
+  });
+});
+
+describe('resultDocumentId', () => {
+  it('is stable across collect times for the same window and metric row', () => {
+    const row = {
+      ...labels,
+      metric: 'workflow_runs',
+      workflowId: 'system-security-floor-alert-analysis',
+      runs: 10,
+      completed: 9,
+      failed: 0,
+      skipped: 0,
+      cancelled: 1,
+      running: 0,
+    };
+    const later = { ...row, '@timestamp': '2026-12-14T20:14:25.760Z' };
+    expect(resultDocumentId(row)).toBe(resultDocumentId(later));
+  });
+
+  it('changes when the collection window changes', () => {
+    const a = { ...labels, metric: 'alerts_per_hour', alerts: 1, hour: '2026-12-10T16:00:00.000Z' };
+    const b = {
+      ...a,
+      window_to: '2026-12-12T00:00:00.000Z',
+    };
+    expect(resultDocumentId(a)).not.toBe(resultDocumentId(b));
+  });
+});
+
+describe('ensureResultsIndexTemplate', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('puts the composable template', async () => {
+    global.fetch = jest.fn().mockResolvedValueOnce(new Response('{"acknowledged":true}'));
+    await ensureResultsIndexTemplate({
+      url: 'https://results.es.example.com',
+      apiKey: 'writer',
+      log: new ToolingLog(),
+    });
+    expect(global.fetch).toHaveBeenCalledWith(
+      `https://results.es.example.com/_index_template/${RESULTS_INDEX_TEMPLATE_NAME}`,
+      expect.objectContaining({ method: 'PUT' })
+    );
+  });
+
+  it('warns and continues when the writer key cannot manage templates', async () => {
+    global.fetch = jest.fn().mockResolvedValueOnce(new Response('forbidden', { status: 403 }));
+    await expect(
+      ensureResultsIndexTemplate({
+        url: 'https://results.es.example.com',
+        apiKey: 'writer',
+        log: new ToolingLog(),
+      })
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe('writeToResultsStore', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('indexes with deterministic ids after ensuring the template', async () => {
+    const docs = [
+      {
+        ...labels,
+        metric: 'workflow_runs',
+        workflowId: 'wf-1',
+        runs: 1,
+        completed: 1,
+        failed: 0,
+        skipped: 0,
+      },
+    ];
+    const id = resultDocumentId(docs[0]);
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(new Response('{"acknowledged":true}'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ errors: false })));
+
+    await writeToResultsStore(
+      { url: 'https://results.es.example.com', apiKey: 'writer', index: 'alertzero-perf-results' },
+      docs,
+      new ToolingLog()
+    );
+
+    const bulkCall = (global.fetch as jest.Mock).mock.calls[1];
+    expect(bulkCall[0]).toBe('https://results.es.example.com/_bulk');
+    expect(bulkCall[1].body).toContain(`"index":{"_index":"alertzero-perf-results","_id":"${id}"}`);
   });
 });

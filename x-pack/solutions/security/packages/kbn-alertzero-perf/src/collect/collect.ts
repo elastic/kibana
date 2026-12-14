@@ -5,10 +5,12 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { AuthHeaders } from '../auth';
 import type { RunManifest } from '../manifest';
 import type { MetricQuery, RunWindow } from './queries';
+import { RESULTS_INDEX_TEMPLATE, RESULTS_INDEX_TEMPLATE_NAME } from './results_template';
 
 type CellValue = string | number | boolean | null;
 
@@ -71,6 +73,17 @@ export const toResultDocs = (
     ...Object.fromEntries(columns.map(({ name }, i) => [name, row[i] ?? null])),
   }));
 
+/**
+ * Stable document id for a result row. Ignores `@timestamp` (last write time) so collecting the
+ * same run window again overwrites instead of double-counting. Expanding `window_to` on a long
+ * run still creates new ids.
+ */
+export const resultDocumentId = (doc: ResultDoc): string => {
+  const { '@timestamp': _collectedAt, ...stable } = doc;
+  const payload = JSON.stringify(stable, Object.keys(stable).sort());
+  return createHash('sha256').update(payload).digest('hex');
+};
+
 /** Runs every query; one failing query is recorded as an error row instead of ending the run. */
 export const collectMetrics = async ({
   esUrl,
@@ -103,14 +116,61 @@ export const collectMetrics = async ({
 export const toNdjson = (docs: object[]): string =>
   `${docs.map((doc) => JSON.stringify(doc)).join('\n')}\n`;
 
+const resultsAuthHeaders = (apiKey: string): AuthHeaders => ({
+  Authorization: `ApiKey ${apiKey}`,
+});
+
+/**
+ * Puts the composable index template. The writer key may lack template privileges; callers then
+ * apply it once with project admin credentials (see README).
+ */
+export const ensureResultsIndexTemplate = async ({
+  url,
+  apiKey,
+  log,
+}: {
+  url: string;
+  apiKey: string;
+  log?: ToolingLog;
+}): Promise<void> => {
+  const response = await fetch(
+    `${url.replace(/\/$/, '')}/_index_template/${RESULTS_INDEX_TEMPLATE_NAME}`,
+    {
+      method: 'PUT',
+      headers: { ...resultsAuthHeaders(apiKey), 'Content-Type': 'application/json' },
+      body: JSON.stringify(RESULTS_INDEX_TEMPLATE),
+    }
+  );
+  if (response.ok) {
+    log?.info(`Ensured index template ${RESULTS_INDEX_TEMPLATE_NAME}`);
+    return;
+  }
+  const text = await response.text();
+  if (response.status === 403) {
+    log?.warning(
+      `Could not put index template ${RESULTS_INDEX_TEMPLATE_NAME} (${response.status}). ` +
+        'Apply it once with project admin credentials if this is a new results cluster.'
+    );
+    return;
+  }
+  throw new Error(
+    `Putting index template ${RESULTS_INDEX_TEMPLATE_NAME} failed with ${response.status}: ${text.slice(0, 500)}`
+  );
+};
+
+/** Indexes with deterministic ids so a re-collect of the same window replaces prior rows. */
 export const writeToResultsStore = async (
   { url, apiKey, index }: ResultsStore,
-  docs: ResultDoc[]
+  docs: ResultDoc[],
+  log?: ToolingLog
 ): Promise<void> => {
-  const body = toNdjson(docs.flatMap((doc) => [{ create: { _index: index } }, doc]));
+  await ensureResultsIndexTemplate({ url, apiKey, log });
+  const body = toNdjson(
+    docs.flatMap((doc) => [{ index: { _index: index, _id: resultDocumentId(doc) } }, doc])
+  );
   const response = await fetch(`${url.replace(/\/$/, '')}/_bulk`, {
     method: 'POST',
-    headers: { Authorization: `ApiKey ${apiKey}`, 'Content-Type': 'application/x-ndjson' },
+    headers: { ...resultsAuthHeaders(apiKey), 'Content-Type': 'application/x-ndjson' },
     body,
   });
   if (!response.ok) {
