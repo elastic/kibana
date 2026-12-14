@@ -758,6 +758,8 @@ describe('AgentExecutionService', () => {
   });
 
   describe('executeAgent with a caller-provided executionId', () => {
+    // @kbn/evals matches this message (`isExecutionAlreadyExistsError`) to follow the original turn
+    // instead of starting it twice; keep both in sync.
     it('throws when an execution with the same id already exists, regardless of its status', async () => {
       mockExecutionClient.create.mockRejectedValueOnce(conflictError());
       const request = httpServerMock.createKibanaRequest();
