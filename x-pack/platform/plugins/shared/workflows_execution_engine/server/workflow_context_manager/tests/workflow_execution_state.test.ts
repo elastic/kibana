@@ -9,6 +9,7 @@ import type { EsWorkflowExecution, EsWorkflowStepExecution, StackFrame } from '@
 import { ExecutionStatus } from '@kbn/workflows';
 import type { StepExecutionRepository } from '../../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../../repositories/workflow_execution_repository';
+import { createSecretScrubber, SecretScrubbingError } from '../../secrets/secret_scrubber';
 import { WorkflowExecutionState } from '../workflow_execution_state';
 
 describe('WorkflowExecutionState', () => {
@@ -911,6 +912,108 @@ describe('WorkflowExecutionState', () => {
         }),
         {}
       );
+    });
+  });
+
+  describe('secrets', () => {
+    const KEY = 'sup3r-s3cret-api-key';
+    const scrubber = createSecretScrubber();
+    scrubber.add({ value: KEY, name: 'api_key' });
+    let state: WorkflowExecutionState;
+
+    beforeEach(() => {
+      state = new WorkflowExecutionState(
+        {
+          id: 'run',
+          workflowId: 'workflow',
+          status: ExecutionStatus.RUNNING,
+        } as EsWorkflowExecution,
+        workflowExecutionRepository,
+        stepExecutionRepository
+      );
+      state.setSecretScrubber(scrubber);
+    });
+
+    it('removes the values from the error of the execution, details included', () => {
+      state.updateWorkflowExecution({
+        error: { type: 'T', message: `bad ${KEY}`, details: { request: [KEY] } },
+      });
+
+      expect(state.getWorkflowExecution().error).toEqual({
+        type: 'T',
+        message: 'bad [secrets.api_key]',
+        details: { request: ['[secrets.api_key]'] },
+      });
+    });
+
+    it('persists the error without the values', async () => {
+      state.updateWorkflowExecution({ error: { type: 'T', message: KEY } });
+      await state.flushWorkflowDoc();
+
+      expect(workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+        expect.objectContaining({ error: { type: 'T', message: '[secrets.api_key]' } }),
+        {}
+      );
+    });
+
+    it('removes the values from the error and the state of a step', () => {
+      state.upsertStep({
+        id: 'step-1',
+        stepId: 'a',
+        error: { type: 'T', message: KEY },
+        state: { error: { message: KEY }, resumeAt: 'later' },
+      });
+
+      expect(state.getStepExecution('step-1')).toEqual(
+        expect.objectContaining({
+          error: { type: 'T', message: '[secrets.api_key]' },
+          state: { error: { message: '[secrets.api_key]' }, resumeAt: 'later' },
+        })
+      );
+    });
+
+    it('keeps the scrubbed type, and drops the rest, of an error that cannot be checked', () => {
+      state.updateWorkflowExecution({
+        error: { type: `Err_${KEY}`, message: KEY, details: { data: Buffer.from(KEY) } },
+      });
+
+      const { error } = state.getWorkflowExecution();
+      expect(error?.type).toBe('Err_[secrets.api_key]');
+      expect(error?.message).toContain('could not be checked for secrets');
+      expect(error?.details).toBeUndefined();
+      expect(JSON.stringify(error)).not.toContain(KEY);
+    });
+
+    it('refuses a step state that cannot be checked, and stores none of it', () => {
+      expect(() =>
+        state.upsertStep({ id: 'step-1', stepId: 'a', state: { data: Buffer.from(KEY) } })
+      ).toThrow(SecretScrubbingError);
+
+      expect(state.getStepExecution('step-1')).toBeUndefined();
+    });
+
+    it('leaves an update without an error or a state as it is', () => {
+      state.upsertStep({ id: 'step-1', stepId: 'a', status: ExecutionStatus.RUNNING });
+
+      expect(state.getStepExecution('step-1')?.status).toBe(ExecutionStatus.RUNNING);
+    });
+
+    it('scrubs cancellationReason and context.output, and refuses an uncheckable context.output', () => {
+      state.updateWorkflowExecution({
+        cancellationReason: `cancelled: ${KEY}`,
+        context: { output: { echoed: KEY } },
+      });
+
+      expect(state.getWorkflowExecution()).toEqual(
+        expect.objectContaining({
+          cancellationReason: 'cancelled: [secrets.api_key]',
+          context: { output: { echoed: '[secrets.api_key]' } },
+        })
+      );
+
+      expect(() =>
+        state.updateWorkflowExecution({ context: { output: { data: Buffer.from(KEY) } } })
+      ).toThrow(SecretScrubbingError);
     });
   });
 });
