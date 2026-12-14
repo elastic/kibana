@@ -60,7 +60,7 @@ import type {
 } from './service_account_types';
 import { ES_CLIENT_AUTHENTICATION_HEADER } from '../../common/constants';
 import type { UiamConfigType } from '../config';
-import { getDetailedErrorMessage } from '../errors';
+import { getDetailedErrorMessage, InvalidGrantError } from '../errors';
 import { securityTelemetry } from '../otel/instrumentation';
 
 /**
@@ -195,6 +195,16 @@ const RESOLVE_USERS_BATCH_SIZE = 100;
 const SERVICE_ACCOUNT_NOT_FOUND_CODES = new Set<string>([
   UIAM_ERROR_CODES.ORGANIZATION_SERVICE_ACCOUNT_NOT_FOUND,
   UIAM_ERROR_CODES.SA_NOT_FOUND,
+]);
+
+/**
+ * The codes UIAM answers a session refresh with when only a new login can help: the refresh token
+ * expired or was invalidated, or the session is older than its maximum duration.
+ */
+const SESSION_REFRESH_NEEDS_LOGIN_CODES = new Set<string>([
+  UIAM_ERROR_CODES.TOKEN_EXPIRED,
+  UIAM_ERROR_CODES.TOKEN_INVALIDATED,
+  UIAM_ERROR_CODES.TOKEN_SESSION_MAX_DURATION_EXCEEDED,
 ]);
 
 type UiamAuthorizationDecision = 'permit' | 'deny';
@@ -337,6 +347,7 @@ export interface UiamServicePublic {
   /**
    * Refreshes the UIAM user session and returns new access and refresh session tokens. Calls that
    * present the same refresh token within a short window share one refresh and get the same tokens.
+   * Throws an `InvalidGrantError` when the user has to log in again to get new tokens.
    * @param refreshToken UIAM session refresh token.
    */
   refreshSessionTokens(
@@ -800,6 +811,16 @@ export class UiamService implements UiamServicePublic {
       );
       return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token };
     } catch (err) {
+      // Only these codes mean the user has to log in again. Any other failure, such as a rejected
+      // shared secret, stays as is, since a new login can't fix it.
+      const errorCode = UiamService.#getErrorCode(err);
+      if (errorCode !== undefined && SESSION_REFRESH_NEEDS_LOGIN_CODES.has(errorCode)) {
+        this.#logger.warn(
+          () => `Session tokens can no longer be refreshed: ${getDetailedErrorMessage(err)}`
+        );
+        throw InvalidGrantError.expiredOrInvalidRefreshToken();
+      }
+
       this.#logger.error(() => `Failed to refresh session tokens: ${getDetailedErrorMessage(err)}`);
 
       throw err;
