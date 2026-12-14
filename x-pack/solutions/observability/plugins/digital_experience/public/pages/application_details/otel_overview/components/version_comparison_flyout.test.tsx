@@ -218,7 +218,7 @@ describe('VersionComparisonFlyout', () => {
       expect(summary()).toHaveTextContent(
         'Worse than 4.12.0 in LCP (p75) and JS errors per page load'
       );
-      expect(summary()).toHaveTextContent('It brought 2 new JS error groups.');
+      expect(summary()).toHaveTextContent('2 new JS error groups.');
     });
 
     it('calls a small change slight, and the comparison no clear change', () => {
@@ -230,7 +230,6 @@ describe('VersionComparisonFlyout', () => {
         /Slightly worse/
       );
       expect(summary()).toHaveTextContent('No clear change from 4.12.0');
-      expect(summary()).toHaveTextContent('Slight changes in LCP (p75)');
     });
 
     it('names what got clearly better', () => {

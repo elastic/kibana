@@ -24,6 +24,7 @@ import {
   EuiStat,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
@@ -284,21 +285,22 @@ const newGroupsTitle = (count: number, hasMore: boolean) =>
 const newGroupsText = (count: number, hasMore: boolean) =>
   hasMore
     ? i18n.translate('xpack.digitalExperience.overview.versions.summary.manyNewGroupsText', {
-        defaultMessage: 'It brought more than {count} new JS error groups.',
+        defaultMessage: 'More than {count} new JS error groups.',
         values: { count },
       })
     : i18n.translate('xpack.digitalExperience.overview.versions.summary.newGroupsText', {
         defaultMessage:
-          'It brought {count, plural, one {# new JS error group} other {# new JS error groups}}.',
+          '{count, plural, one {# new JS error group} other {# new JS error groups}}.',
         values: { count },
       });
 
-const slightText = (metrics: readonly VersionComparedMetric[]) =>
-  i18n.translate('xpack.digitalExperience.overview.versions.summary.slight', {
-    defaultMessage:
-      'Slight changes in {metrics}: under {percent}%, which a few hundred sessions can move by chance.',
-    values: { percent: SLIGHT_RELATIVE_CHANGE * 100, metrics: metricList(metrics) },
-  });
+const SLIGHT_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.overview.versions.comparison.slightTooltip',
+  {
+    defaultMessage: 'Under {percent}%, which a few hundred sessions can move by chance.',
+    values: { percent: SLIGHT_RELATIVE_CHANGE * 100 },
+  }
+);
 
 const allPreviousTrendLabel = i18n.translate(
   'xpack.digitalExperience.overview.versions.trends.previousVersions',
@@ -757,7 +759,7 @@ function ComparisonTable({
         const { color, label } = badge;
         // A change from zero has no share to show, but its verdict still does: errors that a
         // release brings into an error-free baseline are the regression that matters.
-        return (
+        const verdict = (
           <EuiBadge
             color={color}
             data-test-subj={`digitalExperienceOverviewVersionVerdict-${row.metric}`}
@@ -765,6 +767,7 @@ function ComparisonTable({
             {change === undefined ? label : `${change} · ${label}`}
           </EuiBadge>
         );
+        return row.isSlight ? <EuiToolTip content={SLIGHT_TOOLTIP}>{verdict}</EuiToolTip> : verdict;
       },
     },
   ];
@@ -806,14 +809,14 @@ function ComparisonSummary({
   newErrorGroups: number;
   hasMoreNewErrorGroups: boolean;
 }) {
-  const { worse, better, slight, hasVerdict } = summarizeVersionComparison(comparisons);
+  const { worse, better, hasVerdict } = summarizeVersionComparison(comparisons);
   if (!hasVerdict) {
     return null;
   }
   const hasNewGroups = newErrorGroups > 0;
   const newGroups = hasNewGroups ? newGroupsText(newErrorGroups, hasMoreNewErrorGroups) : '';
-  const slightPart = slight.length > 0 ? slightText(slight) : '';
-  const props = { 'data-test-subj': 'digitalExperienceOverviewVersionSummary' };
+  // Small, as the table below has the numbers
+  const props = { size: 's' as const, 'data-test-subj': 'digitalExperienceOverviewVersionSummary' };
   const text = (...parts: string[]) => {
     const sentences = parts.filter(Boolean);
     return sentences.length > 0 ? <p>{sentences.join(' ')}</p> : undefined;
@@ -823,27 +826,23 @@ function ComparisonSummary({
       <KbnWarningCallout
         {...props}
         title={worseTitle(baselineName, worse)}
-        text={text(better.length > 0 ? betterText(better) : '', newGroups, slightPart)}
+        text={text(better.length > 0 ? betterText(better) : '', newGroups)}
       />
     ) : hasNewGroups ? (
       <KbnWarningCallout
         {...props}
         title={newGroupsTitle(newErrorGroups, hasMoreNewErrorGroups)}
-        text={text(better.length > 0 ? betterText(better) : '', slightPart)}
+        text={text(better.length > 0 ? betterText(better) : '')}
       />
     ) : better.length > 0 ? (
-      <KbnSuccessCallout
-        {...props}
-        title={betterTitle(baselineName, better)}
-        text={text(slightPart)}
-      />
+      <KbnSuccessCallout {...props} title={betterTitle(baselineName, better)} />
     ) : (
-      <KbnInfoCallout {...props} title={noChangeTitle(baselineName)} text={text(slightPart)} />
+      <KbnInfoCallout {...props} title={noChangeTitle(baselineName)} />
     );
   return (
     <>
       {callout}
-      <EuiSpacer size="m" />
+      <EuiSpacer size="s" />
     </>
   );
 }
