@@ -33,16 +33,20 @@ const getProviderParameter = (tenant: string) => {
  * changes can keep the user on the page, and nothing tells us that it happened. If the page is
  * still here after this long, the next `logout` call redirects again.
  */
-const PENDING_REDIRECT_TIMEOUT_MS = 10_000;
+const REDIRECT_TIMEOUT_MS = 10_000;
 
 export class SessionExpired {
   /**
-   * The reason of the redirect that is already in progress. The page keeps running until the
-   * browser leaves it, so concurrent requests that fail can each call `logout`, and the last
-   * redirect wins.
+   * The reason the session ended. Requests that fail after that can't tell why it ended, so a
+   * generic reason never replaces a specific one, even when the redirect has to happen again.
    */
-  private pendingReason?: LogoutReason;
-  private pendingReasonTimer?: ReturnType<typeof setTimeout>;
+  private reason?: LogoutReason;
+
+  /**
+   * Set while the browser is leaving the page. The page keeps running until then, so concurrent
+   * requests that fail can each call `logout`.
+   */
+  private redirectTimer?: ReturnType<typeof setTimeout>;
 
   constructor(
     private application: ApplicationStart,
@@ -51,23 +55,25 @@ export class SessionExpired {
   ) {}
 
   logout(reason: LogoutReason) {
-    if (
-      this.pendingReason !== undefined &&
-      (isSpecificLogoutReason(this.pendingReason) || !isSpecificLogoutReason(reason))
-    ) {
+    const currentReason = this.reason;
+    const keepsCurrentReason =
+      currentReason !== undefined &&
+      (isSpecificLogoutReason(currentReason) || !isSpecificLogoutReason(reason));
+    if (keepsCurrentReason && this.redirectTimer !== undefined) {
       return;
     }
 
-    this.pendingReason = reason;
-    clearTimeout(this.pendingReasonTimer);
-    this.pendingReasonTimer = setTimeout(() => {
-      this.pendingReason = undefined;
-    }, PENDING_REDIRECT_TIMEOUT_MS);
+    const redirectReason = keepsCurrentReason ? currentReason : reason;
+    this.reason = redirectReason;
+    clearTimeout(this.redirectTimer);
+    this.redirectTimer = setTimeout(() => {
+      this.redirectTimer = undefined;
+    }, REDIRECT_TIMEOUT_MS);
 
     const next = getNextParameter();
     const provider = getProviderParameter(this.tenant);
     this.application.navigateToUrl(
-      `${this.logoutUrl}?${LOGOUT_REASON_QUERY_STRING_PARAMETER}=${reason}${next}${provider}`,
+      `${this.logoutUrl}?${LOGOUT_REASON_QUERY_STRING_PARAMETER}=${redirectReason}${next}${provider}`,
       { forceRedirect: true, skipAppLeave: true }
     );
   }
