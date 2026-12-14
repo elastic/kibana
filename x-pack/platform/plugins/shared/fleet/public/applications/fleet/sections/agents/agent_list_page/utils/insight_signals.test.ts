@@ -11,6 +11,7 @@ import {
   buildOutOfSyncKuery,
   FAILED_UPGRADES_KUERY,
   LONG_OFFLINE_KUERY,
+  MAX_OUT_OF_SYNC_KUERY_LENGTH,
   MAX_OUT_OF_SYNC_POLICIES,
   STUCK_UPGRADES_KUERY,
 } from './insight_signals';
@@ -36,14 +37,16 @@ describe('insight queries', () => {
   it('matches upgrades that failed, got stuck, and agents offline for long', () => {
     expect(FAILED_UPGRADES_KUERY).toBe('fleet-agents.upgrade_details.state : "UPG_FAILED"');
     expect(STUCK_UPGRADES_KUERY).toBe(
-      'fleet-agents.upgrade_started_at < now-2h and not fleet-agents.upgraded_at : *'
+      'fleet-agents.upgrade_started_at < now-2h and not fleet-agents.upgraded_at : * and not fleet-agents.upgrade_details.state : "UPG_FAILED"'
     );
     expect(LONG_OFFLINE_KUERY).toBe('fleet-agents.last_checkin < now-7d');
   });
 });
 
 describe('buildOutOfSyncKuery', () => {
-  it('compares the revision of the agents with the one of their policy, for each policy', () => {
+  const ids = (kuery: string) => [...kuery.matchAll(/"(policy-\d+)"/g)].map((match) => match[1]);
+
+  it('compares the revision of the agents with the revision of their policy', () => {
     const kuery = buildOutOfSyncKuery([
       { id: 'policy-a', revision: 3 },
       { id: 'policy-b', revision: 1 },
@@ -51,11 +54,22 @@ describe('buildOutOfSyncKuery', () => {
 
     expect(kuery).toBe(
       '(' +
-        '((fleet-agents.policy_base_id:"policy-a" or (fleet-agents.policy_id:"policy-a" and not fleet-agents.policy_base_id:*)) and fleet-agents.policy_revision_idx < 3)' +
+        '((fleet-agents.policy_base_id:(policy-a) or (fleet-agents.policy_id:(policy-a) and not fleet-agents.policy_base_id:*)) and fleet-agents.policy_revision_idx < 3)' +
         ' or ' +
-        '((fleet-agents.policy_base_id:"policy-b" or (fleet-agents.policy_id:"policy-b" and not fleet-agents.policy_base_id:*)) and fleet-agents.policy_revision_idx < 1)' +
+        '((fleet-agents.policy_base_id:(policy-b) or (fleet-agents.policy_id:(policy-b) and not fleet-agents.policy_base_id:*)) and fleet-agents.policy_revision_idx < 1)' +
         ')'
     );
+  });
+
+  it('uses one clause for the policies that share a revision', () => {
+    const kuery = buildOutOfSyncKuery([
+      { id: 'policy-a', revision: 3 },
+      { id: 'policy-b', revision: 3 },
+      { id: 'policy-c', revision: 3 },
+    ]);
+
+    expect(kuery.match(/policy_revision_idx < 3/g)).toHaveLength(1);
+    expect(kuery).toContain('fleet-agents.policy_base_id:(policy-a or policy-b or policy-c)');
   });
 
   it('skips the policies that have no revision', () => {
@@ -66,8 +80,8 @@ describe('buildOutOfSyncKuery', () => {
     expect(buildOutOfSyncKuery([])).toBe('');
   });
 
-  it('escapes quotes in policy ids', () => {
-    expect(buildOutOfSyncKuery([{ id: 'a"b', revision: 2 }])).toContain('"a\\"b"');
+  it('escapes the ids of the policies', () => {
+    expect(buildOutOfSyncKuery([{ id: 'a:b', revision: 2 }])).toContain('a\\:b');
   });
 
   it('checks a limited number of policies', () => {
@@ -76,9 +90,37 @@ describe('buildOutOfSyncKuery', () => {
       revision: 2,
     }));
 
+    expect(new Set(ids(buildOutOfSyncKuery(policies).replace(/\(([^()]*)\)/g, '"$1"'))).size).toBe(
+      0
+    );
+    expect(buildOutOfSyncKuery(policies)).not.toContain(`policy-${MAX_OUT_OF_SYNC_POLICIES}`);
+  });
+
+  it('keeps the query short enough to be sent, leaving out the last policies', () => {
+    // Policies with long ids and as many revisions as policies: the worst case for the length
+    const policies = Array.from({ length: MAX_OUT_OF_SYNC_POLICIES }, (_, index) => ({
+      id: `${'policy-with-a-long-id-'.repeat(2)}${index}`,
+      revision: index + 1,
+    }));
+
     const kuery = buildOutOfSyncKuery(policies);
 
-    expect(kuery.match(/policy_revision_idx < 2/g)).toHaveLength(MAX_OUT_OF_SYNC_POLICIES);
+    expect(kuery.length).toBeGreaterThan(0);
+    expect(kuery.length).toBeLessThanOrEqual(MAX_OUT_OF_SYNC_KUERY_LENGTH);
+    expect(kuery).toContain(policies[0].id);
+    expect(kuery).not.toContain(policies[MAX_OUT_OF_SYNC_POLICIES - 1].id);
+  });
+
+  it('fits 100 policies that share a revision', () => {
+    const policies = Array.from({ length: MAX_OUT_OF_SYNC_POLICIES }, (_, index) => ({
+      id: `7890a877-fb2f-450a-9304-f36566fa${String(index).padStart(4, '0')}`,
+      revision: 3,
+    }));
+
+    const kuery = buildOutOfSyncKuery(policies);
+
+    expect(kuery.length).toBeLessThanOrEqual(MAX_OUT_OF_SYNC_KUERY_LENGTH);
+    expect(kuery).toContain(policies[MAX_OUT_OF_SYNC_POLICIES - 1].id);
   });
 });
 

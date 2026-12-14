@@ -11,6 +11,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiHealth,
+  EuiSpacer,
   EuiText,
   EuiTitle,
   useEuiTheme,
@@ -47,13 +48,27 @@ export const VersionSectionHeader: React.FC<{
   statusSummary: Record<AgentStatus, number>;
   isBehind: boolean;
   isLatest: boolean;
-}> = ({ level, label, total, statusSummary, isBehind, isLatest }) => {
+  /** Patch versions of a minor group, to say how many agents are spread over how many. */
+  patchCount?: number;
+  /** The only patch version of a minor group, which has no row of its own. */
+  singlePatchVersion?: string;
+}> = ({
+  level,
+  label,
+  total,
+  statusSummary,
+  isBehind,
+  isLatest,
+  patchCount,
+  singlePatchVersion,
+}) => {
   const { euiTheme } = useEuiTheme();
   const simplifiedSummary = agentStatusesToSummary(statusSummary);
 
   return (
-    <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
-      <EuiFlexItem>
+    // Plain blocks and a spacer, not a vertical EuiFlexGroup: its items have a flex-basis of 0
+    <div>
+      <div>
         <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
           <EuiFlexItem grow={false}>
             <EuiTitle size={level === 'minor' ? 'xs' : 'xxs'}>
@@ -62,11 +77,25 @@ export const VersionSectionHeader: React.FC<{
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiText size="s" color="subdued" data-test-subj="agentVersionGroupCount">
-              <FormattedMessage
-                id="xpack.fleet.agentList.versionView.agentCount"
-                defaultMessage="{count, plural, one {# agent} other {# agents}}"
-                values={{ count: total }}
-              />
+              {singlePatchVersion ? (
+                <FormattedMessage
+                  id="xpack.fleet.agentList.versionView.agentCountOnVersion"
+                  defaultMessage="{count, plural, one {# agent} other {# agents}} on {version}"
+                  values={{ count: total, version: singlePatchVersion }}
+                />
+              ) : patchCount === undefined ? (
+                <FormattedMessage
+                  id="xpack.fleet.agentList.versionView.agentCount"
+                  defaultMessage="{count, plural, one {# agent} other {# agents}}"
+                  values={{ count: total }}
+                />
+              ) : (
+                <FormattedMessage
+                  id="xpack.fleet.agentList.versionView.agentCountAcrossPatches"
+                  defaultMessage="{count, plural, one {# agent} other {# agents}} across {patches, plural, one {# patch version} other {# patch versions}}"
+                  values={{ count: total, patches: patchCount }}
+                />
+              )}
             </EuiText>
           </EuiFlexItem>
           {isLatest && (
@@ -88,24 +117,28 @@ export const VersionSectionHeader: React.FC<{
             </EuiFlexItem>
           )}
         </EuiFlexGroup>
-      </EuiFlexItem>
-      <EuiFlexItem>
+      </div>
+      <EuiSpacer size={level === 'minor' ? 'm' : 's'} />
+      <div>
         <EuiFlexGroup gutterSize="m" alignItems="center" wrap responsive={false}>
           <EuiFlexItem grow={false} className={statusBarClassName}>
-            <AgentStatusBar agentStatus={simplifiedSummary} />
+            <AgentStatusBar agentStatus={simplifiedSummary} size={level === 'minor' ? 's' : 'xs'} />
           </EuiFlexItem>
           {HEADER_STATUSES.filter(
             (status) => status === 'healthy' || (simplifiedSummary[status] ?? 0) > 0
           ).map((status) => (
             <EuiFlexItem grow={false} key={status}>
               <EuiHealth color={getColorForAgentStatus(status, euiTheme)} textSize="xs">
-                <strong>{simplifiedSummary[status] ?? 0}</strong>{' '}
-                {getLabelForAgentStatus(status).toLowerCase()}
+                {/* One element: EuiHealth lays its children out as columns, which stacked the number over the label */}
+                <span>
+                  <strong>{simplifiedSummary[status] ?? 0}</strong>{' '}
+                  {getLabelForAgentStatus(status).toLowerCase()}
+                </span>
               </EuiHealth>
             </EuiFlexItem>
           ))}
         </EuiFlexGroup>
-      </EuiFlexItem>
-    </EuiFlexGroup>
+      </div>
+    </div>
   );
 };

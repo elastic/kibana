@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act, fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor, within } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../../../../../../../mock';
 import { sendGetActionStatus, sendGetAgentsForRq, useAuthz } from '../../../../../hooks';
@@ -113,12 +113,17 @@ describe('AgentVersionGroupedView', () => {
   });
 
   it('lists the minor groups newest first, with the latest and behind badges', () => {
-    const { getByTestId } = render();
+    const { getByTestId, queryByTestId } = render();
 
     expect(getByTestId('agentVersionGroup-9.2')).toHaveTextContent('9.2.x');
     expect(getByTestId('agentVersionGroup-9.2')).toHaveTextContent('Latest');
     expect(getByTestId('agentVersionGroup-9.1')).toHaveTextContent('9.1.x');
-    expect(getByTestId('agentVersionGroup-9.1')).toHaveTextContent('5 agents');
+    expect(getByTestId('agentVersionGroup-9.1')).toHaveTextContent(
+      '5 agents across 2 patch versions'
+    );
+    // A single patch version has no row of its own: the group says which version it is
+    expect(getByTestId('agentVersionGroup-9.2')).toHaveTextContent('7 agents on 9.2.1');
+    expect(queryByTestId('agentVersionPatch-9.2.1')).not.toBeInTheDocument();
     expect(getByTestId('agentVersionGroup-9.1')).toHaveTextContent('Behind latest');
     expect(getByTestId('agentVersionViewSummary')).toHaveTextContent('12 agents across 2 versions');
     expect(getByTestId('agentVersionViewSummary')).toHaveTextContent('9.2.1');
@@ -274,7 +279,7 @@ describe('AgentVersionGroupedView', () => {
 
         await waitFor(() =>
           expect(getByTestId('agentVersionUpgradeProgress-minor:9.1')).toHaveTextContent(
-            'Upgrading to 9.2.1: 2 of 5 agents upgraded'
+            'Upgrading to 9.2.1 · 2 of 5'
           )
         );
         expect(getByTestId('agentVersionUpgrade-9.1')).toBeDisabled();
@@ -319,15 +324,15 @@ describe('AgentVersionGroupedView', () => {
           },
         } as any);
 
-        const { getByTestId, queryByTestId } = render();
+        const { getByTestId, getByRole, queryByTestId } = render();
 
         await waitFor(() =>
           expect(getByTestId('agentVersionUpgradeProgress-minor:8.19')).toHaveTextContent(
-            'Upgrade to 9.2.1 complete: 4 agents upgraded'
+            '8.19.x: Upgraded to 9.2.1 · 4 of 4'
           )
         );
 
-        fireEvent.click(getByTestId('agentVersionUpgradeDismiss'));
+        fireEvent.click(getByRole('button', { name: 'Dismiss' }));
 
         expect(queryByTestId('agentVersionUpgradeProgress-minor:8.19')).not.toBeInTheDocument();
       });
@@ -352,12 +357,58 @@ describe('AgentVersionGroupedView', () => {
     });
   });
 
+  describe('a group with a single patch version', () => {
+    it('lists its agents right under the group, only once the group is opened', async () => {
+      const { getByTestId, getByText } = render();
+      expect(sendGetAgentsForRq).not.toHaveBeenCalled();
+
+      // The header is the toggle: the group has no row for its patch version
+      await act(async () => {
+        fireEvent.click(getByText('9.2.x'));
+      });
+
+      await waitFor(() =>
+        expect(sendGetAgentsForRq).toHaveBeenCalledWith(
+          expect.objectContaining({
+            kuery: '(tags:prod) and fleet-agents.local_metadata.elastic.agent.version : ("9.2.1")',
+          })
+        )
+      );
+      expect(
+        within(getByTestId('agentVersionGroup-9.2')).getByTestId('agentVersionGroupTable')
+      ).toBeInTheDocument();
+    });
+
+    it('is not opened by "Expand all", which would load a table of agents for each group', async () => {
+      const { getByTestId } = render();
+
+      await act(async () => {
+        fireEvent.click(getByTestId('agentVersionViewExpandAll'));
+      });
+
+      // 9.1.x has two patch versions and opens; 9.2.x has one and does not
+      expect(getByTestId('agentVersionPatch-9.1.3')).toBeInTheDocument();
+      expect(sendGetAgentsForRq).not.toHaveBeenCalled();
+    });
+
+    it('can still be upgraded from the group', () => {
+      mockSummary({
+        groups: groupAgentVersions([{ version: '9.1.3', total: 4, statusSummary }], '9.2.1'),
+      });
+
+      const { getByTestId } = render();
+      fireEvent.click(getByTestId('agentVersionUpgrade-9.1'));
+
+      expect(getByTestId('mockUpgradeModal')).toHaveAttribute('data-count', '4');
+    });
+  });
+
   it('loads the agents of a patch version only once it is opened', async () => {
     const { getByTestId, getByText } = render();
 
     expect(sendGetAgentsForRq).not.toHaveBeenCalled();
 
-    // Expand all opens the minor groups, not the patch tables
+    // Expand all opens the groups that list their versions, not the tables of agents
     await act(async () => {
       fireEvent.click(getByTestId('agentVersionViewExpandAll'));
     });

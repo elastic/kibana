@@ -29,7 +29,7 @@ import { combineKuery } from '../../utils/group_agent_versions';
 
 import { MinorVersionSection } from './minor_version_section';
 import type { GroupUpgradeRequest } from './upgrade_group_button';
-import { UpgradeProgressStrip } from './upgrade_progress_strip';
+import { UpgradeProgressBadge } from './upgrade_progress_badge';
 import { minorUpgradeKey, patchUpgradeKey, type UpgradeTracking } from './upgrade_tracking';
 
 /** Minor groups rendered before "Show more". Only reached in the rare case of very many versions. */
@@ -95,23 +95,29 @@ export const AgentVersionGroupedView: React.FC<{
     const shownKeys = new Set(
       shownGroups.flatMap((group) => [
         minorUpgradeKey(group.key),
-        ...group.patches.map((patch) => patchUpgradeKey(group.key, patch.key)),
+        // A group with a single patch version has no row for it, so that upgrade has no place there
+        ...(group.patches.length > 1
+          ? group.patches.map((patch) => patchUpgradeKey(group.key, patch.key))
+          : []),
       ])
     );
     return trackedUpgrades.filter((state) => !shownKeys.has(state.groupKey));
   }, [shownGroups, trackedUpgrades]);
-  const detachedUpgradeStrips = detachedUpgrades.length > 0 && (
+  const detachedUpgradeBadges = detachedUpgrades.length > 0 && (
     <>
-      {detachedUpgrades.map((state) => (
-        <React.Fragment key={state.groupKey}>
-          <UpgradeProgressStrip
-            state={state}
-            onDismiss={() => dismiss(state.groupKey)}
-            onViewActivity={onViewAgentActivity}
-          />
-          <EuiSpacer size="s" />
-        </React.Fragment>
-      ))}
+      <EuiFlexGroup gutterSize="s" wrap responsive={false}>
+        {detachedUpgrades.map((state) => (
+          <EuiFlexItem grow={false} key={state.groupKey}>
+            <UpgradeProgressBadge
+              showLabel
+              state={state}
+              onDismiss={() => dismiss(state.groupKey)}
+              onViewActivity={onViewAgentActivity}
+            />
+          </EuiFlexItem>
+        ))}
+      </EuiFlexGroup>
+      <EuiSpacer size="m" />
     </>
   );
   const listedAgents = useMemo(() => groups.reduce((sum, group) => sum + group.total, 0), [groups]);
@@ -130,10 +136,16 @@ export const AgentVersionGroupedView: React.FC<{
     });
   }, []);
 
-  // "Expand all" only opens the minor groups: opening every patch table at once would send a
-  // request per version.
+  // "Expand all" opens the groups that list their versions. A group that lists agents right away
+  // (a single patch version, or no version) is left alone: opening them all would send a request
+  // for a table of agents each.
   const expandAll = useCallback(
-    () => setOpenMinorKeys(shownGroups.map((group) => group.key)),
+    () =>
+      setOpenMinorKeys(
+        shownGroups
+          .filter((group) => !group.isUnknown && group.patches.length > 1)
+          .map((group) => group.key)
+      ),
     [shownGroups]
   );
   const collapseAll = useCallback(() => {
@@ -174,7 +186,7 @@ export const AgentVersionGroupedView: React.FC<{
   if (groups.length === 0) {
     return (
       <>
-        {detachedUpgradeStrips}
+        {detachedUpgradeBadges}
         <EuiEmptyPrompt
           data-test-subj="agentVersionViewEmpty"
           iconType="magnify"
@@ -213,7 +225,7 @@ export const AgentVersionGroupedView: React.FC<{
           />
         </EuiPortal>
       )}
-      {detachedUpgradeStrips}
+      {detachedUpgradeBadges}
       {showUpgradeable && (
         <>
           <KbnInfoCallout

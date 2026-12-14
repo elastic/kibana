@@ -78,8 +78,9 @@ describe('useAgentInsights', () => {
       if (query.perPage === 1) {
         return { items: [{ last_checkin: '2026-11-01T00:00:00Z' }], total: 12 } as any;
       }
-      if (kuery.includes(FAILED_UPGRADES_KUERY)) return { total: 3 } as any;
+      // The stuck query also leaves out the failed upgrades, so it holds their text: check it first
       if (kuery.includes(STUCK_UPGRADES_KUERY)) return { total: 4 } as any;
+      if (kuery.includes(FAILED_UPGRADES_KUERY)) return { total: 3 } as any;
       if (kuery.includes('policy_revision_idx')) return { total: 17 } as any;
       if (kuery.includes(LONG_OFFLINE_KUERY)) return { total: 12 } as any;
       return { total: 0 } as any;

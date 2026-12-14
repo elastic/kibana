@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiAccordion, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
+import { EuiAccordion, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 import type { AgentPolicy } from '../../../../../types';
@@ -19,7 +19,7 @@ import {
 import { PatchAgentsTable } from './patch_agents_table';
 import type { GroupUpgradeRequest } from './upgrade_group_button';
 import { UpgradeGroupButton } from './upgrade_group_button';
-import { UpgradeProgressStrip } from './upgrade_progress_strip';
+import { UpgradeProgressBadge } from './upgrade_progress_badge';
 import {
   isUpgradeActive,
   minorUpgradeKey,
@@ -63,16 +63,6 @@ export const PatchVersionSection: React.FC<{
 
   return (
     <>
-      {upgrade && (
-        <>
-          <UpgradeProgressStrip
-            state={upgrade}
-            onDismiss={() => upgrades.onDismiss(groupKey)}
-            onViewActivity={upgrades.onViewActivity}
-          />
-          <EuiSpacer size="s" />
-        </>
-      )}
       <EuiAccordion
         id={`agent-version-patch-${minorKey}-${group.key}`}
         data-test-subj={`agentVersionPatch-${group.key}`}
@@ -92,6 +82,15 @@ export const PatchVersionSection: React.FC<{
         }
         extraAction={
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            {upgrade && (
+              <EuiFlexItem grow={false}>
+                <UpgradeProgressBadge
+                  state={upgrade}
+                  onDismiss={() => upgrades.onDismiss(groupKey)}
+                  onViewActivity={upgrades.onViewActivity}
+                />
+              </EuiFlexItem>
+            )}
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty
                 size="xs"

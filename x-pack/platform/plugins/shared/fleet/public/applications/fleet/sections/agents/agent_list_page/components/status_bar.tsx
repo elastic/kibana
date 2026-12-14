@@ -24,7 +24,8 @@ const StyledEuiColorPaletteDisplay = styled(EuiColorPaletteDisplay)`
 
 export const AgentStatusBar: React.FC<{
   agentStatus: { [k in SimplifiedAgentStatus]: number };
-}> = ({ agentStatus }) => {
+  size?: 'xs' | 's';
+}> = ({ agentStatus, size = 's' }) => {
   const { euiTheme } = useEuiTheme();
   const palette = useMemo(() => {
     return AGENT_STATUSES.reduce(
@@ -50,7 +51,7 @@ export const AgentStatusBar: React.FC<{
     <StyledEuiColorPaletteDisplay
       data-test-subj="agentStatusBar"
       className="ingest-agent-status-bar"
-      size="s"
+      size={size}
       palette={palette}
     />
   );

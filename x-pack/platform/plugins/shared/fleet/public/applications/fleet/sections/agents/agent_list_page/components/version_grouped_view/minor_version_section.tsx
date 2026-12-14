@@ -28,7 +28,7 @@ import { PatchAgentsTable } from './patch_agents_table';
 import { PatchVersionSection } from './patch_version_section';
 import type { GroupUpgradeRequest } from './upgrade_group_button';
 import { UpgradeGroupButton } from './upgrade_group_button';
-import { UpgradeProgressStrip } from './upgrade_progress_strip';
+import { UpgradeProgressBadge } from './upgrade_progress_badge';
 import {
   isUpgradeActive,
   minorUpgradeKey,
@@ -82,19 +82,12 @@ export const MinorVersionSection: React.FC<{
       index < visiblePatches || Boolean(upgrades.byKey[patchUpgradeKey(group.key, patch.key)])
   );
   const hiddenPatches = group.patches.length - shownPatches.length;
+  // With a single patch version, a row for it would repeat the header of the group: the agents are
+  // listed right under the group, as for the agents without a version
+  const listsAgentsDirectly = group.isUnknown || group.patches.length === 1;
 
   return (
     <EuiPanel hasBorder paddingSize="m" data-test-subj={`agentVersionGroup-${group.key}`}>
-      {upgrade && (
-        <>
-          <UpgradeProgressStrip
-            state={upgrade}
-            onDismiss={() => upgrades.onDismiss(groupKey)}
-            onViewActivity={upgrades.onViewActivity}
-          />
-          <EuiSpacer size="s" />
-        </>
-      )}
       <EuiAccordion
         id={`agent-version-minor-${group.key}`}
         arrowDisplay="left"
@@ -109,10 +102,21 @@ export const MinorVersionSection: React.FC<{
             statusSummary={group.statusSummary}
             isBehind={group.isBehind}
             isLatest={group.isLatest}
+            patchCount={group.isUnknown ? undefined : group.patches.length}
+            singlePatchVersion={group.patches.length === 1 ? group.patches[0].label : undefined}
           />
         }
         extraAction={
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            {upgrade && (
+              <EuiFlexItem grow={false}>
+                <UpgradeProgressBadge
+                  state={upgrade}
+                  onDismiss={() => upgrades.onDismiss(groupKey)}
+                  onViewActivity={upgrades.onViewActivity}
+                />
+              </EuiFlexItem>
+            )}
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty
                 size="s"
@@ -136,8 +140,12 @@ export const MinorVersionSection: React.FC<{
           </EuiFlexGroup>
         }
       >
-        <EuiHorizontalRule margin="m" />
-        {group.isUnknown ? (
+        {/* No margin on the rule: its top margin collapses out of the accordion content, which is then
+            measured too short and clips the last row */}
+        <EuiSpacer size="s" />
+        <EuiHorizontalRule margin="none" />
+        <EuiSpacer size="m" />
+        {listsAgentsDirectly ? (
           <PatchAgentsTable
             kuery={combineKuery(baseKuery, versionKuery)}
             isOpen={isOpen}
@@ -147,8 +155,17 @@ export const MinorVersionSection: React.FC<{
           />
         ) : (
           <>
-            {shownPatches.map((patch) => (
+            {shownPatches.map((patch, index) => (
               <React.Fragment key={patch.key}>
+                {/* A divider between the patch versions, so that their rows do not run into each other.
+                    Spacers on both sides, not margins: see the note on the rule above. */}
+                {index > 0 && (
+                  <>
+                    <EuiSpacer size="m" />
+                    <EuiHorizontalRule margin="none" />
+                    <EuiSpacer size="m" />
+                  </>
+                )}
                 <PatchVersionSection
                   minorKey={group.key}
                   group={patch}
@@ -162,9 +179,9 @@ export const MinorVersionSection: React.FC<{
                   showAgentless={showAgentless}
                   agentPoliciesIndexedById={agentPoliciesIndexedById}
                 />
-                <EuiSpacer size="s" />
               </React.Fragment>
             ))}
+            <EuiSpacer size="s" />
             {hiddenPatches > 0 && (
               <EuiButtonEmpty
                 size="s"

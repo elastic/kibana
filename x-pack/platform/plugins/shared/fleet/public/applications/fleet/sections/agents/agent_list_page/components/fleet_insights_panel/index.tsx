@@ -133,25 +133,29 @@ export const FleetInsightsPanel: React.FC<{
       {!isCollapsed && (isLoading || tiles.length > 0) && (
         <>
           <EuiSpacer size="s" />
-          <EuiFlexGroup gutterSize="m" wrap responsive={false}>
+          {/* A grid, so that when the tiles do not fit in one row, the ones that wrap keep the width of the others */}
+          <div
+            css={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
+              gap: 16,
+            }}
+          >
             {isLoading
               ? [0, 1, 2, 3].map((index) => (
-                  <EuiFlexItem key={index} css={{ minWidth: 200 }}>
-                    <EuiSkeletonRectangle
-                      isLoading
-                      width="100%"
-                      height={132}
-                      borderRadius="m"
-                      data-test-subj="fleetInsightsLoading"
-                    />
-                  </EuiFlexItem>
+                  <EuiSkeletonRectangle
+                    key={index}
+                    isLoading
+                    width="100%"
+                    height={132}
+                    borderRadius="m"
+                    data-test-subj="fleetInsightsLoading"
+                  />
                 ))
               : tiles.map((tile: InsightTileModel) => (
-                  <EuiFlexItem key={tile.id} css={{ minWidth: 200 }}>
-                    <InsightTile tile={tile} onClick={() => onAction(tile.action)} />
-                  </EuiFlexItem>
+                  <InsightTile key={tile.id} tile={tile} onClick={() => onAction(tile.action)} />
                 ))}
-          </EuiFlexGroup>
+          </div>
         </>
       )}
     </section>

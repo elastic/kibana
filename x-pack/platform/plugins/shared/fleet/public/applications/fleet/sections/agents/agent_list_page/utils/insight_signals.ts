@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { buildPolicyBaseIdWithFallbackKuery } from '../../../../../../../common/services';
+import { buildPolicyBaseIdsWithFallbackKuery } from '../../../../../../../common/services';
 import { AGENTS_PREFIX } from '../../../../constants';
 
 /**
@@ -19,8 +19,11 @@ export const FAILED_UPGRADES_KUERY = `${AGENTS_PREFIX}.upgrade_details.state : "
 /** Hours after which an upgrade that did not finish is considered stuck. */
 export const STUCK_UPGRADE_HOURS = 2;
 
-/** Agents that started an upgrade a while ago and never finished it. */
-export const STUCK_UPGRADES_KUERY = `${AGENTS_PREFIX}.upgrade_started_at < now-${STUCK_UPGRADE_HOURS}h and not ${AGENTS_PREFIX}.upgraded_at : *`;
+/**
+ * Agents that started an upgrade a while ago and never finished it. An upgrade that failed is not
+ * stuck: it is counted with the failed upgrades.
+ */
+export const STUCK_UPGRADES_KUERY = `${AGENTS_PREFIX}.upgrade_started_at < now-${STUCK_UPGRADE_HOURS}h and not ${AGENTS_PREFIX}.upgraded_at : * and not ${AGENTS_PREFIX}.upgrade_details.state : "UPG_FAILED"`;
 
 /** Days without a check-in after which an agent counts as offline for good. */
 export const LONG_OFFLINE_DAYS = 7;
@@ -32,25 +35,53 @@ export const LONG_OFFLINE_KUERY = `${AGENTS_PREFIX}.last_checkin < now-${LONG_OF
 export const MAX_OUT_OF_SYNC_POLICIES = 100;
 
 /**
- * Agents that are not on the latest revision of their policy: one clause per policy, because the
- * revision to compare with is not the same for every policy. Returns an empty query when there is
- * no policy to check.
+ * Longest out-of-sync query, in characters. The query is sent in the URL of the request, and the
+ * server refuses requests with more than about 16 KB of headers, which the encoded query, the
+ * cookies and the other headers share. One clause per policy is about 22,000 characters for 100
+ * policies, and was refused.
  */
-export const buildOutOfSyncKuery = (policies: Array<{ id: string; revision?: number }>): string => {
-  const clauses = policies
-    .filter((policy) => typeof policy.revision === 'number')
-    .slice(0, MAX_OUT_OF_SYNC_POLICIES)
+export const MAX_OUT_OF_SYNC_KUERY_LENGTH = 8500;
+
+const buildOutOfSyncClauses = (policies: Array<{ id: string; revision: number }>): string => {
+  // The revision to compare with is the one of each policy, but most policies share a revision
+  // number: one clause for all of them is much shorter than one clause per policy.
+  const idsByRevision = new Map<number, string[]>();
+  for (const policy of policies) {
+    idsByRevision.set(policy.revision, [...(idsByRevision.get(policy.revision) ?? []), policy.id]);
+  }
+
+  return [...idsByRevision.entries()]
     .map(
-      (policy) =>
-        `(${buildPolicyBaseIdWithFallbackKuery(
-          policy.id,
+      ([revision, ids]) =>
+        `(${buildPolicyBaseIdsWithFallbackKuery(
+          ids,
           `${AGENTS_PREFIX}.policy_base_id`,
           `${AGENTS_PREFIX}.policy_id`
-        )} and ${AGENTS_PREFIX}.policy_revision_idx < ${policy.revision})`
-    );
+        )} and ${AGENTS_PREFIX}.policy_revision_idx < ${revision})`
+    )
+    .join(' or ');
+};
 
-  // Wrapped, so an `and` with the search of the list cannot be split by the `or` between policies
-  return clauses.length > 0 ? `(${clauses.join(' or ')})` : '';
+/**
+ * Agents that are not on the latest revision of their policy. Returns an empty query when there is
+ * no policy to check. When the policies do not fit in a query, the last ones are not checked.
+ */
+export const buildOutOfSyncKuery = (policies: Array<{ id: string; revision?: number }>): string => {
+  const candidates = policies
+    .filter(
+      (policy): policy is { id: string; revision: number } => typeof policy.revision === 'number'
+    )
+    .slice(0, MAX_OUT_OF_SYNC_POLICIES);
+
+  for (let count = candidates.length; count > 0; count--) {
+    // Wrapped, so an `and` with the search of the list cannot be split by the `or` between revisions
+    const kuery = `(${buildOutOfSyncClauses(candidates.slice(0, count))})`;
+    if (kuery.length <= MAX_OUT_OF_SYNC_KUERY_LENGTH) {
+      return kuery;
+    }
+  }
+
+  return '';
 };
 
 /** What happens when a tile is clicked. */
