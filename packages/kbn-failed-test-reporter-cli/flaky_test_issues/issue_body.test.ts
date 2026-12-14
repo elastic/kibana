@@ -466,11 +466,15 @@ describe('renderFlakySuiteIssueBody', () => {
         '<details>',
         '<summary>Run counts, day-by-day history and pipelines</summary>',
         '',
+        '#### By environment',
+        '',
         '| Environment | Runs it failed in | Latest failure |',
         '|---|---|---|',
         '| Stateful, on CI | 49&nbsp;of&nbsp;509&nbsp;(10%) | ' +
           '[#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |',
         '| 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |',
+        '',
+        '#### By pipeline and branch',
         '',
         '| Pipeline · branch | Last&nbsp;7&nbsp;days | Runs it failed in | Latest failure |',
         '|---|---|---|---|',
@@ -594,7 +598,7 @@ describe('renderFlakySuiteIssueBody', () => {
     ]);
     expect(
       renderFlakySuiteIssueBody(groupIntoSuites(jest.flaky)[0], { report: jest })
-    ).not.toContain('| Environment |');
+    ).not.toContain('By environment');
   });
 
   it('tells the days a retry rescued every failure of apart from the others, when the report knows them', () => {

@@ -152,12 +152,14 @@ know the pipelines:
   Elastic Cloud is named once when none of its targets failed. A serverless target on CI is called
   a local simulation, as it is not a serverless project.
 
-The numbers are under it, collapsed ("Run counts, day-by-day history and pipelines"):
+The numbers are under it, collapsed ("Run counts, day-by-day history and pipelines"), under a
+small heading each:
 
-- a table of its environments, in words ("Stateful, on CI with FIPS", "Serverless Security
-  (complete), local simulation on CI", "Stateful, on Elastic Cloud (ECH)"), those it ran on
-  without failing marked 🟢. A suite of a framework without Scout targets has none;
-- a table of everywhere it ran, by pipeline and branch, with the runs it failed in, its latest
+- "By environment": a table of its environments, in words ("Stateful, on CI with FIPS",
+  "Serverless Security (complete), local simulation on CI", "Stateful, on Elastic Cloud (ECH)"),
+  those it ran on without failing marked 🟢. A suite of a framework without Scout targets has
+  none;
+- "By pipeline and branch": a table of everywhere it ran, with the runs it failed in, its latest
   failing build, and a square per day of the window, oldest first: 🟥 for a day it failed on every
   attempt, retries included, 🟨 for a day every failure passed on a retry, 🟩 for one it only
   passed on, ⬜ for one it didn't run on. A pipeline of the report scope has a row per branch,

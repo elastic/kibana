@@ -852,9 +852,13 @@ const dayLegend = (rows: readonly Place[]): string => {
 
 const BREAKDOWN_TITLE = 'Run counts, day-by-day history and pipelines';
 
+/** The headings of the collapsed numbers, a level below the sections of the issue. */
+const BY_ENVIRONMENT = '#### By environment';
+const BY_PIPELINE = '#### By pipeline and branch';
+
 /**
  * The numbers behind the impact, collapsed: the suite's environments, then everywhere it ran by
- * pipeline and branch, with a strip of its days on each.
+ * pipeline and branch, with a strip of its days on each, under a heading each.
  */
 const breakdown = (suite: FlakySuite, report: FlakyTestReport): string | undefined => {
   const environments = environmentPlaces(suite);
@@ -865,9 +869,12 @@ const breakdown = (suite: FlakySuite, report: FlakyTestReport): string | undefin
   return collapsed(
     BREAKDOWN_TITLE,
     [
-      ...(environments.length > 0 ? [placesTable('Environment', environments)] : []),
+      ...(environments.length > 0
+        ? [BY_ENVIRONMENT, placesTable('Environment', environments)]
+        : []),
       ...(pipelines.length > 0
         ? [
+            BY_PIPELINE,
             placesTable('Pipeline · branch', pipelines, report.window.lookbackDays),
             // nothing to explain in a report written before the days were recorded
             ...(pipelines.some(({ days }) => days !== undefined)
