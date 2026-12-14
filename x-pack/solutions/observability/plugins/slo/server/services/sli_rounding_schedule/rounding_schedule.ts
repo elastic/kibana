@@ -72,11 +72,7 @@ export const createRoundingSchedule = ({
       ]
     : [{ from: null, rounding: chosen }];
 
-/**
- * Returns the schedule applying the target rounding from the next UTC day. A segment not in effect yet is
- * changed in place, keeping its start, or dropped when the target is the rounding in effect. A full
- * schedule is returned unchanged: the saved object cannot hold another segment.
- */
+/** Returns the schedule applying the target rounding from the next UTC day. */
 export const convergeRoundingSchedule = (
   schedule: RoundingSchedule,
   target: DatedSliIndexRounding,
@@ -87,6 +83,8 @@ export const convergeRoundingSchedule = (
     return schedule;
   }
 
+  // A segment not in effect yet is changed in place, keeping its start, or dropped when the target is
+  // the rounding in effect. A full schedule is returned unchanged: the saved object cannot hold another segment.
   if (last.from !== null && Date.parse(last.from) > now.getTime()) {
     const inEffect = schedule.slice(0, -1);
     return inEffect[inEffect.length - 1].rounding === target

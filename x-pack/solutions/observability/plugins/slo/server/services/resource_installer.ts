@@ -138,6 +138,7 @@ export class DefaultResourceInstaller implements ResourceInstaller {
           logger: this.logger,
           now: measuredAt,
           signal: this.signal,
+          retryOptions: this.retryOptions,
         }),
     });
   }

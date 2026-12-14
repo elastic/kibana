@@ -8,6 +8,8 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { DatedSliIndexRounding } from '../../../common/constants';
 import { getLegacySliRounding } from '../../../common/constants';
+import type { RetryOptions } from '../../utils/retry';
+import { retryTransientEsErrors } from '../../utils/retry';
 import { isAbortError } from '../../utils/with_deadline';
 import { parseDatedSliIndex, SLI_INDEX_PATTERNS } from '../tasks/sli_indices/sli_indices';
 
@@ -24,6 +26,8 @@ interface Dependencies {
   logger: Logger;
   now: Date;
   signal?: AbortSignal;
+  // Retries transient Elasticsearch errors: the default rounding is measured once and never again.
+  retryOptions?: RetryOptions;
 }
 
 export interface SliVolume {
@@ -60,41 +64,50 @@ const handleReadError = (err: Error, logger: Logger, signal?: AbortSignal): SliV
   return { hasDatedIndices: true, docsPerDay: undefined };
 };
 
-const hasClosedDatedIndex = async (
-  esClient: ElasticsearchClient,
-  signal?: AbortSignal
-): Promise<boolean> => {
-  const response = await esClient.indices.resolveIndex(
-    {
-      name: [...SLI_INDEX_PATTERNS],
-      expand_wildcards: ['open', 'closed', 'hidden'],
-      filter_path: ['indices.name'],
-    },
-    { signal }
+const withRetry = <T>(
+  esCall: () => Promise<T>,
+  { logger, signal, retryOptions }: Pick<Dependencies, 'logger' | 'signal' | 'retryOptions'>
+): Promise<T> =>
+  retryOptions ? retryTransientEsErrors(esCall, { logger, retryOptions, signal }) : esCall();
+
+const hasClosedDatedIndex = async ({
+  esClient,
+  logger,
+  signal,
+  retryOptions,
+}: Dependencies): Promise<boolean> => {
+  const response = await withRetry(
+    () =>
+      esClient.indices.resolveIndex(
+        {
+          name: [...SLI_INDEX_PATTERNS],
+          expand_wildcards: ['open', 'closed', 'hidden'],
+          filter_path: ['indices.name'],
+        },
+        { signal }
+      ),
+    { logger, signal, retryOptions }
   );
   return (response?.indices ?? []).some(({ name }) => parseDatedSliIndex(name) !== undefined);
 };
 
-/**
- * Measures the documents written per day over the latest 7 complete UTC days, summed across the dated SLI
- * indices of every version. Before the rounding schedule exists, each index has its version's legacy rounding.
- */
-export const measureSliVolume = async ({
-  esClient,
-  logger,
-  now,
-  signal,
-}: Dependencies): Promise<SliVolume> => {
+/** Measures the documents written per day over the latest 7 complete UTC days across every dated SLI index. */
+export const measureSliVolume = async (dependencies: Dependencies): Promise<SliVolume> => {
+  const { esClient, logger, now, signal, retryOptions } = dependencies;
   let response: Awaited<ReturnType<ElasticsearchClient['indices']['stats']>>;
   try {
-    response = await esClient.indices.stats(
-      {
-        index: [...SLI_INDEX_PATTERNS],
-        metric: 'docs',
-        expand_wildcards: ['open', 'hidden'],
-        filter_path: ['_shards.failed', 'indices.*.primaries.docs.count', 'indices.*.health'],
-      },
-      { signal }
+    response = await withRetry(
+      () =>
+        esClient.indices.stats(
+          {
+            index: [...SLI_INDEX_PATTERNS],
+            metric: 'docs',
+            expand_wildcards: ['open', 'hidden'],
+            filter_path: ['_shards.failed', 'indices.*.primaries.docs.count', 'indices.*.health'],
+          },
+          { signal }
+        ),
+      { logger, signal, retryOptions }
     );
   } catch (err) {
     return handleReadError(err, logger, signal);
@@ -108,7 +121,7 @@ export const measureSliVolume = async ({
     // The stats only cover open indices: a closed dated index must not be taken for a missing one.
     try {
       return {
-        hasDatedIndices: await hasClosedDatedIndex(esClient, signal),
+        hasDatedIndices: await hasClosedDatedIndex(dependencies),
         docsPerDay: undefined,
       };
     } catch (err) {
@@ -127,6 +140,7 @@ export const measureSliVolume = async ({
   const windowFrom = today - VOLUME_WINDOW_DAYS * DAY_MS;
   const documents = datedIndices.reduce((sum, { version, start, stats }) => {
     const from = start.getTime();
+    // Before the rounding schedule exists, each index has its version's legacy rounding.
     const to = getPeriodEnd(start, getLegacySliRounding(version));
     // The count includes the documents written today: spread it up to now, not to the start of today.
     const elapsedDays = Math.max(1, overlapDays(from, to, from, now.getTime()));
