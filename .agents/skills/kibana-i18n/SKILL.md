@@ -309,6 +309,22 @@ i18n.translate('myPlugin.greetingLabel', {
 - Never separate sentences that reference each other (e.g. pronouns like "close it").
 - For unavoidable large paragraphs, split at logical boundaries where each chunk is self-contained.
 
+## Pre-GA Features (held from translation)
+
+Strings of features that are not GA yet are not sent for translation. `i18n_check` still validates them, so internationalize them as usual. The list lives in `pathOverrides` in the `.i18nrc.json` that registers the namespace (root or `x-pack/`), keyed by directory relative to that file:
+
+```json
+"pathOverrides": {
+  "platform/plugins/shared/my_plugin": { "extraction": "skip", "reason": "pre-GA: off by default" }
+}
+```
+
+- When the task, issue or owning team says a feature is pre-GA, add an `"extraction": "skip"` entry for each of its plugin and package directories, with a `"reason"` starting with `pre-GA:`.
+- When a feature is going GA in the next release, remove its entries so its strings are translated before that release.
+- Don't infer GA status from code alone. `kibana.jsonc` has no GA marker, and a setting that is off by default is a hint, not a decision. Ask when unsure.
+- The nearest entry that sets `extraction` wins, so `"extraction": "extract"` on a subfolder of a skipped directory sends that subfolder for translation anyway.
+- devOnly packages never ship and need an entry too. `node scripts/i18n_check --fix` adds a skip for any that are missing.
+
 ## Validation
 
 After adding or modifying i18n strings, run:
