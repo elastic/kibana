@@ -192,3 +192,13 @@ export const isNightshiftSetUp = (status: InvestigatorServiceAccountStatus | und
   status.installed === true &&
   status.enabled === true &&
   status.bound === true;
+
+/** A set-up space that lacks a bound workflow a later release added, or has one off or unbound. */
+export const isNightshiftSetupOutdated = (
+  status: InvestigatorServiceAccountStatus | undefined
+): boolean =>
+  isNightshiftSetUp(status) &&
+  status?.boundWorkflows.some(
+    ({ installed, enabled, bound, valid }) =>
+      valid !== false && (!installed || enabled === false || !bound)
+  ) === true;

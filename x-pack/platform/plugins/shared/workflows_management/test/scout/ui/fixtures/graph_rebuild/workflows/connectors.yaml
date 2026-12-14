@@ -17,7 +17,7 @@ steps:
       message: "starting"
   - name: notify_each
     type: foreach
-    foreach: "{{ consts.channels }}"
+    foreach: "${{ consts.channels }}"
     steps:
       - name: notify_channel
         type: slack

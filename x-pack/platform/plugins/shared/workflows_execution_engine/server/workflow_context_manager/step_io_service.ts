@@ -7,16 +7,15 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { JsonValue } from '@kbn/utility-types';
-import type { SerializedError } from '@kbn/workflows';
+import { executionIoId } from '@kbn/workflows/server';
 import { StepIoCache } from './step_io_cache';
-import type { WorkflowExecutionState } from './workflow_execution_state';
 import type { OutputSizeStats } from '../lib/telemetry/events/workflows_execution/types';
-import type { StepExecutionRepository } from '../repositories/step_execution_repository';
+import type { ExecutionsIoClient } from '../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
+import type { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
+import type { BulkItemResponse } from '../repositories/data_access_layer/types';
 import { safeOutputSize } from '../step/errors';
 
-export type { StepIoType } from './step_io_cache';
-
-export type StepIoBatchValue = JsonValue | SerializedError | null;
+export type StepIoBatchValue = JsonValue | null | undefined;
 
 /** Durable id + accessibility id for a step IO read or write. */
 export interface StepIoRef {
@@ -24,6 +23,9 @@ export interface StepIoRef {
   executionId: string;
   /** Accessibility id (step + parallel lineage); service composes the LRU key with `type`. */
   contextId: string;
+
+  /** IO type (input, output, or error). */
+  type: 'input' | 'output';
 }
 
 export interface StepIoWriteArgs {
@@ -34,36 +36,31 @@ export interface StepIoWriteArgs {
   sizeBytes?: number;
 }
 
-export interface StepIoReadBatchArgs {
-  type: 'input' | 'output' | 'error';
-  refs: ReadonlyArray<StepIoRef>;
-}
-
 export interface StepIoServiceInit {
-  stepRepository: StepExecutionRepository;
-  state: WorkflowExecutionState;
-  /** Maximum total byte size for the output LRU cache. `Infinity` disables eviction entirely. */
+  /** Payloads are stored on the executions IO stream. */
+  ioClient: ExecutionsIoClient;
+  /** Maximum total byte size for the IO LRU cache. `Infinity` disables eviction entirely. */
   maxBytes?: number;
   /**
-   * Maximum byte size of a single output that may enter the LRU
+   * Maximum byte size of a single input or output that may enter the LRU
    * (`eviction.minPayloadSize`). `Infinity` admits any size that fits the budget.
    */
   maxEntryBytes?: number;
-  logger?: Logger;
+  logger: Logger;
 }
 
 /**
  * Read-only IO surface used by node implementations and the context manager.
  */
 export interface StepIoReader {
-  readBatch(args: StepIoReadBatchArgs): Promise<ReadonlyMap<string, StepIoBatchValue>>;
+  readBatch(refs: readonly StepIoRef[]): Promise<ReadonlyMap<string, StepIoBatchValue>>;
 }
 
 /**
  * Reader + write surface used by the per-step runtime.
  */
 export interface StepIoWriter extends StepIoReader {
-  write(args: StepIoWriteArgs): void;
+  write(args: StepIoWriteArgs): EsExecutionIo;
 }
 
 /**
@@ -71,7 +68,12 @@ export interface StepIoWriter extends StepIoReader {
  */
 export interface StepIoLifecycle {
   getOutputSizeStats(): OutputSizeStats;
+  /** Writes every queued payload to the executions IO stream. Throws when a create fails. */
+  flush(): Promise<void>;
 }
+
+/** One bulk create stays under Elasticsearch's default 100mb HTTP limit. */
+const MAX_BULK_BYTES = 80 * 1024 * 1024;
 
 /** Composes the opaque LRU key from IO type and accessibility context id. */
 export const composeStepIoCacheKey = (
@@ -80,88 +82,211 @@ export const composeStepIoCacheKey = (
 ): string => `${type}:${contextId}`;
 
 /**
- * Owns the read cache for step outputs and routes IO reads/writes between
- * the LRU cache and `WorkflowExecutionState`.
+ * Owns the read cache for step inputs and outputs and routes IO reads/writes
+ * between the LRU cache and `WorkflowExecutionState`.
  *
  * Callers supply `executionId` (storage) and `contextId` (accessibility).
  * The service composes the LRU key as `type` + `contextId` and does not
- * derive `contextId` from metadata. This PR admits outputs only.
+ * derive `contextId` from metadata. Inputs and outputs that fit the admit
+ * and budget caps share the same LRU (foreach re-reads the loop input every
+ * iteration; keeping it resident avoids an ES fetch per tick after flush).
  *
- * `readBatch` is the only fetch. Flush is `WorkflowExecutionState`'s responsibility.
+ * `readBatch` is the only fetch. `flush` writes queued payloads to the
+ * executions IO stream; `WorkflowExecutionState` writes the step record.
  */
 export class StepIoService implements StepIoWriter, StepIoLifecycle {
-  private readonly stepRepository: StepExecutionRepository;
-  private readonly state: WorkflowExecutionState;
+  private readonly ioClient: ExecutionsIoClient;
   private readonly cache: StepIoCache;
+  /** Payloads waiting for the executions IO stream. The step record is flushed separately. */
+  private pendingIo = new Map<string, EsExecutionIo>();
+  /** Batch currently in `bulkCreate`. Kept for reads until the create settles. */
+  private inFlightIo = new Map<string, EsExecutionIo>();
   private readonly maxBytes: number;
   private readonly maxEntryBytes: number;
+  private readonly logger: Logger;
   /** Execution-wide sizes of outputs written with a measured byte count, for telemetry. */
   private readonly measuredSizes = new Map<string, number>();
   private measuredTotalBytes = 0;
 
   constructor({
-    stepRepository,
-    state,
+    ioClient,
     maxBytes = Infinity,
     maxEntryBytes = Infinity,
     logger,
   }: StepIoServiceInit) {
-    this.stepRepository = stepRepository;
-    this.state = state;
+    this.ioClient = ioClient;
     this.maxBytes = maxBytes;
     this.maxEntryBytes = maxEntryBytes;
+    this.logger = logger;
     this.cache = new StepIoCache(maxBytes, logger);
   }
 
   /**
    * Returns every requested value. Resident values come back with no
-   * Elasticsearch call: outputs from the live map or LRU, inputs from
-   * state, errors from the step execution. One `getStepExecutionsByIds` covers
-   * the misses. A value evicted by a later insert in the same batch is still
-   * in the returned map. Map keys are `executionId`.
+   * Elasticsearch call: pending writes, then the LRU. One `getByIds` covers
+   * the misses. A write that lands during that fetch wins over the stored
+   * document. A value evicted by a later insert in the same batch is still
+   * in the returned map. Map keys are `executionIoId(type, executionId)`.
    */
   public async readBatch(
-    args: StepIoReadBatchArgs
+    refs: readonly StepIoRef[]
   ): Promise<ReadonlyMap<string, StepIoBatchValue>> {
-    const refs = this.uniqueRefs(args.refs);
-    if (args.type === 'error') {
-      return this.readErrorBatch(refs);
+    const uniqueRefs = this.uniqueRefs(refs);
+
+    const result = new Map<string, StepIoBatchValue>();
+    const missing: StepIoRef[] = [];
+    // Live before cache so an unflushed write wins over a stamped LRU entry.
+    for (const { executionId, contextId, type } of uniqueRefs) {
+      const ioId = executionIoId(type, executionId);
+      const live = this.liveIo(ioId);
+      if (live !== undefined) {
+        result.set(ioId, live.value);
+      } else {
+        const cached = this.cache.get(composeStepIoCacheKey(type, contextId));
+        if (cached !== undefined && cached.executionId === executionId) {
+          result.set(ioId, cached.value);
+        } else {
+          missing.push({ executionId, contextId, type });
+        }
+      }
     }
-    if (args.type === 'input') {
-      return this.readInputBatch(refs);
+    if (missing.length === 0) {
+      return result;
     }
-    return this.readOutputBatch(refs);
+
+    const missingResult = await this.fetchAndCacheMissing(missing);
+    missingResult.entries().forEach(([key, value]) => {
+      result.set(key, value);
+    });
+    return result;
+  }
+
+  /** Loads cache misses. A write that arrived during the fetch wins over the stored document. */
+  private async fetchAndCacheMissing(
+    missing: readonly StepIoRef[]
+  ): Promise<Map<string, StepIoBatchValue>> {
+    const result = new Map<string, StepIoBatchValue>();
+    const docs = await this.fetchStoredValues(
+      missing.map((ref) => executionIoId(ref.type, ref.executionId))
+    );
+    const docsMap = new Map(docs.map((doc) => [doc.id, doc]));
+
+    for (const { executionId, contextId, type } of missing) {
+      const ioId = executionIoId(type, executionId);
+      const live = this.liveIo(ioId);
+      if (live !== undefined) {
+        result.set(ioId, live.value);
+      } else {
+        const doc = docsMap.get(ioId);
+        if (doc !== undefined) {
+          result.set(ioId, doc.value);
+          this.recordFetchedOutputSize(executionId, doc);
+          const size = doc.size ?? safeOutputSize(doc.value) ?? undefined;
+          if (this.entryFitsCache(size)) {
+            this.cache.set(composeStepIoCacheKey(type, contextId), doc);
+          }
+        }
+      }
+    }
+    return result;
   }
 
   // ----- IO writes ----------------------------------------------------------
 
   /**
-   * Writes a step's input or output.
-   *
-   * - Both types are written to `WorkflowExecutionState` for persistence.
-   * - Only `output` is admitted to the LRU (key = `type` + `contextId`).
+   * Creates every queued input and output document on the executions IO stream,
+   * including documents written while a create is in flight. Each create stays
+   * within 80MB unless a single document is larger. A failed create is not
+   * attempted again: the IO client retries transient errors, and any error
+   * that remains fails the execution.
    */
-  public write({ executionId, contextId, type, value, sizeBytes }: StepIoWriteArgs): void {
-    this.state.setStepIo(executionId, { [type]: value });
-    if (type === 'input') {
-      return;
+  public async flush(): Promise<void> {
+    while (this.pendingIo.size > 0) {
+      const batch = this.takeFlushBatch();
+
+      try {
+        const response = await this.ioClient.bulkCreate({
+          documents: batch,
+        });
+        if (response.errors) {
+          throw new Error(ioStoreFailureMessage(response.items));
+        }
+        this.clearInFlight(batch);
+      } catch (err) {
+        // Drop the failed batch so a later flush does not send it again.
+        // A newer write of the same id, and documents not in this batch, stay queued.
+        this.clearInFlight(batch);
+        const error = err instanceof Error ? err : new Error(String(err));
+        this.logger.error('Failed to flush pending IO', { error });
+        throw error;
+      }
+    }
+  }
+
+  /** Moves the next create budget from `pendingIo` into `inFlightIo`. */
+  private takeFlushBatch(): EsExecutionIo[] {
+    const batch: EsExecutionIo[] = [];
+    let batchBytes = 0;
+
+    for (const entry of this.pendingIo.values()) {
+      const entryBytes = entry.size ?? 0;
+      // A single document larger than the budget is sent alone.
+      if (batch.length > 0 && batchBytes + entryBytes > MAX_BULK_BYTES) {
+        break;
+      }
+      batch.push(entry);
+      batchBytes += entryBytes;
     }
 
+    for (const entry of batch) {
+      this.pendingIo.delete(entry.id);
+      this.inFlightIo.set(entry.id, entry);
+    }
+    return batch;
+  }
+
+  private clearInFlight(entries: readonly EsExecutionIo[]): void {
+    for (const entry of entries) {
+      if (this.inFlightIo.get(entry.id) === entry) {
+        this.inFlightIo.delete(entry.id);
+      }
+    }
+  }
+
+  /** Unflushed write first, then the document currently in `bulkCreate`. */
+  private liveIo(ioId: string): EsExecutionIo | undefined {
+    return this.pendingIo.get(ioId) ?? this.inFlightIo.get(ioId);
+  }
+
+  public write({ executionId, contextId, type, value, sizeBytes }: StepIoWriteArgs): EsExecutionIo {
     const measuredBytes =
       sizeBytes !== undefined && Number.isFinite(sizeBytes) && sizeBytes >= 0
         ? sizeBytes
         : undefined;
     const sizeForCache = measuredBytes ?? safeOutputSize(value) ?? undefined;
-    if (measuredBytes !== undefined) {
+    const ioEntry: EsExecutionIo = {
+      id: executionIoId(type, executionId),
+      executionId,
+      type,
+      value,
+      size: sizeForCache,
+      '@timestamp': new Date().toISOString(),
+    };
+    this.pendingIo.set(ioEntry.id, ioEntry);
+    if (type === 'output' && measuredBytes !== undefined) {
       this.measuredTotalBytes += measuredBytes - (this.measuredSizes.get(executionId) ?? 0);
       this.measuredSizes.set(executionId, measuredBytes);
     }
     const cacheKey = composeStepIoCacheKey(type, contextId);
-    if (this.outputFitsCache(sizeForCache)) {
-      this.cache.set(cacheKey, { value, executionId }, sizeForCache);
+    if (this.entryFitsCache(sizeForCache)) {
+      this.cache.set(cacheKey, ioEntry);
     } else {
+      // Drop a prior resident entry for this key when the new value cannot fit
+      // (oversized replace must not leave a stale smaller payload).
       this.cache.delete(cacheKey);
     }
+
+    return ioEntry;
   }
 
   /**
@@ -170,7 +295,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
    * Rejecting oversized entries here avoids `lru-cache.set` deleting an existing
    * smaller key for the same accessibility id when the entry cannot fit.
    */
-  private outputFitsCache(bytes: number | undefined): boolean {
+  private entryFitsCache(bytes: number | undefined): boolean {
     if (bytes === undefined) {
       return false;
     }
@@ -185,6 +310,19 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
 
   // ----- Telemetry ----------------------------------------------------------
 
+  /** Counts an output loaded from storage when this process has not measured it yet. */
+  private recordFetchedOutputSize(executionId: string, doc: EsExecutionIo): void {
+    if (doc.type !== 'output' || this.measuredSizes.has(executionId)) {
+      return;
+    }
+    const measured = doc.size !== undefined && doc.size > 0 ? doc.size : safeOutputSize(doc.value);
+    if (measured === null || !Number.isFinite(measured) || measured < 0) {
+      return;
+    }
+    this.measuredTotalBytes += measured;
+    this.measuredSizes.set(executionId, measured);
+  }
+
   public getOutputSizeStats(): OutputSizeStats {
     return {
       totalBytes: this.measuredTotalBytes,
@@ -192,14 +330,12 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     };
   }
 
-  /** Resident outputs: live map + LRU cache (used by memory gauges). */
+  /** Resident LRU entries (used by memory gauges). */
   public getResidentOutputStats(): {
-    liveOutputs: number;
     cacheEntries: number;
     cacheBytes: number;
   } {
     return {
-      liveOutputs: this.state.countLiveOutputs(),
       cacheEntries: this.cache.size,
       cacheBytes: this.cache.totalBytes,
     };
@@ -209,174 +345,41 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     const seen = new Set<string>();
     const unique: StepIoRef[] = [];
     for (const ref of refs) {
-      if (!seen.has(ref.executionId)) {
-        seen.add(ref.executionId);
+      if (!seen.has(ref.type + ref.executionId)) {
+        seen.add(ref.type + ref.executionId);
         unique.push(ref);
       }
     }
     return unique;
   }
 
-  /** Cache hit only when the entry was produced by this execution id. */
-  private getCachedOutput(contextId: string, executionId: string): JsonValue | null | undefined {
-    const entry = this.cache.get(composeStepIoCacheKey('output', contextId));
-    if (entry === undefined || entry.executionId !== executionId) {
-      return undefined;
+  /** Reads stored payloads from the executions IO client. */
+  private async fetchStoredValues(ids: string[]): Promise<Array<EsExecutionIo>> {
+    const resp = await this.ioClient.getByIds(ids);
+    const items = resp.items;
+    const found = new Map<string, EsExecutionIo>();
+    for (const item of items) {
+      found.set(item.document.id, item.document);
     }
-    return entry.value;
+    return ids.filter((id) => found.has(id)).map((id) => found.get(id) as EsExecutionIo);
   }
+}
 
-  private async readOutputBatch(
-    refs: readonly StepIoRef[]
-  ): Promise<ReadonlyMap<string, JsonValue | null>> {
-    const result = new Map<string, JsonValue | null>();
-    const missing: StepIoRef[] = [];
-    // Live before cache so an unflushed write wins over a stamped LRU entry.
-    for (const { executionId, contextId } of refs) {
-      const live = this.state.getStepIo(executionId, 'output');
-      if (live !== undefined) {
-        result.set(executionId, live);
-      } else {
-        const cached = this.getCachedOutput(contextId, executionId);
-        if (cached !== undefined) {
-          result.set(executionId, cached);
-        } else {
-          missing.push({ executionId, contextId });
-        }
-      }
-    }
-    if (missing.length === 0) {
-      return result;
-    }
+const MAX_IO_STORE_FAILURES = 3;
+const MAX_IO_STORE_FAILURE_REASON_LENGTH = 300;
 
-    // Values already in the map stay there even if this fetch evicts them.
-    const captured = new Map(result);
-    const contextByExecutionId = new Map(missing.map((ref) => [ref.executionId, ref.contextId]));
-    const docs = await this.stepRepository.getStepExecutionsByIds(
-      missing.map((ref) => ref.executionId),
-      ['id', 'output']
-    );
-    const fetched = this.retainFetchedOutputs(docs, contextByExecutionId);
-
-    for (const { executionId, contextId } of refs) {
-      const live = this.state.getStepIo(executionId, 'output');
-      if (live !== undefined) {
-        result.set(executionId, live);
-      } else {
-        const cached = this.getCachedOutput(contextId, executionId);
-        if (cached !== undefined) {
-          result.set(executionId, cached);
-        } else if (fetched.has(executionId)) {
-          result.set(executionId, fetched.get(executionId) ?? null);
-        } else if (captured.has(executionId)) {
-          result.set(executionId, captured.get(executionId) ?? null);
-        }
-      }
-    }
-    return result;
+/** Names the create failures so the execution error can keep the original cause. */
+function ioStoreFailureMessage(items: readonly BulkItemResponse[]): string {
+  const failures = items.filter((item) => item.error);
+  if (failures.length === 0) {
+    return 'Failed to store step input or output';
   }
-
-  /**
-   * Values to return for this fetch. Cache hits for every requested miss are
-   * copied before any insert, so a later insert cannot drop them — including
-   * ids Elasticsearch did not return (written during the fetch, then flushed
-   * from state). That copy wins over the document: a flush may already have
-   * removed a newer write from state.
-   */
-  private retainFetchedOutputs(
-    docs: ReadonlyArray<{ id: string; output?: JsonValue | null }>,
-    contextByExecutionId: ReadonlyMap<string, string>
-  ): Map<string, JsonValue | null> {
-    const fetched = new Map<string, JsonValue | null>();
-    for (const [executionId, contextId] of contextByExecutionId) {
-      if (this.state.getStepIo(executionId, 'output') === undefined) {
-        const cached = this.getCachedOutput(contextId, executionId);
-        if (cached !== undefined) {
-          fetched.set(executionId, cached);
-        }
-      }
-    }
-    for (const doc of docs) {
-      if (this.state.getStepIo(doc.id, 'output') === undefined && !fetched.has(doc.id)) {
-        const output = doc.output ?? null;
-        const size = safeOutputSize(output) ?? undefined;
-        if (size !== undefined && !this.measuredSizes.has(doc.id)) {
-          this.measuredSizes.set(doc.id, size);
-          this.measuredTotalBytes += size;
-        }
-        const contextId = contextByExecutionId.get(doc.id);
-        if (contextId !== undefined && this.outputFitsCache(size)) {
-          this.cache.set(
-            composeStepIoCacheKey('output', contextId),
-            {
-              value: output,
-              executionId: doc.id,
-            },
-            size
-          );
-        }
-        fetched.set(doc.id, output);
-      }
-    }
-    return fetched;
-  }
-
-  /** Fetches inputs that state dropped after flush (finished steps). */
-  private async readInputBatch(
-    refs: readonly StepIoRef[]
-  ): Promise<ReadonlyMap<string, JsonValue | null>> {
-    const result = new Map<string, JsonValue | null>();
-    const missing: string[] = [];
-    for (const { executionId } of refs) {
-      const live = this.state.getStepIo(executionId, 'input');
-      if (live !== undefined) {
-        result.set(executionId, live);
-      } else if (
-        this.state.getStepExecution(executionId) !== undefined &&
-        this.state.isInputEvicted(executionId)
-      ) {
-        missing.push(executionId);
-      }
-    }
-    if (missing.length === 0) {
-      return result;
-    }
-
-    const docs = await this.stepRepository.getStepExecutionsByIds(missing, ['id', 'input']);
-    const found = new Map(docs.map((doc) => [doc.id, doc.input ?? null]));
-    for (const id of missing) {
-      const live = this.state.getStepIo(id, 'input');
-      result.set(id, live !== undefined ? live : (found.get(id) ?? null));
-    }
-    return result;
-  }
-
-  /**
-   * Errors live on the step execution. A loaded execution answers from memory.
-   * Executions that are not loaded are fetched once.
-   */
-  private async readErrorBatch(
-    refs: readonly StepIoRef[]
-  ): Promise<ReadonlyMap<string, SerializedError | null>> {
-    const result = new Map<string, SerializedError | null>();
-    const missing: string[] = [];
-    for (const { executionId } of refs) {
-      const execution = this.state.getStepExecution(executionId);
-      if (execution) {
-        result.set(executionId, execution.error ?? null);
-      } else {
-        missing.push(executionId);
-      }
-    }
-    if (missing.length === 0) {
-      return result;
-    }
-
-    const docs = await this.stepRepository.getStepExecutionsByIds(missing, ['id', 'error']);
-    for (const doc of docs) {
-      const execution = this.state.getStepExecution(doc.id);
-      result.set(doc.id, execution?.error ?? doc.error ?? null);
-    }
-    return result;
-  }
+  const shown = failures.slice(0, MAX_IO_STORE_FAILURES).map((item) => {
+    const type = item.error?.type ?? 'error';
+    const reason = (item.error?.reason ?? 'unknown').slice(0, MAX_IO_STORE_FAILURE_REASON_LENGTH);
+    return `${item.id} ${type}: ${reason}`;
+  });
+  const remaining = failures.length - shown.length;
+  const more = remaining > 0 ? `; ${remaining} more` : '';
+  return `${shown.join('; ')}${more}`;
 }

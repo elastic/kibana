@@ -28,7 +28,7 @@ steps:
           message: "else branch"
   - name: each_item
     type: foreach
-    foreach: "{{ consts.items }}"
+    foreach: "${{ consts.items }}"
     steps:
       - name: log_item
         type: console

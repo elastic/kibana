@@ -11,6 +11,7 @@ import {
   extractSchemaPropertyPaths,
   getBuiltInStepDefinition,
   getTriggerName,
+  isPageTrigger,
   WorkflowDataContextSchema,
   WorkflowExecutionContextSchema,
 } from '@kbn/workflows';
@@ -234,31 +235,53 @@ const getArrayElementObject = (schema: z.ZodType): z.ZodObject | undefined => {
   return element && Object.keys(element.shape).length > 0 ? element : undefined;
 };
 
-/** Relative path → element object, for every list of objects reachable through plain object properties. */
+/** The keys from the schema root to a list of objects, and the object its elements are. */
+interface ArrayElementObject {
+  readonly segments: readonly string[];
+  readonly element: z.ZodObject;
+}
+
+/** Identifies a path by its keys, which a dotted string cannot (`host.name` is one key or two). */
+const segmentsKey = (segments: readonly string[]): string => JSON.stringify(segments);
+
+/**
+ * Keys → element object, for every list of objects reachable through plain object properties. An object
+ * that holds itself (an Elasticsearch error has a `caused_by` that is an error) is not entered a second time.
+ */
 const collectArrayElementObjects = (
   schema: z.ZodType,
-  prefix = '',
-  found = new Map<string, z.ZodObject>()
-): Map<string, z.ZodObject> => {
+  prefix: readonly string[] = [],
+  found = new Map<string, ArrayElementObject>(),
+  ancestors = new Set<z.ZodObject>()
+): Map<string, ArrayElementObject> => {
   const inner = unwrapSchema(schema);
-  if (!(inner instanceof z.ZodObject)) return found;
+  if (!(inner instanceof z.ZodObject) || ancestors.has(inner)) return found;
+  ancestors.add(inner);
   for (const [key, property] of Object.entries(inner.shape as Record<string, z.ZodType>)) {
-    const path = prefix ? `${prefix}.${key}` : key;
+    const segments = [...prefix, key];
     const element = getArrayElementObject(property);
-    if (element) found.set(path, element);
-    else collectArrayElementObjects(property, path, found);
+    if (element) found.set(segmentsKey(segments), { segments, element });
+    else collectArrayElementObjects(property, segments, found, ancestors);
   }
+  ancestors.delete(inner);
   return found;
 };
 
-/** A list of objects: insertable as a whole, with the element fields under its first element. */
+/**
+ * A list of objects: insertable as a whole, with the element fields under its first element. `expanding` holds
+ * the element objects that are being listed above this one: a list of the object that contains it (an error with
+ * `root_cause: error[]`) is offered as a value, and its elements are not listed again.
+ */
 const arrayItem = (
   path: string,
   element: z.ZodObject,
   originLabel: string,
-  label?: string
+  label?: string,
+  expanding: ReadonlySet<z.ZodObject> = new Set()
 ): DataReferenceItem => {
-  const children = schemaToItems(element, `${path}[0]`, originLabel);
+  const children = expanding.has(element)
+    ? []
+    : schemaToItems(element, `${path}[0]`, originLabel, new Set([...expanding, element]));
   return pathLeafItem({
     path,
     label,
@@ -271,7 +294,8 @@ const arrayItem = (
 const schemaToItems = (
   schema: z.ZodType,
   pathPrefix: string,
-  originLabel: string
+  originLabel: string,
+  expanding: ReadonlySet<z.ZodObject> = new Set()
 ): DataReferenceItem[] => {
   if (isOpaqueSchema(schema)) {
     return [
@@ -286,15 +310,28 @@ const schemaToItems = (
   // A list of objects is one insertable value; its element fields hang under `[0]`.
   const rootElement = getArrayElementObject(schema);
   if (rootElement) {
-    return [arrayItem(pathPrefix, rootElement, originLabel)];
+    return [arrayItem(pathPrefix, rootElement, originLabel, undefined, expanding)];
   }
   const arrayElements = collectArrayElementObjects(schema);
-  const extracted = extractSchemaPropertyPaths(schema, { includeMetadata: true }).filter(
-    ({ path }) => ![...arrayElements.keys()].some((arrayPath) => path.startsWith(`${arrayPath}.`))
-  );
+  const isInsideArray = (segments: readonly string[]) =>
+    [...arrayElements.values()].some(
+      (array) =>
+        segments.length > array.segments.length &&
+        array.segments.every((segment, index) => segments[index] === segment)
+    );
+  const extracted = extractSchemaPropertyPaths(schema, {
+    includeMetadata: true,
+    includeSegments: true,
+  })
+    .filter(({ segments = [] }) => !isInsideArray(segments))
+    .map(({ segments = [], displayType, type }) => ({ segments, displayType, type }));
   const entries = [
     ...extracted,
-    ...[...arrayElements.keys()].map((path) => ({ path, displayType: 'array', type: 'array' })),
+    ...[...arrayElements.values()].map(({ segments }) => ({
+      segments,
+      displayType: 'array',
+      type: 'array',
+    })),
   ];
   if (entries.length === 0) {
     return [
@@ -309,7 +346,7 @@ const schemaToItems = (
   interface Mutable {
     /** The Liquid path; a key that is not a plain identifier is written as `["key"]`. */
     path: string;
-    /** The dotted path of the keys from the schema root, as `arrayElements` is keyed. */
+    /** The keys from the schema root, as `arrayElements` is keyed. */
     schemaPath: string;
     key: string;
     typeLabel: string;
@@ -318,7 +355,7 @@ const schemaToItems = (
   const rootChildren = new Map<string, Mutable>();
 
   for (const entry of entries) {
-    const segments = entry.path.split('.');
+    const { segments } = entry;
     let cursor = rootChildren;
     let built = pathPrefix;
     for (let i = 0; i < segments.length; i++) {
@@ -328,7 +365,7 @@ const schemaToItems = (
       if (!node) {
         node = {
           path: built,
-          schemaPath: segments.slice(0, i + 1).join('.'),
+          schemaPath: segmentsKey(segments.slice(0, i + 1)),
           key: seg,
           typeLabel:
             i === segments.length - 1 ? (entry.displayType ?? String(entry.type)) : 'object',
@@ -344,8 +381,8 @@ const schemaToItems = (
 
   const toItems = (map: Map<string, Mutable>): DataReferenceItem[] =>
     Array.from(map.values()).map((node) => {
-      const element = arrayElements.get(node.schemaPath);
-      if (element) return arrayItem(node.path, element, originLabel, node.key);
+      const array = arrayElements.get(node.schemaPath);
+      if (array) return arrayItem(node.path, array.element, originLabel, node.key, expanding);
       const kids = toItems(node.children);
       return pathLeafItem({
         path: node.path,
@@ -377,6 +414,24 @@ const buildEventSchemaForTrigger = (
     [trigger],
     manualInputsSchema as z.ZodType<Record<string, unknown>>
   );
+
+/**
+ * What a trigger exposes: its `event`, and for a page trigger the submitted fields under `page.inputs`.
+ * Validation types page submissions there, apart from `inputs` and `event`, because page visitors are
+ * not trusted.
+ */
+const buildTriggerItems = (
+  registry: WorkflowContextRegistry,
+  trigger: { type?: string },
+  manualInputsSchema: z.ZodType,
+  originLabel: string
+): DataReferenceItem[] => {
+  const eventSchema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
+  const eventItems = schemaToItems(unwrapSchema(eventSchema) as z.ZodType, 'event', originLabel);
+  if (!isPageTrigger(trigger)) return eventItems;
+  const pageSchema = z.object({ inputs: buildFieldsZodValidator(trigger.inputs) });
+  return [...eventItems, ...schemaToItems(pageSchema, 'page', originLabel)];
+};
 
 const buildTriggerGroup = (
   registry: WorkflowContextRegistry,
@@ -414,12 +469,11 @@ const buildTriggerGroup = (
       defaultMessage: 'Trigger · {name}',
       values: { name: getTriggerName(type) },
     });
-    const schema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
     return {
       id: 'triggers',
       title,
       description,
-      items: schemaToItems(unwrapSchema(schema) as z.ZodType, 'event', originLabel),
+      items: buildTriggerItems(registry, trigger, manualInputsSchema, originLabel),
     };
   }
 
@@ -430,8 +484,7 @@ const buildTriggerGroup = (
       defaultMessage: 'Trigger · {name}',
       values: { name },
     });
-    const schema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
-    const children = schemaToItems(unwrapSchema(schema) as z.ZodType, 'event', originLabel);
+    const children = buildTriggerItems(registry, trigger, manualInputsSchema, originLabel);
     // Distinct path key when two triggers share a type (not a Liquid path).
     const entityPath = `__trigger_${index}_${type}`;
     return {
@@ -711,7 +764,7 @@ const buildStepContextGroup = (stepScope: StepScopeSchemas): DataReferenceGroup 
     }
     const children = Object.entries(container.shape).map(([name, entry]) =>
       stepScopeItem({
-        path: `${key}.${name}`,
+        path: appendPathSegment(key, name),
         schema: entry as z.ZodType,
         originLabel,
         drillMembers: key === 'foreach' && name === 'item',

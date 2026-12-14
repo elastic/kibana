@@ -25,16 +25,22 @@ export const MAX_ALERT_COUNT_ROWS = 10_000;
 /** The column holding the count of active alerts per entity id. */
 export const ALERT_COUNT_COLUMN = 'alerts';
 
+/** The column holding the count of those active alerts that are in a maintenance window, per entity id. */
+export const IN_MAINTENANCE_COUNT_COLUMN = 'in_maintenance';
+
 const STATUS = quoteIdentifier('kibana.alert.status');
 const SPACE_IDS = quoteIdentifier('kibana.space_ids');
+const MAINTENANCE_WINDOW_IDS = quoteIdentifier('kibana.alert.maintenance_window_ids');
 const ALERT_UUID = quoteIdentifier('kibana.alert.uuid');
 const ENTITY_ID = quoteIdentifier(ENTITY_ID_COLUMN);
 
 /**
- * Builds the query that counts the active classic alerts of every entity of a type. It reads the
- * values a rule grouped by from `kibana.alert.grouping.*`, computes the entity id from them with
- * the definition's own identity logic and counts distinct alerts per id. One query serves the
- * whole list, so a row's count needs no query of its own. Counts come from `COUNT_DISTINCT`, which is
+ * Builds the query that counts the active classic alerts of every entity of a type, including alerts
+ * in a maintenance window, and counts those in a maintenance window (`kibana.alert.maintenance_window_ids`
+ * set by the last rule run) separately. It reads the values a rule grouped by from
+ * `kibana.alert.grouping.*`, computes the entity id from them with the definition's own identity
+ * logic and counts distinct alerts per id. One query serves the whole list, so a row's count needs
+ * no query of its own. Counts come from `COUNT_DISTINCT`, which is
  * effectively exact up to its default precision threshold of 3000 distinct values per entity id and
  * approximate above it.
  *
@@ -54,7 +60,7 @@ export const buildClassicAlertCountQuery = (
     `| WHERE ${STATUS} == "active" AND MV_CONTAINS(${SPACE_IDS}, ?spaceId)`,
     `| WHERE ${presenceFilter}`,
     `| EVAL ${idEvaluation}`,
-    `| STATS ${ALERT_COUNT_COLUMN} = COUNT_DISTINCT(${ALERT_UUID}) BY ${ENTITY_ID}`,
+    `| STATS ${ALERT_COUNT_COLUMN} = COUNT_DISTINCT(${ALERT_UUID}), ${IN_MAINTENANCE_COUNT_COLUMN} = COUNT_DISTINCT(${ALERT_UUID}) WHERE ${MAINTENANCE_WINDOW_IDS} IS NOT NULL BY ${ENTITY_ID}`,
     `| SORT ${ALERT_COUNT_COLUMN} DESC, ${ENTITY_ID} ASC`,
     `| LIMIT ${MAX_ALERT_COUNT_ROWS}`,
   ].join('\n');

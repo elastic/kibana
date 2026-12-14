@@ -406,6 +406,40 @@ describe('WorkflowYAMLEditor', () => {
     });
   });
 
+  describe('validation while the graph hides the editor', () => {
+    const yamlOf = (name: string) =>
+      ['version: "1"', `name: ${name}`, 'triggers: []', 'steps: []'].join('\n');
+    const lastModelCurrentFlag = () => {
+      const { calls } = jest.mocked(useYamlValidation).mock;
+      return calls[calls.length - 1][1];
+    };
+
+    it('waits for the editor model to catch up with the store, so its markers are not wiped', async () => {
+      // The editor only trails the store with the experimental features on.
+      const services = createStartServicesMock();
+      services.settings.client.get.mockImplementation(
+        (key: string) => key === WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID
+      );
+      const store = createMockStore();
+      store.dispatch(setYamlString(yamlOf('before')));
+      store.dispatch(setActiveTab('workflow'));
+      render(<WorkflowYAMLEditor {...defaultProps} isActive={false} />, {
+        wrapper: getTestProvider({ services, store }),
+      });
+      await waitFor(() =>
+        expect(document.querySelector('[data-testid="yaml-editor"]')).toBeInTheDocument()
+      );
+      expect(lastModelCurrentFlag()).toBe(true);
+
+      act(() => {
+        store.dispatch(setYamlString(yamlOf('after')));
+      });
+
+      expect(lastModelCurrentFlag()).toBe(false);
+      await waitFor(() => expect(lastModelCurrentFlag()).toBe(true));
+    });
+  });
+
   describe('Manual trigger in the actions menu', () => {
     const yamlWithManualTrigger = [
       'version: "1"',

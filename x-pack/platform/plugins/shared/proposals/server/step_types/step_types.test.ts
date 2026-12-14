@@ -11,7 +11,11 @@ import { createProposalStepInputSchema } from '@kbn/proposals-common';
 import { updateProposalStepInputSchema } from '@kbn/proposals-common';
 import type { ProposalsService } from '../services/proposals_service';
 import type { ProposalPrivilegesChecker } from '../services/check_proposal_privileges';
-import { ProposalForbiddenError } from '../services/errors';
+import {
+  ProposalConflictError,
+  ProposalForbiddenError,
+  ProposalNotFoundError,
+} from '../services/errors';
 import { getCheckDecidePrivilegesStepDefinition } from './check_decide_privileges_step';
 import { getCloneProposalStepDefinition } from './clone_proposal_step';
 import { getCreateProposalStepDefinition } from './create_proposal_step';
@@ -1111,6 +1115,49 @@ describe('proposals.settleIncompleteProposal step', () => {
       getSpaceId,
     });
 
+  it('should settle nothing, and not fail, when the proposal was deleted', async () => {
+    const service = {
+      getLatestRevision: jest.fn().mockRejectedValue(new ProposalNotFoundError('proposal-1')),
+      get: jest.fn(),
+      update: jest.fn(),
+    };
+
+    const result = await settleDefinition(service).handler(
+      createContext({ proposalId: 'proposal-1', status: 'expired' })
+    );
+
+    expect(service.update).not.toHaveBeenCalled();
+    expect(result.output).toEqual({ proposalId: 'proposal-1', status: 'expired' });
+  });
+
+  it.each([
+    {
+      case: 'keeps the given status',
+      stored: { id: 'proposal-1', status: 'pending' },
+      input: { proposalId: 'proposal-1', status: 'expired' },
+      expected: 'expired',
+    },
+    {
+      case: 'keeps the computed failed status of a decided proposal',
+      stored: { id: 'proposal-1', status: 'executing', decision: 'approved' },
+      input: { proposalId: 'proposal-1' },
+      expected: 'failed',
+    },
+  ])(
+    'should settle nothing, and not fail, when the proposal is deleted before the write and $case',
+    async ({ stored, input, expected }) => {
+      const service = {
+        getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
+        get: jest.fn().mockResolvedValue(stored),
+        update: jest.fn().mockRejectedValue(new ProposalNotFoundError('proposal-1')),
+      };
+
+      const result = await settleDefinition(service).handler(createContext(input));
+
+      expect(result.output).toEqual({ proposalId: 'proposal-1', status: expected });
+    }
+  );
+
   it('should adopt the live head before writing', async () => {
     const service = {
       getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-2', revision: 2 }),
@@ -1141,19 +1188,76 @@ describe('proposals.settleIncompleteProposal step', () => {
     });
   });
 
-  it('should expire an undecided proposal when status is omitted', async () => {
+  it.each([
+    ['its deadline has passed', '2000-01-01T00:00:00.000Z', 'expired'],
+    ['its deadline is still ahead', '2099-01-01T00:00:00.000Z', 'aborted'],
+    ['it has no deadline', undefined, 'aborted'],
+  ] as const)(
+    'should settle an undecided proposal when status is omitted and %s',
+    async (_, expiresAt, expected) => {
+      const service = {
+        getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
+        get: jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'pending', expiresAt }),
+        update: jest.fn().mockResolvedValue({ id: 'proposal-1', status: expected }),
+      };
+
+      const result = await settleDefinition(service).handler(
+        createContext({ proposalId: 'proposal-1', executionError: 'workflow failed' })
+      );
+
+      expect(service.update).toHaveBeenCalledWith(
+        expect.objectContaining({ status: expected }),
+        SPACE_ID,
+        CALLER,
+        { unprivileged: true }
+      );
+      expect(result.output?.status).toBe(expected);
+    }
+  );
+
+  it.each([
+    ['aborted', 'expired'],
+    ['expired', 'expired'],
+    ['aborted', undefined],
+  ] as const)(
+    'should keep a proposal already settled as %s when asked to settle it as %s',
+    async (stored, requested) => {
+      const service = {
+        getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
+        get: jest.fn().mockResolvedValue({ id: 'proposal-1', status: stored }),
+        update: jest.fn(),
+      };
+
+      const result = await settleDefinition(service).handler(
+        createContext({ proposalId: 'proposal-1', status: requested })
+      );
+
+      expect(service.update).not.toHaveBeenCalled();
+      expect(result.output).toEqual({
+        proposalId: 'proposal-1',
+        status: stored,
+        decision: undefined,
+      });
+    }
+  );
+
+  it('should still refuse to rewrite the outcome of an action', async () => {
+    const conflict = new ProposalConflictError(
+      'Proposal [proposal-1] already settled as succeeded and cannot be moved to failed'
+    );
     const service = {
       getLatestRevision: jest.fn().mockResolvedValue({ proposalId: 'proposal-1', revision: 1 }),
-      get: jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'pending' }),
-      update: jest.fn().mockResolvedValue({ id: 'proposal-1', status: 'expired' }),
+      get: jest
+        .fn()
+        .mockResolvedValue({ id: 'proposal-1', status: 'succeeded', decision: 'approved' }),
+      update: jest.fn().mockRejectedValue(conflict),
     };
 
-    await settleDefinition(service).handler(
-      createContext({ proposalId: 'proposal-1', executionError: 'workflow failed' })
-    );
-
+    await expect(
+      settleDefinition(service).handler(createContext({ proposalId: 'proposal-1' }))
+    ).rejects.toThrow();
     expect(service.update).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'expired' }),
+      expect.objectContaining({ status: 'failed' }),
       SPACE_ID,
       CALLER,
       { unprivileged: true }

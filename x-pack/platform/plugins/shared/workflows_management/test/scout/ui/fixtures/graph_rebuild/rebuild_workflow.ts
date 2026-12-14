@@ -54,6 +54,8 @@ export interface RebuildOptions {
   yaml: string;
   /** The name the rebuilt workflow is saved under. */
   name: string;
+  /** The ids of connectors that exist: a field set to one of them is picked from the list, not typed. */
+  connectorIds?: readonly string[];
 }
 
 /** Where the next step goes. */
@@ -118,9 +120,11 @@ class GraphRebuild {
   private readonly authoring: WorkflowGraphAuthoringPage;
   private readonly unsupported: RebuildNote[] = [];
   private readonly issues: RebuildNote[] = [];
+  private readonly connectorIds: ReadonlySet<string>;
 
   constructor(private readonly options: RebuildOptions) {
     this.original = YAML.parse(options.yaml);
+    this.connectorIds = new Set(options.connectorIds);
     this.authoring = options.pageObjects.workflowGraphAuthoring;
   }
 
@@ -385,7 +389,8 @@ class GraphRebuild {
   /** Writes a value at a path; with no control there, tries its children (a record whose fields are separate controls). */
   private async setPath(path: string, value: YamlValue, where: string): Promise<void> {
     try {
-      if (await this.authoring.writeValue(path, value)) return;
+      const mustBePicked = typeof value === 'string' && this.connectorIds.has(value);
+      if (await this.authoring.writeValue(path, value, { mustBePicked })) return;
     } catch (error) {
       this.note(this.issues, where, `${path}: ${firstLine(error as Error)}`);
       return;

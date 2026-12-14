@@ -20,7 +20,7 @@ import { idParamSchema } from '../utils/schemas';
 import { withAvailabilityCheck } from '../utils/with_availability_check';
 
 export function registerGetDependentsImpactRoute(deps: RouteDependencies) {
-  const { router, api, spaces, audit } = deps;
+  const { router, api, audit } = deps;
   router.versioned
     .post({
       path: WORKFLOW_DEPENDENTS_IMPACT_ROUTE,
@@ -47,7 +47,7 @@ export function registerGetDependentsImpactRoute(deps: RouteDependencies) {
           if (!hasWorkflowReadPrivilege(request)) {
             return response.forbidden();
           }
-          const spaceId = spaces.getSpaceId(request);
+          const spaceId = request.spaceId;
           const body = await api.getWorkflowDependentsImpact(
             request.params.id,
             spaceId,

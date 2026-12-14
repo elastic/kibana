@@ -16,14 +16,13 @@ import {
   mobilePlatformRt,
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
+import { MAX_SCHEDULE_ID_LENGTH } from '../common/types/scheduled_reports';
+import { mobileFiltersParam } from '../common/mobile/mobile_filters';
+import { filtersParamRt } from './utils/filters_param_rt';
 import { overviewQueryProps } from './utils/overview_filters_query';
 import { sessionDetailFocusRt } from './utils/session_detail_focus';
 import { boundedParamRt, sessionsListQueryRt } from './utils/sessions_list_query';
-import {
-  MAX_ENVIRONMENT_LENGTH,
-  MAX_OS_NAME_LENGTH,
-  MAX_RELEASE_LENGTH,
-} from '../common/filter_lengths';
+import { MAX_ENVIRONMENT_LENGTH } from '../common/filter_lengths';
 
 export interface DigitalExperienceRouteElements {
   layout: ReactElement;
@@ -36,6 +35,7 @@ export interface DigitalExperienceRouteElements {
   reportsScorecard: ReactElement;
   reports: ReactElement;
   crashes: ReactElement;
+  alerts: ReactElement;
   overview: ReactElement;
   applicationsList: ReactElement;
 }
@@ -52,9 +52,13 @@ const emptyElements: DigitalExperienceRouteElements = {
   reportsScorecard: emptyElement,
   reports: emptyElement,
   crashes: emptyElement,
+  alerts: emptyElement,
   overview: emptyElement,
   applicationsList: emptyElement,
 };
+
+export const SESSIONS_ROUTE = '/{serviceName}/sessions';
+export const SESSION_DETAIL_ROUTE = '/{serviceName}/sessions/{sessionId}';
 
 /**
  * Builds the Digital Experience route tree with caller-supplied page elements.
@@ -91,22 +95,23 @@ export const createDigitalExperienceRoutes = (
             path: t.type({ serviceName: t.string }),
             query: t.intersection([
               t.type({ source: applicationSourceRt }),
-              // The mobile page's OS and release filters, bounded as the KPI route's validation.
               t.partial({
-                osName: boundedParamRt(MAX_OS_NAME_LENGTH),
-                release: boundedParamRt(MAX_RELEASE_LENGTH),
+                // The mobile page's filters, as the mobile routes take them.
+                mobileFilters: filtersParamRt('MobileFiltersParam', mobileFiltersParam),
                 // Its Compare toggle: on when `true`, off when unset, so a reload or Share keeps it.
                 compare: t.literal('true'),
                 // What the Crashes tab groups: freezes, or crashes when unset. Here rather than on
                 // the tab, so the page's Discover link lists what the tab does.
                 crashKind: t.literal('freezes'),
+                // The Crashes tab's KQL query, apart from the Overview's: other fields.
+                crashesKuery: overviewQueryProps.kuery,
               }),
             ]),
           }),
           // Links without a source open the Classic Overview.
           defaults: { query: { source: DEFAULT_APPLICATION_SOURCE } },
           children: {
-            '/{serviceName}/sessions/{sessionId}': {
+            [SESSION_DETAIL_ROUTE]: {
               element: elements.sessionDetail,
               // The list's state too, so the Sessions breadcrumb leads back to the same list.
               params: t.type({
@@ -120,7 +125,7 @@ export const createDigitalExperienceRoutes = (
             '/{serviceName}/frustration': {
               element: elements.frustration,
             },
-            '/{serviceName}/sessions': {
+            [SESSIONS_ROUTE]: {
               element: elements.sessions,
               // Kept in the URL by `useSessionsListQuery`, so a link or reload shows the same list.
               params: t.type({ query: sessionsListQueryRt }),
@@ -136,6 +141,10 @@ export const createDigitalExperienceRoutes = (
             },
             '/{serviceName}/reports': {
               element: elements.reports,
+              // The scheduled report whose flyout is open, so the link of a report opens it.
+              params: t.type({
+                query: t.partial({ schedule: boundedParamRt(MAX_SCHEDULE_ID_LENGTH) }),
+              }),
             },
             '/{serviceName}/crashes': {
               element: elements.crashes,
@@ -143,6 +152,9 @@ export const createDigitalExperienceRoutes = (
               params: t.type({
                 query: t.partial({ crashGroup: boundedParamRt(MAX_CRASH_FINGERPRINT_LENGTH) }),
               }),
+            },
+            '/{serviceName}/alerts': {
+              element: elements.alerts,
             },
             '/{serviceName}': {
               element: elements.overview,
