@@ -34,6 +34,7 @@ import {
 import {
   COLLECTION_QUERYPARAM,
   getMatchingCollectionMembers,
+  matchesSearchTerm,
   type CollectionMember,
 } from './services/collections';
 import { groupIntegrations } from './services/integration_groups';
@@ -141,7 +142,7 @@ const toCollectionResult = (
     includeAll ||
     (term !== undefined &&
       [collection.title, collection.name, ...collection.searchTitles].some((text) =>
-        text.toLowerCase().includes(term)
+        matchesSearchTerm(term, text)
       ));
   if (!matches) {
     return undefined;

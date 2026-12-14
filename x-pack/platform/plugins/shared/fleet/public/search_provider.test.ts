@@ -822,6 +822,25 @@ describe('Package search provider', () => {
             ]);
           });
 
+          test('a search for a member title without its punctuation finds the collection', async () => {
+            const results = await find({
+              search: { term: 'iis opentelemetry' },
+              items: [
+                makePackage('iis_otel_input', 'IIS (OpenTelemetry)', { group: 'iis' }),
+                makePackage('iis', 'IIS (ECS)', { group: 'iis' }),
+              ],
+            });
+
+            expect(results).toEqual([
+              expect.objectContaining({
+                id: 'collection:iis',
+                meta: expect.objectContaining({
+                  description: 'IIS (OpenTelemetry) is part of the IIS collection',
+                }),
+              }),
+            ]);
+          });
+
           test('a group with a single package stays a regular result', async () => {
             const results = await find({ search: { term: 'redis' } });
 
