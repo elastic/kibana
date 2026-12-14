@@ -7,52 +7,53 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod';
-import { referenceSchema } from '@kbn/content-management-utils/zod';
+import { z } from "@kbn/zod";
+import { referenceSchema } from "@kbn/content-management-utils/zod";
 
 const droppedPanelWarningSchema = z
   .object({
-    type: z.literal('dropped_panel'),
-    message: z
+    type: z.literal("dropped_panel"),
+    message: z.string().meta({
+      description: "Human-readable explanation of why the panel was dropped.",
+    }),
+    panel_type: z
       .string()
-      .meta({ description: 'Human-readable explanation of why the panel was dropped.' }),
-    panel_type: z.string().meta({ description: 'The type identifier of the dropped panel.' }),
-    panel_config: z
-      .object({})
-      .loose()
-      .meta({ description: 'The original configuration of the dropped panel.' }),
-    panel_references: z
-      .array(referenceSchema)
-      .max(100)
-      .optional()
-      .meta({ description: 'Saved object references used by the dropped panel.' }),
+      .meta({ description: "The type identifier of the dropped panel." }),
+    panel_config: z.object({}).loose().meta({
+      description: "The original configuration of the dropped panel.",
+    }),
+    panel_references: z.array(referenceSchema).max(100).optional().meta({
+      description: "Saved object references used by the dropped panel.",
+    }),
   })
   .strict()
   .meta({
-    id: 'kbn-dashboard-dropped-panel-warning',
-    title: 'Dropped panel',
+    id: "kbn-dashboard-dropped-panel-warning",
+    title: "Dropped panel",
     description:
-      'A panel that was excluded from the response because its type is not supported by the API.',
+      "A panel that was excluded from the response because its type is not supported by the API.",
   });
 
 const droppedDashboardProperty = z
   .object({
-    type: z.literal('dropped_property'),
-    message: z
+    type: z.literal("dropped_property"),
+    message: z.string().meta({
+      description:
+        "Human-readable explanation of why the property was dropped.",
+    }),
+    key: z
       .string()
-      .meta({ description: 'Human-readable explanation of why the property was dropped.' }),
-    key: z.string().meta({ description: 'The name of the property that was dropped.' }),
-    value: z
-      .any()
-      .optional()
-      .meta({ description: 'The original value of the property that was dropped.' }),
+      .meta({ description: "The name of the property that was dropped." }),
+    value: z.any().optional().meta({
+      description: "The original value of the property that was dropped.",
+    }),
   })
   .strict()
   .meta({
-    id: 'kbn-dashboard-dropped-property-warning',
-    title: 'Dropped property',
+    id: "kbn-dashboard-dropped-property-warning",
+    title: "Dropped property",
     description:
-      'A dashboard property that failed validation. The response leaves out `time_range`, `refresh_interval`, and `project_routing`, and returns `title`, `description`, `tags`, and `options` with their default values.',
+      "A dashboard property that failed validation. The response leaves out `time_range`, `refresh_interval`, `project_routing`, and `query`, leaves out invalid entries in `filters`, and returns `title`, `description`, `tags`, and `options` with their default values.",
   });
 
 export const warningsSchema = z
@@ -60,5 +61,5 @@ export const warningsSchema = z
   .max(100)
   .meta({
     description:
-      'A list of warnings returned by the Dashboards API. Present only when the response leaves out one or more panels that the API does not support, or leaves out or resets one or more dashboard properties that failed validation.',
+      "A list of warnings returned by the Dashboards API. Present only when the response leaves out one or more panels that the API does not support or cannot return, or leaves out or resets one or more dashboard properties that failed validation.",
   });

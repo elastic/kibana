@@ -11,107 +11,108 @@
  * This is a big file used for documenting/introspecting APIs. Always load it lazily!
  */
 
-import { ControlValuesSource } from '@kbn/controls-constants';
-import type { DashboardState } from '@kbn/as-code-dashboard-schema';
-import type { DashboardCreateResponseBody } from './create';
-import type { DashboardReadResponseBody } from './read';
-import type { DashboardSearchResponseBody } from './search';
-import type { DashboardUpdateResponseBody } from './update';
+import { ControlValuesSource } from "@kbn/controls-constants";
+import type { DashboardState } from "@kbn/as-code-dashboard-schema";
+import type { DashboardCreateResponseBody } from "./create";
+import type { DashboardReadResponseBody } from "./read";
+import type { DashboardSearchResponseBody } from "./search";
+import type { DashboardUpdateResponseBody } from "./update";
 
 const dashboardCreateDescription =
-  'Creates a new dashboard and returns its ID, full state, and metadata.';
+  "Creates a new dashboard and returns its ID, full state, and metadata.";
 
 const dashboardSearchCodeSamples = [
   {
-    lang: 'cURL',
-    label: 'Search dashboards - cURL',
+    lang: "cURL",
+    label: "Search dashboards - cURL",
     source:
       'curl -X GET "${KIBANA_URL}/api/dashboards?query=web+logs&per_page=10" \\\n' +
       '  -H "Authorization: ApiKey ${API_KEY}"\n',
   },
   {
-    lang: 'Console',
-    label: 'Search dashboards - Console',
-    source: 'GET kbn:/api/dashboards?query=web+logs&per_page=10\n',
+    lang: "Console",
+    label: "Search dashboards - Console",
+    source: "GET kbn:/api/dashboards?query=web+logs&per_page=10\n",
   },
   {
-    lang: 'cURL_tag_names',
-    label: 'Filter by tag name - cURL',
+    lang: "cURL_tag_names",
+    label: "Filter by tag name - cURL",
     source:
       'curl -X GET "${KIBANA_URL}/api/dashboards?tag_names=Security&tag_names=Observability" \\\n' +
       '  -H "Authorization: ApiKey ${API_KEY}"\n',
   },
   {
-    lang: 'Console_tag_names',
-    label: 'Filter by tag name - Console',
-    source: 'GET kbn:/api/dashboards?tag_names=Security&tag_names=Observability\n',
+    lang: "Console_tag_names",
+    label: "Filter by tag name - Console",
+    source:
+      "GET kbn:/api/dashboards?tag_names=Security&tag_names=Observability\n",
   },
   {
-    lang: 'cURL_excluded_tag_names',
-    label: 'Exclude by tag name - cURL',
+    lang: "cURL_excluded_tag_names",
+    label: "Exclude by tag name - cURL",
     source:
       'curl -X GET "${KIBANA_URL}/api/dashboards?excluded_tag_names=Deprecated" \\\n' +
       '  -H "Authorization: ApiKey ${API_KEY}"\n',
   },
   {
-    lang: 'Console_excluded_tag_names',
-    label: 'Exclude by tag name - Console',
-    source: 'GET kbn:/api/dashboards?excluded_tag_names=Deprecated\n',
+    lang: "Console_excluded_tag_names",
+    label: "Exclude by tag name - Console",
+    source: "GET kbn:/api/dashboards?excluded_tag_names=Deprecated\n",
   },
 ];
 
 const dashboardReadCodeSamples = [
   {
-    lang: 'cURL',
-    label: 'Get a dashboard - cURL',
+    lang: "cURL",
+    label: "Get a dashboard - cURL",
     source:
       'curl -X GET "${KIBANA_URL}/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b" \\\n' +
       '  -H "Authorization: ApiKey ${API_KEY}"\n',
   },
   {
-    lang: 'Console',
-    label: 'Get a dashboard - Console',
-    source: 'GET kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b\n',
+    lang: "Console",
+    label: "Get a dashboard - Console",
+    source: "GET kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b\n",
   },
 ];
 
 const dashboardUpdateDescription =
-  'Creates a new dashboard with the given ID if none exists, or replaces the complete state of an\n' +
-  'existing one.\n' +
-  '\n' +
-  '> warn\n' +
-  '> This is a full replacement. Any panels not included in the request body are permanently\n' +
-  '> removed. To make targeted changes, retrieve the current state first with\n' +
-  '> GET /api/dashboards/{id}, apply your changes, and submit the full updated object.\n' +
-  '> Before you submit it, check `warnings` in the GET response. The GET response leaves out\n' +
-  '> panels that the API does not support, and leaves out or resets settings that fail\n' +
-  '> validation. Submitting that response removes those panels and settings from the dashboard.\n' +
-  '\n' +
-  'You can optionally include `access_control.access_mode` to change the dashboard access mode.\n' +
-  'If the authenticated user is not authorized to change access mode for the target dashboard,\n' +
-  'the request returns a `403` response with a descriptive `message`.\n';
+  "Creates a new dashboard with the given ID if none exists, or replaces the complete state of an\n" +
+  "existing one.\n" +
+  "\n" +
+  "> warn\n" +
+  "> This is a full replacement. Any panels not included in the request body are permanently\n" +
+  "> removed. To make targeted changes, retrieve the current state first with\n" +
+  "> GET /api/dashboards/{id}, apply your changes, and submit the full updated object.\n" +
+  "> Before you submit it, check `warnings` in the GET response. The GET response leaves out\n" +
+  "> panels that the API does not support, and leaves out or resets settings that fail\n" +
+  "> validation. Submitting that response removes those panels and settings from the dashboard, or overwrites them with default values.\n" +
+  "\n" +
+  "You can optionally include `access_control.access_mode` to change the dashboard access mode.\n" +
+  "If the authenticated user is not authorized to change access mode for the target dashboard,\n" +
+  "the request returns a `403` response with a descriptive `message`.\n";
 
 const dashboardDeleteCodeSamples = [
   {
-    lang: 'cURL',
-    label: 'Delete a dashboard - cURL',
+    lang: "cURL",
+    label: "Delete a dashboard - cURL",
     source:
       'curl -X DELETE "${KIBANA_URL}/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b" \\\n' +
       '  -H "Authorization: ApiKey ${API_KEY}" \\\n' +
       '  -H "kbn-xsrf: true"\n',
   },
   {
-    lang: 'Console',
-    label: 'Delete a dashboard - Console',
-    source: 'DELETE kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b\n',
+    lang: "Console",
+    label: "Delete a dashboard - Console",
+    source: "DELETE kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b\n",
   },
 ];
 
 const dashboardCreateRequestExamples = {
   createDashboard: {
-    summary: 'Create a simple dashboard',
+    summary: "Create a simple dashboard",
     value: {
-      title: 'Web logs overview',
+      title: "Web logs overview",
       panels: [
         {
           grid: {
@@ -120,23 +121,23 @@ const dashboardCreateRequestExamples = {
             w: 24,
             h: 15,
           },
-          type: 'markdown',
+          type: "markdown",
           config: {
             content:
-              '## Web logs overview\n' +
-              '\n' +
-              '&nbsp;\n' +
-              '\n' +
-              'Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:\n' +
-              '- This markdown panel\n' +
-              '- 2 metrics, showing request count and average response size\n' +
-              '- A line chart based on an ES|QL query\n' +
-              '\n' +
-              '&nbsp;\n' +
-              '\n' +
-              '&nbsp;\n' +
-              '\n' +
-              '[Learn more about dashboards](https://www.elastic.co/docs/explore-analyze/dashboards)',
+              "## Web logs overview\n" +
+              "\n" +
+              "&nbsp;\n" +
+              "\n" +
+              "Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:\n" +
+              "- This markdown panel\n" +
+              "- 2 metrics, showing request count and average response size\n" +
+              "- A line chart based on an ES|QL query\n" +
+              "\n" +
+              "&nbsp;\n" +
+              "\n" +
+              "&nbsp;\n" +
+              "\n" +
+              "[Learn more about dashboards](https://www.elastic.co/docs/explore-analyze/dashboards)",
           },
         },
         {
@@ -146,18 +147,18 @@ const dashboardCreateRequestExamples = {
             w: 12,
             h: 5,
           },
-          type: 'vis',
+          type: "vis",
           config: {
-            type: 'metric',
+            type: "metric",
             data_source: {
-              type: 'data_view_spec',
-              index_pattern: 'kibana_sample_data_logs',
-              time_field: 'timestamp',
+              type: "data_view_spec",
+              index_pattern: "kibana_sample_data_logs",
+              time_field: "timestamp",
             },
             metrics: [
               {
-                type: 'primary',
-                operation: 'count',
+                type: "primary",
+                operation: "count",
               },
             ],
           },
@@ -169,19 +170,19 @@ const dashboardCreateRequestExamples = {
             w: 12,
             h: 5,
           },
-          type: 'vis',
+          type: "vis",
           config: {
-            type: 'metric',
+            type: "metric",
             data_source: {
-              type: 'data_view_spec',
-              index_pattern: 'kibana_sample_data_logs',
-              time_field: 'timestamp',
+              type: "data_view_spec",
+              index_pattern: "kibana_sample_data_logs",
+              time_field: "timestamp",
             },
             metrics: [
               {
-                type: 'primary',
-                operation: 'average',
-                field: 'bytes',
+                type: "primary",
+                operation: "average",
+                field: "bytes",
               },
             ],
           },
@@ -193,24 +194,24 @@ const dashboardCreateRequestExamples = {
             w: 24,
             h: 10,
           },
-          type: 'vis',
+          type: "vis",
           config: {
-            type: 'xy',
-            title: 'Requests over time',
+            type: "xy",
+            title: "Requests over time",
             layers: [
               {
-                type: 'line',
+                type: "line",
                 data_source: {
-                  type: 'esql',
+                  type: "esql",
                   query:
-                    'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                    "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                 },
                 x: {
-                  column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                  column: "BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                 },
                 y: [
                   {
-                    column: 'count',
+                    column: "count",
                   },
                 ],
               },
@@ -228,41 +229,41 @@ const dashboardCreateRequestExamples = {
     } satisfies Partial<DashboardState>,
   },
   createDashboardWithSectionsAndControls: {
-    summary: 'Create a dashboard with sections and controls',
+    summary: "Create a dashboard with sections and controls",
     value: {
-      title: 'Operations overview',
+      title: "Operations overview",
       time_range: {
-        from: 'now-7d',
-        to: 'now',
+        from: "now-7d",
+        to: "now",
       },
       pinned_panels: [
         {
-          type: 'options_list_control',
-          width: 'medium',
+          type: "options_list_control",
+          width: "medium",
           grow: true,
           config: {
-            title: 'Response code',
-            data_view_id: '90943e30-9a47-11e8-b64d-95841ca0b247',
-            field_name: 'response.keyword',
+            title: "Response code",
+            data_view_id: "90943e30-9a47-11e8-b64d-95841ca0b247",
+            field_name: "response.keyword",
             values_source: ControlValuesSource.FIELD,
             use_global_filters: true,
             ignore_validations: false,
             exclude: false,
             exists_selected: false,
             run_past_timeout: false,
-            search_technique: 'prefix',
+            search_technique: "prefix",
             selected_options: [],
             single_select: false,
             sort: {
-              by: '_count',
-              direction: 'desc',
+              by: "_count",
+              direction: "desc",
             },
           },
         },
       ],
       panels: [
         {
-          title: 'Key metrics',
+          title: "Key metrics",
           collapsed: false,
           grid: {
             y: 0,
@@ -275,18 +276,18 @@ const dashboardCreateRequestExamples = {
                 w: 12,
                 h: 5,
               },
-              type: 'vis',
+              type: "vis",
               config: {
-                type: 'metric',
+                type: "metric",
                 data_source: {
-                  type: 'data_view_spec',
-                  index_pattern: 'kibana_sample_data_logs',
-                  time_field: 'timestamp',
+                  type: "data_view_spec",
+                  index_pattern: "kibana_sample_data_logs",
+                  time_field: "timestamp",
                 },
                 metrics: [
                   {
-                    type: 'primary',
-                    operation: 'count',
+                    type: "primary",
+                    operation: "count",
                   },
                 ],
               },
@@ -298,19 +299,19 @@ const dashboardCreateRequestExamples = {
                 w: 12,
                 h: 5,
               },
-              type: 'vis',
+              type: "vis",
               config: {
-                type: 'metric',
+                type: "metric",
                 data_source: {
-                  type: 'data_view_spec',
-                  index_pattern: 'kibana_sample_data_logs',
-                  time_field: 'timestamp',
+                  type: "data_view_spec",
+                  index_pattern: "kibana_sample_data_logs",
+                  time_field: "timestamp",
                 },
                 metrics: [
                   {
-                    type: 'primary',
-                    operation: 'average',
-                    field: 'bytes',
+                    type: "primary",
+                    operation: "average",
+                    field: "bytes",
                   },
                 ],
               },
@@ -318,7 +319,7 @@ const dashboardCreateRequestExamples = {
           ],
         },
         {
-          title: 'Traffic trends',
+          title: "Traffic trends",
           collapsed: false,
           grid: {
             y: 8,
@@ -331,25 +332,25 @@ const dashboardCreateRequestExamples = {
                 w: 24,
                 h: 10,
               },
-              type: 'vis',
+              type: "vis",
               config: {
-                type: 'xy',
-                title: 'Requests over time',
+                type: "xy",
+                title: "Requests over time",
                 layers: [
                   {
-                    type: 'line',
+                    type: "line",
                     data_source: {
-                      type: 'data_view_spec',
-                      index_pattern: 'kibana_sample_data_logs',
-                      time_field: 'timestamp',
+                      type: "data_view_spec",
+                      index_pattern: "kibana_sample_data_logs",
+                      time_field: "timestamp",
                     },
                     x: {
-                      operation: 'date_histogram',
-                      field: 'timestamp',
+                      operation: "date_histogram",
+                      field: "timestamp",
                     },
                     y: [
                       {
-                        operation: 'count',
+                        operation: "count",
                       },
                     ],
                   },
@@ -370,24 +371,24 @@ const dashboardCreateRequestExamples = {
                 w: 24,
                 h: 10,
               },
-              type: 'vis',
+              type: "vis",
               config: {
-                type: 'xy',
-                title: 'Requests over time (ES|QL)',
+                type: "xy",
+                title: "Requests over time (ES|QL)",
                 layers: [
                   {
-                    type: 'line',
+                    type: "line",
                     data_source: {
-                      type: 'esql',
+                      type: "esql",
                       query:
-                        'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                        "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                     },
                     x: {
-                      column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                      column: "BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                     },
                     y: [
                       {
-                        column: 'count',
+                        column: "count",
                       },
                     ],
                   },
@@ -410,9 +411,9 @@ const dashboardCreateRequestExamples = {
 
 const dashboardUpdateRequestExamples = {
   updateDashboard: {
-    summary: 'Update a dashboard',
+    summary: "Update a dashboard",
     value: {
-      title: 'Web logs overview',
+      title: "Web logs overview",
       panels: [
         {
           grid: {
@@ -421,18 +422,18 @@ const dashboardUpdateRequestExamples = {
             w: 12,
             h: 5,
           },
-          type: 'vis',
+          type: "vis",
           config: {
-            type: 'metric',
+            type: "metric",
             data_source: {
-              type: 'data_view_spec',
-              index_pattern: 'kibana_sample_data_logs',
-              time_field: 'timestamp',
+              type: "data_view_spec",
+              index_pattern: "kibana_sample_data_logs",
+              time_field: "timestamp",
             },
             metrics: [
               {
-                type: 'primary',
-                operation: 'count',
+                type: "primary",
+                operation: "count",
               },
             ],
           },
@@ -444,19 +445,19 @@ const dashboardUpdateRequestExamples = {
             w: 12,
             h: 5,
           },
-          type: 'vis',
+          type: "vis",
           config: {
-            type: 'metric',
+            type: "metric",
             data_source: {
-              type: 'data_view_spec',
-              index_pattern: 'kibana_sample_data_logs',
-              time_field: 'timestamp',
+              type: "data_view_spec",
+              index_pattern: "kibana_sample_data_logs",
+              time_field: "timestamp",
             },
             metrics: [
               {
-                type: 'primary',
-                operation: 'average',
-                field: 'bytes',
+                type: "primary",
+                operation: "average",
+                field: "bytes",
               },
             ],
           },
@@ -468,24 +469,24 @@ const dashboardUpdateRequestExamples = {
             w: 24,
             h: 10,
           },
-          type: 'vis',
+          type: "vis",
           config: {
-            type: 'xy',
-            title: 'Requests over time',
+            type: "xy",
+            title: "Requests over time",
             layers: [
               {
-                type: 'line',
+                type: "line",
                 data_source: {
-                  type: 'esql',
+                  type: "esql",
                   query:
-                    'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                    "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                 },
                 x: {
-                  column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                  column: "BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                 },
                 y: [
                   {
-                    column: 'count',
+                    column: "count",
                   },
                 ],
               },
@@ -506,19 +507,19 @@ const dashboardUpdateRequestExamples = {
             w: 12,
             h: 5,
           },
-          type: 'vis',
+          type: "vis",
           config: {
-            type: 'metric',
+            type: "metric",
             data_source: {
-              type: 'data_view_spec',
-              index_pattern: 'kibana_sample_data_logs',
-              time_field: 'timestamp',
+              type: "data_view_spec",
+              index_pattern: "kibana_sample_data_logs",
+              time_field: "timestamp",
             },
             metrics: [
               {
-                type: 'primary',
-                operation: 'unique_count',
-                field: 'clientip',
+                type: "primary",
+                operation: "unique_count",
+                field: "clientip",
               },
             ],
           },
@@ -530,11 +531,11 @@ const dashboardUpdateRequestExamples = {
 
 const dashboardCreateResponseExamples = {
   createDashboardResponse: {
-    summary: 'Create dashboard response',
+    summary: "Create dashboard response",
     description:
-      'Response to creating a dashboard. Returns the generated ID, the full dashboard state in `data`, and metadata. Default option values are always returned even when not explicitly set in the request. Panel `id` values are generated automatically.\n',
+      "Response to creating a dashboard. Returns the generated ID, the full dashboard state in `data`, and metadata. Default option values are always returned even when not explicitly set in the request. Panel `id` values are generated automatically.\n",
     value: {
-      id: '3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b',
+      id: "3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b",
       data: {
         options: {
           hide_panel_titles: false,
@@ -554,10 +555,10 @@ const dashboardCreateResponseExamples = {
               h: 15,
             },
             config: {
-              content: '## Web logs overview',
+              content: "## Web logs overview",
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000001',
-            type: 'markdown',
+            id: "a1b2c3d4-0001-4000-8000-000000000001",
+            type: "markdown",
           },
           {
             grid: {
@@ -567,37 +568,37 @@ const dashboardCreateResponseExamples = {
               h: 5,
             },
             config: {
-              title: '',
+              title: "",
               data_source: {
-                type: 'data_view_spec',
-                index_pattern: 'kibana_sample_data_logs',
-                time_field: 'timestamp',
+                type: "data_view_spec",
+                index_pattern: "kibana_sample_data_logs",
+                time_field: "timestamp",
               },
-              type: 'metric',
+              type: "metric",
               sampling: 1,
               ignore_global_filters: false,
               metrics: [
                 {
-                  type: 'primary',
-                  operation: 'count',
+                  type: "primary",
+                  operation: "count",
                   empty_as_null: false,
                 },
               ],
               styling: {
                 primary: {
-                  position: 'bottom',
+                  position: "bottom",
                   labels: {
-                    alignment: 'left',
+                    alignment: "left",
                   },
                   value: {
-                    sizing: 'auto',
-                    alignment: 'right',
+                    sizing: "auto",
+                    alignment: "right",
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000002',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000002",
+            type: "vis",
           },
           {
             grid: {
@@ -607,37 +608,37 @@ const dashboardCreateResponseExamples = {
               h: 5,
             },
             config: {
-              title: '',
+              title: "",
               data_source: {
-                type: 'data_view_spec',
-                index_pattern: 'kibana_sample_data_logs',
-                time_field: 'timestamp',
+                type: "data_view_spec",
+                index_pattern: "kibana_sample_data_logs",
+                time_field: "timestamp",
               },
-              type: 'metric',
+              type: "metric",
               sampling: 1,
               ignore_global_filters: false,
               metrics: [
                 {
-                  type: 'primary',
-                  operation: 'average',
-                  field: 'bytes',
+                  type: "primary",
+                  operation: "average",
+                  field: "bytes",
                 },
               ],
               styling: {
                 primary: {
-                  position: 'bottom',
+                  position: "bottom",
                   labels: {
-                    alignment: 'left',
+                    alignment: "left",
                   },
                   value: {
-                    sizing: 'auto',
-                    alignment: 'right',
+                    sizing: "auto",
+                    alignment: "right",
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000003',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000003",
+            type: "vis",
           },
           {
             grid: {
@@ -647,25 +648,25 @@ const dashboardCreateResponseExamples = {
               h: 10,
             },
             config: {
-              title: 'Requests over time',
-              type: 'xy',
+              title: "Requests over time",
+              type: "xy",
               layers: [
                 {
-                  type: 'line',
+                  type: "line",
                   data_source: {
-                    type: 'esql',
+                    type: "esql",
                     query:
-                      'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                      "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                   },
                   sampling: 1,
                   ignore_global_filters: false,
                   x: {
-                    column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                    column: "BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                   },
                   y: [
                     {
-                      column: 'count',
-                      axis_id: 'y',
+                      column: "count",
+                      axis_id: "y",
                     },
                   ],
                 },
@@ -682,20 +683,20 @@ const dashboardCreateResponseExamples = {
                     visible: true,
                   },
                   domain: {
-                    type: 'fit',
+                    type: "fit",
                     rounding: false,
                   },
                   labels: {
-                    orientation: 'horizontal',
+                    orientation: "horizontal",
                   },
-                  scale: 'ordinal',
+                  scale: "ordinal",
                 },
                 y: {
-                  anchor: 'start',
+                  anchor: "start",
                   title: {
                     visible: true,
                   },
-                  scale: 'linear',
+                  scale: "linear",
                   ticks: {
                     visible: true,
                   },
@@ -703,11 +704,11 @@ const dashboardCreateResponseExamples = {
                     visible: true,
                   },
                   domain: {
-                    type: 'full',
+                    type: "full",
                     rounding: true,
                   },
                   labels: {
-                    orientation: 'horizontal',
+                    orientation: "horizontal",
                   },
                 },
               },
@@ -720,38 +721,38 @@ const dashboardCreateResponseExamples = {
                     visible: false,
                   },
                 },
-                interpolation: 'linear',
+                interpolation: "linear",
                 points: {
-                  visibility: 'auto',
+                  visibility: "auto",
                 },
               },
               legend: {
-                visibility: 'hidden',
-                placement: 'outside',
-                position: 'right',
+                visibility: "hidden",
+                placement: "outside",
+                position: "right",
                 layout: {
-                  type: 'grid',
+                  type: "grid",
                   truncate: {
                     max_lines: 1,
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000003',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000003",
+            type: "vis",
           },
         ],
         pinned_panels: [],
         access_control: {
-          access_mode: 'write_restricted',
+          access_mode: "write_restricted",
         },
-        title: 'Web logs overview',
+        title: "Web logs overview",
       },
       meta: {
-        created_at: '2026-04-13T10:00:00.000Z',
+        created_at: "2026-04-13T10:00:00.000Z",
         managed: false,
-        updated_at: '2026-04-13T10:00:00.000Z',
-        version: 'WzEwMiwxXQ==',
+        updated_at: "2026-04-13T10:00:00.000Z",
+        version: "WzEwMiwxXQ==",
       },
     } satisfies DashboardCreateResponseBody,
   },
@@ -759,37 +760,37 @@ const dashboardCreateResponseExamples = {
 
 const dashboardSearchResponseExamples = {
   searchDashboardsResponse: {
-    summary: 'Search dashboards response',
+    summary: "Search dashboards response",
     description:
-      'Paginated list of dashboard summaries. Each item includes the ID, a subset of dashboard state fields (`title`, `time_range` if set), and metadata. Full panel content is not included - use the GET endpoint to retrieve a specific dashboard.\n',
+      "Paginated list of dashboard summaries. Each item includes the ID, a subset of dashboard state fields (`title`, `time_range` if set), and metadata. Full panel content is not included - use the GET endpoint to retrieve a specific dashboard.\n",
     value: {
       data: [
         {
-          id: '3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b',
+          id: "3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b",
           data: {
-            title: 'Web logs overview',
+            title: "Web logs overview",
           },
           meta: {
-            created_at: '2026-04-13T10:00:00.000Z',
+            created_at: "2026-04-13T10:00:00.000Z",
             managed: false,
-            updated_at: '2026-04-13T10:00:00.000Z',
-            version: 'WzEwMiwxXQ==',
+            updated_at: "2026-04-13T10:00:00.000Z",
+            version: "WzEwMiwxXQ==",
           },
         },
         {
-          id: '7f2a1c40-e83b-11ef-a641-7d5b3f9e1c2a',
+          id: "7f2a1c40-e83b-11ef-a641-7d5b3f9e1c2a",
           data: {
             time_range: {
-              from: 'now-7d',
-              to: 'now',
+              from: "now-7d",
+              to: "now",
             },
-            title: 'Operations overview',
+            title: "Operations overview",
           },
           meta: {
-            created_at: '2026-04-12T08:00:00.000Z',
+            created_at: "2026-04-12T08:00:00.000Z",
             managed: false,
-            updated_at: '2026-04-12T14:22:00.000Z',
-            version: 'WzEwMSwxXQ==',
+            updated_at: "2026-04-12T14:22:00.000Z",
+            version: "WzEwMSwxXQ==",
           },
         },
       ],
@@ -804,10 +805,11 @@ const dashboardSearchResponseExamples = {
 
 const dashboardReadResponseExamples = {
   getDashboardResponse: {
-    summary: 'Get dashboard response',
-    description: 'The full dashboard state including all panels, options, and metadata.\n',
+    summary: "Get dashboard response",
+    description:
+      "The full dashboard state including all panels, options, and metadata.\n",
     value: {
-      id: '3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b',
+      id: "3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b",
       data: {
         options: {
           hide_panel_titles: false,
@@ -818,7 +820,7 @@ const dashboardReadResponseExamples = {
           sync_cursor: true,
           sync_tooltips: false,
         },
-        title: 'Web logs overview',
+        title: "Web logs overview",
         panels: [
           {
             grid: {
@@ -828,37 +830,37 @@ const dashboardReadResponseExamples = {
               h: 8,
             },
             config: {
-              title: 'Total requests',
+              title: "Total requests",
               data_source: {
-                type: 'data_view_spec',
-                index_pattern: 'kibana_sample_data_logs',
-                time_field: 'timestamp',
+                type: "data_view_spec",
+                index_pattern: "kibana_sample_data_logs",
+                time_field: "timestamp",
               },
-              type: 'metric',
+              type: "metric",
               sampling: 1,
               ignore_global_filters: false,
               metrics: [
                 {
-                  type: 'primary',
-                  operation: 'count',
+                  type: "primary",
+                  operation: "count",
                   empty_as_null: false,
                 },
               ],
               styling: {
                 primary: {
-                  position: 'bottom',
+                  position: "bottom",
                   labels: {
-                    alignment: 'left',
+                    alignment: "left",
                   },
                   value: {
-                    sizing: 'auto',
-                    alignment: 'right',
+                    sizing: "auto",
+                    alignment: "right",
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000001',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000001",
+            type: "vis",
           },
           {
             grid: {
@@ -868,37 +870,37 @@ const dashboardReadResponseExamples = {
               h: 8,
             },
             config: {
-              title: 'Average response size',
+              title: "Average response size",
               data_source: {
-                type: 'data_view_spec',
-                index_pattern: 'kibana_sample_data_logs',
-                time_field: 'timestamp',
+                type: "data_view_spec",
+                index_pattern: "kibana_sample_data_logs",
+                time_field: "timestamp",
               },
-              type: 'metric',
+              type: "metric",
               sampling: 1,
               ignore_global_filters: false,
               metrics: [
                 {
-                  type: 'primary',
-                  operation: 'average',
-                  field: 'bytes',
+                  type: "primary",
+                  operation: "average",
+                  field: "bytes",
                 },
               ],
               styling: {
                 primary: {
-                  position: 'bottom',
+                  position: "bottom",
                   labels: {
-                    alignment: 'left',
+                    alignment: "left",
                   },
                   value: {
-                    sizing: 'auto',
-                    alignment: 'right',
+                    sizing: "auto",
+                    alignment: "right",
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000002',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000002",
+            type: "vis",
           },
           {
             grid: {
@@ -908,25 +910,25 @@ const dashboardReadResponseExamples = {
               h: 10,
             },
             config: {
-              title: 'Requests over time',
-              type: 'xy',
+              title: "Requests over time",
+              type: "xy",
               layers: [
                 {
-                  type: 'line',
+                  type: "line",
                   data_source: {
-                    type: 'esql',
+                    type: "esql",
                     query:
-                      'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                      "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                   },
                   sampling: 1,
                   ignore_global_filters: false,
                   x: {
-                    column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                    column: "BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                   },
                   y: [
                     {
-                      column: 'count',
-                      axis_id: 'y',
+                      column: "count",
+                      axis_id: "y",
                     },
                   ],
                 },
@@ -943,20 +945,20 @@ const dashboardReadResponseExamples = {
                     visible: true,
                   },
                   domain: {
-                    type: 'fit',
+                    type: "fit",
                     rounding: false,
                   },
                   labels: {
-                    orientation: 'horizontal',
+                    orientation: "horizontal",
                   },
-                  scale: 'ordinal',
+                  scale: "ordinal",
                 },
                 y: {
-                  anchor: 'start',
+                  anchor: "start",
                   title: {
                     visible: true,
                   },
-                  scale: 'linear',
+                  scale: "linear",
                   ticks: {
                     visible: true,
                   },
@@ -964,11 +966,11 @@ const dashboardReadResponseExamples = {
                     visible: true,
                   },
                   domain: {
-                    type: 'full',
+                    type: "full",
                     rounding: true,
                   },
                   labels: {
-                    orientation: 'horizontal',
+                    orientation: "horizontal",
                   },
                 },
               },
@@ -981,34 +983,34 @@ const dashboardReadResponseExamples = {
                     visible: false,
                   },
                 },
-                interpolation: 'linear',
+                interpolation: "linear",
                 points: {
-                  visibility: 'auto',
+                  visibility: "auto",
                 },
               },
               legend: {
-                visibility: 'hidden',
-                placement: 'outside',
-                position: 'right',
+                visibility: "hidden",
+                placement: "outside",
+                position: "right",
                 layout: {
-                  type: 'grid',
+                  type: "grid",
                   truncate: {
                     max_lines: 1,
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000003',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000003",
+            type: "vis",
           },
         ],
         pinned_panels: [],
       },
       meta: {
-        created_at: '2026-04-13T10:00:00.000Z',
+        created_at: "2026-04-13T10:00:00.000Z",
         managed: false,
-        updated_at: '2026-04-13T10:00:00.000Z',
-        version: 'WzEwMiwxXQ==',
+        updated_at: "2026-04-13T10:00:00.000Z",
+        version: "WzEwMiwxXQ==",
       },
     } satisfies DashboardReadResponseBody,
   },
@@ -1016,11 +1018,11 @@ const dashboardReadResponseExamples = {
 
 const dashboardUpdateResponseExamples = {
   updateDashboardResponse: {
-    summary: 'Update dashboard response',
+    summary: "Update dashboard response",
     description:
-      'The complete updated dashboard state after a full replacement. Note that `meta.created_at` is not returned in update responses - use the GET endpoint to retrieve it.\n',
+      "The complete updated dashboard state after a full replacement. Note that `meta.created_at` is not returned in update responses - use the GET endpoint to retrieve it.\n",
     value: {
-      id: '3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b',
+      id: "3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b",
       data: {
         options: {
           hide_panel_titles: false,
@@ -1041,23 +1043,23 @@ const dashboardUpdateResponseExamples = {
             },
             config: {
               content:
-                '## Web logs overview\n' +
-                '\n' +
-                '&nbsp;\n' +
-                '\n' +
-                'Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:\n' +
-                '- This markdown panel\n' +
-                '- 2 metrics, showing request count and average response size\n' +
-                '- A line chart based on an ES|QL query\n' +
-                '\n' +
-                '&nbsp;\n' +
-                '\n' +
-                '&nbsp;\n' +
-                '\n' +
-                '[Learn more about dashboards](https://www.elastic.co/docs/explore-analyze/dashboards)',
+                "## Web logs overview\n" +
+                "\n" +
+                "&nbsp;\n" +
+                "\n" +
+                "Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:\n" +
+                "- This markdown panel\n" +
+                "- 2 metrics, showing request count and average response size\n" +
+                "- A line chart based on an ES|QL query\n" +
+                "\n" +
+                "&nbsp;\n" +
+                "\n" +
+                "&nbsp;\n" +
+                "\n" +
+                "[Learn more about dashboards](https://www.elastic.co/docs/explore-analyze/dashboards)",
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000001',
-            type: 'markdown',
+            id: "a1b2c3d4-0001-4000-8000-000000000001",
+            type: "markdown",
           },
           {
             grid: {
@@ -1067,37 +1069,37 @@ const dashboardUpdateResponseExamples = {
               h: 5,
             },
             config: {
-              title: '',
+              title: "",
               data_source: {
-                type: 'data_view_spec',
-                index_pattern: 'kibana_sample_data_logs',
-                time_field: 'timestamp',
+                type: "data_view_spec",
+                index_pattern: "kibana_sample_data_logs",
+                time_field: "timestamp",
               },
-              type: 'metric',
+              type: "metric",
               sampling: 1,
               ignore_global_filters: false,
               metrics: [
                 {
-                  type: 'primary',
-                  operation: 'count',
+                  type: "primary",
+                  operation: "count",
                   empty_as_null: false,
                 },
               ],
               styling: {
                 primary: {
-                  position: 'bottom',
+                  position: "bottom",
                   labels: {
-                    alignment: 'left',
+                    alignment: "left",
                   },
                   value: {
-                    sizing: 'auto',
-                    alignment: 'right',
+                    sizing: "auto",
+                    alignment: "right",
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000002',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000002",
+            type: "vis",
           },
           {
             grid: {
@@ -1107,37 +1109,37 @@ const dashboardUpdateResponseExamples = {
               h: 5,
             },
             config: {
-              title: '',
+              title: "",
               data_source: {
-                type: 'data_view_spec',
-                index_pattern: 'kibana_sample_data_logs',
-                time_field: 'timestamp',
+                type: "data_view_spec",
+                index_pattern: "kibana_sample_data_logs",
+                time_field: "timestamp",
               },
-              type: 'metric',
+              type: "metric",
               sampling: 1,
               ignore_global_filters: false,
               metrics: [
                 {
-                  type: 'primary',
-                  operation: 'average',
-                  field: 'bytes',
+                  type: "primary",
+                  operation: "average",
+                  field: "bytes",
                 },
               ],
               styling: {
                 primary: {
-                  position: 'bottom',
+                  position: "bottom",
                   labels: {
-                    alignment: 'left',
+                    alignment: "left",
                   },
                   value: {
-                    sizing: 'auto',
-                    alignment: 'right',
+                    sizing: "auto",
+                    alignment: "right",
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000003',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000003",
+            type: "vis",
           },
           {
             grid: {
@@ -1147,25 +1149,25 @@ const dashboardUpdateResponseExamples = {
               h: 10,
             },
             config: {
-              title: 'Requests over time',
-              type: 'xy',
+              title: "Requests over time",
+              type: "xy",
               layers: [
                 {
-                  type: 'line',
+                  type: "line",
                   data_source: {
-                    type: 'esql',
+                    type: "esql",
                     query:
-                      'FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                      "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                   },
                   sampling: 1,
                   ignore_global_filters: false,
                   x: {
-                    column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)',
+                    column: "BUCKET(@timestamp, 75, ?_tstart, ?_tend)",
                   },
                   y: [
                     {
-                      column: 'count',
-                      axis_id: 'y',
+                      column: "count",
+                      axis_id: "y",
                     },
                   ],
                 },
@@ -1182,20 +1184,20 @@ const dashboardUpdateResponseExamples = {
                     visible: true,
                   },
                   domain: {
-                    type: 'fit',
+                    type: "fit",
                     rounding: false,
                   },
                   labels: {
-                    orientation: 'horizontal',
+                    orientation: "horizontal",
                   },
-                  scale: 'ordinal',
+                  scale: "ordinal",
                 },
                 y: {
-                  anchor: 'start',
+                  anchor: "start",
                   title: {
                     visible: true,
                   },
-                  scale: 'linear',
+                  scale: "linear",
                   ticks: {
                     visible: true,
                   },
@@ -1203,11 +1205,11 @@ const dashboardUpdateResponseExamples = {
                     visible: true,
                   },
                   domain: {
-                    type: 'full',
+                    type: "full",
                     rounding: true,
                   },
                   labels: {
-                    orientation: 'horizontal',
+                    orientation: "horizontal",
                   },
                 },
               },
@@ -1220,25 +1222,25 @@ const dashboardUpdateResponseExamples = {
                     visible: false,
                   },
                 },
-                interpolation: 'linear',
+                interpolation: "linear",
                 points: {
-                  visibility: 'auto',
+                  visibility: "auto",
                 },
               },
               legend: {
-                visibility: 'hidden',
-                placement: 'outside',
-                position: 'right',
+                visibility: "hidden",
+                placement: "outside",
+                position: "right",
                 layout: {
-                  type: 'grid',
+                  type: "grid",
                   truncate: {
                     max_lines: 1,
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000003',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000003",
+            type: "vis",
           },
           {
             grid: {
@@ -1248,47 +1250,47 @@ const dashboardUpdateResponseExamples = {
               h: 10,
             },
             config: {
-              title: 'Unique visitors',
+              title: "Unique visitors",
               data_source: {
-                type: 'data_view_spec',
-                index_pattern: 'kibana_sample_data_logs',
-                time_field: 'timestamp',
+                type: "data_view_spec",
+                index_pattern: "kibana_sample_data_logs",
+                time_field: "timestamp",
               },
-              type: 'metric',
+              type: "metric",
               sampling: 1,
               ignore_global_filters: false,
               metrics: [
                 {
-                  type: 'primary',
-                  operation: 'unique_count',
-                  field: 'clientip',
+                  type: "primary",
+                  operation: "unique_count",
+                  field: "clientip",
                   empty_as_null: false,
                 },
               ],
               styling: {
                 primary: {
-                  position: 'bottom',
+                  position: "bottom",
                   labels: {
-                    alignment: 'left',
+                    alignment: "left",
                   },
                   value: {
-                    sizing: 'auto',
-                    alignment: 'right',
+                    sizing: "auto",
+                    alignment: "right",
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000004',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000004",
+            type: "vis",
           },
         ],
         pinned_panels: [],
-        title: 'Web logs overview',
+        title: "Web logs overview",
       },
       meta: {
         managed: false,
-        updated_at: '2026-04-13T11:00:00.000Z',
-        version: 'WzEwMywxXQ==',
+        updated_at: "2026-04-13T11:00:00.000Z",
+        version: "WzEwMywxXQ==",
       },
     } satisfies DashboardUpdateResponseBody,
   },
@@ -1296,11 +1298,11 @@ const dashboardUpdateResponseExamples = {
 
 const dashboardUpdateCreatedResponseExamples = {
   createDashboardResponse: {
-    summary: 'Create dashboard response (PUT)',
+    summary: "Create dashboard response (PUT)",
     description:
-      'Response when PUT creates a new dashboard (no existing dashboard with the given ID). Returns the generated state and metadata. Default option values are always returned even when not explicitly set in the request.\n',
+      "Response when PUT creates a new dashboard (no existing dashboard with the given ID). Returns the generated state and metadata. Default option values are always returned even when not explicitly set in the request.\n",
     value: {
-      id: '3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b',
+      id: "3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b",
       data: {
         options: {
           hide_panel_titles: false,
@@ -1320,47 +1322,47 @@ const dashboardUpdateCreatedResponseExamples = {
               h: 5,
             },
             config: {
-              title: '',
+              title: "",
               data_source: {
-                type: 'data_view_spec',
-                index_pattern: 'kibana_sample_data_logs',
-                time_field: 'timestamp',
+                type: "data_view_spec",
+                index_pattern: "kibana_sample_data_logs",
+                time_field: "timestamp",
               },
-              type: 'metric',
+              type: "metric",
               sampling: 1,
               ignore_global_filters: false,
               metrics: [
                 {
-                  type: 'primary',
-                  operation: 'count',
+                  type: "primary",
+                  operation: "count",
                   empty_as_null: false,
                 },
               ],
               styling: {
                 primary: {
-                  position: 'bottom',
+                  position: "bottom",
                   labels: {
-                    alignment: 'left',
+                    alignment: "left",
                   },
                   value: {
-                    sizing: 'auto',
-                    alignment: 'right',
+                    sizing: "auto",
+                    alignment: "right",
                   },
                 },
               },
             },
-            id: 'a1b2c3d4-0001-4000-8000-000000000001',
-            type: 'vis',
+            id: "a1b2c3d4-0001-4000-8000-000000000001",
+            type: "vis",
           },
         ],
         pinned_panels: [],
-        title: 'Web logs overview',
+        title: "Web logs overview",
       },
       meta: {
-        created_at: '2026-04-13T10:00:00.000Z',
+        created_at: "2026-04-13T10:00:00.000Z",
         managed: false,
-        updated_at: '2026-04-13T10:00:00.000Z',
-        version: 'WzEwMiwxXQ==',
+        updated_at: "2026-04-13T10:00:00.000Z",
+        version: "WzEwMiwxXQ==",
       },
     } satisfies DashboardUpdateResponseBody,
   },
@@ -1370,7 +1372,7 @@ export const createDashboardOASOperationObject = {
   description: dashboardCreateDescription,
   requestBody: {
     content: {
-      'application/json': {
+      "application/json": {
         examples: dashboardCreateRequestExamples,
       },
     },
@@ -1378,7 +1380,7 @@ export const createDashboardOASOperationObject = {
   responses: {
     201: {
       content: {
-        'application/json': {
+        "application/json": {
           examples: dashboardCreateResponseExamples,
         },
       },
@@ -1387,11 +1389,11 @@ export const createDashboardOASOperationObject = {
 };
 
 export const searchDashboardOASOperationObject = {
-  'x-codeSamples': dashboardSearchCodeSamples,
+  "x-codeSamples": dashboardSearchCodeSamples,
   responses: {
     200: {
       content: {
-        'application/json': {
+        "application/json": {
           examples: dashboardSearchResponseExamples,
         },
       },
@@ -1400,11 +1402,11 @@ export const searchDashboardOASOperationObject = {
 };
 
 export const readDashboardOASOperationObject = {
-  'x-codeSamples': dashboardReadCodeSamples,
+  "x-codeSamples": dashboardReadCodeSamples,
   responses: {
     200: {
       content: {
-        'application/json': {
+        "application/json": {
           examples: dashboardReadResponseExamples,
         },
       },
@@ -1416,7 +1418,7 @@ export const updateDashboardOASOperationObject = {
   description: dashboardUpdateDescription,
   requestBody: {
     content: {
-      'application/json': {
+      "application/json": {
         examples: dashboardUpdateRequestExamples,
       },
     },
@@ -1424,14 +1426,14 @@ export const updateDashboardOASOperationObject = {
   responses: {
     200: {
       content: {
-        'application/json': {
+        "application/json": {
           examples: dashboardUpdateResponseExamples,
         },
       },
     },
     201: {
       content: {
-        'application/json': {
+        "application/json": {
           examples: dashboardUpdateCreatedResponseExamples,
         },
       },
@@ -1440,5 +1442,5 @@ export const updateDashboardOASOperationObject = {
 };
 
 export const deleteDashboardOASOperationObject = {
-  'x-codeSamples': dashboardDeleteCodeSamples,
+  "x-codeSamples": dashboardDeleteCodeSamples,
 };
