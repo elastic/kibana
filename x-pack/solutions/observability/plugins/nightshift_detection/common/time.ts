@@ -5,5 +5,5 @@
  * 2.0.
  */
 
-export const FLEET_REASSIGN_POLICY_MODAL = 'agentReassignPolicyModal';
-export const FLEET_REASSIGN_POLICY_MODAL_CONFIRM_BUTTON = 'confirmModalConfirmButton';
+/** Milliseconds in a minute. */
+export const MINUTE_MS = 60_000;
