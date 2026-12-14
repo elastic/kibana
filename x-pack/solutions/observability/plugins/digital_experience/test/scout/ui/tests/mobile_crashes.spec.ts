@@ -125,27 +125,105 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
     });
   });
 
-  test('reaches the Crashes tab from the Overview, keeping the filters', async ({
+  test('keeps the push panel and its applied filters on reload and across mobile tabs', async ({
     page,
     pageObjects: { digitalExperience },
   }) => {
-    await digitalExperience.gotoMobileCrashes(
-      SUMMARIES_APP,
-      { mobileFilters: mobileFilters({ release: ['1.0.0'] }) },
-      SUMMARIES_TIME_RANGE
-    );
-    await expect(digitalExperience.mobileCrashGroupLinks).toHaveText(['SIGSEGV']);
+    await page.setViewportSize({ width: 1800, height: 900 });
+    await digitalExperience.gotoMobileCrashes(SUMMARIES_APP, {}, SUMMARIES_TIME_RANGE);
+    const flyout = digitalExperience.mobileFiltersFlyout;
 
-    await digitalExperience.mobileOverviewTab.click();
-    await expect(digitalExperience.mobileKpis).toBeVisible();
-    await digitalExperience.mobileCrashesTab.click();
+    await test.step('auto-applies a release without closing the panel', async () => {
+      await digitalExperience.mobileAllFilters.click();
+      await expect(digitalExperience.mobileFiltersAutoApply).toBeChecked();
+      await expect(flyout.locator(digitalExperience.environmentFilter)).toBeVisible();
+      await expect(flyout.locator(digitalExperience.mobileCrashesSavedViews)).toBeVisible();
+      await digitalExperience.mobileFlyoutOption('release', '1.0.0').click();
+      await expect(digitalExperience.mobileCrashGroupLinks).toHaveText(['SIGSEGV']);
+      await expect(digitalExperience.mobilePill('release')).toContainText('Release: 1.0.0');
+      await expect(flyout).toBeVisible();
+    });
 
-    await expect(page).toHaveURL(/\/crashes\?/);
-    await expect
-      .poll(() => digitalExperience.mobileFiltersInUrl())
-      .toStrictEqual({
-        release: [{ value: '1.0.0', exclude: false }],
+    await test.step('restores the open panel on reload', async () => {
+      await page.reload();
+      await expect(digitalExperience.mobileCrashGroupLinks).toHaveText(['SIGSEGV']);
+      await expect(digitalExperience.mobileFlyoutOption('release', '1.0.0')).toBeChecked();
+    });
+
+    await test.step('shares the selection but switches the Views menu with the tab', async () => {
+      await digitalExperience.mobileOverviewTab.click();
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
+      await expect(flyout.locator(digitalExperience.mobileOverviewSavedViews)).toBeVisible();
+      await expect(digitalExperience.mobileFlyoutOption('release', '1.0.0')).toBeChecked();
+
+      await digitalExperience.mobileCrashesTab.click();
+      await expect(page).toHaveURL(/\/crashes\?/);
+      await expect(flyout.locator(digitalExperience.mobileCrashesSavedViews)).toBeVisible();
+      await expect
+        .poll(() => digitalExperience.mobileFiltersInUrl())
+        .toStrictEqual({
+          release: [{ value: '1.0.0', exclude: false }],
+        });
+      await expect(digitalExperience.mobileCrashGroupLinks).toHaveText(['SIGSEGV']);
+    });
+  });
+
+  test('restores a saved freeze view without replacing the Overview query', async ({
+    kbnClient,
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    const name = `Android freezes ${Date.now()}`;
+    const overviewKuery = 'network.connection_type : "wifi"';
+    const crashesKuery = 'release : "2.0.0"';
+    const path = '/internal/digital_experience/views';
+    const headers = { 'x-elastic-internal-origin': 'kibana' };
+    const { data } = await kbnClient.request<{ id: string }>({
+      method: 'POST',
+      path,
+      headers,
+      body: {
+        name,
+        tab: 'mobileCrashes',
+        crashKind: 'freezes',
+        mobileFilters: mobileFilters({ os: ['Android'] }),
+        kuery: crashesKuery,
+      },
+    });
+    try {
+      await digitalExperience.gotoMobileCrashes(
+        SUMMARIES_APP,
+        {
+          mobileFilters: mobileFilters({ release: ['1.0.0'] }),
+          kuery: overviewKuery,
+          crashesKuery: 'release : "1.0.0"',
+        },
+        SUMMARIES_TIME_RANGE
+      );
+      await expect(digitalExperience.mobileCrashGroupLinks).toHaveText(['SIGSEGV']);
+
+      await test.step('replaces the release, Crashes query and grouping', async () => {
+        await digitalExperience.applyMobileCrashesView(name);
+        await expect(page).toHaveURL(/crashKind=freezes/);
+        await expect(digitalExperience.overviewKuery).toHaveValue(crashesKuery);
+        await expect
+          .poll(() => digitalExperience.mobileFiltersInUrl())
+          .toStrictEqual({
+            os: [{ value: 'Android', exclude: false }],
+          });
+        await expect(digitalExperience.mobileCrashGroupLinks).toHaveText([
+          'ApplicationNotResponding',
+        ]);
       });
-    await expect(digitalExperience.mobileCrashGroupLinks).toHaveText(['SIGSEGV']);
+
+      await test.step('applies the shared OS filter alongside the original Overview query', async () => {
+        await digitalExperience.mobileOverviewTab.click();
+        await expect(digitalExperience.overviewKuery).toHaveValue(overviewKuery);
+        await expect(digitalExperience.mobilePill('os')).toContainText('OS: Android');
+        await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
+      });
+    } finally {
+      await kbnClient.request({ method: 'DELETE', path: `${path}/${data.id}`, headers });
+    }
   });
 });

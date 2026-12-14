@@ -7,23 +7,27 @@
 
 import React, { useCallback } from 'react';
 import type { ReactNode } from 'react';
-import { EuiButton } from '@elastic/eui';
+import { EuiButton, EuiFlexItem } from '@elastic/eui';
+import { getEnvironmentLabel } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import {
   MOBILE_FILTERS_URL_PARAM,
   MOBILE_FILTER_NAMES,
+  mobileFiltersParam,
   type MobileFilterName,
 } from '../../../../common/mobile/mobile_filters';
-import { ApplicationTabToolbar } from '../../../components/application_tab_toolbar';
-import { ClearFiltersButton } from '../../../components/clear_filters_button';
-import { MultiFacetFilter, NO_COUNTRY_VALUES } from '../../../components/multi_facet_filter';
+import { ENVIRONMENT_LABEL } from '../../../components/environment_filter';
+import type { FacetConfig } from '../../../components/facet_controls';
+import { FilterPill, filterPillText } from '../../../components/filter_pills';
+import { FacetToolbar } from '../../../components/tab_filter_toolbar';
 import {
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  DIGITAL_EXPERIENCE_EBT_ELEMENTS,
   MOBILE_APPLICATION_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useEnvironment } from '../../../hooks/use_environment';
-import { useFormatters } from '../../../hooks/use_formatters';
+import { resolveFiltersParam } from '../../../hooks/use_filters_param';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import type { MobileFilterOptions } from '../../../../common/types/mobile';
@@ -98,13 +102,15 @@ const FILTER_EBT_ELEMENTS: Readonly<Record<MobileFilterName, string>> = {
   country: MOBILE_APPLICATION_EBT_ELEMENTS.COUNTRY_FILTER,
 };
 
-const FILTER_TEST_SUBJECTS: Readonly<Record<MobileFilterName, string>> = {
-  os: 'digitalExperienceMobileOsFilter',
-  osVersion: 'digitalExperienceMobileOsVersionFilter',
-  release: 'digitalExperienceMobileReleaseFilter',
-  device: 'digitalExperienceMobileDeviceFilter',
-  network: 'digitalExperienceMobileNetworkFilter',
-  country: 'digitalExperienceMobileCountryFilter',
+const MOBILE_FACETS: FacetConfig<MobileFilterName> = {
+  prefix: 'digitalExperienceMobileToolbar',
+  buttonPrefix: 'digitalExperienceMobileFilter',
+  names: MOBILE_FILTER_NAMES,
+  pinned: MOBILE_FILTER_NAMES,
+  labels: FILTER_LABELS,
+  elements: FILTER_EBT_ELEMENTS,
+  notes: FILTER_NOTES,
+  actions: MOBILE_APPLICATION_EBT_ELEMENTS,
 };
 
 const ClearAllFiltersButton = ({ onClear }: { onClear: () => void }) => (
@@ -157,12 +163,7 @@ export const useMobileFilterState = (
   };
 };
 
-/**
- * The toolbar every mobile tab shares: the KQL bar and the date picker, then the environment,
- * release, OS, OS version, device, network and country filters and the button that clears them,
- * all kept in the URL so a reload or a shared link keeps them. Every filter always shows, so the
- * row does not move as the values load.
- */
+/** Mobile tabs share their facets, but each queries a different set of summaries. */
 export function MobileToolbar({
   tab,
   filterOptions,
@@ -182,49 +183,52 @@ export function MobileToolbar({
   isLoading: boolean;
   onRefresh: () => void;
 }) {
-  const formatters = useFormatters();
-  // These are the page's filters, so clearing them keeps the environment, as the Overview's do.
-  const { filters, setFilter, clearFilters, hasActiveFilters } = useMobileFilters();
+  const { environment, setEnvironment } = useEnvironment();
+  const { filters, param, setFilter, setFilters, clearFilters } = useMobileFilters();
   const kueryState = useMobileKuery(tab);
 
   return (
-    <ApplicationTabToolbar
+    <FacetToolbar<MobileFilterName>
+      tab={tab === 'overview' ? 'mobileOverview' : 'mobileCrashes'}
+      config={MOBILE_FACETS}
+      filters={filters}
+      options={filterOptions}
+      setFilter={setFilter}
+      onClear={clearFilters}
+      isValid={(draft) =>
+        resolveFiltersParam(mobileFiltersParam, { filters, param }, draft).isValid
+      }
+      onApply={(values) =>
+        // A missing draft key is a removal, not an unchanged filter.
+        setFilters(
+          Object.fromEntries(MOBILE_FILTER_NAMES.map((name) => [name, values[name] ?? []]))
+        )
+      }
       environments={environments}
       isLoading={isLoading}
       onRefresh={onRefresh}
-      searchBar={
-        <OverviewSearchBar
-          onRefresh={onRefresh}
-          source={MOBILE_KUERY_SOURCES[tab]}
-          kueryState={kueryState}
-        />
-      }
-      filters={MOBILE_FILTER_NAMES.map((name) => {
-        const buckets = filterOptions?.[name];
-        return (
-          <MultiFacetFilter
-            key={name}
-            data-test-subj={FILTER_TEST_SUBJECTS[name]}
-            ebtElement={FILTER_EBT_ELEMENTS[name]}
-            label={FILTER_LABELS[name]}
-            note={FILTER_NOTES[name]}
-            emptyMessage={name === 'country' ? NO_COUNTRY_VALUES : undefined}
-            buckets={buckets ?? []}
-            values={filters[name] ?? []}
-            onChange={(values) => setFilter(name, values)}
-            formatters={formatters}
-            isLoading={isLoading && !buckets}
+      leading={
+        <EuiFlexItem grow css={{ minInlineSize: 300 }}>
+          <OverviewSearchBar
+            onRefresh={onRefresh}
+            source={MOBILE_KUERY_SOURCES[tab]}
+            kueryState={kueryState}
           />
-        );
-      })}
-      clearFilters={
-        <ClearFiltersButton
-          onClear={clearFilters}
-          isDisabled={!hasActiveFilters}
-          ebtElement={MOBILE_APPLICATION_EBT_ELEMENTS.CLEAR_FILTERS}
-          data-test-subj="digitalExperienceMobileToolbarClearFilters"
-        />
+        </EuiFlexItem>
       }
-    />
+    >
+      {environment && (
+        <FilterPill
+          text={filterPillText({
+            label: ENVIRONMENT_LABEL,
+            values: [getEnvironmentLabel(environment)],
+            exclude: false,
+          })}
+          onRemove={() => setEnvironment(undefined)}
+          ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.ENVIRONMENT_FILTER}
+          data-test-subj="digitalExperienceMobileToolbarPill-environment"
+        />
+      )}
+    </FacetToolbar>
   );
 }
