@@ -62,6 +62,7 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   CLEAR_RULES_SELECTION: 'clearRulesSelection',
   CLEAR_RULES_SEARCH: 'clearRulesSearch',
   EDIT_AUTOMATION: 'editAutomation',
+  ENABLE_NIGHTSHIFT_AGAIN: 'enableNightshiftAgain',
   ENABLE_DETECTION: 'enableDetection',
   EXPAND_IMPACTED_SERVICES: 'expandImpactedServices',
   EXPAND_DETECTIONS: 'expandDetections',

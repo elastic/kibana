@@ -138,7 +138,7 @@ export const FlyoutWrapper = ({
               </EuiToolTip>
             </EuiFlexItem>
           </EuiFlexGroup>
-          <EuiSpacer size="xs" />
+          <EuiSpacer size="m" />
           {/* Header row 2: Edit in Lens and button groups */}
           {(navigateToLensEditor || toolbar) && (
             <>
@@ -166,15 +166,17 @@ export const FlyoutWrapper = ({
                 <EuiFlexItem grow={true} />
                 {toolbar ?? null}
               </EuiFlexGroup>
-              <EuiSpacer size="s" />
             </>
           )}
           {/* Header row 3: Layer tabs */}
           {layerTabs ? (
             <div
-              // Adding negative margin to compensate for EuiFlyout header padding
+              // Adding negative margin to compensate for EuiFlyout header padding.
+              // The min height reserves the spacing below the toolbar when
+              // LayerTabs renders nothing (single layer).
               css={css({
                 marginInline: `-${euiTheme.size.base}`,
+                minBlockSize: euiTheme.size.base,
               })}
             >
               {layerTabs}
@@ -183,15 +185,25 @@ export const FlyoutWrapper = ({
         </EuiFlyoutHeader>
       )}
       {isInlineFlyoutVisible && isReadOnly ? (
-        <EuiCallOut
-          announceOnMount={false}
-          title={i18n.translate('xpack.lens.config.readOnly', {
-            defaultMessage: 'Read-only: Changes will be reverted on close',
+        <div
+          // Same inline inset as the flyout header so the callout aligns with it
+          css={css({
+            padding: euiTheme.size.base,
+            paddingBlockEnd: 0,
+            pointerEvents: 'auto',
+            backgroundColor: euiTheme.colors.emptyShade,
           })}
-          color="warning"
-          iconType="warning"
-          size="s"
-        />
+        >
+          <EuiCallOut
+            announceOnMount={false}
+            title={i18n.translate('xpack.lens.config.readOnly', {
+              defaultMessage: 'Read-only: Changes will be reverted on close',
+            })}
+            color="warning"
+            iconType="warning"
+            size="s"
+          />
+        </div>
       ) : null}
 
       <EuiFlyoutBody
@@ -222,7 +234,8 @@ export const FlyoutWrapper = ({
               pointer-events: auto;
             }
           }
-          .euiFlyoutBody__overflowContent {
+          // && outranks the host flyout's paddingSize rule, which can be inserted after this one
+          && .euiFlyoutBody__overflowContent {
             background-color: ${euiTheme.colors.emptyShade};
             padding: 0;
           }

@@ -1,7 +1,10 @@
 {
   "getThread": {
     "input": [
-      { "postId": "bnmmcd6ryjbo7mtzt5ewa3e4qy", "perPage": 2 },
+      {
+        "postId": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
+        "perPage": 2
+      },
       {
         "postId": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
         "perPage": 2,
@@ -16,7 +19,10 @@
         "path": "/api/v4/posts/{post_id}/thread",
         "status": 200,
         "body": {
-          "order": ["bnmmcd6ryjbo7mtzt5ewa3e4qy", "8yhf9c3wjfdm7qpj4x5zmkbh5e"],
+          "order": [
+            "bnmmcd6ryjbo7mtzt5ewa3e4qy",
+            "8yhf9c3wjfdm7qpj4x5zmkbh5e"
+          ],
           "posts": {
             "bnmmcd6ryjbo7mtzt5ewa3e4qy": {
               "id": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
@@ -58,10 +64,16 @@
         "source": "mattermost",
         "method": "GET",
         "path": "/api/v4/posts/{post_id}/thread",
-        "when": { "query": { "fromPost": "8yhf9c3wjfdm7qpj4x5zmkbh5e" } },
+        "when": {
+          "query": {
+            "fromPost": "8yhf9c3wjfdm7qpj4x5zmkbh5e"
+          }
+        },
         "status": 200,
         "body": {
-          "order": ["rwqbkdz6cfg13xp5zw8j6nkhoa"],
+          "order": [
+            "rwqbkdz6cfg13xp5zw8j6nkhoa"
+          ],
           "posts": {
             "rwqbkdz6cfg13xp5zw8j6nkhoa": {
               "id": "rwqbkdz6cfg13xp5zw8j6nkhoa",
@@ -94,7 +106,10 @@
         "path": "/api/v4/channels/{channel_id}/posts",
         "status": 200,
         "body": {
-          "order": ["8yhf9c3wjfdm7qpj4x5zmkbh5e", "bnmmcd6ryjbo7mtzt5ewa3e4qy"],
+          "order": [
+            "8yhf9c3wjfdm7qpj4x5zmkbh5e",
+            "bnmmcd6ryjbo7mtzt5ewa3e4qy"
+          ],
           "posts": {
             "bnmmcd6ryjbo7mtzt5ewa3e4qy": {
               "id": "bnmmcd6ryjbo7mtzt5ewa3e4qy",
@@ -158,7 +173,9 @@
         "path": "/api/v4/teams/{team_id}/posts/search",
         "status": 200,
         "body": {
-          "order": ["8yhf9c3wjfdm7qpj4x5zmkbh5e"],
+          "order": [
+            "8yhf9c3wjfdm7qpj4x5zmkbh5e"
+          ],
           "posts": {
             "8yhf9c3wjfdm7qpj4x5zmkbh5e": {
               "id": "8yhf9c3wjfdm7qpj4x5zmkbh5e",
@@ -176,7 +193,11 @@
               "reply_count": 2
             }
           },
-          "matches": { "8yhf9c3wjfdm7qpj4x5zmkbh5e": ["deploy"] }
+          "matches": {
+            "8yhf9c3wjfdm7qpj4x5zmkbh5e": [
+              "deploy"
+            ]
+          }
         }
       }
     ]
