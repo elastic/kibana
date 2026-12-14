@@ -56,15 +56,17 @@ export const CapabilitiesSection: React.FC<CapabilitiesSectionProps> = ({
     fontWeight: euiTheme.font.weight.semiBold,
     color: euiTheme.colors.textHeading,
   });
+  // Never squeeze the title into a column; the badge group wraps under it instead.
+  const titleStyles = css({ flexShrink: 0 });
 
   return (
     <>
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
-        <EuiFlexItem grow={false}>
+      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false} wrap>
+        <EuiFlexItem grow={false} css={titleStyles}>
           <SectionTitle>{overviewLabels.capabilitiesTitle}</SectionTitle>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
             <EuiFlexItem grow={false}>
               <EuiText size="s" css={autoIncludeTextStyles}>
                 {overviewLabels.autoIncludeTitle}
