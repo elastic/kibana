@@ -8,6 +8,7 @@
 import { isBoom } from '@hapi/boom';
 import { ALERTING_ERROR_CODES, type RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import { withAllProjectsRouting } from '@kbn/cps-server-utils';
+import { escapeQuotes } from '@kbn/es-query';
 import pLimit from 'p-limit';
 import { uniq } from 'lodash';
 import { deleteRules } from '../../../significant_events/rules/bulk_rule_operations';
@@ -31,9 +32,6 @@ import {
 const FIND_PAGE_SIZE = 500;
 const RULE_EXISTS_CONCURRENCY = 10;
 const CONFLICT_UPDATE_CONCURRENCY = 10;
-
-/** Quotes a KQL value, escaping the quotes and backslashes that would end it early. */
-const quoteKqlValue = (value: string): string => `"${value.replace(/["\\]/g, '\\$&')}"`;
 
 const isScheduleLimitError = (error: unknown): boolean =>
   isBoom(error) &&
@@ -211,7 +209,7 @@ export class RulesAdapterV2 implements IRulesManagementClient {
       const tagFilter = sourceIds
         .slice(start, start + sourcesPerChunk)
         .flatMap((sourceId) => [toSourceTag(sourceId), toLegacyStreamTag(sourceId)])
-        .map((tag) => `metadata.tags: ${quoteKqlValue(tag)}`)
+        .map((tag) => `metadata.tags: "${escapeQuotes(tag)}"`)
         .join(' or ');
       let page = 1;
       let seen = 0;
