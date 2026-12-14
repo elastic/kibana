@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { IKibanaResponse, RouteValidationFunction } from '@kbn/core-http-server';
+import type { IKibanaResponse } from '@kbn/core-http-server';
 import { i18n } from '@kbn/i18n';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
@@ -64,19 +64,18 @@ const ALERT_SELECTOR_VALIDATION_ERROR = i18n.translate(
   }
 );
 
-const validateWithZod = buildRouteValidationWithZod(BulkCreateAlertNotesRequestBody);
-
-const hasValidSelector = (body: object): boolean =>
-  'notes' in body ? !('query' in body) && !('note' in body) : 'query' in body && 'note' in body;
+const hasValidSelector = ({ notes, query, note }: BulkCreateAlertNotesRequestBody): boolean =>
+  notes !== undefined
+    ? query === undefined && note === undefined
+    : query !== undefined && note !== undefined;
 
 // The generated schema has every selector field optional, so it accepts any combination of them.
-const validateBody: RouteValidationFunction<BulkCreateAlertNotesRequestBody> = (
-  body,
-  validation
-) =>
-  typeof body === 'object' && body !== null && !hasValidSelector(body)
-    ? validation.badRequest(ALERT_SELECTOR_VALIDATION_ERROR)
-    : validateWithZod(body, validation);
+// A refinement keeps the Zod schema on the validator, which the OpenAPI generator reads.
+const requestBodySchema = BulkCreateAlertNotesRequestBody.superRefine((body, context) => {
+  if (!hasValidSelector(body)) {
+    context.addIssue({ code: 'custom', message: ALERT_SELECTOR_VALIDATION_ERROR });
+  }
+});
 
 const mapNotesToAlertIds = (
   notes: NonNullable<BulkCreateAlertNotesRequestBody['notes']>
@@ -119,7 +118,7 @@ export const bulkCreateAlertNotesRoute = (
     .addVersion(
       {
         validate: {
-          request: { body: validateBody },
+          request: { body: buildRouteValidationWithZod(requestBodySchema) },
         },
         version: '2023-10-31',
       },
