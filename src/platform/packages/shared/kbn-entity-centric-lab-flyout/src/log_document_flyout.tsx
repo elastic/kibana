@@ -9,7 +9,6 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  EuiAccordion,
   EuiBasicTable,
   EuiBadge,
   EuiButtonEmpty,
@@ -158,7 +157,11 @@ export const LogDocumentFlyout = ({
       aria-labelledby="logDocFlyoutTitle"
       data-test-subj="entityCentricLabLogDocumentFlyout"
     >
-      <EuiFlyoutHeader css={css`padding-bottom: 0;`}>
+      <EuiFlyoutHeader
+        css={css`
+          padding-bottom: 0;
+        `}
+      >
         {/* Title row */}
         <EuiFlexGroup
           alignItems="center"
@@ -169,10 +172,9 @@ export const LogDocumentFlyout = ({
           <EuiFlexItem>
             <EuiTitle size="s" id="logDocFlyoutTitle">
               <h2>
-                {i18n.translate(
-                  'entityCentricLabFlyout.flyout.logDoc.title',
-                  { defaultMessage: 'Document' }
-                )}
+                {i18n.translate('entityCentricLabFlyout.flyout.logDoc.title', {
+                  defaultMessage: 'Document',
+                })}
               </h2>
             </EuiTitle>
           </EuiFlexItem>
@@ -196,12 +198,7 @@ export const LogDocumentFlyout = ({
                 </EuiToolTip>
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
-                <EuiButtonIcon
-                  iconType="cross"
-                  color="text"
-                  aria-label="Close"
-                  onClick={onClose}
-                />
+                <EuiButtonIcon iconType="cross" color="text" aria-label="Close" onClick={onClose} />
               </EuiFlexItem>
             </EuiFlexGroup>
           </EuiFlexItem>
@@ -229,13 +226,10 @@ export const LogDocumentFlyout = ({
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiText size="s">
-                  {i18n.translate(
-                    'entityCentricLabFlyout.flyout.logDoc.nav',
-                    {
-                      defaultMessage: '{current} of {total}',
-                      values: { current: currentIndex + 1, total: totalCount },
-                    }
-                  )}
+                  {i18n.translate('entityCentricLabFlyout.flyout.logDoc.nav', {
+                    defaultMessage: '{current} of {total}',
+                    values: { current: currentIndex + 1, total: totalCount },
+                  })}
                 </EuiText>
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
@@ -299,48 +293,32 @@ export const LogDocumentFlyout = ({
         {activeTab === 'overview' && (
           <>
             {/* Content breakdown */}
-            <EuiAccordion
-              id="logDocContentBreakdown"
-              buttonContent={
-                <EuiTitle size="xxs">
-                  <span>Content breakdown</span>
-                </EuiTitle>
-              }
-              initialIsOpen
-            >
-              <EuiSpacer size="s" />
-              <EuiFlexGroup
-                gutterSize="s"
-                alignItems="baseline"
-                responsive={false}
-              >
-                <EuiFlexItem grow={false}>
-                  <EuiText size="xs" color="subdued">
-                    body.text
-                  </EuiText>
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiLink>
-                    <EuiText size="xs">Parse content in Streams</EuiText>
-                  </EuiLink>
-                </EuiFlexItem>
-                <EuiFlexItem />
-                <EuiFlexItem grow={false}>
-                  <EuiText size="xs" color="subdued">
-                    {row.timestamp}
-                  </EuiText>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-              <EuiSpacer size="xs" />
-              <EuiCodeBlock
-                language="text"
-                fontSize="s"
-                paddingSize="s"
-                isCopyable
-              >
-                {row.summary}
-              </EuiCodeBlock>
-            </EuiAccordion>
+            <EuiTitle size="xxs">
+              <h3>Content breakdown</h3>
+            </EuiTitle>
+            <EuiSpacer size="s" />
+            <EuiFlexGroup gutterSize="s" alignItems="baseline" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiText size="xs" color="subdued">
+                  body.text
+                </EuiText>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiLink>
+                  <EuiText size="xs">Parse content in Streams</EuiText>
+                </EuiLink>
+              </EuiFlexItem>
+              <EuiFlexItem />
+              <EuiFlexItem grow={false}>
+                <EuiText size="xs" color="subdued">
+                  {row.timestamp}
+                </EuiText>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+            <EuiSpacer size="xs" />
+            <EuiCodeBlock language="text" fontSize="s" paddingSize="s" isCopyable>
+              {row.summary}
+            </EuiCodeBlock>
 
             <EuiSpacer size="s" />
 
@@ -350,26 +328,23 @@ export const LogDocumentFlyout = ({
               columns={fieldColumns}
               tableLayout="auto"
               css={css`
-                .euiTableHeaderCell { display: none; }
-                .euiTableCellContent { padding: 4px 8px; }
+                .euiTableHeaderCell {
+                  display: none;
+                }
+                .euiTableCellContent {
+                  padding: 4px 8px;
+                }
               `}
             />
 
             <EuiSpacer size="s" />
 
             {/* Stream */}
-            <EuiAccordion
-              id="logDocStream"
-              buttonContent={
-                <EuiTitle size="xxs">
-                  <span>Stream</span>
-                </EuiTitle>
-              }
-              initialIsOpen
-            >
-              <EuiSpacer size="xs" />
-              <EuiLink>logs-generic.otel-default</EuiLink>
-            </EuiAccordion>
+            <EuiTitle size="xxs">
+              <h3>Stream</h3>
+            </EuiTitle>
+            <EuiSpacer size="s" />
+            <EuiLink>logs-generic.otel-default</EuiLink>
 
             <EuiSpacer size="s" />
 
@@ -425,51 +400,33 @@ export const LogDocumentFlyout = ({
                     <strong>What This Means</strong>
                     <p>
                       This log entry captures activity from the{' '}
-                      <EuiCode transparentBackground>
-                        opbeans-frontend-loadgen
-                      </EuiCode>{' '}
-                      service. It indicates an operation was executed during a
-                      load testing scenario on host{' '}
+                      <EuiCode transparentBackground>opbeans-frontend-loadgen</EuiCode> service. It
+                      indicates an operation was executed during a load testing scenario on host{' '}
                       <EuiCode transparentBackground>{entityName}</EuiCode>.
                     </p>
                     <strong>Source</strong>
                     <ul>
                       <li>
-                        Service:{' '}
-                        <EuiCode transparentBackground>
-                          opbeans-frontend-loadgen
-                        </EuiCode>
+                        Service: <EuiCode transparentBackground>opbeans-frontend-loadgen</EuiCode>
                       </li>
                       <li>
-                        Timestamp:{' '}
-                        <EuiCode transparentBackground>
-                          {row.timestamp}
-                        </EuiCode>
+                        Timestamp: <EuiCode transparentBackground>{row.timestamp}</EuiCode>
                       </li>
                       <li>Dataset: generic.otel</li>
                     </ul>
                     <strong>Recommended Actions</strong>
                     <ol>
                       <li>Check surrounding logs for the full context.</li>
-                      <li>
-                        Review errors for the service to identify recurring
-                        failure patterns.
-                      </li>
+                      <li>Review errors for the service to identify recurring failure patterns.</li>
                       <li>
                         Go to <EuiLink>Discover</EuiLink> to query logs around{' '}
-                        <EuiCode transparentBackground>
-                          {row.timestamp.split(' ')[0]}
-                        </EuiCode>{' '}
-                        for the full exception context.
+                        <EuiCode transparentBackground>{row.timestamp.split(' ')[0]}</EuiCode> for
+                        the full exception context.
                       </li>
                     </ol>
                   </EuiText>
                   <EuiSpacer size="s" />
-                  <EuiFlexGroup
-                    gutterSize="s"
-                    alignItems="center"
-                    responsive={false}
-                  >
+                  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
                     <EuiFlexItem grow={false}>
                       <EuiText size="xs" color="subdued">
                         Was this helpful?
@@ -511,20 +468,20 @@ export const LogDocumentFlyout = ({
 
         {activeTab === 'table' && (
           <EuiBasicTable<FieldRow>
-            items={[
-              { field: '@timestamp', value: row.timestamp },
-              { field: 'body.text', value: row.summary },
-              { field: 'log.level', value: row.severity.toLowerCase() },
-              ...fields,
-            ] as FieldRow[]}
+            items={
+              [
+                { field: '@timestamp', value: row.timestamp },
+                { field: 'body.text', value: row.summary },
+                { field: 'log.level', value: row.severity.toLowerCase() },
+                ...fields,
+              ] as FieldRow[]
+            }
             columns={[
               { field: 'field', name: 'Field', width: '30%' },
               {
                 field: 'value',
                 name: 'Value',
-                render: (v: string) => (
-                  <EuiCode transparentBackground>{v}</EuiCode>
-                ),
+                render: (v: string) => <EuiCode transparentBackground>{v}</EuiCode>,
               },
             ]}
             tableLayout="auto"

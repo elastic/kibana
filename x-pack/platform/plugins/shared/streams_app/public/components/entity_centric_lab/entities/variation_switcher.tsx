@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.35';
+export const PROTOTYPE_VERSION = '1.36';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,13 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-14',
+    summary:
+      'Inventory spacing and group outlines, and the flyout opens as a page from the header.',
+    details:
+      'Search, filters, and the Kubernetes dropdowns share an 8px gap, including the space after the search icon and before the time picker. Hex groups draw a light rule between nested blocks, and Color by sits on the same row as the group title. List groups keep a card outline; nested headers use a light rule instead of a box, and the table inside has no second border. The flyout header opens the entity as a page from an icon, without widening in place. Overview and Metrics sections are titles, not accordions. Bump to v1.36.',
+  },
   {
     date: '2026-12-14',
     summary:

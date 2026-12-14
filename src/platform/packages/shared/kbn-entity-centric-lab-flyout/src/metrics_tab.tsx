@@ -9,7 +9,6 @@
 
 import React, { Fragment, useMemo, useRef, useState } from 'react';
 import {
-  EuiAccordion,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
@@ -19,7 +18,6 @@ import {
   EuiText,
   EuiTitle,
   useEuiTheme,
-  useGeneratedHtmlId,
   type EuiThemeComputed,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -69,8 +67,6 @@ export const explainFlyoutMetric = (what: string): string =>
   });
 
 export const MetricsTab = ({ metrics, hideEvents = false }: MetricsTabProps) => {
-  const goldenAccordionId = useGeneratedHtmlId({ prefix: 'entityCentricLabMetricsGolden' });
-  const otherAccordionId = useGeneratedHtmlId({ prefix: 'entityCentricLabMetricsOther' });
   const [surfaceEvents, setSurfaceEvents] = useState(!hideEvents);
   const events = hideEvents ? NO_EVENTS : surfaceEvents ? metrics.events : NO_EVENTS;
 
@@ -93,22 +89,16 @@ export const MetricsTab = ({ metrics, hideEvents = false }: MetricsTabProps) => 
       )}
       {hideEvents ? null : <EuiSpacer size="s" />}
 
-      <EuiAccordion
-        id={goldenAccordionId}
-        initialIsOpen
-        buttonContent={
-          <EuiTitle size="xxs">
-            <h3>
-              {i18n.translate('entityCentricLabFlyout.flyout.metrics.goldenSignalsTitle', {
-                defaultMessage: 'Golden signals over time',
-              })}
-            </h3>
-          </EuiTitle>
-        }
-        paddingSize="s"
-        data-test-subj="entityCentricLabMetricsGoldenSignals"
-      >
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+      <div data-test-subj="entityCentricLabMetricsGoldenSignals">
+        <EuiTitle size="xxs">
+          <h3>
+            {i18n.translate('entityCentricLabFlyout.flyout.metrics.goldenSignalsTitle', {
+              defaultMessage: 'Golden signals over time',
+            })}
+          </h3>
+        </EuiTitle>
+        <EuiSpacer size="s" />
+        <EuiFlexGroup gutterSize="s" responsive={false} wrap>
           {primaryA ? (
             <EuiFlexItem style={{ minWidth: 200 }}>
               <MetricChartCard series={primaryA} events={events} />
@@ -120,34 +110,28 @@ export const MetricsTab = ({ metrics, hideEvents = false }: MetricsTabProps) => 
             </EuiFlexItem>
           ) : null}
         </EuiFlexGroup>
-        <EuiSpacer size="xs" />
+        <EuiSpacer size="s" />
         {primaryC ? <MetricChartCard series={primaryC} events={events} /> : null}
         {metrics.goldenSignals.slice(3).map((extra) => (
           <Fragment key={extra.id}>
-            <EuiSpacer size="xs" />
+            <EuiSpacer size="s" />
             <MetricChartCard series={extra} events={events} />
           </Fragment>
         ))}
-      </EuiAccordion>
+      </div>
 
-      <EuiSpacer size="s" />
+      <EuiSpacer size="l" />
 
-      <EuiAccordion
-        id={otherAccordionId}
-        initialIsOpen
-        buttonContent={
-          <EuiTitle size="xxs">
-            <h3>
-              {i18n.translate('entityCentricLabFlyout.flyout.metrics.otherSectionTitle', {
-                defaultMessage: 'Infrastructure metrics',
-              })}
-            </h3>
-          </EuiTitle>
-        }
-        paddingSize="s"
-        data-test-subj="entityCentricLabMetricsOtherSection"
-      >
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+      <div data-test-subj="entityCentricLabMetricsOtherSection">
+        <EuiTitle size="xxs">
+          <h3>
+            {i18n.translate('entityCentricLabFlyout.flyout.metrics.otherSectionTitle', {
+              defaultMessage: 'Infrastructure metrics',
+            })}
+          </h3>
+        </EuiTitle>
+        <EuiSpacer size="s" />
+        <EuiFlexGroup gutterSize="s" responsive={false} wrap>
           {otherA ? (
             <EuiFlexItem style={{ minWidth: 200 }}>
               <MetricChartCard series={otherA} events={events} />
@@ -159,7 +143,7 @@ export const MetricsTab = ({ metrics, hideEvents = false }: MetricsTabProps) => 
             </EuiFlexItem>
           ) : null}
         </EuiFlexGroup>
-      </EuiAccordion>
+      </div>
     </>
   );
 };
@@ -259,119 +243,119 @@ export const MetricChartCard = ({
         </>
       )}
       <div
-          style={{ height: chartHeight }}
-          data-test-subj={`entityCentricLabMetricsChart-${series.id}`}
-        >
-          {yLabels ? (
-            <PhaseHeatmap
-              series={chartSeries}
-              yLabels={yLabels}
-              chartRef={chartRef}
-              onPointerUpdate={handleCursorUpdate}
-              baseTheme={chartBaseTheme}
-              euiTheme={euiTheme}
-            />
-          ) : (
-            <Chart ref={chartRef}>
-              <Settings
-                baseTheme={chartBaseTheme}
-                locale={i18n.getLocale()}
-                showLegend={false}
-                onPointerUpdate={handleCursorUpdate}
-                xDomain={timeRange ? { min: timeRange.startMs, max: timeRange.endMs } : undefined}
-              />
-              <Axis
-                id={`${series.id}-x`}
-                position={Position.Bottom}
-                tickFormat={(value) => formatIncidentTick(Number(value))}
-              />
-              <Axis id={`${series.id}-y`} position={Position.Left} />
-              {series.threshold !== undefined ? (
-                <LineAnnotation
-                  id={`${series.id}-threshold`}
-                  domainType={AnnotationDomainType.YDomain}
-                  dataValues={[{ dataValue: series.threshold }]}
-                  style={{
-                    line: {
-                      stroke: euiTheme.colors.danger,
-                      strokeWidth: 1,
-                      opacity: 0.5,
-                      dash: [4, 4],
-                    },
-                  }}
-                />
-              ) : null}
-              {chartEvents.length > 0 ? (
-                <LineAnnotation
-                  id={`${series.id}-events`}
-                  domainType={AnnotationDomainType.XDomain}
-                  // `header` + `details` are picked up by the built-in annotation
-                  // tooltip on hover — that's how the demo surfaces the deployment
-                  // story (e.g. "Deployment — payments-service v2.14.3").
-                  dataValues={chartEvents.map((event) => ({
-                    dataValue: event.x,
-                    header: event.header,
-                    details: event.details,
-                  }))}
-                  marker={<EventDiamond euiTheme={euiTheme} />}
-                  markerPosition={Position.Bottom}
-                  style={{
-                    line: { stroke: euiTheme.colors.accent, strokeWidth: 1.5, opacity: 0.8 },
-                  }}
-                />
-              ) : null}
-              {chartSeries.series.map((line, idx) => (
-                <LineSeries
-                  key={line.id}
-                  id={line.id}
-                  name={line.label}
-                  xScaleType={ScaleType.Time}
-                  yScaleType={ScaleType.Linear}
-                  xAccessor="x"
-                  yAccessors={['y']}
-                  data={line.points as Array<{ x: number; y: number }>}
-                  color={chartLineColor(idx, euiTheme)}
-                  // Pin time axis to UTC so deploy marker (02:46:41 UTC) and the
-                  // spike that follows it sit under labels matching the AI summary.
-                  timeZone="utc"
-                />
-              ))}
-            </Chart>
-          )}
-        </div>
+        style={{ height: chartHeight }}
+        data-test-subj={`entityCentricLabMetricsChart-${series.id}`}
+      >
         {yLabels ? (
-          <PhaseLegend
-            labels={yLabels}
-            points={chartSeries.series[0]?.points ?? []}
+          <PhaseHeatmap
+            series={chartSeries}
+            yLabels={yLabels}
+            chartRef={chartRef}
+            onPointerUpdate={handleCursorUpdate}
+            baseTheme={chartBaseTheme}
             euiTheme={euiTheme}
           />
-        ) : series.series.length > 0 ? (
-          <EuiFlexGroup gutterSize="s" responsive={false} wrap>
-            {series.series.map((line, idx) => (
-              <EuiFlexItem grow={false} key={line.id}>
-                <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <span
-                      aria-hidden
-                      css={css`
-                        width: 8px;
-                        height: 8px;
-                        border-radius: 50%;
-                        background-color: ${chartLineColor(idx, euiTheme)};
-                        display: inline-block;
-                      `}
-                    />
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <EuiText size="xs" color="subdued">
-                      {line.label}
-                    </EuiText>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiFlexItem>
+        ) : (
+          <Chart ref={chartRef}>
+            <Settings
+              baseTheme={chartBaseTheme}
+              locale={i18n.getLocale()}
+              showLegend={false}
+              onPointerUpdate={handleCursorUpdate}
+              xDomain={timeRange ? { min: timeRange.startMs, max: timeRange.endMs } : undefined}
+            />
+            <Axis
+              id={`${series.id}-x`}
+              position={Position.Bottom}
+              tickFormat={(value) => formatIncidentTick(Number(value))}
+            />
+            <Axis id={`${series.id}-y`} position={Position.Left} />
+            {series.threshold !== undefined ? (
+              <LineAnnotation
+                id={`${series.id}-threshold`}
+                domainType={AnnotationDomainType.YDomain}
+                dataValues={[{ dataValue: series.threshold }]}
+                style={{
+                  line: {
+                    stroke: euiTheme.colors.danger,
+                    strokeWidth: 1,
+                    opacity: 0.5,
+                    dash: [4, 4],
+                  },
+                }}
+              />
+            ) : null}
+            {chartEvents.length > 0 ? (
+              <LineAnnotation
+                id={`${series.id}-events`}
+                domainType={AnnotationDomainType.XDomain}
+                // `header` + `details` are picked up by the built-in annotation
+                // tooltip on hover — that's how the demo surfaces the deployment
+                // story (e.g. "Deployment — payments-service v2.14.3").
+                dataValues={chartEvents.map((event) => ({
+                  dataValue: event.x,
+                  header: event.header,
+                  details: event.details,
+                }))}
+                marker={<EventDiamond euiTheme={euiTheme} />}
+                markerPosition={Position.Bottom}
+                style={{
+                  line: { stroke: euiTheme.colors.accent, strokeWidth: 1.5, opacity: 0.8 },
+                }}
+              />
+            ) : null}
+            {chartSeries.series.map((line, idx) => (
+              <LineSeries
+                key={line.id}
+                id={line.id}
+                name={line.label}
+                xScaleType={ScaleType.Time}
+                yScaleType={ScaleType.Linear}
+                xAccessor="x"
+                yAccessors={['y']}
+                data={line.points as Array<{ x: number; y: number }>}
+                color={chartLineColor(idx, euiTheme)}
+                // Pin time axis to UTC so deploy marker (02:46:41 UTC) and the
+                // spike that follows it sit under labels matching the AI summary.
+                timeZone="utc"
+              />
             ))}
-          </EuiFlexGroup>
-        ) : null}
+          </Chart>
+        )}
+      </div>
+      {yLabels ? (
+        <PhaseLegend
+          labels={yLabels}
+          points={chartSeries.series[0]?.points ?? []}
+          euiTheme={euiTheme}
+        />
+      ) : series.series.length > 0 ? (
+        <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+          {series.series.map((line, idx) => (
+            <EuiFlexItem grow={false} key={line.id}>
+              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <span
+                    aria-hidden
+                    css={css`
+                      width: 8px;
+                      height: 8px;
+                      border-radius: 50%;
+                      background-color: ${chartLineColor(idx, euiTheme)};
+                      display: inline-block;
+                    `}
+                  />
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiText size="xs" color="subdued">
+                    {line.label}
+                  </EuiText>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
+      ) : null}
     </>
   );
   return (

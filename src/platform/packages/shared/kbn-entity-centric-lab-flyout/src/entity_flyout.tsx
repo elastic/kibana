@@ -14,7 +14,6 @@ import {
   EuiButtonEmpty,
   EuiButtonIcon,
   EuiContextMenu,
-  EuiContextMenuItem,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
@@ -36,6 +35,7 @@ import {
   EuiText,
   EuiTitle,
   EuiToolTip,
+  useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type {
@@ -185,10 +185,9 @@ interface EntityFlyoutProps {
    */
   readonly minimalTabs?: boolean;
   /**
-   * Optional callback fired when the user chooses "Open as a page". When
-   * provided, the header button next to Close widens the flyout on click and
-   * restores it on the next click. Hovering that button opens a menu with
-   * the same width action and Open as a page.
+   * Optional callback fired when the user clicks the open-as-page icon in
+   * the flyout header. When provided, that icon appears before a divider and
+   * the close button, and opens the full-page detail view.
    */
   readonly onExpand?: (currentTab: TabId) => void;
   /**
@@ -583,55 +582,7 @@ export const EntityFlyout = ({
     return 'overview';
   });
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
-  const [isDisplayMenuOpen, setIsDisplayMenuOpen] = useState(false);
-  const [isFlyoutExpanded, setIsFlyoutExpanded] = useState(false);
-  const displayMenuOpenTimer = useRef<number | undefined>(undefined);
-  const displayMenuCloseTimer = useRef<number | undefined>(undefined);
-
-  const clearDisplayMenuTimers = useCallback(() => {
-    if (displayMenuOpenTimer.current !== undefined) {
-      window.clearTimeout(displayMenuOpenTimer.current);
-      displayMenuOpenTimer.current = undefined;
-    }
-    if (displayMenuCloseTimer.current !== undefined) {
-      window.clearTimeout(displayMenuCloseTimer.current);
-      displayMenuCloseTimer.current = undefined;
-    }
-  }, []);
-
-  useEffect(() => clearDisplayMenuTimers, [clearDisplayMenuTimers]);
-
-  const scheduleDisplayMenuOpen = useCallback(() => {
-    if (displayMenuCloseTimer.current !== undefined) {
-      window.clearTimeout(displayMenuCloseTimer.current);
-      displayMenuCloseTimer.current = undefined;
-    }
-    if (displayMenuOpenTimer.current !== undefined) {
-      return;
-    }
-    displayMenuOpenTimer.current = window.setTimeout(() => {
-      displayMenuOpenTimer.current = undefined;
-      setIsDisplayMenuOpen(true);
-    }, 400);
-  }, []);
-
-  const scheduleDisplayMenuClose = useCallback(() => {
-    if (displayMenuOpenTimer.current !== undefined) {
-      window.clearTimeout(displayMenuOpenTimer.current);
-      displayMenuOpenTimer.current = undefined;
-    }
-    if (displayMenuCloseTimer.current !== undefined) {
-      return;
-    }
-    displayMenuCloseTimer.current = window.setTimeout(() => {
-      displayMenuCloseTimer.current = undefined;
-      setIsDisplayMenuOpen(false);
-    }, 200);
-  }, []);
-
-  const toggleFlyoutExpanded = useCallback(() => {
-    setIsFlyoutExpanded((expanded) => !expanded);
-  }, []);
+  const { euiTheme } = useEuiTheme();
   const [dashboardPreview, setDashboardPreview] = useState<DashboardPreviewRequest | null>(() =>
     scopedDashboardPreview(null, entityName, entityType)
   );
@@ -1354,17 +1305,10 @@ export const EntityFlyout = ({
   // host; keep the flyout on overlay + managed session so close/header work.
   const euiFlyoutType = flyoutType === 'push' ? 'overlay' : flyoutType;
 
-  // Docked child flyouts (`session="inherit"`) must keep a stable named size.
-  // Named size `l` throws if the child is not `fill` (log documents, alerts,
-  // and rules are `s`). A percentage stays wide and still docks beside that
-  // 25% child: 68% + 25% stays under EUI's 95% side-by-side limit. A flyout
-  // that is already large grows to 90% so Restore still has a smaller size.
-  const expandedFlyoutSize = size === 's' || size === 'm' ? '68%' : '90%';
-  const resolvedFlyoutSize = isFlyoutExpanded
-    ? expandedFlyoutSize
-    : dashboardPreview && session !== 'inherit' && session !== 'never'
-      ? 'l'
-      : size;
+  // Docked child flyouts (`session="inherit"`) must keep a stable named size;
+  // switching to `l` for preview breaks the managed session layout.
+  const resolvedFlyoutSize =
+    dashboardPreview && session !== 'inherit' && session !== 'never' ? 'l' : size;
 
   return (
     <FlyoutTimeRangeProvider from={dateStart} to={dateEnd}>
@@ -1482,7 +1426,7 @@ export const EntityFlyout = ({
                 padding-bottom: 0;
               `}
             >
-              {/* Top row: expand + close icons right-aligned */}
+              {/* Top row: open as a page, divider, close */}
               <EuiFlexGroup
                 justifyContent="flexEnd"
                 alignItems="center"
@@ -1494,75 +1438,39 @@ export const EntityFlyout = ({
                 `}
               >
                 {onExpand ? (
-                  <EuiFlexItem
-                    grow={false}
-                    onMouseEnter={scheduleDisplayMenuOpen}
-                    onMouseLeave={scheduleDisplayMenuClose}
-                  >
-                    <EuiPopover
-                      button={
+                  <>
+                    <EuiFlexItem grow={false}>
+                      <EuiToolTip
+                        content={i18n.translate('entityCentricLabFlyout.flyout.openAsPage', {
+                          defaultMessage: 'Open as a page',
+                        })}
+                      >
                         <EuiButtonIcon
-                          iconType={isFlyoutExpanded ? 'minimize' : 'maximize'}
-                          aria-label={
-                            isFlyoutExpanded
-                              ? i18n.translate('entityCentricLabFlyout.flyout.restoreAriaLabel', {
-                                  defaultMessage: 'Restore',
-                                })
-                              : i18n.translate('entityCentricLabFlyout.flyout.expandAriaLabel', {
-                                  defaultMessage: 'Expand',
-                                })
-                          }
-                          aria-haspopup="menu"
-                          aria-expanded={isDisplayMenuOpen}
+                          iconType="document"
+                          aria-label={i18n.translate(
+                            'entityCentricLabFlyout.flyout.openAsPageAriaLabel',
+                            { defaultMessage: 'Open as a page' }
+                          )}
                           color="text"
                           display="empty"
                           size="xs"
-                          onClick={toggleFlyoutExpanded}
-                          data-test-subj="entityCentricLabFlyoutExpand"
+                          onClick={() => onExpand(activeTab)}
+                          data-test-subj="entityCentricLabFlyoutOpenAsPage"
                         />
-                      }
-                      isOpen={isDisplayMenuOpen}
-                      closePopover={() => setIsDisplayMenuOpen(false)}
-                      ownFocus={false}
-                      panelPaddingSize="s"
-                      hasArrow={false}
-                      anchorPosition="downRight"
-                      panelProps={{
-                        onMouseEnter: scheduleDisplayMenuOpen,
-                        onMouseLeave: scheduleDisplayMenuClose,
-                      }}
-                      data-test-subj="entityCentricLabFlyoutDisplayMenu"
-                    >
-                      <EuiContextMenuItem
-                        icon={isFlyoutExpanded ? 'minimize' : 'maximize'}
-                        onClick={() => {
-                          toggleFlyoutExpanded();
-                          setIsDisplayMenuOpen(false);
-                        }}
-                        data-test-subj="entityCentricLabFlyoutToggleWidth"
-                      >
-                        {isFlyoutExpanded
-                          ? i18n.translate('entityCentricLabFlyout.flyout.restore', {
-                              defaultMessage: 'Restore',
-                            })
-                          : i18n.translate('entityCentricLabFlyout.flyout.expand', {
-                              defaultMessage: 'Expand',
-                            })}
-                      </EuiContextMenuItem>
-                      <EuiContextMenuItem
-                        icon="document"
-                        onClick={() => {
-                          setIsDisplayMenuOpen(false);
-                          onExpand(activeTab);
-                        }}
-                        data-test-subj="entityCentricLabFlyoutOpenAsPage"
-                      >
-                        {i18n.translate('entityCentricLabFlyout.flyout.openAsPage', {
-                          defaultMessage: 'Open as a page',
-                        })}
-                      </EuiContextMenuItem>
-                    </EuiPopover>
-                  </EuiFlexItem>
+                      </EuiToolTip>
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={false}>
+                      <span
+                        aria-hidden={true}
+                        css={css`
+                          display: block;
+                          width: 1px;
+                          height: ${euiTheme.size.base};
+                          background-color: ${euiTheme.colors.borderBaseSubdued};
+                        `}
+                      />
+                    </EuiFlexItem>
+                  </>
                 ) : null}
                 <EuiFlexItem grow={false}>
                   <EuiButtonIcon
@@ -1681,15 +1589,7 @@ export const EntityFlyout = ({
                 ))}
               </EuiTabs>
             </EuiFlyoutHeader>
-            <EuiFlyoutBody
-              css={css`
-                /* Chart hover menus sit on the top edge of the card, like dashboard
-             panels. An open accordion otherwise clips that menu. */
-                .euiAccordion-isOpen > .euiAccordion__childWrapper {
-                  overflow: visible;
-                }
-              `}
-            >
+            <EuiFlyoutBody>
               {activeTab === 'dashboards' &&
               (dashboardStyle === 'list' || dashboardStyle === 'listWithPreview') ? null : (
                 <>

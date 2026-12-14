@@ -71,7 +71,7 @@ export const DETAIL_DIMENSION: VariationDimension = {
     {
       id: 'flyoutExpandable',
       label: 'Expandable flyout',
-      description: 'Flyout that can widen in place or open as a full page',
+      description: 'Flyout with an open-as-page button',
     },
     { id: 'fullPage', label: 'Full page', description: 'Dedicated detail page' },
   ],

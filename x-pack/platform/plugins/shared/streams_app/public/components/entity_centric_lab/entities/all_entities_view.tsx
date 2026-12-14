@@ -49,10 +49,6 @@ const INVENTORY_TOOLBAR_WRAP = css`
   row-gap: 8px;
 `;
 
-const k8sFilterGroupCss = css`
-  gap: 4px;
-`;
-
 /** Sentinel for the top-level category filter ("All categories"). */
 const CATEGORY_FILTER_ALL = '__all_categories__';
 
@@ -1030,7 +1026,14 @@ const AllEntitiesViewInner = ({
       [data-test-subj='kbnQueryBar'] {
         justify-content: flex-start !important;
         width: 100%;
-        align-items: flex-start;
+        align-items: center;
+        /* Same gap as the date picker uses between its button and the step controls. */
+        gap: ${euiTheme.size.s} !important;
+      }
+
+      /* Icon sits at size.m; keep one size.s between it and the placeholder. */
+      .kbnQueryBar__textarea.kbnQueryBar__textarea--withIcon {
+        padding-left: calc(${euiTheme.size.m} + ${euiTheme.size.base} + ${euiTheme.size.s});
       }
 
       [data-test-subj='unifiedQueryInput'] {
@@ -1054,7 +1057,7 @@ const AllEntitiesViewInner = ({
         max-width: 100%;
       }
     `,
-    []
+    [euiTheme]
   );
   const inventorySearchBarRowCss = useMemo(
     () => css`
@@ -3716,7 +3719,7 @@ const AllEntitiesViewInner = ({
                         </EuiFlexGroup>
                       </div>
                     </EuiTourStep>
-                    <EuiSpacer size="xs" />
+                    <EuiSpacer size="s" />
                     <EuiFlexGroup
                       gutterSize="s"
                       alignItems="center"
@@ -3812,10 +3815,9 @@ const AllEntitiesViewInner = ({
                       {showK8sFilters ? (
                         <EuiFlexItem grow={false}>
                           <EuiFlexGroup
-                            gutterSize="none"
+                            gutterSize="s"
                             alignItems="center"
                             responsive={false}
-                            css={k8sFilterGroupCss}
                           >
                             <EuiFlexItem grow={false}>
                               <KubernetesResourceTypeFilter
@@ -4068,7 +4070,6 @@ const AllEntitiesViewInner = ({
                         groupByFields={viewGroupByFields}
                         activeGroupBy={viewGroupBy}
                         refreshTick={refreshTick}
-                        categoryScope={categoryScope}
                         density={effectiveListDensity}
                         onK8sCellFilter={
                           enableK8sAddToFilterActions ? handleK8sInventoryCellFilter : undefined

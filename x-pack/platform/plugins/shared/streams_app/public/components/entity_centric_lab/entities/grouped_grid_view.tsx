@@ -3494,6 +3494,18 @@ const TypeGroupDivider = ({ label }: { label: string }) => (
   </EuiFlexGroup>
 );
 
+/**
+ * Quiet full-width rule between nested hex blocks. `indent` is the parent
+ * inset (a CSS addition, e.g. size.xl + size.l) so the line spans the card.
+ */
+const nestedHexRuleClass = (euiTheme: EuiThemeComputed, indent: string, gap: string) => css`
+  margin-top: ${gap};
+  padding-top: ${gap};
+  margin-left: calc(-1 * (${indent}));
+  padding-left: calc(${indent});
+  border-top: ${euiTheme.border.width.thin} solid ${euiTheme.colors.lightestShade};
+`;
+
 // ---------------------------------------------------------------------------
 // Kubernetes card
 // ---------------------------------------------------------------------------
@@ -3508,9 +3520,11 @@ const KubernetesCard = ({
   const paletteEnabled = useContext(PaletteColoringEnabledContext);
   const hideHeader = useContext(HideCategoryHeaderContext);
   const { euiTheme } = useEuiTheme();
+  const nestedIndent = `${euiTheme.size.xl} + ${euiTheme.size.l}`;
   const subRowClass = css`
     padding: ${euiTheme.size.m} 0;
   `;
+  const subRowRuleClass = nestedHexRuleClass(euiTheme, nestedIndent, euiTheme.size.m);
   const nestedContentClass = css`
     margin-left: ${euiTheme.size.xl};
     padding-left: ${euiTheme.size.l};
@@ -3567,7 +3581,12 @@ const KubernetesCard = ({
       </EuiText>
     ) : (
       orderedGroups.map((group, index) => (
-        <div key={group.label} className={index === 0 ? undefined : subRowClass}>
+        <div
+          key={group.label}
+          className={
+            index === 0 ? undefined : group.typeGroupLabel ? subRowClass : subRowRuleClass
+          }
+        >
           {group.typeGroupLabel ? (
             <>
               <EuiSpacer size="m" />
@@ -3664,9 +3683,11 @@ const MultiTypeCategoryCard = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const hideHeader = useContext(HideCategoryHeaderContext);
-  const subRowClass = css`
-    padding: ${euiTheme.size.m} 0;
-  `;
+  const subRowRuleClass = nestedHexRuleClass(
+    euiTheme,
+    `${euiTheme.size.xl} + ${euiTheme.size.l}`,
+    euiTheme.size.m
+  );
   const nestedContentClass = css`
     margin-left: ${euiTheme.size.xl};
     padding-left: ${euiTheme.size.l};
@@ -3722,7 +3743,7 @@ const MultiTypeCategoryCard = ({
           <EuiSpacer size="m" />
           <div className={nestedContentClass}>
             {orderedTypes.map((group, index) => (
-              <div key={group.label} className={index === 0 ? undefined : subRowClass}>
+              <div key={group.label} className={index === 0 ? undefined : subRowRuleClass}>
                 <SubTypeRow
                   bucketKey={bucketKeyFor(category, group.label)}
                   label={group.label}
@@ -3785,9 +3806,11 @@ const CloudProviderCard = ({
   onSelectEntity: (entityName: string) => void;
 }) => {
   const { euiTheme } = useEuiTheme();
-  const subRowClass = css`
-    padding: ${euiTheme.size.m} 0;
-  `;
+  const subRowRuleClass = nestedHexRuleClass(
+    euiTheme,
+    `${euiTheme.size.xl} + ${euiTheme.size.l}`,
+    euiTheme.size.m
+  );
   const nestedContentClass = css`
     margin-left: ${euiTheme.size.xl};
     padding-left: ${euiTheme.size.l};
@@ -3830,7 +3853,7 @@ const CloudProviderCard = ({
           <EuiSpacer size="m" />
           <div className={nestedContentClass}>
             {serviceGroups.map((group, index) => (
-              <div key={group.service.id} className={index === 0 ? undefined : subRowClass}>
+              <div key={group.service.id} className={index === 0 ? undefined : subRowRuleClass}>
                 <SubTypeRow
                   bucketKey={bucketKeyFor('cloud', group.service.entityType)}
                   label={group.service.label}
@@ -4192,6 +4215,7 @@ const CategoryCardInner = ({
           <EuiFlexItem grow={false}>
             <EuiBadge color="hollow">{entities.length}</EuiBadge>
           </EuiFlexItem>
+          <AlertCountBadge entities={entities} />
         </>
       ) : (
         <EuiFlexItem grow={false}>
@@ -4382,6 +4406,8 @@ const CustomGroupBucketContent = ({
   onSelectEntity,
   isTopLevel = false,
   hideHeader = false,
+  leading,
+  bodyHidden = false,
 }: {
   entities: readonly Entity[];
   label: string;
@@ -4390,6 +4416,10 @@ const CustomGroupBucketContent = ({
   isTopLevel?: boolean;
   /** When true, skip rendering the header (caller renders it separately). */
   hideHeader?: boolean;
+  /** Collapse chevron, rendered on the same row as the title and controls. */
+  leading?: React.ReactNode;
+  /** Hide the legend and tiles while the group stays collapsed. */
+  bodyHidden?: boolean;
 }) => {
   const key = useMemo(() => inferBucketKey(entities), [entities]);
 
@@ -4407,17 +4437,30 @@ const CustomGroupBucketContent = ({
   }, []);
 
   if (!key) {
+    const header = hideHeader ? null : (
+      <GroupBucketHeader
+        label={label}
+        total={entities.length}
+        size={isTopLevel ? 'xs' : 'xxs'}
+        entities={entities}
+      />
+    );
     return (
       <>
-        {!hideHeader && (
+        {leading || header ? (
+          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+            {leading ? <EuiFlexItem grow={false}>{leading}</EuiFlexItem> : null}
+            {header ? <EuiFlexItem grow={false}>{header}</EuiFlexItem> : null}
+          </EuiFlexGroup>
+        ) : null}
+        {!bodyHidden && (
           <>
-            <GroupBucketHeader label={label} total={entities.length} size={isTopLevel ? 'xs' : 'xxs'} entities={entities} />
-            <EuiSpacer size="xs" />
+            {header ? <EuiSpacer size="xs" /> : null}
+            <BucketMetricLegend metric={fallbackMetric} entities={entities} />
+            <EuiSpacer size="s" />
+            <CustomGroupTiles entities={entities} onSelectEntity={onSelectEntity} />
           </>
         )}
-        <BucketMetricLegend metric={fallbackMetric} entities={entities} />
-        <EuiSpacer size="s" />
-        <CustomGroupTiles entities={entities} onSelectEntity={onSelectEntity} />
       </>
     );
   }
@@ -4430,6 +4473,8 @@ const CustomGroupBucketContent = ({
       onSelectEntity={onSelectEntity}
       isTopLevel={isTopLevel}
       hideHeader={hideHeader}
+      leading={leading}
+      bodyHidden={bodyHidden}
     />
   );
 };
@@ -4445,6 +4490,8 @@ const CustomGroupBucketWithControls = ({
   onSelectEntity,
   isTopLevel = false,
   hideHeader = false,
+  leading,
+  bodyHidden = false,
 }: {
   bucketKey: BucketKey;
   label: string;
@@ -4452,6 +4499,8 @@ const CustomGroupBucketWithControls = ({
   onSelectEntity: (entityName: string) => void;
   isTopLevel?: boolean;
   hideHeader?: boolean;
+  leading?: React.ReactNode;
+  bodyHidden?: boolean;
 }) => {
   const paletteEnabled = useContext(PaletteColoringEnabledContext);
   const { selection, setSelection } = useBucketMetricSelection(bucketKey);
@@ -4490,19 +4539,29 @@ const CustomGroupBucketWithControls = ({
 
   return (
     <>
-      <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false} wrap>
+      <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
+        {leading ? <EuiFlexItem grow={false}>{leading}</EuiFlexItem> : null}
         {!hideHeader && (
           <EuiFlexItem grow={false}>
-            <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiTitle size={isTopLevel ? 'xs' : 'xxs'}>
-                  <h4>{label}</h4>
-                </EuiTitle>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiBadge color="hollow">{entities.length.toLocaleString()}</EuiBadge>
-              </EuiFlexItem>
-            </EuiFlexGroup>
+            {leading ? (
+              <GroupBucketHeader
+                label={label}
+                total={entities.length}
+                size={isTopLevel ? 'xs' : 'xxs'}
+                entities={entities}
+              />
+            ) : (
+              <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiTitle size={isTopLevel ? 'xs' : 'xxs'}>
+                    <h4>{label}</h4>
+                  </EuiTitle>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiBadge color="hollow">{entities.length.toLocaleString()}</EuiBadge>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            )}
           </EuiFlexItem>
         )}
         <EuiFlexItem />
@@ -4521,25 +4580,29 @@ const CustomGroupBucketWithControls = ({
           />
         </EuiFlexItem>
       </EuiFlexGroup>
-      <EuiSpacer size="xs" />
-      <BucketMetricLegend
-        metric={metric}
-        coloring={coloringForRender}
-        paletteRange={paletteRange}
-        entities={entities}
-        statId={effectiveStat}
-      />
-      <EuiSpacer size="xs" />
-      <BucketTileRow
-        entities={entities}
-        metric={metric}
-        statId={effectiveStat}
-        coloring={coloringForRender}
-        paletteRange={paletteRange}
-        sortReverse={sortReverse}
-        onSelectEntity={onSelectEntity}
-        bucketKey={bucketKey}
-      />
+      {!bodyHidden && (
+        <>
+          <EuiSpacer size="xs" />
+          <BucketMetricLegend
+            metric={metric}
+            coloring={coloringForRender}
+            paletteRange={paletteRange}
+            entities={entities}
+            statId={effectiveStat}
+          />
+          <EuiSpacer size="xs" />
+          <BucketTileRow
+            entities={entities}
+            metric={metric}
+            statId={effectiveStat}
+            coloring={coloringForRender}
+            paletteRange={paletteRange}
+            sortReverse={sortReverse}
+            onSelectEntity={onSelectEntity}
+            bucketKey={bucketKey}
+          />
+        </>
+      )}
     </>
   );
 };
@@ -4563,15 +4626,21 @@ const CustomGroupLevel2 = ({
     margin-left: ${euiTheme.size.l};
     padding-left: ${euiTheme.size.m};
   `;
-  const grandchildDividerClass = css`
-    margin-top: ${euiTheme.size.s};
-    padding-top: ${euiTheme.size.s};
-  `;
+  const grandchildDividerClass = nestedHexRuleClass(
+    euiTheme,
+    `${euiTheme.size.l} + ${euiTheme.size.m}`,
+    euiTheme.size.s
+  );
 
   if (child.children.length > 0) {
     return (
       <>
-        <GroupBucketHeader label={child.label} total={child.entities.length} size="xxs" entities={child.entities} />
+        <GroupBucketHeader
+          label={child.label}
+          total={child.entities.length}
+          size="xxs"
+          entities={child.entities}
+        />
         <EuiSpacer size="s" />
         <div className={grandchildClass}>
           {child.children.map((grandchild, gcIndex) => (
@@ -4614,10 +4683,11 @@ const CustomGroupCard = ({
     margin-left: ${euiTheme.size.xl};
     padding-left: ${euiTheme.size.l};
   `;
-  const childDividerClass = css`
-    margin-top: ${euiTheme.size.m};
-    padding-top: ${euiTheme.size.m};
-  `;
+  const childDividerClass = nestedHexRuleClass(
+    euiTheme,
+    `${euiTheme.size.xl} + ${euiTheme.size.l}`,
+    euiTheme.size.m
+  );
 
   return (
     <HexPanel>
@@ -4634,7 +4704,11 @@ const CustomGroupCard = ({
               />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <GroupBucketHeader label={node.label} total={node.entities.length} entities={node.entities} />
+              <GroupBucketHeader
+                label={node.label}
+                total={node.entities.length}
+                entities={node.entities}
+              />
             </EuiFlexItem>
           </EuiFlexGroup>
           {isOpen && (
@@ -4681,39 +4755,24 @@ const CollapsibleBucketContent = ({
   isTopLevel?: boolean;
 }) => {
   const [isOpen, setIsOpen] = useState(true);
-  const key = useMemo(() => inferBucketKey(entities), [entities]);
 
   return (
-    <>
-      <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiButtonIcon
-            iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
-            onClick={() => setIsOpen((v) => !v)}
-            aria-label={isOpen ? 'Collapse group' : 'Expand group'}
-            size="xs"
-            color="text"
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <GroupBucketHeader
-            label={label}
-            total={entities.length}
-            size={isTopLevel ? 'xs' : 'xxs'}
-            entities={entities}
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {isOpen && (
-        <CustomGroupBucketContent
-          entities={entities}
-          label={label}
-          onSelectEntity={onSelectEntity}
-          isTopLevel={isTopLevel}
-          hideHeader
+    <CustomGroupBucketContent
+      entities={entities}
+      label={label}
+      onSelectEntity={onSelectEntity}
+      isTopLevel={isTopLevel}
+      bodyHidden={!isOpen}
+      leading={
+        <EuiButtonIcon
+          iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
+          onClick={() => setIsOpen((v) => !v)}
+          aria-label={isOpen ? 'Collapse group' : 'Expand group'}
+          size="xs"
+          color="text"
         />
-      )}
-    </>
+      }
+    />
   );
 };
 

@@ -9,7 +9,6 @@
 
 import React from 'react';
 import {
-  EuiAccordion,
   EuiButtonIcon,
   EuiFlexGrid,
   EuiFlexGroup,
@@ -21,7 +20,6 @@ import {
   EuiText,
   EuiTitle,
   useEuiTheme,
-  useGeneratedHtmlId,
   type EuiThemeComputed,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -107,11 +105,6 @@ export const OverviewTab = ({
     onK8sFlyoutApplyInventoryFilter,
     onK8sFlyoutSelectRelatedEntity,
   } = useEntityFlyoutServices();
-  const summaryAccordionId = useGeneratedHtmlId({ prefix: 'entityCentricLabSummary' });
-  const signalsAccordionId = useGeneratedHtmlId({ prefix: 'entityCentricLabSignals' });
-  const detailsAccordionId = useGeneratedHtmlId({ prefix: 'entityCentricLabDetails' });
-  const relatedResourcesAccordionId = useGeneratedHtmlId({ prefix: 'entityCentricLabRelated' });
-  const ownershipAccordionId = useGeneratedHtmlId({ prefix: 'entityCentricLabOwnership' });
 
   const noEvents: readonly MetricEvent[] = [];
   const events = hideEvents || !metrics ? noEvents : metrics.events;
@@ -142,50 +135,38 @@ export const OverviewTab = ({
     <>
       {!hideAiSummary && (
         <>
-          <EuiAccordion
-            id={summaryAccordionId}
-            initialIsOpen
-            buttonContent={
-              <SectionTitle
-                title={i18n.translate('entityCentricLabFlyout.flyout.overview.entitySummaryTitle', {
-                  defaultMessage: '{thing} Summary',
-                  values: { thing: labThingLabel(resourceCopy) },
-                })}
-                adornment={<AssistanceSparklesIcon />}
-              />
-            }
-            paddingSize="s"
-            data-test-subj="entityCentricLabOverviewEntitySummary"
-          >
+          <div data-test-subj="entityCentricLabOverviewEntitySummary">
+            <SectionTitle
+              title={i18n.translate('entityCentricLabFlyout.flyout.overview.entitySummaryTitle', {
+                defaultMessage: '{thing} Summary',
+                values: { thing: labThingLabel(resourceCopy) },
+              })}
+              adornment={<AssistanceSparklesIcon />}
+            />
+            <EuiSpacer size="s" />
             <EntitySummaryCard overview={overview} />
-          </EuiAccordion>
+          </div>
 
-          <EuiSpacer size="s" />
+          <EuiSpacer size="l" />
         </>
       )}
 
       {overview.goldenSignals.length > 0 ? (
         <>
           <GoldenSignalsRow signals={overview.goldenSignals} />
-          <EuiSpacer size="s" />
+          <EuiSpacer size="l" />
         </>
       ) : null}
 
       {/* Entity details (metadata) — quick-scan section before the heavier charts */}
-      <EuiAccordion
-        id={detailsAccordionId}
-        initialIsOpen
-        buttonContent={
-          <SectionTitle
-            title={i18n.translate('entityCentricLabFlyout.flyout.overview.entityDetailsTitle', {
-              defaultMessage: '{thing} details',
-              values: { thing: labThingLabel(resourceCopy) },
-            })}
-          />
-        }
-        paddingSize="s"
-        data-test-subj="entityCentricLabOverviewEntityDetails"
-      >
+      <div data-test-subj="entityCentricLabOverviewEntityDetails">
+        <SectionTitle
+          title={i18n.translate('entityCentricLabFlyout.flyout.overview.entityDetailsTitle', {
+            defaultMessage: '{thing} details',
+            values: { thing: labThingLabel(resourceCopy) },
+          })}
+        />
+        <EuiSpacer size="s" />
         <KeyValueGrid
           rows={detailRows}
           ariaLabel={i18n.translate(
@@ -196,28 +177,21 @@ export const OverviewTab = ({
             }
           )}
         />
-      </EuiAccordion>
+      </div>
 
-      <EuiSpacer size="s" />
+      <EuiSpacer size="l" />
 
       {/* Golden signals: high-level cards followed by time-series charts (relocated from the Metrics tab) */}
-      <EuiAccordion
-        id={signalsAccordionId}
-        initialIsOpen
-        buttonContent={
-          <SectionTitle
-            title={i18n.translate('entityCentricLabFlyout.flyout.overview.goldenSignalsTitle', {
-              defaultMessage: 'Golden signals',
-            })}
-          />
-        }
-        paddingSize="s"
-        data-test-subj="entityCentricLabOverviewGoldenSignals"
-      >
+      <div data-test-subj="entityCentricLabOverviewGoldenSignals">
+        <SectionTitle
+          title={i18n.translate('entityCentricLabFlyout.flyout.overview.goldenSignalsTitle', {
+            defaultMessage: 'Golden signals',
+          })}
+        />
         {metrics && (primaryA || primaryB || primaryC) ? (
           <>
-            <EuiSpacer size="xs" />
-            <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+            <EuiSpacer size="s" />
+            <EuiFlexGroup gutterSize="s" responsive={false} wrap>
               {primaryA ? (
                 <EuiFlexItem style={{ minWidth: 200 }}>
                   <MetricChartCard series={primaryA} events={events} />
@@ -231,13 +205,13 @@ export const OverviewTab = ({
             </EuiFlexGroup>
             {primaryC ? (
               <>
-                <EuiSpacer size="xs" />
+                <EuiSpacer size="s" />
                 <MetricChartCard series={primaryC} events={events} />
               </>
             ) : null}
             {metrics.goldenSignals.slice(3).map((extra) => (
               <React.Fragment key={extra.id}>
-                <EuiSpacer size="xs" />
+                <EuiSpacer size="s" />
                 <MetricChartCard series={extra} events={events} />
               </React.Fragment>
             ))}
@@ -246,8 +220,8 @@ export const OverviewTab = ({
 
         {metrics && (otherA || otherB) ? (
           <>
-            <EuiSpacer size="xs" />
-            <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+            <EuiSpacer size="s" />
+            <EuiFlexGroup gutterSize="s" responsive={false} wrap>
               {otherA ? (
                 <EuiFlexItem style={{ minWidth: 200 }}>
                   <MetricChartCard series={otherA} events={events} />
@@ -261,27 +235,18 @@ export const OverviewTab = ({
             </EuiFlexGroup>
           </>
         ) : null}
-      </EuiAccordion>
+      </div>
 
       {k8sRelatedResources.length > 0 ? (
         <>
-          <EuiSpacer size="s" />
-          <EuiAccordion
-            id={relatedResourcesAccordionId}
-            initialIsOpen
-            buttonContent={
-              <SectionTitle
-                title={i18n.translate(
-                  'entityCentricLabFlyout.flyout.overview.relatedEntitiesTitle',
-                  {
-                    defaultMessage: 'Related entities',
-                  }
-                )}
-              />
-            }
-            paddingSize="s"
-            data-test-subj="entityCentricLabOverviewRelatedResources"
-          >
+          <EuiSpacer size="l" />
+          <div data-test-subj="entityCentricLabOverviewRelatedResources">
+            <SectionTitle
+              title={i18n.translate('entityCentricLabFlyout.flyout.overview.relatedEntitiesTitle', {
+                defaultMessage: 'Related entities',
+              })}
+            />
+            <EuiSpacer size="s" />
             <K8sFlyoutRelatedSection
               sourceEntityName={entityName}
               resources={k8sRelatedResources}
@@ -290,35 +255,31 @@ export const OverviewTab = ({
               onSelectRelatedEntity={onK8sFlyoutSelectRelatedEntity}
               onApplyInventoryFilter={onK8sFlyoutApplyInventoryFilter}
             />
-          </EuiAccordion>
+          </div>
         </>
       ) : null}
 
       {!hideOwnership && (
         <>
-          <EuiSpacer size="s" />
+          <EuiSpacer size="l" />
 
-          <EuiAccordion
-            id={ownershipAccordionId}
-            initialIsOpen
-            buttonContent={
-              <SectionTitle
-                title={i18n.translate('entityCentricLabFlyout.flyout.overview.ownershipTitle', {
-                  defaultMessage: 'Ownership',
-                })}
-              />
-            }
-            paddingSize="s"
-            data-test-subj="entityCentricLabOverviewOwnership"
-          >
+          <div data-test-subj="entityCentricLabOverviewOwnership">
+            <SectionTitle
+              title={i18n.translate('entityCentricLabFlyout.flyout.overview.ownershipTitle', {
+                defaultMessage: 'Ownership',
+              })}
+            />
+            <EuiSpacer size="s" />
             <KeyValueGrid
               rows={overview.ownership}
               ariaLabel={i18n.translate(
                 'entityCentricLabFlyout.flyout.overview.ownershipAriaLabel',
-                { defaultMessage: 'Ownership' }
+                {
+                  defaultMessage: 'Ownership',
+                }
               )}
             />
-          </EuiAccordion>
+          </div>
         </>
       )}
     </>
@@ -543,7 +504,7 @@ const GoldenSignalsRow = ({ signals }: { signals: readonly GoldenSignal[] }) => 
   const { density } = useEntityFlyoutServices();
   const layout = goldenSignalTileLayout(density);
   return (
-    <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+    <EuiFlexGroup gutterSize="s" responsive={false} wrap>
       {signals.map((signal) => (
         <EuiFlexItem key={signal.id} style={{ minWidth: layout.minWidth }}>
           <GoldenSignalCard signal={signal} layout={layout} />

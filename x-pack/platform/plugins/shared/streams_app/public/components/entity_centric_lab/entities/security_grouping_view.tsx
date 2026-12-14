@@ -163,13 +163,12 @@ const containerCss = (borderThin: string) => css`
   }
 `;
 
-const childAccordionCss = (borderThin: string) => css`
-  border: ${borderThin};
-  border-radius: 6px;
+const childAccordionCss = (rule: string) => css`
   .euiAccordion__triggerWrapper {
     min-height: 40px;
     padding-left: 12px;
     padding-right: 12px;
+    border-bottom: ${rule};
   }
 `;
 
@@ -358,7 +357,6 @@ const GroupAccordion = ({
   onSelectEntity,
   onSelectEntityAlerts,
   refreshTick,
-  categoryScope,
   density,
   showTypeColumn = false,
   onK8sCellFilter,
@@ -368,7 +366,6 @@ const GroupAccordion = ({
   onSelectEntity: (entityName: string) => void;
   onSelectEntityAlerts?: (entityName: string) => void;
   refreshTick?: number;
-  categoryScope?: EntityCategoryId;
   density: ListDensity;
   /** Entity category is the only group-by field, so each table needs a Type column. */
   showTypeColumn?: boolean;
@@ -516,6 +513,7 @@ const GroupAccordion = ({
         <EntityDataGridSection
           category={bucket.category}
           nested
+          borderless
           rows={visibleEntities}
           onSelectEntity={onSelectEntity}
           onSelectEntityAlerts={onSelectEntityAlerts}
@@ -541,10 +539,6 @@ interface Props {
   readonly groupByFields: readonly GroupByFieldDef[];
   readonly activeGroupBy: readonly string[];
   readonly refreshTick?: number;
-  /** When set, the page is scoped to this category — inline filters for
-   *  that category (e.g. K8s cluster picker) are hidden because a
-   *  page-level equivalent is already in the toolbar. */
-  readonly categoryScope?: EntityCategoryId;
   /** Page-level density from Display options (shared by every table). */
   readonly density?: ListDensity;
   readonly onK8sCellFilter?: (args: {
@@ -560,7 +554,6 @@ export const SecurityGroupingView = ({
   groupByFields,
   activeGroupBy,
   refreshTick,
-  categoryScope,
   density = DEFAULT_LIST_DENSITY,
   onK8sCellFilter,
 }: Props) => {
@@ -629,6 +622,7 @@ export const SecurityGroupingView = ({
       <EntityDataGridSection
         category={category}
         nested
+        borderless
         rows={entities}
         onSelectEntity={handleSelectEntity}
         onSelectEntityAlerts={onSelectEntityAlerts}
@@ -649,7 +643,6 @@ export const SecurityGroupingView = ({
             onSelectEntity={handleSelectEntity}
             onSelectEntityAlerts={onSelectEntityAlerts}
             refreshTick={refreshTick}
-            categoryScope={categoryScope}
             density={density}
             showTypeColumn={showTypeColumn}
             onK8sCellFilter={onK8sCellFilter}
