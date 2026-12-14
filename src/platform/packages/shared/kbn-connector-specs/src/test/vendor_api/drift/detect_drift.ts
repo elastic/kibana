@@ -45,7 +45,7 @@ import {
   namedComponentOf,
 } from './oasdiff_text';
 import type { FieldUse } from '../field_use';
-import { createFieldUse, FIELD_USE_KINDS } from '../field_use';
+import { createFieldUse, FIELD_USE_KINDS, passesAlong } from '../field_use';
 import type { RecordedFieldUse } from '../record/record_actions';
 import { NoUsableAuthTypeError, toRecordedFieldUse } from '../record/record_actions';
 import type { ManifestCall, ManifestSource, ProtocolFormat, VendorApiManifest } from '../manifest';
@@ -449,9 +449,9 @@ const usesProperty = (
   }
   return (
     use.read.some((field) => within(field, property)) ||
-    [...use.copied, ...use.returned].some(
-      (field) => field === '' || within(field, property) || within(property, field)
-    )
+    // A deprecated parent of what it passes along, or a property inside what it passes along.
+    [...use.copied, ...use.returned].some((field) => within(field, property)) ||
+    passesAlong(use, property)
   );
 };
 
