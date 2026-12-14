@@ -15402,8 +15402,6 @@
     "xpack.agentBuilder.agentConnectors.searchPlaceholder": "Buscar conectores ativos",
     "xpack.agentBuilder.agentConnectors.unassignSuccessToast": "{name} removido",
     "xpack.agentBuilder.agentConnectors.updateErrorToast": "Falha ao atualizar conectores",
-    "xpack.agentBuilder.agentOverview.aiIndicesTitle": "Índices de IA",
-    "xpack.agentBuilder.agentOverview.aiIndicesTooltip": "Os índices de IA dos quais este agente busca dados. Os índices padrão se aplicam a todos os agentes e estão sempre incluídos.",
     "xpack.agentBuilder.agentPlugins.addPluginFromLibraryTitle": "Adicionar plugin da biblioteca",
     "xpack.agentBuilder.agentPlugins.addPluginSuccessToast": "Plugin \"{pluginName}\" adicionado ao agente",
     "xpack.agentBuilder.agentPlugins.autoBadge": "Auto",

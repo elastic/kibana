@@ -15351,8 +15351,6 @@
     "xpack.agentBuilder.agentConnectors.searchPlaceholder": "Aktive Konnektoren suchen",
     "xpack.agentBuilder.agentConnectors.unassignSuccessToast": "{name} entfernt",
     "xpack.agentBuilder.agentConnectors.updateErrorToast": "Konnektoren konnten nicht aktualisiert werden",
-    "xpack.agentBuilder.agentOverview.aiIndicesTitle": "KI-Indizes",
-    "xpack.agentBuilder.agentOverview.aiIndicesTooltip": "Die KI-Indizes, aus denen dieser Agent Daten abruft. Standard-Indizes gelten für jeden Agenten und sind immer enthalten.",
     "xpack.agentBuilder.agentPlugins.addPluginFromLibraryTitle": "Plugin aus der Bibliothek hinzufügen",
     "xpack.agentBuilder.agentPlugins.addPluginSuccessToast": "Das Plugin „{pluginName}“ wurde dem Agenten hinzugefügt",
     "xpack.agentBuilder.agentPlugins.autoBadge": "Autom.",

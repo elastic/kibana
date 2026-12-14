@@ -11,6 +11,7 @@ import {
   EuiBetaBadge,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiLoadingSpinner,
   EuiPanel,
   EuiText,
@@ -18,6 +19,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import type { getEbtProps } from '@kbn/ebt-click';
 
 export interface OverviewCardProps {
   title: string;
@@ -25,6 +27,8 @@ export interface OverviewCardProps {
   /** Right slot: a count, status text or badge. */
   append?: React.ReactNode;
   onClick?: () => void;
+  ebtProps?: ReturnType<typeof getEbtProps>;
+  isDisabled?: boolean;
   betaBadgeProps?: Pick<EuiBetaBadgeProps, 'label' | 'tooltipContent'>;
   'data-test-subj'?: string;
 }
@@ -39,18 +43,27 @@ export const OverviewCard: React.FC<OverviewCardProps> = ({
   description,
   append,
   onClick,
+  ebtProps,
+  isDisabled = false,
   betaBadgeProps,
   'data-test-subj': dataTestSubj,
 }) => {
+  const { euiTheme } = useEuiTheme();
+  const disabledStyles = isDisabled ? css({ color: euiTheme.colors.textDisabled }) : undefined;
   const content = (
-    <EuiFlexGroup alignItems="center" gutterSize="l" responsive={false}>
+    <EuiFlexGroup alignItems="center" gutterSize="l" responsive={false} css={disabledStyles}>
       <EuiFlexItem>
         <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
           <EuiFlexItem grow={false}>
-            <EuiTitle size="xs">
+            <EuiTitle size="xs" css={disabledStyles}>
               <h3>{title}</h3>
             </EuiTitle>
           </EuiFlexItem>
+          {isDisabled && (
+            <EuiFlexItem grow={false}>
+              <EuiIcon type="lock" aria-hidden={true} />
+            </EuiFlexItem>
+          )}
           {betaBadgeProps && (
             <EuiFlexItem grow={false}>
               <EuiBetaBadge
@@ -61,7 +74,7 @@ export const OverviewCard: React.FC<OverviewCardProps> = ({
             </EuiFlexItem>
           )}
         </EuiFlexGroup>
-        <EuiText size="s" color="subdued">
+        <EuiText size="s" color={isDisabled ? 'inherit' : 'subdued'}>
           <p>{description}</p>
         </EuiText>
       </EuiFlexItem>
@@ -78,6 +91,7 @@ export const OverviewCard: React.FC<OverviewCardProps> = ({
         paddingSize="m"
         css={buttonPanelStyles}
         data-test-subj={dataTestSubj}
+        {...ebtProps}
       >
         {content}
       </EuiPanel>
@@ -94,21 +108,24 @@ export const OverviewCard: React.FC<OverviewCardProps> = ({
 export interface OverviewCountProps {
   count: number;
   isLoading?: boolean;
+  isDisabled?: boolean;
   'data-test-subj'?: string;
 }
 
 export const OverviewCount: React.FC<OverviewCountProps> = ({
   count,
   isLoading = false,
+  isDisabled = false,
   'data-test-subj': dataTestSubj,
 }) => {
   const { euiTheme } = useEuiTheme();
   if (isLoading) {
     return <EuiLoadingSpinner size="m" />;
   }
-  const zeroStyles = count === 0 ? css({ color: euiTheme.colors.textDisabled }) : undefined;
+  const mutedStyles =
+    isDisabled || count === 0 ? css({ color: euiTheme.colors.textDisabled }) : undefined;
   return (
-    <EuiTitle size="s" css={zeroStyles}>
+    <EuiTitle size="s" css={mutedStyles}>
       <span data-test-subj={dataTestSubj}>{count}</span>
     </EuiTitle>
   );

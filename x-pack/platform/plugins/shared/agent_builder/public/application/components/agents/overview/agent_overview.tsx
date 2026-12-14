@@ -29,6 +29,7 @@ import { appPaths } from '../../../utils/app_paths';
 import { isWorkflowsUiEnabled } from '../../../utils/is_workflows_ui_enabled';
 import { AgentHeader } from './agent_header';
 import { CapabilitiesSection } from './capabilities_section';
+import { ContextSection } from './context_section';
 import { EditDetailsFlyout } from './edit_details_flyout';
 import { SettingsSection } from './settings_section';
 import { PageWrapper } from '../common/page_wrapper';
@@ -139,6 +140,12 @@ export const AgentOverview: React.FC = () => {
           </>
         )}
 
+        <ContextSection
+          agentId={agent.id}
+          canEditAgent={canEditAgent}
+          onOpenEditFlyout={() => setIsEditFlyoutOpen(true)}
+        />
+
         <CapabilitiesSection
           skillsCount={skillsCount}
           pluginsCount={pluginsCount}
@@ -174,7 +181,6 @@ export const AgentOverview: React.FC = () => {
           postExecutionWorkflowIds={agent.configuration?.post_execution_workflow_ids ?? []}
           canEditAgent={canEditAgent}
           onOpenEditFlyout={() => setIsEditFlyoutOpen(true)}
-          agentId={agent.id}
         />
 
         {isEditFlyoutOpen && agent && (

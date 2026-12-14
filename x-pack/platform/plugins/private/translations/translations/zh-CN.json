@@ -15374,8 +15374,6 @@
     "xpack.agentBuilder.agentConnectors.searchPlaceholder": "搜索活动连接器",
     "xpack.agentBuilder.agentConnectors.unassignSuccessToast": "{name} 已移除",
     "xpack.agentBuilder.agentConnectors.updateErrorToast": "无法更新连接器",
-    "xpack.agentBuilder.agentOverview.aiIndicesTitle": "AI 索引",
-    "xpack.agentBuilder.agentOverview.aiIndicesTooltip": "此智能体从中检索的 AI 索引。默认索引适用于每个智能体，并且始终包含在内。",
     "xpack.agentBuilder.agentPlugins.addPluginFromLibraryTitle": "从库中添加插件",
     "xpack.agentBuilder.agentPlugins.addPluginSuccessToast": "插件“{pluginName}”已添加到智能体",
     "xpack.agentBuilder.agentPlugins.autoBadge": "自动",

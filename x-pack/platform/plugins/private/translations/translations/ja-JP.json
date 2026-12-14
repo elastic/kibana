@@ -15381,8 +15381,6 @@
     "xpack.agentBuilder.agentConnectors.searchPlaceholder": "アクティブなコネクタを検索",
     "xpack.agentBuilder.agentConnectors.unassignSuccessToast": "{name} 削除されました",
     "xpack.agentBuilder.agentConnectors.updateErrorToast": "コネクタの更新に失敗しました",
-    "xpack.agentBuilder.agentOverview.aiIndicesTitle": "AIインデックス",
-    "xpack.agentBuilder.agentOverview.aiIndicesTooltip": "このエージェントが取得するAIインデックス。デフォルトのインデックスはすべてのエージェントに適用され、常に含まれます。",
     "xpack.agentBuilder.agentPlugins.addPluginFromLibraryTitle": "ライブラリからプラグインを追加",
     "xpack.agentBuilder.agentPlugins.addPluginSuccessToast": "プラグイン「{pluginName}」がエージェントに追加されました",
     "xpack.agentBuilder.agentPlugins.autoBadge": "自動",

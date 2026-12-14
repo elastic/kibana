@@ -2746,12 +2746,16 @@ export const labels = {
     notSetBadge: i18n.translate('xpack.agentBuilder.overview.customizations.notSetBadge', {
       defaultMessage: 'Not set',
     }),
-    aiIndicesTitle: i18n.translate('xpack.agentBuilder.agentOverview.aiIndicesTitle', {
-      defaultMessage: 'AI Indices',
+    contextTitle: i18n.translate('xpack.agentBuilder.overview.context.title', {
+      defaultMessage: 'Context',
     }),
-    aiIndicesTooltip: i18n.translate('xpack.agentBuilder.agentOverview.aiIndicesTooltip', {
-      defaultMessage: 'The AI Indices this agent retrieves from.',
+    aiIndicesCardTitle: i18n.translate('xpack.agentBuilder.overview.context.aiIndicesCardTitle', {
+      defaultMessage: 'AI indices',
     }),
+    aiIndicesCardDescription: i18n.translate(
+      'xpack.agentBuilder.overview.context.aiIndicesCardDescription',
+      { defaultMessage: 'Data prepared ahead of time so the agent can answer from it.' }
+    ),
     preExecutionWorkflowTitle: i18n.translate(
       'xpack.agentBuilder.overview.customizations.preExecutionWorkflowTitle',
       { defaultMessage: 'Pre-execution workflows' }
