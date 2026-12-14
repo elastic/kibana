@@ -6,9 +6,13 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
+import { ComposerQuery, Parser } from '@elastic/esql';
+import type { ESQLAstQueryExpression } from '@elastic/esql/types';
+import type { PricingProduct } from '@kbn/core-pricing-common/src/types';
 import { i18n } from '@kbn/i18n';
-import type { RecommendedQuery, RecommendedField } from '@kbn/esql-types';
-import type { GetColumnsByTypeFn, ISuggestionItem } from '../../types';
+import type { RecommendedQuery, RecommendedField, ESQLCallbacks } from '@kbn/esql-types';
+import { Location, type GetColumnsByTypeFn, type ISuggestionItem } from '../../types';
+import { isFunctionAvailableAtLocation } from '../../../definitions/utils/functions';
 import { escapeEsqlColumnName } from '../../../definitions/utils/columns';
 import { METADATA_FIELDS } from '../metadata';
 import { prettifyQueryTemplate, prettifyQuery } from './utils';
@@ -26,16 +30,48 @@ export interface QueryTemplate {
   category?: SuggestionCategory;
 }
 
+export type PatternQueryMode = 'unavailable' | 'exact' | 'approximate';
+
+export const getPatternQueryMode = (
+  license: Awaited<ReturnType<NonNullable<ESQLCallbacks['getLicense']>>>,
+  product?: PricingProduct
+): PatternQueryMode => {
+  if (
+    !license ||
+    license.isActive === false ||
+    !isFunctionAvailableAtLocation(
+      'categorize',
+      Location.STATS_BY,
+      (minimum) => license.hasAtLeast(minimum),
+      product
+    )
+  ) {
+    return 'unavailable';
+  }
+  return license.hasAtLeast('enterprise') ? 'approximate' : 'exact';
+};
+
+export const getExplicitApproximation = (query: string | ESQLAstQueryExpression) =>
+  new ComposerQuery(typeof query === 'string' ? Parser.parse(query).root : query)
+    .getSetInstructions()
+    .findLast(([name]) => name.toLowerCase() === 'approximation')?.[1].text;
+
 // Ordered by relevance: the first ones are the most useful and are the ones Discover shows in its empty state
 
 export const getRecommendedQueriesTemplates = ({
   fromCommand,
   timeField: timeFieldName,
   categorizationField: categorizationFieldName,
+  patternMode = 'exact',
+  explicitApproximation,
+  patternsOnly = false,
 }: {
   fromCommand: string;
   timeField?: string;
   categorizationField?: string;
+  patternMode?: PatternQueryMode;
+  explicitApproximation?: string;
+  patternsOnly?: boolean;
 }): QueryTemplate[] => {
   const timeField = timeFieldName ? escapeEsqlColumnName(timeFieldName) : undefined;
   const categorizationField = categorizationFieldName
@@ -51,7 +87,7 @@ export const getRecommendedQueriesTemplates = ({
       ? ' /* ?_tstart and ?_tend take the values of the time picker */'
       : '';
 
-  const queries: QueryTemplate[] = [
+  const generalQueries: QueryTemplate[] = [
     {
       label: i18n.translate('esqlLanguage.recommendedQueries.searchExample.label', {
         defaultMessage: 'Search all fields',
@@ -171,27 +207,25 @@ export const getRecommendedQueriesTemplates = ({
           },
         ]
       : []),
-    ...(categorizationField
-      ? // TODO this item should be hidden if AIOps is disabled or we're not running with a platinum license
-        // the capability aiops.enabled can be used to check both of these conditions
-        [
-          {
-            label: i18n.translate('esqlLanguage.recommendedQueries.patternAnalysis.label', {
-              defaultMessage: 'Identify patterns',
-            }),
-            description: i18n.translate(
-              'esqlLanguage.recommendedQueries.patternAnalysis.description',
-              {
-                defaultMessage: 'Use the CATEGORIZE function to identify patterns in your logs',
-              }
-            ),
-            queryString: timeField
-              ? `${fromCommand} | WHERE ${timeField} <=?_tend and ${timeField} >?_tstart | SAMPLE .001 | STATS Count=COUNT(*)/.001, Sparkline=SPARKLINE(COUNT(*), ${timeField}, 40, ?_tstart, ?_tend) BY Pattern=CATEGORIZE(${categorizationField})| SORT Count DESC`
-              : `${fromCommand} | SAMPLE .001 | STATS Count=COUNT(*)/.001, Sparkline=SPARKLINE(COUNT(*), ${timeField}, 40, ?_tstart, ?_tend) BY Pattern=CATEGORIZE(${categorizationField})| SORT Count DESC`,
-          },
-        ]
-      : []),
   ];
+  const queries = patternsOnly ? [] : generalQueries;
+  const approximation =
+    explicitApproximation ?? (patternMode === 'approximate' ? 'true' : undefined);
+  // Like Load unmapped fields, a recommendation that needs SET must insert a complete query.
+  if (categorizationField && patternMode !== 'unavailable' && (fromCommand || !approximation)) {
+    const source = approximation
+      ? `SET approximation = ${approximation}; ${fromCommand}`
+      : fromCommand;
+    queries.push({
+      label: i18n.translate('esqlLanguage.recommendedQueries.patternAnalysis.label', {
+        defaultMessage: 'Identify patterns',
+      }),
+      description: i18n.translate('esqlLanguage.recommendedQueries.patternAnalysis.description', {
+        defaultMessage: 'Use the CATEGORIZE function to identify patterns in your logs',
+      }),
+      queryString: `${source} | STATS count = COUNT(*)${timeField ? `, sparkline = SPARKLINE(COUNT(*), ${timeField}, 40, ?_tstart, ?_tend)` : ''} BY pattern = CATEGORIZE(${categorizationField}) | SORT count DESC`,
+    });
+  }
 
   // prettify the query string
   queries.forEach((query) => {
@@ -238,7 +272,8 @@ const buildRecommendedQueryCommand = (
 
 export const getRecommendedQueriesSuggestionsFromStaticTemplates = async (
   getFieldsByType: GetColumnsByTypeFn,
-  fromCommand: string = ''
+  fromCommand: string = '',
+  patternMode?: PatternQueryMode
 ): Promise<ISuggestionItem[]> => {
   const { timeField, categorizationField } = await getTimeAndCategorizationFields(getFieldsByType);
 
@@ -246,6 +281,7 @@ export const getRecommendedQueriesSuggestionsFromStaticTemplates = async (
     fromCommand,
     timeField,
     categorizationField,
+    patternMode,
   });
 
   const suggestions: ISuggestionItem[] = recommendedQueries.map((query) => {
@@ -314,7 +350,7 @@ export const getRecommendedQueriesSuggestions = async (
   editorExtensions: EditorExtensions,
   // Optional function to get fields by type, if not provided only the extensions will be used
   getColumnsByType?: GetColumnsByTypeFn,
-  prefix: string = ''
+  patternMode?: PatternQueryMode
 ) => {
   const recommendedQueriesFromExtensions = getRecommendedQueriesTemplatesFromExtensions(
     editorExtensions.recommendedQueries
@@ -328,7 +364,8 @@ export const getRecommendedQueriesSuggestions = async (
   }
   const recommendedQueriesFromTemplates = await getRecommendedQueriesSuggestionsFromStaticTemplates(
     getColumnsByType,
-    prefix
+    '',
+    patternMode
   );
 
   return [...recommendedQueriesFromExtensions, ...recommendedQueriesFromTemplates];

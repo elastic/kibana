@@ -193,7 +193,8 @@ async function suggestNextActions(
 
   const recommendedQueries = await getRecommendedQueriesSuggestions(
     context?.editorExtensions ?? EMPTY_EXTENSIONS,
-    callbacks?.getByType
+    callbacks?.getByType,
+    context?.patternQueryMode
   );
 
   return [...suggestions, ...recommendedQueries];
@@ -227,7 +228,8 @@ async function suggestAdditionalSources(
 
   const recommendedQueries = await getRecommendedQueriesSuggestions(
     context?.editorExtensions ?? EMPTY_EXTENSIONS,
-    callbacks?.getByType
+    callbacks?.getByType,
+    context?.patternQueryMode
   );
 
   const suggestions = await additionalSourcesSuggestions(

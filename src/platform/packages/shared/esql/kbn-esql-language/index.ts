@@ -33,6 +33,7 @@ export {
   getRecommendedQueriesTemplates,
   getReferencedNamedSubqueries,
   inlineCastsMapping,
+  isFunctionAvailableAtLocation,
   isNumericType,
   logicalOperators,
   nullCheckOperators,

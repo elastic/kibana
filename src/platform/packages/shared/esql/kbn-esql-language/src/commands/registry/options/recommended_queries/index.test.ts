@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getRecommendedQueriesTemplates } from '.';
+import { setup } from '../../../../language/autocomplete/__tests__/helpers';
+import { getExplicitApproximation, getPatternQueryMode, getRecommendedQueriesTemplates } from '.';
 
 describe('getRecommendedQueriesTemplates', () => {
   it('Load unmapped fields template', () => {
@@ -35,6 +36,69 @@ describe('getRecommendedQueriesTemplates', () => {
     it('does not include Detect change points when timeField is absent', () => {
       const templates = getRecommendedQueriesTemplates({ fromCommand: 'FROM x' });
       expect(templates.find((q) => q.label === 'Detect change points')).toBeUndefined();
+    });
+  });
+
+  describe('Identify patterns', () => {
+    it.each([
+      ['basic', false, undefined],
+      ['platinum', true, undefined],
+      ['enterprise', true, 'SET approximation = TRUE;\n'],
+    ] as const)('uses the %s license for pattern grouping', (tier, available, header) => {
+      const mode = getPatternQueryMode({
+        hasAtLeast: (minimum) => tier === 'enterprise' || tier === minimum,
+      });
+      const template = getRecommendedQueriesTemplates({
+        fromCommand: 'FROM logs',
+        categorizationField: 'message',
+        patternMode: mode,
+      }).find((q) => q.label === 'Identify patterns');
+      expect(Boolean(template)).toBe(available);
+      if (available) {
+        expect(template?.queryString).toBe(
+          (header ?? '') +
+            'FROM logs\n  | STATS count = COUNT(*) BY pattern = CATEGORIZE(message)\n  | SORT count DESC'
+        );
+      }
+    });
+
+    it.each([
+      ['platinum', 'FROM a /', true],
+      ['enterprise', 'FROM a /', false],
+      ['enterprise', 'SET unmapped_fields = "LOAD"; FROM a /', false],
+      ['enterprise', 'SET approximation = false; FROM a /', true],
+      ['enterprise', 'SET approximation = {"rows":1000}; FROM a /', true],
+    ] as const)('offers a pipeline fragment for %s and %s: %s', async (tier, query, available) => {
+      const { suggest, callbacks } = await setup();
+      const items = await suggest(query, {
+        callbacks: {
+          ...callbacks,
+          getLicense: async () => ({
+            hasAtLeast: (minimum) => tier === 'enterprise' || tier === minimum,
+          }),
+        },
+      });
+      const pattern = items.find(({ label }) => label === 'Identify patterns');
+      expect(Boolean(pattern)).toBe(available);
+      if (available) expect(pattern?.text.trimStart()).toMatch(/^\| STATS/);
+    });
+
+    it.each([
+      ['false', 'FALSE'],
+      ['{"rows":1000}', '{"rows": 1000}'],
+    ])('retains the explicit approximation setting %s', (value, formatted) => {
+      const source = `SET approximation = ${value}; FROM logs`;
+      const template = getRecommendedQueriesTemplates({
+        fromCommand: 'FROM logs',
+        timeField: '@timestamp',
+        categorizationField: 'message',
+        patternMode: 'approximate',
+        explicitApproximation: getExplicitApproximation(source),
+      }).find((q) => q.label === 'Identify patterns');
+      expect(getExplicitApproximation(template?.queryString ?? '')).toBe(formatted);
+      expect(template?.queryString).toContain(
+        'SPARKLINE(COUNT(*), @timestamp, 40, ?_tstart, ?_tend)'
+      );
     });
   });
 
