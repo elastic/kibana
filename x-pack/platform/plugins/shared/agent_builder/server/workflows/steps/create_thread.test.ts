@@ -5,19 +5,12 @@
  * 2.0.
  */
 
-import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
-import {
-  AgentBuilderErrorCode,
-  createBadRequestError,
-  createConversationNotFoundError,
-  isAgentBuilderError,
-} from '@kbn/agent-builder-common';
+import { createBadRequestError, createConversationNotFoundError } from '@kbn/agent-builder-common';
 import { createThreadStepDefinition } from './create_thread';
 import {
   createStepHandlerContext,
   createWorkflowStepAgentRegistryMock,
   createWorkflowStepConversationClientMock,
-  createWorkflowStepUiSettingsClientMock,
 } from '../../test_utils/workflow_steps';
 
 describe('createThreadStepDefinition', () => {
@@ -28,20 +21,17 @@ describe('createThreadStepDefinition', () => {
 
   const buildDefinition = ({
     createThread = jest.fn().mockResolvedValue({ id: threadId }),
-    isThreadsEnabled = true,
-  }: { createThread?: jest.Mock; isThreadsEnabled?: boolean } = {}) => {
+  }: { createThread?: jest.Mock } = {}) => {
     const conv = createWorkflowStepConversationClientMock({ createThread });
     const agents = createWorkflowStepAgentRegistryMock();
-    const uiSettings = createWorkflowStepUiSettingsClientMock(isThreadsEnabled);
 
     const definition = createThreadStepDefinition({
       getConversationClient: conv.getConversationClient,
       getAgentRegistry: agents.getAgentRegistry,
       getExecutionService: jest.fn(),
-      getUiSettingsClient: uiSettings.getUiSettingsClient,
     });
 
-    return { conv, uiSettings, definition };
+    return { conv, definition };
   };
 
   it('creates expected step definition structure', () => {
@@ -61,7 +51,7 @@ describe('createThreadStepDefinition', () => {
   });
 
   it('creates the thread and returns its id', async () => {
-    const { conv, uiSettings, definition } = buildDefinition();
+    const { conv, definition } = buildDefinition();
 
     const result = await definition.handler(
       createStepHandlerContext({
@@ -74,7 +64,6 @@ describe('createThreadStepDefinition', () => {
       })
     );
 
-    expect(uiSettings.get).toHaveBeenCalledWith(AGENT_BUILDER_THREADS_SETTING_ID);
     expect(conv.createThread).toHaveBeenCalledWith(
       {
         parentConversationId,
@@ -98,18 +87,6 @@ describe('createThreadStepDefinition', () => {
       { parentConversationId, threadId: undefined, cutEventId: undefined, title: undefined },
       { source: 'workflow' }
     );
-  });
-
-  it('fails without creating a thread when the threads setting is off', async () => {
-    const { conv, definition } = buildDefinition({ isThreadsEnabled: false });
-
-    const result = await definition.handler(createStepHandlerContext({ input: baseInput }));
-
-    expect(conv.createThread).not.toHaveBeenCalled();
-    expect(result.output).toBeUndefined();
-    expect(isAgentBuilderError(result.error)).toBe(true);
-    expect(result.error).toMatchObject({ code: AgentBuilderErrorCode.badRequest });
-    expect(result.error?.message).toContain(AGENT_BUILDER_THREADS_SETTING_ID);
   });
 
   it('returns the error when the parent is itself a thread', async () => {

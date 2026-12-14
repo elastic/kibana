@@ -34,7 +34,6 @@ describe('createConversationStepDefinition', () => {
       getConversationClient: conv.getConversationClient,
       getAgentRegistry: agents.getAgentRegistry,
       getExecutionService: jest.fn(),
-      getUiSettingsClient: jest.fn(),
     });
     return { conv, agents, definition };
   };
@@ -166,7 +165,6 @@ describe('createConversationStepDefinition', () => {
       getConversationClient: jest.fn(),
       getAgentRegistry: jest.fn(),
       getExecutionService: jest.fn(),
-      getUiSettingsClient: jest.fn(),
     }).inputSchema;
 
     it('accepts an empty body', () => {

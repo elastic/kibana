@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { IUiSettingsClient, KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import type { AttachmentPublicClient } from '@kbn/agent-builder-server';
 import type { AgentExecutionService } from '@kbn/agent-builder-server/execution';
@@ -127,14 +127,6 @@ export const createWorkflowStepExecutionServiceMock = (
   } as unknown as AgentExecutionService);
 
   return { maybeExecuteAgent, getExecutionService };
-};
-
-/** A ui settings client whose every setting reads as `value`. */
-export const createWorkflowStepUiSettingsClientMock = (value: unknown = true) => {
-  const get = jest.fn().mockResolvedValue(value);
-  const getUiSettingsClient = jest.fn().mockResolvedValue({ get } as unknown as IUiSettingsClient);
-
-  return { get, getUiSettingsClient };
 };
 
 export const createWorkflowStepAttachmentClientMock = (

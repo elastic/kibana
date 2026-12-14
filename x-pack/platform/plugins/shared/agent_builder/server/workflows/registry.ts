@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { IUiSettingsClient, KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { ServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { AgentExecutionService } from '@kbn/agent-builder-server/execution';
 import type { ConversationClient } from '../services/conversation';
@@ -21,7 +21,6 @@ export interface ConversationStepDeps {
   getConversationClient: (request: KibanaRequest) => Promise<ConversationClient>;
   getAgentRegistry: (request: KibanaRequest) => Promise<AgentRegistry>;
   getExecutionService: () => AgentExecutionService;
-  getUiSettingsClient: (request: KibanaRequest) => Promise<IUiSettingsClient>;
 }
 
 type ConversationStepFactory = (deps: ConversationStepDeps) => ServerStepDefinition;

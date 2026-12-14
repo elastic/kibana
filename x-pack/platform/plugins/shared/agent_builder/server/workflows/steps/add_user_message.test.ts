@@ -42,7 +42,6 @@ describe('addUserMessageStepDefinition', () => {
       getConversationClient: conv.getConversationClient,
       getAgentRegistry: agents.getAgentRegistry,
       getExecutionService: execution.getExecutionService,
-      getUiSettingsClient: jest.fn(),
     });
 
     return { execution, definition };

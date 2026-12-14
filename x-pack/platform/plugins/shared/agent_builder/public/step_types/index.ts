@@ -6,6 +6,7 @@
  */
 
 import type { CoreSetup } from '@kbn/core/public';
+import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import {
   conversationMetadataUpdatedTriggerCommonDefinition,
@@ -39,9 +40,15 @@ export function registerWorkflowSteps(
   workflowsExtensions.registerStepDefinition(() =>
     import('./conversations').then((m) => m.createConversationStepDefinition)
   );
-  workflowsExtensions.registerStepDefinition(() =>
-    import('./conversations').then((m) => m.createThreadStepDefinition)
-  );
+  workflowsExtensions.registerStepDefinition(async () => {
+    const [{ uiSettings }] = await core.getStartServices();
+
+    if (!uiSettings.get<boolean>(AGENT_BUILDER_THREADS_SETTING_ID, false)) {
+      return undefined;
+    }
+
+    return (await import('./conversations')).createThreadStepDefinition;
+  });
 
   workflowsExtensions.registerStepDefinition(() =>
     import('./attachments').then((m) => m.addAttachmentStepDefinition)
