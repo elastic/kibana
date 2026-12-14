@@ -81,6 +81,19 @@ describe('createAlertAttachEvaluator', () => {
     };
     expect(getAlertAttachCalls({ steps: [commentStep] })).toEqual([]);
   });
+
+  it('scores 0 when a later attach call without an index failed', async () => {
+    const noIndexStep = {
+      type: 'tool_call',
+      tool_id: platformCoreCasesTools.manageAttachments,
+      params: { mode: 'add_alerts', case_id: 'case-1', alerts: [{ alertId: 'alert-1' }] },
+      results: [{ type: ToolResultType.error, data: { message: 'index is required' } }],
+    };
+    expect(getAlertAttachCalls({ steps: [noIndexStep] })).toEqual([
+      { indices: [], error: 'index is required' },
+    ]);
+    expect(await score([addAlertsStep(BACKING_INDEX), noIndexStep])).toBe(0);
+  });
 });
 
 describe('alertAttachErrorCount', () => {

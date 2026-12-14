@@ -38,14 +38,14 @@ const readIndex = (item: unknown): string | undefined => {
 
 const ALERT_ATTACHMENT_TYPES = new Set(['alert', 'stack.alert']);
 
-const getAlertIndices = (params: Record<string, unknown> = {}): string[] => {
+const getAlertItems = (params: Record<string, unknown> = {}): unknown[] => {
   if (params.mode === 'add_alerts' && Array.isArray(params.alerts)) {
-    return params.alerts.flatMap((alert) => readIndex(alert) ?? []);
+    return params.alerts;
   }
   if (params.mode === 'add_attachments' && Array.isArray(params.attachments)) {
-    return params.attachments
-      .filter((item) => isRecord(item) && ALERT_ATTACHMENT_TYPES.has(String(item.type)))
-      .flatMap((item) => readIndex(item) ?? []);
+    return params.attachments.filter(
+      (item) => isRecord(item) && ALERT_ATTACHMENT_TYPES.has(String(item.type))
+    );
   }
   return [];
 };
@@ -68,11 +68,12 @@ export const getAlertAttachCalls = (output: unknown): AlertAttachCall[] => {
       (step) =>
         step?.type === 'tool_call' && step.tool_id === platformCoreCasesTools.manageAttachments
     )
-    .map(({ params, results }) => ({
-      indices: getAlertIndices(params),
+    .map(({ params, results }) => ({ items: getAlertItems(params), results }))
+    .filter(({ items }) => items.length > 0)
+    .map(({ items, results }) => ({
+      indices: items.flatMap((item) => readIndex(item) ?? []),
       error: getErrorMessage(results),
-    }))
-    .filter(({ indices }) => indices.length > 0);
+    }));
 };
 
 /** Same rule as the Cases server: these reach more than one index, so it rejects them. */

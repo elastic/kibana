@@ -1212,7 +1212,8 @@ describe('updateAlertsStatus', () => {
       ).rejects.toThrow(/linked project or remote cluster/);
 
       expect(alertsClient.ensureAllAlertsAuthorizedRead).not.toHaveBeenCalled();
-      expect(esClient.search).not.toHaveBeenCalled();
+      expect(internalEsClient.mget).not.toHaveBeenCalled();
+      expect(internalEsClient.search).not.toHaveBeenCalled();
     });
 
     it('throws without calling ensureAllAlertsAuthorizedRead when the index is a remote-cluster (CCS) reference', async () => {
@@ -1232,7 +1233,8 @@ describe('updateAlertsStatus', () => {
       ).resolves.not.toThrow();
 
       expect(alertsClient.ensureAllAlertsAuthorizedRead).not.toHaveBeenCalled();
-      expect(esClient.search).not.toHaveBeenCalled();
+      expect(internalEsClient.mget).not.toHaveBeenCalled();
+      expect(internalEsClient.search).not.toHaveBeenCalled();
     });
 
     it('wraps and rethrows authorization errors', async () => {
