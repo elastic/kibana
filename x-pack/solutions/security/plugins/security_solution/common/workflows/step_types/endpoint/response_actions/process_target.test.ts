@@ -8,17 +8,17 @@
 import { z } from '@kbn/zod/v4';
 import {
   PROCESS_TARGET_EXACTLY_ONE_MESSAGE,
-  processTargetInputShape,
-  processResultFieldsShape,
+  buildProcessTargetInputShape,
+  buildProcessResultFieldsShape,
   refineExactlyOneProcessTarget,
   toProcessTargetParameters,
 } from './process_target';
 
-const schema = z.object(processTargetInputShape).superRefine(refineExactlyOneProcessTarget);
+const schema = z.object(buildProcessTargetInputShape()).superRefine(refineExactlyOneProcessTarget);
 
 describe('process target', () => {
   it('describes the exactly-one rule within the Agent Builder limit', () => {
-    Object.values(processTargetInputShape).forEach(({ description }) => {
+    Object.values(buildProcessTargetInputShape()).forEach(({ description }) => {
       expect(description).toContain('exactly one of pid or entity_id');
       expect(description?.length).toBeLessThanOrEqual(120);
     });
@@ -79,7 +79,7 @@ describe('process target', () => {
   });
 
   it('bounds optional per-host process fields', () => {
-    const result = z.object(processResultFieldsShape);
+    const result = z.object(buildProcessResultFieldsShape());
     expect(result.parse({})).toEqual({});
     const fields = { pid: 42, entity_id: 'e'.repeat(256), command: 'c'.repeat(1024) };
     expect(result.parse(fields)).toEqual(fields);

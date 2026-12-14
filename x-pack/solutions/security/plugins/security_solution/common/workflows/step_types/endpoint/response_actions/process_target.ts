@@ -12,7 +12,8 @@ export const PROCESS_COMMAND_MAX_LENGTH = 1024;
 export const PID_STRING_PATTERN = /^[1-9][0-9]{0,15}$/;
 export const PROCESS_TARGET_EXACTLY_ONE_MESSAGE = 'Set exactly one of pid or entity_id.';
 
-export const processTargetInputShape = {
+/** Builds the pid / entity_id input fields. A builder keeps the Zod schemas lazy. */
+export const buildProcessTargetInputShape = () => ({
   pid: z
     .union([
       z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
@@ -31,12 +32,12 @@ export const processTargetInputShape = {
     .describe(
       'Process entity ID. Set exactly one of pid or entity_id. Preferred with several hosts.'
     ),
-};
+});
 
-type ProcessTargetInput = {
+interface ProcessTargetInput {
   pid?: number | string;
   entity_id?: string;
-};
+}
 
 /** Requires exactly one defined process target when attached with superRefine. */
 export const refineExactlyOneProcessTarget = (
@@ -64,8 +65,9 @@ export const toProcessTargetParameters = ({
   throw new Error(PROCESS_TARGET_EXACTLY_ONE_MESSAGE);
 };
 
-export const processResultFieldsShape = {
+/** Builds the per-host pid / entity_id / command result fields. A builder keeps the Zod schemas lazy. */
+export const buildProcessResultFieldsShape = () => ({
   pid: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
   entity_id: z.string().min(1).max(PROCESS_ENTITY_ID_MAX_LENGTH).optional(),
   command: z.string().min(1).max(PROCESS_COMMAND_MAX_LENGTH).optional(),
-};
+});

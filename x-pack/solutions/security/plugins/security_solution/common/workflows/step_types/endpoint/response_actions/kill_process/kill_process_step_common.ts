@@ -14,8 +14,8 @@ import {
   buildResponseActionStepOutputSchemaWithResultFields,
 } from '../schemas';
 import {
-  processTargetInputShape,
-  processResultFieldsShape,
+  buildProcessTargetInputShape,
+  buildProcessResultFieldsShape,
   refineExactlyOneProcessTarget,
 } from '../process_target';
 
@@ -23,7 +23,7 @@ export const KillProcessStepId = 'security.killProcess' as const;
 export const killProcessInputSchema = lazySchema(() =>
   buildResponseActionStepCommonInputSchema('confirm')
     .extend({
-      ...processTargetInputShape,
+      ...buildProcessTargetInputShape(),
       kill_descendants: z
         .boolean()
         .optional()
@@ -32,7 +32,7 @@ export const killProcessInputSchema = lazySchema(() =>
     .superRefine(refineExactlyOneProcessTarget)
 );
 export const killProcessOutputSchema = lazySchema(() =>
-  buildResponseActionStepOutputSchemaWithResultFields(processResultFieldsShape)
+  buildResponseActionStepOutputSchemaWithResultFields(buildProcessResultFieldsShape())
 );
 export type KillProcessInput = z.infer<typeof killProcessInputSchema>;
 

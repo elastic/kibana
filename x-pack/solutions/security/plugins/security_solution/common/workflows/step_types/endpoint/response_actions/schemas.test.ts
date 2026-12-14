@@ -6,7 +6,7 @@
  */
 
 import type { z } from '@kbn/zod/v4';
-import { processResultFieldsShape } from './process_target';
+import { buildProcessResultFieldsShape } from './process_target';
 import {
   RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES,
   RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES,
@@ -131,8 +131,9 @@ describe('response action step schemas', () => {
     };
 
     it('should extend per-host results without changing the common output schema', () => {
-      const extended =
-        buildResponseActionStepOutputSchemaWithResultFields(processResultFieldsShape);
+      const extended = buildResponseActionStepOutputSchemaWithResultFields(
+        buildProcessResultFieldsShape()
+      );
       const result = { ...output.results[0], pid: 42, entity_id: 'e-42', command: '/bin/x' };
       const withFields = { ...output, results: [result, output.results[1]] };
       expect(extended.parse(withFields)).toEqual(withFields);
