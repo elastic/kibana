@@ -73,7 +73,7 @@ describe('planRunSettings', () => {
       const { patch } = planRunSettings(notSetUp, { budget: 'normal', budget_only: true });
 
       expect(patch).toEqual({
-        run_automations: { budget: 'normal', feedback_interval_kept: true },
+        run_automations: { budget: 'normal', feedback_kept_interval: '6h' },
       });
     });
 
@@ -90,15 +90,15 @@ describe('planRunSettings', () => {
     it('clears the kept interval on an explicit tier choice and on a feedback interval write', () => {
       const kept = {
         ...configured,
-        run_automations: { budget: 'normal' as const, feedback_interval_kept: true },
+        run_automations: { budget: 'normal' as const, feedback_kept_interval: '6h' },
       };
 
       expect(planRunSettings(kept, { budget: 'light' }).patch.run_automations).not.toHaveProperty(
-        'feedback_interval_kept'
+        'feedback_kept_interval'
       );
       expect(
         planRunSettings(kept, { knobs: { analyze_feedback_every: '12h' } }).patch.run_automations
-      ).not.toHaveProperty('feedback_interval_kept');
+      ).not.toHaveProperty('feedback_kept_interval');
     });
 
     it('reports why a tier is blocked by the signal window of feedback analysis', () => {

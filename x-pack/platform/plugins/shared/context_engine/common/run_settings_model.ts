@@ -62,11 +62,12 @@ export interface AiIndexRunAutomations {
   /** The tier a `custom` budget started from. */
   based_on?: BudgetTier;
   /**
-   * Set when dreaming was set up on a stored tier while feedback analysis already ran at another
-   * interval: that interval was left alone, and does not make the budget Custom. Any later write of
-   * a tier or of the feedback interval clears it.
+   * The interval feedback analysis ran at when dreaming was set up on a stored tier that sets
+   * another one. It was left alone, and does not make the budget Custom, for as long as feedback
+   * analysis still runs at exactly this interval. Any other interval, set through the run settings
+   * or the feedback analysis API, reads as a change from the tier again.
    */
-  feedback_interval_kept?: boolean;
+  feedback_kept_interval?: string;
   /** Whether relationships are linked. Missing: on. */
   link_relationships?: boolean;
   /** Whether Run automations is off. */

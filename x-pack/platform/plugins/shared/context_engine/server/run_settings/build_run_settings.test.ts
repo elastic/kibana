@@ -151,7 +151,7 @@ describe('buildRunSettings', () => {
     const kept = buildRunSettings({
       aiIndex: {
         ...feedbackAt6h,
-        run_automations: { budget: 'normal', feedback_interval_kept: true },
+        run_automations: { budget: 'normal', feedback_kept_interval: '6h' },
       },
       observations,
       memoryEnabled: true,
@@ -160,6 +160,59 @@ describe('buildRunSettings', () => {
     expect(without.budget).toBe('custom');
     expect(kept.budget).toBe('normal');
     expect(kept.knobs.analyze_feedback_every.value).toBe('6h');
+  });
+
+  describe('a feedback interval that was kept at first setup', () => {
+    const observationsAt = (minutes: number) => [
+      managedObservation('dreaming'),
+      managedObservation('transcript_dreaming'),
+      managedObservation('relationships'),
+      managedObservation('tidy_up'),
+      managedObservation('feedback_analysis', { intervalMinutes: minutes }),
+    ];
+    const keptAt6h = (
+      feedback: NonNullable<Parameters<typeof aiIndexOf>[0]>['feedback_analysis']
+    ) => ({
+      ...normalIndex,
+      feedback_analysis: feedback,
+      run_automations: { budget: 'normal' as const, feedback_kept_interval: '6h' },
+    });
+
+    it('reads Custom again once the feedback analysis API changes the interval', () => {
+      const settings = buildRunSettings({
+        aiIndex: keptAt6h({ enabled: true, schedule: { interval: '12h' } }),
+        observations: observationsAt(720),
+        memoryEnabled: true,
+      });
+
+      expect(settings.budget).toBe('custom');
+    });
+
+    it('reads Custom again when feedback analysis is turned off and on at a new interval', () => {
+      const off = buildRunSettings({
+        aiIndex: keptAt6h({ enabled: false }),
+        observations: observationsAt(360).slice(0, 4),
+        memoryEnabled: true,
+      });
+      const onAgain = buildRunSettings({
+        aiIndex: keptAt6h({ enabled: true, schedule: { interval: '3h' } }),
+        observations: observationsAt(180),
+        memoryEnabled: true,
+      });
+
+      expect(off.budget).toBe('normal');
+      expect(onAgain.budget).toBe('custom');
+    });
+
+    it('keeps reading the tier while feedback analysis still runs at the kept interval', () => {
+      const settings = buildRunSettings({
+        aiIndex: keptAt6h({ enabled: true, schedule: { interval: '6h' } }),
+        observations: observationsAt(360),
+        memoryEnabled: true,
+      });
+
+      expect(settings.budget).toBe('normal');
+    });
   });
 
   describe('knob availability', () => {

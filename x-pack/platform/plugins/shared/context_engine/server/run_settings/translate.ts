@@ -78,12 +78,12 @@ export const applyTierToDreaming = (
 
 const withoutBasedOn = ({
   based_on: _basedOn,
-  feedback_interval_kept: _kept,
+  feedback_kept_interval: _kept,
   ...rest
 }: AiIndexRunAutomations): AiIndexRunAutomations => rest;
 
 const withoutBasedOnKept = ({
-  feedback_interval_kept: _kept,
+  feedback_kept_interval: _kept,
   ...rest
 }: AiIndexRunAutomations): AiIndexRunAutomations => rest;
 
@@ -176,16 +176,15 @@ export const planRunSettings = (
 
   if (body.budget_only === true && budget !== undefined && budget !== 'custom') {
     const preset = TIER_PRESETS[budget].analyzeFeedbackEvery;
+    const keptInterval = feedback?.schedule?.interval ?? DEFAULT_FEEDBACK_ANALYSIS_INTERVAL;
     const keeps =
-      !dreamingSetUp &&
-      feedback?.enabled === true &&
-      !sameInterval(feedback.schedule?.interval ?? DEFAULT_FEEDBACK_ANALYSIS_INTERVAL, preset);
+      !dreamingSetUp && feedback?.enabled === true && !sameInterval(keptInterval, preset);
     return {
       patch: {
         run_automations: {
           ...withoutBasedOn(runAutomations),
           budget,
-          ...(keeps && { feedback_interval_kept: true }),
+          ...(keeps && { feedback_kept_interval: keptInterval }),
         },
       },
       mode: 'preserve',
