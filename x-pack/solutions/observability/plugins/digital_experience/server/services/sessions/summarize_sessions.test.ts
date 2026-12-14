@@ -1444,9 +1444,9 @@ describe('supplementSessionIdsOf', () => {
   });
 
   it('keeps an id once for a session that several services use', () => {
-    expect(
-      supplementSessionIdsOf(['a'], [keyOf('a'), { service: 'other', session: 'a' }])
-    ).toEqual(['a']);
+    expect(supplementSessionIdsOf(['a'], [keyOf('a'), { service: 'other', session: 'a' }])).toEqual(
+      ['a']
+    );
   });
 
   it('has no ids without keys', () => {
