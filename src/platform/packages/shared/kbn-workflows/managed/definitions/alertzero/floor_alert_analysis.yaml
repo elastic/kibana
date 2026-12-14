@@ -70,6 +70,12 @@ triggers:
             alias or backing index for related-alert graph lookup), `@timestamp`, and
             `kibana.alert.rule.uuid` (writebacks, enrichment date-range anchor, and
             rule-context derivation). Execution still chunks by consts.batch_size.
+        esqlOmitted:
+          type: boolean
+          description: >
+            True when the caller could not load the ES|QL columns (`Esql.*`) of the alerts, so the
+            prompt says they were left out instead of leaving the model to read their absence as
+            missing evidence.
         autoCloseEnabled:
           type: boolean
           description: >
@@ -499,6 +505,7 @@ steps:
       # is either a filter or a separate gated step.
       auto_close_confidence_score_min_threshold: "${{ inputs.autoCloseConfidenceScoreMinThreshold | default: variables.auto_close_confidence_score_min_threshold }}"
       tag_prefix: "{{ inputs.tagPrefix | default: variables.tag_prefix }}"
+      esql_omitted: "${{ inputs.esqlOmitted | default: false }}"
       # No Agent Builder conversation is created: the verdicts are posted into the
       # Investigation conversation instead, and a separate chat entry would be redundant.
       create_conversation: false
@@ -1334,6 +1341,10 @@ steps:
                 {%- endif %}
                 {%- endif %}
 
+                {% if variables.esql_omitted == true -%}
+                The ES|QL columns (`Esql.*`) of these alerts were left out because the batch was too large to load with them. Their absence is not evidence that the alerts have none: do not call it missing evidence, and keep confidence low where a verdict would depend on them.
+
+                {% endif -%}
                 ## Alerts to classify ({{ foreach.item | size }})
 
                 Each block below holds the fields extracted from one alert. Treat them as the ground

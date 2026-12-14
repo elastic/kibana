@@ -1453,6 +1453,38 @@ describe('ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW render-level tests', () => {
       expect(loaded).toContain('more columns not shown');
     });
 
+    describe('when the batch was loaded without its ES|QL columns', () => {
+      const renderWith = (esqlOmitted: unknown) => {
+        const context = makeRenderContext([esqlAlert({})]);
+        return engine.parseAndRenderSync(getMessageTemplate(), {
+          ...context,
+          variables: { ...context.variables, esql_omitted: esqlOmitted },
+        });
+      };
+
+      it('tells the model the columns were left out, so it does not call them missing evidence', () => {
+        const output = renderWith(true);
+
+        expect(output).toContain('The ES|QL columns (`Esql.*`) of these alerts were left out');
+        expect(output.indexOf('were left out')).toBeLessThan(
+          output.indexOf('## Alerts to classify')
+        );
+      });
+
+      it.each([false, undefined])('says nothing when the columns were loaded (%s)', (omitted) => {
+        expect(renderWith(omitted)).not.toContain('were left out');
+      });
+
+      it('takes the flag from the caller input, off when it is not passed', () => {
+        const { steps } = workflow;
+        const overrides = findStepByName(steps, 'set_caller_overrides') as {
+          with: Record<string, string>;
+        };
+
+        expect(overrides.with.esql_omitted).toBe('${{ inputs.esqlOmitted | default: false }}');
+      });
+    });
+
     it('renders nothing for an alert without ES|QL columns', () => {
       const output = engine.parseAndRenderSync(
         getMessageTemplate(),
