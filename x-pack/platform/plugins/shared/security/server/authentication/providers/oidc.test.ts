@@ -37,7 +37,10 @@ describe('OIDCAuthenticationProvider', () => {
     mockOptions = mockAuthenticationProviderOptions({ name: 'oidc' });
 
     mockScopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
-    mockUser = mockAuthenticatedUser({ authentication_provider: { type: 'oidc', name: 'oidc' } });
+    mockUser = mockAuthenticatedUser({
+      authentication_provider: { type: 'oidc', name: 'oidc' },
+      authentication_realm: { type: 'oidc', name: 'oidc1' },
+    });
     mockScopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
     mockScopedClusterClient.asCurrentUser.security.authenticate.mockResponse(mockUser);
     mockOptions.client.asScoped.mockReturnValue(mockScopedClusterClient);
@@ -296,7 +299,53 @@ describe('OIDCAuthenticationProvider', () => {
             realm: 'oidc1',
           },
         });
+        expect(mockOptions.tokens.invalidate).not.toHaveBeenCalled();
       });
+
+      it.each([
+        { realm: 'other-realm', invalidationFails: false },
+        { realm: undefined, invalidationFails: false },
+        { realm: 'other-realm', invalidationFails: true },
+      ])(
+        'rejects login after attempting to invalidate tokens (realm: $realm, invalidation fails: $invalidationFails)',
+        async ({ realm, invalidationFails }) => {
+          const { request, attempt } = getMocks();
+          mockOptions.client.asInternalUser.transport.request.mockResolvedValue({
+            authentication: {
+              ...mockUser,
+              authentication_realm: realm ? { type: 'oidc', name: realm } : undefined,
+            },
+            access_token: 'some-token',
+            refresh_token: 'some-refresh-token',
+          });
+          if (invalidationFails) {
+            mockOptions.tokens.invalidate.mockRejectedValue(
+              new Error('Could not invalidate tokens')
+            );
+          }
+
+          await expect(
+            provider.login(
+              request,
+              attempt,
+              sessionMock.createValue({
+                state: {
+                  state: 'statevalue',
+                  nonce: 'noncevalue',
+                  redirectURL: '/mock-server-basepath/some-path',
+                  realm: 'oidc1',
+                },
+              })
+            )
+          ).resolves.toEqual(AuthenticationResult.failed(Boom.unauthorized()));
+          expect(mockOptions.tokens.invalidate).toHaveBeenCalledTimes(1);
+          expect(mockOptions.tokens.invalidate).toHaveBeenCalledWith({
+            accessToken: 'some-token',
+            refreshToken: 'some-refresh-token',
+          });
+          expect(mockOptions.logger.error).toHaveBeenCalledTimes(invalidationFails ? 1 : 0);
+        }
+      );
 
       it('gets token and redirects user to the base path URL if requested URL is not a Kibana internal URL.', async () => {
         const { request, attempt } = getMocks();

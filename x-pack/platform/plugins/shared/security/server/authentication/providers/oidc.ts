@@ -288,15 +288,27 @@ export class OIDCAuthenticationProvider extends BaseAuthenticationProvider<Provi
       return AuthenticationResult.failed(err);
     }
 
+    const { authentication, access_token: accessToken, refresh_token: refreshToken } = result;
+    const realm = authentication?.authentication_realm?.name;
+    if (realm !== this.realm) {
+      this.logger.warn(
+        `Provider is configured with the "${this.realm}" realm, but the OpenID Connect authentication realm was "${realm ?? 'unknown'}".`
+      );
+
+      try {
+        await this.options.tokens.invalidate({ accessToken, refreshToken });
+      } catch {
+        this.logger.error('Failed to invalidate OpenID Connect tokens after a realm mismatch.');
+      }
+
+      return AuthenticationResult.failed(Boom.unauthorized());
+    }
+
     this.logger.debug('Login has been performed with OpenID Connect response.');
     return AuthenticationResult.redirectTo(this.getInternalRedirectURL(request, stateRedirectURL), {
-      user: this.authenticationInfoToAuthenticatedUser(result.authentication),
-      userProfileGrant: { type: 'accessToken', accessToken: result.access_token },
-      state: {
-        accessToken: result.access_token,
-        refreshToken: result.refresh_token,
-        realm: this.realm,
-      },
+      user: this.authenticationInfoToAuthenticatedUser(authentication),
+      userProfileGrant: { type: 'accessToken', accessToken },
+      state: { accessToken, refreshToken, realm },
     });
   }
 
