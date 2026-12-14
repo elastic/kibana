@@ -311,6 +311,7 @@ function applyTestTaskTags(projectConfig: MoonProjectConfig) {
     }).length > 0;
   const tags = [
     hasConfig('**/jest.config.{js,cjs,json}') && MOON_CONST.TAG_JEST_UNIT,
+    hasConfig('**/vitest.config.{ts,mts,js,mjs}') && MOON_CONST.TAG_VITEST_UNIT,
     hasConfig('**/jest.integration.config.{js,cjs,json}') && MOON_CONST.TAG_JEST_INTEGRATION,
     hasConfig('**/test/scout*/**/*playwright.config.ts') && MOON_CONST.TAG_SCOUT,
   ].filter((tag): tag is string => Boolean(tag));

@@ -30,9 +30,10 @@ const isRequireCallee = (callee) =>
   (callee.type === 'MemberExpression' &&
     !callee.computed &&
     callee.object.type === 'Identifier' &&
-    callee.object.name === 'jest' &&
     callee.property.type === 'Identifier' &&
-    callee.property.name === 'requireActual');
+    ((callee.object.name === 'jest' && callee.property.name === 'requireActual') ||
+      (callee.object.name === 'vi' &&
+        (callee.property.name === 'importActual' || callee.property.name === 'importMock'))));
 
 /** @type {import("eslint").Rule.RuleModule} */
 module.exports = {

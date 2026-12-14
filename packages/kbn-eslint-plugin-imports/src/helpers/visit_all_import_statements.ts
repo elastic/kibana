@@ -24,6 +24,15 @@ const JEST_MODULE_METHODS = [
   'jest.requireMock',
 ];
 
+const VITEST_MODULE_METHODS = [
+  'vi.mock',
+  'vi.unmock',
+  'vi.doMock',
+  'vi.doUnmock',
+  'vi.importActual',
+  'vi.importMock',
+];
+
 interface VisitorContext {
   node: SomeNode;
   type: ImportType;
@@ -122,6 +131,11 @@ export function visitAllImportStatements(setupFile: () => ImportVisitor | false)
         // is it one of jest's mock methods?
         if (left.name === 'jest' && JEST_MODULE_METHODS.includes(name)) {
           passSourceAsString(visit, args[0], node, 'jest');
+        }
+
+        // is it one of vitest's mock/import methods?
+        if (left.name === 'vi' && VITEST_MODULE_METHODS.includes(name)) {
+          passSourceAsString(visit, args[0], node, 'vitest');
         }
       }
     },

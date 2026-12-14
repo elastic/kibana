@@ -37,6 +37,20 @@ export const jestBenchSteps = (): readonly Step[] => [
   }),
 ];
 
+export const vitestBenchSteps = (): readonly Step[] => [
+  commandStep({
+    command: '.buildkite/scripts/steps/vitest_bench.sh',
+    label: 'Vitest Bench',
+    key: 'vitest_bench',
+    agents: {
+      ...withHyperdisk(onDemandAgent('c4d-standard-16')),
+      ...agentZones(benchmarkZones),
+    },
+    timeout_in_minutes: 60,
+    soft_fail: true,
+  }),
+];
+
 export const ftrBenchSteps = (): readonly Step[] => [
   commandStep({
     command: '.buildkite/scripts/steps/ftr_bench.sh',

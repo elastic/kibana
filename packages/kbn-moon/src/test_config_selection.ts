@@ -18,7 +18,7 @@
 
 import path from 'node:path';
 
-export type MoonTestKind = 'jest-unit' | 'jest-integration' | 'scout';
+export type MoonTestKind = 'jest-unit' | 'vitest-unit' | 'jest-integration' | 'scout';
 
 export interface MoonTestConfigProject {
   sourceRoot: string;

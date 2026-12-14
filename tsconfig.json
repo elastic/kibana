@@ -6,6 +6,7 @@
   "include": [
     "kibana.d.ts",
     "package.json",
+    "vitest.config.ts",
   ],
   "kbn_references": [
     "@kbn/core",

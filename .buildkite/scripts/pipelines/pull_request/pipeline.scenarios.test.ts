@@ -346,7 +346,10 @@ const SCENARIOS: Scenario[] = [
   { name: 'sync model labels', labels: ['ci:sync-model-labels'] },
   { name: 'workflow oom label', labels: ['ci:workflow-oom-test'] },
   { name: 'cps test', labels: ['ci:cps-test'] },
-  { name: 'benchmarks', labels: ['ci:bench-jest', 'ci:bench-ftr', 'ci:bench-page-load'] },
+  {
+    name: 'benchmarks',
+    labels: ['ci:bench-jest', 'ci:bench-vitest', 'ci:bench-ftr', 'ci:bench-page-load'],
+  },
   { name: 'code quality', labels: ['ci:run-code-quality'] },
   { name: 'fips verification', labels: [FIPS_GH_LABELS[FIPS_VERSION.TWO]] },
   {

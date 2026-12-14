@@ -20,6 +20,7 @@
     "@kbn/core",
     "@kbn/screenshotting-plugin",
     "@kbn/jest",
+    "@kbn/vitest",
     "@kbn/dev-cli-runner",
     "@kbn/dev-cli-errors",
     "@kbn/repo-info",

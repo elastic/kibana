@@ -64,3 +64,21 @@ export const ALWAYS_RUN_JEST_INTEGRATION_CONFIGS = [
   'x-pack/platform/plugins/shared/encrypted_saved_objects/jest.integration.config.js',
   'src/core/packages/core/server/integration_tests/exposed_config_keys/jest.integration.config.js',
 ];
+
+// Changes here skip affected-package filtering for Vitest (full run).
+export const CRITICAL_FILES_VITEST_UNIT_TESTS = [
+  'scripts/vitest.js',
+  'scripts/vitest_all.js',
+  'scripts/moon_vitest.js',
+  'scripts/moon_test_configs.js',
+  'packages/kbn-moon/src/test_config_selection.ts',
+  '.moon/tasks/vitest-unit-tests.yml',
+  'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'tsconfig.json',
+  '.nvmrc',
+  'src/setup_node_env/**/*',
+  'src/platform/packages/shared/kbn-vitest/**/*',
+  'src/platform/packages/private/kbn-scout-reporting/src/reporting/vitest/**/*',
+];

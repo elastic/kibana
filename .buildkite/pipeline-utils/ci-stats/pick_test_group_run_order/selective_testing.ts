@@ -11,6 +11,7 @@ import {
   ALWAYS_RUN_JEST_INTEGRATION_CONFIGS,
   CRITICAL_FILES_JEST_INTEGRATION_TESTS,
   CRITICAL_FILES_JEST_UNIT_TESTS,
+  CRITICAL_FILES_VITEST_UNIT_TESTS,
   filterFilesByPackages,
   filterIgnoredFiles,
   getAffectedPackages,
@@ -69,6 +70,22 @@ export async function resolveSelectiveTestingContext(
 /** Lazily queries Moon so critical-file runs, which ignore the selection, skip the query. */
 export type MoonSelectionQuery = () => MoonTestSelection;
 
+/** Select Vitest unit configs from affected packages and compare Moon selection. */
+export function filterVitestUnitConfigsByAffected(
+  vitestUnitConfigs: string[],
+  context: SelectiveTestingContext,
+  queryMoonSelection?: MoonSelectionQuery
+): string[] {
+  return filterByAffected({
+    label: 'vitest',
+    configs: vitestUnitConfigs,
+    context,
+    criticalFiles: CRITICAL_FILES_VITEST_UNIT_TESTS,
+    alwaysRun: [],
+    queryMoonSelection,
+  });
+}
+
 /** Select Jest unit configs from affected packages and compare Moon selection. */
 export function filterJestUnitConfigsByAffected(
   jestUnitConfigs: string[],
@@ -101,7 +118,7 @@ export function filterJestIntegrationConfigsByAffected(
 }
 
 function filterByAffected(args: {
-  label: 'unit' | 'integration';
+  label: 'unit' | 'vitest' | 'integration';
   configs: string[];
   criticalFiles: string[];
   alwaysRun?: readonly string[];
@@ -137,7 +154,7 @@ function filterByAffected(args: {
 }
 
 function compareMoonSelection(
-  label: 'unit' | 'integration',
+  label: 'unit' | 'vitest' | 'integration',
   configs: string[],
   packageSelected: string[],
   queryMoonSelection: MoonSelectionQuery

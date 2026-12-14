@@ -27,6 +27,7 @@ export { aiInfraGenAiSteps } from './steps/ai_infra_gen_ai.ts';
 export {
   ftrBenchSteps,
   jestBenchSteps,
+  vitestBenchSteps,
   pageLoadBenchSteps,
   warmStartMemoryBenchSteps,
 } from './steps/benchmarks.ts';

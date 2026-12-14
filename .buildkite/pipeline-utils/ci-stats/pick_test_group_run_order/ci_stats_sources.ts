@@ -87,11 +87,18 @@ export function buildCiStatsSources(args: {
  */
 export function buildCiStatsGroups(args: {
   jestUnitConfigs: string[];
+  vitestUnitConfigs?: string[];
   jestIntegrationConfigs: string[];
   ftrManifestEntriesByQueue: Map<string, FTRManifestEntry[]>;
   config: RunOrderConfig;
 }): CiStatsGroup[] {
-  const { jestUnitConfigs, jestIntegrationConfigs, ftrManifestEntriesByQueue, config } = args;
+  const {
+    jestUnitConfigs,
+    vitestUnitConfigs = [],
+    jestIntegrationConfigs,
+    ftrManifestEntriesByQueue,
+    config,
+  } = args;
 
   return [
     {
@@ -101,6 +108,17 @@ export function buildCiStatsGroups(args: {
       tooLongMin: config.jestUnitTooLongMinutes,
       names: jestUnitConfigs,
     },
+    ...(vitestUnitConfigs.length > 0
+      ? [
+          {
+            type: config.vitestUnitType,
+            ...CI_STATS_DEFAULTS.VITEST_UNIT,
+            maxMin: config.vitestUnitMaxMinutes,
+            tooLongMin: config.vitestUnitTooLongMinutes,
+            names: vitestUnitConfigs,
+          },
+        ]
+      : []),
     {
       type: config.integrationType,
       ...CI_STATS_DEFAULTS.JEST_INTEGRATION,

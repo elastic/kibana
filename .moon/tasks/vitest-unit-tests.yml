@@ -1,0 +1,40 @@
+$schema: https://moonrepo.dev/schemas/v2/tasks.json
+
+inheritedBy:
+  tags:
+    - vitest-unit-tests
+
+fileGroups:
+  vitestConfigs:
+    - '**/vitest.config.{ts,mts,js,mjs}'
+    - '!**/__fixtures__/**'
+
+tasks:
+  vitest:
+    command: node
+    tags:
+      - vitest-unit-tests
+    args:
+      - scripts/moon_vitest.js
+      - '@files(vitestConfigs)'
+      - '--'
+    deps:
+      - target: '~:test-source-upstream'
+        cacheStrategy: hash
+      - target: 'vitest-tooling:hash'
+        cacheStrategy: hash
+    inputs:
+      # Docs stay as inputs: some unit tests read their own README or markdown files.
+      - '@group(default)'
+      # Other runners own specs and configs; support files can be shared with Vitest.
+      - '!**/*.spec.{js,mjs,ts,tsx}'
+      - '!test/{functional,ftr}/**/*'
+      - '!test/scout*/**/*playwright.config.ts'
+      - '!test/scout*/**/.meta/**/*'
+      - '!**/integration_tests*/**/*'
+      - '!**/jest.integration.config.{js,cjs,json}'
+      - '!**/jest.config.{js,cjs,json}'
+    options:
+      mergeArgs: append
+      cache: false
+      runFromWorkspaceRoot: true

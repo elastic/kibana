@@ -48,6 +48,7 @@ steps:
       FTR_EXTRA_ARGS: '$FTR_EXTRA_ARGS'
       FTR_TEST_CHANNELS: ci-on-commit
       JEST_UNIT_SCRIPT: '.buildkite/scripts/steps/test/jest.sh'
+      VITEST_UNIT_SCRIPT: '.buildkite/scripts/steps/test/vitest.sh'
       JEST_INTEGRATION_SCRIPT: '.buildkite/scripts/steps/test/jest_integration.sh'
     retry:
       automatic:

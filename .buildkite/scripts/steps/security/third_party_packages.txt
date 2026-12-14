@@ -98,3 +98,7 @@ rrweb-snapshot
 @openfeature/config-cat-core
 @openfeature/config-cat-provider
 @spotify-confidence/openfeature-server-provider-local
+@vitest/coverage-v8
+oxc-parser
+vite
+vitest

@@ -28,6 +28,8 @@ ruleTester.run('@kbn/imports/no_unresolvable_imports', rules.no_unresolvable_imp
     { filename, code: `import Path from 'path';` },
     { filename, code: `import { REPO_ROOT } from '@kbn/repo-info';` },
     { filename, code: `jest.mock('../get_import_resolver');` },
+    { filename, code: `vi.mock('../get_import_resolver');` },
+    { filename, code: `vi.importActual('../get_import_resolver');` },
     { filename, code: 'const helper = require(`../helpers/${name}`);' },
   ],
   invalid: [
@@ -40,6 +42,26 @@ ruleTester.run('@kbn/imports/no_unresolvable_imports', rules.no_unresolvable_imp
       filename,
       code: `const foo = require('@kbn/package-that-does-not-exist');`,
       errors: [{ line: 1, message: 'Unable to resolve import [@kbn/package-that-does-not-exist]' }],
+    },
+    {
+      filename,
+      code: `vi.mock('./vitest_does_not_exist');`,
+      errors: [{ line: 1, message: 'Unable to resolve import [./vitest_does_not_exist]' }],
+    },
+    {
+      filename,
+      code: `vi.doMock('./vitest_does_not_exist');`,
+      errors: [{ line: 1, message: 'Unable to resolve import [./vitest_does_not_exist]' }],
+    },
+    {
+      filename,
+      code: `vi.importActual('@kbn/package-that-does-not-exist');`,
+      errors: [{ line: 1, message: 'Unable to resolve import [@kbn/package-that-does-not-exist]' }],
+    },
+    {
+      filename,
+      code: `vi.importMock('./vitest_does_not_exist');`,
+      errors: [{ line: 1, message: 'Unable to resolve import [./vitest_does_not_exist]' }],
     },
   ],
 });

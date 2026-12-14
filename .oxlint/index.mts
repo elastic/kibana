@@ -20,6 +20,7 @@ import { defineConfig, type OxlintConfig, type OxlintOverride } from 'oxlint';
 import { javascriptOverrides, javascriptRules, kbnConfigRules } from './javascript.mts';
 import { typescriptOverrides, typescriptRules } from './typescript.mts';
 import { jestOverrides, jestRules } from './jest.mts';
+import { vitestOverrides, vitestRules } from './vitest.mts';
 import { reactOverrides, reactRules } from './react.mts';
 import { kibanaOverrides, kibanaRules } from './kibana.mts';
 import { licenseHeaderOverrides } from './license_headers.mts';
@@ -55,6 +56,7 @@ const movedFromEslintOverrides: OxlintOverride[] = [
   ...javascriptOverrides,
   ...typescriptOverrides,
   ...jestOverrides,
+  ...vitestOverrides,
   ...importExtraneousDependenciesOverrides,
   ...teamOverrides,
   ...playwrightReactHooksOverrides,
@@ -70,7 +72,7 @@ const movedFromEslintRuleNames = new Set([
 ]);
 
 export default defineConfig<OxlintConfig>({
-  plugins: ['react', 'typescript', 'import', 'jsx-a11y', 'react-perf', 'node', 'jest', 'unicorn'],
+  plugins: ['react', 'typescript', 'import', 'jsx-a11y', 'react-perf', 'node', 'jest', 'vitest', 'unicorn'],
   jsPlugins: [
     {
       name: '@kbn/eslint',
@@ -135,6 +137,7 @@ export default defineConfig<OxlintConfig>({
     ...kbnConfigRules,
     ...typescriptRules,
     ...jestRules,
+    ...vitestRules,
     ...reactRules,
     ...kibanaRules,
     ...kbnUiRules,

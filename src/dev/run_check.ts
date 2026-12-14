@@ -36,6 +36,7 @@ import {
   type MoonJestResult,
   type JestFailedTest,
 } from '@kbn/jest';
+import { runVitestViaMoon, VITEST_CONFIG_NAMES, type MoonVitestResult } from '@kbn/vitest';
 import { executeTypeCheckValidation } from './type_check_validation_loader';
 
 import { executeOxlintValidation } from './oxlint/run_oxlint_contract';
@@ -151,7 +152,7 @@ const formatHeader = (baseContext: ValidationBaseContext) => {
 
 // ── Jest via Moon ───────────────────────────────────────────────────────────
 
-const TEST_FILE_RE = /\.(?:test|spec)\.(js|mjs|ts|tsx)$/;
+const TEST_FILE_RE = /\.(?:test|spec|vitest)\.(js|mjs|ts|tsx)$/;
 
 const isTestFile = (filePath: string) => TEST_FILE_RE.test(filePath);
 
@@ -164,10 +165,39 @@ const findJestUnitConfig = (filePath: string): string | undefined => {
   }
   let dir = Path.dirname(Path.resolve(REPO_ROOT, filePath));
   while (true) {
-    if (existsSync(Path.join(dir, 'jest.integration.config.js')) || dirHasPlaywrightConfig(dir)) {
+    if (
+      existsSync(Path.join(dir, 'jest.integration.config.js')) ||
+      dirHasPlaywrightConfig(dir) ||
+      VITEST_CONFIG_NAMES.some((name) => existsSync(Path.join(dir, name)))
+    ) {
       return undefined;
     }
     for (const configName of JEST_CONFIG_NAMES) {
+      if (existsSync(Path.join(dir, configName))) {
+        return Path.relative(REPO_ROOT, Path.join(dir, configName));
+      }
+    }
+    if (dir === REPO_ROOT || dir === Path.dirname(dir)) break;
+    dir = Path.dirname(dir);
+  }
+  return undefined;
+};
+
+/** Walk up from a test file to find the nearest vitest config, stopping at Jest or Scout configs. */
+const findVitestUnitConfig = (filePath: string): string | undefined => {
+  if (/(?:^|\/)integration_tests\//.test(filePath)) {
+    return undefined;
+  }
+  let dir = Path.dirname(Path.resolve(REPO_ROOT, filePath));
+  while (true) {
+    if (
+      existsSync(Path.join(dir, 'jest.integration.config.js')) ||
+      dirHasPlaywrightConfig(dir) ||
+      JEST_CONFIG_NAMES.some((name) => existsSync(Path.join(dir, name)))
+    ) {
+      return undefined;
+    }
+    for (const configName of VITEST_CONFIG_NAMES) {
       if (existsSync(Path.join(dir, configName))) {
         return Path.relative(REPO_ROOT, Path.join(dir, configName));
       }
@@ -253,6 +283,34 @@ const runJestTestsDirectly = async (
 
   const output = [result.stdout, result.stderr].filter(Boolean).join('\n');
   const testsMatch = output.match(/Tests:\s+.*?(\d+) total/);
+  const testCount = testsMatch ? parseInt(testsMatch[1], 10) : 0;
+
+  return {
+    testCount,
+    passed: result.exitCode === 0,
+    output,
+  };
+};
+
+const runVitestTestsDirectly = async (
+  configRelPath: string,
+  testFiles: string[]
+): Promise<{ testCount: number; passed: boolean; output: string }> => {
+  const execa = (await import('execa')).default;
+  const absolutePaths = testFiles.map((f) => Path.resolve(REPO_ROOT, f));
+
+  const result = await execa(
+    process.execPath,
+    ['scripts/vitest.js', '--config', configRelPath, ...absolutePaths],
+    {
+      cwd: REPO_ROOT,
+      reject: false,
+      env: { ...process.env, CI_STATS_DISABLED: 'true' },
+    }
+  );
+
+  const output = [result.stdout, result.stderr].filter(Boolean).join('\n');
+  const testsMatch = stripAnsi(output).match(/Tests\s+.*?\((\d+)\)/);
   const testCount = testsMatch ? parseInt(testsMatch[1], 10) : 0;
 
   return {
@@ -480,6 +538,11 @@ run(
         jestProgress.writeResult(line('jest', '—', 'no changed files', jestProgress.elapsed()));
       } else if (
         changedFiles.every(isTestFile) &&
+        changedFiles.every((f) => !findJestUnitConfig(f) && Boolean(findVitestUnitConfig(f)))
+      ) {
+        jestProgress.writeResult(line('jest', '—', 'no affected configs', jestProgress.elapsed()));
+      } else if (
+        changedFiles.every(isTestFile) &&
         (() => {
           // Fast path only safe when all test files share exactly one jest unit config.
           // findJestUnitConfig returns undefined for integration and Scout test files.
@@ -639,6 +702,142 @@ run(
           }
         } catch (error) {
           jestProgress.writeResult(line('jest', '✗', 'failed', jestProgress.elapsed()));
+          errors.push(error instanceof Error ? error : new Error(String(error)));
+        }
+      }
+    }
+
+    // ── vitest ─────────────────────────────────────────────────────────
+
+    {
+      const vitestProgress = startProgress('vitest');
+
+      if (isSkipOrFull) {
+        vitestProgress.writeResult(
+          line('vitest', '—', 'skipped (use scripts/vitest directly)', vitestProgress.elapsed())
+        );
+      } else if (changedFiles.length === 0) {
+        vitestProgress.writeResult(
+          line('vitest', '—', 'no changed files', vitestProgress.elapsed())
+        );
+      } else if (
+        changedFiles.every(isTestFile) &&
+        changedFiles.every((f) => !findVitestUnitConfig(f) && Boolean(findJestUnitConfig(f)))
+      ) {
+        vitestProgress.writeResult(
+          line('vitest', '—', 'no affected configs', vitestProgress.elapsed())
+        );
+      } else if (
+        changedFiles.every(isTestFile) &&
+        (() => {
+          const vitestConfigs = new Set(changedFiles.map(findVitestUnitConfig).filter(Boolean));
+          return vitestConfigs.size === 1;
+        })()
+      ) {
+        try {
+          const vitestFiles = changedFiles.filter((f) => findVitestUnitConfig(f));
+          const vitestConfig = findVitestUnitConfig(vitestFiles[0])!;
+          const result = await runVitestTestsDirectly(vitestConfig, vitestFiles);
+          if (result.passed) {
+            const tests = result.testCount > 0 ? ` · ${result.testCount} tests` : '';
+            vitestProgress.writeResult(
+              line(
+                'vitest',
+                '✓',
+                `${vitestFiles.length} test files${tests}`,
+                vitestProgress.elapsed()
+              )
+            );
+          } else {
+            vitestProgress.writeResult(line('vitest', '✗', 'failed', vitestProgress.elapsed()));
+            writeln('');
+            const excerpt = result.output.split('\n').slice(-15);
+            for (const l of excerpt) writeln(`    ${l}`);
+            writeln(`    $ node scripts/vitest --config ${vitestConfig} ${vitestFiles.join(' ')}`);
+            writeln('');
+            errors.push(new Error('vitest failed'));
+          }
+        } catch (error) {
+          vitestProgress.writeResult(line('vitest', '✗', 'failed', vitestProgress.elapsed()));
+          errors.push(error instanceof Error ? error : new Error(String(error)));
+        }
+      } else {
+        try {
+          const downstream =
+            baseContext.mode === 'contract' ? baseContext.contract.downstream : 'none';
+          const result = await runVitestViaMoon({
+            changedFiles,
+            verbose,
+            downstream,
+            onProgress: (progress) => {
+              vitestProgress.setDetail(`[${progress.completedCount} complete]`);
+            },
+          });
+
+          const formatVitestSummary = (r: MoonVitestResult) => {
+            const ran = r.taskCount - r.cachedCount;
+            const parts = [];
+            if (ran > 0) parts.push(`${pluralize(ran, 'config')} ran`);
+            if (r.cachedCount > 0) parts.push(`${pluralize(r.cachedCount, 'config')} cached`);
+            if (r.totalTests > 0) parts.push(pluralize(r.totalTests, 'test'));
+            return parts.join(', ');
+          };
+
+          if (!result || (result.taskCount === 0 && result.exitCode === 0)) {
+            vitestProgress.writeResult(
+              line('vitest', '—', 'no affected configs', vitestProgress.elapsed())
+            );
+          } else if (result.taskCount === 0) {
+            vitestProgress.writeResult(line('vitest', '✗', 'failed', vitestProgress.elapsed()));
+            writeln('');
+            for (const excerptLine of result.failureExcerpt ?? []) {
+              writeln(`    ${excerptLine}`);
+            }
+            writeln('    $ node scripts/vitest --profile quick');
+            writeln('');
+            errors.push(new Error('vitest failed'));
+          } else if (result.failed.length > 0) {
+            vitestProgress.writeResult(
+              line(
+                'vitest',
+                '✗',
+                `${pluralize(result.failed.length, 'config')} failed, ${formatVitestSummary(result)}`,
+                vitestProgress.elapsed()
+              )
+            );
+            writeln('');
+            for (const task of result.failed) {
+              for (const f of task.failedTests) {
+                writeln(`    FAIL ${f.file || task.project}`);
+                writeln(`      ● ${f.name}`);
+                if (f.message) {
+                  for (const msgLine of stripAnsi(f.message).split('\n').slice(0, 8)) {
+                    writeln(`        ${msgLine}`);
+                  }
+                }
+                writeln('');
+              }
+              const vitestCmd = task.configPath
+                ? `node scripts/vitest --config ${task.configPath}`
+                : 'node scripts/vitest';
+              writeln(`    $ ${vitestCmd}`);
+              writeln('');
+            }
+            if (result.logPath) {
+              writeln(`    full Vitest output: ${result.logPath}`);
+              writeln('');
+            }
+            errors.push(new Error('vitest failed'));
+          } else {
+            vitestProgress.writeResult(
+              line('vitest', '✓', formatVitestSummary(result), vitestProgress.elapsed())
+            );
+          }
+          if (result?.verboseDetail) {
+            writeln(`         ${result.verboseDetail}`);
+          }
+        } catch (error) {
+          vitestProgress.writeResult(line('vitest', '✗', 'failed', vitestProgress.elapsed()));
           errors.push(error instanceof Error ? error : new Error(String(error)));
         }
       }
