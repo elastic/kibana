@@ -10,6 +10,8 @@ paths:
       x-state: Technical Preview; added in 9.7.0
       operationId: BulkCreateAlertNotes
       summary: Add notes to many alerts
+      tags:
+        - access:securitySolution
       description: |
         Creates one independent note on each alert. Send either `notes`, or `query` with `note`, not both.
         Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
