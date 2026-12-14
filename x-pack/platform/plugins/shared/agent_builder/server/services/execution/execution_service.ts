@@ -1125,10 +1125,10 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     const resolvedConversation = await getConversation({
       agentId: requestedAgentId,
       conversationId: resolved.conversationId,
-      autoCreateConversationWithId: resolvedParams.autoCreateConversationWithId,
+      autoCreateConversationWithId: validatedParams.autoCreateConversationWithId,
       conversationClient,
-      accessControl: resolvedParams.accessControl,
-      readOnly: resolvedParams.readOnly,
+      accessControl: validatedParams.accessControl,
+      readOnly: validatedParams.readOnly,
       origin: origin ? { external_conversation_id: origin.external_conversation_id } : undefined,
       subagentCreation: validatedParams.subagentCreation,
     });
@@ -1141,7 +1141,8 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     // An auto request on a conversation that already has its agent continues with that agent.
     const resolvedParams = {
       ...validatedParams,
-      agentId: requestedAgentId === agentBuilderAutoAgentId ? conversation.agent_id : requestedAgentId,
+      agentId:
+        requestedAgentId === agentBuilderAutoAgentId ? conversation.agent_id : requestedAgentId,
     };
 
     return {
