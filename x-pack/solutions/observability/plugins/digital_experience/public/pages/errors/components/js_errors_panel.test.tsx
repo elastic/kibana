@@ -16,20 +16,33 @@ import { JsErrorsPanel } from './js_errors_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
 
+// The chart draws on a canvas, which jsdom has none of: its data is what the panel decides.
+jest.mock('./error_histogram', () => ({
+  ErrorHistogram: ({ histogram }: { histogram: number[] }) => (
+    <div data-test-subj="digitalExperienceErrorHistogram">{histogram.join(',')}</div>
+  ),
+}));
+
+const HISTOGRAM_RANGE = { start: '2021-01-18T12:00:00.000Z', end: '2021-01-18T13:00:00.000Z' };
+
 const ERRORS: JsErrorGroup[] = [
   {
+    fingerprint: 'fingerprint-type-error',
     type: 'TypeError',
     stacktrace: 'TypeError: x is undefined\n    at app.js:1:1',
     message: 'x is undefined',
     count: 2,
     lastSeen: '2021-01-18T12:30:00.000Z',
+    histogram: [0, 1, 1, 0],
   },
   {
+    fingerprint: 'fingerprint-range-error',
     type: 'RangeError',
     stacktrace: null,
     message: 'too deep',
     count: 1,
     lastSeen: null,
+    histogram: [0, 0, 0, 1],
   },
 ];
 
@@ -44,7 +57,7 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => {
 const renderPanel = (
   errors = ERRORS,
   isLoading = false,
-  compact: { maxRows?: number; viewAllHref?: string } = {}
+  compact: { maxRows?: number; viewAllHref?: string; histogramRange?: typeof HISTOGRAM_RANGE } = {}
 ) => {
   return render(<JsErrorsPanel errors={errors} isLoading={isLoading} {...compact} />, {
     wrapper: Wrapper,
@@ -71,6 +84,24 @@ describe('JsErrorsPanel', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
+  it("shows each group's occurrences over time when it knows the time range", () => {
+    renderPanel(ERRORS, false, { histogramRange: HISTOGRAM_RANGE });
+
+    expect(screen.getByText('Over time')).toBeInTheDocument();
+    expect(
+      screen.getAllByTestId('digitalExperienceErrorHistogram').map(({ textContent }) => textContent)
+    ).toEqual(['0,1,1,0', '0,0,0,1']);
+  });
+
+  it('has no histogram without the time range, or in the compact list', () => {
+    const { unmount } = renderPanel();
+    expect(screen.queryByTestId('digitalExperienceErrorHistogram')).not.toBeInTheDocument();
+    unmount();
+
+    renderPanel(ERRORS, false, { maxRows: 1, histogramRange: HISTOGRAM_RANGE });
+    expect(screen.queryByTestId('digitalExperienceErrorHistogram')).not.toBeInTheDocument();
+  });
+
   it('opens the stack trace of an error group in a flyout', () => {
     renderPanel();
 
@@ -79,6 +110,24 @@ describe('JsErrorsPanel', () => {
     expect(screen.getByTestId('digitalExperienceErrorFlyout')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceErrorStacktrace')).toHaveTextContent(
       'at app.js:1:1'
+    );
+  });
+
+  it('opens the group that was clicked when two groups share a type', () => {
+    renderPanel([
+      ERRORS[0],
+      {
+        ...ERRORS[0],
+        fingerprint: 'fingerprint-other-frames',
+        stacktrace: 'TypeError: y is null\n    at other.js:2:2',
+        count: 1,
+      },
+    ]);
+
+    fireEvent.click(screen.getAllByTestId('digitalExperienceError')[1]);
+
+    expect(screen.getByTestId('digitalExperienceErrorStacktrace')).toHaveTextContent(
+      'at other.js:2:2'
     );
   });
 
@@ -107,7 +156,12 @@ describe('JsErrorsPanel', () => {
 
   it('pages through the groups and says when less frequent ones were left out', () => {
     const groups = Array.from({ length: 12 }, (_, index) => {
-      return { ...ERRORS[0], type: `Error${index}`, count: 12 - index };
+      return {
+        ...ERRORS[0],
+        fingerprint: `fingerprint-${index}`,
+        type: `Error${index}`,
+        count: 12 - index,
+      };
     });
     render(<JsErrorsPanel errors={groups} hasMoreErrors isLoading={false} />, { wrapper: Wrapper });
 
@@ -120,7 +174,9 @@ describe('JsErrorsPanel', () => {
 
     openError('RangeError');
 
-    expect(screen.getByText('These errors have no stack trace')).toBeInTheDocument();
+    expect(
+      screen.getByText('These errors have no stack trace, so they are grouped by type and message')
+    ).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceErrorStacktrace')).not.toBeInTheDocument();
   });
 

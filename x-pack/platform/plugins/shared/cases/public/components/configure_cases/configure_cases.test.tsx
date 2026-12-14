@@ -695,7 +695,9 @@ describe('ConfigureCases', () => {
       await expandIpv4();
 
       expect(screen.getByTestId(`observable-type-path-switch-${ipv4Key}-source.ip`)).toBeEnabled();
-      expect(screen.getByTestId(`observable-type-path-input-${ipv4Key}`)).toBeEnabled();
+      expect(
+        within(screen.getByTestId(`observable-type-path-input-${ipv4Key}`)).getByRole('combobox')
+      ).toBeEnabled();
     });
 
     it('disables the fields until the configuration has been fetched', async () => {
@@ -711,7 +713,9 @@ describe('ConfigureCases', () => {
       await expandIpv4();
 
       expect(screen.getByTestId(`observable-type-path-switch-${ipv4Key}-source.ip`)).toBeDisabled();
-      expect(screen.getByTestId(`observable-type-path-input-${ipv4Key}`)).toBeDisabled();
+      expect(
+        within(screen.getByTestId(`observable-type-path-input-${ipv4Key}`)).getByRole('combobox')
+      ).toBeDisabled();
     });
 
     it('disables the fields when the configuration GET fails', async () => {
@@ -727,7 +731,9 @@ describe('ConfigureCases', () => {
       await expandIpv4();
 
       expect(screen.getByTestId(`observable-type-path-switch-${ipv4Key}-source.ip`)).toBeDisabled();
-      expect(screen.getByTestId(`observable-type-path-input-${ipv4Key}`)).toBeDisabled();
+      expect(
+        within(screen.getByTestId(`observable-type-path-input-${ipv4Key}`)).getByRole('combobox')
+      ).toBeDisabled();
     });
 
     it('saves the whole settings list when the user turns a field off', async () => {
