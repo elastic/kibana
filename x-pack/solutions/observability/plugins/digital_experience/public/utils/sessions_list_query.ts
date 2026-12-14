@@ -134,7 +134,7 @@ const pageSizeRt = t.union([
 export const SESSIONS_PAGE_SIZES = pageSizeRt.types.map(({ value }) => value);
 
 /**
- * The sessions list's state in the URL. The router removes an invalid value (see `routes.tsx`),
+ * The sessions list's state in the URL. `SessionsQueryRedirect` removes invalid values,
  * e.g. an empty filter, a page past the API's last one or a page size the table doesn't offer.
  */
 export const sessionsListQueryRt = t.partial({

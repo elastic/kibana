@@ -59,6 +59,14 @@ import type {
   ReviewRuleUpgradeResponse,
 } from './detection_engine/prebuilt_rules/review_rule_upgrade/review_rule_upgrade_route.gen';
 import type {
+  DeleteGapAutoFillSchedulerResponse,
+  GetGapAutoFillSchedulerResponse,
+  PatchGapAutoFillSchedulerRequestBodyInput,
+  PatchGapAutoFillSchedulerResponse,
+  UpsertGapAutoFillSchedulerRequestBodyInput,
+  UpsertGapAutoFillSchedulerResponse,
+} from './detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
+import type {
   PerformRulesBulkActionRequestQueryInput,
   PerformRulesBulkActionRequestBodyInput,
   PerformRulesBulkActionResponse,
@@ -1227,6 +1235,26 @@ Delete an entity source configuration.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async deleteGapAutoFillScheduler() {
+    this.log.info(`${new Date().toISOString()} Calling API DeleteGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<DeleteGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'DELETE',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * **Deprecated in 9.4.0.** Deletes the Privilege Monitoring Engine and optionally removes all associated privileged user data.
    */
   async deleteMonitoringEngine(props: DeleteMonitoringEngineProps) {
@@ -2032,6 +2060,29 @@ Get an entity source configuration by ID.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Retrieve the gap auto fill scheduler of the current Kibana space.
+
+There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
+backfills for execution gaps detected on Security Solution detection rules.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async getGapAutoFillScheduler() {
+    this.log.info(`${new Date().toISOString()} Calling API GetGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<GetGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
     * Returns Security Timeline notes as saved objects.
 
 **Query modes (mutually exclusive branches on the server):**
@@ -2664,6 +2715,45 @@ Returns a list of all privileged users currently being monitored. Supports optio
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
         },
         method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Update the settings sent in the request body and keep every other setting of the gap auto
+fill scheduler of the current Kibana space as it is. So `{ "enabled": false }` disables a
+customized scheduler without resetting it, and a request that sets one parameter changes
+only that parameter. At least one parameter must be sent. The scheduler must already
+exist: create it with `PUT`.
+
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+feature; the `Trigger manual rule runs` privilege is not required.
+
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written back to their Security
+Solution values on every request; sending them, or any other property, including the
+read-only fields of a `GET` response, is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async patchGapAutoFillScheduler(props: PatchGapAutoFillSchedulerProps) {
+    this.log.info(`${new Date().toISOString()} Calling API PatchGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<PatchGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'PATCH',
+        body: props.body,
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -3883,6 +3973,47 @@ Each row will match up to 10,000 entities.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Create the gap auto fill scheduler of the current Kibana space, or replace it if it already exists.
+
+The request body is the scheduler's complete configuration: every omitted parameter takes its
+Security Solution default, whether the scheduler is being created or already exists, so
+`{ "enabled": false }` disables the scheduler and resets its other settings to the defaults.
+To change some settings of an existing scheduler and keep the rest, use `PATCH`. Only
+`enabled` is required.
+
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+feature; the `Trigger manual rule runs` privilege is not required.
+
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written to their Security Solution
+values on every request; sending them, or any other property, including the read-only
+fields of a `GET` response, is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async upsertGapAutoFillScheduler(props: UpsertGapAutoFillSchedulerProps) {
+    this.log.info(`${new Date().toISOString()} Calling API UpsertGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<UpsertGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'PUT',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Creates or updates resources for an existing SIEM rules migration
    */
   async upsertRuleMigrationResources(props: UpsertRuleMigrationResourcesProps) {
@@ -4216,6 +4347,9 @@ export interface ListWatchlistEntitySourcesProps {
   query: ListWatchlistEntitySourcesRequestQueryInput;
   params: ListWatchlistEntitySourcesRequestParamsInput;
 }
+export interface PatchGapAutoFillSchedulerProps {
+  body: PatchGapAutoFillSchedulerRequestBodyInput;
+}
 export interface PatchRuleProps {
   body: PatchRuleRequestBodyInput;
 }
@@ -4408,6 +4542,9 @@ export interface UploadWatchlistCsvProps {
 export interface UpsertDashboardMigrationResourcesProps {
   params: UpsertDashboardMigrationResourcesRequestParamsInput;
   body: UpsertDashboardMigrationResourcesRequestBodyInput;
+}
+export interface UpsertGapAutoFillSchedulerProps {
+  body: UpsertGapAutoFillSchedulerRequestBodyInput;
 }
 export interface UpsertRuleMigrationResourcesProps {
   params: UpsertRuleMigrationResourcesRequestParamsInput;
