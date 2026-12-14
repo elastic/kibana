@@ -17,7 +17,7 @@ import {
   EuiModalHeaderTitle,
 } from '@elastic/eui';
 import type { FunctionComponent } from 'react';
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import useAsyncFn from 'react-use/lib/useAsyncFn';
 import useObservable from 'react-use/lib/useObservable';
 import type { Observable } from 'rxjs';
@@ -27,70 +27,9 @@ import { FormattedMessage, FormattedRelativeTime } from '@kbn/i18n-react';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 
 import type { SessionState } from './session_timeout';
-import {
-  getLogoutAt,
-  getTimeLeft,
-  useSessionExpirationReminder,
-} from './use_session_expiration_reminder';
+import { getTimeLeft, useSessionExpirationAnnouncement } from './use_session_expiration_reminder';
 import type { StartServices } from '..';
 import { SESSION_GRACE_PERIOD_MS } from '../../common/constants';
-
-/**
- * Delay before the opening announcement. VoiceOver drops a live region update that lands while it
- * reads the newly focused button, so we wait for the focus change first, as core does for toasts.
- */
-const OPENING_ANNOUNCEMENT_DELAY_MS = 500;
-
-/**
- * Returns the seconds before logout to announce, or `undefined` while there is nothing to announce.
- */
-const useSessionExpirationAnnouncement = (state: SessionState | undefined): number | undefined => {
-  const [secondsLeft, setSecondsLeft] = useState<number>();
-  const reminder = useSessionExpirationReminder(state);
-
-  // Read at announcement time, so later session state updates (e.g. a refresh broadcast from
-  // another tab) do not announce the warning again.
-  const logoutAtRef = useRef(getLogoutAt(state));
-  logoutAtRef.current = getLogoutAt(state);
-
-  // Announces the warning when the modal opens, and again whenever the tab becomes visible, since
-  // screen readers ignore announcements in a hidden tab.
-  useEffect(() => {
-    let timer: number | undefined;
-
-    const scheduleAnnouncement = () => {
-      window.clearTimeout(timer);
-      setSecondsLeft(undefined);
-
-      if (document.visibilityState === 'hidden') {
-        return;
-      }
-
-      timer = window.setTimeout(() => {
-        const logoutAt = logoutAtRef.current;
-        if (logoutAt !== undefined) {
-          setSecondsLeft((logoutAt - Date.now()) / 1000);
-        }
-      }, OPENING_ANNOUNCEMENT_DELAY_MS);
-    };
-
-    scheduleAnnouncement();
-    document.addEventListener('visibilitychange', scheduleAnnouncement);
-
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', scheduleAnnouncement);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (reminder) {
-      setSecondsLeft(reminder);
-    }
-  }, [reminder]);
-
-  return secondsLeft;
-};
 
 export interface SessionExpirationModalProps {
   sessionState$: Observable<SessionState>;
@@ -105,7 +44,9 @@ export const SessionExpirationModal: FunctionComponent<SessionExpirationModalPro
 }) => {
   const state = useObservable(sessionState$);
   const [{ loading }, extend] = useAsyncFn(onExtend);
-  const announcedSecondsLeft = useSessionExpirationAnnouncement(state);
+  const announcedSecondsLeft = useSessionExpirationAnnouncement(state, {
+    announceOnOpen: true,
+  });
 
   if (!state || !state.expiresInMs) {
     return null;

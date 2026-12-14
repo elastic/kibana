@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { SessionState } from './session_timeout';
 import { SESSION_GRACE_PERIOD_MS } from '../../common/constants';
@@ -16,6 +16,13 @@ import { SESSION_GRACE_PERIOD_MS } from '../../common/constants';
 export const SESSION_EXPIRATION_REMINDERS_S = [60, 15] as const;
 
 export type SessionExpirationReminder = (typeof SESSION_EXPIRATION_REMINDERS_S)[number];
+
+/**
+ * Delay before announcing the warning when it opens or the tab becomes visible. VoiceOver drops a
+ * live region update that lands while it reads the newly focused element, so we wait for the focus
+ * change first, as core does for toasts.
+ */
+export const SESSION_EXPIRATION_ANNOUNCEMENT_DELAY_MS = 500;
 
 /**
  * Returns when the session will be logged out, in epoch milliseconds, matching the logout timer in `SessionTimeout`.
@@ -57,6 +64,64 @@ export const useSessionExpirationReminder = (
   }, [logoutAt]);
 
   return reminder;
+};
+
+/**
+ * Returns the seconds before logout to announce, or `undefined` while there is nothing to announce:
+ * the time left when the warning opens (if `announceOnOpen`) and whenever the tab becomes visible,
+ * and the reminders.
+ */
+export const useSessionExpirationAnnouncement = (
+  state: SessionState | undefined,
+  { announceOnOpen }: { announceOnOpen: boolean }
+): number | undefined => {
+  const [secondsLeft, setSecondsLeft] = useState<number>();
+  const reminder = useSessionExpirationReminder(state);
+
+  // Read at announcement time, so later session state updates (e.g. a refresh broadcast from
+  // another tab) do not announce the warning again.
+  const logoutAtRef = useRef(getLogoutAt(state));
+  logoutAtRef.current = getLogoutAt(state);
+
+  // Screen readers ignore announcements in a hidden tab, so reminders that were due while it was
+  // hidden are lost. We announce the time left again when it becomes visible.
+  useEffect(() => {
+    let timer: number | undefined;
+
+    const scheduleAnnouncement = () => {
+      window.clearTimeout(timer);
+      setSecondsLeft(undefined);
+
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+
+      timer = window.setTimeout(() => {
+        const logoutAt = logoutAtRef.current;
+        if (logoutAt !== undefined) {
+          setSecondsLeft((logoutAt - Date.now()) / 1000);
+        }
+      }, SESSION_EXPIRATION_ANNOUNCEMENT_DELAY_MS);
+    };
+
+    if (announceOnOpen) {
+      scheduleAnnouncement();
+    }
+    document.addEventListener('visibilitychange', scheduleAnnouncement);
+
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', scheduleAnnouncement);
+    };
+  }, [announceOnOpen]);
+
+  useEffect(() => {
+    if (reminder) {
+      setSecondsLeft(reminder);
+    }
+  }, [reminder]);
+
+  return secondsLeft;
 };
 
 /**

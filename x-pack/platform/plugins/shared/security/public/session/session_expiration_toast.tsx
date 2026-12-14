@@ -16,7 +16,7 @@ import { FormattedMessage, FormattedRelativeTime } from '@kbn/i18n-react';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 
 import type { SessionState } from './session_timeout';
-import { getTimeLeft, useSessionExpirationReminder } from './use_session_expiration_reminder';
+import { getTimeLeft, useSessionExpirationAnnouncement } from './use_session_expiration_reminder';
 import type { StartServices } from '..';
 import { SESSION_GRACE_PERIOD_MS } from '../../common/constants';
 
@@ -32,15 +32,16 @@ export const SessionExpirationToast: FunctionComponent<SessionExpirationToastPro
   notifyScreenReader,
 }) => {
   const state = useObservable(sessionState$);
-  const reminder = useSessionExpirationReminder(state);
+  // Core announces the toast once when it appears, but not the countdown, so we only add the
+  // reminders and the announcement when the tab becomes visible.
+  const secondsLeft = useSessionExpirationAnnouncement(state, { announceOnOpen: false });
 
-  // Core announces the toast once when it appears, but not the countdown, so we add reminders.
   useEffect(() => {
-    if (!reminder) {
+    if (secondsLeft === undefined) {
       return;
     }
 
-    const { unit, count } = getTimeLeft(reminder);
+    const { unit, count } = getTimeLeft(secondsLeft);
     notifyScreenReader(
       i18n.translate('xpack.security.sessionExpirationToast.reminder', {
         defaultMessage:
@@ -49,7 +50,7 @@ export const SessionExpirationToast: FunctionComponent<SessionExpirationToastPro
       }),
       { key: 'sessionExpirationReminder' }
     );
-  }, [notifyScreenReader, reminder]);
+  }, [notifyScreenReader, secondsLeft]);
 
   if (!state || !state.expiresInMs) {
     return null;
