@@ -72959,6 +72959,7 @@ paths:
       summary: Sync saved objects in the default space
       tags:
         - ml
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
