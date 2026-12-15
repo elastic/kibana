@@ -21,8 +21,8 @@ interface WithSampleRequests {
  * The requests with the backend spans of the trace of each sample request counted, so the Network
  * tab can say whether a trace leads anywhere. The count is on top of the requests: if it can't be
  * made (no read access to the APM indices, or a failed search), the requests come back as they are,
- * with their spans not counted, and the tab is not lost. A sample read from a remote cluster's
- * rollup is looked for in that cluster's backend indices, and its Discover destination is there.
+ * with their spans not counted, and the tab is not lost. A sample read from a remote cluster is
+ * looked for in that cluster's backend indices, and its Discover destination is there.
  */
 export const withBackendSpans = async <TGroup extends WithSampleRequests = HttpRequestGroup>(
   requests: TGroup[],
@@ -46,7 +46,7 @@ export const withBackendSpans = async <TGroup extends WithSampleRequests = HttpR
   const samples = requests.flatMap(({ slowestRequest, slowestFailedRequest }) => {
     return [slowestRequest, slowestFailedRequest].flatMap((request) => (request ? [request] : []));
   });
-  // Each cluster's traces are looked for in its own indices: a remote rollup's request was traced
+  // Each cluster's traces are looked for in its own indices: a remote cluster's request was traced
   // there, and this cluster's indices would say it has no backend spans.
   const clusters = [...new Set(samples.map(({ cluster }) => cluster ?? ''))];
   const tracesByCluster = new Map(
