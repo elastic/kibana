@@ -9,42 +9,49 @@
 
 import { useState } from 'react';
 
-import { textToTimeRange } from '../parse';
-import type { TimeRange, TimeRangeTransformOptions } from '../types';
+import { resolveDateLimits, textToTimeRange } from '../parse';
+import type { ResolvedDateLimits, TimeRange, TimeRangeTransformOptions } from '../types';
 
 interface Resolution {
   text: string;
   transformOptions: TimeRangeTransformOptions;
   resolveKey: string;
   timeRange: TimeRange;
+  dateLimits: ResolvedDateLimits;
 }
 
 const resolve = (
   text: string,
   transformOptions: TimeRangeTransformOptions,
   resolveKey: string
-): Resolution => ({
-  text,
-  transformOptions,
-  resolveKey,
-  timeRange: textToTimeRange(text, transformOptions),
-});
+): Resolution => {
+  // One clock reading for both, so a bound that sits on a limit equals it exactly
+  const now = new Date();
+  return {
+    text,
+    transformOptions,
+    resolveKey,
+    timeRange: textToTimeRange(text, transformOptions, now),
+    dateLimits: resolveDateLimits(transformOptions, now),
+  };
+};
 
 /**
- * Parses `text` into a `TimeRange`, re-resolving it whenever `text`, `transformOptions` or
- * `resolveKey` change.
+ * Parses `text` into a `TimeRange` and resolves the `minDate` / `maxDate` limits from
+ * `transformOptions`, re-resolving both whenever `text`, `transformOptions` or `resolveKey`
+ * change.
  *
- * Relative bounds (e.g. `now-15m`) resolve against the clock, so a range parsed from unchanged
- * text goes stale over time. `resolveKey` lets the caller force a re-resolution (e.g. after a
- * refresh). Because `textToTimeRange` is impure (reads the clock), the last resolution is kept
- * in state and replaced during render when any input changes — React's adjust-state-while-
+ * Relative bounds (e.g. `now-15m`) and limits (e.g. `now-3d`) resolve against the clock, so
+ * they go stale over time. `resolveKey` lets the caller force a re-resolution (e.g. after a
+ * refresh). Because resolving is impure (reads the clock), the last resolution is kept in
+ * state and replaced during render when any input changes — React's adjust-state-while-
  * rendering pattern — rather than caching an impure result in `useMemo`.
  */
 export function useResolvedTimeRange(
   text: string,
   transformOptions: TimeRangeTransformOptions,
   resolveKey: string
-): TimeRange {
+): Pick<Resolution, 'timeRange' | 'dateLimits'> {
   const [resolution, setResolution] = useState(() => resolve(text, transformOptions, resolveKey));
 
   if (
@@ -54,8 +61,8 @@ export function useResolvedTimeRange(
   ) {
     const nextResolution = resolve(text, transformOptions, resolveKey);
     setResolution(nextResolution);
-    return nextResolution.timeRange;
+    return nextResolution;
   }
 
-  return resolution.timeRange;
+  return resolution;
 }

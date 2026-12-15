@@ -108,6 +108,17 @@ export interface TimeRangeTransformOptions {
    * @default `i18n.getLocale()`
    */
   locale?: string;
+  /**
+   * Earliest instant a range may start at, as datemath (e.g. `now-30d`) or an
+   * ISO date. A range starting earlier is invalid (`beforeMinDate`).
+   */
+  minDate?: DateString;
+  /**
+   * Latest instant a range may end at, as datemath (e.g. `now`) or an ISO
+   * date. Datemath rounds up, like a range end. A range ending later is
+   * invalid (`afterMaxDate`).
+   */
+  maxDate?: DateString;
 }
 
 /**
@@ -115,11 +126,31 @@ export interface TimeRangeTransformOptions {
  * `inputDateFormats` and `roundRelativeTime`: those only shape parsing, and
  * the button, presets list, and tooltip must never pick up a consumer's input
  * format (the part-level display parser only understands the built-in one).
+ * Also excludes `minDate` and `maxDate`, which only decide validity.
  */
 export type TimeRangeFormatOptions = Omit<
   TimeRangeTransformOptions,
-  'inputDateFormats' | 'roundRelativeTime'
+  'inputDateFormats' | 'roundRelativeTime' | 'minDate' | 'maxDate'
 >;
+
+/** The `minDate` and `maxDate` limits resolved to dates. A limit that is not set or doesn't parse is `undefined`. */
+export interface ResolvedDateLimits {
+  minDate?: Date;
+  maxDate?: Date;
+}
+
+/**
+ * Why a time range is invalid:
+ * - `'unparsable'`: the text isn't a time range.
+ * - `'startAfterEnd'`: the start is later than the end.
+ * - `'beforeMinDate'`: the start is earlier than `minDate`.
+ * - `'afterMaxDate'`: the end is later than `maxDate`.
+ */
+export type TimeRangeInvalidReason =
+  | 'unparsable'
+  | 'startAfterEnd'
+  | 'beforeMinDate'
+  | 'afterMaxDate';
 
 /** Time unit for the auto-refresh interval. */
 export type AutoRefreshIntervalUnit = 's' | 'm' | 'h';
@@ -179,6 +210,8 @@ export interface TimeRange {
   type: [DateType, DateType];
   isNaturalLanguage: boolean;
   isInvalid: boolean;
+  /** Why the range is invalid. Set only when `isInvalid` is true. */
+  invalidReason?: TimeRangeInvalidReason;
   /** Non-null only when the start bound is RELATIVE */
   startOffset: DateOffset | null;
   /** Non-null only when the end bound is RELATIVE */

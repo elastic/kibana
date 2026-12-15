@@ -13,6 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 
 import { DateRangePicker, type DateRangePickerProps } from './date_range_picker';
+import { useDateRangePickerContext } from './date_range_picker_context';
 
 const defaultProps: DateRangePickerProps = {
   defaultValue: 'last 20 minutes',
@@ -48,6 +49,65 @@ describe('DateRangePicker', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('minDate and maxDate', () => {
+    const openAndType = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+      await user.click(screen.getByTestId('dateRangePickerControlButton'));
+      const input = screen.getByTestId('dateRangePickerInput');
+      await user.clear(input);
+      await user.type(input, `${text}{Enter}`);
+    };
+
+    it('reports a typed range that starts before minDate as invalid, with the reason', async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      renderWithEuiTheme(
+        <DateRangePicker {...defaultProps} onChange={onChange} minDate="now-3d" />
+      );
+
+      await openAndType(user, 'last 7 days');
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ isInvalid: true, invalidReason: 'beforeMinDate' })
+      );
+
+      await openAndType(user, 'last 3 days');
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ start: 'now-3d', end: 'now', isInvalid: false })
+      );
+    });
+
+    it('applies "Today" until now when maxDate is "now"', async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      renderWithEuiTheme(<DateRangePicker {...defaultProps} onChange={onChange} maxDate="now" />);
+
+      await openAndType(user, 'today');
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ start: 'now/d', end: 'now', isInvalid: false })
+      );
+    });
+
+    it('lets custom panels read the resolved limits', async () => {
+      const user = userEvent.setup();
+      const LimitsPanel = () => {
+        const { minDate, maxDate } = useDateRangePickerContext();
+        return <span data-test-subj="limits">{`${minDate?.getTime()}|${maxDate}`}</span>;
+      };
+      renderWithEuiTheme(
+        <DateRangePicker
+          {...defaultProps}
+          minDate="2026-01-15T00:00:00.000Z"
+          panels={[{ id: 'limits', title: 'Limits', component: LimitsPanel }]}
+        />
+      );
+
+      await user.click(screen.getByTestId('dateRangePickerControlButton'));
+      await user.click(screen.getByText('Limits'));
+      expect(screen.getByTestId('limits')).toHaveTextContent(
+        `${new Date('2026-01-15T00:00:00.000Z').getTime()}|undefined`
+      );
     });
   });
 });

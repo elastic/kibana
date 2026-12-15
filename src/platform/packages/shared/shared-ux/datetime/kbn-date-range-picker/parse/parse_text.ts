@@ -27,7 +27,7 @@ import type {
   TimeRangeTransformOptions,
   TimeRangeBoundsOption,
 } from '../types';
-import { isValidTimeRange } from '../utils';
+import { getInvalidReason, resolveDateLimits, snapRoundedBoundToLimit } from './date_limits';
 import {
   ENGLISH_GRAMMAR,
   findDelimiterSplits,
@@ -155,8 +155,15 @@ export function matchPreset(
  * English, so English is always parseable alongside whichever locale is
  * active. Shorthand datemath, unix timestamps, and absolute dates are
  * locale-invariant.
+ *
+ * Relative bounds and the `minDate` / `maxDate` limits resolve against
+ * `forceNow`, which defaults to the current time.
  */
-export function textToTimeRange(text: string, options?: TimeRangeTransformOptions): TimeRange {
+export function textToTimeRange(
+  text: string,
+  options?: TimeRangeTransformOptions,
+  forceNow: Date = new Date()
+): TimeRange {
   const trimmed = normalizeDigits(text.trim());
   if (!trimmed) return buildInvalidRange(text);
 
@@ -166,16 +173,19 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
     inputDateFormats = [],
     roundRelativeTime,
     locale,
+    minDate,
+    maxDate,
   } = options ?? {};
   const compiled = getCompiledGrammar(locale ?? i18n.getLocale());
   const formats = [...inputDateFormats, ...ABSOLUTE_FORMATS];
+  const buildOptions: BuildRangeOptions = { formats, limits: { minDate, maxDate }, forceNow };
 
   // (1) Preset label match
   const preset = matchPreset(trimmed, presets);
   if (preset) {
     const roundedStart = applyRelativeRounding(preset.start, roundRelativeTime);
     const roundedEnd = applyRelativeRounding(preset.end, roundRelativeTime);
-    return buildRange(text, roundedStart, roundedEnd, formats, true);
+    return buildRange(text, roundedStart, roundedEnd, true, buildOptions);
   }
 
   // (2) Named range ("today", "yesterday", "this week", ...) or alias ("td", "yd", "tmr")
@@ -183,7 +193,7 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
   const canonicalKey = compiled.namedRangeAliases[lower] ?? lower;
   const named = compiled.namedRanges[canonicalKey];
   if (named) {
-    return buildRange(text, named.start, named.end, formats, true);
+    return buildRange(text, named.start, named.end, true, buildOptions);
   }
 
   // (3) Natural duration ("last 7 minutes", "next 3 days")
@@ -191,7 +201,7 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
   if (duration) {
     const roundedStart = applyRelativeRounding(duration.start, roundRelativeTime);
     const roundedEnd = applyRelativeRounding(duration.end, roundRelativeTime);
-    return buildRange(text, roundedStart, roundedEnd, formats, true);
+    return buildRange(text, roundedStart, roundedEnd, true, buildOptions);
   }
 
   // (4) Try splitting on delimiters (extra + locale grammar + universal dash).
@@ -216,7 +226,7 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
       if (startDateString && endDateString) {
         const roundedStart = applyRelativeRounding(startDateString, roundRelativeTime);
         const roundedEnd = applyRelativeRounding(endDateString, roundRelativeTime);
-        return buildRange(text, roundedStart, roundedEnd, formats, false);
+        return buildRange(text, roundedStart, roundedEnd, false, buildOptions);
       }
     }
   }
@@ -227,10 +237,10 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
 
   if (dateString.startsWith('now+')) {
     const roundedEnd = applyRelativeRounding(dateString, roundRelativeTime);
-    return buildRange(text, 'now', roundedEnd, formats, false);
+    return buildRange(text, 'now', roundedEnd, false, buildOptions);
   }
   const roundedStart = applyRelativeRounding(dateString, roundRelativeTime);
-  return buildRange(text, roundedStart, 'now', formats, false);
+  return buildRange(text, roundedStart, 'now', false, buildOptions);
 }
 
 // ---------------------------------------------------------------------------
@@ -424,21 +434,29 @@ function dateStringToDate(
   return null;
 }
 
+interface BuildRangeOptions {
+  formats: string[];
+  limits: Pick<TimeRangeTransformOptions, 'minDate' | 'maxDate'>;
+  /** Instant both bounds and the limits resolve against. */
+  forceNow: Date;
+}
+
 /**
  * Builds a complete {@link TimeRange} from start/end datemath strings,
- * resolving dates, types, and offsets automatically.
+ * resolving dates, types, and offsets automatically. A bound that crosses
+ * `minDate` or `maxDate` only because it is rounded snaps to the limit.
  */
 function buildRange(
   text: string,
-  start: DateString,
-  end: DateString,
-  formats: string[],
-  isNaturalLanguage: boolean
+  roundedStart: DateString,
+  roundedEnd: DateString,
+  isNaturalLanguage: boolean,
+  { formats, limits, forceNow }: BuildRangeOptions
 ): TimeRange {
+  const start = snapRoundedBoundToLimit(roundedStart, 'start', limits, forceNow);
+  const end = snapRoundedBoundToLimit(roundedEnd, 'end', limits, forceNow);
   const startType = dateStringToType(start);
   const endType = dateStringToType(end);
-  // Anchor both bounds to the same instant
-  const forceNow = new Date();
   const range: TimeRange = {
     value: text,
     start,
@@ -451,7 +469,8 @@ function buildRange(
     endOffset: endType === DATE_TYPE_RELATIVE ? dateStringToOffset(end) : null,
     isInvalid: true,
   };
-  range.isInvalid = !isValidTimeRange(range);
+  range.invalidReason = getInvalidReason(range, resolveDateLimits(limits, forceNow));
+  range.isInvalid = range.invalidReason !== undefined;
   return range;
 }
 
@@ -465,6 +484,7 @@ function buildInvalidRange(text: string): TimeRange {
     type: [DATE_TYPE_ABSOLUTE, DATE_TYPE_ABSOLUTE],
     isNaturalLanguage: false,
     isInvalid: true,
+    invalidReason: 'unparsable',
     startOffset: null,
     endOffset: null,
   };

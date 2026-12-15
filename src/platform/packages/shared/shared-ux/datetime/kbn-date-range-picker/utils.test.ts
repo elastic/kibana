@@ -9,12 +9,9 @@
 
 import moment from 'moment';
 
-import { DATE_TYPE_ABSOLUTE, DATE_TYPE_NOW, DATE_TYPE_RELATIVE } from './constants';
-import type { TimeRange } from './types';
 import { textToTimeRange } from './parse';
 import {
   toLocalPreciseString,
-  isValidTimeRange,
   hasRoundedOffset,
   getOptionDisplayLabel,
   getOptionShorthand,
@@ -43,56 +40,6 @@ describe('toLocalPreciseString', () => {
   it('does not produce a Z suffix (output is local, not UTC)', () => {
     const d = new Date(2026, 1, 10, 14, 0, 0, 0);
     expect(toLocalPreciseString(d)).not.toMatch(/Z$/);
-  });
-});
-
-describe('isValidTimeRange', () => {
-  const baseRange = (): TimeRange => ({
-    value: 'test',
-    start: 'now-1d',
-    end: 'now',
-    startDate: new Date(0),
-    endDate: new Date(1000),
-    type: [DATE_TYPE_RELATIVE, DATE_TYPE_NOW],
-    isNaturalLanguage: false,
-    isInvalid: true,
-    startOffset: null,
-    endOffset: null,
-  });
-
-  it('returns false when a date is missing', () => {
-    expect(isValidTimeRange({ ...baseRange(), startDate: null })).toBeFalsy();
-    expect(isValidTimeRange({ ...baseRange(), endDate: null })).toBeFalsy();
-  });
-
-  it('returns true when both types are NOW', () => {
-    const range = {
-      ...baseRange(),
-      type: [DATE_TYPE_NOW, DATE_TYPE_NOW] as TimeRange['type'],
-    };
-
-    expect(isValidTimeRange(range)).toBeTruthy();
-  });
-
-  it('returns false when start is after end', () => {
-    const range = {
-      ...baseRange(),
-      startDate: new Date(2000),
-      endDate: new Date(1000),
-    };
-
-    expect(isValidTimeRange(range)).toBeFalsy();
-  });
-
-  it('returns true when start equals end', () => {
-    expect(
-      isValidTimeRange({
-        ...baseRange(),
-        startDate: new Date(500),
-        endDate: new Date(500),
-        type: [DATE_TYPE_ABSOLUTE, DATE_TYPE_ABSOLUTE],
-      })
-    ).toBeTruthy();
   });
 });
 

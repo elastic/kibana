@@ -173,19 +173,6 @@ export function toLocalPreciseString(d: Date): string {
 }
 
 /**
- * Check a time range is valid
- */
-export function isValidTimeRange(range: TimeRange): boolean {
-  const { startDate, endDate } = range;
-  // both dates are valid
-  if (startDate === null || endDate === null) {
-    return false;
-  }
-  // start must be before or equal to end
-  return startDate.getTime() <= endDate.getTime();
-}
-
-/**
  * Returns `true` when the range label already conveys its duration, making
  * the badge redundant. This includes relative-to-now ranges (e.g. "Last 15
  * minutes") and named ranges (e.g. "today", "yesterday", "this week").
@@ -290,8 +277,15 @@ export function getOptionDisplayLabel(
   if (label) return label;
 
   const text = `${option.start} ${DATE_RANGE_INPUT_DELIMITER} ${option.end}`;
-  const timeRange = textToTimeRange(text, options);
-  return timeRangeToDisplayText(timeRange, options);
+  // Picks the display options explicitly: callers often pass the picker's full transform
+  // options, and `minDate` / `maxDate` must not snap the bounds a label describes.
+  const displayOptions = {
+    timePrecision: options?.timePrecision,
+    presets: options?.presets,
+    locale: options?.locale,
+  };
+  const timeRange = textToTimeRange(text, displayOptions);
+  return timeRangeToDisplayText(timeRange, displayOptions);
 }
 
 /**

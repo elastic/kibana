@@ -751,6 +751,64 @@ describe('"now" anchoring', () => {
   });
 });
 
+describe('minDate and maxDate', () => {
+  const NOW = new Date('2026-06-04T12:30:00.000Z');
+  const JUNE_1 = new Date(2026, 5, 1).toISOString();
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it.each([
+    ['last 3 days', { minDate: 'now-3d' }, undefined],
+    ['last 7 days', { minDate: 'now-3d' }, 'beforeMinDate'],
+    ['next 3 days', { maxDate: 'now' }, 'afterMaxDate'],
+    ['Jun 1, 2026 to Jun 2, 2026', { minDate: JUNE_1 }, undefined],
+    ['May 31, 2026 to Jun 2, 2026', { minDate: JUNE_1 }, 'beforeMinDate'],
+    ['-1d to -2d', { minDate: 'now-3d' }, 'startAfterEnd'],
+    ['not a range', { minDate: 'now-3d' }, 'unparsable'],
+  ])('"%s" with %j is invalid because of %s', (text, limits, invalidReason) => {
+    const range = textToTimeRange(text, limits, NOW);
+
+    expect(range.invalidReason).toBe(invalidReason);
+    expect(range.isInvalid).toBe(invalidReason !== undefined);
+  });
+
+  it('snaps a start that rounding pushes before minDate', () => {
+    const range = textToTimeRange(
+      'last 3 days',
+      { minDate: 'now-3d', roundRelativeTime: true },
+      NOW
+    );
+
+    expect(range.start).toBe('now-3d');
+    expect(range.isInvalid).toBe(false);
+  });
+
+  it('snaps the end of "today" to maxDate="now"', () => {
+    const range = textToTimeRange('today', { maxDate: 'now' }, NOW);
+
+    expect(range.start).toBe('now/d');
+    expect(range.end).toBe('now');
+    expect(range.endDate).toEqual(NOW);
+    expect(range.isInvalid).toBe(false);
+  });
+
+  it('resolves the limits against the same instant as the range, even if the clock advances', () => {
+    jest.restoreAllMocks();
+    jest.useFakeTimers();
+    jest.setSystemTime(NOW);
+    const realParse = dateMath.parse.bind(dateMath);
+    jest.spyOn(dateMath, 'parse').mockImplementation((text, options) => {
+      jest.setSystemTime(Date.now() + 1);
+      return realParse(text, options);
+    });
+
+    expect(textToTimeRange('-3d', { minDate: 'now-3d' }).isInvalid).toBe(false);
+  });
+});
+
 describe('matchPreset', () => {
   const presets = [
     { label: 'Last 15 Minutes', start: 'now-15m', end: 'now' },

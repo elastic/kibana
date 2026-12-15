@@ -64,6 +64,16 @@ export interface DateRangePickerContextValue {
    * Calls parent `onChange` and exits editing mode.
    */
   applyRange: (range?: TimeRangeBounds, textOverride?: string) => void;
+  /**
+   * The `minDate` prop resolved to a date, or `undefined` when it is not set. Resolved
+   * again whenever the time range is, so it matches the range's validity.
+   */
+  minDate?: Date;
+  /**
+   * The `maxDate` prop resolved to a date (rounded up), or `undefined` when it is not set.
+   * Resolved again whenever the time range is, so it matches the range's validity.
+   */
+  maxDate?: Date;
 }
 
 /** Internal context value used by sub-components. */
@@ -186,6 +196,8 @@ export function DateRangePickerProvider({
   onChange,
   inputDateFormats,
   locale,
+  minDate,
+  maxDate,
   isInvalid = false,
   disabled = false,
   disabledTooltip,
@@ -225,8 +237,10 @@ export function DateRangePickerProvider({
       roundRelativeTime: settings.roundRelativeTime,
       timePrecision,
       locale,
+      minDate,
+      maxDate,
     }),
-    [presets, inputDateFormats, settings.roundRelativeTime, timePrecision, locale]
+    [presets, inputDateFormats, settings.roundRelativeTime, timePrecision, locale, minDate, maxDate]
   );
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -254,7 +268,7 @@ export function DateRangePickerProvider({
     [onRefresh]
   );
   // Keep `undefined` distinct from `0` so the first real epoch signal still re-resolves.
-  const timeRange = useResolvedTimeRange(
+  const { timeRange, dateLimits } = useResolvedTimeRange(
     text,
     transformOptions,
     `${refreshEpoch}:${resolveEpoch}:${autoRefreshCount}`
@@ -362,6 +376,7 @@ export function DateRangePickerProvider({
         endDate: rangeToApply.endDate,
         value: rangeToApply.value,
         isInvalid: rangeToApply.isInvalid,
+        invalidReason: rangeToApply.invalidReason,
       } satisfies DateRangePickerOnChangeProps);
       setIsEditing(false);
     },
@@ -374,6 +389,8 @@ export function DateRangePickerProvider({
       isInvalid,
       setText,
       applyRange,
+      minDate: dateLimits.minDate,
+      maxDate: dateLimits.maxDate,
       isEditing,
       setIsEditing: setIsEditingWithRestore,
       compressed,
@@ -417,6 +434,7 @@ export function DateRangePickerProvider({
       text,
       isInvalid,
       applyRange,
+      dateLimits,
       isEditing,
       setIsEditingWithRestore,
       compressed,
