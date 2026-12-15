@@ -29,7 +29,7 @@ const INCOMPLETE_DOCS = [
 // Names and sounds of the cats, with their document counts
 const CAT_NAMES = { Tiger: 6, sylvester: 5 };
 const CAT_SOUNDS = { hiss: 5, meow: 3, growl: 2, grr: 1 };
-// Excluding the dogs keeps the dog without an animal i.e. the partial doc aSsociated with Max
+// Excluding the dogs keeps the dog without an animal i.e. the partial doc associated with Max
 const NON_DOG_NAMES = { ...CAT_NAMES, Max: 1 };
 // The only animal that meows, with the number of documents in which it does
 const MEOWING_ANIMALS = { cat: 3 };
