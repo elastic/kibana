@@ -22,14 +22,15 @@ import { transformPinnedPanelsOut } from './transform_pinned_panels_out';
 import { transformSearchSourceOut } from './transform_search_source_out';
 import { logger } from '../../../kibana_services';
 
-export interface TransformDashboardOutOptions extends TransformPanelsOutOptions {
-  strictValidationSchema: ReturnType<typeof getDashboardStateSchema>;
-}
-
 export async function transformDashboardOut(
   attributes: DashboardSavedObjectAttributes | Partial<DashboardSavedObjectAttributes>,
   references: SavedObjectReference[] | undefined,
-  { strictValidationSchema, ...panelsOutOptions }: TransformDashboardOutOptions
+  {
+    strictValidationSchema,
+    ...panelsOutOptions
+  }: TransformPanelsOutOptions & {
+    strictValidationSchema: ReturnType<typeof getDashboardStateSchema>;
+  }
 ): Promise<{
   dashboardState: DashboardState;
   warnings: Warnings;

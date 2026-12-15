@@ -23,7 +23,7 @@ export interface PanelReplacementOptions {
   savedObjectsClient?: SavedObjectsClientContract;
 }
 
-export interface ReplacePanelOptions extends PanelReplacementOptions {
+interface ReplacePanelOptions extends PanelReplacementOptions {
   isDashboardAppRequest: boolean;
 }
 

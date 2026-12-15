@@ -21,14 +21,6 @@ import { stripUnmappedKeys } from './scope_tooling';
 import { transformDashboardOut } from './transforms';
 import type { Operation, Warnings } from './types';
 
-export interface DashboardCRUResponseBodyOptions {
-  strictValidationSchema: ReturnType<typeof getDashboardStateSchema>;
-  isDashboardAppRequest?: boolean;
-  serverTiming?: RequestTiming;
-  /** Used only by reads, to replace panels; create and update return what was stored. */
-  savedObjectsClient?: SavedObjectsClientContract;
-}
-
 // CRU is Create, Read, Update
 export async function getDashboardCRUResponseBody(
   savedObject:
@@ -40,7 +32,13 @@ export async function getDashboardCRUResponseBody(
     isDashboardAppRequest = false,
     serverTiming,
     savedObjectsClient,
-  }: DashboardCRUResponseBodyOptions
+  }: {
+    strictValidationSchema: ReturnType<typeof getDashboardStateSchema>;
+    isDashboardAppRequest?: boolean;
+    serverTiming?: RequestTiming;
+    /** Used only by reads, to replace panels; create and update return what was stored. */
+    savedObjectsClient?: SavedObjectsClientContract;
+  }
 ) {
   const isRead = operation === 'read';
   const timer = serverTiming?.start('transform-dashboard-out');
