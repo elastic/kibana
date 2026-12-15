@@ -25,6 +25,8 @@ interface RelationMatch {
   relation: JoinRelation;
   via: string;
   reason: string;
+  /** Epoch milliseconds the window counts from, when it is not the event's last activity. */
+  anchor?: number;
 }
 
 const SAME_ENTITY_TYPES: ReadonlySet<string> = new Set(['service', 'dependency']);
@@ -106,12 +108,15 @@ const getRelationMatches = ({
   member,
   edges,
   fanIn,
+  fanInKnown,
   maxFanIn,
 }: {
   signal: JoinSignal;
   member: JoinMember;
   edges: readonly DependencyEdge[];
   fanIn: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Whether `fanIn` was counted over a complete map; otherwise it undercounts. */
+  fanInKnown: boolean;
   maxFanIn: number;
 }): RelationMatch[] => {
   const { entity } = signal;
@@ -132,13 +137,36 @@ const getRelationMatches = ({
     });
   }
 
-  // A signal linking several nodes has the source as entity, so a shared node is its same entity.
+  // The same entity by a shared node takes a signal about that one node and a service member, and
+  // a node that many services depend on links nothing (the same cap as `shared_dependency`). The
+  // cap needs the whole map: without it a hub looks unused, so the pair is only worth asking about.
   const sharedNodes = signalNodes.filter((node) => memberNodes.includes(node));
   if (matches.length === 0 && sharedNodes.length > 0) {
+    const [sharedNode] = sharedNodes;
+    if (signalNodes.length > 1 || memberEntity.type !== 'service' || !fanInKnown) {
+      matches.push({
+        relation: 'shared_node',
+        via: sharedNode,
+        reason: `The signal and a member of the event both name ${sharedNode}, which is not enough to say they are about the same thing.`,
+      });
+    } else if ((fanIn.get(sharedNode)?.size ?? 0) <= maxFanIn) {
+      matches.push({
+        relation: 'same_entity',
+        via: sharedNode,
+        reason: `The signal and a member of the event are both about ${sharedNode}.`,
+      });
+    }
+  }
+
+  // Only a service signal, and only a member about the source itself: a source-level signal does
+  // not join a service member this way. The window counts from that member's own last activity, so
+  // services it absorbed do not keep it open.
+  if (entity.type === 'service' && memberEntity.type === 'source' && memberNodes.length === 0) {
     matches.push({
-      relation: 'same_entity',
-      via: sharedNodes[0],
-      reason: `The signal and a member of the event are both about ${sharedNodes[0]}.`,
+      relation: 'source_wide_event',
+      via: member.source_id,
+      reason: `${entity.name} is a service of the source, and a member of the event is about the source itself.`,
+      anchor: member.last_seen,
     });
   }
 
@@ -205,12 +233,14 @@ const getCandidate = ({
   event,
   edges,
   fanIn,
+  fanInKnown,
   settings,
 }: {
   signal: JoinSignal;
   event: JoinEvent;
   edges: readonly DependencyEdge[];
   fanIn: ReadonlyMap<string, ReadonlySet<string>>;
+  fanInKnown: boolean;
   settings: JoinSettings;
 }): JoinCandidate | undefined => {
   const startedAt = event.reopened_at ?? event.created_at;
@@ -236,7 +266,6 @@ const getCandidate = ({
     return undefined;
   }
   const lastActivity = Math.max(...sameSourceMembers.map(({ last_seen: lastSeen }) => lastSeen));
-  const minutesApart = minutesApartOf({ from: lastActivity, to: signal.bucket_end });
 
   const [best] = sameSourceMembers
     .flatMap((member) =>
@@ -245,31 +274,38 @@ const getCandidate = ({
         member,
         edges,
         fanIn,
+        fanInKnown,
         maxFanIn: settings.max_shared_dependency_fan_in,
       })
     )
-    .filter(({ relation }) => {
-      const window = settings.window_minutes[relation];
-      return (
-        window > 0 &&
-        isWithinMinutes({ from: lastActivity, to: signal.bucket_end, minutes: window })
-      );
+    .map((match) => {
+      const from = match.anchor ?? lastActivity;
+      return {
+        match,
+        from,
+        minutesApart: minutesApartOf({ from, to: signal.bucket_end }),
+      };
+    })
+    .filter(({ match, from }) => {
+      const window = settings.window_minutes[match.relation];
+      return window > 0 && isWithinMinutes({ from, to: signal.bucket_end, minutes: window });
     })
     .sort(
       (a, b) =>
-        JOIN_RELATION_SCORE[b.relation] - JOIN_RELATION_SCORE[a.relation] ||
-        compareText(a.via, b.via)
+        JOIN_RELATION_SCORE[b.match.relation] - JOIN_RELATION_SCORE[a.match.relation] ||
+        compareText(a.match.via, b.match.via)
     );
   if (!best) {
     return undefined;
   }
+  const { match, minutesApart } = best;
   return {
     event_id: event.event_id,
-    relation: best.relation,
-    via: best.via,
+    relation: match.relation,
+    via: match.via,
     minutes_apart: minutesApart,
-    score: JOIN_RELATION_SCORE[best.relation],
-    reasons: [best.reason],
+    score: JOIN_RELATION_SCORE[match.relation],
+    reasons: [match.reason],
   };
 };
 
@@ -294,11 +330,12 @@ export const scoreJoinCandidates = ({
       ? dependencies.edges
       : [];
   const fanIn = getFanIn(edges);
+  const fanInKnown = topology.status === 'read' && topology.coverage === 'complete';
 
   const candidates = openEvents
     .filter(({ members }) => members.length > 0)
     .flatMap((event) => {
-      const candidate = getCandidate({ signal, event, edges, fanIn, settings });
+      const candidate = getCandidate({ signal, event, edges, fanIn, fanInKnown, settings });
       return candidate ? [{ candidate, memberCount: event.members.length }] : [];
     })
     .sort(

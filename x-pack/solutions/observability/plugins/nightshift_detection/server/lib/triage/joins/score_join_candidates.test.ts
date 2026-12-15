@@ -210,11 +210,32 @@ describe('scoreJoinCandidates', () => {
 
     it.each([
       {
-        name: 'a node both name is the same entity',
+        name: 'the one node a signal names is its same entity when a service member names it too',
+        signal: aboutNodes('gateway'),
+        member: { nodes: ['gateway'] },
+        edges: [],
+        expected: [{ eventId: 'a', relation: 'same_entity', via: 'gateway' }],
+      },
+      {
+        name: 'a source-level member naming the node says nothing about the service, so it is a shared node',
+        signal: aboutNodes('gateway'),
+        member: aboutNodes('gateway'),
+        edges: [],
+        expected: [{ eventId: 'a', relation: 'shared_node', via: 'gateway' }],
+      },
+      {
+        name: 'a node both name is only a shared node when the signal names several',
         signal: aboutNodes('checkout', 'gateway'),
         member: aboutNodes('gateway'),
         edges: [],
-        expected: [{ eventId: 'a', relation: 'same_entity', via: 'gateway' }],
+        expected: [{ eventId: 'a', relation: 'shared_node', via: 'gateway' }],
+      },
+      {
+        name: 'a service signal that also names a node has two nodes, so a shared one is a shared node',
+        signal: { nodes: ['gateway'] },
+        member: { nodes: ['gateway'] },
+        edges: [],
+        expected: [{ eventId: 'a', relation: 'shared_node', via: 'gateway' }],
       },
       {
         name: 'an edge between a node of each is a KI edge, either direction',
@@ -246,6 +267,94 @@ describe('scoreJoinCandidates', () => {
         })
       ).toEqual(expected);
     });
+
+    it('links nothing through a single node that more services depend on than the cap allows', () => {
+      expect(
+        joined({
+          signal: signalFor(aboutNodes('gateway')),
+          openEvents: [eventOf('a', [memberOf('x', { nodes: ['gateway'] })])],
+          dependencies: dependencies([edge('checkout', 'gateway'), edge('payment', 'gateway')]),
+          settings: { ...JOIN_SETTINGS, max_shared_dependency_fan_in: 1 },
+        })
+      ).toEqual([]);
+    });
+
+    // Without the whole map a hub looks unused, so the cap cannot vouch for the node.
+    it.each([
+      ['partial', dependencies([], { coverage: 'partial', reason: 'stale' })],
+      ['unavailable', dependencies([], { coverage: 'unavailable' })],
+      ['not read', undefined],
+    ])('only asks about a shared node when the map is %s', (_, deps) => {
+      expect(
+        joined({
+          signal: signalFor(aboutNodes('gateway')),
+          openEvents: [eventOf('a', [memberOf('x', { nodes: ['gateway'] })])],
+          dependencies: deps,
+        })
+      ).toEqual([{ eventId: 'a', relation: 'shared_node', via: 'gateway' }]);
+    });
+  });
+
+  describe('source_wide_event', () => {
+    const sourceMember = (overrides: Partial<JoinMember> = {}) =>
+      memberOf('x', { entity: { type: 'source' as const, name: SOURCE }, ...overrides });
+
+    it('matches a service signal and a member about the source itself', () => {
+      expect(joined({ signal: signalFor(), openEvents: [eventOf('a', [sourceMember()])] })).toEqual(
+        [{ eventId: 'a', relation: 'source_wide_event', via: SOURCE }]
+      );
+    });
+
+    it('does not match a member that names nodes, which is about those nodes', () => {
+      expect(
+        joined({
+          signal: signalFor(),
+          openEvents: [eventOf('a', [sourceMember({ nodes: ['gateway'] })])],
+        })
+      ).toEqual([]);
+    });
+
+    it('counts from the source-wide member, so a service it absorbed does not keep it open', () => {
+      const event = eventOf('a', [
+        sourceMember({ last_seen: minutesAgo(90) }),
+        memberOf('payment', { last_seen: minutesAgo(5) }),
+      ]);
+      expect(joined({ signal: signalFor(), openEvents: [event] })).toEqual([]);
+    });
+
+    it('drops a stale source-wide match and keeps a same entity match on the same event', () => {
+      const event = eventOf('a', [
+        sourceMember({ last_seen: minutesAgo(90) }),
+        memberOf('checkout', { last_seen: minutesAgo(4) }),
+      ]);
+      const [candidate] = scoreJoinCandidates({
+        signal: signalFor(),
+        openEvents: [event],
+      }).candidates;
+      expect(candidate).toMatchObject({
+        relation: 'same_entity',
+        via: 'checkout',
+        minutes_apart: 4,
+      });
+      expect(candidate.reasons[0]).not.toContain('about the source itself');
+    });
+
+    it('takes minutes apart, via and reason from the one relation it reports', () => {
+      const event = eventOf('a', [
+        sourceMember({ last_seen: minutesAgo(10) }),
+        memberOf('payment', { last_seen: minutesAgo(2) }),
+      ]);
+      const [candidate] = scoreJoinCandidates({
+        signal: signalFor(),
+        openEvents: [event],
+      }).candidates;
+      expect(candidate).toMatchObject({
+        relation: 'source_wide_event',
+        via: SOURCE,
+        minutes_apart: 10,
+      });
+      expect(candidate.reasons[0]).toContain('about the source itself');
+    });
   });
 
   describe('same_source', () => {
@@ -260,6 +369,7 @@ describe('scoreJoinCandidates', () => {
       ).toEqual([{ eventId: 'a', relation: 'same_source', via: SOURCE }]);
     });
 
+    // source_wide_event is one way: only a service signal joins a source-wide member, not the reverse.
     it('does not match a source-level signal with a service member', () => {
       expect(
         joined({

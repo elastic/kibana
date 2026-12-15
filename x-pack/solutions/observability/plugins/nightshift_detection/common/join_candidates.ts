@@ -10,14 +10,22 @@ import type { DetectionSignal } from './detection_signal';
 
 /**
  * How a signal relates to an open event, strongest first; each is an exact check, none reads log text.
- * - `same_entity`: a member is about the same entity or names a node the signal names.
+ * - `same_entity`: a member is about the same entity, or the signal names exactly one node, a
+ *   service member names it too, and few services depend on it (read from a complete map).
+ * - `source_wide_event`: a service signal, and a member about the source itself that names no node.
+ *   One way: a source-level signal against a service member has no relation.
  * - `ki_edge`: a node of each is one edge apart, in either direction.
+ * - `shared_node`: a member names a node the signal names, but not under the `same_entity` terms:
+ *   the signal names several nodes, the member is not a service, or the map was not read in full.
+ *   Weaker than `same_entity`: it only ever asks.
  * - `shared_dependency`: a node of each depends on the same target (a shared caller is not one).
  * - `same_source`: both are about the source itself and name no node.
  */
 export const JOIN_RELATIONS = [
   'same_entity',
+  'source_wide_event',
   'ki_edge',
+  'shared_node',
   'shared_dependency',
   'same_source',
 ] as const;

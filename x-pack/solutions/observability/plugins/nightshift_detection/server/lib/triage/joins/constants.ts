@@ -9,8 +9,10 @@ import type { JoinRelation, JoinSettings } from '../../../../common/join_candida
 
 /** A fixed rank per relation, for ordering candidates only. */
 export const JOIN_RELATION_SCORE: Readonly<Record<JoinRelation, number>> = {
-  same_entity: 4,
-  ki_edge: 3,
+  same_entity: 6,
+  source_wide_event: 5,
+  ki_edge: 4,
+  shared_node: 3,
   shared_dependency: 2,
   same_source: 1,
 };
@@ -19,7 +21,9 @@ export const JOIN_RELATION_SCORE: Readonly<Record<JoinRelation, number>> = {
 export const JOIN_SETTINGS: JoinSettings = {
   window_minutes: {
     same_entity: 60,
+    source_wide_event: 60,
     ki_edge: 30,
+    shared_node: 60,
     shared_dependency: 30,
     same_source: 60,
   },
