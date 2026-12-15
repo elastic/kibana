@@ -230,6 +230,31 @@ describe('useAttackDiscoveryControls', () => {
 
       expect(result.current.connectorId).toBe('custom-connector');
     });
+
+    it('falls back to the highest-priority connector when the new space has no saved connector', () => {
+      (useSpaceId as jest.Mock).mockReturnValue(undefined);
+      (useLocalStorage as jest.Mock).mockImplementation((key: string) => {
+        if (key.includes('connectorId')) {
+          return [key.endsWith('.custom-space') ? undefined : 'connector-2', jest.fn()];
+        }
+        return ['test-id', jest.fn()];
+      });
+      (useLoadConnectors as jest.Mock).mockReturnValue({
+        isFetched: true,
+        data: [
+          { id: 'connector-1', name: 'A', actionTypeId: '.inference' },
+          { id: 'connector-2', name: 'B', actionTypeId: '.inference' },
+        ],
+      });
+
+      const { result, rerender } = renderHook(() => useAttackDiscoveryControls());
+      expect(result.current.connectorId).toBe('connector-2');
+
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      rerender();
+
+      expect(result.current.connectorId).toBe('connector-1');
+    });
   });
 
   describe('when multiple connectors are available', () => {
