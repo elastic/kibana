@@ -1,5 +1,5 @@
 {
-  "description": "Score names for an evaluator graded at a scope. `scope` is an EvaluatorScopeConfig override and `default_scope` the evaluator's own (final_turn when absent). `sub_score` is the name of one of several scores the evaluator returns. `expected_error` means composing the name throws because it is longer than the 256 characters the scores stream accepts.",
+  "description": "Score names for an evaluator graded at a scope. `scope` is an EvaluatorScopeConfig override and `default_scope` the evaluator's own (final_turn when absent). `sub_score` is the name of one of several scores the evaluator returns. `expected_error` means deriving or composing the name throws because it is longer than the 256 characters the scores stream accepts.",
   "cases": [
     {
       "description": "a judge at its default scope keeps its name",
@@ -213,6 +213,12 @@
       "scope": {
         "scope": "turn"
       },
+      "expected_error": "over the 256 the scores stream accepts"
+    },
+    {
+      "description": "a sub-score that takes the name past the limit is an error",
+      "evaluator_name": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "sub_score": "faithfulness_breakdown",
       "expected_error": "over the 256 the scores stream accepts"
     }
   ]

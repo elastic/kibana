@@ -350,11 +350,19 @@ export const MultiTurnEvaluationSubjectTurn = lazySchema(() =>
 export type MultiTurnEvaluationSubjectTurn = z.infer<typeof MultiTurnEvaluationSubjectTurn>;
 
 /**
- * A multi-turn conversation to grade: its turns in order, each with the traces recorded for it. A turn without a trace can't be graded, so clients leave it out. `scope` decides which turns each evaluator grades and applies to every evaluator in the request, so evaluators that need different scopes, such as a per-turn judge and a summed trace metric, go in separate requests; when omitted, each evaluator grades at its default scope. The optional `transcript` adds turn statuses, whether the run failed, and the conversation for judges that read it; `turns[].trace_ids` decide which traces are read.
+ * A multi-turn conversation to grade: its turns in order, each with the traces recorded for it. A turn without a trace can't be graded, so clients leave it out. `scope` decides which turns each evaluator grades and applies to every evaluator in the request, so evaluators that need different scopes, such as a per-turn judge and a summed trace metric, go in separate requests; when omitted, each evaluator grades at its default scope. `completed` says whether the run reached its end. The optional `transcript` adds turn statuses, the failure reason, and the conversation for judges that read it; `turns[].trace_ids` decide which traces are read.
  */
 export const MultiTurnEvaluationSubject = lazySchema(() =>
   z.object({
     mode: z.literal('multi-turn'),
+    /**
+     * Whether the run reached the end of the example with a completed final turn. When false, the final-turn and conversation scopes are unavailable, and turns chosen with `scope.turn_ids` that never ran are left out.
+     */
+    completed: z
+      .boolean()
+      .describe(
+        'Whether the run reached the end of the example with a completed final turn. When false, the final-turn and conversation scopes are unavailable, and turns chosen with `scope.turn_ids` that never ran are left out.'
+      ),
     turns: z.array(MultiTurnEvaluationSubjectTurn).min(1).max(200),
     /**
      * Reference data for the example as a whole, such as `expected` and `rubrics`. A turn's own `reference_data.expected` takes precedence for the turn it belongs to.

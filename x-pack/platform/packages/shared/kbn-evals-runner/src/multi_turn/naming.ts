@@ -40,6 +40,15 @@ const describeTurns = (turnIds: string[]): string => {
     : `${turnIds.length} turn${turnIds.length === 1 ? '' : 's'} ${hashTurnIds(turnIds)}`;
 };
 
+const assertNameLength = (name: string): string => {
+  if (name.length > MAX_SCORE_NAME_LENGTH) {
+    throw new Error(
+      `Score name "${name.slice(0, 64)}…" is ${name.length} characters, over the ${MAX_SCORE_NAME_LENGTH} the scores stream accepts`
+    );
+  }
+  return name;
+};
+
 const SCOPE_LABELS: Record<EvaluatorScope, string> = {
   final_turn: 'final turn',
   summed: 'summed',
@@ -80,7 +89,9 @@ export const deriveScoreName = ({
     parts.push('lowest');
   }
 
-  return parts.length === 0 ? evaluatorName : `${evaluatorName} (${parts.join(', ')})`;
+  return assertNameLength(
+    parts.length === 0 ? evaluatorName : `${evaluatorName} (${parts.join(', ')})`
+  );
 };
 
 /**
@@ -97,11 +108,7 @@ export const composeScopedScoreName = ({
   derivedName: string;
   scoreName: string;
 }): string => {
-  const name = scoreName === evaluatorName ? derivedName : `${derivedName}.${scoreName}`;
-  if (name.length > MAX_SCORE_NAME_LENGTH) {
-    throw new Error(
-      `Score name "${name.slice(0, 64)}…" is ${name.length} characters, over the ${MAX_SCORE_NAME_LENGTH} the scores stream accepts`
-    );
-  }
-  return name;
+  return assertNameLength(
+    scoreName === evaluatorName ? derivedName : `${derivedName}.${scoreName}`
+  );
 };

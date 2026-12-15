@@ -446,17 +446,26 @@ components:
         grades and applies to every evaluator in the request, so evaluators
         that need different scopes, such as a per-turn judge and a summed
         trace metric, go in separate requests; when omitted, each evaluator
-        grades at its default scope. The optional `transcript` adds turn
-        statuses, whether the run failed, and the conversation for judges
-        that read it; `turns[].trace_ids` decide which traces are read.
+        grades at its default scope. `completed` says whether the run reached
+        its end. The optional `transcript` adds turn statuses, the failure
+        reason, and the conversation for judges that read it;
+        `turns[].trace_ids` decide which traces are read.
       required:
         - mode
         - turns
+        - completed
       properties:
         mode:
           type: string
           enum:
             - multi-turn
+        completed:
+          type: boolean
+          description: >-
+            Whether the run reached the end of the example with a completed
+            final turn. When false, the final-turn and conversation scopes are
+            unavailable, and turns chosen with `scope.turn_ids` that never ran
+            are left out.
         turns:
           type: array
           minItems: 1

@@ -878,6 +878,7 @@ describe('POST /internal/evals/_evaluate', () => {
           subject: EvaluateRequestBody.parse({
             subject: {
               mode: 'multi-turn',
+              completed: true,
               turns: [{ turn_id: 't1', conversation_id: 'default', trace_ids: [CLAUDE_TRACE_ID] }],
             },
             evaluators: [{ name: 'groundedness', connector_id: 'connector-1' }],
