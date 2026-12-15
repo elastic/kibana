@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import type { ManagedWorkflowStateApi } from '@kbn/workflows/server/types';
-import { describeError } from './describe_error';
+import { describeError } from '../../lib/describe_error';
 import type { ReportWorkerOutcomeSkipReason } from './skip_reasons';
 import { withTimeout } from './with_timeout';
 

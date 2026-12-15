@@ -15,12 +15,21 @@ import { asSpaceId } from '@kbn/core-spaces-common';
 import type { NightshiftSourcesServerStart } from '@kbn/nightshift-sources-plugin/server';
 import type { SignificantEventsServerStart } from '@kbn/significant-events-plugin/server';
 import { ActivityLog, DataStreamActivityLog } from '../activity/activity_log';
+import { DependencyMapCache } from '../dependency_map/dependency_map_cache';
+import { DependencyMapReader } from '../dependency_map/dependency_map_reader';
+import { DependencyMap } from '../dependency_map/tokens';
 import { EngineHttpError } from '../errors/engine_http_error';
 import { getTooManySourcesMessage } from '../error_messages';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { getErrorMessage } from '../errors/get_error_message';
 import { DetectionRulesClient } from '../rules/tokens';
-import { DetectionEngineDataClient, KnowledgeIndicators, ScopeSpaceId, Sources } from './tokens';
+import {
+  DetectionEngineDataClient,
+  KnowledgeIndicators,
+  ScopeSpaceId,
+  Sources,
+  TopologySnapshots,
+} from './tokens';
 
 /** The catalog is read in one page; a space with more sources than this is refused. */
 const MAX_LISTED_SOURCES = 10_000;
@@ -120,6 +129,25 @@ export class AccountScope {
     scope
       .bind(KnowledgeIndicators)
       .toConstantValue(this.significantEvents.getKnowledgeIndicatorReader({ spaceId: space }));
+    scope
+      .bind(TopologySnapshots)
+      .toConstantValue(this.significantEvents.getTopologySnapshotReader({ spaceId: space }));
+    // Built on first use: a tick that never asks for the map does not create a reader.
+    scope
+      .bind(DependencyMap)
+      .toResolvedValue(
+        (cache, sources, topology, activityLog, logger) =>
+          new DependencyMapReader({
+            spaceId,
+            cache,
+            sources,
+            topology,
+            activityLog,
+            logger: logger.get('dependency-map'),
+          }),
+        [DependencyMapCache, Sources, TopologySnapshots, ActivityLog, CoreLogger]
+      )
+      .inSingletonScope();
     try {
       // The rules are the account's: Alerting v2 runs them with its API key.
       scope.bind(DetectionRulesClient).toConstantValue(
