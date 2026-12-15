@@ -612,8 +612,8 @@ const targetRows = (suite: FlakySuite) =>
 
 /**
  * The targets no test failed on, a row for those that ran in the same places: `Serverless
- * Observability (complete, logs essentials): local simulation on CI, on Elastic Cloud (MKI)`,
- * with the runs of them all. Only modes that passed everywhere the row names share one, so it
+ * Observability (complete, logs essentials): simulated on local servers, on Elastic Cloud (MKI)`,
+ * local servers first, with the runs of them all. Only modes that passed everywhere the row names share one, so it
  * never claims a place a mode failed on or didn't run in.
  */
 const passingPlaces = (targets: readonly FlakyTestTargetStats[]): Place[] => {
@@ -631,7 +631,14 @@ const passingPlaces = (targets: readonly FlakyTestTargetStats[]): Place[] => {
     });
   }
   return [...bySamePlaces.values()].map(({ modes, targets: merged }): Place => {
-    const wheres = [...new Set(merged.map(targetWhere))].sort();
+    const wheres = [
+      ...new Set(
+        merged
+          .map((target) => ({ cloud: target.type === 'cloud', where: targetWhere(target) }))
+          .sort((a, b) => Number(a.cloud) - Number(b.cloud) || a.where.localeCompare(b.where))
+          .map(({ where }) => where)
+      ),
+    ];
     return {
       label:
         merged.length === 1

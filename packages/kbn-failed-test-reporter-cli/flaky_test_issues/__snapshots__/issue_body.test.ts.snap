@@ -25,9 +25,9 @@ exports[`renderFlakySuiteIssueBody renders a multi-test suite with distinct fail
 
 | Environment | Runs it failed in | Latest failure |
 |---|---|---|
-| 🟡 Stateful, on CI | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| 🟡 Stateful, local servers | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
 | 🟡 Serverless Security (complete), on Elastic Cloud (MKI) | **3**&nbsp;of&nbsp;64&nbsp;(5%) | 7&nbsp;Sep |
-| 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |
+| 🟢 Serverless Observability (complete), simulated on local servers | 0&nbsp;of&nbsp;426 | - |
 
 ### Errors
 
@@ -84,8 +84,8 @@ exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
 
 | Environment | Runs it failed in | Latest failure |
 |---|---|---|
-| 🟡 Stateful, on CI | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
-| 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |
+| 🟡 Stateful, local servers | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| 🟢 Serverless Observability (complete), simulated on local servers | 0&nbsp;of&nbsp;426 | - |
 
 <details>
 <summary>Other pipelines it failed on</summary>

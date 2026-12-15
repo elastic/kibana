@@ -188,20 +188,22 @@ const targetVariant = ({ type, pipeline, scope }: TestTarget): string => {
 };
 
 /**
- * `on CI with FIPS`, `local simulation on CI`, `on Elastic Cloud (ECH)`: where a target ran. A
- * serverless target on CI is a simulation of serverless on a local deployment, not a project.
+ * `local servers with FIPS`, `simulated on local servers`, `on Elastic Cloud (ECH)`: where the
+ * servers a target was tested against ran, on the CI agent or on Elastic Cloud. Serverless on
+ * local servers is a simulation of it, not a project.
  */
 export const targetWhere = (target: TestTarget): string => {
   const serverless = isServerless(target.mode);
   if (target.type === 'local') {
-    return `${serverless ? 'local simulation on CI' : 'on CI'}${targetVariant(target)}`;
+    return `${serverless ? 'simulated on local servers' : 'local servers'}${targetVariant(target)}`;
   }
   return target.type === 'cloud' ? `on Elastic Cloud (${serverless ? 'MKI' : 'ECH'})` : target.type;
 };
 
 /**
- * `Stateful, on CI with FIPS`, `Serverless Security (complete), local simulation on CI`,
- * `Stateful, on Elastic Cloud (ECH)`: a target in words that need no knowledge of the pipelines.
+ * `Stateful, local servers with FIPS`, `Serverless Security (complete), simulated on local
+ * servers`, `Stateful, on Elastic Cloud (ECH)`: a target in words that need no knowledge of the
+ * pipelines.
  */
 export const targetLabel = (target: TestTarget): string =>
   `${targetKind(target.mode)}, ${targetWhere(target)}`;

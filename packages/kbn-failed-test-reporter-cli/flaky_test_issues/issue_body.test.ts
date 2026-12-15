@@ -557,9 +557,9 @@ describe('renderFlakySuiteIssueBody', () => {
         '',
         '| Environment | Runs it failed in | Latest failure |',
         '|---|---|---|',
-        '| 🟡 Stateful, on CI | **49**&nbsp;of&nbsp;509&nbsp;(10%) | ' +
+        '| 🟡 Stateful, local servers | **49**&nbsp;of&nbsp;509&nbsp;(10%) | ' +
           '[#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |',
-        '| 🟢 Serverless Observability (complete), local simulation on CI | 0&nbsp;of&nbsp;426 | - |',
+        '| 🟢 Serverless Observability (complete), simulated on local servers | 0&nbsp;of&nbsp;426 | - |',
         '',
         '<details>',
         '<summary>Other pipelines it failed on</summary>',
@@ -689,14 +689,14 @@ describe('renderFlakySuiteIssueBody', () => {
     const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report });
     const [, environments] = body.match(/\| Environment \|[^\n]*\n\|[-|]+\n((?:\|[^\n]*\n)+)/)!;
     expect(environments.match(/^\| [^|]+/gm)).toEqual([
-      '| 🟡 Stateful, on CI ',
-      '| 🟡 Stateful, on CI with FIPS ',
-      '| 🟡 Serverless Security (complete), local simulation on CI with FIPS ',
-      '| 🟡 Serverless Observability (logs essentials), local simulation on CI ',
-      '| 🟡 Stateful, on CI with Elasticsearch 9.7 ',
-      '| 🟡 Stateful, on CI (`kibana-other`) ',
+      '| 🟡 Stateful, local servers ',
+      '| 🟡 Stateful, local servers with FIPS ',
+      '| 🟡 Serverless Security (complete), simulated on local servers with FIPS ',
+      '| 🟡 Serverless Observability (logs essentials), simulated on local servers ',
+      '| 🟡 Stateful, local servers with Elasticsearch 9.7 ',
+      '| 🟡 Stateful, local servers (`kibana-other`) ',
       '| 🟡 Serverless Search, on Elastic Cloud (MKI) ',
-      '| 🟢 Serverless VectorDB, local simulation on CI ',
+      '| 🟢 Serverless VectorDB, simulated on local servers ',
       '| 🟢 Stateful, on Elastic Cloud (ECH) ',
     ]);
 
@@ -726,16 +726,16 @@ describe('renderFlakySuiteIssueBody', () => {
           target('serverless-observability_logs_essentials', 'local', 0, 30),
           target('serverless-observability_logs_essentials', 'cloud', 0, 5),
           target('serverless-search', 'local', 0, 20),
-          // failed on CI, so its runs on Elastic Cloud keep a row of their own
+          // failed on local servers, so its runs on Elastic Cloud keep a row of their own
           target('stateful-classic', 'cloud', 0, 12),
         ],
       }),
     ]);
     const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report });
     expect(placesOf(body, 'Environment')).toEqual([
-      '🟡 Stateful, on CI',
-      '🟢 Serverless Observability (complete, logs essentials): local simulation on CI, on Elastic Cloud (MKI)',
-      '🟢 Serverless Search, local simulation on CI',
+      '🟡 Stateful, local servers',
+      '🟢 Serverless Observability (complete, logs essentials): simulated on local servers, on Elastic Cloud (MKI)',
+      '🟢 Serverless Search, simulated on local servers',
       '🟢 Stateful, on Elastic Cloud (ECH)',
     ]);
     expect(body).toContain('on Elastic Cloud (MKI) | 0&nbsp;of&nbsp;85 | - |');

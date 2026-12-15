@@ -171,13 +171,13 @@ Two tables follow, with the runs the suite failed in and its latest failing buil
   reports written before those were recorded get no squares, or no 🟨. There is no 🟨 either when
   a row that failed doesn't know its `unrecoveredDaysAgo`, as for a test the report left unchecked
   for breakages: every day it failed on is then 🟥 on all rows, and the legend says so.
-- **By environment**: a row per Scout target (`byTarget[]`), in words ("Stateful, on CI with
-  FIPS", "Serverless Security (complete), local simulation on CI", "Stateful, on Elastic Cloud
-  (ECH)"). Those it failed on come first, marked 🟡. Those it didn't are marked 🟢, the ones that
-  ran in the same places sharing a row ("Serverless Observability (complete, logs essentials):
-  local simulation on CI, on Elastic Cloud (MKI)"). A serverless target on CI is called a local
-  simulation, as it is not a serverless project. A suite of a framework without Scout targets has
-  no such table.
+- **By environment**: a row per Scout target (`byTarget[]`), in words that say where the servers
+  under test ran ("Stateful, local servers with FIPS", "Serverless Security (complete), simulated
+  on local servers", "Stateful, on Elastic Cloud (ECH)"). Those it failed on come first, marked
+  🟡. Those it didn't are marked 🟢, the ones that ran in the same places sharing a row
+  ("Serverless Observability (complete, logs essentials): simulated on local servers, on Elastic
+  Cloud (MKI)"). Serverless on local servers is called simulated, as it is not a serverless
+  project. A suite of a framework without Scout targets has no such table.
 
 The pipelines outside the report scope the file failed on are under them, collapsed ("Other
 pipelines it failed on"), a row each with the branches it failed on. The report leaves out the
