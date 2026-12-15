@@ -10,6 +10,8 @@ import { MAX_OBSERVABLES_PER_EVENT } from '@kbn/cases-plugin/common/constants';
 import type { ObservablesUserAction } from '@kbn/cases-plugin/common/types/domain';
 import { UserActionTypes } from '@kbn/cases-plugin/common/types/domain';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
+import { createUsersAndRoles, deleteUsersAndRoles } from '../../../../common/lib/authentication';
+import { superUser } from '../../../../common/lib/authentication/users';
 import { getPostCaseRequest } from '../../../../common/lib/mock';
 import {
   bulkCreateObservables,
@@ -30,11 +32,13 @@ const ADDED_COUNT = MAX_OBSERVABLES_PER_EVENT;
 export default ({ getService }: FtrProviderContext): void => {
   const es = getService('es');
   const retry = getService('retry');
-  // This config creates no test users, so every call goes through the authenticated client.
   const supertest = getService('supertest');
 
   describe('cases.bulkDeleteObservables workflow step', () => {
     let workflowIds: string[] = [];
+
+    before(() => createUsersAndRoles(getService, [superUser], []));
+    after(() => deleteUsersAndRoles(getService, [superUser], []));
 
     afterEach(async () => {
       await deleteAllCaseItems(es);
