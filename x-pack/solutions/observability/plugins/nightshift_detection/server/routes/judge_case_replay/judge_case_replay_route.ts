@@ -118,6 +118,12 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute {
             // TEMPORARY (debugging view until #2080): remove with replayed_joins.ts.
             const joins = await replayJoins({
               signals,
+              comparisons: new Map(
+                signals.flatMap(({ group_hash: groupHash }, index) => {
+                  const comparison = baselines[index]?.comparison;
+                  return comparison ? [[groupHash, comparison] as const] : [];
+                })
+              ),
               dependencyMap: scope.get(DependencyMap),
               logger: this.logger,
             });

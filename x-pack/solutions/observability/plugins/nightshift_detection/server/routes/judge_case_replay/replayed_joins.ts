@@ -9,6 +9,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { IDependencyMap } from '../../../common/dependency_map';
+import type { BaselineComparison } from '../../../common/baseline_comparison';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type {
   JoinReplay,
@@ -127,12 +128,14 @@ const replayJoinsOf = async ({
   signal,
   others,
   nodes,
+  comparisons,
   dependencyMap,
   logger,
 }: {
   signal: DetectionSignal;
   others: DetectionSignal[];
   nodes: NodesByGroup;
+  comparisons: ReadonlyMap<string, BaselineComparison>;
   dependencyMap: IDependencyMap;
   logger: Logger;
 }): Promise<JoinReplay> => {
@@ -177,6 +180,9 @@ const replayJoinsOf = async ({
         strategy,
         entity,
         source_id: sourceId ?? '',
+        ...(comparisons.get(other.group_hash)
+          ? { comparison: comparisons.get(other.group_hash) }
+          : {}),
         outcome: isNewerThan({ signal, other })
           ? { kind: 'newer' }
           : getOutcome({ signal, other, scoring, unlimited }),
@@ -198,14 +204,18 @@ const replayJoinsOf = async ({
  * What join scoring lists for each replayed signal, in order. No engine events exist yet, so every
  * other breached signal of the replay stands in as an open event of one member. The dependency
  * edges are read through the same helper the engine will use. A signal that cannot join has a
- * `skipped` reason instead.
+ * `skipped` reason instead. `comparisons` is how each signal compares with its series' normal
+ * (the replay forces the baseline on), by `group_hash`; join scoring does not read it, the view
+ * shows it.
  */
 export const replayJoins = async ({
   signals,
+  comparisons = new Map(),
   dependencyMap,
   logger,
 }: {
   signals: DetectionSignal[];
+  comparisons?: ReadonlyMap<string, BaselineComparison>;
   dependencyMap: IDependencyMap;
   logger: Logger;
 }): Promise<JoinReplay[]> => {
@@ -218,6 +228,7 @@ export const replayJoins = async ({
           (other, otherIndex) => otherIndex !== index && isBreachedInSource(other)
         ),
         nodes,
+        comparisons,
         dependencyMap,
         logger,
       })

@@ -134,6 +134,11 @@ const COLUMNS: Array<EuiBasicTableColumn<JoinReplayStandIn>> = [
     ),
   },
   {
+    name: 'Baseline (debug)',
+    width: '9em',
+    render: ({ comparison }: JoinReplayStandIn) => comparison ?? '-',
+  },
+  {
     name: 'Relation',
     width: '11em',
     render: ({ outcome }: JoinReplayStandIn) =>
@@ -182,7 +187,15 @@ export function JoinsView({ joins, signalTitle }: JoinsViewProps) {
 
   const { topology, stand_ins: standIns } = joins;
   const { label, color, note } = getTopologyInfo(topology);
-  const candidateCount = standIns.filter(({ outcome }) => outcome.kind === 'candidate').length;
+  const candidates = standIns.filter(({ outcome }) => outcome.kind === 'candidate');
+  const candidateCount = candidates.length;
+  const byComparison = candidates.reduce<Record<string, number>>(
+    (counts, { comparison = 'not compared' }) => ({
+      ...counts,
+      [comparison]: (counts[comparison] ?? 0) + 1,
+    }),
+    {}
+  );
 
   return (
     <div data-test-subj="nightshiftDetectionInspectorCaseJoins">
@@ -214,6 +227,18 @@ export function JoinsView({ joins, signalTitle }: JoinsViewProps) {
           {candidateCount === 1 ? 'is a candidate' : 'are candidates'} for {signalTitle} to join
         </strong>
       </EuiText>
+      {candidateCount > 0 && (
+        <EuiText
+          size="xs"
+          color="subdued"
+          data-test-subj="nightshiftDetectionInspectorCaseJoinsByComparison"
+        >
+          Baseline of each, forced on in this replay (Known failures sets no baseline itself):{' '}
+          {Object.entries(byComparison)
+            .map(([comparison, count]) => `${count} ${comparison.replace(/_/g, ' ')}`)
+            .join(' · ')}
+        </EuiText>
+      )}
       <EuiSpacer size="xs" />
       <EuiBasicTable
         tableCaption="Other breached signals read as open events, candidates first"

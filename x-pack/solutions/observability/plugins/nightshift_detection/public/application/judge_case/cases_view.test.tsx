@@ -260,12 +260,13 @@ describe('CasesView', () => {
       evidence_status: { found: 0, empty: 0, error: 0, skipped: 0 },
       size_chars: 100,
     };
-    const standIn = (title: string, outcome: JoinReplayOutcome) => ({
+    const standIn = (title: string, outcome: JoinReplayOutcome, comparison?: 'above_normal') => ({
       group_hash: `series-${title}`,
       title,
       strategy: 'known_failures',
       entity: { type: 'service', name: title.toLowerCase() },
       source_id: 'src-1',
+      ...(comparison ? { comparison } : {}),
       outcome,
     });
     render(
@@ -283,13 +284,17 @@ describe('CasesView', () => {
                   in_topology: false,
                 },
                 stand_ins: [
-                  standIn('Payments', {
-                    kind: 'candidate',
-                    relation: 'ki_edge',
-                    via: 'payments',
-                    minutes_apart: 10,
-                    reason: 'checkout depends on payments, a service of the event.',
-                  }),
+                  standIn(
+                    'Payments',
+                    {
+                      kind: 'candidate',
+                      relation: 'ki_edge',
+                      via: 'payments',
+                      minutes_apart: 10,
+                      reason: 'checkout depends on payments, a service of the event.',
+                    },
+                    'above_normal'
+                  ),
                   standIn('Search', {
                     kind: 'outside_window',
                     relation: 'ki_edge',
@@ -318,6 +323,9 @@ describe('CasesView', () => {
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsCount')).toHaveTextContent(
       '1 of 4 other breached signals is a candidate for'
     );
+    expect(
+      screen.getByTestId('nightshiftDetectionInspectorCaseJoinsByComparison')
+    ).toHaveTextContent('1 above normal');
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsTopology')).toHaveTextContent(
       'Partial (stale)'
     );

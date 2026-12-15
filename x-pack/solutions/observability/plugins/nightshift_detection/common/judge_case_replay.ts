@@ -7,7 +7,7 @@
 
 import type { EvidenceReaderStats } from '../server/lib/judge_case/evidence_reader';
 import type { CaseDiagnostics, JudgeCase } from '../server/lib/judge_case/judge_case_types';
-import type { BaselineComparisonResult } from './baseline_comparison';
+import type { BaselineComparison, BaselineComparisonResult } from './baseline_comparison';
 import { DETECTION_ENGINE_API_PATH } from './constants';
 import type { IdentityResult } from './identity';
 import type { DependencyGraph } from './dependency_map';
@@ -67,6 +67,12 @@ export interface JoinReplayStandIn {
   strategy: string;
   entity: { type: string; name: string };
   source_id: string;
+  /**
+   * TEMPORARY (#2080): how the stand-in compares with the normal of its series, with the baseline
+   * forced on by the replay. Known failures sets no baseline of its own, so the engine will not
+   * have this for its signals. Left out when it could not be computed.
+   */
+  comparison?: BaselineComparison;
   outcome: JoinReplayOutcome;
 }
 
