@@ -24,7 +24,11 @@ export type {
   PendingDashboardAttachment,
 } from './types';
 
-export { dashboardStateToAttachmentData, attachmentDataToDashboardState } from './converters';
+export {
+  dashboardStateToAttachmentData,
+  attachmentDataToDashboardState,
+  panelToVisualizationData,
+} from './converters';
 
 export {
   getComparableAttachmentState,
