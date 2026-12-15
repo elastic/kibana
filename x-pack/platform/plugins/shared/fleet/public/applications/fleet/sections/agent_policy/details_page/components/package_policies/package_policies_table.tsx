@@ -38,6 +38,7 @@ import {
   useOnboardingInstanceUrl,
 } from '../../../../../hooks';
 import { ExperimentalFeaturesService, pkgKeyFromPackageInfo } from '../../../../../services';
+import { getReturnTargetQuery } from '../../../../../../../services/package_policy_return_target';
 
 import {
   OTEL_INPUTS_MINIMUM_VERSION,
@@ -280,7 +281,7 @@ export const PackagePoliciesTable: React.FunctionComponent<Props> = ({
               <PackagePolicyUpgradeCell
                 packagePolicy={packagePolicy}
                 agentPolicies={[agentPolicy]}
-                from="fleet-policy-list"
+                returnTarget="agent-policy"
               />
             </EuiFlexGroup>
           );
@@ -377,12 +378,12 @@ export const PackagePoliciesTable: React.FunctionComponent<Props> = ({
               return canWriteIntegrationPolicies ? (
                 <PackagePolicyActionsMenu
                   agentPolicies={[agentPolicy]}
-                  from={'fleet-policy-list'}
+                  returnTarget="agent-policy"
                   packagePolicy={packagePolicy}
                   upgradePackagePolicyHref={`${getHref('upgrade_package_policy', {
                     policyId: agentPolicy.id,
                     packagePolicyId: packagePolicy.id,
-                  })}?from=fleet-policy-list`}
+                  })}?${getReturnTargetQuery('agent-policy')}`}
                 />
               ) : (
                 <></>

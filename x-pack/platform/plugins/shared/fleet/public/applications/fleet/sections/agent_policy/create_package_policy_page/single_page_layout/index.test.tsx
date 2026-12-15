@@ -246,7 +246,7 @@ describe('When on the package policy create page', () => {
     (renderResult = testRenderer.render(
       <Route path={INTEGRATIONS_ROUTING_PATHS.add_integration_to_policy}>
         <CreatePackagePolicySinglePage
-          from="package"
+          returnTarget="integration-overview"
           queryParamsPolicyId={queryParamsPolicyId}
           prerelease={false}
           pkgName={integration ? 'aws' : 'nginx'}
@@ -508,7 +508,7 @@ describe('When on the package policy create page', () => {
         renderResult.rerender(
           <Route path={INTEGRATIONS_ROUTING_PATHS.add_integration_to_policy}>
             <CreatePackagePolicySinglePage
-              from="package"
+              returnTarget="integration-overview"
               prerelease={false}
               pkgName={'nginx'}
               pkgVersion={'1.3.0'}
