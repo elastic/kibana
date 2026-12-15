@@ -241,11 +241,14 @@ export class RelayClient implements RelayClientContract {
     }
   }
 
-  async listAvailableChannels(tenantKey: string): Promise<RelayAvailableChannelsPage> {
+  async listAvailableChannels(
+    tenantKey: string,
+    { autojoin }: { autojoin?: boolean } = {}
+  ): Promise<RelayAvailableChannelsPage> {
     const path = `/v1/slack/tenants/${encodeURIComponent(tenantKey)}/channels`;
-    const response = await this.get(`${path}?status=available`);
+    const response = await this.get(`${path}?status=available${autojoin ? '&autojoin=true' : ''}`);
     const body = response.data as
-      | { channels?: RelayAvailableChannel[]; truncated?: boolean }
+      | { channels?: RelayAvailableChannel[]; truncated?: boolean; can_autojoin?: boolean }
       | undefined;
 
     if (!Array.isArray(body?.channels)) {
@@ -257,18 +260,27 @@ export class RelayClient implements RelayClientContract {
     }
 
     return {
-      channels: body.channels.map(({ scope_id, display_name }) => ({ scope_id, display_name })),
+      channels: body.channels.map(({ scope_id, display_name, requires_join }) => ({
+        scope_id,
+        display_name,
+        ...(requires_join === true ? { requires_join: true as const } : {}),
+      })),
       truncated: body.truncated === true,
+      ...(body.can_autojoin === true ? { can_autojoin: true as const } : {}),
     };
   }
 
   /** Claim an unclaimed channel (put-if-absent). The caller must hold a registration for the tenant. */
-  async bind(tenantKey: string, channelId: string): Promise<void> {
+  async bind(
+    tenantKey: string,
+    channelId: string,
+    { autojoin }: { autojoin?: boolean } = {}
+  ): Promise<void> {
     await this.put(
       `/v1/slack/tenants/${encodeURIComponent(tenantKey)}/bindings/${encodeURIComponent(
         channelId
       )}/bind`,
-      {}
+      autojoin ? { autojoin: true } : {}
     );
   }
 

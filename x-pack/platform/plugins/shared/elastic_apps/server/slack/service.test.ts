@@ -1718,7 +1718,10 @@ describe('SlackAppService', () => {
 
       await new SlackAppService(server).bindChannel(request, 'C123');
 
-      expect(bind).toHaveBeenCalledWith('tenant-A', 'C123');
+      expect(bind).toHaveBeenCalledWith('tenant-A', 'C123', { autojoin: undefined });
+
+      await new SlackAppService(server).bindChannel(request, 'C123', { autojoin: true });
+      expect(bind).toHaveBeenLastCalledWith('tenant-A', 'C123', { autojoin: true });
     });
 
     it('bindChannel throws when the relay client is not available', async () => {
@@ -1771,7 +1774,34 @@ describe('SlackAppService', () => {
         channels: [{ channel: 'C1', displayName: 'alerts' }],
         truncated: true,
       });
-      expect(listAvailableChannels).toHaveBeenCalledWith('tenant-A');
+      expect(listAvailableChannels).toHaveBeenCalledWith('tenant-A', { autojoin: undefined });
+    });
+
+    it('listAvailableChannels forwards autojoin and maps requiresJoin and canAutojoin', async () => {
+      const { server, soClient } = createHarnessWithChannelOps();
+      soClient.get.mockResolvedValue({
+        attributes: { status: RELAY_APP_CONNECTION_STATUS.connected, tenantKey: 'tenant-A' },
+      });
+      listAvailableChannels.mockResolvedValue({
+        channels: [
+          { scope_id: 'C1', display_name: 'alerts', requires_join: true },
+          { scope_id: 'C2', display_name: 'ops' },
+        ],
+        truncated: false,
+        can_autojoin: true,
+      });
+
+      await expect(
+        new SlackAppService(server).listAvailableChannels(request, { autojoin: true })
+      ).resolves.toEqual({
+        channels: [
+          { channel: 'C1', displayName: 'alerts', requiresJoin: true },
+          { channel: 'C2', displayName: 'ops' },
+        ],
+        truncated: false,
+        canAutojoin: true,
+      });
+      expect(listAvailableChannels).toHaveBeenCalledWith('tenant-A', { autojoin: true });
     });
 
     it('listAvailableChannels throws when the connection is not connected', async () => {
