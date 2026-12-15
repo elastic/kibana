@@ -13,11 +13,12 @@ import {
   declaresProperty,
   getPropertySchema,
   getSchemaTypes,
-} from './coerce_value';
-import type { ContractOperation, OpenApiDocument, OperationParameter } from './types';
+} from '../schema/coerce_value';
+import type { ContractOperation, OperationParameter } from './operation';
+import type { OpenApiDocument } from '../schema/types';
 
-/** The query parameter that selects the page in opaque next-page URLs the mock issues. */
-export const MOCK_PAGE_PARAM = 'contract-mock-page';
+/** The query parameter that selects the page in opaque next-page URLs the emulator issues. */
+export const EMULATOR_PAGE_PARAM = 'contract-emulator-page';
 
 export interface ParameterInput {
   readonly query: Readonly<Record<string, string | string[]>>;
@@ -26,7 +27,7 @@ export interface ParameterInput {
   readonly pathParameters: Readonly<Record<string, string>>;
 }
 
-export interface ReadParameter {
+interface ReadParameter {
   readonly parameter: OperationParameter;
   /** The deserialized and coerced value, or undefined when the request doesn't send it. */
   readonly value: unknown;
@@ -72,7 +73,7 @@ const splitValue = (
 };
 
 /**
- * Query keys that aren't operation parameters: the mock's page key, API keys sent in the query,
+ * Query keys that aren't operation parameters: the emulator's page key, API keys sent in the query,
  * and the query parameters an `x-ms-paths` key fixes.
  */
 export const nonParameterQueryKeys = ({
@@ -80,7 +81,7 @@ export const nonParameterQueryKeys = ({
   fixedQuery = [],
 }: ContractOperation): Set<string> =>
   new Set([
-    MOCK_PAGE_PARAM,
+    EMULATOR_PAGE_PARAM,
     ...security
       .flat()
       .flatMap(({ credential }) => (credential?.in === 'query' ? [credential.name] : [])),
@@ -157,7 +158,8 @@ const readPath = (
   return splitValue(values[0] ?? '', ',', types, false);
 };
 
-const parseCookies = (header = ''): Record<string, string> =>
+/** The cookies of a `Cookie` header, by name. */
+export const parseCookies = (header = ''): Record<string, string> =>
   toKeyValueObject(
     header
       .split(';')

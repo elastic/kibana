@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createEmulatorFetch, isAwsJsonDocument } from '@kbn/connector-emulate';
+import { createEmulatorFetch } from '../../../emulator/fetch/create_emulator_fetch';
+import { isAwsJsonDocument } from '../../../emulator/protocols/aws_json/aws_json';
 import type { SmithyModel } from './smithy_model';
 import { toAwsJsonDocument } from './to_aws_json_document';
 

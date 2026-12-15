@@ -7,8 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ContractOperation, LocatedSchema } from './types';
-
 export type SchemaNode = Record<string, unknown>;
 
 export const isRecord = (value: unknown): value is SchemaNode =>
@@ -41,7 +39,7 @@ const SUBSCHEMA_MAP_KEYWORDS = [
   'properties',
 ] as const;
 
-export interface WalkOptions {
+interface WalkOptions {
   readonly seen?: WeakSet<object>;
   /** Returns the target of a `$ref`, so the walk continues into referenced schemas. */
   readonly resolveRef?: (ref: string) => unknown;
@@ -80,33 +78,3 @@ export const walkSchema = (
     }
   }
 };
-
-/** Formats an operation as `METHOD /path` for error messages. */
-export const describeOperation = ({ method, path }: ContractOperation): string =>
-  `${method.toUpperCase()} ${path}`;
-
-/** Lists the parameter, body and response schemas of an operation. */
-export const getOperationSchemas = ({
-  parameters,
-  requestBody,
-  responses,
-}: ContractOperation): LocatedSchema[] => [
-  ...parameters.flatMap(({ in: location, name, schema }) =>
-    schema ? [{ kind: 'parameter' as const, location: `${location}.${name}`, schema }] : []
-  ),
-  ...(requestBody?.contents ?? []).flatMap(({ mediaType, schema }) =>
-    schema ? [{ kind: 'request' as const, location: `request body ${mediaType}`, schema }] : []
-  ),
-  ...responses.flatMap(({ code, contents, headers }) => [
-    ...contents.flatMap(({ mediaType, schema }) =>
-      schema
-        ? [{ kind: 'response' as const, location: `response ${code} ${mediaType}`, schema }]
-        : []
-    ),
-    ...headers.flatMap(({ name, schema }) =>
-      schema
-        ? [{ kind: 'response' as const, location: `response ${code} header ${name}`, schema }]
-        : []
-    ),
-  ]),
-];

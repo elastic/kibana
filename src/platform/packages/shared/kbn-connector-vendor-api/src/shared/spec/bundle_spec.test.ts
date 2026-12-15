@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loadContractOperations } from '@kbn/connector-emulate';
+import { loadContractOperations } from '../../emulator/protocols/openapi/load_contract_operations';
 import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
 import type { LoadDocument } from './bundle_spec';
 import { bundleSpec } from './bundle_spec';

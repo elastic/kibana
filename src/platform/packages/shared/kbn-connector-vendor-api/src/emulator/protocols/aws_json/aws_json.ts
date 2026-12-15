@@ -7,14 +7,18 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ContractRequest, ContractResponse, Violation } from '../contract/types';
-import { isRecord } from '../openapi/schema_walk';
-import type { JsonSchema, OpenApiDocument } from '../openapi/types';
+import { escapeRegExp } from 'lodash';
+import type { ContractRequest, ContractResponse } from '../../contract/types';
+import type { Violation, JsonSchema, OpenApiDocument } from '../../schema/types';
+import { isRecord } from '../../schema/schema_walk';
+import { resolveSchema } from '../../schema/json_pointer';
+import { AWS_JSON_EXTENSION } from '../../contract/extensions';
+import { getMediaType } from '../../contract/http_fields';
 
 /** Why the emulator rejected a request it routed, which awsJson answers with its own errors. */
 export type AwsJsonRejection = 'unauthenticated' | 'invalid';
 
-export type AwsJsonRoute =
+type AwsJsonRoute =
   | { readonly operation: string; readonly request: ContractRequest }
   | { readonly response: ContractResponse; readonly violations: readonly Violation[] };
 
@@ -40,11 +44,6 @@ export interface AwsJsonService {
   /** The response with AWS's content type. */
   readonly toResponse: (response: ContractResponse) => ContractResponse;
 }
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** Marks an OpenAPI document of an awsJson service, which is served by `X-Amz-Target`. */
-export const AWS_JSON_EXTENSION = 'x-amz-json';
 
 /** What serving an awsJson document needs beyond its operations. */
 export interface AwsJsonServiceInfo {
@@ -103,22 +102,13 @@ export const createAwsJsonService = (document: OpenApiDocument): AwsJsonService 
     Object.keys(isRecord(paths) ? paths : {}).map((operationPath) => operationPath.slice(1))
   );
 
-  const resolveSchema = (schema: unknown, depth = 0): JsonSchema => {
-    if (!isRecord(schema) || depth > 32) {
-      return {};
-    }
-    if (typeof schema.$ref === 'string') {
-      return resolveSchema(components[schema.$ref.split('/').pop() ?? ''], depth + 1);
-    }
-    return Array.isArray(schema.allOf) && schema.allOf.length === 1
-      ? resolveSchema(schema.allOf[0], depth + 1)
-      : schema;
-  };
+  const resolve = (schema: unknown): JsonSchema =>
+    resolveSchema(document, schema, { unwrapAllOf: true });
 
   // Servers treat null structure and union members as absent. Nulls in lists, sparse maps and
   // documents are values, and stay.
   const withoutNulls = (value: unknown, schema: unknown): unknown => {
-    const target = resolveSchema(schema);
+    const target = resolve(schema);
     if (Array.isArray(value)) {
       return value.map((item) => withoutNulls(item, target.items));
     }
@@ -126,7 +116,7 @@ export const createAwsJsonService = (document: OpenApiDocument): AwsJsonService 
       return value;
     }
     const variants = Array.isArray(target.oneOf)
-      ? target.oneOf.map((variant) => resolveSchema(variant))
+      ? target.oneOf.map((variant) => resolve(variant))
       : [];
     const isStructure = isRecord(target.properties) || variants.length > 0;
     const properties: Record<string, unknown> = isRecord(target.properties)
@@ -181,7 +171,7 @@ export const createAwsJsonService = (document: OpenApiDocument): AwsJsonService 
       }
       // Parameters such as `charset` are ignored. CloudWatch's connector sends `application/json`
       // with `Content-Encoding: amz-1.0`, the legacy form of the protocol, which AWS accepts.
-      const mediaType = (headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+      const mediaType = getMediaType(headers['content-type']);
       if (mediaType !== contentType && mediaType !== 'application/json') {
         return rejected(
           400,
@@ -223,7 +213,7 @@ export const createAwsJsonService = (document: OpenApiDocument): AwsJsonService 
         : error(400, 'ValidationException', violations),
     toResponse: (response) => {
       const current = response.headers?.['content-type'];
-      return current === undefined || /^application\/json\b/.test(current)
+      return current === undefined || getMediaType(current) === 'application/json'
         ? { ...response, headers: { ...response.headers, 'content-type': contentType } }
         : response;
     },

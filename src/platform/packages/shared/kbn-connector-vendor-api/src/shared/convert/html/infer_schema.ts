@@ -8,8 +8,8 @@
  */
 
 import type { AnyNode, Cheerio } from 'cheerio';
-import type { JsonSchema } from '@kbn/connector-emulate';
-import { isRecord } from '../../../../lib/is_record';
+import type { JsonSchema } from '../../../emulator/schema/types';
+import { isRecord } from '../../../emulator/schema/schema_walk';
 
 export const textOf = (element: Cheerio<AnyNode>): string =>
   element.text().replace(/ /g, ' ').replace(/\s+/g, ' ').trim();

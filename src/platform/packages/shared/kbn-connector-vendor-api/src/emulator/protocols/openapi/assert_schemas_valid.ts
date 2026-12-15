@@ -7,10 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { resolveSchemaRef } from './schema_validator';
-import type { SchemaNode } from './schema_walk';
-import { describeOperation, getOperationSchemas, isRecord, walkSchema } from './schema_walk';
-import type { ContractOperation, ContractSpec } from './types';
+import { resolveSchemaRef } from '../../schema/schema_validator';
+import type { SchemaNode } from '../../schema/schema_walk';
+import { toOperationKey, getOperationSchemas } from '../../contract/operation_schemas';
+import { isRecord, walkSchema } from '../../schema/schema_walk';
+import type { ContractOperation } from '../../contract/operation';
+import type { ContractSpec } from '../../schema/types';
+import { errorMessage } from '../../schema/error_message';
 
 export interface InvalidSchemaFailure {
   readonly operation: string;
@@ -61,7 +64,7 @@ const describePatternError = (pattern: unknown): string | undefined => {
   try {
     new RegExp(pattern, 'u');
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return errorMessage(error);
   }
 };
 
@@ -159,7 +162,7 @@ export const assertSchemasValid = (operations: readonly ContractOperation[]): vo
         { resolveRef }
       );
       if (message) {
-        failures.push({ operation: describeOperation(operation), location, message });
+        failures.push({ operation: toOperationKey(operation), location, message });
       }
     }
   }

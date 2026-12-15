@@ -7,36 +7,50 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { getAtTokens, localRefToPointer, toPointer, toTokens } from './json_tree';
 import { isRecord } from './schema_walk';
-import type { OpenApiDocument } from './types';
+import type { JsonSchema, OpenApiDocument } from './types';
 
 const MAX_REF_HOPS = 32;
 
 /** Appends property names to a JSON pointer, escaping `~` and `/`. */
 export const appendPointer = (pointer: string, ...tokens: Array<string | number>): string =>
-  tokens.reduce<string>(
-    (result, token) => `${result}/${String(token).replace(/~/g, '~0').replace(/\//g, '~1')}`,
-    pointer
-  );
+  `${pointer}${toPointer(tokens.map(String))}`;
 
 /** Returns the value a JSON pointer such as `/components/schemas/Item` points at. */
 export const getAtPointer = (document: OpenApiDocument, pointer: string): unknown =>
-  pointer
-    .split('/')
-    .slice(1)
-    .map((token) => token.replace(/~1/g, '/').replace(/~0/g, '~'))
-    .reduce<unknown>(
-      (node, token) =>
-        isRecord(node) ? node[token] : Array.isArray(node) ? node[Number(token)] : undefined,
-      document
-    );
+  getAtTokens(document, toTokens(pointer));
 
 /** Converts a `$ref` within the document, such as `#/components/schemas/Item`, to a pointer. */
 export const refToPointer = (ref: string): string => {
-  if (!ref.startsWith('#')) {
+  const pointer = localRefToPointer(ref);
+  if (pointer === undefined) {
     throw new Error(`External $ref ${ref} is not supported; bundle the spec into one document`);
   }
-  return decodeURIComponent(ref.slice(1));
+  return pointer;
+};
+
+/**
+ * Follows a schema's `$ref`s to the schema they end at; with `unwrapAllOf`, also `allOf`s of a
+ * single schema, which specs use to add keywords such as `xml` to a `$ref`. A ref that doesn't
+ * resolve to a schema, or a cycle, gives `{}`, which allows any value.
+ */
+export const resolveSchema = (
+  document: OpenApiDocument,
+  schema: unknown,
+  { unwrapAllOf = false }: { readonly unwrapAllOf?: boolean } = {}
+): JsonSchema => {
+  let current = schema;
+  for (let hop = 0; isRecord(current) && hop < MAX_REF_HOPS; hop++) {
+    if (typeof current.$ref === 'string') {
+      current = getAtPointer(document, refToPointer(current.$ref));
+    } else if (unwrapAllOf && Array.isArray(current.allOf) && current.allOf.length === 1) {
+      current = current.allOf[0];
+    } else {
+      return current;
+    }
+  }
+  return {};
 };
 
 /**

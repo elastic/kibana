@@ -7,10 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { COLLECTION_FORMAT_EXTENSION, loadOperations } from './load_operations';
+import { COLLECTION_FORMAT_EXTENSION } from './extensions';
+import { loadOperations } from '../protocols/openapi/load_operations';
 import type { ParameterInput } from './read_parameters';
 import { readParameters } from './read_parameters';
-import type { OpenApiDocument } from './types';
+import type { OpenApiDocument } from '../schema/types';
 
 const strings = { type: 'array', items: { type: 'string' } };
 const integers = { type: 'array', items: { type: 'integer' } };
@@ -101,7 +102,7 @@ describe('readParameters', () => {
         schema: { type: 'object', additionalProperties: { type: 'integer' } },
       },
     ];
-    const query = { limit: '5', env: '1', team: '2', 'contract-mock-page': '3' };
+    const query = { limit: '5', env: '1', team: '2', 'contract-emulator-page': '3' };
 
     expect(read(parameters, { query })).toEqual({
       'query.limit': 5,

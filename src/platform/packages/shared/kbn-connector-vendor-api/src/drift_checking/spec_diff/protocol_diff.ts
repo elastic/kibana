@@ -20,10 +20,10 @@ import {
   isObjectType,
 } from 'graphql';
 import { differenceWith, isEqual } from 'lodash';
-import type { SpecChange } from './drift_types';
-import type { ProtocolFormat } from '../common/manifest';
-import { readTools } from '../spec/protocol_sources';
-import { isRecord } from '../../../lib/is_record';
+import type { SpecChange } from '../drift_types';
+import type { ProtocolFormat } from '../../shared/common/manifest';
+import { readTools } from '../../shared/spec/protocol_sources';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 // As with `oasdiff`'s levels, a response that widens is breaking, as a connector reading it may not
 // handle the new value. New optional input is the one dangerous change that can't affect it.

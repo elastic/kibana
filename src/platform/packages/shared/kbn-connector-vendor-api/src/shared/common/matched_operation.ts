@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ContractCall } from '@kbn/connector-emulate';
+import type { ContractCall } from '../../emulator/fetch/emulator_types';
+import { toOperationKey } from '../../emulator/contract/operation_schemas';
 
 /** An operation as the vendor API manifest records it. */
 export interface MatchedOperation {
@@ -20,7 +21,7 @@ export interface MatchedOperation {
 
 /** `v1 GET /items/{id}`: an operation as messages name it, with its source when it has one. */
 export const operationLabel = ({ source, method, path }: MatchedOperation): string =>
-  `${source === undefined ? '' : `${source} `}${method.toUpperCase()} ${path}`;
+  `${source === undefined ? '' : `${source} `}${toOperationKey({ method, path })}`;
 
 /** The operation an `operationLabel` names, its method lowercase; `undefined` for other text. */
 export const operationOfLabel = (label: string): MatchedOperation | undefined => {

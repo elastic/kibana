@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorCoverageDocument } from '../connector_coverage/connector_coverage';
-import type { VendorApiManifest } from '../common/manifest';
+import type { ConnectorCoverageDocument } from '../record_connectors/connector_coverage/connector_coverage';
+import type { VendorApiManifest } from '../shared/common/manifest';
 import type { ActionDrift, ConnectorDrift, DriftReportEntry } from './drift_types';
 
 /** How much of a recorded connector the drift check covers. */

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loadContractOperations } from '.';
+import { loadContractOperations } from '../protocols/openapi/load_contract_operations';
 import type { RequestInput } from './validate_request';
 import { validateRequest } from './validate_request';
 

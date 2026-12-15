@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JsonSchema, OpenApiDocument } from '@kbn/connector-emulate';
-import { GOOGLE_AUTHORIZATION_URL } from '@kbn/connector-emulate';
-import { isRecord } from '../../../../lib/is_record';
+import type { JsonSchema, OpenApiDocument } from '../../../emulator/schema/types';
+import { GOOGLE_AUTHORIZATION_URL } from '../../../emulator/auth/token_urls';
+import { isRecord } from '../../../emulator/schema/schema_walk';
 
 type Node = Record<string, unknown>;
 

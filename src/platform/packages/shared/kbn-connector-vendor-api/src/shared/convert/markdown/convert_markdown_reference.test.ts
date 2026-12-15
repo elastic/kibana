@@ -7,8 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createEmulatorFetch } from '@kbn/connector-emulate';
-import { convertMarkdownReference, isMarkdownReferenceFormat, readLlmsIndex } from '.';
+import { createEmulatorFetch } from '../../../emulator/fetch/create_emulator_fetch';
+import {
+  convertMarkdownReference,
+  isMarkdownReferenceFormat,
+  readLlmsIndex,
+} from './convert_markdown_reference';
 
 const listClusters = [
   '# List clusters',

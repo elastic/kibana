@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
-import { pathItemOf } from '../spec/openapi_paths';
-import { isRecord } from '../../../lib/is_record';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import { pathItemOf } from '../../emulator/protocols/openapi/openapi_paths';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 /** Where a path, or an operation on it, is in a spec. */
 export type OperationLocation =

@@ -8,10 +8,12 @@
  */
 
 import { isEqual, uniqWith } from 'lodash';
-import { getAtPointer, refToPointer } from './json_pointer';
-import type { SchemaNode } from './schema_walk';
-import { getOperationSchemas, walkSchema } from './schema_walk';
-import type { ContractOperation, ContractSpec } from './types';
+import { getAtPointer, refToPointer } from '../../schema/json_pointer';
+import type { SchemaNode } from '../../schema/schema_walk';
+import { getOperationSchemas } from '../../contract/operation_schemas';
+import { walkSchema } from '../../schema/schema_walk';
+import type { ContractOperation } from '../../contract/operation';
+import type { ContractSpec } from '../../schema/types';
 
 const SYNTAX_CHARACTERS = new Set('^$\\.*+?()[]{}|/');
 const ESCAPE_LETTERS = new Set('bBdDwWsSfnrtv0123456789cxupPk');

@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
-import { loadContractOperations } from '@kbn/connector-emulate';
+import type { OpenApiDocument } from '../../../emulator/schema/types';
+import { loadContractOperations } from '../../../emulator/protocols/openapi/load_contract_operations';
 import { convertSwagger2 } from './convert_swagger2';
 
 const loadConverted = (document: OpenApiDocument) =>

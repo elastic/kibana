@@ -7,16 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { NewerVersion } from './newer_version';
-import type { ProtocolFormat, UnmatchedStatus } from '../common/manifest';
-import type { OperationLocation } from './locate_operation';
-import type { RecordedFieldUse } from '../record/recorded_field_use';
-import type { GraphQLFieldUse } from './resolve_graphql_field_use';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import type { NewerVersion } from './sources/newer_version';
+import type { ProtocolFormat, UnmatchedStatus } from '../shared/common/manifest';
+import type { OperationLocation } from './spec_diff/locate_operation';
+import type { RecordedFieldUse } from '../record_connectors/record/recorded_field_use';
+import type { GraphQLFieldUse } from './graphql/resolve_graphql_field_use';
 import type { DriftCoverage } from './drift_coverage';
-import type { DriftProblem } from '../common/drift_problem';
-import type { ConnectorSpec } from '../../../connector_spec';
-import type { VendorApiLog } from '../common/vendor_api_files';
-import type { DiffSpecs } from './run_oasdiff';
+import type { DriftProblem } from '../shared/common/problems';
+import type { VendorApiLog } from '../shared/common/vendor_api_files';
+import type { DiffSpecs } from './spec_diff/run_oasdiff';
 
 export type ChangeKind = 'breaking' | 'deprecation' | 'non-breaking';
 

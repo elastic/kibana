@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JsonSchema, OpenApiDocument } from '@kbn/connector-emulate';
-import { AWS_JSON_EXTENSION } from '@kbn/connector-emulate';
-import { isRecord } from '../../../../lib/is_record';
+import type { JsonSchema, OpenApiDocument } from '../../../emulator/schema/types';
+import { AWS_JSON_EXTENSION } from '../../../emulator/contract/extensions';
+import { isRecord } from '../../../emulator/schema/schema_walk';
 import { createShapeConverter, isRequired } from './shape_schema';
 import type { SmithyModel } from './smithy_model';
 import {

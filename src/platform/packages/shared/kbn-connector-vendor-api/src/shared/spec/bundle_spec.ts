@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { JsonObject } from './json_pointer';
-import { getAtTokens, setAtTokens, toPointer, toTokens } from './json_pointer';
-import { isRecord } from '../../../lib/is_record';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import type { JsonObject } from '../../emulator/schema/json_tree';
+import { getAtTokens, setAtTokens, toPointer, toTokens } from '../../emulator/schema/json_tree';
+import { isRecord } from '../../emulator/schema/schema_walk';
 import { isNotFound } from './http_status_error';
 
 /** Loads and parses the document at a URL (without fragment). */

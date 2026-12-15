@@ -13,12 +13,12 @@
  * it is also the one place that knows a report may predate the per-action findings.
  */
 
-import type { ActionDrift, ConnectorDrift, SpecChange, StaleCorrection } from '../drift_types';
-import { removedCallsOf, reviewOfChange } from '../review_drift';
-import type { DriftProblem } from '../../common/drift_problem';
-import { otherProblem, problemTextOf } from '../../common/drift_problem';
-import { OVERLAY } from '../../common/vendor_api_files';
-import { changeCategoryOf } from '../oasdiff_text';
+import type { ActionDrift, ConnectorDrift, SpecChange, StaleCorrection } from '../../drift_types';
+import { removedCallsOf, reviewOfChange } from '../../actions/review_drift';
+import type { DriftProblem } from '../../../shared/common/problems';
+import { otherProblem, problemTextOf } from '../../../shared/common/problems';
+import { OVERLAY } from '../../../shared/common/vendor_api_files';
+import { changeCategoryOf } from '../../spec_diff/oasdiff_text';
 import type { ActionStatus, FailureReason } from './action_status';
 import { isChecked, statusOf } from './action_status';
 import { code } from './issue_markdown';

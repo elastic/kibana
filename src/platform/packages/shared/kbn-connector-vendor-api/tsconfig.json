@@ -17,5 +17,15 @@
     "@kbn/safer-lodash-set",
     "@kbn/actions-utils",
     "@kbn/logging-mocks",
+    "@kbn/dev-cli-runner",
+    "@kbn/dev-cli-errors",
+    "@kbn/repo-info",
+    "@kbn/repo-packages",
+    "@kbn/tooling-log",
+    "@kbn/std",
+    "@kbn/code-owners",
+    "@kbn/connector-specs",
+    "@kbn/zod",
+    "@kbn/logging",
   ]
 }

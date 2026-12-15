@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loadOperations } from './load_operations';
+import { loadOperations } from '../protocols/openapi/load_operations';
 import { getSchemaValidator } from './schema_validator';
 
 const validatorFor = (openapi: string) => {

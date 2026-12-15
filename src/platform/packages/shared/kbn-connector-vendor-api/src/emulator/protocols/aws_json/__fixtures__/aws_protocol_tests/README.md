@@ -21,7 +21,7 @@ Each model keeps the shapes the service reaches, in the `aws.protocoltests.*` na
 
 Each model keeps the shapes the service reaches, in the `aws.protocoltests.*` and `com.amazonaws.s3` namespaces, without documentation. Produced with Smithy CLI 1.74.1 and `software.amazon.smithy:smithy-aws-protocol-tests:1.74.1`.
 
-Each `<name>.openapi.json` next to a model is its conversion by `convertSmithy` in `@kbn/connector-specs`, which the tests serve; the test cases themselves are read from the model.
+Each `<name>.openapi.json` next to a model is its conversion by the vendor API tooling's `convertSmithy` (`src/shared/convert/smithy`), which the tests serve; the test cases themselves are read from the model.
 
 ## Regenerating
 
@@ -37,4 +37,4 @@ Each `<name>.openapi.json` next to a model is its conversion by `convertSmithy` 
      build/smithy/restxml/model/model.json > restxml.smithy.json
    ```
 
-5. Convert the models again: `UPDATE_EMULATOR_FIXTURES=true node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/convert/smithy/emulator_fixtures.test.ts`. The same test fails when a conversion is out of date.
+5. Convert the models again: `UPDATE_EMULATOR_FIXTURES=true node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api/src/shared/convert/smithy/emulator_fixtures.test.ts`. The same test fails when a conversion is out of date.

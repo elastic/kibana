@@ -7,30 +7,23 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type {
-  GraphQLSpec,
-  McpSpec,
-  OpenApiDocument,
-  PaginatedOperation,
-  Responder,
-} from '@kbn/connector-emulate';
-import type { ConnectorSpec } from '../../../connector_spec';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import type { GraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
+import type { McpSpec } from '../../emulator/protocols/mcp/mcp_protocol';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import type { PaginatedOperation } from '../../emulator/engine/pagination_descriptor';
+import type { Responder } from '../../emulator/contract/types';
 import type { ContractContext } from '../contract/create_contract_context';
 import { createContractContext } from '../contract/create_contract_context';
-import type { VendorApiFixtures } from '../common/fixtures';
-import { toResponseFixtures } from '../common/fixtures';
+import type { VendorApiFixtures } from '../../shared/common/fixtures';
+import { toResponseFixtures } from '../../shared/common/fixtures';
 import { authTypeIdsOf, generateFixtureInputs, sampleConfig } from '../record/fixture_inputs';
-import type { MatchedOperation } from '../common/matched_operation';
-import { operationLabel } from '../common/matched_operation';
+import type { MatchedOperation } from '../../shared/common/matched_operation';
+import { operationLabel } from '../../shared/common/matched_operation';
 import { recordedActionsOf } from '../contract/recorded_actions';
 import type { ResponseCheckMode, ResponseHandlingFinding } from './response_findings';
-import {
-  createOptOuts,
-  discoverOperations,
-  httpOperationOf,
-  JSON_HEADERS,
-  MAX_REQUESTS,
-} from './checked_action';
+import { createOptOuts, discoverOperations, httpOperationOf, MAX_REQUESTS } from './checked_action';
+import { JSON_HEADERS } from '../../emulator/contract/json_headers';
 import type { ActionUnderCheck, Baseline, OpenedContext, OpenOptions } from './checked_action';
 import { checkBoundary } from './check_boundary';
 import { checkPagination } from './check_pagination';
@@ -56,7 +49,7 @@ export interface CheckResponseHandlingOptions {
 
 // Handlers that retry a 429 or a 5xx back off with real timers (Slack waits up to 60s), so delays
 // are scaled down while the checks run. Not to nothing: MCP clients time out their requests with
-// the same timers, and must still get the mock's answer first.
+// the same timers, and must still get the emulator's answer first.
 const TIMER_SCALE = 100;
 
 let scaledRuns = 0;
@@ -148,7 +141,7 @@ const selectAuthType = async (
     }
     fallback ??= candidate;
     await probe.runAction(action, input).catch(() => undefined);
-    if (probe.mock.calls.some(({ token }) => !token)) {
+    if (probe.emulator.calls.some(({ token }) => !token)) {
       return candidate;
     }
   }
@@ -228,7 +221,7 @@ const runChecks = async ({
       if (!hasOverrides) {
         return undefined;
       }
-      const { runAction, mock } = await open();
+      const { runAction, emulator } = await open();
       const works = await runAction(action, input).then(
         () => true,
         () => false
@@ -236,7 +229,7 @@ const runChecks = async ({
       if (!works) {
         return undefined;
       }
-      const vendorCalls = mock.calls.filter(
+      const vendorCalls = emulator.calls.filter(
         ({ token, protocolMessage }) => !token && !protocolMessage
       );
       return {

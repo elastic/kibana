@@ -9,14 +9,14 @@
 
 import type { FieldConstraints } from './types';
 
-export interface MarkdownSection {
+interface MarkdownSection {
   readonly heading: string;
   /** The section's lines up to its first subsection. */
   readonly lines: readonly string[];
   readonly subsections: readonly MarkdownSection[];
 }
 
-export interface MarkdownPage {
+interface MarkdownPage {
   /** The `#` heading. */
   readonly title: string;
   /** The lines between the title and the first `##` section. */

@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
-import { loadContractOperations } from '.';
-import { createOperationMatcher } from './match_operation';
+import { createEmulatorFetch } from '../../fetch/create_emulator_fetch';
+import { loadContractOperations } from './load_contract_operations';
+import { createOperationMatcher } from '../../contract/match_operation';
 
 const ok = (description: string) => ({ '200': { description } });
 

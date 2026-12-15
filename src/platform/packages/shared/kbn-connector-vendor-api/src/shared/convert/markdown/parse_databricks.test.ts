@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loadContractOperations } from '@kbn/connector-emulate';
-import { convertMarkdownReference } from '.';
+import { loadContractOperations } from '../../../emulator/protocols/openapi/load_contract_operations';
+import { convertMarkdownReference } from './convert_markdown_reference';
 
 const BASE = 'https://docs.databricks.com/api';
 

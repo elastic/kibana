@@ -9,9 +9,9 @@
 
 import { readFileSync } from 'fs';
 import path from 'path';
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
 
-export const EXEMPTIONS_FILE = path.resolve(__dirname, '../vendor_api_exemptions.json');
+export const EXEMPTIONS_FILE = path.resolve(__dirname, '../../vendor_api_exemptions.json');
 
 /**
  * What an exempt connector talks to, or why its vendor publishes nothing to pin, as the coverage
@@ -31,32 +31,32 @@ const EXEMPT_API_TYPES = [
 
 export type ExemptApiType = (typeof EXEMPT_API_TYPES)[number];
 
-const exemptionFields = {
-  apiType: z.enum(EXEMPT_API_TYPES),
-  reason: z.string().min(1),
-};
-
 /**
  * Why a connector can't have a `vendor_api` folder. A `permanent` exemption can't go away with
  * the current tooling, such as a database driver instead of an HTTP API. A `temporary` one is
  * expected to be recorded once the issue it is `blockedBy` (in elastic/kibana) is done, such as
  * a spec that needs credentials to fetch.
  */
-const vendorApiExemptionSchema = z.discriminatedUnion('category', [
-  z.strictObject({ category: z.literal('permanent'), ...exemptionFields }),
-  z.strictObject({
-    category: z.literal('temporary'),
-    blockedBy: z.number().int().positive(),
-    ...exemptionFields,
-  }),
-]);
+const vendorApiExemptionSchema = lazySchema(() => {
+  const exemptionFields = {
+    apiType: z.enum(EXEMPT_API_TYPES),
+    reason: z.string().min(1),
+  };
+  return z.discriminatedUnion('category', [
+    z.strictObject({ category: z.literal('permanent'), ...exemptionFields }),
+    z.strictObject({
+      category: z.literal('temporary'),
+      blockedBy: z.number().int().positive(),
+      ...exemptionFields,
+    }),
+  ]);
+});
 
 export type VendorApiExemption = z.infer<typeof vendorApiExemptionSchema>;
 
 /** Connector `metadata.id` to its exemption. */
-export const vendorApiExemptionsSchema = z.record(
-  z.string().startsWith('.'),
-  vendorApiExemptionSchema
+export const vendorApiExemptionsSchema = lazySchema(() =>
+  z.record(z.string().startsWith('.'), vendorApiExemptionSchema)
 );
 
 export type VendorApiExemptions = z.infer<typeof vendorApiExemptionsSchema>;

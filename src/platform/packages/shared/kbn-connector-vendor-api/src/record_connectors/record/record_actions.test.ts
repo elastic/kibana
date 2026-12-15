@@ -8,7 +8,7 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
+import type { ActionDefinition, ConnectorSpec } from '@kbn/connector-specs';
 import { recordActions } from './record_actions';
 import { NoUsableAuthTypeError } from './fixture_inputs';
 

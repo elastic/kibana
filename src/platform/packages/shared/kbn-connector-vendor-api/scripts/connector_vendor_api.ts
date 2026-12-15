@@ -18,36 +18,29 @@ import {
   getOwningTeamsForPath,
   getTeamByGithubHandle,
 } from '@kbn/code-owners';
-import type { DriftReportEntry } from '../src/test/vendor_api/drift/drift_types';
-import { detectDrift } from '../src/test/vendor_api/drift/detect_drift';
+import type { DriftReportEntry } from '../src/drift_checking/drift_types';
+import { detectDrift } from '../src/drift_checking/detect_drift';
 import {
   findConnector,
   findVendorApiDirectory,
   listConnectors,
-} from '../src/test/vendor_api/common/find_connector';
+} from '../src/shared/common/find_connector';
 import {
   collectCoverage,
   serializeCoverage,
-} from '../src/test/vendor_api/connector_coverage/collect_coverage';
-import { createGhIssueTracker } from '../src/test/vendor_api/drift/gh_issue_tracker';
-import { inspectVendorApi } from '../src/test/vendor_api/inspect/inspect_vendor_api';
-import type {
-  HtmlSourceFormat,
-  MarkdownSourceFormat,
-  ProtocolFormat,
-} from '../src/test/vendor_api/common/manifest';
+} from '../src/record_connectors/connector_coverage/collect_coverage';
+import { createGhIssueTracker } from '../src/drift_checking/handle_detected_drift/gh_issue_tracker';
+import { inspectVendorApi } from '../src/record_connectors/inspect/inspect_vendor_api';
+import { groupByName, parseFormat, parseNamed } from '../src/shared/common/source_flags';
+import { createSpecCache } from '../src/shared/spec/spec_cache';
 import {
-  htmlSourceFormatSchema,
-  markdownSourceFormatSchema,
-  protocolSourceFormatSchema,
-  SOURCE_NAME_PATTERN,
-} from '../src/test/vendor_api/common/manifest';
-import { createSpecCache } from '../src/test/vendor_api/spec/spec_cache';
-import { HttpStatusError } from '../src/test/vendor_api/spec/http_status_error';
-import { renderRefreshPrBody, surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
-import { updateVendorApi } from '../src/test/vendor_api/record/update_vendor_api';
-import { errorMessage } from '../src/test/vendor_api/common/values';
-import { hasManifest, MANIFEST } from '../src/test/vendor_api/common/vendor_api_files';
+  renderRefreshPrBody,
+  surfaceDrift,
+} from '../src/drift_checking/handle_detected_drift/surface_drift';
+import { updateVendorApi } from '../src/record_connectors/record/update_vendor_api';
+import { errorMessage } from '../src/emulator/schema/error_message';
+import { hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
+import { HttpStatusError } from '../src/shared/spec/http_status_error';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
@@ -61,50 +54,6 @@ const COVERAGE_JSON_REPORT = path.join(
 const DRIFT_SUMMARY = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift_summary.json');
 // A vendor that doesn't answer fails its own fetch, not the whole run.
 const FETCH_TIMEOUT_MS = 120_000;
-
-const parseNamed = (option: string, flag: string, value: string): [string, string] => {
-  const separator = flag.indexOf('=');
-  if (separator < 1) {
-    throw createFlagError(`--${option} must look like name=${value}, got "${flag}"`);
-  }
-  const name = flag.slice(0, separator);
-  if (!SOURCE_NAME_PATTERN.test(name)) {
-    throw createFlagError(
-      `--${option} source names are lowercase snake_case, such as v2 or users_v1, since the snapshot file takes the name; got "${name}"`
-    );
-  }
-  return [name, flag.slice(separator + 1)];
-};
-
-const parseFormat = (
-  flag: string
-): [string, MarkdownSourceFormat | HtmlSourceFormat | ProtocolFormat] => {
-  const [name, format] = parseNamed('format', flag, 'format');
-  const options = [
-    ...markdownSourceFormatSchema.options,
-    ...htmlSourceFormatSchema.options,
-    ...protocolSourceFormatSchema.options,
-  ];
-  const parsed = markdownSourceFormatSchema
-    .or(htmlSourceFormatSchema)
-    .or(protocolSourceFormatSchema)
-    .safeParse(format);
-  if (!parsed.success) {
-    throw createFlagError(`--format takes ${options.join(', ')}, got "${format}"`);
-  }
-  return [name, parsed.data];
-};
-
-// Repeated `--pages name=prefix`, `--endpoint name=url` and `--tool name=url` flags add up to one
-// list per source.
-const groupByName = (option: string, value: string, flags: readonly string[]) => {
-  const groups: Record<string, string[]> = {};
-  for (const flag of flags) {
-    const [name, item] = parseNamed(option, flag, value);
-    groups[name] = [...(groups[name] ?? []), item];
-  }
-  return groups;
-};
 
 const writeJson = async (file: string, value: unknown): Promise<void> => {
   await fs.mkdir(path.dirname(file), { recursive: true });

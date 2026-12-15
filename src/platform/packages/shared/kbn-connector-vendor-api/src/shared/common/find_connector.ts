@@ -9,7 +9,10 @@
 
 import fs from 'fs/promises';
 import path from 'path';
-import type { ConnectorSpec } from '../../../connector_spec';
+import { REPO_ROOT } from '@kbn/repo-info';
+import { readPackageMap } from '@kbn/repo-packages';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 export interface FoundConnector {
   readonly connector: ConnectorSpec;
@@ -19,27 +22,41 @@ export interface FoundConnector {
   readonly specModule: string;
 }
 
-const SRC = path.resolve(__dirname, '../../..');
+const CONNECTOR_SPECS_ID = '@kbn/connector-specs';
+
+const connectorSpecsSrc = (): string => {
+  const directory = readPackageMap().get(CONNECTOR_SPECS_ID);
+  if (directory === undefined) {
+    throw new Error(
+      `${CONNECTOR_SPECS_ID} is not in the package map; run node scripts/kbn bootstrap`
+    );
+  }
+  return path.join(REPO_ROOT, directory, 'src');
+};
+
+/** The `src` folder of `@kbn/connector-specs`, whose `all_specs.ts` lists the connectors. */
+export const CONNECTOR_SPECS_SRC = connectorSpecsSrc();
 // `export * from './specs/…'` and named re-exports such as `export { ThreatQ } from './specs/…'`.
 const SPEC_EXPORT = /^export (?:\*|\{[^}]*\}) from '\.\/(specs\/[^']+)';$/gm;
 const UNWRITTEN_CONNECTOR_ID = /^\.[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 
 const isConnectorSpec = (value: unknown): value is ConnectorSpec =>
-  typeof value === 'object' &&
-  value !== null &&
-  'metadata' in value &&
+  isRecord(value) &&
   'actions' in value &&
-  typeof (value as ConnectorSpec).metadata?.id === 'string';
+  isRecord(value.metadata) &&
+  typeof value.metadata.id === 'string';
 
 /** Every connector exported from `all_specs.ts`, with its `vendor_api` folder. */
 export const listConnectors = async (): Promise<FoundConnector[]> => {
-  const index = await fs.readFile(path.join(SRC, 'all_specs.ts'), 'utf8');
+  const index = await fs.readFile(path.join(CONNECTOR_SPECS_SRC, 'all_specs.ts'), 'utf8');
   const found: FoundConnector[] = [];
   for (const [, modulePath] of index.matchAll(SPEC_EXPORT)) {
-    const exports: Record<string, unknown> = await import(path.join(SRC, modulePath));
-    const directory = path.join(SRC, path.dirname(modulePath), 'vendor_api');
+    const exports: Record<string, unknown> = await import(
+      path.join(CONNECTOR_SPECS_SRC, modulePath)
+    );
+    const directory = path.join(CONNECTOR_SPECS_SRC, path.dirname(modulePath), 'vendor_api');
     for (const connector of Object.values(exports).filter(isConnectorSpec)) {
-      found.push({ connector, directory, specModule: path.join(SRC, modulePath) });
+      found.push({ connector, directory, specModule: path.join(CONNECTOR_SPECS_SRC, modulePath) });
     }
   }
   return found;
@@ -73,5 +90,5 @@ export const findVendorApiDirectory = async (id: string): Promise<string> => {
   if (!UNWRITTEN_CONNECTOR_ID.test(wanted)) {
     throw new Error(`"${wanted}" is not a connector id, such as .datadog or .azure-blob`);
   }
-  return path.join(SRC, 'specs', wanted.slice(1).replace(/-/g, '_'), 'vendor_api');
+  return path.join(CONNECTOR_SPECS_SRC, 'specs', wanted.slice(1).replace(/-/g, '_'), 'vendor_api');
 };

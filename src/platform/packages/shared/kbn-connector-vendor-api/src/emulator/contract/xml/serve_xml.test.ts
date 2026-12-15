@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
+import { createEmulatorFetch } from '../../fetch/create_emulator_fetch';
 
 const xmlBody = (ref: string) => ({
   'application/xml': { schema: { $ref: `#/components/schemas/${ref}` } },

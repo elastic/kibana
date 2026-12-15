@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorSpec } from '../../../connector_spec';
+import type { ConnectorSpec } from '@kbn/connector-specs';
 import type { ResponseHandlingFinding } from './response_findings';
 import { checkResponseHandling } from './check_response_handling';
 import {
@@ -20,8 +20,8 @@ import {
   pagination,
   specs,
   V1,
-} from './response_check_fixtures';
-import type { Page } from './response_check_fixtures';
+} from './__fixtures__/response_check_fixtures';
+import type { Page } from './__fixtures__/response_check_fixtures';
 
 describe('checkResponseHandling', () => {
   let findings: ResponseHandlingFinding[];

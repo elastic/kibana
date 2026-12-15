@@ -17,11 +17,11 @@
  * know, gives no type rather than a guess.
  */
 
-import type { SpecChange } from './drift_types';
-import { resolveLocalRef } from '../spec/json_pointer';
-import { isSuccessStatus, pathItemOf } from '../spec/openapi_paths';
+import type { SpecChange } from '../drift_types';
+import { resolveLocalRef } from '../../emulator/schema/json_tree';
+import { isSuccessStatusKey, pathItemOf } from '../../emulator/protocols/openapi/openapi_paths';
 import { quoted, requestParameterOf } from './oasdiff_text';
-import { isRecord } from '../../../lib/is_record';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 type Json = Record<string, unknown>;
 
@@ -202,7 +202,7 @@ const responseOf = (responses: unknown, text: string): unknown => {
   if (named !== undefined) {
     return responses[named];
   }
-  const success = Object.keys(responses).filter(isSuccessStatus).sort()[0];
+  const success = Object.keys(responses).filter(isSuccessStatusKey).sort()[0];
   return success === undefined ? undefined : responses[success];
 };
 

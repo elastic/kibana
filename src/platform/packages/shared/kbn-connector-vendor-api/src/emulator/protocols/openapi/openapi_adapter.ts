@@ -7,17 +7,18 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ContractAdapter, Responder } from '../contract/types';
-import type { OperationMatcherOptions } from './match_operation';
-import { createOperationMatcher } from './match_operation';
-import { describeOperation } from './schema_walk';
-import type { ContractOperation } from './types';
-import { validateRequest } from './validate_request';
-import { validateResponse } from './validate_response';
-import type { SecurityOptions } from './validate_security';
-import { validateSecurity } from './validate_security';
+import type { ContractAdapter } from '../types';
+import type { Responder } from '../../contract/types';
+import type { OperationMatcherOptions } from '../../contract/match_operation';
+import { createOperationMatcher } from '../../contract/match_operation';
+import { toOperationKey } from '../../contract/operation_schemas';
+import type { ContractOperation } from '../../contract/operation';
+import { validateRequest } from '../../contract/validate_request';
+import { validateResponse } from '../../contract/validate_response';
+import type { SecurityOptions } from '../../contract/validate_security';
+import { validateSecurity } from '../../contract/validate_security';
 
-export interface OpenApiAdapterOptions {
+interface OpenApiAdapterOptions {
   readonly securityOptions?: SecurityOptions;
   readonly matcherOptions?: OperationMatcherOptions;
   /**
@@ -41,7 +42,7 @@ export const createOpenApiAdapter = (
       return 'operation' in routed && isBroken.has(routed.operation)
         ? {
             status: 404,
-            message: `${describeOperation(
+            message: `${toOperationKey(
               routed.operation
             )} is left out, as its schema in the spec is invalid`,
           }

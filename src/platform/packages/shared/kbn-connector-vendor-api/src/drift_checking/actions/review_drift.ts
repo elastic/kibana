@@ -13,11 +13,15 @@ import type {
   DriftOutcome,
   DriftVerdict,
   SpecChange,
-} from './drift_types';
-import { deprecatedPropertyOf, isVerifiedByFieldUse, isVerifiedByRunning } from './oasdiff_text';
-import { usesCoordinate } from './resolve_graphql_field_use';
-import { within } from './field_path';
-import { passesAlong } from '../contract/field_use';
+} from '../drift_types';
+import {
+  deprecatedPropertyOf,
+  isVerifiedByFieldUse,
+  isVerifiedByRunning,
+} from '../spec_diff/oasdiff_text';
+import { usesCoordinate } from '../graphql/resolve_graphql_field_use';
+import { within } from '../../shared/common/field_path';
+import { passesAlong } from '../../record_connectors/contract/field_use';
 
 export const verdictOf = (
   snapshotProblems: readonly string[],

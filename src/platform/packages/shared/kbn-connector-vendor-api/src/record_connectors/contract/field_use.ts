@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { within } from '../drift/field_path';
+import { within } from '../../shared/common/field_path';
 
 /**
  * What a handler did with the response bodies of one vendor operation. Fields are named by their

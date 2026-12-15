@@ -7,21 +7,26 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument, OverlayDocument } from '@kbn/connector-emulate';
-import type { RecordedFieldUse } from '../record/recorded_field_use';
-import type { FieldUse } from '../contract/field_use';
-import { createFieldUse, droppedByAll, FIELD_USE_KINDS } from '../contract/field_use';
-import { toRecordedFieldUse } from '../record/recorded_field_use';
-import type { UpdateVendorApiResult } from '../record/update_vendor_api_types';
-import type { ManifestCall, VendorApiManifest } from '../common/manifest';
-import type { ResponseProblems } from './response_problems';
-import type { ActionDrift, StaleCorrection } from './drift_types';
-import { isNamedCall } from '../common/manifest';
-import { graphQLRootFieldOf, operationLabel } from '../common/matched_operation';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import type { OverlayDocument } from '../../emulator/protocols/openapi/overlay/apply_overlay';
+import type { RecordedFieldUse } from '../../record_connectors/record/recorded_field_use';
+import type { FieldUse } from '../../record_connectors/contract/field_use';
+import {
+  createFieldUse,
+  droppedByAll,
+  FIELD_USE_KINDS,
+} from '../../record_connectors/contract/field_use';
+import { toRecordedFieldUse } from '../../record_connectors/record/recorded_field_use';
+import type { UpdateVendorApiResult } from '../../record_connectors/record/update_vendor_api_types';
+import type { ManifestCall, VendorApiManifest } from '../../shared/common/manifest';
+import type { ResponseProblems } from '../sources/response_problems';
+import type { ActionDrift, StaleCorrection } from '../drift_types';
+import { isNamedCall } from '../../shared/common/manifest';
+import { graphQLRootFieldOf, operationLabel } from '../../shared/common/matched_operation';
 import { compareGraphQLFields } from './compare_graphql_fields';
-import { resolveGraphQLFieldUse } from './resolve_graphql_field_use';
-import { locateGraphQLRootField } from './graphql_schema';
-import { locateOperation } from './locate_operation';
+import { resolveGraphQLFieldUse } from '../graphql/resolve_graphql_field_use';
+import { locateGraphQLRootField } from '../graphql/graphql_schema';
+import { locateOperation } from '../spec_diff/locate_operation';
 import { compareFields } from './compare_fields';
 
 const mergeFieldUse = (

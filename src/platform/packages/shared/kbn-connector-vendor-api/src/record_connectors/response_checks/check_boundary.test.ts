@@ -8,7 +8,7 @@
  */
 
 import type { ResponseHandlingFinding } from './response_findings';
-import { check, kindsOf } from './response_check_fixtures';
+import { check, kindsOf } from './__fixtures__/response_check_fixtures';
 
 describe('checkResponseHandling, boundary', () => {
   let findings: ResponseHandlingFinding[];

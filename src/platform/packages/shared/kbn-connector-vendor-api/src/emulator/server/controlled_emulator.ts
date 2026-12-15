@@ -8,7 +8,7 @@
  */
 
 import type { CombinedEmulator } from '../fetch/combine_emulators';
-import type { Emulator } from '../fetch/create_emulator_fetch';
+import type { Emulator } from '../fetch/emulator_types';
 import type { OperationDescription } from '../fetch/describe_operation';
 
 /** What the control endpoints serve: an emulator, or several combined by `combineEmulators`. */

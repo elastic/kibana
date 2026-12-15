@@ -9,10 +9,10 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
-import { loadContractOperations } from '../openapi';
-import { validateResponse } from '../openapi/validate_response';
-import type { OpenApiDocument } from '../openapi/types';
+import { createEmulatorFetch } from '../../fetch/create_emulator_fetch';
+import { loadContractOperations } from '../openapi/load_contract_operations';
+import { validateResponse } from '../../contract/validate_response';
+import type { OpenApiDocument } from '../../schema/types';
 import { createAwsJsonService } from './aws_json';
 
 // Runs the awsJson1_0 and awsJson1_1 protocol compliance tests AWS publishes with Smithy

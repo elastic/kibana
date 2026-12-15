@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod/v4';
-import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
-import { checkResponseHandling } from './check_response_handling';
-import type { ResponseHandlingFinding } from './response_findings';
+import { lazySchema, z } from '@kbn/zod/v4';
+import type { ActionDefinition, ConnectorSpec } from '@kbn/connector-specs';
+import { checkResponseHandling } from '../check_response_handling';
+import type { ResponseHandlingFinding } from '../response_findings';
 
 export const V1 = 'https://api.example.com/v1';
 
@@ -106,9 +106,9 @@ export interface Page {
   readonly next?: string | null;
 }
 
-export const noInput = z.object({});
+export const noInput = lazySchema(() => z.object({}));
 
-export const idInput = z.object({ id: z.string() });
+export const idInput = lazySchema(() => z.object({ id: z.string() }));
 
 export const connector: ConnectorSpec = {
   metadata: {

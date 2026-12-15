@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
-import { resolveLocalRef } from '../spec/json_pointer';
-import { isSuccessStatus, operationAt } from '../spec/openapi_paths';
-import { isRecord } from '../../../lib/is_record';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import { resolveLocalRef } from '../../emulator/schema/json_tree';
+import { isSuccessStatusKey, operationAt } from '../../emulator/protocols/openapi/openapi_paths';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 /** How a response field changed between two specs, e.g. `type string → boolean`. */
 export interface FieldChange {
@@ -46,7 +46,7 @@ const responseSchemas = (document: OpenApiDocument, method: string, path: string
   if (!isRecord(responses)) {
     return [];
   }
-  const success = Object.keys(responses).filter(isSuccessStatus);
+  const success = Object.keys(responses).filter(isSuccessStatusKey);
   return (success.length > 0 ? success : ['default']).flatMap((status) => {
     const content = resolve(document, responses[status])?.content;
     return isRecord(content)

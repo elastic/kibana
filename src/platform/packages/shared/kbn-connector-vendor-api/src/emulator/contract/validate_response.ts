@@ -7,9 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { coerceValue, getSchemaTypes } from './coerce_value';
-import { validateValue } from './schema_violations';
-import type { ContractOperation, OperationResponse, Violation } from './types';
+import { coerceValue, getSchemaTypes } from '../schema/coerce_value';
+import { validateValue } from '../schema/schema_violations';
+import type { ContractOperation, OperationResponse } from './operation';
+import type { Violation } from '../schema/types';
 import { validateContent } from './validate_content';
 
 export interface ResponseInput {

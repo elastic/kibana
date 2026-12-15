@@ -10,14 +10,12 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { join, relative } from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { convertSmithy, isSmithyModel } from '.';
+import { convertSmithy } from './convert_smithy';
+import { isSmithyModel } from './smithy_model';
 
 // The emulator serves AWS protocols from OpenAPI documents, so its tests of them run against
 // committed conversions of their Smithy models, which this test keeps in step with the converter.
-const FIXTURES = join(
-  REPO_ROOT,
-  'src/platform/packages/shared/kbn-connector-emulate/src/aws/__fixtures__'
-);
+const FIXTURES = join(__dirname, '../../../emulator/protocols/aws_json/__fixtures__');
 const UPDATE = process.env.UPDATE_EMULATOR_FIXTURES === 'true';
 
 const smithyFiles = (dir: string): string[] =>

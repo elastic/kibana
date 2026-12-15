@@ -7,9 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export {
-  convertDuoReference,
-  DUO_REFERENCE_FORMATS,
-  isDuoReferenceFormat,
-} from './convert_duo_reference';
-export type { DuoReferenceFormat, DuoReferenceOptions } from './convert_duo_reference';
+/** The headers of a JSON body, for the emulator's own responses and requests. */
+export const JSON_HEADERS = { 'content-type': 'application/json' } as const;

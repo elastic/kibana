@@ -9,9 +9,10 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { isRecord } from '../../../../lib/is_record';
-import type { JsonSchema, OpenApiDocument } from '@kbn/connector-emulate';
-import { convertSmithy, isSmithyModel } from '.';
+import { isRecord } from '../../../emulator/schema/schema_walk';
+import type { JsonSchema, OpenApiDocument } from '../../../emulator/schema/types';
+import { convertSmithy } from './convert_smithy';
+import { isSmithyModel } from './smithy_model';
 
 // Compares convertSmithy with smithy-openapi, AWS's own Smithy to OpenAPI conversion, on the
 // EKS, Lambda and X-Ray operations the connectors call. The fixtures and how to regenerate them

@@ -8,11 +8,14 @@
  */
 
 import path from 'path';
-import type { ResponseFixture } from '@kbn/connector-emulate';
-import { FirecrawlConnector } from '../../../specs/firecrawl/firecrawl';
+import type { ResponseFixture } from '../../emulator/engine/stored_responses';
+import { connectorsSpecs } from '@kbn/connector-specs';
 import { createContractContext } from '../contract/create_contract_context';
-import { offlineFetch, SILENT_LOG } from '../common/vendor_api_files';
-import { loadVendorSpecs } from '../spec/load_vendor_specs';
+import { offlineFetch, SILENT_LOG } from '../../shared/common/vendor_api_files';
+import { CONNECTOR_SPECS_SRC } from '../../shared/common/find_connector';
+import { loadVendorSpecs } from '../../shared/spec/load_vendor_specs';
+
+const { FirecrawlConnector } = connectorsSpecs;
 
 const JOB_ID = '3c90c3cc-0d44-4b50-8888-8dd25736052a';
 
@@ -50,11 +53,11 @@ describe('response sequences against a connector', () => {
 
   it("take Firecrawl's crawlAndWait through a pending status to completed, again after reset", async () => {
     const { specs } = await loadVendorSpecs({
-      directory: path.resolve(__dirname, '../../../specs/firecrawl/vendor_api'),
+      directory: path.join(CONNECTOR_SPECS_SRC, 'specs/firecrawl/vendor_api'),
       fetchText: offlineFetch('the test uses the committed snapshot'),
       log: SILENT_LOG,
     });
-    const { mock, runAction } = await createContractContext({
+    const { emulator, runAction } = await createContractContext({
       connector: FirecrawlConnector,
       specs,
       fixtures,
@@ -69,14 +72,14 @@ describe('response sequences against a connector', () => {
       return (await result) as { status: string };
     };
     const polls = () =>
-      mock.calls
+      emulator.calls
         .filter(({ request }) => request.startsWith(`GET https://api.firecrawl.dev/v2/crawl/`))
         .map(({ status }) => status);
 
     expect((await crawl()).status).toBe('completed');
     expect(polls()).toEqual([200, 200]);
 
-    mock.reset();
+    emulator.reset();
     expect((await crawl()).status).toBe('completed');
     expect(polls()).toEqual([200, 200]);
   });

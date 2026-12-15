@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { SpecChange } from '../drift_types';
-import type { ChangeCategory } from '../oasdiff_text';
+import type { SpecChange } from '../../drift_types';
+import type { ChangeCategory } from '../../spec_diff/oasdiff_text';
 
 /**
  * What kind of change a reviewer looks at: a change's own category, or that it only moved in the

@@ -25,23 +25,18 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import type {
-  ContractProtocol,
-  ContractProtocolOptions,
-  ContractRequest,
-  ContractResponse,
-  NamedOperation,
-  ProtocolExchange,
-  Violation,
-} from '../contract/types';
-import { selectNamedResponses } from '../engine/named_responses';
-import type { StoredResponse } from '../engine/response_engine';
-import { sampleJsonSchema } from '../engine/sample_schema';
-import { toEndpoint } from '../graphql/graphql_protocol';
-import { validateValue } from '../openapi/schema_violations';
-import type { ContractSpec, JsonSchema } from '../openapi/types';
+import type { ContractProtocol, ContractProtocolOptions, ProtocolExchange } from '../types';
+import type { ContractRequest, ContractResponse, NamedOperation } from '../../contract/types';
+import type { Violation, ContractSpec, JsonSchema } from '../../schema/types';
+import { selectNamedResponses } from '../../engine/named_responses';
+import type { StoredResponse } from '../../engine/stored_responses';
+import { sampleJsonSchema } from '../../engine/sample_schema';
+import { toEndpoint } from '../endpoint';
+import { validateValue } from '../../schema/schema_violations';
 import { createExchangeTransport } from './exchange_transport';
-import { isRecord } from '../openapi/schema_walk';
+import { isRecord } from '../../schema/schema_walk';
+import { JSON_HEADERS } from '../../contract/json_headers';
+import { getMediaType } from '../../contract/http_fields';
 
 /** A tool as an MCP server's `tools/list` describes it. */
 export interface McpTool {
@@ -65,8 +60,6 @@ export const isMcpSpec = (spec: unknown): spec is McpSpec =>
   spec !== null &&
   (spec as Partial<McpSpec>).format === 'mcp' &&
   Array.isArray((spec as Partial<McpSpec>).tools);
-
-const JSON_HEADERS = { 'content-type': 'application/json' };
 
 const toolCallName = (message: JSONRPCMessage): string => {
   const params = 'params' in message ? message.params : undefined;
@@ -112,7 +105,7 @@ const notAllowed = (method: string): ProtocolExchange => ({
   requestViolations: [],
 });
 
-export interface TransportError {
+interface TransportError {
   readonly statusCode: number;
   /** The JSON-RPC error code. */
   readonly code: number;
@@ -149,7 +142,7 @@ export const readMessages = ({
     const message = 'The Accept header must name both application/json and text/event-stream';
     return transportError(406, -32000, ['headers', 'accept'], message);
   }
-  if (!/application\/json/.test(headers['content-type'] ?? '')) {
+  if (getMediaType(headers['content-type']) !== 'application/json') {
     const message = 'The Content-Type must be application/json';
     return transportError(415, -32000, ['headers', 'content-type'], message);
   }
@@ -332,7 +325,7 @@ export const createMcpProtocol = (
     resultViolations: Map<RequestId, Violation[]>
   ): Promise<JSONRPCMessage[]> => {
     const server = new Server(
-      { name: 'connector-contract-mock', version: '1.0.0' },
+      { name: 'connector-contract-emulator', version: '1.0.0' },
       // The SDK's default Ajv validator compiles schemas to code, which Jest disallows.
       { capabilities: { tools: {} }, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() }
     );

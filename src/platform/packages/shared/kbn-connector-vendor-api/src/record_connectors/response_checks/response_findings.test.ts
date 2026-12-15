@@ -9,7 +9,7 @@
 
 import type { ResponseHandlingFinding } from './response_findings';
 import { formatResponseFindings, responseFindingKey } from './response_findings';
-import { check } from './response_check_fixtures';
+import { check } from './__fixtures__/response_check_fixtures';
 
 describe('formatResponseFindings', () => {
   let findings: ResponseHandlingFinding[];

@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getAtPointer } from './json_pointer';
+import { getAtPointer } from '../../schema/json_pointer';
 import { loadOperations } from './load_operations';
-import type { OpenApiDocument } from './types';
+import type { OpenApiDocument } from '../../schema/types';
 
 const itemRef = { $ref: '#/components/schemas/Item' };
 

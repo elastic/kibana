@@ -7,22 +7,22 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { UpdateVendorApiResult } from '../record/update_vendor_api_types';
-import type { DriftProblem } from '../common/drift_problem';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import type { UpdateVendorApiResult } from '../../record_connectors/record/update_vendor_api_types';
+import type { DriftProblem } from '../../shared/common/problems';
 import type { ResponseProblems } from './response_problems';
-import type { ConnectorSpec } from '../../../connector_spec';
-import { updateVendorApi } from '../record/update_vendor_api';
-import { offlineFetch, SILENT_LOG } from '../common/vendor_api_files';
+import { updateVendorApi } from '../../record_connectors/record/update_vendor_api';
+import { offlineFetch, SILENT_LOG } from '../../shared/common/vendor_api_files';
 import { problemsOfFailure, responseProblemsOf } from './response_problems';
-import { errorMessage } from '../common/values';
-import type { NewerSource, SourceDrift } from './drift_types';
+import { errorMessage } from '../../emulator/schema/error_message';
+import type { NewerSource, SourceDrift } from '../drift_types';
 import type { NewerVersion } from './newer_version';
-import type { ManifestSource, VendorApiManifest } from '../common/manifest';
-import type { VendorApiLog } from '../common/vendor_api_files';
+import type { ManifestSource, VendorApiManifest } from '../../shared/common/manifest';
+import type { VendorApiLog } from '../../shared/common/vendor_api_files';
 import { findNewerVersion, newerUrlOf } from './newer_version';
 import { protocolFormat } from './compare_with_latest';
-import { createSpecLoadersOnce } from '../spec/spec_loaders';
-import { isProtocolFormat } from '../common/manifest';
+import { createSpecLoadersOnce } from '../../shared/spec/spec_loaders';
+import { isProtocolFormat } from '../../shared/common/manifest';
 
 /** The committed artifacts re-recorded offline, and how the handlers handle responses there. */
 export interface SnapshotCheck {

@@ -9,9 +9,9 @@
 
 import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
-import type { JsonSchema, OpenApiDocument } from '@kbn/connector-emulate';
-import { inferSchema, parseJson, textOf } from '../html/infer_schema';
-import { isRecord } from '../../../../lib/is_record';
+import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
+import { inferSchema, parseJson, textOf } from '../infer_schema';
+import { isRecord } from '../../../../emulator/schema/schema_walk';
 
 interface SlateFormat {
   readonly title: string;

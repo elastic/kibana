@@ -7,19 +7,23 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { JsonObject } from '../spec/json_pointer';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import type { JsonObject } from '../../emulator/schema/json_tree';
 import {
   getAtTokens,
   localRefToPointer,
   resolveLocalObject,
   resolvePathItem,
   toTokens,
-} from '../spec/json_pointer';
-import { HTTP_METHODS, pathItemEntries, pathItemOf } from '../spec/openapi_paths';
+} from '../../emulator/schema/json_tree';
+import {
+  HTTP_METHODS,
+  pathItemEntries,
+  pathItemOf,
+} from '../../emulator/protocols/openapi/openapi_paths';
 import { assessPagination } from '../record/propose_pagination';
-import { operationLabel } from '../common/matched_operation';
-import { isRecord } from '../../../lib/is_record';
+import { operationLabel } from '../../shared/common/matched_operation';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 const DESCRIPTION_LENGTH = 200;
 

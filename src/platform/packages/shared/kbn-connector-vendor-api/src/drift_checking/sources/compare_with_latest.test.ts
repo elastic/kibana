@@ -8,7 +8,7 @@
  */
 
 import { classifyChange } from './compare_with_latest';
-import { oasdiffEntry } from './drift_fixtures';
+import { oasdiffEntry } from '../__fixtures__/drift_fixtures';
 
 describe('classifyChange', () => {
   it.each([

@@ -7,9 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
-import type { OverlayAction } from '.';
-import { applyOverlay, InvalidOverlayError } from '.';
+import { createEmulatorFetch } from '../../../fetch/create_emulator_fetch';
+import type { OverlayAction } from './apply_overlay';
+import { applyOverlay } from './apply_overlay';
+import { InvalidOverlayError } from './invalid_overlay_error';
 
 const CARDS = "$.paths['/cards']";
 
@@ -158,7 +159,7 @@ describe('applyOverlay', () => {
     );
   });
 
-  it('lets the mock enforce the corrected contract and serve recordings it contradicted', async () => {
+  it('lets the emulator enforce the corrected contract and serve recordings it contradicted', async () => {
     const recordings = [
       {
         exchanges: [
@@ -170,23 +171,23 @@ describe('applyOverlay', () => {
       },
     ];
     const post = (specs: Array<Record<string, unknown>>) => {
-      const mock = createEmulatorFetch({ specs, recordings });
-      const response = mock.fetch('https://api.example.com/cards', {
+      const emulator = createEmulatorFetch({ specs, recordings });
+      const response = emulator.fetch('https://api.example.com/cards', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ idList: 'l1' }),
       });
-      return { mock, response };
+      return { emulator, response };
     };
 
     const vendor = post([vendorSpec()]);
     expect((await vendor.response).status).toBe(422);
-    expect(vendor.mock.rejectedResponses).toHaveLength(1);
+    expect(vendor.emulator.rejectedResponses).toHaveLength(1);
 
     const corrected = post([applyOverlay(vendorSpec(), overlay(corrections)).document]);
     const response = await corrected.response;
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ id: 'c1' });
-    expect(corrected.mock.rejectedResponses).toEqual([]);
+    expect(corrected.emulator.rejectedResponses).toEqual([]);
   });
 });

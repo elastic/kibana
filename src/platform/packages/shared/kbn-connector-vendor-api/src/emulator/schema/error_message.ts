@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { convertSmithy } from './convert_smithy';
-export type { ConvertSmithyOptions } from './convert_smithy';
-export { isSmithyModel } from './smithy_model';
-export type { SmithyModel } from './smithy_model';
+/** The message of a thrown value, which needn't be an `Error`. */
+export const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);

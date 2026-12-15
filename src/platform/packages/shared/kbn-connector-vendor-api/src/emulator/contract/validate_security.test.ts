@@ -8,8 +8,8 @@
  */
 
 import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
-import { issueAccessToken } from './token_endpoints';
-import { loadContractOperations } from '.';
+import { issueAccessToken } from './access_tokens';
+import { loadContractOperations } from '../protocols/openapi/load_contract_operations';
 
 const ok = { '200': { description: 'ok' } };
 
@@ -208,7 +208,7 @@ describe('validateSecurity with checkScopes', () => {
     );
   });
 
-  it('does not check tokens issued without a scope, for a .default scope, or not by the mock', async () => {
+  it('does not check tokens issued without a scope, for a .default scope, or not by the emulator', async () => {
     const unscoped = await tokenFor();
     const appDefault = await tokenFor('https://api.example.com/.default');
 

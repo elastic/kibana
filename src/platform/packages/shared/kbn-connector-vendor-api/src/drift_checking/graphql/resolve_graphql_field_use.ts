@@ -29,9 +29,9 @@ import {
   schemaOf,
 } from './graphql_schema';
 import type { GraphQLRootField } from './graphql_schema';
-import type { RecordedFieldUse } from '../record/recorded_field_use';
-import { within } from './field_path';
-import type { SpecChange } from './drift_types';
+import type { RecordedFieldUse } from '../../record_connectors/record/recorded_field_use';
+import { within } from '../../shared/common/field_path';
+import type { SpecChange } from '../drift_types';
 
 /**
  * What an action does with a GraphQL root field, by schema coordinate (`Item.name`,

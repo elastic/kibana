@@ -9,8 +9,15 @@
 
 import { omit } from 'lodash';
 import type { ContractRequest, ContractResponse } from '../contract/types';
-import type { ContractOperation } from '../openapi';
-import type { ContractCall } from './create_emulator_fetch';
+import type { ContractOperation } from '../contract/operation';
+import type { ContractCall } from './emulator_types';
+import {
+  FORM_MEDIA_TYPE,
+  getHeader,
+  getMediaType,
+  isJsonMediaType,
+  toParameterRecord,
+} from '../contract/http_fields';
 
 /** What replaces the value of a key that may hold a secret. */
 export const REDACTED = '[redacted]';
@@ -19,7 +26,7 @@ export const REDACTED = '[redacted]';
 export const DEFAULT_MAX_CAPTURED_CALLS = 100;
 
 /** How many bytes of a body a capture keeps, by default. */
-export const DEFAULT_MAX_CAPTURED_BODY_BYTES = 8 * 1024;
+const DEFAULT_MAX_CAPTURED_BODY_BYTES = 8 * 1024;
 
 export interface CaptureOptions {
   /** How many of the latest calls keep their capture; older calls lose it. Default 100. */
@@ -169,31 +176,15 @@ const redactRecord = <T>(
     Object.entries(record).map(([key, value]) => [key, redactEntry(key, value) ?? value])
   );
 
-const findHeader = (
-  headers: Readonly<Record<string, string>> | undefined,
-  name: string
-): string | undefined =>
-  Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
-
-const parseForm = (text: string): Record<string, string | string[]> => {
-  const params = new URLSearchParams(text);
-  const form: Record<string, string | string[]> = {};
-  for (const key of new Set(params.keys())) {
-    const values = params.getAll(key);
-    form[key] = values.length === 1 ? values[0] : values;
-  }
-  return form;
-};
-
 /** Parses text bodies whose content type says JSON or a form, so their keys can be redacted. */
 const toStructuredBody = (body: unknown, contentType = ''): unknown => {
   if (typeof body !== 'string') {
     return body;
   }
-  if (/x-www-form-urlencoded/i.test(contentType)) {
-    return parseForm(body);
+  if (getMediaType(contentType) === FORM_MEDIA_TYPE) {
+    return toParameterRecord(new URLSearchParams(body));
   }
-  if (/json/i.test(contentType)) {
+  if (isJsonMediaType(contentType)) {
     try {
       return JSON.parse(body);
     } catch {
@@ -221,16 +212,13 @@ const toBody = (
   return { body: bytes.subarray(0, maxBodyBytes).toString(), bodyTruncated: true };
 };
 
-export type CaptureExchange = (
-  request: ContractRequest,
-  response: ContractResponse
-) => CapturedExchange;
+type CaptureExchange = (request: ContractRequest, response: ContractResponse) => CapturedExchange;
 
 /**
  * The header and query parameters that carry API keys, as the vendor's spec declares them in its
  * `apiKey` security schemes, e.g. Figma's `X-Figma-Token` header or Trello's `key` parameter.
  */
-export interface CredentialNames {
+interface CredentialNames {
   readonly headers: readonly string[];
   readonly query: readonly string[];
 }
@@ -288,7 +276,7 @@ export const createCaptureExchange = (
       query: redactRecord(request.query, redactQuery),
       ...toBody(
         request.body,
-        findHeader(request.headers, 'content-type'),
+        getHeader(request.headers, 'content-type'),
         redactEntry,
         maxBodyBytes
       ),
@@ -297,7 +285,7 @@ export const createCaptureExchange = (
       headers: redactRecord(response.headers ?? {}, redactResponseHeader),
       ...toBody(
         response.body,
-        findHeader(response.headers, 'content-type'),
+        getHeader(response.headers, 'content-type'),
         redactEntry,
         maxBodyBytes
       ),
@@ -306,9 +294,9 @@ export const createCaptureExchange = (
 };
 
 /** The call without its capture. */
-export const withoutCapture = (call: ContractCall): ContractCall => omit(call, 'captured');
+const withoutCapture = (call: ContractCall): ContractCall => omit(call, 'captured');
 
-export interface CaptureWindow {
+interface CaptureWindow {
   /** Notes that `calls[index]` has a capture, dropping it from the oldest calls beyond the limit. */
   readonly add: (index: number) => void;
   /** Forgets every noted index, e.g. after `calls` is emptied or its calls moved. */

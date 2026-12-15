@@ -10,5 +10,5 @@
 module.exports = {
   preset: '@kbn/jest/jest_node',
   rootDir: '../../../../..',
-  roots: ['<rootDir>/src/platform/packages/shared/kbn-connector-emulate'],
+  roots: ['<rootDir>/src/platform/packages/shared/kbn-connector-vendor-api'],
 };

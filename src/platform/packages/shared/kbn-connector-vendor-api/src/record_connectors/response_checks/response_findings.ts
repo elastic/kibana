@@ -8,8 +8,8 @@
  */
 
 import { groupBy, omit, uniqBy } from 'lodash';
-import { toStableJson } from '../common/stable_json';
-import { operationOfLabel } from '../common/matched_operation';
+import { toStableJson } from '../../shared/common/stable_json';
+import { operationOfLabel } from '../../shared/common/matched_operation';
 
 /** The response-side checks, each with its own opt-out in an action's `responseChecks`. */
 export type ResponseCheckMode = 'boundary' | 'pagination' | 'errors';
@@ -49,7 +49,7 @@ export type ResponseHandlingFinding =
       readonly collectionSize: number;
       readonly served: number;
     }
-  /** Items the mock served are missing from what the handler returned. */
+  /** Items the emulator served are missing from what the handler returned. */
   | {
       readonly kind: 'pagination-dropped-items';
       readonly action: string;

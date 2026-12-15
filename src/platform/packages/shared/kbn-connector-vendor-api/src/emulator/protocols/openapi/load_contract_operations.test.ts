@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { InvalidSchemaError, loadContractOperations, loadValidContractOperations } from '.';
+import { InvalidSchemaError } from './assert_schemas_valid';
+import { loadContractOperations, loadValidContractOperations } from './load_contract_operations';
 
 const documentWith = (schemas: Record<string, unknown>) => ({
   openapi: '3.0.3',

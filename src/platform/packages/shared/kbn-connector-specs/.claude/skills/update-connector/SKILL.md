@@ -49,7 +49,7 @@ first. The connector's entry in the report has:
   follow "A newer vendor version" below, as the outcome doesn't count it. Otherwise say so on the issue
   and stop: the pipeline closes the issue on its next run, and refreshes in its bot PR.
 
-The [States](../../../src/test/vendor_api/README.md#states) section of the vendor API README defines each
+The [States](../../../../kbn-connector-vendor-api/README.md#states) section of the vendor API README defines each
 of these.
 
 ## Step 2: Fix What the Check Found
@@ -177,7 +177,7 @@ handler changes.
 Run each check and fix every failure for this connector:
 
 ```bash
-node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api/src/record_connectors/connector_spec_vendor_api_contract.test.ts
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
 node scripts/jest <connector folder>
 node scripts/type_check --project src/platform/packages/shared/kbn-connector-specs/tsconfig.json

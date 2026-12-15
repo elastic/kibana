@@ -15,7 +15,7 @@ import {
   isJSONRPCResultResponse,
 } from '@modelcontextprotocol/sdk/types.js';
 
-export interface ExchangeTransport extends Transport {
+interface ExchangeTransport extends Transport {
   /** Delivers one HTTP request's messages, resolving with the reply to each JSON-RPC request. */
   exchange(messages: readonly JSONRPCMessage[]): Promise<JSONRPCMessage[]>;
 }

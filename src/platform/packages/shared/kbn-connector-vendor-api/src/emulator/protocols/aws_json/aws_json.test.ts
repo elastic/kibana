@@ -9,8 +9,8 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
-import type { OpenApiDocument } from '../openapi/types';
+import { createEmulatorFetch } from '../../fetch/create_emulator_fetch';
+import type { OpenApiDocument } from '../../schema/types';
 
 // Conversions of the Smithy models next to them, described in __fixtures__/aws_json/README.md.
 const loadDocument = (name: string): OpenApiDocument =>

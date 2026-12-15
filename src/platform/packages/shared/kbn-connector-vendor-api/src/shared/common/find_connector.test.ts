@@ -8,15 +8,15 @@
  */
 
 import path from 'path';
-import { findConnector, findVendorApiDirectory } from './find_connector';
+import { CONNECTOR_SPECS_SRC, findConnector, findVendorApiDirectory } from './find_connector';
 
 describe('findConnector', () => {
   it('finds a connector by id, the vendor_api folder next to it and the module exporting it', async () => {
     const { connector, directory, specModule } = await findConnector('datadog');
 
     expect(connector.metadata.id).toBe('.datadog');
-    expect(directory).toBe(path.resolve(__dirname, '../../../specs/datadog/vendor_api'));
-    expect(specModule).toBe(path.resolve(__dirname, '../../../specs/datadog/datadog'));
+    expect(directory).toBe(path.join(CONNECTOR_SPECS_SRC, 'specs/datadog/vendor_api'));
+    expect(specModule).toBe(path.join(CONNECTOR_SPECS_SRC, 'specs/datadog/datadog'));
   });
 
   it('finds connectors that all_specs.ts re-exports by name', async () => {
@@ -31,7 +31,7 @@ describe('findConnector', () => {
 });
 
 describe('findVendorApiDirectory', () => {
-  const specs = path.resolve(__dirname, '../../../specs');
+  const specs = path.join(CONNECTOR_SPECS_SRC, 'specs');
 
   it('finds the folder of a connector that exists', async () => {
     expect(await findVendorApiDirectory('.datadog')).toBe(path.join(specs, 'datadog/vendor_api'));

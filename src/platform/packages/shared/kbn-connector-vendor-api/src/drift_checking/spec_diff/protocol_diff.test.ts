@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { McpTool } from '@kbn/connector-emulate';
-import type { SearchToolDraft } from '../spec/protocol_fixtures';
-import { mcpSpec, project, tools } from '../spec/protocol_fixtures';
-import { projectProtocolSpec } from '../spec/protocol_sources';
+import type { McpTool } from '../../emulator/protocols/mcp/mcp_protocol';
+import type { SearchToolDraft } from '../../shared/spec/__fixtures__/protocol_fixtures';
+import { mcpSpec, project, tools } from '../../shared/spec/__fixtures__/protocol_fixtures';
+import { projectProtocolSpec } from '../../shared/spec/protocol_sources';
 import { diffProtocolSnapshots } from './protocol_diff';
 
 const diffOf = (format: 'graphql' | 'mcp', base: string, current: string) =>

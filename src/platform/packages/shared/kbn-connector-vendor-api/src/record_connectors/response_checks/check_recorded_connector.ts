@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorSpec } from '../../../connector_spec';
-import { preferredOperationsOf } from '../common/manifest';
-import { readFixtures } from '../common/fixtures';
-import { offlineFetch, SILENT_LOG } from '../common/vendor_api_files';
-import { loadVendorSpecs } from '../spec/load_vendor_specs';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import { preferredOperationsOf } from '../../shared/common/manifest';
+import { readFixtures } from '../../shared/common/fixtures';
+import { offlineFetch, SILENT_LOG } from '../../shared/common/vendor_api_files';
+import { loadVendorSpecs } from '../../shared/spec/load_vendor_specs';
 import type { ResponseHandlingFinding } from './response_findings';
 import { checkResponseHandling } from './check_response_handling';
 

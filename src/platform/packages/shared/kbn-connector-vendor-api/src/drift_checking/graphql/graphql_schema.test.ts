@@ -8,7 +8,7 @@
  */
 
 import { locateGraphQLRootField } from './graphql_schema';
-import { after } from './graphql_fixtures';
+import { after } from '../__fixtures__/graphql_fixtures';
 
 describe('locateGraphQLRootField', () => {
   it('finds root fields in the latest schema', () => {

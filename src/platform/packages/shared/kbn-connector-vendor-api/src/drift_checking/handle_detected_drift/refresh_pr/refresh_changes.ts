@@ -20,8 +20,8 @@
  * media types it was reported for, a scope list that was only regrouped.
  */
 
-import type { SpecChange } from '../drift_types';
-import { byText } from '../../common/values';
+import type { SpecChange } from '../../drift_types';
+import { byText } from '../../../shared/common/values';
 import type { Entry } from './change_entry';
 import { AREAS, DEFAULT_NAMES_SHOWN, SIGN_WORDS, SIGNS } from './change_entry';
 import {

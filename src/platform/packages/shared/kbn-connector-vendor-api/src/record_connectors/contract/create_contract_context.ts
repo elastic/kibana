@@ -10,29 +10,27 @@
 import { webcrypto } from 'crypto';
 import { Readable } from 'stream';
 import axios from 'axios';
-import type {
-  Emulator,
-  EmulatorOptions,
-  NamedOperationRef,
-  OperationRef,
-} from '@kbn/connector-emulate';
-import { createEmulatorFetch, issueAccessToken } from '@kbn/connector-emulate';
 import type { Logger } from '@kbn/logging';
 import type {
   ActionContext,
   AuthContext,
   ConnectorSpec,
   NormalizedAuthType,
-} from '../../../connector_spec';
-import { getSchemaForAuthType } from '../../../lib';
-import { sampleAuthSecrets } from '../../sample_auth_secrets';
-import { findAuthTypeSpec } from '../common/auth_type_specs';
+} from '@kbn/connector-specs';
+import { getSchemaForAuthType } from '@kbn/connector-specs';
+import type { Emulator, EmulatorOptions } from '../../emulator/fetch/emulator_types';
+import type { NamedOperationRef } from '../../emulator/contract/types';
+import type { OperationRef } from '../../emulator/engine/stored_responses';
+import { createEmulatorFetch } from '../../emulator/fetch/create_emulator_fetch';
+import { issueAccessToken } from '../../emulator/contract/access_tokens';
+import { findAuthTypeSpec } from '../../shared/common/auth_type_specs';
+import { sampleAuthSecrets } from './sample_auth_secrets';
 import type { FieldUse } from './field_use';
 import { markReturned, recordSentFields, trackFieldUse } from './field_use';
 import { trackGraphQLFieldUse } from './graphql_field_use';
-import { isGraphQLOperation, matchedOperationOf } from '../common/matched_operation';
+import { isGraphQLOperation, matchedOperationOf } from '../../shared/common/matched_operation';
 import { recordedActionsOf } from './recorded_actions';
-import { connectorOAuthEndpoints } from '../emulate/connector_oauth_endpoints';
+import { connectorOAuthEndpoints } from '../../shared/common/connector_oauth_endpoints';
 
 export interface ContractContextOptions extends EmulatorOptions {
   readonly connector: ConnectorSpec;
@@ -53,9 +51,9 @@ export interface ContractContextOptions extends EmulatorOptions {
 }
 
 export interface ContractContext {
-  /** The context the actions plugin would pass to handlers, with a client answered by the mock. */
+  /** The context the actions plugin would pass to handlers, with a client answered by the emulator. */
   readonly ctx: ActionContext;
-  readonly mock: Emulator;
+  readonly emulator: Emulator;
   /** Validates the input with the action's schema, as the actions plugin does, and runs it. */
   readonly runAction: (name: string, input: unknown) => Promise<unknown>;
 }
@@ -68,7 +66,7 @@ const findAuthType = (id: string): NormalizedAuthType => {
   return authType;
 };
 
-const FORM_BOUNDARY = 'contract-mock-boundary';
+const FORM_BOUNDARY = 'contract-emulator-boundary';
 
 // The http adapter sends FormData as multipart; axios' fetch adapter would label it
 // form-urlencoded, and the jsdom fetch polyfill can't read it back.
@@ -118,7 +116,7 @@ const graphQLRequestOf = (method: string | undefined, body: unknown, url: URL): 
   };
 };
 
-// Not a jest mock, so the vendor API recorder can run outside jest.
+// Not a jest emulator, so the vendor API recorder can run outside jest.
 const silentLogger: Logger = {
   trace: () => {},
   debug: () => {},
@@ -133,7 +131,7 @@ const silentLogger: Logger = {
 
 const AUTH_CONTEXT: AuthContext = {
   getCustomHostSettings: () => undefined,
-  // A token the mock issued for the requested scopes, so it can check them. Like the actions
+  // A token the emulator issued for the requested scopes, so it can check them. Like the actions
   // plugin's getToken, it includes the token type, as auth types use it as the header value.
   getToken: async (opts) => `Bearer ${issueAccessToken('scope' in opts ? opts.scope : undefined)}`,
   logger: silentLogger,
@@ -149,33 +147,33 @@ const ensureWebCrypto = () => {
 
 /**
  * The axios fetch adapter keeps every `env.fetch` it is given in a module-level map, forever. A
- * mock closes over its operations, which for large specs (Microsoft Graph) are gigabytes, so
- * axios gets a function that holds the mock weakly: the context owns the mock for as long as it
- * is used, and a collected context takes the mock with it.
+ * emulator closes over its operations, which for large specs (Microsoft Graph) are gigabytes, so
+ * axios gets a function that holds the emulator weakly: the context owns the emulator for as long as it
+ * is used, and a collected context takes the emulator with it.
  */
 const holdWeakly = (target: Emulator): typeof fetch => {
   const ref = new WeakRef(target);
   return (input, init) => {
     const held = ref.deref();
     if (held === undefined) {
-      throw new Error('The contract mock was used after its context was released');
+      throw new Error('The contract emulator was used after its context was released');
     }
     return held.fetch(input, init);
   };
 };
 
-// AWS STS speaks the awsQuery protocol, which the mock has no spec model for. AssumeRole only
+// AWS STS speaks the awsQuery protocol, which the emulator has no spec model for. AssumeRole only
 // authenticates the run, like a token request, so it is answered here rather than recorded.
 const STS_HOST_PATTERN = /^sts(\.[a-z0-9-]+)?\.amazonaws\.com$/;
 const STS_ASSUME_ROLE_RESPONSE = `<AssumeRoleResponse><AssumeRoleResult><Credentials>
   <AccessKeyId>ASIACONTRACTMOCK</AccessKeyId>
-  <SecretAccessKey>contract-mock-temporary-secret</SecretAccessKey>
-  <SessionToken>contract-mock-session-token</SessionToken>
+  <SecretAccessKey>contract-emulator-temporary-secret</SecretAccessKey>
+  <SessionToken>contract-emulator-session-token</SessionToken>
   <Expiration>2999-01-01T00:00:00Z</Expiration>
 </Credentials></AssumeRoleResult></AssumeRoleResponse>`;
 
 // STS takes its action in the form body, so only an AssumeRole request gets the canned answer; any other
-// STS call goes on to the mock like every other request.
+// STS call goes on to the emulator like every other request.
 const isAssumeRole = async (
   input: Request | string | URL,
   init?: RequestInit
@@ -202,14 +200,16 @@ let globalFetch: typeof fetch | undefined;
 
 /**
  * Runs `run` with the global `fetch` failing, so code that should send its requests with the
- * connector's axios client, which reaches the mock, can't reach the network unnoticed.
+ * connector's axios client, which reaches the emulator, can't reach the network unnoticed.
  */
 const withoutGlobalFetch = async <T>(run: () => Promise<T>): Promise<T> => {
   if (guards++ === 0) {
     globalFetch = globalThis.fetch;
     globalThis.fetch = async (input) => {
       const url = input instanceof Request ? input.url : String(input);
-      throw new Error(`${url} was requested with the global fetch, bypassing the contract mock`);
+      throw new Error(
+        `${url} was requested with the global fetch, bypassing the contract emulator`
+      );
     };
   }
   try {
@@ -222,9 +222,9 @@ const withoutGlobalFetch = async <T>(run: () => Promise<T>): Promise<T> => {
 };
 
 /**
- * Builds an action context whose client is answered in-process by the contract mock: a real
- * axios instance on the mock's `fetch`, authenticated by the connector's own auth type and
- * global headers, so requests reach the mock as they would reach the vendor.
+ * Builds an action context whose client is answered in-process by the contract emulator: a real
+ * axios instance on the emulator's `fetch`, authenticated by the connector's own auth type and
+ * global headers, so requests reach the emulator as they would reach the vendor.
  */
 export const createContractContext = async ({
   connector,
@@ -232,12 +232,12 @@ export const createContractContext = async ({
   secrets = {},
   config = {},
   trackFields,
-  ...mockOptions
+  ...emulatorOptions
 }: ContractContextOptions): Promise<ContractContext> => {
-  // The operation each request matched, recorded as the mock answers that request. The adapter
+  // The operation each request matched, recorded as the emulator answers that request. The adapter
   // passes the `Request` it built and hands the same object back as `response.request`, so this
   // ties a response to its own operation even when several requests are in flight at once, which
-  // their order in `mock.calls` would not.
+  // their order in `emulator.calls` would not.
   const matchedOf = new WeakMap<Request, OperationRef | NamedOperationRef>();
   // The field uses responses were tracked into, so a result can be checked against what was copied.
   const trackedUses = new Set<FieldUse>();
@@ -249,13 +249,13 @@ export const createContractContext = async ({
     trackedUses.add(use);
     return use;
   };
-  const mock = createEmulatorFetch({
+  const emulator = createEmulatorFetch({
     // As the emulator does, so a handler that exchanges a token itself, at a token URL the user
     // enters, gets one, as Azure Monitor's runLogQuery does for Log Analytics.
     oauth: connectorOAuthEndpoints(connector),
-    ...mockOptions,
+    ...emulatorOptions,
     onCall: (call, request) => {
-      mockOptions.onCall?.(call, request);
+      emulatorOptions.onCall?.(call, request);
       // Token requests authenticate the run; they aren't the vendor operation the request calls.
       if (trackFields && !call.token && call.matched && request instanceof Request) {
         matchedOf.set(request, call.matched);
@@ -278,7 +278,7 @@ export const createContractContext = async ({
   const streamed = new WeakSet<object>();
   const client = axios.create({
     adapter: 'fetch',
-    env: { fetch: withStsAssumeRole(holdWeakly(mock)) },
+    env: { fetch: withStsAssumeRole(holdWeakly(emulator)) },
   });
   // Registered first, so it runs after the interceptors that connectors add.
   client.interceptors.request.use(async (requestConfig) => {
@@ -360,5 +360,5 @@ export const createContractContext = async ({
     return result;
   };
 
-  return { ctx, mock, runAction };
+  return { ctx, emulator, runAction };
 };

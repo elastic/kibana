@@ -9,12 +9,11 @@
 
 import fs from 'fs/promises';
 import path from 'path';
-import type { Recording, ResponseFixture } from '@kbn/connector-emulate';
 import { z } from '@kbn/zod/v4';
-import { responseOverridesSchema, toResponseFixtures } from '../common/fixtures';
-
-/** The folder of a connector's `vendor_api` that holds its recorded vendor responses. */
-export const RECORDINGS = 'recordings';
+import { TEST_CONNECTOR_SUB_ACTION } from '@kbn/connector-specs';
+import type { Recording, ResponseFixture } from '../engine/stored_responses';
+import type { VendorApiFixtures } from '../../shared/common/fixtures';
+import { responseOverridesSchema, toResponseFixtures } from '../../shared/common/fixtures';
 
 // GraphQL and MCP operations are named; OpenAPI ones go by method and path template.
 const operationRefSchema = z.union([
@@ -66,6 +65,17 @@ const readJson = async <T>(file: string, schema: z.ZodType<T>): Promise<T> => {
  */
 export const readResponseFixtures = async (file: string): Promise<ResponseFixture[]> =>
   toResponseFixtures(await readJson(file, responseOverridesSchema));
+
+/**
+ * The responses a connector's `fixtures.json` gives its actions, the test action's first, so the
+ * connector test Kibana runs on saving gets its own. Where several actions answer one operation,
+ * the first one wins.
+ */
+export const committedResponseFixtures = ({
+  [TEST_CONNECTOR_SUB_ACTION]: test,
+  ...actions
+}: VendorApiFixtures): ResponseFixture[] =>
+  [test, ...Object.values(actions)].flatMap((action) => toResponseFixtures(action?.responses));
 
 /**
  * Reads recordings from a JSON file, or from every `.json` file of a folder in name order. With

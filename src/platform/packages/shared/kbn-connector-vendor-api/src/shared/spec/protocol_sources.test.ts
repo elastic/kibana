@@ -12,9 +12,9 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { z } from '@kbn/zod/v4';
-import type { ConnectorSpec } from '../../../connector_spec';
-import { callToolJson } from '../../../lib/mcp/call_tool_helpers';
-import { detectDrift } from '../drift/detect_drift';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import { callToolJson } from '@kbn/connector-specs/server';
+import { detectDrift } from '../../drift_checking/detect_drift';
 import { parseManifest } from '../common/manifest';
 import {
   GRAPHQL_ENDPOINT,
@@ -26,9 +26,9 @@ import {
   project,
   sdl,
   tools,
-} from './protocol_fixtures';
+} from './__fixtures__/protocol_fixtures';
 import { loadProtocolSpec, parseProtocolSnapshot, projectProtocolSpec } from './protocol_sources';
-import { updateVendorApi } from '../record/update_vendor_api';
+import { updateVendorApi } from '../../record_connectors/record/update_vendor_api';
 
 describe('protocol sources', () => {
   describe('loadProtocolSpec', () => {

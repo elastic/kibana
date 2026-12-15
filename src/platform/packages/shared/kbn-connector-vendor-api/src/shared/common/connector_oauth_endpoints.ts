@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OAuthEndpoints, TokenGrant, TokenUrl } from '@kbn/connector-emulate';
-import { findAuthTypeSpec } from '../common/auth_type_specs';
-import { fixedHttpsOrigin } from './fixed_https_origins';
-import type { AuthTypeDef, AuthTypeTokenRequests, ConnectorSpec } from '../../../connector_spec';
+import type { AuthTypeDef, AuthTypeTokenRequests, ConnectorSpec } from '@kbn/connector-specs';
+import type { OAuthEndpoints, TokenGrant, TokenUrl } from '../../emulator/auth/token_urls';
+import { fixedHttpsOrigin } from '../../emulator/fetch/fixed_https_origins';
+import { findAuthTypeSpec } from './auth_type_specs';
 
 /** The token requests an auth type declares, given the connector's defaults for it. */
 export const authTypeTokenRequests = ({

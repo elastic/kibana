@@ -7,28 +7,31 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type {
-  GraphQLSpec,
-  McpSpec,
-  OpenApiDocument,
-  OverlayDocument,
-} from '@kbn/connector-emulate';
+import type { GraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
+import type { McpSpec } from '../../emulator/protocols/mcp/mcp_protocol';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import type { OverlayDocument } from '../../emulator/protocols/openapi/overlay/apply_overlay';
 import type { UpdateVendorApiOptions } from './update_vendor_api_types';
 import type {
   HtmlSourceFormat,
   ManifestSource,
   MarkdownSourceFormat,
   VendorApiManifest,
-} from '../common/manifest';
-import { isHtmlFormat, isMarkdownFormat, isNamedCall, isProtocolFormat } from '../common/manifest';
-import type { SpecLoaders } from '../spec/spec_loaders';
-import type { VendorApiLog } from '../common/vendor_api_files';
-import { snapshotFile } from '../common/vendor_api_files';
-import { parseProtocolSnapshot, projectProtocolSpec } from '../spec/protocol_sources';
+} from '../../shared/common/manifest';
+import {
+  isHtmlFormat,
+  isMarkdownFormat,
+  isNamedCall,
+  isProtocolFormat,
+} from '../../shared/common/manifest';
+import type { SpecLoaders } from '../../shared/spec/spec_loaders';
+import type { VendorApiLog } from '../../shared/common/vendor_api_files';
+import { snapshotFile } from '../../shared/common/vendor_api_files';
+import { parseProtocolSnapshot, projectProtocolSpec } from '../../shared/spec/protocol_sources';
 import type { ActionsRecording } from './record_actions';
-import { forEachRef } from '../spec/json_pointer';
-import { toStableJson } from '../common/stable_json';
-import { projectSpec } from '../spec/project_spec';
+import { forEachRef } from '../../emulator/schema/json_tree';
+import { toStableJson } from '../../shared/common/stable_json';
+import { projectSpec } from '../../shared/spec/project_spec';
 
 export type SourceFlags = Required<
   Pick<

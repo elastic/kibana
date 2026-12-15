@@ -7,13 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Responder } from '@kbn/connector-emulate';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import type { Responder } from '../../emulator/contract/types';
 import type { ActionUnderCheck, DiscoveredOperation, OptOuts } from './checked_action';
-import type { ConnectorSpec } from '../../../connector_spec';
 import type { ResponseHandlingFinding } from './response_findings';
-import { operationLabel, sameOperation } from '../common/matched_operation';
-import { isOperation, JSON_HEADERS } from './checked_action';
-import { errorMessage } from '../common/values';
+import { operationLabel, sameOperation } from '../../shared/common/matched_operation';
+import { JSON_HEADERS } from '../../emulator/contract/json_headers';
+import { isOperation } from './checked_action';
+import { errorMessage } from '../../emulator/schema/error_message';
 
 // Statuses every operation is answered with, declared by its spec or not: a request the vendor
 // refuses (400), unauthenticated (401), throttled (429) or fails to handle (500) is a failure,
@@ -53,14 +54,14 @@ export const checkErrors = async (
   optOuts: OptOuts
 ): Promise<ResponseHandlingFinding[]> => {
   const findings: ResponseHandlingFinding[] = [];
-  const { mock } = await open();
+  const { emulator } = await open();
   for (const { operation, input } of discovered) {
-    const target = mock.operations.find(
+    const target = emulator.operations.find(
       (candidate) => candidate.protocol === 'openapi' && sameOperation(candidate, operation)
     );
     const described =
       target?.protocol === 'openapi'
-        ? mock.describeOperation(target.id, { source: target.source })
+        ? emulator.describeOperation(target.id, { source: target.source })
         : undefined;
     const declared = declaredErrorStatuses(
       (described?.responses ?? []).map(({ status }) => status)
@@ -75,7 +76,7 @@ export const checkErrors = async (
       .filter((status) => !optOuts.covers('errors', operation, status))
       .sort((a, b) => a - b);
     for (const status of statuses) {
-      const body = { message: `contract-mock: ${status} from the vendor` };
+      const body = { message: `contract-emulator: ${status} from the vendor` };
       const respond: Responder = async (candidate, _request, context) =>
         isOperation(candidate, operation)
           ? { statusCode: status, headers: JSON_HEADERS, body }

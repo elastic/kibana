@@ -7,12 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { applyOverlay } from './apply_overlay';
-export type {
-  OverlayAction,
-  OverlayDocument,
-  OverlayFinding,
-  OverlayResult,
-} from './apply_overlay';
-export { InvalidOverlayError } from './invalid_overlay_error';
-export { JsonPathError } from './json_path_error';
+/**
+ * A variable of a URL or path template, such as `{id}`, capturing its name. Not global, so it
+ * holds no state; `new RegExp(TEMPLATE_VARIABLE, 'g')` matches every variable.
+ */
+export const TEMPLATE_VARIABLE = /\{([^{}]+)\}/;
+
+/** An absolute URL, or template, split into its origin and the rest. */
+export const URL_ORIGIN = /^([a-z][a-z\d+.-]*:\/\/[^/?#]*)(.*)$/i;

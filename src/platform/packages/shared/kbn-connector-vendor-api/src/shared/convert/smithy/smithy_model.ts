@@ -8,12 +8,12 @@
  */
 
 import { omit } from 'lodash';
-import { isRecord } from '../../../../lib/is_record';
+import { isRecord } from '../../../emulator/schema/schema_walk';
 
 /** A trait's value, keyed by its shape ID, e.g. `smithy.api#required`. */
 export type Traits = Readonly<Record<string, unknown>>;
 
-export interface ShapeRef {
+interface ShapeRef {
   readonly target: string;
 }
 
@@ -136,10 +136,10 @@ const withMixins = (model: SmithyModel, shape: Shape): Shape => {
   };
 };
 
-export const UNIT = `${PRELUDE}Unit`;
+const UNIT = `${PRELUDE}Unit`;
 
 /** The service shapes of a model, by ID. */
-export const findServices = (model: SmithyModel): Array<[string, Shape]> =>
+const findServices = (model: SmithyModel): Array<[string, Shape]> =>
   Object.entries(model.shapes).filter(([, shape]) => shape.type === 'service');
 
 const RESOURCE_LIFECYCLE = ['create', 'put', 'read', 'update', 'delete', 'list'] as const;

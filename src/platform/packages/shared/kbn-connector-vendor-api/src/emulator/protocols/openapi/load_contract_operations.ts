@@ -9,10 +9,11 @@
 
 import type { InvalidSchemaFailure } from './assert_schemas_valid';
 import { assertSchemasValid, InvalidSchemaError } from './assert_schemas_valid';
-import { describeOperation } from './schema_walk';
+import { toOperationKey } from '../../contract/operation_schemas';
 import { loadOperations } from './load_operations';
 import { normalizeOperations } from './normalize_operations';
-import type { ContractOperation, OpenApiDocument } from './types';
+import type { ContractOperation } from '../../contract/operation';
+import type { OpenApiDocument } from '../../schema/types';
 
 /**
  * Loads a spec into operations ready for validation, repairing known vendor schema defects
@@ -50,7 +51,7 @@ export const loadValidContractOperations = (
       throw error;
     }
     const described = new Set(error.failures.map(({ operation }) => operation));
-    const isBroken = (operation: ContractOperation) => described.has(describeOperation(operation));
+    const isBroken = (operation: ContractOperation) => described.has(toOperationKey(operation));
     return {
       operations: operations.filter((operation) => !isBroken(operation)),
       broken: operations.filter(isBroken),
@@ -58,15 +59,3 @@ export const loadValidContractOperations = (
     };
   }
 };
-
-export { InvalidSchemaError } from './assert_schemas_valid';
-export { COLLECTION_FORMAT_EXTENSION } from './load_operations';
-export type { InvalidSchemaFailure } from './assert_schemas_valid';
-export type {
-  ContractOperation,
-  ContractSpec,
-  FixedQueryParameter,
-  JsonSchema,
-  OpenApiDocument,
-  SpecSchema,
-} from './types';

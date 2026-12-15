@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { McpTool } from '@kbn/connector-emulate';
+import type { McpTool } from '../../emulator/protocols/mcp/mcp_protocol';
 import { mapConcurrently } from './map_concurrently';
 import { parseSpecText } from './parse_spec_text';
-import { errorMessage } from '../common/values';
-import { isRecord } from '../../../lib/is_record';
+import { errorMessage } from '../../emulator/schema/error_message';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 // Tool definitions are small; a few at a time keeps a server with many tools quick.
 const CONCURRENCY = 8;

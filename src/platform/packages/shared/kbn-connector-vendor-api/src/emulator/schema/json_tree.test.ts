@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JsonObject } from './json_pointer';
-import { getAtTokens, resolveLocalObject, resolveLocalRef, setAtTokens } from './json_pointer';
+import type { JsonObject } from './json_tree';
+import { getAtTokens, resolveLocalObject, resolveLocalRef, setAtTokens } from './json_tree';
 
 const document = {
   components: {

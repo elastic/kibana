@@ -16,9 +16,9 @@ import {
   isObjectType,
   isUnionType,
 } from 'graphql';
-import type { MatchedOperation } from '../common/matched_operation';
-import { buildSnapshotSchema } from '../spec/protocol_sources';
-import type { OperationLocation } from './locate_operation';
+import type { MatchedOperation } from '../../shared/common/matched_operation';
+import { buildSnapshotSchema } from '../../shared/spec/protocol_sources';
+import type { OperationLocation } from '../spec_diff/locate_operation';
 
 /** A GraphQL root field an action calls, as the manifest's named operation records it. */
 export type GraphQLRootField = Omit<MatchedOperation, 'source'>;

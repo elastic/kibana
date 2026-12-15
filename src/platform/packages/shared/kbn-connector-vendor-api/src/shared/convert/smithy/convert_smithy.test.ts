@@ -9,10 +9,11 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { createEmulatorFetch } from '@kbn/connector-emulate';
-import type { SmithyModel } from '.';
+import { createEmulatorFetch } from '../../../emulator/fetch/create_emulator_fetch';
+import type { SmithyModel } from './smithy_model';
 import { toAwsJsonDocument } from './to_aws_json_document';
-import { convertSmithy, isSmithyModel } from '.';
+import { convertSmithy } from './convert_smithy';
+import { isSmithyModel } from './smithy_model';
 
 const NS = 'example.storage';
 const id = (name: string) => `${NS}#${name}`;

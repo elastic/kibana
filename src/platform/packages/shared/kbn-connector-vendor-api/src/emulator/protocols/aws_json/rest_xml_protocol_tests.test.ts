@@ -10,12 +10,12 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Parser } from 'xml2js';
-import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
-import { loadContractOperations } from '../openapi';
-import type { ContractOperation } from '../openapi';
-import { findResponse, validateResponse } from '../openapi/validate_response';
-import { fromXml, toXml } from '../xml/xml_codec';
-import type { OpenApiDocument } from '../openapi/types';
+import { createEmulatorFetch } from '../../fetch/create_emulator_fetch';
+import { loadContractOperations } from '../openapi/load_contract_operations';
+import type { ContractOperation } from '../../contract/operation';
+import { findResponse, validateResponse } from '../../contract/validate_response';
+import { fromXml, toXml } from '../../contract/xml/xml_codec';
+import type { OpenApiDocument } from '../../schema/types';
 
 // Runs the restXml protocol compliance tests AWS publishes with Smithy (`@httpRequestTests` and
 // `@httpResponseTests`) that apply to servers. The fixtures and how to regenerate them are

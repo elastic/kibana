@@ -8,7 +8,7 @@
  */
 
 import { resolveGraphQLFieldUse, usesCoordinate } from './resolve_graphql_field_use';
-import { before } from './graphql_fixtures';
+import { before } from '../__fixtures__/graphql_fixtures';
 
 describe('resolveGraphQLFieldUse', () => {
   it('resolves read, passed and sent paths to schema coordinates', () => {

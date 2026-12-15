@@ -9,12 +9,17 @@
 
 import fs from 'fs/promises';
 import path from 'path';
-import { readFixtures } from '../common/fixtures';
-import { preferredOperationsOf, serializeManifest } from '../common/manifest';
-import { MANIFEST, OVERLAY, readManifest, readOptional } from '../common/vendor_api_files';
-import { applyOverlayWithFindings, readOverlay } from '../spec/load_vendor_specs';
+import { readFixtures } from '../../shared/common/fixtures';
+import { preferredOperationsOf, serializeManifest } from '../../shared/common/manifest';
+import {
+  MANIFEST,
+  OVERLAY,
+  readManifest,
+  readOptional,
+} from '../../shared/common/vendor_api_files';
+import { applyOverlayWithFindings, readOverlay } from '../../shared/spec/load_vendor_specs';
 import { recordActions } from './record_actions';
-import { defaultSpecLoaders } from '../spec/spec_loaders';
+import { defaultSpecLoaders } from '../../shared/spec/spec_loaders';
 import type { UpdateVendorApiOptions, UpdateVendorApiResult } from './update_vendor_api_types';
 import { classifyFindings, createProblems } from './classify_findings';
 import type { SourceFlags } from './vendor_api_sources';
@@ -164,7 +169,7 @@ export const updateVendorApi = async ({
   const operations = manifestOperationsOf({ recording, previous, specs, problems, warnings });
   for (const { operation, location, message } of recording.invalidOperations) {
     warnings.add(
-      `${operation} is left out of the mock, as its schema in the spec is invalid (${location}): ${message}`
+      `${operation} is left out of the emulator, as its schema in the spec is invalid (${location}): ${message}`
     );
   }
   warnings.forEach((warning) => log.warning(warning));

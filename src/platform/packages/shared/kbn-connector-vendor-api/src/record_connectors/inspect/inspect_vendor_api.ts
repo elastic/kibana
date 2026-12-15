@@ -10,21 +10,25 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { stringify } from 'yaml';
-import type { OpenApiDocument } from '@kbn/connector-emulate';
+import type { OpenApiDocument } from '../../emulator/schema/types';
 import { describeOperation, findOperation, listOperations } from './inspect_spec';
-import { loadVendorSpec } from '../spec/load_vendor_spec';
+import { loadVendorSpec } from '../../shared/spec/load_vendor_spec';
 import type {
   HtmlSourceFormat,
   ManifestSource,
   MarkdownSourceFormat,
   ProtocolFormat,
-} from '../common/manifest';
-import { isMarkdownFormat, isProtocolFormat, serializeManifest } from '../common/manifest';
-import type { VendorApiLog } from '../common/vendor_api_files';
-import { MANIFEST, readManifest, SILENT_LOG } from '../common/vendor_api_files';
-import { applyOverlayToSources, readOverlay } from '../spec/load_vendor_specs';
-import { operationLabel } from '../common/matched_operation';
-import { isRecord } from '../../../lib/is_record';
+} from '../../shared/common/manifest';
+import {
+  isMarkdownFormat,
+  isProtocolFormat,
+  serializeManifest,
+} from '../../shared/common/manifest';
+import type { VendorApiLog } from '../../shared/common/vendor_api_files';
+import { MANIFEST, readManifest, SILENT_LOG } from '../../shared/common/vendor_api_files';
+import { applyOverlayToSources, readOverlay } from '../../shared/spec/load_vendor_specs';
+import { operationLabel } from '../../shared/common/matched_operation';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 /** Operations listed per source before the list is cut short. */
 export const LIST_LIMIT = 200;

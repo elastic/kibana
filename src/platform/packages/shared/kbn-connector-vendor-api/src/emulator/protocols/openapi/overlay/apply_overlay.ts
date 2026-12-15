@@ -8,11 +8,12 @@
  */
 
 import { isEqual } from 'lodash';
-import type { OpenApiDocument } from '../openapi';
+import type { OpenApiDocument } from '../../../schema/types';
 import { InvalidOverlayError } from './invalid_overlay_error';
 import type { JsonPathNode } from './json_path';
 import { queryJsonPath } from './json_path';
-import { isRecord } from '../openapi/schema_walk';
+import { isRecord } from '../../../schema/schema_walk';
+import { errorMessage } from '../../../schema/error_message';
 
 /** One correction: a JSONPath `target` and how to change what it selects. */
 export interface OverlayAction {
@@ -51,8 +52,7 @@ export interface OverlayResult {
 
 type Container = Record<string, unknown> | unknown[];
 
-const isContainer = (value: unknown): value is Container =>
-  typeof value === 'object' && value !== null;
+const isContainer = (value: unknown): value is Container => isRecord(value) || Array.isArray(value);
 
 // Items already present are not appended again, so a correction the vendor later adopts
 // doesn't end up declared twice.
@@ -152,7 +152,7 @@ const query = (document: OpenApiDocument, path: string, at: string): JsonPathNod
   try {
     return queryJsonPath(document, path);
   } catch (error) {
-    throw new InvalidOverlayError(`${at}: ${error instanceof Error ? error.message : error}`);
+    throw new InvalidOverlayError(`${at}: ${errorMessage(error)}`);
   }
 };
 

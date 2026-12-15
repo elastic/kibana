@@ -7,13 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { ConnectorSpec } from '../../../connector_spec';
-import type { HtmlSourceFormat, MarkdownSourceFormat, ProtocolFormat } from '../common/manifest';
-import type { SpecLoaders } from '../spec/spec_loaders';
-import type { VendorApiLog } from '../common/vendor_api_files';
-import type { DriftProblem } from '../common/drift_problem';
-import type { ProtocolSpec } from '../spec/protocol_sources';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import type {
+  HtmlSourceFormat,
+  MarkdownSourceFormat,
+  ProtocolFormat,
+} from '../../shared/common/manifest';
+import type { SpecLoaders } from '../../shared/spec/spec_loaders';
+import type { VendorApiLog } from '../../shared/common/vendor_api_files';
+import type { DriftProblem } from '../../shared/common/problems';
+import type { ProtocolSpec } from '../../shared/spec/protocol_sources';
 import type { ActionsRecording } from './record_actions';
 
 export interface UpdateVendorApiOptions {

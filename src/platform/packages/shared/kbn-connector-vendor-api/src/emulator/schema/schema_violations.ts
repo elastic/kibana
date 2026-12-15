@@ -8,13 +8,14 @@
  */
 
 import type { OutputUnit } from '@cfworker/json-schema';
+import { toTokens } from './json_tree';
 import { getSchemaValidator, resolveSchemaRef } from './schema_validator';
 import { isRecord } from './schema_walk';
-import type { ContractOperation, ContractSpec, SpecSchema, Violation } from './types';
+import type { ContractSpec, SpecSchema, Violation } from './types';
 
 export type Direction = 'request' | 'response';
 
-export interface ValueContext {
+interface ValueContext {
   readonly path: readonly string[];
   /** Names the value in messages, e.g. `Request query parameter limit`. */
   readonly subject: string;
@@ -43,11 +44,9 @@ const EXEMPT_FLAG = { request: 'readOnly', response: 'writeOnly' } as const;
 const REQUIRED_PROPERTY = /^Instance does not have required property "(.*)"\.$/;
 const ADDITIONAL_PROPERTY = /^Property "(.*)" does not match additional properties schema\.$/;
 
-const toTokens = (location: string): string[] =>
-  location
-    .split('/')
-    .slice(1)
-    .map((token) => decodeURI(token).replace(/~1/g, '/').replace(/~0/g, '~'));
+// The validator reports locations as URI fragments, such as `#/properties/owner`.
+const locationTokens = (location: string): string[] =>
+  toTokens(decodeURI(location.replace(/^#/, '')));
 
 const isAtOrBelow = (location: string, ancestor: string): boolean =>
   location === ancestor || location.startsWith(`${ancestor}/`);
@@ -59,7 +58,7 @@ const isWithin = (error: OutputUnit, parent: OutputUnit): boolean =>
 
 /** Returns the schema at an evaluation path such as `#/$ref/properties/owner`, following refs. */
 const resolveEvaluationPath = (spec: ContractSpec, root: unknown, location: string): unknown =>
-  toTokens(location).reduce<unknown>((node, token) => {
+  locationTokens(location).reduce<unknown>((node, token) => {
     if (token === '$ref' && isRecord(node) && typeof node.$ref === 'string') {
       return resolveSchemaRef(spec, node.$ref);
     }
@@ -179,7 +178,7 @@ const toViolation = (
   const pointer = decodeURI(instanceLocation.slice(1));
   const at = pointer ? ` at ${pointer}` : '';
   return {
-    path: [...path, ...toTokens(instanceLocation)],
+    path: [...path, ...locationTokens(instanceLocation)],
     code: keyword,
     message: `${subject}${at}: ${keyword === 'false' ? 'Value is not allowed.' : error}`,
   };
@@ -187,7 +186,7 @@ const toViolation = (
 
 /** Validates a value against a schema of an operation, mapping schema errors to violations. */
 export const validateValue = (
-  { spec }: Pick<ContractOperation, 'spec'>,
+  { spec }: { readonly spec: ContractSpec },
   schema: SpecSchema | undefined,
   value: unknown,
   context: ValueContext

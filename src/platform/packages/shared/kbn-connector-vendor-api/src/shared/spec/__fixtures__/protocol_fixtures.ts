@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { projectProtocolSpec } from './protocol_sources';
+import { projectProtocolSpec } from '../protocol_sources';
 
 export const GRAPHQL_ENDPOINT = 'https://api.example.com/graphql';
 export const MCP_ENDPOINT = 'https://mcp.example.com/mcp';

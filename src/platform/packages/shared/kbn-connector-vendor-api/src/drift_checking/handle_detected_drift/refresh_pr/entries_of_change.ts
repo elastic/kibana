@@ -7,14 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { SpecChange } from '../drift_types';
-import { quoted, requestParameterOf, scopeName, securityGrantsOf } from '../oasdiff_text';
-import type { SecurityGrant } from '../oasdiff_text';
+import type { SpecChange } from '../../drift_types';
+import {
+  quoted,
+  requestParameterOf,
+  scopeName,
+  securityGrantsOf,
+} from '../../spec_diff/oasdiff_text';
+import type { SecurityGrant } from '../../spec_diff/oasdiff_text';
 import type { Area, Entry, Sign } from './change_entry';
-import { byText } from '../../common/values';
+import { byText } from '../../../shared/common/values';
 import { MAX_VARIANTS_NAMED } from './change_entry';
 import { baseNameOf, fieldOf, tidy, variantNames, withoutSelectors } from './change_paths';
-import { ownerOfPart } from '../field_type';
+import { ownerOfPart } from '../../spec_diff/field_type';
 
 const COMBINATORS = new Set(['oneOf', 'anyOf', 'allOf']);
 

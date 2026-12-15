@@ -7,21 +7,21 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorCoverageDocument } from '../connector_coverage/connector_coverage';
+import type { ConnectorCoverageDocument } from '../../record_connectors/connector_coverage/connector_coverage';
 import type {
   ConnectorDrift,
   DriftReportEntry,
   FailedDrift,
   NewerVersionCheck,
-} from './drift_types';
-import type { DriftCoverageSummary } from './drift_coverage';
-import { renderCoverageAnnotation, summarizeDriftCoverage } from './drift_coverage';
+} from '../drift_types';
+import type { DriftCoverageSummary } from '../drift_coverage';
+import { renderCoverageAnnotation, summarizeDriftCoverage } from '../drift_coverage';
 import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from './issue_marker';
 import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import { renderRefreshPr } from './refresh_pr/refresh_pr';
-import { refreshOutcomeOf } from './review_drift';
-import type { VendorApiLog } from '../common/vendor_api_files';
-import { errorMessage } from '../common/values';
+import type { VendorApiLog } from '../../shared/common/vendor_api_files';
+import { errorMessage } from '../../emulator/schema/error_message';
+import { refreshOutcomeOf } from '../actions/review_drift';
 
 export interface DriftIssue {
   readonly number: number;

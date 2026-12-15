@@ -7,9 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { MarkdownReferencePage } from '../convert/markdown';
-import { convertMarkdownReference, readLlmsIndex } from '../convert/markdown';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import type { MarkdownReferencePage } from '../convert/markdown/types';
+import {
+  convertMarkdownReference,
+  readLlmsIndex,
+} from '../convert/markdown/convert_markdown_reference';
 import type { MarkdownSourceFormat } from '../common/manifest';
 import { mapConcurrently } from './map_concurrently';
 

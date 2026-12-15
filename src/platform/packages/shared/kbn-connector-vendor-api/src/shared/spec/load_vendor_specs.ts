@@ -8,14 +8,12 @@
  */
 
 import path from 'path';
-import type {
-  GraphQLSpec,
-  McpSpec,
-  OpenApiDocument,
-  OverlayDocument,
-  PaginatedOperation,
-} from '@kbn/connector-emulate';
-import { applyOverlay } from '@kbn/connector-emulate';
+import type { GraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
+import type { McpSpec } from '../../emulator/protocols/mcp/mcp_protocol';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import type { OverlayDocument } from '../../emulator/protocols/openapi/overlay/apply_overlay';
+import type { PaginatedOperation } from '../../emulator/engine/pagination_descriptor';
+import { applyOverlay } from '../../emulator/protocols/openapi/overlay/apply_overlay';
 import { loadVendorSpec } from './load_vendor_spec';
 import type { VendorApiManifest } from '../common/manifest';
 import { isNamedCall, isProtocolFormat } from '../common/manifest';
@@ -80,8 +78,8 @@ export const applyOverlayWithFindings = (
   return { specs, unmatchedActions };
 };
 
-/** The manifest's pagination entries, once per operation, as the contract mock takes them. */
-export const toMockPagination = (manifest: VendorApiManifest): PaginatedOperation[] => {
+/** The manifest's pagination entries, once per operation, as the contract emulator takes them. */
+export const toEmulatorPagination = (manifest: VendorApiManifest): PaginatedOperation[] => {
   const byOperation = new Map<string, PaginatedOperation>();
   for (const call of Object.values(manifest.operations).flat()) {
     if (isNamedCall(call)) {
@@ -167,6 +165,6 @@ export const loadVendorSpecs = async ({
       ...applyOverlayToSources(raw, overlay, fetchedEverySource ? log : SILENT_LOG),
       ...protocols,
     },
-    pagination: toMockPagination(manifest),
+    pagination: toEmulatorPagination(manifest),
   };
 };

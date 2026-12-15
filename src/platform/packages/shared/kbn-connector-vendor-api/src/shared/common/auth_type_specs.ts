@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { authTypeSpecs } from '../../../../server';
-import type { NormalizedAuthType } from '../../../connector_spec';
+import { authTypeSpecs } from '@kbn/connector-specs/server';
+import type { NormalizedAuthType } from '@kbn/connector-specs';
 
 /** Every auth type Kibana registers, with its server implementation. */
 export const allAuthTypeSpecs = (): NormalizedAuthType[] => [

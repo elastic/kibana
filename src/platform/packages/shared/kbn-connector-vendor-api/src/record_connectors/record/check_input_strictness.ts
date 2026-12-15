@@ -7,14 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ContractCall, OpenApiDocument } from '@kbn/connector-emulate';
+import type { ContractCall } from '../../emulator/fetch/emulator_types';
+import type { OpenApiDocument } from '../../emulator/schema/types';
 import type { StrictnessGap } from './compare_input_strictness';
 import { compareInputStrictness } from './compare_input_strictness';
-import type { JsonObject } from '../spec/json_pointer';
-import { resolveLocalRef } from '../spec/json_pointer';
-import { isHttpMethod, pathItemOf } from '../spec/openapi_paths';
-import { operationLabel } from '../common/matched_operation';
-import { isRecord } from '../../../lib/is_record';
+import type { JsonObject } from '../../emulator/schema/json_tree';
+import { resolveLocalRef } from '../../emulator/schema/json_tree';
+import { isHttpMethod, pathItemOf } from '../../emulator/protocols/openapi/openapi_paths';
+import { operationLabel } from '../../shared/common/matched_operation';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 /** An action input that accepts values the vendor rejects. */
 export interface LooseInput {

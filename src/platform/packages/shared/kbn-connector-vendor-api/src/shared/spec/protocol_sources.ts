@@ -34,12 +34,13 @@ import {
   printSchema,
   visit,
 } from 'graphql';
-import type { GraphQLSpec, McpSpec, McpTool } from '@kbn/connector-emulate';
+import type { GraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
+import type { McpSpec, McpTool } from '../../emulator/protocols/mcp/mcp_protocol';
 import type { ProtocolFormat } from '../common/manifest';
 import { isMcpToolDefinition, loadMcpTools } from './load_mcp_tools';
 import { parseSpecText } from './parse_spec_text';
 import { toStableJson } from '../common/stable_json';
-import { isRecord } from '../../../lib/is_record';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 export type ProtocolSpec = GraphQLSpec | McpSpec;
 

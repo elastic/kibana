@@ -10,35 +10,39 @@
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
-import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { DiffSpecs, OasdiffEntry } from './run_oasdiff';
-import type { ChangeKind, DetectDriftOptions, SourceDrift, SpecChange } from './drift_types';
-import { isRecord } from '../../../lib/is_record';
-import { namedComponentOf } from './oasdiff_text';
-import type { ManifestSource, ProtocolFormat, VendorApiManifest } from '../common/manifest';
-import { toStableJson } from '../common/stable_json';
-import type { SnapshotDocuments } from './field_type';
-import { fieldTypesOf } from './field_type';
-import type { GraphQLRootField } from './graphql_schema';
-import { isNamedCall, isProtocolFormat, serializeManifest } from '../common/manifest';
-import { graphQLRootFieldOf } from '../common/matched_operation';
-import { diffGraphQLSchemas } from './graphql_drift';
-import { diffProtocolSnapshots } from './protocol_diff';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import type { DiffSpecs, OasdiffEntry } from '../spec_diff/run_oasdiff';
+import type { ChangeKind, DetectDriftOptions, SourceDrift, SpecChange } from '../drift_types';
+import { isRecord } from '../../emulator/schema/schema_walk';
+import { namedComponentOf } from '../spec_diff/oasdiff_text';
+import type {
+  ManifestSource,
+  ProtocolFormat,
+  VendorApiManifest,
+} from '../../shared/common/manifest';
+import { toStableJson } from '../../shared/common/stable_json';
+import type { SnapshotDocuments } from '../spec_diff/field_type';
+import { fieldTypesOf } from '../spec_diff/field_type';
+import type { GraphQLRootField } from '../graphql/graphql_schema';
+import { isNamedCall, isProtocolFormat, serializeManifest } from '../../shared/common/manifest';
+import { graphQLRootFieldOf } from '../../shared/common/matched_operation';
+import { diffGraphQLSchemas } from '../graphql/graphql_drift';
+import { diffProtocolSnapshots } from '../spec_diff/protocol_diff';
 import type { ResponseProblems } from './response_problems';
-import type { UpdateVendorApiResult } from '../record/update_vendor_api_types';
-import type { DriftProblem } from '../common/drift_problem';
-import type { SpecLoaders } from '../spec/spec_loaders';
+import type { UpdateVendorApiResult } from '../../record_connectors/record/update_vendor_api_types';
+import type { DriftProblem } from '../../shared/common/problems';
+import type { SpecLoaders } from '../../shared/spec/spec_loaders';
 import {
   MANIFEST,
   readManifest,
   readOptional,
   SILENT_LOG,
   snapshotFile,
-} from '../common/vendor_api_files';
-import { updateVendorApi } from '../record/update_vendor_api';
+} from '../../shared/common/vendor_api_files';
+import { updateVendorApi } from '../../record_connectors/record/update_vendor_api';
 import { problemsOfFailure, responseProblemsOf } from './response_problems';
-import { errorMessage } from '../common/values';
-import { serverUrls } from './locate_operation';
+import { errorMessage } from '../../emulator/schema/error_message';
+import { serverUrls } from '../spec_diff/locate_operation';
 
 /**
  * Classifies an `oasdiff` change for a vendor API. `oasdiff`'s own levels already treat a

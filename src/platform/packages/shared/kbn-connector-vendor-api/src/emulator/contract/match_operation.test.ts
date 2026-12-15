@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loadOperations } from './load_operations';
+import { loadOperations } from '../protocols/openapi/load_operations';
 import { createOperationMatcher } from './match_operation';
 
 const ok = { '200': { description: 'ok' } };

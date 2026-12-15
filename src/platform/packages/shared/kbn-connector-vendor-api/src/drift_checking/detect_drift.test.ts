@@ -11,13 +11,13 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { z } from '@kbn/zod/v4';
-import type { ConnectorSpec } from '../../../connector_spec';
+import type { ConnectorSpec } from '@kbn/connector-specs';
 import type { DetectDriftOptions } from './drift_types';
 import { detectDrift } from './detect_drift';
-import type { OasdiffEntry } from './run_oasdiff';
-import { renderDriftIssue } from './drift_issue';
-import { updateVendorApi } from '../record/update_vendor_api';
-import { oasdiffEntry } from './drift_fixtures';
+import type { OasdiffEntry } from './spec_diff/run_oasdiff';
+import { renderDriftIssue } from './handle_detected_drift/drift_issue';
+import { updateVendorApi } from '../record_connectors/record/update_vendor_api';
+import { oasdiffEntry } from './__fixtures__/drift_fixtures';
 
 const BASE = 'https://api.example.com';
 const SPEC_URL = 'https://specs.example.com/openapi.yaml';

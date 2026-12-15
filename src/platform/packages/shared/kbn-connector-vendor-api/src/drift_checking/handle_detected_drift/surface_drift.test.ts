@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorCoverageDocument } from '../connector_coverage/connector_coverage';
-import type { ConnectorDrift, DriftReportEntry, NewerVersionCheck } from './drift_types';
+import type { ConnectorCoverageDocument } from '../../record_connectors/connector_coverage/connector_coverage';
+import type { ConnectorDrift, DriftReportEntry, NewerVersionCheck } from '../drift_types';
 import { DRIFT_ISSUE_LABEL } from './issue_marker';
-import { drifted, healthy } from './drift_fixtures';
+import { drifted, healthy } from '../__fixtures__/drift_fixtures';
 import { renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import type { DriftIssue, IssueTracker, SurfaceDriftOptions } from './surface_drift';
 import { renderRefreshPrBody, surfaceDrift } from './surface_drift';

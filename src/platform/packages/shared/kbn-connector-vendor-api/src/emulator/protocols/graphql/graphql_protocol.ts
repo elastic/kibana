@@ -27,19 +27,16 @@ import {
   visit,
   visitWithTypeInfo,
 } from 'graphql';
-import type {
-  ContractProtocol,
-  ContractProtocolOptions,
-  ContractRequest,
-  NamedOperation,
-  ProtocolExchange,
-  Violation,
-} from '../contract/types';
-import { selectNamedResponses } from '../engine/named_responses';
-import type { StoredResponse } from '../engine/response_engine';
+import type { ContractProtocol, ContractProtocolOptions, ProtocolExchange } from '../types';
+import type { ContractRequest, NamedOperation } from '../../contract/types';
+import type { Violation } from '../../schema/types';
+import { selectNamedResponses } from '../../engine/named_responses';
+import type { StoredResponse } from '../../engine/stored_responses';
 import { checkGraphQLValue, resolveStoredType } from './check_graphql_value';
 import { sampleGraphQLValue } from './sample_graphql_value';
-import { isRecord } from '../openapi/schema_walk';
+import { isRecord } from '../../schema/schema_walk';
+import { toEndpoint } from '../endpoint';
+import { JSON_HEADERS } from '../../contract/json_headers';
 
 /** A vendor's GraphQL schema and the endpoints that serve it. */
 export interface GraphQLSpec {
@@ -57,13 +54,7 @@ interface GraphQLParams {
 }
 
 export const isGraphQLSpec = (spec: unknown): spec is GraphQLSpec =>
-  typeof spec === 'object' &&
-  spec !== null &&
-  (spec as Partial<GraphQLSpec>).format === 'graphql' &&
-  typeof (spec as Partial<GraphQLSpec>).sdl === 'string';
-
-/** The `origin` and `pathname` of a URL, without a trailing slash, as protocols key endpoints. */
-export const toEndpoint = (url: URL): string => `${url.origin}${url.pathname.replace(/\/$/, '')}`;
+  isRecord(spec) && spec.format === 'graphql' && typeof spec.sdl === 'string';
 
 const violation = (path: string[], code: string, message: string): Violation => ({
   path,
@@ -201,22 +192,21 @@ const rejected = (
 ): ProtocolExchange => ({
   response: {
     statusCode: 400,
-    headers: { 'content-type': 'application/json' },
+    headers: JSON_HEADERS,
     body: { errors: requestViolations.map(({ message }) => ({ message })) },
   },
   operations,
   requestViolations,
 });
 
-// Building a schema the size of monday.com's takes tens of milliseconds, so mocks share it.
+// Building a schema the size of monday.com's takes tens of milliseconds, so emulators share it.
 const builtSchemas = new Map<string, GraphQLSchema>();
 
 const buildCachedSchema = (sdl: string): GraphQLSchema => {
   // The snapshot is the vendor's schema as published, and some of them break the GraphQL spec in
   // corners no connector touches: New Relic's NerdGraph deprecates fields of types implementing an
   // interface whose own fields aren't. Validating the schema here would fail every action over a
-  // defect in an unrelated type, so only the connector's own documents are validated against it,
-  // as `normalizeSdl` in the recorder already assumes.
+  // defect in an unrelated type, so only the connector's own documents are validated against it.
   // `assumeValid` also stops `validate` asserting the schema before checking a document, which it
   // does on every call; the document itself is still validated against the schema in full.
   const schema = builtSchemas.get(sdl) ?? buildSchema(sdl, { assumeValid: true });
@@ -362,8 +352,10 @@ export const createGraphQLProtocol = (
         return {
           response: {
             statusCode: 501,
-            headers: { 'content-type': 'application/json' },
-            body: { errors: [{ message: 'The contract mock does not stream @defer or @stream' }] },
+            headers: JSON_HEADERS,
+            body: {
+              errors: [{ message: 'The contract emulator does not stream @defer or @stream' }],
+            },
           },
           operations,
           requestViolations: [],
@@ -385,7 +377,7 @@ export const createGraphQLProtocol = (
       return {
         response: {
           statusCode: 200,
-          headers: { 'content-type': 'application/json' },
+          headers: JSON_HEADERS,
           body:
             errors.length > 0
               ? {

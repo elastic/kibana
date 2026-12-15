@@ -9,7 +9,7 @@
 
 import { REPO_ROOT } from '@kbn/repo-info';
 import { readExemptions } from './exemptions';
-import { listConnectors } from '../common/find_connector';
+import { listConnectors } from '../../shared/common/find_connector';
 import { collectCoverage, serializeCoverage } from './collect_coverage';
 
 describe('collectCoverage', () => {

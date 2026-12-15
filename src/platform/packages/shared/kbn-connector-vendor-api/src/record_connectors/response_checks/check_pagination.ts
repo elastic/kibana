@@ -7,15 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ContractRequest, PaginatedOperation, Responder } from '@kbn/connector-emulate';
 import { get } from 'lodash';
+import type { ContractRequest, Responder } from '../../emulator/contract/types';
+import type { PaginatedOperation } from '../../emulator/engine/pagination_descriptor';
 import type { ActionUnderCheck, DiscoveredOperation, OptOuts } from './checked_action';
 import type { ResponseHandlingFinding } from './response_findings';
-import { operationLabel, sameOperation } from '../common/matched_operation';
-import { isOperation, JSON_HEADERS } from './checked_action';
-import { errorMessage } from '../common/values';
+import { operationLabel, sameOperation } from '../../shared/common/matched_operation';
+import { JSON_HEADERS } from '../../emulator/contract/json_headers';
+import { isOperation } from './checked_action';
+import { errorMessage } from '../../emulator/schema/error_message';
 
-// The mock's page size when a request names none.
+// The emulator's page size when a request names none.
 const DEFAULT_PAGE_SIZE = 10;
 
 // The largest collection a check builds, so a vendor with a big default page size isn't

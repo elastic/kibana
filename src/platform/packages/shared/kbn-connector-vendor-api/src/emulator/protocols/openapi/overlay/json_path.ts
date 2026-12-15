@@ -9,7 +9,7 @@
 
 import { isEqual } from 'lodash';
 import { JsonPathError } from './json_path_error';
-import { isRecord } from '../openapi/schema_walk';
+import { isRecord } from '../../../schema/schema_walk';
 
 /** A node selected by a JSONPath query, with the container and key it sits under. */
 export interface JsonPathNode {

@@ -7,12 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ActionDrift, ConnectorDrift, SpecChange } from './drift_types';
-import { passesAlong } from '../contract/field_use';
-import { within } from './field_path';
-import { usesCoordinate } from './resolve_graphql_field_use';
-import type { ParsedAddition } from './oasdiff_text';
-import { additionOf } from './oasdiff_text';
+import type { ActionDrift, ConnectorDrift, SpecChange } from '../../drift_types';
+import { within } from '../../../shared/common/field_path';
+import { usesCoordinate } from '../../graphql/resolve_graphql_field_use';
+import type { ParsedAddition } from '../../spec_diff/oasdiff_text';
+import { additionOf } from '../../spec_diff/oasdiff_text';
+import { passesAlong } from '../../../record_connectors/contract/field_use';
 /** Something the vendor added to an operation the actions call. */
 export interface Addition extends ParsedAddition {
   readonly source: string;

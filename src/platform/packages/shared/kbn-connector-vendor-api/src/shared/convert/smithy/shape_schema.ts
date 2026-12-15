@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JsonSchema } from '@kbn/connector-emulate';
-import { isRecord } from '../../../../lib/is_record';
+import type { JsonSchema } from '../../../emulator/schema/types';
+import { XML_MAP_EXTENSION } from '../../../emulator/contract/extensions';
+import { isRecord } from '../../../emulator/schema/schema_walk';
 import type { MemberShape, Shape, SmithyModel, Traits } from './smithy_model';
 import { getShape, hasTrait, shapeName, traitRecord } from './smithy_model';
 
@@ -144,9 +145,7 @@ export interface XmlMap {
   readonly flattened?: boolean;
 }
 
-export const XML_MAP = 'x-smithy-xml-map';
-
-export interface ShapeConverterOptions {
+interface ShapeConverterOptions {
   /**
    * Describes documents as restXml writes them: OpenAPI `xml` objects for element names,
    * attributes, namespaces and list wrapping, `x-smithy-xml-map` for maps, and `date-time`
@@ -162,7 +161,7 @@ export interface ShapeConverterOptions {
   readonly nonNumericFloats?: boolean;
 }
 
-export interface ShapeConverter {
+interface ShapeConverter {
   /** The schema of a shape where it is sent, given the traits of the member that targets it. */
   readonly toSchema: (target: string, location: Location, member?: Traits) => JsonSchema;
   /** The schema of a structure's members, as a JSON object. */
@@ -171,7 +170,7 @@ export interface ShapeConverter {
   readonly components: Record<string, JsonSchema>;
 }
 
-export interface ShapeConverterOptions {
+interface ShapeConverterOptions {
   /** Whether documents use `@jsonName`, as restJson1 does and awsJson doesn't. Defaults to true. */
   readonly jsonNames?: boolean;
   /**
@@ -233,8 +232,11 @@ export const createShapeConverter = (
       const items = flattened ? withXml(schema.items, { name: element }) : schema.items;
       return { ...schema, items, xml: { ...object, wrapped: !flattened } };
     }
-    if (isRecord(schema[XML_MAP])) {
-      return withXml({ ...schema, [XML_MAP]: { ...schema[XML_MAP], flattened } }, object);
+    if (isRecord(schema[XML_MAP_EXTENSION])) {
+      return withXml(
+        { ...schema, [XML_MAP_EXTENSION]: { ...schema[XML_MAP_EXTENSION], flattened } },
+        object
+      );
     }
     return withXml(schema, object);
   };
@@ -387,7 +389,7 @@ export const createShapeConverter = (
             additionalProperties: hasTrait(traits, 'smithy.api#sparse') ? toNullable(value) : value,
             ...(xml
               ? {
-                  [XML_MAP]: {
+                  [XML_MAP_EXTENSION]: {
                     key: typeof keyName === 'string' ? keyName : 'key',
                     value: typeof valueName === 'string' ? valueName : 'value',
                     ...(namespaceOf(shape.key?.traits).namespace

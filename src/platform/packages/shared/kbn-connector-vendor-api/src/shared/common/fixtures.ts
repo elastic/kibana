@@ -8,8 +8,8 @@
  */
 
 import { join } from 'path';
-import type { ResponseFixture } from '@kbn/connector-emulate';
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
+import type { ResponseFixture } from '../../emulator/engine/stored_responses';
 import { FIXTURES, readOptional } from './vendor_api_files';
 
 const requestMatcherSchema = z
@@ -66,78 +66,91 @@ const queryOperationSchema = z.union([
   z.object({ source: z.string().optional(), name: z.string() }).strict(),
 ]);
 
-const optOutOperationsSchema = z
-  .array(z.object({ source: z.string().optional(), method: z.string(), path: z.string() }).strict())
-  .min(1);
+const optOutOperationsSchema = lazySchema(() =>
+  z
+    .array(
+      z.object({ source: z.string().optional(), method: z.string(), path: z.string() }).strict()
+    )
+    .min(1)
+);
 
-const scopedOptOutSchema = z
-  .object({
-    reason: z.string().min(1),
-    /** The operations the check doesn't apply to; it still runs for the action's others. */
-    operations: optOutOperationsSchema,
-  })
-  .strict();
+const scopedOptOutSchema = lazySchema(() =>
+  z
+    .object({
+      reason: z.string().min(1),
+      /** The operations the check doesn't apply to; it still runs for the action's others. */
+      operations: optOutOperationsSchema,
+    })
+    .strict()
+);
 
-const scopedErrorsOptOutSchema = z
-  .object({
-    reason: z.string().min(1),
-    /** The operations the check doesn't apply to; without them, every operation. */
-    operations: optOutOperationsSchema.optional(),
-    /** The error statuses the action answers with a result; without them, every status. */
-    statuses: z.array(z.number().int().min(400).max(599)).min(1).optional(),
-  })
-  .strict()
-  .refine(({ operations, statuses }) => operations !== undefined || statuses !== undefined, {
-    message:
-      'An errors opt-out names its operations, its statuses or both; a reason alone is a string',
-  });
+const scopedErrorsOptOutSchema = lazySchema(() =>
+  z
+    .object({
+      reason: z.string().min(1),
+      /** The operations the check doesn't apply to; without them, every operation. */
+      operations: optOutOperationsSchema.optional(),
+      /** The error statuses the action answers with a result; without them, every status. */
+      statuses: z.array(z.number().int().min(400).max(599)).min(1).optional(),
+    })
+    .strict()
+    .refine(({ operations, statuses }) => operations !== undefined || statuses !== undefined, {
+      message:
+        'An errors opt-out names its operations, its statuses or both; a reason alone is a string',
+    })
+);
 
-const actionFixtureSchema = z
-  .object({
-    /**
-     * Merged into each generated input. A list generates the inputs once per entry, for schemas
-     * whose cross-field rules no single override satisfies in every input.
-     */
-    input: z
-      .union([z.record(z.string(), z.unknown()), z.array(z.record(z.string(), z.unknown())).min(1)])
-      .optional(),
-    /** Merged into the connector config, e.g. to set an optional setting the action needs. */
-    config: z.record(z.string(), z.unknown()).optional(),
-    /**
-     * Operations a `read` scoped action may call with a method other than `GET`, `HEAD` or
-     * `OPTIONS`, because they only query, e.g. a search sent as `POST`.
-     */
-    queries: z.array(queryOperationSchema).optional(),
-    /** Served by the mock for this action's runs, in place of sampled responses. */
-    responses: z.array(responseOverrideSchema).optional(),
-    /**
-     * Opts the action out of a response check, each with the reason its handler behaves
-     * differently on purpose, e.g. an action that deliberately returns only the first page. For
-     * `pagination` and `errors`, `{ reason, operations }` opts out only the operations it names,
-     * and for `errors`, `statuses` only those statuses, e.g. a 409 an idempotent create answers.
-     */
-    responseChecks: z
-      .object({
-        boundary: z.string().min(1).optional(),
-        pagination: z.union([z.string().min(1), scopedOptOutSchema]).optional(),
-        errors: z.union([z.string().min(1), scopedErrorsOptOutSchema]).optional(),
-      })
-      .strict()
-      .optional(),
-    /**
-     * Inputs that are deliberately looser than the vendor field they feed, so the strictness
-     * check leaves them alone. Reviewers read the reason.
-     */
-    looseInputs: z
-      .object({
-        reason: z.string().min(1),
-        /** Dotted paths in the action's input, e.g. `scrapeOptions.waitFor`. */
-        inputs: z.array(z.string().min(1)).min(1),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict();
+const actionFixtureSchema = lazySchema(() =>
+  z
+    .object({
+      /**
+       * Merged into each generated input. A list generates the inputs once per entry, for schemas
+       * whose cross-field rules no single override satisfies in every input.
+       */
+      input: z
+        .union([
+          z.record(z.string(), z.unknown()),
+          z.array(z.record(z.string(), z.unknown())).min(1),
+        ])
+        .optional(),
+      /** Merged into the connector config, e.g. to set an optional setting the action needs. */
+      config: z.record(z.string(), z.unknown()).optional(),
+      /**
+       * Operations a `read` scoped action may call with a method other than `GET`, `HEAD` or
+       * `OPTIONS`, because they only query, e.g. a search sent as `POST`.
+       */
+      queries: z.array(queryOperationSchema).optional(),
+      /** Served by the emulator for this action's runs, in place of sampled responses. */
+      responses: z.array(responseOverrideSchema).optional(),
+      /**
+       * Opts the action out of a response check, each with the reason its handler behaves
+       * differently on purpose, e.g. an action that deliberately returns only the first page. For
+       * `pagination` and `errors`, `{ reason, operations }` opts out only the operations it names,
+       * and for `errors`, `statuses` only those statuses, e.g. a 409 an idempotent create answers.
+       */
+      responseChecks: z
+        .object({
+          boundary: z.string().min(1).optional(),
+          pagination: z.union([z.string().min(1), scopedOptOutSchema]).optional(),
+          errors: z.union([z.string().min(1), scopedErrorsOptOutSchema]).optional(),
+        })
+        .strict()
+        .optional(),
+      /**
+       * Inputs that are deliberately looser than the vendor field they feed, so the strictness
+       * check leaves them alone. Reviewers read the reason.
+       */
+      looseInputs: z
+        .object({
+          reason: z.string().min(1),
+          /** Dotted paths in the action's input, e.g. `scrapeOptions.waitFor`. */
+          inputs: z.array(z.string().min(1)).min(1),
+        })
+        .strict()
+        .optional(),
+    })
+    .strict()
+);
 
 /** `vendor_api/fixtures.json`: per-action inputs, config, query operations and response overrides. */
 export const vendorApiFixturesSchema = z.record(z.string(), actionFixtureSchema);

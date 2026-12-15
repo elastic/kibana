@@ -7,19 +7,20 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { RejectedResponse, ResponseFixture } from '../engine/response_engine';
-import type { ContractCall } from '../fetch/create_emulator_fetch';
+import type { RejectedResponse, ResponseFixture } from '../engine/stored_responses';
+import type { ContractCall } from '../fetch/emulator_types';
 import type { OperationDescription } from '../fetch/describe_operation';
 import type { EmulatorOperation } from '../fetch/list_operations';
 import { checkFixtures } from './check_fixtures';
 import type { ControlledEmulator } from './controlled_emulator';
 import type { EmulatorMcpOptions } from './emulator_mcp';
 import { createEmulatorMcpHandler } from './emulator_mcp';
+import { JSON_HEADERS } from '../contract/json_headers';
 
 /** The path the control endpoints are served under, on the proxy's own origin. */
-export const CONTROL_PATH = '/_mock';
+export const CONTROL_PATH = '/_emulator';
 
-/** The most bytes a control request's body may have, e.g. a `PUT /_mock/fixtures`. */
+/** The most bytes a control request's body may have, e.g. a `PUT /_emulator/fixtures`. */
 export const MAX_CONTROL_BODY_BYTES = 10 * 1024 * 1024;
 
 export interface EmulatorCalls {
@@ -77,7 +78,7 @@ const problem = (status: number, title: string, detail: string, headers?: Header
 
 /** Returns whether a request path (with any query) is one of the control endpoints. */
 export const isControlPath = (path: string): boolean =>
-  path === CONTROL_PATH || /^\/_mock[/?]/.test(path);
+  path === CONTROL_PATH || /^\/_emulator[/?]/.test(path);
 
 // Reads the body up to `MAX_CONTROL_BODY_BYTES`, stopping as soon as it is over.
 const readBoundedText = async (request: Request): Promise<string | undefined> => {
@@ -116,10 +117,10 @@ const optional = (url: URL, name: string): string | undefined =>
   url.searchParams.get(name) ?? undefined;
 
 /**
- * Serves an emulator's control endpoints, all as JSON: `GET /_mock/calls?since=<n>`,
- * `POST /_mock/reset`, `GET /_mock/operations`, `GET /_mock/operations/<id>`, and
- * `GET`, `PUT` and `DELETE /_mock/fixtures` for runtime fixtures; and an MCP server with tools
- * for the same at `/_mock/mcp`. For emulators combined by `combineEmulators`, each endpoint takes
+ * Serves an emulator's control endpoints, all as JSON: `GET /_emulator/calls?since=<n>`,
+ * `POST /_emulator/reset`, `GET /_emulator/operations`, `GET /_emulator/operations/<id>`, and
+ * `GET`, `PUT` and `DELETE /_emulator/fixtures` for runtime fixtures; and an MCP server with tools
+ * for the same at `/_emulator/mcp`. For emulators combined by `combineEmulators`, each endpoint takes
  * `?connector=<id>` to see or change only that connector's emulator. They are for local test
  * runs and take no credentials.
  */
@@ -252,9 +253,7 @@ export const createEmulatorControlHandler = (
 const send = async (url: URL, method: string, body?: unknown): Promise<Response> => {
   const response = await fetch(url, {
     method,
-    ...(body === undefined
-      ? {}
-      : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+    ...(body === undefined ? {} : { body: JSON.stringify(body), headers: JSON_HEADERS }),
   });
   if (!response.ok) {
     throw new Error(`${method} ${url} failed with ${response.status}: ${await response.text()}`);
@@ -302,7 +301,7 @@ export const createEmulatorControl = (
       const response = await fetch(endpoint('fixtures'), {
         method: 'PUT',
         body: JSON.stringify({ fixtures }),
-        headers: { 'content-type': 'application/json' },
+        headers: JSON_HEADERS,
       });
       const body = await response.json();
       if (response.ok) {

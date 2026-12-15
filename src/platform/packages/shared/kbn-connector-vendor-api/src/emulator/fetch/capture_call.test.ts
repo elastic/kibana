@@ -14,7 +14,7 @@ import {
   createCaptureWindow,
   REDACTED,
 } from './capture_call';
-import type { ContractCall } from './create_emulator_fetch';
+import type { ContractCall } from './emulator_types';
 
 const request = (overrides: Partial<ContractRequest> = {}): ContractRequest => ({
   method: 'post',

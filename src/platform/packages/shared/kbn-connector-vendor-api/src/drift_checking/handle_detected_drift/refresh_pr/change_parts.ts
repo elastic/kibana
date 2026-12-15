@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { byText } from '../../common/values';
+import { byText } from '../../../shared/common/values';
 import type { Area, Entry, Sign } from './change_entry';
 import { DEFAULT_NAMES_SHOWN, MAX_VARIANTS_NAMED, SIGN_WORDS } from './change_entry';
 

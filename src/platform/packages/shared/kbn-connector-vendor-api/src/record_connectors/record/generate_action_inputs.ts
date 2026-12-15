@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { sampleJsonSchema } from '@kbn/connector-emulate';
 import { z } from '@kbn/zod/v4';
-import type { ActionDefinition } from '../../../connector_spec';
-import { isRecord } from '../../../lib/is_record';
+import type { ActionDefinition } from '@kbn/connector-specs';
+import { sampleJsonSchema } from '../../emulator/engine/sample_schema';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 /**
  * `required` leaves out every optional property; `all` includes them. `boundary` includes them

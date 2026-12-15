@@ -29,7 +29,6 @@ import type {
 // tables of parameters (Name, Location, Type, Required, Constraints, Description) and flat
 // tables of body and response fields whose names encode nesting (`results[].thumbnail.src`).
 // A type ending in `?` is optional.
-
 const METHOD_LINE = /^`(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)` `(\/[^`\s]*)`$/;
 const METHOD_URL_LINE = /^`(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) (https?:\/\/[^`\s]+)`$/;
 const BASE_URL = /^\*\*Base URL:\*\* `([^`]+)`$/;

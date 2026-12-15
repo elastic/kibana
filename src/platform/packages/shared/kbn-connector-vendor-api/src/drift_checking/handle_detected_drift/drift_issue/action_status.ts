@@ -13,10 +13,15 @@
  * spec, so this is where the check's findings for it become a verdict.
  */
 
-import type { ActionDrift, SpecChange } from '../drift_types';
-import { removedCallsOf } from '../review_drift';
-import { usesCoordinate } from '../resolve_graphql_field_use';
-import { isRequestChange, isResponseChange, scopeName, securityGrantsOf } from '../oasdiff_text';
+import type { ActionDrift, SpecChange } from '../../drift_types';
+import { usesCoordinate } from '../../graphql/resolve_graphql_field_use';
+import {
+  isRequestChange,
+  isResponseChange,
+  scopeName,
+  securityGrantsOf,
+} from '../../spec_diff/oasdiff_text';
+import { removedCallsOf } from '../../actions/review_drift';
 import { capitalized, code, listed, plural } from './issue_markdown';
 import { firstProblem, issueLinksOf, problemText } from './problem_text';
 import type { ReviewItem } from './review_item';

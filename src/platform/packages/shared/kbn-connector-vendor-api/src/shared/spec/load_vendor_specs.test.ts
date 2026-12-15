@@ -10,10 +10,10 @@
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import type { OpenApiDocument } from '@kbn/connector-emulate';
+import type { OpenApiDocument } from '../../emulator/schema/types';
 import type { VendorApiManifest } from '../common/manifest';
 import { serializeManifest } from '../common/manifest';
-import { loadVendorSpecs, toMockPagination } from './load_vendor_specs';
+import { loadVendorSpecs, toEmulatorPagination } from './load_vendor_specs';
 
 const SPEC_URL = 'https://specs.example.com/openapi.yaml';
 
@@ -44,9 +44,9 @@ const manifest: VendorApiManifest = {
 
 const log = { info: jest.fn(), warning: jest.fn() };
 
-describe('toMockPagination', () => {
+describe('toEmulatorPagination', () => {
   it('lists each paginated operation once, without the ones declared "none"', () => {
-    expect(toMockPagination(manifest)).toEqual([
+    expect(toEmulatorPagination(manifest)).toEqual([
       {
         operation: { source: 'v1', method: 'get', path: '/items' },
         pagination: itemsPagination,

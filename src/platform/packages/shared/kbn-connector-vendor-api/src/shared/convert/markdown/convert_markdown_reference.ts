@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
+import type { OpenApiDocument } from '../../../emulator/schema/types';
 import { parseBravePage } from './parse_brave';
 import { parseDatabricksPage } from './parse_databricks';
 import type { ReferenceServer } from './to_openapi';

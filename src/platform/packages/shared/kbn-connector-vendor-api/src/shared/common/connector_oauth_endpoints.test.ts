@@ -10,14 +10,11 @@
 import { webcrypto } from 'crypto';
 import axios from 'axios';
 import { get } from 'lodash';
-import type { CombinedEmulator, Emulator } from '@kbn/connector-emulate';
-import {
-  combineEmulators,
-  createEmulatorFetch,
-  emulatorCredential,
-  JWT_BEARER,
-  resolveTokenUrlAgainstServers,
-} from '@kbn/connector-emulate';
+import type { CombinedEmulator } from '../../emulator/fetch/combine_emulators';
+import type { Emulator } from '../../emulator/fetch/emulator_types';
+import { combineEmulators, emulatorCredential } from '../../emulator/fetch/combine_emulators';
+import { createEmulatorFetch } from '../../emulator/fetch/create_emulator_fetch';
+import { JWT_BEARER, resolveTokenUrlAgainstServers } from '../../emulator/auth/token_urls';
 import { loggerMock } from '@kbn/logging-mocks';
 import type {
   AuthContext,
@@ -25,20 +22,20 @@ import type {
   AuthTypeTokenGrant,
   AuthTypeTokenRequests,
   NormalizedAuthType,
-} from '../../../connector_spec';
+} from '@kbn/connector-specs';
 import {
   authTypeTokenRequests,
   connectorOAuthEndpoints,
   oauthOrigins,
 } from './connector_oauth_endpoints';
-import { allAuthTypeSpecs } from '../common/auth_type_specs';
-import { readExemptions } from '../connector_coverage/exemptions';
-import { sampleAuthSecrets } from '../../sample_auth_secrets';
-import { getSchemaForAuthType } from '../../../lib';
-import type { FoundConnector } from '../common/find_connector';
-import { listConnectors } from '../common/find_connector';
-import { hasManifest, offlineFetch, SILENT_LOG } from '../common/vendor_api_files';
+import { allAuthTypeSpecs } from './auth_type_specs';
+import { readExemptions } from '../../record_connectors/connector_coverage/exemptions';
+import { sampleAuthSecrets } from '../../record_connectors/contract/sample_auth_secrets';
+import type { FoundConnector } from './find_connector';
+import { listConnectors } from './find_connector';
+import { hasManifest, offlineFetch, SILENT_LOG } from './vendor_api_files';
 import { loadVendorSpecs } from '../spec/load_vendor_specs';
+import { getSchemaForAuthType } from '@kbn/connector-specs';
 
 // The jsdom environment has no Web Crypto, which the GCP auth types sign with.
 if (!globalThis.crypto?.subtle) {
@@ -261,7 +258,7 @@ const requestsToken = async (authType: NormalizedAuthType): Promise<boolean> => 
   });
   const { schema } = getSchemaForAuthType(authType.id);
   // A login path is a path on the API host, which no sampled placeholder is.
-  const loginPath = 'loginPath' in schema.shape ? { loginPath: '/contract-mock/login' } : {};
+  const loginPath = 'loginPath' in schema.shape ? { loginPath: '/contract-emulator/login' } : {};
   await authType.configure(
     ctx,
     client,

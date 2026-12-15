@@ -7,10 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { grantedScopes } from './token_endpoints';
-import type { ContractOperation, Credential, SecurityRequirement, Violation } from './types';
+import { grantedScopes } from './access_tokens';
+import type { ContractOperation, Credential, SecurityRequirement } from './operation';
+import type { Violation } from '../schema/types';
+import { parseCookies } from './read_parameters';
 
-export interface SecurityInput {
+interface SecurityInput {
   readonly query: Readonly<Record<string, string | string[]>>;
   /** Lowercase header names. */
   readonly headers: Readonly<Record<string, string>>;
@@ -18,14 +20,11 @@ export interface SecurityInput {
 
 export interface SecurityOptions {
   /**
-   * Also check that a bearer token the mock issued was granted the scopes the operation's
+   * Also check that a bearer token the emulator issued was granted the scopes the operation's
    * OAuth 2 requirements list. Off by default, as some specs declare scopes loosely.
    */
   readonly checkScopes?: boolean;
 }
-
-const hasCookie = (header: string | undefined, name: string): boolean =>
-  (header ?? '').split(';').some((cookie) => cookie.trim().startsWith(`${name}=`));
 
 const isPresent = (credential: Credential, { query, headers }: SecurityInput): boolean => {
   switch (credential.in) {
@@ -34,7 +33,7 @@ const isPresent = (credential: Credential, { query, headers }: SecurityInput): b
     case 'query':
       return query[credential.name] !== undefined && query[credential.name] !== '';
     case 'cookie':
-      return hasCookie(headers.cookie, credential.name);
+      return parseCookies(headers.cookie)[credential.name] !== undefined;
     case 'authorization': {
       const [scheme, ...value] = (headers.authorization ?? '').trim().split(/\s+/);
       return scheme.toLowerCase() === credential.scheme && value.length > 0;
@@ -66,7 +65,7 @@ const bearerScopes = ({ headers }: SecurityInput): readonly string[] | undefined
 
 /**
  * The scopes the token lacks for the satisfied requirement it is closest to, or undefined when
- * scopes aren't checked: the token wasn't issued by the mock for specific scopes, or one of the
+ * scopes aren't checked: the token wasn't issued by the emulator for specific scopes, or one of the
  * satisfied requirements is met. A scheme's scopes are read as alternatives, so a token needs one
  * of them: vendors list the scopes that each allow an operation (Google, Zoom, Slack, Figma),
  * although OpenAPI reads the list as all of them.
@@ -117,7 +116,7 @@ export const insufficientScopeChallenge = (
 /**
  * Checks that the request carries the credentials of one of the operation's security
  * requirements, in the place each scheme declares. Credential values are not checked, except
- * that with `checkScopes` a token the mock issued must have the scopes of one of the requirements.
+ * that with `checkScopes` a token the emulator issued must have the scopes of one of the requirements.
  */
 export const validateSecurity = (
   operation: ContractOperation,

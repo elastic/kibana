@@ -14,12 +14,13 @@ import type {
   GraphQLSchema,
 } from 'graphql';
 import { isAbstractType, isLeafType, isListType, isNonNullType } from 'graphql';
-import type { Violation } from '../contract/types';
-import { isRecord } from '../openapi/schema_walk';
+import type { Violation } from '../../schema/types';
+import { isRecord } from '../../schema/schema_walk';
+import { errorMessage } from '../../schema/error_message';
 
 /**
  * The object type a stored value of an abstract type is: the one its `__typename` names, else
- * the first possible type, as the mock resolves sampled values.
+ * the first possible type, as the emulator resolves sampled values.
  */
 export const resolveStoredType = (
   schema: GraphQLSchema,
@@ -62,7 +63,7 @@ export const checkGraphQLValue = (
       nullable.serialize(value);
       return [];
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       return [{ path: [...path], code: 'type', message }];
     }
   }

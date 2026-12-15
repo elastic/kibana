@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
+import type { OpenApiDocument } from '../../emulator/schema/types';
 import type { ActionsRecording } from './record_actions';
 import type {
   ManifestCall,
@@ -15,12 +15,12 @@ import type {
   ManifestPagination,
   UnmatchedRequest,
   VendorApiManifest,
-} from '../common/manifest';
+} from '../../shared/common/manifest';
 import type { Problems } from './classify_findings';
-import { isNamedCall, matchesPathTemplate } from '../common/manifest';
-import { operationLabel } from '../common/matched_operation';
+import { isNamedCall, matchesPathTemplate } from '../../shared/common/manifest';
+import { operationLabel } from '../../shared/common/matched_operation';
 import { assessPagination } from './propose_pagination';
-import { MANIFEST, OVERLAY } from '../common/vendor_api_files';
+import { MANIFEST, OVERLAY } from '../../shared/common/vendor_api_files';
 
 /**
  * The recorded operations as the manifest lists them, with the pagination the manifest declares,
@@ -103,7 +103,7 @@ export const reconcileUnmatched = ({
   readonly problems: Problems;
   readonly fetchAll: boolean;
 }): Record<string, UnmatchedRequest[]> => {
-  // Operations the mock left out for their broken schemas, which their requests match instead.
+  // Operations the emulator left out for their broken schemas, which their requests match instead.
   const brokenOperationOf = (method: string, requestPath: string) =>
     recording.invalidOperations.find(({ operation }) => {
       const [brokenMethod, template] = operation.split(' ');

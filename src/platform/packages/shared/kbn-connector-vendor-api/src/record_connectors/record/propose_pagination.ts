@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JsonObject } from '../spec/json_pointer';
-import { resolveLocalObject } from '../spec/json_pointer';
-import { isSuccessStatus, pathItemOf } from '../spec/openapi_paths';
-import type { ManifestPagination } from '../common/manifest';
-import { isRecord } from '../../../lib/is_record';
+import type { JsonObject } from '../../emulator/schema/json_tree';
+import { resolveLocalObject } from '../../emulator/schema/json_tree';
+import { isSuccessStatusKey, pathItemOf } from '../../emulator/protocols/openapi/openapi_paths';
+import type { ManifestPagination } from '../../shared/common/manifest';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 export interface PaginationProposal {
   readonly pagination: ManifestPagination;
@@ -193,7 +193,7 @@ interface SuccessResponse {
 
 const successResponseOf = (document: JsonObject, operation: JsonObject): SuccessResponse => {
   const responses = isRecord(operation.responses) ? operation.responses : {};
-  const status = Object.keys(responses).find(isSuccessStatus);
+  const status = Object.keys(responses).find(isSuccessStatusKey);
   if (!status) {
     return { linkHeader: false };
   }

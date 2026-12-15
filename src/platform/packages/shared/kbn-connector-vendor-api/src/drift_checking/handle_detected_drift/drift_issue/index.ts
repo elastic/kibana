@@ -12,9 +12,9 @@
  * check concluded is worked out once by `conclusionsOf`; everything here is layout.
  */
 
-import type { ConnectorDrift } from '../drift_types';
+import type { ConnectorDrift } from '../../drift_types';
 import { markerOf } from '../issue_marker';
-import { OVERLAY } from '../../common/vendor_api_files';
+import { OVERLAY } from '../../../shared/common/vendor_api_files';
 import type { DriftConclusions } from './drift_conclusions';
 import { conclusionsOf } from './drift_conclusions';
 import {

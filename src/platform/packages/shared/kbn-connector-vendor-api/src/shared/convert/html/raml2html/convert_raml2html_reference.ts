@@ -10,9 +10,9 @@
 import { omit } from 'lodash';
 import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
-import type { JsonSchema, OpenApiDocument } from '@kbn/connector-emulate';
-import { isRecord } from '../../../../lib/is_record';
-import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../html/infer_schema';
+import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
+import { isRecord } from '../../../../emulator/schema/schema_walk';
+import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../infer_schema';
 
 interface Raml2HtmlFormat {
   readonly servers: readonly { readonly url: string }[];

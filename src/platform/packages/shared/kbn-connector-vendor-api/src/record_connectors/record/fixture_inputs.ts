@@ -7,19 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type {
-  ContractCall,
-  Emulator,
-  InvalidSchemaFailure,
-  RejectedResponse,
-} from '@kbn/connector-emulate';
-import { InvalidSchemaError } from '@kbn/connector-emulate';
-import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
+import type { ActionDefinition, ConnectorSpec } from '@kbn/connector-specs';
+import type { ContractCall, Emulator } from '../../emulator/fetch/emulator_types';
+import type { InvalidSchemaFailure } from '../../emulator/protocols/openapi/assert_schemas_valid';
+import type { RejectedResponse } from '../../emulator/engine/stored_responses';
+import { InvalidSchemaError } from '../../emulator/protocols/openapi/assert_schemas_valid';
 import { generateActionInputs } from './generate_action_inputs';
-import type { ActionFixture } from '../common/fixtures';
+import type { ActionFixture } from '../../shared/common/fixtures';
 import type { GeneratedInputs } from './generate_action_inputs';
 import type { ContractContext } from '../contract/create_contract_context';
-import { errorMessage } from '../common/values';
+import { errorMessage } from '../../emulator/schema/error_message';
 
 export interface BrokenAuthType {
   readonly message: string;
@@ -116,8 +113,8 @@ export const runInput = async (
       },
     };
   }
-  const { invalidOperations } = context.mock;
-  let { mock } = context;
+  const { invalidOperations } = context.emulator;
+  let { emulator } = context;
   let ran = false;
   let untracked = false;
   let error: string | undefined;
@@ -141,7 +138,7 @@ export const runInput = async (
     }
     if (plain) {
       untracked = true;
-      mock = plain.mock;
+      emulator = plain.emulator;
       ran = true;
     } else {
       // Once it fails without tracking too, that run's error is the action's own, and the one
@@ -149,13 +146,13 @@ export const runInput = async (
       error = errorMessage(trackFields ? plainError : trackedError);
     }
   }
-  const calls = mock.calls.filter(({ token }) => !token);
+  const calls = emulator.calls.filter(({ token }) => !token);
   return {
     worked: ran || calls.length > 0,
     ...(error === undefined ? {} : { error }),
     calls,
     untracked,
     invalidOperations,
-    rejectedResponses: mock.rejectedResponses,
+    rejectedResponses: emulator.rejectedResponses,
   };
 };

@@ -8,7 +8,7 @@
  */
 
 import { compareGraphQLFields } from './compare_graphql_fields';
-import { after, before } from './graphql_fixtures';
+import { after, before } from '../__fixtures__/graphql_fixtures';
 
 describe('compareGraphQLFields', () => {
   it('describes how the fields an action reads changed', () => {

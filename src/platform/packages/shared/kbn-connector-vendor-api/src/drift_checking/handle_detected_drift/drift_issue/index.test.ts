@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../drift_types';
-import type { DriftProblem } from '../../common/drift_problem';
-import { drifted, healthy } from '../drift_fixtures';
+import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../../drift_types';
+import type { DriftProblem } from '../../../shared/common/problems';
+import { drifted, healthy } from '../../__fixtures__/drift_fixtures';
 import { renderDriftIssue, renderNewerVersionIssue } from '.';
 
 const moved: ConnectorDrift = {

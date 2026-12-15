@@ -9,8 +9,8 @@
 
 import type { GraphQLOutputType, GraphQLScalarType } from 'graphql';
 import { isEnumType, isListType, isNonNullType, isScalarType } from 'graphql';
-import { sampleJsonSchema } from '../engine/sample_schema';
-import type { JsonSchema } from '../openapi/types';
+import { sampleJsonSchema } from '../../engine/sample_schema';
+import type { JsonSchema } from '../../schema/types';
 
 const BUILT_IN_SCALARS: Readonly<Record<string, JsonSchema>> = {
   String: { type: 'string' },

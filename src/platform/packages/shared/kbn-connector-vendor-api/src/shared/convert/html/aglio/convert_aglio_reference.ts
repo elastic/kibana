@@ -9,9 +9,9 @@
 
 import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
-import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { ParameterType } from '../html/infer_schema';
-import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../html/infer_schema';
+import type { OpenApiDocument } from '../../../../emulator/schema/types';
+import type { ParameterType } from '../infer_schema';
+import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../infer_schema';
 
 interface AglioFormat {
   readonly title: string;

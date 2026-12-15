@@ -8,19 +8,24 @@
  */
 
 import type { ContractRequest, Responder } from '../contract/types';
-import { isRecord } from '../openapi/schema_walk';
-import { validateValue } from '../openapi/schema_violations';
-import type {
-  ContractOperation,
-  MediaTypeContent,
-  OperationResponse,
-  SpecSchema,
-} from '../openapi/types';
+import { isRecord } from '../schema/schema_walk';
+import { validateValue } from '../schema/schema_violations';
+import type { ContractOperation, MediaTypeContent, OperationResponse } from '../contract/operation';
+import type { SpecSchema } from '../schema/types';
 import { sampleSchema } from './sample_schema';
+import { JSON_HEADERS } from '../contract/json_headers';
+import { getMediaType, isJsonMediaType } from '../contract/http_fields';
+
+const STATUS_CODE = /^\d{3}$/;
+const STATUS_RANGE = /^[1-5]xx$/i;
 
 // Ranges such as `3XX` sort after the codes they contain.
 const statusOf = ({ code }: OperationResponse): number =>
-  /^\d{3}$/.test(code) ? Number(code) : /^[1-5]xx$/i.test(code) ? Number(code[0]) * 100 + 99 : 1000;
+  STATUS_CODE.test(code)
+    ? Number(code)
+    : STATUS_RANGE.test(code)
+      ? Number(code[0]) * 100 + 99
+      : 1000;
 
 const lowestIn = (responses: readonly OperationResponse[], from: number, to: number) =>
   responses
@@ -32,19 +37,14 @@ const lowestIn = (responses: readonly OperationResponse[], from: number, to: num
  * as downloads that redirect or endpoints the vendor removed, get their lowest declared 3xx,
  * then their lowest declared response of any status.
  */
-export const selectResponse = (
-  responses: readonly OperationResponse[]
-): OperationResponse | undefined =>
+const selectResponse = (responses: readonly OperationResponse[]): OperationResponse | undefined =>
   lowestIn(responses, 200, 300) ??
   responses.find(({ code }) => code === 'default') ??
   lowestIn(responses, 300, 400) ??
   lowestIn(responses, 100, 600);
 
 const toStatusCode = ({ code }: OperationResponse): number =>
-  /^\d{3}$/.test(code) ? Number(code) : /^[1-5]xx$/i.test(code) ? Number(code[0]) * 100 : 200;
-
-const baseType = (mediaType: string): string => mediaType.split(';')[0].trim().toLowerCase();
-const isJson = (mediaType: string): boolean => /[/+]json$/.test(baseType(mediaType));
+  STATUS_CODE.test(code) ? Number(code) : STATUS_RANGE.test(code) ? Number(code[0]) * 100 : 200;
 
 interface MediaRange {
   readonly type: string;
@@ -74,7 +74,7 @@ const specificity = ({ type, subtype }: MediaRange): number =>
 // RFC 9110 §12.5.1: a media type gets the quality of the most specific range that covers it, so
 // `application/json;q=0, */*` excludes JSON.
 const qualityOf = (ranges: readonly MediaRange[], mediaType: string): number => {
-  const [type, subtype = ''] = baseType(mediaType).split('/');
+  const [type, subtype = ''] = getMediaType(mediaType).split('/');
   const [best] = ranges
     .filter((range) => covers(range, type, subtype))
     .sort((a, b) => specificity(b) - specificity(a));
@@ -92,7 +92,7 @@ const WILDCARD_DEFAULTS: Readonly<Record<string, string>> = {
 // The concrete types a declared content can be sent as: itself, or for a declared range, the
 // concrete types the client accepts that it covers, then its default.
 const concreteTypes = (declared: string, ranges: readonly MediaRange[]): string[] => {
-  const [type, subtype = ''] = baseType(declared).split('/');
+  const [type, subtype = ''] = getMediaType(declared).split('/');
   if (type !== '*' && subtype !== '*') {
     return [declared];
   }
@@ -105,7 +105,7 @@ const concreteTypes = (declared: string, ranges: readonly MediaRange[]): string[
 
 // OpenAPI: a concrete media type declared by the spec takes precedence over a range covering it.
 const declaredSpecificity = (mediaType: string): number => {
-  const [type, subtype = ''] = baseType(mediaType).split('/');
+  const [type, subtype = ''] = getMediaType(mediaType).split('/');
   return specificity({ type, subtype, q: 1 });
 };
 
@@ -117,7 +117,7 @@ const declaredSpecificity = (mediaType: string): number => {
  * answer those with `application/json`. Returns undefined when the response has contents but
  * none is acceptable.
  */
-export const negotiateContent = (
+const negotiateContent = (
   contents: readonly MediaTypeContent[],
   accept: string | undefined
 ): MediaTypeContent | undefined => {
@@ -127,7 +127,7 @@ export const negotiateContent = (
       concreteTypes(content.mediaType, ranges).map((mediaType) => ({
         content: { ...content, mediaType },
         q: qualityOf(ranges, mediaType),
-        json: isJson(mediaType),
+        json: isJsonMediaType(mediaType),
         declared: declaredSpecificity(content.mediaType),
         order,
       }))
@@ -141,7 +141,7 @@ export const negotiateContent = (
     return candidates[0].content;
   }
   return ranges.some(({ subtype, q }) => subtype.endsWith('+json') && q > 0)
-    ? contents.find(({ mediaType }) => isJson(mediaType))
+    ? contents.find(({ mediaType }) => isJsonMediaType(mediaType))
     : undefined;
 };
 
@@ -249,7 +249,7 @@ const createSampleResponder =
         .join(', ')}`;
       return {
         statusCode: 406,
-        headers: { 'content-type': 'application/json' },
+        headers: JSON_HEADERS,
         body: { title: 'Not Acceptable', detail },
       };
     }

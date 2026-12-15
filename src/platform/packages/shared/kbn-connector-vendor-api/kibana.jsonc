@@ -1,6 +1,6 @@
 {
   "type": "test-helper",
-  "id": "@kbn/connector-emulate",
+  "id": "@kbn/connector-vendor-api",
   "owner": "@elastic/workflows-eng",
   "group": "platform",
   "visibility": "shared",

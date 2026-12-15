@@ -8,11 +8,11 @@
  */
 
 import type { RecordingFinding } from './recording_findings';
-import { FIXTURES, OVERLAY } from '../common/vendor_api_files';
-import type { DriftProblem } from '../common/drift_problem';
-import { otherProblem, problemTextOf } from '../common/drift_problem';
+import { FIXTURES, OVERLAY } from '../../shared/common/vendor_api_files';
+import type { DriftProblem } from '../../shared/common/problems';
+import { otherProblem, problemTextOf } from '../../shared/common/problems';
 import type { UpdateVendorApiResult } from './update_vendor_api_types';
-import { operationLabel } from '../common/matched_operation';
+import { operationLabel } from '../../shared/common/matched_operation';
 
 /** The action a finding is about, when it is about one. */
 const actionOf = (finding: RecordingFinding): string | undefined =>
@@ -35,7 +35,7 @@ const describeFinding = (finding: RecordingFinding): string => {
         .map(([authType, message]) => `${authType}: ${message}`)
         .join('; ')}`;
     case 'auth-type-error':
-      return `auth type ${finding.authType} can't be used against the contract mock, so no action was recorded with it: ${finding.message}`;
+      return `auth type ${finding.authType} can't be used against the contract emulator, so no action was recorded with it: ${finding.message}`;
     case 'request-violation':
       return `${finding.request} breaks the spec: ${finding.violations
         .map(({ message }) => message)

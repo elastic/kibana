@@ -7,9 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export {
-  convertHtmlReference,
-  HTML_REFERENCE_FORMATS,
-  isHtmlReferenceFormat,
-} from './convert_html_reference';
-export type { HtmlReferenceFormat, HtmlReferenceOptions } from './convert_html_reference';
+/** A URL's origin and path, without a trailing slash, as protocols list their endpoints. */
+export const toEndpoint = (url: URL): string => `${url.origin}${url.pathname.replace(/\/$/, '')}`;

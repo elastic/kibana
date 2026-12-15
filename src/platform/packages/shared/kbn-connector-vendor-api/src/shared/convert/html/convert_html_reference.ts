@@ -7,27 +7,27 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { AglioReferenceFormat } from '../aglio/convert_aglio_reference';
+import type { OpenApiDocument } from '../../../emulator/schema/types';
+import type { AglioReferenceFormat } from './aglio/convert_aglio_reference';
 import {
   AGLIO_REFERENCE_FORMATS,
   convertAglioReference,
   isAglioReferenceFormat,
-} from '../aglio/convert_aglio_reference';
-import type { DuoReferenceFormat } from '../duo/convert_duo_reference';
+} from './aglio/convert_aglio_reference';
+import type { DuoReferenceFormat } from './duo/convert_duo_reference';
 import {
   convertDuoReference,
   DUO_REFERENCE_FORMATS,
   isDuoReferenceFormat,
-} from '../duo/convert_duo_reference';
-import type { Raml2HtmlReferenceFormat } from '../raml2html/convert_raml2html_reference';
+} from './duo/convert_duo_reference';
+import type { Raml2HtmlReferenceFormat } from './raml2html/convert_raml2html_reference';
 import {
   convertRaml2HtmlReference,
   isRaml2HtmlReferenceFormat,
   RAML2HTML_REFERENCE_FORMATS,
-} from '../raml2html/convert_raml2html_reference';
-import type { SlateReferenceFormat } from '../slate/convert_slate_reference';
-import { convertSlateReference, SLATE_REFERENCE_FORMATS } from '../slate/convert_slate_reference';
+} from './raml2html/convert_raml2html_reference';
+import type { SlateReferenceFormat } from './slate/convert_slate_reference';
+import { convertSlateReference, SLATE_REFERENCE_FORMATS } from './slate/convert_slate_reference';
 
 export type HtmlReferenceFormat =
   | AglioReferenceFormat

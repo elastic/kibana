@@ -8,7 +8,7 @@
  */
 
 import { diffGraphQLSchemas } from './graphql_drift';
-import { after, before, roots } from './graphql_fixtures';
+import { after, before, roots } from '../__fixtures__/graphql_fixtures';
 
 describe('diffGraphQLSchemas', () => {
   it('attributes each change to the root fields reaching it, as request or response', () => {

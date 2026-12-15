@@ -19,14 +19,14 @@ import {
   MANIFEST,
   offlineFetch,
   SILENT_LOG,
-} from './common/vendor_api_files';
-import type { FoundConnector } from './common/find_connector';
-import { listConnectors } from './common/find_connector';
+} from '../shared/common/vendor_api_files';
+import type { FoundConnector } from '../shared/common/find_connector';
+import { CONNECTOR_SPECS_SRC, listConnectors } from '../shared/common/find_connector';
 import { updateVendorApi } from './record/update_vendor_api';
 import { checkRecordedConnector } from './response_checks/check_recorded_connector';
 import { formatResponseFindings, isResponseProblem } from './response_checks/response_findings';
 
-const SPECS_DIR = path.join(__dirname, '..', '..', 'specs');
+const SPECS_DIR = path.join(CONNECTOR_SPECS_SRC, 'specs');
 const SCRIPT = 'node scripts/connector_vendor_api';
 const RECORDING_TIMEOUT = 120_000;
 

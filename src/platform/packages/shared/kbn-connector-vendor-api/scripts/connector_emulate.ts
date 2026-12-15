@@ -9,38 +9,48 @@
 
 import fs from 'fs/promises';
 import path from 'path';
-import type { ContractCall, Emulator, McpControlRequest } from '@kbn/connector-emulate';
-import {
-  combineEmulators,
-  CONTROL_PATH,
-  createCertificateAuthority,
-  createEmulatorControlHandler,
-  createEmulatorFetch,
-  createEmulatorProxy,
-  emulatorCredential,
-} from '@kbn/connector-emulate';
 import { run } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { ToolingLog } from '@kbn/tooling-log';
+import type { ContractCall, Emulator } from '../src/emulator/fetch/emulator_types';
+import type { McpControlRequest } from '../src/emulator/server/emulator_mcp';
+import type { OAuthEndpoints } from '../src/emulator/auth/token_urls';
+import type { PaginatedOperation } from '../src/emulator/engine/pagination_descriptor';
+import { combineEmulators, emulatorCredential } from '../src/emulator/fetch/combine_emulators';
+import {
+  CONTROL_PATH,
+  createEmulatorControlHandler,
+} from '../src/emulator/server/emulator_control';
+import { createCertificateAuthority } from '../src/emulator/server/certificate_authority';
+import { createEmulatorFetch } from '../src/emulator/fetch/create_emulator_fetch';
+import { createEmulatorProxy } from '../src/emulator/server/create_emulator_proxy';
+import { fixedHttpsOrigins } from '../src/emulator/fetch/fixed_https_origins';
 import {
   connectorOAuthEndpoints,
   oauthOrigins,
-} from '../src/test/vendor_api/emulate/connector_oauth_endpoints';
-import type { FoundConnector } from '../src/test/vendor_api/common/find_connector';
-import { listConnectors } from '../src/test/vendor_api/common/find_connector';
-import { fixedHttpsOrigins } from '../src/test/vendor_api/emulate/fixed_https_origins';
-import { HttpStatusError } from '../src/test/vendor_api/spec/http_status_error';
+} from '../src/shared/common/connector_oauth_endpoints';
+import type { FoundConnector } from '../src/shared/common/find_connector';
+import { listConnectors } from '../src/shared/common/find_connector';
+import type { ResponseFixture } from '../src/emulator/engine/stored_responses';
+import { HttpStatusError } from '../src/shared/spec/http_status_error';
 import {
+  committedResponseFixtures,
   readRecordings,
   readResponseFixtures,
-  RECORDINGS,
-} from '../src/test/vendor_api/record/load_responses';
-import { hasManifest, readOptional } from '../src/test/vendor_api/common/vendor_api_files';
-import { loadVendorSpecs } from '../src/test/vendor_api/spec/load_vendor_specs';
+} from '../src/emulator/serve/load_responses';
+import { readFixtures } from '../src/shared/common/fixtures';
+import { hasManifest, readOptional, RECORDINGS } from '../src/shared/common/vendor_api_files';
+import { groupByName, parseFormat, parseNamed } from '../src/shared/common/source_flags';
+import type { LoadSpecSourcesOptions } from '../src/shared/spec/load_spec_sources';
+import { loadSpecSources } from '../src/shared/spec/load_spec_sources';
+import type { VendorSpecs } from '../src/shared/spec/load_vendor_specs';
+import { loadVendorSpecs } from '../src/shared/spec/load_vendor_specs';
 
 const DEFAULT_PORT = 5690;
 const DEFAULT_CA_DIRECTORY = path.join(REPO_ROOT, 'data', 'connector_emulate');
+/** What the specs passed with `--source` are served as, in logs and the control endpoints. */
+const SPECS_NAME = 'specs';
 
 const fetchText = async (url: string): Promise<string> => {
   const response = await fetch(url);
@@ -192,7 +202,7 @@ const findEach = async (ids: readonly string[]): Promise<FoundConnector[]> => {
 
 const findConnectors = async (ids: readonly string[], all: boolean): Promise<FoundConnector[]> => {
   if (all === ids.length > 0) {
-    throw createFlagError('pass either --connector or --all');
+    throw createFlagError('pass either --connector, --all or --source');
   }
   const found = all ? (await listConnectors()).filter(isRecorded) : await findEach(ids);
   const missing = found.filter((connector) => !isRecorded(connector));
@@ -207,6 +217,46 @@ const findConnectors = async (ids: readonly string[], all: boolean): Promise<Fou
   }
   return found;
 };
+
+/** A connector, or the specs passed with `--source`, and what its emulator serves. */
+interface Served {
+  readonly name: string;
+  readonly specs: VendorSpecs['specs'];
+  readonly pagination: readonly PaginatedOperation[];
+  /** The responses the connector's `fixtures.json` gives its actions. */
+  readonly fixtures?: readonly ResponseFixture[];
+  /** The connector's committed recordings. */
+  readonly recordings?: string;
+  readonly oauth?: OAuthEndpoints;
+}
+
+const serveConnector = async (
+  found: FoundConnector,
+  latest: boolean,
+  log: ToolingLog
+): Promise<Served> => {
+  const { connector, directory } = found;
+  const { specs, pagination } = await loadVendorSpecs({ directory, latest, fetchText, log });
+  return {
+    name: connectorName(found),
+    specs,
+    pagination,
+    fixtures: committedResponseFixtures(await readFixtures(directory)),
+    recordings: path.join(directory, RECORDINGS),
+    oauth: connectorOAuthEndpoints(connector),
+  };
+};
+
+// Specs any connector could call, given as the vendor publishes them, for an API no connector is
+// written against yet.
+const serveSources = async (
+  sources: Omit<LoadSpecSourcesOptions, 'fetchText' | 'log'>,
+  log: ToolingLog
+): Promise<Served> => ({
+  name: SPECS_NAME,
+  specs: await loadSpecSources({ ...sources, fetchText, log }),
+  pagination: [],
+});
 
 run(
   async ({ log, flagsReader }) => {
@@ -223,10 +273,43 @@ run(
       throw createFlagError(`--port must be a port number, got ${port}`);
     }
 
-    const found = await findConnectors(ids, all);
-    const single = found.length === 1;
+    const specSources = Object.fromEntries(
+      (flagsReader.arrayOfStrings('source') ?? []).map((flag) =>
+        parseNamed('source', flag, 'url or file')
+      )
+    );
+    const servesSources = Object.keys(specSources).length > 0;
+    if (servesSources && (all || ids.length > 0 || flagsReader.string('spec') !== undefined)) {
+      throw createFlagError(
+        '--source serves the specs it names, without a connector; --connector, --all and --spec serve recorded connectors'
+      );
+    }
+    const sourceOptions = {
+      sources: specSources,
+      formats: Object.fromEntries((flagsReader.arrayOfStrings('format') ?? []).map(parseFormat)),
+      pages: groupByName('pages', 'prefix', flagsReader.arrayOfStrings('pages') ?? []),
+      endpoints: groupByName('endpoint', 'url', flagsReader.arrayOfStrings('endpoint') ?? []),
+      tools: groupByName('tool', 'url', flagsReader.arrayOfStrings('tool') ?? []),
+    };
+    const { formats, pages, endpoints, tools } = sourceOptions;
+    if (
+      !servesSources &&
+      [formats, pages, endpoints, tools].some((byName) => Object.keys(byName).length > 0)
+    ) {
+      throw createFlagError('--format, --pages, --endpoint and --tool describe a --source');
+    }
 
-    const names = found.map(connectorName);
+    const served: Served[] = [];
+    if (servesSources) {
+      served.push(await serveSources(sourceOptions, log));
+    } else {
+      for (const found of await findConnectors(ids, all)) {
+        served.push(await serveConnector(found, spec === 'latest', log));
+      }
+    }
+    const single = served.length === 1;
+
+    const names = served.map(({ name }) => name);
 
     const fixturesFiles = pathsByConnector(
       'fixtures',
@@ -248,44 +331,48 @@ run(
     let fixtureCount = 0;
     let recordingCount = 0;
 
-    for (const [index, { connector, directory }] of found.entries()) {
-      const name = names[index];
-      const oauth = connectorOAuthEndpoints(connector);
-      if ((oauth.authorizationUrls ?? []).length > 0 || oauth.unlisted?.authorization === true) {
+    for (const {
+      name,
+      specs,
+      pagination,
+      fixtures: committedFixtures = [],
+      recordings: committedRecordings,
+      oauth,
+    } of served) {
+      if ((oauth?.authorizationUrls ?? []).length > 0 || oauth?.unlisted?.authorization === true) {
         authorizationCodeConnectors.push(name);
       }
-
-      const { specs, pagination } = await loadVendorSpecs({
-        directory,
-        latest: spec === 'latest',
-        fetchText,
-        log,
-      });
 
       // Recordings given for this run come first, so they win over the committed ones.
       const runRecordings = recordingsPaths.get(name);
 
       const recordings = [
         ...(runRecordings ? await readRecordings(runRecordings) : []),
-        ...(await readRecordings(path.join(directory, RECORDINGS), { optional: true })),
+        ...(committedRecordings
+          ? await readRecordings(committedRecordings, { optional: true })
+          : []),
       ];
 
+      // Fixtures given for this run come first, so they win over the committed ones.
       const fixturesFile = fixturesFiles.get(name);
-      const fixtures = fixturesFile ? await readResponseFixtures(fixturesFile) : [];
+      const fixtures = [
+        ...(fixturesFile ? await readResponseFixtures(fixturesFile) : []),
+        ...committedFixtures,
+      ];
 
       emulators[name] = createEmulatorFetch({
         specs,
         pagination,
         fixtures,
         recordings,
-        // So GET /_mock/calls shows what Kibana sent and got, with secrets redacted.
+        // So GET /_emulator/calls shows what Kibana sent and got, with secrets redacted.
         capture: true,
         onCall: (call) => logCall(log, call, single ? '' : `[${name}] `),
         oauth,
       });
 
       originsByConnector.set(name, [
-        ...new Set([...fixedHttpsOrigins(specs), ...oauthOrigins(oauth)]),
+        ...new Set([...fixedHttpsOrigins(specs), ...(oauth ? oauthOrigins(oauth) : [])]),
       ]);
 
       const specNames = Object.keys(specs).join(', ');
@@ -296,9 +383,9 @@ run(
       recordingCount += recordings.length;
     }
     // Each emulator logs its own calls; this logs requests none of them matches.
-    const mock = combineEmulators(emulators, { onCall: (call) => logCall(log, call) });
+    const emulator = combineEmulators(emulators, { onCall: (call) => logCall(log, call) });
 
-    for (const { connector, source, operation, violations } of mock.rejectedResponses) {
+    for (const { connector, source, operation, violations } of emulator.rejectedResponses) {
       log.warning(
         [
           `Not serving the ${source} for ${
@@ -312,9 +399,9 @@ run(
     const { certificateAuthority, certFile } = await loadCertificateAuthority(caDirectory);
 
     const proxy = createEmulatorProxy({
-      fetch: mock.fetch,
+      fetch: emulator.fetch,
       certificateAuthority,
-      control: createEmulatorControlHandler(mock, {
+      control: createEmulatorControlHandler(emulator, {
         onRequest: (request) => logMcpRequest(log, request),
       }),
     });
@@ -331,7 +418,7 @@ run(
       ].join('\n')
     );
 
-    const { length: rejectedCount } = mock.rejectedResponses;
+    const { length: rejectedCount } = emulator.rejectedResponses;
     const loaded = `${plural(fixtureCount, 'fixture')} and ${plural(
       recordingCount,
       'recording'
@@ -424,10 +511,12 @@ run(
 
       The contracts come from each connector's vendor_api folder, in
       src/platform/packages/shared/kbn-connector-specs/src/specs/<connector>/vendor_api: the vendor's OpenAPI specs in
-      snapshots/, an optional overlay.yaml that corrects them, and responses recorded from the vendor in recordings/.
+      snapshots/, an optional overlay.yaml that corrects them, the responses fixtures.json gives the connector's
+      actions, and responses recorded from the vendor in recordings/.
 
-      Responses come from fixtures passed with --fixtures first, then the connector's recordings, then the examples in
-      its specs, with the overlay applied.
+      Responses come from fixtures passed with --fixtures first, then the responses in fixtures.json (the _test
+      action's first, so the test Kibana runs on saving a connector gets its own), then the connector's recordings,
+      then the examples in its specs, with the overlay applied.
 
       Write fixtures to set up a scenario, such as an empty list, an error or a response that breaks the spec; they are
       always served.
@@ -439,20 +528,43 @@ run(
       declare. A token or authorization URL the user enters can be any URL: give the connector the OAuth client ID
       emulate-<id>, and requests that read as token or authorization requests are answered as such.
 
+      --source serves any spec the emulator can serve, without a connector, such as one for a connector not written
+      yet: OpenAPI, Swagger, Google Discovery, AWS Smithy, Markdown and HTML references, GraphQL and MCP, by URL or
+      file, described with --format, --pages, --endpoint and --tool as node scripts/connector_vendor_api takes them.
+
       HTTPS traffic is decrypted with certificates from a local CA, so Kibana must trust that CA. Tests read and reset
       the logged calls through the endpoints under ${CONTROL_PATH}.`,
     flags: {
-      string: ['connector', 'spec', 'port', 'host', 'ca-dir', 'fixtures', 'recordings'],
+      string: [
+        'connector',
+        'spec',
+        'source',
+        'format',
+        'pages',
+        'endpoint',
+        'tool',
+        'port',
+        'host',
+        'ca-dir',
+        'fixtures',
+        'recordings',
+      ],
       boolean: ['all'],
       help: `
         --connector   Connector metadata.id, for example datadog or .datadog; repeat it or separate ids with commas
                       to serve several connectors
         --all         Serve every connector with a vendor_api/manifest.json
         --spec        snapshot (default) for the committed snapshots, or latest to fetch each source's current spec
+        --source      name=url or name=file of a spec to serve without a connector; repeatable. Takes the place of
+                      --connector and --all
+        --format      name=format of a --source that is a Markdown or HTML reference, GraphQL or MCP
+        --pages       name=prefix of the pages of a Markdown --source to read; repeatable
+        --endpoint    name=url a GraphQL or MCP --source's server answers on; repeatable
+        --tool        name=url of a document of one of an MCP --source's tools; repeatable
         --port        Port to listen on (default ${DEFAULT_PORT})
         --host        Address to listen on (default 127.0.0.1)
         --ca-dir      Where the CA's ca.crt and ca.key are kept, created on first use (default data/connector_emulate)
-        --fixtures    JSON file of responses to serve for this run, as a list of { method, path, when, status, headers, body, source },
+        --fixtures    JSON file of responses to serve for this run, ahead of the connector's fixtures.json, as a list of { method, path, when, status, headers, body, source },
                       the format of the per-action responses in fixtures.json. when ({ path, query, headers, body }) limits a
                       response to the requests with those values. responses ([{ status, headers, body }]) in place of status,
                       headers and body answers those requests in turn, the last one repeating, for actions that poll. With

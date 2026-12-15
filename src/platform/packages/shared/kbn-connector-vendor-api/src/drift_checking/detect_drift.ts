@@ -8,34 +8,34 @@
  */
 
 import fs from 'fs/promises';
-import type { OverlayDocument } from '@kbn/connector-emulate';
-import { MANIFEST, readManifest } from '../common/vendor_api_files';
+import type { OverlayDocument } from '../emulator/protocols/openapi/overlay/apply_overlay';
+import { MANIFEST, readManifest } from '../shared/common/vendor_api_files';
 import { driftCoverageOf } from './drift_coverage';
-import type { VendorApiManifest } from '../common/manifest';
-import { readOverlay } from '../spec/load_vendor_specs';
-import type { DiffSpecs } from './run_oasdiff';
-import { createOasdiff } from './run_oasdiff';
-import type { NewerVersion } from './newer_version';
-import { recordedActionsOf } from '../contract/recorded_actions';
-import { errorMessage } from '../common/values';
+import type { VendorApiManifest } from '../shared/common/manifest';
+import { readOverlay } from '../shared/spec/load_vendor_specs';
+import type { DiffSpecs } from './spec_diff/run_oasdiff';
+import { createOasdiff } from './spec_diff/run_oasdiff';
+import type { NewerVersion } from './sources/newer_version';
+import { recordedActionsOf } from '../record_connectors/contract/recorded_actions';
+import { errorMessage } from '../emulator/schema/error_message';
 import type {
   ConnectorDrift,
   DetectDriftOptions,
   NewerVersionCheck,
   SourceDrift,
 } from './drift_types';
-import { outcomeOf, refreshOutcomeOf, verdictOf } from './review_drift';
-import { compareWithLatest } from './compare_with_latest';
-import type { LatestComparison } from './compare_with_latest';
-import type { SnapshotCheck } from './check_sources';
+import { outcomeOf, refreshOutcomeOf, verdictOf } from './actions/review_drift';
+import { compareWithLatest } from './sources/compare_with_latest';
+import type { LatestComparison } from './sources/compare_with_latest';
+import type { SnapshotCheck } from './sources/check_sources';
 import {
   checkedSourcesOf,
   checkSnapshot,
   checkSources,
   createSourceLoading,
   movesOf,
-} from './check_sources';
-import { describeAction, describeStaleCorrection } from './describe_action';
+} from './sources/check_sources';
+import { describeAction, describeStaleCorrection } from './actions/describe_action';
 /** What every comparison of one connector shares. */
 interface DriftContext extends Pick<DetectDriftOptions, 'connector' | 'folder' | 'now' | 'log'> {
   readonly manifest: VendorApiManifest;

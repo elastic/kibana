@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ContractCall, OpenApiDocument } from '@kbn/connector-emulate';
+import type { ContractCall } from '../../emulator/fetch/emulator_types';
+import type { OpenApiDocument } from '../../emulator/schema/types';
 import { z } from '@kbn/zod/v4';
 import { checkInputStrictness } from './check_input_strictness';
 import { toInputJsonSchema } from './generate_action_inputs';

@@ -10,8 +10,8 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { readExemptions } from './exemptions';
-import { listConnectors } from '../common/find_connector';
-import { FIXTURES, readManifest } from '../common/vendor_api_files';
+import { listConnectors } from '../../shared/common/find_connector';
+import { FIXTURES, readManifest, RECORDINGS } from '../../shared/common/vendor_api_files';
 import type { ConnectorCoverageDocument } from './connector_coverage';
 import { buildCoverageDocument, getAuthTypeFacts } from './connector_coverage';
 
@@ -43,7 +43,7 @@ export const collectCoverage = async (
         facts: {
           authTypes: getAuthTypeFacts(connector),
           hasFixtures: await exists(path.join(directory, FIXTURES)),
-          hasRecordings: await hasFiles(path.join(directory, 'recordings')),
+          hasRecordings: await hasFiles(path.join(directory, RECORDINGS)),
           hasEmulatorResponses: await exists(path.join(directory, 'emulator_responses.json')),
           specDirectory: path.relative(repositoryRoot, path.dirname(directory)),
         },

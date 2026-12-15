@@ -7,14 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ContractCall, OpenApiDocument, Violation } from '@kbn/connector-emulate';
+import type { ActionDefinition } from '@kbn/connector-specs';
+import type { ContractCall } from '../../emulator/fetch/emulator_types';
+import type { OpenApiDocument, Violation } from '../../emulator/schema/types';
 import type { RejectedInput } from './generate_action_inputs';
-import type { ManifestOperation } from '../common/manifest';
+import type { ManifestOperation } from '../../shared/common/manifest';
 import type { ActionRun, LooseInput } from './check_input_strictness';
-import { matchedOperationOf, operationLabel } from '../common/matched_operation';
-import type { ActionFixture, QueryOperation } from '../common/fixtures';
-import { matchesPathTemplate } from '../common/manifest';
-import type { ActionDefinition } from '../../../connector_spec';
+import { matchedOperationOf, operationLabel } from '../../shared/common/matched_operation';
+import type { ActionFixture, QueryOperation } from '../../shared/common/fixtures';
+import { matchesPathTemplate } from '../../shared/common/manifest';
 import { checkInputStrictness } from './check_input_strictness';
 import { toInputJsonSchema } from './generate_action_inputs';
 

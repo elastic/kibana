@@ -7,27 +7,22 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type {
-  ContractCall,
-  ContractOperation,
-  ContractRequest,
-  Responder,
-} from '@kbn/connector-emulate';
-import type { MatchedOperation } from '../common/matched_operation';
+import type { ContractCall } from '../../emulator/fetch/emulator_types';
+import type { ContractOperation } from '../../emulator/contract/operation';
+import type { ContractRequest, Responder } from '../../emulator/contract/types';
+import type { MatchedOperation } from '../../shared/common/matched_operation';
 import {
   isGraphQLOperation,
   matchedOperationOf,
   operationLabel,
   sameOperation,
-} from '../common/matched_operation';
-import type { ActionFixture } from '../common/fixtures';
+} from '../../shared/common/matched_operation';
+import type { ActionFixture } from '../../shared/common/fixtures';
 import type { ResponseHandlingFinding } from './response_findings';
 import type { ContractContext } from '../contract/create_contract_context';
 
 // Requests one run may send, so a handler that loops can't run for ever.
 export const MAX_REQUESTS = 100;
-
-export const JSON_HEADERS = { 'content-type': 'application/json' };
 
 export const isOperation = (operation: ContractOperation, called: MatchedOperation) =>
   sameOperation({ ...operation, source: operation.spec.source }, called);
@@ -149,7 +144,7 @@ export const discoverOperations = async ({
       },
     });
     await probe.runAction(action, input).catch(() => undefined);
-    for (const call of probe.mock.calls.filter(({ token }) => !token)) {
+    for (const call of probe.emulator.calls.filter(({ token }) => !token)) {
       const operation = httpOperationOf(call);
       const key = operation && operationLabel(operation);
       if (operation && key !== undefined && !discovered.has(key)) {

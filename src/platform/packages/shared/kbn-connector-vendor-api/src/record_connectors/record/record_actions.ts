@@ -7,25 +7,23 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type {
-  ContractCall,
-  Emulator,
-  GraphQLSpec,
-  McpSpec,
-  OpenApiDocument,
-} from '@kbn/connector-emulate';
-import { isGraphQLSpec, isMcpSpec } from '@kbn/connector-emulate';
+import type { ContractCall, Emulator } from '../../emulator/fetch/emulator_types';
+import type { GraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
+import type { McpSpec } from '../../emulator/protocols/mcp/mcp_protocol';
+import type { OpenApiDocument } from '../../emulator/schema/types';
+import { isGraphQLSpec } from '../../emulator/protocols/graphql/graphql_protocol';
+import { isMcpSpec } from '../../emulator/protocols/mcp/mcp_protocol';
 import type { ContractContextOptions } from '../contract/create_contract_context';
 import { createContractContext } from '../contract/create_contract_context';
 import type { FieldUse } from '../contract/field_use';
 import { createFieldUse } from '../contract/field_use';
 import type { ActionRun } from './check_input_strictness';
-import type { VendorApiFixtures } from '../common/fixtures';
-import { toResponseFixtures } from '../common/fixtures';
-import type { ManifestCall } from '../common/manifest';
-import { operationLabel } from '../common/matched_operation';
+import type { VendorApiFixtures } from '../../shared/common/fixtures';
+import { toResponseFixtures } from '../../shared/common/fixtures';
+import type { ManifestCall } from '../../shared/common/manifest';
+import { operationLabel } from '../../shared/common/matched_operation';
 import { isTestAction, recordedActionsOf } from '../contract/recorded_actions';
-import { byText } from '../common/values';
+import { byText } from '../../shared/common/values';
 import {
   authTypeIdsOf,
   generateFixtureInputs,
@@ -68,7 +66,7 @@ export interface ActionsRecording {
   readonly expanded: Record<string, string[]>;
   readonly findings: RecordingFinding[];
   /**
-   * With `invalidSchemas: 'skip'`: the operations the mock left out, as their schemas are broken,
+   * With `invalidSchemas: 'skip'`: the operations the emulator left out, as their schemas are broken,
    * so requests to them match nothing.
    */
   readonly invalidOperations: Emulator['invalidOperations'];
@@ -120,7 +118,7 @@ const expandedNamesOf = (request: RequestInfo | URL): string[] => {
 };
 
 /**
- * Runs every action of a connector against the contract mock, with inputs generated from its
+ * Runs every action of a connector against the contract emulator, with inputs generated from its
  * schema, under each of its auth types, and records the vendor operations the runs call.
  * Handlers that throw, e.g. on a sampled response they can't use, still count for the requests
  * they made before.

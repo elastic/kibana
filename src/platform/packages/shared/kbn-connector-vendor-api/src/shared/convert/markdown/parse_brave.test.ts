@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { convertMarkdownReference } from '.';
+import { convertMarkdownReference } from './convert_markdown_reference';
 import { parseBravePage } from './parse_brave';
 
 const PARAMETER_HEADER = [

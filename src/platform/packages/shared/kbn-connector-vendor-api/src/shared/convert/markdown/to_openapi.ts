@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JsonSchema, OpenApiDocument } from '@kbn/connector-emulate';
+import type { JsonSchema, OpenApiDocument } from '../../../emulator/schema/types';
 import type {
   FieldType,
   ObjectRef,
@@ -23,7 +23,7 @@ export interface ReferenceServer {
   readonly variables?: Readonly<Record<string, { readonly default: string }>>;
 }
 
-export interface ReferenceDocument {
+interface ReferenceDocument {
   readonly title: string;
   readonly version: string;
   /** Servers for endpoints whose pages state no base URL, such as a per-customer workspace. */
@@ -121,7 +121,7 @@ const toTypeSchema = (type: FieldType, field: ReferenceField): JsonSchema => {
  * arrays), its child fields as properties (of the items, for arrays of objects), and its
  * description, default and example.
  */
-export const toFieldSchema = (field: ReferenceField): JsonSchema => {
+const toFieldSchema = (field: ReferenceField): JsonSchema => {
   const schema = toTypeSchema(field.type, field);
   return {
     ...schema,

@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ActionDrift, ConnectorDrift, SpecChange } from './drift_types';
-import { classifyChange } from './compare_with_latest';
-import { oasdiffEntry } from './drift_fixtures';
+import type { ActionDrift, ConnectorDrift, SpecChange } from '../drift_types';
+import { classifyChange } from '../sources/compare_with_latest';
+import { oasdiffEntry } from '../__fixtures__/drift_fixtures';
 import { outcomeOf, refreshOutcomeOf, reviewOfChange } from './review_drift';
 
 describe('reviewOfChange', () => {
@@ -91,7 +91,7 @@ describe('reviewOfChange', () => {
       coordinate: 'Query.items(limit:)',
     };
 
-    // A mock accepts either default, so passing proves nothing; one whose calls all send the
+    // An emulator accepts either default, so passing proves nothing; one whose calls all send the
     // argument is not affected
     expect(reviewOfChange(healthy)('main', defaultChange)).toEqual({
       needsReview: true,

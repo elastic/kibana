@@ -18,7 +18,7 @@ import type {
 import { Kind, parse } from 'graphql';
 import type { FieldUse } from './field_use';
 import { recordSentFields, trackFieldUse } from './field_use';
-import { isRecord } from '../../../lib/is_record';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 const parseQuery = (query: string): DocumentNode | undefined => {
   try {

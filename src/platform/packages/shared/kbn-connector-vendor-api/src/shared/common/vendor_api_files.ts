@@ -12,11 +12,13 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { ManifestSource, VendorApiManifest } from './manifest';
 import { parseManifest } from './manifest';
-import { errorMessage } from './values';
+import { errorMessage } from '../../emulator/schema/error_message';
 
 export const MANIFEST = 'manifest.json';
 export const FIXTURES = 'fixtures.json';
 export const OVERLAY = 'overlay.yaml';
+/** The folder of a connector's `vendor_api` that holds its recorded vendor responses. */
+export const RECORDINGS = 'recordings';
 
 const SNAPSHOT_EXTENSIONS: Partial<Record<ManifestSource['format'], string>> = {
   graphql: 'graphql',

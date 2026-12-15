@@ -7,17 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorSpec } from '../../../connector_spec';
-import { checkRecordedConnector } from '../response_checks/check_recorded_connector';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import { checkRecordedConnector } from '../../record_connectors/response_checks/check_recorded_connector';
 import {
   describeResponseFindings,
   isResponseProblem,
   responseFindingKey,
-} from '../response_checks/response_findings';
-import { errorMessage } from '../common/values';
-import type { DriftProblem } from '../common/drift_problem';
-import { NoUsableAuthTypeError } from '../record/fixture_inputs';
-import { otherProblem } from '../common/drift_problem';
+} from '../../record_connectors/response_checks/response_findings';
+import { errorMessage } from '../../emulator/schema/error_message';
+import type { DriftProblem } from '../../shared/common/problems';
+import { NoUsableAuthTypeError } from '../../record_connectors/record/fixture_inputs';
+import { otherProblem } from '../../shared/common/problems';
 
 export interface ResponseProblems {
   /** Every problem, including the checks failing to run at all. */

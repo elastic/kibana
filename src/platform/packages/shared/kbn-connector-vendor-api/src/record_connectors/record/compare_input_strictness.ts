@@ -14,8 +14,8 @@
  * value happens to be valid.
  */
 
-import type { JsonObject } from '../spec/json_pointer';
-import { isRecord } from '../../../lib/is_record';
+import type { JsonObject } from '../../emulator/schema/json_tree';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 export interface StrictnessGap {
   /**

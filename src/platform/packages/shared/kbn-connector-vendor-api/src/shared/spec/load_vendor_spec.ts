@@ -7,17 +7,18 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OpenApiDocument } from '@kbn/connector-emulate';
+import type { OpenApiDocument } from '../../emulator/schema/types';
 import { convertDiscovery, isDiscoveryDocument } from '../convert/discovery/convert_discovery';
-import { convertHtmlReference } from '../convert/html';
-import { convertSmithy, isSmithyModel } from '../convert/smithy';
+import { convertHtmlReference } from '../convert/html/convert_html_reference';
+import { convertSmithy } from '../convert/smithy/convert_smithy';
+import { isSmithyModel } from '../convert/smithy/smithy_model';
 import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
 import { bundleSpec } from './bundle_spec';
 import { loadMarkdownReference } from './load_markdown_reference';
 import type { ManifestSource } from '../common/manifest';
 import { isHtmlFormat, isMarkdownFormat } from '../common/manifest';
 import { parseSpecText } from './parse_spec_text';
-import { isRecord } from '../../../lib/is_record';
+import { isRecord } from '../../emulator/schema/schema_walk';
 
 export interface LoadedVendorSpec {
   /** The format the vendor publishes. */

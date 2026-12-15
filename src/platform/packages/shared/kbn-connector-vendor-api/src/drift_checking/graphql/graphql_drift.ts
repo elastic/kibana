@@ -14,8 +14,8 @@ import {
   isInputObjectType,
   isInterfaceType,
 } from 'graphql';
-import type { ChangeKind, SpecChange } from './drift_types';
-import { operationLabel } from '../common/matched_operation';
+import type { ChangeKind, SpecChange } from '../drift_types';
+import { operationLabel } from '../../shared/common/matched_operation';
 import type { GraphQLRootField } from './graphql_schema';
 import {
   argsOf,

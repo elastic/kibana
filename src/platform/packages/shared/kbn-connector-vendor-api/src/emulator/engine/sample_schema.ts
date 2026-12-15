@@ -7,11 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { appendPointer, getAtPointer, refToPointer } from '../openapi/json_pointer';
-import type { SchemaNode } from '../openapi/schema_walk';
-import { isRecord } from '../openapi/schema_walk';
-import type { JsonSchema, OpenApiDocument, SpecSchema } from '../openapi/types';
+import { appendPointer, refToPointer, resolveSchema } from '../schema/json_pointer';
+import type { SchemaNode } from '../schema/schema_walk';
+import { isRecord } from '../schema/schema_walk';
+import type { JsonSchema, OpenApiDocument, SpecSchema } from '../schema/types';
 import { samplePattern } from './sample_pattern';
+import { shiftDigits } from './shift_digits';
 
 // Beyond SHALLOW_DEPTH only required properties and `minItems` items are generated, which
 // keeps samples of large recursive schemas small; MAX_DEPTH stops cycles of required refs.
@@ -22,6 +23,7 @@ const FORMAT_PLACEHOLDERS: Readonly<Record<string, string>> = {
   'date-time': '2026-01-01T00:00:00Z',
   date: '2026-01-01',
   time: '00:00:00Z',
+  duration: 'P1D',
   email: 'user@example.com',
   hostname: 'example.com',
   uri: 'https://example.com/',
@@ -30,6 +32,9 @@ const FORMAT_PLACEHOLDERS: Readonly<Record<string, string>> = {
   ipv4: '192.0.2.1',
   ipv6: '2001:db8::1',
   byte: 'AA==',
+  'json-pointer': '/',
+  'json-pointer-uri-fragment': '#',
+  'relative-json-pointer': '0',
 };
 
 // Boundary samples of unbounded strings and arrays; bounded arrays are capped at
@@ -120,14 +125,6 @@ const firstType = ({ type, properties, items }: SchemaNode): unknown => {
 const allowsNull = ({ type, nullable }: SchemaNode): boolean =>
   nullable === true || type === 'null' || (Array.isArray(type) && type.includes('null'));
 
-const resolve = (schema: unknown, document: OpenApiDocument): SchemaNode => {
-  const resolved =
-    isRecord(schema) && typeof schema.$ref === 'string'
-      ? getAtPointer(document, refToPointer(schema.$ref))
-      : schema;
-  return isRecord(resolved) ? resolved : {};
-};
-
 const mergeProperties = (left: unknown, right: unknown): SchemaNode | undefined => {
   if (!isRecord(left) || !isRecord(right)) {
     return isRecord(left) ? left : isRecord(right) ? right : undefined;
@@ -140,7 +137,7 @@ const mergeProperties = (left: unknown, right: unknown): SchemaNode | undefined 
 };
 
 // The `index`th distinct variant of a sampled item, for `uniqueItems` arrays: the next `enum`
-// value, a numbered string, the next number, or an object varying its first such property.
+// value, a string counted up in its digits or else numbered, the next number, or an object varying its first such property.
 const vary = (
   value: unknown,
   index: number,
@@ -151,6 +148,10 @@ const vary = (
     return schema.enum[index];
   }
   if (typeof value === 'string') {
+    const shifted = shiftDigits(value, index);
+    if (shifted !== undefined) {
+      return shifted;
+    }
     const suffix = String(index);
     const max = numberOrUndefined(schema.maxLength) ?? Infinity;
     return `${value.slice(0, Math.max(0, max - suffix.length))}${suffix}`;
@@ -167,7 +168,7 @@ const vary = (
   if (isRecord(value) && isRecord(schema.properties)) {
     const { properties } = schema;
     for (const [name, property] of Object.entries(value)) {
-      const varied = vary(property, index, resolve(properties[name], document), document);
+      const varied = vary(property, index, resolveSchema(document, properties[name]), document);
       if (varied !== property) {
         return { ...value, [name]: varied };
       }
@@ -180,7 +181,7 @@ const vary = (
 // parts gets the constraints of all of them (e.g. an `enum` in one and a plain `type` in another).
 const mergeAllOf = (parts: readonly unknown[], document: OpenApiDocument): SchemaNode =>
   parts.reduce<SchemaNode>((merged, part) => {
-    const { allOf, ...schema } = resolve(part, document);
+    const { allOf, ...schema } = resolveSchema(document, part);
     const next = Array.isArray(allOf) ? { ...mergeAllOf(allOf, document), ...schema } : schema;
     const result: SchemaNode = { ...next, ...merged };
     const properties = mergeProperties(merged.properties, next.properties);
@@ -196,7 +197,7 @@ const mergeAllOf = (parts: readonly unknown[], document: OpenApiDocument): Schem
     return result;
   }, {});
 
-export interface SampleOptions {
+interface SampleOptions {
   /** The schema's JSON pointer in the document, which lets `conforms` check its examples. */
   readonly pointer?: string;
   /**
@@ -233,7 +234,7 @@ export const sampleSchema = (
       return null;
     }
     if (typeof node.$ref === 'string') {
-      return sample(resolve(node, document), refToPointer(node.$ref), depth + 1);
+      return sample(resolveSchema(document, node), refToPointer(node.$ref), depth + 1);
     }
     // Object and array examples may include optional properties, which `requiredOnly` omits.
     const candidates = boundary
@@ -362,7 +363,7 @@ export const sampleSchema = (
         // Each entry is its own copy, so changing one item (as a responder might) leaves the rest.
         const copyOf = (index: number) => (index === 0 ? item : structuredClone(item));
         if (node.uniqueItems === true) {
-          const itemSchema = resolve(node.items, document);
+          const itemSchema = resolveSchema(document, node.items);
           return Array.from({ length: count }, (_, index) =>
             index === 0 ? item : vary(copyOf(index), index, itemSchema, document)
           );

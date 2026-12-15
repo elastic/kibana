@@ -20,7 +20,7 @@ Start with the deterministic checks and report every failure for the connector u
 
 ```bash
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
-node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api/src/record_connectors/connector_spec_vendor_api_contract.test.ts
 ```
 
 They cover the docs page location, the availability statement and workflow claims on the docs page,
@@ -128,7 +128,7 @@ and whether the vendor API artifacts are trustworthy.
 
 The contract test only checks the connector against what `vendor_api/` says the vendor accepts. Every
 correction in that folder relaxes or reshapes the check, so review each one as you would a code change.
-See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/test/vendor_api/README.md) for the formats.
+See "Vendor API artifacts" in the [`@kbn/connector-vendor-api` README](../../../../kbn-connector-vendor-api/README.md) for the formats.
 
 - **Source choice** (`manifest.json` `sources`): each URL is the vendor's own spec, from its docs host or
   its own repository, not a community mirror or a copy committed elsewhere; and it describes the API

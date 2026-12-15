@@ -9,9 +9,15 @@
 
 import type { GraphQLNamedType, GraphQLSchema, GraphQLType } from 'graphql';
 import { getNamedType, isEnumType, isInterfaceType, isObjectType, isUnionType } from 'graphql';
-import { deprecationReasonOf, fieldsOf, membersOf, rootFieldOf, schemaOf } from './graphql_schema';
-import type { GraphQLRootField } from './graphql_schema';
-import { aliasesOf, conditionsOf, resolvePaths } from './resolve_graphql_field_use';
+import {
+  deprecationReasonOf,
+  fieldsOf,
+  membersOf,
+  rootFieldOf,
+  schemaOf,
+} from '../graphql/graphql_schema';
+import type { GraphQLRootField } from '../graphql/graphql_schema';
+import { aliasesOf, conditionsOf, resolvePaths } from '../graphql/resolve_graphql_field_use';
 
 const describeType = (type: GraphQLType): string => String(type);
 
