@@ -105,6 +105,13 @@ thresholds again without their builds: it's dropped if it no longer clears them,
 kept, counted and ranked without those builds. Each test dropped this way is logged with the
 breakage that dropped it, or the longest one, and each test kept with how many builds it lost.
 
+Infra failures don't count as flakiness either. A build where every failed attempt of the test
+matches an infra failure rule (`INFRA_FAILURE_RULES` in `@kbn/scout-reporting`, the rules the failed
+test reporter files no issue for: Elastic Cloud login, missing test roles, refused connections,
+bundles the CDN didn't serve) is taken off the test's counts, like the builds of a past breakage.
+The test is dropped if it no longer clears the thresholds, and otherwise kept, counted and ranked
+without those builds. A build with one failure matching no rule still counts.
+
 Tests that were fixed since are dropped too. On every branch the test qualifies on, its last failure
 was at least 24 hours before the end of the window, and it has passed enough builds since then
 that, failing as often as before, it would have failed at least 1.5 times on average. The failure
