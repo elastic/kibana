@@ -318,8 +318,6 @@ overrides:
   vega-util: 2.1.0
   vscode-languageserver-types: 3.17.5
 
-pnpmfileChecksum: sha256-CBMxaHcPsXR8PrO+nlcPFfu2ppV8yxvMhebNzO2x3Ys=
-
 importers:
 
   .:
@@ -3398,7 +3396,7 @@ importers:
         version: 3.2.2(@types/react@18.2.79)(react@17.0.2)(xstate@4.38.3)
       '@xstate5/react':
         specifier: npm:@xstate/react@5.0.3
-        version: '@xstate/react@5.0.3(@types/react@18.2.79)(react@17.0.2)'
+        version: '@xstate/react@5.0.3(@types/react@18.2.79)(react@17.0.2)(xstate@4.38.3)'
       '@xterm/xterm':
         specifier: 6.0.0
         version: 6.0.0
@@ -3899,7 +3897,7 @@ importers:
         version: 2.6.5
       redux-devtools-extension:
         specifier: 2.13.8
-        version: 2.13.8
+        version: 2.13.8(redux@4.2.1)
       redux-saga:
         specifier: 1.3.0
         version: 1.3.0
@@ -3908,10 +3906,10 @@ importers:
         version: 2.0.2
       redux-thunk:
         specifier: 2.4.2
-        version: 2.4.2
+        version: 2.4.2(redux@4.2.1)
       redux-thunks:
         specifier: 1.0.0
-        version: 1.0.0(redux-thunk@2.4.2)
+        version: 1.0.0(redux-thunk@2.4.2(redux@4.2.1))
       reflect-metadata:
         specifier: 0.2.1
         version: 0.2.1
@@ -4874,8 +4872,8 @@ importers:
         specifier: 8.6.19
         version: 8.6.19(storybook@8.6.19(prettier@2.8.8)(supports-color@8.1.1))
       '@storybook/addon-styling-webpack':
-        specifier: 3.0.2
-        version: 3.0.2(storybook@8.6.19(prettier@2.8.8)(supports-color@8.1.1))(webpack@5.96.1)
+        specifier: 3.0.4
+        version: 3.0.4(storybook@8.6.19(prettier@2.8.8)(supports-color@8.1.1))(webpack@5.96.1)
       '@storybook/addon-webpack5-compiler-babel':
         specifier: 4.0.1
         version: 4.0.1(supports-color@8.1.1)(webpack@5.96.1)
@@ -12059,10 +12057,10 @@ packages:
     peerDependencies:
       storybook: ^8.6.19
 
-  '@storybook/addon-styling-webpack@3.0.2':
-    resolution: {integrity: sha512-u7d5ur+It6XWSwd5yxHN6dTzIfj23as3zHJBf1IfDvi/GWmsW7zrmfsWpRIyBkIhBmdL+oSsTtLLTjuC9HeL8Q==}
+  '@storybook/addon-styling-webpack@3.0.4':
+    resolution: {integrity: sha512-+f4gI62/K6UaGiJiPNyciYy6hfIwwnHAj23qWTzmlqrJEXncP4SMPUns+dLuKy6xk8diFiTFqdNTzWBt9G6/GA==}
     peerDependencies:
-      storybook: ^10.0.0 || ^10.0.0-0 || ^10.1.0-0 || ^10.2.0-0 || ^10.3.0-0 || ^10.4.0-0
+      storybook: ^0.0.0-0 || ^10.0.0 || ^10.0.0-0 || ^10.1.0-0 || ^10.2.0-0 || ^10.3.0-0 || ^10.4.0-0 || ^10.5.0-0 || ^10.6.0-0 || ^11.0.0-0 || ^11.1.0-0
       webpack: ^5.0.0
 
   '@storybook/addon-toolbars@8.6.19':
@@ -13455,7 +13453,7 @@ packages:
     resolution: {integrity: sha512-Zdnn0VTPcVdoaAiW0OX6Nkvdoe7SNGjfaZqM61NKhjt2aNULqiicmDu2tOd1ChzlRWYDxGTdbzVqqVyMLpoHJw==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-      xstate: '*'
+      xstate: ^5.19.2
     peerDependenciesMeta:
       xstate:
         optional: true
@@ -20349,6 +20347,8 @@ packages:
   redux-devtools-extension@2.13.8:
     resolution: {integrity: sha512-8qlpooP2QqPtZHQZRhx3x3OP5skEV1py/zUdMY28WNAocbafxdG2tRD1MWE7sp8obGMNYuLWanhhQ7EQvT1FBg==}
     deprecated: Package moved to @redux-devtools/extension.
+    peerDependencies:
+      redux: ^3.1.0 || ^4.0.0
 
   redux-saga-testing@2.0.2:
     resolution: {integrity: sha512-8IVPTaEw0Typ9TGCAsktFrrU+I5ACbmwPmzW0DQjUgZvja0k1jP2ILnUn+fZDF1gT8c0L/Ubj//bsej5X3OkaQ==}
@@ -20358,6 +20358,8 @@ packages:
 
   redux-thunk@2.4.2:
     resolution: {integrity: sha512-+P3TjtnP0k/FEjcBL5FZpoovtvrTNT/UXd4/sluaSyrURlSlhLSzEdfsTBW7WsKB6yPvgd7q/iZPICFjW4o57Q==}
+    peerDependencies:
+      redux: ^4
 
   redux-thunks@1.0.0:
     resolution: {integrity: sha512-/obl3xW0jc3cCnWxOyVlLkJ0b/jokBkqXKWE0DSqbuwdDZq0JMCLpRl7PSUfgpup0Eu2x8hzD6OPe45lv/ngBQ==}
@@ -27469,7 +27471,7 @@ snapshots:
     dependencies:
       immer: 9.0.21
       redux: 4.2.1
-      redux-thunk: 2.4.2
+      redux-thunk: 2.4.2(redux@4.2.1)
       reselect: 4.1.8
     optionalDependencies:
       react: 17.0.2
@@ -27864,7 +27866,7 @@ snapshots:
       storybook: 8.6.19(prettier@2.8.8)(supports-color@8.1.1)
       ts-dedent: 2.2.0
 
-  '@storybook/addon-styling-webpack@3.0.2(storybook@8.6.19(prettier@2.8.8)(supports-color@8.1.1))(webpack@5.96.1)':
+  '@storybook/addon-styling-webpack@3.0.4(storybook@8.6.19(prettier@2.8.8)(supports-color@8.1.1))(webpack@5.96.1)':
     dependencies:
       storybook: 8.6.19(prettier@2.8.8)(supports-color@8.1.1)
       webpack: 5.96.1(@swc/core@1.15.40)(esbuild@0.28.1)(uglify-js@3.19.3)(webpack-cli@5.1.4)
@@ -29460,12 +29462,13 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
-  '@xstate/react@5.0.3(@types/react@18.2.79)(react@17.0.2)':
+  '@xstate/react@5.0.3(@types/react@18.2.79)(react@17.0.2)(xstate@4.38.3)':
     dependencies:
       react: 17.0.2
       use-isomorphic-layout-effect: 1.2.1(@types/react@18.2.79)(react@17.0.2)
       use-sync-external-store: 1.4.0(react@17.0.2)
-      xstate: 5.19.2
+    optionalDependencies:
+      xstate: 4.38.3
     transitivePeerDependencies:
       - '@types/react'
 
@@ -37633,7 +37636,7 @@ snapshots:
       reduce-reducers: 0.4.3
       to-camel-case: 1.0.0
 
-  redux-devtools-extension@2.13.8:
+  redux-devtools-extension@2.13.8(redux@4.2.1):
     dependencies:
       redux: 4.2.1
 
@@ -37643,13 +37646,13 @@ snapshots:
     dependencies:
       '@redux-saga/core': 1.3.0
 
-  redux-thunk@2.4.2:
+  redux-thunk@2.4.2(redux@4.2.1):
     dependencies:
       redux: 4.2.1
 
-  redux-thunks@1.0.0(redux-thunk@2.4.2):
+  redux-thunks@1.0.0(redux-thunk@2.4.2(redux@4.2.1)):
     dependencies:
-      redux-thunk: 2.4.2
+      redux-thunk: 2.4.2(redux@4.2.1)
 
   redux@4.2.1:
     dependencies:
