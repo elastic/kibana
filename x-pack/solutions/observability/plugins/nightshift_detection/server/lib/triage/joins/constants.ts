@@ -6,6 +6,7 @@
  */
 
 import type { JoinRelation, JoinSettings } from '../../../../common/join_candidates';
+import type { JoinDecisionSettings } from '../../../../common/join_decision';
 
 /** A fixed rank per relation, for ordering candidates only. */
 export const JOIN_RELATION_SCORE: Readonly<Record<JoinRelation, number>> = {
@@ -29,4 +30,14 @@ export const JOIN_SETTINGS: JoinSettings = {
   },
   max_event_age_minutes: 6 * 60,
   max_shared_dependency_fan_in: 10,
+};
+
+/**
+ * Only the same entity joins without the judge. `source_wide_event` is left out until a replay on
+ * real data shows it is needed: it links a service to a source-level event with no node in common.
+ */
+export const JOIN_DECISION_SETTINGS: JoinDecisionSettings = {
+  deterministic_accept: true,
+  accept_relations: ['same_entity'],
+  max_ask_candidates: 3,
 };

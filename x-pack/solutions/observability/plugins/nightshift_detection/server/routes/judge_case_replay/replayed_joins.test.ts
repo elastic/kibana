@@ -94,6 +94,35 @@ describe('replayJoins', () => {
     expect(first.topology).toEqual({ status: 'read', coverage: 'complete' });
   });
 
+  it('says a shared node that too many services depend on is why a signal is not a candidate', async () => {
+    const signals = [
+      signalOf({ title: 'Gateway errors', service: 'gateway' }),
+      signalOf({ title: 'Checkout errors', service: 'checkout', minutesAgo: 5 }),
+    ];
+    const callers = Array.from({ length: 11 }, (_, index) => edge(`caller-${index}`, 'gateway'));
+    const nodes = new Map([['hash-Checkout errors', ['gateway']]]);
+
+    const [gateway] = await replayJoins({
+      signals,
+      nodes,
+      dependencyMap: mapOf({ gateway: { edges: callers } }),
+      logger,
+    });
+
+    if ('skipped' in gateway) {
+      throw new Error('the gateway signal should have been replayed');
+    }
+    expect(gateway.candidates).toEqual([]);
+    expect(gateway.stand_ins[0].outcome).toMatchObject({
+      kind: 'over_fan_in',
+      relation: 'same_entity',
+      via: 'gateway',
+      minutes_apart: 5,
+      max_fan_in: 10,
+    });
+    expect(gateway.debug_decision).toEqual({ decision: 'new', rule: 'no_candidates' });
+  });
+
   // An older signal was processed before a newer one existed, so it can never have joined it.
   it('never offers a signal an event that is newer than it', async () => {
     const signals = [
@@ -147,7 +176,12 @@ describe('replayJoins', () => {
       logger,
     });
 
-    expect(first).toEqual({ topology: { status: 'read', coverage: 'complete' }, stand_ins: [] });
+    expect(first).toEqual({
+      topology: { status: 'read', coverage: 'complete' },
+      candidates: [],
+      debug_decision: { decision: 'new', rule: 'no_candidates' },
+      stand_ins: [],
+    });
     expect(recovered).toEqual({ skipped: expect.stringContaining('recovered') });
     expect(noSource).toEqual({ skipped: expect.stringContaining('no source') });
   });

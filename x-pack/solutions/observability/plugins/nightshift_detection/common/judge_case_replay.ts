@@ -11,7 +11,8 @@ import type { BaselineComparison, BaselineComparisonResult } from './baseline_co
 import { DETECTION_ENGINE_API_PATH } from './constants';
 import type { IdentityResult } from './identity';
 import type { DependencyGraph } from './dependency_map';
-import type { JoinRelation, JoinTopology } from './join_candidates';
+import type { JoinCandidate, JoinRelation, JoinTopology } from './join_candidates';
+import type { JoinDecision } from './join_decision';
 
 /** Path of `POST /internal/nightshift/detection/_judge_case_replay`. */
 export const JUDGE_CASE_REPLAY_PATH = `${DETECTION_ENGINE_API_PATH}/_judge_case_replay`;
@@ -54,6 +55,14 @@ export type JoinReplayOutcome =
       minutes_apart: number;
       window_minutes: number;
     }
+  /** Related and inside its window, but the node they share is one more services depend on than the cap allows. */
+  | {
+      kind: 'over_fan_in';
+      relation: JoinRelation;
+      via: string;
+      minutes_apart: number;
+      max_fan_in: number;
+    }
   /** The stand-in is newer than the signal, which was processed before it existed. */
   | { kind: 'newer' }
   | { kind: 'other_source' }
@@ -78,7 +87,14 @@ export interface JoinReplayStandIn {
  */
 export type JoinReplay =
   | { skipped: string }
-  | { topology: JoinTopology; stand_ins: JoinReplayStandIn[] };
+  | {
+      topology: JoinTopology;
+      /** The scored candidates, best first, so an eval can run `decideJoin` with other settings. */
+      candidates?: JoinCandidate[];
+      /** What `decideJoin` makes of `candidates` with its default settings. */
+      debug_decision?: JoinDecision;
+      stand_ins: JoinReplayStandIn[];
+    };
 
 /** What names a replayed signal, so it can be found again in Discover. */
 interface JudgeCaseReplaySignalRef {

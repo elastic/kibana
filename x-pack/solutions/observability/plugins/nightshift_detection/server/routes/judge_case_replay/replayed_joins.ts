@@ -25,20 +25,27 @@ import type {
 } from '../../../common/join_candidates';
 import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { JOIN_SETTINGS } from '../../lib/triage/joins/constants';
+import { decideJoin } from '../../lib/triage/joins/decide_join';
 import { readJoinDependencies } from '../../lib/triage/joins/read_join_dependencies';
 import { scoreJoinCandidates } from '../../lib/triage/joins/score_join_candidates';
 import type { NodesByGroup } from '../../lib/triage/joins/resolve_nodes';
 
-/** The same relations with no window and no age limit, to tell "outside its window" from "no relation". */
+/**
+ * The same relations with no window, no age limit and no fan-in cap, to tell "outside its window"
+ * and "over the fan-in cap" from "no relation".
+ */
 const UNLIMITED_SETTINGS: JoinSettings = {
   ...JOIN_SETTINGS,
   window_minutes: {
     same_entity: Infinity,
+    source_wide_event: Infinity,
     ki_edge: Infinity,
+    shared_node: Infinity,
     shared_dependency: Infinity,
     same_source: Infinity,
   },
   max_event_age_minutes: Infinity,
+  max_shared_dependency_fan_in: Infinity,
 };
 
 const isBreachedInSource = (signal: DetectionSignal): boolean =>
@@ -73,11 +80,13 @@ const getOutcome = ({
   other,
   scoring,
   unlimited,
+  uncapped,
 }: {
   signal: DetectionSignal;
   other: DetectionSignal;
   scoring: JoinScoring;
   unlimited: JoinScoring;
+  uncapped: JoinScoring;
 }): JoinReplayOutcome => {
   const candidate = scoring.candidates.find(({ event_id: id }) => id === other.group_hash);
   if (candidate) {
@@ -93,24 +102,37 @@ const getOutcome = ({
     return { kind: 'other_source' };
   }
   const related = unlimited.candidates.find(({ event_id: id }) => id === other.group_hash);
-  if (related) {
+  if (!related) {
+    return { kind: 'no_relation' };
+  }
+  const windowMinutes = JOIN_SETTINGS.window_minutes[related.relation];
+  const { relation, via, minutes_apart: minutesApart } = related;
+  // A candidate once only the fan-in cap is lifted: the cap alone left it out.
+  if (uncapped.candidates.some(({ event_id: id }) => id === other.group_hash)) {
     return {
-      kind: 'outside_window',
-      relation: related.relation,
-      via: related.via,
-      minutes_apart: related.minutes_apart,
-      window_minutes: JOIN_SETTINGS.window_minutes[related.relation],
+      kind: 'over_fan_in',
+      relation,
+      via,
+      minutes_apart: minutesApart,
+      max_fan_in: JOIN_SETTINGS.max_shared_dependency_fan_in,
     };
   }
-  return { kind: 'no_relation' };
+  return {
+    kind: 'outside_window',
+    relation,
+    via,
+    minutes_apart: minutesApart,
+    window_minutes: windowMinutes,
+  };
 };
 
 const OUTCOME_ORDER: Record<JoinReplayOutcome['kind'], number> = {
   candidate: 0,
-  outside_window: 1,
-  no_relation: 2,
-  newer: 3,
-  other_source: 4,
+  over_fan_in: 1,
+  outside_window: 2,
+  no_relation: 3,
+  newer: 4,
+  other_source: 5,
 };
 
 /** A later stand-in is not an event yet (it would show 0 minutes apart); one minute's ties go by series. */
@@ -165,6 +187,12 @@ const replayJoinsOf = async ({
     dependencies,
     settings: UNLIMITED_SETTINGS,
   });
+  const uncapped = scoreJoinCandidates({
+    signal: joinSignal,
+    openEvents,
+    dependencies,
+    settings: { ...JOIN_SETTINGS, max_shared_dependency_fan_in: Infinity },
+  });
   const order = new Map(scoring.candidates.map(({ event_id: id }, index) => [id, index]));
   const standIns = others
     .map((other): JoinReplayStandIn => {
@@ -179,7 +207,7 @@ const replayJoinsOf = async ({
         ...(comparison ? { comparison } : {}),
         outcome: isNewerThan({ signal, other })
           ? { kind: 'newer' }
-          : getOutcome({ signal, other, scoring, unlimited }),
+          : getOutcome({ signal, other, scoring, unlimited, uncapped }),
       };
     })
     .map((standIn, index) => ({ standIn, index, rank: order.get(others[index].group_hash) }))
@@ -191,7 +219,12 @@ const replayJoinsOf = async ({
     )
     .map(({ standIn }) => standIn);
 
-  return { topology: scoring.topology, stand_ins: standIns };
+  return {
+    topology: scoring.topology,
+    candidates: scoring.candidates,
+    debug_decision: decideJoin({ candidates: scoring.candidates }),
+    stand_ins: standIns,
+  };
 };
 
 /**
