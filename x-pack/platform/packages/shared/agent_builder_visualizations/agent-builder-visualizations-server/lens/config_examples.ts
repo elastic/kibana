@@ -40,6 +40,9 @@ const [lowErrorRateColor, mediumErrorRateColor, highErrorRateColor] = statusColo
 
 const [firstGaugeColor, secondGaugeColor, thirdGaugeColor, fourthGaugeColor] = statusColors(4);
 
+const severityColor = (index: number) =>
+  ({ type: 'from_palette', palette: KbnPalette.Severity, index }) as const;
+
 const categoryColorMapping = {
   mode: 'categorical' as const,
   palette: 'default',
@@ -332,6 +335,52 @@ const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[
                 { gte: 1, lt: 5, color: mediumErrorRateColor },
                 { gte: 5, color: highErrorRateColor },
               ],
+            },
+          },
+        ],
+      } satisfies AuthoredLensConfig<SupportedChartType.Datatable>,
+    },
+    {
+      label:
+        'A column of HTTP response codes the query computes, next to a plain count: a badge colored by what each code means, any other value gray',
+      config: {
+        type: 'data_table',
+        title: '<Measure> and <code> by <category>',
+        rows: [{ column: '<category column>' }],
+        metrics: [
+          { column: '<count column>' },
+          {
+            column: '<response code column>',
+            apply_color_to: 'badge',
+            color: {
+              mode: 'categorical',
+              palette: KbnPalette.Severity,
+              mapping: [
+                { values: ['200', '201', '202', '204', '206'], color: severityColor(0) },
+                {
+                  values: ['100', '101', '301', '302', '303', '304', '307', '308'],
+                  color: severityColor(1),
+                },
+                {
+                  values: [
+                    '400',
+                    '401',
+                    '403',
+                    '404',
+                    '405',
+                    '408',
+                    '409',
+                    '410',
+                    '413',
+                    '415',
+                    '422',
+                    '429',
+                  ],
+                  color: severityColor(3),
+                },
+                { values: ['500', '501', '502', '503', '504'], color: severityColor(4) },
+              ],
+              unassigned: severityColor(5),
             },
           },
         ],
