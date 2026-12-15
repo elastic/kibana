@@ -55,6 +55,11 @@ test.describe(
 
       await test.step('opens the actions menu on the editable workflow tab', async () => {
         await pageObjects.workflowEditor.gotoWorkflow(workflowId);
+        // With the experimental features on the graph is the default view, and the actions menu
+        // drives the YAML editor, so the bar only offers it there. The chosen view is remembered
+        // for the later navigations of this test.
+        await pageObjects.workflowEditor.expandBottomBar();
+        await pageObjects.workflowEditor.switchToYamlView();
         await pageObjects.workflowEditor.openActionsMenu();
         await expect(pageObjects.workflowEditor.actionsMenuSearch).toBeVisible();
       });
