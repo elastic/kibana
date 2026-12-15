@@ -10,7 +10,10 @@ import type { MockLlmServerOptions } from './server';
 import { createMockLlmServer } from './server';
 
 type ContainerConfig = Omit<MockLlmServerOptions, 'log'> &
-  Required<Pick<MockLlmServerOptions, 'port' | 'host' | 'apiKey'>>;
+  Required<Pick<MockLlmServerOptions, 'port' | 'host' | 'apiKey' | 'maxBodyBytes'>>;
+
+// Lower than the library default: the service runs one small instance with many requests in flight.
+const DEFAULT_CONTAINER_MAX_BODY_MB = 10;
 
 const readNumber = (
   env: NodeJS.ProcessEnv,
@@ -44,6 +47,10 @@ export const readContainerConfig = (env: NodeJS.ProcessEnv): ContainerConfig => 
     latency: { p50Ms, p95Ms },
     errorRate: readNumber(env, 'MOCK_LLM_ERROR_RATE', 0, 1) ?? 0,
     maxConcurrent: readNumber(env, 'MOCK_LLM_MAX_CONCURRENT', 1, 1_000_000),
+    maxBodyBytes:
+      (readNumber(env, 'MOCK_LLM_MAX_BODY_MB', 1, 100) ?? DEFAULT_CONTAINER_MAX_BODY_MB) *
+      1024 *
+      1024,
     seed: readNumber(env, 'MOCK_LLM_SEED', 0, Number.MAX_SAFE_INTEGER),
     apiKey,
   };

@@ -245,6 +245,59 @@ describe('createMockLlmServer', () => {
     expect(mock.stats().inFlight).toBe(0);
   });
 
+  it('frees the slot and counts nothing when the client disconnects during the delay', async () => {
+    const mock = await start({ latency: { p50Ms: 60_000, p95Ms: 60_000 } });
+    const controller = new AbortController();
+
+    const pending = fetch(`${mock.url}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(forcedToolRequest),
+      signal: controller.signal,
+    }).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(mock.stats().inFlight).toBe(1);
+
+    controller.abort();
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(mock.stats()).toMatchObject({
+      requests: 1,
+      inFlight: 0,
+      byKind: { text: 0, tool_call: 0, attack_discovery: 0 },
+      promptTokens: 0,
+      completionTokens: 0,
+    });
+  });
+
+  it('rejects request bodies over the configured limit with a 413', async () => {
+    const mock = await start({ maxBodyBytes: 1024 });
+
+    const response = await post(mock, {
+      messages: [{ role: 'user', content: 'x'.repeat(2048) }],
+    });
+
+    expect(response.status).toBe(413);
+  });
+
+  it('keeps recent requests within the size budget, always keeping the newest', async () => {
+    const mock = await start();
+    const large = (label: string): ChatCompletionRequest => ({
+      messages: [{ role: 'user', content: `${label}${'x'.repeat(3 * 1024 * 1024)}` }],
+    });
+
+    await post(mock, large('first'));
+    await post(mock, large('second'));
+    await post(mock, { messages: [{ role: 'user', content: 'small' }] });
+
+    const contents = mock.recentRequests().map(({ request }) => {
+      const content = request.messages[0].content;
+      return typeof content === 'string' ? content.slice(0, 6) : content;
+    });
+    expect(contents).toEqual(['small', 'second']);
+  });
+
   it('returns 400 for malformed requests and 404 for unknown routes', async () => {
     const mock = await start();
 

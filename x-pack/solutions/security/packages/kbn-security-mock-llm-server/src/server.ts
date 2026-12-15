@@ -23,8 +23,10 @@ import type {
   PlannedResponseKind,
 } from './types';
 
-const MAX_BODY_BYTES = 50 * 1024 * 1024;
+const DEFAULT_MAX_BODY_BYTES = 50 * 1024 * 1024;
 const MAX_RECENT_REQUESTS = 10;
+// The newest request is kept even when it alone is larger.
+const MAX_RECENT_REQUEST_BYTES = 5 * 1024 * 1024;
 // Share of the delay spent before the first streamed chunk; the rest is spread over the chunks.
 const TIME_TO_FIRST_CHUNK_SHARE = 0.3;
 
@@ -37,6 +39,8 @@ export interface MockLlmServerOptions {
   errorStatuses?: readonly number[];
   /** Requests above this many in flight get a 429, like a saturated provider. */
   maxConcurrent?: number;
+  /** Larger request bodies get a 413. Memory use grows with this limit times the requests in flight. */
+  maxBodyBytes?: number;
   /** When set, requests must send it as `Authorization: Bearer <key>` or `api-key: <key>`. */
   apiKey?: string;
   seed?: number;
@@ -116,17 +120,20 @@ const sendError = (
 
 class RequestTooLargeError extends Error {}
 
-const readBody = async (req: http.IncomingMessage): Promise<string> => {
+const readBody = async (
+  req: http.IncomingMessage,
+  maxBytes: number
+): Promise<{ body: string; bytes: number }> => {
   const chunks: Buffer[] = [];
-  let size = 0;
+  let bytes = 0;
   for await (const chunk of req) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) {
-      throw new RequestTooLargeError(`Request body is larger than ${MAX_BODY_BYTES} bytes`);
+    bytes += chunk.length;
+    if (bytes > maxBytes) {
+      throw new RequestTooLargeError(`Request body is larger than ${maxBytes} bytes`);
     }
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return { body: Buffer.concat(chunks).toString('utf8'), bytes };
 };
 
 const isChatCompletionRequest = (value: unknown): value is ChatCompletionRequest =>
@@ -161,13 +168,14 @@ export const createMockLlmServer = async ({
   errorRate = 0,
   errorStatuses = [429, 500],
   maxConcurrent,
+  maxBodyBytes = DEFAULT_MAX_BODY_BYTES,
   apiKey,
   seed,
   log,
 }: MockLlmServerOptions = {}): Promise<MockLlmServer> => {
   const random = createRandomSource(seed);
   let stats = createStats();
-  let recentRequests: RecentRequest[] = [];
+  let recentRequests: Array<RecentRequest & { bytes: number }> = [];
   let responseCount = 0;
   const shutdown = new AbortController();
 
@@ -177,23 +185,33 @@ export const createMockLlmServer = async ({
     recentRequests = [];
   };
 
-  /** Resolves false when the server closes first, so `close()` does not wait out the delay. */
-  const wait = async (ms: number): Promise<boolean> => {
+  /** Resolves false when the client disconnects or the server closes first. */
+  const wait = async (ms: number, signal: AbortSignal): Promise<boolean> => {
     try {
-      await sleep(ms, undefined, { signal: shutdown.signal });
+      await sleep(ms, undefined, { signal });
       return true;
     } catch {
       return false;
     }
   };
 
-  const handleCompletion = async (req: http.IncomingMessage, res: http.ServerResponse) => {
-    let closed = false;
-    res.on('close', () => {
-      closed = true;
-    });
+  const remember = (entry: RecentRequest & { bytes: number }) => {
+    let total = 0;
+    recentRequests = [entry, ...recentRequests]
+      .slice(0, MAX_RECENT_REQUESTS)
+      .filter(({ bytes }, index) => {
+        total += bytes;
+        return index === 0 || total <= MAX_RECENT_REQUEST_BYTES;
+      });
+  };
 
-    const request: unknown = JSON.parse(await readBody(req));
+  const handleCompletion = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    const disconnected = new AbortController();
+    res.on('close', () => disconnected.abort());
+    const signal = AbortSignal.any([shutdown.signal, disconnected.signal]);
+
+    const { body, bytes } = await readBody(req, maxBodyBytes);
+    const request: unknown = JSON.parse(body);
     if (!isChatCompletionRequest(request)) {
       sendError(res, 400, 'Expected an OpenAI chat completion request with `messages`');
       return;
@@ -207,21 +225,21 @@ export const createMockLlmServer = async ({
     }
 
     const planned = planResponse(request, random);
-    recentRequests = [
-      { receivedAt: new Date().toISOString(), request, response: planned },
-      ...recentRequests,
-    ].slice(0, MAX_RECENT_REQUESTS);
+    remember({ receivedAt: new Date().toISOString(), request, response: planned, bytes });
     const usage = getUsage(request, planned);
     const model = request.model ?? 'mock-llm';
     const meta = { id: `mock-${++responseCount}`, model, created: Math.floor(Date.now() / 1000) };
 
-    stats.byKind[planned.kind]++;
-    if (planned.kind === 'tool_call') {
-      increment(stats.byTool, planned.name);
-    }
-    increment(stats.byModel, model);
-    stats.promptTokens += usage.prompt_tokens;
-    stats.completionTokens += usage.completion_tokens;
+    // Answers the client never received are not counted, like a provider that bills on delivery.
+    const countDelivered = () => {
+      stats.byKind[planned.kind]++;
+      if (planned.kind === 'tool_call') {
+        increment(stats.byTool, planned.name);
+      }
+      increment(stats.byModel, model);
+      stats.promptTokens += usage.prompt_tokens;
+      stats.completionTokens += usage.completion_tokens;
+    };
 
     const delayMs = sampleLatencyMs(latency, random);
     log?.debug(
@@ -230,8 +248,9 @@ export const createMockLlmServer = async ({
     );
 
     if (!request.stream) {
-      if ((await wait(delayMs)) && !closed) {
+      if (await wait(delayMs, signal)) {
         sendJson(res, 200, buildCompletionBody(meta, planned, usage));
+        countDelivered();
       }
       return;
     }
@@ -245,19 +264,20 @@ export const createMockLlmServer = async ({
       'cache-control': 'no-cache',
       connection: 'keep-alive',
     });
-    if (!(await wait(firstChunkDelayMs))) {
+    if (!(await wait(firstChunkDelayMs, signal))) {
       return;
     }
     for (const [index, chunk] of chunks.entries()) {
-      if (closed) {
+      if (signal.aborted) {
         return;
       }
-      if (index > 0 && chunkDelayMs > 0 && !(await wait(chunkDelayMs))) {
+      if (index > 0 && chunkDelayMs > 0 && !(await wait(chunkDelayMs, signal))) {
         return;
       }
       res.write(`data: ${JSON.stringify(chunk)}\n\n`);
     }
     res.end('data: [DONE]\n\n');
+    countDelivered();
   };
 
   const handleRequest = async (req: http.IncomingMessage, res: http.ServerResponse) => {
@@ -334,7 +354,8 @@ export const createMockLlmServer = async ({
   return {
     url: `http://${urlHost}:${address.port}`,
     stats: () => structuredClone(stats),
-    recentRequests: () => structuredClone(recentRequests),
+    recentRequests: () =>
+      structuredClone(recentRequests.map(({ bytes: _bytes, ...entry }) => entry)),
     resetStats,
     close: async () => {
       shutdown.abort();

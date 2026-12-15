@@ -21,18 +21,21 @@ node x-pack/solutions/security/packages/kbn-security-mock-llm-server/scripts/sta
 | `--latency-p95`    | same as p50                     | 95th percentile response time in milliseconds.                     |
 | `--error-rate`     | `0`                             | Share of requests, from 0 to 1, answered with a 429 or 500.        |
 | `--max-concurrent` | unlimited                       | Requests above this many in flight get a 429.                      |
+| `--max-body-mb`    | `50`                            | Request bodies larger than this get a 413.                         |
 | `--api-key`        | `MOCK_LLM_API_KEY`, else no key | Require `Authorization: Bearer <key>` or `api-key: <key>`.         |
 | `--seed`           | current time                    | Seed for repeatable answers and delays.                            |
 
 Delays follow a log-normal distribution fitted to the p50 and p95, which is the long-tailed shape
-real LLM response times have. Stop the server with Ctrl+C; it logs its final stats.
+real LLM response times have. A request whose client disconnects stops waiting and frees its slot,
+and the stats count tokens only for answers that were delivered. Stop the server with Ctrl+C; it
+logs its final stats.
 
 ### Routes
 
 - `POST /v1/chat/completions`, or any path ending in `/chat/completions`, streaming or not
 - `GET /_mock/stats`: request, error, tool and token counts, and the peak number of requests in flight
-- `GET /_mock/requests`: the last 10 completion requests and the answers planned for them, to see
-  what Kibana sent when a feature does not behave as expected
+- `GET /_mock/requests`: the last 10 completion requests, up to 5 MB of request bodies, and the
+  answers planned for them, to see what Kibana sent when a feature does not behave as expected
 - `POST /_mock/reset`: resets the stats and the recent requests
 - `GET /health`
 
@@ -57,6 +60,7 @@ complete build context. The container is configured through the environment:
 | `MOCK_LLM_LATENCY_P95`    | same      | 95th percentile response time in milliseconds.               |
 | `MOCK_LLM_ERROR_RATE`     | `0`       | Share of requests, from 0 to 1, answered with a 429 or 500.  |
 | `MOCK_LLM_MAX_CONCURRENT` | unlimited | Requests above this many in flight get a 429.                |
+| `MOCK_LLM_MAX_BODY_MB`    | `10`      | Request bodies larger than this get a 413.                   |
 | `MOCK_LLM_SEED`           | time      | Seed for repeatable answers and delays.                      |
 
 To deploy it, with the API key in a Secret Manager secret of the same project and a service
@@ -80,6 +84,9 @@ gcloud run deploy alertzero-mock-llm --project <project> --region us-central1 \
 - A single instance caps the cost, and keeps `/_mock/stats` and `MOCK_LLM_MAX_CONCURRENT`
   meaningful for the whole service. Node answers thousands of concurrent requests from one
   instance because the mock only waits. With no minimum instances it costs nothing while idle.
+- Memory, not CPU, limits the instance: each request in flight holds its body until it is
+  answered. If a run sends large prompts at high concurrency, lower `MOCK_LLM_MAX_CONCURRENT` or
+  raise `--memory` so that the bodies in flight fit.
 
 ## Point Kibana at it
 

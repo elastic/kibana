@@ -37,6 +37,7 @@ export const runCli = () =>
         1,
         100_000
       );
+      const maxBodyMb = readNumber(flagsReader.number('max-body-mb'), 'max-body-mb', 1, 100);
       const seed = flagsReader.number('seed');
       const apiKey = flagsReader.string('api-key') ?? process.env.MOCK_LLM_API_KEY;
 
@@ -50,6 +51,7 @@ export const runCli = () =>
         latency: { p50Ms, p95Ms },
         errorRate,
         maxConcurrent,
+        maxBodyBytes: maxBodyMb === undefined ? undefined : maxBodyMb * 1024 * 1024,
         apiKey,
         seed,
         log,
@@ -86,6 +88,7 @@ export const runCli = () =>
           'latency-p95',
           'error-rate',
           'max-concurrent',
+          'max-body-mb',
           'api-key',
           'seed',
         ],
@@ -96,6 +99,7 @@ export const runCli = () =>
           --latency-p95      95th percentile response time in milliseconds (default: same as p50)
           --error-rate       Share of requests, from 0 to 1, answered with a 429 or 500 (default 0)
           --max-concurrent   Answer requests above this many in flight with a 429 (default unlimited)
+          --max-body-mb      Answer request bodies larger than this many MB with a 413 (default 50)
           --api-key          Require this API key (default: MOCK_LLM_API_KEY, or no key)
           --seed             Seed for repeatable answers and delays
         `,

@@ -19,6 +19,7 @@ describe('readContainerConfig', () => {
       latency: { p50Ms: 0, p95Ms: 0 },
       errorRate: 0,
       maxConcurrent: undefined,
+      maxBodyBytes: 10 * 1024 * 1024,
       seed: undefined,
       apiKey: 'key',
     });
@@ -32,12 +33,14 @@ describe('readContainerConfig', () => {
         MOCK_LLM_LATENCY_P95: '8000',
         MOCK_LLM_ERROR_RATE: '0.05',
         MOCK_LLM_MAX_CONCURRENT: '200',
+        MOCK_LLM_MAX_BODY_MB: '4',
       })
     ).toMatchObject({
       port: 8080,
       latency: { p50Ms: 2000, p95Ms: 8000 },
       errorRate: 0.05,
       maxConcurrent: 200,
+      maxBodyBytes: 4 * 1024 * 1024,
     });
   });
 
