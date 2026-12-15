@@ -118,6 +118,22 @@ describe('readJoinDependencies', () => {
     }
   );
 
+  it('reports the reason of the weakest read, not of a milder one', async () => {
+    const { map } = fakeMap({
+      search: { coverage: 'partial', reason: 'stale' },
+      cart: { coverage: 'unavailable' },
+    });
+
+    const result = await readJoinDependencies({
+      map,
+      signal,
+      openEvents: [eventWith(member('search')), eventWith(member('cart'))],
+    });
+
+    expect(result?.coverage).toBe('unavailable');
+    expect(result).not.toHaveProperty('reason');
+  });
+
   it('reads nothing for a signal that is not about a service', async () => {
     const { map, asked } = fakeMap({});
 

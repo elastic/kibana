@@ -24,9 +24,10 @@ import type {
 } from '../../../common/join_candidates';
 import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { JOIN_SETTINGS } from '../../lib/triage/joins/constants';
-import { getLinkedNodes } from '../../lib/triage/joins/get_nodes';
 import { readJoinDependencies } from '../../lib/triage/joins/read_join_dependencies';
 import { scoreJoinCandidates } from '../../lib/triage/joins/score_join_candidates';
+import type { NodesByGroup } from './resolve_nodes';
+import { resolveNodes } from './resolve_nodes';
 
 /** The same relations with no window and no age limit, to tell "outside its window" from "no relation". */
 const UNLIMITED_SETTINGS: JoinSettings = {
@@ -42,9 +43,6 @@ const UNLIMITED_SETTINGS: JoinSettings = {
 
 const isBreachedInSource = (signal: DetectionSignal): boolean =>
   signal.status === 'breached' && Boolean(signal.data.source_id);
-
-/** The nodes of each signal by `group_hash`: its linked ids that the topology has. */
-type NodesByGroup = ReadonlyMap<string, string[]>;
 
 const toJoinSignal = (
   { data, group_hash: groupHash }: DetectionSignal,
@@ -118,9 +116,12 @@ const OUTCOME_ORDER: Record<JoinReplayOutcome['kind'], number> = {
 /**
  * A signal joins the events that exist when it is processed, so a stand-in whose bucket ends after
  * the signal's is not one; read as an event it would show 0 minutes apart and a false candidate.
+ * Two signals of one minute are ordered by series, so exactly one of them is the earlier.
  */
 const isNewerThan = ({ signal, other }: { signal: DetectionSignal; other: DetectionSignal }) =>
-  other.data.bucket_end > signal.data.bucket_end;
+  other.data.bucket_end === signal.data.bucket_end
+    ? other.group_hash > signal.group_hash
+    : other.data.bucket_end > signal.data.bucket_end;
 
 const replayJoinsOf = async ({
   signal,
@@ -191,48 +192,6 @@ const replayJoinsOf = async ({
     .map(({ standIn }) => standIn);
 
   return { topology: scoring.topology, stand_ins: standIns };
-};
-
-/**
- * A linked id is a feature id, not always a topology node name. An id is kept unless the topology
- * says it has no node of that name; an unreadable topology keeps every id.
- */
-const resolveNodes = async ({
-  signals,
-  dependencyMap,
-  logger,
-}: {
-  signals: DetectionSignal[];
-  dependencyMap: IDependencyMap;
-  logger: Logger;
-}): Promise<NodesByGroup> => {
-  const known = new Map<string, Promise<boolean>>();
-  const isInTopology = ({ node, sourceId }: { node: string; sourceId: string }) => {
-    const key = `${sourceId}\u0000${node}`;
-    const cached = known.get(key);
-    if (cached) {
-      return cached;
-    }
-    const read = dependencyMap
-      .edgesOf({ service: node, sourceId })
-      .then(({ in_topology: inTopology }) => inTopology !== false)
-      .catch((error) => {
-        logger.warn(`Could not look up "${node}" in the topology: ${getErrorMessage(error)}`);
-        return true;
-      });
-    known.set(key, read);
-    return read;
-  };
-
-  const entries = await Promise.all(
-    signals.map(async ({ group_hash: groupHash, data }): Promise<[string, string[]]> => {
-      const sourceId = data.source_id ?? '';
-      const linked = getLinkedNodes(data.details);
-      const kept = await Promise.all(linked.map((node) => isInTopology({ node, sourceId })));
-      return [groupHash, linked.filter((_, index) => kept[index])];
-    })
-  );
-  return new Map(entries);
 };
 
 /**

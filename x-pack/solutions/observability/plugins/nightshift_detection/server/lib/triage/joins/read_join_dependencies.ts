@@ -6,28 +6,21 @@
  */
 
 import type {
-  DependencyCoverage,
   DependencyEdge,
   DependencyEdges,
   IDependencyMap,
 } from '../../../../common/dependency_map';
 import type { JoinDependencies, JoinEvent, JoinSignal } from '../../../../common/join_candidates';
 import { joinKey } from '../../dependency_map/constants';
+import { getWeakestRead } from '../../dependency_map/get_weakest_read';
 import { getNodes } from './get_nodes';
-
-/** Higher is weaker. */
-const COVERAGE_WEAKNESS: Readonly<Record<DependencyCoverage, number>> = {
-  complete: 0,
-  partial: 1,
-  unavailable: 2,
-};
 
 /**
  * Reads what `scoreJoinCandidates` needs of the dependency map: the edges of the signal's nodes,
  * of the nodes of the open events' members in the signal's source, and of the signal's own
  * targets. The target reads are what make a shared target's fan-in real, so a hub such as a queue
- * looks as big as it is. `coverage` is the weakest of the reads, and `reason` is the first
- * non-complete read's, so one partial read never reads as `complete`. `in_topology` is whether any
+ * looks as big as it is. `coverage` and `reason` are the weakest read's, so one partial read never
+ * reads as `complete`. `in_topology` is whether any
  * of the signal's own nodes is in the topology. A signal that names no node reads nothing and
  * returns `undefined`.
  */
@@ -73,15 +66,15 @@ export const readJoinDependencies = async ({
   for (const edge of reads.flatMap((read) => read.edges)) {
     edges.set(joinKey(edge.kind, edge.source, edge.target), edge);
   }
-  const weakest = reads.reduce((worst, read) =>
-    COVERAGE_WEAKNESS[read.coverage] > COVERAGE_WEAKNESS[worst.coverage] ? read : worst
-  );
-  const reason = reads.find(({ coverage, reason: why }) => coverage !== 'complete' && why)?.reason;
+  const weakest = getWeakestRead(reads);
+  if (!weakest) {
+    return undefined;
+  }
 
   return {
     edges: [...edges.values()],
     coverage: weakest.coverage,
-    ...(reason ? { reason } : {}),
+    ...(weakest.reason ? { reason: weakest.reason } : {}),
     ...(inTopology !== undefined ? { in_topology: inTopology } : {}),
   };
 };

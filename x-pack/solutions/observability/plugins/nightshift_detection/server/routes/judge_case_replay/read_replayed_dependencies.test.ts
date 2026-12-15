@@ -38,7 +38,13 @@ describe('readReplayedDependencies', () => {
     const neighborhoodOf = jest.fn(
       async (_params: { service: string; sourceId: string; depth: number }) => GRAPH
     );
-    const dependencyMap = { edgesOf: jest.fn(), neighborhoodOf };
+    // `unknown-id` is a feature id that is no topology node.
+    const edgesOf = jest.fn(async ({ service }: { service: string; sourceId: string }) => ({
+      edges: [],
+      coverage: 'complete' as const,
+      in_topology: service !== 'unknown-id',
+    }));
+    const dependencyMap = { edgesOf, neighborhoodOf };
     const logger = loggingSystemMock.createLogger();
     return { dependencyMap, neighborhoodOf, logger };
   };
@@ -66,13 +72,13 @@ describe('readReplayedDependencies', () => {
     });
   });
 
-  it('reads one merged graph over the nodes a source signal links, once per edge', async () => {
+  it('reads one merged graph over the topology nodes a source signal links, once per edge', async () => {
     const { dependencyMap, neighborhoodOf, logger } = setup();
     neighborhoodOf.mockImplementation(async ({ service }) => ({
       ...GRAPH,
       root: service,
-      // The shared edge is in both graphs; `unknown-id` is no topology node.
-      in_topology: service !== 'unknown-id',
+      // The shared edge is in both graphs.
+      in_topology: true,
       coverage: service === 'cart' ? 'partial' : 'complete',
       ...(service === 'cart' ? { reason: 'stale' as const } : {}),
     }));
@@ -86,10 +92,11 @@ describe('readReplayedDependencies', () => {
 
     const [graph] = await readReplayedDependencies({ signals: [signal], dependencyMap, logger });
 
-    expect(neighborhoodOf).toHaveBeenCalledTimes(3);
+    // The id the topology lacks is not read, so the view agrees with join scoring.
+    expect(neighborhoodOf).toHaveBeenCalledTimes(2);
     expect(graph).toEqual(
       expect.objectContaining({
-        root: 'cart, checkout, unknown-id',
+        root: 'cart, checkout',
         edges: GRAPH.edges,
         coverage: 'partial',
         reason: 'stale',

@@ -9,7 +9,6 @@
 
 import type { Logger } from '@kbn/core/server';
 import type {
-  DependencyCoverage,
   DependencyGraph,
   DependencyGraphEdge,
   IDependencyMap,
@@ -17,24 +16,11 @@ import type {
 import type { DetectionSignal } from '../../../common/detection_signal';
 import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { joinKey } from '../../lib/dependency_map/constants';
-import { getLinkedNodes, getNodes } from '../../lib/triage/joins/get_nodes';
+import { getWeakestRead } from '../../lib/dependency_map/get_weakest_read';
+import { getNodes } from '../../lib/triage/joins/get_nodes';
+import { resolveNodes } from './resolve_nodes';
 
 const REPLAY_DEPENDENCY_DEPTH = 3;
-
-/** Higher is weaker. */
-const COVERAGE_WEAKNESS: Readonly<Record<DependencyCoverage, number>> = {
-  complete: 0,
-  partial: 1,
-  unavailable: 2,
-};
-
-/**
- * The topology nodes a signal is about: the knowledge indicator's linked feature ids its strategy
- * already keeps in `details`, else its entity when that is a `service`. An id that names no node of
- * the topology reads as `in_topology: false` and adds no edge.
- */
-const getSignalNodes = ({ entity, details }: DetectionSignal['data']): string[] =>
-  getNodes({ entity, nodes: getLinkedNodes(details) });
 
 /** One graph over the graphs of several services: edges once each, the weakest coverage. */
 const mergeGraphs = (graphs: DependencyGraph[]): DependencyGraph => {
@@ -45,9 +31,7 @@ const mergeGraphs = (graphs: DependencyGraph[]): DependencyGraph => {
   for (const edge of graphs.flatMap((graph) => graph.edges)) {
     edges.set(joinKey(edge.kind, edge.source, edge.target), edge);
   }
-  const weakest = graphs.reduce((worst, graph) =>
-    COVERAGE_WEAKNESS[graph.coverage] > COVERAGE_WEAKNESS[worst.coverage] ? graph : worst
-  );
+  const weakest = getWeakestRead(graphs) ?? graphs[0];
   const omitted = graphs.reduce((sum, graph) => sum + (graph.omitted_edges ?? 0), 0);
   return {
     root: graphs.map(({ root }) => root).join(', '),
@@ -72,11 +56,13 @@ export const readReplayedDependencies = async ({
   signals: DetectionSignal[];
   dependencyMap: IDependencyMap;
   logger: Logger;
-}): Promise<Array<DependencyGraph | undefined>> =>
-  Promise.all(
-    signals.map(async ({ data }) => {
+}): Promise<Array<DependencyGraph | undefined>> => {
+  // The same nodes join scoring uses: a linked id the topology lacks is no node.
+  const linked = await resolveNodes({ signals, dependencyMap, logger });
+  return Promise.all(
+    signals.map(async ({ data, group_hash: groupHash }) => {
       const { source_id: sourceId } = data;
-      const nodes = getSignalNodes(data);
+      const nodes = getNodes({ entity: data.entity, nodes: linked.get(groupHash) });
       if (!sourceId || nodes.length === 0) {
         return undefined;
       }
@@ -100,3 +86,4 @@ export const readReplayedDependencies = async ({
       return graphs.length > 0 ? mergeGraphs(graphs) : undefined;
     })
   );
+};

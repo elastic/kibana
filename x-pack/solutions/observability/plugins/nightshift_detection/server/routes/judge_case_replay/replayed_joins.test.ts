@@ -114,6 +114,25 @@ describe('replayJoins', () => {
     expect(newer.stand_ins.map(({ outcome }) => outcome.kind)).toEqual(['outside_window']);
   });
 
+  it('orders two signals of one minute, so only the later series sees the other as an event', async () => {
+    const signals = [
+      signalOf({ title: 'A checkout errors', service: 'checkout' }),
+      signalOf({ title: 'B payments errors', service: 'payments' }),
+    ];
+    const dependencyMap = mapOf({
+      checkout: { edges: [edge('checkout', 'payments')] },
+      payments: { edges: [edge('checkout', 'payments')] },
+    });
+
+    const [first, second] = await replayJoins({ signals, dependencyMap, logger });
+
+    if ('skipped' in first || 'skipped' in second) {
+      throw new Error('both signals should have been replayed');
+    }
+    expect(first.stand_ins[0].outcome.kind).toBe('newer');
+    expect(second.stand_ins[0].outcome).toMatchObject({ kind: 'candidate', minutes_apart: 0 });
+  });
+
   it('skips a signal that is not breached or has no source, and does not use it as an event', async () => {
     const signals = [
       signalOf({ title: 'Checkout errors', service: 'checkout' }),
