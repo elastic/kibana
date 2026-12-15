@@ -708,6 +708,19 @@ describe('EffortAndCostPanel', () => {
       );
     });
 
+    it('does not offer to set dreaming up when it cannot be set up for the AI index', () => {
+      const base = notSetUp();
+      renderPanel({
+        ...base,
+        knobs: { ...base.knobs, dreaming: { value: false, available: 'hidden' } },
+      });
+
+      expect(screen.getByTestId('contextRunSettingsBudgetRange')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsBudgetLocked')).toHaveTextContent(
+        'The budget applies to dreaming, which is not available for this AI index.'
+      );
+    });
+
     it('sends no request for a budget tried while locked', () => {
       renderPanel(notSetUp());
 

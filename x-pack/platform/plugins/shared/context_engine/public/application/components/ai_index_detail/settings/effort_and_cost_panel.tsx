@@ -586,20 +586,26 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
   // The budget sets how often dreaming and the automations that follow it run, so it waits for
   // dreaming to be on. A dreaming that is set up but off can still be turned on from here.
   const budgetLocked = !draft.knobs.dreaming;
+  const dreamingAvailability = runSettings.knobs.dreaming.available;
   const lockedHint =
-    runSettings.knobs.dreaming.available === 'available'
+    dreamingAvailability === 'available'
       ? i18n.translate('xpack.contextEngine.runSettings.budget.lockedOff', {
           defaultMessage: 'Dreaming is off. Turn it on, under Custom, to change the budget.',
         })
-      : i18n.translate('xpack.contextEngine.runSettings.budget.lockedNotSetUp', {
-          defaultMessage:
-            'Set up dreaming to change the budget. Saving the first dreaming setup stores {tier}.',
-          values: {
-            tier: tierLabels[
-              draft.budget === 'custom' ? (draft.basedOn ?? 'normal') : draft.budget
-            ],
-          },
-        });
+      : dreamingAvailability === 'hidden'
+        ? i18n.translate('xpack.contextEngine.runSettings.budget.lockedUnavailable', {
+            defaultMessage:
+              'The budget applies to dreaming, which is not available for this AI index.',
+          })
+        : i18n.translate('xpack.contextEngine.runSettings.budget.lockedNotSetUp', {
+            defaultMessage:
+              'Set up dreaming to change the budget. Saving the first dreaming setup stores {tier}.',
+            values: {
+              tier: tierLabels[
+                draft.budget === 'custom' ? (draft.basedOn ?? 'normal') : draft.budget
+              ],
+            },
+          });
 
   return (
     <EuiPanel hasBorder paddingSize="l" data-test-subj="contextAiIndexEffortAndCostPanel">
