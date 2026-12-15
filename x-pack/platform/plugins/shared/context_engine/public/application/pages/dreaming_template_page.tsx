@@ -39,10 +39,7 @@ import { useApplyDreamingTemplate } from '../hooks/use_apply_dreaming_template';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
 import { useMemoryEnabled } from '../hooks/use_memory_enabled';
 import { useNavigation } from '../hooks/use_navigation';
-import {
-  ContextEngineSubPageHeader,
-  contextEngineBackDestinationLabel,
-} from '../layout/context_engine_page_header';
+import { ContextEngineSubPageHeader } from '../layout/context_engine_page_header';
 import {
   ContextEnginePageSection,
   ContextEnginePageTemplate,
@@ -119,7 +116,7 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
   return (
     <ContextEnginePageTemplate data-test-subj="contextDreamingTemplatePage">
       <ContextEngineSubPageHeader
-        backDestinationLabel={contextEngineBackDestinationLabel}
+        backDestinationLabel={aiIndexId}
         backHref={createContextEngineUrl(detailPath)}
         onBackClick={(event) => {
           event.preventDefault();

@@ -19,5 +19,5 @@ export const RootRedirect: React.FC = () => {
     return <RedirectLoading data-test-subj="agentBuilderRootRedirectLoading" />;
   }
 
-  return <Redirect to={appPaths.agent.root({ agentId: lastAgentId })} />;
+  return <Redirect to={appPaths.agent.conversations.new({ agentId: lastAgentId })} />;
 };

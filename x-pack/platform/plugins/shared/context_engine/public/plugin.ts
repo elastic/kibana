@@ -35,11 +35,7 @@ const APP_TITLE = i18n.translate('xpack.contextEngine.app.title', {
   defaultMessage: 'Context',
 });
 
-const VISIBLE_LOCATIONS: readonly AppDeepLinkLocations[] = [
-  'classicSideNav',
-  'projectSideNav',
-  'globalSearch',
-];
+const VISIBLE_LOCATIONS: readonly AppDeepLinkLocations[] = ['globalSearch'];
 
 export class ContextEnginePlugin implements Plugin<
   ContextEnginePluginSetup,

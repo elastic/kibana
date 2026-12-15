@@ -47,6 +47,7 @@
     "@kbn/deeplinks-management",
     "@kbn/react-query",
     "@kbn/deeplinks-workflows",
+    "@kbn/deeplinks-agent-builder",
     "@kbn/features-plugin",
     "@kbn/navigation-plugin",
     "@kbn/kibana-utils-common",

@@ -135,6 +135,7 @@
     "@kbn/agent-builder-sml-plugin",
     "@kbn/shared-ux-ai-components",
     "@kbn/app-header",
+    "@kbn/deeplinks-context-engine",
     "@kbn/fs",
     "@kbn/react-hooks",
     "@kbn/search-inference-endpoints",

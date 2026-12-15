@@ -153,6 +153,7 @@
     "@kbn/ai-assistant-common",
     "@kbn/management-settings-ids",
     "@kbn/deeplinks-workflows",
+    "@kbn/deeplinks-agent-builder",
     "@kbn/deeplinks-evals",
     "@kbn/observability-agent-builder-plugin",
     "@kbn/kql",

@@ -54,8 +54,8 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
   }, [isAgentsFetched, agentIdFromUrl, validateAgentId, setStoredAgentId]);
 
   const getNavigationPath = useCallback(
-    (newAgentId: string) => getPathWithSwitchedAgent(location.pathname, newAgentId),
-    [location.pathname]
+    (newAgentId: string) => getPathWithSwitchedAgent(newAgentId),
+    []
   );
 
   const sidebarStyles = css`

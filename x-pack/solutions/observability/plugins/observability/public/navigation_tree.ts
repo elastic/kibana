@@ -16,6 +16,7 @@ import { combineLatest, map, of } from 'rxjs';
 import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
 import { getWorkflowsNavPanel } from '@kbn/deeplinks-workflows';
+import { getIsArcNavActive } from '@kbn/deeplinks-agent-builder';
 import { EVALS_APP_ID } from '@kbn/deeplinks-evals';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import type { Location } from 'history';
@@ -301,6 +302,7 @@ function createNavTree({
             {
               link: 'agent_builder' as const,
               icon: 'productAgent',
+              getIsActive: getIsArcNavActive,
             },
           ]),
       {

@@ -10,15 +10,10 @@ import { matchPath } from 'react-router-dom';
 import { i18n } from '@kbn/i18n';
 
 import { AgentBuilderConnectorsPage } from './pages/connectors';
-import { AgentBuilderAgentConnectorsPage } from './pages/agent_connectors';
 import { AgentBuilderConversationsPage } from './pages/conversations';
 import { AgentBuilderAgentsPage } from './pages/agents';
 import { AgentBuilderAgentsCreate } from './pages/agent_create';
 import { AgentBuilderAgentsEdit } from './pages/agent_edit';
-import { AgentBuilderAgentOverviewPage } from './pages/agent_overview';
-import { AgentBuilderAgentSkillsPage } from './pages/agent_skills';
-import { AgentBuilderAgentPluginsPage } from './pages/agent_plugins';
-import { AgentBuilderAgentToolsPage } from './pages/agent_tools';
 import { AgentBuilderToolsPage } from './pages/tools';
 import { AgentBuilderToolCreatePage } from './pages/tool_create';
 import { AgentBuilderToolDetailsPage } from './pages/tool_details';
@@ -58,12 +53,18 @@ export interface RouteDefinition {
   requiresUIAM?: boolean;
   navLabel?: string;
   navIcon?: string;
+  /** Title shown in the header of a page below one of the list tabs. */
+  headerTitle?: string;
+  /** Fixed parent the header back arrow of a page below one of the list tabs returns to. */
+  back?: RouteBackTarget;
+}
+
+export interface RouteBackTarget {
+  path: string;
+  label: string;
 }
 
 const navLabels = {
-  overview: i18n.translate('xpack.agentBuilder.routeConfig.overview', {
-    defaultMessage: 'Overview',
-  }),
   skills: i18n.translate('xpack.agentBuilder.routeConfig.skills', {
     defaultMessage: 'Skills',
   }),
@@ -79,7 +80,51 @@ const navLabels = {
   agents: i18n.translate('xpack.agentBuilder.routeConfig.agents', {
     defaultMessage: 'Agents',
   }),
+  mcpClients: i18n.translate('xpack.agentBuilder.routeConfig.mcpClients', {
+    defaultMessage: 'MCP clients',
+  }),
 };
+
+const headerTitles = {
+  agent: i18n.translate('xpack.agentBuilder.routeConfig.header.agent', {
+    defaultMessage: 'Agent',
+  }),
+  newAgent: i18n.translate('xpack.agentBuilder.routeConfig.header.newAgent', {
+    defaultMessage: 'New agent',
+  }),
+  skill: i18n.translate('xpack.agentBuilder.routeConfig.header.skill', {
+    defaultMessage: 'Skill',
+  }),
+  newSkill: i18n.translate('xpack.agentBuilder.routeConfig.header.newSkill', {
+    defaultMessage: 'New skill',
+  }),
+  plugin: i18n.translate('xpack.agentBuilder.routeConfig.header.plugin', {
+    defaultMessage: 'Plugin',
+  }),
+  tool: i18n.translate('xpack.agentBuilder.routeConfig.header.tool', {
+    defaultMessage: 'Tool',
+  }),
+  newTool: i18n.translate('xpack.agentBuilder.routeConfig.header.newTool', {
+    defaultMessage: 'New tool',
+  }),
+  bulkImportMcp: i18n.translate('xpack.agentBuilder.routeConfig.header.bulkImportMcp', {
+    defaultMessage: 'Bulk import MCP tools',
+  }),
+  mcpClient: i18n.translate('xpack.agentBuilder.routeConfig.header.mcpClient', {
+    defaultMessage: 'MCP client',
+  }),
+  newMcpClient: i18n.translate('xpack.agentBuilder.routeConfig.header.newMcpClient', {
+    defaultMessage: 'New MCP client',
+  }),
+};
+
+const backTargets = {
+  agents: { path: appPaths.manage.agents, label: navLabels.agents },
+  skills: { path: appPaths.manage.skills, label: navLabels.skills },
+  plugins: { path: appPaths.manage.plugins, label: navLabels.plugins },
+  tools: { path: appPaths.manage.tools, label: navLabels.tools },
+  mcpClients: { path: appPaths.manage.mcpClients, label: navLabels.mcpClients },
+} satisfies Record<string, RouteBackTarget>;
 
 // Routes ordered from most specific to least specific for correct matching
 export const agentRoutes: RouteDefinition[] = [
@@ -89,92 +134,57 @@ export const agentRoutes: RouteDefinition[] = [
     sidebarView: 'conversation',
     element: <AgentBuilderConversationsPage />,
   },
-  {
-    path: '/agents/:agentId/overview',
-    viewId: agentBuilderViewIds.agentOverview,
-    sidebarView: 'conversation',
-    navLabel: navLabels.overview,
-    element: <AgentBuilderAgentOverviewPage />,
-  },
-  {
-    path: '/agents/:agentId/skills',
-    viewId: agentBuilderViewIds.agentSkills,
-    sidebarView: 'conversation',
-    navLabel: navLabels.skills,
-    element: <AgentBuilderAgentSkillsPage />,
-  },
-  {
-    path: '/agents/:agentId/plugins',
-    viewId: agentBuilderViewIds.agentPlugins,
-    sidebarView: 'conversation',
-    isExperimental: true,
-    navLabel: navLabels.plugins,
-    element: <AgentBuilderAgentPluginsPage />,
-  },
-  {
-    path: '/agents/:agentId/connectors',
-    viewId: agentBuilderViewIds.agentConnectors,
-    sidebarView: 'conversation',
-    navLabel: navLabels.connectors,
-    element: <AgentBuilderAgentConnectorsPage />,
-  },
-  {
-    path: '/agents/:agentId/tools',
-    viewId: agentBuilderViewIds.agentTools,
-    sidebarView: 'conversation',
-    navLabel: navLabels.tools,
-    element: <AgentBuilderAgentToolsPage />,
-  },
-  // Catch-all for agent root - must be last
-  {
-    path: '/agents/:agentId',
-    viewId: agentBuilderViewIds.agentRoot,
-    sidebarView: 'conversation',
-    element: <AgentBuilderConversationsPage />,
-  },
 ];
 
 export const manageRoutes: RouteDefinition[] = [
   {
-    path: '/manage/agents',
+    path: '/agents',
     viewId: agentBuilderViewIds.manageAgents,
     sidebarView: 'manage',
     navLabel: navLabels.agents,
     element: <AgentBuilderAgentsPage />,
   },
   {
-    path: '/manage/agents/new',
+    path: '/agents/new',
     viewId: agentBuilderViewIds.manageAgentCreate,
     sidebarView: 'manage',
+    headerTitle: headerTitles.newAgent,
+    back: backTargets.agents,
     element: <AgentBuilderAgentsCreate />,
   },
   {
-    path: '/manage/agents/:agentId',
+    path: '/agents/:agentId',
     viewId: agentBuilderViewIds.manageAgentEdit,
     sidebarView: 'manage',
+    headerTitle: headerTitles.agent,
+    back: backTargets.agents,
     element: <AgentBuilderAgentsEdit />,
   },
   {
-    path: '/manage/skills',
+    path: '/skills',
     viewId: agentBuilderViewIds.manageSkills,
     sidebarView: 'manage',
     navLabel: navLabels.skills,
     element: <AgentBuilderSkillsPage />,
   },
   {
-    path: '/manage/skills/new',
+    path: '/skills/new',
     viewId: agentBuilderViewIds.manageSkillCreate,
     sidebarView: 'manage',
+    headerTitle: headerTitles.newSkill,
+    back: backTargets.skills,
     element: <AgentBuilderSkillCreatePage />,
   },
   {
-    path: '/manage/skills/:skillId',
+    path: '/skills/:skillId',
     viewId: agentBuilderViewIds.manageSkillDetails,
     sidebarView: 'manage',
+    headerTitle: headerTitles.skill,
+    back: backTargets.skills,
     element: <AgentBuilderSkillDetailsPage />,
   },
   {
-    path: '/manage/plugins',
+    path: '/plugins',
     viewId: agentBuilderViewIds.managePlugins,
     sidebarView: 'manage',
     isExperimental: true,
@@ -182,63 +192,77 @@ export const manageRoutes: RouteDefinition[] = [
     element: <AgentBuilderPluginsPage />,
   },
   {
-    path: '/manage/plugins/:pluginId',
+    path: '/plugins/:pluginId',
     viewId: agentBuilderViewIds.managePluginDetails,
     sidebarView: 'manage',
     isExperimental: true,
+    headerTitle: headerTitles.plugin,
+    back: backTargets.plugins,
     element: <AgentBuilderPluginDetailsPage />,
   },
   {
-    path: '/manage/connectors',
+    path: '/connectors',
     viewId: agentBuilderViewIds.manageConnectors,
     sidebarView: 'manage',
     navLabel: navLabels.connectors,
     element: <AgentBuilderConnectorsPage />,
   },
   {
-    path: '/manage/tools',
+    path: '/tools',
     viewId: agentBuilderViewIds.manageTools,
     sidebarView: 'manage',
     navLabel: navLabels.tools,
     element: <AgentBuilderToolsPage />,
   },
   {
-    path: '/manage/tools/new',
+    path: '/tools/new',
     viewId: agentBuilderViewIds.manageToolCreate,
     sidebarView: 'manage',
+    headerTitle: headerTitles.newTool,
+    back: backTargets.tools,
     element: <AgentBuilderToolCreatePage />,
   },
   {
-    path: '/manage/tools/bulk_import_mcp',
+    path: '/tools/bulk_import_mcp',
     viewId: agentBuilderViewIds.manageToolBulkImportMcp,
     sidebarView: 'manage',
+    headerTitle: headerTitles.bulkImportMcp,
+    back: backTargets.tools,
     element: <AgentBuilderBulkImportMcpToolsPage />,
   },
   {
-    path: '/manage/tools/mcp_clients/new',
+    path: '/tools/mcp_clients/new',
     viewId: agentBuilderViewIds.manageMcpClientCreate,
     sidebarView: 'manage',
     requiresUIAM: true,
+    headerTitle: headerTitles.newMcpClient,
+    back: backTargets.mcpClients,
     element: <AgentBuilderMcpClientCreatePage />,
   },
   {
-    path: '/manage/tools/mcp_clients/:clientId',
+    path: '/tools/mcp_clients/:clientId',
     viewId: agentBuilderViewIds.manageMcpClientEdit,
     sidebarView: 'manage',
     requiresUIAM: true,
+    headerTitle: headerTitles.mcpClient,
+    back: backTargets.mcpClients,
     element: <AgentBuilderMcpClientEditPage />,
   },
   {
-    path: '/manage/tools/mcp_clients',
+    path: '/tools/mcp_clients',
     viewId: agentBuilderViewIds.manageMcpClients,
     sidebarView: 'manage',
     requiresUIAM: true,
+    headerTitle: navLabels.mcpClients,
+    back: backTargets.tools,
     element: <AgentBuilderMcpClientsPage />,
   },
   {
-    path: '/manage/tools/:toolId',
+    path: '/tools/:toolId',
     viewId: agentBuilderViewIds.manageToolDetails,
     sidebarView: 'manage',
+    headerTitle: headerTitles.tool,
+    back: backTargets.tools,
     element: <AgentBuilderToolDetailsPage />,
   },
 ];
@@ -254,15 +278,22 @@ export const getSidebarViewForRoute = (pathname: string): SidebarView => {
   return 'conversation';
 };
 
+export const getRouteForPathname = (
+  pathname: string,
+  enabledRoutes: RouteDefinition[]
+): RouteDefinition | undefined =>
+  enabledRoutes.find((route) => matchPath(pathname, { path: route.path, exact: true }));
+
 export const getViewIdForPathname = (
   pathname: string,
   enabledRoutes: RouteDefinition[]
-): string | undefined =>
-  enabledRoutes.find((route) => matchPath(pathname, { path: route.path, exact: true }))?.viewId;
+): string | undefined => getRouteForPathname(pathname, enabledRoutes)?.viewId;
+
+const RESERVED_AGENT_PATH_SEGMENT = 'new';
 
 export const getAgentIdFromPath = (pathname: string): string | undefined => {
   const match = pathname.match(/^\/agents\/([^/]+)/);
-  return match ? match[1] : undefined;
+  return match && match[1] !== RESERVED_AGENT_PATH_SEGMENT ? match[1] : undefined;
 };
 
 export const getConversationIdFromPath = (pathname: string): string | undefined => {
@@ -270,32 +301,15 @@ export const getConversationIdFromPath = (pathname: string): string | undefined 
   return match ? match[1] : undefined;
 };
 
-export const getPathWithSwitchedAgent = (pathname: string, newAgentId: string): string => {
-  const currentAgentId = getAgentIdFromPath(pathname);
-  if (!currentAgentId) {
-    return appPaths.agent.root({ agentId: newAgentId });
-  }
-
-  if (getConversationIdFromPath(pathname)) {
-    return appPaths.agent.conversations.new({ agentId: newAgentId });
-  }
-
-  const agentBase = `/agents/${currentAgentId}`;
-  if (pathname === agentBase || pathname === `${agentBase}/`) {
-    return appPaths.agent.root({ agentId: newAgentId });
-  }
-
-  if (pathname.startsWith(`${agentBase}/`)) {
-    return `/agents/${newAgentId}${pathname.slice(agentBase.length)}`;
-  }
-
-  return appPaths.agent.root({ agentId: newAgentId });
-};
+export const getPathWithSwitchedAgent = (newAgentId: string): string =>
+  appPaths.agent.conversations.new({ agentId: newAgentId });
 
 export interface SidebarNavItem {
   label: string;
   path: string;
   icon?: string;
+  /** Set for a link that leaves this app. The item then renders as a plain anchor to this URL. */
+  href?: string;
 }
 
 const isRouteEnabled = (route: RouteDefinition, config: RouteAccessConfig): boolean => {
@@ -308,19 +322,6 @@ const isRouteEnabled = (route: RouteDefinition, config: RouteAccessConfig): bool
 
 export const getEnabledRoutes = (config: RouteAccessConfig): RouteDefinition[] => {
   return allRoutes.filter((route) => isRouteEnabled(route, config));
-};
-
-export const getAgentSettingsNavItems = (
-  agentId: string,
-  config: RouteAccessConfig
-): SidebarNavItem[] => {
-  return agentRoutes
-    .filter((route) => route.navLabel && isRouteEnabled(route, config))
-    .map((route) => ({
-      label: route.navLabel ?? '',
-      path: route.path.replace(':agentId', agentId),
-      icon: route.navIcon,
-    }));
 };
 
 export const getManageNavItems = (config: RouteAccessConfig): SidebarNavItem[] => {

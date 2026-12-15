@@ -149,7 +149,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({
               color="text"
               css={headingColorStyles}
               onClick={() => {
-                history.push(appPaths.agent.root({ agentId: getLastAgentId() }));
+                history.push(appPaths.agent.conversations.new({ agentId: getLastAgentId() }));
               }}
               {...getEbtProps({
                 element: AGENT_BUILDER_UI_EBT.element.sidebar,

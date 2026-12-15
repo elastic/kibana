@@ -15,6 +15,7 @@ import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { DATA_MANAGEMENT_NAV_ID } from '@kbn/deeplinks-management';
 import { getWorkflowsNavPanel } from '@kbn/deeplinks-workflows';
+import { getIsArcNavActive } from '@kbn/deeplinks-agent-builder';
 import { EVALS_APP_ID } from '@kbn/deeplinks-evals';
 import {
   getAlertsNavPanel,
@@ -289,6 +290,7 @@ export const createNavigationTree = ({
         {
           link: 'agent_builder',
           icon: 'productAgent',
+          getIsActive: getIsArcNavActive,
         },
         !showAiAssistant
       ),
