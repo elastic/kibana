@@ -11,6 +11,12 @@ import type { MapsXPackConfig } from './config';
 import { configSchema } from './config';
 
 export type { StoredMapAttributes } from './saved_objects/types';
+export type { MapsServerSetup } from './types';
+export type {
+  RegisteredSourceLayerType,
+  SourceRegistryEntry,
+} from '../common/content_management/source_registry';
+export type { MaybeLegacyCamelCased } from '../common/content_management/types';
 
 export type {
   AdhocDataView,

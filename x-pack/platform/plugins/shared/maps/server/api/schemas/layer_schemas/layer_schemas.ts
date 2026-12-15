@@ -8,6 +8,7 @@
 import { z, lazySchema } from '@kbn/zod';
 import { querySchema } from '@kbn/es-query-server';
 import { LAYER_TYPE } from '../../../../common';
+import { getSourceByType } from '../../../../common/content_management/source_registry';
 import { zoomSchema } from '../zoom_schema';
 import {
   EMSFileSourceSchema,
@@ -26,6 +27,36 @@ import {
   ESPewPewSourceSchema,
 } from '../source_schemas/es_agg_source_schemas';
 import { ESQLSourceSchema, ESSearchSourceSchema } from '../source_schemas/es_source_schemas';
+
+/**
+ * Validates sources from the source registry.
+ * Sources that are not registered are not validated, they are stored as provided.
+ */
+function validateRegisteredSource(
+  layer: { type: string; sourceDescriptor: { type: string } },
+  addIssue: (message: string, path: Array<string | number>) => void
+) {
+  const entry = getSourceByType(layer.sourceDescriptor.type);
+  if (!entry) return;
+
+  if (!(entry.layerTypes as string[]).includes(layer.type)) {
+    addIssue(`Source type ${entry.type} is not supported by layer type ${layer.type}`, [
+      'sourceDescriptor',
+      'type',
+    ]);
+    return;
+  }
+
+  const result = entry.schema.safeParse(layer.sourceDescriptor);
+  if (!result.success) {
+    result.error.issues.forEach((issue: { message: string; path: PropertyKey[] }) =>
+      addIssue(issue.message, [
+        'sourceDescriptor',
+        ...issue.path.filter((key): key is string | number => typeof key !== 'symbol'),
+      ])
+    );
+  }
+}
 
 export const attributionSchema = lazySchema(() =>
   z
@@ -124,6 +155,11 @@ export const rasterLayerSchema = lazySchema(() =>
       type: z.literal(LAYER_TYPE.RASTER_TILE),
     })
     .strict()
+    .superRefine((layer, ctx) =>
+      validateRegisteredSource(layer, (message, path) =>
+        ctx.addIssue({ code: 'custom', message, path })
+      )
+    )
 );
 
 export const joinSchema = lazySchema(() =>
@@ -165,6 +201,11 @@ export const vectorLayerSchema = lazySchema(() =>
       ]),
     })
     .strict()
+    .superRefine((layer, ctx) =>
+      validateRegisteredSource(layer, (message, path) =>
+        ctx.addIssue({ code: 'custom', message, path })
+      )
+    )
 );
 
 export const layersSchema = lazySchema(() =>

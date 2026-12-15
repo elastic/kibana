@@ -7,6 +7,7 @@
     "public/**/*.ts",
     "public/**/*.tsx",
     "common/**/*.ts",
+    "server/**/*.ts",
     "../../../typings/**/*",
   ],
   "kbn_references": [
@@ -15,6 +16,7 @@
     "@kbn/developer-examples-plugin",
     "@kbn/data-plugin",
     "@kbn/ui-callout",
+    "@kbn/zod",
   ],
   "exclude": [
     "target/**/*",

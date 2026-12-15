@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { registerMapExtension } from './lib/register_map_extension';
 import { i18n } from '@kbn/i18n';
 import type {
   CoreSetup,
@@ -131,6 +132,10 @@ export class MlServerPlugin implements Plugin<
     this.home = plugins.home;
     this.cases = plugins.cases;
     this.serverless.cpsEnabled = plugins.cps?.getCpsEnabled() ?? false;
+
+    if (plugins.maps) {
+      registerMapExtension(plugins.maps);
+    }
     const { admin, reservedAdmin, manageKibanaSavedObjects, user, apmUser } = getPluginPrivileges();
 
     plugins.features.registerKibanaFeature({

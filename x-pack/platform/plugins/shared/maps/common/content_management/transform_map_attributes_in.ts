@@ -13,10 +13,23 @@ import type { MapAttributes, StoredMapAttributes } from '../../server';
 import { extractReferences } from '../migrations/references';
 import { convertSnakeCasedKeysToCamelCase } from './convert_snake_cased_keys_to_camel_case';
 import { isMapsOwnedSource } from './is_maps_owned_source';
+import { getSourceByType } from './source_registry';
 import { mapStateKeys, uiStateKeys } from './stored_map_attributes';
 
 // Query state contains Elasticsearch DSL. Keys must be persisted as provided.
 const SKIP_CAMEL_CASE_KEYS = ['query', 'whereQuery'];
+
+function convertSourceToStored(source: unknown) {
+  if (isMapsOwnedSource(source)) {
+    return convertSnakeCasedKeysToCamelCase(source, SKIP_CAMEL_CASE_KEYS);
+  }
+  const registeredSource = getSourceByType((source as { type?: unknown } | null)?.type);
+  if (registeredSource?.transformIn) {
+    return registeredSource.transformIn(source);
+  }
+  // Sources not owned by maps are stored as provided.
+  return source;
+}
 
 function convertLayerToCamelCase(layer: unknown) {
   const { sourceDescriptor, joins, ...rest } = layer as Record<string, any>;
@@ -24,11 +37,8 @@ function convertLayerToCamelCase(layer: unknown) {
     rest,
     SKIP_CAMEL_CASE_KEYS
   );
-  // Sources not owned by maps are stored as provided.
   if (sourceDescriptor !== undefined) {
-    converted.sourceDescriptor = isMapsOwnedSource(sourceDescriptor)
-      ? convertSnakeCasedKeysToCamelCase(sourceDescriptor, SKIP_CAMEL_CASE_KEYS)
-      : sourceDescriptor;
+    converted.sourceDescriptor = convertSourceToStored(sourceDescriptor);
   }
   if (Array.isArray(joins)) {
     converted.joins = joins.map((join) =>

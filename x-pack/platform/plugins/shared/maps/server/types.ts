@@ -16,6 +16,9 @@ import type {
   PluginStart as DataPluginStart,
 } from '@kbn/data-plugin/server';
 import type { CustomIntegrationsPluginSetup } from '@kbn/custom-integrations-plugin/server';
+import type { Observable } from 'rxjs';
+import type { MapsXPackConfig } from './config';
+import type { SourceRegistryEntry } from '../common/content_management/source_registry';
 
 export interface SetupDeps {
   data: DataPluginSetup;
@@ -30,4 +33,15 @@ export interface SetupDeps {
 
 export interface StartDeps {
   data: DataPluginStart;
+}
+
+export interface MapsServerSetup {
+  config: Observable<MapsXPackConfig>;
+  /**
+   * Register a layer source. Register the same source type in the public maps plugin setup.
+   * Must be called during plugin setup.
+   */
+  registerSource<TSourceDescriptor extends object>(
+    entry: SourceRegistryEntry<TSourceDescriptor>
+  ): void;
 }

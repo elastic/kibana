@@ -7,6 +7,7 @@
 
 import { SOURCE_TYPES } from '../constants';
 import type { MaybeLegacyCamelCased } from './types';
+import { getSourceByType } from './source_registry';
 import type {
   AbstractESAggSourceDescriptor,
   AbstractESJoinSourceDescriptor,
@@ -33,7 +34,8 @@ import type {
  * Each key is read from its snake_case spelling first and its camelCase spelling second.
  * Output only contains the keys defined in the source schema, in snake_case.
  * Any other keys in the source are dropped.
- * Sources not owned by maps are returned as provided.
+ * Sources registered in the source registry are converted by the registered transformOut, if provided.
+ * Sources not owned by maps are otherwise returned as provided.
  */
 export function transformSourceOut(
   source: { type: string; [key: string]: unknown } | undefined
@@ -73,9 +75,13 @@ export function transformSourceOut(
       );
     case SOURCE_TYPES.ES_TERM_SOURCE:
       return transformESTermSourceOut(source as MaybeLegacyCamelCased<ESTermSourceDescriptor>);
-    default:
+    default: {
       // sources from source registry
-      return source as SourceDescriptor | undefined;
+      const registeredSource = getSourceByType(source?.type);
+      return (registeredSource?.transformOut ? registeredSource.transformOut(source!) : source) as
+        | SourceDescriptor
+        | undefined;
+    }
   }
 }
 

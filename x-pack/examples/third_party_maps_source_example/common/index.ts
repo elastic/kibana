@@ -7,3 +7,5 @@
 
 export const PLUGIN_ID = 'mapsCustomRasterSource';
 export const PLUGIN_NAME = 'Third party maps source example';
+
+export const CUSTOM_RASTER_SOURCE_TYPE = 'CUSTOM_RASTER';

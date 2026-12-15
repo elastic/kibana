@@ -7,7 +7,7 @@
   "visibility": "private",
   "plugin": {
     "id": "mapsCustomRasterSource",
-    "server": false,
+    "server": true,
     "browser": true,
     "configPath": [
       "third_party_maps_source_example"

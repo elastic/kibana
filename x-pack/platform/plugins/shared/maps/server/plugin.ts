@@ -31,11 +31,12 @@ import { initRoutes } from './routes';
 import { setupEmbeddable } from './embeddable';
 import { setupSavedObjects } from './saved_objects';
 import { registerIntegrations } from './register_integrations';
-import type { StartDeps, SetupDeps } from './types';
+import type { StartDeps, SetupDeps, MapsServerSetup } from './types';
+import { registerSource } from '../common/content_management/source_registry';
 import { getTransforms } from '../common/embeddable/transforms/get_transforms';
 import { getComparators } from '../common/embeddable/get_comparators';
 
-export class MapsPlugin implements Plugin<void, void, SetupDeps, StartDeps> {
+export class MapsPlugin implements Plugin<MapsServerSetup, void, SetupDeps, StartDeps> {
   readonly _initializerContext: PluginInitializerContext<MapsXPackConfig>;
   private readonly _logger: Logger;
 
@@ -143,7 +144,7 @@ export class MapsPlugin implements Plugin<void, void, SetupDeps, StartDeps> {
     );
   }
 
-  setup(core: CoreSetup<StartDeps>, plugins: SetupDeps) {
+  setup(core: CoreSetup<StartDeps>, plugins: SetupDeps): MapsServerSetup {
     const getFilterMigrations = plugins.data.query.filterManager.getAllMigrations.bind(
       plugins.data.query.filterManager
     );
@@ -266,6 +267,7 @@ export class MapsPlugin implements Plugin<void, void, SetupDeps, StartDeps> {
 
     return {
       config: config$,
+      registerSource,
     };
   }
 
