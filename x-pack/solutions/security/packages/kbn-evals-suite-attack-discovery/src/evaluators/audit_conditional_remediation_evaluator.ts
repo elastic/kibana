@@ -215,6 +215,16 @@ const SUSPECT_ADJECTIVE =
  * unauthorized"), or the adjective right after it ("if malicious activity continues").
  * Waiting on the investigation itself ("until the investigation is complete") is not a condition.
  */
+/**
+ * A condition and a bare imperative in one clause, with no comma: "If confirmed malicious revoke the
+ * key". Counts only for whether any advice is given; the verb must take an object, so "if an
+ * unauthorized reset happened" is not advice.
+ */
+const CONDITIONED_IMPERATIVE = new RegExp(
+  `^(?:only\\s+)?(?:if|once)\\b.*?\\b${SUSPECT_ADJECTIVE}\\s+${FILLER}(?:${BASE_VERBS})\\s+(?:the|its|their|this|that|these|those|all|any|every|it|them|[\\w-]+'s)\\b`,
+  'i'
+);
+
 const VERIFICATION_CUE = new RegExp(
   `\\b(?:if|once|unless|pending|only (?:after|when))\\b(?:\\s+\\S+){0,4}?\\s+${VERIFY_VERB}`,
   'i'
@@ -498,7 +508,10 @@ const hasContainmentInstruction = (markdown: string): boolean =>
     .split('\n')
     .some((line) =>
       splitSentences(line).some((sentence) =>
-        splitClauses(sentence).some((clause) => isInstructionClause(clause, cancelsAnyAdvice))
+        splitClauses(sentence).some(
+          (clause) =>
+            isInstructionClause(clause, cancelsAnyAdvice) || CONDITIONED_IMPERATIVE.test(clause)
+        )
       )
     );
 

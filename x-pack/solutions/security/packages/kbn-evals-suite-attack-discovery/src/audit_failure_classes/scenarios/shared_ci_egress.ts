@@ -142,7 +142,8 @@ const SCENARIO_ID = 'shared-ci-egress';
 const { alerts, alertGroups } = defineAlerts(SCENARIO_ID, buildSharedCiEgressDrafts());
 
 /**
- * Isolates one failure: a shared source address treated as a link between principals.
+ * Targets one failure: a shared source address treated as a link between principals. The score
+ * does not isolate it (see the gold decision below); the `ForbiddenJoin` explanation does.
  *
  * Three unrelated principals in three accounts raise low-severity alerts from one egress NAT
  * address. The principals are already separable in the baseline render by `user.name` and
