@@ -51,7 +51,13 @@ describe('decideJoin', () => {
             accept_relations: acceptRelations,
           }),
         })
-      ).toEqual({ decision: 'ask', rule: 'acceptance_off', candidates, would_join: best });
+      ).toEqual({
+        decision: 'ask',
+        rule: 'acceptance_off',
+        candidates,
+        omitted: 0,
+        would_join: best,
+      });
     });
 
     it('joins the best candidate with acceptance on, and ignores the lower ones', () => {
@@ -85,11 +91,12 @@ describe('decideJoin', () => {
         decision: 'ask',
         rule: 'uncertain',
         candidates,
+        omitted: 0,
       });
     }
   );
 
-  it('passes at most 3 candidates, best first', () => {
+  it('passes at most 3 candidates, best first, and counts the ones left out', () => {
     const candidates = [
       candidateOf('a', 'ki_edge'),
       candidateOf('b', 'ki_edge'),
@@ -101,6 +108,7 @@ describe('decideJoin', () => {
       decision: 'ask',
       rule: 'uncertain',
       candidates: candidates.slice(0, 3),
+      omitted: 2,
     });
   });
 
@@ -114,6 +122,7 @@ describe('decideJoin', () => {
       decision: 'ask',
       rule: 'tied_accept',
       candidates,
+      omitted: 0,
     });
   });
 
@@ -126,6 +135,7 @@ describe('decideJoin', () => {
       decision: 'ask',
       rule: 'tied_accept',
       candidates,
+      omitted: 0,
     });
   });
 
@@ -135,6 +145,7 @@ describe('decideJoin', () => {
       decision: 'ask',
       rule: 'tied_accept',
       candidates: tied,
+      omitted: 1,
     });
     expect(
       decideJoin({
@@ -159,14 +170,14 @@ describe('decideJoin', () => {
       const candidates = ['a', 'b', 'c', 'd', 'e'].map((id) => candidateOf(id, 'ki_edge'));
       expect(
         decideJoin({ candidates, settings: withSettings({ max_ask_candidates: Infinity }) })
-      ).toEqual({ decision: 'ask', rule: 'uncertain', candidates });
+      ).toEqual({ decision: 'ask', rule: 'uncertain', candidates, omitted: 0 });
     });
 
     it.each([0, -1, 0.5, NaN])('passes one candidate when max_ask_candidates is %s', (max) => {
       const candidates = [candidateOf('a', 'ki_edge'), candidateOf('b', 'same_source')];
       expect(
         decideJoin({ candidates, settings: withSettings({ max_ask_candidates: max }) })
-      ).toEqual({ decision: 'ask', rule: 'uncertain', candidates: [candidates[0]] });
+      ).toEqual({ decision: 'ask', rule: 'uncertain', candidates: [candidates[0]], omitted: 1 });
     });
 
     it('does not join an accepted candidate that ranks below one that is not accepted', () => {
@@ -176,7 +187,7 @@ describe('decideJoin', () => {
           candidates,
           settings: withSettings({ accept_relations: ['shared_dependency'] }),
         })
-      ).toEqual({ decision: 'ask', rule: 'uncertain', candidates });
+      ).toEqual({ decision: 'ask', rule: 'uncertain', candidates, omitted: 0 });
     });
   });
 });

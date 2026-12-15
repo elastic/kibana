@@ -47,29 +47,23 @@ export const decideJoin = ({
   }
 
   const askLimit = getAskLimit(settings.max_ask_candidates);
-  const askCandidates = ranked.slice(0, askLimit);
+  const sendBest = (count: number) => {
+    const sent = ranked.slice(0, count);
+    return { decision: 'ask' as const, candidates: sent, omitted: ranked.length - sent.length };
+  };
   const [best] = ranked;
   if (!settings.accept_relations.includes(best.relation)) {
-    return { decision: 'ask', rule: 'uncertain', candidates: askCandidates };
+    return { ...sendBest(askLimit), rule: 'uncertain' };
   }
 
   // Two live events at the same accepted rank: picking one by tie-break would be a guess, and so
   // would cutting the tie to the limit, so every tied candidate goes even past it.
   const tiedCount = ranked.filter(({ score }) => score === best.score).length;
   if (tiedCount > 1) {
-    return {
-      decision: 'ask',
-      rule: 'tied_accept',
-      candidates: ranked.slice(0, Math.max(askLimit, tiedCount)),
-    };
+    return { ...sendBest(Math.max(askLimit, tiedCount)), rule: 'tied_accept' };
   }
   if (!settings.deterministic_accept) {
-    return {
-      decision: 'ask',
-      rule: 'acceptance_off',
-      candidates: askCandidates,
-      would_join: best,
-    };
+    return { ...sendBest(askLimit), rule: 'acceptance_off', would_join: best };
   }
   return { decision: 'join', rule: 'accepted_relation', candidate: best };
 };

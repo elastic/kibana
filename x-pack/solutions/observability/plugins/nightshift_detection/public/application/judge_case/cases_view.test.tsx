@@ -296,6 +296,7 @@ describe('CasesView', () => {
                       reasons: [],
                     },
                   ],
+                  omitted: 0,
                 },
                 debug_decision_settings: {
                   deterministic_accept: false,

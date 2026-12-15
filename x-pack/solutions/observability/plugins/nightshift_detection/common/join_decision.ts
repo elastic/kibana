@@ -38,13 +38,16 @@ export type JoinDecisionRule =
   | 'tied_accept'
   | 'acceptance_off';
 
+interface JoinAsk {
+  decision: 'ask';
+  /** What the judge is shown, best first. */
+  candidates: JoinCandidate[];
+  /** Related events left out by the limit, so the judge knows the list is not every one. */
+  omitted: number;
+}
+
 export type JoinDecision =
   | { decision: 'join'; rule: 'accepted_relation'; candidate: JoinCandidate }
   | { decision: 'new'; rule: 'no_candidates' }
-  | { decision: 'ask'; rule: 'uncertain' | 'tied_accept'; candidates: JoinCandidate[] }
-  | {
-      decision: 'ask';
-      rule: 'acceptance_off';
-      candidates: JoinCandidate[];
-      would_join: JoinCandidate;
-    };
+  | (JoinAsk & { rule: 'uncertain' | 'tied_accept' })
+  | (JoinAsk & { rule: 'acceptance_off'; would_join: JoinCandidate });

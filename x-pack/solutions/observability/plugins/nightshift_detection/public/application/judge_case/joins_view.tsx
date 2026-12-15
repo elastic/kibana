@@ -36,12 +36,9 @@ const RELATION_LABEL: Record<JoinRelation, string> = {
 
 const formatDecision = ({
   decision,
-  candidateCount,
   getTitle,
 }: {
   decision: JoinDecision;
-  /** Every candidate of the signal, of which the judge is shown the best few. */
-  candidateCount: number;
   getTitle: (eventId: string) => string;
 }): string => {
   switch (decision.decision) {
@@ -50,10 +47,11 @@ const formatDecision = ({
     case 'new':
       return 'open a new event, because there is no candidate';
     case 'ask': {
-      const count = decision.candidates.length;
+      const { candidates, omitted } = decision;
+      const count = candidates.length;
       const subject =
-        count < candidateCount
-          ? `ask the judge about the best ${count} of ${candidateCount} candidates`
+        omitted > 0
+          ? `ask the judge about the best ${count} of ${count + omitted} candidates`
           : `ask the judge about ${count} ${count === 1 ? 'candidate' : 'candidates'}`;
       switch (decision.rule) {
         case 'tied_accept':
@@ -332,7 +330,6 @@ export function JoinsView({ joins, signalTitle }: JoinsViewProps) {
           {formatDecisionSettings(decisionSettings)}, join scoring would{' '}
           {formatDecision({
             decision,
-            candidateCount,
             getTitle: (eventId) =>
               standIns.find(({ group_hash: id }) => id === eventId)?.title ?? eventId,
           })}
