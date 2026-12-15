@@ -206,8 +206,8 @@ export default function (providerContext: FtrProviderContext) {
           .expect(400);
       });
 
-      it('should return 400 when azure_credentials_cloud_connector_id is missing for Azure', async () => {
-        await supertest
+      it('should create an Azure cloud connector without azure_credentials_cloud_connector_id', async () => {
+        const { body } = await supertest
           .post(`/api/fleet/cloud_connectors`)
           .set('kbn-xsrf', 'xxxx')
           .send({
@@ -230,7 +230,13 @@ export default function (providerContext: FtrProviderContext) {
               },
             },
           })
-          .expect(400);
+          .expect(200);
+
+        expect(body.item.vars).to.have.property('tenant_id');
+        expect(body.item.vars).to.have.property('client_id');
+        expect(body.item.vars).to.not.have.property('azure_credentials_cloud_connector_id');
+
+        createdConnectorIds.push(body.item.id);
       });
 
       it('should return 400 when name is missing', async () => {
