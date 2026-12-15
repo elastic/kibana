@@ -7,14 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { webcrypto } from 'crypto';
 import { objectActions } from './object_actions';
 import { API, GROUP_ID, OBJECT_ID, POLICY_ID, httpError, makeCtx, run } from './test_helpers';
-
-// The client hashes its token cache key with Web Crypto, which the jsdom test environment lacks.
-if (!globalThis.crypto?.subtle) {
-  Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
-}
 
 const OTHER_ID = POLICY_ID;
 const GROUP = {

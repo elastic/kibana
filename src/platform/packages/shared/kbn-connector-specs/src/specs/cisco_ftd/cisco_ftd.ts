@@ -42,11 +42,19 @@ export const CiscoFtd: ConnectorSpec = {
   auth: {
     types: [
       {
-        type: 'basic_with_tls',
+        type: 'oauth_password',
         isRecommended: true,
-        defaults: { verificationMode: 'full' },
+        defaults: { requestBodyFormat: 'json', verificationMode: 'full' },
         overrides: {
           meta: {
+            tokenUrl: {
+              helpText: i18n.translate('connectorSpecs.ciscoFtd.auth.tokenUrl.helpText', {
+                defaultMessage:
+                  'The Device Manager token address: the device address followed by /api/fdm/v6/fdm/token, for example https://ftd.example.com/api/fdm/v6/fdm/token.',
+              }),
+            },
+            clientId: { hidden: true },
+            scope: { hidden: true },
             username: {
               helpText: i18n.translate('connectorSpecs.ciscoFtd.auth.username.helpText', {
                 defaultMessage:

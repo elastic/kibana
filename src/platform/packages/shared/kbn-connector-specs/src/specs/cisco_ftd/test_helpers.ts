@@ -10,7 +10,6 @@
 import { AxiosError, AxiosHeaders } from 'axios';
 import type { AxiosRequestConfig, AxiosResponse } from 'axios';
 import type { ActionContext } from '../../connector_spec';
-import { clearTokenCache } from './client';
 
 export const ORIGIN = 'https://ftd.example.com';
 export const API = `${ORIGIN}/api/fdm/v6`;
@@ -53,21 +52,7 @@ type Responder = (request: Recorded) => unknown;
  * Throwing from `respond` rejects the call. `calls` lists the API calls (not the sign-in).
  */
 export const makeCtx = (respond: Responder = () => ({})) => {
-  clearTokenCache();
   const calls: Recorded[] = [];
-  const tokenCalls: Array<Record<string, unknown>> = [];
-  const post = jest.fn(async (url: string, body: Record<string, unknown>) => {
-    tokenCalls.push({ url, ...body });
-    return {
-      data: {
-        access_token: `token-${tokenCalls.length}`,
-        refresh_token: `refresh-${tokenCalls.length}`,
-        expires_in: 1800,
-        refresh_expires_in: 2400,
-        token_type: 'Bearer',
-      },
-    };
-  });
   const request = jest.fn(async (config: AxiosRequestConfig) => {
     const recorded: Recorded = {
       method: String(config.method),
@@ -80,12 +65,12 @@ export const makeCtx = (respond: Responder = () => ({})) => {
     return { data: respond(recorded) };
   });
   const ctx = {
-    client: { defaults: { auth: { username: 'admin', password: 'pw' } }, post, request },
+    client: { request },
     config: { url: ORIGIN },
-    secrets: { authType: 'basic_with_tls', username: 'admin', password: 'pw' },
+    secrets: { authType: 'oauth_password', username: 'admin', password: 'pw' },
     log: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
   } as unknown as ActionContext;
-  return { ctx, calls, tokenCalls, post, request };
+  return { ctx, calls, request };
 };
 
 /** Calls an action's handler after parsing its input the way the executor does. */

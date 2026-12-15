@@ -7,14 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { webcrypto } from 'crypto';
 import { CiscoFtd } from './cisco_ftd';
 import { API, makeCtx } from './test_helpers';
-
-// The client hashes its token cache key with Web Crypto, which the jsdom test environment lacks.
-if (!globalThis.crypto?.subtle) {
-  Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
-}
 
 describe('Cisco FTD connector spec', () => {
   it('exposes the designed actions, with agents limited to reads and additive changes', () => {

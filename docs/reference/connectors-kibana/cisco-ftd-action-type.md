@@ -40,6 +40,9 @@ Cisco FTD connectors have the following configuration properties:
 Device address
 :   The `https` address of the device management interface: host name or IP address, with a port when it isn't 443 (for example, `https://ftd.example.com`). Don't include a path. The connector adds the API path itself.
 
+Token URL
+:   The address the connector signs in at: the device address followed by `/api/fdm/v6/fdm/token` (for example, `https://ftd.example.com/api/fdm/v6/fdm/token`). {{kib}} keeps the access token and requests a new one when it expires.
+
 Username
 :   The Device Manager account the connector signs in with.
 
