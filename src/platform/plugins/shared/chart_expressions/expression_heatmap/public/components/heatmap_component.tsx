@@ -1046,7 +1046,9 @@ export const HeatmapComponent: FC<HeatmapRenderProps> = memo(
               xAxisLabelName={xAxisColumn?.name || ''}
               yAxisLabelName={yAxisColumn?.name || ''}
               xAxisTitle={args.gridConfig.isXAxisTitleVisible ? xAxisTitle : undefined}
-              yAxisTitle={yAxisColumn && args.gridConfig.isYAxisTitleVisible ? yAxisTitle : undefined}
+              yAxisTitle={
+                yAxisColumn && args.gridConfig.isYAxisTitleVisible ? yAxisTitle : undefined
+              }
               xAxisLabelFormatter={(v) =>
                 `${
                   xAccessor && formattedTable.formattedColumns[xAccessor]
