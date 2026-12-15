@@ -28,9 +28,32 @@ Enterprise license.
 Server code is grouped by what it does, so a new feature adds a folder instead of growing a shared one:
 
 - `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` runs a signal's evidence queries and builds the case the judge reads, within a size budget. A query that returned rows is a pointer, its `id` and `query`, which the judge reads by id. The case never holds row values or column names.
+- `server/agents/<agent>/` and `server/tools/<tool>/`: the Agent Builder agents and the tools they call, laid out as in `nightshift_investigations`.
 - `server/utils/`: small helpers that more than one domain uses, one function per file, as in other Kibana plugins. A helper only one domain uses stays in that domain's folder.
 - `server/routes/<feature>/`: one folder of routes per feature, built on `BaseEngineRoute`.
 - `server/setup/bind_<feature>.ts`: the DI bindings of one feature, loaded from `server/index.ts`.
+
+## Detection triager
+
+The Nightshift Detection Triager (`nightshift.detection-triager`) reads one judge case and answers
+it: a verdict per evidence item, whether the signal joins a candidate event, the severity, and the
+title, summary, hypothesis, confidence and impact. It is registered at setup and installed in the
+default space at start, only when the plugin is enabled (`xpack.nightshiftDetection.enabled`), so
+it never exists by default. An install does not overwrite a user's edits to the profile.
+
+It has two read-only tools, and a case may call them 6 times in all:
+
+- `platform.nightshift.read_evidence`: the rows of a `found` evidence item, each with a `row_ref` such as `E1#3`.
+- `platform.nightshift.read_dependencies`: what the dependency map links to a name, and whether the name is in the topology.
+
+The answer schema is `common/detection_triager_answer.ts`. Code validates it before anything uses
+it (`validate_answer.ts`): a citation of an evidence id, candidate or row the case never held makes
+the answer `invalid`; a refutation that cites no row of its own evidence item, a verdict on evidence without rows, a severity below
+`medium` or `critical` with no cited row are corrected, and each correction is returned with the
+answer. `in_topology` is written by code from the lookups, never by the model.
+
+The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
+Bump `DETECTION_TRIAGER_INSTRUCTIONS_VERSION` when they change: it is stored with each answer.
 
 ## Managed workflows
 

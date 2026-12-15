@@ -1,0 +1,192 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { v4 as uuidv4 } from 'uuid';
+import { AgentExecutionMode, isMessageCompleteEvent } from '@kbn/agent-builder-common';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import type { KibanaRequest } from '@kbn/core/server';
+import { timeoutSignal } from '@kbn/std';
+import type { IDependencyMap } from '../../../common/dependency_map';
+import {
+  getTriagerOutputSchema,
+  triagerAnswerSchema,
+} from '../../../common/detection_triager_answer';
+import type { TriagerAnswer, ValidationCorrection } from '../../../common/detection_triager_answer';
+import { SIGNAL_EVIDENCE_ID } from '../../lib/judge_case/constants';
+import type { EvidenceReader } from '../../lib/judge_case/evidence_reader';
+import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
+import type { CaseRunRegistry } from './case_run_registry';
+import {
+  DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
+  DETECTION_TRIAGER_MAX_TOOL_CALLS_PER_CASE,
+  NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
+} from '.';
+import { validateAnswer } from './validate_answer';
+
+/** How long one case may run before it is `failed`. A starting point, not measured. */
+export const DETECTION_TRIAGER_TIMEOUT_MS = 60_000;
+
+/**
+ * What one run of the triager on one case ends in. There is no re-prompt and never a guess:
+ * - `answered`: the output parsed and validated; `corrections` lists what validation changed.
+ * - `refuted`: the same, and the answer refutes the signal's own evidence (`E1`): no event, no join.
+ * - `invalid`: the output did not parse, or cited what the case or the tools never held.
+ * - `failed`: the run timed out, errored or hit its cap.
+ * Every answer carries the instructions version it was produced with. What the engine does with
+ * `invalid` and `failed` (the template path) belongs to #2079.
+ */
+export type TriagerOutcome =
+  | {
+      status: 'answered' | 'refuted';
+      answer: TriagerAnswer;
+      corrections: ValidationCorrection[];
+      instructions_version: string;
+    }
+  | { status: 'invalid'; reason: string; instructions_version: string }
+  | { status: 'failed'; reason: string };
+
+/** Runs the triager on one case. The eval replay depends on this, not on the agent. */
+export type DetectionTriagerRunner = (params: {
+  judgeCase: JudgeCase;
+  /** The Nightshift source the signal came from; the dependency map is read for it. */
+  sourceId: string;
+  signal?: AbortSignal;
+}) => Promise<TriagerOutcome>;
+
+/** A runner that answers every case `failed`, until the real one is wired. */
+export const stubDetectionTriagerRunner: DetectionTriagerRunner = async () => ({
+  status: 'failed',
+  reason: 'stub runner: the detection triager is not wired',
+});
+
+export interface DetectionTriagerRunnerDeps {
+  execution: AgentBuilderPluginStart['execution'];
+  request: KibanaRequest;
+  registry: CaseRunRegistry;
+  /** The run's evidence reader: its 40-query cap is shared by every case of the run. */
+  reader: EvidenceReader;
+  dependencyMap?: IDependencyMap;
+  connectorId?: string;
+  timeoutMs?: number;
+}
+
+const refutesSignal = (answer: TriagerAnswer): boolean =>
+  answer.verdicts.some(
+    ({ evidence_id: id, verdict }) => id === SIGNAL_EVIDENCE_ID && verdict === 'refutes'
+  );
+
+const reasonOf = (error: unknown): string =>
+  error instanceof Error ? error.message : 'The run failed.';
+
+/** Creates the runner of one engine run. */
+export const createDetectionTriagerRunner =
+  ({
+    execution,
+    request,
+    registry,
+    reader,
+    dependencyMap,
+    connectorId,
+    timeoutMs = DETECTION_TRIAGER_TIMEOUT_MS,
+  }: DetectionTriagerRunnerDeps): DetectionTriagerRunner =>
+  async ({ judgeCase, sourceId, signal }) => {
+    const executionId = uuidv4();
+    const state = {
+      judgeCase,
+      reader,
+      sourceId,
+      dependencyMap,
+      toolCallsLeft: DETECTION_TRIAGER_MAX_TOOL_CALLS_PER_CASE,
+      returnedRows: {},
+      dependencyLookups: {},
+    };
+    const release = registry.register(executionId, state);
+    // One controller that the caller's signal or the timeout aborts, not `AbortSignal.any`, which
+    // keeps its sources' listeners until they are garbage collected and is missing from jsdom.
+    const controller = new AbortController();
+    const abortRun = () => controller.abort();
+    const timeout = timeoutSignal(timeoutMs);
+    try {
+      timeout.addEventListener('abort', abortRun, { once: true });
+      // An already-aborted signal fires no event: stop before the agent costs anything.
+      if (signal?.aborted) throw new Error('The run was cancelled before it started.');
+      signal?.addEventListener('abort', abortRun, { once: true });
+      const { events$ } = await execution.executeAgent({
+        mode: AgentExecutionMode.standalone,
+        request,
+        executionId,
+        // The tools read the case from this node's memory.
+        useTaskManager: false,
+        abortSignal: controller.signal,
+        params: {
+          agentId: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
+          ...(connectorId ? { connectorId } : {}),
+          nextInput: { message: JSON.stringify(judgeCase) },
+          structuredOutput: true,
+          outputSchema: getTriagerOutputSchema(),
+        },
+      });
+
+      const output = await new Promise<object | undefined>((resolve, reject) => {
+        let structured: object | undefined;
+        const subscription = events$.subscribe({
+          next: (event) => {
+            if (isMessageCompleteEvent(event) && event.data.structured_output) {
+              structured = event.data.structured_output;
+            }
+          },
+          error: reject,
+          complete: () => resolve(structured),
+        });
+        // A run that is aborted or times out may never end its stream, and one aborted while it
+        // was starting has no abort event left to hear.
+        const onAbort = () => {
+          subscription.unsubscribe();
+          reject(new Error('The run was cancelled or timed out.'));
+        };
+        if (controller.signal.aborted) onAbort();
+        else controller.signal.addEventListener('abort', onAbort, { once: true });
+      });
+
+      const parsed = triagerAnswerSchema.safeParse(output);
+      if (!parsed.success) {
+        return {
+          status: 'invalid',
+          reason: output
+            ? `The output does not match the answer schema (${parsed.error.issues[0]?.path.join('.') ?? 'root'}).`
+            : 'There was no output.',
+          instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
+        };
+      }
+
+      const validated = validateAnswer({
+        answer: parsed.data,
+        judgeCase,
+        returnedRows: state.returnedRows,
+        dependencyLookups: state.dependencyLookups,
+      });
+      if (validated.status === 'invalid') {
+        return {
+          status: 'invalid',
+          reason: validated.reason,
+          instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
+        };
+      }
+      return {
+        status: refutesSignal(validated.answer) ? 'refuted' : 'answered',
+        answer: validated.answer,
+        corrections: validated.corrections,
+        instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
+      };
+    } catch (error) {
+      return { status: 'failed', reason: reasonOf(error) };
+    } finally {
+      timeout.dispose();
+      signal?.removeEventListener('abort', abortRun);
+      release();
+    }
+  };
