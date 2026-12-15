@@ -5,15 +5,23 @@
  * 2.0.
  */
 
+import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import {
   ALERTING_V2_API_PRIVILEGES,
   DIGITAL_EXPERIENCE_API_PRIVILEGES,
 } from '../../../common/feature';
+import {
+  MAX_ENVIRONMENT_LENGTH,
+  MAX_RELEASE_LENGTH,
+  MAX_SERVICE_NAME_LENGTH,
+} from '../../../common/filter_lengths';
+import { LOCAL_INDICES } from '../../../common/indices';
 import { MAX_ALERT_GROUPS } from '../../../common/types/alerts';
 import {
   ALERT_RULES_ACTIVE_ENDPOINT,
   ALERT_RULES_CREATE_ENDPOINT,
+  ALERT_RULES_HISTORY_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
   ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
@@ -23,8 +31,12 @@ import {
 } from './route';
 
 describe('alertsRouteRepository', () => {
-  it('requires read privilege for status/preview, Universal Alerting rules read for the list, alerts read for active alerts and rules write for mutations', () => {
-    for (const endpoint of [ALERT_RULES_STATUS_ENDPOINT, ALERT_RULES_PREVIEW_ENDPOINT] as const) {
+  it('requires DEX read for status, preview and history, and additional Universal Alerting privileges for rules and active alerts', () => {
+    for (const endpoint of [
+      ALERT_RULES_STATUS_ENDPOINT,
+      ALERT_RULES_PREVIEW_ENDPOINT,
+      ALERT_RULES_HISTORY_ENDPOINT,
+    ] as const) {
       expect(alertsRouteRepository[endpoint].security).toEqual({
         authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
       });
@@ -61,6 +73,58 @@ describe('alertsRouteRepository', () => {
       });
     }
   });
+
+  it('requires a bounded application and a boolean platform for internal history requests', () => {
+    const route = alertsRouteRepository[ALERT_RULES_HISTORY_ENDPOINT];
+    expect(ALERT_RULES_HISTORY_ENDPOINT).toBe('GET /internal/digital_experience/alerts/history');
+    expect(route).toMatchObject({ options: { access: 'internal' } });
+    const query = { serviceName: 'shop', isMobile: 'false' };
+    expect(route.params.parse({ query }).query.isMobile).toBe(false);
+    expect(route.params.parse({ query: { ...query, isMobile: 'true' } }).query.isMobile).toBe(true);
+    expect(route.params.parse({ query: { ...query, isMobile: false } }).query.isMobile).toBe(false);
+    for (const invalid of [
+      { serviceName: '' },
+      { serviceName: 'a'.repeat(MAX_SERVICE_NAME_LENGTH + 1) },
+      { environment: 'a'.repeat(MAX_ENVIRONMENT_LENGTH + 1) },
+      { isMobile: undefined },
+      { isMobile: 'other' },
+    ]) {
+      expect(route.params.safeParse({ query: { ...query, ...invalid } }).success).toBe(false);
+    }
+  });
+
+  it.each([true, false])(
+    'previews only local rule indices even with remote clusters enabled (mobile: %s)',
+    async (isMobile) => {
+      const handler = alertsRouteRepository[ALERT_RULES_HISTORY_ENDPOINT].handler as unknown as (
+        resources: unknown
+      ) => Promise<unknown>;
+      const query = jest.fn().mockResolvedValue({ columns: [], values: [] });
+      const get = jest.fn().mockResolvedValue({
+        attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+      });
+      await handler({
+        params: { query: { serviceName: 'shop', isMobile } },
+        request: { events: { aborted$: NEVER } },
+        logger: loggingSystemMock.createLogger(),
+        isCrossProjectSearch: () => false,
+        context: {
+          core: Promise.resolve({
+            featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+            savedObjects: { client: { get } },
+            elasticsearch: { client: { asCurrentUser: { esql: { query } } } },
+          }),
+        },
+      });
+      const { telemetryLogs, traces, logs } = LOCAL_INDICES;
+      expect(query.mock.calls.map(([request]) => request.query.match(/^FROM .+$/m)?.[0])).toEqual(
+        isMobile
+          ? [`FROM ${traces}, ${logs}`]
+          : [`FROM ${telemetryLogs}`, `FROM ${telemetryLogs}, ${traces}`]
+      );
+      expect(query.mock.calls[0][1].signal).toBeDefined();
+    }
+  );
 
   it('validates create payloads including optional custom recovery thresholds', () => {
     const schema = alertsRouteRepository[ALERT_RULES_CREATE_ENDPOINT].params;
@@ -170,6 +234,21 @@ describe('alertsRouteRepository', () => {
         body: { templateId: 'web_vital', serviceName: 'otel-shop', lookback: '24h' },
       }).success
     ).toBe(true);
+  });
+
+  it('counts a release in code points for preview and creation, as the mobile filters do', () => {
+    const boundaryRelease = `${'v'.repeat(MAX_RELEASE_LENGTH - 1)}😀`;
+    const longRelease = `${'v'.repeat(MAX_RELEASE_LENGTH)}😀`;
+
+    for (const endpoint of [ALERT_RULES_PREVIEW_ENDPOINT, ALERT_RULES_CREATE_ENDPOINT] as const) {
+      const parse = (release: string) =>
+        alertsRouteRepository[endpoint].params.safeParse({
+          body: { templateId: 'mobile_crash_free_sessions', serviceName: 'shop-mobile', release },
+        }).success;
+
+      expect(parse(boundaryRelease)).toBe(true);
+      expect(parse(longRelease)).toBe(false);
+    }
   });
 
   it('returns status from getAlertsServices when feature flag is enabled', async () => {

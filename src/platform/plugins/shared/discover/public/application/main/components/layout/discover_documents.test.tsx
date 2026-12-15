@@ -71,6 +71,7 @@ async function mountComponent({
   isHistogramComparisonAvailable,
   error,
   query,
+  panelsToggle,
 }: {
   fetchStatus: FetchStatus;
   hits: EsHitRecord[];
@@ -80,6 +81,7 @@ async function mountComponent({
   isHistogramComparisonAvailable?: boolean;
   error?: Error;
   query?: AggregateQuery;
+  panelsToggle?: React.ReactElement;
 }) {
   if (!toolkit) {
     ({ toolkit } = await setup());
@@ -128,6 +130,7 @@ async function mountComponent({
     onAddFilter: jest.fn(),
     onFieldEdited: jest.fn(),
     isHistogramComparisonAvailable,
+    panelsToggle,
   };
 
   return renderWithI18n(
@@ -166,6 +169,19 @@ describe('Discover documents layout', () => {
       error: new Error('This query failed'),
     });
     expect(screen.getByText('This query failed')).toBeVisible();
+    expect(screen.queryByTestId('discoverDocumentsTable')).not.toBeInTheDocument();
+  });
+
+  test('keeps the panels toggle available when the documents failed to load', async () => {
+    await mountComponent({
+      fetchStatus: FetchStatus.ERROR,
+      hits: [],
+      isEsqlMode: true,
+      error: new Error('This query failed'),
+      panelsToggle: <div data-test-subj="panelsToggle">toggle</div>,
+    });
+    expect(screen.getByText('This query failed')).toBeVisible();
+    expect(screen.getByTestId('panelsToggle')).toBeVisible();
     expect(screen.queryByTestId('discoverDocumentsTable')).not.toBeInTheDocument();
   });
 

@@ -33,10 +33,11 @@ jest.mock('../../../../components/view_mode_toggle', () => ({
 }));
 
 jest.mock('./discover_documents', () => ({
-  DiscoverDocuments: jest.fn(({ renderViewModeToggle }) => (
+  DiscoverDocuments: jest.fn(({ renderViewModeToggle, panelsToggle }) => (
     <div
       data-test-subj="discoverDocumentsMock"
       data-has-view-mode-toggle={String(Boolean(renderViewModeToggle))}
+      data-has-panels-toggle={String(Boolean(panelsToggle))}
     >
       {renderViewModeToggle?.()}
     </div>
@@ -177,6 +178,10 @@ describe('Discover main content component', () => {
       await renderComponent({ isChartAvailable: true });
 
       expect(screen.queryByTestId('panelsToggleMock')).not.toBeInTheDocument();
+      expect(screen.getByTestId('discoverDocumentsMock')).toHaveAttribute(
+        'data-has-panels-toggle',
+        'false'
+      );
       expect(screen.getByRole('separator')).toBeVisible();
     });
 
@@ -186,6 +191,10 @@ describe('Discover main content component', () => {
       expect(screen.getByTestId('panelsToggleMock')).toHaveAttribute(
         'data-omit-chart-button',
         'false'
+      );
+      expect(screen.getByTestId('discoverDocumentsMock')).toHaveAttribute(
+        'data-has-panels-toggle',
+        'true'
       );
       expect(screen.queryByRole('separator')).not.toBeInTheDocument();
     });

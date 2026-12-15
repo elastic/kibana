@@ -130,5 +130,10 @@
     "category": "permanent",
     "apiType": "jsonrpc",
     "reason": "JSON-RPC 2.0 API: every call is a POST to a single endpoint ({baseUrl}/api_jsonrpc.php) and the method name is in the request body. Zabbix publishes no OpenAPI/Swagger description, and OpenAPI path templates cannot distinguish its operations."
+  },
+  ".netskope": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Netskope publishes its REST API v2 OpenAPI only as a Swagger UI inside each customer tenant (https://yourtenant.goskope.com/apidocs, behind the tenant login); no public spec file exists and the licence of the tenant-served file is unknown, so it is not redistributed."
   }
 }

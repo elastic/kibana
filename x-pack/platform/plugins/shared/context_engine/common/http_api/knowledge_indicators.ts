@@ -33,22 +33,6 @@ export interface ListKisResponse {
   summary: KiListSummary;
 }
 
-/** One KI type with its count and its first KIs in the requested sort. */
-export interface KiGroup {
-  type: string;
-  count: number;
-  kis: KiListItem[];
-}
-
-export interface ListKiGroupsResponse {
-  /** KIs that match the filters. */
-  total: number;
-  /** KIs that match the filters but are in none of the returned groups. */
-  total_other: number;
-  /** The biggest types, `count` descending, then `type` ascending. */
-  groups: KiGroup[];
-}
-
 export interface KiHistogramBucket {
   /** UTC day, `YYYY-MM-DD`. */
   date: string;
@@ -65,6 +49,10 @@ export interface ListKiTypeCountsResponse {
   types: KiTypeCount[];
   /** More types exist than `MAX_KI_TYPE_COUNTS`. */
   truncated: boolean;
+  /** Every matching KI, typed or not, past the type limit too. */
+  total: number;
+  /** Matching KIs without a type a client can filter by (none, or one longer than the limit). */
+  untyped: number;
 }
 
 export interface KiDocumentProvenanceWriter {

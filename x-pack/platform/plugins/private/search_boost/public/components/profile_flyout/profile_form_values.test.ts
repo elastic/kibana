@@ -11,6 +11,7 @@ import type {
   DataStreamsBoostProfile,
   IndicesBoostProfile,
 } from '../../../common/types';
+import type { ProfileFieldFlags } from '../../../common/profile_fields';
 import {
   getDefaultMinBoost,
   getDefaultValues,
@@ -18,6 +19,8 @@ import {
   toTimelineProfile,
   withProfileSettings,
 } from './profile_form_values';
+
+const ALL_FIELDS_SHOWN: ProfileFieldFlags = { oneExtraCopy: true, prewarm: true, pinned: true };
 
 const bothTypes = (limits: BoostLimits): BoostLimitsByType => ({
   indices: limits,
@@ -149,6 +152,22 @@ describe('withProfileSettings', () => {
   });
 });
 
+describe('withProfileSettings for a profile that leaves out fields', () => {
+  it('starts them with the defaults Elasticsearch applies', () => {
+    const { availability, prewarm, pinned, ...profile } = indicesProfile;
+
+    const { indices } = withProfileSettings(getDefaultValues('indices', LIMITS), profile);
+
+    expect(indices).toEqual({
+      minBoost: '3',
+      maxBoost: '15',
+      oneExtraCopy: false,
+      prewarm: true,
+      pinned: true,
+    });
+  });
+});
+
 describe('toProfileInput', () => {
   it.each([indicesProfile, dataStreamsProfile])('turns the values back into %p', (profile) => {
     const values = {
@@ -156,7 +175,34 @@ describe('toProfileInput', () => {
       name: profile.name,
     };
     // `toEqual` treats an undefined property as missing.
-    expect(toProfileInput(values)).toEqual({ ...profile, is_builtin: undefined });
+    expect(toProfileInput(values, ALL_FIELDS_SHOWN)).toEqual({ ...profile, is_builtin: undefined });
+  });
+
+  it('leaves out the indices fields that are hidden', () => {
+    const values = {
+      ...withProfileSettings(getDefaultValues('indices', LIMITS), indicesProfile),
+      name: indicesProfile.name,
+    };
+
+    const input = toProfileInput(values, { oneExtraCopy: false, prewarm: true, pinned: false });
+
+    expect(input).toStrictEqual({
+      name: 'storefront-search',
+      type: 'indices',
+      min_boost: 3,
+      max_boost: 15,
+      prewarm: true,
+    });
+  });
+
+  it('turns pinned off along with prewarm', () => {
+    const values = getDefaultValues('indices', LIMITS);
+    const prewarmOff = { ...values, indices: { ...values.indices, prewarm: false, pinned: true } };
+
+    expect(toProfileInput(prewarmOff, ALL_FIELDS_SHOWN)).toMatchObject({
+      prewarm: false,
+      pinned: false,
+    });
   });
 });
 

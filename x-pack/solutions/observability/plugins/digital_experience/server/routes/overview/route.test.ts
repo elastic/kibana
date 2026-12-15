@@ -5,17 +5,23 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { encode } from '@kbn/rison';
+import { LOCAL_INDICES } from '../../../common/indices';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
-import type { ApplicationOverviewResponse } from '../../../common/types/overview';
+import type {
+  ApplicationOverviewResponse,
+  ApplicationTrendSourceResponse,
+} from '../../../common/types/overview';
 import { getSummariesReach } from '../../services/sessions/summaries_reach';
 import { getOtelOverview } from './otel/get_otel_overview';
 import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
 import {
   APPLICATION_OVERVIEW_ENDPOINT,
   APPLICATION_OVERVIEW_KPIS_ENDPOINT,
+  APPLICATION_TREND_SOURCE_ENDPOINT,
   overviewRouteRepository,
 } from './route';
 
@@ -66,6 +72,7 @@ const include = (...values: string[]) => values.map((value) => ({ value, exclude
 const exclude = (...values: string[]) => values.map((value) => ({ value, exclude: true }));
 
 const runHandler = ({
+  endpoint = APPLICATION_OVERVIEW_ENDPOINT,
   serviceName = 'shop',
   query = { start: START, end: END },
   core = {
@@ -74,6 +81,7 @@ const runHandler = ({
   },
   sessionsServices = { getSessionsServices: async () => ({ taskManager: undefined }) },
 }: {
+  endpoint?: typeof APPLICATION_OVERVIEW_ENDPOINT | typeof APPLICATION_TREND_SOURCE_ENDPOINT;
   core?: object;
   sessionsServices?: { getSessionsServices: () => Promise<{ taskManager: unknown }> };
   serviceName?: string;
@@ -82,9 +90,9 @@ const runHandler = ({
     Record<'filters' | 'kuery' | 'timeZone', string>
   >;
 } = {}) => {
-  const handler = overviewRouteRepository[APPLICATION_OVERVIEW_ENDPOINT].handler as unknown as (
+  const handler = overviewRouteRepository[endpoint].handler as unknown as (
     resources: unknown
-  ) => Promise<ApplicationOverviewResponse>;
+  ) => Promise<ApplicationOverviewResponse | ApplicationTrendSourceResponse>;
   return handler({
     params: { path: { serviceName }, query: { timeZone: 'UTC', ...query } },
     context: { core: Promise.resolve(core) },
@@ -391,6 +399,120 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
     expect(schema.safeParse({ serviceName: 'x'.repeat(1025) }).success).toBe(false);
     expect(schema.safeParse({ serviceName: '' }).success).toBe(false);
     expect(schema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('GET /internal/digital_experience/applications/{serviceName}/overview/trend-source', () => {
+  const start = '2020-10-20T13:00:00.000Z';
+  const range = { start, end: END };
+  const reach = { ...REACH, summarizedFrom: Date.parse(start) };
+  const checkSource = (query = range, core?: object) =>
+    runHandler({
+      endpoint: APPLICATION_TREND_SOURCE_ENDPOINT,
+      query,
+      core,
+      sessionsServices: withSummaries,
+    });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getSummariesReach).mockResolvedValue(reach);
+    esClient.search.mockResolvedValue({ hits: { hits: [{}] } });
+  });
+
+  it('requires the same privileges as the Overview', () => {
+    expect(overviewRouteRepository[APPLICATION_TREND_SOURCE_ENDPOINT].security).toEqual(
+      overviewRouteRepository[APPLICATION_OVERVIEW_ENDPOINT].security
+    );
+  });
+
+  it('checks one matching session in retained history and gives Lens the scope without the range', async () => {
+    const query = {
+      ...range,
+      environment: 'staging',
+      filters: encodeOverviewFilters({ browser: include('Firefox'), os: exclude('Linux') }),
+    };
+    const scope = {
+      bool: {
+        filter: [
+          { term: { 'service.name': 'shop' } },
+          { bool: { should: [{ term: { environment: 'staging' } }], minimum_should_match: 1 } },
+          { terms: { 'user_agent.browser': ['Firefox'] } },
+          { bool: { must_not: [{ terms: { 'user_agent.os': ['Linux'] } }] } },
+        ],
+      },
+    };
+    await expect(checkSource(query)).resolves.toEqual({ summariesQuery: scope });
+    expect(esClient.search).toHaveBeenCalledTimes(1);
+    const [[request, options]] = esClient.search.mock.calls;
+    expect(request).toMatchObject({
+      index: LOCAL_INDICES.browserSessions,
+      size: 1,
+      terminate_after: 1,
+      _source: false,
+      track_total_hits: false,
+      allow_partial_search_results: false,
+      query: {
+        bool: {
+          filter: [
+            scope,
+            { range: { start_time: { gte: Date.parse(start), lte: Date.parse(END) } } },
+          ],
+        },
+      },
+    });
+    expect(request.aggs).toBeUndefined();
+    expect(options.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it.each([
+    { start: START, end: END },
+    { ...range, kuery: 'user.id: test' },
+    { ...range, filters: encodeOverviewFilters({ pageUrl: include('/') }) },
+    { ...range, filters: encodeOverviewFilters({ pageContains: exclude('/shop') }) },
+  ])('skips summaries for event-only queries %j', async (query) => {
+    await expect(checkSource(query)).resolves.toEqual({ summariesQuery: null });
+    expect(getSummariesReach).not.toHaveBeenCalled();
+    expect(esClient.search).not.toHaveBeenCalled();
+  });
+
+  it('skips local summaries for remote searches', async () => {
+    await expect(checkSource(range, remoteClustersCore())).resolves.toEqual({
+      summariesQuery: null,
+    });
+    expect(getSummariesReach).not.toHaveBeenCalled();
+    expect(esClient.search).not.toHaveBeenCalled();
+  });
+
+  it.each([null, REACH, { ...reach, until: Date.parse(START) - 2 * 86400000 }])(
+    'skips summaries when retention or the checkpoint does not cover the range: %j',
+    async (summaries) => {
+      jest.mocked(getSummariesReach).mockResolvedValue(summaries);
+      await expect(checkSource()).resolves.toEqual({ summariesQuery: null });
+      expect(esClient.search).not.toHaveBeenCalled();
+    }
+  );
+
+  it('uses events if the scope has no summaries or the current user cannot read them', async () => {
+    esClient.search.mockResolvedValueOnce({ hits: { hits: [] } });
+    await expect(checkSource()).resolves.toEqual({ summariesQuery: null });
+    esClient.search.mockRejectedValueOnce(
+      new errors.ResponseError({
+        statusCode: 403,
+        body: { error: { type: 'security_exception', reason: 'unauthorized' } },
+        headers: {},
+        meta: {} as never,
+        warnings: [],
+      })
+    );
+    await expect(checkSource()).resolves.toEqual({ summariesQuery: null });
+  });
+
+  it('does not mistake a failed lookup for missing summaries', async () => {
+    esClient.search.mockRejectedValueOnce(new Error('search failed'));
+    await expect(checkSource()).rejects.toMatchObject({ output: { statusCode: 500 } });
+    esClient.search.mockResolvedValueOnce({ hits: { hits: [] }, timed_out: true });
+    await expect(checkSource()).rejects.toMatchObject({ output: { statusCode: 500 } });
   });
 });
 

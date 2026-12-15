@@ -60,6 +60,9 @@ function transformLayerOut(layer: LayerIn): StoredLayer {
 }
 
 function transformBaseLayerOut(layer: MaybeLegacyCamelCased<StoredLayer>) {
+  const includeInFitToBounds = layer.include_in_fit_to_bounds ?? layer.includeInFitToBounds;
+  const maxZoom = layer.max_zoom ?? layer.maxZoom;
+  const minZoom = layer.min_zoom ?? layer.minZoom;
   return {
     id: layer.id!,
     ...(layer.alpha !== undefined && { alpha: layer.alpha }),
@@ -69,12 +72,12 @@ function transformBaseLayerOut(layer: MaybeLegacyCamelCased<StoredLayer>) {
         url: layer.attribution.url,
       },
     }),
-    ...(layer.includeInFitToBounds !== undefined && {
-      includeInFitToBounds: layer.includeInFitToBounds,
+    ...(includeInFitToBounds !== undefined && {
+      include_in_fit_to_bounds: includeInFitToBounds,
     }),
     ...(layer.label !== undefined && { label: layer.label }),
-    ...(layer.maxZoom !== undefined && { maxZoom: layer.maxZoom }),
-    ...(layer.minZoom !== undefined && { minZoom: layer.minZoom }),
+    ...(maxZoom !== undefined && { max_zoom: maxZoom }),
+    ...(minZoom !== undefined && { min_zoom: minZoom }),
     ...(layer.parent !== undefined && { parent: layer.parent }),
     // query is returned as stored
     ...(layer.query !== undefined && { query: layer.query }),
@@ -85,14 +88,15 @@ function transformBaseLayerOut(layer: MaybeLegacyCamelCased<StoredLayer>) {
 function transformEMSVectorTileLayerOut(
   layer: MaybeLegacyCamelCased<StoredEMSVectorTileLayer>
 ): StoredEMSVectorTileLayer {
+  const areLabelsOnTop = layer.are_labels_on_top ?? layer.areLabelsOnTop;
   return {
     ...transformBaseLayerOut(layer),
     type: LAYER_TYPE.EMS_VECTOR_TILE,
     sourceDescriptor: transformSourceOut(
       layer.sourceDescriptor
     ) as StoredEMSVectorTileLayer['sourceDescriptor'],
-    ...(layer.areLabelsOnTop !== undefined && {
-      areLabelsOnTop: layer.areLabelsOnTop,
+    ...(areLabelsOnTop !== undefined && {
+      are_labels_on_top: areLabelsOnTop,
     }),
     ...(layer.locale !== undefined && { locale: layer.locale }),
     ...(layer.style && { style: transformEMSVectorTileStyleOut(layer.style) }),
@@ -136,14 +140,15 @@ function transformRasterLayerOut(
 function transformVectorLayerOut(
   layer: MaybeLegacyCamelCased<StoredVectorLayer>
 ): StoredVectorLayer {
+  const disableTooltips = layer.disable_tooltips ?? layer.disableTooltips;
   return {
     ...transformBaseLayerOut(layer),
     type: layer.type!,
     sourceDescriptor: transformSourceOut(
       layer.sourceDescriptor
     ) as StoredVectorLayer['sourceDescriptor'],
-    ...(layer.disableTooltips !== undefined && {
-      disableTooltips: layer.disableTooltips,
+    ...(disableTooltips !== undefined && {
+      disable_tooltips: disableTooltips,
     }),
     ...(Array.isArray(layer.joins) && {
       joins: layer.joins.map(transformJoinOut),
@@ -154,8 +159,9 @@ function transformVectorLayerOut(
 
 function transformJoinOut(join: MaybeLegacyCamelCased<StoredJoin>): StoredJoin {
   // Stored state is not validated, so right may be missing
+  const leftField = join.left_field ?? join.leftField;
   return {
-    ...(join.leftField !== undefined && { leftField: join.leftField }),
+    ...(leftField !== undefined && { left_field: leftField }),
     ...(join.right && { right: transformSourceOut(join.right) as StoredJoin['right'] }),
   } as StoredJoin;
 }

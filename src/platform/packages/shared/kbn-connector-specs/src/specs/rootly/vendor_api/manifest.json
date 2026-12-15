@@ -244,7 +244,7 @@
   "sources": {
     "v1": {
       "apiVersion": "v1",
-      "fetchedAt": "2026-11-23T11:13:25.360Z",
+      "fetchedAt": "2026-12-14T09:33:18.208Z",
       "format": "openapi",
       "url": "https://rootly-heroku.s3.amazonaws.com/swagger/v1/swagger.json"
     }

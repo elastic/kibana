@@ -34,6 +34,12 @@ export const createThreadSummary = (overrides?: Partial<Thread>): Thread => ({
   created_at: '2025-01-01T11:50:00.000Z',
   updated_at: '2025-01-01T11:55:00.000Z',
   read: true,
+  permissions: {
+    rename: true,
+    delete: false,
+    update_access_control: false,
+    feedback: true,
+  },
   user_message: createUserMessageEvent({
     id: 'thread-user-message-1',
     created_at: '2025-01-01T11:50:05.000Z',
