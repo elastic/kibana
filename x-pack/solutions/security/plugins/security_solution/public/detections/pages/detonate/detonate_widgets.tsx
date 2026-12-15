@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { memo, useMemo } from 'react';
+import React, { memo, useCallback, useMemo, useState } from 'react';
 import {
   Axis,
   BarSeries,
@@ -18,15 +18,18 @@ import {
 } from '@elastic/charts';
 import {
   EuiBadge,
+  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHealth,
   EuiPanel,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
 import { useElasticChartsTheme } from '@kbn/charts-theme';
+import { useKibana } from '../../../common/lib/kibana';
 import type { DetonationRow, DetonationVerdict } from './detonation_rows';
 import * as i18n from './translations';
 
@@ -259,7 +262,7 @@ interface DetonateWidgetsProps {
 }
 
 /** Analytics widgets above the detonations table: verdict breakdown, top submitters and trend. */
-export const DetonateWidgets = memo(({ rows }: DetonateWidgetsProps) => {
+const WidgetsGrid = memo(({ rows }: DetonateWidgetsProps) => {
   const { euiTheme } = useEuiTheme();
   const baseTheme = useElasticChartsTheme();
 
@@ -334,11 +337,7 @@ export const DetonateWidgets = memo(({ rows }: DetonateWidgetsProps) => {
       <EuiFlexItem>
         <WidgetPanel title={i18n.WIDGET_TREND} testId="detonateWidgetTrend">
           <Chart size={{ height: CHART_HEIGHT }} data-test-subj="detonateTrendChart">
-            <Settings
-              baseTheme={baseTheme}
-              showLegend={false}
-              xDomain={{ minInterval: DAY_MS }}
-            />
+            <Settings baseTheme={baseTheme} showLegend={false} xDomain={{ minInterval: DAY_MS }} />
             <Axis
               id="time"
               position={Position.Bottom}
@@ -384,6 +383,109 @@ export const DetonateWidgets = memo(({ rows }: DetonateWidgetsProps) => {
         </WidgetPanel>
       </EuiFlexItem>
     </EuiFlexGroup>
+  );
+});
+WidgetsGrid.displayName = 'WidgetsGrid';
+
+const WIDGETS_EXPANDED_STORAGE_KEY = 'securitySolution.detonate.widgetsExpanded';
+const VERDICT_COLORS: Record<DetonationVerdict, string> = {
+  Malicious: MALICIOUS_COLOR,
+  Suspicious: '#d1c066',
+  Benign: '#6db19a',
+};
+
+/** One row with the numbers of the summary charts, shown when they are collapsed. */
+const WidgetsSummary = memo(({ rows }: DetonateWidgetsProps) => {
+  const { euiTheme } = useEuiTheme();
+  const topGap = COVERAGE_GAPS[0];
+  const topIndicator = TOP_INDICATORS[0];
+  const dividerStyles = {
+    borderInlineStart: `1px solid ${euiTheme.colors.lightShade}`,
+    paddingInlineStart: euiTheme.size.l,
+  };
+
+  return (
+    <EuiFlexGroup alignItems="center" gutterSize="l" wrap data-test-subj="detonateWidgetsSummary">
+      <EuiFlexItem grow={false}>
+        <EuiFlexGroup gutterSize="m" responsive={false} data-test-subj="detonateWidgetsVerdicts">
+          {VERDICTS.map((verdict) => (
+            <EuiFlexItem grow={false} key={verdict}>
+              <EuiHealth color={VERDICT_COLORS[verdict]}>
+                <EuiText size="xs">
+                  {`${verdict}: ${rows.filter((row) => row.verdict === verdict).length}`}
+                </EuiText>
+              </EuiHealth>
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false} css={{ ...dividerStyles, maxWidth: 380 }}>
+        <EuiText size="xs" className="eui-textTruncate" data-test-subj="detonateWidgetsTopGap">
+          <strong>{i18n.WIDGETS_TOP_GAP}</strong>
+          {topGap.label}
+        </EuiText>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false} css={{ ...dividerStyles, maxWidth: 320 }}>
+        <EuiText
+          size="xs"
+          className="eui-textTruncate"
+          data-test-subj="detonateWidgetsTopIndicator"
+        >
+          <strong>{i18n.WIDGETS_TOP_INDICATOR}</strong>
+          {`${topIndicator.type} ${topIndicator.label}`}
+        </EuiText>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+});
+WidgetsSummary.displayName = 'WidgetsSummary';
+
+/**
+ * Analytics widgets above the detonations table, in a panel that collapses to one row with the
+ * main numbers, like the charts of the Alerts page. The choice is remembered.
+ */
+export const DetonateWidgets = memo(({ rows }: DetonateWidgetsProps) => {
+  const { storage } = useKibana().services;
+  const [isExpanded, setIsExpanded] = useState<boolean>(
+    () => storage.get(WIDGETS_EXPANDED_STORAGE_KEY) ?? true
+  );
+  const toggle = useCallback(() => {
+    setIsExpanded((expanded) => {
+      storage.set(WIDGETS_EXPANDED_STORAGE_KEY, !expanded);
+      return !expanded;
+    });
+  }, [storage]);
+
+  const toggleLabel = isExpanded ? i18n.WIDGETS_COLLAPSE : i18n.WIDGETS_EXPAND;
+  const toggleButton = (
+    <EuiToolTip content={toggleLabel} disableScreenReaderOutput>
+      <EuiButtonIcon
+        iconType={isExpanded ? 'chevronSingleDown' : 'chevronSingleRight'}
+        color="text"
+        aria-label={toggleLabel}
+        aria-expanded={isExpanded}
+        onClick={toggle}
+        data-test-subj="detonateWidgetsToggle"
+      />
+    </EuiToolTip>
+  );
+
+  return (
+    <EuiPanel hasBorder hasShadow={false} paddingSize="s" data-test-subj="detonateWidgetsPanel">
+      {isExpanded ? (
+        <>
+          {toggleButton}
+          <WidgetsGrid rows={rows} />
+        </>
+      ) : (
+        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+          <EuiFlexItem grow={false}>{toggleButton}</EuiFlexItem>
+          <EuiFlexItem>
+            <WidgetsSummary rows={rows} />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      )}
+    </EuiPanel>
   );
 });
 DetonateWidgets.displayName = 'DetonateWidgets';

@@ -72,6 +72,10 @@ export const SEARCH_PLACEHOLDER = t(
   'Search by file, hash, verdict, status or environment'
 );
 
+export const WIDGETS_COLLAPSE = t('widgetsCollapse', 'Collapse the summary charts');
+export const WIDGETS_EXPAND = t('widgetsExpand', 'Expand the summary charts');
+export const WIDGETS_TOP_GAP = t('widgetsTopGap', 'Top coverage gap: ');
+export const WIDGETS_TOP_INDICATOR = t('widgetsTopIndicator', 'Top indicator: ');
 export const WIDGET_VERDICTS = t('widgetVerdicts', 'Verdicts');
 export const WIDGET_TOP_INDICATORS = t(
   'widgetTopIndicators',
