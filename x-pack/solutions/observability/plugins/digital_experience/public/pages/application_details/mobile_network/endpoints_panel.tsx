@@ -10,14 +10,14 @@ import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiInMemoryTable, EuiText } from '
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import type { MobileEndpoint } from '../../../../common/types/network';
+import { MOBILE_ENDPOINT_ROWS, type MobileEndpoint } from '../../../../common/types/network';
 import { DataPanel } from '../../../components/data_panel';
 import { TruncatedUrl } from '../../../components/truncated_url';
 import { useFormatters } from '../../../hooks/use_formatters';
 import {
   badgeColumnPreset,
   contentMetricColumnPreset,
-  twoActionsColumnPreset,
+  textActionColumnPreset,
 } from '../../../utils/column_presets';
 import { formatDurationMs, formatTotalDurationMs } from '../../../utils/format_duration';
 import {
@@ -30,9 +30,10 @@ const TITLE = i18n.translate('xpack.digitalExperience.mobile.network.endpoints.t
 });
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.mobile.network.endpoints.subtitle', {
+  // The server picks the endpoints by their requests, so a sort orders those alone.
   defaultMessage:
-    'The requests the application made the most, by method, host and endpoint. Ids in a path are shown as {id}; time spent is what an endpoint costs the app in total.',
-  values: { id: '{id}' },
+    'Shows up to {limit} endpoints with the most requests, by method, host and endpoint. Ids in a path are shown as {id}; time spent is what an endpoint costs the app in total.',
+  values: { id: '{id}', limit: MOBILE_ENDPOINT_ROWS },
 });
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.mobile.network.endpoints.empty', {
@@ -284,7 +285,7 @@ export function EndpointsPanel({
       },
     },
     {
-      ...twoActionsColumnPreset<MobileEndpoint>(),
+      ...textActionColumnPreset<MobileEndpoint>(),
       name: TRACE_LABEL,
       description: TRACE_COLUMN_DESCRIPTION,
       actions: requestTraceActions<MobileEndpoint>({ hasOwnSpan: true }),

@@ -28,11 +28,11 @@ export const contentMetricColumnPreset: ColumnPreset = () => ({
   align: RIGHT_ALIGNMENT,
 });
 
-/** Two row actions side by side, where the shared actions preset fits one. */
-export const twoActionsColumnPreset: ColumnPreset = () => ({
+/** A row action with a short label, e.g. a menu button, where the shared actions preset fits an icon. */
+export const textActionColumnPreset: ColumnPreset = () => ({
   ...columnPresetActions({}),
-  width: '7em',
-  minWidth: '7em',
+  width: '8em',
+  minWidth: '8em',
 });
 
 /**

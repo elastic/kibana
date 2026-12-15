@@ -300,6 +300,7 @@ describe('NetworkTab', () => {
     renderNetwork();
 
     const trace = `/app/apm/link-to/trace/${'a'.repeat(32)}`;
+    fireEvent.click(await screen.findByTestId('digitalExperienceNetworkTraceMenuButton'));
     const slowest = await screen.findByTestId('digitalExperienceNetworkSlowestTraceLink');
     expect(slowest.getAttribute('href')).toContain(trace);
     expect(

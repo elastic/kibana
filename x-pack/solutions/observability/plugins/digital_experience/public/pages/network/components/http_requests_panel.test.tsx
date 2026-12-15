@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import type { HttpRequestGroup } from '../../../../common/types/network';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
@@ -65,10 +65,15 @@ const toDiscoverHref = jest.fn((traceId: string | null) =>
   traceId ? `/app/discover#/?trace=${traceId}` : undefined
 );
 
+/** Renders the panel with every row's View trace menu open, so its items can be found. */
 const renderPanel = (requests = REQUESTS, isLoading = false) => {
-  return render(<HttpRequestsPanel requests={requests} isLoading={isLoading} />, {
+  const result = render(<HttpRequestsPanel requests={requests} isLoading={isLoading} />, {
     wrapper: EuiProvider,
   });
+  screen.queryAllByTestId('digitalExperienceNetworkTraceMenuButton').forEach((button) => {
+    fireEvent.click(button);
+  });
+  return result;
 };
 
 beforeEach(() => {

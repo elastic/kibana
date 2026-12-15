@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
 import type { MobileEndpoint } from '../../../../common/types/network';
@@ -72,10 +72,15 @@ const ENDPOINT_B: MobileEndpoint = {
   timeSpentMs: 20000,
 };
 
+/** Renders the panel with every row's View trace menu open, so its items can be found. */
 const renderPanel = (endpoints: MobileEndpoint[], isLoading = false) => {
-  return render(<EndpointsPanel endpoints={endpoints} isLoading={isLoading} />, {
+  const result = render(<EndpointsPanel endpoints={endpoints} isLoading={isLoading} />, {
     wrapper: EuiProvider,
   });
+  screen.queryAllByTestId('digitalExperienceNetworkTraceMenuButton').forEach((button) => {
+    fireEvent.click(button);
+  });
+  return result;
 };
 
 const endpointOrder = () => {
@@ -263,6 +268,32 @@ describe('EndpointsPanel', () => {
     expect(
       screen.queryByTestId('digitalExperienceNetworkSlowestNoBackend')
     ).not.toBeInTheDocument();
+  });
+
+  it('names each sample in the View trace menu, when both open in Discover', () => {
+    const ownSpan = { ...SLOWEST, backendSpanCount: 0, openableInApm: false };
+    renderPanel([
+      {
+        ...FAILING,
+        slowestRequest: ownSpan,
+        slowestFailedRequest: { ...ownSpan, traceId: 'b'.repeat(32) },
+      },
+    ]);
+
+    // One menu per row, whose items say which request they open, not a color or a hover.
+    expect(screen.getAllByTestId('digitalExperienceNetworkTraceMenuButton')).toHaveLength(1);
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestDiscoverLink')).toHaveTextContent(
+      /^Slowest request\(/
+    );
+    expect(screen.getByTestId('digitalExperienceNetworkFailedDiscoverLink')).toHaveTextContent(
+      /^Slowest failed request\(/
+    );
+  });
+
+  it('says the table lists the endpoints with the most requests, whatever its sort', () => {
+    renderPanel([BASE]);
+
+    expect(screen.getByText(/Shows up to 50 endpoints with the most requests/)).toBeInTheDocument();
   });
 
   it('explains the failure rate in a tooltip, including the cancelled requests', async () => {

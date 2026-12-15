@@ -16,7 +16,7 @@ import { formatDurationMs } from '../../../utils/format_duration';
 import {
   badgeColumnPreset,
   metricColumnPreset,
-  twoActionsColumnPreset,
+  textActionColumnPreset,
 } from '../../../utils/column_presets';
 import { DataPanel } from '../../../components/data_panel';
 import { TruncatedUrl } from '../../../components/truncated_url';
@@ -124,7 +124,7 @@ export function HttpRequestsPanel({
       },
     },
     {
-      ...twoActionsColumnPreset<HttpRequestGroup>(),
+      ...textActionColumnPreset<HttpRequestGroup>(),
       name: TRACE_LABEL,
       description: TRACE_COLUMN_DESCRIPTION,
       actions: requestTraceActions<HttpRequestGroup>(),
