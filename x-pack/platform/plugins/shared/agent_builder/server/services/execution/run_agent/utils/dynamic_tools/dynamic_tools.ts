@@ -65,6 +65,7 @@ export class DynamicTools implements DynamicToolSource<NoticeTimelineEvent> {
       skillsService,
       skillsStore,
       toolProvider,
+      isNativeTool,
       request,
       logger,
     });

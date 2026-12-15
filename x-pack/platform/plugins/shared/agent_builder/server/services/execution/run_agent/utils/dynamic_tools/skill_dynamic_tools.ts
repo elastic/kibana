@@ -20,6 +20,13 @@ export interface SkillDynamicToolsOptions {
   /** The skills the agent is configured with: a skill it no longer selects provides no tools. */
   skillsStore: Pick<SkillsStore, 'has'>;
   toolProvider: ToolProvider;
+  /**
+   * Whether the agent has the tool in its native tool list. It calls such a tool directly, so a
+   * skill's tool it has natively is not described. The tool manager skips it when the tools are
+   * synced. Asked when the definitions are read, not in `prepare`, which runs before the run adds
+   * its native tools.
+   */
+  isNativeTool: (toolId: string) => boolean;
   request: KibanaRequest;
   logger?: Logger;
 }
@@ -77,7 +84,9 @@ export class SkillDynamicTools implements DynamicToolSource<SkillLoadedEvent> {
   get(event: SkillLoadedEvent): DynamicToolDefinition[] | undefined {
     const key = loadKey(event);
     const owned = (this.resolved.get(event.data.skill_id)?.definitions ?? []).filter(
-      (definition) => this.owners.get(definition.tool_id) === key
+      (definition) =>
+        this.owners.get(definition.tool_id) === key &&
+        !this.options.isNativeTool(definition.tool_id)
     );
     return owned.length > 0 ? owned : undefined;
   }

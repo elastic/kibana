@@ -2136,6 +2136,7 @@ describe('runDefaultAgentMode skill dynamic tools', () => {
       skillsService: context.skills,
       skillsStore: context.skillsStore,
       toolProvider: context.toolProvider,
+      isNativeTool: expect.any(Function),
       request: context.request,
       logger: context.logger,
     });

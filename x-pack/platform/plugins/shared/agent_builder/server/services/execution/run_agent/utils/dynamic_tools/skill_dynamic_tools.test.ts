@@ -99,6 +99,7 @@ describe('SkillDynamicTools', () => {
       skillsService: skillsService as any,
       skillsStore: skillsStore as any,
       toolProvider,
+      isNativeTool: () => false,
       request,
       logger: logger as any,
     });
@@ -563,6 +564,7 @@ describe('SkillDynamicTools after a compaction', () => {
       } as any,
       skillsStore: { has: (id: string) => selectedIds.has(id) } as any,
       toolProvider: createToolProviderMock(),
+      isNativeTool: () => false,
       request,
     });
     return { dynamicTools, toolManager: createToolManager() };
@@ -653,5 +655,74 @@ describe('SkillDynamicTools after a compaction', () => {
 
       expect(dynamicTools.loadedSkillIds()).toEqual(['skill-a']);
     });
+  });
+});
+
+describe('SkillDynamicTools with tools the agent has in its native tool list', () => {
+  /**
+   * `skill-a` provides an inline tool and a registry tool the agent has natively, and one of each
+   * it does not. `nativeToolIds` are the ones the agent has in its native tool list.
+   */
+  const setup = (nativeToolIds: string[]) => {
+    const skill = createSkill('skill-a', {
+      inline: [inlineTool('native.inline'), inlineTool('skill.inline')],
+      registry: ['native.registry', 'skill.registry'],
+    });
+    const toolProvider = createToolProviderMock();
+    toolProvider.list.mockResolvedValue([
+      createExecutableTool('native.registry'),
+      createExecutableTool('skill.registry'),
+    ] as any);
+    const dynamicTools = new SkillDynamicTools({
+      skillsService: {
+        get: jest.fn(async () => skill),
+        convertSkillTool: jest.fn((tool: { id: string; description: string }) =>
+          createExecutableTool(tool.id, tool.description)
+        ),
+      } as any,
+      skillsStore: { has: () => true } as any,
+      toolProvider,
+      isNativeTool: (toolId) => nativeToolIds.includes(toolId),
+      request,
+    });
+    return { dynamicTools };
+  };
+
+  const toolIds = (definitions: Array<{ tool_id: string }> | undefined) =>
+    definitions?.map((definition) => definition.tool_id);
+
+  it('leaves a native tool out of the definitions of the event', async () => {
+    const { dynamicTools } = setup(['native.inline', 'native.registry']);
+    const event = loadedEvent('skill-a');
+
+    await dynamicTools.prepare([event]);
+
+    expect(toolIds(dynamicTools.get(event))).toEqual(['skill.inline', 'skill.registry']);
+  });
+
+  it('carries no definitions when every tool of the skill is native', async () => {
+    const { dynamicTools } = setup([
+      'native.inline',
+      'skill.inline',
+      'native.registry',
+      'skill.registry',
+    ]);
+    const event = loadedEvent('skill-a');
+
+    await dynamicTools.prepare([event]);
+
+    expect(dynamicTools.get(event)).toBeUndefined();
+  });
+
+  it('tells native tools apart when the definitions are read, not when they are prepared', async () => {
+    // the events are prepared before the run adds its native tools
+    const nativeToolIds: string[] = [];
+    const { dynamicTools } = setup(nativeToolIds);
+    const event = loadedEvent('skill-a');
+    await dynamicTools.prepare([event]);
+
+    nativeToolIds.push('native.inline', 'native.registry');
+
+    expect(toolIds(dynamicTools.get(event))).toEqual(['skill.inline', 'skill.registry']);
   });
 });

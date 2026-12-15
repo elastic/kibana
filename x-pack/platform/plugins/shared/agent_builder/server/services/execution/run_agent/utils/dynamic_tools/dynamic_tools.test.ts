@@ -361,6 +361,7 @@ describe('DynamicTools sources', () => {
       skillsService: options.skillsService,
       skillsStore: options.skillsStore,
       toolProvider: options.toolProvider,
+      isNativeTool: options.isNativeTool,
       request: options.request,
       logger: options.logger,
     });
