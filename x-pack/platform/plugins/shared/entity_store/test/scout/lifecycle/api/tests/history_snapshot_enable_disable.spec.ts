@@ -173,6 +173,21 @@ apiTest.describe('Entity Store history snapshot enable/disable', { tag: ENTITY_S
       await install(apiClient);
 
       // A snapshot of an empty latest index creates no history index.
+      const emptyForceResponse = await apiClient.post(
+        ENTITY_STORE_ROUTES.internal.FORCE_HISTORY_SNAPSHOT,
+        { headers: internalHeaders, responseType: 'json', body: {} }
+      );
+      expect(emptyForceResponse.statusCode).toBe(200);
+      const { ok, historySnapshotIndex, docCount } = emptyForceResponse.body as {
+        ok: boolean;
+        historySnapshotIndex: string;
+        docCount: number;
+      };
+      expect(ok).toBe(true);
+      expect(historySnapshotIndex).toBeDefined();
+      expect(docCount).toBe(0);
+      expect(await esClient.indices.exists({ index: historySnapshotIndex })).toBe(false);
+
       const createResponse = await apiClient.post(
         ENTITY_STORE_ROUTES.public.CRUD_CREATE('generic'),
         {
