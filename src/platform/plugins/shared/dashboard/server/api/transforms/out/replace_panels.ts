@@ -9,20 +9,15 @@
 
 import type { EmbeddableStart, ReplacementPanelContext } from '@kbn/embeddable-plugin/server';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
-import { ZodError } from '@kbn/zod';
-import { stringifyZodError } from '@kbn/zod-helpers/v4';
 import type { DashboardPanel, DashboardState } from '@kbn/as-code-dashboard-schema';
 import { isDashboardSection } from '../../../../common';
 import { embeddableService } from '../../../kibana_services';
 import type { Warnings } from '../../types';
+import { getErrorMessage } from './utils';
 
 interface ReplacePanelOptions extends ReplacementPanelContext {
   isDashboardAppRequest: boolean;
 }
-
-/** The message of a panel transform error, with Zod errors made readable. */
-export const getErrorMessage = (err: Error): string =>
-  err instanceof ZodError ? stringifyZodError(err) : err.message;
 
 /** The transforms of a panel type; Dashboard app requests use the Lens escape hatch. */
 export const getPanelTransforms = (
