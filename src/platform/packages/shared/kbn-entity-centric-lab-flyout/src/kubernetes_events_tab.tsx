@@ -23,6 +23,7 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { useEntityFlyoutServices } from './services_context';
+import { useFlyoutTableFont } from './flyout_table_font';
 
 const KUBERNETES_EVENTS_TABLE_NO_TRUNCATE_CELL_CLASS = 'kubernetesEventsTable-noTruncateCell';
 const KUBERNETES_EVENTS_TABLE_MESSAGE_CELL_CLASS = 'kubernetesEventsTable-messageCell';
@@ -217,18 +218,14 @@ const formatLastSeen = (lastSeenMs: number): string => {
   });
 };
 
-const compareEventsNewestFirst = (
-  a: KubernetesPodEvent,
-  b: KubernetesPodEvent
-): number => b.lastSeenMs - a.lastSeenMs;
+const compareEventsNewestFirst = (a: KubernetesPodEvent, b: KubernetesPodEvent): number =>
+  b.lastSeenMs - a.lastSeenMs;
 
 export const KubernetesEventsTab = ({ podName }: KubernetesEventsTabProps) => {
   const { density } = useEntityFlyoutServices();
+  const { tableCss } = useFlyoutTableFont();
   const events = useMemo(() => generatePodKubernetesEvents(podName), [podName]);
-  const sortedEvents = useMemo(
-    () => [...events].sort(compareEventsNewestFirst),
-    [events]
-  );
+  const sortedEvents = useMemo(() => [...events].sort(compareEventsNewestFirst), [events]);
   const [{ pageIndex, pageSize }, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
 
   const columns = useMemo<Array<EuiBasicTableColumn<KubernetesPodEvent>>>(
@@ -337,32 +334,31 @@ export const KubernetesEventsTab = ({ podName }: KubernetesEventsTabProps) => {
         <EuiFlexItem grow={false}>
           <EuiBadge color="hollow" css={kubernetesEventsCountBadgeCss}>
             {i18n.translate('entityCentricLabFlyout.flyout.kubernetesEvents.countBadge', {
-              defaultMessage:
-                '{count} {count, plural, one {event} other {events}}',
+              defaultMessage: '{count} {count, plural, one {event} other {events}}',
               values: { count: events.length },
             })}
           </EuiBadge>
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="s" />
-      <div css={kubernetesEventsTableCss}>
+      <div css={[kubernetesEventsTableCss, tableCss]}>
         <EuiBasicTable
           items={sortedEvents.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize)}
           columns={columns}
           tableLayout="auto"
           compressed={density === 'compact'}
-        pagination={{
-          pageIndex,
-          pageSize,
-          totalItemCount: sortedEvents.length,
-          pageSizeOptions: [10, 25, 50],
-        }}
-        onChange={({ page }: Criteria<KubernetesPodEvent>) => {
-          if (page) {
-            setPagination({ pageIndex: page.index, pageSize: page.size });
-          }
-        }}
-        data-test-subj="entityCentricLabKubernetesEventsTable"
+          pagination={{
+            pageIndex,
+            pageSize,
+            totalItemCount: sortedEvents.length,
+            pageSizeOptions: [10, 25, 50],
+          }}
+          onChange={({ page }: Criteria<KubernetesPodEvent>) => {
+            if (page) {
+              setPagination({ pageIndex: page.index, pageSize: page.size });
+            }
+          }}
+          data-test-subj="entityCentricLabKubernetesEventsTable"
         />
       </div>
     </>

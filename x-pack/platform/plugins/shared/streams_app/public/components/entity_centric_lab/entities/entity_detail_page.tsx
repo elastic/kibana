@@ -383,6 +383,7 @@ const EntityDetailPageInner = () => {
   const isPhase1 = phaseVariation === 'phase1';
   const awsReinventOn = useVariation('awsReinvent') === 'on';
   const showDensityPicker = useVariation('densityPicker') === 'on';
+  const flyoutTabSize = useVariation('tableFontSize') === 'medium' ? 'm' : 's';
 
   const listDensity = useMemo(() => {
     if (!showDensityPicker) return DEFAULT_LIST_DENSITY;
@@ -730,7 +731,9 @@ const EntityDetailPageInner = () => {
           setDashboardPreview(null);
         },
         'data-test-subj': `entityDetailPageTab-${tab.id}`,
-        ...(tab.appendBadge !== undefined ? { badge: tab.appendBadge } : {}),
+        ...(tab.appendBadge !== undefined
+          ? { badge: { count: tab.appendBadge, color: 'accent' as const } }
+          : {}),
       })),
     [activeTab, selectDetailTab, visibleTabs]
   );
@@ -909,6 +912,7 @@ const EntityDetailPageInner = () => {
       ),
       resourceCopy: true,
       density: listDensity,
+      tabSize: flyoutTabSize,
       renderAlertDetailFlyout,
       onOpenAlertDetail,
       onOpenRuleDetail,
@@ -966,6 +970,7 @@ const EntityDetailPageInner = () => {
       charts,
       renderTabDashboard,
       listDensity,
+      flyoutTabSize,
       renderAlertDetailFlyout,
       onOpenAlertDetail,
       onOpenRuleDetail,

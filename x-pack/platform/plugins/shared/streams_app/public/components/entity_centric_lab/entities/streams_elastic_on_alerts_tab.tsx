@@ -17,6 +17,7 @@ import {
   EuiText,
   EuiTitle,
   EuiToolTip,
+  euiFontSize,
   useEuiTheme,
   type EuiBasicTableColumn,
   type Criteria,
@@ -60,8 +61,17 @@ export const StreamsElasticOnAlertsTab = ({
   onOpenAlertRow,
   onOpenRuleRow,
 }: StreamsElasticOnAlertsTabProps) => {
-  const { euiTheme } = useEuiTheme();
-  const { charts, density, notifications } = useEntityFlyoutServices();
+  const euiThemeContext = useEuiTheme();
+  const { euiTheme } = euiThemeContext;
+  const { charts, density, notifications, tabSize = 's' } = useEntityFlyoutServices();
+  const textSize = tabSize === 'm' ? 's' : 'xs';
+  const tableType = euiFontSize(euiThemeContext, textSize === 's' ? 's' : 'xs');
+  const tableCss = css`
+    table {
+      font-size: ${tableType.fontSize};
+      line-height: ${tableType.lineHeight};
+    }
+  `;
   const chartBaseTheme = charts.theme.useChartsBaseTheme();
   const [{ pageIndex, pageSize }, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
 
@@ -128,11 +138,7 @@ export const StreamsElasticOnAlertsTab = ({
         }),
         width: '200px',
         render: (_value: AlertRow['notificationSuppression'], row: AlertRow) => (
-          <AlertNotificationsCell
-            row={row}
-            textSize={density === 'compact' ? 'xs' : 's'}
-            entityName={entityName}
-          />
+          <AlertNotificationsCell row={row} textSize={textSize} entityName={entityName} />
         ),
       },
       {
@@ -141,7 +147,7 @@ export const StreamsElasticOnAlertsTab = ({
           defaultMessage: 'Triggered',
         }),
         sortable: true,
-        render: (triggeredAt: string) => <EuiText size={density === 'compact' ? 'xs' : 's'}>{triggeredAt}</EuiText>,
+        render: (triggeredAt: string) => <EuiText size={textSize}>{triggeredAt}</EuiText>,
       },
       {
         field: 'ruleName',
@@ -152,7 +158,7 @@ export const StreamsElasticOnAlertsTab = ({
         valign: 'top',
         render: (ruleName: string, row: AlertRow) => (
           <span css={wrappingCellCss}>
-            <EuiText size={density === 'compact' ? 'xs' : 's'}>
+            <EuiText size={textSize}>
               <a
                 role="button"
                 tabIndex={0}
@@ -190,7 +196,7 @@ export const StreamsElasticOnAlertsTab = ({
         valign: 'top',
         render: (reason: string, row: AlertRow) => (
           <span css={wrappingCellCss}>
-            <EuiText size={density === 'compact' ? 'xs' : 's'}>
+            <EuiText size={textSize}>
               <a
                 role="button"
                 tabIndex={0}
@@ -219,7 +225,7 @@ export const StreamsElasticOnAlertsTab = ({
         ),
       },
     ],
-    [openAlertRow, openRuleRow, density, euiTheme, entityName]
+    [openAlertRow, openRuleRow, textSize, euiTheme, entityName]
   );
 
   const activePercent =
@@ -233,8 +239,24 @@ export const StreamsElasticOnAlertsTab = ({
     <>
       <EuiFlexGroup gutterSize="s" responsive={false} wrap>
         <EuiFlexItem grow={false} style={{ minWidth: 220 }}>
-          <EuiPanel hasBorder hasShadow={false} paddingSize="s">
-            <EuiFlexGroup gutterSize="s" responsive={false} alignItems="stretch">
+          <EuiPanel
+            hasBorder
+            hasShadow={false}
+            paddingSize="s"
+            css={css`
+              height: 100%;
+              display: flex;
+              flex-direction: column;
+            `}
+          >
+            <EuiFlexGroup
+              gutterSize="s"
+              responsive={false}
+              alignItems="stretch"
+              css={css`
+                flex-grow: 0;
+              `}
+            >
               <EuiFlexItem grow={false}>
                 <div
                   aria-hidden
@@ -260,28 +282,31 @@ export const StreamsElasticOnAlertsTab = ({
                     values: { percent: activePercent, total: alerts.totalCount },
                   })}
                 </EuiText>
-                <EuiSpacer size="s" />
-                <EuiText
-                  textAlign="right"
-                  css={css`
-                    color: ${euiTheme.colors.danger};
-                    font-weight: ${euiTheme.font.weight.bold};
-                    font-size: 36px;
-                    line-height: 1;
-                  `}
-                >
-                  {alerts.activeCount}
-                </EuiText>
               </EuiFlexItem>
             </EuiFlexGroup>
+            <EuiText
+              textAlign="right"
+              css={css`
+                margin-top: auto;
+                color: ${euiTheme.colors.danger};
+                font-weight: ${euiTheme.font.weight.bold};
+                font-size: 36px;
+                line-height: 1;
+              `}
+            >
+              {alerts.activeCount}
+            </EuiText>
           </EuiPanel>
         </EuiFlexItem>
         <EuiFlexItem style={{ minWidth: 260 }}>
           <StreamsFlyoutChartPanel
             id="alerts-over-time"
-            title={i18n.translate('entityCentricLabFlyout.flyout.alerts.activeAlertsOverTimeTitle', {
-              defaultMessage: 'Active alerts over time',
-            })}
+            title={i18n.translate(
+              'entityCentricLabFlyout.flyout.alerts.activeAlertsOverTimeTitle',
+              {
+                defaultMessage: 'Active alerts over time',
+              }
+            )}
             description={i18n.translate('entityCentricLabFlyout.flyout.alerts.overTimeTooltip', {
               defaultMessage:
                 'Number of active alerts attributed to this entity over the selected time window.',
@@ -290,43 +315,46 @@ export const StreamsElasticOnAlertsTab = ({
             chart={{
               series: [
                 {
-                  label: i18n.translate(
-                    'entityCentricLabFlyout.flyout.alerts.activeAlertsLegend',
-                    { defaultMessage: 'Active alerts' }
-                  ),
+                  label: i18n.translate('entityCentricLabFlyout.flyout.alerts.activeAlertsLegend', {
+                    defaultMessage: 'Active alerts',
+                  }),
                   points: alerts.overTime,
                 },
               ],
             }}
           >
-          <div
-            css={css`
-              padding: ${euiTheme.size.s};
-            `}
-          >
-            <div style={{ height: 140 }} data-test-subj="entityCentricLabAlertsOverTimeChart">
-              <Chart>
-                <Settings baseTheme={chartBaseTheme} locale={i18n.getLocale()} showLegend={false} />
-                <Axis
-                  id="alerts-over-time-x"
-                  position={Position.Bottom}
-                  tickFormat={(value) => formatIncidentTick(Number(value))}
-                />
-                <Axis id="alerts-over-time-y" position={Position.Left} />
-                <LineSeries
-                  id="active-alerts"
-                  name="Active alerts"
-                  xScaleType={ScaleType.Time}
-                  yScaleType={ScaleType.Linear}
-                  xAccessor="x"
-                  yAccessors={['y']}
-                  data={alerts.overTime as Array<{ x: number; y: number }>}
-                  color={euiTheme.colors.vis.euiColorVis0}
-                  timeZone="utc"
-                />
-              </Chart>
+            <div
+              css={css`
+                padding: ${euiTheme.size.s};
+              `}
+            >
+              <div style={{ height: 140 }} data-test-subj="entityCentricLabAlertsOverTimeChart">
+                <Chart>
+                  <Settings
+                    baseTheme={chartBaseTheme}
+                    locale={i18n.getLocale()}
+                    showLegend={false}
+                  />
+                  <Axis
+                    id="alerts-over-time-x"
+                    position={Position.Bottom}
+                    tickFormat={(value) => formatIncidentTick(Number(value))}
+                  />
+                  <Axis id="alerts-over-time-y" position={Position.Left} />
+                  <LineSeries
+                    id="active-alerts"
+                    name="Active alerts"
+                    xScaleType={ScaleType.Time}
+                    yScaleType={ScaleType.Linear}
+                    xAccessor="x"
+                    yAccessors={['y']}
+                    data={alerts.overTime as Array<{ x: number; y: number }>}
+                    color={euiTheme.colors.vis.euiColorVis0}
+                    timeZone="utc"
+                  />
+                </Chart>
+              </div>
             </div>
-          </div>
           </StreamsFlyoutChartPanel>
         </EuiFlexItem>
       </EuiFlexGroup>
@@ -352,7 +380,8 @@ export const StreamsElasticOnAlertsTab = ({
         })}
       </EuiText>
       <EuiSpacer size="s" />
-      <EuiBasicTable<AlertRow>
+      <div css={tableCss}>
+        <EuiBasicTable<AlertRow>
           items={pageOfItems}
           columns={columns}
           compressed={density === 'compact'}
@@ -372,6 +401,7 @@ export const StreamsElasticOnAlertsTab = ({
           }}
           data-test-subj="streamsElasticOnAlertsDetailsTable"
         />
+      </div>
     </>
   );
 };

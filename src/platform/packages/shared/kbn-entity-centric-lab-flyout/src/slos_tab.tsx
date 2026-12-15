@@ -28,6 +28,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { SloRow, SloStatus, SlosTabData } from './fake_entity_tabs';
 import { useEntityFlyoutServices } from './services_context';
+import { useFlyoutTableFont } from './flyout_table_font';
 
 interface SlosTabProps {
   readonly slos: SlosTabData;
@@ -50,9 +51,8 @@ const kibanaAppHref = (appPath: string): string => {
 export const SlosTab = ({ slos }: SlosTabProps) => {
   const { euiTheme } = useEuiTheme();
   const { density } = useEntityFlyoutServices();
+  const { textSize: cellSize, tableCss } = useFlyoutTableFont();
   const [{ pageIndex, pageSize }, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
-  const isCompact = density === 'compact';
-  const cellSize = isCompact ? 'xs' : 's';
   const columns = useMemo<Array<EuiBasicTableColumn<SloRow>>>(
     () => [
       {
@@ -69,7 +69,9 @@ export const SlosTab = ({ slos }: SlosTabProps) => {
               color: ${euiTheme.colors.primaryText};
               cursor: pointer;
               font-size: inherit;
-              &:hover { text-decoration: underline; }
+              &:hover {
+                text-decoration: underline;
+              }
             `}
             onClick={() => {}}
           >
@@ -96,11 +98,13 @@ export const SlosTab = ({ slos }: SlosTabProps) => {
             size={cellSize}
             css={css`
               font-weight: 600;
-              color: ${row.status === 'Met'
-                ? 'inherit'
-                : row.status === 'Degrading'
-                ? 'var(--euiColorWarningText, #b5a642)'
-                : 'var(--euiColorDangerText, #bd271e)'};
+              color: ${
+                row.status === 'Met'
+                  ? 'inherit'
+                  : row.status === 'Degrading'
+                    ? 'var(--euiColorWarningText, #b5a642)'
+                    : 'var(--euiColorDangerText, #bd271e)'
+              };
             `}
           >
             {current}
@@ -249,26 +253,28 @@ export const SlosTab = ({ slos }: SlosTabProps) => {
         })}
       </EuiText>
       <EuiSpacer size="s" />
-      <EuiBasicTable<SloRow>
-        items={slos.slos.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize) as SloRow[]}
-        columns={columns}
-        compressed={density === 'compact'}
-        tableCaption={i18n.translate('entityCentricLabFlyout.flyout.slos.tableCaption', {
-          defaultMessage: 'Service Level Objectives',
-        })}
-        pagination={{
-          pageIndex,
-          pageSize,
-          totalItemCount: slos.slos.length,
-          pageSizeOptions: [10, 25, 50],
-        }}
-        onChange={({ page }: Criteria<SloRow>) => {
-          if (page) {
-            setPagination({ pageIndex: page.index, pageSize: page.size });
-          }
-        }}
-        data-test-subj="entityCentricLabSlosTable"
-      />
+      <div css={tableCss}>
+        <EuiBasicTable<SloRow>
+          items={slos.slos.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize) as SloRow[]}
+          columns={columns}
+          compressed={density === 'compact'}
+          tableCaption={i18n.translate('entityCentricLabFlyout.flyout.slos.tableCaption', {
+            defaultMessage: 'Service Level Objectives',
+          })}
+          pagination={{
+            pageIndex,
+            pageSize,
+            totalItemCount: slos.slos.length,
+            pageSizeOptions: [10, 25, 50],
+          }}
+          onChange={({ page }: Criteria<SloRow>) => {
+            if (page) {
+              setPagination({ pageIndex: page.index, pageSize: page.size });
+            }
+          }}
+          data-test-subj="entityCentricLabSlosTable"
+        />
+      </div>
     </>
   );
 };

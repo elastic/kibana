@@ -36,6 +36,7 @@ import { alertRowToStableRuleUuid } from './alert_row_ids';
 import { formatIncidentTick, windowLabeledTimes, windowPoints } from './time_domain';
 import { useResolvedFlyoutTimeRange } from './time_range_context';
 import { FlyoutChartPanel } from './chart_panel';
+import { useFlyoutTableFont } from './flyout_table_font';
 
 interface AlertsTabProps {
   readonly alerts: AlertsTabData;
@@ -361,6 +362,7 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
     density,
     renderChartFrame,
   } = useEntityFlyoutServices();
+  const { textSize, tableCss } = useFlyoutTableFont();
   const chartBaseTheme = charts.theme.useChartsBaseTheme();
   const timeRange = useResolvedFlyoutTimeRange();
   const overTime = useMemo(
@@ -482,11 +484,7 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
         }),
         width: '200px',
         render: (_value: AlertRow['notificationSuppression'], row: AlertRow) => (
-          <AlertNotificationsCell
-            row={row}
-            textSize={density === 'compact' ? 'xs' : 's'}
-            entityName={entityName}
-          />
+          <AlertNotificationsCell row={row} textSize={textSize} entityName={entityName} />
         ),
       },
       {
@@ -495,9 +493,7 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
           defaultMessage: 'Triggered',
         }),
         sortable: true,
-        render: (triggeredAt: string) => (
-          <EuiText size={density === 'compact' ? 'xs' : 's'}>{triggeredAt}</EuiText>
-        ),
+        render: (triggeredAt: string) => <EuiText size={textSize}>{triggeredAt}</EuiText>,
       },
       {
         field: 'ruleName',
@@ -508,7 +504,7 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
         valign: 'top',
         render: (ruleName: string, row: AlertRow) => (
           <span css={wrappingCellCss}>
-            <EuiText size={density === 'compact' ? 'xs' : 's'}>
+            <EuiText size={textSize}>
               <a
                 role="button"
                 tabIndex={0}
@@ -546,7 +542,7 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
         valign: 'top',
         render: (reason: string, row: AlertRow) => (
           <span css={wrappingCellCss}>
-            <EuiText size={density === 'compact' ? 'xs' : 's'}>
+            <EuiText size={textSize}>
               <a
                 role="button"
                 tabIndex={0}
@@ -575,7 +571,7 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
         ),
       },
     ],
-    [openAlertRow, openRuleRow, density, euiTheme, entityName]
+    [openAlertRow, openRuleRow, textSize, euiTheme, entityName]
   );
 
   const activePercent =
@@ -589,8 +585,24 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
     <>
       <EuiFlexGroup gutterSize="s" responsive={false} wrap>
         <EuiFlexItem grow={false} style={{ minWidth: 220 }}>
-          <EuiPanel hasBorder hasShadow={false} paddingSize="s">
-            <EuiFlexGroup gutterSize="s" responsive={false} alignItems="stretch">
+          <EuiPanel
+            hasBorder
+            hasShadow={false}
+            paddingSize="s"
+            css={css`
+              height: 100%;
+              display: flex;
+              flex-direction: column;
+            `}
+          >
+            <EuiFlexGroup
+              gutterSize="s"
+              responsive={false}
+              alignItems="stretch"
+              css={css`
+                flex-grow: 0;
+              `}
+            >
               <EuiFlexItem grow={false}>
                 <div
                   aria-hidden
@@ -616,20 +628,20 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
                     values: { percent: activePercent, total: alerts.totalCount },
                   })}
                 </EuiText>
-                <EuiSpacer size="s" />
-                <EuiText
-                  textAlign="right"
-                  css={css`
-                    color: ${euiTheme.colors.danger};
-                    font-weight: ${euiTheme.font.weight.bold};
-                    font-size: 36px;
-                    line-height: 1;
-                  `}
-                >
-                  {alerts.activeCount}
-                </EuiText>
               </EuiFlexItem>
             </EuiFlexGroup>
+            <EuiText
+              textAlign="right"
+              css={css`
+                margin-top: auto;
+                color: ${euiTheme.colors.danger};
+                font-weight: ${euiTheme.font.weight.bold};
+                font-size: 36px;
+                line-height: 1;
+              `}
+            >
+              {alerts.activeCount}
+            </EuiText>
           </EuiPanel>
         </EuiFlexItem>
         <EuiFlexItem style={{ minWidth: 260 }}>
@@ -641,13 +653,10 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
                 defaultMessage: 'Active alerts over time',
               }
             )}
-            description={i18n.translate(
-              'entityCentricLabFlyout.flyout.alerts.overTimeTooltip',
-              {
-                defaultMessage:
-                  'Number of active alerts attributed to this entity over the selected time window.',
-              }
-            )}
+            description={i18n.translate('entityCentricLabFlyout.flyout.alerts.overTimeTooltip', {
+              defaultMessage:
+                'Number of active alerts attributed to this entity over the selected time window.',
+            })}
             chart={{
               series: [
                 {
@@ -777,26 +786,28 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
         })}
       </EuiText>
       <EuiSpacer size="s" />
-      <EuiBasicTable<AlertRow>
-        items={pageOfItems as AlertRow[]}
-        columns={columns}
-        compressed={density === 'compact'}
-        tableCaption={i18n.translate('entityCentricLabFlyout.flyout.alerts.detailsTableCaption', {
-          defaultMessage: 'Active alerts details',
-        })}
-        pagination={{
-          pageIndex,
-          pageSize,
-          totalItemCount: details.length,
-          pageSizeOptions: [10, 25, 50],
-        }}
-        onChange={({ page }: Criteria<AlertRow>) => {
-          if (page) {
-            setPagination({ pageIndex: page.index, pageSize: page.size });
-          }
-        }}
-        data-test-subj="entityCentricLabAlertsDetailsTable"
-      />
+      <div css={tableCss}>
+        <EuiBasicTable<AlertRow>
+          items={pageOfItems as AlertRow[]}
+          columns={columns}
+          compressed={density === 'compact'}
+          tableCaption={i18n.translate('entityCentricLabFlyout.flyout.alerts.detailsTableCaption', {
+            defaultMessage: 'Active alerts details',
+          })}
+          pagination={{
+            pageIndex,
+            pageSize,
+            totalItemCount: details.length,
+            pageSizeOptions: [10, 25, 50],
+          }}
+          onChange={({ page }: Criteria<AlertRow>) => {
+            if (page) {
+              setPagination({ pageIndex: page.index, pageSize: page.size });
+            }
+          }}
+          data-test-subj="entityCentricLabAlertsDetailsTable"
+        />
+      </div>
 
       {!onOpenAlertDetail && selectedAlertRow && renderAlertDetailFlyout
         ? renderAlertDetailFlyout({

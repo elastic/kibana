@@ -1201,6 +1201,7 @@ const AllEntitiesViewInner = ({
   const dataVariation = useVariation('data') as DataVariation;
   const detailVariation = useVariation('detail') as DetailVariation;
   const flyoutPresentation = useVariation('flyoutPresentation') as FlyoutPresentationVariation;
+  const flyoutTabSize = useVariation('tableFontSize') === 'medium' ? 'm' : 's';
   const isDemoEmptyCategoryPage =
     isElasticOn && dataVariation === 'default' && isElasticOnDefaultEmptyCategory(categoryScope);
   const showAddDataEmptyPrompt =
@@ -2948,6 +2949,7 @@ const AllEntitiesViewInner = ({
       ),
       resourceCopy: isElasticOn,
       density: effectiveListDensity,
+      tabSize: flyoutTabSize,
       enrichK8sFlyoutOverviewDetails: isElasticOn
         ? (
             entityName: string,
@@ -3030,6 +3032,7 @@ const AllEntitiesViewInner = ({
       renderTabDashboard,
       isElasticOn,
       effectiveListDensity,
+      flyoutTabSize,
       renderAlertDetailFlyout,
       onOpenAlertDetail,
       onOpenRuleDetail,

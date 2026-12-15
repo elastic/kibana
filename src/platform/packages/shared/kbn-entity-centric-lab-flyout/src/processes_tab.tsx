@@ -32,6 +32,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { inferEntityKind } from './kind_templates';
 import { useEntityFlyoutServices } from './services_context';
+import { useFlyoutTableFont } from './flyout_table_font';
 
 type ProcessState = 'running' | 'sleeping' | 'stopped' | 'idle' | 'dead' | 'zombie' | 'unknown';
 
@@ -83,7 +84,8 @@ const STATE_ORDER: readonly ProcessState[] = [
 /** OS processes typical on a Kubernetes worker (kubelet, CRI, …). */
 const NODE_PROCESS_POOL: ReadonlyArray<Omit<FakeProcess, 'startTime' | 'id'>> = [
   {
-    command: '/usr/bin/kubelet --config=/var/lib/kubelet/config.yaml --kubeconfig=/etc/kubernetes/kubelet.conf',
+    command:
+      '/usr/bin/kubelet --config=/var/lib/kubelet/config.yaml --kubeconfig=/etc/kubernetes/kubelet.conf',
     pid: 2104,
     user: 'root',
     state: 'running',
@@ -107,7 +109,8 @@ const NODE_PROCESS_POOL: ReadonlyArray<Omit<FakeProcess, 'startTime' | 'id'>> = 
     memory: 3.2,
   },
   {
-    command: 'containerd-shim -namespace k8s.io -workdir /run/containerd/io.containerd.runtime.v2.task/k8s.io',
+    command:
+      'containerd-shim -namespace k8s.io -workdir /run/containerd/io.containerd.runtime.v2.task/k8s.io',
     pid: 8842,
     user: 'root',
     state: 'sleeping',
@@ -117,21 +120,126 @@ const NODE_PROCESS_POOL: ReadonlyArray<Omit<FakeProcess, 'startTime' | 'id'>> = 
 ];
 
 const PROCESS_POOL: ReadonlyArray<Omit<FakeProcess, 'startTime' | 'id'>> = [
-  { command: '/usr/bin/metricbeat -c /etc/metricbeat.yml -d autodiscover -e', pid: 1842, user: 'root', state: 'running', cpu: 2.4, memory: 1.8 },
-  { command: '/usr/sbin/sshd -D', pid: 982, user: 'root', state: 'sleeping', cpu: 0.0, memory: 0.3 },
-  { command: '/usr/lib/systemd/systemd-journald', pid: 312, user: 'root', state: 'running', cpu: 0.8, memory: 2.1 },
-  { command: 'node /opt/app/server.js --port 3000 --env production', pid: 4521, user: 'app', state: 'running', cpu: 12.3, memory: 8.7 },
-  { command: '/usr/sbin/nginx -g daemon off;', pid: 1203, user: 'www-data', state: 'sleeping', cpu: 0.1, memory: 0.5 },
-  { command: 'java -Xmx4g -jar /opt/elasticsearch/elasticsearch.jar', pid: 2891, user: 'elastic', state: 'running', cpu: 18.7, memory: 24.3 },
-  { command: '/usr/bin/dockerd --containerd /run/containerd/containerd.sock', pid: 1456, user: 'root', state: 'running', cpu: 3.2, memory: 4.1 },
-  { command: 'postgres: writer process', pid: 3421, user: 'postgres', state: 'idle', cpu: 0.0, memory: 1.2 },
-  { command: '/usr/bin/containerd', pid: 1123, user: 'root', state: 'running', cpu: 1.1, memory: 2.8 },
-  { command: '/usr/bin/python3 /opt/collector/main.py --config /etc/collector.yml', pid: 5678, user: 'otel', state: 'running', cpu: 5.6, memory: 3.4 },
-  { command: '/usr/sbin/rsyslogd -n -iNONE', pid: 654, user: 'syslog', state: 'sleeping', cpu: 0.0, memory: 0.2 },
-  { command: 'redis-server *:6379', pid: 7890, user: 'redis', state: 'running', cpu: 1.9, memory: 5.2 },
-  { command: '/usr/sbin/chronyd -F 1', pid: 421, user: 'chrony', state: 'sleeping', cpu: 0.0, memory: 0.1 },
-  { command: '/usr/bin/filebeat -c /etc/filebeat.yml -e --strict.perms=false', pid: 2234, user: 'root', state: 'running', cpu: 1.4, memory: 1.5 },
-  { command: '/usr/lib/systemd/systemd-resolved', pid: 498, user: 'systemd-resolve', state: 'sleeping', cpu: 0.0, memory: 0.4 },
+  {
+    command: '/usr/bin/metricbeat -c /etc/metricbeat.yml -d autodiscover -e',
+    pid: 1842,
+    user: 'root',
+    state: 'running',
+    cpu: 2.4,
+    memory: 1.8,
+  },
+  {
+    command: '/usr/sbin/sshd -D',
+    pid: 982,
+    user: 'root',
+    state: 'sleeping',
+    cpu: 0.0,
+    memory: 0.3,
+  },
+  {
+    command: '/usr/lib/systemd/systemd-journald',
+    pid: 312,
+    user: 'root',
+    state: 'running',
+    cpu: 0.8,
+    memory: 2.1,
+  },
+  {
+    command: 'node /opt/app/server.js --port 3000 --env production',
+    pid: 4521,
+    user: 'app',
+    state: 'running',
+    cpu: 12.3,
+    memory: 8.7,
+  },
+  {
+    command: '/usr/sbin/nginx -g daemon off;',
+    pid: 1203,
+    user: 'www-data',
+    state: 'sleeping',
+    cpu: 0.1,
+    memory: 0.5,
+  },
+  {
+    command: 'java -Xmx4g -jar /opt/elasticsearch/elasticsearch.jar',
+    pid: 2891,
+    user: 'elastic',
+    state: 'running',
+    cpu: 18.7,
+    memory: 24.3,
+  },
+  {
+    command: '/usr/bin/dockerd --containerd /run/containerd/containerd.sock',
+    pid: 1456,
+    user: 'root',
+    state: 'running',
+    cpu: 3.2,
+    memory: 4.1,
+  },
+  {
+    command: 'postgres: writer process',
+    pid: 3421,
+    user: 'postgres',
+    state: 'idle',
+    cpu: 0.0,
+    memory: 1.2,
+  },
+  {
+    command: '/usr/bin/containerd',
+    pid: 1123,
+    user: 'root',
+    state: 'running',
+    cpu: 1.1,
+    memory: 2.8,
+  },
+  {
+    command: '/usr/bin/python3 /opt/collector/main.py --config /etc/collector.yml',
+    pid: 5678,
+    user: 'otel',
+    state: 'running',
+    cpu: 5.6,
+    memory: 3.4,
+  },
+  {
+    command: '/usr/sbin/rsyslogd -n -iNONE',
+    pid: 654,
+    user: 'syslog',
+    state: 'sleeping',
+    cpu: 0.0,
+    memory: 0.2,
+  },
+  {
+    command: 'redis-server *:6379',
+    pid: 7890,
+    user: 'redis',
+    state: 'running',
+    cpu: 1.9,
+    memory: 5.2,
+  },
+  {
+    command: '/usr/sbin/chronyd -F 1',
+    pid: 421,
+    user: 'chrony',
+    state: 'sleeping',
+    cpu: 0.0,
+    memory: 0.1,
+  },
+  {
+    command: '/usr/bin/filebeat -c /etc/filebeat.yml -e --strict.perms=false',
+    pid: 2234,
+    user: 'root',
+    state: 'running',
+    cpu: 1.4,
+    memory: 1.5,
+  },
+  {
+    command: '/usr/lib/systemd/systemd-resolved',
+    pid: 498,
+    user: 'systemd-resolve',
+    state: 'sleeping',
+    cpu: 0.0,
+    memory: 0.4,
+  },
 ];
 
 const generateProcesses = (hostName: string): readonly FakeProcess[] => {
@@ -155,9 +263,7 @@ const generateProcesses = (hostName: string): readonly FakeProcess[] => {
       startTime: now - runtimeMs,
     });
   }
-  return result.sort(
-    (a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state)
-  );
+  return result.sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state));
 };
 
 const formatRuntime = (startTime: number, now: number): string => {
@@ -184,11 +290,7 @@ const STATE_PANEL_COLOR: Record<string, string> = {
   unknown: 'var(--euiColorMediumShade, #98A2B3)',
 };
 
-const ProcessSummary = ({
-  processes,
-}: {
-  readonly processes: readonly FakeProcess[];
-}) => {
+const ProcessSummary = ({ processes }: { readonly processes: readonly FakeProcess[] }) => {
   const counts = useMemo(() => {
     const map: Record<string, number> = { total: processes.length };
     for (const state of STATE_ORDER) {
@@ -218,7 +320,9 @@ const ProcessSummary = ({
               <span
                 css={
                   item.key !== 'total' && item.value > 0
-                    ? css`color: ${STATE_PANEL_COLOR[item.key]};`
+                    ? css`
+                        color: ${STATE_PANEL_COLOR[item.key]};
+                      `
                     : undefined
                 }
               >
@@ -235,18 +339,16 @@ const ProcessSummary = ({
 export const ProcessesTab = ({ entityName }: ProcessesTabProps) => {
   const { euiTheme } = useEuiTheme();
   const { density } = useEntityFlyoutServices();
+  const { textSize, tableCss } = useFlyoutTableFont();
   const allProcesses = useMemo(() => generateProcesses(entityName), [entityName]);
   const now = useMemo(() => Date.now(), []);
   const [searchText, setSearchText] = useState('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [{ pageIndex, pageSize }, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
 
-  const handleSearchChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      setSearchText(e.target.value);
-    },
-    []
-  );
+  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchText(e.target.value);
+  }, []);
 
   const filteredProcesses = useMemo(() => {
     if (!searchText.trim()) return allProcesses;
@@ -293,9 +395,7 @@ export const ProcessesTab = ({ entityName }: ProcessesTabProps) => {
         }),
         width: '76px',
         render: (state: ProcessState) => (
-          <EuiBadge color={STATE_BADGE_COLOR[state]}>
-            {STATE_LABELS[state]}
-          </EuiBadge>
+          <EuiBadge color={STATE_BADGE_COLOR[state]}>{STATE_LABELS[state]}</EuiBadge>
         ),
       },
       {
@@ -305,7 +405,7 @@ export const ProcessesTab = ({ entityName }: ProcessesTabProps) => {
         }),
         truncateText: true,
         render: (command: string) => (
-          <EuiText size={density === 'compact' ? 'xs' : 's'}>
+          <EuiText size={textSize}>
             <code>{command}</code>
           </EuiText>
         ),
@@ -318,7 +418,14 @@ export const ProcessesTab = ({ entityName }: ProcessesTabProps) => {
         width: '70px',
         align: 'right' as const,
         render: (startTime: number) => (
-          <EuiText size="xs" css={css`white-space: nowrap;`}>{formatRuntime(startTime, now)}</EuiText>
+          <EuiText
+            size={textSize}
+            css={css`
+              white-space: nowrap;
+            `}
+          >
+            {formatRuntime(startTime, now)}
+          </EuiText>
         ),
       },
       {
@@ -329,7 +436,12 @@ export const ProcessesTab = ({ entityName }: ProcessesTabProps) => {
         width: '50px',
         align: 'right' as const,
         render: (cpu: number) => (
-          <EuiText size="xs" css={css`white-space: nowrap;`}>{`${cpu.toFixed(1)}%`}</EuiText>
+          <EuiText
+            size={textSize}
+            css={css`
+              white-space: nowrap;
+            `}
+          >{`${cpu.toFixed(1)}%`}</EuiText>
         ),
       },
       {
@@ -340,11 +452,16 @@ export const ProcessesTab = ({ entityName }: ProcessesTabProps) => {
         width: '50px',
         align: 'right' as const,
         render: (mem: number) => (
-          <EuiText size="xs" css={css`white-space: nowrap;`}>{`${mem.toFixed(1)}%`}</EuiText>
+          <EuiText
+            size={textSize}
+            css={css`
+              white-space: nowrap;
+            `}
+          >{`${mem.toFixed(1)}%`}</EuiText>
         ),
       },
     ],
-    [now, expandedIds, toggleExpand, density]
+    [now, expandedIds, toggleExpand, textSize]
   );
 
   const expandedRowMap = useMemo(() => {
@@ -424,27 +541,34 @@ export const ProcessesTab = ({ entityName }: ProcessesTabProps) => {
         onChange={handleSearchChange}
       />
       <EuiSpacer size="s" />
-      <EuiBasicTable
-        items={filteredProcesses.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize) as FakeProcess[]}
-        compressed={density === 'compact'}
-        itemId="id"
-        columns={columns}
-        isExpandable
-        itemIdToExpandedRowMap={expandedRowMap}
-        tableLayout="auto"
-        scrollableInline
-        pagination={{
-          pageIndex,
-          pageSize,
-          totalItemCount: filteredProcesses.length,
-          pageSizeOptions: [10, 25, 50],
-        }}
-        onChange={({ page }: Criteria<FakeProcess>) => {
-          if (page) {
-            setPagination({ pageIndex: page.index, pageSize: page.size });
+      <div css={tableCss}>
+        <EuiBasicTable
+          items={
+            filteredProcesses.slice(
+              pageIndex * pageSize,
+              pageIndex * pageSize + pageSize
+            ) as FakeProcess[]
           }
-        }}
-      />
+          compressed={density === 'compact'}
+          itemId="id"
+          columns={columns}
+          isExpandable
+          itemIdToExpandedRowMap={expandedRowMap}
+          tableLayout="auto"
+          scrollableInline
+          pagination={{
+            pageIndex,
+            pageSize,
+            totalItemCount: filteredProcesses.length,
+            pageSizeOptions: [10, 25, 50],
+          }}
+          onChange={({ page }: Criteria<FakeProcess>) => {
+            if (page) {
+              setPagination({ pageIndex: page.index, pageSize: page.size });
+            }
+          }}
+        />
+      </div>
       {filteredProcesses.length === 0 && (
         <>
           <EuiSpacer size="s" />

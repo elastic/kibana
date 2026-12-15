@@ -38,6 +38,8 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { pushFlyoutChromeCss } from './push_flyout_chrome';
+import { useEntityFlyoutServices } from './services_context';
+import { useFlyoutTableFont } from './flyout_table_font';
 import { i18n } from '@kbn/i18n';
 import type { LogRow } from './fake_entity_tabs';
 
@@ -113,6 +115,8 @@ export const LogDocumentFlyout = ({
   onNavigate,
   flyoutType = 'overlay',
 }: LogDocumentFlyoutProps) => {
+  const { tabSize = 's' } = useEntityFlyoutServices();
+  const { textSize, tableCss } = useFlyoutTableFont();
   const { euiTheme } = useEuiTheme();
   const [activeTab, setActiveTab] = useState<DocTab>('overview');
   const fields = useMemo(() => buildFields(row, entityName), [row, entityName]);
@@ -126,7 +130,7 @@ export const LogDocumentFlyout = ({
         name: '',
         width: '180px',
         render: (field: string) => (
-          <EuiText size="xs" color="subdued">
+          <EuiText size={textSize} color="subdued">
             {field}
           </EuiText>
         ),
@@ -135,13 +139,13 @@ export const LogDocumentFlyout = ({
         field: 'value',
         name: '',
         render: (value: string) => (
-          <EuiText size="xs">
+          <EuiText size={textSize}>
             <EuiCode transparentBackground>{value}</EuiCode>
           </EuiText>
         ),
       },
     ],
-    []
+    [textSize]
   );
 
   const handlePrev = useCallback(() => onNavigate('prev'), [onNavigate]);
@@ -271,7 +275,7 @@ export const LogDocumentFlyout = ({
         <EuiSpacer size="s" />
 
         {/* Tabs */}
-        <EuiTabs bottomBorder={false}>
+        <EuiTabs bottomBorder={false} size={tabSize}>
           {(
             [
               { id: 'overview', label: 'Log overview' },
@@ -325,19 +329,21 @@ export const LogDocumentFlyout = ({
             <EuiSpacer size="s" />
 
             {/* Field table */}
-            <EuiBasicTable<FieldRow>
-              items={fields as FieldRow[]}
-              columns={fieldColumns}
-              tableLayout="auto"
-              css={css`
-                .euiTableHeaderCell {
-                  display: none;
-                }
-                .euiTableCellContent {
-                  padding: 4px 8px;
-                }
-              `}
-            />
+            <div css={tableCss}>
+              <EuiBasicTable<FieldRow>
+                items={fields as FieldRow[]}
+                columns={fieldColumns}
+                tableLayout="auto"
+                css={css`
+                  .euiTableHeaderCell {
+                    display: none;
+                  }
+                  .euiTableCellContent {
+                    padding: 4px 8px;
+                  }
+                `}
+              />
+            </div>
 
             <EuiSpacer size="s" />
 
@@ -469,25 +475,27 @@ export const LogDocumentFlyout = ({
         )}
 
         {activeTab === 'table' && (
-          <EuiBasicTable<FieldRow>
-            items={
-              [
-                { field: '@timestamp', value: row.timestamp },
-                { field: 'body.text', value: row.summary },
-                { field: 'log.level', value: row.severity.toLowerCase() },
-                ...fields,
-              ] as FieldRow[]
-            }
-            columns={[
-              { field: 'field', name: 'Field', width: '30%' },
-              {
-                field: 'value',
-                name: 'Value',
-                render: (v: string) => <EuiCode transparentBackground>{v}</EuiCode>,
-              },
-            ]}
-            tableLayout="auto"
-          />
+          <div css={tableCss}>
+            <EuiBasicTable<FieldRow>
+              items={
+                [
+                  { field: '@timestamp', value: row.timestamp },
+                  { field: 'body.text', value: row.summary },
+                  { field: 'log.level', value: row.severity.toLowerCase() },
+                  ...fields,
+                ] as FieldRow[]
+              }
+              columns={[
+                { field: 'field', name: 'Field', width: '30%' },
+                {
+                  field: 'value',
+                  name: 'Value',
+                  render: (v: string) => <EuiCode transparentBackground>{v}</EuiCode>,
+                },
+              ]}
+              tableLayout="auto"
+            />
+          </div>
         )}
 
         {activeTab === 'json' && (

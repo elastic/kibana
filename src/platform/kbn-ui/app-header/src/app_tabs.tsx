@@ -32,10 +32,12 @@ export interface AppTabsProps {
 const renderTabBadge = (badge: AppHeaderTab['badge']) => {
   if (badge === undefined) return undefined;
 
-  if (typeof badge === 'number') {
+  if (typeof badge === 'number' || 'count' in badge) {
+    const count = typeof badge === 'number' ? badge : badge.count;
+    const color = typeof badge === 'number' ? 'subdued' : (badge.color ?? 'subdued');
     return (
-      <EuiNotificationBadge color="subdued" size="m">
-        {badge}
+      <EuiNotificationBadge color={color} size="m">
+        {count}
       </EuiNotificationBadge>
     );
   }

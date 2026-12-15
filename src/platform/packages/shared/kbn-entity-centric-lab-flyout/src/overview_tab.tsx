@@ -27,6 +27,7 @@ import { i18n } from '@kbn/i18n';
 import type { MetricDatum } from '@elastic/charts';
 import { Chart, Metric, MetricTrendShape, Settings } from '@elastic/charts';
 import { useEntityFlyoutServices } from './services_context';
+import { useFlyoutTableFont } from './flyout_table_font';
 import { useResolvedFlyoutTimeRange } from './time_range_context';
 import type { ResolvedTimeRange } from './time_domain';
 import { labThingLabel } from './lab_terminology';
@@ -658,19 +659,22 @@ const KeyValueGrid = ({
 }: {
   rows: readonly { id: string; label: string; value: string }[];
   ariaLabel: string;
-}) => (
-  <EuiPanel hasBorder hasShadow={false} paddingSize="s">
-    <EuiFlexGrid columns={3} gutterSize="s" aria-label={ariaLabel}>
-      {rows.map((row) => (
-        <EuiFlexItem key={row.id}>
-          <EuiText size="xs" color="subdued">
-            {row.label}
-          </EuiText>
-          <EuiText size="s">
-            <strong>{row.value}</strong>
-          </EuiText>
-        </EuiFlexItem>
-      ))}
-    </EuiFlexGrid>
-  </EuiPanel>
-);
+}) => {
+  const { textSize } = useFlyoutTableFont();
+  return (
+    <EuiPanel hasBorder hasShadow={false} paddingSize="s">
+      <EuiFlexGrid columns={3} gutterSize="s" aria-label={ariaLabel}>
+        {rows.map((row) => (
+          <EuiFlexItem key={row.id}>
+            <EuiText size="xs" color="subdued">
+              {row.label}
+            </EuiText>
+            <EuiText size={textSize}>
+              <strong>{row.value}</strong>
+            </EuiText>
+          </EuiFlexItem>
+        ))}
+      </EuiFlexGrid>
+    </EuiPanel>
+  );
+};

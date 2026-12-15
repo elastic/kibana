@@ -267,6 +267,27 @@ export const DENSITY_PICKER_DIMENSION: VariationDimension = {
   ],
 };
 
+/** Color breakdown bar on a collapsed hex group or table section. */
+export type CollapsedGaugeVariation = 'off' | 'on';
+
+export const COLLAPSED_GAUGE_DIMENSION: VariationDimension = {
+  id: 'collapsedGauge',
+  label: 'Collapsed gauge',
+  defaultOption: 'off',
+  options: [
+    {
+      id: 'off',
+      label: 'Off',
+      description: 'Hide the color bar on collapsed groups',
+    },
+    {
+      id: 'on',
+      label: 'On',
+      description: 'Show a color breakdown bar when a hex or table group is collapsed',
+    },
+  ],
+};
+
 /** Inventory summary cards above search and filters. */
 export type SummaryCardsVariation = 'off' | 'on';
 
@@ -366,6 +387,7 @@ export const VARIATION_DIMENSIONS: readonly VariationDimension[] = [
   TABLE_FONT_SIZE_DIMENSION,
   NAV_BADGES_DIMENSION,
   SUMMARY_CARDS_DIMENSION,
+  COLLAPSED_GAUGE_DIMENSION,
   DENSITY_PICKER_DIMENSION,
   AWS_REINVENT_DIMENSION,
   DASHBOARD_STYLE_DIMENSION,

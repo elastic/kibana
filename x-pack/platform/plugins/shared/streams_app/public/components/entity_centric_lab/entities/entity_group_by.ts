@@ -31,7 +31,6 @@ import {
 } from './fake_entities';
 import { CLOUD_PROVIDERS } from './cloud_providers';
 import {
-  isCloudInventoryScope,
   isHostsOrKubernetesInventoryScope,
   isKubernetesInventoryScope,
 } from './entity_search_fields';
@@ -176,30 +175,38 @@ const CORE_FIELDS: readonly GroupByFieldDef[] = [
   },
 ];
 
+const CLOUD_PROVIDER_CANONICAL_ORDER: ReadonlyMap<string, number> = new Map([
+  ['AWS', 0],
+  ['GCP', 1],
+  ['Azure', 2],
+  ['On-prem', 3],
+]);
+
 const CLOUD_PROVIDER_FIELD: GroupByFieldDef = {
   id: 'provider',
   label: i18n.translate('xpack.streams.entityCentricLab.entities.groupBy.field.provider', {
     defaultMessage: 'Cloud provider',
   }),
-  valueOf: (entity) =>
-    entity.provider ? PROVIDER_LABEL[entity.provider] ?? entity.provider : UNKNOWN,
+  valueOf: (entity) => {
+    if (entity.provider) return PROVIDER_LABEL[entity.provider] ?? entity.provider;
+    return entity.attributes?.cloudProvider || UNKNOWN;
+  },
+  canonicalOrder: CLOUD_PROVIDER_CANONICAL_ORDER,
 };
 
 const APM_HOSTS_K8S_GROUP_BY_FIELDS: readonly GroupByFieldDef[] = [
   {
     id: 'apmServiceName',
-    label: i18n.translate(
-      'xpack.streams.entityCentricLab.entities.groupBy.field.apmServiceName',
-      { defaultMessage: 'APM Service name' }
-    ),
+    label: i18n.translate('xpack.streams.entityCentricLab.entities.groupBy.field.apmServiceName', {
+      defaultMessage: 'APM Service name',
+    }),
     valueOf: (entity: Entity) => entity.attributes?.apmServiceName || UNKNOWN,
   },
   {
     id: 'apmServiceGroup',
-    label: i18n.translate(
-      'xpack.streams.entityCentricLab.entities.groupBy.field.apmServiceGroup',
-      { defaultMessage: 'APM Service group' }
-    ),
+    label: i18n.translate('xpack.streams.entityCentricLab.entities.groupBy.field.apmServiceGroup', {
+      defaultMessage: 'APM Service group',
+    }),
     valueOf: (entity: Entity) => entity.attributes?.apmServiceGroup || UNKNOWN,
   },
 ];
@@ -239,11 +246,11 @@ const ENVIRONMENT_REGION_FIELDS: readonly GroupByFieldDef[] = [
 
 /**
  * Fields offered in the Group by dropdown. Includes the per-category "extra"
- * attributes (e.g. Hosts → OS / Cloud provider / Service name) when the
- * inventory is scoped to a category that declares them. K8s hierarchy fields
- * (Cluster / Namespace / Node), Hosts/K8s APM correlation (Service name /
- * Service group), and Cloud provider follow the same scope rules as the
- * search bar ({@link getEntitySearchFieldNames}). ElasticOn omits Application.
+ * attributes (e.g. Hosts → OS / Service name) when the
+ * inventory is scoped to a category that declares them. Cloud provider is
+ * always offered. K8s hierarchy fields (Cluster / Namespace / Node) and
+ * Hosts/K8s APM correlation (Service name / Service group) follow the same
+ * scope rules as the search bar ({@link getEntitySearchFieldNames}). ElasticOn omits Application.
  *
  * In Phase 1 the "Health" field is replaced by "Alerts" (no health concept).
  */
@@ -254,15 +261,16 @@ export const getGroupByFields = (
 ): GroupByFieldDef[] => {
   const isPhase1 = phase === 'phase1';
   const coreFields = isPhase1 ? CORE_FIELDS.filter((f) => f.id !== 'health') : CORE_FIELDS;
-  const cloudFields = isCloudInventoryScope(inventoryCategoryScope) ? [CLOUD_PROVIDER_FIELD] : [];
-  const fields = [...coreFields, ...cloudFields];
+  const fields = [...coreFields];
   const alertsField = isPhase1 ? [ALERTS_FIELD] : [];
   const attrFields: GroupByFieldDef[] = inventoryCategoryScope
-    ? getCategoryExtraFilters(inventoryCategoryScope).map((def) => ({
-        id: `attr:${def.key}`,
-        label: def.label,
-        valueOf: (entity: Entity) => entity.attributes?.[def.key] || UNKNOWN,
-      }))
+    ? getCategoryExtraFilters(inventoryCategoryScope)
+        .filter((def) => def.key !== 'cloudProvider')
+        .map((def) => ({
+          id: `attr:${def.key}`,
+          label: def.label,
+          valueOf: (entity: Entity) => entity.attributes?.[def.key] || UNKNOWN,
+        }))
     : [];
 
   // K8s-specific group-by fields — only when the inventory is K8s-scoped.
@@ -313,6 +321,7 @@ export const getGroupByFields = (
   return [
     ...fields,
     ...alertsField,
+    CLOUD_PROVIDER_FIELD,
     ...k8sFields,
     ...apmFields,
     ...tagFields,

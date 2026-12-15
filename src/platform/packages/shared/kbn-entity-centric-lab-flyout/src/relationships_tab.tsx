@@ -35,6 +35,7 @@ import { buildTopologyLayout } from './topology_graph';
 import type { TopologyLayoutEdge, TopologyLayoutNode } from './topology_graph';
 import { useEntityDisplayName } from './entity_display_name';
 import { useEntityFlyoutServices } from './services_context';
+import { useFlyoutTableFont } from './flyout_table_font';
 import { labThing, labThingLabel, labThings } from './lab_terminology';
 import { entityTypeToKind, inferEntityKind, type EntityKind } from './kind_templates';
 
@@ -104,6 +105,7 @@ const DependencyGroupPanel = ({
   readonly onSelectEntity?: OnSelectEntity;
 }) => {
   const { resourceCopy = false, density } = useEntityFlyoutServices();
+  const { textSize, tableCss } = useFlyoutTableFont();
   const columns = useMemo<Array<EuiBasicTableColumn<RelatedEntity>>>(
     () => [
       {
@@ -138,7 +140,7 @@ const DependencyGroupPanel = ({
           values: { thing: labThingLabel(resourceCopy) },
         }),
         width: '180px',
-        render: (type: string) => <EuiText size={density === 'compact' ? 'xs' : 's'}>{type}</EuiText>,
+        render: (type: string) => <EuiText size={textSize}>{type}</EuiText>,
       },
       {
         field: 'relation',
@@ -148,18 +150,18 @@ const DependencyGroupPanel = ({
         render: (relation: string) => {
           const { detail } = splitRelation(relation);
           return detail ? (
-            <EuiText size={density === 'compact' ? 'xs' : 's'} color="subdued">
+            <EuiText size={textSize} color="subdued">
               {detail}
             </EuiText>
           ) : (
-            <EuiText size={density === 'compact' ? 'xs' : 's'} color="subdued">
+            <EuiText size={textSize} color="subdued">
               —
             </EuiText>
           );
         },
       },
     ],
-    [onSelectEntity, resourceCopy, density]
+    [onSelectEntity, resourceCopy, textSize]
   );
 
   return (
@@ -178,16 +180,18 @@ const DependencyGroupPanel = ({
         })}
       </EuiText>
       <EuiSpacer size="s" />
-      <EuiBasicTable<RelatedEntity>
-        items={items as RelatedEntity[]}
-        columns={columns}
-        compressed={density === 'compact'}
-        tableCaption={i18n.translate('entityCentricLabFlyout.flyout.dependencies.tableCaption', {
-          defaultMessage: '{group} dependencies',
-          values: { group },
-        })}
-        data-test-subj={`entityCentricLabDependencyGroup-${group}`}
-      />
+      <div css={tableCss}>
+        <EuiBasicTable<RelatedEntity>
+          items={items as RelatedEntity[]}
+          columns={columns}
+          compressed={density === 'compact'}
+          tableCaption={i18n.translate('entityCentricLabFlyout.flyout.dependencies.tableCaption', {
+            defaultMessage: '{group} dependencies',
+            values: { group },
+          })}
+          data-test-subj={`entityCentricLabDependencyGroup-${group}`}
+        />
+      </div>
     </EuiPanel>
   );
 };
@@ -231,12 +235,20 @@ const DependencyEntityCell = ({
         color: ${euiTheme.colors.primaryText};
         cursor: pointer;
         font-size: inherit;
-        &:hover { text-decoration: underline; }
+        &:hover {
+          text-decoration: underline;
+        }
       `}
       // Forward the row's health + type so the opened flyout matches what the
       // Dependencies table showed for this entity.
       onClick={navigable ? () => onSelectEntity!(name, { entityType, health }) : () => undefined}
-      onKeyDown={navigable ? (e) => { if (e.key === 'Enter') onSelectEntity!(name, { entityType, health }); } : undefined}
+      onKeyDown={
+        navigable
+          ? (e) => {
+              if (e.key === 'Enter') onSelectEntity!(name, { entityType, health });
+            }
+          : undefined
+      }
     >
       {displayName}
     </a>
@@ -432,9 +444,11 @@ const TopologyPanel = ({
       ref={containerRef}
       css={css`
         position: ${isFullScreen ? 'fixed' : 'relative'};
-        ${isFullScreen
-          ? `inset: 0; height: 100vh; width: 100vw; z-index: ${euiTheme.levels.modal}; border-radius: 0;`
-          : `height: 360px; border-radius: ${euiTheme.border.radius.medium};`}
+        ${
+          isFullScreen
+            ? `inset: 0; height: 100vh; width: 100vw; z-index: ${euiTheme.levels.modal}; border-radius: 0;`
+            : `height: 360px; border-radius: ${euiTheme.border.radius.medium};`
+        }
         background-color: ${euiTheme.colors.body};
         overflow: hidden;
         /* Own every pinch / trackpad-pan inside the surface so the browser

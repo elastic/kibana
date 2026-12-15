@@ -36,6 +36,7 @@ import { i18n } from '@kbn/i18n';
 import type { LogRow, LogSeverity } from './fake_entity_tabs';
 import { LogDocumentFlyout } from './log_document_flyout';
 import { useEntityFlyoutServices } from './services_context';
+import { useFlyoutTableFont } from './flyout_table_font';
 import { windowLabeledTimes } from './time_domain';
 import { useResolvedFlyoutTimeRange } from './time_range_context';
 
@@ -72,6 +73,7 @@ const serviceColor = (name: string): string => {
 export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabProps) => {
   const { euiTheme } = useEuiTheme();
   const { density: serviceDensity } = useEntityFlyoutServices();
+  const { textSize, tableCss } = useFlyoutTableFont();
   const [{ pageIndex, pageSize }, setPagination] = useState({ pageIndex: 0, pageSize: 50 });
   const timeRange = useResolvedFlyoutTimeRange();
   const rangedLogs = useMemo(
@@ -108,13 +110,10 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
   const [density, setDensity] = useState<'compact' | 'normal' | 'expanded'>('compact');
   const [sampleSize, setSampleSize] = useState(500);
 
-  const handleSearchChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      setSearchText(e.target.value);
-      setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-    },
-    []
-  );
+  const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchText(e.target.value);
+    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+  }, []);
 
   const filteredLogs = useMemo(() => {
     let result = [...rangedLogs];
@@ -233,7 +232,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
         sortable: true,
         render: (timestamp: string) => (
           <EuiText
-            size="xs"
+            size={textSize}
             css={css`
               font-family: ${euiTheme.font.familyCode};
               white-space: nowrap;
@@ -255,7 +254,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
 
           return (
             <EuiText
-              size="xs"
+              size={textSize}
               css={css`
                 font-family: ${euiTheme.font.familyCode};
                 line-height: 1.6;
@@ -303,7 +302,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
         },
       },
     ],
-    [euiTheme, allPageSelected, toggleSelectAll, selectedIds, toggleRow, filteredLogs]
+    [euiTheme, allPageSelected, toggleSelectAll, selectedIds, toggleRow, filteredLogs, textSize]
   );
 
   return (
@@ -339,8 +338,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
             <EuiFlexItem grow={false}>
               <EuiText size="xs" color="subdued">
                 {i18n.translate('entityCentricLabFlyout.flyout.logs.documentCount', {
-                  defaultMessage:
-                    '{count} {count, plural, one {document} other {documents}}',
+                  defaultMessage: '{count} {count, plural, one {document} other {documents}}',
                   values: { count: filteredLogs.length },
                 })}
               </EuiText>
@@ -471,7 +469,9 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                 <EuiPanel
                   hasShadow={false}
                   paddingSize="none"
-                  css={css`min-width: 220px;`}
+                  css={css`
+                    min-width: 220px;
+                  `}
                 >
                   <EuiFlexGroup
                     gutterSize="s"
@@ -481,10 +481,9 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                   >
                     <EuiFlexItem grow={false}>
                       <EuiText size="xs" color="subdued">
-                        {i18n.translate(
-                          'entityCentricLabFlyout.flyout.logs.columns.pinSummary',
-                          { defaultMessage: 'Pin summary' }
-                        )}
+                        {i18n.translate('entityCentricLabFlyout.flyout.logs.columns.pinSummary', {
+                          defaultMessage: 'Pin summary',
+                        })}
                       </EuiText>
                     </EuiFlexItem>
                     <EuiFlexItem grow={false}>
@@ -515,7 +514,9 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                           color="subdued"
                           size="xs"
                           aria-label={`Drag ${col}`}
-                          css={css`cursor: grab;`}
+                          css={css`
+                            cursor: grab;
+                          `}
                         />
                       </EuiFlexItem>
                       <EuiFlexItem>
@@ -548,13 +549,11 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                 <EuiPanel
                   hasShadow={false}
                   paddingSize="none"
-                  css={css`min-width: 240px;`}
+                  css={css`
+                    min-width: 240px;
+                  `}
                 >
-                  <EuiFlexGroup
-                    gutterSize="s"
-                    alignItems="center"
-                    responsive={false}
-                  >
+                  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
                     <EuiFlexItem grow={false}>
                       <EuiButtonIcon
                         iconType="cross"
@@ -575,9 +574,11 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                             onClick={() => setSortDirection('asc')}
                             css={css`
                               font-weight: ${sortDirection === 'asc' ? 600 : 400};
-                              border-bottom: ${sortDirection === 'asc'
-                                ? '2px solid var(--euiColorPrimary, #0077CC)'
-                                : '2px solid transparent'};
+                              border-bottom: ${
+                                sortDirection === 'asc'
+                                  ? '2px solid var(--euiColorPrimary, #0077CC)'
+                                  : '2px solid transparent'
+                              };
                               border-radius: 0;
                             `}
                           >
@@ -591,9 +592,11 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                             onClick={() => setSortDirection('desc')}
                             css={css`
                               font-weight: ${sortDirection === 'desc' ? 600 : 400};
-                              border-bottom: ${sortDirection === 'desc'
-                                ? '2px solid var(--euiColorPrimary, #0077CC)'
-                                : '2px solid transparent'};
+                              border-bottom: ${
+                                sortDirection === 'desc'
+                                  ? '2px solid var(--euiColorPrimary, #0077CC)'
+                                  : '2px solid transparent'
+                              };
                               border-radius: 0;
                             `}
                           >
@@ -609,10 +612,9 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                     flush="left"
                     onClick={() => setIsSortPopoverOpen(false)}
                   >
-                    {i18n.translate(
-                      'entityCentricLabFlyout.flyout.logs.sort.clear',
-                      { defaultMessage: 'Clear sorting' }
-                    )}
+                    {i18n.translate('entityCentricLabFlyout.flyout.logs.sort.clear', {
+                      defaultMessage: 'Clear sorting',
+                    })}
                   </EuiButtonEmpty>
                 </EuiPanel>
               </EuiPopover>
@@ -655,14 +657,15 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                 <EuiPanel
                   hasShadow={false}
                   paddingSize="none"
-                  css={css`min-width: 320px;`}
+                  css={css`
+                    min-width: 320px;
+                  `}
                 >
                   <EuiText size="s">
                     <strong>
-                      {i18n.translate(
-                        'entityCentricLabFlyout.flyout.logs.shortcuts.title',
-                        { defaultMessage: 'Keyboard shortcuts' }
-                      )}
+                      {i18n.translate('entityCentricLabFlyout.flyout.logs.shortcuts.title', {
+                        defaultMessage: 'Keyboard shortcuts',
+                      })}
                     </strong>
                   </EuiText>
                   <EuiSpacer size="s" />
@@ -670,15 +673,42 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                   <KeyboardShortcutRow keys={['Down arrow']} description="Move one cell down" />
                   <KeyboardShortcutRow keys={['Right arrow']} description="Move one cell right" />
                   <KeyboardShortcutRow keys={['Left arrow']} description="Move one cell left" />
-                  <KeyboardShortcutRow keys={['Home']} description="Move to the first cell of the current row" />
-                  <KeyboardShortcutRow keys={['End']} description="Move to the last cell of the current row" />
-                  <KeyboardShortcutRow keys={['Ctrl', 'Home']} description="Move to the first cell of the current page" />
-                  <KeyboardShortcutRow keys={['Ctrl', 'End']} description="Move to the last cell of the current page" />
-                  <KeyboardShortcutRow keys={['Page Up']} description="Go to the last row of the previous page" />
-                  <KeyboardShortcutRow keys={['Page Down']} description="Go to the first row of the next page" />
-                  <KeyboardShortcutRow keys={['Enter']} description="Open cell details and actions" />
-                  <KeyboardShortcutRow keys={['Escape']} description="Close cell details and actions" />
-                  <KeyboardShortcutRow keys={['Ctrl', 'C']} description="Copy the focused cell value" />
+                  <KeyboardShortcutRow
+                    keys={['Home']}
+                    description="Move to the first cell of the current row"
+                  />
+                  <KeyboardShortcutRow
+                    keys={['End']}
+                    description="Move to the last cell of the current row"
+                  />
+                  <KeyboardShortcutRow
+                    keys={['Ctrl', 'Home']}
+                    description="Move to the first cell of the current page"
+                  />
+                  <KeyboardShortcutRow
+                    keys={['Ctrl', 'End']}
+                    description="Move to the last cell of the current page"
+                  />
+                  <KeyboardShortcutRow
+                    keys={['Page Up']}
+                    description="Go to the last row of the previous page"
+                  />
+                  <KeyboardShortcutRow
+                    keys={['Page Down']}
+                    description="Go to the first row of the next page"
+                  />
+                  <KeyboardShortcutRow
+                    keys={['Enter']}
+                    description="Open cell details and actions"
+                  />
+                  <KeyboardShortcutRow
+                    keys={['Escape']}
+                    description="Close cell details and actions"
+                  />
+                  <KeyboardShortcutRow
+                    keys={['Ctrl', 'C']}
+                    description="Copy the focused cell value"
+                  />
                 </EuiPanel>
               </EuiPopover>
             </EuiFlexItem>
@@ -703,14 +733,18 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                 <EuiPanel
                   hasShadow={false}
                   paddingSize="none"
-                  css={css`min-width: 320px;`}
+                  css={css`
+                    min-width: 320px;
+                  `}
                 >
                   {/* View mode */}
                   <EuiFlexGroup
                     gutterSize="s"
                     alignItems="center"
                     responsive={false}
-                    css={css`padding-bottom: 12px;`}
+                    css={css`
+                      padding-bottom: 12px;
+                    `}
                   >
                     <EuiFlexItem grow={false}>
                       <EuiText size="xs">View mode</EuiText>
@@ -738,9 +772,16 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                     gutterSize="s"
                     alignItems="center"
                     responsive={false}
-                    css={css`padding-bottom: 12px;`}
+                    css={css`
+                      padding-bottom: 12px;
+                    `}
                   >
-                    <EuiFlexItem grow={false} css={css`min-width: 90px;`}>
+                    <EuiFlexItem
+                      grow={false}
+                      css={css`
+                        min-width: 90px;
+                      `}
+                    >
                       <EuiText size="xs">Density</EuiText>
                     </EuiFlexItem>
                     <EuiFlexItem>
@@ -752,9 +793,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                           { id: 'expanded', label: 'Expanded' },
                         ]}
                         idSelected={density}
-                        onChange={(id) =>
-                          setDensity(id as 'compact' | 'normal' | 'expanded')
-                        }
+                        onChange={(id) => setDensity(id as 'compact' | 'normal' | 'expanded')}
                         buttonSize="compressed"
                         isFullWidth
                       />
@@ -766,9 +805,16 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                     gutterSize="s"
                     alignItems="center"
                     responsive={false}
-                    css={css`padding-bottom: 12px;`}
+                    css={css`
+                      padding-bottom: 12px;
+                    `}
                   >
-                    <EuiFlexItem grow={false} css={css`min-width: 90px;`}>
+                    <EuiFlexItem
+                      grow={false}
+                      css={css`
+                        min-width: 90px;
+                      `}
+                    >
                       <EuiText size="xs">Max header cell lines</EuiText>
                     </EuiFlexItem>
                     <EuiFlexItem>
@@ -784,14 +830,13 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                         isFullWidth
                       />
                     </EuiFlexItem>
-                    <EuiFlexItem grow={false} css={css`width: 50px;`}>
-                      <EuiFieldNumber
-                        compressed
-                        value={3}
-                        min={1}
-                        max={10}
-                        readOnly
-                      />
+                    <EuiFlexItem
+                      grow={false}
+                      css={css`
+                        width: 50px;
+                      `}
+                    >
+                      <EuiFieldNumber compressed value={3} min={1} max={10} readOnly />
                     </EuiFlexItem>
                   </EuiFlexGroup>
 
@@ -800,9 +845,16 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                     gutterSize="s"
                     alignItems="center"
                     responsive={false}
-                    css={css`padding-bottom: 12px;`}
+                    css={css`
+                      padding-bottom: 12px;
+                    `}
                   >
-                    <EuiFlexItem grow={false} css={css`min-width: 90px;`}>
+                    <EuiFlexItem
+                      grow={false}
+                      css={css`
+                        min-width: 90px;
+                      `}
+                    >
                       <EuiText size="xs">Body cell lines</EuiText>
                     </EuiFlexItem>
                     <EuiFlexItem>
@@ -818,24 +870,24 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                         isFullWidth
                       />
                     </EuiFlexItem>
-                    <EuiFlexItem grow={false} css={css`width: 50px;`}>
-                      <EuiFieldNumber
-                        compressed
-                        value={3}
-                        min={1}
-                        max={10}
-                        readOnly
-                      />
+                    <EuiFlexItem
+                      grow={false}
+                      css={css`
+                        width: 50px;
+                      `}
+                    >
+                      <EuiFieldNumber compressed value={3} min={1} max={10} readOnly />
                     </EuiFlexItem>
                   </EuiFlexGroup>
 
                   {/* Sample size */}
-                  <EuiFlexGroup
-                    gutterSize="s"
-                    alignItems="center"
-                    responsive={false}
-                  >
-                    <EuiFlexItem grow={false} css={css`min-width: 90px;`}>
+                  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                    <EuiFlexItem
+                      grow={false}
+                      css={css`
+                        min-width: 90px;
+                      `}
+                    >
                       <EuiText size="xs">Sample size</EuiText>
                     </EuiFlexItem>
                     <EuiFlexItem>
@@ -846,10 +898,17 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                         step={50}
                         value={sampleSize}
                         onChange={(e) => setSampleSize(Number(e.target.value))}
-                        css={css`width: 100%;`}
+                        css={css`
+                          width: 100%;
+                        `}
                       />
                     </EuiFlexItem>
-                    <EuiFlexItem grow={false} css={css`width: 50px;`}>
+                    <EuiFlexItem
+                      grow={false}
+                      css={css`
+                        width: 50px;
+                      `}
+                    >
                       <EuiFieldNumber
                         compressed
                         value={sampleSize}
@@ -873,10 +932,9 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
           <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
             <EuiFlexItem>
               <EuiFieldSearch
-                placeholder={i18n.translate(
-                  'entityCentricLabFlyout.flyout.logs.findPlaceholder',
-                  { defaultMessage: 'Find in table' }
-                )}
+                placeholder={i18n.translate('entityCentricLabFlyout.flyout.logs.findPlaceholder', {
+                  defaultMessage: 'Find in table',
+                })}
                 value={findText}
                 onChange={(e) => {
                   setFindText(e.target.value);
@@ -891,7 +949,9 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
               <EuiText
                 size="xs"
                 color="subdued"
-                css={css`white-space: nowrap;`}
+                css={css`
+                  white-space: nowrap;
+                `}
               >
                 {findText.trim()
                   ? `${findMatchCount > 0 ? findIndex + 1 : 0}/${findMatchCount}`
@@ -922,9 +982,7 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
                     aria-label="Next match"
                     isDisabled={findMatchCount === 0}
                     onClick={() =>
-                      setFindIndex((prev) =>
-                        prev < findMatchCount - 1 ? prev + 1 : 0
-                      )
+                      setFindIndex((prev) => (prev < findMatchCount - 1 ? prev + 1 : 0))
                     }
                   />
                 </EuiFlexItem>
@@ -951,18 +1009,21 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
 
       {/* Log entries table */}
       <div
-        css={css`
-          .euiTableRow {
-            border-bottom: 1px solid ${euiTheme.border.color};
-          }
-          .euiTableRow:hover {
-            background: ${euiTheme.colors.lightestShade};
-          }
-          .euiTableCellContent {
-            padding-top: 6px;
-            padding-bottom: 6px;
-          }
-        `}
+        css={[
+          tableCss,
+          css`
+            .euiTableRow {
+              border-bottom: 1px solid ${euiTheme.border.color};
+            }
+            .euiTableRow:hover {
+              background: ${euiTheme.colors.lightestShade};
+            }
+            .euiTableCellContent {
+              padding-top: 6px;
+              padding-bottom: 6px;
+            }
+          `,
+        ]}
       >
         <EuiBasicTable<LogRow>
           items={pageOfItems as LogRow[]}
@@ -1008,8 +1069,8 @@ export const LogsTab = ({ entityName, logs, flyoutType = 'overlay' }: LogsTabPro
               prev === null
                 ? null
                 : dir === 'prev'
-                ? Math.max(0, prev - 1)
-                : Math.min(filteredLogs.length - 1, prev + 1)
+                  ? Math.max(0, prev - 1)
+                  : Math.min(filteredLogs.length - 1, prev + 1)
             )
           }
         />
@@ -1045,11 +1106,16 @@ const KeyboardShortcutRow = ({
     gutterSize="s"
     alignItems="center"
     responsive={false}
-    css={css`padding: 3px 0;`}
+    css={css`
+      padding: 3px 0;
+    `}
   >
     <EuiFlexItem
       grow={false}
-      css={css`min-width: 120px; text-align: right;`}
+      css={css`
+        min-width: 120px;
+        text-align: right;
+      `}
     >
       <EuiFlexGroup gutterSize="xs" justifyContent="flexEnd" responsive={false}>
         {keys.map((key) => (

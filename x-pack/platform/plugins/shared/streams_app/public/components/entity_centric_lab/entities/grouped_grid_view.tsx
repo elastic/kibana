@@ -3396,13 +3396,15 @@ const CollapsedColorGauge = ({
   readonly refreshTick?: number;
 }) => {
   const { euiTheme } = useEuiTheme();
+  const showGauge = useVariation('collapsedGauge') === 'on';
   const refreshTickFromContext = useContext(RefreshTickContext);
   const refreshTick = refreshTickProp ?? refreshTickFromContext;
   const segments = useMemo(() => {
+    if (!showGauge) return [];
     setMetricRefreshSalt(refreshTick ? String(refreshTick) : '');
     return collapsedGaugeSegments(entities, metric, statId, coloring, paletteRange, euiTheme);
-  }, [entities, metric, statId, coloring, paletteRange, euiTheme, refreshTick]);
-  if (segments.length === 0) return null;
+  }, [showGauge, entities, metric, statId, coloring, paletteRange, euiTheme, refreshTick]);
+  if (!showGauge || segments.length === 0) return null;
   const summary = segments.map((segment) => `${segment.label} ${segment.count}`).join(', ');
   return (
     <EuiFlexItem grow={false}>

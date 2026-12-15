@@ -167,6 +167,11 @@ export interface EntityFlyoutServices {
    */
   readonly density?: 'compact' | 'normal' | 'expanded';
   /**
+   * Inventory font-size variant, in data-grid tokens.
+   * Small → `s` (12px), Medium → `m` (14px). Flyout tabs and tables follow it.
+   */
+  readonly tabSize?: 's' | 'm';
+  /**
    * Hosting plugin (Streams ElasticOn inventory): patch overview detail rows
    * from live K8s attributes on the open entity.
    */
@@ -179,9 +184,7 @@ export interface EntityFlyoutServices {
     entityName: string
   ) => readonly K8sFlyoutRelatedResource[];
   /** Resolve a target row for alert-colored badges in the related panel. */
-  readonly getK8sInventoryEntity?: (
-    entityName: string
-  ) => K8sInventoryEntitySnapshot | undefined;
+  readonly getK8sInventoryEntity?: (entityName: string) => K8sInventoryEntitySnapshot | undefined;
   /**
    * Count-based related rows: close flyouts and apply K8s inventory filters
    * (resource type + cluster/namespace/node/…) on the list/hex view.

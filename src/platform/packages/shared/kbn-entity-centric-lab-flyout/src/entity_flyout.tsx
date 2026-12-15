@@ -620,6 +620,7 @@ export const EntityFlyout = ({
     notifications,
     resourceCopy = false,
     onOpenInventoryDashboardPreview,
+    tabSize = 's',
   } = useEntityFlyoutServices();
 
   const handlePreviewDashboard = useCallback(
@@ -1450,7 +1451,7 @@ export const EntityFlyout = ({
                         })}
                       >
                         <EuiButtonIcon
-                          iconType="document"
+                          iconType="section"
                           aria-label={i18n.translate(
                             'entityCentricLabFlyout.flyout.openAsPageAriaLabel',
                             { defaultMessage: 'Open as a page' }
@@ -1570,7 +1571,7 @@ export const EntityFlyout = ({
                 ) : null}
               </EuiFlexGroup>
               <EuiSpacer size="s" />
-              <EuiTabs bottomBorder>
+              <EuiTabs bottomBorder size={tabSize}>
                 {visibleTabs.map((tab) => (
                   <EuiTab
                     key={tab.id}

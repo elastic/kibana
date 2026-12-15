@@ -26,6 +26,7 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { useEntityFlyoutServices } from './services_context';
+import { useFlyoutTableFont } from './flyout_table_font';
 
 type SloStatus = 'Met' | 'Breaching' | 'Degrading' | 'No SLO';
 
@@ -126,7 +127,9 @@ const generateHostedServices = (hostName: string): readonly HostedService[] => {
   const start = rng(HOSTED_APM_SERVICE_POOL.length);
   const result: HostedService[] = [];
   for (let idx = 0; idx < count; idx++) {
-    result.push(withSparklines(HOSTED_APM_SERVICE_POOL[(start + idx) % HOSTED_APM_SERVICE_POOL.length]));
+    result.push(
+      withSparklines(HOSTED_APM_SERVICE_POOL[(start + idx) % HOSTED_APM_SERVICE_POOL.length])
+    );
   }
   return result;
 };
@@ -310,16 +313,16 @@ const MetricCell = ({
   label,
   series,
   color,
-  compact,
+  textSize,
 }: {
   readonly label: string;
   readonly series: readonly number[];
   readonly color: string;
-  readonly compact?: boolean;
+  readonly textSize: 'xs' | 's';
 }) => (
   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} justifyContent="flexEnd">
     <EuiFlexItem grow={false}>
-      <EuiText size={compact ? 'xs' : 's'}>{label}</EuiText>
+      <EuiText size={textSize}>{label}</EuiText>
     </EuiFlexItem>
     <EuiFlexItem grow={false}>
       <MetricSparkline values={series} color={color} />
@@ -330,6 +333,7 @@ const MetricCell = ({
 export const ServicesTab = ({ entityName, hostedApmServiceNames }: ServicesTabProps) => {
   const { euiTheme } = useEuiTheme();
   const { density } = useEntityFlyoutServices();
+  const { textSize, tableCss } = useFlyoutTableFont();
   const services = useMemo(() => {
     if (hostedApmServiceNames !== undefined) {
       return hostedServicesFromNames(hostedApmServiceNames);
@@ -338,7 +342,6 @@ export const ServicesTab = ({ entityName, hostedApmServiceNames }: ServicesTabPr
   }, [entityName, hostedApmServiceNames]);
   const [{ pageIndex, pageSize }, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
 
-  const isCompact = density === 'compact';
   const columns = useMemo<Array<EuiBasicTableColumn<HostedService>>>(
     () => [
       {
@@ -354,7 +357,9 @@ export const ServicesTab = ({ entityName, hostedApmServiceNames }: ServicesTabPr
               color: ${euiTheme.colors.primaryText};
               cursor: pointer;
               font-size: inherit;
-              &:hover { text-decoration: underline; }
+              &:hover {
+                text-decoration: underline;
+              }
             `}
             onClick={() => {}}
           >
@@ -375,7 +380,7 @@ export const ServicesTab = ({ entityName, hostedApmServiceNames }: ServicesTabPr
             })}
             series={item.latencySeries}
             color={SPARKLINE_COLOR.latency}
-            compact={isCompact}
+            textSize={textSize}
           />
         ),
         align: 'right' as const,
@@ -393,7 +398,7 @@ export const ServicesTab = ({ entityName, hostedApmServiceNames }: ServicesTabPr
             })}
             series={item.errorSeries}
             color={SPARKLINE_COLOR.errors}
-            compact={isCompact}
+            textSize={textSize}
           />
         ),
         align: 'right' as const,
@@ -411,13 +416,13 @@ export const ServicesTab = ({ entityName, hostedApmServiceNames }: ServicesTabPr
             })}
             series={item.throughputSeries}
             color={SPARKLINE_COLOR.throughput}
-            compact={isCompact}
+            textSize={textSize}
           />
         ),
         align: 'right' as const,
       },
     ],
-    [isCompact]
+    [textSize]
   );
 
   if (services.length === 0) {
@@ -462,31 +467,34 @@ export const ServicesTab = ({ entityName, hostedApmServiceNames }: ServicesTabPr
         <EuiFlexItem grow={false}>
           <EuiBadge color="hollow">
             {i18n.translate('entityCentricLabFlyout.flyout.services.count', {
-              defaultMessage:
-                '{count} {count, plural, one {APM service} other {APM services}}',
+              defaultMessage: '{count} {count, plural, one {APM service} other {APM services}}',
               values: { count: services.length },
             })}
           </EuiBadge>
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="s" />
-      <EuiBasicTable
-        items={services.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize) as HostedService[]}
-        columns={columns}
-        tableLayout="auto"
-        compressed={density === 'compact'}
-        pagination={{
-          pageIndex,
-          pageSize,
-          totalItemCount: services.length,
-          pageSizeOptions: [10, 25, 50],
-        }}
-        onChange={({ page }: Criteria<HostedService>) => {
-          if (page) {
-            setPagination({ pageIndex: page.index, pageSize: page.size });
+      <div css={tableCss}>
+        <EuiBasicTable
+          items={
+            services.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize) as HostedService[]
           }
-        }}
-      />
+          columns={columns}
+          tableLayout="auto"
+          compressed={density === 'compact'}
+          pagination={{
+            pageIndex,
+            pageSize,
+            totalItemCount: services.length,
+            pageSizeOptions: [10, 25, 50],
+          }}
+          onChange={({ page }: Criteria<HostedService>) => {
+            if (page) {
+              setPagination({ pageIndex: page.index, pageSize: page.size });
+            }
+          }}
+        />
+      </div>
       <EuiSpacer size="s" />
       <EuiLink onClick={() => {}} data-test-subj="entityCentricLabServicesViewAllInApm">
         {i18n.translate('entityCentricLabFlyout.flyout.services.viewAllInApm', {

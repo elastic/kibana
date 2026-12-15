@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.39';
+export const PROTOTYPE_VERSION = '1.40';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,12 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-15',
+    summary: 'Flyout type follows the font-size variant, and the collapsed color bar is optional.',
+    details:
+      'Small keeps flyout tabs, tables, and entity detail values at 12px. Medium uses 14px. The active alert count sits in the bottom-right of its card. The collapsed color bar is a variation and starts off; the bell stays. Group by always includes Cloud provider. Open as a page uses the section icon, and the entity page alert count uses the same accent badge as the flyout. Bump to v1.40.',
+  },
   {
     date: '2026-12-15',
     summary:

@@ -42,6 +42,7 @@ import { getOotbDashboards } from './dashboards_tab';
 import type { DashboardDescriptor } from './dashboards_tab';
 import { entityTypeToKind, inferEntityKind } from './kind_templates';
 import { useEntityFlyoutServices } from './services_context';
+import { useFlyoutTableFont } from './flyout_table_font';
 import { useEntityDisplayName } from './entity_display_name';
 import { ENTITY_CENTRIC_LAB_SESSION_TAG } from './build_entity_flyout_attachment';
 // Thumbnail assets kept for when the variation toggle re-enables them.
@@ -60,59 +61,58 @@ import podDetailThumb from './assets/dashboard_thumbnails/pod_detail.jpg';
 // Fake available dashboards for the custom picker
 // ---------------------------------------------------------------------------
 
-const AVAILABLE_CUSTOM_DASHBOARDS: readonly { id: string; title: string; description: string }[] =
-  [
-    {
-      id: 'custom-resource-usage',
-      title: 'Entity usage overview',
-      description: 'CPU, memory, disk utilization breakdown by entity',
-    },
-    {
-      id: 'custom-network-traffic',
-      title: 'Network Traffic Analysis',
-      description: 'Inbound/outbound traffic, packet loss, latency',
-    },
-    {
-      id: 'custom-error-tracking',
-      title: 'Error Tracking Dashboard',
-      description: 'Error rates, top errors, error trends over time',
-    },
-    {
-      id: 'custom-cost-allocation',
-      title: 'Cost Allocation',
-      description: 'Infrastructure cost breakdown by team and service',
-    },
-    {
-      id: 'custom-sla-compliance',
-      title: 'SLA Compliance Report',
-      description: 'SLA targets, breach trends, compliance percentages',
-    },
-    {
-      id: 'custom-capacity-planning',
-      title: 'Capacity Planning',
-      description: 'Growth projections, utilization forecasts, headroom',
-    },
-    {
-      id: 'custom-security-overview',
-      title: 'Security Overview',
-      description: 'Failed logins, vulnerability scan results, anomalies',
-    },
-    {
-      id: 'custom-deployment-tracker',
-      title: 'Deployment Tracker',
-      description: 'Recent deployments, rollback history, change frequency',
-    },
-    {
-      id: 'custom-log-analysis',
-      title: 'Log Analysis Dashboard',
-      description: 'Log volume, severity distribution, top patterns',
-    },
-    {
-      id: 'custom-user-experience',
-      title: 'User Experience Metrics',
-      description: 'Page load times, Core Web Vitals, user satisfaction',
-    },
-  ];
+const AVAILABLE_CUSTOM_DASHBOARDS: readonly { id: string; title: string; description: string }[] = [
+  {
+    id: 'custom-resource-usage',
+    title: 'Entity usage overview',
+    description: 'CPU, memory, disk utilization breakdown by entity',
+  },
+  {
+    id: 'custom-network-traffic',
+    title: 'Network Traffic Analysis',
+    description: 'Inbound/outbound traffic, packet loss, latency',
+  },
+  {
+    id: 'custom-error-tracking',
+    title: 'Error Tracking Dashboard',
+    description: 'Error rates, top errors, error trends over time',
+  },
+  {
+    id: 'custom-cost-allocation',
+    title: 'Cost Allocation',
+    description: 'Infrastructure cost breakdown by team and service',
+  },
+  {
+    id: 'custom-sla-compliance',
+    title: 'SLA Compliance Report',
+    description: 'SLA targets, breach trends, compliance percentages',
+  },
+  {
+    id: 'custom-capacity-planning',
+    title: 'Capacity Planning',
+    description: 'Growth projections, utilization forecasts, headroom',
+  },
+  {
+    id: 'custom-security-overview',
+    title: 'Security Overview',
+    description: 'Failed logins, vulnerability scan results, anomalies',
+  },
+  {
+    id: 'custom-deployment-tracker',
+    title: 'Deployment Tracker',
+    description: 'Recent deployments, rollback history, change frequency',
+  },
+  {
+    id: 'custom-log-analysis',
+    title: 'Log Analysis Dashboard',
+    description: 'Log volume, severity distribution, top patterns',
+  },
+  {
+    id: 'custom-user-experience',
+    title: 'User Experience Metrics',
+    description: 'Page load times, Core Web Vitals, user satisfaction',
+  },
+];
 
 // ---------------------------------------------------------------------------
 // localStorage helpers
@@ -136,7 +136,9 @@ const loadCustomDashboards = (kind: string): StoredCustomDashboard[] => {
   try {
     const raw = localStorage.getItem(storageKey(kind));
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as Array<Omit<StoredCustomDashboard, 'enabled'> & { enabled?: boolean }>;
+    const parsed = JSON.parse(raw) as Array<
+      Omit<StoredCustomDashboard, 'enabled'> & { enabled?: boolean }
+    >;
     return parsed.map((d) => ({
       ...d,
       enabled: d.enabled ?? true,
@@ -163,7 +165,10 @@ const DASHBOARD_THUMBNAILS: Record<string, string> = {
   pod: podDetailThumb,
 };
 
-const getThumbnailForDashboard = (dashboard: { title: string; id?: string }): string | undefined => {
+const getThumbnailForDashboard = (dashboard: {
+  title: string;
+  id?: string;
+}): string | undefined => {
   const t = dashboard.title.toLowerCase();
   if (t.includes('cluster')) return DASHBOARD_THUMBNAILS.cluster;
   if (t.includes('node')) return DASHBOARD_THUMBNAILS.node;
@@ -209,11 +214,10 @@ const ThumbnailCell: React.FC<{ title: string; id?: string }> = ({ title, id }) 
 
   if (!src) {
     return (
-      <div
-        css={placeholderCss}
-        style={{ background: euiTheme.colors.lightShade }}
-      >
-        <EuiText size="xs" color="subdued">—</EuiText>
+      <div css={placeholderCss} style={{ background: euiTheme.colors.lightShade }}>
+        <EuiText size="xs" color="subdued">
+          —
+        </EuiText>
       </div>
     );
   }
@@ -253,7 +257,8 @@ const dashboardDescription = (d: DashboardDescriptor): string => {
   if (t.includes('Pod')) return 'Pod lifecycle, restarts, and capacity consumption';
   if (t.includes('Cluster')) return 'Cluster-wide capacity and workload distribution';
   if (t.includes('Namespace')) return 'Namespace quotas and pod health';
-  if (t.includes('Deployment')) return 'Deployment rollout status, replica counts, and availability';
+  if (t.includes('Deployment'))
+    return 'Deployment rollout status, replica counts, and availability';
   if (t.includes('Workload')) return 'Workload health, replica sets, and rollout status';
   if (t.includes('Host') || t.includes('host'))
     return 'Host CPU, memory, disk, and network metrics';
@@ -348,6 +353,7 @@ export const DashboardsListTab: React.FC<DashboardsListTabProps> = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const { agentBuilder } = useEntityFlyoutServices();
+  const { textSize, tableCss } = useFlyoutTableFont();
   const displayName = useEntityDisplayName(entityName, entityType);
   const kind = entityTypeToKind(entityType) ?? inferEntityKind(entityName) ?? 'host';
 
@@ -392,10 +398,7 @@ export const DashboardsListTab: React.FC<DashboardsListTabProps> = ({
   // Show dashboards that are either enabled for all entities of this kind,
   // or scoped specifically to the current entity.
   const customDashboards = useMemo(
-    () =>
-      allCustomDashboards.filter(
-        (d) => d.enabled || d.scopedToEntity === entityName
-      ),
+    () => allCustomDashboards.filter((d) => d.enabled || d.scopedToEntity === entityName),
     [allCustomDashboards, entityName]
   );
 
@@ -445,9 +448,7 @@ export const DashboardsListTab: React.FC<DashboardsListTabProps> = ({
           const href = buildDashboardHref(item, entityName);
           if (onPreviewDashboard) {
             return (
-              <EuiLink
-                onClick={() => onPreviewDashboard({ title, href, dashboard: item })}
-              >
+              <EuiLink onClick={() => onPreviewDashboard({ title, href, dashboard: item })}>
                 {title}
               </EuiLink>
             );
@@ -472,13 +473,13 @@ export const DashboardsListTab: React.FC<DashboardsListTabProps> = ({
           defaultMessage: 'Description',
         }),
         render: (_: string, item: DashboardDescriptor) => (
-          <EuiText size="s" color="subdued">
+          <EuiText size={textSize} color="subdued">
             {dashboardDescription(item)}
           </EuiText>
         ),
       },
     ],
-    [entityName, onPreviewDashboard, showThumbnails]
+    [entityName, onPreviewDashboard, showThumbnails, textSize]
   );
 
   // --- Custom table columns ---
@@ -561,7 +562,7 @@ export const DashboardsListTab: React.FC<DashboardsListTabProps> = ({
           defaultMessage: 'Description',
         }),
         render: (description: string) => (
-          <EuiText size="s" color="subdued">
+          <EuiText size={textSize} color="subdued">
             {description}
           </EuiText>
         ),
@@ -571,14 +572,19 @@ export const DashboardsListTab: React.FC<DashboardsListTabProps> = ({
         name: '',
         width: '40px',
         render: (_: string, item: StoredCustomDashboard) => (
-          <RemoveDashboardButton
-            dashboard={item}
-            onConfirm={() => handleRemoveCustom(item.id)}
-          />
+          <RemoveDashboardButton dashboard={item} onConfirm={() => handleRemoveCustom(item.id)} />
         ),
       },
     ],
-    [displayName, entityName, entityType, handleRemoveCustom, onPreviewDashboard, showThumbnails]
+    [
+      displayName,
+      entityName,
+      entityType,
+      handleRemoveCustom,
+      onPreviewDashboard,
+      showThumbnails,
+      textSize,
+    ]
   );
 
   return (
@@ -593,16 +599,18 @@ export const DashboardsListTab: React.FC<DashboardsListTabProps> = ({
       </EuiTitle>
       <EuiSpacer size="s" />
       {managedDashboards.length > 0 ? (
-        <EuiBasicTable
-          items={managedDashboards as DashboardDescriptor[]}
-          columns={managedColumns}
-          tableLayout="auto"
-          css={css`
-            .euiTableCellContent {
-              padding-block: ${euiTheme.size.xs};
-            }
-          `}
-        />
+        <div css={tableCss}>
+          <EuiBasicTable
+            items={managedDashboards as DashboardDescriptor[]}
+            columns={managedColumns}
+            tableLayout="auto"
+            css={css`
+              .euiTableCellContent {
+                padding-block: ${euiTheme.size.xs};
+              }
+            `}
+          />
+        </div>
       ) : (
         <EuiText size="s" color="subdued">
           <p>
@@ -674,16 +682,18 @@ export const DashboardsListTab: React.FC<DashboardsListTabProps> = ({
       {customDashboards.length > 0 ? (
         <>
           <EuiSpacer size="s" />
-          <EuiBasicTable
-            items={customDashboards as StoredCustomDashboard[]}
-            columns={customColumns}
-            tableLayout="auto"
-            css={css`
-              .euiTableCellContent {
-                padding-block: ${euiTheme.size.xs};
-              }
-            `}
-          />
+          <div css={tableCss}>
+            <EuiBasicTable
+              items={customDashboards as StoredCustomDashboard[]}
+              columns={customColumns}
+              tableLayout="auto"
+              css={css`
+                .euiTableCellContent {
+                  padding-block: ${euiTheme.size.xs};
+                }
+              `}
+            />
+          </div>
         </>
       ) : null}
     </div>
@@ -878,10 +888,9 @@ const AddDashboardPicker: React.FC<{
           <EuiFlexItem grow={false}>
             <EuiCheckbox
               id="show-for-similar-entities"
-              label={i18n.translate(
-                'entityCentricLabFlyout.dashboardsList.custom.showForSimilar',
-                { defaultMessage: 'Also show on other entities of this type' }
-              )}
+              label={i18n.translate('entityCentricLabFlyout.dashboardsList.custom.showForSimilar', {
+                defaultMessage: 'Also show on other entities of this type',
+              })}
               checked={showForSimilar}
               onChange={(e) => setShowForSimilar(e.target.checked)}
               compressed
