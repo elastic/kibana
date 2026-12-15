@@ -42590,6 +42590,7 @@ paths:
       summary: Get agent binary download sources
       tags:
         - Elastic Agent binary download sources
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -42886,6 +42887,7 @@ paths:
       summary: Create an agent binary download source
       tags:
         - Elastic Agent binary download sources
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -42977,6 +42979,7 @@ paths:
       summary: Delete an agent binary download source
       tags:
         - Elastic Agent binary download sources
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -43170,6 +43173,7 @@ paths:
       summary: Get an agent binary download source
       tags:
         - Elastic Agent binary download sources
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -43485,6 +43489,7 @@ paths:
       summary: Update an agent binary download source
       tags:
         - Elastic Agent binary download sources
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -43651,6 +43656,7 @@ paths:
       summary: Get agent policies
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -43747,6 +43753,7 @@ paths:
       summary: Create an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -43871,6 +43878,7 @@ paths:
       summary: Bulk get agent policies
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -43968,6 +43976,7 @@ paths:
       summary: Get an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -44074,6 +44083,7 @@ paths:
       summary: Update an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -44188,6 +44198,7 @@ paths:
       summary: Get auto upgrade agent status
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -44292,6 +44303,7 @@ paths:
       summary: Copy an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -44412,6 +44424,7 @@ paths:
       summary: Download an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -44526,6 +44539,7 @@ paths:
       summary: Get a full agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -44612,6 +44626,7 @@ paths:
       summary: Get outputs for an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -44689,6 +44704,7 @@ paths:
       summary: Delete an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -44776,6 +44792,7 @@ paths:
       summary: Get outputs for agent policies
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -44910,6 +44927,7 @@ paths:
       summary: Get an agent status summary
       tags:
         - Elastic Agent status
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -45030,6 +45048,7 @@ paths:
       summary: Get incoming agent data
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -45192,6 +45211,7 @@ paths:
       summary: 'Deprecated: Get managed integrations'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -45544,6 +45564,7 @@ paths:
       summary: 'Deprecated: Create a managed integration'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -45642,6 +45663,7 @@ paths:
       summary: 'Deprecated: Bulk upgrade managed integrations'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -45815,6 +45837,7 @@ paths:
       summary: 'Deprecated: Preview a managed integrations upgrade'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -45958,6 +45981,7 @@ paths:
       summary: 'Deprecated: Delete a managed integration'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -46074,6 +46098,7 @@ paths:
       summary: 'Deprecated: Get a managed integration'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -46424,6 +46449,7 @@ paths:
       summary: 'Deprecated: Update a managed integration'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -46999,6 +47025,7 @@ paths:
       summary: Get agents
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -47101,6 +47128,7 @@ paths:
       summary: Get agents by action ids
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -47195,6 +47223,7 @@ paths:
       summary: Delete an agent
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -47685,6 +47714,7 @@ paths:
       summary: Get an agent
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -48187,6 +48217,7 @@ paths:
       summary: Update an agent by ID
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -48372,6 +48403,7 @@ paths:
       summary: Create an agent action
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -48441,6 +48473,7 @@ paths:
       summary: Get an agent's effective config
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -48583,6 +48616,7 @@ paths:
       summary: Migrate a single agent
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -48681,6 +48715,7 @@ paths:
       summary: Change agent privilege level
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -48775,6 +48810,7 @@ paths:
       summary: Reassign an agent
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -48828,6 +48864,7 @@ paths:
       summary: Remove an OpAMP collector
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -48939,6 +48976,7 @@ paths:
       summary: Request agent diagnostics
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -49056,6 +49094,7 @@ paths:
       summary: Restart an agent
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -49129,6 +49168,7 @@ paths:
       summary: Rollback an agent
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -49203,6 +49243,7 @@ paths:
       summary: Unenroll an agent
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -49300,6 +49341,7 @@ paths:
       summary: Upgrade an agent
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -49412,6 +49454,7 @@ paths:
       summary: Get agent uploads
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -49627,6 +49670,7 @@ paths:
       summary: Get an agent action status
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -49761,6 +49805,7 @@ paths:
       summary: Cancel an agent action
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -49832,6 +49877,7 @@ paths:
       summary: Get available agent versions
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -49989,6 +50035,7 @@ paths:
       summary: Migrate multiple agents
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -50105,6 +50152,7 @@ paths:
       summary: Bulk change agent privilege level
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -50224,6 +50272,7 @@ paths:
       summary: Bulk reassign agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -50336,6 +50385,7 @@ paths:
       summary: Bulk remove OpAMP collectors
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -50455,6 +50505,7 @@ paths:
       summary: Bulk request diagnostics from agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -50554,6 +50605,7 @@ paths:
       summary: Bulk restart agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -50670,6 +50722,7 @@ paths:
       summary: Bulk rollback agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -50792,6 +50845,7 @@ paths:
       summary: Bulk unenroll agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -50922,6 +50976,7 @@ paths:
       summary: Bulk update agent tags
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -51050,6 +51105,7 @@ paths:
       summary: Bulk upgrade agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -51134,6 +51190,7 @@ paths:
       summary: Delete an uploaded file
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -51206,6 +51263,7 @@ paths:
       summary: Get an uploaded file
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -51324,6 +51382,7 @@ paths:
       summary: Get agent setup info
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -51412,6 +51471,7 @@ paths:
       summary: Initiate Fleet setup
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -51497,6 +51557,7 @@ paths:
       summary: Get agent tags
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -55456,6 +55517,7 @@ paths:
       summary: Check if data streams have data
       tags:
         - Data streams
+      x-space-isolated: false
       x-state: Generally available
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -55555,6 +55617,7 @@ paths:
       summary: Get enrollment API keys
       tags:
         - Fleet enrollment API keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -55640,6 +55703,7 @@ paths:
       summary: Create an enrollment API key
       tags:
         - Fleet enrollment API keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -55727,6 +55791,7 @@ paths:
       summary: Bulk revoke or delete enrollment API keys
       tags:
         - Fleet enrollment API keys
+      x-space-isolated: false
       x-state: Generally available
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -55827,6 +55892,7 @@ paths:
       summary: Revoke or delete an enrollment API key
       tags:
         - Fleet enrollment API keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -55911,6 +55977,7 @@ paths:
       summary: Get an enrollment API key
       tags:
         - Fleet enrollment API keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -56073,6 +56140,7 @@ paths:
       summary: Get package categories
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -56351,6 +56419,7 @@ paths:
       summary: Get data streams
       tags:
         - Data streams
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -56444,6 +56513,7 @@ paths:
       summary: Get packages
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -56936,6 +57006,7 @@ paths:
       summary: Get Bulk rollback packages details
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -57014,6 +57085,7 @@ paths:
       summary: Bulk uninstall packages
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -57086,6 +57158,7 @@ paths:
       summary: Get Bulk uninstall packages details
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -57236,6 +57309,7 @@ paths:
       summary: Get Bulk upgrade packages details
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -57418,6 +57492,7 @@ paths:
       summary: Get a package
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -57821,6 +57896,7 @@ paths:
       summary: Get a package
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -58119,6 +58195,7 @@ paths:
       summary: Get a package file
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -58209,6 +58286,7 @@ paths:
       summary: Delete assets for a package
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -58287,6 +58365,7 @@ paths:
       summary: Get package dependencies
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-state: Generally available
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -58672,6 +58751,7 @@ paths:
       summary: Authorize transforms
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -58752,6 +58832,7 @@ paths:
       summary: Review a pending policy upgrade for a package with deprecations
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-state: Generally available
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -58893,6 +58974,7 @@ paths:
       summary: Get package stats
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -59014,6 +59096,7 @@ paths:
       summary: Get installed packages
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -59075,6 +59158,7 @@ paths:
       summary: Get a limited package list
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -59181,6 +59265,7 @@ paths:
       summary: Get an inputs template
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -59240,6 +59325,7 @@ paths:
       summary: Get a package signature verification key ID
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -59450,6 +59536,7 @@ paths:
       summary: Get Fleet Server hosts
       tags:
         - Fleet Server hosts
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -59787,6 +59874,7 @@ paths:
       summary: Create a Fleet Server host
       tags:
         - Fleet Server hosts
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -59878,6 +59966,7 @@ paths:
       summary: Delete a Fleet Server host
       tags:
         - Fleet Server hosts
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -60091,6 +60180,7 @@ paths:
       summary: Get a Fleet Server host
       tags:
         - Fleet Server hosts
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -60437,6 +60527,7 @@ paths:
       summary: Update a Fleet Server host
       tags:
         - Fleet Server hosts
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -60566,6 +60657,7 @@ paths:
       summary: Check Fleet Server health
       tags:
         - Fleet internals
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -60826,6 +60918,7 @@ paths:
       summary: Receive a provisioning callback
       tags:
         - Fleet IaC provisioner
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -60904,6 +60997,7 @@ paths:
       summary: Get a full K8s agent manifest
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -61009,6 +61103,7 @@ paths:
       summary: Download an agent manifest
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -61081,6 +61176,7 @@ paths:
       summary: Generate a Logstash API key
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -61243,6 +61339,7 @@ paths:
       summary: Get managed integrations
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -61595,6 +61692,7 @@ paths:
       summary: Create a managed integration
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -61693,6 +61791,7 @@ paths:
       summary: Bulk upgrade managed integrations
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -61866,6 +61965,7 @@ paths:
       summary: Preview a managed integrations upgrade
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -62009,6 +62109,7 @@ paths:
       summary: Delete a managed integration
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -62125,6 +62226,7 @@ paths:
       summary: Get a managed integration
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -62475,6 +62577,7 @@ paths:
       summary: Update a managed integration
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -62584,6 +62687,7 @@ paths:
       summary: Rotate a Fleet message signing key pair
       tags:
         - Message Signing Service
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -62684,6 +62788,7 @@ paths:
       summary: Get outputs
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -62803,6 +62908,7 @@ paths:
       summary: Create output
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -62912,6 +63018,7 @@ paths:
       summary: Delete output
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -63015,6 +63122,7 @@ paths:
       summary: Get output
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -63142,6 +63250,7 @@ paths:
       summary: Update output
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -63226,6 +63335,7 @@ paths:
       summary: Get the latest output health
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -63375,6 +63485,7 @@ paths:
       summary: Get package policies
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -63511,6 +63622,7 @@ paths:
       summary: Create a package policy
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -63644,6 +63756,7 @@ paths:
       summary: Bulk get package policies
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -63732,6 +63845,7 @@ paths:
       summary: Delete a package policy
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -63845,6 +63959,7 @@ paths:
       summary: Get a package policy
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -64003,6 +64118,7 @@ paths:
       summary: Update a package policy
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -64095,6 +64211,7 @@ paths:
       summary: Bulk delete package policies
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -64177,6 +64294,7 @@ paths:
       summary: Upgrade a package policy
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -64395,6 +64513,7 @@ paths:
       summary: Dry run a package policy upgrade
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -64515,6 +64634,7 @@ paths:
       summary: Get proxies
       tags:
         - Fleet proxies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -64672,6 +64792,7 @@ paths:
       summary: Create a proxy
       tags:
         - Fleet proxies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -64763,6 +64884,7 @@ paths:
       summary: Delete a proxy
       tags:
         - Fleet proxies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -64886,6 +65008,7 @@ paths:
       summary: Get a proxy
       tags:
         - Fleet proxies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -65055,6 +65178,7 @@ paths:
       summary: Update a proxy
       tags:
         - Fleet proxies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -65148,6 +65272,7 @@ paths:
       summary: Create a service token
       tags:
         - Fleet service tokens
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -65315,6 +65440,7 @@ paths:
       summary: Get settings
       tags:
         - Fleet internals
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -65531,6 +65657,7 @@ paths:
       summary: Update settings
       tags:
         - Fleet internals
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -65647,6 +65774,7 @@ paths:
       summary: Initiate Fleet setup
       tags:
         - Fleet internals
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -65914,6 +66042,7 @@ paths:
       summary: Get metadata for latest uninstall tokens
       tags:
         - Fleet uninstall tokens
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -66028,6 +66157,7 @@ paths:
       summary: Rotate an uninstall token
       tags:
         - Fleet uninstall tokens
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -66142,6 +66272,7 @@ paths:
       summary: Get a decrypted uninstall token
       tags:
         - Fleet uninstall tokens
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
