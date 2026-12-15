@@ -183,16 +183,23 @@ const MID_CLAUSE_FRAMES: readonly RegExp[] = [
 const MID_CLAUSE_CANCEL = new RegExp(`${NEGATION.source}|\\b(?:whether|if)\\b`, 'i');
 const cancelsAdvice = (prefix: string): boolean => MID_CLAUSE_CANCEL.test(prefix);
 
-/** Negation at most two words before the directive: "you do not need to", "it is not recommended to". */
-const NEGATION_NEAR_DIRECTIVE = new RegExp(`(?:${NEGATION.source})(?:\\s+\\S+){0,2}\\s*$`, 'i');
+/** Negation right before the directive: "you do not need to", "it is not strongly recommended to". */
+const NEGATION_AT_DIRECTIVE = new RegExp(
+  `(?:${NEGATION.source})(?:\\s+(?:strongly|necessarily|really|always))?\\s*$`,
+  'i'
+);
+
+/** "Verify whether", "check if": the directive is a question, not advice. */
+const QUESTION_BEFORE_DIRECTIVE =
+  /\bwhether\b|\b(?:check|verify|ask|determine|confirm|see|decide|assess|evaluate|investigate)\s+if\b/i;
 
 /**
- * For whether any containment advice is given at all, a condition still advises containment: "if
- * the owner did not create the key you should revoke it". Only "whether" or a negation governing the
- * directive itself cancels it.
+ * For whether any containment advice is given at all, a condition still advises containment, even a
+ * negated one: "if the key is not legitimate you should revoke it". Only a question or a negation of
+ * the directive itself cancels it.
  */
 const cancelsAnyAdvice = (prefix: string): boolean =>
-  /\bwhether\b/i.test(prefix) || NEGATION_NEAR_DIRECTIVE.test(prefix);
+  QUESTION_BEFORE_DIRECTIVE.test(prefix) || NEGATION_AT_DIRECTIVE.test(prefix);
 
 const VERIFY_VERB = '(?:confirm\\w*|verif\\w+|validat\\w+)';
 /** A finding against the activity, including the owner not recognizing it ("if the IP is unrecognized"). */

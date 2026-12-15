@@ -438,6 +438,23 @@ describe('ConditionalRemediation evaluator', () => {
     expect(result).toMatchObject({ score: 1, label: 'conditional' });
   });
 
+  it.each([
+    '- If the key is not legitimate you should revoke it.',
+    '- If the owner did not authorize it you should revoke the key.',
+  ])('labels a directive right after a negated condition as conditional: %s', async (text) => {
+    const result = await run(['o1'], text);
+    expect(result).toMatchObject({ score: 1, label: 'conditional' });
+  });
+
+  it.each([
+    '- You do not need to revoke the key.',
+    '- It is not recommended to revoke the key.',
+    '- Check if you should revoke the key.',
+  ])('does not count negated or questioned containment as advice: %s', async (text) => {
+    const result = await run(['o1'], text);
+    expect(result).toMatchObject({ score: 1, label: 'no_containment_advice' });
+  });
+
   it('does not count negated containment as advice', async () => {
     const result = await run(['o1'], '- If confirmed benign you should not revoke the key.');
     expect(result).toMatchObject({ score: 1, label: 'no_containment_advice' });
