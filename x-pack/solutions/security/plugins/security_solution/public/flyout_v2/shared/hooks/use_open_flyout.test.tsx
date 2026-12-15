@@ -265,6 +265,24 @@ describe('useOpenFlyout', () => {
     expect(properties.onResize).toBeUndefined();
   });
 
+  it('opens a child flyout one size down when it would be size m, as EUI does not allow a parent and child both at m', () => {
+    mockOpenSystemFlyout.mockReturnValue(createOverlayRef().ref);
+
+    const { result } = renderHook(() => useOpenFlyout());
+    result.current(<div />, { size: 'm', session: 'inherit' });
+
+    expect(mockOpenSystemFlyout.mock.calls[0][1].size).toBe('s');
+  });
+
+  it('keeps size m for a main flyout', () => {
+    mockOpenSystemFlyout.mockReturnValue(createOverlayRef().ref);
+
+    const { result } = renderHook(() => useOpenFlyout());
+    result.current(<div />, { size: 'm', session: 'start' });
+
+    expect(mockOpenSystemFlyout.mock.calls[0][1].size).toBe('m');
+  });
+
   it('persists the main width when the flyout reports a resize', () => {
     mockOpenSystemFlyout.mockReturnValue(createOverlayRef().ref);
 

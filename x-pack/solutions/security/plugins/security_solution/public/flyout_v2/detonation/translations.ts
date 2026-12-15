@@ -53,12 +53,9 @@ export const FILE_CONTEXT = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.fileContext',
   { defaultMessage: 'File context' }
 );
-export const FILE = i18n.translate('xpack.securitySolution.flyoutV2.detonation.file', {
-  defaultMessage: 'File',
-});
-export const RELATED_FILES = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.relatedFiles',
-  { defaultMessage: 'Related files' }
+export const PROCESS_AND_NETWORK_ACTIVITY = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.processAndNetworkActivity',
+  { defaultMessage: 'Process and network activity' }
 );
 export const YARA = i18n.translate('xpack.securitySolution.flyoutV2.detonation.yara', {
   defaultMessage: 'YARA',
@@ -75,10 +72,17 @@ export const FILE_CONTEXT_CALLOUT_TEXT = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.fileContextCalloutText',
   { defaultMessage: 'Files under 30 days old are treated as more suspicious.' }
 );
-export const COPY_PERMALINK = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.copyPermalink',
-  { defaultMessage: 'Copy permalink' }
+export const DETONATION_BADGE = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.detonationBadge',
+  { defaultMessage: 'Detonation' }
 );
+export const COPY_LINK_TO_DETONATION = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.copyLinkToDetonation',
+  { defaultMessage: 'Copy link to Detonation' }
+);
+export const LINK_COPIED = i18n.translate('xpack.securitySolution.flyoutV2.detonation.linkCopied', {
+  defaultMessage: 'Link copied',
+});
 export const COPY_TO_CLIPBOARD = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.copyToClipboard',
   { defaultMessage: 'Copy to clipboard' }
@@ -149,6 +153,26 @@ export const SEE_DETONATIONS = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.seeDetonations',
   { defaultMessage: 'See detonations' }
 );
+export const DETONATION_STATUS = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.detonationStatus',
+  { defaultMessage: 'Detonation status' }
+);
+export const STEP_COMPLETED = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.stepCompleted',
+  { defaultMessage: 'Completed' }
+);
+export const STEP_VERDICT = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.stepVerdict',
+  {
+    defaultMessage: 'Verdict',
+  }
+);
+export const TAB_TABLE = i18n.translate('xpack.securitySolution.flyoutV2.detonation.tabTable', {
+  defaultMessage: 'Table',
+});
+export const TAB_JSON = i18n.translate('xpack.securitySolution.flyoutV2.detonation.tabJson', {
+  defaultMessage: 'JSON',
+});
 export const TAB_OVERVIEW = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.tabOverview',
   {
@@ -230,7 +254,8 @@ export const EDIT_RULE = i18n.translate('xpack.securitySolution.flyoutV2.detonat
 });
 export const EDIT_RULE_DESCRIPTION = (ruleName: string) =>
   i18n.translate('xpack.securitySolution.flyoutV2.detonation.editRuleDescription', {
-    defaultMessage: 'Review and tune {ruleName} to change how it detects and responds to this file.',
+    defaultMessage:
+      'Review and tune {ruleName} to change how it detects and responds to this file.',
     values: { ruleName },
   });
 
@@ -247,9 +272,12 @@ export const STATUS_QUEUED = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.statusQueued',
   { defaultMessage: 'Pending' }
 );
-export const STATUS_ERROR = i18n.translate('xpack.securitySolution.flyoutV2.detonation.statusError', {
-  defaultMessage: 'Error',
-});
+export const STATUS_ERROR = i18n.translate(
+  'xpack.securitySolution.flyoutV2.detonation.statusError',
+  {
+    defaultMessage: 'Error',
+  }
+);
 export const STATUS_IN_PROGRESS = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.statusInProgress',
   { defaultMessage: 'In progress' }
@@ -284,24 +312,4 @@ export const DETONATION_ERROR_CALLOUT_TEXT = i18n.translate(
     defaultMessage:
       "The sample couldn't be loaded into the VM: unsupported file type for the selected environment (Windows 11 x64). No report was created.",
   }
-);
-
-export const TAB_ACTIVITY = i18n.translate('xpack.securitySolution.flyoutV2.detonation.tabActivity', {
-  defaultMessage: 'Activity',
-});
-export const TIMELINE_DAY = i18n.translate('xpack.securitySolution.flyoutV2.detonation.timelineDay', {
-  defaultMessage: 'Wednesday, Nov 11',
-});
-export const TIMELINE_SUMMARY = (count: number) =>
-  i18n.translate('xpack.securitySolution.flyoutV2.detonation.timelineSummary', {
-    defaultMessage: 'All {count} events seen while the file ran',
-    values: { count },
-  });
-export const OLDEST_FIRST = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.oldestFirst',
-  { defaultMessage: 'Oldest first' }
-);
-export const NEWEST_FIRST = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.newestFirst',
-  { defaultMessage: 'Newest first' }
 );

@@ -26,7 +26,7 @@ describe('useDefaultDocumentFlyoutProperties', () => {
         ownFocus: false,
         paddingSize: 'm',
         resizable: true,
-        size: 's',
+        size: 'm',
       })
     );
     expect(typeof result.current.maxWidth).toBe('number');

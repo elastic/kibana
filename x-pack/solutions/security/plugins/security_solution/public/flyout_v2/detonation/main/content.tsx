@@ -17,27 +17,20 @@ import {
   EuiIcon,
   EuiPanel,
   EuiSpacer,
-  EuiTab,
-  EuiTabs,
   EuiText,
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
 import { ExpandableSection } from '../../shared/components/expandable_section';
 import { HighlightedFields } from './highlighted_fields';
+import { ActivityGraph } from './activity_graph';
+import { StatusSteps } from './status_steps';
 import { useKibana } from '../../../common/lib/kibana';
 import type { Severity } from '../report_data';
-import {
-  AI_SUMMARY_HIGHLIGHTS,
-  FILE_CONTEXT_ROWS,
-  RELATED_FILES,
-  REPORT,
-  VERDICT_REASONS,
-} from '../report_data';
+import { AI_SUMMARY_HIGHLIGHTS, FILE_CONTEXT_ROWS, REPORT, VERDICT_REASONS } from '../report_data';
 import * as i18n from '../translations';
 import { toTitleCase } from '../title_case';
 import { SandboxAlertsSection } from '../sandbox_alerts/mini_section';
-import { ActivityTimeline } from './activity_timeline';
 import { APP_UI_ID, SecurityPageName } from '../../../../common/constants';
 import { getEditRuleUrl } from '../../../common/components/link_to/redirect_to_detection_engine';
 
@@ -154,7 +147,12 @@ const VerdictPanel = memo(({ noAiSummary }: { noAiSummary: boolean }) => {
       </EuiFlexGroup>
       <EuiSpacer size="m" />
       {!isGenerated ? (
-        <EuiPanel hasBorder hasShadow={false} paddingSize="m" data-test-subj="detonationGenerateAiSummary">
+        <EuiPanel
+          hasBorder
+          hasShadow={false}
+          paddingSize="m"
+          data-test-subj="detonationGenerateAiSummary"
+        >
           <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
             <EuiFlexItem>
               <EuiText size="s">{i18n.GENERATE_AI_SUMMARY_TEXT}</EuiText>
@@ -182,28 +180,28 @@ const VerdictPanel = memo(({ noAiSummary }: { noAiSummary: boolean }) => {
         </EuiPanel>
       ) : (
         <>
-      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <Eyebrow>{i18n.AI_SUMMARY}</Eyebrow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiIcon type="sparkles" size="m" aria-hidden={true} />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      <div data-test-subj="detonationAiSummary">
-        {AI_SUMMARY_HIGHLIGHTS.map(({ title, text }, index) => (
-          <React.Fragment key={title}>
-            <EuiText size="s">
-              <strong>{title}</strong>
-            </EuiText>
-            <EuiText size="xs" color="subdued">
-              {text}
-            </EuiText>
-            {index < AI_SUMMARY_HIGHLIGHTS.length - 1 && <EuiSpacer size="s" />}
-          </React.Fragment>
-        ))}
-      </div>
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <Eyebrow>{i18n.AI_SUMMARY}</Eyebrow>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiIcon type="sparkles" size="m" aria-hidden={true} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+          <EuiSpacer size="s" />
+          <div data-test-subj="detonationAiSummary">
+            {AI_SUMMARY_HIGHLIGHTS.map(({ title, text }, index) => (
+              <React.Fragment key={title}>
+                <EuiText size="s">
+                  <strong>{title}</strong>
+                </EuiText>
+                <EuiText size="xs" color="subdued">
+                  {text}
+                </EuiText>
+                {index < AI_SUMMARY_HIGHLIGHTS.length - 1 && <EuiSpacer size="s" />}
+              </React.Fragment>
+            ))}
+          </div>
         </>
       )}
       <EuiSpacer size="m" />
@@ -273,7 +271,10 @@ const RecommendedActions = memo(() => {
   });
   const onOpenCase = () => {
     // The create-case form reads its description from session storage (same workaround as siem readiness)
-    sessionStorage.setItem('cases.securitySolution.createCase.description.markdownEditor', description);
+    sessionStorage.setItem(
+      'cases.securitySolution.createCase.description.markdownEditor',
+      description
+    );
     newCaseFlyout.open();
   };
   return (
@@ -341,247 +342,76 @@ RecommendedActions.displayName = 'RecommendedActions';
 const FileContext = memo(() => {
   return (
     <Section title={i18n.FILE_CONTEXT} expanded={true} data-test-subj="detonationFileContext">
-      <EuiCallOut
-        size="s"
-        color="warning"
-        iconType="warning"
-        title={`${i18n.FILE_CONTEXT_CALLOUT_TITLE} — ${i18n.FILE_CONTEXT_CALLOUT_TEXT}`}
-      />
-      <EuiSpacer size="m" />
-      <EuiDescriptionList
-        type="column"
-        compressed
-        columnWidths={[1, 2]}
-        listItems={FILE_CONTEXT_ROWS.map(([title, description]) => ({ title, description }))}
-      />
+      <EuiPanel hasBorder hasShadow={false} data-test-subj="detonationFileContextPanel">
+        <EuiCallOut
+          size="s"
+          color="warning"
+          iconType="warning"
+          title={`${i18n.FILE_CONTEXT_CALLOUT_TITLE} — ${i18n.FILE_CONTEXT_CALLOUT_TEXT}`}
+        />
+        <EuiSpacer size="m" />
+        <EuiDescriptionList
+          type="column"
+          compressed
+          columnWidths={[1, 2]}
+          listItems={FILE_CONTEXT_ROWS.map(([title, description]) => ({ title, description }))}
+        />
+      </EuiPanel>
     </Section>
   );
 });
 FileContext.displayName = 'FileContext';
 
-const VisualizationNode = ({
-  title,
-  subtitle,
-  badge,
-  badgeColor,
-  style,
-  testId,
-}: {
-  title: string;
-  subtitle: string;
-  badge: string;
-  badgeColor: string;
-  style: React.CSSProperties;
-  testId: string;
-}) => {
-  const { euiTheme } = useEuiTheme();
-  return (
-    <div
-      css={{
-        position: 'absolute',
-        transform: 'translate(-50%, -50%)',
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        width: 168,
-        padding: 8,
-        background: euiTheme.colors.emptyShade,
-        border: `1px solid ${euiTheme.colors.lightShade}`,
-        borderRadius: euiTheme.border.radius.medium,
-        boxShadow: `0 1px 2px ${euiTheme.colors.lightShade}`,
-      }}
-      style={style}
-      data-test-subj={testId}
-    >
-      <div
-        css={{
-          flexShrink: 0,
-          width: 28,
-          height: 28,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderRadius: euiTheme.border.radius.small,
-          background: euiTheme.colors.backgroundBasePrimary,
-        }}
-      >
-        <EuiIcon type="document" color="primary" aria-hidden={true} />
-      </div>
-      <div css={{ minWidth: 0, flex: 1 }}>
-        <EuiText
-          size="xs"
-          css={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-          title={title}
-        >
-          <strong>{title}</strong>
-        </EuiText>
-        <EuiText size="xs" color="subdued">
-          {subtitle}
-        </EuiText>
-      </div>
-      <EuiBadge color={badgeColor}>{badge}</EuiBadge>
-    </div>
-  );
-};
-
 /**
- * Visualizations of the overview tab. Looks like the Graph preview of the alert flyout (titled
- * header and a dotted canvas), but shows the report's file linked to its related files.
+ * Visualizations of the overview tab: the process and network activity of the detonation, as a
+ * graph like the alert flyout's graph preview.
  */
-const Visualizations = memo(() => {
-  const { euiTheme } = useEuiTheme();
-  const count = RELATED_FILES.length;
-  const ys = RELATED_FILES.map((_, index) => (100 / (count + 1)) * (index + 1));
-  const mainX = 24;
-  const relatedX = 76;
-  return (
-    <Section title={i18n.VISUALIZATIONS} expanded={true} data-test-subj="detonationVisualizations">
-      <EuiPanel hasBorder hasShadow={false} paddingSize="none" data-test-subj="detonationRelatedGraph">
-        <div
-          css={{
-            padding: `${euiTheme.size.s} ${euiTheme.size.m}`,
-            background: euiTheme.colors.backgroundBasePrimary,
-            color: euiTheme.colors.primaryText,
-            fontWeight: euiTheme.font.weight.bold,
-            fontSize: euiTheme.size.m,
-            borderBottom: `1px solid ${euiTheme.colors.lightShade}`,
-          }}
-        >
-          {`${i18n.RELATED_FILES} (${count})`}
-        </div>
-        <div
-          css={{
-            position: 'relative',
-            height: 300,
-            backgroundImage: `radial-gradient(${euiTheme.colors.lightShade} 1px, transparent 1px)`,
-            backgroundSize: '16px 16px',
-          }}
-        >
-          <svg
-            width="100%"
-            height="100%"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            css={{ position: 'absolute', inset: 0 }}
-            aria-hidden="true"
-          >
-            {ys.map((y, index) => (
-              <line
-                key={RELATED_FILES[index].id}
-                x1={mainX}
-                y1={50}
-                x2={relatedX}
-                y2={y}
-                stroke={euiTheme.colors.mediumShade}
-                strokeWidth={1}
-                vectorEffect="non-scaling-stroke"
-              />
-            ))}
-          </svg>
-          {ys.map((y, index) => (
-            <div
-              key={RELATED_FILES[index].id}
-              css={{
-                position: 'absolute',
-                transform: 'translate(-50%, -50%)',
-                padding: '0 6px',
-                background: euiTheme.colors.emptyShade,
-                border: `1px solid ${euiTheme.colors.lightShade}`,
-                borderRadius: euiTheme.border.radius.medium,
-                fontSize: 11,
-                color: euiTheme.colors.subduedText,
-                whiteSpace: 'nowrap',
-              }}
-              style={{ left: `${(mainX + relatedX) / 2}%`, top: `${(50 + y) / 2}%` }}
-            >
-              {RELATED_FILES[index].relation}
-            </div>
-          ))}
-          <VisualizationNode
-            title={REPORT.fileName}
-            subtitle={i18n.DETONATED_FILE}
-            badge={String(REPORT.score)}
-            badgeColor="danger"
-            style={{ left: `${mainX}%`, top: '50%' }}
-            testId="detonationGraphMainNode"
-          />
-          {RELATED_FILES.map((file, index) => (
-            <VisualizationNode
-              key={file.id}
-              title={file.name}
-              subtitle={i18n.FILE}
-              badge={file.verdict}
-              badgeColor={file.verdict === 'Malicious' ? 'danger' : 'warning'}
-              style={{ left: `${relatedX}%`, top: `${ys[index]}%` }}
-              testId={`detonationGraphNode-${file.id}`}
-            />
-          ))}
-        </div>
-      </EuiPanel>
-    </Section>
-  );
-});
+const Visualizations = memo(() => (
+  <Section title={i18n.VISUALIZATIONS} expanded={true} data-test-subj="detonationVisualizations">
+    <ActivityGraph />
+  </Section>
+));
 Visualizations.displayName = 'Visualizations';
 
-type DetonationTab = 'overview' | 'activity';
-
-const TABS: Array<{ id: DetonationTab; name: string }> = [
-  { id: 'overview', name: i18n.TAB_OVERVIEW },
-  { id: 'activity', name: i18n.TAB_ACTIVITY },
-];
-
 /**
- * Body of the detonation report flyout: an Overview tab (verdict, highlighted fields,
- * visualizations and file context) and an Activity tab (a timeline of everything the sandbox saw).
+ * Overview tab of the detonation report flyout: the verdict, recommended actions, highlighted
+ * fields, visualizations and file context. The tabs themselves belong to the flyout (see
+ * `ReportView`).
  */
-export const Content = memo(({ noAiSummary = false }: { noAiSummary?: boolean }) => {
-  const [selectedTab, setSelectedTab] = useState<DetonationTab>('overview');
-  return (
-    <EuiFlexGroup
-      direction="column"
-      gutterSize="m"
-      responsive={false}
-      data-test-subj={DETONATION_CONTENT_TEST_ID}
-    >
-      <EuiFlexItem grow={false}>
-        <EuiTabs size="m" data-test-subj="detonationTabs">
-          {TABS.map((tab) => (
-            <EuiTab
-              key={tab.id}
-              isSelected={tab.id === selectedTab}
-              onClick={() => setSelectedTab(tab.id)}
-              data-test-subj={`detonationTab-${tab.id}`}
-            >
-              {tab.name}
-            </EuiTab>
-          ))}
-        </EuiTabs>
-      </EuiFlexItem>
-      {selectedTab === 'overview' ? (
-        <>
-          <EuiFlexItem>
-            <VerdictPanel noAiSummary={noAiSummary} />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <RecommendedActions />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <HighlightedFields />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <Visualizations />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <FileContext />
-          </EuiFlexItem>
-        </>
-      ) : (
-        <EuiFlexItem>
-          <ActivityTimeline />
-        </EuiFlexItem>
-      )}
-    </EuiFlexGroup>
-  );
-});
+export const Content = memo(({ noAiSummary = false }: { noAiSummary?: boolean }) => (
+  <EuiFlexGroup
+    direction="column"
+    gutterSize="m"
+    responsive={false}
+    data-test-subj={DETONATION_CONTENT_TEST_ID}
+  >
+    <EuiFlexItem>
+      <Section
+        title={i18n.DETONATION_STATUS}
+        expanded={true}
+        data-test-subj="detonationStatusSection"
+      >
+        <EuiPanel hasBorder hasShadow={false} data-test-subj="detonationStatusPanel">
+          <StatusSteps />
+        </EuiPanel>
+      </Section>
+    </EuiFlexItem>
+    <EuiFlexItem>
+      <VerdictPanel noAiSummary={noAiSummary} />
+    </EuiFlexItem>
+    <EuiFlexItem>
+      <RecommendedActions />
+    </EuiFlexItem>
+    <EuiFlexItem>
+      <HighlightedFields />
+    </EuiFlexItem>
+    <EuiFlexItem>
+      <Visualizations />
+    </EuiFlexItem>
+    <EuiFlexItem>
+      <FileContext />
+    </EuiFlexItem>
+  </EuiFlexGroup>
+));
 
 Content.displayName = 'Content';

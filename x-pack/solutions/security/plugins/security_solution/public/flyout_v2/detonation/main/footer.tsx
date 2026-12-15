@@ -5,16 +5,8 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useMemo, useState } from 'react';
-import type { EuiContextMenuPanelDescriptor } from '@elastic/eui';
-import {
-  EuiButton,
-  EuiContextMenu,
-  EuiCopy,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPopover,
-} from '@elastic/eui';
+import { useCallback, useMemo } from 'react';
+import type { FlyoutFooterMenuPanel } from '@kbn/flyout-template';
 import { useKibana } from '../../../common/lib/kibana';
 import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import { REPORT, VERDICT_REASONS, AI_SUMMARY_HIGHLIGHTS } from '../report_data';
@@ -42,12 +34,11 @@ export const DETONATION_FOOTER_TEST_ID = 'detonationReportFooter';
 export const DETONATION_TAKE_ACTION_TEST_ID = 'detonationReportTakeAction';
 
 /**
- * "Take action" menu of the report (Flow modal): response actions for the detonated file.
- * Prototype: the actions only close the menu.
+ * Items of the "Take action" menu in the footer of the detonation report flyout (response actions
+ * for the detonated file). Prototype: the actions only close the menu, except opening the GH issue,
+ * which starts an AI Agent conversation with the report attached.
  */
-const TakeAction = memo(() => {
-  const [isOpen, setIsOpen] = useState(false);
-  const close = useCallback(() => setIsOpen(false), []);
+export const useTakeActionPanels = (): FlyoutFooterMenuPanel[] => {
   const { agentBuilder, http } = useKibana().services;
   const ruleUrl = `${window.location.origin}${http.basePath.prepend(
     `/app/security/rules/id/${REPORT.ruleId}`
@@ -74,7 +65,7 @@ const TakeAction = memo(() => {
     });
   }, [agentBuilder, ruleUrl]);
 
-  const panels = useMemo<EuiContextMenuPanelDescriptor[]>(
+  return useMemo<FlyoutFooterMenuPanel[]>(
     () => [
       {
         id: 0,
@@ -82,84 +73,22 @@ const TakeAction = memo(() => {
           {
             name: i18n.ISOLATE_HOST,
             icon: 'lock',
-            onClick: close,
             'data-test-subj': 'detonationActionIsolateHost',
           },
           {
             name: i18n.ADD_TO_NEW_CASE,
             icon: 'briefcase',
-            onClick: close,
             'data-test-subj': 'detonationActionAddToCase',
           },
           {
             name: i18n.OPEN_GH_ISSUE,
             icon: 'productAgent',
-            onClick: () => {
-              close();
-              openAgentChat();
-            },
+            onClick: openAgentChat,
             'data-test-subj': 'detonationActionOpenGhIssue',
           },
         ],
       },
     ],
-    [close, openAgentChat]
+    [openAgentChat]
   );
-
-  return (
-    <EuiPopover
-      aria-label={i18n.TAKE_ACTION}
-      isOpen={isOpen}
-      closePopover={close}
-      anchorPosition="upRight"
-      panelPaddingSize="none"
-      button={
-        <EuiButton
-          fill
-          iconType="chevronSingleDown"
-          iconSide="right"
-          onClick={() => setIsOpen((open) => !open)}
-          data-test-subj={DETONATION_TAKE_ACTION_TEST_ID}
-        >
-          {i18n.TAKE_ACTION}
-        </EuiButton>
-      }
-    >
-      <EuiContextMenu
-        initialPanelId={0}
-        panels={panels}
-        data-test-subj="detonationTakeActionMenu"
-      />
-    </EuiPopover>
-  );
-});
-TakeAction.displayName = 'TakeAction';
-
-/**
- * Footer of the detonation report flyout: copy permalink and the "Take action" menu.
- */
-export const Footer = memo(() => {
-  return (
-    <EuiFlexGroup
-      justifyContent="spaceBetween"
-      alignItems="center"
-      responsive={false}
-      data-test-subj={DETONATION_FOOTER_TEST_ID}
-    >
-      <EuiFlexItem grow={false}>
-        <EuiCopy textToCopy={window.location.href}>
-          {(copy) => (
-            <EuiButton onClick={copy} data-test-subj="detonationReportCopyPermalink">
-              {i18n.COPY_PERMALINK}
-            </EuiButton>
-          )}
-        </EuiCopy>
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <TakeAction />
-      </EuiFlexItem>
-    </EuiFlexGroup>
-  );
-});
-
-Footer.displayName = 'Footer';
+};

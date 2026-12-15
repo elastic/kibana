@@ -25,6 +25,20 @@ export const REPORT = {
   ruleId: '5f69c4d5-e670-4688-853e-acbe088edbee',
 };
 
+/**
+ * The steps the detonation went through before the verdict. Prototype data: when each step
+ * happened, and a short detail.
+ */
+export const DETONATION_STEPS: Array<{
+  id: 'submitted' | 'in_progress' | 'completed';
+  time: string;
+  detail: string;
+}> = [
+  { id: 'submitted', time: 'Nov 11 · 09:41', detail: 'by tavner@acme.io' },
+  { id: 'in_progress', time: '09:41 – 09:44', detail: 'Windows 11 x64 sandbox' },
+  { id: 'completed', time: 'Nov 11 · 09:44', detail: 'Report generated' },
+];
+
 export const VERDICT_REASONS: Array<{
   severity: Severity;
   title: string;
@@ -138,8 +152,6 @@ export const ACTIVITY_ROWS: Array<{
   { id: 'r3', kind: 'registry', action: 'Written', path: 'HKCU\\Software\\Apex\\cfg' },
 ];
 
-export const ACTIVITY_COUNTS = { files: 6, processes: 4, registry: 8, all: 23 };
-
 export const SURICATA_MATCHES = [
   {
     id: 's1',
@@ -177,16 +189,140 @@ export const FILE_CONTEXT_ROWS: Array<[string, string]> = [
   ['MD5', '9e107d9d372bb6826bd81d3542a419d6'],
 ];
 
-export const RELATED_FILES: Array<{
+export type ActivityNodeKind = 'file' | 'process' | 'network';
+export type ActivityNodeTone = 'danger' | 'warning' | 'success';
+
+export interface ActivityGraphNode {
   id: string;
-  name: string;
-  relation: string;
-  verdict: 'Malicious' | 'Suspicious';
-}> = [
-  { id: 'f1', name: 'svchost32.exe', relation: 'Dropped', verdict: 'Malicious' },
-  { id: 'f2', name: 'a41f09…77c2', relation: 'Same C2', verdict: 'Malicious' },
-  { id: 'f3', name: 'e0c7bb…1d90', relation: 'Same YARA', verdict: 'Suspicious' },
-];
+  kind: ActivityNodeKind;
+  title: string;
+  /** Short detail under the title: a pid, a session count or what the node is. */
+  subtitle: string;
+  badge: string;
+  tone: ActivityNodeTone;
+  icon: 'document' | 'gear' | 'commandLine' | 'globe';
+  /** Position of the node's center on the canvas, in percent. */
+  x: number;
+  y: number;
+}
+
+export interface ActivityGraphEdge {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+}
+
+const networkRow = (id: string) => NETWORK_ROWS.find((row) => row.id === id);
+const flagTone = (flag: NetworkFlag | undefined): ActivityNodeTone =>
+  flag === 'C2' ? 'danger' : flag === 'Recon' ? 'warning' : 'success';
+
+/**
+ * Process and network activity of the detonation, as a graph: the detonated file, the processes it
+ * started, and the hosts those processes talked to. Fake data, built from the same rows as the
+ * report's activity and network data.
+ */
+export const ACTIVITY_GRAPH: { nodes: ActivityGraphNode[]; edges: ActivityGraphEdge[] } = {
+  nodes: [
+    {
+      id: 'file',
+      kind: 'file',
+      title: REPORT.fileName,
+      subtitle: 'Detonated file',
+      badge: String(REPORT.score),
+      tone: 'danger',
+      icon: 'document',
+      x: 15,
+      y: 50,
+    },
+    {
+      id: 'p1',
+      kind: 'process',
+      title: 'svchost32.exe',
+      subtitle: 'pid 4120',
+      badge: 'Malicious',
+      tone: 'danger',
+      icon: 'gear',
+      x: 50,
+      y: 13,
+    },
+    {
+      id: 'p4',
+      kind: 'process',
+      title: 'powershell.exe',
+      subtitle: 'pid 4204',
+      badge: 'Suspicious',
+      tone: 'warning',
+      icon: 'commandLine',
+      x: 50,
+      y: 37,
+    },
+    {
+      id: 'p2',
+      kind: 'process',
+      title: 'cmd.exe',
+      subtitle: 'pid 4188',
+      badge: 'Suspicious',
+      tone: 'warning',
+      icon: 'commandLine',
+      x: 50,
+      y: 61,
+    },
+    {
+      id: 'p3',
+      kind: 'process',
+      title: 'explorer.exe',
+      subtitle: 'pid 1312',
+      badge: 'Injected',
+      tone: 'warning',
+      icon: 'gear',
+      x: 50,
+      y: 85,
+    },
+    {
+      id: 'n1',
+      kind: 'network',
+      title: networkRow('n1')?.host ?? '',
+      subtitle: 'IP · 14 sessions',
+      badge: networkRow('n1')?.flag ?? '',
+      tone: flagTone(networkRow('n1')?.flag),
+      icon: 'globe',
+      x: 85,
+      y: 13,
+    },
+    {
+      id: 'n2',
+      kind: 'network',
+      title: networkRow('n2')?.host ?? '',
+      subtitle: 'Domain',
+      badge: networkRow('n2')?.flag ?? '',
+      tone: flagTone(networkRow('n2')?.flag),
+      icon: 'globe',
+      x: 85,
+      y: 37,
+    },
+    {
+      id: 'n3',
+      kind: 'network',
+      title: networkRow('n3')?.host ?? '',
+      subtitle: 'Domain',
+      badge: networkRow('n3')?.flag ?? '',
+      tone: flagTone(networkRow('n3')?.flag),
+      icon: 'globe',
+      x: 85,
+      y: 61,
+    },
+  ],
+  edges: [
+    { id: 'file-p1', from: 'file', to: 'p1', label: 'Dropped' },
+    { id: 'file-p4', from: 'file', to: 'p4', label: 'Started' },
+    { id: 'file-p2', from: 'file', to: 'p2', label: 'Started' },
+    { id: 'file-p3', from: 'file', to: 'p3', label: 'Injected' },
+    { id: 'p1-n1', from: 'p1', to: 'n1', label: `:${networkRow('n1')?.port}` },
+    { id: 'p4-n2', from: 'p4', to: 'n2', label: `:${networkRow('n2')?.port}` },
+    { id: 'p2-n3', from: 'p2', to: 'n3', label: `:${networkRow('n3')?.port}` },
+  ],
+};
 
 /** Plain-language AI summary of the report (fake). */
 export const AI_SUMMARY_HIGHLIGHTS: Array<{ title: string; text: string }> = [

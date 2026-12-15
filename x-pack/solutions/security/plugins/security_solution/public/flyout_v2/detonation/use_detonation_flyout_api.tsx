@@ -6,23 +6,27 @@
  */
 
 import React, { lazy, useCallback, useMemo, useRef } from 'react';
-import type { OverlaySystemFlyoutOpenOptions } from '@kbn/core-overlays-browser';
+import type { EuiFlyoutMenuAction } from '@elastic/eui';
+import { copyToClipboard } from '@elastic/eui';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 import { FLYOUT_SESSION_KIND } from '../../common/lib/telemetry';
 import { useDefaultDocumentFlyoutProperties } from '../shared/hooks/use_default_flyout_properties';
-import { useOpenFlyout } from '../shared/hooks/use_open_flyout';
+import { useOpenFlyoutTemplate } from '../shared/hooks/use_open_flyout_template';
 import { buildFlyoutNavTitle } from '../shared/utils/build_flyout_nav_title';
 import { useFlyoutSessionContext } from '../session_context';
+import type { MainFlyoutSession } from '../session_context';
 import { useKibana } from '../../common/lib/kibana';
 import { cancelDetonationJob, startDetonationJob } from './detonation_jobs';
 import { DETONATION_COMPLETE_TITLE, DetonationCompleteToastContent } from './submitted_toast';
-import { DETONATION_REPORT_TITLE } from './translations';
+import { COPY_LINK_TO_DETONATION, DETONATION_REPORT_TITLE, LINK_COPIED } from './translations';
 import type { DetonationFlyoutStatus } from './main';
 
 // Lazy-loaded so the report only loads when the flyout is opened.
 const DetonationReport = lazy(() =>
   import('./main').then((m) => ({ default: m.DetonationReport }))
 );
+
+export const DETONATION_COPY_LINK_TEST_ID = 'detonationReportCopyLink';
 
 export interface OpenDetonationFlyoutParams {
   /** Show the existing report straight away, without the "Detonating" step. */
@@ -55,7 +59,7 @@ export interface DetonationFlyoutApi {
 export const useDetonationFlyoutApi = (): DetonationFlyoutApi => {
   const { historyKey, session: sessionMode } = useFlyoutSessionContext();
   const defaultDocumentFlyoutProperties = useDefaultDocumentFlyoutProperties();
-  const openFlyout = useOpenFlyout();
+  const openFlyoutTemplate = useOpenFlyoutTemplate();
   const kibanaServices = useKibana().services;
   const openDetonationFlyoutRef = useRef<(params?: OpenDetonationFlyoutParams) => void>();
 
@@ -86,74 +90,86 @@ export const useDetonationFlyoutApi = (): DetonationFlyoutApi => {
     [kibanaServices]
   );
 
-  const openDetonationFlyoutAsChild = useCallback(
-    ({
-      skipDetonation = false,
-      noAiSummary = false,
-      status,
-      fileName,
-    }: OpenDetonationFlyoutParams = {}) => {
-      const properties: OverlaySystemFlyoutOpenOptions = {
-        ...defaultDocumentFlyoutProperties,
-        historyKey,
-        session: FLYOUT_SESSION_KIND.INHERIT,
-        title: buildFlyoutNavTitle(DETONATION_REPORT_TITLE),
-      };
+  // Opens the report flyout with the flyout content framework. It is a child of the open flyout
+  // (nested in its history stack) when `session` is `inherit`.
+  const openReportFlyout = useCallback(
+    (
+      {
+        skipDetonation = false,
+        noAiSummary = false,
+        status,
+        fileName,
+      }: OpenDetonationFlyoutParams = {},
+      session: MainFlyoutSession,
+      title: string
+    ) => {
+      const { maxWidth, minWidth, ownFocus, resizable, size } = defaultDocumentFlyoutProperties;
+      const { notifications } = kibanaServices;
       const jobId = startJob(skipDetonation);
+
+      // "Copy link to Detonation" sits in the flyout menu, next to the close button. Only a flyout
+      // that opens on the report has a link worth copying, not one that opens on the loader.
+      const opensOnReport = skipDetonation || status === 'complete';
+      const trailingActions: EuiFlyoutMenuAction[] = opensOnReport
+        ? [
+            {
+              iconType: 'link',
+              'aria-label': COPY_LINK_TO_DETONATION,
+              toolTipContent: COPY_LINK_TO_DETONATION,
+              onClick: () => {
+                copyToClipboard(window.location.href);
+                notifications.toasts.addSuccess(LINK_COPIED);
+              },
+              'data-test-subj': DETONATION_COPY_LINK_TEST_ID,
+            },
+          ]
+        : [];
+
       const flyoutRef: { current?: { close: () => void } } = {};
-      flyoutRef.current = openFlyout(
-        <DetonationReport
-          skipDetonation={skipDetonation}
-          status={status}
-          fileName={fileName}
-          noAiSummary={noAiSummary}
-          jobId={jobId}
-          onCancel={() => {
-            cancelDetonationJob(jobId);
-            flyoutRef.current?.close();
-          }}
-        />,
-        properties,
-        undefined,
-        FLYOUT_SESSION_KIND.INHERIT
+      flyoutRef.current = openFlyoutTemplate(
+        ({ onClose }) => (
+          <DetonationReport
+            skipDetonation={skipDetonation}
+            status={status}
+            fileName={fileName}
+            noAiSummary={noAiSummary}
+            jobId={jobId}
+            onClose={onClose}
+            onCancel={() => {
+              cancelDetonationJob(jobId);
+              flyoutRef.current?.close();
+            }}
+          />
+        ),
+        {
+          maxWidth,
+          minWidth,
+          ownFocus,
+          resizable,
+          size,
+          historyKey,
+          flyoutMenuProps: { title, trailingActions },
+        },
+        session
       );
     },
-    [openFlyout, defaultDocumentFlyoutProperties, historyKey, startJob]
+    [openFlyoutTemplate, defaultDocumentFlyoutProperties, historyKey, kibanaServices, startJob]
+  );
+
+  const openDetonationFlyoutAsChild = useCallback(
+    (params: OpenDetonationFlyoutParams = {}) =>
+      openReportFlyout(
+        params,
+        FLYOUT_SESSION_KIND.INHERIT,
+        buildFlyoutNavTitle(DETONATION_REPORT_TITLE)
+      ),
+    [openReportFlyout]
   );
 
   const openDetonationFlyout = useCallback(
-    ({
-      skipDetonation = false,
-      noAiSummary = false,
-      status,
-      fileName,
-    }: OpenDetonationFlyoutParams = {}) => {
-      const properties: OverlaySystemFlyoutOpenOptions = {
-        ...defaultDocumentFlyoutProperties,
-        historyKey,
-        session: sessionMode,
-        title: DETONATION_REPORT_TITLE,
-      };
-      const jobId = startJob(skipDetonation);
-      const flyoutRef: { current?: { close: () => void } } = {};
-      flyoutRef.current = openFlyout(
-        <DetonationReport
-          skipDetonation={skipDetonation}
-          status={status}
-          fileName={fileName}
-          noAiSummary={noAiSummary}
-          jobId={jobId}
-          onCancel={() => {
-            cancelDetonationJob(jobId);
-            flyoutRef.current?.close();
-          }}
-        />,
-        properties,
-        undefined,
-        sessionMode
-      );
-    },
-    [openFlyout, defaultDocumentFlyoutProperties, historyKey, sessionMode, startJob]
+    (params: OpenDetonationFlyoutParams = {}) =>
+      openReportFlyout(params, sessionMode, DETONATION_REPORT_TITLE),
+    [openReportFlyout, sessionMode]
   );
   openDetonationFlyoutRef.current = openDetonationFlyout;
 
