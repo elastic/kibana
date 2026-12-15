@@ -93,12 +93,13 @@ beforeEach(() => {
 });
 
 const renderToolbar = ({
+  tab = 'overview',
   filterOptions = OPTIONS,
   isLoading = false,
-}: { filterOptions?: MobileFilterOptions; isLoading?: boolean } = {}) =>
+}: { tab?: MobileToolbarTab; filterOptions?: MobileFilterOptions; isLoading?: boolean } = {}) =>
   render(
     <MobileToolbar
-      tab="overview"
+      tab={tab}
       filterOptions={filterOptions}
       environments={['production']}
       isLoading={isLoading}
@@ -173,6 +174,12 @@ describe('MobileToolbar', () => {
 
     expect(filterProps('digitalExperienceMobileFilter-network')?.note).toContain('last one');
     expect(releaseFilterProps()?.note).toBeUndefined();
+  });
+
+  it("has no session note on the Network tab's network filter, which filters each request", () => {
+    renderToolbar({ tab: 'network' });
+
+    expect(filterProps('digitalExperienceMobileFilter-network')?.note).toBeUndefined();
   });
 
   it("selects the URL's values, and sets a filter's values when they change", () => {

@@ -127,6 +127,9 @@ const MOBILE_FACETS: FacetConfig<MobileFilterName> = {
   actions: MOBILE_APPLICATION_EBT_ELEMENTS,
 };
 
+// The Network tab filters each request by its own connection, so the session note doesn't apply.
+const MOBILE_REQUEST_FACETS: FacetConfig<MobileFilterName> = { ...MOBILE_FACETS, notes: undefined };
+
 const ClearAllFiltersButton = ({ onClear }: { onClear: () => void }) => (
   <EuiButton
     data-test-subj="digitalExperienceMobileClearFilters"
@@ -211,7 +214,7 @@ export function MobileToolbar({
   return (
     <FacetToolbar<MobileFilterName>
       tab={TOOLBAR_TABS[tab]}
-      config={MOBILE_FACETS}
+      config={tab === 'network' ? MOBILE_REQUEST_FACETS : MOBILE_FACETS}
       filters={filters}
       options={filterOptions}
       setFilter={setFilter}
