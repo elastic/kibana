@@ -44,7 +44,11 @@ interface UseDataGridFocusResult {
   readonly api: DataGridApi;
   readonly focusCell: DataGridApi['focusCell'];
   readonly enterGrid: () => void;
-  readonly registerCell: (address: DataGridCellAddress, element: HTMLDivElement | null) => void;
+  readonly registerCell: (
+    address: DataGridCellAddress,
+    element: HTMLDivElement | null,
+    ownedOverlay?: HTMLElement | null
+  ) => void;
   readonly activateFocusedCell: (address: DataGridCellAddress) => void;
 }
 
@@ -77,7 +81,7 @@ const setAddressedElement = <TElement extends HTMLElement>(
   return previousElement;
 };
 
-const elementOwnsFocus = (element: HTMLElement | undefined): boolean =>
+const elementOwnsFocus = (element: HTMLElement | null | undefined): boolean =>
   Boolean(
     element && (document.activeElement === element || element.contains(document.activeElement))
   );
@@ -129,8 +133,9 @@ export const useDataGridFocus = ({
   // Records which request still has permission to move browser focus.
   const focusOwnershipRef = useRef<number | null>(null);
 
-  // Remembers an active cell whose focused DOM element was removed with its row or column. The grid
-  // keeps the active row rendered, so virtualization never removes it.
+  // Remembers an active cell whose focused DOM element, or focused overlay such as its details, was
+  // removed with its row or column. The grid keeps the active row rendered, so virtualization never
+  // removes it.
   const lostOwnedFocusRef = useRef<DataGridCellAddress | null>(null);
 
   // Keeps stable callbacks connected to the latest virtualizer and announcement handlers.
@@ -254,10 +259,14 @@ export const useDataGridFocus = ({
 
   // Tracks mounted cells and completes pending focus when elements appear.
   const registerCell = useCallback(
-    (address: DataGridCellAddress, element: HTMLDivElement | null) => {
+    (
+      address: DataGridCellAddress,
+      element: HTMLDivElement | null,
+      ownedOverlay?: HTMLElement | null
+    ) => {
       const previousElement = setAddressedElement(cellElementsRef.current, address, element);
       if (!element) {
-        if (elementOwnsFocus(previousElement)) {
+        if (elementOwnsFocus(previousElement) || elementOwnsFocus(ownedOverlay)) {
           lostOwnedFocusRef.current = address;
         }
         return;

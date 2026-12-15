@@ -7,13 +7,12 @@
 
 import React, { lazy, Suspense, useState } from 'react';
 import { EuiEmptyPrompt, EuiLoadingChart, EuiPageSection, EuiSpacer } from '@elastic/eui';
-import { AppHeader } from '@kbn/app-header';
 import type { DashboardApi } from '@kbn/dashboard-plugin/public';
 import { i18n } from '@kbn/i18n';
 import { getDateISORange } from '@kbn/timerange';
 import { APPLICATION_SOURCE } from '../../../common/application_source';
 import type { ApplicationSource } from '../../../common/types/applications';
-import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
+import { ApplicationDashboardPage } from '../../components/application_dashboard_page';
 import { ApplicationTabToolbar } from '../../components/application_tab_toolbar';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { FRUSTRATION_EBT_ELEMENTS } from '../../ebt_constants';
@@ -31,7 +30,6 @@ import {
 } from '../application_details/otel_overview/utils/usage_request';
 import { FRUSTRATION_DESCRIPTION } from './frustration_description';
 import { useFrustrationSessionSource } from './use_frustration_session_source';
-import { useSaveAsDashboardMenu } from './use_save_as_dashboard_menu';
 
 // Loaded on this page only: the dashboard bundle belongs to an optional plugin.
 const FrustrationDashboard = lazy(async () => {
@@ -116,10 +114,16 @@ function FrustrationBody({
   const { environment } = useEnvironment();
   const isDashboardAvailable = useFrustrationDashboardAvailable();
   const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
-  // The panel counts every browser, OS and country; the Overview's filters in the URL are only
+  // The panel counts every browser, OS, country and app version; the Overview's filters in the URL are only
   // for the back link, so its rows must not narrow the sessions to them.
   const unfilteredSessionsHref = (sessionsQuery: SessionsListUrlQuery = {}) =>
-    sessionsHref({ browser: undefined, os: undefined, country: undefined, ...sessionsQuery });
+    sessionsHref({
+      browser: undefined,
+      os: undefined,
+      country: undefined,
+      appVersion: undefined,
+      ...sessionsQuery,
+    });
   const [refreshCount, setRefreshCount] = useState(0);
   const sessionSource = useFrustrationSessionSource(
     Date.parse(getDateISORange({ from: timeRange.rangeFrom, to: timeRange.rangeTo }).startDate),
@@ -190,27 +194,18 @@ export function FrustrationPage({
   serviceName: string;
   source: ApplicationSource;
 }) {
-  const { overviewHref } = useApplicationLinks(serviceName, source);
-  const [dashboardApi, setDashboardApi] = useState<DashboardApi | undefined>();
-  const menu = useSaveAsDashboardMenu(dashboardApi);
-
-  useRouteBreadcrumb([{ text: serviceName, href: overviewHref }, { text: FRUSTRATION_LABEL }]);
-
   return (
-    <>
-      <AppHeader
-        title={TITLE}
-        description={FRUSTRATION_DESCRIPTION}
-        back={{ href: overviewHref, label: serviceName }}
-        menu={menu}
-      />
-      {source === APPLICATION_SOURCE.otel ? (
-        <EuiPageSection paddingSize="m" restrictWidth={false}>
-          <FrustrationBody serviceName={serviceName} onDashboardApiChange={setDashboardApi} />
-        </EuiPageSection>
-      ) : (
-        classicUnavailablePrompt
+    <ApplicationDashboardPage
+      serviceName={serviceName}
+      source={source}
+      title={TITLE}
+      description={FRUSTRATION_DESCRIPTION}
+      breadcrumbLabel={FRUSTRATION_LABEL}
+      classicUnavailable={classicUnavailablePrompt}
+    >
+      {(onDashboardApiChange) => (
+        <FrustrationBody serviceName={serviceName} onDashboardApiChange={onDashboardApiChange} />
       )}
-    </>
+    </ApplicationDashboardPage>
   );
 }

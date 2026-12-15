@@ -90,6 +90,12 @@ export const mobileAppStartsPath = (
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'app_starts', query);
 
+/** The Network route of a mobile application in `TIME_RANGE`. */
+export const mobileNetworkPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'network', query);
+
 /** The freezes route of a mobile application in `TIME_RANGE`. */
 export const mobileFreezesPath = (
   serviceName: string,

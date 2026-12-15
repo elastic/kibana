@@ -51,6 +51,7 @@ dependsOn:
   - '@kbn/core-data-streams-server'
   - '@kbn/streamlang'
   - '@kbn/es-mappings'
+  - '@kbn/es-query'
   - '@kbn/alerting-plugin'
   - '@kbn/alerting-v2-plugin'
   - '@kbn/alerting-v2-schemas'

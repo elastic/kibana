@@ -8,6 +8,7 @@
 import type { IRouter, Logger } from '@kbn/core/server';
 import { createSHA256Hash } from '@kbn/crypto';
 import { stableStringify } from '@kbn/std';
+import { omitWorkflowFormMeta } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
 import type { ServerStepRegistry } from '../step_registry';
 import type { ServerStepDefinition } from '../step_registry/types';
@@ -24,7 +25,7 @@ function schemaToJson(schema?: z.ZodType): unknown {
   if (!schema) {
     return undefined;
   }
-  return z.toJSONSchema(schema, { unrepresentable: 'any' });
+  return z.toJSONSchema(schema, { unrepresentable: 'any', override: omitWorkflowFormMeta });
 }
 
 /**

@@ -25,6 +25,7 @@ export {
 } from './src/data_grid_api';
 export {
   createDataGridColumnHelper,
+  type DataGridCellAction,
   type DataGridCellContext,
   type DataGridColumn,
   type DataGridColumnHelper,

@@ -21,7 +21,7 @@ const livePage: WorkflowPageResponse = {
   pageId: 'default',
   access: { level: 'secret_link' },
   enabled: true,
-  url: '/s/team/pages/wf-1/default/k/secret-1',
+  url: '/s/team/pages/the-page-link-id',
   status: { online: true, reasons: [] },
 };
 
@@ -59,7 +59,7 @@ describe('WorkflowPageShareModal', () => {
 
     expect(await screen.findByTestId('workflowPageShareStatus')).toHaveTextContent('Live');
     expect(screen.getByTestId<HTMLInputElement>('workflowPageShareUrl').value).toBe(
-      `${window.location.origin}/s/team/pages/wf-1/default/k/secret-1`
+      `${window.location.origin}/s/team/pages/the-page-link-id`
     );
     expect(screen.getByText(/Treat the link as a password/)).toBeInTheDocument();
     expect(screen.getByText('kibana/pages')).toBeInTheDocument();

@@ -26,6 +26,7 @@ export {
   isDynamicValue,
   isVariableValue,
   isLiquidTagValue,
+  isReferenceValue,
 } from './common/regex';
 
 // JSON Schema template-tolerance weaver
@@ -97,6 +98,7 @@ export type {
   WorkflowContextRegistry,
 } from './common/validation/context/registry';
 export { getContextSchemaForPath } from './common/validation/context/get_context_for_path';
+export { buildEventSchemaFromTriggers } from './common/validation/context/get_workflow_context_schema';
 export {
   createStepContextResolver,
   type StepContextResolver,
@@ -119,6 +121,7 @@ export {
   modifyStepProperty,
   modifyWorkflowProperty,
   deleteStep,
+  detectIndent,
   WORKFLOW_PROPERTY_KEYS,
 } from './lib/yaml_edit';
 export type { StepDefinition } from './lib/yaml_edit';
