@@ -9,6 +9,8 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import { encode } from '@kbn/rison';
+import { FILTERS_PARAM_MAX_LENGTH } from '../../../../common/filters_param';
 import { mobileFiltersParam, type MobileFilters } from '../../../../common/mobile/mobile_filters';
 import type { MobileFilterOptions, MobileKpisResponse } from '../../../../common/types/mobile';
 import { EnvironmentFilter } from '../../../components/environment_filter';
@@ -65,6 +67,7 @@ jest.mock('../../../components/time_range_picker', () => ({
   ),
 }));
 jest.mock('../../../components/environment_filter', () => ({
+  ...jest.requireActual('../../../components/environment_filter'),
   EnvironmentFilter: jest.fn(() => null),
 }));
 jest.mock('../../../components/multi_facet_filter', () => ({
@@ -122,14 +125,15 @@ const include = (...values: string[]) => values.map((value) => ({ value, exclude
 
 const mockParams = ({
   filters = {},
+  mobileFilters = mobileFiltersParam.encode(filters),
   compare,
-}: { filters?: MobileFilters; compare?: 'true' } = {}) =>
+}: { filters?: MobileFilters; mobileFilters?: string; compare?: 'true' } = {}) =>
   jest.mocked(useDigitalExperienceParams).mockReturnValue({
     path: { serviceName: 'shop-mobile' },
     query: {
       source: 'otel',
       applicationType: 'mobile',
-      mobileFilters: mobileFiltersParam.encode(filters),
+      mobileFilters,
       compare,
     },
   } as unknown as ReturnType<typeof useDigitalExperienceParams>);
@@ -466,24 +470,24 @@ describe('MobileOverview', () => {
     await screen.findByTestId('digitalExperienceMobileKpis');
 
     expect(useMobileFilterOptions).toHaveBeenCalledWith('shop-mobile');
-    expect(filterProps('digitalExperienceMobileReleaseFilter')).toMatchObject({
+    expect(filterProps('digitalExperienceMobileFilter-release')).toMatchObject({
       buckets: FILTER_OPTIONS.release,
       values: include('0.9.0'),
     });
-    expect(filterProps('digitalExperienceMobileOsFilter')).toMatchObject({
+    expect(filterProps('digitalExperienceMobileFilter-os')).toMatchObject({
       buckets: FILTER_OPTIONS.os,
       values: [],
     });
-    expect(filterProps('digitalExperienceMobileOsVersionFilter')?.buckets).toEqual(
+    expect(filterProps('digitalExperienceMobileFilter-osVersion')?.buckets).toEqual(
       FILTER_OPTIONS.osVersion
     );
-    expect(filterProps('digitalExperienceMobileDeviceFilter')?.buckets).toEqual(
+    expect(filterProps('digitalExperienceMobileFilter-device')?.buckets).toEqual(
       FILTER_OPTIONS.device
     );
-    expect(filterProps('digitalExperienceMobileNetworkFilter')?.buckets).toEqual(
+    expect(filterProps('digitalExperienceMobileFilter-network')?.buckets).toEqual(
       FILTER_OPTIONS.network
     );
-    expect(filterProps('digitalExperienceMobileCountryFilter')?.buckets).toEqual(
+    expect(filterProps('digitalExperienceMobileFilter-country')?.buckets).toEqual(
       FILTER_OPTIONS.country
     );
   });
@@ -493,7 +497,7 @@ describe('MobileOverview', () => {
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
-    expect(filterProps('digitalExperienceMobileReleaseFilter')).toMatchObject({
+    expect(filterProps('digitalExperienceMobileFilter-release')).toMatchObject({
       buckets: [],
       isLoading: true,
     });
@@ -536,7 +540,7 @@ describe('MobileOverview', () => {
     const { unmount } = renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
-    filterProps('digitalExperienceMobileReleaseFilter')?.onChange(picked);
+    filterProps('digitalExperienceMobileFilter-release')?.onChange(picked);
     expect(updateUrlQuery).toHaveBeenLastCalledWith({
       mobileFilters: mobileFiltersParam.encode({ release: picked }),
     });
@@ -546,8 +550,27 @@ describe('MobileOverview', () => {
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
-    filterProps('digitalExperienceMobileReleaseFilter')?.onChange([]);
+    filterProps('digitalExperienceMobileFilter-release')?.onChange([]);
     expect(updateUrlQuery).toHaveBeenLastCalledWith({ mobileFilters: undefined });
+  });
+
+  it('allows removing a release in All filters when only the compact URL fits', async () => {
+    const compact = (params: string[]) =>
+      encode([{ meta: { key: 'release', type: 'phrases', params } }]);
+    const releases = Array.from({ length: 8 }, (_, index) => String(index).repeat(1000));
+    const last = 'x'.repeat(FILTERS_PARAM_MAX_LENGTH - compact([...releases, 'a', '']).length - 10);
+    mockParams({ mobileFilters: compact([...releases, 'a', last]) });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    const prefix = 'digitalExperienceMobileToolbarFilters';
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileToolbarAllFilters'));
+    fireEvent.click(await screen.findByTestId(`${prefix}FlyoutOverlay`));
+    fireEvent.click(await screen.findByTestId(`${prefix}Flyout-releaseOption-a`));
+    const apply = screen.getByTestId(`${prefix}Apply`);
+    expect(apply).toBeEnabled();
+    fireEvent.click(apply);
+    expect(updateUrlQuery).toHaveBeenCalledWith({ mobileFilters: compact([...releases, last]) });
   });
 
   it('keeps the other filters when one changes', async () => {
@@ -555,7 +578,7 @@ describe('MobileOverview', () => {
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
-    filterProps('digitalExperienceMobileNetworkFilter')?.onChange(include('wifi'));
+    filterProps('digitalExperienceMobileFilter-network')?.onChange(include('wifi'));
 
     expect(updateUrlQuery).toHaveBeenCalledWith({
       mobileFilters: mobileFiltersParam.encode({ os: include('iPadOS'), network: include('wifi') }),
