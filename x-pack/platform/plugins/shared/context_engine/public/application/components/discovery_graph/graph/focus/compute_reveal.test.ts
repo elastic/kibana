@@ -6,7 +6,8 @@
  */
 
 import type { Viewport } from '@xyflow/react';
-import type { DiscoveryLayout, DiscoveryNode } from '../../types';
+import { MAX_ZOOM } from '../../constants';
+import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from '../../types';
 import { computeReveal } from './compute_reveal';
 
 const WIDTH = 1000;
@@ -48,9 +49,15 @@ const nodes = [group, type, siblingType];
 const layout: DiscoveryLayout = { nodes, byId: new Map(nodes.map((node) => [node.id, node])) };
 
 /** Places the world point (x, y) at the centre of the viewport, at the given zoom. */
-const viewportCentredOn = (x: number, y: number, zoom: number): Viewport => ({
-  x: WIDTH / 2 - x * zoom,
-  y: HEIGHT / 2 - y * zoom,
+const viewportCentredOn = (
+  x: number,
+  y: number,
+  zoom: number,
+  width = WIDTH,
+  height = HEIGHT
+): Viewport => ({
+  x: width / 2 - x * zoom,
+  y: height / 2 - y * zoom,
   zoom,
 });
 
@@ -155,5 +162,84 @@ describe('computeReveal', () => {
     expect(
       computeReveal({ layout, focus: undefined, viewport, width: WIDTH, height: HEIGHT })
     ).toBeUndefined();
+  });
+
+  it.each([
+    { width: 1600, height: 400 },
+    { width: 400, height: 1600 },
+  ])('measures fill against the shorter side of a $width x $height pane', ({ width, height }) => {
+    // Group diameter 400 at zoom 1.5 fills 150% of the 400px side but only 37.5% of the 1600px side.
+    // Group only, so the nested type doesn't take over the reveal.
+    const groupOnlyLayout: DiscoveryLayout = { nodes: [group], byId: new Map([[group.id, group]]) };
+    const viewport = viewportCentredOn(group.cx, group.cy, 1.5, width, height);
+
+    expect(
+      computeReveal({ layout: groupOnlyLayout, focus: undefined, viewport, width, height })
+    ).toBe(group.id);
+  });
+
+  it('maps the pane center to world coordinates from the viewport translation and zoom', () => {
+    // World center: (800 / 2 - -300) / 2 = 350 and (600 / 2 - -100) / 2 = 200.
+    const target: DiscoveryNode = {
+      id: 'group:target',
+      level: 'group',
+      key: 'target',
+      label: 'Target',
+      cx: 350,
+      cy: 200,
+      r: 100,
+    };
+    const targetLayout: DiscoveryLayout = {
+      nodes: [target],
+      byId: new Map([[target.id, target]]),
+    };
+    const viewport: Viewport = { x: -300, y: -100, zoom: 2 };
+
+    expect(
+      computeReveal({ layout: targetLayout, focus: undefined, viewport, width: 800, height: 600 })
+    ).toBe(target.id);
+  });
+
+  describe('circles too small to fill the viewport at MAX_ZOOM', () => {
+    // At MAX_ZOOM on a 1000px pane it fills 10 * 40 / 1000 = 40%. The thresholds scale to enter 38%, exit ~23%.
+    const tiny: DiscoveryNode = {
+      id: 'group:tiny',
+      level: 'group',
+      key: 'tiny',
+      label: 'Tiny',
+      cx: 500,
+      cy: 500,
+      r: 5,
+    };
+    const tinyLayout: DiscoveryLayout = { nodes: [tiny], byId: new Map([[tiny.id, tiny]]) };
+    const reveal = (focus: string | undefined, zoom: number): DiscoveryFocus =>
+      computeReveal({
+        layout: tinyLayout,
+        focus,
+        viewport: viewportCentredOn(tiny.cx, tiny.cy, zoom),
+        width: WIDTH,
+        height: HEIGHT,
+      });
+
+    it('enters the circle once it fills as much as the camera allows', () => {
+      expect(reveal(undefined, MAX_ZOOM)).toBe(tiny.id);
+    });
+
+    it('enters slightly below MAX_ZOOM, within the safety margin', () => {
+      // Zoom 39 fills 39%, just above the 38% enter threshold. Zoom 37 fills 37%, just below it.
+      expect(reveal(undefined, 39)).toBe(tiny.id);
+      expect(reveal(undefined, 37)).toBeUndefined();
+    });
+
+    it('keeps a gap between the enter and exit thresholds', () => {
+      // Zoom 30 fills 30%: below the scaled enter threshold, above the scaled exit threshold.
+      expect(reveal(undefined, 30)).toBeUndefined();
+      expect(reveal(tiny.id, 30)).toBe(tiny.id);
+    });
+
+    it('leaves the circle once it shrinks below the scaled exit threshold', () => {
+      // Zoom 20 fills 20%.
+      expect(reveal(tiny.id, 20)).toBeUndefined();
+    });
   });
 });

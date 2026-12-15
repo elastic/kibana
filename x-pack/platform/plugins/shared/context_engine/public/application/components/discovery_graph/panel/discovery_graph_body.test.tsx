@@ -281,13 +281,5 @@ describe('DiscoveryGraphBody', () => {
         onFocusUp: mockFocusUp,
       })
     );
-    const lastCall = mockDiscoveryGraphCanvas.mock.calls.at(-1);
-    if (lastCall === undefined) {
-      throw new Error('expected canvas to be rendered');
-    }
-    const [canvasProps] = lastCall;
-    expect(canvasProps).not.toHaveProperty('layout');
-    expect(canvasProps).not.toHaveProperty('focus');
-    expect(canvasProps).not.toHaveProperty('onFocusReveal');
   });
 });

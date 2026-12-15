@@ -78,7 +78,10 @@ export interface DiscoveryGraphCanvasProps {
   onFocusChange: (focus: DiscoveryFocus) => void;
   /** Zooms out one level. */
   onFocusUp: () => void;
-  /** Called with the new viewport when the user pans or zooms. Not called for programmatic camera flights. */
+  /**
+   * Called with the new viewport when the user pans or zooms, and once when a zoom button
+   * animation ends. Not called for other programmatic camera flights.
+   */
   onUserMove: (viewport: Viewport) => void;
   /** Floats at the top center of the canvas, so showing or hiding it never shifts the layout. */
   notices?: React.ReactNode;
