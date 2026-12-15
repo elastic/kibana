@@ -43,7 +43,7 @@ test.describe(
     }) => {
       await browserAuth.loginAsAdmin();
 
-      await pageObjects.savedObjectsManagement.gotoListing(SPACE_ID);
+      await pageObjects.savedObjectsManagement.gotoListingUrl(SPACE_ID);
       // `clickInspectByTitle` waits for the matching row before opening the
       // context menu, so no separate "row is present" assertion is needed.
       await pageObjects.savedObjectsManagement.clickInspectByTitle(TARGET_TITLE);
