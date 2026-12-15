@@ -43,18 +43,15 @@ export const useSandboxAlertsFlyoutApi = (): SandboxAlertsFlyoutApi => {
       session: FLYOUT_SESSION_KIND.START,
       title: SANDBOX_ALERTS,
     };
-    openFlyout(
-      <SandboxAlertsFlyout />,
-      properties,
-      undefined,
-      FLYOUT_SESSION_KIND.START
-    );
+    openFlyout(<SandboxAlertsFlyout />, properties, undefined, FLYOUT_SESSION_KIND.START);
   }, [openFlyout, defaultFlyoutProperties, historyKey]);
 
   const openSandboxAlertFlyout = useCallback(
     (alert: SandboxAlert) => {
       const properties: OverlaySystemFlyoutOpenOptions = {
         ...defaultFlyoutProperties,
+        // A child flyout next to the list, which is size M: EUI does not allow both at M.
+        size: 's',
         historyKey,
         session: FLYOUT_SESSION_KIND.INHERIT,
         title: buildFlyoutNavTitle(`${SANDBOX_ALERT}: ${alert.rule}`),
