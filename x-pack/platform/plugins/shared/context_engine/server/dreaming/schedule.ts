@@ -161,9 +161,9 @@ export const maintenanceWorkflowIdFor = (aiIndexId: string, spaceId: string): st
 export const shouldDream = ({ dreaming }: { dreaming?: AiIndexDreamingConfig }): boolean =>
   isDreamingOn(dreaming);
 
-/** Whether an AI index dreams and has memory maintenance turned on. */
+/** Whether an AI index dreams and has not turned memory maintenance off. */
 export const shouldMaintain = (aiIndex: { dreaming?: AiIndexDreamingConfig }): boolean =>
-  shouldDream(aiIndex) && aiIndex.dreaming?.maintenance?.enabled === true;
+  shouldDream(aiIndex) && maintenanceConfigOf(aiIndex.dreaming?.maintenance).enabled;
 
 /** The dreaming and maintenance workflow template values for an AI index. */
 export const dreamingTemplateValuesFor = (

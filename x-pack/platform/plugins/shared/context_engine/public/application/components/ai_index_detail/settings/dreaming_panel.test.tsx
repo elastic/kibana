@@ -330,12 +330,53 @@ describe('DreamingPanel', () => {
     expect(screen.getByTestId('contextAiIndexDreamingSave')).toBeDisabled();
   });
 
-  it('turns maintenance on with its defaults, reporting only', async () => {
+  it('shows only the conflict resolution slider, on auto unless one is saved', () => {
     renderPanel(aiIndexWith(factsOnly));
 
+    expect(screen.getByTestId('contextAiIndexMaintenanceConflictResolution')).toHaveValue('3');
+    expect(screen.queryByTestId('contextAiIndexMaintenanceEnabled')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextAiIndexMaintenanceMode')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('contextAiIndexMaintenanceEnabled'));
-    expect(screen.getByTestId('contextAiIndexMaintenanceMode')).toHaveValue('report');
+    expect(screen.queryByTestId('contextAiIndexMaintenanceInterval')).not.toBeInTheDocument();
+  });
+
+  it('saves the chosen conflict resolution, with maintenance on and applying', async () => {
+    renderPanel(aiIndexWith(factsOnly));
+
+    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceConflictResolution'), {
+      target: { value: '0' },
+    });
+    expect(
+      screen.getByText('Every changed value and conflict is left for a person to review.')
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
+
+    await waitFor(() =>
+      expect(saveConfig).toHaveBeenCalledWith({
+        aiIndexId: 'tickets',
+        config: expect.objectContaining({
+          maintenance: { enabled: true, mode: 'apply', conflict_resolution: 'review_all' },
+        }),
+      })
+    );
+  });
+
+  it('keeps the other saved maintenance settings, and turns maintenance on and applying', async () => {
+    renderPanel(
+      aiIndexWith({
+        ...factsOnly,
+        maintenance: {
+          enabled: false,
+          mode: 'report',
+          schedule: { interval: '12h' },
+          neighbors: 8,
+          conflict_resolution: 'conservative',
+        },
+      })
+    );
+
+    const slider = screen.getByTestId('contextAiIndexMaintenanceConflictResolution');
+    expect(slider).toHaveValue('1');
+    fireEvent.change(slider, { target: { value: '2' } });
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
 
     await waitFor(() =>
@@ -344,68 +385,26 @@ describe('DreamingPanel', () => {
         config: expect.objectContaining({
           maintenance: {
             enabled: true,
-            mode: 'report',
-            schedule: { interval: '24h' },
-            neighbors: 5,
-            sweep_size: 200,
+            mode: 'apply',
+            schedule: { interval: '12h' },
+            neighbors: 8,
+            conflict_resolution: 'balanced',
           },
         }),
       })
     );
   });
 
-  it('saves the maintenance mode and interval', async () => {
-    renderPanel(aiIndexWith({ ...factsOnly, maintenance: { enabled: true } }));
+  it('saves no maintenance config while none is saved and the slider is untouched', async () => {
+    renderPanel(aiIndexWith(factsOnly));
 
-    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceMode'), {
-      target: { value: 'apply' },
-    });
-    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceInterval'), {
+    fireEvent.change(screen.getByTestId('contextAiIndexDreamingInterval'), {
       target: { value: '12h' },
     });
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
 
-    await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({
-          maintenance: expect.objectContaining({
-            mode: 'apply',
-            schedule: { interval: '12h' },
-          }),
-        }),
-      })
-    );
-  });
-
-  it('does not save maintenance settings out of bounds', () => {
-    renderPanel(aiIndexWith({ ...factsOnly, maintenance: { enabled: true } }));
-
-    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceNeighbors'), {
-      target: { value: '50' },
-    });
-
-    expect(screen.getByText('Must be a whole number from 1 to 20.')).toBeInTheDocument();
-    expect(screen.getByTestId('contextAiIndexDreamingSave')).toBeDisabled();
-  });
-
-  it('keeps the saved maintenance settings when it turns maintenance off', async () => {
-    renderPanel(aiIndexWith({ ...factsOnly, maintenance: { enabled: true } }));
-
-    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceNeighbors'), {
-      target: { value: '50' },
-    });
-    fireEvent.click(screen.getByTestId('contextAiIndexMaintenanceEnabled'));
-    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
-
-    await waitFor(() =>
-      expect(saveConfig).toHaveBeenCalledWith({
-        aiIndexId: 'tickets',
-        config: expect.objectContaining({
-          maintenance: expect.objectContaining({ enabled: false, neighbors: 5 }),
-        }),
-      })
-    );
+    await waitFor(() => expect(saveConfig).toHaveBeenCalled());
+    expect(saveConfig.mock.calls[0][0].config).not.toHaveProperty('maintenance');
   });
 
   it('discards edits', () => {

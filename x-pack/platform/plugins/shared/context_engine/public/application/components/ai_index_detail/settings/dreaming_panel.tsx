@@ -157,8 +157,8 @@ const DreamingEditor = ({
     interval,
     setScheduleInterval,
     intervalError,
-    maintenance,
-    setMaintenance,
+    conflictResolution,
+    setConflictResolution,
     isDirty,
     canSave,
     isSaving,
@@ -266,7 +266,10 @@ const DreamingEditor = ({
             'Merges duplicates, settles contradictions and removes items whose memories are gone. Items a person edited are never changed.',
         })}
       >
-        <MaintenanceSettings maintenance={maintenance} onChange={setMaintenance} />
+        <MaintenanceSettings
+          conflictResolution={conflictResolution}
+          onChange={setConflictResolution}
+        />
       </SettingsRow>
       {isDirty && (
         <>

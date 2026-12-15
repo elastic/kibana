@@ -26,10 +26,10 @@ const customer = { type: 'customer', attributes: ['tier'] };
 const city = { type: 'city' };
 
 describe('maintenanceConfigOf', () => {
-  it('fills in the defaults, reporting only', () => {
+  it('fills in the defaults, on and applying', () => {
     expect(maintenanceConfigOf(undefined)).toEqual({
-      enabled: false,
-      mode: 'report',
+      enabled: true,
+      mode: 'apply',
       schedule: { interval: '24h' },
       neighbors: 5,
       sweep_size: 200,
@@ -39,15 +39,15 @@ describe('maintenanceConfigOf', () => {
   it('keeps what is set', () => {
     expect(
       maintenanceConfigOf({
-        enabled: true,
-        mode: 'apply',
+        enabled: false,
+        mode: 'report',
         neighbors: 3,
         conflict_resolution: 'review_all',
       })
     ).toEqual(
       expect.objectContaining({
-        enabled: true,
-        mode: 'apply',
+        enabled: false,
+        mode: 'report',
         neighbors: 3,
         conflict_resolution: 'review_all',
       })

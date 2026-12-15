@@ -5,191 +5,86 @@
  * 2.0.
  */
 
-import {
-  EuiAccordion,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiSwitch,
-  useGeneratedHtmlId,
-} from '@elastic/eui';
+import { EuiFormRow, EuiRange } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 import {
-  MAX_MAINTENANCE_NEIGHBORS,
-  MAX_MAINTENANCE_SWEEP_SIZE,
-  type MaintenanceMode,
-  type ResolvedMaintenanceConfig,
+  MAINTENANCE_CONFLICT_RESOLUTIONS,
+  type MaintenanceConflictResolution,
 } from '../../../../../common/dreaming';
-import { validateDreamingInterval } from '../../../../../common/validation';
 
-type MaintenanceField = 'interval' | 'neighbors' | 'sweep_size';
-
-const wholeNumberError = (min: number, max: number) =>
-  i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.wholeNumberError', {
-    defaultMessage: 'Must be a whole number from {min} to {max}.',
-    values: { min, max },
-  });
-
-const inRange = (value: number, min: number, max: number): boolean =>
-  Number.isInteger(value) && value >= min && value <= max;
-
-const fieldValue = (value: number): number | '' => (Number.isNaN(value) ? '' : value);
-
-/** What is wrong with each maintenance setting. Nothing is checked while maintenance is off. */
-export const maintenanceErrorsOf = ({
-  enabled,
-  schedule,
-  neighbors,
-  sweep_size: sweepSize,
-}: ResolvedMaintenanceConfig): Partial<Record<MaintenanceField, string>> => {
-  if (!enabled) {
-    return {};
-  }
-  const interval = validateDreamingInterval(schedule.interval.trim());
-  return {
-    ...(interval !== undefined && { interval }),
-    ...(!inRange(neighbors, 1, MAX_MAINTENANCE_NEIGHBORS) && {
-      neighbors: wholeNumberError(1, MAX_MAINTENANCE_NEIGHBORS),
+const MODES: Readonly<Record<MaintenanceConflictResolution, { label: string; help: string }>> = {
+  review_all: {
+    label: i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.reviewAllLabel', {
+      defaultMessage: 'Review all',
     }),
-    ...(!inRange(sweepSize, 1, MAX_MAINTENANCE_SWEEP_SIZE) && {
-      sweep_size: wholeNumberError(1, MAX_MAINTENANCE_SWEEP_SIZE),
+    help: i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.reviewAllHelp', {
+      defaultMessage: 'Every changed value and conflict is left for a person to review.',
     }),
-  };
+  },
+  conservative: {
+    label: i18n.translate(
+      'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.conservativeLabel',
+      { defaultMessage: 'Conservative' }
+    ),
+    help: i18n.translate(
+      'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.conservativeHelp',
+      {
+        defaultMessage:
+          'Settles changed values it is sure about. Conflicts are left for a person to review.',
+      }
+    ),
+  },
+  balanced: {
+    label: i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.balancedLabel', {
+      defaultMessage: 'Balanced',
+    }),
+    help: i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.balancedHelp', {
+      defaultMessage:
+        'Settles changed values and conflicts it is sure about. Ties are left for a person to review.',
+    }),
+  },
+  auto: {
+    label: i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.autoLabel', {
+      defaultMessage: 'Auto',
+    }),
+    help: i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.autoHelp', {
+      defaultMessage:
+        'Settles changed values and conflicts on its own. A few are still left for review, such as one that would replace an item a person edited.',
+    }),
+  },
 };
 
-const MODE_OPTIONS: Array<{ value: MaintenanceMode; text: string }> = [
-  {
-    value: 'report',
-    text: i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.modeReport', {
-      defaultMessage: 'Report the changes only',
-    }),
-  },
-  {
-    value: 'apply',
-    text: i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.modeApply', {
-      defaultMessage: 'Make the changes',
-    }),
-  },
-];
+const TICKS = MAINTENANCE_CONFLICT_RESOLUTIONS.map((mode, value) => ({
+  value,
+  label: MODES[mode].label,
+}));
+
+const conflictResolutionLabel = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.conflictResolutionLabel',
+  { defaultMessage: 'Conflict resolution' }
+);
 
 interface MaintenanceSettingsProps {
-  maintenance: ResolvedMaintenanceConfig;
-  onChange: (maintenance: ResolvedMaintenanceConfig) => void;
+  conflictResolution: MaintenanceConflictResolution;
+  onChange: (conflictResolution: MaintenanceConflictResolution) => void;
 }
 
-/** Whether, how and how often maintenance tidies the AI index's memory. */
-export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettingsProps) => {
-  const advancedId = useGeneratedHtmlId({ prefix: 'contextAiIndexMaintenanceAdvanced' });
-  const errors = maintenanceErrorsOf(maintenance);
-  const update = (changes: Partial<ResolvedMaintenanceConfig>) =>
-    onChange({ ...maintenance, ...changes });
-
-  return (
-    <>
-      <EuiSwitch
-        label={i18n.translate(
-          'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.enabledLabel',
-          { defaultMessage: 'Maintain on a schedule' }
-        )}
-        checked={maintenance.enabled}
-        onChange={(event) => update({ enabled: event.target.checked })}
-        data-test-subj="contextAiIndexMaintenanceEnabled"
-      />
-      {maintenance.enabled && (
-        <>
-          <EuiSpacer size="m" />
-          <EuiFlexGroup gutterSize="l" responsive={false} wrap>
-            <EuiFlexItem grow={false} css={{ minWidth: 240 }}>
-              <EuiFormRow
-                label={i18n.translate(
-                  'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.modeLabel',
-                  { defaultMessage: 'Mode' }
-                )}
-              >
-                <EuiSelect
-                  options={MODE_OPTIONS}
-                  value={maintenance.mode}
-                  onChange={(event) => update({ mode: event.target.value as MaintenanceMode })}
-                  data-test-subj="contextAiIndexMaintenanceMode"
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false} css={{ minWidth: 200 }}>
-              <EuiFormRow
-                label={i18n.translate(
-                  'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.intervalLabel',
-                  { defaultMessage: 'Every' }
-                )}
-                isInvalid={errors.interval !== undefined}
-                error={errors.interval}
-              >
-                <EuiFieldText
-                  value={maintenance.schedule.interval}
-                  isInvalid={errors.interval !== undefined}
-                  onChange={(event) => update({ schedule: { interval: event.target.value } })}
-                  data-test-subj="contextAiIndexMaintenanceInterval"
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          <EuiSpacer size="m" />
-          <EuiAccordion
-            id={advancedId}
-            buttonContent={i18n.translate(
-              'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.advanced',
-              { defaultMessage: 'Advanced settings' }
-            )}
-            data-test-subj="contextAiIndexMaintenanceAdvanced"
-          >
-            <EuiSpacer size="m" />
-            <EuiFlexGroup gutterSize="l" responsive={false} wrap>
-              <EuiFlexItem grow={false}>
-                <EuiFormRow
-                  label={i18n.translate(
-                    'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.neighborsLabel',
-                    { defaultMessage: 'Similar items to compare' }
-                  )}
-                  isInvalid={errors.neighbors !== undefined}
-                  error={errors.neighbors}
-                >
-                  <EuiFieldNumber
-                    min={1}
-                    max={MAX_MAINTENANCE_NEIGHBORS}
-                    value={fieldValue(maintenance.neighbors)}
-                    isInvalid={errors.neighbors !== undefined}
-                    onChange={(event) => update({ neighbors: event.target.valueAsNumber })}
-                    data-test-subj="contextAiIndexMaintenanceNeighbors"
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiFormRow
-                  label={i18n.translate(
-                    'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.sweepSizeLabel',
-                    { defaultMessage: 'Unchanged items to review each run' }
-                  )}
-                  isInvalid={errors.sweep_size !== undefined}
-                  error={errors.sweep_size}
-                >
-                  <EuiFieldNumber
-                    min={1}
-                    max={MAX_MAINTENANCE_SWEEP_SIZE}
-                    value={fieldValue(maintenance.sweep_size)}
-                    isInvalid={errors.sweep_size !== undefined}
-                    onChange={(event) => update({ sweep_size: event.target.valueAsNumber })}
-                    data-test-subj="contextAiIndexMaintenanceSweepSize"
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiAccordion>
-        </>
-      )}
-    </>
-  );
-};
+/** How much maintenance settles on its own, from reviewing everything to full auto. */
+export const MaintenanceSettings = ({ conflictResolution, onChange }: MaintenanceSettingsProps) => (
+  <EuiFormRow label={conflictResolutionLabel} helpText={MODES[conflictResolution].help} fullWidth>
+    <EuiRange
+      min={0}
+      max={MAINTENANCE_CONFLICT_RESOLUTIONS.length - 1}
+      step={1}
+      value={MAINTENANCE_CONFLICT_RESOLUTIONS.indexOf(conflictResolution)}
+      onChange={(event) =>
+        onChange(MAINTENANCE_CONFLICT_RESOLUTIONS[Number(event.currentTarget.value)])
+      }
+      showTicks
+      ticks={TICKS}
+      fullWidth
+      data-test-subj="contextAiIndexMaintenanceConflictResolution"
+    />
+  </EuiFormRow>
+);

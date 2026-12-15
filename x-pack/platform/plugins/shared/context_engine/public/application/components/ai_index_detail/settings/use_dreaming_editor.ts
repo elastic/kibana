@@ -5,14 +5,13 @@
  * 2.0.
  */
 
-import { isEqual } from 'lodash';
 import { useMemo, useState } from 'react';
 import {
   DEFAULT_DREAMING_INTERVAL,
-  maintenanceConfigOf,
+  DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION,
   type AiIndexDreamingConfig,
   type DreamingEntities,
-  type ResolvedMaintenanceConfig,
+  type MaintenanceConflictResolution,
 } from '../../../../../common/dreaming';
 import { matchingTemplateId } from '../../../../../common/dreaming_templates';
 import { validateDreamingInterval } from '../../../../../common/validation';
@@ -24,7 +23,6 @@ import {
   typesOfDraft,
   type DreamingConfigDraft,
 } from '../../dreaming_config/dreaming_config_editor';
-import { maintenanceErrorsOf } from './maintenance_settings';
 
 const sameTypes = (a: DreamingConfigDraft, b: DreamingConfigDraft): boolean =>
   JSON.stringify(typesOfDraft(a)) === JSON.stringify(typesOfDraft(b));
@@ -40,8 +38,8 @@ export interface DreamingEditorState {
   interval: string;
   setScheduleInterval: (next: string) => void;
   intervalError: string | undefined;
-  maintenance: ResolvedMaintenanceConfig;
-  setMaintenance: (next: ResolvedMaintenanceConfig) => void;
+  conflictResolution: MaintenanceConflictResolution;
+  setConflictResolution: (next: MaintenanceConflictResolution) => void;
   isDirty: boolean;
   canSave: boolean;
   isSaving: boolean;
@@ -58,7 +56,8 @@ export const useDreamingEditor = (
   const [editedInstructions, setInstructions] = useState<string>();
   const [editedEnabled, setEnabled] = useState<boolean>();
   const [editedInterval, setScheduleInterval] = useState<string>();
-  const [editedMaintenance, setMaintenance] = useState<ResolvedMaintenanceConfig>();
+  const [editedConflictResolution, setConflictResolution] =
+    useState<MaintenanceConflictResolution>();
   const { saveConfig, isSaving } = useSaveDreamingConfig();
   const { templates } = useDreamingTemplates();
 
@@ -69,19 +68,16 @@ export const useDreamingEditor = (
   const savedInterval = dreaming.schedule?.interval ?? DEFAULT_DREAMING_INTERVAL;
   const interval = editedInterval ?? savedInterval;
   const intervalError = enabled ? validateDreamingInterval(interval.trim()) : undefined;
-  const savedMaintenance = useMemo(
-    () => maintenanceConfigOf(dreaming.maintenance),
-    [dreaming.maintenance]
-  );
-  const maintenance = editedMaintenance ?? savedMaintenance;
-  const maintenanceIsValid = Object.keys(maintenanceErrorsOf(maintenance)).length === 0;
+  const savedConflictResolution =
+    dreaming.maintenance?.conflict_resolution ?? DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION;
+  const conflictResolution = editedConflictResolution ?? savedConflictResolution;
   const isDirty =
     (edited !== undefined && !sameTypes(edited, saved)) ||
     instructions !== savedInstructions ||
     enabled !== dreaming.enabled ||
     interval.trim() !== savedInterval ||
-    !isEqual(maintenance, savedMaintenance);
-  const canSave = draftBuildsAnything(draft) && intervalError === undefined && maintenanceIsValid;
+    conflictResolution !== savedConflictResolution;
+  const canSave = draftBuildsAnything(draft) && intervalError === undefined;
   const suggestedId = matchingTemplateId(dreaming, templates);
   const suggestedEntities =
     templates.find(({ id }) => id === suggestedId)?.dreaming.entities ?? undefined;
@@ -91,7 +87,7 @@ export const useDreamingEditor = (
     setInstructions(undefined);
     setEnabled(undefined);
     setScheduleInterval(undefined);
-    setMaintenance(undefined);
+    setConflictResolution(undefined);
   };
 
   const save = async (): Promise<boolean> => {
@@ -106,13 +102,13 @@ export const useDreamingEditor = (
       schedule: { interval: isIntervalValid ? trimmedInterval : savedInterval },
       ...(trimmed && { instructions: trimmed }),
       ...typesOfDraft(draft),
-      ...(editedMaintenance && {
-        maintenance: editedMaintenance.enabled
-          ? {
-              ...editedMaintenance,
-              schedule: { interval: editedMaintenance.schedule.interval.trim() },
-            }
-          : { ...savedMaintenance, enabled: false },
+      ...((dreaming.maintenance || editedConflictResolution) && {
+        maintenance: {
+          ...dreaming.maintenance,
+          enabled: true,
+          mode: 'apply',
+          ...(editedConflictResolution && { conflict_resolution: editedConflictResolution }),
+        },
       }),
     };
     const isSaved = await saveConfig({ aiIndexId, config });
@@ -133,8 +129,8 @@ export const useDreamingEditor = (
     interval,
     setScheduleInterval,
     intervalError,
-    maintenance,
-    setMaintenance,
+    conflictResolution,
+    setConflictResolution,
     isDirty,
     canSave,
     isSaving,
