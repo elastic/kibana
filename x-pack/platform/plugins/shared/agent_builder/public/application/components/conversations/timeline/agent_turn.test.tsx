@@ -30,6 +30,7 @@ jest.mock('./response/response_message', () => ({
     isLoading,
     conversationId,
     executionId: responseExecutionId,
+    executionTerminatedEvent,
     attachmentRefs,
     conversationAttachments,
     isLatest,
@@ -40,6 +41,7 @@ jest.mock('./response/response_message', () => ({
     isLoading: boolean;
     conversationId?: string;
     executionId?: string;
+    executionTerminatedEvent?: { id: string };
     attachmentRefs?: Array<{ attachment_id: string }>;
     conversationAttachments?: Array<{ id: string }>;
   }) => {
@@ -48,6 +50,8 @@ jest.mock('./response/response_message', () => ({
       <div
         data-test-subj="response"
         data-conversation-id={conversationId}
+        data-execution-id={responseExecutionId ?? ''}
+        data-terminated-id={executionTerminatedEvent?.id ?? ''}
         data-latest={String(isLatest)}
         data-active={String(isActive)}
         data-refs={attachmentRefs?.map((ref) => ref.attachment_id).join(',')}
@@ -110,11 +114,19 @@ const aborted: TimelineItem = {
   response: undefined,
 };
 
-const renderTimeline = (item: TimelineItem, conversationAttachments?: VersionedAttachment[]) =>
+const renderTimeline = (
+  item: TimelineItem,
+  conversationAttachments?: VersionedAttachment[],
+  parentConversationId?: string
+) =>
   render(
     <I18nProvider>
       <EuiProvider>
-        <Timeline items={[item]} conversationAttachments={conversationAttachments} />
+        <Timeline
+          items={[item]}
+          conversationAttachments={conversationAttachments}
+          parentConversationId={parentConversationId}
+        />
       </EuiProvider>
     </I18nProvider>
   );
@@ -173,6 +185,37 @@ describe('AgentTurn', () => {
     renderTimeline({ ...running, triggerAttachmentRefs: [{ attachment_id: 'att-2', version: 1 }] });
 
     expect(screen.queryByTestId('references')).not.toBeInTheDocument();
+  });
+
+  it('omits execution actions and trigger attachment references for a parent reference turn while keeping steps and content', () => {
+    renderTimeline(
+      {
+        ...completedSaved,
+        isParentReference: true,
+        triggerAttachmentRefs: [{ attachment_id: 'att-2', version: 1 }],
+      },
+      undefined,
+      'parent-conv-1'
+    );
+
+    const response = screen.getByTestId('response');
+    expect(response).toHaveTextContent('done');
+    expect(response).toHaveAttribute('data-conversation-id', 'parent-conv-1');
+    expect(response).toHaveAttribute('data-execution-id', '');
+    expect(response).toHaveAttribute('data-terminated-id', '');
+    expect(screen.getByTestId('references')).not.toHaveAttribute('data-refs');
+
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getAllByTestId('agentBuilderToolCallStep')).toHaveLength(2);
+  });
+
+  it('does not fall back to the thread conversation id when a parent reference turn has no parentConversationId', () => {
+    renderTimeline({
+      ...completedSaved,
+      isParentReference: true,
+    });
+
+    expect(screen.getByTestId('response')).not.toHaveAttribute('data-conversation-id');
   });
 
   it('renders the steps of an answered pause even though it has no response', () => {

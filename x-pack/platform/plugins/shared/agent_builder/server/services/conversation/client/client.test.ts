@@ -465,7 +465,11 @@ describe('ConversationClient', () => {
         new Date(completedRoundTimeline('r1')[0].created_at).getTime()
       );
 
-      expect(thread.events?.[0].type).toBe(TimelineEventType.threadStarted);
+      expect(thread.events?.map(({ type }) => type)).toEqual([
+        TimelineEventType.executionStarted,
+        TimelineEventType.executionTerminated,
+        TimelineEventType.threadStarted,
+      ]);
       expect(thread.rounds).toEqual([]);
       expect(thread.permissions).toEqual({
         rename: true,
@@ -1290,12 +1294,19 @@ describe('ConversationClient', () => {
         expect(events?.[0]).toEqual(completedRoundTimeline('r1')[0]);
       });
 
-      it('leaves out the history copied from the parent when asked', async () => {
+      it('leaves out earlier parent history when asked, keeping only the cut turn before thread_started', async () => {
         serveThreadWithParentHistory();
 
         const { events } = await client.get(THREAD_ID, { excludeThreadParentHistory: true });
 
-        expect(events).toEqual([threadStarted, ...completedRoundTimeline('r2')]);
+        const cutExecutionEvents = completedRoundTimeline('r1').filter(
+          (event) => event.type !== TimelineEventType.userMessage
+        );
+        expect(events).toEqual([
+          ...cutExecutionEvents,
+          threadStarted,
+          ...completedRoundTimeline('r2'),
+        ]);
       });
     });
   });

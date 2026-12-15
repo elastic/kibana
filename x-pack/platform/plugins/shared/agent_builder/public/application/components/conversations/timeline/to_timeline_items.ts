@@ -14,6 +14,7 @@ import {
   isCurrentFormatAttachmentEvent,
   isExecutionTerminalEvent,
   isSteerMessageEvent,
+  isThreadStartedEvent,
   isTimelineEvent,
 } from '@kbn/agent-builder-common';
 import type { TimelineDisplayEvent } from '../../../../services/events';
@@ -100,6 +101,8 @@ export const groupTimelineEvents = (
   > = [];
   const accMap = new Map<string, ExecutionAccumulator>();
   const seenAttachmentRefs = new Map<string, AttachmentVersionRef>();
+  const hasThreadStarted = events.some(isThreadStartedEvent);
+  let seenThreadStarted = false;
 
   const getOrCreateAcc = (
     executionId: string,
@@ -116,6 +119,7 @@ export const groupTimelineEvents = (
         steps: [],
         attachmentRefs: Array.from(seenAttachmentRefs.values()),
         agentAttachmentRefs: agentRefs.get(canonicalId) ?? [],
+        ...(hasThreadStarted && !seenThreadStarted ? { isParentReference: true } : {}),
       };
       accMap.set(canonicalId, acc);
       ordered.push(acc);
@@ -161,6 +165,8 @@ export const groupTimelineEvents = (
         break;
 
       case TimelineEventType.threadStarted:
+        seenThreadStarted = true;
+        seenAttachmentRefs.clear();
         if (showThreadEvents) {
           ordered.push({ kind: 'threadStarted', key: event.id, event });
         }

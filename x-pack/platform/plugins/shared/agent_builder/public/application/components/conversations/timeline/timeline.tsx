@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiSpacer, useEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiSpacer, useEuiTheme, type UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { AgentDefinition, Thread, VersionedAttachment } from '@kbn/agent-builder-common';
 import { UserMessageEvent } from './items/user_message_event';
@@ -25,6 +25,8 @@ interface TimelineProps {
   items: TimelineItem[];
   agent?: AgentDefinition | null;
   conversationAttachments?: VersionedAttachment[];
+  parentConversationId?: string;
+  parentConversationAttachments?: VersionedAttachment[];
   /** True while an answered prompt's resume is in flight; spins the last turn's avatar. */
   isResuming?: boolean;
   /** True while an execution is in flight in this conversation; passed to custom event renderers. */
@@ -33,21 +35,33 @@ interface TimelineProps {
   threadSummaries?: ReadonlyMap<string, Thread>;
   /** True while thread summaries are initially loading. */
   isThreadSummariesLoading?: boolean;
+  isEmbeddedContext?: boolean;
 }
 
+const timelineGroupStyles =
+  (isEmbeddedContext: boolean) =>
+  ({ euiTheme }: UseEuiTheme) =>
+    css`
+      & > [data-timeline-item-key]:first-child {
+        padding-top: ${isEmbeddedContext ? euiTheme.size.xs : euiTheme.size.l};
+      }
+    `;
 export const Timeline: React.FC<TimelineProps> = ({
   items,
   agent,
   conversationAttachments,
+  parentConversationId,
+  parentConversationAttachments,
   isResuming = false,
   isStreaming = false,
   threadSummaries,
   isThreadSummariesLoading = false,
+  isEmbeddedContext = false,
 }) => {
   // The resume spinner belongs to the last turn, which is not always the last item: an inline
   // attachment can follow it.
   const lastTurnIndex = useMemo(
-    () => items.findLastIndex((item) => item.kind === 'agentTurn'),
+    () => items.findLastIndex((item) => item.kind === 'agentTurn' && !item.isParentReference),
     [items]
   );
 
@@ -59,7 +73,11 @@ export const Timeline: React.FC<TimelineProps> = ({
 
   return (
     <>
-      <EuiFlexGroup direction="column" gutterSize="none">
+      <EuiFlexGroup
+        direction="column"
+        gutterSize="none"
+        css={timelineGroupStyles(isEmbeddedContext)}
+      >
         {items.map((item, index) => {
           const space = spaceBefore(items[index - 1], item);
           const showDivider = showsDateDivider(items, index);
@@ -96,7 +114,10 @@ export const Timeline: React.FC<TimelineProps> = ({
                 <AgentTurn
                   item={item}
                   agent={agent}
-                  conversationAttachments={conversationAttachments}
+                  conversationAttachments={
+                    item.isParentReference ? parentConversationAttachments : conversationAttachments
+                  }
+                  parentConversationId={parentConversationId}
                   isResuming={isResuming && index === lastTurnIndex}
                   isLatest={index === lastTurnIndex}
                 />

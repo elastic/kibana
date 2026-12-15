@@ -64,26 +64,26 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
   previewBadgeState,
 }) => {
   const { openCanvas: openCanvasContext, previewedAttachmentKey } = useCanvasContext();
-  const { conversationActions } = useConversationContext();
+  const { conversationActions, conversationId: activeConversationId } = useConversationContext();
   const agentId = useAgentId();
   const { openSidebarConversation: openSidebarConversationInternal } = useAgentBuilderServices();
 
   const openCanvas = useCallback(() => {
-    openCanvasContext(attachment, isSidebar);
-  }, [openCanvasContext, attachment, isSidebar]);
+    openCanvasContext(attachment, isSidebar, conversationId);
+  }, [openCanvasContext, attachment, isSidebar, conversationId]);
 
   const updateOrigin = useCallback(
     async (origin: string) => {
       const result = await attachmentsService.updateOrigin(conversationId, attachment.id, origin);
-      conversationActions.invalidateConversation();
+      conversationActions.invalidateConversation(conversationId);
       return result;
     },
     [attachmentsService, conversationId, attachment.id, conversationActions]
   );
 
   const openSidebarConversation = useCallback(() => {
-    openSidebarConversationInternal({ conversationId });
-  }, [conversationId, openSidebarConversationInternal]);
+    openSidebarConversationInternal({ conversationId: activeConversationId ?? conversationId });
+  }, [activeConversationId, conversationId, openSidebarConversationInternal]);
 
   const uiDefinition = attachmentsService.getAttachmentUiDefinition(attachment.type);
   const attachmentPreviewKey = getAttachmentPreviewKey(

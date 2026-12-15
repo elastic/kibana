@@ -39,6 +39,7 @@ interface AgentTurnProps {
   item: AgentTurnItem;
   agent?: AgentDefinition | null;
   conversationAttachments?: VersionedAttachment[];
+  parentConversationId?: string;
   /** True while an answered prompt's resume is in flight but its first event has not arrived yet. */
   isResuming?: boolean;
   /** The newest reply keeps its action icons visible; older ones show them on hover or focus. */
@@ -102,6 +103,7 @@ const renderContent = (
   }
 
   const promptRequestedEventId = item.terminal?.id;
+  const isParentReference = Boolean(item.isParentReference);
 
   return (
     <>
@@ -110,17 +112,20 @@ const renderContent = (
           steps={steps}
           response={response}
           isLoading={item.status === 'running'}
-          executionTerminatedEvent={completed ? completedTerminal : undefined}
+          executionTerminatedEvent={completed && !isParentReference ? completedTerminal : undefined}
           conversationAttachments={conversationAttachments}
           attachmentRefs={item.attachmentRefs}
-          triggerAttachmentRefs={completed ? item.triggerAttachmentRefs : undefined}
-          executionId={executionId}
+          triggerAttachmentRefs={
+            completed && !isParentReference ? item.triggerAttachmentRefs : undefined
+          }
+          conversationId={conversationId}
+          executionId={isParentReference ? undefined : executionId}
           isLatest={isLatest}
           isActive={isActive}
           startedAt={startedAt}
         />
       )}
-      {isAwaiting && promptRequestedEventId && (
+      {!isParentReference && isAwaiting && promptRequestedEventId && (
         <PendingPrompts
           prompts={item.pendingPrompts}
           promptRequestedEventId={promptRequestedEventId}
@@ -134,12 +139,14 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
   item,
   agent,
   conversationAttachments,
+  parentConversationId,
   isResuming = false,
   isLatest = true,
 }) => {
   const { euiTheme } = useEuiTheme();
   const { isActive, handlers } = useHoverOrFocus();
-  const conversationId = useConversationId();
+  const activeConversationId = useConversationId();
+  const conversationId = item.isParentReference ? parentConversationId : activeConversationId;
   const { status, startedAt, origin } = item;
   const isLoading = status === 'running' || isResuming;
 
