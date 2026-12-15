@@ -270,13 +270,11 @@ describe('getHistorySnapshot', () => {
     });
     const snapshot = await getHistorySnapshot(args);
 
-    // no migratePanelTypes or saved objects client: snapshots are recorded as stored
-    expect(transformDashboardOut).toHaveBeenCalledWith(
-      args.attributes,
-      args.references,
-      true,
-      args.strictValidationSchema
-    );
+    // no panel replacement: snapshots are recorded as stored
+    expect(transformDashboardOut).toHaveBeenCalledWith(args.attributes, args.references, {
+      strictValidationSchema: args.strictValidationSchema,
+      isDashboardAppRequest: true,
+    });
     expect(snapshot).toEqual({ title: 'New' });
   });
 

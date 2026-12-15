@@ -17,9 +17,14 @@ import { isDashboardSection } from '../../../../common';
 import { embeddableService } from '../../../kibana_services';
 import type { Warnings } from '../../types';
 
-export interface ReplacePanelOptions {
-  isDashboardAppRequest: boolean;
+/** Options for replacing panels as a read does. */
+export interface PanelReplacementOptions {
+  /** Lets a hook load the saved objects a by-reference panel points to. */
   savedObjectsClient?: SavedObjectsClientContract;
+}
+
+export interface ReplacePanelOptions extends PanelReplacementOptions {
+  isDashboardAppRequest: boolean;
 }
 
 /** The message of a panel transform error, with Zod errors made readable. */

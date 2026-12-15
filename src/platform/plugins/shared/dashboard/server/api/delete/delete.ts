@@ -31,12 +31,9 @@ export async function deleteDashboard(
   );
   const {
     dashboardState: { title, tags },
-  } = await transformDashboardOut(
-    savedObject.attributes,
-    savedObject.references,
-    undefined,
-    strictValidationSchema
-  );
+  } = await transformDashboardOut(savedObject.attributes, savedObject.references, {
+    strictValidationSchema,
+  });
   await services.savedObjects.client.delete(DASHBOARD_SAVED_OBJECT_TYPE, id);
   const deletedAt = new Date().toISOString(); // SO client does not provide deletedAt timestamp, so this is the next-best thing
 

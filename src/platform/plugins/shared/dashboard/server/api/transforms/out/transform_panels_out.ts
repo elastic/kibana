@@ -9,7 +9,7 @@
 
 import { flow } from 'lodash';
 
-import type { SavedObjectReference, SavedObjectsClientContract } from '@kbn/core/server';
+import type { SavedObjectReference } from '@kbn/core/server';
 import { transformTimeRangeOut, transformTitlesOut } from '@kbn/presentation-publishing';
 import type {
   DashboardPanel,
@@ -21,15 +21,21 @@ import { logger } from '../../../kibana_services';
 import type { Warnings } from '../../types';
 import { getPanelReferences } from './get_panel_references';
 import { panelBwc } from './panel_bwc';
+import type { PanelReplacementOptions } from './replace_panels';
 import { getErrorMessage, getPanelTransforms, replacePanel } from './replace_panels';
+
+export interface TransformPanelsOutOptions {
+  /** Return panels in the Dashboard app format. */
+  isDashboardAppRequest?: boolean;
+  /** Replace panels as a read does; omit to return panels as stored. */
+  panelReplacement?: PanelReplacementOptions;
+}
 
 export async function transformPanelsOut(
   panelsJSON: string = '[]',
   sections: SavedDashboardSection[] = [],
   containerReferences: SavedObjectReference[] = [],
-  isDashboardAppRequest: boolean = false,
-  migratePanelTypes: boolean = false,
-  savedObjectsClient?: SavedObjectsClientContract
+  options: TransformPanelsOutOptions = {}
 ): Promise<{ panels: DashboardState['panels']; warnings: Warnings }> {
   const topLevelPanels: DashboardPanel[] = [];
   const warnings: Warnings = [];
@@ -69,9 +75,7 @@ export async function transformPanelsOut(
             panel,
             panelReferences,
             containerReferences,
-            isDashboardAppRequest,
-            migratePanelTypes,
-            savedObjectsClient
+            options
           );
           return { sectionId: storedPanel.gridData.sectionId, panelProperties };
         } catch (err) {
@@ -128,10 +132,8 @@ const defaultTransform = (
 async function transformPanel(
   panel: SavedDashboardPanel,
   panelReferences: SavedObjectReference[],
-  containerReferences: SavedObjectReference[] = [],
-  isDashboardAppRequest: boolean = false,
-  migratePanelTypes: boolean = false,
-  savedObjectsClient?: SavedObjectsClientContract
+  containerReferences: SavedObjectReference[],
+  { isDashboardAppRequest = false, panelReplacement }: TransformPanelsOutOptions
 ): Promise<DashboardPanel> {
   const { embeddableConfig, gridData, panelIndex, type } = panel;
 
@@ -151,8 +153,8 @@ async function transformPanel(
     type,
   };
 
-  const replacement = migratePanelTypes
-    ? await replacePanel(transformedPanel, { isDashboardAppRequest, savedObjectsClient })
+  const replacement = panelReplacement
+    ? await replacePanel(transformedPanel, { ...panelReplacement, isDashboardAppRequest })
     : undefined;
   if (replacement) return replacement;
 

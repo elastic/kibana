@@ -42,11 +42,12 @@ export async function getDashboardCRUResponseBody(
     ({ dashboardState, warnings: dashboardStateWarnings } = await transformDashboardOut(
       savedObject.attributes,
       savedObject.references,
-      isDashboardAppRequest,
-      strictValidationSchema,
-      isRead,
-      // Panels are only replaced from saved objects on reads; writes return what was stored
-      isRead ? savedObjectsClient : undefined
+      {
+        strictValidationSchema,
+        isDashboardAppRequest,
+        // Panels are only replaced on reads; writes return what was stored
+        panelReplacement: isRead ? { savedObjectsClient } : undefined,
+      }
     ));
     warnings.push(...dashboardStateWarnings);
     if (!isDashboardAppRequest && operation === 'read') {

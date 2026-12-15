@@ -43,7 +43,7 @@ describe('transformPanelsOut', () => {
       },
     ]);
 
-    expect(await transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
+    expect(await transformPanelsOut(panelsJSON, [], [])).toMatchInlineSnapshot(`
       Object {
         "panels": Array [],
         "warnings": Array [
@@ -83,7 +83,7 @@ describe('transformPanelsOut', () => {
       },
     ]);
 
-    expect(await transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
+    expect(await transformPanelsOut(panelsJSON, [], [])).toMatchInlineSnapshot(`
       Object {
         "panels": Array [],
         "warnings": Array [
@@ -151,7 +151,7 @@ describe('transformPanelsOut', () => {
       },
     ]);
 
-    expect(await transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
+    expect(await transformPanelsOut(panelsJSON, [], [])).toMatchInlineSnapshot(`
       Object {
         "panels": Array [
           Object {
@@ -196,7 +196,7 @@ describe('transformPanelsOut', () => {
         },
       },
     ];
-    const panelsOut = await transformPanelsOut(panelsJSON, sections, [], false);
+    const panelsOut = await transformPanelsOut(panelsJSON, sections, []);
     getDashboardStateSchema(true).parse({ title: 'My dashboard', panels: panelsOut.panels });
     expect(panelsOut).toMatchInlineSnapshot(`
       Object {
@@ -267,7 +267,7 @@ describe('transformPanelsOut', () => {
         .mockReturnValue({ type: 'target', config: { migrated: true } });
       mockSourceGetReplacementPanel(getReplacementPanel);
 
-      expect(await transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
+      expect(await transformPanelsOut(panelsJSON, [], [], { panelReplacement: {} })).toEqual({
         panels: [
           {
             config: { migrated: true },
@@ -281,11 +281,11 @@ describe('transformPanelsOut', () => {
       expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' }, {});
     });
 
-    it('does not migrate panels when migratePanelTypes is false', async () => {
+    it('does not replace panels without panel replacement options', async () => {
       const getReplacementPanel = jest.fn();
       mockSourceGetReplacementPanel(getReplacementPanel);
 
-      const result = await transformPanelsOut(panelsJSON, [], [], false);
+      const result = await transformPanelsOut(panelsJSON, [], []);
       expect(getReplacementPanel).not.toHaveBeenCalled();
       expect(result.panels).toEqual([expect.objectContaining({ type: 'source' })]);
     });
@@ -293,7 +293,7 @@ describe('transformPanelsOut', () => {
     it('keeps a panel unchanged when the migration returns undefined', async () => {
       mockSourceGetReplacementPanel(() => undefined);
 
-      const result = await transformPanelsOut(panelsJSON, [], [], false, true);
+      const result = await transformPanelsOut(panelsJSON, [], [], { panelReplacement: {} });
       expect(result.panels).toEqual([
         expect.objectContaining({ type: 'source', config: { foo: 'bar' } }),
       ]);
@@ -305,7 +305,7 @@ describe('transformPanelsOut', () => {
         throw new Error('migration failed');
       });
 
-      expect(await transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
+      expect(await transformPanelsOut(panelsJSON, [], [], { panelReplacement: {} })).toEqual({
         panels: [],
         warnings: [
           {
@@ -335,7 +335,7 @@ describe('transformPanelsOut', () => {
             }
       );
 
-      const result = await transformPanelsOut(panelsJSON, [], [], false, true);
+      const result = await transformPanelsOut(panelsJSON, [], [], { panelReplacement: {} });
       expect(result.panels).toEqual([]);
       expect(result.warnings).toEqual([
         expect.objectContaining({
@@ -357,7 +357,7 @@ describe('transformPanelsOut', () => {
         }
       });
 
-      expect(await transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
+      expect(await transformPanelsOut(panelsJSON, [], [], { panelReplacement: {} })).toEqual({
         panels: [
           {
             config: { migrated: true, defaulted: true },
@@ -375,7 +375,7 @@ describe('transformPanelsOut', () => {
         throw new Error('read failed');
       });
 
-      const result = await transformPanelsOut(panelsJSON, [], [], false, true);
+      const result = await transformPanelsOut(panelsJSON, [], [], { panelReplacement: {} });
       expect(result.panels).toEqual([]);
       expect(result.warnings).toEqual([
         expect.objectContaining({
@@ -390,7 +390,7 @@ describe('transformPanelsOut', () => {
       mockSourceGetReplacementPanel(getReplacementPanel);
       const savedObjectsClient = savedObjectsClientMock.create();
 
-      await transformPanelsOut(panelsJSON, [], [], false, true, savedObjectsClient);
+      await transformPanelsOut(panelsJSON, [], [], { panelReplacement: { savedObjectsClient } });
       expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' }, { savedObjectsClient });
     });
 
@@ -406,7 +406,9 @@ describe('transformPanelsOut', () => {
       ]);
       const sections = [{ title: 'Section', gridData: { i: 'section-1', y: 0 } }];
 
-      const { panels } = await transformPanelsOut(sectionPanelsJSON, sections, [], false, true);
+      const { panels } = await transformPanelsOut(sectionPanelsJSON, sections, [], {
+        panelReplacement: {},
+      });
       expect(panels).toEqual([
         expect.objectContaining({
           id: 'section-1',
@@ -418,7 +420,7 @@ describe('transformPanelsOut', () => {
     it('keeps a migrated panel without validation when the target type has no schema', async () => {
       mockSourceGetReplacementPanel(() => ({ type: 'unregistered', config: { migrated: true } }));
 
-      const result = await transformPanelsOut(panelsJSON, [], [], false, true);
+      const result = await transformPanelsOut(panelsJSON, [], [], { panelReplacement: {} });
       expect(result.panels).toEqual([
         expect.objectContaining({ type: 'unregistered', config: { migrated: true } }),
       ]);

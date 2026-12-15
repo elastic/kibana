@@ -51,13 +51,11 @@ export async function scanDashboards(
       soResponse.saved_objects.map(async (so) => {
         const {
           dashboardState: { description, tags, title, panels },
-        } = await transformDashboardOut(
-          so.attributes,
-          so.references,
-          true, // temporary fix to return old Lens SO panel format,
+        } = await transformDashboardOut(so.attributes, so.references, {
           strictValidationSchema,
-          true
-        );
+          isDashboardAppRequest: true, // temporary fix to return old Lens SO panel format
+          panelReplacement: {},
+        });
 
         return {
           id: so.id,

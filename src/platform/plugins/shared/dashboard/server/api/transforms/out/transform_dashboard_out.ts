@@ -7,10 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type {
-  SavedObjectReference,
-  SavedObjectsClientContract,
-} from '@kbn/core-saved-objects-api-server';
+import type { SavedObjectReference } from '@kbn/core-saved-objects-api-server';
 import { toAsCodeTags } from '@kbn/as-code-shared-transforms';
 
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
@@ -19,18 +16,20 @@ import type { DashboardSavedObjectAttributes } from '../../../dashboard_saved_ob
 import type { getDashboardStateSchema } from '../../dashboard_state_schemas';
 import type { Warnings } from '../../types';
 import { transformOptionsOut } from './transform_options_out';
+import type { TransformPanelsOutOptions } from './transform_panels_out';
 import { transformPanelsOut } from './transform_panels_out';
 import { transformPinnedPanelsOut } from './transform_pinned_panels_out';
 import { transformSearchSourceOut } from './transform_search_source_out';
 import { logger } from '../../../kibana_services';
 
+export interface TransformDashboardOutOptions extends TransformPanelsOutOptions {
+  strictValidationSchema: ReturnType<typeof getDashboardStateSchema>;
+}
+
 export async function transformDashboardOut(
   attributes: DashboardSavedObjectAttributes | Partial<DashboardSavedObjectAttributes>,
-  references: SavedObjectReference[] | undefined = undefined,
-  isDashboardAppRequest: boolean = false,
-  strictValidationSchema: ReturnType<typeof getDashboardStateSchema>,
-  migratePanelTypes: boolean = false,
-  savedObjectsClient?: SavedObjectsClientContract
+  references: SavedObjectReference[] | undefined,
+  { strictValidationSchema, ...panelsOutOptions }: TransformDashboardOutOptions
 ): Promise<{
   dashboardState: DashboardState;
   warnings: Warnings;
@@ -58,9 +57,7 @@ export async function transformDashboardOut(
     panelsJSON,
     sections,
     references,
-    isDashboardAppRequest,
-    migratePanelTypes,
-    savedObjectsClient
+    panelsOutOptions
   );
 
   const { panels: pinnedPanels, warnings: pinnedPanelWarnings } = transformPinnedPanelsOut(

@@ -40,19 +40,9 @@ describe('getDashboardCRUResponseBody', () => {
     ['read', true],
     ['create', false],
     ['update', false],
-  ] as const)('%s sets migratePanelTypes to %s', async (operation, migratePanelTypes) => {
-    await getDashboardCRUResponseBody(savedObject, operation, jest.fn() as never);
-
-    expect(jest.mocked(transformDashboardOut).mock.calls[0][4]).toBe(migratePanelTypes);
-  });
-
-  test.each([
-    ['read', true],
-    ['create', false],
-    ['update', false],
   ] as const)(
-    '%s passes the saved objects client to panel replacement: %s',
-    async (operation, passesClient) => {
+    '%s replaces panels with the saved objects client: %s',
+    async (operation, replacesPanels) => {
       const savedObjectsClient = savedObjectsClientMock.create();
       await getDashboardCRUResponseBody(
         savedObject,
@@ -63,9 +53,8 @@ describe('getDashboardCRUResponseBody', () => {
         savedObjectsClient
       );
 
-      expect(jest.mocked(transformDashboardOut).mock.calls[0][5]).toBe(
-        passesClient ? savedObjectsClient : undefined
-      );
+      const [, , { panelReplacement }] = jest.mocked(transformDashboardOut).mock.calls[0];
+      expect(panelReplacement).toEqual(replacesPanels ? { savedObjectsClient } : undefined);
     }
   );
 });
