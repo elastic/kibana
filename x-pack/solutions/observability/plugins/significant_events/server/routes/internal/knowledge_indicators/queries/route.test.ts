@@ -566,11 +566,16 @@ describe('persistQueriesRoute', () => {
     });
   });
 
-  it('rejects a STATS query', async () => {
+  it('rejects a batch holding a query that is not filter-only', async () => {
     const handlerParams = {
       params: {
         path: { sourceId: 'logs.test' },
-        body: { queries: [{ esql: { query: 'FROM logs.test | STATS c = COUNT(*)' } }] },
+        body: {
+          queries: [
+            { esql: { query: 'FROM logs.test | WHERE level == "error"' } },
+            { esql: { query: 'FROM logs.test | STATS c = COUNT(*)' } },
+          ],
+        },
       },
       request: { spaceId: 'default' },
       getScopedClients: jest.fn().mockResolvedValue({
@@ -587,7 +592,7 @@ describe('persistQueriesRoute', () => {
     } as unknown as Parameters<typeof persistRoute.handler>[0];
 
     await expect(persistRoute.handler(handlerParams)).rejects.toThrow(
-      'STATS queries are not supported'
+      'ES|QL query must only select documents'
     );
   });
 });

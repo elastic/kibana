@@ -81,7 +81,6 @@ import {
   knowledgeIndicatorsDataStream,
   TopologySnapshotClient,
 } from './lib/knowledge_indicators';
-import { deleteLegacyStatsQueries } from './lib/knowledge_indicators/delete_legacy_stats_queries';
 import {
   createSignificantEventsClients,
   createSignificantEventsServices,
@@ -783,17 +782,6 @@ export class SignificantEventsPlugin implements Plugin<
 
     void this.ensureSignificantEventsInstalled(isAvailable).catch((error: unknown) => {
       this.logManagedResourceError('startup', error);
-    });
-
-    void deleteLegacyStatsQueries({
-      esClient: core.elasticsearch.client.asInternalUser,
-      logger: this.logger,
-    }).catch((error: unknown) => {
-      this.logger.error(
-        `significantEvents: failed to delete legacy STATS query knowledge indicators: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
     });
 
     this.subscriptions.push(

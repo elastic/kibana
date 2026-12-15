@@ -179,21 +179,18 @@ describe('validateKIQueries full-text argument gate', () => {
     expect(result.hasNonIntentFailures).toBe(false);
   });
 
-  it('rejects a STATS query before reaching Elasticsearch', async () => {
-    const stats = candidate('log.level == "error"');
-    const { query, run } = validate([
-      { ...stats, esql: `${stats.esql} | STATS metric_value = COUNT(*)` },
-    ]);
+  it('rejects a query that parses but is not filter-only', async () => {
+    const base = candidate('log.level == "error"');
+    const { run } = validate([{ ...base, esql: `${base.esql} | STATS metric_value = COUNT(*)` }]);
     const result = await run;
 
-    expect(query).not.toHaveBeenCalled();
     expect(result.acceptedQueries).toEqual([]);
     expect(result.hasNonIntentFailures).toBe(true);
     expect(result.results[0]).toMatchObject({
       valid: false,
       status: 'Failed to add',
       failureReason: 'validation_error',
-      error: expect.stringContaining('STATS queries are not supported'),
+      error: expect.stringContaining('must only select documents'),
     });
   });
 

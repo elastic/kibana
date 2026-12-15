@@ -585,6 +585,46 @@ describe('QueryRuleOrchestrator', () => {
       expect(summary.tombstoned).toBe(1);
     });
 
+    describe('queries that are not filter-only', () => {
+      const withEsql = (esql: string, overrides: Partial<QueryLink> = {}) => {
+        const base = makeReconcileLink({
+          expires_at: '2099-01-01T00:00:00.000Z',
+          rule_backed: false,
+          ...overrides,
+        });
+        return { ...base, query: { ...base.query, esql: { query: esql } } };
+      };
+      const reconcile = async (link: QueryLink) => {
+        const rulesClient = makeReconcileRulesClient();
+        rulesClient.findOwnedRuleIds.mockResolvedValue(['rule-1']);
+        const writer = {
+          bulk: jest.fn().mockResolvedValue({ applied: 1, skipped: 0 }),
+        } as unknown as jest.Mocked<IndicatorWriter>;
+        const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
+        await makeReconcileOrchestrator({ rulesClient, writer, reader }).reconcileSource(SOURCE);
+        return writer;
+      };
+
+      it.each([
+        ['durable', withEsql('FROM logs-* | STATS c = COUNT(*)', { expires_at: undefined })],
+        ['unparseable', withEsql('FROM logs-* | WHERE message == "x')],
+      ])('tombstones an unbacked %s one', async (_name, link) => {
+        expect((await reconcile(link)).bulk).toHaveBeenCalledWith(SOURCE, [
+          { delete: { type: 'query', id: 'q-1' } },
+        ]);
+      });
+
+      it.each([
+        ['a filter-only query', withEsql('FROM logs-* | WHERE level == "error"')],
+        [
+          'a rule-backed query',
+          withEsql('FROM logs-* | STATS c = COUNT(*)', { rule_backed: true }),
+        ],
+      ])('keeps %s', async (_name, link) => {
+        expect((await reconcile(link)).bulk).not.toHaveBeenCalled();
+      });
+    });
+
     it('leaves grounded rule-backed queries untouched', async () => {
       const rulesClient = makeReconcileRulesClient();
       const writer = {

@@ -16,7 +16,7 @@ import {
   extractReferencedColumns,
   findNonColumnFullTextArguments,
   findOverBroadMatchPredicates,
-  hasStatsCommand,
+  isFilterOnlyQuery,
   normalizeEsqlSafe,
   renderNonColumnFullTextArgumentError,
   renderOverBroadMatchError,
@@ -32,8 +32,8 @@ const MAX_LOOKBACK_MINUTES = 10_080;
 const PROBE_TIMEOUT_MS = 5_000;
 const MINUTE_MS = 60_000;
 
-const STATS_NOT_SUPPORTED_ERROR =
-  'STATS queries are not supported. Rewrite the query as a filter-only match query: FROM <source> | WHERE <condition>.';
+const NOT_FILTER_ONLY_ERROR =
+  'The query must only select documents: FROM <source> | WHERE <condition>. Remove every other command.';
 
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -275,18 +275,6 @@ export async function validateKIQueries({
           };
         }
 
-        if (hasStatsCommand(query.esql)) {
-          hasNonIntentFailures = true;
-          return {
-            query,
-            valid: false,
-            status: 'Failed to add',
-            failureReason: 'validation_error',
-            exactDuplicate,
-            error: STATS_NOT_SUPPORTED_ERROR,
-          };
-        }
-
         const warnings: string[] = [];
         const rawFeatureIds = query.feature_ids ?? [];
         const validFeatureIds = rawFeatureIds.filter((id) => featureMap.has(id));
@@ -363,6 +351,19 @@ export async function validateKIQueries({
           },
           { signal, requestTimeout: queryValidationTimeoutMs }
         );
+
+        // After the probe, so a query that does not parse reports its syntax error instead.
+        if (!isFilterOnlyQuery(rewritten)) {
+          hasNonIntentFailures = true;
+          return {
+            query,
+            valid: false,
+            status: 'Failed to add',
+            failureReason: 'validation_error',
+            exactDuplicate,
+            error: NOT_FILTER_ONLY_ERROR,
+          };
+        }
 
         const queryFeatures: QueryFeature[] = validFeatureIds.map((id) => ({
           id,

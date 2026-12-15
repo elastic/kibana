@@ -6,9 +6,9 @@
  */
 
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
+import { isFilterOnlyQuery } from '@kbn/streams-schema';
 import type { IRulesManagementClient } from '../../knowledge_indicators/knowledge_indicator_client/rules/rules_management_client';
 import { RulesAdapterV2 } from '../../knowledge_indicators/knowledge_indicator_client/rules/v2_rules_adapter';
-import { canCompileMatchMetric } from '../rules/can_compile_match_metric';
 import type { ISignificantEventsAlertsReader } from './alerts_reader';
 import { ALERTS_READER_V2 } from './alerts_reader';
 
@@ -30,7 +30,7 @@ export interface ResolveSignificantEventsAlertingContextParams {
 
 /** Whether a KI query can be installed as a rule: only filter-only queries compile to a count series. */
 export function canQueryBeRuleBacked(esql: string): boolean {
-  return canCompileMatchMetric(esql);
+  return isFilterOnlyQuery(esql);
 }
 
 /**

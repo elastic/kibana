@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { validateEsqlQueryForSourceOrThrow, EsqlQueryValidationError } from './validate_esql_query';
+import {
+  assertFilterOnlyQueryOrThrow,
+  validateEsqlQueryForSourceOrThrow,
+  EsqlQueryValidationError,
+} from './validate_esql_query';
 
 jest.mock('@elastic/esql', () => {
   const actual = jest.requireActual('@elastic/esql');
@@ -24,19 +28,10 @@ describe('validateEsqlQueryForSourceOrThrow', () => {
   it('accepts a query whose only FROM source is the view', () => {
     expect(() =>
       validateEsqlQueryForSourceOrThrow({
-        esqlQuery: `FROM ${viewName} | LIMIT 10`,
+        esqlQuery: `FROM ${viewName} | WHERE level == "error"`,
         viewName,
       })
     ).not.toThrow();
-  });
-
-  it('rejects a STATS query', () => {
-    expect(() =>
-      validateEsqlQueryForSourceOrThrow({
-        esqlQuery: `FROM ${viewName} | STATS c = COUNT(*)`,
-        viewName,
-      })
-    ).toThrow('STATS queries are not supported');
   });
 
   it('rejects a query that reads a different source', () => {
@@ -46,6 +41,12 @@ describe('validateEsqlQueryForSourceOrThrow', () => {
         viewName,
       })
     ).toThrow(`ES|QL query must use FROM ${viewName}`);
+  });
+
+  it('rejects a query on the view that is not filter-only', () => {
+    expect(() =>
+      validateEsqlQueryForSourceOrThrow({ esqlQuery: `FROM ${viewName} | LIMIT 10`, viewName })
+    ).toThrow('ES|QL query must only select documents');
   });
 
   it('rejects a query without a FROM clause', () => {
@@ -81,5 +82,22 @@ describe('validateEsqlQueryForSourceOrThrow', () => {
         viewName,
       })
     ).toThrow('Invalid ES|QL query');
+  });
+});
+
+describe('assertFilterOnlyQueryOrThrow', () => {
+  it('rejects other commands with a 400', () => {
+    expect(() => assertFilterOnlyQueryOrThrow('FROM logs-* | STATS c = COUNT(*)')).toThrow(
+      expect.objectContaining({
+        statusCode: 400,
+        message: expect.stringContaining('must only select documents'),
+      })
+    );
+  });
+
+  it('reports an unparseable query as invalid', () => {
+    expect(() => assertFilterOnlyQueryOrThrow('FROM logs-* | WHERE message == "x')).toThrow(
+      'Invalid ES|QL query'
+    );
   });
 });

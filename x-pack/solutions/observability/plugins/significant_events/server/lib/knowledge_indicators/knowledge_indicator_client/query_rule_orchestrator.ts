@@ -8,7 +8,7 @@
 import pLimit from 'p-limit';
 import type { Logger } from '@kbn/core/server';
 import type { QueryLink, StreamQuery } from '@kbn/significant-events-schema';
-import { hasSameEsql } from '@kbn/streams-schema';
+import { hasSameEsql, isFilterOnlyQuery } from '@kbn/streams-schema';
 import { isExpirable, isExpired } from '@kbn/significant-events-schema';
 import { computeRuleId } from '../helpers/compute_rule_id';
 import {
@@ -548,6 +548,8 @@ export class QueryRuleOrchestrator {
     const liveSlugs = new Set(hits.map((f) => f.id));
     const candidateIds = links
       .filter((link) => {
+        // Can never be rule-backed, so durable ones go too.
+        if (!link.rule_backed && !isFilterOnlyQuery(link.query.esql.query)) return true;
         if (!isExpirable(link)) return false;
         if (isExpired(link.expires_at)) return true;
         return link.query.features?.some(({ id }) => !liveSlugs.has(id));

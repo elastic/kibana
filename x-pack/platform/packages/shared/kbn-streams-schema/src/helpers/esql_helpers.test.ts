@@ -15,7 +15,8 @@ import {
   findNonColumnFullTextArguments,
   findOverBroadMatchPredicates,
   hasSameEsql,
-  hasStatsCommand,
+  getQueryShape,
+  isFilterOnlyQuery,
   normalizeEsqlSafe,
   renderNonColumnFullTextArgumentError,
 } from './esql_helpers';
@@ -152,21 +153,27 @@ describe('extractBucketIntervalMs', () => {
   });
 });
 
-describe('hasStatsCommand', () => {
+describe('getQueryShape', () => {
   it.each([
-    ['top-level STATS', 'FROM logs | STATS c = COUNT(*) BY service.name'],
-    ['STATS in a FORK branch', 'FROM logs | FORK (WHERE x > 1 | STATS c = COUNT(*)) (WHERE y > 2)'],
-    ['STATS in a subquery', 'FROM logs, (FROM other | STATS c = COUNT(*)) | WHERE c > 1'],
-  ])('returns true for %s', (_name, query) => {
-    expect(hasStatsCommand(query)).toBe(true);
+    ['FROM only', 'FROM logs-*', 'filter_only'],
+    ['FROM and WHERE', 'FROM logs-* | WHERE level == "error"', 'filter_only'],
+    ['an IN list', 'FROM logs-* | WHERE (a == 1 OR b == 2) AND level IN ("error")', 'filter_only'],
+    ['another command', 'FROM logs-* | WHERE x > 1 | STATS c = COUNT(*)', 'other'],
+    ['a subquery in FROM', 'FROM (FROM logs-* | WHERE x > 1)', 'other'],
+    ['a subquery in WHERE', 'FROM logs-* | WHERE x IN (FROM other | WHERE y > 1)', 'other'],
+    ['a source command other than FROM', 'ROW a = 1 | WHERE a == 1', 'other'],
+    ['an empty query', '   ', 'unparseable'],
+    ['a syntax error', 'FROM logs-* | WHERE message == "queue full', 'unparseable'],
+  ])('classifies %s', (_name, query, shape) => {
+    expect(getQueryShape(query)).toBe(shape);
   });
+});
 
-  it.each([
-    ['a filter-only query', 'FROM logs | WHERE x > 1'],
-    ['INLINE STATS', 'FROM logs | WHERE x > 1 | INLINE STATS c = COUNT(*) BY y'],
-    ['an unparseable query', 'NOT VALID {{{'],
-  ])('returns false for %s', (_name, query) => {
-    expect(hasStatsCommand(query)).toBe(false);
+describe('isFilterOnlyQuery', () => {
+  it('is true only for a filter-only query', () => {
+    expect(isFilterOnlyQuery('FROM logs-* | WHERE level == "error"')).toBe(true);
+    expect(isFilterOnlyQuery('FROM logs-* | STATS c = COUNT(*)')).toBe(false);
+    expect(isFilterOnlyQuery('NOT VALID {{{')).toBe(false);
   });
 });
 

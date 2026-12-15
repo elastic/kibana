@@ -349,11 +349,31 @@ export function replaceFromSources(esql: string, newSources: string[]): string {
   return printWithUpdatedFrom(root, fromCmd, [...sourceArgs, ...nonSourceArgs]);
 }
 
-/** Whether the ES|QL query has a STATS command at any depth, including FORK branches and subqueries. */
-export function hasStatsCommand(esql: string): boolean {
-  const { root, parsed } = tryParseEsql(esql);
-  if (!parsed) return false;
-  return Boolean(Walker.match(root, { type: 'command', name: 'stats' }));
+const FILTER_ONLY_COMMANDS = new Set(['from', 'where']);
+
+export type QueryShape = 'filter_only' | 'other' | 'unparseable';
+
+/** `filter_only` is `FROM` plus zero or more `WHERE` with no subquery; `other` parses but does more. */
+export function getQueryShape(esql: string): QueryShape {
+  const trimmed = esql.trim();
+  if (!trimmed) return 'unparseable';
+
+  // `Parser.parse` never throws; syntax errors land in `errors`.
+  const { root, errors } = Parser.parse(trimmed);
+  if (errors.length > 0) return 'unparseable';
+
+  if (root.commands[0]?.name.toLowerCase() !== 'from') return 'other';
+  // A subquery, in `FROM` or in a `WHERE … IN (…)`, can hold any command and read any source.
+  if (Walker.matchAll(root, { type: 'query' }).some((query) => query !== root)) return 'other';
+
+  return root.commands.every(({ name }) => FILTER_ONLY_COMMANDS.has(name.toLowerCase()))
+    ? 'filter_only'
+    : 'other';
+}
+
+/** Whether the ES|QL query only selects documents; fails closed on a query that does not parse. */
+export function isFilterOnlyQuery(esql: string): boolean {
+  return getQueryShape(esql) === 'filter_only';
 }
 
 export interface OverBroadMatchPredicate {

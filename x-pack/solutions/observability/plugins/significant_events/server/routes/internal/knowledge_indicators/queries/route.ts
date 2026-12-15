@@ -66,7 +66,7 @@ import type {
 import { cleanupStaleEvents } from '../../../../lib/significant_events/events/cleanup_stale_events';
 import { QueryNotFoundError } from '../../../../lib/errors/query_not_found_error';
 import {
-  assertNoStatsCommandOrThrow,
+  assertFilterOnlyQueryOrThrow,
   validateEsqlQueryForSourceOrThrow,
 } from '../../../../lib/significant_events/validate_esql_query';
 import { getWorkflowExecutionIdFromRequest } from '../../../../lib/telemetry/ebt/workflow_execution_id';
@@ -647,7 +647,7 @@ const persistQueriesRoute = createServerRoute({
 
     assertSourceEnabled(source);
     for (const { esql } of queries) {
-      assertNoStatsCommandOrThrow(esql.query);
+      assertFilterOnlyQueryOrThrow(esql.query);
     }
 
     return persistQueries(source.id, queries, {

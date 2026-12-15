@@ -23,6 +23,7 @@ import {
   executeKIQueryGenerationAgent,
   KIQueryGenerationAgentError,
 } from './identify_ki_queries_via_agent';
+import { toExistingQuerySummaries } from './to_existing_query_summaries';
 
 export interface GenerateKIQueriesParams {
   source: NightshiftSource;
@@ -82,13 +83,7 @@ export async function generateKIQueries(
     logger.debug(`Using connector ${connectorId} for query generation`);
 
     const { [source.id]: existingLinks } = await kiClient.getSourceToQueryLinksMap([source.id]);
-    const existingQueries = existingLinks.map(({ query }) => ({
-      id: query.id,
-      title: query.title,
-      severity_score: query.severity_score,
-      description: query.description,
-      esql: query.esql.query,
-    }));
+    const existingQueries = toExistingQuerySummaries(existingLinks);
 
     const agentStartedAt = Date.now();
     const { queries, tokensUsed } = await executeKIQueryGenerationAgent({

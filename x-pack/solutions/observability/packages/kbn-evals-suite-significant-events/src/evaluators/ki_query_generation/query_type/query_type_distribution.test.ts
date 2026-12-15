@@ -27,13 +27,13 @@ describe('query_type_distribution evaluator', () => {
     expect((await evaluate([])).score).toBeNull();
   });
 
-  it('scores the MATCH share when STATS queries are generated', async () => {
+  it('scores the filter-only share', async () => {
     const result = await evaluate([
       'FROM logs | WHERE body.text:"error"',
       'FROM logs | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)',
     ]);
 
     expect(result.score).toBe(0.5);
-    expect(result.explanation).toContain('STATS');
+    expect(result.explanation).toContain('not filter-only');
   });
 });

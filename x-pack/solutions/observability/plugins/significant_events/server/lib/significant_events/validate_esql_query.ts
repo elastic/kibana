@@ -7,7 +7,7 @@
 
 import { Parser, Walker } from '@elastic/esql';
 import type { ESQLAstQueryExpression } from '@elastic/esql/types';
-import { hasStatsCommand } from '@kbn/streams-schema';
+import { getQueryShape } from '@kbn/streams-schema';
 import { StatusError } from '../errors/status_error';
 
 export class EsqlQueryValidationError extends StatusError {
@@ -17,7 +17,20 @@ export class EsqlQueryValidationError extends StatusError {
   }
 }
 
-/** Requires the query's FROM index sources to be exactly the Nightshift source view, without STATS. */
+/** Requires a query that only selects documents: `FROM` plus zero or more `WHERE`. */
+export function assertFilterOnlyQueryOrThrow(esqlQuery: string): void {
+  const shape = getQueryShape(esqlQuery);
+  if (shape === 'unparseable') {
+    throw new EsqlQueryValidationError('Invalid ES|QL query');
+  }
+  if (shape === 'other') {
+    throw new EsqlQueryValidationError(
+      'ES|QL query must only select documents: FROM <source> | WHERE <condition>'
+    );
+  }
+}
+
+/** Requires a filter-only query whose FROM index sources are exactly the Nightshift source view. */
 export function validateEsqlQueryForSourceOrThrow({
   esqlQuery,
   viewName,
@@ -29,15 +42,7 @@ export function validateEsqlQueryForSourceOrThrow({
   if (sourcesPattern !== viewName) {
     throw new EsqlQueryValidationError(`ES|QL query must use FROM ${viewName}`);
   }
-  assertNoStatsCommandOrThrow(esqlQuery);
-}
-
-export function assertNoStatsCommandOrThrow(esqlQuery: string): void {
-  if (hasStatsCommand(esqlQuery)) {
-    throw new EsqlQueryValidationError(
-      'STATS queries are not supported as knowledge indicator queries. Use a filter-only query: FROM <source> | WHERE <condition>.'
-    );
-  }
+  assertFilterOnlyQueryOrThrow(esqlQuery);
 }
 
 function readFromSources(esqlQuery: string): string {

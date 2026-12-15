@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { hasStatsCommand } from '@kbn/streams-schema';
+import { isFilterOnlyQuery } from '@kbn/streams-schema';
 import type { KIQueryGenerationEvaluator } from '../types';
 import { getQueriesFromOutput } from '../types';
 
-/** Share of generated queries that are MATCH (no STATS command); generation must emit only MATCH. */
+/** Share of generated queries that are filter-only; generation must emit nothing else. */
 export const queryTypeDistributionEvaluator: KIQueryGenerationEvaluator = {
   name: 'query_type_distribution',
   kind: 'CODE' as const,
@@ -20,16 +20,16 @@ export const queryTypeDistributionEvaluator: KIQueryGenerationEvaluator = {
       return { score: null, explanation: 'No queries to check as no queries were generated' };
     }
 
-    const stats = queries.filter((query) => hasStatsCommand(query.esql)).length;
-    const match = queries.length - stats;
+    const filterOnly = queries.filter((query) => isFilterOnlyQuery(query.esql)).length;
+    const other = queries.length - filterOnly;
 
     return {
-      score: match / queries.length,
+      score: filterOnly / queries.length,
       explanation:
-        stats > 0
-          ? `${stats} of ${queries.length} queries use STATS, which is not a KI query type`
-          : `All ${match} queries are MATCH`,
-      metadata: { match, stats },
+        other > 0
+          ? `${other} of ${queries.length} queries are not filter-only (FROM plus WHERE)`
+          : `All ${filterOnly} queries are filter-only`,
+      metadata: { filter_only: filterOnly, other },
     };
   },
 };
