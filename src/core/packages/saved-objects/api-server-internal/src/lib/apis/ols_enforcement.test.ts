@@ -1268,6 +1268,27 @@ describe('object-level security in the repository', () => {
           expect.anything()
         );
       });
+
+      it("accepts the caller's version of the document it read, and refuses another", async () => {
+        client.get.mockResponse(createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }));
+        client.delete.mockResponseOnce({
+          _id: `${ACL_TYPE}:public`,
+          _index: INDEX,
+          result: 'deleted',
+        } as estypes.DeleteResponse);
+
+        await createRepository().delete(ACL_TYPE, 'public', {
+          version: encodeHitVersion({ _seq_no: 5, _primary_term: 2 }),
+        });
+        expect(client.delete.mock.calls[0][0]).toMatchObject({ if_seq_no: 5, if_primary_term: 2 });
+
+        await expect(
+          createRepository().delete(ACL_TYPE, 'public', { version: STALE_VERSION })
+        ).rejects.toMatchObject({
+          output: { statusCode: 409, payload: { metadata: { isStale: true } } },
+        });
+        expect(client.delete).toHaveBeenCalledTimes(1);
+      });
     });
 
     describe('#bulkDelete', () => {
