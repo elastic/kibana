@@ -11,7 +11,6 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { z } from '@kbn/zod';
 import type { SavedObjectReference } from '@kbn/core/server';
-import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import type {
   DashboardState,
   DashboardPanel,
@@ -23,7 +22,7 @@ import type {
   SavedDashboardPanel,
   SavedDashboardSection,
 } from '../../../dashboard_saved_object';
-import { embeddableService } from '../../../kibana_services';
+import { getPanelTransforms } from '../utils';
 import { TransformPanelsInError, TransformPanelInError } from './transform_panels_in_error';
 
 export function transformPanelsIn(
@@ -88,13 +87,11 @@ function transformPanelIn(
   const idx = id ?? uuidv4();
 
   // The panel's type may store another panel in its place, which is validated and transformed as its own type
-  const incomingTransforms = embeddableService?.getTransforms(
-    getTransformType(panelType, isDashboardAppRequest)
-  );
+  const incomingTransforms = getPanelTransforms(panelType, isDashboardAppRequest);
   const panelToStore = incomingTransforms?.getPanelToStore?.(panelConfig);
   const { type, config } = panelToStore ?? { type: panelType, config: panelConfig };
   const transforms = panelToStore
-    ? embeddableService?.getTransforms(getTransformType(type, isDashboardAppRequest))
+    ? getPanelTransforms(type, isDashboardAppRequest)
     : incomingTransforms;
 
   // Dashboard application routes do not validate panel.config at route level
@@ -135,8 +132,3 @@ function transformPanelIn(
     references: prefixReferencesFromPanel(idx, references ?? []),
   };
 }
-
-// Temporary escape hatch for lens as code
-// TODO remove when lens as code transforms are ready for production
-const getTransformType = (type: string, isDashboardAppRequest: boolean): string =>
-  type === LENS_EMBEDDABLE_TYPE && isDashboardAppRequest ? 'lens-dashboard-app' : type;

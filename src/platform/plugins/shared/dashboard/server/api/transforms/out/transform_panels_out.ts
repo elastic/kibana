@@ -22,8 +22,8 @@ import { logger } from '../../../kibana_services';
 import type { Warnings } from '../../types';
 import { getPanelReferences } from './get_panel_references';
 import { panelBwc } from './panel_bwc';
-import { getPanelTransforms, getReplacementDashboardPanel } from './replace_panels';
-import { getErrorMessage } from './utils';
+import { getErrorMessage, getPanelTransforms } from '../utils';
+import { getReplacementDashboardPanel } from './replace_panels';
 
 export interface TransformPanelsOutOptions {
   /** Return panels in the Dashboard app format. */

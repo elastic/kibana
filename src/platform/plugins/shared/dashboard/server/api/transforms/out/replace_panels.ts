@@ -7,29 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { EmbeddableStart, ReplacementPanelContext } from '@kbn/embeddable-plugin/server';
-import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
+import type { ReplacementPanelContext } from '@kbn/embeddable-plugin/server';
 import type { DashboardPanel, DashboardState } from '@kbn/as-code-dashboard-schema';
 import { isDashboardSection } from '../../../../common';
 import { embeddableService } from '../../../kibana_services';
 import type { Warnings } from '../../types';
-import { getErrorMessage } from './utils';
+import { getErrorMessage, getPanelTransforms } from '../utils';
 
 interface ReplacePanelOptions extends ReplacementPanelContext {
   isDashboardAppRequest: boolean;
 }
-
-/** The transforms of a panel type; Dashboard app requests use the Lens escape hatch. */
-export const getPanelTransforms = (
-  type: string,
-  isDashboardAppRequest: boolean
-): ReturnType<EmbeddableStart['getTransforms']> | undefined => {
-  // Temporary escape hatch for lens as code
-  // TODO remove when lens as code transforms are ready for production
-  const transformType =
-    type === LENS_EMBEDDABLE_TYPE && isDashboardAppRequest ? 'lens-dashboard-app' : type;
-  return embeddableService?.getTransforms(transformType);
-};
 
 /** Calls the panel type's `getReplacementPanel` hook and parses its result with the target type's schema, if any. */
 export const getReplacementDashboardPanel = async (
