@@ -7,37 +7,18 @@
 
 import { createMockConnector } from '@kbn/actions-plugin/server/application/connector/mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import type { SavedObjectReference, SavedObjectsFindResult } from '@kbn/core/server';
+import type { RawRule } from '../../types';
 import {
+  preconfiguredConnectorActionRefPrefix,
+  systemConnectorActionRefPrefix,
+} from '../common/constants';
+import {
+  getActionIds,
   getConnectorsForIds,
   prefetchConnectors,
   type ConnectorsById,
 } from './prefetch_connectors';
-
-describe('getConnectorsForIds', () => {
-  const connectorA = createMockConnector({ id: 'a', actionTypeId: 'test', name: 'A' });
-  const connectorB = createMockConnector({ id: 'b', actionTypeId: 'test', name: 'B' });
-
-  it('returns connectors when every id is in the map', () => {
-    const connectorsById: ConnectorsById = new Map([
-      ['a', connectorA],
-      ['b', connectorB],
-    ]);
-    expect(getConnectorsForIds(connectorsById, ['a', 'b'])).toEqual([connectorA, connectorB]);
-  });
-
-  it('returns undefined when the map is missing', () => {
-    expect(getConnectorsForIds(undefined, ['a'])).toBeUndefined();
-  });
-
-  it('returns undefined when any requested id is missing from the map', () => {
-    const connectorsById: ConnectorsById = new Map([['a', connectorA]]);
-    expect(getConnectorsForIds(connectorsById, ['a', 'b'])).toBeUndefined();
-  });
-
-  it('returns an empty array when ids is empty and the map exists', () => {
-    expect(getConnectorsForIds(new Map(), [])).toEqual([]);
-  });
-});
 
 describe('prefetchConnectors', () => {
   const logger = loggingSystemMock.createLogger();
@@ -88,5 +69,77 @@ describe('prefetchConnectors', () => {
     expect(logger.debug).toHaveBeenCalledWith(
       expect.stringContaining('batched connector prefetch failed')
     );
+  });
+});
+
+describe('getActionIds', () => {
+  const rule = (actionRefs: string[] | undefined, references: SavedObjectReference[] | undefined) =>
+    ({
+      id: 'rule-1',
+      attributes: { actions: actionRefs?.map((actionRef) => ({ actionRef })) },
+      references,
+    }) as unknown as SavedObjectsFindResult<RawRule>;
+
+  it('resolves action refs to connector ids through the references', () => {
+    const actions = getActionIds(
+      rule(
+        ['action_0', 'action_1'],
+        [
+          { name: 'action_0', type: 'action', id: 'connector-a' },
+          { name: 'action_1', type: 'action', id: 'connector-b' },
+        ]
+      )
+    );
+
+    expect(actions.map(({ id }) => id)).toEqual(['connector-a', 'connector-b']);
+  });
+
+  it('reads preconfigured and system connector ids from the actionRef itself', () => {
+    const actions = getActionIds(
+      rule(
+        [
+          `${preconfiguredConnectorActionRefPrefix}my-preconfigured`,
+          `${systemConnectorActionRefPrefix}my-system`,
+        ],
+        []
+      )
+    );
+
+    expect(actions.map(({ id }) => id)).toEqual(['my-preconfigured', 'my-system']);
+  });
+
+  it('returns no actions when the rule has none or no references', () => {
+    expect(getActionIds(rule(undefined, undefined))).toEqual([]);
+    expect(getActionIds(rule([], undefined))).toEqual([]);
+  });
+
+  it('returns no actions instead of throwing on a dangling reference', () => {
+    expect(getActionIds(rule(['action_0'], []))).toEqual([]);
+  });
+});
+
+describe('getConnectorsForIds', () => {
+  const connectorA = createMockConnector({ id: 'a', actionTypeId: 'test', name: 'A' });
+  const connectorB = createMockConnector({ id: 'b', actionTypeId: 'test', name: 'B' });
+
+  it('returns connectors when every id is in the map', () => {
+    const connectorsById: ConnectorsById = new Map([
+      ['a', connectorA],
+      ['b', connectorB],
+    ]);
+    expect(getConnectorsForIds(connectorsById, ['a', 'b'])).toEqual([connectorA, connectorB]);
+  });
+
+  it('returns undefined when the map is missing', () => {
+    expect(getConnectorsForIds(undefined, ['a'])).toBeUndefined();
+  });
+
+  it('returns undefined when any requested id is missing from the map', () => {
+    const connectorsById: ConnectorsById = new Map([['a', connectorA]]);
+    expect(getConnectorsForIds(connectorsById, ['a', 'b'])).toBeUndefined();
+  });
+
+  it('returns an empty array when ids is empty and the map exists', () => {
+    expect(getConnectorsForIds(new Map(), [])).toEqual([]);
   });
 });

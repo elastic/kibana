@@ -7,14 +7,16 @@
 
 import { withSpan } from '@kbn/apm-utils';
 import type { ActionResult, ActionsClient, InMemoryConnector } from '@kbn/actions-plugin/server';
-import type { Logger } from '@kbn/core/server';
+import type { Logger, SavedObjectsFindResult } from '@kbn/core/server';
+import { injectReferencesIntoActions } from '../common/inject_references';
+import type { RawRule } from '../../types';
 
 export type ConnectorsById = Map<string, ActionResult | InMemoryConnector>;
 
-type RuleActionsData = {
+interface RuleActionsData {
   actions?: Array<{ id: string }>;
   systemActions?: Array<{ id: string }>;
-};
+}
 
 /**
  * Prefetch connectors once for bulk operations.
@@ -51,12 +53,34 @@ export async function prefetchConnectors(
     );
     return new Map(results.map((r) => [r.id, r]));
   } catch (err) {
-    logger.debug(
-      `batched connector prefetch failed (${err.message}), falling back to per-rule fetch`
-    );
+    logger.debug(`batched connector prefetch failed: ${err.message}`);
     return undefined;
   }
 }
+
+/**
+ * Returns the actions of a stored rule with their connector `id`, so a page of rules can be
+ * handed to `prefetchConnectors`.
+ *
+ * A stored action only has an `actionRef` (e.g. `action_0`). The connector ID lives in the
+ * rule's `references`, or is encoded in the `actionRef` itself for preconfigured and system
+ * connectors, so the raw rule can't be passed to `prefetchConnectors` as is.
+ *
+ * A rule with a dangling reference yields no actions instead of throwing, so one corrupt
+ * rule can't fail the prefetch for the whole page. The same error is still thrown, and
+ * reported against that rule, when the rule itself is processed.
+ */
+export const getActionIds = ({
+  id,
+  attributes,
+  references,
+}: SavedObjectsFindResult<RawRule>): Array<{ id: string }> => {
+  try {
+    return injectReferencesIntoActions(id, attributes.actions ?? [], references ?? []);
+  } catch {
+    return [];
+  }
+};
 
 /**
  * Do we have connectors for these IDs in the prefetched map?
