@@ -100,6 +100,17 @@ describe('readReplayedDependencies', () => {
     );
   });
 
+  it('leaves in_topology unset on a merged graph when no read reports it', async () => {
+    const { dependencyMap, logger } = setup();
+    const [graph] = await readReplayedDependencies({
+      signals: [signalAbout({ type: 'source', name: 'src-1' }, 'src-1', 'linking')],
+      nodes: new Map([['linking', ['cart', 'checkout']]]),
+      dependencyMap,
+      logger,
+    });
+    expect(graph).not.toHaveProperty('in_topology');
+  });
+
   it('gives no result for a signal that is not about a service or names no source', async () => {
     const { dependencyMap, neighborhoodOf, logger } = setup();
     const result = await readReplayedDependencies({

@@ -33,13 +33,16 @@ const mergeGraphs = (graphs: DependencyGraph[]): DependencyGraph => {
   }
   const weakest = getWeakestRead(graphs) ?? graphs[0];
   const omitted = graphs.reduce((sum, graph) => sum + (graph.omitted_edges ?? 0), 0);
+  const known = graphs.filter(({ in_topology: inTopology }) => inTopology !== undefined);
   return {
     root: graphs.map(({ root }) => root).join(', '),
     edges: [...edges.values()],
     ...(omitted > 0 ? { omitted_edges: omitted } : {}),
     coverage: weakest.coverage,
     ...(weakest.reason ? { reason: weakest.reason } : {}),
-    in_topology: graphs.some(({ in_topology: inTopology }) => inTopology !== false),
+    ...(known.length === 0
+      ? {}
+      : { in_topology: known.some(({ in_topology: inTopology }) => inTopology === true) }),
   };
 };
 
