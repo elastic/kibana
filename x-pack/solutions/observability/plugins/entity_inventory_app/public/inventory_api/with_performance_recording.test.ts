@@ -112,11 +112,29 @@ describe('withPerformanceRecording', () => {
           truncated: true,
           unavailableColumns: LIST_RESPONSE.unavailableColumns,
           alertCountsQuery: null,
+          alertCountsV2Query: null,
           rowCount: 2,
         },
       })
     );
     expect(recorded.browserMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('records the alert count query of each alert system of a _list call', async () => {
+    const { client, recorder, instrumented } = setup({ enabled: true });
+    const [classicQuery, v2Query] = QUERIES_FIXTURE;
+    const counts = { byEntityId: {}, inMaintenanceByEntityId: {}, errors: [] };
+    client.getEntities.mockResolvedValueOnce({
+      ...LIST_RESPONSE,
+      alertCounts: { ...counts, query: classicQuery },
+      alertCountsV2: { ...counts, query: v2Query },
+    });
+
+    await instrumented.getEntities('host', REQUEST, {});
+
+    const [{ list }] = recorder.getCalls();
+    expect(list?.alertCountsQuery).toBe(classicQuery);
+    expect(list?.alertCountsV2Query).toBe(v2Query);
   });
 
   it('records a details call that loaded a series with its failed probe and query, without its series', async () => {
