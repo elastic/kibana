@@ -94,7 +94,10 @@ const STRUCTURED_REASK_MAX_ERROR_LENGTH = 1000;
 const truncate = (value: string, max: number): string =>
   value.length > max ? `${value.slice(0, max)}…` : value;
 
-const buildReaskMessages = (previousReply: string, reason: string) => [
+const buildReaskMessages = (
+  previousReply: string,
+  reason: string
+): Array<{ role: string; content: string }> => [
   {
     role: 'assistant',
     content: truncate(previousReply, STRUCTURED_REASK_MAX_REPLY_LENGTH) || '(empty reply)',
@@ -113,9 +116,8 @@ const getParserFailureReply = (error: OutputParserException): string => {
   if (!error.llmOutput) return '';
   try {
     const toolCalls = JSON.parse(error.llmOutput);
-    const args = Array.isArray(toolCalls) ? toolCalls[0]?.args : undefined;
+    const args = Array.isArray(toolCalls) ? toolCalls[0]?.function?.arguments : undefined;
     if (typeof args === 'string') return args;
-    if (args !== undefined) return JSON.stringify(args);
   } catch {
     // llmOutput is not JSON; use it as is
   }
@@ -364,6 +366,30 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         let messages: Array<{ role: string; content: string }> = modelInput;
         let invocationResult: Awaited<ReturnType<typeof runnable.invoke>> | undefined;
         const failures: string[] = [];
+        // Token usage of attempts that returned parsed: null; a thrown OutputParserException
+        // carries no message, so that attempt's usage is unavailable.
+        const failedUsage = { input: 0, output: 0, total: 0, cached: undefined as number | undefined };
+        const withFailedUsage = <T extends MessageWithUsage>(raw: T): T => {
+          const usage = raw.usage_metadata;
+          if (!usage || failedUsage.total + failedUsage.input + failedUsage.output === 0) return raw;
+          const cache = usage.input_token_details?.cache_read;
+          const cached =
+            cache === undefined && failedUsage.cached === undefined
+              ? undefined
+              : (cache ?? 0) + (failedUsage.cached ?? 0);
+          return {
+            ...raw,
+            usage_metadata: {
+              ...usage,
+              input_tokens: usage.input_tokens + failedUsage.input,
+              output_tokens: usage.output_tokens + failedUsage.output,
+              total_tokens: usage.total_tokens + failedUsage.total,
+              ...(cached !== undefined
+                ? { input_token_details: { ...usage.input_token_details, cache_read: cached } }
+                : {}),
+            },
+          };
+        };
         for (let attempt = 0; attempt <= STRUCTURED_REASK_RETRIES; attempt++) {
           let previousReply: string;
           let reason: string;
@@ -374,6 +400,14 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
             if (result.parsed) {
               invocationResult = result;
               break;
+            }
+            const failed = result.raw.usage_metadata;
+            if (failed) {
+              failedUsage.input += failed.input_tokens;
+              failedUsage.output += failed.output_tokens;
+              failedUsage.total += failed.total_tokens;
+              const cache = failed.input_token_details?.cache_read;
+              if (cache !== undefined) failedUsage.cached = (failedUsage.cached ?? 0) + cache;
             }
             reason = describeMissingStructuredResponse(result.raw);
             previousReply = typeof result.raw.content === 'string' ? result.raw.content : '';
@@ -395,6 +429,7 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
           context.logger.debug(`ai.prompt structured reply unusable, re-asking: ${reason}`);
           messages = [...modelInput, ...buildReaskMessages(previousReply, reason)];
         }
+        // Unreachable: the loop breaks with a parsed result or throws. Narrows the type only.
         if (!invocationResult?.parsed) {
           throw new Error(failures.join('; '));
         }
@@ -405,7 +440,7 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
           // so we keep the same output structure with potential response_metadata addition in the future.
           output: {
             content: invocationResult.parsed.response,
-            metadata: buildMetadata(invocationResult.raw, resolvedConnectorId),
+            metadata: buildMetadata(withFailedUsage(invocationResult.raw), resolvedConnectorId),
           },
         };
       }

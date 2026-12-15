@@ -648,7 +648,12 @@ describe('aiPromptStepDefinition', () => {
             .mockRejectedValueOnce(
               new OutputParserException(
                 'Failed to parse. Error: Failed parsing arguments',
-                JSON.stringify([{ name: 'extract_structured_response', args: '{"a":1}}' }])
+                JSON.stringify([
+                  {
+                    toolCallId: 't1',
+                    function: { name: 'extract_structured_response', arguments: '{"a":1}}' },
+                  },
+                ])
               )
             )
             .mockResolvedValueOnce(good);
@@ -658,6 +663,42 @@ describe('aiPromptStepDefinition', () => {
           expect(result.output.content).toEqual({ a: 1 });
           const secondMessages = mockRunnable.invoke.mock.calls[1][0];
           expect(secondMessages[secondMessages.length - 2].content).toBe('{"a":1}}');
+        });
+
+        it('adds the failed first attempt token usage to the metadata', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: {
+                content: 'x',
+                tool_calls: [],
+                usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+              },
+            })
+            .mockResolvedValueOnce({
+              ...good,
+              raw: {
+                ...good.raw,
+                usage_metadata: { input_tokens: 20, output_tokens: 7, total_tokens: 27 },
+              },
+            });
+
+          const result = await handler(schemaContext());
+
+          expect(result.output.metadata.usage).toMatchObject({ inputTokens: 30, outputTokens: 12 });
+          const secondMessages = mockRunnable.invoke.mock.calls[1][0];
+          const firstMessages = mockRunnable.invoke.mock.calls[0][0];
+          expect(secondMessages.slice(0, firstMessages.length)).toEqual(firstMessages);
+        });
+
+        it('fails when both attempts return no parsed response', async () => {
+          mockRunnable.invoke.mockResolvedValue({
+            parsed: null,
+            raw: { content: 'nope', tool_calls: [] },
+          });
+
+          await expect(handler(schemaContext())).rejects.toThrow(/Attempt 1: .*Attempt 2: /);
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
         });
 
         it('reports both failures when the re-ask also fails', async () => {
