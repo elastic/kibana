@@ -56,10 +56,21 @@ import {
   TimeoutString,
 } from './common';
 
+export const WallClockScheduleCodec = lazySchema(() =>
+  z.object({
+    type: z.enum(['every_minutes', 'daily']),
+    every_minutes: z.number().optional(),
+    time: z.string().max(5).optional(),
+    timezone: z.string().max(64),
+  })
+);
+
 export const ScheduleCodec = lazySchema(() =>
   z.looseObject({
+    // With `wall_clock` set, number and unit hold the cadence, derived from it on write.
     number: z.string(),
     unit: ScheduleUnitCodec,
+    wall_clock: WallClockScheduleCodec.optional(),
   })
 );
 

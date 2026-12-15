@@ -41,6 +41,10 @@ import { privateLocationCoversAllMonitorSpaces } from './monitor_locations_utils
 import { valueContainsVaultReference } from '../../synthetics_service/formatters/vault_param_formatter';
 import { SCHEDULE_INTERVAL_FIELD } from '../../../common/lib/schedule_to_time';
 import {
+  getWallClockScheduleError,
+  wallClockToInterval,
+} from '../../../common/lib/wall_clock_schedule';
+import {
   APIFieldsCodec,
   BrowserFieldsCodec,
   HTTPFieldsCodec,
@@ -208,7 +212,33 @@ export function validateMonitor(
     }
   }
 
-  if (!ALLOWED_SCHEDULES_IN_MINUTES.includes(monitorFields[ConfigKey.SCHEDULE].number)) {
+  const wallClock = monitorFields[ConfigKey.SCHEDULE].wall_clock;
+  if (wallClock) {
+    const wallClockError = getWallClockScheduleError(wallClock);
+    if (wallClockError) {
+      return {
+        valid: false,
+        reason: INVALID_SCHEDULE_ERROR,
+        details: wallClockError,
+        payload: monitorFields,
+      };
+    }
+    // Heartbeat on a private location evaluates the cron expression. Whether the Elastic managed
+    // service honors a wall-clock schedule is not confirmed yet.
+    if (monitorFields.locations.some((location) => location.isServiceManaged)) {
+      return {
+        valid: false,
+        reason: INVALID_SCHEDULE_ERROR,
+        details: WALL_CLOCK_PRIVATE_LOCATIONS_ONLY,
+        payload: monitorFields,
+      };
+    }
+    // Keep the cadence in number and unit in step with the wall-clock schedule.
+    monitorFields[ConfigKey.SCHEDULE] = {
+      ...monitorFields[ConfigKey.SCHEDULE],
+      ...wallClockToInterval(wallClock),
+    };
+  } else if (!ALLOWED_SCHEDULES_IN_MINUTES.includes(monitorFields[ConfigKey.SCHEDULE].number)) {
     return {
       valid: false,
       reason: INVALID_SCHEDULE_ERROR,
@@ -814,6 +844,13 @@ const INVALID_SCHEDULE_ERROR = i18n.translate(
   'xpack.synthetics.server.monitors.invalidScheduleError',
   {
     defaultMessage: 'Monitor schedule is invalid',
+  }
+);
+
+const WALL_CLOCK_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.server.monitors.wallClockPrivateLocationsOnly',
+  {
+    defaultMessage: 'Wall-clock schedules are only supported on private locations.',
   }
 );
 

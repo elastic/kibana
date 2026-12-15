@@ -34,6 +34,7 @@ import {
 } from '../../../../common/constants/monitor_defaults';
 import { DEFAULT_COMMON_FIELDS } from '../../../../common/constants/monitor_defaults';
 import { formatKibanaNamespace } from '../../formatters/private_formatters';
+import { wallClockToInterval } from '../../../../common/lib/wall_clock_schedule';
 
 export interface NormalizedProjectProps {
   locations: Locations;
@@ -203,6 +204,11 @@ export const getMonitorSchedule = (
       number: `${schedule}`,
       unit: ScheduleUnit.MINUTES,
     };
+  }
+  if (schedule?.wall_clock) {
+    // Number and unit hold the cadence of a wall-clock schedule, so interval consumers keep working.
+    const wallClock = { ...schedule.wall_clock, timezone: schedule.wall_clock.timezone || 'UTC' };
+    return { ...schedule, ...wallClockToInterval(wallClock), wall_clock: wallClock };
   }
   return schedule;
 };

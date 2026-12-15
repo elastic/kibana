@@ -7,6 +7,7 @@
 
 import type { CommonFields } from '../../../../common/runtime_types';
 import { ConfigKey, SourceType } from '../../../../common/runtime_types';
+import { wallClockToUtcCron } from '../../../../common/lib/wall_clock_schedule';
 import type { FormatterFn } from './formatting_utils';
 import {
   arrayToJsonFormatter,
@@ -42,10 +43,16 @@ export const commonFormatters: CommonFormatMap = {
   [ConfigKey.MAINTENANCE_WINDOWS]: null,
   [ConfigKey.KIBANA_SPACES]: null,
   retest_on_failure: null,
-  [ConfigKey.SCHEDULE]: (fields) =>
-    JSON.stringify(
+  [ConfigKey.SCHEDULE]: (fields) => {
+    const wallClock = fields[ConfigKey.SCHEDULE]?.wall_clock;
+    if (wallClock) {
+      // A UTC cron expression: Heartbeat runs it on the clock, not relative to when it started.
+      return JSON.stringify(wallClockToUtcCron(wallClock));
+    }
+    return JSON.stringify(
       `@every ${fields[ConfigKey.SCHEDULE]?.number}${fields[ConfigKey.SCHEDULE]?.unit}`
-    ),
+    );
+  },
   [ConfigKey.TAGS]: arrayToJsonFormatter,
   [ConfigKey.TIMEOUT]: privateTimeoutFormatter,
   // @ts-expect-error upgrade typescript v5.1.6

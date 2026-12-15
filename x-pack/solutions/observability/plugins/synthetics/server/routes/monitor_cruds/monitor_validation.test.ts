@@ -254,6 +254,58 @@ describe('validateMonitor', () => {
       });
     });
 
+    describe('wall-clock schedules', () => {
+      const privateLocation = {
+        id: 'pl-1',
+        label: 'Private',
+        isServiceManaged: false,
+        agentPolicyId: 'policy-1',
+      };
+      const withWallClock = (wallClock: Record<string, unknown>, locations: unknown[]) =>
+        ({
+          ...testICMPFields,
+          locations,
+          schedule: { number: '1', unit: ScheduleUnit.MINUTES, wall_clock: wallClock },
+        }) as unknown as MonitorFields;
+
+      it('when the time zone is unknown', () => {
+        const result = validateMonitor(
+          withWallClock({ type: 'daily', time: '09:00', timezone: 'Mars/Olympus' }, [
+            privateLocation,
+          ]),
+          'default'
+        );
+        expect(result).toMatchObject({
+          valid: false,
+          reason: 'Monitor schedule is invalid',
+          details: expect.stringContaining('Unknown time zone'),
+        });
+      });
+
+      it('when the interval does not divide the hour', () => {
+        const result = validateMonitor(
+          withWallClock({ type: 'every_minutes', every_minutes: 7, timezone: 'UTC' }, [
+            privateLocation,
+          ]),
+          'default'
+        );
+        expect(result).toMatchObject({ valid: false, reason: 'Monitor schedule is invalid' });
+      });
+
+      it('when a location is Elastic managed', () => {
+        const result = validateMonitor(
+          withWallClock({ type: 'every_minutes', every_minutes: 5, timezone: 'UTC' }, [
+            ...testICMPFields.locations,
+          ]),
+          'default'
+        );
+        expect(result).toMatchObject({
+          valid: false,
+          details: 'Wall-clock schedules are only supported on private locations.',
+        });
+      });
+    });
+
     it(`when timeout is not valid`, () => {
       const result = validateMonitor(
         {
@@ -364,6 +416,22 @@ describe('validateMonitor', () => {
         details: '',
         payload: testMonitor,
       });
+    });
+
+    it('when a private location monitor has a wall-clock schedule', () => {
+      const testMonitor = {
+        ...testICMPFields,
+        locations: [{ id: 'pl-1', label: 'Private', isServiceManaged: false }],
+        schedule: {
+          number: '1',
+          unit: ScheduleUnit.MINUTES,
+          wall_clock: { type: 'daily', time: '09:00', timezone: 'Asia/Kolkata' },
+        },
+      } as unknown as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({ valid: true });
+      // The cadence of a daily schedule is derived, whatever number and unit were sent.
+      expect(testMonitor.schedule).toMatchObject({ number: '1440', unit: ScheduleUnit.MINUTES });
     });
 
     it('when payload is a correct ICMP monitor', () => {

@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import { ConfigKey } from '../../../../common/runtime_types';
+import { ConfigKey, ScheduleUnit } from '../../../../common/runtime_types';
+import type { CommonFields } from '../../../../common/runtime_types';
 import { secondsToCronFormatter } from '../formatting_utils';
+import { commonFormatters } from './common_formatters';
 import {
   arrayToJsonFormatter,
   objectToJsonFormatter,
@@ -14,6 +16,35 @@ import {
 } from './formatting_utils';
 
 describe('formatters', () => {
+  describe('schedule', () => {
+    const format = (schedule: CommonFields[ConfigKey.SCHEDULE]) =>
+      commonFormatters[ConfigKey.SCHEDULE]?.(
+        { [ConfigKey.SCHEDULE]: schedule } as CommonFields,
+        ConfigKey.SCHEDULE
+      );
+
+    it('keeps interval schedules relative to the start', () => {
+      expect(format({ number: '5', unit: ScheduleUnit.MINUTES })).toEqual('"@every 5m"');
+    });
+
+    it('sends a UTC cron expression for wall-clock schedules', () => {
+      expect(
+        format({
+          number: '5',
+          unit: ScheduleUnit.MINUTES,
+          wall_clock: { type: 'every_minutes', every_minutes: 5, timezone: 'UTC' },
+        })
+      ).toEqual('"*/5 * * * *"');
+      expect(
+        format({
+          number: '1440',
+          unit: ScheduleUnit.MINUTES,
+          wall_clock: { type: 'daily', time: '09:00', timezone: 'UTC' },
+        })
+      ).toEqual('"0 9 * * *"');
+    });
+  });
+
   describe('cronToSecondsNormalizer', () => {
     it('takes a number of seconds and converts it to cron format', () => {
       expect(secondsToCronFormatter({ [ConfigKey.WAIT]: '3' }, ConfigKey.WAIT)).toEqual('3s');

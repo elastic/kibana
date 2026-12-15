@@ -8,6 +8,7 @@ import { get, pick } from 'lodash';
 import type { MonitorTypeEnum, MonitorFields } from '../types';
 import { ConfigKey, FormMonitorType, ScheduleUnit } from '../types';
 import { DEFAULT_FIELDS } from '../constants';
+import { wallClockToInterval } from '../../../../../../common/lib/wall_clock_schedule';
 
 export const serializeNestedFormField = (fields: Record<string, any>) => {
   const monitorType = fields[ConfigKey.MONITOR_TYPE] as MonitorTypeEnum;
@@ -23,7 +24,12 @@ export const serializeNestedFormField = (fields: Record<string, any>) => {
 
 export const ALLOWED_FIELDS = [ConfigKey.ENABLED, ConfigKey.ALERT_CONFIG];
 
-const formatSchedule = (schedule: { number: string; unit: ScheduleUnit }) => {
+const formatSchedule = (schedule: MonitorFields[ConfigKey.SCHEDULE]) => {
+  const { wall_clock: wallClock } = schedule;
+  if (wallClock) {
+    // The cadence is derived from the wall-clock schedule, the server keeps it in step as well.
+    return { ...wallClockToInterval(wallClock), wall_clock: wallClock };
+  }
   const isFrequencyInSeconds = schedule.number.endsWith('s');
   return {
     number: isFrequencyInSeconds ? schedule.number.slice(0, -1) : schedule.number,

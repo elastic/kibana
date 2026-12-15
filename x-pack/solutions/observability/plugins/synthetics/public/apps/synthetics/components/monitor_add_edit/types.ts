@@ -25,6 +25,7 @@ import type {
   RequestBodyCheck,
 } from '../../../../../common/runtime_types/monitor_management';
 import type { AlertConfigKey } from './constants';
+import type { WallClockSchedule } from '../../../../../common/lib/wall_clock_schedule';
 
 export type StepKey = 'step1' | 'step2' | 'step3' | 'scriptEdit';
 
@@ -51,6 +52,7 @@ export type FormConfig = MonitorFields & {
   authType: HttpAuthMethod;
   ['schedule.number']: string;
   ['schedule.unit']: string;
+  ['schedule.wall_clock']?: WallClockSchedule;
   ['source.inline']: string;
   [AlertConfigKey.STATUS_ENABLED]: boolean;
   [AlertConfigKey.TLS_ENABLED]: boolean;
@@ -158,6 +160,7 @@ export interface FieldMap {
   [`hosts__icmp`]: FieldMeta<ConfigKey.HOSTS>;
   [ConfigKey.NAME]: FieldMeta<ConfigKey.NAME>;
   ['schedule.number']: FieldMeta<ConfigKey.SCHEDULE>;
+  ['schedule.wall_clock']: FieldMeta<ConfigKey.SCHEDULE>;
   [ConfigKey.TAGS]: FieldMeta<ConfigKey.TAGS>;
   [ConfigKey.TIMEOUT]: FieldMeta<ConfigKey.TIMEOUT>;
   [ConfigKey.APM_SERVICE_NAME]: FieldMeta<ConfigKey.APM_SERVICE_NAME>;

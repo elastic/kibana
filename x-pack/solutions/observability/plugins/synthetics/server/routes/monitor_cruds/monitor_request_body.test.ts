@@ -51,6 +51,32 @@ describe('createMonitorRequestBody', () => {
     expect(createMonitorRequestBody.parse(payload)).toEqual(payload);
   });
 
+  it('accepts a wall-clock schedule, alone or with the derived number and unit the form sends', () => {
+    const base = {
+      type: 'http',
+      urls: 'https://example.com',
+      private_locations: ['pl-1'],
+    };
+    const wallClock = { type: 'daily', time: '09:00', timezone: 'Asia/Kolkata' };
+
+    const apiPayload = { ...base, schedule: { wall_clock: wallClock } };
+    expect(createMonitorRequestBody.parse(apiPayload)).toEqual(apiPayload);
+
+    const formPayload = { ...base, schedule: { number: '1440', unit: 'm', wall_clock: wallClock } };
+    expect(createMonitorRequestBody.parse(formPayload)).toEqual(formPayload);
+  });
+
+  it('rejects unknown wall-clock fields', () => {
+    expect(() =>
+      createMonitorRequestBody.parse({
+        type: 'http',
+        urls: 'https://example.com',
+        private_locations: ['pl-1'],
+        schedule: { wall_clock: { type: 'daily', cron: '* * * * *' } },
+      })
+    ).toThrow();
+  });
+
   it.each([
     ['http', httpMonitorFixture],
     ['tcp', tcpMonitorFixture],

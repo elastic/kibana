@@ -12,6 +12,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import type { SyntheticsMonitorSchedule } from '../../../../../../../common/runtime_types';
 import { ScheduleUnit } from '../../../../../../../common/runtime_types';
+import { describeWallClockSchedule } from '../../../common/components/wall_clock_schedule_summary';
 
 export const NO_MONITOR_ITEM_SELECTED = i18n.translate(
   'xpack.synthetics.management.monitorList.noItemForSelectedFiltersMessage',
@@ -164,6 +165,9 @@ export const getRecordRangeLabel = ({
 };
 
 export const getFrequencyLabel = (schedule: SyntheticsMonitorSchedule) => {
+  if (schedule.wall_clock) {
+    return <EuiText size="s">{describeWallClockSchedule(schedule.wall_clock)}</EuiText>;
+  }
   return schedule.unit === ScheduleUnit.SECONDS ? (
     <EuiText size="s">
       {i18n.translate('xpack.synthetics.management.monitorList.frequencyInSeconds', {

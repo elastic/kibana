@@ -39,6 +39,7 @@ import {
   MonitorTypeEnum,
 } from '../../../../../../common/runtime_types';
 import { MonitorTypeBadge } from './monitor_type_badge';
+import { describeWallClockSchedule, NextPlannedRun } from './wall_clock_schedule_summary';
 import { MonitorMaintenanceWindows } from './monitor_maintenance_windows';
 import { useDateFormat } from '../../../../../hooks/use_date_format';
 import { useGetUrlParams } from '../../../hooks';
@@ -87,6 +88,7 @@ export const MonitorDetailsPanel = ({
   // each ping's `monitor.timespan`, so fall back to deriving it for display.
   const schedule =
     savedMonitor?.[ConfigKey.SCHEDULE] ?? getScheduleFromTimespan(latestPing?.monitor?.timespan);
+  const wallClock = savedMonitor?.[ConfigKey.SCHEDULE]?.wall_clock;
 
   return (
     <PanelWithTitle
@@ -177,7 +179,17 @@ export const MonitorDetailsPanel = ({
         {schedule && (
           <>
             <EuiDescriptionListTitle>{FREQUENCY_LABEL}</EuiDescriptionListTitle>
-            <EuiDescriptionListDescription>{frequencyStr(schedule)}</EuiDescriptionListDescription>
+            <EuiDescriptionListDescription>
+              {wallClock ? describeWallClockSchedule(wallClock) : frequencyStr(schedule)}
+            </EuiDescriptionListDescription>
+            {wallClock && (
+              <>
+                <EuiDescriptionListTitle>{NEXT_PLANNED_RUN_LABEL}</EuiDescriptionListTitle>
+                <EuiDescriptionListDescription>
+                  <NextPlannedRun schedule={wallClock} />
+                </EuiDescriptionListDescription>
+              </>
+            )}
           </>
         )}
 
@@ -324,6 +336,13 @@ const Time = ({ timestamp }: { timestamp?: string }) => {
 
   return timestamp ? <time dateTime={timestamp}>{dateTimeFormatted}</time> : null;
 };
+
+const NEXT_PLANNED_RUN_LABEL = i18n.translate(
+  'xpack.synthetics.management.monitorList.nextPlannedRun',
+  {
+    defaultMessage: 'Next planned run',
+  }
+);
 
 const FREQUENCY_LABEL = i18n.translate('xpack.synthetics.management.monitorList.frequency', {
   defaultMessage: 'Frequency',

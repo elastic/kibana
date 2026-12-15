@@ -87,14 +87,24 @@ const locationsField = z
   .array(locationInput)
   .max(MAX_MONITOR_FANOUT_SIZE, { error: maxArraySizeMessage(MAX_MONITOR_FANOUT_SIZE) });
 
+const wallClockField = z.strictObject({
+  type: z.enum(['every_minutes', 'daily']),
+  every_minutes: safeNumber(z.number()).optional(),
+  time: z.string().max(5).optional(),
+  timezone: z.string().max(64).optional(),
+});
+
 const scheduleField = z.union([
   safeNumber(z.number()).meta({ title: 'Minutes' }),
   z
     .strictObject({
       number: z.union([z.string().max(32), z.number()]),
       unit: ScheduleUnitCodec,
+      // The monitor form sends the derived cadence together with the wall-clock schedule.
+      wall_clock: wallClockField.optional(),
     })
     .meta({ title: 'Number and unit' }),
+  z.strictObject({ wall_clock: wallClockField }).meta({ title: 'Wall clock' }),
 ]);
 
 const stringList = z.union([

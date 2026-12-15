@@ -32,6 +32,7 @@ import {
   EuiBadge,
   EuiToolTip,
 } from '@elastic/eui';
+import { WallClockScheduleField } from '../fields/wall_clock_schedule_field';
 import { MaintenanceWindowsLink } from '../fields/maintenance_windows/create_maintenance_windows_btn';
 import type { MaintenanceWindowsFieldProps } from '../fields/maintenance_windows/maintenance_windows';
 import type { MonitorSpacesProps } from '../fields/monitor_spaces';
@@ -497,10 +498,31 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage:
         'How often do you want to run this test? Higher frequencies will increase your total cost.',
     }),
+    // A wall-clock schedule replaces the frequency, its cadence is derived from it.
+    dependencies: ['schedule.wall_clock'],
+    hidden: ([wallClock]) => Boolean(wallClock),
     props: ({ formState }): EuiSelectProps => ({
       'data-test-subj': 'syntheticsMonitorConfigSchedule',
       options: getSchedules(formState.defaultValues?.[ConfigKey.MONITOR_TYPE]),
       disabled: readOnly,
+    }),
+  },
+  ['schedule.wall_clock']: {
+    fieldKey: 'schedule.wall_clock',
+    component: WallClockScheduleField,
+    controlled: true,
+    helpText: i18n.translate('xpack.synthetics.monitorConfig.wallClock.helpText', {
+      defaultMessage:
+        'Run at fixed times instead of every N minutes after the monitor starts. Monitors with the same schedule run at the same planned times.',
+    }),
+    dependencies: [ConfigKey.LOCATIONS],
+    props: ({ field, dependencies }) => ({
+      value: field?.value,
+      onChange: field?.onChange,
+      isDisabled: readOnly,
+      hasManagedLocation: ((dependencies?.[0] as FormLocation[] | undefined) ?? []).some(
+        (location) => location.isServiceManaged
+      ),
     }),
   },
   [ConfigKey.LOCATIONS]: {
