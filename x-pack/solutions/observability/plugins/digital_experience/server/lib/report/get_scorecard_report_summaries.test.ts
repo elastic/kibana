@@ -48,6 +48,7 @@ const dayOf = (filter: estypes.QueryDslQueryContainer | undefined) =>
 
 const setup = ({
   missingDay = -1,
+  missingDays = [] as number[],
   kpiEdgeDay = -1,
   vitalEdgeDay = -1,
   oldestEventDay = -1,
@@ -60,7 +61,7 @@ const setup = ({
     }
     const day = dayOf(request.filter) ?? -1;
     kpiDays.push(day);
-    if (day === missingDay) {
+    if (day === missingDay || missingDays.includes(day)) {
       return Promise.resolve(esqlResponse([{ recorded_sessions: 0 }]));
     }
     return Promise.resolve(
@@ -207,6 +208,23 @@ describe('scorecard from retained session summaries', () => {
     expect(report.sections[1].measures[0].baseline).toBe(1000);
   });
 
+  it('keeps the summaries when the current period had no sessions after earlier traffic', async () => {
+    const { run, client } = setup({ missingDays: [4] });
+    const report = await run();
+    const [sessions] = report.sections[0].measures;
+    // 0 from the summaries, not the events' 7: the drop is what the report is for.
+    expect(sessions).toMatchObject({ value: 0, previous: 103 });
+    expect(sessions.baseline).toBeCloseTo((100 + 101 + 102 + 103) / 4);
+    const queries = client.esql.query.mock.calls.map(([request]) => request.query);
+    expect(queries.every((query) => query.includes(LOCAL_INDICES.browserSessions))).toBe(true);
+  });
+
+  it('reads the events when no period had any session', async () => {
+    const { run } = setup({ missingDays: [0, 1, 2, 3, 4] });
+    const report = await run();
+    expect(report.sections[0].measures[0].value).toBe(7);
+  });
+
   it.each([{ kpiEdgeDay: 3 }, { vitalEdgeDay: 3 }])(
     'keeps current summaries and drops unusable history: %j',
     async (options) => {
@@ -260,7 +278,7 @@ describe('scorecard from retained session summaries', () => {
     expect(getSessionPickers).not.toHaveBeenCalled();
   });
 
-  it.each([{ kpiEdgeDay: 4 }, { vitalEdgeDay: 4 }, { missingDay: 4 }])(
+  it.each([{ kpiEdgeDay: 4 }, { vitalEdgeDay: 4 }])(
     'falls back to events for the whole report if current summaries fail: %j',
     async (options) => {
       const { run } = setup(options);

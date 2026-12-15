@@ -630,6 +630,23 @@ describe('getOtelOverviewKpis', () => {
         expect(kpis.jsErrors).toEqual({ value: null, previous: null, delta: null });
       });
 
+      it('has no counts either when the events start after the whole time range', async () => {
+        const { client, esClient } = setup();
+        const first = 3 * DAY + 5 * HOUR;
+        client.search.mockResolvedValue({ hits: { hits: [{ sort: [String(first)] }] } } as never);
+        mockKpis(client, EVENT_ROWS, DAY);
+
+        const kpis = await getOtelOverviewKpis({ esClient, ...eventsRange });
+
+        // A past range is not "no events at all": the recent ones show where they start.
+        expect(kpis.eventsCoverage).toEqual({ from: first });
+        expect(kpis.sessions).toEqual({ value: null, previous: null, delta: null });
+        expect(kpis.pageLoads).toEqual({ value: null, previous: null, delta: null });
+        // The probe has no upper bound at the end of the time range, only now.
+        const [[probe]] = client.search.mock.calls;
+        expect(JSON.stringify(probe?.query)).toContain(`"lt":${3 * DAY + HOUR + 1}`);
+      });
+
       it('says nothing when the events reach the start of the time range', async () => {
         const { client, esClient } = setup();
         client.search.mockResolvedValue({ hits: { hits: [{ sort: [String(2 * DAY)] }] } } as never);

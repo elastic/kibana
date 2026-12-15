@@ -168,8 +168,12 @@ const getSummaryData = async (
     : hasPrevious
       ? previousPeriod.start
       : search.start;
-  const [current, pickers] = await Promise.all([
+  // Keep comparisons on the same source. The previous period is also the last baseline period.
+  const earlierPeriods = hasBaseline ? baselinePeriods.slice(0, -1) : [];
+  const [current, previous, earlierKpis, pickers] = await Promise.all([
     periodData(search),
+    hasPrevious ? periodData(previousPeriod) : undefined,
+    Promise.all(earlierPeriods.map(kpisOf)),
     getSessionPickers(
       esClient,
       { ...scope(search), environmentStart },
@@ -177,15 +181,13 @@ const getSummaryData = async (
       signal
     ),
   ]);
-  if (!current || !hasTelemetry(current.kpis)) {
+  // A current period without any traffic is a measured drop when an earlier one had some, and only
+  // an application without summaries of its own when none had: then the events answer.
+  const hadTraffic = [previous?.kpis, ...earlierKpis].some((kpis) => kpis && hasTelemetry(kpis));
+  if (!current || (!hasTelemetry(current.kpis) && !hadTraffic)) {
     return undefined;
   }
-
-  // Keep comparisons on the same source. The previous period is also the last baseline period.
-  const earlierPeriods = hasBaseline ? baselinePeriods.slice(0, -1) : [];
-  const [previous, earlierKpis, baselineVitals, pages] = await Promise.all([
-    hasPrevious ? periodData(previousPeriod) : undefined,
-    Promise.all(earlierPeriods.map(kpisOf)),
+  const [baselineVitals, pages] = await Promise.all([
     hasBaseline ? vitalsOf(baselinePeriod) : undefined,
     getPages(
       { esClient, ...search },

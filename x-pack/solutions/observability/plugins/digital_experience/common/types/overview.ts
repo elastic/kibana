@@ -119,7 +119,9 @@ export interface ApplicationOverviewKpisResponse {
   /**
    * Present when a page filter or a KQL query made the request read events, though the session
    * summaries reach the time range, and the events do not: they were kept from `from`, or not at
-   * all (`null`, and then the sessions, page loads and JS errors are `null` too, not zero).
+   * all (`null`). Without a previous value or delta, as the period before the events has none, and
+   * when `from` is not before the end of the range, or `null`, the sessions, page loads and JS
+   * errors are `null` too, not zero.
    */
   eventsCoverage?: { from: number | null };
 }

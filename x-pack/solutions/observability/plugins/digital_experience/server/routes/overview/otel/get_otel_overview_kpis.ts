@@ -150,7 +150,8 @@ export const firstBrowserEvent = async (
 /**
  * Where the events stand in for the summaries and fall short of them: a page filter or a KQL query
  * reads events only, so the range can reach back beyond them. `from` is the first event of the
- * application, `null` without any. Nothing when the events cover the range, or are all there is.
+ * application, `null` without any, however recent. Nothing when the events reach the start of the
+ * range, or the summaries don't reach the range.
  */
 const getEventsCoverage = async ({
   esClient,
@@ -166,11 +167,12 @@ const getEventsCoverage = async ({
   ) {
     return undefined;
   }
-  // The first event of the application, not of the query: it says how far the events reach. The
-  // KPIs count the sessions of the logs and the traces, so the events reach as far as either does.
+  // The first event of the application, not of the query: it says how far the events reach, also
+  // for a range that ended before them. The KPIs count the sessions of the logs and the traces, so
+  // the events reach as far as either does.
   const first = await firstBrowserEvent(
     { esClient, ...application, kuery: undefined },
-    end,
+    Date.now(),
     `${application.indices.telemetryLogs},${application.indices.traces}`
   );
   return first !== undefined && first <= start ? undefined : { from: first ?? null };
@@ -370,8 +372,10 @@ export const getOtelOverviewKpis = async ({
   ]);
   const compared = comparePeriodKpis(current, previous, percentile);
   const covered = eventsCoverage ? withoutPrevious(compared) : compared;
+  // No event up to the end of the range: nothing to count, which is not zero.
+  const noEvents = eventsCoverage && (eventsCoverage.from === null || eventsCoverage.from >= end);
   return {
-    ...(eventsCoverage?.from === null ? withoutCounts(covered) : covered),
+    ...(noEvents ? withoutCounts(covered) : covered),
     ...(eventsCoverage && { eventsCoverage }),
     discover: overviewDiscoverQueries({
       serviceName: application.serviceName,
