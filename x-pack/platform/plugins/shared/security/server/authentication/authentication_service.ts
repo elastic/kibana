@@ -28,7 +28,6 @@ import { i18n as i18nLib } from '@kbn/i18n';
 import type {
   AuditServiceSetup,
   AuthenticationServiceStart,
-  UiamSessionAccessTokenResult,
 } from '@kbn/security-plugin-types-server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
@@ -645,10 +644,15 @@ export class AuthenticationService {
   }
 }
 
+type ReadUiamSessionAccessTokenResult =
+  | { status: 'unauthenticated' }
+  | { status: 'missing' }
+  | { status: 'present'; accessToken: string };
+
 export async function readUiamSessionAccessToken(
   session: PublicMethodsOf<Session>,
   request: KibanaRequest
-): Promise<UiamSessionAccessTokenResult> {
+): Promise<ReadUiamSessionAccessTokenResult> {
   const { value } = await session.get(request);
   if (!value) {
     return { status: 'unauthenticated' };
