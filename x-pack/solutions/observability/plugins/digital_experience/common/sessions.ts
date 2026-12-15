@@ -277,6 +277,7 @@ export const SESSIONS_LIST_MAX_FACET_LENGTHS = {
   browser: 256,
   os: 256,
   country: 16,
+  appVersion: 256,
   entryPage: 1024,
 } as const;
 /** The longest frustrated element selector or page path the list filters by: the summaries' keyword `ignore_above`. */
@@ -511,6 +512,7 @@ export interface SessionListFacets {
   browsers: FacetBucket[];
   os: FacetBucket[];
   countries: FacetBucket[];
+  appVersions: FacetBucket[];
   entryPages: FacetBucket[];
 }
 
