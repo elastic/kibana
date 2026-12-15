@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { omit } from 'lodash';
 import type { EsClient } from '@kbn/scout';
 import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
@@ -17,6 +18,7 @@ import {
 } from '../../../common/fixtures/constants';
 import { FF_DUAL_PROCESS_ENABLED, FF_ENABLE_ENTITY_STORE_V2 } from '../../../../../common';
 import type { EntityType } from '../../../../../common';
+import { ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD } from '../../../../../common/domain/entity_content_hash';
 import {
   ENTITY_CONFIDENCE,
   USER_ENTITY_NAMESPACE,
@@ -144,8 +146,12 @@ const readEntities = async (esClient: EsClient, type: EntityType): Promise<Entit
   });
   return new Map(
     response.hits.hits.map((hit) => {
-      // `@timestamp` is always the time of the last run, so it differs by construction.
-      const { '@timestamp': _timestamp, ...source } = hit._source ?? {};
+      // Both differ by construction: `@timestamp` is the time of the last run, and the content hash
+      // describes the row the last run wrote, which is one process's share of the logs in dual-process.
+      const source = omit(hit._source ?? {}, [
+        '@timestamp',
+        ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD,
+      ]);
       const { entity } = source as { entity: { id: string } };
       return [entity.id, normalize(source) as Record<string, unknown>];
     })
