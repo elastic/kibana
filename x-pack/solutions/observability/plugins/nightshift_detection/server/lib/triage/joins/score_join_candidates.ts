@@ -37,8 +37,20 @@ const compareText = (a: string, b: string): number => {
   return a < b ? -1 : 1;
 };
 
-const minutesBetween = ({ from, to }: { from: number; to: number }): number =>
-  Math.max(0, Math.floor((to - from) / MINUTE_MS));
+/** Whole minutes between two times, whichever comes first; for display, not for the limits. */
+const minutesApartOf = ({ from, to }: { from: number; to: number }): number =>
+  Math.floor(Math.abs(to - from) / MINUTE_MS);
+
+/** The limits compare milliseconds, so 30m59s is not inside a 30 minute window. */
+const isWithinMinutes = ({
+  from,
+  to,
+  minutes,
+}: {
+  from: number;
+  to: number;
+  minutes: number;
+}): boolean => Math.abs(to - from) <= minutes * MINUTE_MS;
 
 const getTopology = ({
   signal,
@@ -201,11 +213,18 @@ const getCandidate = ({
   fanIn: ReadonlyMap<string, ReadonlySet<string>>;
   settings: JoinSettings;
 }): JoinCandidate | undefined => {
-  const age = minutesBetween({
-    from: event.reopened_at ?? event.created_at,
-    to: signal.bucket_end,
-  });
-  if (age > settings.max_event_age_minutes) {
+  const startedAt = event.reopened_at ?? event.created_at;
+  // An event opened after the signal's bucket did not exist for it to join.
+  if (startedAt > signal.bucket_end) {
+    return undefined;
+  }
+  if (
+    !isWithinMinutes({
+      from: startedAt,
+      to: signal.bucket_end,
+      minutes: settings.max_event_age_minutes,
+    })
+  ) {
     return undefined;
   }
   // A member of another source says nothing about this source's activity, so it neither opens
@@ -217,7 +236,7 @@ const getCandidate = ({
     return undefined;
   }
   const lastActivity = Math.max(...sameSourceMembers.map(({ last_seen: lastSeen }) => lastSeen));
-  const minutesApart = minutesBetween({ from: lastActivity, to: signal.bucket_end });
+  const minutesApart = minutesApartOf({ from: lastActivity, to: signal.bucket_end });
 
   const [best] = sameSourceMembers
     .flatMap((member) =>
@@ -231,7 +250,10 @@ const getCandidate = ({
     )
     .filter(({ relation }) => {
       const window = settings.window_minutes[relation];
-      return window > 0 && minutesApart <= window;
+      return (
+        window > 0 &&
+        isWithinMinutes({ from: lastActivity, to: signal.bucket_end, minutes: window })
+      );
     })
     .sort(
       (a, b) =>

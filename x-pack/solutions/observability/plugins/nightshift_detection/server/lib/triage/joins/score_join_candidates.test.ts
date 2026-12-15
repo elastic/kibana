@@ -289,6 +289,18 @@ describe('scoreJoinCandidates', () => {
       expect(eventIds({ signal: signalFor(), openEvents: [event] })).toHaveLength(count);
     });
 
+    it('compares milliseconds, so 6h and 59s is over the limit', () => {
+      const event = eventOf('a', [memberOf('checkout')], {
+        created_at: minutesAgo(360) - 59_000,
+      });
+      expect(eventIds({ signal: signalFor(), openEvents: [event] })).toEqual([]);
+    });
+
+    it('skips an event that started after the signal bucket', () => {
+      const event = eventOf('a', [memberOf('checkout')], { created_at: NOW + MINUTE_MS });
+      expect(eventIds({ signal: signalFor(), openEvents: [event] })).toEqual([]);
+    });
+
     it('counts from the start of the current episode for an event that reopened', () => {
       const old = { created_at: minutesAgo(24 * 60) };
       expect(
@@ -336,6 +348,24 @@ describe('scoreJoinCandidates', () => {
           ],
         })
       ).toEqual(['c', 'b', 'a', 'd']);
+    });
+
+    it('keeps the gap when a member was active after the signal, and compares the window in milliseconds', () => {
+      const openEvents = (lastSeen: number) => [
+        eventOf('a', [memberOf('checkout', { last_seen: lastSeen })]),
+      ];
+      const [after] = scoreJoinCandidates({
+        signal: signalFor(),
+        openEvents: openEvents(NOW + 4 * MINUTE_MS),
+      }).candidates;
+      expect(after.minutes_apart).toBe(4);
+      expect(
+        eventIds({
+          signal: signalFor(),
+          openEvents: openEvents(minutesAgo(30) - 59_000),
+          settings: withWindows({ same_entity: 30 }),
+        })
+      ).toEqual([]);
     });
 
     it('measures the window from the last activity of the members in the signal source', () => {
