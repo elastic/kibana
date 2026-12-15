@@ -8,6 +8,7 @@
 import {
   hasActiveUserActivityFilter,
   hasNonTypeActivityFilter,
+  isShowAllSwitch,
   isSingleActivityList,
 } from './utils';
 import type { UserActivityParams } from './types';
@@ -111,5 +112,38 @@ describe('isSingleActivityList', () => {
     expect(isSingleActivityList({ search: 'hello' })).toBe(true);
     expect(isSingleActivityList({ authors: ['elastic'] })).toBe(true);
     expect(isSingleActivityList({ sources: ['agent'] })).toBe(true);
+  });
+});
+
+describe('isShowAllSwitch', () => {
+  const paged: UserActivityParams = {
+    type: 'all',
+    sortOrder: 'asc',
+    page: 1,
+    perPage: 10,
+    authors: ['elastic'],
+  };
+  const showAll: UserActivityParams = { ...paged, perPage: 100, showAll: true };
+
+  it('returns true when only show all and the page size change', () => {
+    expect(isShowAllSwitch(paged, showAll)).toBe(true);
+  });
+
+  it('returns false when show all was already on', () => {
+    expect(isShowAllSwitch(showAll, showAll)).toBe(false);
+  });
+
+  it('returns false when show all is turned off', () => {
+    expect(isShowAllSwitch(showAll, paged)).toBe(false);
+  });
+
+  it.each<[string, Partial<UserActivityParams>]>([
+    ['the type', { type: 'user' }],
+    ['the sort order', { sortOrder: 'desc' }],
+    ['the search', { search: 'hello' }],
+    ['the authors', { authors: ['other'] }],
+    ['the sources', { sources: ['agent'] }],
+  ])('returns false when %s changes too', (_, change) => {
+    expect(isShowAllSwitch(paged, { ...showAll, ...change })).toBe(false);
   });
 });

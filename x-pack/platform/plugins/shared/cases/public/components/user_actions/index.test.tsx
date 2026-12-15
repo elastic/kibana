@@ -270,12 +270,16 @@ describe('UserActions (redesign)', () => {
         getUserAction('title', UserActionActions.update, { id: `${prefix}-${index}` })
       );
 
-    const mockInfinitePages = (userActions: UserActionUI[], hasNextPage = true) => {
+    const mockInfinitePages = (
+      userActions: UserActionUI[],
+      hasNextPage = true,
+      fetchNextPage = jest.fn()
+    ) => {
       useInfiniteFindCaseUserActionsMock.mockReturnValue({
         data: { pages: [{ userActions, latestAttachments: [], total: TOTAL, perPage: PER_PAGE }] },
         isLoading: false,
         hasNextPage,
-        fetchNextPage: jest.fn(),
+        fetchNextPage,
         isFetchingNextPage: false,
       });
     };
@@ -295,7 +299,7 @@ describe('UserActions (redesign)', () => {
 
       renderWithTestingProviders(<UserActions {...defaultProps} userActionsStats={bigCaseStats} />);
 
-      expect(await screen.findByText('Show 30 more activities')).toBeInTheDocument();
+      expect(await screen.findByText('Load 30 more activities')).toBeInTheDocument();
     });
 
     it('still excludes the last page when one of its actions renders no row', async () => {
@@ -308,7 +312,7 @@ describe('UserActions (redesign)', () => {
 
       renderWithTestingProviders(<UserActions {...defaultProps} userActionsStats={bigCaseStats} />);
 
-      expect(await screen.findByText('Show 30 more activities')).toBeInTheDocument();
+      expect(await screen.findByText('Load 30 more activities')).toBeInTheDocument();
     });
 
     it('subtracts nothing when filters make the infinite query load every page', async () => {
@@ -322,7 +326,27 @@ describe('UserActions (redesign)', () => {
         />
       );
 
-      expect(await screen.findByText('Show 35 more activities')).toBeInTheDocument();
+      expect(await screen.findByText('Load 35 more activities')).toBeInTheDocument();
+    });
+
+    it('loads every hidden activity instead of the next page when clicked', async () => {
+      const fetchNextPage = jest.fn();
+      const onShowAllActivities = jest.fn();
+      mockInfinitePages(buildTitleActions('infinite', PER_PAGE), true, fetchNextPage);
+      mockLastPage(buildTitleActions('last', 5));
+
+      renderWithTestingProviders(
+        <UserActions
+          {...defaultProps}
+          userActionsStats={bigCaseStats}
+          onShowAllActivities={onShowAllActivities}
+        />
+      );
+
+      await userEvent.click(await screen.findByTestId('cases-show-more-user-actions'));
+
+      expect(onShowAllActivities).toHaveBeenCalledTimes(1);
+      expect(fetchNextPage).not.toHaveBeenCalled();
     });
 
     describe('"Showing X of Y" count', () => {
@@ -439,7 +463,14 @@ describe('UserActions (redesign)', () => {
     const getToggle = (text: string) =>
       within(getRow(text)).getByTestId(/^case-user-action-collapse-/);
 
-    it('keeps an activity collapsed when "Show more" loads activities above it', async () => {
+    const showAllParams: UserActivityParams = {
+      ...userActivityQueryParams,
+      perPage: 100,
+      showAll: true,
+    };
+
+    // The feed before the click: page 1 above the "Load N more" row, the last page below it.
+    const mockPagedFeed = () => {
       useFindCaseUserActionsMock.mockReturnValue({ data: buildPage([latest]), isLoading: false });
       useInfiniteFindCaseUserActionsMock.mockReturnValue({
         data: { pages: [buildPage([firstOld])] },
@@ -448,70 +479,110 @@ describe('UserActions (redesign)', () => {
         fetchNextPage: jest.fn(),
         isFetchingNextPage: false,
       });
+    };
 
-      // The default test registry is empty, and an unregistered comment type renders no row.
-      const unifiedAttachmentTypeRegistry = new UnifiedAttachmentTypeRegistry();
-      unifiedAttachmentTypeRegistry.register(getCommentAttachmentType());
-
-      const { rerender } = renderWithTestingProviders(<UserActions {...defaultProps} />, {
-        wrapperProps: { unifiedAttachmentTypeRegistry },
-      });
-
-      await screen.findByText('Latest comment');
-      await userEvent.click(getToggle('Latest comment'));
-      expect(getToggle('Latest comment')).toHaveAttribute('aria-expanded', 'false');
-
-      // What "Show more" does: a second page arrives and is placed above the last page.
+    // Show all is on and its first page is loading: the query still returns the old rows, but
+    // reports no next page, because react-query reads it from the new query's empty data.
+    // The last-page query is off and has no data for its new key.
+    const mockShowAllLoading = () => {
+      useFindCaseUserActionsMock.mockReturnValue({ data: undefined, isLoading: true });
       useInfiniteFindCaseUserActionsMock.mockReturnValue({
-        data: { pages: [buildPage([firstOld]), buildPage([secondOld, thirdOld])] },
+        data: { pages: [buildPage([firstOld])] },
+        isLoading: false,
+        isPreviousData: true,
+        hasNextPage: undefined,
+        fetchNextPage: jest.fn(),
+        isFetchingNextPage: false,
+      });
+    };
+
+    const mockShowAllLoaded = () => {
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: { pages: [buildPage([firstOld, secondOld, thirdOld, latest])] },
         isLoading: false,
         hasNextPage: false,
         fetchNextPage: jest.fn(),
         isFetchingNextPage: false,
       });
-      rerender(<UserActions {...defaultProps} userActionsStats={{ ...userActionsStats }} />);
+    };
 
-      expect(await screen.findByText('Third old comment')).toBeInTheDocument();
+    const renderFeed = () => {
+      // The default test registry is empty, and an unregistered comment type renders no row.
+      const unifiedAttachmentTypeRegistry = new UnifiedAttachmentTypeRegistry();
+      unifiedAttachmentTypeRegistry.register(getCommentAttachmentType());
+      const onShowAllActivities = jest.fn();
+
+      const { rerender } = renderWithTestingProviders(
+        <UserActions {...defaultProps} onShowAllActivities={onShowAllActivities} />,
+        { wrapperProps: { unifiedAttachmentTypeRegistry } }
+      );
+
+      const showAll = async () => {
+        await userEvent.click(screen.getByTestId('cases-show-more-user-actions'));
+        expect(onShowAllActivities).toHaveBeenCalledTimes(1);
+        mockShowAllLoading();
+        rerender(
+          <UserActions
+            {...defaultProps}
+            onShowAllActivities={onShowAllActivities}
+            userActivityQueryParams={showAllParams}
+          />
+        );
+      };
+
+      // A new stats object stands in for the query update that re-renders the memoized feed.
+      const finishLoading = () => {
+        mockShowAllLoaded();
+        rerender(
+          <UserActions
+            {...defaultProps}
+            onShowAllActivities={onShowAllActivities}
+            userActivityQueryParams={showAllParams}
+            userActionsStats={{ ...userActionsStats }}
+          />
+        );
+      };
+
+      return { showAll, finishLoading };
+    };
+
+    it('keeps activities collapsed when "Load N more" shows all', async () => {
+      mockPagedFeed();
+      const { showAll, finishLoading } = renderFeed();
+
+      await screen.findByText('Latest comment');
+      await userEvent.click(getToggle('First old comment'));
+      await userEvent.click(getToggle('Latest comment'));
+
+      await showAll();
+      expect(screen.queryByTestId('user-actions-loading')).not.toBeInTheDocument();
+      expect(getToggle('First old comment')).toHaveAttribute('aria-expanded', 'false');
       expect(getToggle('Latest comment')).toHaveAttribute('aria-expanded', 'false');
-      expect(getToggle('First old comment')).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('cases-show-more-user-actions')).toBeDisabled();
+
+      finishLoading();
+      expect(await screen.findByText('Third old comment')).toBeInTheDocument();
+      expect(getToggle('First old comment')).toHaveAttribute('aria-expanded', 'false');
+      expect(getToggle('Latest comment')).toHaveAttribute('aria-expanded', 'false');
       expect(getToggle('Second old comment')).toHaveAttribute('aria-expanded', 'true');
       expect(getToggle('Third old comment')).toHaveAttribute('aria-expanded', 'true');
     });
 
-    it('keeps the row element and keyboard focus of an activity when "Show more" loads activities above it', async () => {
-      useFindCaseUserActionsMock.mockReturnValue({ data: buildPage([latest]), isLoading: false });
-      useInfiniteFindCaseUserActionsMock.mockReturnValue({
-        data: { pages: [buildPage([firstOld])] },
-        isLoading: false,
-        hasNextPage: true,
-        fetchNextPage: jest.fn(),
-        isFetchingNextPage: false,
-      });
+    it('keeps the row element and keyboard focus of an activity when "Load N more" shows all', async () => {
+      mockPagedFeed();
+      const { showAll, finishLoading } = renderFeed();
 
-      const unifiedAttachmentTypeRegistry = new UnifiedAttachmentTypeRegistry();
-      unifiedAttachmentTypeRegistry.register(getCommentAttachmentType());
+      await screen.findByText('First old comment');
+      const firstRowBefore = getRow('First old comment');
 
-      const { rerender } = renderWithTestingProviders(<UserActions {...defaultProps} />, {
-        wrapperProps: { unifiedAttachmentTypeRegistry },
-      });
+      await showAll();
+      act(() => getToggle('First old comment').focus());
+      expect(getRow('First old comment')).toBe(firstRowBefore);
 
-      await screen.findByText('Latest comment');
-      const latestRowBefore = getRow('Latest comment');
-      act(() => getToggle('Latest comment').focus());
-      expect(getToggle('Latest comment')).toHaveFocus();
-
-      useInfiniteFindCaseUserActionsMock.mockReturnValue({
-        data: { pages: [buildPage([firstOld]), buildPage([secondOld, thirdOld])] },
-        isLoading: false,
-        hasNextPage: false,
-        fetchNextPage: jest.fn(),
-        isFetchingNextPage: false,
-      });
-      rerender(<UserActions {...defaultProps} userActionsStats={{ ...userActionsStats }} />);
-
+      finishLoading();
       expect(await screen.findByText('Third old comment')).toBeInTheDocument();
-      expect(getToggle('Latest comment')).toHaveFocus();
-      expect(getRow('Latest comment')).toBe(latestRowBefore);
+      expect(getToggle('First old comment')).toHaveFocus();
+      expect(getRow('First old comment')).toBe(firstRowBefore);
     });
   });
 });

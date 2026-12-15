@@ -12,7 +12,7 @@ import {
   EuiSkeletonText,
   useEuiTheme,
 } from '@elastic/eui';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 
 import { notFound } from '@elastic/eui-illustrations';
 import { AddComment } from '../add_comment';
@@ -77,9 +77,9 @@ export const UserActions = React.memo((props: UserActionsProps) => {
   const {
     infinitePages,
     isLoadingInfiniteUserActions,
-    hasNextPage,
-    fetchNextPage,
-    isFetchingNextPage,
+    hasNextPage: hasNextInfinitePage,
+    isFetchingNextPage: isFetchingNextInfinitePage,
+    isPreviousData: isLoadingShowAll,
     remainingActionCount: notLoadedByInfiniteQueryCount,
     total: totalFilteredUserActions,
   } = useUserActionsPagination({
@@ -87,17 +87,31 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     caseId: caseData.id,
   });
 
+  // While show all loads its first page, the feed keeps its old rows and its "Load N more" row.
+  const hasNextPage = Boolean(hasNextInfinitePage) || isLoadingShowAll;
+  const isFetchingNextPage = isFetchingNextInfinitePage || isLoadingShowAll;
+
   const hasActiveFilter = hasActiveUserActivityFilter(userActivityQueryParams);
   const showNoResults =
     hasActiveFilter && !isLoadingInfiniteUserActions && totalFilteredUserActions === 0;
 
   const { euiTheme } = useEuiTheme();
 
-  const { isLoadingLastPageUserActions, lastPagePages } = useLastPageUserActions({
-    userActivityQueryParams,
-    caseId: caseData.id,
-    lastPage,
-  });
+  const { isLoadingLastPageUserActions, lastPagePages: currentLastPagePages } =
+    useLastPageUserActions({
+      userActivityQueryParams,
+      caseId: caseData.id,
+      lastPage,
+    });
+
+  // Show all turns the last-page query off, so keep its rows until the new list arrives.
+  const shownLastPagePagesRef = useRef(currentLastPagePages);
+  useEffect(() => {
+    if (!isLoadingShowAll) {
+      shownLastPagePagesRef.current = currentLastPagePages;
+    }
+  }, [isLoadingShowAll, currentLastPagePages]);
+  const lastPagePages = isLoadingShowAll ? shownLastPagePagesRef.current : currentLastPagePages;
 
   const { getCanAddUserComments } = useUserPermissions();
   const shouldShowCommentEditor = getCanAddUserComments(userActivityQueryParams);
@@ -175,7 +189,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     builtLastPageActions,
     hasNextPage,
     remainingActionCount,
-    fetchNextPage,
+    onShowAllActivities,
     isFetchingNextPage,
     shouldShowCommentEditor,
     currentUserProfile,

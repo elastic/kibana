@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useMemo } from 'react';
 
 import type { CurrentUserProfile } from '../../types';
 import type { EuiCommentPropsWithActionId } from '../types';
@@ -21,7 +21,7 @@ interface UseCommentsListArgs {
   builtLastPageActions: EuiCommentPropsWithActionId[];
   hasNextPage: boolean | undefined;
   remainingActionCount: number;
-  fetchNextPage: (() => void) | undefined;
+  onShowAllActivities: () => void;
   isFetchingNextPage: boolean;
   shouldShowCommentEditor: boolean;
   currentUserProfile: CurrentUserProfile;
@@ -33,18 +33,12 @@ export const useCommentsList = ({
   builtLastPageActions,
   hasNextPage,
   remainingActionCount,
-  fetchNextPage,
+  onShowAllActivities,
   isFetchingNextPage,
   shouldShowCommentEditor,
   currentUserProfile,
   commentEditor,
 }: UseCommentsListArgs): EuiCommentPropsWithActionId[] => {
-  const handleShowMore = useCallback(() => {
-    if (fetchNextPage) {
-      fetchNextPage();
-    }
-  }, [fetchNextPage]);
-
   return useMemo<EuiCommentPropsWithActionId[]>(() => {
     const items: EuiCommentPropsWithActionId[] = [...builtInfiniteActions];
 
@@ -60,7 +54,7 @@ export const useCommentsList = ({
         children: (
           <ShowMoreActivities
             count={remainingActionCount}
-            onClick={handleShowMore}
+            onClick={onShowAllActivities}
             isLoading={isFetchingNextPage}
           />
         ),
@@ -89,7 +83,7 @@ export const useCommentsList = ({
     builtInfiniteActions,
     hasNextPage,
     remainingActionCount,
-    handleShowMore,
+    onShowAllActivities,
     isFetchingNextPage,
     builtLastPageActions,
     shouldShowCommentEditor,

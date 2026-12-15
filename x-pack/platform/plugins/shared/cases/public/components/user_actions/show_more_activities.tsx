@@ -29,7 +29,7 @@ export const ShowMoreActivities = React.memo<ShowMoreActivitiesProps>(
           isLoading={isLoading}
           data-test-subj="cases-show-more-user-actions"
         >
-          {i18n.SHOW_MORE_ACTIVITIES(count)}
+          {i18n.LOAD_MORE_ACTIVITIES(count)}
         </EuiButtonEmpty>
       </EuiFlexItem>
       <EuiFlexItem>

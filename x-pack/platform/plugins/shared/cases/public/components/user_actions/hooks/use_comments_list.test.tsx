@@ -29,7 +29,7 @@ describe('useCommentsList', () => {
     builtLastPageActions: [lastPageAction],
     hasNextPage: false,
     remainingActionCount: 0,
-    fetchNextPage: jest.fn(),
+    onShowAllActivities: jest.fn(),
     isFetchingNextPage: false,
     shouldShowCommentEditor: false,
     currentUserProfile: undefined,

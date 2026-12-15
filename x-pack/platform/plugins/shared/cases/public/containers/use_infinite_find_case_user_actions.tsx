@@ -5,13 +5,17 @@
  * 2.0.
  */
 
+import { useEffect, useRef } from 'react';
 import { useInfiniteQuery } from '@kbn/react-query';
 import type { InternalFindCaseUserActions, CaseUserActionTypeWithAll } from '../../common/ui/types';
 import type { UserActionFindRequestSources } from '../../common/types/api';
 import { findCaseUserActions } from './api';
 import type { ServerError } from '../types';
 import { useCasesToast } from '../common/use_cases_toast';
-import { isSingleActivityList } from '../components/user_actions_activity_bar/utils';
+import {
+  isShowAllSwitch,
+  isSingleActivityList,
+} from '../components/user_actions_activity_bar/utils';
 import { ERROR_TITLE } from './translations';
 import { casesQueriesKeys } from './constants';
 
@@ -37,13 +41,19 @@ export const useInfiniteFindCaseUserActions = (
   // `showAll` asks for the same single list.
   const shouldFetchAllPages = isSingleActivityList(params);
 
-  return useInfiniteQuery<InternalFindCaseUserActions, ServerError>(
+  // The params of the rows on screen.
+  const shownParamsRef = useRef(params);
+
+  const query = useInfiniteQuery<InternalFindCaseUserActions, ServerError>(
     casesQueriesKeys.caseUserActionsInfinite(caseId, params),
     async ({ pageParam = 1 }) => {
       return findCaseUserActions(caseId, { ...params, page: pageParam }, abortCtrlRef.signal);
     },
     {
       enabled: isEnabled,
+      // Show all only changes the page size: keep the rows on screen until its first page arrives.
+      // A filter change still shows the loading state, so old matches never pass for new ones.
+      keepPreviousData: isShowAllSwitch(shownParamsRef.current, params),
       onError: (error: ServerError) => {
         showErrorToast(error, { title: ERROR_TITLE });
       },
@@ -59,6 +69,15 @@ export const useInfiniteFindCaseUserActions = (
       },
     }
   );
+
+  const { isPreviousData } = query;
+  useEffect(() => {
+    if (!isPreviousData) {
+      shownParamsRef.current = params;
+    }
+  }, [isPreviousData, params]);
+
+  return query;
 };
 
 export type UseInfiniteFindCaseUserActions = ReturnType<typeof useInfiniteFindCaseUserActions>;

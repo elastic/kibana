@@ -5,7 +5,10 @@
  * 2.0.
  */
 
+import { isEqual, omit } from 'lodash';
 import type { UserActivityParams } from './types';
+
+const PAGING_KEYS = ['showAll', 'perPage', 'page'];
 
 /**
  * True when type, author, search, or source is applied. Uses committed params.
@@ -28,3 +31,11 @@ export const hasNonTypeActivityFilter = (
 export const isSingleActivityList = (
   params: Pick<UserActivityParams, 'showAll' | 'search' | 'authors' | 'sources'>
 ): boolean => Boolean(params.showAll) || hasNonTypeActivityFilter(params);
+
+/**
+ * True when `next` only turns on show all, with the same filters and sort as `prev`.
+ */
+export const isShowAllSwitch = <T extends { showAll?: boolean }>(prev: T, next: T): boolean =>
+  !prev.showAll &&
+  Boolean(next.showAll) &&
+  isEqual(omit(prev, PAGING_KEYS), omit(next, PAGING_KEYS));

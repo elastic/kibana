@@ -346,6 +346,66 @@ describe('UseInfiniteFindCaseUserActions', () => {
     expect(result.current.hasNextPage).toBe(false);
   });
 
+  describe('switching to show all', () => {
+    type QueryParams = Parameters<typeof useInfiniteFindCaseUserActions>[1];
+    const pagedParams: QueryParams = params;
+    const showAllParams: QueryParams = { ...params, perPage: 100, showAll: true };
+
+    // Answers page-size-10 requests at once and holds every other request until `release` runs.
+    const mockHeldShowAllResponse = () => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      jest.spyOn(api, 'findCaseUserActions').mockImplementation(async (_caseId, requestParams) => {
+        if (requestParams.perPage !== 10) {
+          await held;
+        }
+        return {
+          ...findCaseUserActionsResponse,
+          total: 30,
+          perPage: requestParams.perPage,
+          page: requestParams.page,
+        };
+      });
+      return () => release();
+    };
+
+    const renderAndLoad = async () => {
+      const { result, rerender } = renderHook(
+        ({ queryParams }) => useInfiniteFindCaseUserActions(basicCase.id, queryParams, isEnabled),
+        { wrapper: TestProviders, initialProps: { queryParams: pagedParams } }
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      return { result, rerender };
+    };
+
+    it('keeps the rows on screen until the first show-all page arrives', async () => {
+      const release = mockHeldShowAllResponse();
+      const { result, rerender } = await renderAndLoad();
+
+      rerender({ queryParams: showAllParams });
+
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.isPreviousData).toBe(true);
+      expect(result.current.data?.pages[0].perPage).toBe(10);
+
+      release();
+      await waitFor(() => expect(result.current.isPreviousData).toBe(false));
+      expect(result.current.data?.pages[0].perPage).toBe(100);
+    });
+
+    it('does not keep the rows when a filter changes too', async () => {
+      mockHeldShowAllResponse();
+      const { result, rerender } = await renderAndLoad();
+
+      rerender({ queryParams: { ...showAllParams, search: 'foo' } });
+
+      expect(result.current.isLoading).toBe(true);
+      expect(result.current.data).toBeUndefined();
+    });
+  });
+
   it('returns hasNextPage correctly', async () => {
     jest.spyOn(api, 'findCaseUserActions').mockRejectedValue(initialData);
 

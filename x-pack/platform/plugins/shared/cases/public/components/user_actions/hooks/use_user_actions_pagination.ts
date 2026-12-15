@@ -27,14 +27,17 @@ export const useUserActionsPagination = ({
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
+    isPreviousData,
   } = useInfiniteFindCaseUserActions(caseId, userActivityQueryParams, true);
 
+  // Previous data has the old page size, so its next page would be the wrong one.
   useEffect(() => {
     if (
       userActivityQueryParams.showAll &&
       hasNextPage &&
       !isFetchingNextPage &&
-      !isErrorInfiniteUserActions
+      !isErrorInfiniteUserActions &&
+      !isPreviousData
     ) {
       void fetchNextPage();
     }
@@ -45,6 +48,7 @@ export const useUserActionsPagination = ({
     userActivityQueryParams.showAll,
     caseInfiniteUserActionsData,
     isErrorInfiniteUserActions,
+    isPreviousData,
   ]);
 
   const infinitePages = useMemo<InternalFindCaseUserActions[]>(() => {
@@ -77,6 +81,7 @@ export const useUserActionsPagination = ({
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
+    isPreviousData: Boolean(isPreviousData),
     remainingActionCount,
     total,
   };
