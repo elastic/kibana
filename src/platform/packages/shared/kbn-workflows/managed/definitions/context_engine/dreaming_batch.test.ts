@@ -194,7 +194,9 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
         '- customer: A loyalty member. (attributes: loyalty_number, tier)\n- city\n'
       );
       expect(rendered).toContain(`INSTRUCTIONS:\n\n${values.instructions}\n`);
-      expect(rendered).toContain(`MEMORIES (one per line):\n${JSON.stringify(memory)}\n`);
+      expect(rendered).toContain(
+        `MEMORIES (one per line; occurred_at, when a memory has one, is when it happened, and updated_at is when it was saved):\n${JSON.stringify(memory)}\n`
+      );
       expect(rendered).toContain(JSON.stringify(existing));
       expect(rendered).not.toContain('"Gone"');
     });
@@ -209,16 +211,16 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
         'write the latest value and keep the earlier ones with when they held'
       );
       expect(rendered).toContain(
-        'give dates in full rather than as "yesterday" or "next week", working them out from when the memory was saved (its updated_at)'
+        'give dates in full rather than as "yesterday" or "next week", working them out from when the memory happened (its occurred_at, or its updated_at when it has none)'
       );
       expect(rendered).toContain('Name each entity by its canonical name, the same way every time');
     });
 
-    it('dates what happened from when the memory was saved, and keeps unnamed entities', () => {
+    it('dates what happened from when the memory happened, and keeps unnamed entities', () => {
       const rendered = prompt();
 
       expect(rendered).toContain(
-        'without saying when, write when it was known, such as "as of January 8, 2023", from when the memory was saved'
+        'without saying when, write when it was known, such as "as of January 8, 2023", from that same time'
       );
       expect(rendered).toContain(
         "Something the MEMORIES do not name, such as the user's sister, is still an entity"
