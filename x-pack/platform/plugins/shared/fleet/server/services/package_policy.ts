@@ -187,6 +187,7 @@ import {
   type MetaVariable,
 } from './epm/agent/agent';
 import { escapeSearchQueryPhrase, normalizeKuery } from './saved_object';
+import { rethrowPolicyLookupError } from './policy_lookup_error';
 import { appContextService, cloudConnectorService } from '.';
 import { removeOldAssets } from './epm/packages/cleanup';
 import type { PackageUpdateEvent, UpdateEventType } from './upgrade_sender';
@@ -581,6 +582,8 @@ function validateAgentlessForPackagePolicy(
     pkgInfo
   );
 }
+
+const rethrowPackagePolicyLookupError = rethrowPolicyLookupError('package');
 
 class PackagePolicyClientImpl implements PackagePolicyClient {
   protected getLogger(...childContextPaths: string[]): Logger {
@@ -1491,12 +1494,12 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       // Emulate prior implementation that threw a Saved Objects error so that backwards compatibility is maintained
       if (err instanceof FleetNotFoundError) {
         throw SavedObjectsErrorHelpers.createGenericNotFoundError(
-          await getAgentPolicySavedObjectType(),
+          await getAgentPolicySavedObjectType().catch(rethrowPackagePolicyLookupError),
           id
         );
       }
 
-      throw SavedObjectsErrorHelpers.createBadRequestError(err.message);
+      throw err;
     });
 
     if (!packagePolicy) {
@@ -1507,11 +1510,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     if (packagePolicy.package?.name) {
       const installation = await soClient
         .get<Installation>(PACKAGES_SAVED_OBJECT_TYPE, packagePolicy.package?.name)
-        .catch(
-          catchAndSetErrorStackTrace.withMessage(
-            `Failed to get package [${packagePolicy.package.name}]`
-          )
-        );
+        .catch(rethrowPackagePolicyLookupError);
 
       // If possible, return the experimental features map for the package policy's `package` field
       if (installation && installation.attributes?.experimental_data_stream_features) {
@@ -1684,8 +1683,10 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     options: PackagePolicyClientGetByIdsOptions = {}
   ): Promise<PackagePolicy[] | PartialPackagePolicy[]> {
     const logger = this.getLogger('getByIDs');
-    const savedObjectType = await getPackagePolicySavedObjectType();
-    const isSpacesEnabled = await isSpaceAwarenessEnabled();
+    const savedObjectType = await getPackagePolicySavedObjectType().catch(
+      rethrowPackagePolicyLookupError
+    );
+    const isSpacesEnabled = await isSpaceAwarenessEnabled().catch(rethrowPackagePolicyLookupError);
 
     logger.debug(
       () =>
@@ -1705,7 +1706,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           namespaces: isSpacesEnabled ? options.spaceIds : undefined,
         }))
       )
-      .catch(catchAndSetErrorStackTrace.withMessage('bulkGet of package policies failed'));
+      .catch(rethrowPackagePolicyLookupError);
 
     const packagePolicies = packagePolicySO.saved_objects
       .map((so): PartialPackagePolicy | null => {
@@ -1717,7 +1718,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
               packagePolicyId: so.id,
             });
           } else {
-            throw new FleetError(so.error.message);
+            return rethrowPackagePolicyLookupError(so.error);
           }
         }
 
