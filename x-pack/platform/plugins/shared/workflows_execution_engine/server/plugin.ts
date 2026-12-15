@@ -816,11 +816,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     workflowRunId,
                     spaceId
                   );
-                  if (!execution) {
-                    // A failed read also lands here; deleting the tasks would strand a waiting parent.
-                    throw new Error('Workflow execution not found.');
-                  }
-                  if (isTerminalStatus(execution.status)) {
+                  if (!execution || isTerminalStatus(execution.status)) {
                     await new WorkflowTaskManager(pluginsStart.taskManager).removeTasksForExecution(
                       workflowRunId,
                       { exceptTaskId: taskInstance.id }
