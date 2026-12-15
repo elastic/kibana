@@ -86,6 +86,7 @@ export const useTableGridModel = ({
 }: UseTableGridModelParams): TableGridModel<FieldRow> => {
   const { toasts } = getUnifiedDocViewerServices();
   const scrollTopRef = useRestorableRef('scrollTop', 0);
+  const scrollAnchorRef = useRestorableRef('scrollAnchor', undefined);
 
   const onToggleColumn = useMemo(() => {
     if (!onRemoveColumn || !onAddColumn || !columns) {
@@ -217,8 +218,21 @@ export const useTableGridModel = ({
         onChange: (scrollTop: number) => {
           scrollTopRef.current = scrollTop;
         },
+        initialAnchor: scrollAnchorRef.current,
+        onAnchorChange: (anchor) => {
+          scrollAnchorRef.current = anchor;
+        },
       },
     }),
-    [appearance, gridColumns, headerVisibility, id, leadingControlColumns, rows, scrollTopRef]
+    [
+      appearance,
+      gridColumns,
+      headerVisibility,
+      id,
+      leadingControlColumns,
+      rows,
+      scrollAnchorRef,
+      scrollTopRef,
+    ]
   );
 };

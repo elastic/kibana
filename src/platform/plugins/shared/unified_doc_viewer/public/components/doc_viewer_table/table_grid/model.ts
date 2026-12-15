@@ -73,9 +73,18 @@ export interface TableGridAppearance {
   header: 'underline' | 'shade';
 }
 
+/** The row at the top of the table's view, and how far the table is scrolled past its top. */
+export interface TableGridScrollAnchor {
+  rowId: TableGridRowId;
+  offset: number;
+}
+
+/** The legacy renderer restores a pixel position, the new one a row and the offset into it. */
 export interface TableGridScrollState {
   initialTop: number;
   onChange: (scrollTop: number) => void;
+  initialAnchor: TableGridScrollAnchor | undefined;
+  onAnchorChange: (anchor: TableGridScrollAnchor) => void;
 }
 
 export interface TableGridModel<TRow> {

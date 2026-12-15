@@ -12,10 +12,10 @@
  * `@kbn/discover-data-grid`, selected through the internal
  * `discover.kbnDataGridEnabled` feature flag.
  *
- * The new renderer is intentionally incomplete (no pin control or scroll
- * restoration yet), so this spec only covers what the foundation owns: grid
- * semantics, bounded virtualization, keyboard navigation to off-screen rows,
- * cell actions and details, and accessibility.
+ * The new renderer is intentionally incomplete (no pin control yet), so this spec
+ * only covers what the foundation owns: grid semantics, bounded virtualization,
+ * scroll restoration, keyboard navigation to off-screen rows, cell actions and
+ * details, and accessibility.
  *
  * These tests will be moved to the parallel datagrid tests when the feature flag is removed.
  */
@@ -37,6 +37,33 @@ const waitForFieldsGrid = async (page: ScoutPage) => {
   await expect(grid).toHaveAttribute('role', 'grid');
   await expect(grid.getByRole('gridcell', { name: /@timestamp/ })).toBeVisible();
   return grid;
+};
+
+// The field of the row at the top of the visible rows, just below the sticky header, or null until
+// that row is rendered.
+const getFieldAtTop = (grid: Locator): Promise<string | null> =>
+  grid.evaluate((element) => {
+    const [headerRowGroup, bodyRowGroup] = element.querySelectorAll('[role="rowgroup"]');
+    const lineBelowHeader = headerRowGroup.getBoundingClientRect().bottom + 1;
+    const rowAtTop = Array.from(bodyRowGroup.children).find((row) => {
+      const { top, bottom } = row.getBoundingClientRect();
+      return top <= lineBelowHeader && bottom > lineBelowHeader;
+    });
+    const valueTestSubj = rowAtTop
+      ?.querySelector('[data-test-subj^="tableDocViewRow-"][data-test-subj$="-value"]')
+      ?.getAttribute('data-test-subj');
+    return valueTestSubj?.slice('tableDocViewRow-'.length, -'-value'.length) ?? null;
+  });
+
+// Scrolls the fields table halfway and returns the field at its top, once the rows there render.
+const scrollHalfway = async (grid: Locator): Promise<string | null> => {
+  await grid.evaluate((element) => {
+    element.scrollTop = (element.scrollHeight - element.clientHeight) / 2;
+  });
+  await expect.poll(() => getFieldAtTop(grid)).not.toBeNull();
+  const fieldAtTop = await getFieldAtTop(grid);
+  expect(fieldAtTop).not.toBe('@timestamp');
+  return fieldAtTop;
 };
 
 // The value cell of a field, which the doc viewer marks with a test subject per field.
@@ -97,6 +124,22 @@ test.describe(
       expect(mountedRowCount).toBeGreaterThan(1);
       expect(mountedRowCount).toBeLessThan(logicalRowCount);
       expect(mountedRowCount).toBeLessThanOrEqual(maxMountedRowCount);
+    });
+
+    test('starts at the same field after switching to another Discover tab and back', async ({
+      page,
+      pageObjects,
+    }) => {
+      const { discover, unifiedTabs } = pageObjects;
+      const grid = await waitForFieldsGrid(page);
+      const fieldAtTop = await scrollHalfway(grid);
+
+      await discover.createNewTabAndSearch();
+      await unifiedTabs.selectTab(0);
+      await discover.waitUntilTabIsLoaded();
+
+      await expect(grid).toHaveAttribute('role', 'grid');
+      await expect.poll(() => getFieldAtTop(grid)).toBe(fieldAtTop);
     });
 
     test('moves focus to the off-screen last row with Ctrl+End', async ({ page }) => {
