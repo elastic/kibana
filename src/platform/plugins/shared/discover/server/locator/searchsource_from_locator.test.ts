@@ -14,7 +14,7 @@ import type { ISearchStartSearchSource, SearchSource, TimeRange } from '@kbn/dat
 import type { Filter } from '@kbn/es-query';
 import { createSearchSourceMock } from '@kbn/data-plugin/common/search/search_source/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/server/mocks';
-import type { DataView, DataViewsService } from '@kbn/data-views-plugin/common';
+import type { DataView, DataViewSpec, DataViewsService } from '@kbn/data-views-plugin/common';
 import { createStubDataView } from '@kbn/data-views-plugin/common/stubs';
 import type { SavedSearchAttributes } from '@kbn/saved-search-plugin/common';
 import type { DiscoverSessionTabAttributes } from '@kbn/saved-search-plugin/server';
@@ -64,7 +64,7 @@ let searchSourceStart: ISearchStartSearchSource;
 let mockServices: Services;
 let mockSavedSearch: SavedObject<SavedSearchAttributes>;
 let mockDataView: DataView;
-let dataViewsService: jest.Mocked<Pick<DataViewsService, 'get'>>;
+let dataViewsService: jest.Mocked<Pick<DataViewsService, 'get' | 'create'>>;
 
 // mock search source belonging to the saved search
 let mockSearchSource: SearchSource;
@@ -79,7 +79,7 @@ beforeAll(async () => {
   uiSettingsClient = coreMock.createStart().uiSettings.asScopedToClient(soClient);
   searchSourceStart = await dataStartMock.search.searchSource.asScoped(request);
 
-  dataViewsService = { get: jest.fn() };
+  dataViewsService = { get: jest.fn(), create: jest.fn() };
 
   mockServices = {
     searchSourceStart,
@@ -110,15 +110,23 @@ beforeEach(() => {
   mockSearchSource = createSearchSourceMock();
   mockSearchSource.setField('index', mockDataView);
   dataViewsService.get.mockReset();
+  dataViewsService.create.mockReset();
 
-  // like the real one, the index is loaded from its id (the data views that are not mocked are ignored)
-  searchSourceStart.create = jest.fn().mockImplementation(async (fields?: { index?: string }) => {
-    const dataView = fields?.index ? await dataViewsService.get(fields.index) : undefined;
-    if (dataView) {
-      mockSearchSource.setField('index', dataView);
-    }
-    return mockSearchSource;
-  });
+  // like the real one, the index is loaded from its id, or created from its spec (the data views that are not
+  // mocked are ignored)
+  searchSourceStart.create = jest
+    .fn()
+    .mockImplementation(async (fields?: { index?: string | DataViewSpec }) => {
+      const index = fields?.index;
+      const dataView =
+        typeof index === 'string'
+          ? await dataViewsService.get(index)
+          : index && (await dataViewsService.create(index));
+      if (dataView) {
+        mockSearchSource.setField('index', dataView);
+      }
+      return mockSearchSource;
+    });
 
   const uiSettingsGet = uiSettingsClient.get;
   uiSettingsClient.get = jest.fn().mockImplementation((key: string) => {
@@ -815,5 +823,228 @@ describe('fields', () => {
     expect(searchSource.getSerializedFields().fields).toEqual([
       { field: '*', include_unmapped: true },
     ]);
+  });
+});
+
+describe('ad hoc data view (dataViewSpec)', () => {
+  const dataViewSpec = {
+    id: 'ad-hoc-data-view',
+    title: 'logs-*',
+    name: 'logs',
+    timeFieldName: '@timestamp',
+  };
+  let adHocDataView: DataView;
+
+  beforeEach(() => {
+    adHocDataView = createStubDataView({ spec: dataViewSpec });
+    dataViewsService.create.mockResolvedValue(adHocDataView);
+  });
+
+  test('creates the data view from the spec and uses it', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({
+      dataViewSpec,
+      columns: ['message'],
+      timeRange: { from: 'now-15m', to: 'now' },
+    });
+
+    expect(dataViewsService.create).toHaveBeenCalledTimes(1);
+    expect(dataViewsService.create).toHaveBeenCalledWith(dataViewSpec);
+    expect(dataViewsService.get).not.toHaveBeenCalled();
+
+    expect(searchSource.getField('index')).toBe(adHocDataView);
+    expect(searchSource.getSerializedFields().fields).toEqual([
+      { field: '@timestamp', include_unmapped: true },
+      { field: 'message', include_unmapped: true },
+    ]);
+    expect(searchSource.getSerializedFields().filter).toEqual([
+      expect.objectContaining({ meta: expect.objectContaining({ field: '@timestamp' }) }),
+    ]);
+  });
+
+  test('replaces the data view of the saved search, which is not loaded', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({ savedSearchId: mockSavedSearchId, dataViewSpec });
+
+    expect(searchSource.getField('index')).toBe(adHocDataView);
+    expect(dataViewsService.get).not.toHaveBeenCalled();
+  });
+
+  test('its filters replace the ones of the saved search', async () => {
+    mockSearchSource.setField('filter', {
+      meta: { index: 'logstash-*' },
+      query: { term: { host: 'elastic.co' } },
+    });
+
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({
+      savedSearchId: mockSavedSearchId,
+      dataViewSpec,
+      filters: [],
+    });
+
+    expect(searchSource.getSerializedFields().filter).toBeUndefined();
+  });
+
+  test('throws if it is used together with a data view id', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    await expect(provider({ dataViewId: 'data-view-id', dataViewSpec })).rejects.toThrow(
+      '"dataViewId" and "dataViewSpec" can not be used together'
+    );
+    expect(dataViewsService.create).not.toHaveBeenCalled();
+    expect(dataViewsService.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('tabs of the Discover session', () => {
+  beforeEach(() => {
+    const [firstTab] = defaultSavedSearch.attributes.tabs;
+    mockSavedSearch = {
+      ...defaultSavedSearch,
+      attributes: {
+        ...defaultSavedSearch.attributes,
+        tabs: [
+          firstTab,
+          {
+            ...firstTab,
+            id: 'tab-2',
+            label: 'Tab 2',
+            attributes: { ...firstTab.attributes, columns: ['bytes', 'host'] },
+          },
+        ],
+      },
+    };
+  });
+
+  const toFields = (columns: string[]) =>
+    columns.map((field) => ({ field, include_unmapped: true }));
+
+  test('uses the first tab by default', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({ savedSearchId: mockSavedSearchId });
+
+    expect(searchSource.getSerializedFields().fields).toEqual(
+      toFields(['timestamp', 'response', 'url', 'clientip', 'machine.os', 'tags'])
+    );
+  });
+
+  test('uses the tab of the locator params', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({ savedSearchId: mockSavedSearchId, tab: { id: 'tab-2' } });
+
+    expect(searchSource.getSerializedFields().fields).toEqual(
+      toFields(['timestamp', 'bytes', 'host'])
+    );
+  });
+
+  test.each([
+    ['a tab that the session does not have', 'unsaved-tab'],
+    ['a new tab', 'new'],
+  ])('uses the first tab for %s', async (_description, tabId) => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({ savedSearchId: mockSavedSearchId, tab: { id: tabId } });
+
+    expect(searchSource.getSerializedFields().fields).toEqual(
+      toFields(['timestamp', 'response', 'url', 'clientip', 'machine.os', 'tags'])
+    );
+  });
+
+  test('the columns of the locator params take precedence over the ones of the tab', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({
+      savedSearchId: mockSavedSearchId,
+      tab: { id: 'tab-2' },
+      columns: ['url'],
+    });
+
+    expect(searchSource.getSerializedFields().fields).toEqual(toFields(['timestamp', 'url']));
+  });
+  describe('with tabs that need other handling', () => {
+    const [firstTab] = defaultSavedSearch.attributes.tabs;
+    const createTab = (id: string, attributes: Record<string, unknown> = {}) => ({
+      ...firstTab,
+      id,
+      label: `Tab ${id}`,
+      attributes: { ...firstTab.attributes, columns: ['bytes', 'host'], ...attributes },
+    });
+    const setTabs = (tabs: Array<typeof firstTab>) => {
+      mockSavedSearch = {
+        ...defaultSavedSearch,
+        attributes: { ...defaultSavedSearch.attributes, tabs },
+      };
+    };
+    const firstTabFields = toFields([
+      'timestamp',
+      'response',
+      'url',
+      'clientip',
+      'machine.os',
+      'tags',
+    ]);
+
+    test('uses the first tab, and not a saved tab that has the id of a new tab', async () => {
+      setTabs([firstTab, createTab('new')]);
+
+      const provider = searchSourceFromLocatorFactory(mockServices);
+      const searchSource = await provider({ savedSearchId: mockSavedSearchId, tab: { id: 'new' } });
+
+      expect(searchSource.getSerializedFields().fields).toEqual(firstTabFields);
+    });
+
+    test.each([
+      ['an id that is a number', { id: 5 }],
+      ['an id that is an object', { id: { value: 'tab-2' } }],
+      ['an id that is null', { id: null }],
+      ['a value that is a string', 'tab-2'],
+      ['a value that is null', null],
+      ['a value that is an array', ['tab-2']],
+    ])('throws for a tab with %s, instead of exporting the first tab', async (_d, tab) => {
+      const provider = searchSourceFromLocatorFactory(mockServices);
+      await expect(
+        provider({ savedSearchId: mockSavedSearchId, tab: tab as unknown as { id: string } })
+      ).rejects.toThrow('"tab" must be an object with an "id" string');
+    });
+
+    test('uses the first tab for a tab without an id', async () => {
+      const provider = searchSourceFromLocatorFactory(mockServices);
+      const searchSource = await provider({
+        savedSearchId: mockSavedSearchId,
+        tab: { label: 'Untitled' } as unknown as { id: string },
+      });
+
+      expect(searchSource.getSerializedFields().fields).toEqual(firstTabFields);
+    });
+
+    describe('ES|QL tabs, that need their query in the locator params', () => {
+      const message = 'can only be exported with its query in the locator params';
+
+      test('throws if the tab of the locator params is an ES|QL tab', async () => {
+        setTabs([firstTab, createTab('tab-esql', { isTextBasedQuery: true })]);
+
+        const provider = searchSourceFromLocatorFactory(mockServices);
+        await expect(
+          provider({ savedSearchId: mockSavedSearchId, tab: { id: 'tab-esql' } })
+        ).rejects.toThrow(message);
+      });
+
+      test('throws if the first tab is an ES|QL tab, and there is no tab in the locator params', async () => {
+        setTabs([createTab('tab-esql', { isTextBasedQuery: true }), createTab('tab-2')]);
+
+        const provider = searchSourceFromLocatorFactory(mockServices);
+        await expect(provider({ savedSearchId: mockSavedSearchId })).rejects.toThrow(message);
+      });
+
+      test('exports another tab of a session that has an ES|QL tab', async () => {
+        setTabs([firstTab, createTab('tab-esql', { isTextBasedQuery: true })]);
+
+        const provider = searchSourceFromLocatorFactory(mockServices);
+        const searchSource = await provider({
+          savedSearchId: mockSavedSearchId,
+          tab: { id: firstTab.id },
+        });
+
+        expect(searchSource.getSerializedFields().fields).toEqual(firstTabFields);
+      });
+    });
   });
 });

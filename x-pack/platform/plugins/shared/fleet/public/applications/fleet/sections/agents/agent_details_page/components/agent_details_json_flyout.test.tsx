@@ -30,12 +30,21 @@ describe('AgentDetailsJsonFlyout', () => {
 
   beforeEach(() => {
     mockUseStartServices.mockReturnValue({
-      docLinks: { links: { fleet: { troubleshooting: 'https://elastic.co' } } },
+      docLinks: {
+        links: {
+          fleet: {
+            troubleshooting: 'https://elastic.co',
+            edotCollectorTroubleshooting: 'https://elastic.co/edot',
+          },
+        },
+      },
     });
   });
 
-  const renderComponent = () => {
-    return renderWithI18n(<AgentDetailsJsonFlyout agent={agent} onClose={jest.fn()} />);
+  const renderComponent = (overrides: Partial<Agent> = {}) => {
+    return renderWithI18n(
+      <AgentDetailsJsonFlyout agent={{ ...agent, ...overrides }} onClose={jest.fn()} />
+    );
   };
 
   it('renders a title with the agent id if host name is not defined', () => {
@@ -51,6 +60,40 @@ describe('AgentDetailsJsonFlyout', () => {
     };
     const result = renderComponent();
     expect(result.getByText("'456' agent details")).toBeInTheDocument();
+  });
+
+  it('renders collector wording for an OpAMP collector', () => {
+    const result = renderComponent({
+      type: 'OPAMP',
+      local_metadata: { host: { hostname: '456' } },
+    });
+    expect(result.getByText("'456' collector details")).toBeInTheDocument();
+    expect(result.queryByText(/agent details/)).not.toBeInTheDocument();
+    expect(result.getByText(/raw collector data tracked by Fleet/)).toBeInTheDocument();
+    expect(result.getByText(/troubleshooting the OpenTelemetry collector/)).toBeInTheDocument();
+    expect(result.queryByText(/Elastic Agent/)).not.toBeInTheDocument();
+    expect(result.getByRole('link')).toHaveAttribute('href', 'https://elastic.co/edot');
+  });
+
+  it('renders agent wording for a regular agent', () => {
+    const result = renderComponent({ local_metadata: { host: { hostname: '456' } } });
+    expect(result.getByText("'456' agent details")).toBeInTheDocument();
+    expect(result.getByText(/raw agent data tracked by Fleet/)).toBeInTheDocument();
+    expect(result.getByText(/troubleshooting Elastic Agent/)).toBeInTheDocument();
+    expect(result.getByRole('link')).toHaveAttribute('href', 'https://elastic.co');
+  });
+
+  it.each([
+    ['PERMANENT', 'agent'],
+    ['OPAMP', 'collector'],
+  ] as const)('downloads a %s as <name>-%s-details.json', (type, kind) => {
+    const result = renderComponent({ type, local_metadata: { host: { hostname: '456' } } });
+    const anchorMocked = { href: '', click: jest.fn(), download: '' } as any;
+    jest.spyOn(document, 'createElement').mockReturnValueOnce(anchorMocked);
+
+    result.getByRole('button', { name: 'Download JSON' }).click();
+    expect(anchorMocked.download).toBe(`456-${kind}-details.json`);
+    expect(anchorMocked.click).toHaveBeenCalled();
   });
 
   it('does not add a link to the page after clicking Download', () => {

@@ -1,0 +1,296 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { render, screen } from '@testing-library/react';
+import { I18nProvider } from '@kbn/i18n-react';
+import React from 'react';
+import { MAX_TYPES_PER_GROUP } from '../constants';
+import type { DiscoveryLayout, DiscoveryNode, RenderedNode } from '../types';
+import type { DiscoveryGraphNotice } from './discovery_graph_notices';
+import { DiscoveryGraphBody } from './discovery_graph_body';
+
+const mockGoToFocus = jest.fn();
+const mockFocusUp = jest.fn();
+const mockUseDiscoveryFocus = jest.fn();
+const mockUseDiscoveryKiNodes = jest.fn();
+const mockDiscoveryGraphCanvas = jest.fn(
+  ({
+    isLoading,
+    canFocusUp,
+    notices,
+    renderedNodes,
+  }: {
+    isLoading: boolean;
+    canFocusUp: boolean;
+    onFocusChange: (focus: string | undefined) => void;
+    onFocusUp: () => void;
+    notices: React.ReactNode;
+    renderedNodes: readonly RenderedNode[];
+  }) => (
+    <div
+      data-test-subj="mockDiscoveryGraphCanvas"
+      data-loading={isLoading ? 'true' : 'false'}
+      data-can-focus-up={canFocusUp ? 'true' : 'false'}
+      data-rendered-count={renderedNodes.length}
+    >
+      <div data-test-subj="mockCanvasNotices">{notices}</div>
+    </div>
+  )
+);
+const mockDiscoveryBreadcrumbs = jest.fn(
+  ({
+    layout,
+    focus,
+  }: {
+    layout: DiscoveryLayout;
+    focus: string | undefined;
+    onFocusChange: (focus: string | undefined) => void;
+  }) => (
+    <div
+      data-test-subj="mockDiscoveryBreadcrumbs"
+      data-node-count={layout.nodes.length}
+      data-focus={focus ?? ''}
+    />
+  )
+);
+
+jest.mock('../graph/canvas/graph_canvas', () => ({
+  DiscoveryGraphCanvas: (props: {
+    isLoading: boolean;
+    canFocusUp: boolean;
+    onFocusChange: (focus: string | undefined) => void;
+    onFocusUp: () => void;
+    notices: React.ReactNode;
+    renderedNodes: readonly RenderedNode[];
+  }) => mockDiscoveryGraphCanvas(props),
+}));
+
+jest.mock('./discovery_breadcrumbs', () => ({
+  DiscoveryBreadcrumbs: (props: {
+    layout: DiscoveryLayout;
+    focus: string | undefined;
+    onFocusChange: (focus: string | undefined) => void;
+  }) => mockDiscoveryBreadcrumbs(props),
+}));
+
+const mockDiscoveryGraphNotices = jest.fn(({ notices }: { notices: readonly { id: string }[] }) => (
+  <span data-test-subj="mockDiscoveryGraphNotices">{notices.map((n) => n.id).join(',')}</span>
+));
+
+jest.mock('./discovery_graph_notices', () => ({
+  DiscoveryGraphNotices: (props: { notices: readonly { id: string }[] }) =>
+    mockDiscoveryGraphNotices(props),
+}));
+
+jest.mock('./use_discovery_focus', () => ({
+  useDiscoveryFocus: (...args: Parameters<typeof mockUseDiscoveryFocus>) =>
+    mockUseDiscoveryFocus(...args),
+}));
+
+jest.mock('./use_discovery_ki_nodes', () => ({
+  useDiscoveryKiNodes: (...args: Parameters<typeof mockUseDiscoveryKiNodes>) =>
+    mockUseDiscoveryKiNodes(...args),
+}));
+
+const typeNode: DiscoveryNode = {
+  id: 'type:playbook',
+  level: 'type',
+  key: 'playbook',
+  label: 'Playbook',
+  count: 2,
+  parentId: 'group:facts',
+  cx: 100,
+  cy: 200,
+  r: 50,
+};
+
+const layout: DiscoveryLayout = {
+  nodes: [typeNode],
+  byId: new Map([[typeNode.id, typeNode]]),
+};
+
+const groupNode = (id: string): DiscoveryNode => ({
+  id,
+  level: 'group',
+  key: id,
+  label: id,
+  cx: 0,
+  cy: 0,
+  r: 100,
+});
+
+const typeNodesOf = (group: DiscoveryNode, count: number): DiscoveryNode[] =>
+  Array.from({ length: count }, (_, index) => ({
+    ...typeNode,
+    id: `${group.id}:type-${index}`,
+    parentId: group.id,
+  }));
+
+const cappedGroup = groupNode('group:capped');
+const fittingGroup = groupNode('group:fitting');
+const cappedTypeNodes = typeNodesOf(cappedGroup, MAX_TYPES_PER_GROUP);
+const [cappedTypeNode] = cappedTypeNodes;
+const groupsNodes = [
+  cappedGroup,
+  fittingGroup,
+  ...cappedTypeNodes,
+  ...typeNodesOf(fittingGroup, 1),
+];
+
+const groupsLayout: DiscoveryLayout = {
+  nodes: groupsNodes,
+  byId: new Map(groupsNodes.map((node) => [node.id, node])),
+};
+
+const emptyKiHookResult = {
+  kiNodes: [],
+  isPending: false,
+  notices: [] as DiscoveryGraphNotice[],
+};
+
+const renderBody = (
+  notices?: readonly DiscoveryGraphNotice[],
+  bodyLayout: DiscoveryLayout = layout
+) =>
+  render(
+    <I18nProvider>
+      <DiscoveryGraphBody aiIndexId="sample-ki" layout={bodyLayout} notices={notices} />
+    </I18nProvider>
+  );
+
+describe('DiscoveryGraphBody', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('passes isLoading and merged notices to the canvas', () => {
+    mockUseDiscoveryFocus.mockReturnValue({
+      focus: typeNode.id,
+      goToFocus: mockGoToFocus,
+      focusUp: mockFocusUp,
+    });
+    mockUseDiscoveryKiNodes.mockReturnValue({
+      kiNodes: [],
+      isPending: true,
+      notices: [
+        {
+          id: 'kiListError',
+          severity: 'danger',
+          'data-test-subj': 'contextDiscoveryGraphKiListError',
+          title: 'err',
+        },
+        {
+          id: 'kiListCap',
+          severity: 'warning',
+          'data-test-subj': 'contextDiscoveryGraphKiListCap',
+          title: 'cap',
+        },
+      ],
+    });
+
+    renderBody();
+
+    const canvas = screen.getByTestId('mockDiscoveryGraphCanvas');
+    expect(canvas).toHaveAttribute('data-loading', 'true');
+    expect(screen.getByTestId('mockDiscoveryGraphNotices')).toHaveTextContent(
+      'kiListError,kiListCap'
+    );
+    expect(mockUseDiscoveryKiNodes).toHaveBeenCalledWith('sample-ki', layout, typeNode.id);
+  });
+
+  it('merges prop notices before ki hook notices', () => {
+    mockUseDiscoveryFocus.mockReturnValue({
+      focus: undefined,
+      goToFocus: mockGoToFocus,
+      focusUp: mockFocusUp,
+    });
+    mockUseDiscoveryKiNodes.mockReturnValue({
+      ...emptyKiHookResult,
+      notices: [
+        {
+          id: 'kiListError',
+          severity: 'danger',
+          'data-test-subj': 'contextDiscoveryGraphKiListError',
+          title: 'err',
+        },
+        {
+          id: 'kiListCap',
+          severity: 'warning',
+          'data-test-subj': 'contextDiscoveryGraphKiListCap',
+          title: 'cap',
+        },
+      ],
+    });
+
+    const typesTruncatedNotice: DiscoveryGraphNotice = {
+      id: 'typesTruncated',
+      severity: 'warning',
+      'data-test-subj': 'contextDiscoveryGraphTypeCountsTruncated',
+      title: 'truncated',
+    };
+
+    renderBody([typesTruncatedNotice]);
+
+    expect(screen.getByTestId('mockDiscoveryGraphNotices')).toHaveTextContent(
+      'typesTruncated,kiListError,kiListCap'
+    );
+  });
+
+  describe('types capped notice', () => {
+    const renderWithFocus = (focus: string | undefined) => {
+      mockUseDiscoveryFocus.mockReturnValue({
+        focus,
+        goToFocus: mockGoToFocus,
+        focusUp: mockFocusUp,
+      });
+      mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+      renderBody(undefined, groupsLayout);
+    };
+
+    it('is hidden when nothing is focused', () => {
+      renderWithFocus(undefined);
+      expect(screen.getByTestId('mockDiscoveryGraphNotices')).toBeEmptyDOMElement();
+    });
+
+    it('is shown when a group with hidden types is focused', () => {
+      renderWithFocus(cappedGroup.id);
+      expect(screen.getByTestId('mockDiscoveryGraphNotices')).toHaveTextContent('typesCapped');
+    });
+
+    it('is shown when a type inside that group is focused', () => {
+      renderWithFocus(cappedTypeNode.id);
+      expect(screen.getByTestId('mockDiscoveryGraphNotices')).toHaveTextContent('typesCapped');
+    });
+
+    it('is hidden when the focused group has no hidden types', () => {
+      renderWithFocus(fittingGroup.id);
+      expect(screen.getByTestId('mockDiscoveryGraphNotices')).toBeEmptyDOMElement();
+    });
+  });
+
+  it.each([
+    { focus: typeNode.id, expectedCanFocusUp: 'true' },
+    { focus: undefined, expectedCanFocusUp: 'false' },
+  ])(
+    'passes canFocusUp=$expectedCanFocusUp when focus is $focus',
+    ({ focus, expectedCanFocusUp }) => {
+      mockUseDiscoveryFocus.mockReturnValue({
+        focus,
+        goToFocus: mockGoToFocus,
+        focusUp: mockFocusUp,
+      });
+      mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+      renderBody();
+
+      expect(screen.getByTestId('mockDiscoveryGraphCanvas')).toHaveAttribute(
+        'data-can-focus-up',
+        expectedCanFocusUp
+      );
+    }
+  );
+});

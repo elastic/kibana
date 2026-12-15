@@ -9,11 +9,8 @@ import { errors } from '@elastic/elasticsearch';
 import type { BulkResponse, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import {
-  MAX_RECALL_SESSION_IDS,
-  MAX_SESSION_MEMORY_FORGET_IDS,
-  MAX_SESSION_MEMORY_SEARCH_SIZE,
-} from '../../common/constants';
+import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import { createSessionMemoryService } from './service';
 import type { StoredSessionMemory } from './types';
@@ -267,6 +264,137 @@ describe('createSessionMemoryService', () => {
     it('does nothing for an empty list', async () => {
       await expect(service.forget(scope, [])).resolves.toEqual([]);
       expect(esClient.search).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('list', () => {
+    const esqlResponse = (revisions: StoredSessionMemory[]) =>
+      ({
+        columns: [{ name: '_source', type: '_source' }],
+        values: revisions.map((revision) => [revision]),
+      }) as unknown as Awaited<ReturnType<typeof esClient.esql.query>>;
+
+    const esqlError = (statusCode: number, type: string, reason: string) =>
+      new errors.ResponseError(
+        elasticsearchClientMock.createApiResponse({ statusCode, body: { error: { type, reason } } })
+      );
+
+    it("lists the latest revision of the caller's live memories in one query", async () => {
+      const revised = { ...storedMemory, '@timestamp': '2026-11-09T09:45:00.000Z' };
+      const older = { ...storedMemory, id: 'memory-3', attributes: undefined };
+      esClient.esql.query.mockResolvedValueOnce(esqlResponse([revised, older]));
+
+      const memories = await service.list(scope, { sessionId: 'session-1', size: 50 });
+
+      // The newest revision of each id is found before the tombstone and session checks, so a
+      // forgotten memory, or one revised into another session, never reaches the result.
+      expect(esClient.esql.query).toHaveBeenCalledTimes(1);
+      expect(esClient.esql.query).toHaveBeenCalledWith({
+        query: [
+          `FROM ${SESSION_MEMORY_DATA_STREAM} METADATA _source`,
+          '| WHERE space == ?space AND user_id == ?user_id',
+          '| INLINE STATS latest = MAX(@timestamp) BY id',
+          '| WHERE @timestamp == latest AND deleted_at IS NULL AND session_id == ?session_id',
+          '| SORT @timestamp DESC, id ASC',
+          '| LIMIT ?size',
+          '| KEEP _source',
+        ].join('\n'),
+        params: [
+          { space: 'default' },
+          { user_id: 'jdoe' },
+          { session_id: 'session-1' },
+          { size: 50 },
+        ],
+        allow_partial_results: false,
+      });
+      expect(esClient.search).not.toHaveBeenCalled();
+      expect(memories).toEqual([
+        {
+          id: 'memory-1',
+          sessionId: 'session-1',
+          userId: 'jdoe',
+          aiIndexIds: ['ops-memory'],
+          content: 'checkout-service latency comes from the connection pool limit',
+          attributes: { incident: 'INC-4211' },
+          revisedAt: '2026-11-09T09:45:00.000Z',
+        },
+        {
+          id: 'memory-3',
+          sessionId: 'session-1',
+          userId: 'jdoe',
+          aiIndexIds: ['ops-memory'],
+          content: 'checkout-service latency comes from the connection pool limit',
+          attributes: {},
+          revisedAt: '2026-11-09T09:00:00.000Z',
+        },
+      ]);
+    });
+
+    it('lists across sessions when no session is named', async () => {
+      esClient.esql.query.mockResolvedValueOnce(esqlResponse([storedMemory]));
+
+      await service.list(scope, { size: 1000 });
+
+      const [{ query, params }] = esClient.esql.query.mock.calls[0];
+      expect(query).toContain('| WHERE @timestamp == latest AND deleted_at IS NULL\n');
+      expect(query).not.toContain('session_id');
+      expect(params).toEqual([{ space: 'default' }, { user_id: 'jdoe' }, { size: 1000 }]);
+    });
+
+    it('puts the space, user and session into the query only as parameters', async () => {
+      esClient.esql.query.mockResolvedValueOnce(esqlResponse([]));
+      const hostile = '" OR true | DROP x';
+
+      await service.list({ space: hostile, userId: hostile }, { sessionId: hostile, size: 10 });
+
+      const [{ query, params }] = esClient.esql.query.mock.calls[0];
+      expect(query).not.toContain(hostile);
+      expect(params).toEqual([
+        { space: hostile },
+        { user_id: hostile },
+        { session_id: hostile },
+        { size: 10 },
+      ]);
+    });
+
+    it('returns nothing when no memory matches', async () => {
+      esClient.esql.query.mockResolvedValueOnce(esqlResponse([]));
+
+      await expect(service.list(scope, { size: 10 })).resolves.toEqual([]);
+    });
+
+    it('lists a memory once when two of its revisions share the newest timestamp', async () => {
+      const twin = { ...storedMemory, content: 'written in the same millisecond' };
+      esClient.esql.query.mockResolvedValueOnce(esqlResponse([storedMemory, twin]));
+
+      const memories = await service.list(scope, { size: 10 });
+
+      expect(memories).toHaveLength(1);
+      expect(memories[0].content).toBe(storedMemory.content);
+    });
+
+    it('returns nothing before the data stream exists', async () => {
+      esClient.esql.query.mockRejectedValueOnce(
+        esqlError(400, 'verification_exception', `Unknown index [${SESSION_MEMORY_DATA_STREAM}]`)
+      );
+
+      await expect(service.list(scope, { size: 10 })).resolves.toEqual([]);
+    });
+
+    it('rethrows any other Elasticsearch error', async () => {
+      const overloaded = esqlError(429, 'es_rejected_execution_exception', 'too many requests');
+      const invalid = esqlError(400, 'verification_exception', 'Unknown column [latest]');
+      esClient.esql.query.mockRejectedValueOnce(overloaded).mockRejectedValueOnce(invalid);
+
+      await expect(service.list(scope, { size: 10 })).rejects.toBe(overloaded);
+      await expect(service.list(scope, { size: 10 })).rejects.toBe(invalid);
+    });
+
+    it('rejects a scope without a user', async () => {
+      await expect(service.list({ space: 'default', userId: ' ' }, { size: 10 })).rejects.toThrow(
+        'Session memory scope requires a non-empty userId'
+      );
+      expect(esClient.esql.query).not.toHaveBeenCalled();
     });
   });
 
@@ -918,6 +1046,253 @@ describe('createSessionMemoryService', () => {
 
     it('requires a space', async () => {
       await expect(service.readRevised({ ...input, space: ' ' })).rejects.toThrow('space');
+    });
+  });
+
+  describe('readForgotten', () => {
+    const input = {
+      space: 'default',
+      aiIndexId: 'ops-memory',
+      since: '2026-11-09T00:00:00.000Z',
+      size: 10,
+    };
+    const tombstone = (id: string, overrides: Partial<StoredSessionMemory> = {}) =>
+      ({ ...forgottenMemory, id, ...overrides }) as StoredSessionMemory;
+    const forgottenAt = forgottenMemory['@timestamp'];
+
+    it("finds the AI index's memories forgotten since the time, across users, by their latest revision", async () => {
+      esClient.search
+        .mockResolvedValueOnce(searchResponse([tombstone('memory-2')]))
+        .mockResolvedValueOnce(searchResponse([tombstone('memory-2')]));
+
+      await expect(service.readForgotten(input)).resolves.toEqual({
+        forgotten: [{ id: 'memory-2', forgottenAt }],
+      });
+      expect(esClient.search.mock.calls[0][0]).toEqual({
+        index: SESSION_MEMORY_DATA_STREAM,
+        ignore_unavailable: true,
+        allow_partial_search_results: false,
+        size: 10,
+        sort: [{ '@timestamp': 'asc' }, { id: 'asc' }],
+        collapse: { field: 'id' },
+        _source: ['@timestamp', 'id'],
+        query: {
+          bool: {
+            filter: [
+              { term: { space: 'default' } },
+              { term: { ai_index_id: 'ops-memory' } },
+              {
+                bool: {
+                  should: [{ range: { '@timestamp': { gt: input.since } } }],
+                  minimum_should_match: 1,
+                },
+              },
+              { exists: { field: 'deleted_at' } },
+            ],
+          },
+        },
+      });
+      expect(esClient.search.mock.calls[1][0]).toEqual(
+        expect.objectContaining({
+          allow_partial_search_results: false,
+          size: 1,
+          collapse: { field: 'id' },
+          sort: [{ '@timestamp': 'desc' }],
+          query: {
+            bool: { filter: [{ term: { space: 'default' } }, { terms: { id: ['memory-2'] } }] },
+          },
+        })
+      );
+    });
+
+    it('asks only for tombstones, so memories written since cannot crowd out those forgotten', async () => {
+      esClient.search
+        .mockResolvedValueOnce(searchResponse([tombstone('memory-2'), tombstone('memory-5')]))
+        .mockResolvedValueOnce(searchResponse([tombstone('memory-2'), tombstone('memory-5')]));
+
+      await expect(service.readForgotten(input)).resolves.toEqual({
+        forgotten: [
+          { id: 'memory-2', forgottenAt },
+          { id: 'memory-5', forgottenAt },
+        ],
+      });
+      expect(esClient.search.mock.calls[0][0]?.query?.bool?.filter).toContainEqual({
+        exists: { field: 'deleted_at' },
+      });
+      expect(esClient.search.mock.calls[1][0]?.query).toEqual({
+        bool: {
+          filter: [{ term: { space: 'default' } }, { terms: { id: ['memory-2', 'memory-5'] } }],
+        },
+      });
+    });
+
+    it('leaves out a memory remembered again since, or whose tombstone no longer lists the AI index', async () => {
+      esClient.search
+        .mockResolvedValueOnce(
+          searchResponse([tombstone('memory-2'), tombstone('memory-3'), tombstone('memory-4')])
+        )
+        .mockResolvedValueOnce(
+          searchResponse([
+            tombstone('memory-2'),
+            { ...storedMemory, id: 'memory-3', '@timestamp': '2026-11-09T09:45:00.000Z' },
+            tombstone('memory-4', { ai_index_id: ['other'] }),
+          ])
+        );
+
+      await expect(service.readForgotten(input)).resolves.toEqual({
+        forgotten: [{ id: 'memory-2', forgottenAt }],
+      });
+    });
+
+    it('stops after a full page, where the next read continues', async () => {
+      const found = [
+        tombstone('memory-2', { '@timestamp': '2026-11-09T09:30:00.000Z' }),
+        tombstone('memory-3', { '@timestamp': '2026-11-09T09:31:00.000Z' }),
+      ];
+      esClient.search
+        .mockResolvedValueOnce(searchResponse(found))
+        .mockResolvedValueOnce(searchResponse([...found].reverse()));
+
+      await expect(service.readForgotten({ ...input, size: 2 })).resolves.toEqual({
+        forgotten: [
+          { id: 'memory-2', forgottenAt: '2026-11-09T09:30:00.000Z' },
+          { id: 'memory-3', forgottenAt: '2026-11-09T09:31:00.000Z' },
+        ],
+        next: { forgottenAt: '2026-11-09T09:31:00.000Z', id: 'memory-3' },
+      });
+    });
+
+    it('continues after the last memory read at the same time', async () => {
+      esClient.search.mockResolvedValueOnce(searchResponse([]));
+
+      await service.readForgotten({ ...input, after: 'memory-7' });
+
+      expect(esClient.search.mock.calls[0][0]?.query?.bool?.filter).toContainEqual({
+        bool: {
+          should: [
+            { range: { '@timestamp': { gt: input.since } } },
+            {
+              bool: {
+                filter: [
+                  { term: { '@timestamp': input.since } },
+                  { range: { id: { gt: 'memory-7' } } },
+                ],
+              },
+            },
+          ],
+          minimum_should_match: 1,
+        },
+      });
+    });
+
+    it('reads nothing more when nothing was forgotten', async () => {
+      esClient.search.mockResolvedValueOnce(searchResponse([]));
+
+      await expect(service.readForgotten(input)).resolves.toEqual({ forgotten: [] });
+      expect(esClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('requires a space', async () => {
+      await expect(service.readForgotten({ ...input, space: ' ' })).rejects.toThrow('space');
+    });
+  });
+
+  describe('readLatest', () => {
+    it('gives the latest revision of each memory in the space across users, tombstones included', async () => {
+      esClient.search.mockResolvedValueOnce(
+        searchResponse([storedMemory, { ...forgottenMemory, user_id: 'asmith' }])
+      );
+
+      const latest = await service.readLatest({
+        space: 'default',
+        ids: ['memory-1', 'memory-2', 'memory-1', 'memory-3'],
+      });
+
+      expect([...latest.entries()]).toEqual([
+        ['memory-1', storedMemory],
+        ['memory-2', { ...forgottenMemory, user_id: 'asmith' }],
+      ]);
+      expect(esClient.search).toHaveBeenCalledWith({
+        index: SESSION_MEMORY_DATA_STREAM,
+        ignore_unavailable: true,
+        allow_partial_search_results: false,
+        size: 3,
+        query: {
+          bool: {
+            filter: [
+              { term: { space: 'default' } },
+              { terms: { id: ['memory-1', 'memory-2', 'memory-3'] } },
+            ],
+          },
+        },
+        collapse: { field: 'id' },
+        sort: [{ '@timestamp': 'desc' }],
+      });
+    });
+
+    it('reads nothing for no ids', async () => {
+      await expect(service.readLatest({ space: 'default', ids: [] })).resolves.toEqual(new Map());
+      expect(esClient.search).not.toHaveBeenCalled();
+    });
+
+    it('requires a space', async () => {
+      await expect(service.readLatest({ space: '', ids: ['memory-1'] })).rejects.toThrow('space');
+    });
+  });
+
+  describe('readByIds', () => {
+    const revision = (
+      id: string,
+      overrides: Partial<StoredSessionMemory> = {}
+    ): StoredSessionMemory =>
+      ({
+        ...storedMemory,
+        id,
+        '@timestamp': '2026-11-09T02:00:00.000Z',
+        ...overrides,
+      }) as StoredSessionMemory;
+
+    it('returns the latest revision of each memory in the order given, leaving out forgotten ones and other AI indices', async () => {
+      esClient.search.mockResolvedValueOnce(
+        searchResponse([
+          revision('memory-1'),
+          { ...forgottenMemory, id: 'memory-2' },
+          revision('memory-3', { ai_index_id: ['other'] }),
+          revision('memory-4'),
+        ])
+      );
+
+      const memories = await service.readByIds({
+        space: 'default',
+        aiIndexId: 'ops-memory',
+        ids: ['memory-4', 'memory-2', 'memory-3', 'memory-1', 'memory-4', 'memory-9'],
+      });
+
+      expect(memories.map(({ id }) => id)).toEqual(['memory-4', 'memory-1']);
+      expect(esClient.search.mock.calls[0][0]).toEqual(
+        expect.objectContaining({
+          collapse: { field: 'id' },
+          size: 5,
+          query: {
+            bool: {
+              filter: [
+                { term: { space: 'default' } },
+                { terms: { id: ['memory-4', 'memory-2', 'memory-3', 'memory-1', 'memory-9'] } },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('reads nothing for no ids, and requires a space', async () => {
+      await expect(
+        service.readByIds({ space: 'default', aiIndexId: 'ops-memory', ids: [] })
+      ).resolves.toEqual([]);
+      expect(esClient.search).not.toHaveBeenCalled();
+      await expect(
+        service.readByIds({ space: ' ', aiIndexId: 'ops-memory', ids: ['memory-1'] })
+      ).rejects.toThrow('space');
     });
   });
 });

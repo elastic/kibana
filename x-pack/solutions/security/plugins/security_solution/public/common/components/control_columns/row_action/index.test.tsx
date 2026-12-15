@@ -17,9 +17,6 @@ import { useRouteSpy } from '../../../utils/route/use_route_spy';
 import type { RouteSpyState } from '../../../utils/route/types';
 import { SecurityPageName } from '@kbn/deeplinks-security';
 import { createTelemetryServiceMock } from '../../../lib/telemetry/telemetry_service.mock';
-import type { ExpandableFlyoutState } from '@kbn/expandable-flyout';
-import { useExpandableFlyoutApi, useExpandableFlyoutState } from '@kbn/expandable-flyout';
-import { createExpandableFlyoutApiMock } from '../../../mock/expandable_flyout';
 import { useUserPrivileges } from '../../user_privileges';
 import { initialUserPrivilegesState } from '../../user_privileges/user_privileges_context';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
@@ -40,9 +37,6 @@ jest.mock('react-redux-v7', () => {
 });
 
 jest.mock('../../../utils/route/use_route_spy');
-
-const mockOpenFlyout = jest.fn();
-jest.mock('@kbn/expandable-flyout');
 
 const mockedTelemetry = createTelemetryServiceMock();
 jest.mock('../../../lib/kibana', () => {
@@ -114,11 +108,6 @@ describe('RowAction', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     flyoutApi = createFlyoutApiMock();
-    jest.mocked(useExpandableFlyoutApi).mockReturnValue({
-      ...createExpandableFlyoutApiMock(),
-      openFlyout: mockOpenFlyout,
-    });
-    jest.mocked(useExpandableFlyoutState).mockReturnValue({} as unknown as ExpandableFlyoutState);
     jest.mocked(useFlyoutApi).mockReturnValue(flyoutApi);
     (useRouteSpy as jest.Mock).mockReturnValue([mockRouteSpy]);
   });
@@ -143,7 +132,6 @@ describe('RowAction', () => {
 
     fireEvent.click(wrapper.getByTestId('expand-event'));
 
-    expect(mockOpenFlyout).not.toHaveBeenCalled();
     expect(flyoutApi.openDocumentFlyoutFromIndex).toHaveBeenCalledWith(
       expect.objectContaining({
         documentId: '1',
@@ -169,7 +157,6 @@ describe('RowAction', () => {
     fireEvent.click(wrapper.getByTestId('expand-event'));
 
     expect(onExpandFlyout).toHaveBeenCalledTimes(1);
-    expect(mockOpenFlyout).not.toHaveBeenCalled();
     expect(flyoutApi.openDocumentFlyoutFromIndex).not.toHaveBeenCalled();
     expect(mockedTelemetry.reportEvent).not.toHaveBeenCalled();
   });
@@ -234,7 +221,6 @@ describe('RowAction', () => {
     // Rule preview must NOT use the index-based wrapper (which searches via a data view
     // pattern and cannot find preview backing indices); it must use the pattern-based
     // wrapper, which resolves the document via useTimelineEventsDetails directly.
-    expect(mockOpenFlyout).not.toHaveBeenCalled();
     expect(flyoutApi.openDocumentFlyoutFromIndex).not.toHaveBeenCalled();
     expect(flyoutApi.openDocumentFlyoutFromPattern).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -262,7 +248,6 @@ describe('RowAction', () => {
 
       fireEvent.click(wrapper.getByTestId('timeline-notes-button-small'));
 
-      expect(mockOpenFlyout).not.toHaveBeenCalled();
       expect(flyoutApi.openNotes).toHaveBeenCalledWith(
         expect.objectContaining({ hit: expect.any(Object) })
       );

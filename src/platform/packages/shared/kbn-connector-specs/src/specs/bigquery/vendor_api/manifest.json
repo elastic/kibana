@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/projects/{projectsId}/queries",
+        "source": "v2"
+      }
+    ],
     "executeQuery": [
       {
         "method": "post",
@@ -54,7 +61,7 @@
   "sources": {
     "v2": {
       "apiVersion": "v2",
-      "fetchedAt": "2026-11-23T11:10:03.649Z",
+      "fetchedAt": "2026-12-14T11:16:30.606Z",
       "format": "discovery",
       "url": "https://bigquery.googleapis.com/$discovery/rest?version=v2"
     }

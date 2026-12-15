@@ -100,12 +100,12 @@ describe('WatchlistEntitySourceClient', () => {
         queryRule: 'entity.id: *',
       };
 
-      const result = await client.create(attrs);
+      const result = await client.create('so-id', attrs);
 
       expect(soClient.create).toHaveBeenCalledWith(
         watchlistEntitySourceTypeName,
         { ...attrs, managed: false },
-        { refresh: 'wait_for' }
+        { id: 'so-id', refresh: 'wait_for' }
       );
       expect(result.id).toBe('new-id');
     });
@@ -113,7 +113,9 @@ describe('WatchlistEntitySourceClient', () => {
     it('rejects a store source without a query and creates nothing', async () => {
       soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
 
-      await expect(client.create({ type: 'store', name: 'No query' })).rejects.toMatchObject({
+      await expect(
+        client.create('so-id', { type: 'store', name: 'No query' })
+      ).rejects.toMatchObject({
         output: { statusCode: 400 },
         message: 'queryRule is required for store-type sources',
       });
@@ -132,7 +134,7 @@ describe('WatchlistEntitySourceClient', () => {
         name: 'Duplicate',
       };
 
-      await expect(client.create(attrs)).rejects.toThrow(
+      await expect(client.create('so-id', attrs)).rejects.toThrow(
         'A watchlist entity source with the name "Duplicate" already exists.'
       );
     });
@@ -146,13 +148,13 @@ describe('WatchlistEntitySourceClient', () => {
         attributes: { ...sourceAttributes, managed: false },
       } as never);
 
-      await client.create(sourceAttributes, mockRequest);
+      await client.create('so-id', sourceAttributes, mockRequest);
 
       expect(mockGrantEntitySourceApiKey).toHaveBeenCalled();
       expect(soClient.create).toHaveBeenCalledWith(
         watchlistEntitySourceTypeName,
         expect.objectContaining({ apiKeyId: mockedApiKey.apiKeyId, apiKey: mockedApiKey.apiKey }),
-        { refresh: 'wait_for' }
+        { id: 'so-id', refresh: 'wait_for' }
       );
     });
 
@@ -160,7 +162,7 @@ describe('WatchlistEntitySourceClient', () => {
       const sourceAttributes = { type: 'index' as const, name: 'My Index Source' };
       soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
 
-      await expect(client.create(sourceAttributes)).rejects.toThrow(
+      await expect(client.create('so-id', sourceAttributes)).rejects.toThrow(
         'Cannot create index-type entity source without a request.'
       );
 
@@ -180,7 +182,7 @@ describe('WatchlistEntitySourceClient', () => {
         attributes: { ...sourceAttributes, managed: false },
       } as never);
 
-      await client.create(sourceAttributes);
+      await client.create('so-id', sourceAttributes);
 
       expect(mockGrantEntitySourceApiKey).not.toHaveBeenCalled();
     });
@@ -198,7 +200,7 @@ describe('WatchlistEntitySourceClient', () => {
       const mockRequest = httpServerMock.createKibanaRequest();
 
       await expect(
-        noEncryptClient.create({ type: 'index', name: 'My Index Source' }, mockRequest)
+        noEncryptClient.create('so-id', { type: 'index', name: 'My Index Source' }, mockRequest)
       ).rejects.toThrow('Index-type entity sources require encrypted saved objects');
 
       expect(mockGrantEntitySourceApiKey).not.toHaveBeenCalled();
@@ -217,7 +219,7 @@ describe('WatchlistEntitySourceClient', () => {
         attributes: { ...sourceAttributes, managed: false },
       } as never);
 
-      await client.create(sourceAttributes, mockRequest);
+      await client.create('so-id', sourceAttributes, mockRequest);
 
       expect(mockValidateIndexPermissions).toHaveBeenCalledWith(esClient, 'logs-*');
     });
@@ -234,7 +236,7 @@ describe('WatchlistEntitySourceClient', () => {
         attributes: { ...sourceAttributes, managed: false },
       } as never);
 
-      await client.create(sourceAttributes);
+      await client.create('so-id', sourceAttributes);
 
       expect(mockValidateIndexPermissions).not.toHaveBeenCalled();
     });
@@ -249,7 +251,7 @@ describe('WatchlistEntitySourceClient', () => {
       soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
       mockValidateIndexPermissions.mockRejectedValue(new Error('Insufficient privileges'));
 
-      await expect(client.create(sourceAttributes, mockRequest)).rejects.toThrow(
+      await expect(client.create('so-id', sourceAttributes, mockRequest)).rejects.toThrow(
         'Insufficient privileges'
       );
 
@@ -328,7 +330,7 @@ describe('WatchlistEntitySourceClient', () => {
         queryRule: 'entity.id: *',
       };
 
-      const result = await client.upsert(attrs);
+      const result = await client.upsert('so-id', attrs);
 
       expect(result.action).toBe('created');
       expect(soClient.create).toHaveBeenCalled();
@@ -352,7 +354,7 @@ describe('WatchlistEntitySourceClient', () => {
         name: 'Existing',
       };
 
-      const result = await client.upsert(attrs);
+      const result = await client.upsert('so-id', attrs);
 
       expect(result.action).toBe('updated');
       expect(soClient.update).toHaveBeenCalledWith(
@@ -458,6 +460,164 @@ describe('WatchlistEntitySourceClient', () => {
       await client.update({ id: 'source-id', name: 'New name' });
 
       expect(mockValidateIndexPermissions).toHaveBeenCalledWith(esClient, 'logs-*');
+    });
+
+    const mockStoredSource = (attributes: Record<string, unknown>) =>
+      soClient.get.mockResolvedValue({
+        id: 'source-id',
+        type: watchlistEntitySourceTypeName,
+        references: [],
+        attributes,
+      } as never);
+
+    describe('sources that are not managed', () => {
+      it.each([
+        [
+          'a store source',
+          { type: 'store', name: 'Mine', queryRule: 'entity.id: *', managed: false },
+        ],
+        [
+          'an index source',
+          { type: 'index', name: 'Mine', indexPattern: 'logs-*', apiKeyId: 'kid', managed: false },
+        ],
+        [
+          'a source saved without the managed attribute',
+          { type: 'store', name: 'Mine', queryRule: 'entity.id: *' },
+        ],
+      ])('updates %s and returns the update', async (_description, attributes) => {
+        const changes = { name: 'Renamed', queryRule: 'user.name: "someone"', enabled: false };
+        mockStoredSource(attributes);
+        soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+        soClient.update.mockResolvedValue({ id: 'source-id', attributes: changes } as never);
+
+        const result = await client.update({ id: 'source-id', ...changes });
+
+        expect(soClient.update).toHaveBeenCalledTimes(1);
+        expect(soClient.update).toHaveBeenCalledWith(
+          watchlistEntitySourceTypeName,
+          'source-id',
+          changes,
+          { refresh: 'wait_for' }
+        );
+        expect(result).toEqual({ ...changes, id: 'source-id' });
+      });
+
+      it.each([
+        {
+          from: { type: 'store', name: 'Mine', queryRule: 'entity.id: *', managed: false },
+          to: { type: 'index' as const, indexPattern: 'logs-*' },
+        },
+        {
+          from: {
+            type: 'index',
+            name: 'Mine',
+            indexPattern: 'logs-*',
+            apiKeyId: 'kid',
+            managed: false,
+          },
+          to: { type: 'store' as const, queryRule: 'entity.id: *' },
+        },
+      ])('changes the type from $from.type to $to.type', async ({ from, to }) => {
+        mockStoredSource(from);
+        soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+        soClient.update.mockResolvedValue({ id: 'source-id', attributes: to } as never);
+
+        const result = await client.update(
+          { id: 'source-id', ...to },
+          httpServerMock.createKibanaRequest()
+        );
+
+        expect(soClient.update).toHaveBeenCalledWith(
+          watchlistEntitySourceTypeName,
+          'source-id',
+          expect.objectContaining(to),
+          { refresh: 'wait_for' }
+        );
+        expect(result).toEqual({ ...to, id: 'source-id' });
+      });
+    });
+
+    describe('sources owned by the system', () => {
+      const expectNothingWritten = () => {
+        expect(soClient.update).not.toHaveBeenCalled();
+        expect(mockGrantEntitySourceApiKey).not.toHaveBeenCalled();
+        expect(mockInvalidateEntitySourceApiKey).not.toHaveBeenCalled();
+      };
+
+      it.each([
+        { name: 'okta-POC' },
+        { queryRule: 'user.name: "ATTACKER_FILTER"' },
+        { indexPattern: '.security-solution-*' },
+        { enabled: false },
+        { type: 'index' as const, indexPattern: 'logs-*', name: 'okta-as-index' },
+      ])('rejects %j for a managed integration source and writes nothing', async (update) => {
+        mockStoredSource({
+          type: 'entity_analytics_integration',
+          name: 'okta',
+          integrationName: 'entityanalytics_okta',
+          indexPattern: 'logs-entityanalytics_okta.user-default',
+          queryRule: 'user.roles: ("Super Administrator")',
+          managed: true,
+        });
+
+        await expect(
+          client.update({ id: 'source-id', ...update }, httpServerMock.createKibanaRequest())
+        ).rejects.toMatchObject({
+          output: { statusCode: 400 },
+          message: "Cannot update managed entity source 'source-id'",
+        });
+
+        expectNothingWritten();
+      });
+
+      it('rejects a managed source even when it is rule-based', async () => {
+        mockStoredSource({ type: 'store', name: 'Managed store', managed: true });
+
+        await expect(
+          client.update({ id: 'source-id', queryRule: 'entity.id: *' })
+        ).rejects.toMatchObject({
+          output: { statusCode: 400 },
+          message: "Cannot update managed entity source 'source-id'",
+        });
+
+        expectNothingWritten();
+      });
+
+      it('rejects an integration source that is not managed', async () => {
+        mockStoredSource({
+          type: 'entity_analytics_integration',
+          name: 'okta',
+          integrationName: 'entityanalytics_okta',
+          indexPattern: 'logs-entityanalytics_okta.user-default',
+          managed: false,
+        });
+
+        await expect(
+          client.update({ id: 'source-id', indexPattern: 'secret-*' })
+        ).rejects.toMatchObject({
+          output: { statusCode: 400 },
+          message: expect.stringContaining('only index and store entity sources can be updated'),
+        });
+
+        expectNothingWritten();
+      });
+
+      it('rejects turning a rule-based source into an integration source', async () => {
+        // Default get mock returns a store source that is not managed
+        await expect(
+          client.update({
+            id: 'source-id',
+            type: 'entity_analytics_integration',
+            integrationName: 'entityanalytics_okta',
+            indexPattern: 'secret-*',
+          })
+        ).rejects.toMatchObject({
+          output: { statusCode: 400 },
+          message: expect.stringContaining('only index and store entity sources can be updated'),
+        });
+
+        expectNothingWritten();
+      });
     });
 
     describe('API key rotation on index pattern change', () => {
@@ -594,6 +754,27 @@ describe('WatchlistEntitySourceClient', () => {
         const [, , savedAttrs] = (soClient.update as jest.Mock).mock.calls[0];
         expect(savedAttrs).toMatchObject({ apiKeyId: null, apiKey: null });
       });
+
+      it('keeps the old key valid when the source cannot be saved', async () => {
+        const sourceId = 'source-id';
+        soClient.get.mockResolvedValue({
+          id: sourceId,
+          type: watchlistEntitySourceTypeName,
+          references: [],
+          attributes: {
+            type: 'index' as const,
+            name: 'My Source',
+            indexPattern: 'logs-*',
+            apiKeyId: 'old-kid',
+          },
+        } as never);
+        soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+        soClient.update.mockRejectedValue(new Error('Forbidden'));
+
+        await expect(client.update({ id: sourceId, type: 'store' })).rejects.toThrow('Forbidden');
+
+        expect(mockInvalidateEntitySourceApiKey).not.toHaveBeenCalled();
+      });
     });
 
     describe('non-index → index transition', () => {
@@ -651,6 +832,32 @@ describe('WatchlistEntitySourceClient', () => {
 
         expect(mockGrantEntitySourceApiKey).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('setSyncMarkerIndex', () => {
+    it('writes only the sync marker index, also to a managed integration source', async () => {
+      soClient.get.mockResolvedValue({
+        id: 'source-id',
+        type: watchlistEntitySourceTypeName,
+        references: [],
+        attributes: {
+          type: 'entity_analytics_integration',
+          name: 'okta',
+          managed: true,
+          integrations: { syncData: { lastUpdateProcessed: '2024-01-01T00:00:00Z' } },
+        },
+      } as never);
+      soClient.update.mockResolvedValue({ id: 'source-id', attributes: {} } as never);
+
+      await client.setSyncMarkerIndex('source-id', 'logs-entityanalytics_okta.entity-default');
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        watchlistEntitySourceTypeName,
+        'source-id',
+        { integrations: { syncMarkerIndex: 'logs-entityanalytics_okta.entity-default' } },
+        { refresh: 'wait_for' }
+      );
     });
   });
 
@@ -865,6 +1072,7 @@ describe('WatchlistEntitySourceClient', () => {
       indexPattern: 'logs-entityanalytics_okta.user-default',
       integrationName: 'entityanalytics_okta',
       enabled: true,
+      managed: true,
       integrations: {
         syncData: {
           lastUpdateProcessed: '2024-01-15T12:00:00Z',
@@ -872,6 +1080,17 @@ describe('WatchlistEntitySourceClient', () => {
         },
       },
     };
+
+    beforeEach(() => {
+      // The markers are written to managed integration sources, which users cannot update
+      const { id, ...attributes } = source;
+      soClient.get.mockResolvedValue({
+        id,
+        type: watchlistEntitySourceTypeName,
+        references: [],
+        attributes,
+      } as never);
+    });
 
     it('getLastProcessedMarker returns the stored marker', async () => {
       const result = await client.getLastProcessedMarker(source);
@@ -888,8 +1107,7 @@ describe('WatchlistEntitySourceClient', () => {
       expect(result).toBe('2024-01-10T00:00:00Z');
     });
 
-    it('updateLastProcessedMarker calls update with sync data', async () => {
-      soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+    it('updateLastProcessedMarker writes only the marker', async () => {
       soClient.update.mockResolvedValue({ id: 'source-id', attributes: {} } as never);
 
       await client.updateLastProcessedMarker(source, '2024-02-01T00:00:00Z');
@@ -897,15 +1115,12 @@ describe('WatchlistEntitySourceClient', () => {
       expect(soClient.update).toHaveBeenCalledWith(
         watchlistEntitySourceTypeName,
         'source-id',
-        expect.objectContaining({
-          integrations: { syncData: { lastUpdateProcessed: '2024-02-01T00:00:00Z' } },
-        }),
+        { integrations: { syncData: { lastUpdateProcessed: '2024-02-01T00:00:00Z' } } },
         { refresh: 'wait_for' }
       );
     });
 
-    it('updateLastFullSyncMarker calls update with sync data', async () => {
-      soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+    it('updateLastFullSyncMarker writes only the marker', async () => {
       soClient.update.mockResolvedValue({ id: 'source-id', attributes: {} } as never);
 
       await client.updateLastFullSyncMarker(source, '2024-02-01T00:00:00Z');
@@ -913,9 +1128,7 @@ describe('WatchlistEntitySourceClient', () => {
       expect(soClient.update).toHaveBeenCalledWith(
         watchlistEntitySourceTypeName,
         'source-id',
-        expect.objectContaining({
-          integrations: { syncData: { lastFullSync: '2024-02-01T00:00:00Z' } },
-        }),
+        { integrations: { syncData: { lastFullSync: '2024-02-01T00:00:00Z' } } },
         { refresh: 'wait_for' }
       );
     });

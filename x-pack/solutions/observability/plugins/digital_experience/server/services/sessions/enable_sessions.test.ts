@@ -11,11 +11,17 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
-  MOBILE_SESSIONS_INDEX,
+  MOBILE_CRASH_GROUPS_INDEX_BASE,
+  MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  MOBILE_SESSIONS_INDEX_BASE,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
+  SESSIONS_RETENTION_INTERVAL,
+  SESSIONS_RETENTION_TASK_ID,
+  SESSIONS_RETENTION_TASK_TYPE,
   MOBILE_SESSIONS_TASK_TYPE,
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_BASE,
+  sessionsIndexFor,
   SESSIONS_INDEX_TEMPLATE_NAME,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
@@ -37,7 +43,7 @@ jest.mock('./sessions_privileges');
 type ScopedClient = ReturnType<typeof elasticsearchServiceMock.createScopedClusterClient>;
 type TaskManager = ReturnType<typeof taskManagerMock.createStart>;
 
-const settings = { frequency: '1m' };
+const settings = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const esError = (statusCode: number, type: string) =>
   new errors.ResponseError({
@@ -98,7 +104,7 @@ describe('enableSessions', () => {
     );
     expect(esClient.asCurrentUser.indices.putIndexTemplate).not.toHaveBeenCalled();
     expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
-      { index: SESSIONS_INDEX },
+      { index: sessionsIndexFor(SESSIONS_INDEX_BASE, Date.now()) },
       expect.anything()
     );
     expect(esClient.asInternalUser.indices.create).not.toHaveBeenCalled();
@@ -110,9 +116,18 @@ describe('enableSessions', () => {
       }),
       { request, regenerateApiKey: true, includeRunningTasks: true }
     );
+    // One task deletes for every platform, with a key of its own.
+    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: SESSIONS_RETENTION_TASK_ID,
+        taskType: SESSIONS_RETENTION_TASK_TYPE,
+        schedule: { interval: SESSIONS_RETENTION_INTERVAL },
+      }),
+      { request, regenerateApiKey: true, includeRunningTasks: true }
+    );
     // A no-op unless sessions were turned off.
     expect(taskManager.bulkEnable).toHaveBeenCalledWith(
-      [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID],
+      [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID],
       false,
       { request }
     );
@@ -140,7 +155,7 @@ describe('enableSessions', () => {
       expect.anything()
     );
     expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
-      { index: MOBILE_SESSIONS_INDEX },
+      { index: sessionsIndexFor(MOBILE_SESSIONS_INDEX_BASE, Date.now()) },
       expect.anything()
     );
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
@@ -148,6 +163,77 @@ describe('enableSessions', () => {
       { request, regenerateApiKey: true, includeRunningTasks: true }
     );
     expect(taskManager.runSoon).toHaveBeenCalledWith(MOBILE_SESSIONS_TASK_ID);
+  });
+
+  it('sets every platform up at once, as the user waits for each round trip', async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    esClient.asInternalUser.indices.putIndexTemplate.mockImplementation((async () => {
+      await held;
+      return { acknowledged: true };
+    }) as never);
+
+    const enabling = enable();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(2);
+    // Both templates are on their way, and the index step has not started.
+    expect(esClient.asCurrentUser.indices.create).not.toHaveBeenCalled();
+
+    release();
+    await enabling;
+    // The browser's, the mobile's and the mobile crash groups' indices.
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(3);
+  });
+
+  it('fails only once every platform has settled, so a retry never overlaps with one still writing', async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The browser's template fails at once, the mobile's is still on its way.
+    esClient.asInternalUser.indices.putIndexTemplate.mockImplementation((async ({
+      name,
+    }: {
+      name: string;
+    }) => {
+      if (name === SESSIONS_INDEX_TEMPLATE_NAME) {
+        throw new Error('template rejected');
+      }
+      await held;
+      return { acknowledged: true };
+    }) as never);
+
+    let outcome: 'pending' | 'failed' = 'pending';
+    const enabling = enable().catch((error) => {
+      outcome = 'failed';
+      return error;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(outcome).toBe('pending');
+
+    release();
+    expect(String(await enabling)).toContain('template rejected');
+    expect(outcome).toBe('failed');
+  });
+
+  it('puts the mobile crash groups template and creates their week’s index, and the browser has none', async () => {
+    await enable();
+
+    const templates = esClient.asInternalUser.indices.putIndexTemplate.mock.calls.map(
+      ([template]) => template.name
+    );
+    expect(templates).toEqual([
+      SESSIONS_INDEX_TEMPLATE_NAME,
+      MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
+      MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+    ]);
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
+      { index: sessionsIndexFor(MOBILE_CRASH_GROUPS_INDEX_BASE, Date.now()) },
+      expect.anything()
+    );
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(3);
   });
 
   it('sets up only the given platforms', async () => {
@@ -162,19 +248,23 @@ describe('enableSessions', () => {
       platforms: [MOBILE_SESSIONS_PLATFORM],
     });
 
-    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(1);
+    // The mobile sessions' template and its crash groups'.
+    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(2);
     expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
-      { index: MOBILE_SESSIONS_INDEX },
+      { index: sessionsIndexFor(MOBILE_SESSIONS_INDEX_BASE, Date.now()) },
       expect.anything()
     );
-    expect(taskManager.ensureScheduled).toHaveBeenCalledTimes(1);
+    // The platform asked for, and the retention task, which serves every platform.
+    expect(taskManager.ensureScheduled).toHaveBeenCalledTimes(2);
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
       expect.objectContaining({ id: MOBILE_SESSIONS_TASK_ID }),
       expect.anything()
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith([MOBILE_SESSIONS_TASK_ID], false, {
-      request,
-    });
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(
+      [MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID],
+      false,
+      { request }
+    );
     expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
   });
 

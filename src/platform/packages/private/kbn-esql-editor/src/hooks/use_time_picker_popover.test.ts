@@ -8,6 +8,7 @@
  */
 
 import { renderHook, act } from '@testing-library/react';
+import moment from 'moment';
 import type { monaco } from '@kbn/code-editor';
 import { useTimePickerPopover } from './use_time_picker_popover';
 
@@ -132,5 +133,84 @@ describe('useTimePickerPopover', () => {
     expect(minutes % 30).toBe(0);
     expect(result.current.timePickerDate.seconds()).toBe(0);
     expect(result.current.timePickerDate.milliseconds()).toBe(0);
+  });
+
+  describe('insertDateAtCursor', () => {
+    const date = moment.utc('2024-05-01T10:30:00.000Z');
+
+    const createEditorRef = (lineContent: string) => {
+      const editor = {
+        getPosition: jest.fn().mockReturnValue({ lineNumber: 2, column: 6 }),
+        getModel: jest.fn().mockReturnValue({ getLineContent: () => lineContent }),
+        executeEdits: jest.fn(),
+        setPosition: jest.fn(),
+        focus: jest.fn(),
+        getDomNode: jest.fn().mockReturnValue({
+          getBoundingClientRect: () => ({ top: 100, left: 50, width: 800, right: 850 }),
+        }),
+        getScrolledVisiblePosition: jest.fn().mockReturnValue({ top: 20, left: 40 }),
+      };
+      return {
+        editor,
+        ref: { current: editor } as unknown as React.MutableRefObject<
+          monaco.editor.IStandaloneCodeEditor | undefined
+        >,
+      };
+    };
+
+    it('inserts the quoted date at the cursor, keeping the rest of the line', () => {
+      const { editor, ref } = createEditorRef('WHERE @timestamp > ');
+      const { result } = renderHook(() =>
+        useTimePickerPopover({ editorRef: ref, popoverRef: createMockPopoverRef() })
+      );
+
+      act(() => result.current.insertDateAtCursor(date));
+
+      // The cursor is at column 6, right after "WHERE", so the rest of the line follows the date.
+      const text = '"2024-05-01T10:30:00.000Z" @timestamp > ';
+      expect(editor.executeEdits).toHaveBeenCalledWith('time', [
+        {
+          range: {
+            startLineNumber: 2,
+            startColumn: 6,
+            endLineNumber: 2,
+            endColumn: 6 + text.length + 1,
+          },
+          text,
+          forceMoveMarkers: true,
+        },
+      ]);
+    });
+
+    it('moves the cursor past the date and gives the focus back to the editor', () => {
+      const { editor, ref } = createEditorRef('abc');
+      const { result } = renderHook(() =>
+        useTimePickerPopover({ editorRef: ref, popoverRef: createMockPopoverRef() })
+      );
+
+      act(() => result.current.insertDateAtCursor(date));
+
+      expect(editor.setPosition).toHaveBeenCalledWith({
+        lineNumber: 2,
+        column: 6 + '"2024-05-01T10:30:00.000Z"'.length,
+      });
+      expect(editor.focus).toHaveBeenCalled();
+    });
+
+    it('closes the popover', () => {
+      const { ref } = createEditorRef('abc');
+      const { result } = renderHook(() =>
+        useTimePickerPopover({ editorRef: ref, popoverRef: createMockPopoverRef() })
+      );
+
+      act(() => result.current.openTimePickerPopover());
+      expect(result.current.popoverPosition).toEqual({ top: 145, left: 90 });
+      expect(result.current.datePickerOpenStatusRef.current).toBe(true);
+
+      act(() => result.current.insertDateAtCursor(date));
+
+      expect(result.current.popoverPosition).toEqual({});
+      expect(result.current.datePickerOpenStatusRef.current).toBe(false);
+    });
   });
 });

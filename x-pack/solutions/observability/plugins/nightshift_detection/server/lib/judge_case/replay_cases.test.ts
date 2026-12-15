@@ -15,6 +15,7 @@ import { replayCases } from './replay_cases';
 const FOUND: ReadEvidenceResult = {
   result: 'found',
   rows: [{ n: 1 }],
+  rows_read: 1,
   rows_truncated: false,
   cells_truncated: false,
 };
@@ -75,7 +76,7 @@ describe('replayCases', () => {
       title: 'checkout errors',
       age_minutes: 90,
       evidence_status: { found: 1, empty: 0, error: 0, skipped: 0 },
-      case: { kind: 'new_event', alerts: [] },
+      case: { kind: 'new_event' },
     });
     expect(entries[1]).toMatchObject({ title: 'cart errors' });
   });
@@ -93,6 +94,7 @@ describe('replayCases', () => {
     const serialized = JSON.stringify(entry.case);
     expect(entry.size_chars).toBe(serialized.length);
     expect(entry.size_chars).toBeLessThan(Buffer.byteLength(serialized));
+    expect(entry.diagnostics.budget).toMatchObject({ over_budget: false });
   });
 
   it('serves every signal from one reader, in order, so its query cap spans the run', async () => {
@@ -137,6 +139,26 @@ describe('replayCases', () => {
       { found: 0, empty: 0, error: 1, skipped: 0 },
       { found: 0, empty: 0, error: 0, skipped: 1 },
     ]);
+  });
+
+  it('writes a found item with no values or column names, and counts it as found', async () => {
+    const [entry] = await replayCases({
+      signals: [createSignal('checkout')],
+      reader: createReader(async () => ({
+        result: 'found',
+        rows: [{ '@timestamp': '2026-11-30T10:00:59.123Z', message: 'seeded message' }],
+        rows_read: 1,
+        rows_truncated: false,
+        cells_truncated: false,
+      })),
+      now,
+    });
+
+    expect(entry).toMatchObject({ evidence_status: { found: 1, empty: 0, error: 0, skipped: 0 } });
+    const serialized = JSON.stringify(entry);
+    expect(serialized).not.toContain('"columns"');
+    expect(serialized).not.toContain('seeded');
+    expect(serialized).not.toContain('2026-11-30T10:00:59.123Z');
   });
 
   it('leaves the age out when the signal has no timestamp that parses', async () => {

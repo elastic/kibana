@@ -25,12 +25,12 @@ dependsOn:
   - '@kbn/vis-default-editor-plugin'
   - '@kbn/i18n'
   - '@kbn/data-views-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/coloring'
   - '@kbn/i18n-react'
   - '@kbn/config-schema'
   - '@kbn/chart-expressions-common'
   - '@kbn/lens-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

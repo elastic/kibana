@@ -71,11 +71,49 @@ export interface ReadSessionMemoriesInput {
   size: number;
 }
 
+export interface ReadSessionMemoriesByIdsInput {
+  space: string;
+  /** Only memories that list this AI index in `aiIndexIds`. */
+  aiIndexId: string;
+  ids: readonly string[];
+}
+
 export interface ReadSessionMemoriesResult {
   /** The latest revision of each memory that was revised in the window, skipping forgotten ones. */
   memories: SessionMemory[];
   /** Where the read stopped, set only when it looked at `size` revisions: more may follow. */
   next?: { revisedAt: string; id: string };
+}
+
+export interface ReadForgottenSessionMemoriesInput {
+  space: string;
+  /** Only memories whose tombstone lists this AI index. */
+  aiIndexId: string;
+  /** ISO date: reads the tombstones written after it. */
+  since: string;
+  /** The id of the last memory read at `since`: continues after it. */
+  after?: string;
+  /** The most memories one read looks at. */
+  size: number;
+}
+
+export interface ReadForgottenSessionMemoriesResult {
+  /** The memories forgotten in the window, oldest first. */
+  forgotten: Array<{ id: string; forgottenAt: string }>;
+  /** Where the read stopped, set only when it looked at `size` memories: more may follow. */
+  next?: { forgottenAt: string; id: string };
+}
+
+export interface ReadLatestSessionMemoriesInput {
+  space: string;
+  ids: readonly string[];
+}
+
+export interface ListSessionMemoriesInput {
+  /** Only memories of this session. */
+  readonly sessionId?: string;
+  /** The most memories one call returns. */
+  readonly size: number;
 }
 
 export interface SearchSessionMemoriesInput {
@@ -106,6 +144,13 @@ export interface SessionMemoryService {
    */
   search(scope: SessionMemoryScope, input: SearchSessionMemoriesInput): Promise<SessionMemory[]>;
   /**
+   * Returns the live memories in scope, most recently revised first, at most `input.size`. Each is
+   * its latest revision: a memory revised into another session is left out of the old session's list.
+   * A result shorter than `input.size` is complete, however many forgotten or moved memories are
+   * newer than the ones returned.
+   */
+  list(scope: SessionMemoryScope, input: ListSessionMemoriesInput): Promise<SessionMemory[]>;
+  /**
    * Whether any revision in scope lists the AI index. A forgotten memory still counts, and so does
    * a memory whose latest revision no longer lists the AI index.
    */
@@ -115,4 +160,15 @@ export interface SessionMemoryService {
    * A memory whose latest revision no longer lists the AI index, or is a tombstone, is left out.
    */
   readRevised(input: ReadSessionMemoriesInput): Promise<ReadSessionMemoriesResult>;
+  /**
+   * Reads the latest revision of each memory, across all users of a space, in the order given. A
+   * memory that is missing, forgotten, or no longer lists the AI index is left out.
+   */
+  readByIds(input: ReadSessionMemoriesByIdsInput): Promise<SessionMemory[]>;
+  /** Returns the ids of the memories forgotten since a time, across all users of a space. */
+  readForgotten(
+    input: ReadForgottenSessionMemoriesInput
+  ): Promise<ReadForgottenSessionMemoriesResult>;
+  /** Returns the latest revision of each memory, tombstones included, across all users of a space. */
+  readLatest(input: ReadLatestSessionMemoriesInput): Promise<Map<string, StoredSessionMemory>>;
 }
