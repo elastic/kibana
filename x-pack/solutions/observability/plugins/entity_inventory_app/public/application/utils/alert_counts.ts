@@ -82,10 +82,11 @@ export const withAlertCounts = (
 type AlertCountsState = 'known' | 'failed' | 'unusable';
 
 const getAlertCountsState = (alertCounts: AlertCounts): AlertCountsState => {
+  // Read before the check: the type guard narrows the counts it rejects to `never`.
+  const { errors } = alertCounts;
   if (areAlertCountsKnown(alertCounts)) {
     return 'known';
   }
-  const { errors } = alertCounts;
   return Array.isArray(errors) && !errors.some(({ kind }) => kind === 'failed')
     ? 'unusable'
     : 'failed';
