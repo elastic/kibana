@@ -189,7 +189,7 @@ describe('Timeline', () => {
   });
 
   describe('thread created card', () => {
-    it('renders the card for its thread, dated by its event', () => {
+    it('renders the card for its thread without a date divider of its own', () => {
       const { container } = render(
         <Timeline
           items={[
@@ -214,7 +214,7 @@ describe('Timeline', () => {
             ? 'divider'
             : el.getAttribute('data-timeline-item-key')
         )
-      ).toEqual(['divider', 'u1', 'divider', 'thread-created-1']);
+      ).toEqual(['divider', 'u1', 'thread-created-1']);
       expect(screen.getByTestId('threadCreatedEvent')).toHaveAttribute(
         'data-thread-id',
         'thread-1'
