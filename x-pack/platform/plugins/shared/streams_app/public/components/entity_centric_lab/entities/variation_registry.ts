@@ -352,27 +352,30 @@ export type ColorPaletteVariation = 'muted' | 'accessibility';
 export const COLOR_PALETTE_DIMENSION: VariationDimension = {
   id: 'colorPalette',
   label: 'Color palette',
-  defaultOption: 'muted',
+  defaultOption: 'accessibility',
   options: [
-    {
-      id: 'muted',
-      label: 'Muted',
-      description: 'Pale green, yellow, and red on the hex map',
-    },
     {
       id: 'accessibility',
       label: 'Accessibility',
       description: 'EUI severity colors: green, yellow, orange, and red',
     },
+    {
+      id: 'muted',
+      label: 'Muted',
+      description: 'Pale green, yellow, and red on the hex map',
+    },
   ],
 };
 
-/** True when the Color palette variant is Accessibility. Default (Muted) is not stored. */
+/**
+ * True when the Color palette variant is Accessibility.
+ * Accessibility is the default, so a missing key counts. Muted is stored explicitly.
+ */
 export const isAccessibilityColorPalette = (): boolean => {
   try {
-    return localStorage.getItem('elasticOn_v_colorPalette') === 'accessibility';
+    return localStorage.getItem('elasticOn_v_colorPalette') !== 'muted';
   } catch {
-    return false;
+    return true;
   }
 };
 

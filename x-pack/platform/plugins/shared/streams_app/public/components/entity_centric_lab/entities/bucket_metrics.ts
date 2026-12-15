@@ -123,7 +123,7 @@ const ACCESSIBILITY_TONE_COLOR: Record<MetricTone, string> = {
 
 /**
  * Automatic hex tiles, the legend, and the default Steps rules all read
- * from here. Muted is the default; Accessibility follows the Color palette variant.
+ * from here. Accessibility is the default; Muted follows the Color palette variant.
  */
 export const toneColor = (tone: MetricTone, _euiTheme: EuiThemeComputed): string =>
   (isAccessibilityColorPalette() ? ACCESSIBILITY_TONE_COLOR : MUTED_TONE_COLOR)[tone];
