@@ -6,7 +6,7 @@
  */
 
 import { uniq } from 'lodash/fp';
-import type { Indices } from '@elastic/elasticsearch/lib/api/types';
+import type { Indices, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
 import type { SetAlertAssigneesRequestBody } from '../../../../../../common/api/detection_engine/alert_assignees';
@@ -14,28 +14,26 @@ import {
   auditAlertUpdateFailure,
   auditAlertUpdateIntent,
   auditAlertUpdateResponseFailure,
+  type AuditAlertUpdateTarget,
 } from './audit_alert_updates';
 
-interface UpdateAlertsAssigneesArgs {
+type UpdateAlertsAssigneesArgs = {
   context: SecuritySolutionRequestHandlerContext;
   index: Indices;
-  ids: string[];
   assignees: SetAlertAssigneesRequestBody['assignees'];
-}
+} & ({ ids: string[] } | { query: QueryDslQueryContainer; conflicts?: 'abort' | 'proceed' });
 
 /**
- * Adds/removes assignees on the alerts matching the provided `ids` within `index`.
+ * Adds/removes assignees on the alerts matching the provided `ids` or `query` within `index`.
  * Returns the raw `updateByQuery` response; throws on Elasticsearch errors.
  */
-export const updateAlertsAssignees = async ({
-  context,
-  index,
-  ids,
-  assignees,
-}: UpdateAlertsAssigneesArgs) => {
+export const updateAlertsAssignees = async (args: UpdateAlertsAssigneesArgs) => {
+  const { context, index, assignees } = args;
   const esClient = (await context.core).elasticsearch.client.asCurrentUser;
   const auditLogger = (await context.securitySolution).getAuditLogger();
-  const target = { ids };
+  const target: AuditAlertUpdateTarget =
+    'ids' in args ? { ids: args.ids } : { query: args.query, operation: 'assignees' };
+  const filter = 'ids' in args ? { terms: { _id: args.ids } } : args.query;
 
   auditAlertUpdateIntent(auditLogger, target);
 
@@ -44,12 +42,9 @@ export const updateAlertsAssignees = async ({
       index,
       refresh: true,
       script: getUpdateAlertAssigneesScript(assignees),
-      query: {
-        bool: {
-          filter: { terms: { _id: ids } },
-        },
-      },
+      query: { bool: { filter } },
       ignore_unavailable: true,
+      ...('query' in args ? { conflicts: args.conflicts ?? 'proceed' } : {}),
     });
     auditAlertUpdateResponseFailure(auditLogger, target, response);
     return response;

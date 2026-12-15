@@ -120,12 +120,12 @@ export const runSessionsRetentionTask = async ({
       if (!summariesAreCurrent(task, platform)) {
         continue;
       }
-      const dropped = await dropSessionsIndices(
-        esClient,
-        platform,
-        { now, retention, marginMs: platform.rebuildHours * HOUR_MS },
-        signal
-      );
+      const plan = { now, retention, marginMs: platform.rebuildHours * HOUR_MS };
+      const dropped = await dropSessionsIndices(esClient, platform, plan, signal);
+      // A companion's weeks expire with the sessions they summarize.
+      for (const companion of platform.companions) {
+        dropped.push(...(await dropSessionsIndices(esClient, companion, plan, signal)));
+      }
       if (dropped.length === 0) {
         continue;
       }

@@ -1,5 +1,13 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/environments/{environmentID}/users",
+        "source": "management"
+      }
+    ],
     "addUserToGroup": [
       {
         "method": "post",
@@ -140,7 +148,7 @@
   "sources": {
     "management": {
       "apiVersion": "2023-06-29",
-      "fetchedAt": "2026-12-01T06:01:41.210Z",
+      "fetchedAt": "2026-12-14T11:18:10.165Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/pingidentity/pingone-go-sdk-legacy/main/management/api/openapi.yaml"
     },
