@@ -66,6 +66,8 @@ export const CascadedDocumentsProvider = cascadedDocumentsContext.Provider;
 
 const SUPPORTED_CASCADE_GROUPING_COUNT = 1;
 
+export const MAX_AGGREGATE_FILTER_VALUES = 20;
+
 export const isCascadedDocumentsVisible = (
   availableCascadeGroups: CascadedDocumentsContext['availableCascadeGroups'],
   query: DiscoverAppState['query']

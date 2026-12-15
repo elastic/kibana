@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ConnectorSpec } from '@kbn/connector-specs';
 import { z } from '@kbn/zod/v4';
 import { asSpaceId } from '@kbn/core-spaces-common';
 
@@ -36,6 +37,7 @@ import { getConnectorType } from '../../../../fixtures';
 import { createMockInMemoryConnector } from '../../mocks';
 import { AuthTypeRegistry, registerAuthTypes } from '../../../../auth_types';
 import { ACTION_SAVED_OBJECT_TYPE } from '../../../../constants/saved_objects';
+import type { RawAction } from '../../../../types';
 
 const defaultConnectorTypeId = '.connector-type-id';
 const defaultConnectorId = 'connector-id';
@@ -379,6 +381,126 @@ describe('getSandboxCredentials()', () => {
       'Action type is disabled'
     );
     expect(actionsConfigUtils.ensureActionTypeEnabled).toHaveBeenCalledWith(defaultConnectorTypeId);
+  });
+
+  it('returns Boom 503 for not_loaded and Boom 400 for cannot_build or invalid_version pins', async () => {
+    const versionedId = '.versioned-sandbox';
+    actionTypeRegistry.registerNewVersion(
+      getConnectorType({
+        id: versionedId,
+        spec: { metadata: { id: versionedId } } as unknown as ConnectorSpec,
+        getSandboxHosts: getTestSandboxHosts,
+        sandboxSupportedAuthTypes: ['basic'],
+        validate: {
+          config: { schema: z.object({ apiUrl: z.string().optional() }).passthrough() },
+          secrets: secretsSchema,
+        },
+        executor: undefined,
+      }),
+      '1.0'
+    );
+    actionTypeRegistry.markUnbuildableVersion(versionedId, '1.5');
+
+    const savedWithPin = (specVersion: string): SavedObject<RawAction> => ({
+      id: defaultConnectorId,
+      type: 'action',
+      references: [],
+      attributes: {
+        actionTypeId: versionedId,
+        name: 'versioned',
+        specVersion,
+        config: { apiUrl: 'https://example.com' },
+        secrets: {},
+        isMissingSecrets: false,
+      },
+    });
+
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedWithPin('1.4'));
+    await expect(
+      actionsClient.getSandboxCredentials({ id: defaultConnectorId })
+    ).rejects.toMatchObject({
+      isBoom: true,
+      output: { statusCode: 503 },
+    });
+
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedWithPin('1.5'));
+    await expect(
+      actionsClient.getSandboxCredentials({ id: defaultConnectorId })
+    ).rejects.toMatchObject({
+      isBoom: true,
+      output: { statusCode: 400 },
+    });
+
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(savedWithPin('abc'));
+    await expect(
+      actionsClient.getSandboxCredentials({ id: defaultConnectorId })
+    ).rejects.toMatchObject({
+      isBoom: true,
+      output: { statusCode: 400 },
+    });
+  });
+
+  it('checks sandbox auth eligibility against the pinned spec version instead of the latest version', async () => {
+    const versionedId = '.versioned-sandbox-auth';
+    actionTypeRegistry.registerNewVersion(
+      getConnectorType({
+        id: versionedId,
+        spec: { metadata: { id: versionedId } } as unknown as ConnectorSpec,
+        getSandboxHosts: getTestSandboxHosts,
+        sandboxSupportedAuthTypes: [],
+        validate: {
+          config: { schema: z.object({ apiUrl: z.string().optional() }).passthrough() },
+          secrets: secretsSchema,
+        },
+        executor: undefined,
+      }),
+      '1.0'
+    );
+    actionTypeRegistry.registerNewVersion(
+      getConnectorType({
+        id: versionedId,
+        spec: { metadata: { id: versionedId } } as unknown as ConnectorSpec,
+        getSandboxHosts: getTestSandboxHosts,
+        sandboxSupportedAuthTypes: ['basic'],
+        validate: {
+          config: { schema: z.object({ apiUrl: z.string().optional() }).passthrough() },
+          secrets: secretsSchema,
+        },
+        executor: undefined,
+      }),
+      '1.1'
+    );
+
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce({
+      id: defaultConnectorId,
+      type: 'action',
+      references: [],
+      attributes: {
+        actionTypeId: versionedId,
+        name: 'pinned-v1.0',
+        specVersion: '1.0',
+        config: { apiUrl: 'https://example.com' },
+        secrets: {},
+        isMissingSecrets: false,
+      },
+    });
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+      id: defaultConnectorId,
+      type: 'action',
+      references: [],
+      attributes: {
+        actionTypeId: versionedId,
+        name: 'pinned-v1.0',
+        specVersion: '1.0',
+        config: { apiUrl: 'https://example.com' },
+        secrets: { authType: 'basic', username: 'u', password: 'p' },
+        isMissingSecrets: false,
+      },
+    });
+
+    await expect(actionsClient.getSandboxCredentials({ id: defaultConnectorId })).rejects.toThrow(
+      `Unable to get sandbox credentials for ${versionedId}: auth type "basic" does not support sandbox`
+    );
   });
 
   describe('authorization', () => {

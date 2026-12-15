@@ -16,7 +16,9 @@ import {
 import type { Observable } from '../../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
 import type {
+  CaseWithFieldObservables,
   FindObservablesPageArgs,
+  GetObservablesPreviewsOptions,
   ObservableKey,
   ObservableServiceContext,
   ObservablesPageItem,
@@ -28,6 +30,7 @@ import {
   buildPreviewAggregations,
   buildSort,
   caseObservablesQuery,
+  getPreviewSize,
   getTotal,
   keysQuery,
   logged,
@@ -39,9 +42,6 @@ import {
 
 /** Hits one search reads when it walks every match. */
 const SCAN_PAGE_SIZE = 5_000;
-
-/** The default `index.max_inner_result_window`; a larger `top_hits` size fails the search. */
-const MAX_PREVIEW_SIZE = 100;
 
 /** Reads `cases-observables` objects. Searches run in the request's space. */
 export class ObservableGetter {
@@ -78,6 +78,7 @@ export class ObservableGetter {
     });
   }
 
+  /** Counts the case's objects, not the observables in its `observables` field. */
   public async countForCase(caseId: string): Promise<number> {
     return logged(this.context.log, `count the observables of case ${caseId}`, async () => {
       const response = await this.search({
@@ -88,6 +89,30 @@ export class ObservableGetter {
 
       return getTotal(response.hits.total);
     });
+  }
+
+  /** The ids of up to `size` objects of the cases in the request's space, in no particular order. */
+  public async findIdsForCases(caseIds: string[], size: number): Promise<string[]> {
+    if (caseIds.length === 0) {
+      return [];
+    }
+
+    return logged(
+      this.context.log,
+      `find the ids of up to ${size} observables of ${caseIds.length} cases`,
+      async () => {
+        const { saved_objects: observables } =
+          await this.context.unsecuredSavedObjectsClient.find<ObservablePersistedAttributes>({
+            type: CASE_OBSERVABLE_SAVED_OBJECT,
+            hasReference: caseIds.map((id) => ({ type: CASE_SAVED_OBJECT, id })),
+            hasReferenceOperator: 'OR',
+            perPage: size,
+            fields: ['type_key'],
+          });
+
+        return observables.map(({ id }) => id);
+      }
+    );
   }
 
   /**
@@ -176,24 +201,25 @@ export class ObservableGetter {
   }
 
   /**
-   * For each case, how many objects it holds and its oldest `previewSize` of them, in one search
-   * for every case. Cases without objects are left out. `previewSize` must be from 0, which
-   * returns counts only, to `MAX_PREVIEW_SIZE`.
+   * For each case, how many objects it holds and enough of its oldest to fill its response to 50
+   * observables after the ones in its field, in one search for every case. The search reads as many
+   * as the case with the most room needs, and none when every field is full. Cases without objects
+   * are left out.
    */
   public async getPreviews(
-    caseIds: string[],
-    previewSize: number
+    cases: CaseWithFieldObservables[],
+    { ignoreErrors = false }: GetObservablesPreviewsOptions = {}
   ): Promise<Map<string, ObservablesPreview>> {
-    assertSizeInRange('previewSize', previewSize, { min: 0, max: MAX_PREVIEW_SIZE });
-
     const previews = new Map<string, ObservablesPreview>();
-    const uniqueCaseIds = [...new Set(caseIds)];
+    const uniqueCaseIds = [...new Set(cases.map(({ id }) => id))];
 
     if (uniqueCaseIds.length === 0) {
       return previews;
     }
 
-    return logged(
+    const previewSize = getPreviewSize(cases);
+
+    const search = logged(
       this.context.log,
       `get the observables previews of ${uniqueCaseIds.length} cases`,
       async () => {
@@ -213,8 +239,11 @@ export class ObservableGetter {
         return previews;
       }
     );
+
+    return ignoreErrors ? search.catch(() => new Map<string, ObservablesPreview>()) : search;
   }
 
+  /** Searches `cases-observables` objects in the request's space. */
   private async search<Aggregations = unknown>(
     request: Omit<estypes.SearchRequest, 'index'>
   ): Promise<estypes.SearchResponse<SavedObjectsRawDocSource, Aggregations>> {
@@ -225,6 +254,7 @@ export class ObservableGetter {
     });
   }
 
+  /** Converts a search hit to an observable; the hit must include its `_source`. */
   private toObservableFromRaw(
     hit: estypes.SearchHit<SavedObjectsRawDocSource> | SavedObjectsRawDoc
   ): Observable {

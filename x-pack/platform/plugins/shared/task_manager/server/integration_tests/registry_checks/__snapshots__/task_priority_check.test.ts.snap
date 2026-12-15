@@ -40,6 +40,10 @@ Array [
   },
   Object {
     "priority": 1,
+    "taskType": "slo:sli-empty-index-cleanup-task",
+  },
+  Object {
+    "priority": 1,
     "taskType": "digital_experience:sessions-retention",
   },
 ]

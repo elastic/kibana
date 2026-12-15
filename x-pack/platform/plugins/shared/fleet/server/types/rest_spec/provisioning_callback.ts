@@ -85,6 +85,10 @@ export const GetProvisioningCallbackAvailabilityResponseSchema = schema.object({
 export const CreateProvisioningCallbackRequestSchema = {
   body: schema.object({
     provider: ProvisioningCallbackProviderSchema,
+    // Telemetry only: where the launch came from. Never stored on the record.
+    surface: schema.maybe(
+      schema.oneOf([schema.literal('onboarding'), schema.literal('package_policy_editor')])
+    ),
     connector_name: schema.maybe(
       schema.string({
         minLength: 1,
@@ -110,6 +114,15 @@ export const CreateProvisioningCallbackRequestSchema = {
     ),
     iac_blueprint_version: schema.maybe(
       schema.nullable(schema.string({ minLength: 1, maxLength: 64 }))
+    ),
+    cloud_connector_id: schema.maybe(
+      schema.savedObjectId({
+        minLength: 1,
+        meta: {
+          description:
+            'For a stack update: the cloud connector whose stack is being updated. The report records the template details on it instead of creating a cloud connector.',
+        },
+      })
     ),
   }),
 };

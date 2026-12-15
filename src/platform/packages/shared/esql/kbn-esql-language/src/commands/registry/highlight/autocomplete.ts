@@ -42,7 +42,7 @@ const LONE_WILDCARD_ON_REGEX = /\bon\s+\*\s*$/i;
 /** Matches the first entry of the ON list, still empty or being typed. */
 const FIRST_ON_ENTRY_REGEX = /\bon\s*[^\s,]*$/i;
 
-export const getQueryText = () =>
+const getQueryText = () =>
   i18n.translate('esqlLanguage.commands.highlight.autocomplete.queryTextPlaceholder', {
     defaultMessage: 'The text to highlight',
   });

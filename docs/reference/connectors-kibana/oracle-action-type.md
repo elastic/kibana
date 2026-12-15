@@ -12,7 +12,7 @@ applies_to:
 Use the Oracle Database connector to query tables, search rows, and explore schema in an Oracle Database from chat conversations.
 
 ::::{note}
-You can use this connector in **Agent Builder** and **Workflows**. Actions marked _(Not exposed to agents)_ are not available to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**. Actions marked _(Not exposed to agents)_ are not available to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 :::{include} _snippets/native-driver-memory-note.md

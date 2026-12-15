@@ -196,6 +196,13 @@ export class CloudConnectorGetListError extends FleetError {
   }
 }
 
+/** The cloud connector does not exist (deleted, or never created). */
+export class CloudConnectorNotFoundError extends CloudConnectorGetListError {
+  constructor(cloudConnectorId: string) {
+    super(`cloud connector ${cloudConnectorId} not found`);
+  }
+}
+
 export class CloudConnectorInvalidVarsError extends FleetError {
   constructor(message: string) {
     super(`Error validating cloud connector vars in Fleet, ${message}`);

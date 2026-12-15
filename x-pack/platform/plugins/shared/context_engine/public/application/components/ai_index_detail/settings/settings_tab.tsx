@@ -11,6 +11,7 @@ import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indic
 import { useAiIndexDreaming } from '../../../hooks/use_ai_index_dreaming';
 import { useMemoryEnabled } from '../../../hooks/use_memory_enabled';
 import { AutomationsSection } from '../automations_section';
+import { SpendPanel } from '../spend_panel';
 import { AdvancedSection } from './advanced_section';
 import { DreamingPanel } from './dreaming_panel';
 import { GeneralSection } from './general_section';
@@ -21,6 +22,7 @@ interface SettingsTabProps {
   aiIndexId: string;
   onSaved: () => Promise<unknown>;
   isAutomationsUnlocked: boolean;
+  showSpendPanel: boolean;
   indexManagementHref: string | undefined;
 }
 
@@ -30,6 +32,7 @@ export const SettingsTab = ({
   aiIndexId,
   onSaved,
   isAutomationsUnlocked,
+  showSpendPanel,
   indexManagementHref,
 }: SettingsTabProps) => {
   const isMemoryEnabled = useMemoryEnabled();
@@ -55,6 +58,12 @@ export const SettingsTab = ({
         isUnlocked={isAutomationsUnlocked}
         isContentAboveLoading={isDreamingLoading}
       />
+      {showSpendPanel && (
+        <>
+          <EuiSpacer size="xl" />
+          <SpendPanel aiIndexId={aiIndex?.id} />
+        </>
+      )}
       {aiIndex && (
         <>
           <EuiSpacer size="xl" />

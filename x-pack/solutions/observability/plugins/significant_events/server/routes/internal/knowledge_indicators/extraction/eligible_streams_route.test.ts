@@ -44,7 +44,9 @@ const makeHandlerParams = (): HandlerParams =>
     },
     getScopedClients: jest.fn().mockResolvedValue({
       sourcesClient: {},
-      streamDataEsClient: {},
+      streamDataEsClient: {
+        esql: { query: jest.fn().mockResolvedValue({ values: [[1]] }) },
+      },
       licensing: {},
       uiSettingsClient: { get: jest.fn().mockResolvedValue(true) },
       getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),

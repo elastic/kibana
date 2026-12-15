@@ -46,24 +46,27 @@ import {
 import {
   DefaultResourceInstaller,
   DefaultSLODefinitionRepository,
-  DefaultSummaryTransformManager,
-  DefaultTransformManager,
+  TransformManager,
   ResourceInstallState,
 } from './services';
 import { DefaultCompositeSLORepository } from './services/composites/composite_slo_repository';
 import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
 import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
-import { DefaultSummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
+import { SummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
 import { BulkDeleteTask } from './services/tasks/bulk_delete/bulk_delete_task';
 import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_task/composite_slo_summary_task';
 import { HealthScanTask } from './services/tasks/health_scan_task/health_scan_task';
 import { OrphanSummaryCleanupTask } from './services/tasks/orphan_summary_cleanup_task/orphan_summary_cleanup_task';
 import { ResourcesReconcileTask } from './services/tasks/resources_reconcile_task/resources_reconcile_task';
+import { SliEmptyIndexCleanupTask } from './services/tasks/sli_empty_index_cleanup_task/sli_empty_index_cleanup_task';
 import { SliRetentionTask } from './services/tasks/sli_retention_task/sli_retention_task';
 import { StaleInstancesCleanupTask } from './services/tasks/stale_instances_cleanup_task/stale_instances_cleanup_task';
 import { TempSummaryCleanupTask } from './services/tasks/temp_summary_cleanup_task/temp_summary_cleanup_task';
-import { createTransformGenerators } from './services/transform_generators';
+import {
+  createTransformGenerators,
+  RollupTransformGenerator,
+} from './services/transform_generators';
 import { DEFAULT_RETRY_OPTIONS, REQUEST_RETRY_OPTIONS } from './utils/retry';
 import type {
   SLOConfig,
@@ -90,6 +93,7 @@ export class SLOPlugin implements Plugin<
   private compositeSloSummaryTask?: CompositeSloSummaryTask;
   private resourcesReconcileTask?: ResourcesReconcileTask;
   private sliRetentionTask?: SliRetentionTask;
+  private sliEmptyIndexCleanupTask?: SliEmptyIndexCleanupTask;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.logger = this.initContext.logger.get();
@@ -270,17 +274,24 @@ export class SLOPlugin implements Plugin<
           const globalSettingsRepository = new DefaultSLOGlobalSettingsRepository(soClient, logger);
           const templateRepository = new DefaultSLOTemplateRepository(soClient);
 
-          const transformManager = new DefaultTransformManager(
-            createTransformGenerators(spaceId, dataViewsService, this.isServerless, isCpsAvailable),
+          const transformManager = new TransformManager(
+            new RollupTransformGenerator(
+              createTransformGenerators(
+                spaceId,
+                dataViewsService,
+                this.isServerless,
+                isCpsAvailable
+              )
+            ),
             scopedClusterClient,
             logger,
-            { retryOptions: REQUEST_RETRY_OPTIONS }
+            { transformType: 'rollup', retryOptions: REQUEST_RETRY_OPTIONS }
           );
-          const summaryTransformManager = new DefaultSummaryTransformManager(
-            new DefaultSummaryTransformGenerator(this.isServerless, isCpsAvailable),
+          const summaryTransformManager = new TransformManager(
+            new SummaryTransformGenerator(this.isServerless, isCpsAvailable),
             scopedClusterClient,
             logger,
-            { retryOptions: REQUEST_RETRY_OPTIONS }
+            { transformType: 'summary', retryOptions: REQUEST_RETRY_OPTIONS }
           );
 
           return {
@@ -351,6 +362,13 @@ export class SLOPlugin implements Plugin<
       config: this.config,
     });
 
+    this.sliEmptyIndexCleanupTask = new SliEmptyIndexCleanupTask({
+      core,
+      taskManager: plugins.taskManager,
+      logFactory: this.initContext.logger,
+      config: this.config,
+    });
+
     new BulkDeleteTask({
       core,
       taskManager: plugins.taskManager,
@@ -384,6 +402,9 @@ export class SLOPlugin implements Plugin<
     this.sliRetentionTask
       ?.start(plugins)
       .catch((e) => this.logger.error(`Failed to start the SLI retention task: ${e}`));
+    this.sliEmptyIndexCleanupTask
+      ?.start(plugins)
+      .catch((e) => this.logger.error(`Failed to start the empty SLI index cleanup task: ${e}`));
 
     return {
       getSloClientWithRequest: async (request: KibanaRequest) => {
