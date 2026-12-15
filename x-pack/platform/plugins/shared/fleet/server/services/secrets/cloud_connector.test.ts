@@ -144,6 +144,27 @@ describe('extractAndCreateCloudConnectorSecrets', () => {
       });
     });
 
+    it('should omit azure_credentials_cloud_connector_id when its value is empty', async () => {
+      const packagePolicy = buildPackagePolicy({
+        tenant_id: { value: { id: 'tenant-secret', isSecretRef: true }, type: 'password' },
+        client_id: { value: { id: 'client-secret', isSecretRef: true }, type: 'password' },
+        azure_credentials_cloud_connector_id: { value: '', type: 'text' },
+      });
+
+      const result = await extractAndCreateCloudConnectorSecrets(
+        'azure',
+        packagePolicy,
+        packageInfo,
+        esClient,
+        logger
+      );
+
+      expect(result).toEqual({
+        tenant_id: { type: 'password', value: { id: 'tenant-secret', isSecretRef: true } },
+        client_id: { type: 'password', value: { id: 'client-secret', isSecretRef: true } },
+      });
+    });
+
     it('should keep azure_credentials_cloud_connector_id when it is present', async () => {
       const packagePolicy = buildPackagePolicy({
         tenant_id: { value: { id: 'tenant-secret', isSecretRef: true }, type: 'password' },

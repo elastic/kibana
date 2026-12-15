@@ -506,7 +506,7 @@ const extractPackagePolicyVars = (
       const azureCloudConnectorVars: AzureCloudConnectorVars = {
         tenant_id: tenantId as CloudConnectorSecretVar,
         client_id: clientId as CloudConnectorSecretVar,
-        ...(azureCredentials
+        ...(azureCredentials?.value
           ? { azure_credentials_cloud_connector_id: azureCredentials as CloudConnectorVar }
           : {}),
       };

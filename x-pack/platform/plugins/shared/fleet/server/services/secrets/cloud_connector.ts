@@ -235,7 +235,7 @@ async function extractAzureCloudConnectorSecrets(
     const azureCloudConnectorVars: AzureCloudConnectorVars = {
       tenant_id: tenantIdWithSecretRef,
       client_id: clientIdWithSecretRef,
-      ...(azureCredentials
+      ...(azureCredentials?.value
         ? {
             azure_credentials_cloud_connector_id: {
               type: 'text' as const,
