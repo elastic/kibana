@@ -16,7 +16,10 @@ import {
 const state = (isEnabled: boolean, channels: string[]) => ({
   isEnabled,
   trigger: {
-    rows: [{ kind: 'alert' as const }, { kind: 'slack' as const, event: 'message' as const, channels }],
+    rows: [
+      { kind: 'alert' as const },
+      { kind: 'slack' as const, event: 'message' as const, channels },
+    ],
   },
 });
 
@@ -29,7 +32,7 @@ const setup = (overrides: Partial<AutomationListeningNoticeDeps> = {}) => {
     getActions: () =>
       ({
         getActionsClientWithRequestInSpace: jest.fn().mockResolvedValue({ execute }),
-      } as never),
+      }) as never,
     getChecker: () => checker,
     locator: { getRedirectUrl: () => '/s/ops/app/r?l=NIGHTSHIFT_AUTOMATION_LOCATOR' },
     kibanaUrl: 'https://kibana.example.com',
@@ -90,7 +93,9 @@ it.each([
 });
 
 it('posts nothing when the Elastic Slack app is unavailable', async () => {
-  await setup({ getChecker: () => undefined })({ after: { ...state(true, ['C1']), name: 'Triage' } });
+  await setup({ getChecker: () => undefined })({
+    after: { ...state(true, ['C1']), name: 'Triage' },
+  });
 
   expect(execute).not.toHaveBeenCalled();
 });
