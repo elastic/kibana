@@ -17,6 +17,7 @@ import {
   MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
   MAX_SESSION_EVENTS_SEARCH_SIZE,
 } from '../../common/constants';
+import { isSemanticSearchAvailable } from '../utils/semantic_search_availability';
 import { SESSION_EVENTS_DATA_STREAM } from './data_streams';
 import type {
   SaveEventResult,
@@ -321,16 +322,23 @@ export const createSessionEventsService = (
       ...(uniqueSessionIds.length > 0 ? [{ terms: { session_id: uniqueSessionIds } }] : []),
     ];
 
-    const retriever = {
-      rrf: {
-        retrievers: [
-          { standard: { query: { match: { content: query } } } },
-          { standard: { query: { match: { 'content.semantic_text': query } } } },
-        ],
-        filter,
-        rank_window_size: size,
-      },
-    };
+    const semantic = await isSemanticSearchAvailable({
+      esClient,
+      index: SESSION_EVENTS_DATA_STREAM,
+      field: 'content.semantic_text',
+    });
+    const retriever = semantic
+      ? {
+          rrf: {
+            retrievers: [
+              { standard: { query: { match: { content: query } } } },
+              { standard: { query: { match: { 'content.semantic_text': query } } } },
+            ],
+            filter,
+            rank_window_size: size,
+          },
+        }
+      : { standard: { query: { match: { content: query } }, filter } };
     const transportOptions = {
       maxResponseSize: MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
       // Keep the byte cap on the uncompressed response even if elasticsearch.compression is enabled.

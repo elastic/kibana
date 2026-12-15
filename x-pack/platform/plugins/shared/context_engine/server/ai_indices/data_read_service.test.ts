@@ -44,12 +44,14 @@ const contextBlock = 'AI index: support\nQuery with ES|QL against: ai-index-idx-
 describe('AiIndexDataReadService', () => {
   const esqlQuery = jest.fn();
   const esClient = { esql: { query: esqlQuery } } as unknown as ElasticsearchClient;
+  const internalEsClient = {} as unknown as ElasticsearchClient;
   const auditLogger = { log: jest.fn() } as unknown as jest.Mocked<AuditLogger>;
   const aiIndexService = { get: jest.fn(), list: jest.fn() };
   const logger = loggingSystemMock.createLogger();
   const isMemoryEnabled = jest.fn().mockResolvedValue(true);
   const service = new AiIndexDataReadService({
     esClient,
+    internalEsClient,
     spaceId: 'marketing',
     auditLogger,
     aiIndexService,
@@ -413,6 +415,7 @@ describe('AiIndexDataReadService', () => {
 
       expect(searchAiIndicesMock).toHaveBeenCalledWith({
         esClient,
+        internalEsClient,
         aiIndexService,
         logger,
         spaceId: 'marketing',

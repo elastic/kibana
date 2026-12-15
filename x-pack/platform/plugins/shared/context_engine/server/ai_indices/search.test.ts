@@ -16,6 +16,7 @@ import {
 } from '../../common/constants';
 import type { AiIndexItem, AiIndexType } from '../../common/http_api/ai_indices';
 import { buildAiIndexReadFilter } from '../../common/space_filter';
+import { isSemanticSearchAvailable } from '../utils/semantic_search_availability';
 import { applyLimit } from './apply_limit';
 import { AiIndexThrottledError } from './errors';
 import { probeAiIndices, type ProbedAiIndex } from './filter_readable_ai_indices';
@@ -23,8 +24,10 @@ import { applyKiLifecycle } from './ki_lifecycle';
 import { searchAiIndices, type SearchAiIndicesParams } from './search';
 
 jest.mock('./filter_readable_ai_indices');
+jest.mock('../utils/semantic_search_availability');
 
 const probeAiIndicesMock = jest.mocked(probeAiIndices);
+const isSemanticSearchAvailableMock = jest.mocked(isSemanticSearchAvailable);
 
 type Row = Readonly<Record<string, FieldValue | Record<string, FieldValue> | FieldValue[]>>;
 
@@ -82,10 +85,12 @@ const STREAM_BACKING = backing('ai-index-ds-foo');
 
 describe('searchAiIndices', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  const internalEsClient = elasticsearchServiceMock.createElasticsearchClient();
   const aiIndexService = { list: jest.fn() };
   const logger = loggingSystemMock.createLogger();
   const baseParams: SearchAiIndicesParams = {
     esClient,
+    internalEsClient,
     aiIndexService,
     logger,
     spaceId: 'default',
@@ -132,6 +137,7 @@ describe('searchAiIndices', () => {
     probeAiIndicesMock.mockImplementation(async ({ aiIndices }) =>
       aiIndices.map((entry) => ({ aiIndex: entry }))
     );
+    isSemanticSearchAvailableMock.mockResolvedValue(true);
     mockRows();
   });
 
@@ -373,6 +379,33 @@ describe('searchAiIndices', () => {
           params: [{ query: 'checkout latency' }],
         },
         expect.any(Object)
+      );
+    });
+
+    it('runs a lexical query when semantic search is unavailable', async () => {
+      givenAiIndices(PLAIN, STREAM);
+      isSemanticSearchAvailableMock.mockResolvedValue(false);
+
+      await searchAiIndices({ ...baseParams, size: 3 });
+
+      expect(isSemanticSearchAvailableMock).toHaveBeenCalledWith({
+        esClient: internalEsClient,
+        index: ['ai-index-idx-plain', 'ai-index-ds-foo'],
+        field: 'content.semantic',
+      });
+      expect(esqlRequest().query).toBe(
+        applyLimit(
+          applyKiLifecycle(
+            [
+              'FROM "ai-index-idx-plain", "ai-index-ds-foo" METADATA _id, _index, _score',
+              '| WHERE MATCH(content, ?query)',
+              '| SORT _score DESC, _id ASC',
+              '| KEEP _index, _id, id, updated_at, @timestamp, content, attributes',
+            ].join('\n'),
+            [PLAIN.dest, STREAM.dest]
+          ),
+          3
+        )
       );
     });
 

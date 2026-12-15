@@ -598,6 +598,7 @@ export class ContextEnginePlugin implements Plugin<
     this.createAiIndexDataReadService = ({ esClient, request }) =>
       new AiIndexDataReadService({
         esClient,
+        internalEsClient,
         spaceId: resolveSpaceId(request),
         auditLogger: coreStart.security.audit.asScoped(request),
         aiIndexService,
