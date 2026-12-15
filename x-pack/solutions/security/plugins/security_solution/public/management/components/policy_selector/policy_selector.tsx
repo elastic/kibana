@@ -26,6 +26,7 @@ import {
   EuiFlexItem,
   EuiText,
 } from '@elastic/eui';
+import { escapeKuery } from '@kbn/es-query';
 import type {
   GetPackagePoliciesRequest,
   GetPackagePoliciesResponse,
@@ -224,7 +225,10 @@ export const PolicySelector = memo<PolicySelectorProps>(
 
         if (userSearchValue) {
           const kueryWithSearchValue: string = searchFields
-            .map((field) => `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${userSearchValue}*)`)
+            .map(
+              (field) =>
+                `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${escapeKuery(userSearchValue)}*)`
+            )
             .join(' OR ');
 
           if (kuery) {

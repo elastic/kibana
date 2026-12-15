@@ -175,6 +175,31 @@ describe('PolicySelector component', () => {
     });
   });
 
+  it.each([
+    // `{{` is how user-event types a literal `{`
+    ['Policy:Admin', 'Policy\\:Admin'],
+    ['Policy{{x}', 'Policy\\{x\\}'],
+  ])(
+    'should escape KQL special characters in the search value "%s"',
+    async (typedValue, escapedValue) => {
+      const { getByTestId } = await render();
+      act(() => {
+        userEvent.type(getByTestId('test-searchbar'), typedValue);
+      });
+
+      await waitFor(() => {
+        expect(mockedContext.coreStart.http.get).toHaveBeenCalledWith(
+          packagePolicyRouteService.getListPath(),
+          expect.objectContaining({
+            query: expect.objectContaining({
+              kuery: expect.stringContaining(`.name:*${escapedValue}*`),
+            }),
+          })
+        );
+      });
+    }
+  );
+
   it('should maintain consistent total count display when searching/filtering', async () => {
     props.selectedPolicyIds = [testPolicyId1, testPolicyId2];
     const { getByTestId } = await render();
