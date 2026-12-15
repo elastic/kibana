@@ -1,5 +1,5 @@
 {
-  "sha1": "5fc36ab3db3f43fa8e86c8148d1d3f6174d74097",
+  "sha1": "3fb748dce18e266b1f9dbd703f7f5c8c1e02590e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -110,7 +110,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/tests/saved_search_embeddable.spec.ts",
-        "line": 141,
+        "line": 142,
         "column": 11
       }
     },
@@ -130,7 +130,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/tests/saved_search_embeddable.spec.ts",
-        "line": 171,
+        "line": 172,
         "column": 66
       }
     },
@@ -150,8 +150,48 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/tests/saved_search_embeddable.spec.ts",
-        "line": 211,
+        "line": 212,
         "column": 16
+      }
+    },
+    {
+      "id": "25ac42be44ba990-f876b10f455c694",
+      "title": "Discover app - saved search embeddable should show the saved tab again when the dashboard changes are reset",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/ui/tests/saved_search_embeddable.spec.ts",
+        "line": 249,
+        "column": 16
+      }
+    },
+    {
+      "id": "25ac42be44ba990-3fa41134b617a1d",
+      "title": "Discover app - saved search embeddable should show field statistics after selecting a tab in that view through inline editing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/ui/tests/saved_search_embeddable.spec.ts",
+        "line": 272,
+        "column": 11
       }
     },
     {
@@ -170,8 +210,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/tests/saved_search_embeddable.spec.ts",
-        "line": 248,
-        "column": 16
+        "line": 319,
+        "column": 8
       }
     },
     {
@@ -190,8 +230,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/tests/saved_search_embeddable.spec.ts",
-        "line": 261,
-        "column": 5
+        "line": 334,
+        "column": 24
       }
     },
     {
@@ -210,8 +250,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/tests/saved_search_embeddable.spec.ts",
-        "line": 297,
-        "column": 11
+        "line": 368,
+        "column": 23
       }
     },
     {
@@ -230,8 +270,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/tests/saved_search_embeddable.spec.ts",
-        "line": 335,
-        "column": 23
+        "line": 402,
+        "column": 11
       }
     }
   ]

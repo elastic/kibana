@@ -34,6 +34,7 @@ import { getScorecardReport } from '../lib/report/get_scorecard_report';
 import { hasRegression } from '../lib/report/has_regression';
 import { buildScorecardChatSummary } from '../lib/report/scorecard_chat_summary';
 import { buildScorecardSummary } from '../lib/report/scorecard_summary';
+import type { SummariesReach } from '../services/sessions/summaries_reach';
 
 const scorecardLocator = new DigitalExperienceLocatorDefinition();
 
@@ -101,6 +102,7 @@ const buildManageUrl = async (
 /** The indices a scheduled scorecard reads, and the client to read them with when it is routed. */
 export interface ScorecardSearchContext {
   indices: DigitalExperienceIndices;
+  summaries: SummariesReach | null;
   /** Set under cross-project search: a client of the user routed to the space's projects. */
   esClient?: ElasticsearchClient;
 }
@@ -208,7 +210,7 @@ export const getScorecardReportStepDefinition = (
 
         // The remote clusters the space's settings select, as the views of the space read them, or
         // under cross-project search the projects it routes to.
-        const { indices, esClient: routedEsClient } = await getSearchContext(request);
+        const { indices, summaries, esClient: routedEsClient } = await getSearchContext(request);
         const report = await getScorecardReport({
           esClient: createDigitalExperienceTracedEsClient({
             client: routedEsClient ?? contextManager.getScopedEsClient(),
@@ -216,6 +218,8 @@ export const getScorecardReportStepDefinition = (
             abortSignal,
           }),
           indices,
+          summaries,
+          signal: abortSignal,
           serviceName,
           start,
           end,

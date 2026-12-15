@@ -64,6 +64,7 @@ export async function deleteGapAutoFillScheduler(
     try {
       await context.backfillClient.deleteBackfillsByInitiatorId({
         initiatorId: scheduledTaskId,
+        namespace: context.namespace,
         unsecuredSavedObjectsClient: soClient,
         shouldUpdateGaps: true,
         internalSavedObjectsRepository: context.internalSavedObjectsRepository,

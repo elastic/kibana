@@ -255,6 +255,16 @@ describe('digital experience apps', () => {
       );
     });
 
+    it('writes geo under ECS names unless the OTel names are asked for', () => {
+      expect(parseDigitalExperienceScenarioOpts(undefined, FROM).geoFieldNames).toBeUndefined();
+      expect(parseDigitalExperienceScenarioOpts({ geoFieldNames: 'otel' }, FROM)).toEqual(
+        expect.objectContaining({ geoFieldNames: 'otel' })
+      );
+      expect(() => parseDigitalExperienceScenarioOpts({ geoFieldNames: 'maxmind' }, FROM)).toThrow(
+        'geoFieldNames must be one of: ecs, otel'
+      );
+    });
+
     it('keeps the share of signed-in sessions of each app unless set', () => {
       expect(parseDigitalExperienceScenarioOpts(undefined, FROM).signedInRate).toBeUndefined();
       expect(parseDigitalExperienceScenarioOpts({ signedInRate: '0.5' }, FROM).signedInRate).toBe(

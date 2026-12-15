@@ -5,12 +5,14 @@
  * 2.0.
  */
 
-import { spaceTest as baseSpaceTest, tags } from '@kbn/scout-security';
+import { spaceTest as baseSpaceTest, test as baseTest, tags } from '@kbn/scout-security';
 import type {
   ScoutPage,
   SecurityPageObjects,
   SecurityParallelTestFixtures,
   SecurityParallelWorkerFixtures,
+  SecurityTestFixtures,
+  SecurityWorkerFixtures,
 } from '@kbn/scout-security';
 import type { PolicyData } from '../../../../../common/endpoint/types';
 import { EndpointArtifactItemTracker } from './endpoint_artifact_items';
@@ -89,6 +91,35 @@ export const spaceTest = baseSpaceTest.extend<ArtifactTabTestFixtures, ArtifactT
     },
     { scope: 'worker', timeout: ENDPOINT_POLICY_FIXTURE_TIMEOUT_MS },
   ],
+});
+
+export interface ArtifactSequentialTestFixtures extends SecurityTestFixtures {
+  pageObjects: ArtifactTabPageObjects;
+  /** Same tracker as `ArtifactTabTestFixtures.endpointArtifactItems`. */
+  endpointArtifactItems: EndpointArtifactItemTracker;
+}
+
+/**
+ * For the sequential config (`playwright.config.ts`): the same two fixtures
+ * `spaceTest` adds, over the single-thread `test`. There is no Scout space and
+ * no `endpointPolicy` worker fixture, because the specs there need neither
+ * and the config has no Fleet global setup.
+ */
+export const test = baseTest.extend<ArtifactSequentialTestFixtures, SecurityWorkerFixtures>({
+  pageObjects: async (
+    { pageObjects, page }: { pageObjects: SecurityPageObjects; page: ScoutPage },
+    use: (pageObjects: ArtifactTabPageObjects) => Promise<void>
+  ) => {
+    await use(extendPageObjects(pageObjects, page));
+  },
+  endpointArtifactItems: async (
+    { apiServices }: { apiServices: SecurityWorkerFixtures['apiServices'] },
+    use: (tracker: EndpointArtifactItemTracker) => Promise<void>
+  ) => {
+    const tracker = new EndpointArtifactItemTracker(apiServices.endpointArtifacts);
+    await use(tracker);
+    await tracker.cleanup();
+  },
 });
 
 export { tags };
