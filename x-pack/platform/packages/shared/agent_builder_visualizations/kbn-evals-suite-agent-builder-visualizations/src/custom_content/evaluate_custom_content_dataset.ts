@@ -29,6 +29,10 @@ import {
   toLoggedVisualizations,
   type CustomContentTaskOutput,
 } from './custom_content_output';
+import {
+  createClickToFilterEvaluator,
+  createFilterButtonLabelEvaluator,
+} from './evaluators/click_to_filter';
 import { createDataExpectationEvaluator } from './evaluators/data_expectation';
 import { createEditEvaluator } from './evaluators/edit';
 import { createDataEditAppliedEvaluator } from './evaluators/edit_applied';
@@ -116,7 +120,11 @@ export function createEvaluateCustomContentDataset({
       metadata,
     }) => {
       const agentId = getStringMeta(metadata, 'agentId') ?? defaultAgentId;
-      const first = await agentBuilderClient.converse({ agentId, input: input?.question ?? '' });
+      const first = await agentBuilderClient.converse({
+        agentId,
+        input: input?.question ?? '',
+        attachments: input?.attachments,
+      });
 
       const followUp = input?.followUp;
       if (followUp && !first.conversationId) {
@@ -204,6 +212,8 @@ export function createEvaluateCustomContentDataset({
       createRowOrderEvaluator({ runQuery }),
       createTemplateColumnsEvaluator({ runQuery }),
       createQueriesUsedEvaluator(),
+      createClickToFilterEvaluator({ runQuery }),
+      createFilterButtonLabelEvaluator({ runQuery }),
       createEditEvaluator(),
       createDataEditAppliedEvaluator({ runQuery }),
       createStyleEditJudge({ criteria: evaluators.criteria }),

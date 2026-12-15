@@ -47,9 +47,18 @@ describe('generateCustomContentEsql', () => {
     expect(result).toBe('FROM logs-*');
   });
 
-  it('tells the model to keep a grouping column under the name of its field, so a button can filter on it', () => {
+  it('tells the model to group by a field under its exact name, so a button can filter on it', () => {
     expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
-      'Keep a grouping column under the name of the field'
+      'Group by a field under its exact name, `.keyword` included'
+    );
+    expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
+      'not even the name of its parent field (`BY host = host.keyword`)'
+    );
+    expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
+      'This holds even when the request names the column'
+    );
+    expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
+      'if it renames a grouping column, give the column its field name back'
     );
     expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
       'the human-readable aliases above do not apply to grouping columns'
