@@ -187,7 +187,7 @@ export function MobileApplicationPage({
           {tab === 'crashes' ? (
             <MobileCrashesTab key={readyKey} serviceName={serviceName} kpisState={kpisState} />
           ) : tab === 'alerts' ? (
-            <AlertsTab serviceName={serviceName} isMobile />
+            <AlertsTab serviceName={serviceName} isMobile platforms={kpisState.kpis?.platforms} />
           ) : (
             <MobileOverview key={readyKey} serviceName={serviceName} kpisState={kpisState} />
           )}

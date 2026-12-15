@@ -10,8 +10,7 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test, workflowYaml } from '../fixtures';
 
-// Failing: See https://github.com/elastic/kibana/issues/306835
-test.describe.skip(
+test.describe(
   'Service account editor with the feature flag enabled',
   { tag: tags.stateful.classic },
   () => {
