@@ -48,7 +48,8 @@ const logs = (
   },
   frustration: Partial<Aggregations['frustration']> = {},
   pageSignals: Aggregations['pageSignals'] = { doc_count: 0, pages: termsAggregate([]) },
-  segmentSignals: Partial<Aggregations['segmentSignals']> = {}
+  segmentSignals: Partial<Aggregations['segmentSignals']> = {},
+  routeChanges: Aggregations['routeChanges'] = { doc_count: 0, pages: termsAggregate([]) }
 ): UsageAggregations => {
   return {
     ...NO_ENVIRONMENTS,
@@ -66,6 +67,7 @@ const logs = (
       clicks,
       frustration: { ...EMPTY_FRUSTRATION, ...frustration },
       pageSignals,
+      routeChanges,
       segmentSignals: {
         doc_count: 0,
         browsers: termsAggregate([]),
@@ -78,7 +80,15 @@ const logs = (
   };
 };
 
-const NO_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
+const NO_SIGNALS = {
+  lcpP75Ms: null,
+  inpP75Ms: null,
+  clsP75: null,
+  lcpSamples: null,
+  inpSamples: null,
+  clsSamples: null,
+  jsErrors: null,
+};
 const NO_SEGMENT_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
 
 const EMPTY = {
@@ -123,8 +133,14 @@ describe('toUsage', () => {
     );
 
     expect(usage.topPages).toEqual([
-      { url: 'https://shop/', pageLoads: 4, loadTimeP75Ms: 1200.5, ...NO_SIGNALS },
-      { url: 'https://shop/cart', pageLoads: 1, loadTimeP75Ms: null, ...NO_SIGNALS },
+      { url: 'https://shop/', pageLoads: 4, routeChanges: 0, loadTimeP75Ms: 1200.5, ...NO_SIGNALS },
+      {
+        url: 'https://shop/cart',
+        pageLoads: 1,
+        routeChanges: 0,
+        loadTimeP75Ms: null,
+        ...NO_SIGNALS,
+      },
     ]);
   });
 
@@ -160,14 +176,100 @@ describe('toUsage', () => {
       {
         url: '/products/{slug}',
         pageLoads: 4,
+        routeChanges: 0,
         loadTimeP75Ms: 1200,
         lcpP75Ms: 2100,
         inpP75Ms: 180,
         clsP75: null,
+        // The measurements, which the percentiles and the rating need enough of
+        lcpSamples: 4,
+        inpSamples: 2,
+        clsSamples: 4,
         jsErrors: 0,
       },
-      { url: 'https://shop/cart', pageLoads: 2, loadTimeP75Ms: 900, ...NO_SIGNALS },
+      {
+        url: 'https://shop/cart',
+        pageLoads: 2,
+        routeChanges: 0,
+        loadTimeP75Ms: 900,
+        ...NO_SIGNALS,
+      },
     ]);
+  });
+
+  describe('route changes', () => {
+    const routeChanges = (
+      buckets: Array<{ key: string; doc_count: number }>,
+      sumOtherDocCount = 0
+    ): Aggregations['routeChanges'] => ({
+      doc_count: 0,
+      pages: { ...termsAggregate(buckets), sum_other_doc_count: sumOtherDocCount },
+    });
+    const withLoads = (
+      changes: Aggregations['routeChanges'],
+      loadsSumOther = 0
+    ): UsageAggregations =>
+      logs(
+        {
+          topPages: {
+            ...termsAggregate([
+              { key: '/products/{slug}', doc_count: 10, loadTime: percentile(1200) },
+              { key: '/', doc_count: 5, loadTime: percentile(900) },
+            ]),
+            sum_other_doc_count: loadsSumOther,
+          },
+        },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        changes
+      );
+
+    it('counts the in-app route changes of each page apart from its page loads', () => {
+      const pages = toUsage(
+        withLoads(routeChanges([{ key: '/products/{slug}', doc_count: 30 }]))
+      ).topPages;
+
+      expect(
+        pages.map(({ url, pageLoads, routeChanges: changes }) => [url, pageLoads, changes])
+      ).toEqual([
+        ['/products/{slug}', 10, 30],
+        // Every route change was counted, so a page without any has none
+        ['/', 5, 0],
+      ]);
+    });
+
+    it('lists a page reached only by route changes, with no page load and no load time', () => {
+      const pages = toUsage(
+        withLoads(routeChanges([{ key: '/account/orders/{id}', doc_count: 40 }]))
+      ).topPages;
+
+      // Ordered by its views, page loads and route changes together
+      expect(pages[0]).toEqual({
+        url: '/account/orders/{id}',
+        pageLoads: 0,
+        routeChanges: 40,
+        loadTimeP75Ms: null,
+        ...NO_SIGNALS,
+      });
+    });
+
+    it('does not know the route changes of a page outside the most navigated, instead of none', () => {
+      const pages = toUsage(
+        withLoads(routeChanges([{ key: '/products/{slug}', doc_count: 30 }], 12))
+      ).topPages;
+
+      expect(pages.find(({ url }) => url === '/')?.routeChanges).toBeNull();
+    });
+
+    it('leaves out a page reached by route changes when not every page load was counted', () => {
+      const pages = toUsage(
+        withLoads(routeChanges([{ key: '/account/orders/{id}', doc_count: 40 }]), 7)
+      ).topPages;
+
+      expect(pages.map(({ url }) => url)).not.toContain('/account/orders/{id}');
+    });
   });
 
   it('maps the breakdowns with every page load', () => {

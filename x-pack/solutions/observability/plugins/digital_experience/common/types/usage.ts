@@ -13,6 +13,12 @@ export interface TopPage {
   /** The route the app reports for the page, like `/products/{slug}`, or its URL without one. */
   url: string;
   pageLoads: number;
+  /**
+   * In-app route changes to the page: navigations that stayed in the same document (soft
+   * navigations), which have no load time and no LCP. `null` when not known: the page is outside
+   * the most navigated pages.
+   */
+  routeChanges: number | null;
   /** 75th percentile of the load time in milliseconds, `null` without a timed page load. */
   loadTimeP75Ms: number | null;
   /**
@@ -23,6 +29,13 @@ export interface TopPage {
   lcpP75Ms: number | null;
   inpP75Ms: number | null;
   clsP75: number | null;
+  /**
+   * The measurements of each vital of the page, which its percentile and its rating need enough
+   * of (`PAGE_MIN_VITAL_SAMPLES`). `null` when they are not known, as the vitals above.
+   */
+  lcpSamples: number | null;
+  inpSamples: number | null;
+  clsSamples: number | null;
   jsErrors: number | null;
 }
 

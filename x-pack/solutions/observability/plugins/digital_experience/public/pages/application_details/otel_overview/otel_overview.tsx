@@ -12,15 +12,16 @@ import { omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
 import { NO_WEB_VITALS } from '../../../../common/core_web_vitals';
-import { toggleFilterValue } from '../../../../common/filter_values';
+import { includeFilterValue, toggleFilterValue } from '../../../../common/filter_values';
 import type {
+  OverviewFilterInclusion,
   OverviewFilterName,
   OverviewFilters,
   OverviewPercentile,
   OverviewPercentileParam,
   OverviewSearchParams,
 } from '../../../../common/overview_filters';
-import { PAGE_FILTER_NAMES } from '../../../../common/overview_filters';
+import { OVERVIEW_FILTER_NAMES, PAGE_FILTER_NAMES } from '../../../../common/overview_filters';
 import { encodeOverviewFilters } from '../../../../common/overview_filters_param';
 import type {
   ApplicationEntryPagesResponse,
@@ -243,6 +244,7 @@ function UsageAndErrorsPanels({
   hasUnappliedFilters,
   isDrilldownBroader,
   onSelectFilter,
+  onIncludeFilters,
 }: {
   serviceName: string;
   usage: ApplicationData<ApplicationUsageResponse>;
@@ -259,11 +261,15 @@ function UsageAndErrorsPanels({
   isDrilldownBroader: boolean;
   /** Includes the value in a filter, or takes it off when it is included already. */
   onSelectFilter: (name: OverviewFilterName, value: string) => void;
+  /** Includes each value in its filter at once, keeping those included already. */
+  onIncludeFilters: (values: OverviewFilterInclusion) => void;
 }) {
   const { errorsHref, frustrationHref, sessionsHref } = useApplicationLinks(
     serviceName,
     APPLICATION_SOURCE.otel
   );
+  // The details of a page are read in the Overview's filters and query, as the rows are
+  const searchParams = useOverviewSearchParams();
   const {
     topPages,
     breakdowns,
@@ -297,6 +303,7 @@ function UsageAndErrorsPanels({
               .map(({ value }) => value)}
             onSelectPage={(url) => onSelectFilter('pageUrl', url)}
             alertContext={alertContext}
+            detailsContext={{ serviceName, searchParams, onIncludeFilters }}
             slos={slos}
           />
           <EuiSpacer size="m" />
@@ -467,6 +474,17 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
 
   const selectFilterValue = (name: OverviewFilterName, value: string) =>
     setFilter(name, toggleFilterValue(filters[name] ?? [], value, false));
+
+  const includeFilterValues = (values: OverviewFilterInclusion) => {
+    const patch: OverviewFilters = {};
+    for (const name of OVERVIEW_FILTER_NAMES) {
+      const value = values[name];
+      if (value !== undefined) {
+        patch[name] = includeFilterValue(filters[name] ?? [], value);
+      }
+    }
+    setFilters(patch);
+  };
 
   const isDrilldownBroader = DEVICE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
 
@@ -645,6 +663,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         hasUnappliedFilters={hasUnappliedFilters}
         isDrilldownBroader={isDrilldownBroader}
         onSelectFilter={selectFilterValue}
+        onIncludeFilters={includeFilterValues}
       />
     </>
   );

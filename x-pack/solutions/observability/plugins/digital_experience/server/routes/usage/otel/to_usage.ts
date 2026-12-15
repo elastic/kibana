@@ -13,12 +13,13 @@ import {
 } from '../../../../common/otel_data';
 import type { FrustrationCounts } from '../../../../common/frustration';
 import { emptyFrustration } from '../../../../common/frustration';
-import { TOP_ROWS } from '../../../../common/top_rows';
+import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
 import type {
   ApplicationUsage,
   Breakdowns,
   FrustratedElement,
   FrustratedPage,
+  TopPage,
 } from '../../../../common/types/usage';
 import { firstBucketKey, getP75 } from '../../../lib/helpers/aggregations';
 import type { UsageAggregations } from './search_response';
@@ -27,7 +28,15 @@ type Frustration = UsageAggregations['inEnvironment']['frustration'];
 type PageSignals = UsageAggregations['inEnvironment']['pageSignals'];
 type SegmentSignals = NonNullable<UsageAggregations['inEnvironment']['segmentSignals']>['browsers'];
 
-const NO_PAGE_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
+const NO_PAGE_SIGNALS = {
+  lcpP75Ms: null,
+  inpP75Ms: null,
+  clsP75: null,
+  lcpSamples: null,
+  inpSamples: null,
+  clsSamples: null,
+  jsErrors: null,
+};
 
 /** The web vitals and JS errors of each page, by the page's key. */
 const toPageSignals = (pageSignals?: PageSignals) =>
@@ -38,6 +47,9 @@ const toPageSignals = (pageSignals?: PageSignals) =>
         lcpP75Ms: getP75(lcp.value),
         inpP75Ms: getP75(inp.value),
         clsP75: getP75(cls.value),
+        lcpSamples: lcp.doc_count,
+        inpSamples: inp.doc_count,
+        clsSamples: cls.doc_count,
         jsErrors: jsErrors.doc_count,
       },
     ])
@@ -132,24 +144,64 @@ const toFrustratedPages = (frustration?: Frustration): FrustratedPage[] => {
   return [...pages.values()].sort((a, b) => b.total - a.total).slice(0, TOP_ROWS);
 };
 
+type UsageMetrics = UsageAggregations['inEnvironment'];
+
+/**
+ * The pages with the most views, full page loads and in-app route changes together, each with its
+ * load time, web vitals and JS errors. A page a single-page app reaches only by route changes is
+ * listed too, with no page load, as long as every page load was counted: otherwise a page outside
+ * the most loaded ones could have a few, which would read as none.
+ */
+const toTopPages = (metrics?: UsageMetrics): TopPage[] => {
+  const pageSignals = toPageSignals(metrics?.pageSignals);
+  const loadBuckets = metrics?.pageLoads?.topPages;
+  const changeBuckets = metrics?.routeChanges?.pages;
+  const routeChanges = new Map(
+    (changeBuckets?.buckets ?? []).map(({ key, doc_count: count }) => [String(key), count])
+  );
+  // A page outside the most navigated has an unknown count, unless every route change was counted
+  const allChangesCounted = (changeBuckets?.sum_other_doc_count ?? 0) === 0;
+  const allLoadsCounted = (loadBuckets?.sum_other_doc_count ?? 0) === 0;
+  const signalsOf = (url: string) => pageSignals.get(url) ?? NO_PAGE_SIGNALS;
+
+  const loaded: TopPage[] = (loadBuckets?.buckets ?? []).map(
+    ({ key, doc_count: pageLoads, loadTime }) => {
+      const url = String(key);
+      return {
+        url,
+        pageLoads,
+        routeChanges: routeChanges.get(url) ?? (allChangesCounted ? 0 : null),
+        loadTimeP75Ms: getP75(loadTime),
+        ...signalsOf(url),
+      };
+    }
+  );
+  const loadedUrls = new Set(loaded.map(({ url }) => url));
+  const navigatedOnly: TopPage[] = allLoadsCounted
+    ? [...routeChanges]
+        .filter(([url]) => !loadedUrls.has(url))
+        .map(([url, count]) => ({
+          url,
+          pageLoads: 0,
+          routeChanges: count,
+          loadTimeP75Ms: null,
+          ...signalsOf(url),
+        }))
+    : [];
+  const viewsOf = ({ pageLoads, routeChanges: changes }: TopPage) => pageLoads + (changes ?? 0);
+  return [...loaded, ...navigatedOnly]
+    .sort((a, b) => viewsOf(b) - viewsOf(a))
+    .slice(0, PAGE_LIST_ROWS);
+};
+
 /**
  * What users load and do; missing aggregations (indices that do not exist) map to empty lists and
  * `null` percentiles.
  */
 export const toUsage = (logs?: UsageAggregations): ApplicationUsage => {
   const metrics = logs?.inEnvironment;
-  const pageSignals = toPageSignals(metrics?.pageSignals);
   return {
-    topPages: (metrics?.pageLoads.topPages.buckets ?? []).map(
-      ({ key, doc_count: pageLoads, loadTime }) => {
-        return {
-          url: String(key),
-          pageLoads,
-          loadTimeP75Ms: getP75(loadTime),
-          ...(pageSignals.get(String(key)) ?? NO_PAGE_SIGNALS),
-        };
-      }
-    ),
+    topPages: toTopPages(metrics),
     breakdowns: toBreakdowns(logs),
     hasCountryVitals: (metrics?.segmentSignals?.countries.buckets ?? []).some(
       ({ lcp, inp }) => lcp.doc_count > 0 || inp.doc_count > 0

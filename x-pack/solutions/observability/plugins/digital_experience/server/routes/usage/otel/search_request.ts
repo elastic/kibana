@@ -8,13 +8,17 @@
 import { termQuery, termsQuery } from '@kbn/es-query';
 import { OTEL_EVENT_NAME, SESSION_ID, URL_FULL } from '@kbn/apm-types';
 import { CORE_WEB_VITAL, type CoreWebVital } from '../../../../common/core_web_vitals';
-import { SOURCE_URL_TEMPLATE_FIELD } from '../../../../common/otel_source_fields';
+import {
+  SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD,
+  SOURCE_URL_TEMPLATE_FIELD,
+} from '../../../../common/otel_source_fields';
 import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
 import { p75Of } from '../../../lib/helpers/aggregations';
 import {
   BROWSER_CSS_SELECTOR,
   BROWSER_TAG_NAME,
   EVENT_EXCEPTION,
+  EVENT_NAVIGATION,
   EVENT_NAVIGATION_TIMING,
   EVENT_USER_ACTION_CLICK,
   EVENT_WEB_VITAL,
@@ -105,6 +109,7 @@ export const usageSearch = ({
         filter: [
           ...applicationDocuments(application),
           ...termsQuery(OTEL_EVENT_NAME, [
+            EVENT_NAVIGATION,
             EVENT_NAVIGATION_TIMING,
             EVENT_USER_ACTION_CLICK,
             ...FRUSTRATION_EVENTS,
@@ -141,6 +146,27 @@ export const usageSearch = ({
             ...(withSegments && withBreakdowns
               ? { countries: { terms: { field: filterFieldOf('country'), size: PAGE_LIST_ROWS } } }
               : {}),
+          },
+        },
+        // The in-app route changes of each page: navigations that stayed in the same document, so a
+        // single-page app's page reached without a full load is not missing, and has no load time
+        routeChanges: {
+          filter: {
+            bool: {
+              filter: [
+                ...termQuery(OTEL_EVENT_NAME, EVENT_NAVIGATION),
+                { term: { [SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD]: true } },
+                ...pageLoadFilters(filters),
+              ],
+            },
+          },
+          aggs: {
+            pages: {
+              terms: {
+                field: filterFieldOf('pageUrl'),
+                size: PAGE_LIST_ROWS * PAGE_CANDIDATES_PER_ROW,
+              },
+            },
           },
         },
         // The web vitals and JS errors of the top pages, joined to them by the route: they carry

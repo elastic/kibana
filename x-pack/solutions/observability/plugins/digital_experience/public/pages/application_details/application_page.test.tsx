@@ -167,6 +167,7 @@ const LINKS: ReturnType<typeof useApplicationLinks> = {
   reportsHref: '/reports-href',
   frustrationHref: '/frustration-href',
   versionsHref: '/versions-href',
+  pageErrorsHref: () => '/page-errors-href',
   versionErrorsHref: () => '/version-errors-href',
   crashesHref: '/crashes-href',
   alertsHref: '/alerts-href',

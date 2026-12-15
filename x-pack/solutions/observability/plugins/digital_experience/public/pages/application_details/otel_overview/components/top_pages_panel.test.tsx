@@ -13,9 +13,66 @@ import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
 import { TopPagesPanel } from './top_pages_panel';
 
+// Its own test covers the details; here the table only has to open it for the row's page.
+jest.mock('./page_details_flyout', () => ({
+  PageDetailsFlyout: ({
+    page,
+    navigation,
+    onFilter,
+    onClose,
+  }: {
+    page: { url: string };
+    navigation: { index: number; count: number; onNavigate: (index: number) => void };
+    onFilter: (segment?: { dimension: string; value: string }) => void;
+    onClose: () => void;
+  }) => (
+    <div data-test-subj="pageDetailsFlyout">
+      <span data-test-subj="flyoutPage">{page.url}</span>
+      <span data-test-subj="flyoutPosition">{`${navigation.index + 1}/${navigation.count}`}</span>
+      <button
+        type="button"
+        data-test-subj="flyoutNext"
+        onClick={() => navigation.onNavigate(navigation.index + 1)}
+      />
+      <button type="button" data-test-subj="flyoutFilter" onClick={() => onFilter()} />
+      <button
+        type="button"
+        data-test-subj="flyoutFilterSegment"
+        onClick={() => onFilter({ dimension: 'country', value: 'IN' })}
+      />
+      <button type="button" data-test-subj="flyoutClose" onClick={onClose} />
+    </div>
+  ),
+}));
+
 jest.mock('../../../../hooks/use_kibana_services');
 
-const NO_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
+const NO_SIGNALS = {
+  routeChanges: 0,
+  lcpP75Ms: null,
+  inpP75Ms: null,
+  clsP75: null,
+  lcpSamples: null,
+  inpSamples: null,
+  clsSamples: null,
+  jsErrors: null,
+};
+
+/** A page the app reports a route for, with enough measurements of each vital by default. */
+const routePage = (overrides: Partial<TopPage> = {}): TopPage => ({
+  url: '/products/{slug}',
+  pageLoads: 148,
+  routeChanges: 60,
+  loadTimeP75Ms: 2080,
+  lcpP75Ms: 2100,
+  inpP75Ms: 260,
+  clsP75: 0.31,
+  lcpSamples: 140,
+  inpSamples: 90,
+  clsSamples: 140,
+  jsErrors: 12,
+  ...overrides,
+});
 
 const PAGES: TopPage[] = [
   { url: 'https://shop.example.com/', pageLoads: 1533, loadTimeP75Ms: 2412.5, ...NO_SIGNALS },
@@ -59,17 +116,7 @@ describe('TopPagesPanel', () => {
   });
 
   it('colors the web vitals of a page by their rating, and shows its JS errors', () => {
-    renderPanel([
-      {
-        url: '/products/{slug}',
-        pageLoads: 148,
-        loadTimeP75Ms: 2080,
-        lcpP75Ms: 2100,
-        inpP75Ms: 260,
-        clsP75: 0.31,
-        jsErrors: 12,
-      },
-    ]);
+    renderPanel([routePage()]);
 
     expect(screen.getByTestId('digitalExperienceTopPageVital-lcp')).toHaveTextContent('2.10 s');
     expect(screen.getByTestId('digitalExperienceTopPageVital-lcp')).toHaveAttribute(
@@ -141,7 +188,7 @@ describe('TopPagesPanel', () => {
         ...NO_SIGNALS,
       }));
 
-    it('pages through them ten at a time, most loaded first', () => {
+    it('pages through them ten at a time, most viewed first', () => {
       renderPanel(manyPages(25));
 
       expect(screen.getByText('/products/0')).toBeInTheDocument();
@@ -171,6 +218,147 @@ describe('TopPagesPanel', () => {
     renderPanel([{ ...PAGES[0], url: '/products/{slug}' }]);
 
     expect(screen.queryByText(/which this app does not report/)).not.toBeInTheDocument();
+  });
+
+  describe('the Core Web Vitals of each page', () => {
+    const assessments = () =>
+      screen
+        .getAllByTestId('digitalExperienceTopPageAssessment')
+        .map((badge) => badge.getAttribute('data-assessment'));
+
+    it('passes a page whose vitals are all good, and fails one with a vital that is not', () => {
+      renderPanel([
+        routePage({ url: '/good', lcpP75Ms: 2000, inpP75Ms: 150, clsP75: 0.05 }),
+        routePage({ url: '/slow', lcpP75Ms: 3000, inpP75Ms: 150, clsP75: 0.05 }),
+      ]);
+
+      expect(assessments()).toEqual(['pass', 'fail']);
+    });
+
+    it('does not rate a page from too few measurements, or a page whose vitals are not reported', () => {
+      renderPanel([
+        routePage({ url: '/rare', lcpSamples: 3, inpSamples: 2, clsSamples: 3 }),
+        { url: 'https://shop.example.com/', pageLoads: 10, loadTimeP75Ms: 900, ...NO_SIGNALS },
+      ]);
+
+      expect(assessments()).toEqual(['insufficient', 'notReported']);
+    });
+
+    it('rates a page by the vitals with enough measurements only', () => {
+      // A poor INP from two measurements does not fail a page whose LCP and CLS are good
+      renderPanel([routePage({ lcpP75Ms: 2000, clsP75: 0.05, inpP75Ms: 900, inpSamples: 2 })]);
+
+      expect(assessments()).toEqual(['pass']);
+    });
+  });
+
+  it('counts the route changes of a page apart from its page loads, and says when they are not known', () => {
+    renderPanel([
+      routePage({ url: '/a', pageLoads: 148, routeChanges: 60 }),
+      routePage({ url: '/b', pageLoads: 20, routeChanges: null }),
+    ]);
+
+    expect(screen.getByText('60')).toBeInTheDocument();
+    expect(screen.getAllByTestId('digitalExperienceTopPageUnknown')).toHaveLength(1);
+    expect(screen.getByText(/full page loads and in-app route changes/)).toBeInTheDocument();
+  });
+
+  it('hides a percentile of fewer than 10 measurements, and says why', () => {
+    renderPanel([routePage({ lcpSamples: 9 })]);
+
+    expect(screen.queryByTestId('digitalExperienceTopPageVital-lcp')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceTopPageVital-inp')).toBeInTheDocument();
+    expect(screen.getAllByTestId('digitalExperienceTopPageUnknown')).toHaveLength(1);
+  });
+
+  it('keeps the most viewed pages first, and sorts by a column the user picks, the failing pages first', () => {
+    renderPanel([
+      // More views than the next page, with fewer page loads
+      routePage({
+        url: '/good',
+        pageLoads: 50,
+        routeChanges: 500,
+        lcpP75Ms: 2000,
+        inpP75Ms: 150,
+        clsP75: 0.05,
+      }),
+      routePage({ url: '/slow', pageLoads: 100, lcpP75Ms: 3000, inpP75Ms: 150, clsP75: 0.05 }),
+    ]);
+    const pageOrder = () =>
+      screen
+        .getAllByTestId('digitalExperienceOverviewTopPageFilter')
+        .map((link) => link.textContent);
+
+    expect(pageOrder()).toEqual(['/good', '/slow']);
+    // Ascending, then descending: failed before passed
+    fireEvent.click(screen.getByRole('button', { name: /Core Web Vitals/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Core Web Vitals/ }));
+    expect(pageOrder()).toEqual(['/slow', '/good']);
+  });
+
+  describe('the details of a page', () => {
+    const onIncludeFilters = jest.fn();
+    const renderWithDetails = (pages = [routePage()]) =>
+      render(
+        <TopPagesPanel
+          pages={pages}
+          isLoading={false}
+          selectedUrls={[]}
+          onSelectPage={onSelectPage}
+          detailsContext={{ serviceName: 'shop', searchParams: {}, onIncludeFilters }}
+        />,
+        { wrapper: EuiProvider }
+      );
+
+    it('opens for the page of the row, and closes', () => {
+      renderWithDetails();
+
+      fireEvent.click(screen.getByTestId('digitalExperienceTopPageDetails'));
+      expect(screen.getByTestId('pageDetailsFlyout')).toHaveTextContent('/products/{slug}');
+      fireEvent.click(screen.getByTestId('flyoutClose'));
+      expect(screen.queryByTestId('pageDetailsFlyout')).not.toBeInTheDocument();
+    });
+
+    it('filters the Overview by the page, or by the page and a segment of it, from the details', () => {
+      renderWithDetails();
+      fireEvent.click(screen.getByTestId('digitalExperienceTopPageDetails'));
+
+      fireEvent.click(screen.getByTestId('flyoutFilter'));
+      expect(onIncludeFilters).toHaveBeenLastCalledWith({ pageUrl: '/products/{slug}' });
+
+      fireEvent.click(screen.getByTestId('flyoutFilterSegment'));
+      expect(onIncludeFilters).toHaveBeenLastCalledWith({
+        pageUrl: '/products/{slug}',
+        country: 'IN',
+      });
+      // Included at once, not toggled one by one
+      expect(onSelectPage).not.toHaveBeenCalled();
+    });
+
+    it('steps to the next page in the order the table is sorted in', () => {
+      renderWithDetails([
+        routePage({ url: '/good', pageLoads: 500, lcpP75Ms: 2000, inpP75Ms: 150, clsP75: 0.05 }),
+        routePage({ url: '/slow', pageLoads: 300, lcpP75Ms: 3000, inpP75Ms: 150, clsP75: 0.05 }),
+        routePage({ url: '/fine', pageLoads: 100, lcpP75Ms: 2000, inpP75Ms: 150, clsP75: 0.05 }),
+      ]);
+      // Failed first, then the passed pages in the order they were listed
+      fireEvent.click(screen.getByRole('button', { name: /Core Web Vitals/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Core Web Vitals/ }));
+
+      fireEvent.click(screen.getAllByTestId('digitalExperienceTopPageDetails')[0]);
+      expect(screen.getByTestId('flyoutPage')).toHaveTextContent('/slow');
+      expect(screen.getByTestId('flyoutPosition')).toHaveTextContent('1/3');
+
+      fireEvent.click(screen.getByTestId('flyoutNext'));
+      expect(screen.getByTestId('flyoutPage')).toHaveTextContent('/good');
+      expect(screen.getByTestId('flyoutPosition')).toHaveTextContent('2/3');
+    });
+
+    it('has no expand button without what the details are read in', () => {
+      renderPanel();
+
+      expect(screen.queryByTestId('digitalExperienceTopPageDetails')).not.toBeInTheDocument();
+    });
   });
 
   it('shows a spinner, not the rows, while loading', () => {

@@ -42,6 +42,7 @@ describe('usageSearch', () => {
     expect(filter).toContainEqual({
       terms: {
         event_name: [
+          'browser.navigation',
           'browser.navigation_timing',
           'browser.user_action.click',
           'elastic.frustration.rage_click',
@@ -104,6 +105,26 @@ describe('usageSearch', () => {
       field: 'browser.navigation_timing.load_event_end',
       percents: [75],
     });
+  });
+
+  it('counts the in-app route changes of each page, by the field the page filter reads', () => {
+    const { routeChanges } = inEnvironment(usageSearch(PARAMS)).aggs;
+
+    expect(routeChanges.filter.bool.filter).toEqual([
+      { term: { event_name: 'browser.navigation' } },
+      { term: { 'attributes.browser.navigation.same_document': true } },
+    ]);
+    expect(routeChanges.aggs.pages.terms).toEqual({
+      field: 'digital_experience_filter_pageUrl',
+      size: 150,
+    });
+  });
+
+  it('narrows the route changes to the URL text, as the page loads', () => {
+    const filters = { pageContains: [{ value: 'cart', exclude: false }] };
+    const { routeChanges } = inEnvironment(usageSearch({ ...PARAMS, filters })).aggs;
+
+    expect(JSON.stringify(routeChanges.filter)).toContain('*cart*');
   });
 
   it('leaves the breakdowns and their segments out when the session summaries give them', () => {

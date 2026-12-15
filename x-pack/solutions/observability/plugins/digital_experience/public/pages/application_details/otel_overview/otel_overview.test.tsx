@@ -73,6 +73,7 @@ jest.mock('../../../hooks/use_application_links', () => {
           return '/sessions';
         },
         errorsHref: '/errors',
+        pageErrorsHref: () => '/page-errors-href',
         versionErrorsHref: (version: string) => `/errors?version=${version}`,
       };
     },
@@ -233,10 +234,14 @@ const USAGE_RESPONSE: ApplicationUsageResponse = {
     {
       url: 'https://shop.example.com/',
       pageLoads: 9,
+      routeChanges: 0,
       loadTimeP75Ms: 1200,
       lcpP75Ms: null,
       inpP75Ms: null,
       clsP75: null,
+      lcpSamples: null,
+      inpSamples: null,
+      clsSamples: null,
       jsErrors: null,
     },
   ],

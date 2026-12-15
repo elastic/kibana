@@ -143,3 +143,48 @@ export interface ApplicationEntryPagesResponse {
   /** Up to `PAGE_LIST_ROWS`, with the most sessions first. */
   entryPages: EntryPage[];
 }
+
+/**
+ * Why the sessions of a page are not known: the session summaries do not reach the time range, the
+ * request has a filter they cannot answer (a KQL query reads single events), or the summaries of the
+ * range were written before they named pages by route.
+ */
+export type PageSessionsGap = 'noSummaries' | 'unsupportedFilter' | 'summariesWithoutRoutes';
+
+/** The attributes the web vitals of a page are broken down by, to find for whom it is poor. */
+export const PAGE_SEGMENT_DIMENSIONS = [
+  'appVersion',
+  'browser',
+  'os',
+  'device',
+  'country',
+] as const;
+export type PageSegmentDimension = (typeof PAGE_SEGMENT_DIMENSIONS)[number];
+
+/** The web vitals a page's segments are rated by. */
+export const PAGE_SEGMENT_VITALS = ['lcp', 'inp', 'cls'] as const;
+export type PageSegmentVital = (typeof PAGE_SEGMENT_VITALS)[number];
+
+/** One value of an attribute, e.g. a browser, and its measurements of each vital on the page. */
+export interface PageSegment {
+  name: string;
+  /** The measurements of each vital, and those rated poor. */
+  vitals: Record<PageSegmentVital, { samples: number; poor: number }>;
+}
+
+/** The details of one page of Top pages, for its flyout. */
+export interface ApplicationPageDetailsResponse {
+  /** The web vitals of the page, with the share of its measurements in each rating. */
+  webVitals: WebVitals;
+  /**
+   * The sessions that viewed the page among their first pages, those that started on it, and those
+   * of them that left without another page. `null` with `sessionsGap` saying why.
+   */
+  sessions: { viewed: number; started: number; bounced: number } | null;
+  sessionsGap: PageSessionsGap | null;
+  /**
+   * The values of each attribute with the most web vital measurements on the page, as the
+   * Overview's filters name them, so a segment where a vital is poor more often stands out.
+   */
+  segments: Record<PageSegmentDimension, PageSegment[]>;
+}
