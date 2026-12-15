@@ -1186,7 +1186,7 @@ const generateSessions = (
             deviceId,
             network,
             freezeFactor: freezeFactors[profile.id],
-            ...(location ? { geo: location, geoFieldNames: geoFieldNames ?? 'ecs' } : {}),
+            ...(location ? { geo: location, geoFieldNames } : {}),
           }),
           app: versionModel,
           health: versionHealth,

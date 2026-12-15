@@ -63,8 +63,10 @@ export interface EdotBrowserClientOptions {
   user?: EdotBrowserUser;
   /**
    * Written as `attributes.client.geo.*` on every log and span, like the GeoIP ingest processor does
-   * from the client address, or as `attributes.geo.*` with `geoFieldNames: 'otel'`. Leave it out for
-   * a visitor whose address has no location.
+   * from the client address, or as `resource.attributes.geo.*` with `geoFieldNames: 'otel'`, like the
+   * `geoip` processor of an OTel Collector does by default. The SDK sends no location: it comes from
+   * the client address a collector or the managed endpoint sets. Leave it out for a visitor whose
+   * address has no location.
    */
   geo?: EdotBrowserGeo;
   /** The names `geo` is written under: ECS, as an ingest pipeline does, or OTel, as a collector does. */
@@ -200,7 +202,16 @@ export class EdotBrowserClient {
             ...(user.account ? { 'elastic.user.account': user.account } : {}),
           }
         : {}),
-      ...(geo ? geoAttributes(geo, geoFieldNames ?? 'ecs') : {}),
+      ...(geo && geoFieldNames !== 'otel' ? geoAttributes(geo, 'ecs') : {}),
+    };
+  }
+
+  /** The resource of every record: the app's, and the location a collector's `geoip` processor adds. */
+  private get resourceWithGeo(): Record<string, unknown> {
+    const { geo, geoFieldNames } = this.options;
+    return {
+      ...this.resourceAttributes,
+      ...(geo && geoFieldNames === 'otel' ? geoAttributes(geo, 'otel') : {}),
     };
   }
 
@@ -214,7 +225,7 @@ export class EdotBrowserClient {
       .eventName(eventName)
       .severity(severityNumber)
       .scope(scope)
-      .addResourceAttributes({ ...this.resourceAttributes })
+      .addResourceAttributes(this.resourceWithGeo)
       .addAttributes({ ...attributes, ...this.processorAttributes });
   }
 
@@ -245,7 +256,7 @@ export class EdotBrowserClient {
         name: REPLAY_SCOPE_NAME,
         ...(typeof distroVersion === 'string' ? { version: distroVersion } : {}),
       })
-      .addResourceAttributes({ ...this.resourceAttributes })
+      .addResourceAttributes(this.resourceWithGeo)
       .addAttributes({ ...attributes, ...this.processorAttributes });
   }
 
@@ -479,7 +490,7 @@ export class EdotBrowserClient {
         name: DISTRO_SCOPE_NAME,
         ...(typeof distroVersion === 'string' ? { version: distroVersion } : {}),
       })
-      .addResourceAttributes({ ...this.resourceAttributes })
+      .addResourceAttributes(this.resourceWithGeo)
       .addAttributes({
         ...(cssSelector !== undefined ? { 'browser.css_selector': cssSelector } : {}),
         'browser.tag_name': tagName,
@@ -556,7 +567,7 @@ export class EdotBrowserClient {
       kind: 'Client',
       status: { code: isError ? 'Error' : 'Unset' },
       scope: { name: `${SCOPE_PREFIX}/${instrumentation}`, version: SCOPE_VERSION },
-      resource: { attributes: { ...this.resourceAttributes } },
+      resource: { attributes: this.resourceWithGeo },
       attributes: {
         'http.request.method': method,
         'url.full': url,

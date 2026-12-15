@@ -38,9 +38,13 @@ describe('geoAttributes', () => {
 
     expect(attributes).toEqual({
       'geo.country.iso_code': 'CA',
+      'geo.country_name': 'Canada',
       'geo.continent.code': 'NA',
+      'geo.continent_name': 'North America',
       'geo.region.iso_code': 'CA-ON',
-      'geo.locality.name': 'Toronto',
+      'geo.region_name': 'Ontario',
+      'geo.city_name': 'Toronto',
+      'geo.timezone': 'America/Toronto',
       'geo.location.lat': 43.65,
       'geo.location.lon': -79.38,
     });

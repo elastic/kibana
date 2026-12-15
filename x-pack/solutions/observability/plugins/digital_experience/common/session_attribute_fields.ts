@@ -57,7 +57,8 @@ export const SESSION_ATTRIBUTE_FIELDS = {
   mobile: ['resource.attributes.browser.mobile', 'attributes.browser.mobile'],
   // GeoIP at ingest writes ECS names from an Elasticsearch ingest pipeline (`client.geo.*`) and
   // OTel names from the collector's `geoip` processor (`geo.*`), on the event or its resource.
-  // The OTel region is an ISO code, so the ECS region name wins where both exist.
+  // The geoip processor of an OTel Collector writes the region name too, so an ISO code is the last
+  // resort for the region.
   countryIso: [
     'attributes.client.geo.country_iso_code',
     'resource.attributes.client.geo.country_iso_code',
@@ -67,14 +68,16 @@ export const SESSION_ATTRIBUTE_FIELDS = {
   region: [
     'attributes.client.geo.region_name',
     'resource.attributes.client.geo.region_name',
+    'attributes.geo.region_name',
+    'resource.attributes.geo.region_name',
     'attributes.geo.region.iso_code',
     'resource.attributes.geo.region.iso_code',
   ],
   city: [
     'attributes.client.geo.city_name',
     'resource.attributes.client.geo.city_name',
-    'attributes.geo.locality.name',
-    'resource.attributes.geo.locality.name',
+    'attributes.geo.city_name',
+    'resource.attributes.geo.city_name',
   ],
   appVersion: ['resource.attributes.service.version', 'attributes.service.version'],
 } as const;

@@ -143,7 +143,7 @@ export interface DigitalExperienceScenarioOpts {
   /**
    * The names `geo` is written under: `ecs`, as an Elasticsearch ingest pipeline with GeoIP does
    * (`attributes.client.geo.*`), or `otel`, as the `geoip` processor of an OTel Collector does
-   * (`attributes.geo.*`).
+   * (`resource.attributes.geo.*`).
    */
   geoFieldNames?: GeoFieldNames;
   /**
@@ -2372,7 +2372,7 @@ export const generateEdotBrowserSessions = (
             app.client(profile, {
               includeRawAttribution,
               ...(signIn ? {} : { user }),
-              ...(geo ? { geo, geoFieldNames: geoFieldNames ?? 'ecs' } : {}),
+              ...(geo ? { geo, geoFieldNames } : {}),
               ...options,
             });
           // The visits of every session, in the tab each happened in: what replay records. A session

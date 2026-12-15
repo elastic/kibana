@@ -24,7 +24,8 @@ export interface EdotGeo {
 
 /**
  * The names GeoIP enrichment writes at ingest. An Elasticsearch ingest pipeline writes ECS names
- * (`client.geo.*`); the `geoip` processor of an OTel Collector writes OTel names (`geo.*`).
+ * (`client.geo.*`); the `geoip` processor of an OTel Collector writes OTel names (`geo.*`), on the
+ * resource unless it is set to `context: record`.
  */
 export type GeoFieldNames = 'ecs' | 'otel';
 
@@ -35,9 +36,13 @@ export const geoAttributes = (geo: EdotGeo, names: GeoFieldNames): Record<string
   names === 'otel'
     ? {
         'geo.country.iso_code': geo.countryIsoCode,
+        'geo.country_name': geo.countryName,
         'geo.continent.code': geo.continentCode,
+        'geo.continent_name': geo.continentName,
         'geo.region.iso_code': geo.regionIsoCode,
-        'geo.locality.name': geo.cityName,
+        'geo.region_name': geo.regionName,
+        'geo.city_name': geo.cityName,
+        'geo.timezone': geo.timezone,
         'geo.location.lat': geo.location.lat,
         'geo.location.lon': geo.location.lon,
       }

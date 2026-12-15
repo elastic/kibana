@@ -34,8 +34,20 @@ describe('SESSION_ATTRIBUTE_FIELDS geo', () => {
       'attributes.geo.country.iso_code',
       'resource.attributes.geo.country.iso_code',
     ]);
-    expect(SESSION_ATTRIBUTE_FIELDS.region).toContain('attributes.geo.region.iso_code');
-    expect(SESSION_ATTRIBUTE_FIELDS.city).toContain('attributes.geo.locality.name');
+    expect(SESSION_ATTRIBUTE_FIELDS.region).toEqual([
+      'attributes.client.geo.region_name',
+      'resource.attributes.client.geo.region_name',
+      'attributes.geo.region_name',
+      'resource.attributes.geo.region_name',
+      'attributes.geo.region.iso_code',
+      'resource.attributes.geo.region.iso_code',
+    ]);
+    expect(SESSION_ATTRIBUTE_FIELDS.city).toEqual([
+      'attributes.client.geo.city_name',
+      'resource.attributes.client.geo.city_name',
+      'attributes.geo.city_name',
+      'resource.attributes.geo.city_name',
+    ]);
   });
 });
 
