@@ -30,10 +30,10 @@ pnpm start
 **Run Synthtrace**
 
 ```
-node scripts/synthtrace simple_trace.ts --local
+node scripts/synthtrace simple_trace
 ```
 
-The `--local` flag is a shortcut to specifying `--target` and `--kibana`. It autodiscovers the current kibana basepath and installs the appropiate APM package.
+When you don't pass `--target` and `--kibana`, the CLI autodiscovers the local Elasticsearch and Kibana URLs and credentials, and installs the APM package so that the mappings and rollups exist. Scenario names are passed without the `.ts` extension.
 
 **Connect Kibana to ES**
 Update `config/kibana.dev.yml` with:
@@ -52,10 +52,10 @@ Use the [oblt-cli](https://github.com/elastic/observability-test-environments/bl
 
 **Run Synthtrace**
 
-If you want to bootstrap some data on a cloud instance you can also use the following
+If you want to bootstrap some data on a cloud instance you can also use the following, passing the Elasticsearch and Kibana URLs with credentials (or `--apiKey`):
 
 ```
-node scripts/synthtrace simple_trace.ts --cloudId "myname:<base64string>" --maxDocs 100000
+node scripts/synthtrace simple_trace --target=https://<user>:<password>@<deployment>.es.<region>.gcp.elastic-cloud.com --kibana=https://<user>:<password>@<deployment>.kb.<region>.gcp.elastic-cloud.com
 ```
 
 ## 3. Local ES Cluster

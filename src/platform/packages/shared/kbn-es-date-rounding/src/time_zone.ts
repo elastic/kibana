@@ -11,6 +11,8 @@ import moment from 'moment-timezone';
 
 export type IanaTimeZone = string & { readonly __ianaTimeZone: unique symbol };
 
+// Value of the `dateFormat:tz` advanced setting that means the browser's time zone.
+const BROWSER_TIME_ZONE_SETTING = 'Browser';
 const MINUTE_MS = 6e4;
 // java.time.ZoneOffset, which Elasticsearch uses for these ids, rejects offsets beyond 18 hours.
 const MAX_OFFSET_MS = 18 * 60 * MINUTE_MS;
@@ -44,7 +46,11 @@ export const fixedOffsetMs = (id: string): number | undefined => {
  * @throws {Error} If `id` is empty, `Browser`, or neither a known IANA zone nor a fixed offset.
  */
 export const ianaTimeZone = (id: string): IanaTimeZone => {
-  if (id === '' || id === 'Browser' || (moment.tz.zone(id) == null && fixedOffsetMs(id) == null)) {
+  if (
+    id === '' ||
+    id === BROWSER_TIME_ZONE_SETTING ||
+    (moment.tz.zone(id) == null && fixedOffsetMs(id) == null)
+  ) {
     throw new Error(`Invalid IANA time zone: ${id}`);
   }
   return id as IanaTimeZone;
@@ -52,7 +58,7 @@ export const ianaTimeZone = (id: string): IanaTimeZone => {
 
 /** Parse an untrusted zone id. Kibana's `Browser` sentinel becomes the local zone. Empty and unknown ids become UTC. */
 export const ianaTimeZoneOrUtc = (id: string | undefined): IanaTimeZone => {
-  const candidate = id === 'Browser' ? moment.tz.guess() : id;
+  const candidate = id === BROWSER_TIME_ZONE_SETTING ? moment.tz.guess() : id;
   try {
     return ianaTimeZone(candidate ?? 'UTC');
   } catch {

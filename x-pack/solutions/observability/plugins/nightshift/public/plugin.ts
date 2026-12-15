@@ -162,6 +162,7 @@ export class NightshiftPlugin implements Plugin<
           appUpdater$: this.appUpdater$,
           context: this.context,
           chrome: coreStart.chrome,
+          application: coreStart.application,
           focusedSignificantEventService: this.focusedSignificantEventService,
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;

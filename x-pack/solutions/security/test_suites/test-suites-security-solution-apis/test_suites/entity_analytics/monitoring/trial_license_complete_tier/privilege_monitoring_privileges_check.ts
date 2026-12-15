@@ -118,16 +118,20 @@ export default ({ getService }: FtrProviderContext) => {
           await privMonRolesUtils.cleanupCustomRoleForServerless();
         }
       });
-      it('should allow init for user with full privileges', async () => {
+      // The engine is retired: the route still checks authorization, then answers 410 without
+      // starting anything or reading saved objects.
+      it('should answer 410 (retired engine) for user with full privileges', async () => {
         const res = await authHelper.initEngineForRole(READ_ALL_INDICES_ROLE, privMonUtils);
-        expect(res.status).to.eql(200);
+        expect(res.status).to.eql(410);
       });
-      it('should return forbidden for user without correct kibana privileges ', async () => {
+      it('should answer 410 (retired engine) for user with read-only kibana privileges', async () => {
+        // Before the engine was retired this was 403, because the handler could not read the
+        // engine saved objects. The handler no longer touches them.
         const res = await authHelper.initEngineForRole(
           READ_NO_INDEX_ROLE_NO_PRIVILEGES_ROLE,
           privMonUtils
         );
-        expect(res.status).to.eql(403); // forbidden, should not access SO resources
+        expect(res.status).to.eql(410);
       });
     });
   });

@@ -76,6 +76,14 @@ export const RESULTS_SETTLE_POLLS = 3;
  * the last poll is not reported as `timed_out`.
  */
 export const DEADLINE_READ_GRACE_POLLS = 2;
+/**
+ * How long after the deadline a step keeps waiting for result documents that the agents already
+ * counted but that are not searchable yet (indexing lags the response counters by several
+ * seconds). Measured from the deadline, not from the poll that notices it.
+ */
+export const RESULTS_GRACE_MS = 15_000;
+/** Longest sleep between polls inside that grace, so the last poll lands at its end. */
+export const RESULTS_GRACE_POLL_MS = 5_000;
 
 export const POLL_POLICY = {
   strategy: 'exponential',

@@ -17,12 +17,13 @@ const {
   DIGITAL_EXPERIENCE_ONLY_ROLE,
   mobileAppStartsPath,
   mobileCrashRatePath,
+  mobileFilterOptionsPath,
   mobileFreezesPath,
   mobileReleasesPath,
 } = testData;
 
 apiTest.describe(
-  'Digital Experience mobile releases, crash rate, app starts and freezes API authorization',
+  'Digital Experience mobile releases, crash rate, app starts, freezes and filter options API authorization',
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {
     apiTest.beforeAll(async ({ apiServices }) => {
@@ -39,6 +40,7 @@ apiTest.describe(
         ['the crash rate', mobileCrashRatePath],
         ['the app starts', mobileAppStartsPath],
         ['the freezes', mobileFreezesPath],
+        ['the filter options', mobileFilterOptionsPath],
       ] as const
     ).forEach(([routeName, routePath]) => {
       apiTest(
