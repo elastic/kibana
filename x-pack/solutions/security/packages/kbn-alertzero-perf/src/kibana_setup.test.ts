@@ -10,6 +10,7 @@ import {
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
+  SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
 } from '@kbn/alertzero-common';
 import { ToolingLog } from '@kbn/tooling-log';
 import type { KibanaRequester } from './auth';
@@ -41,6 +42,7 @@ describe('enableAlertZeroSettings', () => {
         body: {
           changes: {
             'securitySolution:alertAnalysisWorkflowEnabled': true,
+            'securitySolution:enableAttackDiscoveryWorkflows': true,
             'contextEngine:enabled': true,
             'genAiSettings:tokenUsageTracking': true,
           },
@@ -53,6 +55,7 @@ describe('enableAlertZeroSettings', () => {
     const { kbn, request } = createRequester({
       'securitySolution:enableAlertZero': { isOverridden: true, userValue: true },
       'securitySolution:alertAnalysisWorkflowEnabled': { isOverridden: true, userValue: true },
+      'securitySolution:enableAttackDiscoveryWorkflows': { isOverridden: true, userValue: true },
       'contextEngine:enabled': { isOverridden: true, userValue: true },
       'genAiSettings:tokenUsageTracking': { isOverridden: true, userValue: true },
     });
@@ -64,9 +67,10 @@ describe('enableAlertZeroSettings', () => {
 });
 
 describe('PERF_WORKER_SCHEDULE_INTERVALS', () => {
-  it('shortens triage, coverage and tuning for short cost runs', () => {
+  it('shortens triage, Attack Discovery, coverage and tuning for short cost runs', () => {
     expect(PERF_WORKER_SCHEDULE_INTERVALS).toEqual({
       [SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID]: '1m',
+      [SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID]: '15m',
       [SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID]: '15m',
       [SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID]: '15m',
     });
@@ -93,6 +97,7 @@ describe('enableWorkers', () => {
               workers: [
                 { id: SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID, settingsRevision: 2 },
                 { id: SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID, settingsRevision: null },
+                { id: SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID, settingsRevision: 1 },
               ],
             },
           };
@@ -107,6 +112,7 @@ describe('enableWorkers', () => {
       workerIds: [
         SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
         SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
+        SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
       ],
     });
 
@@ -125,6 +131,13 @@ describe('enableWorkers', () => {
         body: {
           enabled: true,
           settingsRevision: null,
+          settings: { serviceAccountId: 'sa-1', scheduleInterval: '15m' },
+        },
+      }),
+      expect.objectContaining({
+        body: {
+          enabled: true,
+          settingsRevision: 1,
           settings: { serviceAccountId: 'sa-1' },
         },
       }),

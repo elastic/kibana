@@ -49,14 +49,19 @@ export const DEFAULT_WORKER_IDS: readonly string[] = [
 
 /**
  * Schedule overrides for short perf / cost runs. Product defaults (triage 15m, coverage 1h,
- * tuning 2h) leave almost no LLM work in a ~20m Geneve window; these intervals keep several
- * triage sweeps and a chance of coverage/tuning ticks without changing Attack Discovery (24h).
+ * tuning 2h, Attack Discovery 24h) leave almost no LLM work in a ~20m Geneve window, and
+ * Attack Discovery, with the FP/TP review it fans out, never runs at all. Attack Discovery
+ * prorates its alert cap to the interval, with a floor, so a short interval still generates.
  */
 export const PERF_WORKER_SCHEDULE_INTERVALS: Readonly<Record<string, string>> = {
   [SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID]: '1m',
+  [SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID]: '15m',
   [SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID]: '15m',
   [SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID]: '15m',
 };
+
+/** Off in a new space; without it every Attack Discovery generation fails while the run completes. */
+const ATTACK_DISCOVERY_WORKFLOWS_SETTING_ID = 'securitySolution:enableAttackDiscoveryWorkflows';
 
 const TIER_FEATURE_IDS: readonly string[] = [
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
@@ -148,17 +153,21 @@ const updateSettings = async (
 };
 
 /**
- * Rule Coverage records its decisions through Context Engine, and Alert Triage refuses to run
- * unless alert analysis is on in the space, so both are enabled too.
+ * Rule Coverage records its decisions through Context Engine, Alert Triage refuses to run
+ * unless alert analysis is on in the space, and Attack Discovery generation needs its
+ * workflows setting, so all three are enabled too.
  */
 export const enableAlertZeroSettings = async (
   kbn: KibanaRequester,
   log: ToolingLog
 ): Promise<void> => {
-  log.info('Enabling AlertZero, alert analysis, Context Engine and token usage tracking');
+  log.info(
+    'Enabling AlertZero, alert analysis, Attack Discovery workflows, Context Engine and token usage tracking'
+  );
   await updateSettings(kbn, log, {
     [ALERTZERO_ENABLED_SETTING_ID]: true,
     [SECURITY_SOLUTION_ALERT_ANALYSIS_WORKFLOW_ENABLED]: true,
+    [ATTACK_DISCOVERY_WORKFLOWS_SETTING_ID]: true,
     [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true,
     [GEN_AI_SETTINGS_TOKEN_USAGE_TRACKING]: true,
   });

@@ -91,15 +91,17 @@ and skips advanced settings a `uiSettings.overrides` entry pins.
 
 1. Creates the project through the Cloud serverless API (optionally with `--kibana-image` to test a
    PR build) and waits for it to initialize.
-2. Enables AlertZero, alert analysis (Alert Triage refuses to run without it), Context Engine (Rule
-   Coverage records its decisions there) and token usage tracking.
+2. Enables AlertZero, alert analysis (Alert Triage refuses to run without it), Attack Discovery
+   workflows (generation fails in every batch without it), Context Engine (Rule Coverage records
+   its decisions there) and token usage tracking.
 3. For mock runs, deploys the run's own mock LLM (see below) unless `ALERTZERO_PERF_MOCK_LLM_URL`
    names one, creates an OpenAI compatible connector for it, and pins the efficient, balanced,
    frontier and template tiers to it.
 4. Installs the prebuilt rules and enables up to 500 KQL and EQL rules, the ones Geneve can trigger.
 5. Creates each Worker's service account and enables the Worker, with short-run schedule overrides
-   (Alert Triage `1m`, Rule Coverage and Rule Tuning `15m`; Attack Discovery keeps its product
-   default). Continuous Threat Hunt is left out because serverless refuses to enable it.
+   (Alert Triage `1m`; Attack Discovery, Rule Coverage and Rule Tuning `15m`). At its `24h`
+   default Attack Discovery, and the FP/TP review it starts per attack, would never run in a perf
+   window. Continuous Threat Hunt is left out because serverless refuses to enable it.
 6. Creates an Elasticsearch API key, stores it as a new version of the Geneve Secret Manager secret,
    and starts Geneve through obvious-controller with `obc execute`. The execution id goes into the
    manifest so `down` can cancel Geneve before deleting the project.
