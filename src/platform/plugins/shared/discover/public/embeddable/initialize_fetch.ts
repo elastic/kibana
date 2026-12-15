@@ -168,6 +168,7 @@ export function initializeFetch({
   esqlSource$?: BehaviorSubject<EsqlSource | undefined>;
 }) {
   const inspectorAdapters = { requests: new RequestAdapter() };
+  stateManager.inspectorAdapters.next(inspectorAdapters);
   let abortController: AbortController | undefined;
   let cachedEsqlSource: { identity: string; source: EsqlSource } | undefined;
 
@@ -352,7 +353,6 @@ export function initializeFetch({
 
       stateManager.rows.next(next.rows ?? []);
       stateManager.totalHitCount.next(next.hitCount);
-      stateManager.inspectorAdapters.next(inspectorAdapters);
 
       api.fetchWarnings$.next(next.warnings ?? []);
       api.fetchContext$.next(next.fetchContext);
