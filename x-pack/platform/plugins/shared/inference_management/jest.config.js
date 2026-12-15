@@ -8,11 +8,11 @@
 module.exports = {
   preset: '@kbn/jest',
   rootDir: '../../../../..',
-  roots: ['<rootDir>/x-pack/platform/plugins/shared/search_inference_endpoints'],
+  roots: ['<rootDir>/x-pack/platform/plugins/shared/inference_management'],
   coverageDirectory:
-    '<rootDir>/target/kibana-coverage/jest/x-pack/platform/plugins/shared/search_inference_endpoints',
+    '<rootDir>/target/kibana-coverage/jest/x-pack/platform/plugins/shared/inference_management',
   coverageReporters: ['text', 'html'],
   collectCoverageFrom: [
-    '<rootDir>/x-pack/platform/plugins/shared/search_inference_endpoints/{public,server}/**/*.{ts,tsx}',
+    '<rootDir>/x-pack/platform/plugins/shared/inference_management/{public,server}/**/*.{ts,tsx}',
   ],
 };
