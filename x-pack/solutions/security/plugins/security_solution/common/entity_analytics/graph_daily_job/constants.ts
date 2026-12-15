@@ -13,8 +13,9 @@ export const GRAPH_DAILY_JOB_MAINTAINER_ID = 'ea-graph-daily-job' as const;
  * again on each pass for A4, A5, A6 and A8. `memory` reads the whole graph into Kibana's memory
  * once and runs every algorithm there. `bounded` is `passes` holding less in Kibana at a time: it
  * writes each entity's crown jewel results as soon as they are known and frees them before the
- * passes, writes in smaller requests, and stops with an outcome of its own, in place of being
- * killed, when Kibana's container is nearly out of memory.
+ * passes, writes in smaller requests, and records what Kibana's container holds as it goes. Only
+ * when the job is configured to keep some of the container free does it stop itself, with an
+ * outcome of its own, in place of being killed.
  */
 export const GRAPH_DAILY_JOB_MODES = ['passes', 'memory', 'bounded'] as const;
 export type GraphDailyJobMode = (typeof GRAPH_DAILY_JOB_MODES)[number];

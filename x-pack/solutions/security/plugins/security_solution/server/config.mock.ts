@@ -56,7 +56,7 @@ export const createMockConfig = (): ConfigType => {
         fixes: 10,
         passes: 20,
         riskTolerance: 0.001,
-        memoryReserveMb: 256,
+        memoryReserveMb: 0,
         estimatedBytesPerEntity: 250,
       },
       assetCriticality: {

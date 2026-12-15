@@ -130,7 +130,15 @@ const relationshipsClient = {
 
 const PREFIX = /^Graph daily job run [0-9a-f-]+ /;
 
-const setup = ({ mode, info }: { mode: GraphDailyJobMode; info: boolean }) => {
+const setup = ({
+  mode,
+  info,
+  config,
+}: {
+  mode: GraphDailyJobMode;
+  info: boolean;
+  config?: Partial<GraphDailyJobConfig>;
+}) => {
   const logger = loggingSystemMock.createLogger();
   logger.isLevelEnabled.mockImplementation((level) => info && level === 'info');
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -165,7 +173,7 @@ const setup = ({ mode, info }: { mode: GraphDailyJobMode; info: boolean }) => {
   const getStartServices = (async () => [
     { uiSettings: { asScopedToClient: () => ({ get: async () => mode }) } },
   ]) as unknown as StartServicesAccessor;
-  const run = createGraphDailyJobMaintainer(CONFIG, getStartServices);
+  const run = createGraphDailyJobMaintainer({ ...CONFIG, ...config }, getStartServices);
   const context = {
     status: { metadata: { namespace: 'default' } },
     signal: new AbortController().signal,
@@ -471,7 +479,13 @@ describe('the graph daily job maintainer', () => {
         'writeBack',
       ]);
       const steps = lines('step');
-      expect(steps[0]).toMatchObject({ name: 'estimateMemory', entities: 8, estimatedMB: 0 });
+      expect(steps[0]).toMatchObject({
+        name: 'estimateMemory',
+        entities: 8,
+        estimatedMB: 0,
+        containerLimitMB: expect.any(Number),
+        availableMB: expect.any(Number),
+      });
       const stepNames = names(steps);
       expect(stepNames.indexOf('writeCrownJewels')).toBeLessThan(stepNames.indexOf('pass-0'));
       expect(steps[stepNames.indexOf('writeCrownJewels')]).toMatchObject({
@@ -576,6 +590,29 @@ describe('the graph daily job maintainer', () => {
       const { run } = setup({ mode: 'passes', info: false });
 
       expect(await run()).toMatchObject({ lastRun: { outcome: 'completed' } });
+    });
+
+    it('with no memory to keep free, records what the container has left and runs on', async () => {
+      // Nothing left at all, and an estimate far past it: neither stops the run.
+      inContainer(() => 0);
+      const { run, lines } = setup({
+        mode: 'bounded',
+        info: true,
+        config: { memoryReserveMb: 0, estimatedBytesPerEntity: 10 * MB },
+      });
+
+      expect(await run()).toMatchObject({ lastRun: { outcome: 'completed', entitiesWritten: 8 } });
+      expect(lines('step')[0]).toMatchObject({
+        name: 'estimateMemory',
+        estimatedMB: 80,
+        containerLimitMB: 2048,
+        availableMB: 0,
+      });
+      expect(lines('record')[0].memory).toMatchObject({
+        containerLimitMB: 2048,
+        leastAvailableMB: 0,
+        container: { source: 'node', usageMB: 2048 },
+      });
     });
   });
 

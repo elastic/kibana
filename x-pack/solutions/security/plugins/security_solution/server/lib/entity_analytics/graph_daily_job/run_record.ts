@@ -15,6 +15,7 @@ import {
 import v8 from 'v8';
 import type { Logger } from '@kbn/core/server';
 import type { WalkHop } from '@kbn/graph-algorithms';
+import { readContainerMemory } from './memory_guard';
 
 // Measurement only, for performance tests, under the names the blast radius run record uses where
 // the two jobs do the same thing. It logs at info, so every run is measured unless the maintainer's
@@ -291,19 +292,22 @@ export const startRunRecord = ({
   const sampler = setInterval(sample, SAMPLE_INTERVAL_MS);
   sampler.unref();
 
-  // What the container holding Kibana allows, and has left: it is the container that is killed
-  // when a job holds too much, every process in it counted. 0 where there is no limit.
-  const containerLimit = process.constrainedMemory();
-  let leastAvailable = process.availableMemory();
+  // What the container holding Kibana allows, holds and has left: it is the container that is
+  // killed when a job holds too much, every process in it counted. Its usage counts the file
+  // cache, which the kernel drops first, so what it has left is told with the cache taken off.
+  let container = readContainerMemory();
+  let leastAvailable = container.availableBytes;
   const memoryNow = () => {
     const { rss, heapUsed, arrayBuffers } = process.memoryUsage();
-    const available = process.availableMemory();
-    leastAvailable = Math.min(leastAvailable, available);
+    container = readContainerMemory();
+    leastAvailable = Math.min(leastAvailable, container.availableBytes);
     return {
       rssMB: megabytes(rss),
       heapMB: megabytes(heapUsed),
       arrayBuffersMB: megabytes(arrayBuffers),
-      availableMB: megabytes(available),
+      availableMB: megabytes(container.availableBytes),
+      containerUsageMB: megabytes(container.usageBytes),
+      containerFileCacheMB: megabytes(container.fileCacheBytes),
     };
   };
   const timesOf = (start: Mark, end: Mark) => {
@@ -430,6 +434,8 @@ export const startRunRecord = ({
     finish: (result, reportedSeconds = {}) => {
       clearInterval(sampler);
       sample();
+      container = readContainerMemory();
+      leastAvailable = Math.min(leastAvailable, container.availableBytes);
       const end = mark();
       // A run that ended early leaves its last steps in no phase.
       if (stepsOfPhase.length > 0) closePhase('unfinished', end);
@@ -478,9 +484,20 @@ export const startRunRecord = ({
           // maxRSS is in kilobytes, and covers the process's whole life.
           processMaxRssMB: Math.round(process.resourceUsage().maxRSS / 1024),
           heapLimitMB: megabytes(v8.getHeapStatistics().heap_size_limit),
-          containerLimitMB: megabytes(containerLimit),
+          containerLimitMB: megabytes(container.limitBytes),
           // The least seen at a hop's or a step's end, not between them.
           leastAvailableMB: megabytes(leastAvailable),
+          // The container as the run ends: where its figures come from, and its own breakdown.
+          container: {
+            source: container.source,
+            usageMB: megabytes(container.usageBytes),
+            fileCacheMB: megabytes(container.fileCacheBytes),
+            ...(container.stat && {
+              statMB: Object.fromEntries(
+                Object.entries(container.stat).map(([name, bytes]) => [name, megabytes(bytes)])
+              ),
+            }),
+          },
         },
         gc: usageOf(run).gc,
         eventLoopDelay: {

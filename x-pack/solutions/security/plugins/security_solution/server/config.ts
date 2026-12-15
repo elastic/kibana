@@ -245,13 +245,15 @@ export const configSchema = schema.object({
       riskTolerance: schema.number({ defaultValue: 0.001, min: 0, max: 1 }),
       /**
        * In the bounded mode, the memory the job leaves free in Kibana's container: a run that would
-       * pass it stops with the outcome `memory_limit`, in place of the container being killed.
+       * pass it stops with the outcome `memory_limit`, in place of the container being killed. 0,
+       * the default, never stops a run: the job only records what the container holds and has left.
        */
-      memoryReserveMb: schema.number({ defaultValue: 256, min: 0, max: 65_536 }),
+      memoryReserveMb: schema.number({ defaultValue: 0, min: 0, max: 65_536 }),
       /**
-       * In the bounded mode, what the job is expected to hold per entity at its peak: a space whose
-       * entities would need more than the container has free is not read at all. Measured on the
-       * test graphs, of about 3 relationships an entity; a denser graph holds more.
+       * In the bounded mode, what the job is expected to hold per entity at its peak, recorded
+       * beside what the container has free. With a memoryReserveMb, a space whose entities would
+       * need more than is free is not read at all. Measured on the test graphs, of about 3
+       * relationships an entity; a denser graph holds more.
        */
       estimatedBytesPerEntity: schema.number({ defaultValue: 250, min: 0, max: 100_000 }),
     }),

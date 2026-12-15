@@ -37,7 +37,12 @@ import {
 } from '../../blast_radius/maintainer/blast_radius_maintainer';
 import { listCrownJewels } from '../../blast_radius/crown_jewels';
 import { WALKED_KINDS } from '../../blast_radius/walked_kinds';
-import { GraphJobMemoryError, memoryGuard, type MemoryGuard } from '../memory_guard';
+import {
+  GraphJobMemoryError,
+  memoryGuard,
+  readContainerMemory,
+  type MemoryGuard,
+} from '../memory_guard';
 import { newGraphReadStats, toGraphScan, toWholeGraphReader } from '../read_whole_graph';
 import { startRunRecord, type Algorithm, type RunRecord } from '../run_record';
 import {
@@ -91,7 +96,8 @@ interface JobContext {
   readonly record?: RunRecord;
   /**
    * Stops the run, with a `GraphJobMemoryError`, once Kibana's container is nearly full. Only the
-   * bounded mode has one, and only inside a container with a memory limit.
+   * bounded mode has one, only when it is configured to keep some of the container free, and
+   * only inside a container with a memory limit.
    */
   readonly guard?: MemoryGuard;
 }
@@ -544,10 +550,11 @@ const writtenCrownJewelPart = async (context: RunContext, seconds: Record<string
 
 /**
  * The bounded mode: the graph left in Elasticsearch as in the passes mode, with the same results,
- * and less held in Kibana at any moment. Before it reads anything it counts the space's entities
- * and ends there if the job's estimate for that many doesn't fit in what Kibana's container has
- * left. It writes the crown jewels' results as soon as it has them and frees them, writes in
- * smaller requests, and watches the container as it goes, ending the run itself before the
+ * and less held in Kibana at any moment. It writes the crown jewels' results as soon as it has
+ * them and frees them, and writes in smaller requests. Before it reads anything it counts the
+ * space's entities and records the job's estimate for that many beside what Kibana's container
+ * has left. With a `memoryReserveMb` it also acts on what it records: it ends there if the
+ * estimate doesn't fit, and watches the container as it goes, ending the run itself before the
  * container is killed.
  */
 const runBounded = async (context: RunContext): Promise<Ended> => {
@@ -562,15 +569,14 @@ const runBounded = async (context: RunContext): Promise<Ended> => {
   );
   const estimatedBytes = entities * estimatedBytesPerEntity;
   const fits = guard?.fits(estimatedBytes) ?? true;
+  // The estimate is recorded whether or not the run would stop on it. The step line carries what
+  // the container has left; its limit is 0 where there is none.
   record?.endStep('estimateMemory', {
     kind: 'read',
     counts: {
       entities,
       estimatedMB: megabytes(estimatedBytes),
-      ...(guard && {
-        availableMB: megabytes(guard.availableBytes()),
-        containerLimitMB: megabytes(guard.limitBytes),
-      }),
+      containerLimitMB: megabytes(readContainerMemory().limitBytes),
     },
   });
   record?.endPhase('estimate');
@@ -667,8 +673,9 @@ const runBounded = async (context: RunContext): Promise<Ended> => {
  * shared with other work and a Kibana kept for this job. Either way, a space with more entities
  * than maxEntities, or a read of more than maxRelationshipsRead relationships, computes nothing.
  * The passes and memory modes write every result once, at the end; the bounded mode leaves the
- * graph in Elasticsearch too, writes the crown jewels' results as soon as it has them, and ends a
- * run itself, with the outcome `memory_limit`, before Kibana's container runs out of memory.
+ * graph in Elasticsearch too and writes the crown jewels' results as soon as it has them. With a
+ * `memoryReserveMb` it also ends a run itself, with the outcome `memory_limit`, before Kibana's
+ * container runs out of memory.
  */
 export const createGraphDailyJobMaintainer =
   (config: GraphDailyJobConfig, getStartServices: StartServicesAccessor): MaintainerRun =>
@@ -724,8 +731,12 @@ export const createGraphDailyJobMaintainer =
         runId: run.runId,
         sampleMemory,
         record,
-        // Only the bounded mode stops itself: the other two run as they always have.
-        guard: mode === 'bounded' ? memoryGuard(config.memoryReserveMb * MB) : undefined,
+        // Only the bounded mode can stop itself, and only when told how much to keep free: left
+        // at 0 it records what the container holds and runs on, as the other two modes do.
+        guard:
+          mode === 'bounded' && config.memoryReserveMb > 0
+            ? memoryGuard(config.memoryReserveMb * MB)
+            : undefined,
         mode,
         run,
         write: { esClient, namespace, requestsInFlight, signal },
