@@ -484,7 +484,7 @@ describe('QueryRuleOrchestrator', () => {
           id: 'q-1',
           title: 'Error query',
           description: 'desc',
-          esql: { query: 'FROM logs-*' },
+          esql: { query: 'FROM logs-* | WHERE level == "error"' },
           features: [{ id: 'feat-1' }],
         },
         ...overrides,

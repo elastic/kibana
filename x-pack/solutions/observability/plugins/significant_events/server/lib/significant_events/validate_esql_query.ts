@@ -7,7 +7,7 @@
 
 import { Parser, Walker } from '@elastic/esql';
 import type { ESQLAstQueryExpression } from '@elastic/esql/types';
-import { getQueryShape } from '@kbn/streams-schema';
+import { isFilterOnlyQuery } from '@kbn/streams-schema';
 import { StatusError } from '../errors/status_error';
 
 export class EsqlQueryValidationError extends StatusError {
@@ -17,13 +17,9 @@ export class EsqlQueryValidationError extends StatusError {
   }
 }
 
-/** Requires a query that only selects documents: `FROM` plus zero or more `WHERE`. */
+/** Requires a query that only selects documents: `FROM` plus one or more `WHERE`. */
 export function assertFilterOnlyQueryOrThrow(esqlQuery: string): void {
-  const shape = getQueryShape(esqlQuery);
-  if (shape === 'unparseable') {
-    throw new EsqlQueryValidationError('Invalid ES|QL query');
-  }
-  if (shape === 'other') {
+  if (!isFilterOnlyQuery(esqlQuery)) {
     throw new EsqlQueryValidationError(
       'ES|QL query must only select documents: FROM <source> | WHERE <condition>'
     );

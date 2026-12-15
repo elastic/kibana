@@ -7,15 +7,11 @@
 
 import {
   ensureMetadata,
-  extractBucketColumnName,
-  extractBucketIntervalMs,
   extractReferencedColumns,
-  extractStatsGroupColumns,
   extractWhereExpression,
   findNonColumnFullTextArguments,
   findOverBroadMatchPredicates,
   hasSameEsql,
-  getQueryShape,
   isFilterOnlyQuery,
   normalizeEsqlSafe,
   renderNonColumnFullTextArgumentError,
@@ -69,147 +65,17 @@ describe('ensureMetadata', () => {
   });
 });
 
-describe('extractStatsGroupColumns', () => {
-  it('extracts aliased and plain group-by columns', () => {
-    const query =
-      'FROM logs | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 5 minutes), service.name';
-    expect(extractStatsGroupColumns(query)).toEqual(['bucket', 'service.name']);
-  });
-
-  it('extracts numeric group-by columns from BY clause', () => {
-    const query =
-      'FROM logs | STATS error_count = COUNT(*) BY http.response.status_code, service.name | WHERE error_count > 10';
-    expect(extractStatsGroupColumns(query)).toEqual(['http.response.status_code', 'service.name']);
-  });
-
-  it('returns sorted column names', () => {
-    const query = 'FROM logs | STATS c = COUNT(*) BY zone, app, bucket = BUCKET(@timestamp, 5m)';
-    expect(extractStatsGroupColumns(query)).toEqual(['app', 'bucket', 'zone']);
-  });
-
-  it('returns empty array for match queries', () => {
-    expect(extractStatsGroupColumns('FROM logs | WHERE x > 1')).toEqual([]);
-  });
-
-  it('returns empty array for STATS without BY clause', () => {
-    expect(extractStatsGroupColumns('FROM logs | STATS total = COUNT(*)')).toEqual([]);
-  });
-
-  it('returns empty array on parse failure', () => {
-    expect(extractStatsGroupColumns('NOT VALID ESQL {{{')).toEqual([]);
-  });
-});
-
-describe('extractBucketIntervalMs', () => {
-  it('extracts 5 minutes bucket interval', () => {
-    const query =
-      'FROM logs | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 5 minutes) | WHERE errors > 10';
-    expect(extractBucketIntervalMs(query)).toBe(300_000);
-  });
-
-  it('extracts compact time unit (5m)', () => {
-    const query = 'FROM logs | STATS c = COUNT(*) BY bucket = BUCKET(@timestamp, 5m)';
-    expect(extractBucketIntervalMs(query)).toBe(300_000);
-  });
-
-  it('extracts 1 hour bucket interval', () => {
-    const query = 'FROM logs | STATS c = COUNT(*) BY bucket = BUCKET(@timestamp, 1 hour)';
-    expect(extractBucketIntervalMs(query)).toBe(3_600_000);
-  });
-
-  it('extracts 30 seconds bucket interval', () => {
-    const query = 'FROM logs | STATS c = COUNT(*) BY bucket = BUCKET(@timestamp, 30 seconds)';
-    expect(extractBucketIntervalMs(query)).toBe(30_000);
-  });
-
-  it('extracts 1 day bucket interval', () => {
-    const query = 'FROM logs | STATS c = COUNT(*) BY bucket = BUCKET(@timestamp, 1d)';
-    expect(extractBucketIntervalMs(query)).toBe(86_400_000);
-  });
-
-  it('handles case-insensitive BUCKET/bucket', () => {
-    const query = 'FROM logs | STATS c = COUNT(*) BY bucket = bucket(@timestamp, 10 minutes)';
-    expect(extractBucketIntervalMs(query)).toBe(600_000);
-  });
-
-  it('handles TBUCKET syntax', () => {
-    const query = 'FROM logs | STATS c = COUNT(*) BY bucket = TBUCKET(@timestamp, 5 minutes)';
-    expect(extractBucketIntervalMs(query)).toBe(300_000);
-  });
-
-  it('returns null for non-bucketed STATS queries', () => {
-    const query = 'FROM logs | STATS errors = COUNT(*) BY service.name | WHERE errors > 10';
-    expect(extractBucketIntervalMs(query)).toBeNull();
-  });
-
-  it('returns null for match queries', () => {
-    const query = 'FROM logs METADATA _id, _source | WHERE log.level == "ERROR"';
-    expect(extractBucketIntervalMs(query)).toBeNull();
-  });
-
-  it('extracts bucket interval from non-@timestamp fields', () => {
-    const query = 'FROM logs | STATS c = COUNT(*) BY bucket = BUCKET(event.created, 5 minutes)';
-    expect(extractBucketIntervalMs(query)).toBe(300_000);
-  });
-});
-
-describe('getQueryShape', () => {
-  it.each([
-    ['FROM only', 'FROM logs-*', 'filter_only'],
-    ['FROM and WHERE', 'FROM logs-* | WHERE level == "error"', 'filter_only'],
-    ['an IN list', 'FROM logs-* | WHERE (a == 1 OR b == 2) AND level IN ("error")', 'filter_only'],
-    ['another command', 'FROM logs-* | WHERE x > 1 | STATS c = COUNT(*)', 'other'],
-    ['a subquery in FROM', 'FROM (FROM logs-* | WHERE x > 1)', 'other'],
-    ['a subquery in WHERE', 'FROM logs-* | WHERE x IN (FROM other | WHERE y > 1)', 'other'],
-    ['a source command other than FROM', 'ROW a = 1 | WHERE a == 1', 'other'],
-    ['an empty query', '   ', 'unparseable'],
-    ['a syntax error', 'FROM logs-* | WHERE message == "queue full', 'unparseable'],
-  ])('classifies %s', (_name, query, shape) => {
-    expect(getQueryShape(query)).toBe(shape);
-  });
-});
-
 describe('isFilterOnlyQuery', () => {
-  it('is true only for a filter-only query', () => {
-    expect(isFilterOnlyQuery('FROM logs-* | WHERE level == "error"')).toBe(true);
-    expect(isFilterOnlyQuery('FROM logs-* | STATS c = COUNT(*)')).toBe(false);
-    expect(isFilterOnlyQuery('NOT VALID {{{')).toBe(false);
-  });
-});
-
-describe('extractBucketColumnName', () => {
-  it('extracts aliased bucket column name', () => {
-    expect(
-      extractBucketColumnName(
-        'FROM logs | STATS c = COUNT(*) BY bucket = BUCKET(@timestamp, 5 minutes)'
-      )
-    ).toBe('bucket');
-  });
-
-  it('extracts custom alias names', () => {
-    expect(
-      extractBucketColumnName('FROM logs | STATS c = COUNT(*) BY ts = BUCKET(@timestamp, 1h)')
-    ).toBe('ts');
-  });
-
-  it('handles TBUCKET syntax', () => {
-    expect(
-      extractBucketColumnName(
-        'FROM logs | STATS c = COUNT(*) BY time_bucket = TBUCKET(@timestamp, 10m)'
-      )
-    ).toBe('time_bucket');
-  });
-
-  it('returns null for STATS without BUCKET', () => {
-    expect(extractBucketColumnName('FROM logs | STATS c = COUNT(*) BY service.name')).toBeNull();
-  });
-
-  it('returns null for match queries', () => {
-    expect(extractBucketColumnName('FROM logs | WHERE x > 1')).toBeNull();
-  });
-
-  it('returns null on parse failure', () => {
-    expect(extractBucketColumnName('INVALID {{{')).toBeNull();
+  it.each([
+    ['FROM and WHERE', 'FROM logs-* | WHERE level IN ("error")', true],
+    ['another command', 'FROM logs-* | WHERE x > 1 | STATS c = COUNT(*)', false],
+    ['a subquery', 'FROM logs-* | WHERE x IN (FROM other | WHERE y > 1)', false],
+    ['a source command other than FROM', 'ROW a = 1 | WHERE a == 1', false],
+    ['a bare FROM', 'FROM logs-*', false],
+    ['a SET header', 'SET project_routing="x"; FROM logs-* | WHERE x > 1', false],
+    ['a syntax error', 'FROM logs-* | WHERE message == "queue full', false],
+  ])('classifies %s', (_name, query, expected) => {
+    expect(isFilterOnlyQuery(query)).toBe(expected);
   });
 });
 

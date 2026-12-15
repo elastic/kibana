@@ -12,7 +12,6 @@ import {
   Parser,
   walk,
   Walker,
-  type WalkerAstNode,
 } from '@elastic/esql';
 import type {
   ESQLAstItem,
@@ -62,58 +61,6 @@ function printWithUpdatedFrom(
     cmd === fromCmd ? { ...cmd, args: newArgs } : cmd
   );
   return BasicPrettyPrinter.print(Builder.expression.query(updatedCommands as ESQLCommand[]));
-}
-
-interface TimeBucketInfo {
-  value: number;
-  unit: string;
-  targetField: string;
-}
-
-function findBucketFunction(commands: WalkerAstNode): ESQLFunction | null {
-  let found: ESQLFunction | null = null;
-  walk(commands, {
-    visitFunction: (node, _ctx, walker) => {
-      if (!found && (node.name === 'bucket' || node.name === 'tbucket')) {
-        found = node;
-        walker.abort();
-      }
-    },
-  });
-  return found;
-}
-
-function isTimeSpanLiteral(node: ESQLAstItem): node is ESQLSingleAstItem & {
-  literalType: 'time_duration' | 'date_period';
-  quantity: number;
-  unit: string;
-} {
-  if (Array.isArray(node) || !('type' in node) || node.type !== 'literal') return false;
-  const { literalType } = node as { literalType: string };
-  return literalType === 'time_duration' || literalType === 'date_period';
-}
-
-function extractTimeBucketInfo(commands: WalkerAstNode): TimeBucketInfo | null {
-  const bucketFn = findBucketFunction(commands);
-  if (!bucketFn) return null;
-
-  const targetArg = bucketFn.args[0];
-  const targetField =
-    targetArg && !Array.isArray(targetArg) && 'type' in targetArg && targetArg.type === 'column'
-      ? (targetArg as { name: string }).name
-      : null;
-
-  const intervalArg = bucketFn.args[1];
-  if (!intervalArg || Array.isArray(intervalArg)) return null;
-
-  if (isTimeSpanLiteral(intervalArg)) {
-    const { quantity, unit } = intervalArg;
-    if (quantity > 0 && targetField) {
-      return { value: quantity, unit, targetField };
-    }
-  }
-
-  return null;
 }
 
 function tryParseEsql(esql: string) {
@@ -349,31 +296,16 @@ export function replaceFromSources(esql: string, newSources: string[]): string {
   return printWithUpdatedFrom(root, fromCmd, [...sourceArgs, ...nonSourceArgs]);
 }
 
-const FILTER_ONLY_COMMANDS = new Set(['from', 'where']);
-
-export type QueryShape = 'filter_only' | 'other' | 'unparseable';
-
-/** `filter_only` is `FROM` plus zero or more `WHERE` with no subquery; `other` parses but does more. */
-export function getQueryShape(esql: string): QueryShape {
-  const trimmed = esql.trim();
-  if (!trimmed) return 'unparseable';
-
-  // `Parser.parse` never throws; syntax errors land in `errors`.
-  const { root, errors } = Parser.parse(trimmed);
-  if (errors.length > 0) return 'unparseable';
-
-  if (root.commands[0]?.name.toLowerCase() !== 'from') return 'other';
-  // A subquery, in `FROM` or in a `WHERE … IN (…)`, can hold any command and read any source.
-  if (Walker.matchAll(root, { type: 'query' }).some((query) => query !== root)) return 'other';
-
-  return root.commands.every(({ name }) => FILTER_ONLY_COMMANDS.has(name.toLowerCase()))
-    ? 'filter_only'
-    : 'other';
-}
-
-/** Whether the ES|QL query only selects documents; fails closed on a query that does not parse. */
+/** Whether the ES|QL query is `FROM` plus one or more `WHERE`, with no `SET` header and no subquery. */
 export function isFilterOnlyQuery(esql: string): boolean {
-  return getQueryShape(esql) === 'filter_only';
+  const { root, errors } = Parser.parse(esql);
+  if (errors.length > 0 || Boolean(root.header?.length)) return false;
+
+  const [first, ...rest] = root.commands;
+  if (first?.name.toLowerCase() !== 'from' || rest.length === 0) return false;
+  if (rest.some(({ name }) => name.toLowerCase() !== 'where')) return false;
+
+  return !Walker.matchAll(root, { type: 'query' }).some((query) => query !== root);
 }
 
 export interface OverBroadMatchPredicate {
@@ -537,93 +469,6 @@ export function renderOverBroadMatchError(predicates: OverBroadMatchPredicate[])
   );
 }
 
-type ByArg = ESQLCommand['args'][number];
-
-function findStatsByArgs(esql: string): ByArg[] | null {
-  const { root, parsed } = tryParseEsql(esql);
-  if (!parsed) return null;
-
-  const statsCmd = root.commands.find(
-    (cmd): cmd is ESQLCommand => 'name' in cmd && cmd.name === 'stats'
-  );
-  if (!statsCmd) return null;
-
-  const byOption = statsCmd.args.find(
-    (arg) =>
-      !Array.isArray(arg) &&
-      'type' in arg &&
-      arg.type === 'option' &&
-      'name' in arg &&
-      arg.name === 'by'
-  );
-  if (!byOption || Array.isArray(byOption) || !('args' in byOption)) return null;
-
-  return (byOption as { args: ESQLCommand['args'] }).args;
-}
-
-function getAssignmentLhsName(arg: ByArg): string | null {
-  if (Array.isArray(arg) || !('type' in arg)) return null;
-  if (arg.type === 'column' && 'name' in arg) return arg.name as string;
-  if (arg.type === 'function' && 'name' in arg && arg.name === '=') {
-    const lhs = (arg as { args: ESQLCommand['args'] }).args[0];
-    if (lhs && !Array.isArray(lhs) && 'type' in lhs && lhs.type === 'column' && 'name' in lhs) {
-      return lhs.name as string;
-    }
-  }
-  return null;
-}
-
-function getAssignmentRhsFnName(arg: ByArg): string | null {
-  if (Array.isArray(arg) || !('type' in arg)) return null;
-  if (arg.type !== 'function' || !('name' in arg) || arg.name !== '=') return null;
-  const rawRhs = (arg as { args: ESQLCommand['args'] }).args[1];
-  // The AST wraps some RHS expressions in a single-element array
-  const rhs = Array.isArray(rawRhs) ? rawRhs[0] : rawRhs;
-  if (rhs && !Array.isArray(rhs) && 'type' in rhs && rhs.type === 'function' && 'name' in rhs) {
-    return (rhs.name as string).toLowerCase();
-  }
-  return null;
-}
-
-/**
- * Extracts the output column names from the STATS command's BY clause.
- * Used to identify group-by dimensions for preview multi-group detection
- * and potential future alert identity hashing.
- *
- * Returns column names in sorted order for deterministic comparison.
- * Returns an empty array when no STATS or BY clause is found, or on parse failure.
- */
-export function extractStatsGroupColumns(esql: string): string[] {
-  const byArgs = findStatsByArgs(esql);
-  if (!byArgs) return [];
-
-  const names: string[] = [];
-  for (const arg of byArgs) {
-    const name = getAssignmentLhsName(arg);
-    if (name) names.push(name);
-  }
-  return names.sort();
-}
-
-/**
- * Extracts the output column name for the temporal BUCKET/TBUCKET call
- * in the STATS command's BY clause.
- *
- * Returns `null` when no bucket call is found or the query fails to parse.
- */
-export function extractBucketColumnName(esql: string): string | null {
-  const byArgs = findStatsByArgs(esql);
-  if (!byArgs) return null;
-
-  for (const arg of byArgs) {
-    const fnName = getAssignmentRhsFnName(arg);
-    if (fnName === 'bucket' || fnName === 'tbucket') {
-      return getAssignmentLhsName(arg);
-    }
-  }
-  return null;
-}
-
 const ONE_SECOND_IN_MS = 1_000;
 const ONE_MINUTE_IN_MS = 60 * ONE_SECOND_IN_MS;
 const ONE_HOUR_IN_MS = 60 * ONE_MINUTE_IN_MS;
@@ -643,48 +488,6 @@ export const MS_PER_UNIT: Record<string, number> = {
   day: ONE_DAY_IN_MS,
   days: ONE_DAY_IN_MS,
 };
-
-/**
- * Extracts the source field passed as the first argument to BUCKET/TBUCKET
- * (e.g. `@timestamp` in `BUCKET(@timestamp, 5 minutes)`).
- *
- * Returns `null` when no temporal bucketing is found or the query fails to parse.
- */
-export function extractBucketTargetField(esql: string): string | null {
-  const { root, parsed } = tryParseEsql(esql);
-  if (!parsed) return null;
-
-  const bucketFn = findBucketFunction(root.commands);
-  if (!bucketFn) return null;
-
-  const targetArg = bucketFn.args[0];
-  if (!targetArg || Array.isArray(targetArg)) return null;
-
-  if ('type' in targetArg && targetArg.type === 'column' && 'name' in targetArg) {
-    return (targetArg as { name: string }).name;
-  }
-  return null;
-}
-
-/**
- * Extracts the temporal bucket interval from a STATS query's
- * `BUCKET(@timestamp, N unit)` or `TBUCKET(@timestamp, N unit)` call
- * and returns the interval in milliseconds.
- *
- * Returns `null` when no temporal bucketing is found.
- */
-export function extractBucketIntervalMs(esql: string): number | null {
-  const { root, parsed } = tryParseEsql(esql);
-  if (!parsed) return null;
-
-  const info = extractTimeBucketInfo(root.commands);
-  if (!info) return null;
-
-  const msPerUnit = MS_PER_UNIT[info.unit];
-  if (!msPerUnit) return null;
-
-  return info.value * msPerUnit;
-}
 
 /**
  * Rewrites the index sources in the FROM clause of an ES|QL query.

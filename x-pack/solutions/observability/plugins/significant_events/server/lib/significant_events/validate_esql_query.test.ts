@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-import {
-  assertFilterOnlyQueryOrThrow,
-  validateEsqlQueryForSourceOrThrow,
-  EsqlQueryValidationError,
-} from './validate_esql_query';
+import { validateEsqlQueryForSourceOrThrow, EsqlQueryValidationError } from './validate_esql_query';
 
 jest.mock('@elastic/esql', () => {
   const actual = jest.requireActual('@elastic/esql');
@@ -82,22 +78,5 @@ describe('validateEsqlQueryForSourceOrThrow', () => {
         viewName,
       })
     ).toThrow('Invalid ES|QL query');
-  });
-});
-
-describe('assertFilterOnlyQueryOrThrow', () => {
-  it('rejects other commands with a 400', () => {
-    expect(() => assertFilterOnlyQueryOrThrow('FROM logs-* | STATS c = COUNT(*)')).toThrow(
-      expect.objectContaining({
-        statusCode: 400,
-        message: expect.stringContaining('must only select documents'),
-      })
-    );
-  });
-
-  it('reports an unparseable query as invalid', () => {
-    expect(() => assertFilterOnlyQueryOrThrow('FROM logs-* | WHERE message == "x')).toThrow(
-      'Invalid ES|QL query'
-    );
   });
 });
