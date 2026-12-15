@@ -6,6 +6,7 @@
  */
 
 import { EuiPanel } from '@elastic/eui';
+import { css } from '@emotion/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Subscription } from 'rxjs';
 import { combineLatest } from 'rxjs';
@@ -30,6 +31,9 @@ import type { QueryClient } from '@kbn/react-query';
 import { PLUGIN_ID as WORKFLOW_PLUGIN_ID } from '@kbn/workflows-management-plugin/common';
 import type { WorkflowsBaseTelemetry } from '@kbn/workflows-management-plugin/public';
 import { WorkflowInfoStripe } from './workflow_info_stripe';
+
+// Keeps the canvas usable when the side panel is short.
+const canvasPreviewStyles = css({ minHeight: 400 });
 
 interface WorkflowYamlData {
   yaml: string;
@@ -326,7 +330,13 @@ const WorkflowYamlCanvasContent: React.FC<{
     labels,
   ]);
 
-  return <WorkflowPreview yaml={attachment.data.yaml} data-test-subj="workflowYamlCanvasPreview" />;
+  return (
+    <WorkflowPreview
+      yaml={attachment.data.yaml}
+      css={canvasPreviewStyles}
+      data-test-subj="workflowYamlCanvasPreview"
+    />
+  );
 };
 
 export const createWorkflowYamlAttachmentUiDefinition = ({

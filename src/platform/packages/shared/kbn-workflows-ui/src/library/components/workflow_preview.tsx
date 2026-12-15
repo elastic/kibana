@@ -203,7 +203,6 @@ export const WorkflowPreview = React.memo<WorkflowPreviewProps>(function Workflo
     root: css({
       position: 'relative',
       height: '100%',
-      minHeight: 400,
       width: '100%',
     }),
     loading: css({

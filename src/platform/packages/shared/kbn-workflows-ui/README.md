@@ -75,7 +75,7 @@ import { WorkflowPreview, WorkflowsUiServicesProvider } from '@kbn/workflows-ui'
 </WorkflowsUiServicesProvider>
 ```
 
-The component fills its parent's height, with a minimum of 400px.
+The component fills its parent's height. Set a minimum height on the parent or with `className` if the host needs one.
 
 ## Dependencies
 
