@@ -91,6 +91,34 @@ describe('ProvenanceAssertionSigner', () => {
     );
   });
 
+  it('uses the EIDENT name from the Kibana UIAM certificate as the subject', () => {
+    const keyPath = join(directory, 'eident.key');
+    const certPath = join(directory, 'eident.crt');
+    const eident =
+      'EIDENT.abcdef12345678901234567890123456.project.elasticsearch.type.org1234567890.organization';
+    execFileSync('openssl', ['genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048', '-out', keyPath]);
+    execFileSync('openssl', [
+      'req',
+      '-new',
+      '-x509',
+      '-key',
+      keyPath,
+      '-out',
+      certPath,
+      '-days',
+      '1',
+      '-subj',
+      '/CN=kibana',
+      '-addext',
+      `subjectAltName=DNS:${eident}`,
+    ]);
+
+    const { key, chain } = loadProvenanceKeyPair(certPath, keyPath);
+    const jwt = new ProvenanceAssertionSigner({ key, chain }).sign(CREDENTIAL);
+    const claims = JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString('utf8'));
+    expect(claims.sub).toBe(eident);
+  });
+
   it('rejects a certificate with no SPIFFE or eident name', () => {
     const keyPath = join(directory, 'plain.key');
     const certPath = join(directory, 'plain.crt');

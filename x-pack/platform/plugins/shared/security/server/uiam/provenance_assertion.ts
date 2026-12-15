@@ -203,7 +203,12 @@ function subjectFromLeaf(leaf: X509Certificate): string {
   for (const entry of entries) {
     if (entry.startsWith('DNS:')) {
       const dns = entry.slice('DNS:'.length);
-      if (dns.startsWith('eident.')) {
+      // The SDK accepts a DNS name that starts with "eident.". Kibana's UIAM client
+      // certificate spells that prefix "EIDENT.", for example
+      // EIDENT.<project>.project.elasticsearch.type.<org>.organization. DNS names compare
+      // without regard to case, so both spellings are the same name. The certificate's own
+      // spelling is kept as the assertion subject.
+      if (dns.toLowerCase().startsWith('eident.')) {
         return dns;
       }
     }
