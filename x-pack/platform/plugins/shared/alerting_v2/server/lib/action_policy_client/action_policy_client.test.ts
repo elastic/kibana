@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
@@ -2408,6 +2409,26 @@ describe('ActionPolicyClient', () => {
         },
       ]);
     });
+
+    it('maps other per-object SO statuses to the code the single route returns', async () => {
+      mockSavedObjectsClient.bulkUpdate.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: 'forbidden-policy',
+            type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+            attributes: {} as ActionPolicySavedObjectAttributes,
+            references: [],
+            error: { statusCode: 403, error: 'Forbidden', message: 'Unable to update' },
+          },
+        ],
+      });
+
+      const res = await client.bulkEnableActionPolicies({ ids: ['forbidden-policy'] });
+
+      expect(res.errors).toEqual([
+        { id: 'forbidden-policy', error: { code: 'FORBIDDEN', message: 'Unable to update' } },
+      ]);
+    });
   });
 
   describe('bulkDisableActionPolicies', () => {
@@ -2815,6 +2836,58 @@ describe('ActionPolicyClient', () => {
       expect(res.errors).toHaveLength(1);
       expect(res.errors[0].id).toBe('policy-missing');
       expect(res.errors[0].error.code).toBe('ACTION_POLICY_NOT_FOUND');
+    });
+
+    it('keeps the domain error code of a failed rotation', async () => {
+      mockSavedObjectsClient.get.mockResolvedValue({
+        id: 'policy-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: existingAttributes,
+      });
+      apiKeyService.create.mockRejectedValueOnce(
+        Boom.badRequest('Cloud API keys are not supported', {
+          code: ALERTING_ERROR_CODES.ACTION_POLICY_CLOUD_API_KEY_NOT_SUPPORTED,
+        })
+      );
+
+      const res = await client.bulkUpdateActionPoliciesApiKey({ ids: ['policy-1'] });
+
+      expect(res).toEqual({
+        affected_count: 0,
+        errors: [
+          {
+            id: 'policy-1',
+            error: {
+              code: ALERTING_ERROR_CODES.ACTION_POLICY_CLOUD_API_KEY_NOT_SUPPORTED,
+              message: 'Cloud API keys are not supported',
+            },
+          },
+        ],
+      });
+    });
+
+    it('keeps the details of a failed rotation', async () => {
+      mockSavedObjectsClient.get.mockResolvedValue({
+        id: 'policy-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: existingAttributes,
+      });
+      apiKeyService.create.mockRejectedValueOnce(
+        Boom.forbidden('Unable to create API key', { details: { reason: 'missing privileges' } })
+      );
+
+      const res = await client.bulkUpdateActionPoliciesApiKey({ ids: ['policy-1'] });
+
+      expect(res.errors).toMatchObject([
+        {
+          id: 'policy-1',
+          error: { code: 'FORBIDDEN', details: { reason: 'missing privileges' } },
+        },
+      ]);
     });
 
     it('rotates keys concurrently instead of one-at-a-time', async () => {

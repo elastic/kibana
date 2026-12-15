@@ -24,7 +24,7 @@ import type { AlertingLabels } from '../lib/services/logger_service/types';
 import type { AlertingRouteContext } from './alerting_route_context';
 import { getCommonErrorOasOperationObject } from './common_error_oas_examples';
 import { deepMergeRouteOptions } from './deep_merge_route_options';
-import { deriveErrorCodeFromStatus } from './derive_error_code';
+import { deriveErrorCodeFromStatus } from '../lib/errors/derive_error_code';
 import { computeRouteValidate, type AlertingRouteSchemas } from './compute_route_validate';
 import { ZodRequestValidationError } from './zod_request_validation';
 

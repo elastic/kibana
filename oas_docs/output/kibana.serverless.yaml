@@ -152033,6 +152033,8 @@ components:
           type: string
         snoozed_until:
           description: The ISO datetime until which the policy is snoozed. Omitted when the policy is not snoozed.
+          format: date-time
+          maxLength: 64
           type: string
         throttle:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_action_policy_throttle'
