@@ -10,6 +10,7 @@ import { EuiSpacer, EuiTab, EuiTabs, EuiText } from '@elastic/eui';
 import type { FileUploadResults } from '@kbn/file-upload-common';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
+import type { RequestView } from './search_request_example';
 import { SearchTab } from './search_tab';
 import type { SearchType } from './search_utils';
 import { getSearchOptions } from './search_utils';
@@ -47,6 +48,7 @@ export const UploadFileSearch = ({ uploadResults }: UploadFileSearchProps): JSX.
   const searchOptions = useMemo(() => getSearchOptions(mappings, pipelines), [mappings, pipelines]);
   const [selectedType, setSelectedType] = useState<SearchType | undefined>(searchOptions[0]?.type);
   const [queryText, setQueryText] = useState('');
+  const [requestView, setRequestView] = useState<RequestView>('api');
 
   const selectedOption = searchOptions.find(({ type }) => type === selectedType);
   const documentCount = files.reduce((total, { docCount }) => total + docCount, 0);
@@ -87,6 +89,8 @@ export const UploadFileSearch = ({ uploadResults }: UploadFileSearchProps): JSX.
         option={selectedOption}
         queryText={queryText}
         onQueryTextChange={setQueryText}
+        requestView={requestView}
+        onRequestViewChange={setRequestView}
         documentCount={documentCount}
       />
     </div>
