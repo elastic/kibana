@@ -121,6 +121,17 @@ describe('renderSloContext', () => {
     expect(text).toContain('    good: http.response.status_code < 500');
   });
 
+  it('keeps the block closed when it is still too long after every step', () => {
+    const params = createParams();
+    const text = renderSloContext({
+      ...params,
+      slo: { ...params.slo, name: 'n'.repeat(MAX_RULE_TYPE_CONTEXT_LENGTH) },
+    });
+
+    expect(text.length).toBeLessThanOrEqual(MAX_RULE_TYPE_CONTEXT_LENGTH);
+    expect(text.endsWith('\n</slo_context>')).toBe(true);
+  });
+
   it('drops the indicator definition after the evidence sample', () => {
     const params = createParams();
     const text = renderSloContext({

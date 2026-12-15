@@ -39,6 +39,8 @@ export interface RenderSloContextParams {
   evidence?: { from: string; to: string; queries: BadEventsEsql };
 }
 
+const CLOSING_TAG = '</slo_context>';
+
 type KqlQuery = KQLCustomIndicator['params']['good'];
 
 const ACTION_GROUP_NAMES: Record<string, string> = {
@@ -176,7 +178,7 @@ const render = (
     ...windows.map(windowLine),
     ...summaryLines(summaryNow),
     ...evidenceLines(params, withSample),
-    '</slo_context>',
+    CLOSING_TAG,
   ]
     .map(oneLine)
     .join('\n');
@@ -195,5 +197,7 @@ export const renderSloContext = (params: RenderSloContextParams): string => {
     text = render(params, step);
     if (text.length <= MAX_RULE_TYPE_CONTEXT_LENGTH) return text;
   }
-  return text.slice(0, MAX_RULE_TYPE_CONTEXT_LENGTH);
+  // Still too long (e.g. long indicator queries in the evidence): cut it, but keep the block closed.
+  const closing = `\n${CLOSING_TAG}`;
+  return `${text.slice(0, MAX_RULE_TYPE_CONTEXT_LENGTH - closing.length)}${closing}`;
 };
