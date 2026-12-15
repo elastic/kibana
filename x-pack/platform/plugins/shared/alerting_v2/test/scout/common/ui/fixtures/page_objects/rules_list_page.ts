@@ -23,7 +23,6 @@ export class RulesListPage {
   public readonly createRuleButton: Locator;
   /** The "Create rule" options flyout opened from the header button. */
   public readonly createOptionsFlyout: Locator;
-  /** "With AI Agent" card of the create rule options flyout. */
   public readonly createWithAgentCard: Locator;
   /** "What do you want to measure?" input of the create rule flyout (unified rule creation flag). */
   public readonly createRuleSearchInput: Locator;
