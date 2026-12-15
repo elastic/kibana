@@ -23,10 +23,10 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { getRouterLinkProps } from '@kbn/router-utils';
 import React from 'react';
-import { KI_NOT_DELETED_STATUSES } from '../../../../common/ki_lifecycle_status';
 import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import { useListKi } from '../../hooks/use_list_ki';
+import { RELATIONSHIP_KI_TYPE } from '../../../../common/dreaming';
 import { useNavigation } from '../../hooks/use_navigation';
 import { getAiIndexKnowledgeDocumentsPath, getKnowledgeDocumentLocation } from '../../paths';
 import { getKiDisplayTitle } from '../ki/list/list_ki_helpers';
@@ -41,11 +41,13 @@ const headerStyle = css({ flexGrow: 0 });
 
 export const RECENT_KNOWLEDGE_DOCUMENTS_SIZE = 5;
 
-/** Also used by the Overview page for its counts, so both share one request. */
+/** Active documents without relationships, the ones the Knowledge documents tree lists. */
 export const RECENT_KNOWLEDGE_DOCUMENTS_QUERY = {
   size: RECENT_KNOWLEDGE_DOCUMENTS_SIZE,
-  status: KI_NOT_DELETED_STATUSES,
+  // Active only, like the tree's default filter, so the counts match.
+  status: ['active'],
   sort: 'updated',
+  excludeTypes: [RELATIONSHIP_KI_TYPE],
 } as const;
 
 const badgeItemCss = css({ minWidth: 0, maxWidth: '40%' });

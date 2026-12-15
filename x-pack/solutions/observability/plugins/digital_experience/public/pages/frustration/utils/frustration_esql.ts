@@ -14,7 +14,6 @@ import {
   EVENT_ERROR_CLICK,
   EVENT_RAGE_CLICK,
   FRUSTRATION_EVENTS,
-  OTEL_LOGS_INDEX,
   PAGE_VIEW_EVENTS,
 } from '../../../../common/otel_data';
 import {
@@ -33,7 +32,7 @@ import {
 } from '../../../../common/otel_source_fields';
 import { esqlEnvironmentCondition, TIME_BUCKETS } from '../../../../common/esql_values';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../../common/session_attribute_fields';
-import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 
 /**
  * Where the per-session panels read sessions: the session summaries once the task has built them,
@@ -46,6 +45,8 @@ export interface FrustrationQueryParams {
   serviceName: string;
   environment: string;
   sessionSource: FrustrationSessionSource;
+  /** The index expressions the panels read, remote clusters' included. */
+  indices: DigitalExperienceIndices;
 }
 
 export type FrustrationEvent = (typeof FRUSTRATION_EVENTS)[number];
@@ -131,8 +132,8 @@ const summarySignals = (events: readonly FrustrationEvent[]): string =>
  * it on the range too, which would drop the sessions that started before it: `TO_DATETIME` keeps
  * the first comparison off a bare column, so there is no time field.
  */
-const sessionSummaries = ({ serviceName, environment }: FrustrationQueryParams): string =>
-  `FROM ${SESSIONS_INDEX_PATTERN}
+const sessionSummaries = ({ serviceName, environment, indices }: FrustrationQueryParams): string =>
+  `FROM ${indices.browserSessions}
 | WHERE service.name == ${escapeStringValue(serviceName)}
   AND TO_DATETIME(start_time) <= ?_tend AND end_time >= ?_tstart${environmentClause(
     environment,
@@ -145,9 +146,9 @@ const sessionSummaries = ({ serviceName, environment }: FrustrationQueryParams):
  * server's usage reads them. The range comes first so that Lens takes `@timestamp` as the time
  * field: the Lens API has no other way to set it for ES|QL, and without one the range isn't applied.
  */
-const applicationEvents = ({ serviceName, environment }: FrustrationQueryParams): string =>
+const applicationEvents = ({ serviceName, environment, indices }: FrustrationQueryParams): string =>
   `${NULLIFY_UNMAPPED_FIELDS}
-FROM ${OTEL_LOGS_INDEX}
+FROM ${indices.logs}
 | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend
   AND ${TELEMETRY_SDK_LANGUAGE} == ${escapeStringValue(BROWSER_SDK_LANGUAGE)}
   AND ${SOURCE_SERVICE_NAME_FIELD} == ${escapeStringValue(serviceName)}${environmentClause(
@@ -159,7 +160,8 @@ export const frustrationBase = (params: FrustrationQueryParams): string =>
   `${applicationEvents(params)}
   AND ${SOURCE_EVENT_NAME_FIELD} IN (${eventList})`;
 
-const firstOf = (fields: readonly string[]): string => `COALESCE(${fields.join(', ')})`;
+const firstOf = (fields: readonly string[]): string =>
+  `COALESCE(${fields.map((field) => `TO_STRING(${field})`).join(', ')})`;
 
 const nonEmpty = (field: string): string => `${field} IS NOT NULL AND ${field} != ""`;
 
@@ -368,7 +370,7 @@ export const signalsByDeviceQuery = (params: FrustrationQueryParams): string =>
   signalsByDimensionQuery(params, {
     column: 'device',
     eventsExpression: `COALESCE(${[
-      ...SESSION_ATTRIBUTE_FIELDS.device,
+      ...SESSION_ATTRIBUTE_FIELDS.device.map((field) => `TO_STRING(${field})`),
       `CASE(mobile == "true", ${escapeStringValue(
         DEVICE_MOBILE_LABEL
       )}, mobile == "false", ${escapeStringValue(DEVICE_DESKTOP_LABEL)})`,

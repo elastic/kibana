@@ -9,7 +9,7 @@
 
 import type { Filter } from '@kbn/es-query';
 import type { GlobalQueryStateFromUrl } from '@kbn/data-plugin/public';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { ContextHistoryLocationState, DiscoverContextAppLocatorGetLocation } from './locator';
 import { APP_STATE_URL_KEY } from '../../../../common';
 

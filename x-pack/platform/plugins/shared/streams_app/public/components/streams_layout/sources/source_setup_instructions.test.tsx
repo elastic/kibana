@@ -11,7 +11,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { SourceSetupInstructions } from './source_setup_instructions';
 import type { SourceViewModel } from './types';
 
-const BULK_ENDPOINT = 'https://cluster.ingest.elastic.cloud/inputs/elasticsearch/orders/_bulk';
+const BULK_ENDPOINT = 'https://cluster.ingest.elastic.cloud/sources/elasticsearch/orders/_bulk';
 
 const managedBulkSource: SourceViewModel = {
   id: 'orders',
@@ -23,7 +23,7 @@ const managedBulkSource: SourceViewModel = {
     { id: 'bulk', url: BULK_ENDPOINT },
     {
       id: 'bulkTarget',
-      url: 'https://cluster.ingest.elastic.cloud/inputs/elasticsearch/orders/<target>/_bulk',
+      url: 'https://cluster.ingest.elastic.cloud/sources/elasticsearch/orders/<target>/_bulk',
     },
   ],
   destinations: [],

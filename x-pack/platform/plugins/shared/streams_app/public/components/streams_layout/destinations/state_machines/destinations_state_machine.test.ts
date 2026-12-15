@@ -12,7 +12,12 @@ import { Subject, type ObservedValueOf } from 'rxjs';
 import { createActor, waitFor, type Actor, type AnyActorRef } from 'xstate';
 import { createDefaultUnit } from '../../../../services/unit_repository';
 import type { DestinationApiKeyGenerationDeps } from '../destination_api_keys';
-import type { UnitDestination } from '@kbn/streams-schema';
+import { getUnitDestinations } from '../destination_models';
+import {
+  getUnitDestinationWritePatterns,
+  type StreamsUnit,
+  type UnitDestination,
+} from '@kbn/streams-schema';
 import {
   EMPTY_DESTINATION_CREATION_FORM,
   EMPTY_ELASTICSEARCH_DESTINATION_FORM,
@@ -30,12 +35,8 @@ import {
 
 type DestinationsActor = Actor<typeof destinationsStateMachine>;
 
-const apiKeyResponse = {
-  id: 'k',
-  name: 'k',
-  createdAt: 'now',
-  encodedApiKey: 'encoded-secret-value',
-};
+const PRIVILEGES = 'POST /internal/streams/destinations/api_key/privileges';
+const privilegesResponse = { canCreate: true, failure: 'none', missingPatterns: [] };
 const REMOTE_KEY = 'remote-key-value-1';
 
 describe('destinationsStateMachine', () => {
@@ -86,10 +87,10 @@ describe('destinationsStateMachine', () => {
     },
   });
 
-  const failLocalMint = async () => {
+  const failLocalPrivilegeCheck = async () => {
     await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
     fetch.mockImplementationOnce(async () => {
-      throw new Error('mint failed');
+      throw new Error('privilege check failed');
     });
     actor.send({ type: 'modal.openCreate' });
     actor.send({
@@ -106,7 +107,7 @@ describe('destinationsStateMachine', () => {
 
   beforeEach(() => {
     fetch = jest.fn(async (endpoint: string) =>
-      endpoint.startsWith('GET /internal/streams/unit/') ? { destinations: {} } : apiKeyResponse
+      endpoint.startsWith('GET /internal/streams/unit/') ? { destinations: {} } : privilegesResponse
     );
     timeState$ = new Subject();
     parentSend = jest.fn();
@@ -413,21 +414,6 @@ describe('destinationsStateMachine', () => {
     }
   );
 
-  it('does not revoke stale Elasticsearch pending ids when an S3 persist fails after a failed mint', async () => {
-    await failLocalMint();
-    actor.send({ type: 'destination.create', formData: s3FormData });
-    actor.send({
-      type: 'unit.persistenceFailed',
-      destinationIds: ['s3-archive'],
-      unitDefinition,
-      message: 'nope',
-      intent: 'create',
-    });
-    expect(apiKeyCalls().filter(([endpoint]: [string]) => endpoint.startsWith('DELETE'))).toEqual(
-      []
-    );
-  });
-
   it.each<[string, Partial<ElasticsearchDestinationFormData>, string[]]>([
     [
       'Auto default',
@@ -467,21 +453,33 @@ describe('destinationsStateMachine', () => {
       ],
     ],
     ['Fixed docs only', { auto: false, docsIndex: 'accounting-2026' }, ['accounting-2026']],
-  ])('scopes the destination key to the docs targets (%s)', async (_, elasticsearch, patterns) => {
-    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
-    actor.send({ type: 'modal.openCreate' });
-    actor.send({
-      type: 'destination.create',
-      formData: {
-        ...EMPTY_DESTINATION_CREATION_FORM,
-        destinationName: 'Central',
-        elasticsearch: { ...EMPTY_ELASTICSEARCH_DESTINATION_FORM, ...elasticsearch },
-      },
-    });
-    await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
+  ])(
+    'checks privileges on the targets the save scopes the key to (%s)',
+    async (_, elasticsearch, patterns) => {
+      await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+      actor.send({ type: 'modal.openCreate' });
+      actor.send({
+        type: 'destination.create',
+        formData: {
+          ...EMPTY_DESTINATION_CREATION_FORM,
+          destinationName: 'Central',
+          elasticsearch: { ...EMPTY_ELASTICSEARCH_DESTINATION_FORM, ...elasticsearch },
+        },
+      });
+      await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
 
-    expect(apiKeyCalls()[0][1].params.body.patterns).toEqual(patterns);
-  });
+      expect(apiKeyCalls()[0][1].params.body.patterns).toEqual(patterns);
+      // The server mints from the stored destination, so the scopes must match.
+      const [[sent]] = parentSend.mock.calls;
+      const node = sent.unitDefinition.unit.destinations.find(
+        ({ id }: UnitDestination) => id === 'central'
+      );
+      if (!node) {
+        throw new Error('Expected the created destination');
+      }
+      expect(getUnitDestinationWritePatterns(node)).toEqual(patterns);
+    }
+  );
 
   it('keeps a unit loaded from outside when a destination is deleted afterwards', async () => {
     await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
@@ -635,66 +633,72 @@ describe('destinationsStateMachine', () => {
     expect(actor.getSnapshot().context.destinationDetailRefs).toBe(context.destinationDetailRefs);
   });
 
-  it('mints a key for a local Elasticsearch create and sends it only as a secret', async () => {
+  it('checks privileges for a local Elasticsearch create and sends no key, so the save mints it', async () => {
     actor.send({ type: 'modal.openCreate' });
     actor.send({
       type: 'destination.create',
       formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
     });
     await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
-    expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([
-      'POST /internal/streams/destinations/api_key',
-    ]);
-    expect(parentSend).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'unit.changed',
-        intent: 'create',
-        secrets: { 'logs-api-key': 'encoded-secret-value' },
-      })
-    );
+    expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([PRIVILEGES]);
     const [[sent]] = parentSend.mock.calls;
+    expect(sent).toEqual(
+      expect.objectContaining({ type: 'unit.changed', intent: 'create', destinationIds: ['logs'] })
+    );
+    expect(sent.secrets).toBeUndefined();
     const node = sent.unitDefinition.unit.destinations?.find(
       ({ id }: UnitDestination) => id === 'logs'
     );
     expect(node?.config).toEqual(
       expect.arrayContaining([{ name: 'api_key', value: { credential: 'logs-api-key' } }])
     );
-    expect(JSON.stringify(sent.unitDefinition)).not.toContain('encoded-secret-value');
-
-    actor.send({
-      type: 'unit.persisted',
-      destinationIds: ['logs'],
-      unitDefinition: sent.unitDefinition,
-    });
-    expect(JSON.stringify(actor.getSnapshot().context)).not.toContain('encoded-secret-value');
   });
 
-  it('revokes only the minted key when a local Elasticsearch create fails to save', async () => {
-    actor.send({ type: 'modal.openCreate' });
-    actor.send({
-      type: 'destination.create',
-      formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
-    });
-    await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
-    const [[{ destinationIds }]] = parentSend.mock.calls;
-    actor.send({
-      type: 'unit.persistenceFailed',
-      destinationIds,
-      unitDefinition,
-      message: 'nope',
-      intent: 'create',
+  describe('a local Elasticsearch create whose save fails', () => {
+    const failSave = async (outcomeUnknown: boolean) => {
+      actor.send({ type: 'modal.openCreate' });
+      actor.send({
+        type: 'destination.create',
+        formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
+      });
+      await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
+      const [[{ destinationIds }]] = parentSend.mock.calls;
+      actor.send({
+        type: 'unit.persistenceFailed',
+        destinationIds,
+        unitDefinition,
+        message: 'Missing privileges',
+        intent: 'create',
+        outcomeUnknown,
+      });
+      return destinationIds;
+    };
+
+    it('returns to the form with the error when the save is refused', async () => {
+      const [id] = await failSave(false);
+
+      const { context } = actor.getSnapshot();
+      expect(actor.getSnapshot().matches({ configuring: 'supplyingConfiguration' })).toBe(true);
+      expect(
+        getUnitDestinations(context.unitDefinition).map(({ id: shown }) => shown)
+      ).not.toContain(id);
+      expect(context.creationContext?.formData.destinationName).toBe('Logs');
+      expect(context.persistenceError).toBe('Missing privileges');
     });
 
-    const deletes = apiKeyCalls().filter(([endpoint]: [string]) => endpoint.startsWith('DELETE'));
-    expect(deletes).toEqual([
-      [
-        'DELETE /internal/streams/destinations/api_key',
-        expect.objectContaining({
-          params: { body: { destinationId: destinationIds[0], apiKeyId: 'k', unitId: 'default' } },
-        }),
-      ],
-    ]);
-    expect(JSON.stringify(actor.getSnapshot().context)).not.toContain('encoded-secret-value');
+    it('closes the form when the save got no answer', async () => {
+      await failSave(true);
+
+      expect(actor.getSnapshot().matches({ configuring: 'failed' })).toBe(true);
+      expect(actor.getSnapshot().context.persistenceError).toBe('Missing privileges');
+    });
+  });
+
+  it('keeps the create form open with the privilege error when the check refuses', async () => {
+    await failLocalPrivilegeCheck();
+
+    expect(actor.getSnapshot().context.apiKeyError).toBe('privilege check failed');
+    expect(parentSend).not.toHaveBeenCalled();
   });
 
   describe('remote Elasticsearch', () => {
@@ -753,41 +757,331 @@ describe('destinationsStateMachine', () => {
       expect(JSON.stringify(sent)).not.toContain(REMOTE_KEY);
     });
 
-    it.each(['unit.persisted', 'unit.persistenceFailed'] as const)(
-      'drops the key from context after %s',
-      (type) => {
-        createRemoteDestination();
-        expect(parentSend).toHaveBeenCalledTimes(1);
-        const [[{ unitDefinition: persisted }]] = parentSend.mock.calls;
-        actor.send(
-          type === 'unit.persisted'
-            ? { type, destinationIds: ['central'], unitDefinition: persisted }
-            : {
-                type,
-                destinationIds: ['central'],
-                unitDefinition,
-                message: 'nope',
-                intent: 'create',
-              }
-        );
-        expect(JSON.stringify(actor.getSnapshot().context)).not.toContain(REMOTE_KEY);
-      }
-    );
-
-    it('does not revoke stale Elasticsearch pending ids when a remote persist fails after a failed mint', async () => {
-      await failLocalMint();
-      actor.send({ type: 'destination.create', formData: remoteFormData() });
-      actor.send({
-        type: 'unit.persistenceFailed',
-        destinationIds: ['central'],
-        unitDefinition,
-        message: 'nope',
-        intent: 'create',
-      });
-      expect(actor.getSnapshot().matches({ configuring: 'failed' })).toBe(true);
-      expect(apiKeyCalls().filter(([endpoint]: [string]) => endpoint.startsWith('DELETE'))).toEqual(
-        []
+    it.each([
+      ['unit.persisted', 'idle'],
+      ['unit.persistenceFailed', 'supplyingConfiguration'],
+    ] as const)('drops the key from context after %s and ends %s', (type, configuring) => {
+      createRemoteDestination();
+      expect(parentSend).toHaveBeenCalledTimes(1);
+      const [[{ unitDefinition: persisted }]] = parentSend.mock.calls;
+      actor.send(
+        type === 'unit.persisted'
+          ? { type, destinationIds: ['central'], unitDefinition: persisted }
+          : {
+              type,
+              destinationIds: ['central'],
+              unitDefinition,
+              message: 'nope',
+              intent: 'create',
+            }
       );
+      expect(JSON.stringify(actor.getSnapshot().context)).not.toContain(REMOTE_KEY);
+      expect(actor.getSnapshot().matches({ configuring })).toBe(true);
+    });
+  });
+
+  describe('a remote Elasticsearch create on the Map', () => {
+    const VALIDATE = 'POST /internal/streams/unit/{id}/_validate';
+    const logsDestination = (id: string, name: string): UnitDestination => ({
+      id,
+      name,
+      type: 'elasticsearch',
+      supported_telemetry: ['logs'],
+    });
+    const savedUnit = {
+      ...unitDefinition,
+      unit: {
+        ...unitDefinition.unit,
+        destinations: [...unitDefinition.unit.destinations, logsDestination('archive', 'Archive')],
+      },
+    };
+    const stagedUnit = {
+      ...savedUnit,
+      unit: {
+        ...savedUnit.unit,
+        destinations: [...savedUnit.unit.destinations, logsDestination('draft', 'Draft')],
+      },
+    };
+    const fetchError = (statusCode: number, message: string) =>
+      Object.assign(new Error(message), {
+        name: 'HttpFetchError',
+        request: {},
+        body: { statusCode, message },
+      });
+    const verdict = (response: Partial<StreamsUnit.ValidateResponse> = {}) =>
+      jest.fn().mockResolvedValue({ valid: true, diagnostics: [], ...response });
+
+    let validate: jest.Mock;
+    let mapParentSend: jest.Mock<void, [DestinationsParentEvent]>;
+    let mapActor: DestinationsActor;
+
+    const validateCalls = () =>
+      fetch.mock.calls.filter(([endpoint]: [string]) => endpoint === VALIDATE);
+    const createOnMap = (formData = remoteFormData()) => {
+      mapActor.send({ type: 'modal.openCreate' });
+      mapActor.send({ type: 'destination.create', formData });
+    };
+    const checkFinished = () =>
+      waitFor(
+        mapActor,
+        (snapshot) => !snapshot.matches({ configuring: 'checkingRemoteDestination' })
+      );
+    const expectNothingStaged = () => {
+      const { context } = mapActor.getSnapshot();
+      expect(mapActor.getSnapshot().matches({ configuring: 'supplyingConfiguration' })).toBe(true);
+      expect(mapParentSend).not.toHaveBeenCalled();
+      expect(context.unitDefinition).toBe(stagedUnit);
+    };
+    const expectStaged = () => {
+      expect(mapActor.getSnapshot().matches({ configuring: 'persisting' })).toBe(true);
+      expect(mapParentSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'unit.changed',
+          intent: 'create',
+          destinationIds: ['central'],
+          secrets: { 'central-api-key': REMOTE_KEY },
+        })
+      );
+    };
+
+    beforeEach(() => {
+      validate = verdict();
+      fetch.mockImplementation(async (endpoint: string, options: unknown) => {
+        if (endpoint === VALIDATE) {
+          return validate(options);
+        }
+        return endpoint.startsWith('GET /internal/streams/unit/')
+          ? { destinations: {} }
+          : privilegesResponse;
+      });
+      mapParentSend = jest.fn();
+      mapActor = createActor(
+        destinationsStateMachine.provide(
+          createDestinationsMachineImplementations({
+            toasts: coreMock.createStart().notifications.toasts,
+            apiKeyGenerationDeps: {
+              streamsRepositoryClient: { fetch },
+              unitId: STREAMS_DEFAULT_UNIT_ID,
+            } as unknown as DestinationApiKeyGenerationDeps,
+            timeState,
+            timeState$,
+          })
+        ),
+        {
+          input: {
+            unitDefinition,
+            parentRef: {
+              send: jest.fn(),
+              _send: mapParentSend,
+              getSnapshot: () => ({ context: {} }),
+            } as unknown as AnyActorRef,
+            checkRemoteBeforeStaging: true,
+          },
+        }
+      ).start();
+      mapActor.send({
+        type: 'unit.loaded',
+        unitDefinition: stagedUnit,
+        persistedUnitDefinition: savedUnit,
+      });
+    });
+
+    afterEach(() => {
+      mapActor.stop();
+    });
+
+    it('checks the saved Map plus the new destination, then stages it and closes the modal', async () => {
+      createOnMap();
+      expect(mapActor.getSnapshot().matches({ configuring: 'checkingRemoteDestination' })).toBe(
+        true
+      );
+      // A second click while the check runs sends nothing.
+      mapActor.send({ type: 'destination.create', formData: remoteFormData() });
+      await checkFinished();
+
+      expect(validateCalls()).toHaveLength(1);
+      const [[, { params, signal }]] = validateCalls();
+      expect(params.path).toEqual({ id: STREAMS_DEFAULT_UNIT_ID });
+      expect(params.body.unit.destinations.map(({ id }: UnitDestination) => id)).toEqual([
+        'debug-out',
+        'archive',
+        'central',
+      ]);
+      expect(params.body.secrets).toEqual({ 'central-api-key': REMOTE_KEY });
+      expect(signal).toBeInstanceOf(AbortSignal);
+      expectStaged();
+
+      mapActor.send({ type: 'unit.staged' });
+      expect(mapActor.getSnapshot().matches({ configuring: 'idle' })).toBe(true);
+      expect(JSON.stringify(mapActor.getSnapshot().context)).not.toContain(REMOTE_KEY);
+    });
+
+    it('keeps the modal open with the server message when the cluster rejects the key', async () => {
+      validate = jest
+        .fn()
+        .mockRejectedValue(fetchError(400, 'The remote cluster rejected the API key.'));
+      createOnMap();
+      await checkFinished();
+
+      expectNothingStaged();
+      expect(mapActor.getSnapshot().context.remoteDestinationError).toBe(
+        'The remote cluster rejected the API key.'
+      );
+      expect(JSON.stringify(mapActor.getSnapshot().context)).not.toContain(REMOTE_KEY);
+    });
+
+    it('refuses an error that points at the new destination', async () => {
+      validate = verdict({
+        valid: false,
+        diagnostics: [
+          {
+            severity: 'error',
+            code: 'E1',
+            message: 'endpoint is invalid',
+            path: '/destinations/2',
+          },
+        ],
+      });
+      createOnMap();
+      await checkFinished();
+
+      expectNothingStaged();
+      expect(mapActor.getSnapshot().context.remoteDestinationError).toBe('endpoint is invalid');
+    });
+
+    it('stages despite errors elsewhere and a warning at the new destination', async () => {
+      validate = verdict({
+        valid: false,
+        diagnostics: [
+          { severity: 'error', code: 'E1', message: 'broken', path: '/destinations/1' },
+          { severity: 'warning', code: 'W1', message: 'unused', path: '/destinations/2' },
+        ],
+        remote_destinations_unverified: [
+          { destination_id: 'archive', host: 'other.example.com', reason: 'timeout' },
+        ],
+      });
+      createOnMap();
+      await checkFinished();
+
+      expectStaged();
+    });
+
+    it('warns about an unanswered cluster and adds the same form on the next submit', async () => {
+      validate = verdict({
+        remote_destinations_unverified: [
+          { destination_id: 'central', host: 'es.example.com', reason: 'unreachable' },
+        ],
+      });
+      createOnMap();
+      await checkFinished();
+
+      expectNothingStaged();
+      expect(mapActor.getSnapshot().context.remoteDestinationWarning).toBe(
+        'es.example.com could not be reached. Check that the cluster is reachable and the API key can write.'
+      );
+      expect(JSON.stringify(mapActor.getSnapshot().context)).not.toContain(REMOTE_KEY);
+
+      mapActor.send({ type: 'destination.create', formData: remoteFormData() });
+
+      expectStaged();
+      expect(validateCalls()).toHaveLength(1);
+    });
+
+    it('checks the form again when it changed after a warning', async () => {
+      validate = verdict({
+        remote_destinations_unverified: [
+          { destination_id: 'central', host: 'es.example.com', reason: 'timeout' },
+        ],
+      });
+      createOnMap();
+      await checkFinished();
+      validate = verdict();
+
+      mapActor.send({ type: 'destination.formChanged' });
+      expect(mapActor.getSnapshot().context.remoteDestinationWarning).toBeUndefined();
+      mapActor.send({ type: 'destination.create', formData: remoteFormData('other-key') });
+      expect(mapActor.getSnapshot().matches({ configuring: 'checkingRemoteDestination' })).toBe(
+        true
+      );
+      await checkFinished();
+
+      expect(validateCalls()).toHaveLength(2);
+      expect(mapParentSend).toHaveBeenCalledWith(
+        expect.objectContaining({ secrets: { 'central-api-key': 'other-key' } })
+      );
+    });
+
+    it('rejects the destination when the check is denied', async () => {
+      validate = jest.fn().mockRejectedValue(fetchError(403, 'Not allowed to check the unit.'));
+      createOnMap();
+      await checkFinished();
+
+      expectNothingStaged();
+      expect(mapActor.getSnapshot().context.remoteDestinationError).toBe(
+        'Not allowed to check the unit.'
+      );
+    });
+
+    it('rejects the destination when a 4xx answer has no JSON body', async () => {
+      validate = jest.fn().mockRejectedValue(
+        Object.assign(new Error('Payload Too Large'), {
+          name: 'HttpFetchError',
+          request: {},
+          response: { status: 413 },
+        })
+      );
+      createOnMap();
+      await checkFinished();
+
+      expectNothingStaged();
+      expect(mapActor.getSnapshot().context.remoteDestinationError).toBeTruthy();
+      expect(mapActor.getSnapshot().context.remoteDestinationWarning).toBeUndefined();
+    });
+
+    it.each([
+      [
+        'a network error',
+        Object.assign(new Error('Failed to fetch'), { name: 'HttpFetchError', request: {} }),
+      ],
+      ['a 500 answer', fetchError(500, 'Internal Server Error')],
+    ])('warns and needs a second click when the check could not run: %s', async (_, error) => {
+      validate = jest.fn().mockRejectedValue(error);
+      createOnMap();
+      await checkFinished();
+
+      expectNothingStaged();
+      expect(mapActor.getSnapshot().context.remoteDestinationError).toBeUndefined();
+      expect(mapActor.getSnapshot().context.remoteDestinationWarning).toBe(
+        'Kibana could not run the check.'
+      );
+
+      mapActor.send({ type: 'destination.create', formData: remoteFormData() });
+
+      expectStaged();
+      expect(validateCalls()).toHaveLength(1);
+    });
+
+    it('stops the check when the modal closes, so a late answer changes nothing', async () => {
+      let answer: (response: StreamsUnit.ValidateResponse) => void = () => undefined;
+      let checkSignal: AbortSignal | undefined;
+      validate = jest.fn(
+        ({ signal }: { signal: AbortSignal }) =>
+          new Promise<StreamsUnit.ValidateResponse>((resolve) => {
+            checkSignal = signal;
+            answer = resolve;
+          })
+      );
+      createOnMap();
+      await waitFor(mapActor, () => validate.mock.calls.length > 0);
+
+      mapActor.send({ type: 'modal.closeCreate' });
+      expect(checkSignal?.aborted).toBe(true);
+      answer({ valid: true, diagnostics: [] });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mapActor.getSnapshot().matches({ configuring: 'idle' })).toBe(true);
+      expect(mapParentSend).not.toHaveBeenCalled();
+      expect(JSON.stringify(mapActor.getSnapshot().context)).not.toContain(REMOTE_KEY);
     });
   });
 });

@@ -44,6 +44,8 @@ import {
   useMultipleAgentPolicies,
   useFleetStatus,
   sendCreatePackagePolicyForRq,
+  getSysMonitoringPackageName,
+  useIsOtlpDataOutput,
 } from '../../../../../hooks';
 import {
   getAgentVersionBlockFromError,
@@ -60,11 +62,7 @@ import type { AgentVersionBlock } from '../../../../../../../../common/types';
 import { getMaxPackageName } from '../../../../../../../../common/services';
 import { isInputAllowedForDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 import { useConfirmForceInstall } from '../../../../../../integrations/hooks';
-import { AWS_CLOUD_PROVIDER } from '../../../../../../../../common/types/models/cloud_connector';
-import {
-  detectTargetCsp,
-  getCloudConnectorOption,
-} from '../../../../../../../../common/services/cloud_connectors';
+import { detectTargetCsp } from '../../../../../../../../common/services/cloud_connectors';
 import {
   validatePackagePolicy,
   validationHasErrors,
@@ -73,17 +71,6 @@ import {
 import type { PackagePolicyValidationResults } from '../../services';
 import { getHiddenVarGroupOptionsForPolicyTemplate } from '../../services/var_group_helpers';
 import { usePackagePolicyVarGroups } from '../../components/steps/components/hooks';
-import type {
-  IacRenderedTemplate,
-  IacTemplateLaunchedFor,
-} from '../../../../../../../components/cloud_connector/components/iac_key_check';
-
-import {
-  getIdentityFederationIntegrations,
-  persistRecordedIacTemplate,
-  toRecordedIacTemplate,
-  type RecordedIacTemplate,
-} from './recorded_iac_template';
 import type { PackagePolicyFormState, SavedPolicyResult } from '../../types';
 import type { RegistryVarGroup } from '../../../../../types';
 import { SelectedPolicyTab } from '../../components';
@@ -99,6 +86,7 @@ import { useYaml } from '../../../../../../../services';
 
 import { useAgentless, useSetupTechnology } from './setup_technology';
 import { useAwsOnboardingTelemetry } from './aws_onboarding_telemetry';
+import { useIdentityFederationSaveGate } from './use_identity_federation_save_gate';
 
 const DEFAULT_AGENTLESS_LIMIT = 50;
 
@@ -106,15 +94,19 @@ export async function createAgentPolicy({
   packagePolicy,
   newAgentPolicy,
   withSysMonitoring,
+  isOtlpDataOutput = false,
 }: {
   packagePolicy: NewPackagePolicy;
   newAgentPolicy: NewAgentPolicy;
   withSysMonitoring: boolean;
+  isOtlpDataOutput?: boolean;
 }): Promise<AgentPolicy> {
-  // do not create agent policy with system integration if package policy already is for system package
-  const packagePolicyIsSystem = packagePolicy?.package?.name === FLEET_SYSTEM_PACKAGE;
+  // do not create agent policy with system monitoring if the package policy is already for the
+  // system monitoring package (`system`, or the OTel host metrics package with an OTLP data output)
+  const packagePolicyIsSysMonitoring =
+    packagePolicy?.package?.name === getSysMonitoringPackageName(isOtlpDataOutput);
   const resp = await sendCreateAgentPolicy(newAgentPolicy, {
-    withSysMonitoring: withSysMonitoring && !packagePolicyIsSystem,
+    withSysMonitoring: withSysMonitoring && !packagePolicyIsSysMonitoring,
   });
   if (resp.error) {
     throw resp.error;
@@ -131,12 +123,15 @@ export const createAgentPolicyIfNeeded = async ({
   newAgentPolicy,
   packagePolicy,
   packageInfo,
+  isOtlpDataOutput = false,
 }: {
   selectedPolicyTab: SelectedPolicyTab;
   withSysMonitoring: boolean;
   newAgentPolicy: NewAgentPolicy;
   packagePolicy: NewPackagePolicy;
   packageInfo?: PackageInfo;
+  /** With an OTLP data output, Fleet adds the OTel host metrics package instead of `system`. */
+  isOtlpDataOutput?: boolean;
 }): Promise<AgentPolicy | undefined> => {
   if (selectedPolicyTab === SelectedPolicyTab.NEW) {
     // Skip policy creation for agentless as it's done through the managed integrations API, which
@@ -153,7 +148,9 @@ export const createAgentPolicyIfNeeded = async ({
       if (packageInfo && packageInfo.type !== 'input') {
         packagesToPreinstall.push({ name: packageInfo.name, version: packageInfo.version });
       }
-      if (withSysMonitoring) {
+      // With an OTLP data output, agent policy creation installs the OTel host metrics package
+      // instead of `system`, so there is nothing to preinstall for system monitoring
+      if (withSysMonitoring && !isOtlpDataOutput) {
         packagesToPreinstall.push(FLEET_SYSTEM_PACKAGE);
       }
       if (newAgentPolicy.monitoring_enabled?.length ?? 0 > 0) {
@@ -169,6 +166,7 @@ export const createAgentPolicyIfNeeded = async ({
       newAgentPolicy,
       packagePolicy,
       withSysMonitoring,
+      isOtlpDataOutput,
     });
   }
 };
@@ -315,6 +313,9 @@ export function useOnSubmit({
   const confirmForceInstall = useConfirmForceInstall();
   const spaceSettings = useSpaceSettingsContext();
   const { canUseMultipleAgentPolicies } = useMultipleAgentPolicies();
+  const { isOtlpDataOutput, isLoading: isDataOutputLoading } = useIsOtlpDataOutput(
+    newAgentPolicy.data_output_id
+  );
   const varGroups = packageInfo?.var_groups;
 
   // only used to store the resulting policy (package or agentless) once saved
@@ -561,49 +562,28 @@ export function useOnSubmit({
     packagePolicy,
     hideInVarGroupOptions: hiddenVarGroupOptions,
   });
-  const { provider: selectedProvider } = getCloudConnectorOption(
+  const {
+    identityFederationProvider,
+    onIdentityFederationReadyChange,
+    onIacTemplateRecorded,
+    isIdentityFederationSaveBlocked,
+    persistRecordedIacTemplateAfterSave,
+    onCallbackWaitingChange: onIdentityFederationCallbackWaitingChange,
+    isInputToggleLocked,
+    hasNoEnabledInputs: identityFederationHasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
+  } = useIdentityFederationSaveGate({
+    packageInfo,
+    packagePolicy,
     varGroups,
-    packageVarGroups.selections
-  );
-  const identityFederationProvider =
-    !isDefineStepReplaced &&
-    isAgentlessSelected &&
-    selectedProvider === AWS_CLOUD_PROVIDER &&
-    !packageVarGroups.disabledIdentityFederationProviders.includes(selectedProvider)
-      ? selectedProvider
-      : undefined;
-  const [identityFederationReady, onIdentityFederationReadyChange] = useState(false);
-  // Stack-update template details wait here until the policy saves (see recorded_iac_template).
-  // Only a render for the current identity and inputs is kept, and leaving that selection drops
-  // it: a late render for another launch, or an update the user abandoned, is never written.
-  const identityFederationSelectionKey =
-    identityFederationProvider && packageInfo
-      ? `${packagePolicy.cloud_connector_id}|${JSON.stringify(
-          getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
-        )}`
-      : undefined;
-  const selectionKeyRef = useRef(identityFederationSelectionKey);
-  selectionKeyRef.current = identityFederationSelectionKey;
-  const [recordedIacTemplate, setRecordedIacTemplate] = useState<RecordedIacTemplate>();
-  useEffect(() => {
-    setRecordedIacTemplate(undefined);
-  }, [identityFederationSelectionKey]);
-  const onIacTemplateRecorded = useCallback(
-    (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => {
-      const recorded = toRecordedIacTemplate(iac, launchedFor);
-      if (`${recorded.cloudConnectorId}|${recorded.integrationsKey}` === selectionKeyRef.current) {
-        setRecordedIacTemplate(recorded);
-      }
-    },
-    []
-  );
-  useEffect(() => {
-    if (!identityFederationProvider) onIdentityFederationReadyChange(false);
-  }, [identityFederationProvider]);
-  // Save waits until the shared setup reports an identity ready (created, or selected with a
-  // template covering the enabled inputs) and that identity is on the policy.
-  const isIdentityFederationSaveBlocked =
-    !!identityFederationProvider && (!identityFederationReady || !packagePolicy.cloud_connector_id);
+    varGroupSelections: packageVarGroups.selections,
+    isAgentless: isAgentlessSelected,
+    isDefineStepReplaced,
+    disabledIdentityFederationProviders: packageVarGroups.disabledIdentityFederationProviders,
+  });
 
   const newInputs = useMemo(() => {
     const varGroupSelections = packagePolicy.var_group_selections ?? {};
@@ -699,6 +679,10 @@ export function useOnSubmit({
       skipConfirmModal?: boolean;
     } = {}) => {
       if (isIdentityFederationSaveBlocked) return;
+      // The system monitoring package of a new agent policy depends on its data output type
+      if (selectedPolicyTab === SelectedPolicyTab.NEW && withSysMonitoring && isDataOutputLoading) {
+        return;
+      }
 
       setSubmitAttempted(true);
       if (formState === 'VALID' && hasErrors) {
@@ -740,6 +724,7 @@ export function useOnSubmit({
             withSysMonitoring,
             packageInfo,
             selectedPolicyTab,
+            isOtlpDataOutput,
           });
           if (newPolicy) {
             createdPolicy = newPolicy;
@@ -852,18 +837,10 @@ export function useOnSubmit({
           }
         );
 
-        if (identityFederationProvider && packageInfo) {
-          const integrationsKey = JSON.stringify(
-            getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
-          );
-          await persistRecordedIacTemplate({
-            recorded: recordedIacTemplate,
-            cloudConnectorId: packagePolicy.cloud_connector_id,
-            integrationsKey,
-            // The policy is saved either way; only the identity's template details are missing.
-            onError: () => notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST),
-          });
-        }
+        // The policy is saved either way; only the identity's template details are missing.
+        await persistRecordedIacTemplateAfterSave(() =>
+          notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST)
+        );
 
         if (savedPolicyResult.policy.package) {
           await ensurePackageKibanaAssetsInstalled({
@@ -984,8 +961,7 @@ export function useOnSubmit({
     },
     [
       isIdentityFederationSaveBlocked,
-      identityFederationProvider,
-      recordedIacTemplate,
+      persistRecordedIacTemplateAfterSave,
       formState,
       hasErrors,
       agentCount,
@@ -998,6 +974,8 @@ export function useOnSubmit({
       packagePolicy,
       newAgentPolicy,
       withSysMonitoring,
+      isOtlpDataOutput,
+      isDataOutputLoading,
       updatePackagePolicy,
       notifications.toasts,
       docLinks.links.fleet.agentlessIntegrations,
@@ -1041,6 +1019,13 @@ export function useOnSubmit({
     identityFederationProvider,
     onIdentityFederationReadyChange,
     onIacTemplateRecorded,
+    onIdentityFederationCallbackWaitingChange,
+    isInputToggleLocked,
+    identityFederationHasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
     isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,

@@ -29,6 +29,9 @@ export const cloudLinksServerArgs = [
   '--xpack.cloud.organization_url=/organization/organizationId',
   '--xpack.cloud.billing_url=/billing',
   '--xpack.cloud.profile_url=/user/userId',
+  // Mark the deployment as ESS: without it a cloud-enabled, non-serverless stack is treated as ECE,
+  // which hides the Profile and Organization user menu links.
+  '--xpack.cloud.isSaasContainer=true',
   // Enable trial product intercepts (timer triggered via localStorage in tests, not via short interval)
   '--xpack.product_intercept.enabled=true',
   `--xpack.cloud.trial_end_date=${trialEndDate.toISOString()}`,

@@ -19,6 +19,10 @@ export const CONTEXT_ENGINE_PATHS = {
 /** Query param that holds the id of the Knowledge document selected on the tab. */
 export const KI_DOC_QUERY_PARAM = 'doc';
 
+/** Query param that switches the Knowledge documents tab to the graph (`?mode=graph`). */
+export const KI_VIEW_MODE_QUERY_PARAM = 'mode';
+export const KI_GRAPH_VIEW_MODE = 'graph';
+
 export const getAiIndexDetailPath = (id: string): string => `/ai_index/${id}`;
 
 export const getAiIndexSourcesPath = (id: string): string => `/ai_index/${id}/sources`;

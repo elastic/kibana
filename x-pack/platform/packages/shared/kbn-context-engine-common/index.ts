@@ -17,6 +17,8 @@ export type {
   SessionEventRecallResult,
   RecallResult,
   RecallJsonResponse,
+  RecallYamlResponse,
+  RecallResponse,
 } from './recall';
 export type {
   ForgetSessionMemoryResult,
@@ -28,6 +30,7 @@ export {
   RECALL_AI_INDEX_PREFIX,
   MAX_RECALL_QUERY_LENGTH,
   MIN_RECALL_TOKEN_BUDGET,
+  DEFAULT_RECALL_TOKEN_BUDGET,
   MAX_RECALL_TOKEN_BUDGET,
   MAX_MEMORY_ID_LENGTH,
   MAX_KI_CONTENT_LENGTH,

@@ -11,12 +11,14 @@ import { createBulkIndexer } from './bulk_indexer';
 import { extractPage, waitFor } from './document_extraction';
 import {
   MAX_LINKS_PER_PAGE,
-  extractLinks,
+  iterateLinkTargets,
+  iterateLinks,
   getPageKey,
   getSiteKey,
   getUrlFields,
   normalizeUrl,
 } from './links';
+import { collectIndexedLinks, extractHeadings } from './page_fields';
 import type { PathRules } from './path_rules';
 import { NO_PATH_RULES, isPathAllowed } from './path_rules';
 import { purgeStaleDocuments } from './purge';
@@ -391,10 +393,12 @@ export const crawlSite = async ({
       }
     };
 
-    const enqueue = async (links: string[], depth: number) => {
+    const enqueue = async (links: Iterable<string>, depth: number): Promise<number> => {
       const queue = queues[depth];
       let checks = 0;
+      let linksCount = 0;
       for (const link of links) {
+        linksCount++;
         const pageKey = getPageKey(link);
         const isKnown = (): boolean =>
           (depthByPage.get(pageKey) ?? Infinity) <= depth || skippedUrls.has(link);
@@ -448,6 +452,7 @@ export const crawlSite = async ({
         }
       }
       wakeWorkers();
+      return linksCount;
     };
 
     const takeNextPage = (): QueuedPage | undefined => {
@@ -517,23 +522,26 @@ export const crawlSite = async ({
 
       // Queue links before indexing so idle workers can start on them
       if (getKnownDepth() === depth && depth < maxDepth) {
-        const links = extractLinks(page.content, pageUrl, fileExtensions);
-        if (links.length >= MAX_LINKS_PER_PAGE) {
+        // Read lazily: once the page budget is queued, enqueue stops at the first new link
+        const links = iterateLinks(iterateLinkTargets(page.content), pageUrl, fileExtensions);
+        const linksCount = await enqueue(links, depth + 1);
+        if (linksCount >= MAX_LINKS_PER_PAGE) {
           hasDroppedLinks = true;
         }
-        await enqueue(links, depth + 1);
       }
 
       await indexer.add({
         url: pageUrl,
         title: page.title ?? pageUrl,
-        description: page.description,
-        content: truncateContent(page.content),
+        body: truncateContent(page.content),
+        meta_description: page.description,
+        headings: extractHeadings(page.content),
+        links: collectIndexedLinks(iterateLinkTargets(page.content, { skipImages: true }), pageUrl),
         // Read late: the depth may have changed while links were queued
         depth: getKnownDepth(),
         crawl_id: crawlId,
         crawl_scope: crawlScope,
-        crawled_at: new Date().toISOString(),
+        last_crawled_at: new Date().toISOString(),
         ...getUrlFields(pageUrl),
       });
     };

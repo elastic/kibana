@@ -16,6 +16,7 @@ import type { SavedObject, CheckAuthorizationResult } from '@kbn/core-saved-obje
 import type { ApiExecutionContextMock } from '../../mocks';
 import { apiContextMock } from '../../mocks';
 import { performBulkGet } from './bulk_get';
+import { RepositoryAuditScope } from './helpers';
 
 interface ObjectInfo {
   id: string;
@@ -107,6 +108,7 @@ describe('performBulkGet', () => {
           },
         ],
         options: {},
+        auditScope: new RepositoryAuditScope(),
       },
       apiContext
     );

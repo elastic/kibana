@@ -15,6 +15,8 @@ import type { ConfigurationPatchRequest } from '@kbn/cases-plugin/common/types/a
 import {
   CASE_CONFIGURE_SAVED_OBJECT,
   MAX_LENGTH_PER_WORKFLOW_TAG,
+  MAX_OBSERVABLE_TYPE_PATHS,
+  OBSERVABLE_TYPE_AGENT_ID,
 } from '@kbn/cases-plugin/common/constants';
 import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
 import { ObjectRemover as ActionsRemover } from '../../../../../alerting_api_integration/common/lib';
@@ -244,6 +246,44 @@ export default ({ getService }: FtrProviderContext): void => {
 
             expect(updated.extractObservables).to.be(false);
           });
+
+          it('rejects a non-empty observableTypeSettings with a 400 and keeps the stored settings', async () => {
+            const configuration = await createConfiguration(
+              supertest,
+              getConfigurationRequest({ overrides: { owner } })
+            );
+
+            const response = await updateConfiguration(
+              supertest,
+              configuration.id,
+              {
+                observableTypeSettings: [{ key: OBSERVABLE_TYPE_AGENT_ID.key }],
+                version: configuration.version,
+              },
+              400
+            );
+
+            expect(response).to.eql({
+              error: 'Bad Request',
+              message: `Setting observableTypeSettings is not allowed for the "${owner}" owner. Only owners that support automatic observable extraction can set it.`,
+              statusCode: 400,
+            });
+            expect((await getStoredConfiguration(owner)).observableTypeSettings).to.eql([]);
+          });
+
+          it('accepts an empty observableTypeSettings', async () => {
+            const configuration = await createConfiguration(
+              supertest,
+              getConfigurationRequest({ overrides: { owner } })
+            );
+
+            const updated = await updateConfiguration(supertest, configuration.id, {
+              observableTypeSettings: [],
+              version: configuration.version,
+            });
+
+            expect(updated.observableTypeSettings).to.eql([]);
+          });
         });
       }
 
@@ -348,6 +388,168 @@ export default ({ getService }: FtrProviderContext): void => {
         },
         400
       );
+    });
+
+    describe('observable type settings', () => {
+      const customType = { key: 'employee-id', label: 'Employee ID' };
+      const builtinSettings = {
+        key: OBSERVABLE_TYPE_AGENT_ID.key,
+        paths: [{ path: 'agent.id', enabled: false, excludedValues: ['static-id'] }],
+      };
+      const customSettings = {
+        key: 'employee-id',
+        valuePattern: '^E\\d{6}$',
+        paths: [{ path: 'user.employee_id', enabled: true }],
+      };
+      const observableTypeSettings = [builtinSettings, customSettings];
+
+      it('should patch a configuration with the settings of a built-in and a custom type', async () => {
+        const configuration = await createConfiguration(supertest);
+
+        const updatedConfiguration = await updateConfiguration(supertest, configuration.id, {
+          version: configuration.version,
+          observableTypes: [customType],
+          observableTypeSettings,
+        });
+
+        expect(updatedConfiguration.observableTypes).to.eql([customType]);
+        expect(updatedConfiguration.observableTypeSettings).to.eql(observableTypeSettings);
+
+        const [persisted] = await getConfiguration({ supertest });
+        expect(persisted.observableTypes).to.eql([customType]);
+        expect(persisted.observableTypeSettings).to.eql(observableTypeSettings);
+      });
+
+      it('should validate the settings against the stored custom types', async () => {
+        const configuration = await createConfiguration(
+          supertest,
+          getConfigurationRequest({ overrides: { observableTypes: [customType] } })
+        );
+
+        const updatedConfiguration = await updateConfiguration(supertest, configuration.id, {
+          version: configuration.version,
+          observableTypeSettings: [customSettings],
+        });
+
+        expect(updatedConfiguration.observableTypeSettings).to.eql([customSettings]);
+      });
+
+      it('should replace the whole settings array and not merge entries by key', async () => {
+        const configuration = await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: { observableTypes: [customType], observableTypeSettings },
+          })
+        );
+
+        const updatedConfiguration = await updateConfiguration(supertest, configuration.id, {
+          version: configuration.version,
+          observableTypeSettings: [customSettings],
+        });
+
+        expect(updatedConfiguration.observableTypeSettings).to.eql([customSettings]);
+
+        const [persisted] = await getConfiguration({ supertest });
+        expect(persisted.observableTypeSettings).to.eql([customSettings]);
+      });
+
+      it('should keep the settings when another attribute is patched', async () => {
+        const configuration = await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: { observableTypes: [customType], observableTypeSettings },
+          })
+        );
+
+        await updateConfiguration(supertest, configuration.id, {
+          version: configuration.version,
+          closure_type: 'close-by-pushing',
+        });
+
+        const [persisted] = await getConfiguration({ supertest });
+        expect(persisted.observableTypeSettings).to.eql(observableTypeSettings);
+      });
+
+      it('should remove the settings of a custom type that the request deletes', async () => {
+        const configuration = await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: { observableTypes: [customType], observableTypeSettings },
+          })
+        );
+
+        const updatedConfiguration = await updateConfiguration(supertest, configuration.id, {
+          version: configuration.version,
+          observableTypes: [],
+        });
+
+        expect(updatedConfiguration.observableTypes).to.eql([]);
+        expect(updatedConfiguration.observableTypeSettings).to.eql([builtinSettings]);
+      });
+
+      const rejectedRequests: Array<[string, Record<string, unknown>[], string]> = [
+        [
+          'a key that is not a built-in or a custom type',
+          [{ key: 'unknown-type' }],
+          'does not exist',
+        ],
+        [
+          'a value pattern on a built-in type',
+          [{ key: OBSERVABLE_TYPE_AGENT_ID.key, valuePattern: '^a$' }],
+          'cannot have a value pattern',
+        ],
+        [
+          'a value pattern that RE2 does not support',
+          [{ ...customSettings, valuePattern: '(?=E)\\d+' }],
+          'is not valid RE2 syntax',
+        ],
+        [
+          `more than ${MAX_OBSERVABLE_TYPE_PATHS} fields in one entry`,
+          [
+            {
+              ...customSettings,
+              paths: Array.from({ length: MAX_OBSERVABLE_TYPE_PATHS + 1 }, (_, i) => ({
+                path: `user.field_${i}`,
+                enabled: true,
+              })),
+            },
+          ],
+          'The length of the field paths is too long',
+        ],
+        [
+          'duplicated fields in one entry',
+          [
+            {
+              key: OBSERVABLE_TYPE_AGENT_ID.key,
+              paths: [
+                { path: 'agent.id', enabled: true },
+                { path: 'agent.id', enabled: false },
+              ],
+            },
+          ],
+          'has duplicated paths',
+        ],
+      ];
+
+      for (const [name, settings, expectedMessage] of rejectedRequests) {
+        it(`should not patch a configuration with ${name}`, async () => {
+          const configuration = await createConfiguration(supertest);
+
+          const response = (await updateConfiguration(
+            supertest,
+            configuration.id,
+            {
+              version: configuration.version,
+              observableTypes: [customType],
+              observableTypeSettings:
+                settings as ConfigurationPatchRequest['observableTypeSettings'],
+            },
+            400
+          )) as unknown as { message: string };
+
+          expect(response.message.includes(expectedMessage)).to.be(true);
+        });
+      }
     });
 
     it('should patch a configuration with workflowTags', async () => {
@@ -873,6 +1075,32 @@ export default ({ getService }: FtrProviderContext): void => {
         );
 
         expect(newConfiguration.owner).to.eql('securitySolutionFixture');
+      });
+
+      it('User: security solution only - should get a 403 and not a 400 for invalid settings of a configuration of a different owner', async () => {
+        const configuration = await createConfiguration(
+          supertestWithoutAuth,
+          { ...getConfigurationRequest(), owner: 'observabilityFixture' },
+          200,
+          {
+            user: superUser,
+            space: 'space1',
+          }
+        );
+
+        await updateConfiguration(
+          supertestWithoutAuth,
+          configuration.id,
+          {
+            version: configuration.version,
+            observableTypeSettings: [{ key: 'unknown-type' }],
+          },
+          403,
+          {
+            user: secOnly,
+            space: 'space1',
+          }
+        );
       });
 
       it('User: security solution only - should NOT update a configuration of different owner', async () => {

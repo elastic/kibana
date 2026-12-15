@@ -2429,6 +2429,63 @@ describe('executeDashboardUpsert', () => {
       ]);
     });
 
+    describe('the time range a panel is resolved with', () => {
+      const addPanel = {
+        panels: [
+          {
+            id: 'kpi',
+            content: {
+              type: 'custom_content' as const,
+              query: 'Show error rate KPI',
+              dataQueries: [{ esql: 'FROM logs-* | STATS error_rate = AVG(error)' }],
+            },
+          },
+        ],
+      };
+      const resolveWith = async (
+        dashboardTimeRange: { from: string; to: string } | undefined,
+        callTimeRange: { from: string; to: string } | undefined
+      ) => {
+        const resolvePanelContent = createResolverMock(async () =>
+          createResolvedPanelContent({
+            type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+            config: { template: '<div>KPI</div>' },
+          })
+        );
+        await executeDashboardUpsert({
+          dashboardData: {
+            title: 'Test',
+            panels: [],
+            ...(dashboardTimeRange ? { time_range: dashboardTimeRange } : {}),
+          },
+          upsert: { ...addPanel, ...(callTimeRange ? { time_range: callTimeRange } : {}) },
+          logger,
+          resolvePanelContent,
+        });
+        return resolvePanelContent.mock.calls[0][0];
+      };
+
+      it('is the one the call sets, over the one the dashboard had', async () => {
+        const request = await resolveWith(
+          { from: 'now-15m', to: 'now' },
+          { from: '2024-03-10T11:00:00.000Z', to: '2024-03-10T12:00:00.000Z' }
+        );
+
+        expect(request.timeRange).toEqual({
+          from: '2024-03-10T11:00:00.000Z',
+          to: '2024-03-10T12:00:00.000Z',
+        });
+      });
+
+      it("is the dashboard's when the call sets none, and absent when neither has one", async () => {
+        expect((await resolveWith({ from: 'now-15m', to: 'now' }, undefined)).timeRange).toEqual({
+          from: 'now-15m',
+          to: 'now',
+        });
+        expect((await resolveWith(undefined, undefined)).timeRange).toBeUndefined();
+      });
+    });
+
     it('accepts removeAllQueries on a new custom_content panel', async () => {
       const resolvePanelContent = createResolverMock(async () =>
         createResolvedPanelContent({
@@ -2848,6 +2905,21 @@ describe('executeDashboardUpsert', () => {
   });
 
   describe('schema', () => {
+    it.each([
+      ['date math', { from: 'now-7d', to: 'now' }],
+      ['ISO dates', { from: '2024-05-20T00:00:00.000Z', to: '2024-05-24T23:59:59.999Z' }],
+    ])('accepts a time range in %s', (_label, timeRange) => {
+      expect(upsertDashboardSchema.safeParse({ time_range: timeRange }).success).toBe(true);
+    });
+
+    it.each([
+      ['words that are not date math', { from: 'last 7 days', to: 'now' }],
+      ['an unknown unit', { from: 'now-7x', to: 'now' }],
+      ['a start after the end', { from: 'now', to: 'now-7d' }],
+    ])('rejects a time range with %s, so panels are never built over it', (_label, timeRange) => {
+      expect(upsertDashboardSchema.safeParse({ time_range: timeRange }).success).toBe(false);
+    });
+
     it('accepts a markdown config-source panel with content and optional settings', () => {
       const result = upsertDashboardSchema.safeParse({
         panels: [

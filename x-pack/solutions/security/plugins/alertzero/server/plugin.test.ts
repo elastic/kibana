@@ -400,6 +400,49 @@ describe('AlertZeroPlugin feature-flag gating', () => {
 
     const routeDependencies = () => jest.mocked(registerRoutes).mock.calls[0][0];
 
+    it('reports the request space as unsupported when its solution view is not Security or Classic', async () => {
+      const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
+      const coreSetup = coreMock.createSetup();
+      const spaces = spacesMock.createStart();
+      spaces.spacesService.getActiveSpace.mockResolvedValue({
+        id: DEFAULT_SPACE_ID,
+        name: 'Default',
+        disabledFeatures: [],
+        solution: 'oblt',
+      });
+      coreSetup.getStartServices.mockResolvedValue([
+        coreMock.createStart(),
+        { spaces },
+        {},
+      ] as never);
+
+      plugin.setup(
+        coreSetup as never,
+        {
+          features: { registerKibanaFeature: jest.fn() },
+          workflowsExtensions: {
+            registerManagedWorkflowOwner: jest.fn(),
+            registerStepDefinition: jest.fn(),
+          },
+          workflowsManagement: { management: {} },
+        } as never
+      );
+
+      expect(coreSetup.http.registerRouteHandlerContext).toHaveBeenCalledTimes(1);
+      const [[contextName, provider]] = coreSetup.http.registerRouteHandlerContext.mock.calls;
+      expect(contextName).toBe('alertzero');
+      const request = httpServerMock.createKibanaRequest();
+
+      await expect(
+        provider(
+          { licensing: Promise.resolve({ license: undefined }) } as never,
+          request,
+          httpServerMock.createResponseFactory()
+        )
+      ).resolves.toEqual(expect.objectContaining({ isSpaceSupported: false }));
+      expect(spaces.spacesService.getActiveSpace).toHaveBeenCalledWith(request);
+    });
+
     it('hands routes a cluster-client getter that throws before start', () => {
       const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
       setupEnabled(plugin);
@@ -518,6 +561,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
           'alertzero.investigation.summarize',
           'alertzero.reportWorkerOutcome',
           'alertzero.resolveProposals',
+          'alertzero.resolveRemoteIndexTargets',
           ...workerStepIds,
         ].sort()
       );

@@ -1402,7 +1402,7 @@ function applySeriesDefaultsIfNeeded(
 /**
  * Applies chart-type-specific defaults after a type switch.
  */
-export const applyChartDefaultsIfNeeded = (
+const applyChartDefaultsIfNeeded = (
   state: XYVisualizationState,
   toSeriesType: SeriesType
 ): XYVisualizationState => {
@@ -1636,7 +1636,7 @@ function getNotifiableFeatures(
 
 const defaultSeriesTypesByIndex = ['bar', 'area', 'bar_horizontal'];
 
-export const stackingTypes = [
+const stackingTypes = [
   {
     type: 'stacked',
     label: i18n.translate('xpack.lens.shared.barLayerStacking.stacked', {
