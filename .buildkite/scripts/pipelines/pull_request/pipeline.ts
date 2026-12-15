@@ -17,6 +17,7 @@ import {
   getAffectedPackages,
   getAgentImageConfig,
   emitPipeline,
+  focusPipelineChunks,
   getPrChangesCached,
   isScoutTestPath,
   isScoutTestsOnlyDiff,
@@ -781,7 +782,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
 
     flushCancelOnGateFailureMetadata();
     await frequentCancellationsTip;
-    emitPipeline(pipeline);
+    emitPipeline(focusPipelineChunks(pipeline));
   } catch (ex) {
     console.error('Error while generating the pipeline steps: ' + ex.message, ex);
     process.exit(1);
