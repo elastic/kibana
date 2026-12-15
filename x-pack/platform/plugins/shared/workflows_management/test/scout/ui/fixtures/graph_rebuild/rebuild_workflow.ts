@@ -8,14 +8,13 @@
 import YAML from 'yaml';
 import type { ScoutPage } from '@kbn/scout';
 import { test } from '@kbn/scout';
-import type {
-  RebuildDiff,
-  WorkflowDocument,
-  WorkflowStep,
-  YamlObject,
-  YamlValue,
+import type { RebuildDiff, WorkflowDocument, WorkflowStep } from './compare_rebuilt_workflow';
+import {
+  asObjects,
+  asSteps,
+  compareWorkflows,
+  WORKFLOW_KEYS_BUILT_BY_GRAPH,
 } from './compare_rebuilt_workflow';
-import { asObjects, asSteps, compareWorkflows, isObject } from './compare_rebuilt_workflow';
 import { scheduleFormShape } from './schedule_form_shape';
 import type { WorkflowsApiServicesFixture } from '..';
 import type { WorkflowsPageObjects } from '../page_objects';
@@ -26,6 +25,8 @@ import type {
   WireInsertSpec,
   WorkflowGraphAuthoringPage,
 } from '../page_objects/workflow_graph_authoring_page';
+import type { YamlObject, YamlValue } from '../workflow_yaml_types';
+import { isObject } from '../workflow_yaml_types';
 
 /** A thing the graph builder could not do, or got wrong, while rebuilding: where it was, and what. */
 export interface RebuildNote {
@@ -228,12 +229,10 @@ class GraphRebuild {
       name: constName,
       value,
     }));
-    if (original.settings) {
-      this.note(
-        this.unsupported,
-        'settings',
-        `workflow settings ${JSON.stringify(original.settings)} have no control`
-      );
+    for (const key of Object.keys(original)) {
+      if (!WORKFLOW_KEYS_BUILT_BY_GRAPH.includes(key)) {
+        this.note(this.unsupported, `workflow ${key}`, 'is not authored by the graph');
+      }
     }
     await this.authoring.fillSettings({
       name: this.options.name,
@@ -361,7 +360,7 @@ class GraphRebuild {
     }
     const { with: withValue } = step;
     if (isObject(withValue)) {
-      await this.authoring.chooseVariantFor(Object.keys(withValue));
+      await this.authoring.form.chooseVariantFor(Object.keys(withValue));
       if ((await this.authoring.stepField('with').count()) > 0) {
         await this.setPath('with', withValue, where);
       } else {
@@ -390,7 +389,7 @@ class GraphRebuild {
   private async setPath(path: string, value: YamlValue, where: string): Promise<void> {
     try {
       const mustBePicked = typeof value === 'string' && this.connectorIds.has(value);
-      if (await this.authoring.writeValue(path, value, { mustBePicked })) return;
+      if (await this.authoring.form.writeValue(path, value, { mustBePicked })) return;
     } catch (error) {
       this.note(this.issues, where, `${path}: ${firstLine(error as Error)}`);
       return;

@@ -6,19 +6,8 @@
  */
 
 import { normalizeSchedule } from './schedule_form_shape';
-
-export type YamlValue =
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | YamlValue[]
-  | { [key: string]: YamlValue };
-
-export interface YamlObject {
-  [key: string]: YamlValue;
-}
+import type { YamlObject, YamlValue } from '../workflow_yaml_types';
+import { isObject } from '../workflow_yaml_types';
 
 export interface WorkflowStep extends YamlObject {
   name: string;
@@ -51,10 +40,18 @@ export interface CompareResult {
 
 /** The text the app puts in the description of a workflow created without one. */
 const APP_DEFAULT_DESCRIPTION = 'This is a new workflow';
+/** The top-level keys that are built by the graph, or that the app decides: the rest of the keys are compared as they are. */
+export const WORKFLOW_KEYS_BUILT_BY_GRAPH = [
+  'name',
+  'description',
+  'tags',
+  'consts',
+  'triggers',
+  'steps',
+];
+// `name` is the one the test gives it, and `enabled` is what the app saves a new workflow as: neither is authored.
+const NON_COMPARED_WORKFLOW_KEYS = new Set([...WORKFLOW_KEYS_BUILT_BY_GRAPH, 'enabled']);
 const NON_COMPARED_STEP_KEYS = new Set(['name', 'type', 'steps', 'else', 'cases', 'default']);
-
-export const isObject = (value: YamlValue): value is YamlObject =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export const asObjects = (value: YamlValue): YamlObject[] =>
   Array.isArray(value) ? value.filter(isObject) : [];
@@ -207,6 +204,12 @@ export const compareWorkflows = (
   }
   for (const key of ['tags', 'consts'] as const) {
     if (!isSame(expected[key], built[key])) addDiff('workflow', key, expected[key], built[key]);
+  }
+  // Any other key (`settings`, `outputs`, ...) is compared as it is, so that one the graph does not build is a difference.
+  for (const key of new Set([...Object.keys(expected), ...Object.keys(built)])) {
+    if (!NON_COMPARED_WORKFLOW_KEYS.has(key) && !isSame(expected[key], built[key])) {
+      addDiff('workflow', key, expected[key], built[key]);
+    }
   }
 
   const expectedTriggers = (expected.triggers ?? []).map(triggerShape);

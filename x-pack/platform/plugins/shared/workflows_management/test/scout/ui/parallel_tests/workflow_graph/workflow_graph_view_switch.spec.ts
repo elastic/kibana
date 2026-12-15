@@ -7,11 +7,11 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
+import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { spaceTest as test } from '../../fixtures';
 import { cleanupWorkflowsAndRules } from '../../fixtures/cleanup';
 import { getMultiStepGraphWorkflowYaml } from '../../fixtures/workflows';
 
-const EXPERIMENTAL_FEATURES_SETTING = 'workflows:experimentalFeatures';
 // The YAML layer is always mounted; the editor marks it `inert` while the graph is shown.
 const INERT_ANCESTOR = 'xpath=ancestor::*[@inert]';
 const FIRST_WORKFLOW_NAME = 'View Switch First';
@@ -28,7 +28,7 @@ test.describe(
   },
   () => {
     test.beforeAll(async ({ scoutSpace }) => {
-      await scoutSpace.uiSettings.set({ [EXPERIMENTAL_FEATURES_SETTING]: true });
+      await scoutSpace.uiSettings.set({ [WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID]: true });
     });
 
     test.beforeEach(async ({ browserAuth }) => {
@@ -36,7 +36,7 @@ test.describe(
     });
 
     test.afterAll(async ({ scoutSpace, apiServices }) => {
-      await scoutSpace.uiSettings.unset(EXPERIMENTAL_FEATURES_SETTING);
+      await scoutSpace.uiSettings.unset(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID);
       await cleanupWorkflowsAndRules({ scoutSpace, apiServices });
     });
 

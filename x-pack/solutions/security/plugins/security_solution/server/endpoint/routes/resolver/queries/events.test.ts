@@ -169,4 +169,18 @@ describe('EventsQuery.search', () => {
       expect(event).not.toHaveProperty(['kibana.alert.rule.name']);
     });
   });
+
+  it('skips concrete indices the user cannot read, so an unreadable alerts index does not fail the whole search', async () => {
+    const client = createClient([]);
+
+    await createQuery().search(
+      client,
+      { filter: JSON.stringify({ match_all: {} }) },
+      createAlertsClient([])
+    );
+
+    expect(client.asCurrentUser.search).toHaveBeenCalledWith(
+      expect.objectContaining({ ignore_unavailable: true })
+    );
+  });
 });

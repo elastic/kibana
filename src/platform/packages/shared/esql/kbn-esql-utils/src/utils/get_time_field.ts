@@ -21,8 +21,8 @@ const timeFieldCache = new LRUCache<string, Promise<string | undefined>>({ max: 
 
 /**
  * Resolves the time field for an ES|QL query by calling the server-side timefield API.
- * The API performs a local parse for `?_tstart`/`?_tend` params first, then falls back
- * to `fieldCaps` to detect `@timestamp` on the backing index.
+ * The API performs a local parse for `?_tstart`/`?_tend` params first, then asks ES|QL
+ * (`DESCRIBE`) whether the sources of the query have `@timestamp` as a time column.
  *
  * Use this on the client when you have HTTP access and need full resolution.
  * For synchronous/server-side contexts where only local parsing is needed,

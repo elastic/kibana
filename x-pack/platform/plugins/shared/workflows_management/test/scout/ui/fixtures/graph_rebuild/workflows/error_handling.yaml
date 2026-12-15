@@ -1,5 +1,5 @@
 name: Rebuild error handling
-description: on-failure with continue, retry and fallback steps, also inside a loop.
+description: on-failure with continue, retry and fallback steps (that continue, and that do not), also inside a loop.
 tags:
   - scout
   - graph-rebuild
@@ -42,6 +42,16 @@ steps:
             message: "second fallback step"
     with:
       message: "retried, then handled by a fallback"
+  - name: terminating_fallback
+    type: console
+    on-failure:
+      fallback:
+        - name: record_terminal_failure
+          type: console
+          with:
+            message: "runs, then the workflow still fails"
+    with:
+      message: "handled by a fallback that does not continue"
   - name: each_with_fallback
     type: foreach
     foreach: "${{ consts.items }}"

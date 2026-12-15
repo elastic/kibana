@@ -1213,6 +1213,39 @@ with:
     expect(label).not.toBeNull();
   });
 
+  it('names the path and the kind of every field row, and the value a dropdown holds', () => {
+    renderPanel({
+      stepType: 'kinds',
+      connectors: [
+        {
+          type: 'kinds',
+          hasConnectorId: false,
+          paramsSchema: z.object({
+            message: z.string(),
+            count: z.number().optional(),
+            debug: z.boolean().optional(),
+            level: z.enum(['info', 'warn']).optional(),
+            labels: z.record(z.string(), z.string()).optional(),
+          }),
+          outputSchema: z.unknown(),
+          summary: 'Kinds',
+          description: null,
+        } as unknown as ConnectorContractUnion,
+      ],
+      initialFragment:
+        'name: k\ntype: kinds\nwith:\n  message: hi\n  count: 2\n  debug: true\n  level: warn\n  labels:\n    a: b\n',
+    });
+    const row = (path: string) => document.querySelector(`[data-field-path="${path}"]`);
+
+    expect(row('with.message')).toHaveAttribute('data-field-kind', 'text');
+    expect(row('with.count')).toHaveAttribute('data-field-kind', 'number');
+    expect(row('with.debug')).toHaveAttribute('data-field-kind', 'boolean');
+    expect(row('with.level')).toHaveAttribute('data-field-kind', 'select');
+    expect(row('with.labels')).toHaveAttribute('data-field-kind', 'key-value');
+    expect(row('with.level')).toHaveAttribute('data-field-value', 'warn');
+    expect(row('with.message')).not.toHaveAttribute('data-field-value');
+  });
+
   it('removing an optional field does not throw when the step has no `with` map yet', () => {
     // Regression test: a step whose only fields are optional (e.g.
     // elasticsearch.bulk before its required `operations` was correctly
