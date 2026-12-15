@@ -20,7 +20,11 @@ import type { AttackDiscovery } from '@kbn/elastic-assistant-common';
 // the `_id` line of an anonymized alert document; any value is aliased, not only 64 hex characters
 const ID_LINE = /(^|\n)(_id,)([^\n,]+)(?=\n|$)/;
 const PREFIX_CANDIDATES = ['A', 'AL', 'ID'] as const;
-const FALLBACK_PREFIX = 'ZZ';
+const FALLBACK_LETTER = 'Z';
+const FALLBACK_MIN_LENGTH = 2;
+
+// a letters-then-digits token such as `A1` or `host7`; the leading word boundary keeps the scan linear
+const NUMBERED_TOKEN = /\b([A-Za-z]+)\d+\b/g;
 
 const TEXT_FIELDS = [
   'title',
@@ -46,14 +50,29 @@ export interface RestoreAliasesStats {
 
 const withoutIdLine = (content: string): string => content.replace(ID_LINE, '$1');
 
-/** First prefix whose numbered form does not already occur in the alert text outside the `_id` line. */
-const choosePrefix = (alerts: Document[]): string =>
-  PREFIX_CANDIDATES.find(
-    (prefix) =>
-      !alerts.some(({ pageContent }) =>
-        new RegExp(`\\b${prefix}\\d+\\b`).test(withoutIdLine(pageContent))
-      )
-  ) ?? FALLBACK_PREFIX;
+/**
+ * First prefix whose numbered form does not already occur in the alert text outside the `_id` line.
+ * When all candidates occur, a run of `Z` is used, one letter longer until it is free.
+ */
+const choosePrefix = (alerts: Document[]): string => {
+  const used = new Set<string>();
+  for (const { pageContent } of alerts) {
+    for (const [, letters] of withoutIdLine(pageContent).matchAll(NUMBERED_TOKEN)) {
+      used.add(letters);
+    }
+  }
+
+  const candidate = PREFIX_CANDIDATES.find((prefix) => !used.has(prefix));
+  if (candidate != null) {
+    return candidate;
+  }
+
+  let length = FALLBACK_MIN_LENGTH;
+  while (used.has(FALLBACK_LETTER.repeat(length))) {
+    length += 1;
+  }
+  return FALLBACK_LETTER.repeat(length);
+};
 
 /** Replaces the `_id` value of each alert document with a short alias. */
 export const aliasAlertIds = (alerts: Document[]): AliasedAlerts => {
@@ -94,20 +113,115 @@ export const restoreAlertIdsInDocuments = (
         ),
       }));
 
+const LEADING_TRIM = new Set(['`', "'", '"', '[', '(']);
+const TRAILING_TRIM = new Set(['`', "'", '"', ')', ']', ',', '.', ';', ':']);
+
 /** Tolerates quotes, backticks, brackets, trailing punctuation and lower case around an alias. */
-const normalizeAlias = (value: string): string =>
-  value
-    .trim()
-    .replace(/^[`'"[(]+|[`'")\],.;:]+$/g, '')
-    .toUpperCase();
+const normalizeAlias = (value: string): string => {
+  const trimmed = value.trim();
+  let start = 0;
+  let end = trimmed.length;
+  while (start < end && LEADING_TRIM.has(trimmed[start])) {
+    start += 1;
+  }
+  while (end > start && TRAILING_TRIM.has(trimmed[end - 1])) {
+    end -= 1;
+  }
+  return trimmed.slice(start, end).toUpperCase();
+};
 
-/** Removes alias citations such as "(AL8-AL9)" or "AL12" that a model may write into the text fields. */
+const isWordChar = (char: string | undefined): boolean => char != null && /\w/.test(char);
+const isSpace = (char: string | undefined): boolean => char != null && /\s/.test(char);
+const isDigit = (char: string | undefined): boolean => char != null && char >= '0' && char <= '9';
+const GROUP_SEPARATORS = new Set([',', ';', '–', '—', '-', '&']);
+
+/** The end of an alias token that starts at `index` (`AL12`), or -1 when there is none. */
+const aliasEnd = (text: string, index: number, prefix: string): number => {
+  if (isWordChar(text[index - 1]) || !text.startsWith(prefix, index)) {
+    return -1;
+  }
+  let end = index + prefix.length;
+  const digitsStart = end;
+  while (isDigit(text[end])) {
+    end += 1;
+  }
+  return end > digitsStart && !isWordChar(text[end]) ? end : -1;
+};
+
+/**
+ * The end (exclusive) of a parenthesized list of aliases such as `(AL8-AL9)` or `(AL1, AL2 and AL3)`
+ * that opens at `index`, or -1 when the text there is not such a list. The scan only moves forward and
+ * stops at the first character that does not belong to the list, so it is linear in the text.
+ */
+const aliasGroupEnd = (text: string, index: number, prefix: string): number => {
+  let position = index + 1;
+  let aliases = 0;
+  while (position < text.length) {
+    while (isSpace(text[position])) {
+      position += 1;
+    }
+    if (text[position] === ')') {
+      return aliases > 0 ? position + 1 : -1;
+    }
+    const end = aliasEnd(text, position, prefix);
+    if (end === -1) {
+      return -1;
+    }
+    aliases += 1;
+    position = end;
+    while (isSpace(text[position])) {
+      position += 1;
+    }
+    if (GROUP_SEPARATORS.has(text[position])) {
+      position += 1;
+    } else if (text.startsWith('and', position) && !isWordChar(text[position + 3])) {
+      position += 3;
+    }
+  }
+  return -1;
+};
+
+const trimTrailingSpace = (parts: string[]): void => {
+  while (parts.length > 0) {
+    const last = parts[parts.length - 1];
+    const trimmed = last.trimEnd();
+    if (trimmed.length === last.length) {
+      return;
+    }
+    if (trimmed.length > 0) {
+      parts[parts.length - 1] = trimmed;
+      return;
+    }
+    parts.pop();
+  }
+};
+
+/**
+ * Removes alias citations such as "(AL8-AL9)" or "AL12" that a model may write into the text fields,
+ * together with the whitespace before them. A single forward scan, not a regular expression, because
+ * the text is model output.
+ */
 const scrubAliasesInText = (text: string, prefix: string): string => {
-  const token = `${prefix}\\d+`;
-  const group = new RegExp(`\\s*\\((?:\\s*\\b${token}\\b\\s*(?:[,;–—-]|and|&)?\\s*)+\\)`, 'g');
-  const bare = new RegExp(`\\s*\\b${token}\\b`, 'g');
+  const parts: string[] = [];
+  let kept = 0;
+  let index = 0;
 
-  return text.replace(group, '').replace(bare, '');
+  while (index < text.length) {
+    const end =
+      text[index] === '(' ? aliasGroupEnd(text, index, prefix) : aliasEnd(text, index, prefix);
+
+    if (end === -1) {
+      index += 1;
+    } else {
+      parts.push(text.slice(kept, index));
+      trimTrailingSpace(parts);
+      kept = end;
+      index = end;
+    }
+  }
+
+  parts.push(text.slice(kept));
+  return parts.join('');
 };
 
 /**

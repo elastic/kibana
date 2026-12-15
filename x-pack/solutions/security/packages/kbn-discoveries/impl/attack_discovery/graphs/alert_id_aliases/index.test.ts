@@ -205,6 +205,117 @@ describe('alert id aliases', () => {
     });
   });
 
+  describe('model output that is hostile to a regular expression', () => {
+    const MAX_MS = 250;
+    const aliasToId = new Map([['AL1', ID_1]]);
+
+    const run = (overrides: Partial<AttackDiscovery>) => {
+      const start = Date.now();
+      const { discoveries, stats } = restoreAlertIds({
+        aliasToId,
+        discoveries: [discovery(overrides)],
+        prefix: 'AL',
+      });
+      return { discovery: discoveries?.[0], stats, elapsedMs: Date.now() - start };
+    };
+
+    const aliasList = (count: number, separator = ', ') =>
+      Array.from({ length: count }, (_, index) => `AL${index + 1}`).join(separator);
+
+    it.each([[26], [200]])(
+      'scrubs a parenthesized alias list that never closes in linear time (%p aliases)',
+      (count) => {
+        const { discovery: result, elapsedMs } = run({
+          detailsMarkdown: `see (${aliasList(count)} and others`,
+        });
+
+        expect(elapsedMs).toBeLessThan(MAX_MS);
+        expect(result?.detailsMarkdown).not.toMatch(/AL\d+/);
+      }
+    );
+
+    it('keeps the text around an unclosed alias list', () => {
+      const { discovery: result } = run({ detailsMarkdown: 'see (AL1, AL2 and others' });
+
+      expect(result?.detailsMarkdown).toBe('see (, and others');
+    });
+
+    it('scrubs many opening parentheses followed by long alias lists in linear time', () => {
+      const { discovery: result, elapsedMs } = run({
+        detailsMarkdown: `${'('.repeat(5000)}${aliasList(2000)}`,
+      });
+
+      expect(elapsedMs).toBeLessThan(MAX_MS);
+      expect(result?.detailsMarkdown).not.toMatch(/AL\d+/);
+    });
+
+    it('scrubs closed alias groups with each supported separator', () => {
+      const { discovery: result } = run({
+        detailsMarkdown:
+          'a (AL1-AL2) b (AL1, AL2) c (AL1 and AL2) d (AL1 & AL2) e (AL1; AL2) f (AL1)',
+      });
+
+      expect(result?.detailsMarkdown).toBe('a b c d e f');
+    });
+
+    it('does not scrub a group that holds something other than aliases', () => {
+      const { discovery: result } = run({ detailsMarkdown: 'host (AL1 on web-01)' });
+
+      expect(result?.detailsMarkdown).toBe('host ( on web-01)');
+    });
+
+    it('handles a long run of whitespace after an alias in linear time', () => {
+      const { discovery: result, elapsedMs } = run({
+        detailsMarkdown: `AL1${' '.repeat(50000)}x`,
+      });
+
+      expect(elapsedMs).toBeLessThan(MAX_MS);
+      expect(result?.detailsMarkdown).toBe(`${' '.repeat(50000)}x`);
+    });
+
+    it('normalizes a cited id with a long run of quote characters in linear time', () => {
+      const start = Date.now();
+      const { stats } = restoreAlertIds({
+        aliasToId,
+        discoveries: [discovery({ alertIds: [`x${"'".repeat(100000)}x`] })],
+        prefix: 'AL',
+      });
+
+      expect(Date.now() - start).toBeLessThan(MAX_MS);
+      expect(stats).toEqual({ normalized: 0, unknown: 1 });
+    });
+  });
+
+  describe('prefix choice when every candidate occurs in the alert text', () => {
+    const colliding = alert(ID_1, '\nmessage,A1 AL1 ID1 and ZZ1 appear in the text');
+
+    it('picks a prefix that does not occur in the alert text', () => {
+      const { prefix, alerts } = aliasAlertIds([colliding]);
+
+      expect(prefix).toBe('ZZZ');
+      expect(alerts[0].pageContent).toContain('_id,ZZZ1');
+    });
+
+    it('does not scrub a legitimate reference that looks like the fallback of an earlier version', () => {
+      const { aliasToId, prefix } = aliasAlertIds([colliding]);
+      const { discoveries } = restoreAlertIds({
+        aliasToId,
+        discoveries: [
+          discovery({ alertIds: ['ZZZ1'], detailsMarkdown: '{{ host.name ZZ1 }} ran it (ZZZ1)' }),
+        ],
+        prefix,
+      });
+
+      expect(discoveries?.[0].detailsMarkdown).toBe('{{ host.name ZZ1 }} ran it');
+    });
+
+    it('keeps looking while the longer prefix also occurs', () => {
+      const { prefix } = aliasAlertIds([alert(ID_1, '\nmessage,A1 AL1 ID1 ZZ1 ZZZ1')]);
+
+      expect(prefix).toBe('ZZZZ');
+    });
+  });
+
   describe('with the hallucination filter', () => {
     const existingAlertIds = new Set([ID_1, ID_2]);
 
