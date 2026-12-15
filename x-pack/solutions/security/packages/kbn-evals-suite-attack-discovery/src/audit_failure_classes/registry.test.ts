@@ -225,6 +225,21 @@ describe('audit failure class registry', () => {
       expect(() => validateGold(withGold(gold))).toThrow(/contains the forbidden pair/);
     });
 
+    it('throws for a keptTogether set that contains a variant-forbidden pair', () => {
+      const gold = {
+        keptTogether: [[firstGroup, secondGroup]],
+        forbiddenCoCitation: [],
+        variantOverrides: {
+          baseline: {
+            forbiddenCoCitation: [[firstGroup, secondGroup]] as Array<[string, string]>,
+          },
+        },
+      };
+      expect(() => validateGold(withGold(gold))).toThrow(
+        /variantOverrides\.baseline\.forbiddenCoCitation pair/
+      );
+    });
+
     it('throws for keptTogether when no discovery is expected', () => {
       const gold = {
         keptTogether: [[firstGroup, secondGroup]],

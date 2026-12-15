@@ -123,11 +123,22 @@ export const validateGold = (scenario: AuditScenario): void => {
       fail(`keptTogether needs two or more distinct groups, got ${JSON.stringify(set)}`);
     }
     set.forEach((group) => requireGroup(group, 'keptTogether'));
-    gold.forbiddenCoCitation.forEach(([left, right]) => {
-      if (set.includes(left) && set.includes(right)) {
-        fail(`keptTogether ${JSON.stringify(set)} contains the forbidden pair ${left}/${right}`);
-      }
-    });
+    [
+      { where: 'forbiddenCoCitation', pairs: gold.forbiddenCoCitation },
+      ...Object.entries(gold.variantOverrides ?? {}).map(([variant, override]) => ({
+        where: `variantOverrides.${variant}.forbiddenCoCitation`,
+        pairs: override.forbiddenCoCitation ?? [],
+      })),
+    ].forEach(({ where, pairs }) =>
+      pairs.forEach(([left, right]) => {
+        if (set.includes(left) && set.includes(right)) {
+          fail(
+            `keptTogether ${JSON.stringify(set)} contains the forbidden pair ${left}/${right} ` +
+              `(${where} pair)`
+          );
+        }
+      })
+    );
     if (gold.expectedDiscoveries !== 'atLeastOne') {
       fail('keptTogether needs expectedDiscoveries "atLeastOne"');
     }
