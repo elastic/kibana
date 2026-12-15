@@ -10,8 +10,8 @@ import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { CloudStart, CloudSetup } from '@kbn/cloud-plugin/server';
 import type { UsageApiSetup, UsageApiStart } from '@kbn/usage-api-plugin/server';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
 } from '@kbn/search-inference-endpoints/server';
 import type {
   TaskManagerSetupContract,
@@ -72,7 +72,7 @@ export interface AgentBuilderSetupDependencies {
   taskManager: TaskManagerSetupContract;
   actions: ActionsPluginSetup;
   home: HomeServerPluginSetup;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup;
+  searchInferenceEndpoints: InferenceManagementPluginSetup;
   agentBuilderSml: AgentBuilderSmlPluginSetup;
   files: FilesSetup;
   /** Present when the evals plugin is enabled; the eval-baselines registry loads only in `full` mode. */
@@ -88,7 +88,7 @@ export interface AgentBuilderStartDependencies {
   actions: ActionsPluginStart;
   taskManager: TaskManagerStartContract;
   security?: SecurityPluginStart;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints: InferenceManagementPluginStart;
   agentBuilderSml: AgentBuilderSmlPluginStart;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;
   files: FilesStart;

@@ -52,7 +52,7 @@ import {
 } from '@kbn/core/server/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
 import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { UserAttributes } from '@kbn/inference-tracing';
 import { collectAndWriteEvents, handleAgentExecution, setUserAttributes } from './execution_runner';
@@ -434,7 +434,7 @@ describe('handleAgentExecution', () => {
       const agentService = createAgentsServiceStartMock();
       agentService.getRegistry.mockResolvedValue(agentRegistry);
       const getForFeature: jest.MockedFn<
-        SearchInferenceEndpointsPluginStart['endpoints']['getForFeature']
+        InferenceManagementPluginStart['endpoints']['getForFeature']
       > = jest.fn();
       resolveServicesMock.mockImplementation(actualResolveServices);
       executeAgentMock.mockReturnValue(

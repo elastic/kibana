@@ -7,7 +7,7 @@
 
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { InferenceConnector } from '@kbn/inference-common';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import { AGENT_BUILDER_INFERENCE_FEATURE_ID } from '@kbn/agent-builder-common/constants';
 
 /**
@@ -19,7 +19,7 @@ export const resolveAgentBuilderDefaultEndpoint = async ({
   searchInferenceEndpoints,
 }: {
   request: KibanaRequest;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints: InferenceManagementPluginStart;
 }): Promise<InferenceConnector | undefined> => {
   const { endpoints } = await searchInferenceEndpoints.endpoints.getForFeature(
     AGENT_BUILDER_INFERENCE_FEATURE_ID,
