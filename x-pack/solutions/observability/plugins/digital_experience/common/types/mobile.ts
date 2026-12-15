@@ -224,6 +224,10 @@ export interface MobileKpisResponse {
   crashFreeUsers: ComparedValue;
   /** Exceptions per session. */
   errorRate: ComparedValue;
+  /** Share of HTTP requests with a known outcome that failed, 0 to 1; `null` without requests. */
+  failedHttpRequests: ComparedValue;
+  /** Mean HTTP request duration in milliseconds; `null` without timed requests. */
+  requestLatency: ComparedValue;
   coldStart: ComparedAppStart;
   warmStart: ComparedAppStart;
   /** The platforms in the time range, whatever the filters, sorted. */

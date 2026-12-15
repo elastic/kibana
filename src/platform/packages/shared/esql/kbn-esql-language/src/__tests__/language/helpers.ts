@@ -52,6 +52,20 @@ export const conflictingFields: ESQLFieldWithMetadata[] = [
     originalTypes: ['text', 'keyword'],
     userDefined: false,
   },
+  {
+    name: 'metricConflictField',
+    type: 'unsupported',
+    hasConflict: true,
+    originalTypes: ['aggregate_metric_double', 'double'],
+    userDefined: false,
+  },
+  {
+    name: 'metricKeywordConflictField',
+    type: 'unsupported',
+    hasConflict: true,
+    originalTypes: ['aggregate_metric_double', 'keyword'],
+    userDefined: false,
+  },
 ];
 
 export const indexes = [

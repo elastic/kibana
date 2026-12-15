@@ -7,12 +7,17 @@
 
 import React, { useMemo } from 'react';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
-import type { BoostProfile, BoostRuleListItem, BoostRuleMatch } from '../../../common/types';
+import type {
+  BoostProfile,
+  BoostProfileInput,
+  BoostRuleListItem,
+  BoostRuleMatch,
+} from '../../../common/types';
 import { useBoostLimits, useBoostLists, useBoostSimulation } from '../../api';
 import { useSearchBoostServices } from '../../services_context';
 import { SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
 import { FLYOUT_PADDING_SIZE } from '../profile_flyout/form_layout';
-import type { BoostProfileInput, ProfileSaveButton } from '../profile_flyout/profile_flyout';
+import type { ProfileSaveButton } from '../profile_flyout/profile_flyout';
 import { ProfileFlyoutContent } from '../profile_flyout/profile_flyout';
 import {
   CREATE_TITLE,

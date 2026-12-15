@@ -65,6 +65,7 @@ import type { AlertEpisodeDetailsServices } from '../details/types';
 import { AlertEpisodeAssigneeCell } from '../assignee_cell';
 import {
   EpisodeDurationCell,
+  EpisodeGroupingCell,
   EpisodeReasonCell,
   EpisodeSuppressedCell,
   EpisodeSourceCell,
@@ -113,6 +114,7 @@ import {
 import {
   EPISODES_LIST_COLUMN_ALERT_TAGS,
   EPISODES_LIST_COLUMN_ASSIGNEES,
+  EPISODES_LIST_COLUMN_GROUPING,
   EPISODES_LIST_COLUMN_REASON,
   EPISODES_LIST_COLUMN_SUPPRESSED,
   EPISODES_LIST_COLUMN_RULE_TAGS,
@@ -160,6 +162,11 @@ const COLUMN_CUSTOMIZATIONS: CustomGridColumnsConfiguration = {
   reason: ({ column }) => ({
     ...column,
     displayAsText: EPISODES_LIST_COLUMN_REASON,
+    isSortable: false,
+  }),
+  grouping: ({ column }) => ({
+    ...column,
+    displayAsText: EPISODES_LIST_COLUMN_GROUPING,
     isSortable: false,
   }),
   // Always shown, including when the data view has no time field and the grid would offer Remove.
@@ -686,9 +693,16 @@ export const EpisodesTable = ({
           {...props}
           rulesCache={rulesCache}
           isLoadingRules={isLoadingRules}
-          rowHeight={rowHeight}
           getRuleDetailsHref={getRuleDetailsHref}
           onRuleNameClick={onRuleNameClick}
+          sourceDataViewsByRule={sourceDataViewsByRule}
+        />
+      ),
+      grouping: (props) => (
+        <EpisodeGroupingCell
+          {...props}
+          rulesCache={rulesCache}
+          isLoadingRules={isLoadingRules}
           sourceDataViewsByRule={sourceDataViewsByRule}
         />
       ),
@@ -702,7 +716,6 @@ export const EpisodesTable = ({
     [
       rulesCache,
       isLoadingRules,
-      rowHeight,
       getRuleDetailsHref,
       onRuleNameClick,
       services.userProfile,
