@@ -14,6 +14,7 @@ import {
   getMapStringListValuesFromAst,
   MAP_PARAMS_REGEX,
   parseMapParams,
+  toParsedMapParams,
 } from './maps';
 
 const mapExpression = (query: string): ESQLMap => {
@@ -227,5 +228,33 @@ describe('parseMapParams', () => {
     expect(result.count.type).toBe('number');
     expect(result.percentage.type).toBe('number');
     expect(result.size.type).toBe('number');
+  });
+});
+
+describe('toParsedMapParams', () => {
+  it('returns an empty object without definitions', () => {
+    expect(toParsedMapParams([])).toEqual({});
+  });
+
+  it('returns what parseMapParams returns for the same definition', () => {
+    expect(
+      toParsedMapParams([
+        { name: 'size', valueType: 'integer' },
+        { name: 'result_position', valueType: 'keyword', values: ['head', 'tail'] },
+        { name: 'partial', valueType: 'boolean', description: 'Allow partial results' },
+      ])
+    ).toEqual(
+      parseMapParams(
+        "{name='size', type=[integer]}{name='result_position', values=[head, tail], type=[keyword]}{name='partial', description='Allow partial results', type=[boolean]}"
+      )
+    );
+  });
+
+  it('keeps commas, quotes and braces in a value, which the string format cannot hold', () => {
+    expect(
+      toParsedMapParams([{ name: 'mode', valueType: 'keyword', values: ["a,b", "it's", '{x}'] }])
+    ).toEqual({
+      mode: { type: 'string', rawType: 'keyword', description: '', values: ['a,b', "it's", '{x}'] },
+    });
   });
 });

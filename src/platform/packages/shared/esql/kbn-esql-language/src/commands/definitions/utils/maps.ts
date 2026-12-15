@@ -85,6 +85,39 @@ const TypeMap: Partial<Record<KBN_FIELD_TYPES, MapValueType>> = {
   [KBN_FIELD_TYPES.BOOLEAN]: 'boolean',
 };
 
+/** A map parameter described as data, for commands that own their options. */
+export interface MapParamDefinition {
+  name: string;
+  /** The ES|QL type of the value, like `keyword`, `integer` or `boolean`. */
+  valueType: string;
+  /** The accepted values, empty or omitted when any value is accepted. */
+  values?: readonly string[];
+  description?: string;
+}
+
+const toParsedMapParameter = (
+  rawType: string,
+  values: readonly string[],
+  description: string
+): ParsedMapParameter[string] => {
+  const kbnType = castEsToKbnFieldTypeName(rawType.trim());
+
+  return { type: TypeMap[kbnType] || 'string', rawType, description, values: [...values] };
+};
+
+/** Converts the structured parameters into the format that `parseMapParams` returns. */
+export function toParsedMapParams(
+  definitions: readonly MapParamDefinition[]
+): ParsedMapParameter {
+  const result: ParsedMapParameter = {};
+
+  for (const { name, valueType, values = [], description = '' } of definitions) {
+    result[name] = toParsedMapParameter(valueType, values, description);
+  }
+
+  return result;
+}
+
 /**
  * Parses a mapParams definition string into ParsedMapParameter.
  *
@@ -104,18 +137,9 @@ export function parseMapParams(mapParamsStr: string): ParsedMapParameter {
       .split(',')
       .map((val) => val.trim().replace(STRIP_SINGLE_QUOTES_REGEX, ''))
       .filter(Boolean);
-    const parsedTypesFromDefinition = rawTypes.split(',');
-    const mappedTypesFromDefinition = parsedTypesFromDefinition.map((type) =>
-      castEsToKbnFieldTypeName(type.trim())
-    );
-    const uniqueMappedTypes = Array.from(new Set(mappedTypesFromDefinition));
+    const rawType = rawTypes.split(',')[0];
 
-    result[paramName] = {
-      type: TypeMap[uniqueMappedTypes[0]] || 'string',
-      rawType: parsedTypesFromDefinition[0],
-      description,
-      values,
-    };
+    result[paramName] = toParsedMapParameter(rawType, values, description);
   }
 
   return result;

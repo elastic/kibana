@@ -20,7 +20,7 @@ import { errors, getMessageFromId } from '../../definitions/utils/errors';
 import { validateMap } from '../../definitions/utils/validation/map';
 import { validateSources } from '../../definitions/utils/validation/sources';
 import type { ICommandCallbacks, ICommandContext } from '../types';
-import { EQL_INDICES_OPTION, EQL_MAP_DEFINITION, EQL_METADATA_FIELDS } from './options';
+import { EQL_INDICES_OPTION, EQL_OPTIONS, EQL_METADATA_FIELDS } from './options';
 
 const REMOTE_ENRICH_MODE = '_remote';
 
@@ -87,7 +87,7 @@ const validateOptions = (namedParameters: ESQLMap): ESQLMessage[] => {
   }
 
   // Option names are case-insensitive in Elasticsearch.
-  const optionError = validateMap(namedParameters, EQL_MAP_DEFINITION, {
+  const optionError = validateMap(namedParameters, EQL_OPTIONS, {
     caseInsensitiveNames: true,
   });
 

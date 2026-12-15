@@ -93,15 +93,6 @@ export const EQL_OPTIONS: readonly EqlOption[] = [
   },
 ];
 
-/**
- * The options in the format that `validateMap` reads. The translated descriptions are left out:
- * `validateMap` does not use them, and a single quote in one would break the format.
- */
-export const EQL_MAP_DEFINITION = EQL_OPTIONS.map(
-  ({ name, valueType, values }) =>
-    `{name='${name}', ${values.length > 0 ? `values=[${values.join(', ')}], ` : ''}type=[${valueType}]}`
-).join('');
-
 /** The target goes before the query string; Elasticsearch rejects it as an option. */
 export const EQL_INDICES_OPTION = 'indices';
 
