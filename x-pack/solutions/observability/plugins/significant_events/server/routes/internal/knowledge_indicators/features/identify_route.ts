@@ -41,6 +41,7 @@ import { getWorkflowExecutionIdFromRequest } from '../../../../lib/telemetry/ebt
 import { trackTelemetryBestEffort } from '../../../../lib/telemetry/track_telemetry_best_effort';
 import { createSignificantEventsAvailability } from '../../../../agent_builder/tools/significant_events_availability';
 import { getSourceWriteConflictReason } from '../../../../lib/errors/source_write_conflict_error';
+import { isIndexNotFoundError } from '../../../../lib/significant_events/latest_source_query';
 import {
   buildMetricsSourceQuery,
   getMetricsDatasets,
@@ -67,8 +68,9 @@ const logIdentificationFailure = (
   const message = `${kind} feature identification failed for source [${sourceId}]: ${
     error instanceof Error ? error.message : String(error)
   }`;
-  // A refused source write is the expected outcome of a concurrent write or a source edit.
-  if (getSourceWriteConflictReason(error)) {
+  // A refused source write is the expected outcome of a concurrent write or a source edit, and a
+  // missing index means the data behind the source was removed after it was created.
+  if (getSourceWriteConflictReason(error) || isIndexNotFoundError(error)) {
     logger.warn(message);
     return;
   }

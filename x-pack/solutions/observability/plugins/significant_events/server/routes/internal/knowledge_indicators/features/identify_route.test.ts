@@ -720,6 +720,20 @@ describe('computed feature identification route', () => {
     );
     expect(routeLogger.error).not.toHaveBeenCalled();
   });
+
+  it('logs a missing index behind the source as a warning and rethrows', async () => {
+    const { handlerParams, routeLogger } = makeComputedHandlerParams();
+    const message =
+      'All computed feature generators failed: verification_exception\n\tRoot causes:\n\t\tverification_exception: Unknown index [logs.otel.platform] referenced by view [$.nightshift.sources.default.logs-otel-platform]';
+    mockIdentifyComputedFeatures.mockRejectedValueOnce(new Error(message));
+
+    await expect(computedRoute.handler(handlerParams)).rejects.toThrow(message);
+
+    expect(routeLogger.warn).toHaveBeenCalledWith(
+      `Computed feature identification failed for source [logs.test]: ${message}`
+    );
+    expect(routeLogger.error).not.toHaveBeenCalled();
+  });
 });
 
 describe('should identify features route', () => {
