@@ -543,7 +543,19 @@ describe('UserActions (redesign)', () => {
         );
       };
 
-      return { showAll, finishLoading };
+      // Show all from elsewhere, such as Expand all or a deep link, without clicking "Load N more".
+      const showAllWithoutClick = () => {
+        mockShowAllLoading();
+        rerender(
+          <UserActions
+            {...defaultProps}
+            onShowAllActivities={onShowAllActivities}
+            userActivityQueryParams={showAllParams}
+          />
+        );
+      };
+
+      return { showAll, showAllWithoutClick, finishLoading };
     };
 
     it('keeps activities collapsed when "Load N more" shows all', async () => {
@@ -566,6 +578,30 @@ describe('UserActions (redesign)', () => {
       expect(getToggle('Latest comment')).toHaveAttribute('aria-expanded', 'false');
       expect(getToggle('Second old comment')).toHaveAttribute('aria-expanded', 'true');
       expect(getToggle('Third old comment')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('moves focus to the first activity that "Load N more" revealed', async () => {
+      mockPagedFeed();
+      const { showAll, finishLoading } = renderFeed();
+      await screen.findByText('First old comment');
+
+      await showAll();
+      finishLoading();
+
+      expect(await screen.findByText('Second old comment')).toBeInTheDocument();
+      await waitFor(() => expect(getRow('Second old comment')).toHaveFocus());
+    });
+
+    it('leaves focus alone when show all starts without "Load N more"', async () => {
+      mockPagedFeed();
+      const { showAllWithoutClick, finishLoading } = renderFeed();
+      await screen.findByText('First old comment');
+
+      showAllWithoutClick();
+      finishLoading();
+
+      expect(await screen.findByText('Second old comment')).toBeInTheDocument();
+      expect(document.body).toHaveFocus();
     });
 
     it('keeps the row element and keyboard focus of an activity when "Load N more" shows all', async () => {

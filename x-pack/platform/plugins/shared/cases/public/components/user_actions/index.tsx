@@ -12,7 +12,7 @@ import {
   EuiSkeletonText,
   useEuiTheme,
 } from '@elastic/eui';
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { notFound } from '@elastic/eui-illustrations';
 import { AddComment } from '../add_comment';
@@ -184,12 +184,35 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     total: totalFilteredUserActions,
   });
 
+  // The last row above "Load N more" when it was clicked: focus moves to the row after it.
+  const [lastRowBeforeLoad, setLastRowBeforeLoad] = useState<string | null>(null);
+  const handleLoadMore = useCallback(() => {
+    setLastRowBeforeLoad(builtInfiniteActions.at(-1)?.actionId ?? null);
+    onShowAllActivities();
+  }, [builtInfiniteActions, onShowAllActivities]);
+  const clearRowToFocus = useCallback(() => setLastRowBeforeLoad(null), []);
+
+  const rowToFocus = useMemo(() => {
+    if (lastRowBeforeLoad == null || isLoadingShowAll) {
+      return undefined;
+    }
+    const index = builtInfiniteActions.findIndex(({ actionId }) => actionId === lastRowBeforeLoad);
+    return index < 0 ? undefined : builtInfiniteActions[index + 1]?.actionId;
+  }, [lastRowBeforeLoad, isLoadingShowAll, builtInfiniteActions]);
+
+  // Everything loaded and no row follows the remembered one, so there is nothing to focus.
+  useEffect(() => {
+    if (lastRowBeforeLoad != null && !hasNextPage && rowToFocus == null) {
+      clearRowToFocus();
+    }
+  }, [lastRowBeforeLoad, hasNextPage, rowToFocus, clearRowToFocus]);
+
   const allComments = useCommentsList({
     builtInfiniteActions,
     builtLastPageActions,
     hasNextPage,
     remainingActionCount,
-    onShowAllActivities,
+    onShowAllActivities: handleLoadMore,
     isFetchingNextPage,
     shouldShowCommentEditor,
     currentUserProfile,
@@ -240,6 +263,8 @@ export const UserActions = React.memo((props: UserActionsProps) => {
           actionsHandler={actionsHandler}
           hasHiddenActivities={Boolean(hasNextPage)}
           onShowAllActivities={onShowAllActivities}
+          rowToFocus={rowToFocus}
+          onRowFocusDone={clearRowToFocus}
         />
       </EuiFlexItem>
     </EuiSkeletonText>

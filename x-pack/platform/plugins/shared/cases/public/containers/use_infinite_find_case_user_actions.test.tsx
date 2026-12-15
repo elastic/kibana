@@ -6,6 +6,7 @@
  */
 
 import { act, waitFor, renderHook } from '@testing-library/react';
+import { focusManager } from '@kbn/react-query';
 
 import { useInfiniteFindCaseUserActions } from './use_infinite_find_case_user_actions';
 import type { CaseUserActionTypeWithAll } from '../../common/ui/types';
@@ -403,6 +404,49 @@ describe('UseInfiniteFindCaseUserActions', () => {
 
       expect(result.current.isLoading).toBe(true);
       expect(result.current.data).toBeUndefined();
+    });
+  });
+
+  describe('returning to the browser tab', () => {
+    const returnToTab = () =>
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+
+    afterEach(() => {
+      focusManager.setFocused(undefined);
+    });
+
+    it.each([
+      ['refetches the paged feed', params, 2],
+      [
+        'does not refetch the whole feed with show all',
+        { ...params, perPage: 100, showAll: true },
+        1,
+      ],
+      ['does not refetch the whole feed with a search', { ...params, search: 'foo' }, 1],
+    ])('%s', async (_, queryParams, expectedCalls) => {
+      const spy = jest
+        .spyOn(api, 'findCaseUserActions')
+        .mockImplementation(async (_caseId, requestParams) => ({
+          ...findCaseUserActionsResponse,
+          total: 30,
+          perPage: requestParams.perPage,
+          page: requestParams.page,
+        }));
+      const { result } = renderHook(
+        () => useInfiniteFindCaseUserActions(basicCase.id, queryParams, isEnabled),
+        { wrapper: TestProviders }
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      returnToTab();
+
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(expectedCalls));
+      await waitFor(() => expect(result.current.isFetching).toBe(false));
+      expect(spy).toHaveBeenCalledTimes(expectedCalls);
     });
   });
 

@@ -101,6 +101,12 @@ export interface UserActionListProps {
   actionsHandler: UseUserActionsHandler;
   hasHiddenActivities: boolean;
   onShowAllActivities: () => void;
+  /**
+   * The `actionId` of a row to scroll to and focus, unless the user has moved focus elsewhere.
+   * `onRowFocusDone` runs once the row has focus or focus was left alone.
+   */
+  rowToFocus?: string;
+  onRowFocusDone?: () => void;
 }
 
 export const UserActionsList = React.memo(
@@ -113,6 +119,8 @@ export const UserActionsList = React.memo(
     actionsHandler,
     hasHiddenActivities,
     onShowAllActivities,
+    rowToFocus,
+    onRowFocusDone,
   }: UserActionListProps) => {
     const { owner } = useCasesContext();
     const { euiTheme } = useEuiTheme();
@@ -322,6 +330,41 @@ export const UserActionsList = React.memo(
       listRef.current
         ?.querySelectorAll<HTMLLIElement>('ol > li[data-index]')
         .forEach((row) => rowVirtualizer.measureElement(row));
+    });
+
+    const focusCommentId = rowToFocus == null ? null : `activity-${rowToFocus}`;
+    const focusIndex = collapsibleComments.findIndex(
+      ({ commentId }) => commentId === focusCommentId
+    );
+    const scrolledToRowRef = React.useRef<string | null>(null);
+    // The row is in the DOM only once the virtualizer renders it, so check after every render.
+    React.useLayoutEffect(() => {
+      if (focusIndex < 0 || focusCommentId == null) {
+        return;
+      }
+      // Focus is still on "Load N more", or on the page because that row went away or was disabled.
+      const { activeElement } = document;
+      const isFocusFree =
+        activeElement == null ||
+        activeElement === document.body ||
+        activeElement.closest('.showMoreActivities') != null;
+      if (!isFocusFree) {
+        onRowFocusDone?.();
+        return;
+      }
+      if (scrolledToRowRef.current !== focusCommentId) {
+        scrolledToRowRef.current = focusCommentId;
+        rowVirtualizer.scrollToIndex(focusIndex, { align: 'start' });
+      }
+      const row = listRef.current?.querySelector<HTMLLIElement>(
+        `ol > li[data-index="${focusIndex}"]`
+      );
+      if (row) {
+        // Focusable by script only, and set on the element so a later render cannot remove it.
+        row.tabIndex = -1;
+        row.focus({ preventScroll: true });
+        onRowFocusDone?.();
+      }
     });
 
     const commentsList = rowVirtualizer.getVirtualItems().map((virtualRow) => {

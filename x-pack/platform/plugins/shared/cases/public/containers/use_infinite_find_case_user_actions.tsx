@@ -54,6 +54,8 @@ export const useInfiniteFindCaseUserActions = (
       // Show all only changes the page size: keep the rows on screen until its first page arrives.
       // A filter change still shows the loading state, so old matches never pass for new ones.
       keepPreviousData: isShowAllSwitch(shownParamsRef.current, params),
+      // A whole-feed refetch can be 100 requests, too much for every return to the browser tab.
+      refetchOnWindowFocus: !shouldFetchAllPages,
       onError: (error: ServerError) => {
         showErrorToast(error, { title: ERROR_TITLE });
       },
