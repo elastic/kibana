@@ -201,10 +201,12 @@ const convertToUtc = (parsed: ParsedCron, timezone: string, atMs: number): Resul
   const { minutes, hours, daysOfMonth, months, daysOfWeek, text } = parsed;
   const unsupported = { error: UNSUPPORTED_IN_TIMEZONE(timezone) };
   const monthFieldsFull = isFull(daysOfMonth, 2) && isFull(months, 3);
+  // When every day runs, a time that moves to the previous or next UTC day does not change the days.
+  const everyDay = monthFieldsFull && isFull(daysOfWeek, 4);
 
   if (isFull(hours, 1)) {
     // Every hour: a shift of the clock only moves the minutes, as long as the days do not matter.
-    if (!monthFieldsFull || !isFull(daysOfWeek, 4)) {
+    if (!everyDay) {
       return unsupported;
     }
     if (offset % 60 === 0) {
@@ -221,7 +223,7 @@ const convertToUtc = (parsed: ParsedCron, timezone: string, atMs: number): Resul
     for (const minute of minutes) {
       const utcMinute = hour * 60 + minute - offset;
       const day = Math.floor(utcMinute / MINUTES_PER_DAY);
-      if (dayShift !== undefined && day !== dayShift) {
+      if (!everyDay && dayShift !== undefined && day !== dayShift) {
         return unsupported;
       }
       dayShift = day;
@@ -233,6 +235,9 @@ const convertToUtc = (parsed: ParsedCron, timezone: string, atMs: number): Resul
   // The shifted times have to be a full minutes x hours grid, or they are no longer independent.
   if (instants.size !== utcMinutes.length * utcHours.length) {
     return unsupported;
+  }
+  if (everyDay) {
+    return { value: `${formatSet(utcMinutes, 0)} ${formatSet(utcHours, 1)} * * *` };
   }
   if (dayShift === 0) {
     return {
@@ -267,7 +272,10 @@ export const getCronScheduleError = ({ cron, timezone }: CronSchedule): string |
       return converted.error;
     }
   }
-  if (getNextCronRuns({ cron, timezone }, now, 1).length === 0) {
+  // Only a day of month or a month can rule out every date, for example the 31st of February.
+  const { daysOfMonth, months } = parsed.value;
+  const mayNeverRun = !isFull(daysOfMonth, 2) || !isFull(months, 3);
+  if (mayNeverRun && getNextCronRuns({ cron, timezone }, now, 1).length === 0) {
     return 'This cron expression never runs, for example because the day does not exist in that month.';
   }
   return undefined;

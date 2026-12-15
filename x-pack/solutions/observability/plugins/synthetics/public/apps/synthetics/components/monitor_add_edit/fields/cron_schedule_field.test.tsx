@@ -7,8 +7,10 @@
 
 import React from 'react';
 import { fireEvent } from '@testing-library/react';
+import moment from 'moment-timezone';
 import { render } from '../../../utils/testing/rtl_helpers';
-import { CronScheduleField, CronTimezoneField } from './cron_schedule_field';
+import { getCronScheduleError } from '../../../../../../common/lib/cron_schedule';
+import { CRON_PRESETS, CronScheduleField, CronTimezoneField } from './cron_schedule_field';
 
 describe('<CronScheduleField />', () => {
   const onChange = jest.fn();
@@ -96,4 +98,16 @@ describe('<CronTimezoneField />', () => {
       'Remove Elastic managed locations'
     );
   });
+});
+
+describe('CRON_PRESETS', () => {
+  it.each(CRON_PRESETS.map(({ cron }) => cron))(
+    '%s is valid in every time zone of the picker',
+    (cron) => {
+      const failing = moment.tz
+        .names()
+        .filter((timezone) => getCronScheduleError({ cron, timezone }) !== undefined);
+      expect(failing).toEqual([]);
+    }
+  );
 });

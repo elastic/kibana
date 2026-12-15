@@ -97,6 +97,12 @@ describe('cron_schedule', () => {
       expect(cronToUtcCron(newYork('*/5 * * * *'), WINTER)).toBe('*/5 * * * *');
     });
 
+    it('converts times that fall on different UTC days when every day runs', () => {
+      // local 00:00 is 18:30 the day before in UTC, the other times stay on the same day
+      expect(cronToUtcCron(kolkata('0 */6 * * *'), WINTER)).toBe('30 0,6,12,18 * * *');
+      expect(cronToUtcCron(newYork('30 */12 * * *'), WINTER)).toBe('30 5,17 * * *');
+    });
+
     it('converts a range of hours', () => {
       expect(cronToUtcCron(kolkata('0 9-11 * * *'), WINTER)).toBe('30 3,4,5 * * *');
     });

@@ -20,7 +20,14 @@ import { formatInZone } from '../../common/components/cron_schedule_summary';
 
 const CUSTOM_PRESET = 'custom';
 
-const PRESETS = [
+/** Common schedules. Each one is valid in every time zone, which a unit test checks. */
+export const CRON_PRESETS = [
+  {
+    cron: '* * * * *',
+    text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.everyMinute', {
+      defaultMessage: 'Every minute',
+    }),
+  },
   {
     cron: '*/5 * * * *',
     text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.everyFiveMinutes', {
@@ -28,9 +35,51 @@ const PRESETS = [
     }),
   },
   {
+    cron: '*/10 * * * *',
+    text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.everyTenMinutes', {
+      defaultMessage: 'Every 10 minutes',
+    }),
+  },
+  {
+    cron: '*/15 * * * *',
+    text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.everyFifteenMinutes', {
+      defaultMessage: 'Every 15 minutes',
+    }),
+  },
+  {
+    cron: '*/30 * * * *',
+    text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.everyThirtyMinutes', {
+      defaultMessage: 'Every 30 minutes',
+    }),
+  },
+  {
     cron: '0 * * * *',
     text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.hourly', {
       defaultMessage: 'Every hour',
+    }),
+  },
+  {
+    cron: '0 */2 * * *',
+    text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.everyTwoHours', {
+      defaultMessage: 'Every 2 hours',
+    }),
+  },
+  {
+    cron: '0 */6 * * *',
+    text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.everySixHours', {
+      defaultMessage: 'Every 6 hours',
+    }),
+  },
+  {
+    cron: '0 */12 * * *',
+    text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.everyTwelveHours', {
+      defaultMessage: 'Every 12 hours',
+    }),
+  },
+  {
+    cron: '0 0 * * *',
+    text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.midnight', {
+      defaultMessage: 'Every day at 00:00',
     }),
   },
   {
@@ -45,9 +94,21 @@ const PRESETS = [
       defaultMessage: 'Weekdays at 09:00',
     }),
   },
+  {
+    cron: '0 9 * * 0,6',
+    text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.weekends', {
+      defaultMessage: 'Weekends at 09:00',
+    }),
+  },
+  {
+    cron: '0 9 * * 1',
+    text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.mondays', {
+      defaultMessage: 'Every Monday at 09:00',
+    }),
+  },
 ];
 
-const DEFAULT_CRON = PRESETS[0].cron;
+const DEFAULT_CRON = '*/5 * * * *';
 const TIMEZONES = moment.tz.names();
 
 export interface CronScheduleFieldProps {
@@ -70,7 +131,7 @@ export const CronScheduleField = ({
   const error = enabled
     ? getCronScheduleError({ cron, timezone: timezone || DEFAULT_CRON_TIMEZONE })
     : undefined;
-  const preset = PRESETS.find((item) => item.cron === cron)?.cron ?? CUSTOM_PRESET;
+  const preset = CRON_PRESETS.find((item) => item.cron === cron)?.cron ?? CUSTOM_PRESET;
 
   return (
     <>
@@ -95,7 +156,7 @@ export const CronScheduleField = ({
             disabled={isDisabled}
             value={preset}
             options={[
-              ...PRESETS.map(({ cron: value, text }) => ({ value, text })),
+              ...CRON_PRESETS.map(({ cron: value, text }) => ({ value, text })),
               {
                 value: CUSTOM_PRESET,
                 text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.custom', {
