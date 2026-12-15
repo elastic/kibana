@@ -188,6 +188,39 @@ describe('SessionView component', () => {
         });
       });
 
+      it('should expose the tty player button as disabled to assistive tech when session has no output', async () => {
+        mockedApi.mockImplementation(async (path: any) => {
+          if (path === PROCESS_EVENTS_ROUTE) {
+            return sessionViewProcessEventsMock;
+          }
+
+          return { total: 0 };
+        });
+
+        render();
+
+        const toggle = await renderResult.findByTestId('sessionView:TTYPlayerToggle');
+        expect(toggle).toHaveAttribute('aria-disabled', 'true');
+        expect(toggle).not.toBeDisabled();
+      });
+
+      it('should not expose the tty player button as disabled when session has output', async () => {
+        mockedApi.mockImplementation(async (path: any) => {
+          if (path === PROCESS_EVENTS_ROUTE) {
+            return sessionViewProcessEventsMock;
+          } else if (path === GET_TOTAL_IO_BYTES_ROUTE) {
+            return { total: 1024 };
+          }
+
+          return { total: 0 };
+        });
+
+        render();
+
+        const toggle = await renderResult.findByTestId('sessionView:TTYPlayerToggle');
+        await waitFor(() => expect(toggle).not.toHaveAttribute('aria-disabled', 'true'));
+      });
+
       it('should not hide the tty player button icon behind a background colour when session has no output', async () => {
         mockedApi.mockImplementation(async (path: any) => {
           if (path === PROCESS_EVENTS_ROUTE) {
