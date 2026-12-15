@@ -44,14 +44,10 @@ describe('getDashboardCRUResponseBody', () => {
     '%s replaces panels with the saved objects client: %s',
     async (operation, replacesPanels) => {
       const savedObjectsClient = savedObjectsClientMock.create();
-      await getDashboardCRUResponseBody(
-        savedObject,
-        operation,
-        jest.fn() as never,
-        false,
-        undefined,
-        savedObjectsClient
-      );
+      await getDashboardCRUResponseBody(savedObject, operation, {
+        strictValidationSchema: jest.fn() as never,
+        savedObjectsClient,
+      });
 
       const [, , { panelReplacement }] = jest.mocked(transformDashboardOut).mock.calls[0];
       expect(panelReplacement).toEqual(replacesPanels ? { savedObjectsClient } : undefined);

@@ -86,11 +86,9 @@ export async function create(
     });
   }
 
-  return await getDashboardCRUResponseBody(
-    savedObject,
-    'create',
+  return await getDashboardCRUResponseBody(savedObject, 'create', {
     strictValidationSchema,
     isDashboardAppRequest,
-    serverTiming
-  );
+    serverTiming,
+  });
 }

@@ -220,13 +220,11 @@ export async function update(
   );
 
   return {
-    body: await getDashboardCRUResponseBody(
-      updated,
-      'update',
+    body: await getDashboardCRUResponseBody(updated, 'update', {
       strictValidationSchema,
       isDashboardAppRequest,
-      serverTiming
-    ),
+      serverTiming,
+    }),
     operation: 'update',
   };
 }

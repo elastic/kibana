@@ -47,11 +47,18 @@ const extractMapCenterFromAst = (
     : undefined;
 };
 
+export interface TransformWorkpadOutOptions {
+  /** Replace embeddables as a read does; omit to return them as stored. */
+  panelReplacement?: {
+    /** Lets a hook load the saved objects a by-reference embeddable points to. */
+    savedObjectsClient?: SavedObjectsClientContract;
+  };
+}
+
 export async function transformWorkpadOut(
   workpad: WorkpadAttributes,
   references: SavedObjectReference[] = [],
-  migratePanelTypes: boolean = false,
-  savedObjectsClient?: SavedObjectsClientContract
+  { panelReplacement }: TransformWorkpadOutOptions = {}
 ): Promise<WorkpadAttributes> {
   const pages = await Promise.all(
     workpad.pages.map(async (page) => {
@@ -165,9 +172,9 @@ export async function transformWorkpadOut(
                   fn.arguments.config[0] = encode(transformedConfig);
                 }
 
-                const replacement = migratePanelTypes
+                const replacement = panelReplacement
                   ? await transforms?.getReplacementPanel?.(transformedConfig, {
-                      savedObjectsClient,
+                      savedObjectsClient: panelReplacement.savedObjectsClient,
                     })
                   : undefined;
                 if (replacement) {
