@@ -12,6 +12,7 @@ import {
   getEisModelPrices,
   getLongContextThresholds,
   getModelPrice,
+  getRatesEffectiveFrom,
   getTokenRates,
   type EisModelPrices,
   type ModelPriceTable,
@@ -140,7 +141,8 @@ const priceUsage = (
     return { costUsd: null, unpricedReason: 'no EIS list price' };
   }
   const rates = getTokenRates(price, promptTier);
-  const priced = { rates, ...(price.effectiveFrom && { priceEffectiveFrom: price.effectiveFrom }) };
+  const effectiveFrom = getRatesEffectiveFrom(price, promptTier);
+  const priced = { rates, ...(effectiveFrom && { priceEffectiveFrom: effectiveFrom }) };
   // Input includes cache reads and writes, so more of them than input means inconsistent usage data.
   if (usage.cachedTokens + usage.cacheWriteTokens > usage.inputTokens) {
     return {

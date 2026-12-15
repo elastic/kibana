@@ -73,6 +73,7 @@ describe('parseEisPriceCatalog', () => {
         cachedInput: 1.5,
         cacheWrite: 18.75,
         output: 63,
+        effectiveFrom: '2026-01-01',
       },
       effectiveFrom: '2026-01-01',
     });
@@ -126,6 +127,7 @@ describe('parseEisPriceCatalog', () => {
         cachedInput: 0.06,
         cacheWrite: null,
         output: 2.52,
+        effectiveFrom: '2026-09-01',
       },
       effectiveFrom: '2026-09-01',
     });
@@ -144,12 +146,53 @@ describe('parseEisPriceCatalog', () => {
       { effectiveAt: new Date('2026-12-01T00:00:00Z') }
     );
 
+    // Only the repriced upper tier takes the new date; the base rates keep theirs.
     expect(prices['openai-gpt-5-6-sol']).toMatchObject({
       input: 7.5,
       output: 42,
-      longContext: { aboveInputTokens: 272_000, input: 12, output: 63 },
-      effectiveFrom: '2026-11-01',
+      longContext: {
+        aboveInputTokens: 272_000,
+        input: 12,
+        output: 63,
+        effectiveFrom: '2026-11-01',
+      },
+      effectiveFrom: '2026-01-01',
     });
+  });
+
+  it('does not extend a lower-tier cache discount above its boundary', () => {
+    const prices = parseEisPriceCatalog(
+      [
+        row('input_openai-gpt-6-terra', 2),
+        row('output_openai-gpt-6-terra', 8),
+        row('cache-read_openai-gpt-6-terra_0-200k', 0.2),
+      ],
+      { effectiveAt }
+    );
+
+    expect(prices['openai-gpt-6-terra']).toMatchObject({
+      cachedInput: 0.2,
+      longContext: { aboveInputTokens: 200_000, input: 2, cachedInput: null, output: 8 },
+    });
+  });
+
+  it('skips rows whose price overflows once converted to 1M tokens', () => {
+    const warnings: string[] = [];
+    const prices = parseEisPriceCatalog(
+      [
+        row('input_openai-gpt-6-sol', 3),
+        row('output_openai-gpt-6-sol', 14),
+        { ...row('input_overflow-model', 1e308), unit: '1 Token' },
+        row('output_overflow-model', 1),
+      ],
+      { effectiveAt, onWarning: (message) => warnings.push(message) }
+    );
+
+    expect(Object.keys(prices)).toEqual(['openai-gpt-6-sol']);
+    expect(warnings).toEqual([
+      expect.stringContaining('overflows per 1M tokens'),
+      expect.stringContaining('"overflow-model"'),
+    ]);
   });
 
   it('does not pair a tier from before a flat price with a newer tier', () => {

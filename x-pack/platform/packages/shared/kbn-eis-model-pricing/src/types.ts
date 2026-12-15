@@ -23,8 +23,8 @@ export interface TokenRates {
 
 export interface ModelPrice extends TokenRates {
   /** Rates for requests whose prompt has more than `aboveInputTokens` input tokens. */
-  longContext?: TokenRates & { aboveInputTokens: number };
-  /** Date (YYYY-MM-DD) the catalog's current prices for this model took effect. */
+  longContext?: TokenRates & { aboveInputTokens: number; effectiveFrom?: string };
+  /** Date (YYYY-MM-DD) the catalog's current base rates (below any prompt-size tier) took effect. */
   effectiveFrom?: string;
 }
 

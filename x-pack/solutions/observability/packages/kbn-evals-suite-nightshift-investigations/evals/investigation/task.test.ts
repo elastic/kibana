@@ -129,6 +129,7 @@ it('executes the manual investigation and reads what it recorded from the shared
     traceId: 'agent-trace',
     traceIds: ['first-trace', 'agent-trace'],
     missingTraceRounds: 0,
+    tracesIncomplete: false,
     conversation_round_count: 1,
   });
   expect(result.execution_error).toBeUndefined();
@@ -644,6 +645,8 @@ describe('recovery after a timeout on a finished investigation whose conversatio
       execution_error: `${STILL_IN_PROGRESS_ERROR_PREFIX}30 minutes`,
       traceId: 'agent-trace',
       conversation_round_count: 1,
+      // Rounds after the deadline may not be saved, so summed metrics such as cost go unscored.
+      tracesIncomplete: true,
     });
     expect(orcaAgentFailure(output)).toBe(`${STILL_IN_PROGRESS_ERROR_PREFIX}30 minutes`);
   });

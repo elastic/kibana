@@ -413,6 +413,8 @@ export const runInvestigation = async (
     output.traceIds = roundTraceIds.flat();
     output.traceId = output.traceIds.at(-1);
     output.missingTraceRounds = roundTraceIds.filter((ids) => ids.length === 0).length;
+    // A run still in progress (a timeout) may have rounds that were not saved yet.
+    output.tracesIncomplete = output.workflow_status === 'running';
     const accessedTrees = extractAccessedDecisionTrees(conversation.rounds);
     if (accessedTrees.length > 0) {
       output.decision_trees_accessed = accessedTrees.map(({ tree_id: treeId, content }) => ({

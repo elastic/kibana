@@ -79,11 +79,20 @@ export const getTokenRates = (
   promptTier: number
 ): TokenRates => {
   if (longContext && promptTier >= longContext.aboveInputTokens) {
-    const { aboveInputTokens, ...rates } = longContext;
+    const { aboveInputTokens, effectiveFrom: longContextEffectiveFrom, ...rates } = longContext;
     return rates;
   }
   return base;
 };
+
+/** When the rates `getTokenRates` picks for `promptTier` took effect. */
+export const getRatesEffectiveFrom = (
+  { longContext, effectiveFrom }: ModelPrice,
+  promptTier: number
+): string | undefined =>
+  longContext && promptTier >= longContext.aboveInputTokens
+    ? longContext.effectiveFrom
+    : effectiveFrom;
 
 /**
  * Prices token usage in USD. Cache reads and writes are part of `inputTokens` and must not exceed

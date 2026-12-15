@@ -12,6 +12,7 @@ export {
   getLongContextThresholds,
   getModelPrice,
   getPriceTableVersion,
+  getRatesEffectiveFrom,
   getTokenRates,
   toModelPriceKey,
 } from './src/pricing';

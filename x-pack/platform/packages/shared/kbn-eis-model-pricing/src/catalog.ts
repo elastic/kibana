@@ -41,6 +41,14 @@ const OPERATIONS: Record<string, Operation> = {
   'cache-write-1h': 'cacheWrite1h',
 };
 
+const RATE_OPERATIONS: readonly Operation[] = [
+  'input',
+  'output',
+  'cacheRead',
+  'cacheWrite',
+  'cacheWrite1h',
+];
+
 /** `lower` rows apply up to `threshold` prompt tokens, `upper` rows above it. */
 type Tier = { kind: 'flat' } | { kind: 'lower' | 'upper'; threshold: number };
 
@@ -141,6 +149,11 @@ const parseRow = (row: unknown, effectiveMs: number, warn: (message: string) => 
     return null;
   }
   const amount = unitAmount * (TOKENS_PER_PRICE / unitTokens);
+  // A finite price per token can still overflow once scaled to 1M tokens.
+  if (!Number.isFinite(amount)) {
+    warn(`Skipping catalog row "${row.id}": its price overflows per 1M tokens`);
+    return null;
+  }
   return { modelKey, operation: OPERATIONS[operationName], tier, amount, startMs };
 };
 
@@ -261,17 +274,22 @@ const buildModelPrice = (
     return null;
   }
   const latestRows = [...byOperation.values()].flatMap((tiers) => [...tiers.values()]);
-  const effectiveFrom = new Date(Math.max(...latestRows.map(({ startMs }) => startMs)))
-    .toISOString()
-    .slice(0, 10);
+  // Each tier's date covers only the rows its rates use, so repricing one tier leaves the
+  // other's date alone.
+  const effectiveFrom = (pick: (operation: Operation) => CatalogRow | undefined) =>
+    new Date(Math.max(...RATE_OPERATIONS.flatMap((operation) => pick(operation)?.startMs ?? [])))
+      .toISOString()
+      .slice(0, 10);
   // Tiers can come from input and output, or only from cache prices on a model whose input and
-  // output are flat; either way the model gets long-context rates at that boundary.
+  // output are flat; either way the model gets long-context rates at that boundary. A cache price
+  // with only a lower tier has no upper rate, so large prompts are charged the input rate rather
+  // than the lower tier's discount.
   const thresholds = new Set(
     latestRows.flatMap(({ tier }) => (tier.kind === 'flat' ? [] : [tier.threshold]))
   );
   const longContextRates = rates(upper);
-  if (!latestRows.some(({ tier }) => tier.kind === 'upper') || !longContextRates) {
-    return { ...baseRates, effectiveFrom };
+  if (thresholds.size === 0 || !longContextRates) {
+    return { ...baseRates, effectiveFrom: effectiveFrom(base) };
   }
   if (thresholds.size > 1) {
     warn(`Skipping model "${modelKey}": its prompt-size tiers use different thresholds`);
@@ -280,8 +298,12 @@ const buildModelPrice = (
   const [threshold] = thresholds;
   return {
     ...baseRates,
-    longContext: { aboveInputTokens: threshold, ...longContextRates },
-    effectiveFrom,
+    longContext: {
+      aboveInputTokens: threshold,
+      ...longContextRates,
+      effectiveFrom: effectiveFrom(upper),
+    },
+    effectiveFrom: effectiveFrom(base),
   };
 };
 

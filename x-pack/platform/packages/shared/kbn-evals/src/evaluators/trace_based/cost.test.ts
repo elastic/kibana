@@ -241,6 +241,25 @@ describe('createEstimatedCostEvaluator', () => {
       expect(result.metadata).toMatchObject({ partialScore: 7.5, missingTraceRounds: 2 });
     });
 
+    it('leaves the cost unscored when the task stopped before saving every round', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000 })]);
+
+      const result = await createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices: withSnapshotPrices,
+      }).evaluate({
+        input: {},
+        output: { traceId: VALID_TRACE_ID, traceIds: [VALID_TRACE_ID], tracesIncomplete: true },
+        expected: {},
+        metadata: {},
+      });
+
+      expect(result.score).toBeNull();
+      expect(result.explanation).toContain('rounds the task had not saved when it stopped');
+      expect(result.metadata).toMatchObject({ partialScore: 7.5, tracesIncomplete: true });
+    });
+
     it('retries a partial response instead of pricing it', async () => {
       queryMock()
         .mockResolvedValueOnce({

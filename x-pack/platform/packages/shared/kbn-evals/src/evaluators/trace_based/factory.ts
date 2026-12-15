@@ -73,16 +73,23 @@ export const traceIdCondition = (traceIds: readonly string[]): string =>
     : `trace.id IN (${traceIds.map((traceId) => `"${traceId}"`).join(', ')})`;
 
 /**
- * The task's main trace and every trace it reported, the main one last, plus how many of its
- * rounds reported no trace (`output.missingTraceRounds`), which `traceIds` cannot show.
+ * The task's main trace and every trace it reported, the main one last, plus what `traceIds`
+ * cannot show: how many rounds reported no trace (`output.missingTraceRounds`), and whether the
+ * task stopped before its last round was saved (`output.tracesIncomplete`).
  */
 const resolveTraceIds = (
   output: unknown
-): { traceId: unknown; traceIds: unknown[]; missingTraceRounds: number } => {
-  const { traceId, traceIds, missingTraceRounds } = (output ?? {}) as {
+): {
+  traceId: unknown;
+  traceIds: unknown[];
+  missingTraceRounds: number;
+  tracesIncomplete: boolean;
+} => {
+  const { traceId, traceIds, missingTraceRounds, tracesIncomplete } = (output ?? {}) as {
     traceId?: unknown;
     traceIds?: unknown;
     missingTraceRounds?: unknown;
+    tracesIncomplete?: unknown;
   };
   const reported = Array.isArray(traceIds) ? traceIds : [];
   const main = traceId ?? reported.at(-1);
@@ -91,6 +98,7 @@ const resolveTraceIds = (
     traceIds: main === undefined ? reported : [...new Set([...reported, main])],
     missingTraceRounds:
       typeof missingTraceRounds === 'number' && missingTraceRounds > 0 ? missingTraceRounds : 0,
+    tracesIncomplete: tracesIncomplete === true,
   };
 };
 
@@ -123,7 +131,12 @@ export function createTraceBasedEvaluator({
   return {
     direction,
     evaluate: async ({ output }) => {
-      const { traceId: reportedTraceId, traceIds, missingTraceRounds } = resolveTraceIds(output);
+      const {
+        traceId: reportedTraceId,
+        traceIds,
+        missingTraceRounds,
+        tracesIncomplete,
+      } = resolveTraceIds(output);
 
       if (!reportedTraceId) {
         return {
@@ -261,7 +274,10 @@ export function createTraceBasedEvaluator({
           };
         }
 
-        if (requiresEveryTrace && (invalidTraceIds.length > 0 || missingTraceRounds > 0)) {
+        if (
+          requiresEveryTrace &&
+          (invalidTraceIds.length > 0 || missingTraceRounds > 0 || tracesIncomplete)
+        ) {
           const gaps = [
             ...(invalidTraceIds.length > 0
               ? [
@@ -277,6 +293,7 @@ export function createTraceBasedEvaluator({
                   } no trace`,
                 ]
               : []),
+            ...(tracesIncomplete ? ['rounds the task had not saved when it stopped'] : []),
           ];
           const incompleteExplanation = `${name} leaves out ${gaps.join(' and ')}`;
           const { score: incomplete, ...partial } = incompleteScore(score);
@@ -292,6 +309,7 @@ export function createTraceBasedEvaluator({
               incomplete: true,
               ...(invalidTraceIds.length > 0 && { invalidTraceIds }),
               ...(missingTraceRounds > 0 && { missingTraceRounds }),
+              ...(tracesIncomplete && { tracesIncomplete }),
             },
           };
         }
