@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import numeral from '@elastic/numeral';
-import type { AnalyticsServiceStart, ToastInput } from '@kbn/core/public';
+import type { ToastInput } from '@kbn/core/public';
 import {
   AttachmentType,
   MAX_IMAGE_BYTES,
@@ -17,7 +17,7 @@ import {
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import type { ScopedFilesClient } from '@kbn/files-plugin/public';
 import type { FileUploadFailureReason } from '@kbn/agent-builder-common';
-import { reportFileRejected, reportFileUploadFinished } from './file_events';
+import { reportFileRejected, reportFileUploadFinished, type ReportEvent } from './file_events';
 
 const FORMATTED_MAX_SIZE = numeral(MAX_IMAGE_BYTES).format('0.[0] b');
 
@@ -62,7 +62,7 @@ export const rejectIfTooManyImages = ({
   file: File;
   currentImageCount: number;
   addErrorToast: (input: ToastInput) => void;
-  reportEvent: AnalyticsServiceStart['reportEvent'];
+  reportEvent: ReportEvent;
 }): boolean => {
   if (currentImageCount < MAX_IMAGES_PER_ROUND) return false;
   addErrorToast({ title: labels.tooMany });
@@ -78,7 +78,7 @@ export const rejectInvalidImage = ({
 }: {
   file: File;
   addErrorToast: (input: ToastInput) => void;
-  reportEvent: AnalyticsServiceStart['reportEvent'];
+  reportEvent: ReportEvent;
 }): boolean => {
   if (!(SUPPORTED_IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) {
     addErrorToast({ title: labels.invalidType });
@@ -114,7 +114,7 @@ export const processImageFile = async ({
   filesClient: ScopedFilesClient;
   upsertAttachments: (attachments: ConversationAttachment[]) => void;
   addErrorToast: (input: ToastInput) => void;
-  reportEvent: AnalyticsServiceStart['reportEvent'];
+  reportEvent: ReportEvent;
   abortSignal?: AbortSignal;
 }): Promise<boolean> => {
   const reportFinished = (failureReason?: FileUploadFailureReason) =>

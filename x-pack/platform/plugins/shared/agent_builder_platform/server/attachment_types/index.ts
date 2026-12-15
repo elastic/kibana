@@ -11,10 +11,6 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { Logger } from '@kbn/logging';
 import type { FilesStart } from '@kbn/files-plugin/server';
 import { DISCOVER_APP_LOCATOR } from '@kbn/deeplinks-analytics';
-import {
-  AGENT_BUILDER_EVENT_TYPES,
-  type ReportDocumentReadParams,
-} from '@kbn/agent-builder-common';
 import { createTextAttachmentType } from './text';
 import { createEsqlAttachmentType, type DiscoverEsqlLocatorParams } from './esql';
 import { createScreenContextAttachmentType } from './screen_context';
@@ -24,6 +20,7 @@ import { createConnectorSetupAttachmentType } from './connector_setup';
 import { createSkillAttachmentType } from './skill';
 import { createImageAttachmentType } from './image';
 import { createBinaryAttachmentType } from './binary/binary';
+import { createReportDocumentRead } from './binary/document_events';
 import type { BinaryConverters } from './binary/converters';
 import type {
   AgentBuilderPlatformPluginStart,
@@ -64,16 +61,6 @@ export const registerAttachmentTypes = ({
     return startDeps.actions;
   };
 
-  // The agentBuilder plugin registers the event type. It runs first: this plugin requires it.
-  const reportDocumentRead = (params: ReportDocumentReadParams) => {
-    try {
-      coreSetup.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.DocumentRead, params);
-    } catch (error) {
-      // Do not fail the conversion if telemetry fails
-      logger.debug('Failed to report DocumentRead telemetry event', { error });
-    }
-  };
-
   const attachmentTypes: AttachmentTypeDefinition<any, any>[] = [
     createTextAttachmentType(),
     createScreenContextAttachmentType(),
@@ -90,7 +77,11 @@ export const registerAttachmentTypes = ({
     }),
     createSkillAttachmentType(),
     createImageAttachmentType({ getFilesPlugin }),
-    createBinaryAttachmentType({ getFilesPlugin, binaryConverters, reportDocumentRead }),
+    createBinaryAttachmentType({
+      getFilesPlugin,
+      binaryConverters,
+      reportDocumentRead: createReportDocumentRead({ analytics: coreSetup.analytics, logger }),
+    }),
   ];
 
   attachmentTypes.forEach((attachmentType) => {

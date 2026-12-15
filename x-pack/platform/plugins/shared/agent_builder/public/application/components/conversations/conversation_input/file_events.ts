@@ -13,7 +13,7 @@ import {
   type FileUploadOutcome,
 } from '@kbn/agent-builder-common';
 
-type ReportEvent = AnalyticsServiceStart['reportEvent'];
+export type ReportEvent = AnalyticsServiceStart['reportEvent'];
 
 /**
  * File events for images, PDFs and text files. Never send the file name or its content.

@@ -7,11 +7,11 @@
 
 import { i18n } from '@kbn/i18n';
 import numeral from '@elastic/numeral';
-import type { AnalyticsServiceStart, ToastInput } from '@kbn/core/public';
+import type { ToastInput } from '@kbn/core/public';
 import { MAX_BINARY_BYTES, isSupportedBinaryMimeType } from '@kbn/agent-builder-common/attachments';
 import { getFileMimeType, MAX_TEXT_FILE_BYTES } from './file_type';
 import { textTooLongMessage } from './read_text_file';
-import { reportFileRejected } from './file_events';
+import { reportFileRejected, type ReportEvent } from './file_events';
 
 export const MAX_FILES_PER_MESSAGE = 10;
 
@@ -49,7 +49,7 @@ export const rejectInvalidFile = ({
 }: {
   file: File;
   addErrorToast: (input: ToastInput) => void;
-  reportEvent: AnalyticsServiceStart['reportEvent'];
+  reportEvent: ReportEvent;
 }): boolean => {
   const mimeType = getFileMimeType(file);
   if (!mimeType) {
@@ -87,7 +87,7 @@ export const rejectIfTooManyFiles = ({
   currentFileCount: number;
   fileName: string;
   addErrorToast: (input: ToastInput) => void;
-  reportEvent: AnalyticsServiceStart['reportEvent'];
+  reportEvent: ReportEvent;
 }): boolean => {
   if (currentFileCount < MAX_FILES_PER_MESSAGE) return false;
   addErrorToast({ title: labels.tooMany, text: fileName });

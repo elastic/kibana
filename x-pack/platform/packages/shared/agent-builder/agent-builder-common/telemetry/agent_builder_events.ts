@@ -517,7 +517,7 @@ export interface AgentBuilderTelemetryEventsMap {
   [AGENT_BUILDER_EVENT_TYPES.FileAdded]: ReportFileAddedParams;
   [AGENT_BUILDER_EVENT_TYPES.FileUploadFinished]: ReportFileUploadFinishedParams;
   [AGENT_BUILDER_EVENT_TYPES.FileRejected]: ReportFileRejectedParams;
-  /** Fired once per PDF read on the server, for success and for every read error. */
+  /** Fired once per PDF read on the server, for success and for read errors. Not for damaged files or stopped reads. */
   [AGENT_BUILDER_EVENT_TYPES.DocumentRead]: ReportDocumentReadParams;
   [AGENT_BUILDER_EVENT_TYPES.AgentCreated]: ReportAgentCreatedParams;
   [AGENT_BUILDER_EVENT_TYPES.AgentUpdated]: ReportAgentUpdatedParams;
