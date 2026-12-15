@@ -98,8 +98,16 @@ describe('assignXyColumnRoles', () => {
     });
   });
 
-  it('uses the last column as the x axis for a stacked chart with exactly two columns', () => {
+  it('uses the last column as both the x axis and the breakdown for a stacked chart with exactly two columns', () => {
     expect(assignXyColumnRoles(['count', 'host'], 'bar_vertical_stacked')).toEqual({
+      metric: 'count',
+      x: 'host',
+      breakdown: 'host',
+    });
+  });
+
+  it('keeps the x axis and omits the breakdown for a line chart with exactly two columns', () => {
+    expect(assignXyColumnRoles(['count', 'host'], 'line')).toEqual({
       metric: 'count',
       x: 'host',
     });
@@ -165,7 +173,7 @@ describe('buildLensPanel', () => {
     }
   );
 
-  it('uses the last column as the x axis for a stacked chart with exactly two columns', () => {
+  it('uses the last column as both the x axis and the breakdown for a stacked chart with exactly two columns', () => {
     const panel = buildLensPanel(
       QUERY,
       createColumns(['count', 'host']),
@@ -176,6 +184,23 @@ describe('buildLensPanel', () => {
     const [layer] = config.layers as Array<Record<string, unknown>>;
     expect(layer).toMatchObject({
       type: 'bar_stacked',
+      x: { column: 'host' },
+      y: [{ column: 'count' }],
+      breakdown_by: { column: 'host' },
+    });
+  });
+
+  it('omits the breakdown for a line chart with exactly two columns', () => {
+    const panel = buildLensPanel(
+      QUERY,
+      createColumns(['count', 'host']),
+      createParsedPanel('line')
+    );
+    const config = lensConfig(panel);
+    expectSchema(config, xyConfigSchemaESQL);
+    const [layer] = config.layers as Array<Record<string, unknown>>;
+    expect(layer).toMatchObject({
+      type: 'line',
       x: { column: 'host' },
       y: [{ column: 'count' }],
     });

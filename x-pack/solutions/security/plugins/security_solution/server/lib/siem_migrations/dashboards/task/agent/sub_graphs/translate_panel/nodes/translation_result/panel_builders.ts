@@ -90,8 +90,9 @@ export const buildGrid = (parsedPanel: ParsedPanel): GridData => ({
 
 /**
  * Column roles used by the XY builders.
- * The first column is the metric and the last is the x axis. The second-to-last column is the
- * breakdown only for stacked and line charts with more than two columns.
+ * The first column is the metric and the last is the x axis. Stacked and line charts with more
+ * than two columns use the second-to-last column as the breakdown. A stacked chart with exactly
+ * two columns uses the last column as both the x axis and the breakdown.
  */
 export const assignXyColumnRoles = (
   columnNames: string[],
@@ -99,10 +100,13 @@ export const assignXyColumnRoles = (
 ): { metric?: string; x?: string; breakdown?: string } => {
   const metric = columnNames[0];
   const x = columnNames.length > 1 ? columnNames[columnNames.length - 1] : undefined;
+  const stackedOrLine = vizType.includes('stacked') || vizType.includes('line');
   const breakdown =
-    columnNames.length > 2 && (vizType.includes('stacked') || vizType.includes('line'))
+    columnNames.length > 2 && stackedOrLine
       ? columnNames[columnNames.length - 2]
-      : undefined;
+      : vizType.includes('stacked') && columnNames.length === 2
+        ? columnNames[columnNames.length - 1]
+        : undefined;
   return {
     metric,
     ...(x ? { x } : {}),
