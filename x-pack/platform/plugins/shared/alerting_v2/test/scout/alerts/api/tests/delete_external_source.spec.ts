@@ -6,25 +6,35 @@
  */
 
 import { expect } from '@kbn/scout/api';
+import { ID_MAX_LENGTH } from '@kbn/alerting-v2-schemas';
 import {
+  ALERTING_V2_ALERTS_ALL_ROLE,
   ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE,
   ALERTING_V2_ALERTS_READ_ROLE,
   apiTest,
   buildCreateExternalSourceData,
   getConnectorUrl,
   getExternalSourceUrl,
+  NO_ACCESS_ROLE,
   testData,
 } from '../fixtures';
 
 apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG }, () => {
+  // Deleting an external source needs no connector privileges, so the delete runs without them.
   let writerHeaders: Record<string, string>;
+  // Only used to read the connector that a delete keeps.
+  let connectorReaderHeaders: Record<string, string>;
   let connectorId: string;
 
   apiTest.beforeAll(async ({ samlAuth }) => {
-    const { cookieHeader } = await samlAuth.asInteractiveUser(
+    const { cookieHeader: writerCookie } = await samlAuth.asInteractiveUser(
+      ALERTING_V2_ALERTS_ALL_ROLE
+    );
+    writerHeaders = { ...writerCookie, ...testData.COMMON_HEADERS };
+    const { cookieHeader: connectorReaderCookie } = await samlAuth.asInteractiveUser(
       ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE
     );
-    writerHeaders = { ...cookieHeader, ...testData.COMMON_HEADERS };
+    connectorReaderHeaders = { ...connectorReaderCookie, ...testData.COMMON_HEADERS };
   });
 
   apiTest.beforeEach(async ({ apiServices }) => {
@@ -32,10 +42,6 @@ apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG },
     ({ connector_id: connectorId } = await apiServices.alertingV2.externalSources.create(
       buildCreateExternalSourceData({ id: 'scout-external-source-delete' })
     ));
-  });
-
-  apiTest.afterEach(async ({ apiClient }) => {
-    await apiClient.delete(getConnectorUrl(connectorId), { headers: writerHeaders });
   });
 
   apiTest.afterAll(async ({ apiServices }) => {
@@ -59,7 +65,7 @@ apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG },
       ).toBe(false);
 
       const connectorResponse = await apiClient.get(getConnectorUrl(connectorId), {
-        headers: writerHeaders,
+        headers: connectorReaderHeaders,
       });
       expect(connectorResponse).toHaveStatusCode(200);
     }
@@ -72,6 +78,14 @@ apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG },
 
     expect(response).toHaveStatusCode(404);
     expect(response.body.code).toBe('EXTERNAL_SOURCE_NOT_FOUND');
+  });
+
+  apiTest('should return 400 for an invalid id', async ({ apiClient }) => {
+    const response = await apiClient.delete(getExternalSourceUrl('a'.repeat(ID_MAX_LENGTH + 1)), {
+      headers: writerHeaders,
+    });
+
+    expect(response).toHaveStatusCode(400);
   });
 
   apiTest(
@@ -87,6 +101,25 @@ apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG },
       );
 
       expect(response).toHaveStatusCode(403);
+    }
+  );
+
+  apiTest(
+    'authorization: should return 403 for a user without alerting_v2 privileges',
+    async ({ apiClient, apiServices, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser(NO_ACCESS_ROLE);
+
+      const response = await apiClient.delete(
+        getExternalSourceUrl('scout-external-source-delete'),
+        {
+          headers: { ...cookieHeader, ...testData.COMMON_HEADERS },
+        }
+      );
+
+      expect(response).toHaveStatusCode(403);
+      expect(
+        await apiServices.alertingV2.externalSources.exists('scout-external-source-delete')
+      ).toBe(true);
     }
   );
 });
