@@ -267,19 +267,35 @@ describe('uninstallBatch', () => {
       );
     });
 
-    it('moves a start_time that is nearly past or already past so it can still be cancelled', async () => {
-      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T19:00:00.000Z'));
+    it('skips the agents of a batch that runs too late to be cancelled, without moving the times', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:55:00.000Z'));
+
+      await uninstallBatch(esClient, soClient, [makeAgent('a1'), makeAgent('a2')], asyncOptions);
+
+      expect(mockCreateAgentAction).toHaveBeenCalledWith(
+        esClient,
+        internalSoClient,
+        expect.objectContaining({ agents: [], start_time: START_TIME, expiration: EXPIRATION })
+      );
+      expect(mockCreateErrorActionResults).toHaveBeenCalledWith(
+        esClient,
+        'bulk-action',
+        expect.objectContaining({ a1: expect.any(Error), a2: expect.any(Error) }),
+        'uninstall not supported'
+      );
+      const errors = mockCreateErrorActionResults.mock.calls[0][2];
+      expect(errors.a1.message).toContain('was not scheduled');
+    });
+
+    it('never publishes an action whose expiration has already passed', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-11-05T00:00:00.000Z'));
 
       await uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions);
 
       expect(mockCreateAgentAction).toHaveBeenCalledWith(
         esClient,
         internalSoClient,
-        expect.objectContaining({
-          start_time: '2026-10-30T19:10:00.000Z',
-          // Keeps the 24 hours of validity the request asked for.
-          expiration: '2026-10-31T19:10:00.000Z',
-        })
+        expect.objectContaining({ agents: [], expiration: EXPIRATION })
       );
     });
 

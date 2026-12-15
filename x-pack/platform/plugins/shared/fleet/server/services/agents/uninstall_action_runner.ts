@@ -24,7 +24,7 @@ import { getCancelledActions } from './action_status';
 import { BulkActionTaskType } from './bulk_action_types';
 import { getAgentPolicyRestrictions, isAgentlessAgent, isHostedAgent } from './hosted_agent';
 
-// A deferred batch that starts later than planned still leaves at least this long to cancel it.
+// A deferred batch is only published while at least this long is left before its start time.
 const MIN_REMAINING_GRACE_MS = 10 * 60 * 1000;
 
 const INELIGIBLE_REASON_MESSAGES: Record<AgentUninstallIneligibleReason, string> = {
@@ -88,17 +88,12 @@ export async function uninstallBatch(
   }
 
   // The start time is fixed when the request is made, but a deferred batch may only run later.
-  // Never publish one that leaves too little time to cancel it.
-  let { startTime, expiration } = options;
-  if (options.isAsyncRun) {
-    const earliestStart = nowDate.getTime() + MIN_REMAINING_GRACE_MS;
-    const requestedStart = new Date(startTime).getTime();
-    if (requestedStart < earliestStart) {
-      const validity = new Date(expiration).getTime() - requestedStart;
-      startTime = new Date(earliestStart).toISOString();
-      expiration = new Date(earliestStart + validity).toISOString();
-    }
-  }
+  // Publishing one that leaves too little time to cancel it would uninstall agents the operator
+  // could not stop, and moving its times would give one action several different deadlines. The
+  // batch's agents are skipped with an error instead, so every document keeps the original times.
+  const isTooLate =
+    options.isAsyncRun === true &&
+    new Date(options.startTime).getTime() < nowDate.getTime() + MIN_REMAINING_GRACE_MS;
   const total = options.total ?? givenAgents.length;
 
   const spaceId = options.spaceId;
@@ -122,6 +117,10 @@ export async function uninstallBatch(
       );
     } else if (ineligibleReason) {
       errors[agent.id] = new FleetError(getUninstallIneligibleMessage(agent.id, ineligibleReason));
+    } else if (isTooLate) {
+      errors[agent.id] = new FleetError(
+        `Agent ${agent.id} was not scheduled: the uninstall start time is too close or already past. Uninstall it again.`
+      );
     } else {
       eligibleAgents.push(agent);
     }
@@ -132,8 +131,8 @@ export async function uninstallBatch(
     agents: eligibleAgents.map((agent) => agent.id),
     created_at: now,
     type: 'UNINSTALL',
-    start_time: startTime,
-    expiration,
+    start_time: options.startTime,
+    expiration: options.expiration,
     total,
     namespaces,
   });
