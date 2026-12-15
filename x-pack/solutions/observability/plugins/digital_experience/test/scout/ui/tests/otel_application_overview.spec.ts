@@ -57,9 +57,8 @@ test.describe(
       await expect(digitalExperience.otelOverviewTopPages).toContainText('1.20 s');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('Safari');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('iPhone');
-      // The fixture's page loads are from Germany and France, by their ISO codes, listed in the
-      // map's panel once the list is picked.
-      await digitalExperience.otelOverviewAudienceListView.click();
+      // The fixture's page loads are from Germany and France, by their ISO codes. At this width
+      // the map's panel lists the countries beside the map.
       await expect(digitalExperience.otelOverviewCountries).toContainText('Germany');
       await expect(digitalExperience.otelOverviewTopClicks).toContainText('#add-to-cart');
     });
