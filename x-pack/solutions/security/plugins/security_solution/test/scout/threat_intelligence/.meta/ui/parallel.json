@@ -1,5 +1,5 @@
 {
-  "sha1": "6c45d69358cc58a24c9827136c123a8ba5283134",
+  "sha1": "a348621fbfb5d9e3c03b228687349a50f9246c96",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/threat_intelligence/ui/parallel_tests/cases.spec.ts",
-        "line": 67,
-        "column": 66
+        "line": 80,
+        "column": 42
       }
     },
     {
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/threat_intelligence/ui/parallel_tests/cases.spec.ts",
-        "line": 102,
-        "column": 32
+        "line": 114,
+        "column": 15
       }
     }
   ]

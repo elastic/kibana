@@ -31,6 +31,7 @@ const indicatorName = (spaceId: string) => createHash('sha256').update(spaceId).
 const caseTitles = (spaceId: string) =>
   ({
     newFromTable: `ti-new-table-${spaceId}`,
+    existingForTable: `ti-existing-table-${spaceId}`,
     newFromFlyout: `ti-new-flyout-${spaceId}`,
   }) as const;
 
@@ -39,8 +40,9 @@ spaceTest.describe(
   { tag: tags.stateful.classic },
   () => {
     const caseIds = new Set<string>();
+    let existingCaseId = '';
 
-    spaceTest.beforeAll(async ({ esClient, scoutSpace }) => {
+    spaceTest.beforeAll(async ({ apiServices, esClient, scoutSpace }) => {
       await scoutSpace.setSolutionView('security');
       await createFileIndicators(esClient, indicatorIndex(scoutSpace.id), [
         {
@@ -50,6 +52,20 @@ spaceTest.describe(
           sha256: indicatorName(scoutSpace.id),
         },
       ]);
+      // A case without the indicator, so a silent no-op or a link to another case fails the test.
+      const { data } = await apiServices.cases.create(
+        {
+          title: caseTitles(scoutSpace.id).existingForTable,
+          description: CASE_DESCRIPTION,
+          tags: [],
+          connector: { id: 'none', name: 'none', type: '.none', fields: null },
+          settings: { syncAlerts: false, extractObservables: false },
+          owner: 'securitySolution',
+        },
+        scoutSpace.id
+      );
+      existingCaseId = data.id;
+      caseIds.add(data.id);
     });
 
     spaceTest.beforeEach(async ({ browserAuth, pageObjects }) => {
@@ -78,7 +94,6 @@ spaceTest.describe(
       async ({ pageObjects, scoutSpace }) => {
         const { indicatorsPage } = pageObjects;
         const name = indicatorName(scoutSpace.id);
-        let newCaseId = '';
 
         await spaceTest.step('add to a new case', async () => {
           await indicatorsPage.openRowMoreActions(name);
@@ -89,8 +104,7 @@ spaceTest.describe(
             CASE_DESCRIPTION
           );
           await indicatorsPage.openCaseFromToast();
-          newCaseId = indicatorsPage.getOpenCaseId();
-          caseIds.add(newCaseId);
+          caseIds.add(indicatorsPage.getOpenCaseId());
 
           await expect(
             indicatorsPage.indicatorAttachmentsWith([...ATTACHMENT_TEXTS, name])
@@ -101,13 +115,14 @@ spaceTest.describe(
           await indicatorsPage.goto(TIME_RANGE);
           await indicatorsPage.openRowMoreActions(name);
           await indicatorsPage.openCaseSelector(indicatorsPage.tableAddToCaseItem);
-          await indicatorsPage.selectCase(newCaseId);
+          await indicatorsPage.selectCase(existingCaseId);
           await indicatorsPage.openCaseFromToast();
 
-          expect(indicatorsPage.getOpenCaseId()).toBe(newCaseId);
+          expect(indicatorsPage.getOpenCaseId()).toBe(existingCaseId);
+          await expect(indicatorsPage.indicatorAttachments).toHaveCount(1);
           await expect(
             indicatorsPage.indicatorAttachmentsWith([...ATTACHMENT_TEXTS, name])
-          ).not.toHaveCount(0);
+          ).toBeVisible();
         });
       }
     );
