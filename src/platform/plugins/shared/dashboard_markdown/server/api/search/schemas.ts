@@ -7,8 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getAsCodeSearchResponseSchema } from '@kbn/as-code-shared-schemas';
+import { getAsCodeSearchResponseSchemaWithoutTags } from '@kbn/as-code-shared-schemas';
 
-export const searchResponseBodySchema = getAsCodeSearchResponseSchema({
-  hasTags: false,
-});
+export const searchResponseBodySchema = getAsCodeSearchResponseSchemaWithoutTags();

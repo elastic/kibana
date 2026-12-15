@@ -19,6 +19,7 @@ export {
   asCodeSpacesSchema,
   getAsCodeSearchRequestSchema,
   getAsCodeSearchResponseSchema,
+  getAsCodeSearchResponseSchemaWithoutTags,
   getAsCodeTagsSchema,
   getMeta,
   type AsCodeMeta,

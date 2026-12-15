@@ -11,4 +11,5 @@ export {
   asCodeSearchRequestSchema,
   getAsCodeSearchRequestSchema,
   getAsCodeSearchResponseSchema,
+  getAsCodeSearchResponseSchemaWithoutTags,
 } from './schema';

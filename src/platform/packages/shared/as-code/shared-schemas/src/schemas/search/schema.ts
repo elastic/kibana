@@ -76,19 +76,7 @@ export const getAsCodeSearchRequestSchema = (
 
 export const asCodeSearchRequestSchema = getAsCodeSearchRequestSchema();
 
-/**
- * Creates the shared search response body schema: a page of results with
- * `id`, summary `data` (title, description, optional tags) and `meta`, plus pagination `meta`.
- */
-export const getAsCodeSearchResponseSchema = <TExtra extends z.ZodRawShape = Record<never, never>>({
-  hasTags = true,
-  extraFields,
-}: {
-  /** Whether each item's `data` includes `tags`. Defaults to `true`; set `false` for item types that do not support tags. */
-  hasTags?: boolean;
-  /** Additional, plugin specific, fields appended to each item's `data`. */
-  extraFields?: TExtra;
-} = {}) =>
+const createSearchResponseSchema = <TExtra extends z.ZodRawShape>(extraFields: TExtra) =>
   lazySchema(() =>
     z
       .object({
@@ -103,9 +91,8 @@ export const getAsCodeSearchResponseSchema = <TExtra extends z.ZodRawShape = Rec
                       .string()
                       .optional()
                       .meta({ description: 'A short description of the result.' }),
-                    ...(hasTags ? { tags: getAsCodeTagsSchema().optional() } : {}),
                     title: z.string().meta({ description: 'The title of the result.' }),
-                    ...((extraFields ?? {}) as TExtra),
+                    ...extraFields,
                   })
                   .strict(),
                 meta: asCodeMetaSchema,
@@ -118,3 +105,23 @@ export const getAsCodeSearchResponseSchema = <TExtra extends z.ZodRawShape = Rec
       })
       .strict()
   );
+
+/**
+ * Creates the shared search response body schema: a page of results with
+ * `id`, summary `data` (title, description, optional tags, plus any `extraFields`) and `meta`,
+ * plus pagination `meta`. Use `getAsCodeSearchResponseSchemaWithoutTags` for item types that do
+ * not support tags.
+ */
+export const getAsCodeSearchResponseSchema = <TExtra extends z.ZodRawShape = Record<never, never>>({
+  extraFields = {} as TExtra,
+}: {
+  /** Additional, plugin specific, fields appended to each item's `data`. */
+  extraFields?: TExtra;
+} = {}) =>
+  createSearchResponseSchema({
+    tags: getAsCodeTagsSchema().optional(),
+    ...extraFields,
+  });
+
+/** Same as `getAsCodeSearchResponseSchema`, but each item's `data` has no `tags` and no extra fields. */
+export const getAsCodeSearchResponseSchemaWithoutTags = () => createSearchResponseSchema({});
