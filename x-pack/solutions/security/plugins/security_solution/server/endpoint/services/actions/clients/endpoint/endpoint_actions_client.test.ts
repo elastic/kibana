@@ -379,6 +379,38 @@ describe('EndpointActionsClient', () => {
         expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
       });
 
+      it.each([
+        ['no inputs', (policy: PolicyData) => policy.inputs.splice(0)],
+        [
+          'no policy configuration in the input',
+          (policy: PolicyData) =>
+            (policy.inputs[0].config = {} as PolicyData['inputs'][0]['config']),
+        ],
+      ])(
+        'rejects with a 400 and the exact message when the stored policy has %s, reading no key and dispatching nor writing anything',
+        async (_, breakPolicy) => {
+          const { packagePolicy, exportProviderKeyClient } = setupExportProviderPolicy(PROVIDER);
+
+          breakPolicy(packagePolicy);
+
+          await expect(callWithExport()).rejects.toMatchObject({
+            statusCode: 400,
+            message: `Export providers in the Elastic Defend policy of agent [1-2-3] aren't valid (the policy configuration is missing). Save them again on the Storage providers tab of the Elastic Defend policy`,
+          });
+
+          const fleetActionsClient =
+            await classConstructorOptions.endpointService.getFleetActionsClient();
+
+          expect(fleetActionsClient.create as jest.Mock).not.toHaveBeenCalled();
+          expect(
+            (classConstructorOptions.esClient.index as jest.Mock).mock.calls.some(
+              ([request]) => request.index === ENDPOINT_ACTIONS_INDEX
+            )
+          ).toBe(false);
+          expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
+        }
+      );
+
       it('signs the SAS for a policy provider that passes the field rules, including an Azure Blob Storage `service_url`', async () => {
         const provider: ExportProvider = {
           ...PROVIDER,

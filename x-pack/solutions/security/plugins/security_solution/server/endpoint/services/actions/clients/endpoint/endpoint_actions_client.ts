@@ -27,6 +27,7 @@ import { getExportProviders } from '../../../../../../common/endpoint/models/exp
 import { validateExportProviderSettings } from '../../../../../fleet_integration/handlers/validate_export_providers';
 import { EndpointIntegrationFleetError } from '../../../../../fleet_integration/handlers/errors';
 import { createExportCredentials } from '../../export_providers/create_export_credentials';
+import { getInvalidExportProvidersMessage } from '../../export_providers/get_export_providers_for_agent';
 import { catchAndWrapError } from '../../../../utils';
 import type { HapiReadableStream } from '../../../../../types';
 import type {
@@ -472,24 +473,28 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     }
 
     const policy = packagePolicy as PolicyData;
-    const policyConfig = policy.inputs[0].config.policy.value;
+    const inputConfig = policy.inputs?.[0]?.config;
 
     // A policy can be written without the Elastic Defend Fleet callback checks (e.g. through the
     // saved objects API), so the whole input config is checked again with the same validator: never
     // sign a SAS for a provider Endpoint could read differently.
+    if (!inputConfig?.policy?.value) {
+      return {
+        error: getInvalidExportProvidersMessage(agentId, 'the policy configuration is missing'),
+      };
+    }
+
     try {
-      validateExportProviderSettings(policy.inputs[0].config);
+      validateExportProviderSettings(inputConfig);
     } catch (error) {
       if (!(error instanceof EndpointIntegrationFleetError)) {
         throw error;
       }
 
-      return {
-        error: `Export providers in the Elastic Defend policy of agent [${agentId}] aren't valid (${error.message}). Save them again on the Storage providers tab of the Elastic Defend policy`,
-      };
+      return { error: getInvalidExportProvidersMessage(agentId, error.message) };
     }
 
-    const provider: ExportProvider | undefined = getExportProviders(policyConfig).find(
+    const provider: ExportProvider | undefined = getExportProviders(inputConfig.policy.value).find(
       (candidate) => candidate.id === exportProviderId
     );
 

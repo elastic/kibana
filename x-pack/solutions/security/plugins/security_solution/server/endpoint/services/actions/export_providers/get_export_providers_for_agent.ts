@@ -10,7 +10,7 @@ import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
 import { getExportProviders } from '../../../../../common/endpoint/models/export_providers';
 import { RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '../../../../../common/endpoint/service/response_actions/constants';
 import type { ExportProvider, PolicyData } from '../../../../../common/endpoint/types';
-import { NotFoundError } from '../../../errors';
+import { EndpointHttpError, NotFoundError } from '../../../errors';
 import { EndpointHostNotFoundError } from '../../metadata';
 import { catchAndWrapError } from '../../../utils/wrap_errors';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
@@ -21,6 +21,10 @@ interface GetExportProvidersForAgentOptions {
   /** Fleet agent id of the host */
   agentId: string;
 }
+
+/** Message for export providers in an agent's Elastic Defend policy that can't be used as stored. */
+export const getInvalidExportProvidersMessage = (agentId: string, reason: string): string =>
+  `Export providers in the Elastic Defend policy of agent [${agentId}] aren't valid (${reason}). Save them again on the Storage providers tab of the Elastic Defend policy`;
 
 /** The export providers in the agent's Elastic Defend policy, found through the agent's Fleet assignment as action dispatch does. */
 export const getExportProvidersForAgent = async ({
@@ -67,5 +71,16 @@ export const getExportProvidersForAgent = async ({
     );
   }
 
-  return getExportProviders((packagePolicy as PolicyData).inputs[0].config.policy.value);
+  // A policy written without the Elastic Defend Fleet callback checks (e.g. through the saved
+  // objects API) can lack the configuration
+  const policyConfig = (packagePolicy as PolicyData).inputs?.[0]?.config?.policy?.value;
+
+  if (!policyConfig) {
+    throw new EndpointHttpError(
+      getInvalidExportProvidersMessage(agentId, 'the policy configuration is missing'),
+      400
+    );
+  }
+
+  return getExportProviders(policyConfig);
 };

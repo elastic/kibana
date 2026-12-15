@@ -12,8 +12,8 @@ import { FleetAgentGenerator } from '../../../../../common/endpoint/data_generat
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { setExportProviders } from '../../../../../common/endpoint/models/export_providers';
 import { EndpointHostNotFoundError } from '../../metadata';
-import { NotFoundError } from '../../../errors';
-import type { ExportProvider } from '../../../../../common/endpoint/types';
+import { EndpointHttpError, NotFoundError } from '../../../errors';
+import type { ExportProvider, PolicyData } from '../../../../../common/endpoint/types';
 
 const SPACE_ID = 'default';
 const AGENT_ID = 'fleet-agent-1';
@@ -183,6 +183,36 @@ describe('getExportProvidersForAgent()', () => {
 
     await expect(callService()).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it.each([
+    ['no inputs', (policy: PolicyData) => policy.inputs.splice(0)],
+    [
+      'no policy configuration in the input',
+      (policy: PolicyData) => (policy.inputs[0].config = {} as PolicyData['inputs'][0]['config']),
+    ],
+  ])(
+    'rejects with a 400 and the exact message when the Elastic Defend policy has %s',
+    async (_, breakPolicy) => {
+      const packagePolicy = new FleetPackagePolicyGenerator('seed').generateEndpointPackagePolicy({
+        policy_ids: [AGENT_POLICY_ID],
+      });
+      breakPolicy(packagePolicy);
+      packagePolicyListMock.mockResolvedValue({
+        items: [packagePolicy],
+        page: 1,
+        perPage: 10_000,
+        total: 1,
+      });
+
+      const error = await callService().catch((e) => e);
+
+      expect(error).toBeInstanceOf(EndpointHttpError);
+      expect(error).toMatchObject({
+        statusCode: 400,
+        message: `Export providers in the Elastic Defend policy of agent [${AGENT_ID}] aren't valid (the policy configuration is missing). Save them again on the Storage providers tab of the Elastic Defend policy`,
+      });
+    }
+  );
 
   it('returns an empty array when the policy has no export providers', async () => {
     await expect(callService()).resolves.toEqual([]);
