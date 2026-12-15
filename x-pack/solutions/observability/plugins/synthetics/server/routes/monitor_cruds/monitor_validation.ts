@@ -229,6 +229,18 @@ export function validateMonitor(
     };
   }
 
+  if (
+    monitorFields[ConfigKey.PROCESSORS]?.length &&
+    hasPublicServiceLocation(monitorFields.locations)
+  ) {
+    return {
+      valid: false,
+      reason: INVALID_CONFIGURATION_ERROR,
+      details: PROCESSORS_REQUIRE_PRIVATE_LOCATIONS_ERROR,
+      payload: monitorFields,
+    };
+  }
+
   // Heartbeat never resolves references in scripts.
   const hasVaultReference = valueContainsVaultReference(
     omit(monitorFields, [ConfigKey.SOURCE_INLINE, ConfigKey.SOURCE_PROJECT_CONTENT])
@@ -424,7 +436,7 @@ export const normalizeAPIConfig = (
   }
 
   const defaultFields = DEFAULT_FIELDS[monitor.type as MonitorTypeEnum];
-  let supportedKeys = Object.keys(defaultFields);
+  let supportedKeys = [...Object.keys(defaultFields), ConfigKey.PROCESSORS];
   const flattenedConfig = flattenAndFormatObject(monitor, '', supportedKeys);
   const {
     locations: _locations,
@@ -650,6 +662,15 @@ export function validateProjectMonitor(
     };
   }
 
+  if (monitorFields.processors?.length && (monitorFields.locations?.length ?? 0) > 0) {
+    return {
+      valid: false,
+      reason: INVALID_CONFIGURATION_ERROR,
+      details: PROCESSORS_REQUIRE_PRIVATE_LOCATIONS_ERROR,
+      payload: monitorFields,
+    };
+  }
+
   return { valid: true, reason: '', details: '', payload: monitorFields };
 }
 
@@ -737,6 +758,13 @@ export const INVALID_CONFIGURATION_ERROR = i18n.translate(
   'xpack.synthetics.server.monitors.invalidConfigurationError',
   {
     defaultMessage: "Couldn't save or update monitor because of an invalid configuration.",
+  }
+);
+
+const PROCESSORS_REQUIRE_PRIVATE_LOCATIONS_ERROR = i18n.translate(
+  'xpack.synthetics.server.monitors.processorsRequirePrivateLocations',
+  {
+    defaultMessage: 'Custom processors can only be used with private locations.',
   }
 );
 

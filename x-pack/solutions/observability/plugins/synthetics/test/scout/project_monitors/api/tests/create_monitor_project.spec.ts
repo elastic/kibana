@@ -126,8 +126,6 @@ apiTest.describe(
 
     apiTest('project monitors - handles browser monitors', async ({ apiClient }) => {
       const monitors = withUniqueIds(projectBrowserMonitorFixture.monitors);
-      const processors = [{ add_fields: { target: 'host', fields: { environment: 'test' } } }];
-      monitors[0] = { ...monitors[0], processors };
       const successfulMonitors = [monitors[0]];
       const project = `test-project-${uuidv4()}`;
 
@@ -174,7 +172,6 @@ apiTest.describe(
           origin: 'project',
           original_space: 'default',
           playwright_options: '{"headless":true,"chromiumSandbox":false}',
-          processors,
           playwright_text_assertion: '',
           project_id: project,
           params: '',
@@ -220,9 +217,11 @@ apiTest.describe(
       );
 
       const monitors = withUniqueIds(projectApiMonitorFixture.monitors);
+      const processors = [{ add_fields: { target: 'host', fields: { environment: 'test' } } }];
       monitors[0] = {
         ...monitors[0],
         locations: [],
+        processors,
         privateLocations: [privateLocations[0].label],
       };
       const successfulMonitors = [monitors[0]];
@@ -287,6 +286,7 @@ apiTest.describe(
             playwright_text_assertion: '',
             project_id: project,
             params: '',
+            processors,
             revision: 1,
             schedule: {
               number: '10',
@@ -317,6 +317,27 @@ apiTest.describe(
             spaces: ['default'],
           });
         }
+
+        const { processors: _processors, ...monitorWithoutProcessors } = monitors[0];
+        const update = await pushProjectMonitors(apiClient, editorHeaders, project, [
+          { ...monitorWithoutProcessors, hash: 'without-processors' },
+        ]);
+        expect(update.body).toStrictEqual({
+          updatedMonitors: [monitors[0].id],
+          createdMonitors: [],
+          failedMonitors: [],
+        });
+
+        const [savedMonitor] = await findByJourneyId(apiClient, monitors[0].id);
+        const { rawBody: updated } = await getMonitor(
+          apiClient,
+          editorHeaders,
+          savedMonitor.config_id,
+          {
+            internal: true,
+          }
+        );
+        expect(updated.processors).toEqual([]);
       } finally {
         await Promise.all(
           successfulMonitors.map((monitor) => deleteByJourneyId(apiClient, monitor.id))
@@ -363,8 +384,6 @@ apiTest.describe(
     apiTest('project monitors - handles http monitors', async ({ apiClient, kbnClient }) => {
       const kibanaVersion = await kbnClient.version.get();
       const monitors = withUniqueIds(projectHttpMonitorFixture.monitors);
-      const processors = [{ add_fields: { target: 'host', fields: { environment: 'test' } } }];
-      monitors[1] = { ...monitors[1], processors };
       const successfulMonitors = [monitors[1]];
       const project = `test-project-${uuidv4()}`;
 
@@ -439,7 +458,6 @@ apiTest.describe(
             origin: 'project',
             original_space: 'default',
             project_id: project,
-            processors,
             username: '',
             password: '',
             [ConfigKey.KERBEROS]: DEFAULT_HTTP_ADVANCED_FIELDS[ConfigKey.KERBEROS],

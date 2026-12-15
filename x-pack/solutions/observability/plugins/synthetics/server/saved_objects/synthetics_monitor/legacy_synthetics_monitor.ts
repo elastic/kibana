@@ -7,10 +7,13 @@
 import type { EncryptedSavedObjectsPluginSetup } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { SavedObjectsType } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
-import { monitorCreateSchema, monitorForwardCompatibilitySchema } from './monitor_attribute_schema';
+import {
+  monitorCreateSchemaV1,
+  monitorForwardCompatibilitySchemaV1,
+} from './monitor_attribute_schema';
 import { attributesToIncludeInAAD } from './synthetics_monitor_config';
 import { monitorConfigMappings } from './monitor_mappings';
-import { scheduleIntervalModelVersion } from './schedule_model_version';
+import { processorsModelVersion, scheduleIntervalModelVersion } from './schedule_model_version';
 import { legacySyntheticsMonitorTypeSingle } from '../../../common/types/saved_objects';
 import { LegacyConfigKey, secretKeys } from '../../../common/constants/monitor_management';
 import { monitorMigrations } from '../migrations/monitors';
@@ -79,11 +82,12 @@ export const getLegacySyntheticsMonitorSavedObjectType = (
       '3': {
         changes: [],
         schemas: {
-          create: monitorCreateSchema,
-          forwardCompatibility: monitorForwardCompatibilitySchema,
+          create: monitorCreateSchemaV1,
+          forwardCompatibility: monitorForwardCompatibilitySchemaV1,
         },
       },
       '4': scheduleIntervalModelVersion,
+      '5': processorsModelVersion,
     },
   };
 };

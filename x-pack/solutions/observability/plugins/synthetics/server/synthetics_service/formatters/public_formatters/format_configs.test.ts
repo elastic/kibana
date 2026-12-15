@@ -397,6 +397,18 @@ describe('browser fields', () => {
     expect(formattedConfig).toEqual(expected);
   });
 
+  it('excludes custom processors from the public service configuration', () => {
+    const formattedConfig = formatMonitorConfigFields(
+      [ConfigKey.PROCESSORS],
+      { processors: [{ add_fields: { fields: { environment: 'test' } } }] },
+      logger,
+      {},
+      []
+    );
+
+    expect(formattedConfig).not.toHaveProperty(ConfigKey.PROCESSORS);
+  });
+
   it('excludes empty array values', () => {
     testBrowserConfig['filter_journeys.tags'] = [];
 

@@ -10,7 +10,7 @@ import { MonitorConfigRepository } from './monitor_config_repository';
 import type { SyntheticsMonitor } from '../../common/runtime_types';
 import { ConfigKey } from '../../common/runtime_types';
 import { fullHttpMonitor } from '../../common/runtime_types/test_helpers/monitor_fixtures';
-import { scheduleIntervalModelVersion } from '../saved_objects/synthetics_monitor/schedule_model_version';
+import { processorsModelVersion } from '../saved_objects/synthetics_monitor/schedule_model_version';
 import * as utils from '../synthetics_service/utils';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
@@ -531,7 +531,7 @@ describe('MonitorConfigRepository', () => {
       });
       // Validate what the repository handed to the saved-object client, not the test input.
       const [, createdAttributes] = soClient.create.mock.calls[0];
-      expect(scheduleIntervalModelVersion.schemas?.create?.validate(createdAttributes)).toEqual(
+      expect(processorsModelVersion.schemas?.create?.validate(createdAttributes)).toEqual(
         createdAttributes
       );
     });
@@ -939,7 +939,7 @@ describe('MonitorConfigRepository', () => {
       ]);
       const [createdObjects] = soClient.bulkCreate.mock.calls[0];
       const createdAttributes = createdObjects[0].attributes;
-      expect(scheduleIntervalModelVersion.schemas?.create?.validate(createdAttributes)).toEqual(
+      expect(processorsModelVersion.schemas?.create?.validate(createdAttributes)).toEqual(
         createdAttributes
       );
     });
