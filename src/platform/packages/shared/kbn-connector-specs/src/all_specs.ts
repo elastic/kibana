@@ -128,3 +128,4 @@ export * from './specs/cato/cato';
 export * from './specs/netskope/netskope';
 export * from './specs/supabase/supabase';
 export * from './specs/cortex_xdr/cortex_xdr';
+export * from './specs/cloudflare/cloudflare';

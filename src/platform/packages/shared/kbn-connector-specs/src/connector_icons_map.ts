@@ -639,4 +639,8 @@ export const ConnectorIconsMap: Map<
     '.cortex_xdr',
     lazy(() => import(/* webpackChunkName: "connectorIconCortexXdr" */ './specs/cortex_xdr/icon')),
   ],
+  [
+    '.cloudflare',
+    lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
+  ],
 ]);
