@@ -53785,8 +53785,6 @@
     "xpack.securitySolution.artifactListPage.table.noItemsMessage": "アイテムが見つかりません",
     "xpack.securitySolution.artifactListPage.table.policyAssignmentAdditionalCountAriaLabel": "{count, plural, one {# more policy} other {#件の追加ポリシー}}",
     "xpack.securitySolution.artifactListPage.table.policyAssignmentAdditionalCountLabel": "+{count}",
-    "xpack.securitySolution.artifactListPage.table.policyAssignmentGlobalLabel": "グローバル",
-    "xpack.securitySolution.artifactListPage.table.policyAssignmentNoneLabel": "なし",
     "xpack.securitySolution.artifactListPage.viewFlyoutAriaLabel": "アーティファクトの詳細",
     "xpack.securitySolution.artifactListPage.viewFlyoutDefinitionTitle": "定義",
     "xpack.securitySolution.artifactListPage.viewFlyoutDescriptionTitle": "説明",

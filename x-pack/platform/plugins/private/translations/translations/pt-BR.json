@@ -53805,8 +53805,6 @@
     "xpack.securitySolution.artifactListPage.table.noItemsMessage": "Nenhum item encontrado",
     "xpack.securitySolution.artifactListPage.table.policyAssignmentAdditionalCountAriaLabel": "{count, plural, one {# more policy} other {# mais políticas}}",
     "xpack.securitySolution.artifactListPage.table.policyAssignmentAdditionalCountLabel": "+{count}",
-    "xpack.securitySolution.artifactListPage.table.policyAssignmentGlobalLabel": "Global",
-    "xpack.securitySolution.artifactListPage.table.policyAssignmentNoneLabel": "Nenhuma",
     "xpack.securitySolution.artifactListPage.viewFlyoutAriaLabel": "Detalhes do artefato",
     "xpack.securitySolution.artifactListPage.viewFlyoutDefinitionTitle": "Definição",
     "xpack.securitySolution.artifactListPage.viewFlyoutDescriptionTitle": "Descrição",

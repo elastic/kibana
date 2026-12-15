@@ -53543,8 +53543,6 @@
     "xpack.securitySolution.artifactListPage.table.noItemsMessage": "Aucun élément trouvé",
     "xpack.securitySolution.artifactListPage.table.policyAssignmentAdditionalCountAriaLabel": "{count, plural, one {# more policy} other {# politiques supplémentaires}}",
     "xpack.securitySolution.artifactListPage.table.policyAssignmentAdditionalCountLabel": "+{count}",
-    "xpack.securitySolution.artifactListPage.table.policyAssignmentGlobalLabel": "Global",
-    "xpack.securitySolution.artifactListPage.table.policyAssignmentNoneLabel": "Aucune",
     "xpack.securitySolution.artifactListPage.viewFlyoutAriaLabel": "Détails de l’artefact",
     "xpack.securitySolution.artifactListPage.viewFlyoutDefinitionTitle": "Définition",
     "xpack.securitySolution.artifactListPage.viewFlyoutDescriptionTitle": "Description",

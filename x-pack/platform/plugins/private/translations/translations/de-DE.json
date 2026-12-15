@@ -53668,8 +53668,6 @@
     "xpack.securitySolution.artifactListPage.table.noItemsMessage": "Keine Elemente gefunden",
     "xpack.securitySolution.artifactListPage.table.policyAssignmentAdditionalCountAriaLabel": "{count, plural, one {# more policy} other {# weitere Richtlinien}}",
     "xpack.securitySolution.artifactListPage.table.policyAssignmentAdditionalCountLabel": "über {count}",
-    "xpack.securitySolution.artifactListPage.table.policyAssignmentGlobalLabel": "Global",
-    "xpack.securitySolution.artifactListPage.table.policyAssignmentNoneLabel": "Keine",
     "xpack.securitySolution.artifactListPage.viewFlyoutAriaLabel": "Artefaktdetails",
     "xpack.securitySolution.artifactListPage.viewFlyoutDefinitionTitle": "Definition",
     "xpack.securitySolution.artifactListPage.viewFlyoutDescriptionTitle": "Beschreibung",
