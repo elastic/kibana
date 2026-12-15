@@ -146,7 +146,11 @@ const sessionSummaries = ({ serviceName, environment, indices }: FrustrationQuer
  * server's usage reads them. The range comes first so that Lens takes `@timestamp` as the time
  * field: the Lens API has no other way to set it for ES|QL, and without one the range isn't applied.
  */
-const applicationEvents = ({ serviceName, environment, indices }: FrustrationQueryParams): string =>
+export const applicationEvents = ({
+  serviceName,
+  environment,
+  indices,
+}: Pick<FrustrationQueryParams, 'serviceName' | 'environment' | 'indices'>): string =>
   `${NULLIFY_UNMAPPED_FIELDS}
 FROM ${indices.logs}
 | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend

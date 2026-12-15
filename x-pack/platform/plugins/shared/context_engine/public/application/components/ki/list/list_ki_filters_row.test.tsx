@@ -11,47 +11,21 @@ import { listKiTestAiIndex, renderListKiWithProviders } from './test_helpers';
 import { KnowledgeDocumentsPanel } from '../knowledge_documents_panel';
 import { LIST_KI_SEARCH_DEBOUNCE_MS } from './list_ki_search_box';
 
-const mockUseListKiGroups = jest.fn();
+const mockUseKiTypeCounts = jest.fn();
 
-// The "Other" groups (the call with `excludeTypes`) are not part of these tests.
-jest.mock('../../../hooks/use_list_ki_groups', () => ({
-  useListKiGroups: (args: { excludeTypes?: readonly string[] }) =>
-    args.excludeTypes !== undefined
-      ? {
-          groups: [],
-          total: 0,
-          totalOther: 0,
-          isLoading: true,
-          isFetching: false,
-          isPreviousData: false,
-          error: undefined,
-        }
-      : mockUseListKiGroups(args),
+jest.mock('../../../hooks/use_ki_type_counts', () => ({
+  useKiTypeCounts: (args: unknown) => mockUseKiTypeCounts(args),
 }));
 
 describe('ListKiFiltersRow', () => {
   beforeEach(() => {
-    mockUseListKiGroups.mockReturnValue({
-      groups: [
-        {
-          type: 'playbook',
-          count: 1,
-          kis: [
-            {
-              id: 'ki-1',
-              index: 'ai-index-idx-sample-ki',
-              type: 'playbook',
-              title: 'Refund playbook',
-            },
-          ],
-        },
-      ],
-      total: 1,
-      totalOther: 0,
+    mockUseKiTypeCounts.mockReturnValue({
+      data: { types: [{ type: 'fact.glossary', count: 1 }], truncated: false },
       isLoading: false,
       isFetching: false,
       isPreviousData: false,
-      error: undefined,
+      isError: false,
+      error: null,
     });
   });
 
@@ -59,13 +33,10 @@ describe('ListKiFiltersRow', () => {
     jest.clearAllMocks();
   });
 
-  it('renders search, status and sort, and no Type button (the tiles replace it)', () => {
+  it('renders search, status and sort, and no Type button (the tree replaces it)', () => {
     renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
 
-    expect(screen.getByTestId('contextListKiSearchBox')).toHaveAttribute(
-      'placeholder',
-      'Search by title or description'
-    );
+    expect(screen.getByTestId('contextListKiSearchBox')).toHaveAttribute('placeholder', 'Search');
     expect(screen.getByTestId('contextListKiStatusFilter')).toHaveValue('active');
     expect(screen.getByTestId('contextListKiSortSelect')).toHaveValue('updated');
     expect(screen.queryByTestId('contextListKiTypeFilters')).not.toBeInTheDocument();
@@ -78,25 +49,20 @@ describe('ListKiFiltersRow', () => {
     });
 
     expect(screen.getByTestId('contextListKiStatusFilter')).toHaveValue('expired');
-    expect(mockUseListKiGroups).toHaveBeenLastCalledWith(
+    expect(mockUseKiTypeCounts).toHaveBeenLastCalledWith(
       expect.objectContaining({ status: ['expired'] })
     );
   });
 
-  it('requests recently updated first by default and title order for Title A to Z', () => {
+  it('keeps the sort choice in the sort select', () => {
     renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
-    expect(mockUseListKiGroups).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: 'updated' })
-    );
+    expect(screen.getByTestId('contextListKiSortSelect')).toHaveValue('updated');
 
     fireEvent.change(screen.getByTestId('contextListKiSortSelect'), {
       target: { value: 'title' },
     });
 
     expect(screen.getByTestId('contextListKiSortSelect')).toHaveValue('title');
-    expect(mockUseListKiGroups).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: 'title' })
-    );
   });
 
   it('requests every status for All statuses', () => {
@@ -104,17 +70,17 @@ describe('ListKiFiltersRow', () => {
     fireEvent.change(screen.getByTestId('contextListKiStatusFilter'), {
       target: { value: 'all' },
     });
-    expect(mockUseListKiGroups).toHaveBeenLastCalledWith(
+    expect(mockUseKiTypeCounts).toHaveBeenLastCalledWith(
       expect.objectContaining({
         status: ['active', 'deleted', 'verification_failed', 'expired'],
       })
     );
   });
 
-  it('requests the 5 biggest types with 50 rows each, active KIs by default', () => {
+  it('counts every type of active documents by default, without a search', () => {
     renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
-    expect(mockUseListKiGroups).toHaveBeenLastCalledWith(
-      expect.objectContaining({ status: ['active'], maxGroups: 5, previewSize: 50 })
+    expect(mockUseKiTypeCounts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ aiIndexId: 'sample-ki', status: ['active'], query: undefined })
     );
   });
 
@@ -123,7 +89,7 @@ describe('ListKiFiltersRow', () => {
     const searchBox = screen.getByTestId('contextListKiSearchBox');
     fireEvent.change(searchBox, { target: { value: 'refund' } });
     fireEvent.keyDown(searchBox, { key: 'Enter', code: 'Enter' });
-    expect(mockUseListKiGroups).toHaveBeenLastCalledWith(
+    expect(mockUseKiTypeCounts).toHaveBeenLastCalledWith(
       expect.objectContaining({ query: 'refund' })
     );
   });
@@ -135,13 +101,13 @@ describe('ListKiFiltersRow', () => {
       fireEvent.change(screen.getByTestId('contextListKiSearchBox'), {
         target: { value: 'refund' },
       });
-      expect(mockUseListKiGroups).toHaveBeenLastCalledWith(
+      expect(mockUseKiTypeCounts).toHaveBeenLastCalledWith(
         expect.objectContaining({ query: undefined })
       );
       act(() => {
         jest.advanceTimersByTime(LIST_KI_SEARCH_DEBOUNCE_MS);
       });
-      expect(mockUseListKiGroups).toHaveBeenLastCalledWith(
+      expect(mockUseKiTypeCounts).toHaveBeenLastCalledWith(
         expect.objectContaining({ query: 'refund' })
       );
     } finally {

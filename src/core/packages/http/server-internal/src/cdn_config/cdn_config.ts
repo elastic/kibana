@@ -10,6 +10,12 @@
 import { URL, format } from 'node:url';
 import type { CspAdditionalConfig } from '../csp';
 
+/**
+ * Feature flag that decides whether the static assets are served from the configured CDN.
+ * It allows enabling the CDN only for the offerings and versions whose assets are published to the CDN.
+ */
+export const CDN_ENABLED_FEATURE_FLAG = 'core.http.cdn.enabled';
+
 export interface Input {
   url?: null | string;
 }

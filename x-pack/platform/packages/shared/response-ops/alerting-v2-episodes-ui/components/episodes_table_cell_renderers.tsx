@@ -222,7 +222,8 @@ export const EpisodeSuppressedCell = ({ row }: CellRendererProps) => {
 /**
  * Renders the reason (the source alert's, or the text rendered from the rule's reason template)
  * as inline text so the grid's line clamp truncates it; the full value is reachable through the
- * cell popover, the row height setting and the flyout.
+ * cell popover, the row height setting and the flyout. `dir="auto"` lets a reason that starts in a
+ * right-to-left script, or mixes it with Latin text, render in its own direction.
  */
 export const EpisodeReasonCell = ({ row }: CellRendererProps) => {
   const reason = row.flattened.reason;
@@ -231,7 +232,11 @@ export const EpisodeReasonCell = ({ row }: CellRendererProps) => {
     return <>{EMPTY_VALUE}</>;
   }
 
-  return <span data-test-subj="episodeReasonCell">{reason}</span>;
+  return (
+    <span data-test-subj="episodeReasonCell" dir="auto">
+      {reason}
+    </span>
+  );
 };
 
 export const EpisodeSeverityCell = ({ row }: CellRendererProps) => {

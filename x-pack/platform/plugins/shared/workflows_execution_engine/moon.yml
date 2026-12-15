@@ -23,6 +23,8 @@ dependsOn:
   - '@kbn/config-schema'
   - '@kbn/actions-plugin'
   - '@kbn/connector-specs'
+  - '@kbn/secrets'
+  - '@kbn/secrets-plugin'
   - '@kbn/workflows'
   - '@kbn/workflows-topics'
   - '@kbn/core-pubsub-server-mocks'
