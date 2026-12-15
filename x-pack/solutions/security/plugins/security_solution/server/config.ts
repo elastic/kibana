@@ -243,6 +243,17 @@ export const configSchema = schema.object({
        * share of the largest risk, as clustering stops once no label changes. 0 runs every pass.
        */
       riskTolerance: schema.number({ defaultValue: 0.001, min: 0, max: 1 }),
+      /**
+       * In the bounded mode, the memory the job leaves free in Kibana's container: a run that would
+       * pass it stops with the outcome `memory_limit`, in place of the container being killed.
+       */
+      memoryReserveMb: schema.number({ defaultValue: 256, min: 0, max: 65_536 }),
+      /**
+       * In the bounded mode, what the job is expected to hold per entity at its peak: a space whose
+       * entities would need more than the container has free is not read at all. Measured on the
+       * test graphs, of about 3 relationships an entity; a denser graph holds more.
+       */
+      estimatedBytesPerEntity: schema.number({ defaultValue: 250, min: 0, max: 100_000 }),
     }),
     assetCriticality: schema.object({
       csvUpload: schema.object({

@@ -106,15 +106,17 @@ export const toWholeGraphReader = (
 /**
  * The Entity Store's rows reader as a read of the graph for the passes: every entity in the
  * reader's order, with the relationships its arrays hold. The time spent waiting for a page is
- * told apart from the time the pass spends on its rows.
+ * told apart from the time the pass spends on its rows. `onPage` is called as each page arrives,
+ * for a caller that watches its memory as it reads.
  */
 export const toGraphScan =
-  (reader: EntityRowsReader): GraphScan =>
+  (reader: EntityRowsReader, onPage?: () => void): GraphScan =>
   async (idsOnly, row) => {
     let waitedMs = 0;
     let askedAt = performance.now();
     for await (const page of reader.rows(idsOnly)) {
       waitedMs += performance.now() - askedAt;
+      onPage?.();
       for (const { entityId, targetEntityIds, kinds } of page) {
         row(entityId, targetEntityIds, kinds);
       }

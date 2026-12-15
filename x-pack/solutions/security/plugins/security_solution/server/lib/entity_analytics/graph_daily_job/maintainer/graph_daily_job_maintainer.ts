@@ -17,7 +17,14 @@ import {
   readReachingGraph,
   sharedPasses,
 } from '@kbn/graph-algorithms';
-import type { DailyStep, SharedPassesStep } from '@kbn/graph-algorithms';
+import type {
+  CrownJewelResults,
+  DailyStep,
+  EventLoopBudget,
+  SharedPassesResult,
+  SharedPassesStep,
+  WholeGraph,
+} from '@kbn/graph-algorithms';
 import {
   GRAPH_DAILY_JOB_MODE_SETTING,
   type GraphDailyJobMode,
@@ -30,14 +37,20 @@ import {
 } from '../../blast_radius/maintainer/blast_radius_maintainer';
 import { listCrownJewels } from '../../blast_radius/crown_jewels';
 import { WALKED_KINDS } from '../../blast_radius/walked_kinds';
+import { GraphJobMemoryError, memoryGuard, type MemoryGuard } from '../memory_guard';
 import { newGraphReadStats, toGraphScan, toWholeGraphReader } from '../read_whole_graph';
 import { startRunRecord, type Algorithm, type RunRecord } from '../run_record';
 import {
+  crownJewelSummary,
   resultsOfWholeGraph,
   runDocument,
+  wholeGraphSummary,
+  writeCrownJewelResults,
   writeDailyResults,
   writeRunDocument,
+  writeWholeGraphResults,
   type GraphJobResults,
+  type WriteContext,
 } from '../write_daily_results';
 
 export type GraphDailyJobConfig = ConfigType['entityAnalytics']['graphDailyJob'];
@@ -46,6 +59,13 @@ type MaintainerContext = Parameters<MaintainerRun>[0];
 type MaintainerState = Awaited<ReturnType<MaintainerRun>>;
 type Counts = Readonly<Record<string, number>>;
 type RunResult = { readonly outcome: string } & Readonly<Record<string, number | string>>;
+type Run = Readonly<{ runId: string; timestamp: string }>;
+
+/** How a run ended: what the task keeps of it, and the seconds an algorithm timed for itself. */
+interface Ended {
+  readonly lastRun: RunResult;
+  readonly reportedSeconds?: Partial<Record<Algorithm, number>>;
+}
 
 /** What a run computed, before anything is written; or why it computed nothing. */
 type Computed =
@@ -69,7 +89,27 @@ interface JobContext {
   readonly sampleMemory: () => void;
   /** The run's measurements, unless the logger is set above info. */
   readonly record?: RunRecord;
+  /**
+   * Stops the run, with a `GraphJobMemoryError`, once Kibana's container is nearly full. Only the
+   * bounded mode has one, and only inside a container with a memory limit.
+   */
+  readonly guard?: MemoryGuard;
 }
+
+/** What the walk back from the crown jewels read and A2, A3 and A7 found on it; or why not. */
+type CrownJewelPart =
+  | {
+      readonly outcome: 'completed';
+      readonly graph: WholeGraph;
+      readonly crownJewels: CrownJewelResults;
+      readonly counts: Counts;
+    }
+  | { readonly outcome: 'cap' | 'no_crown_jewels'; readonly counts: Counts };
+
+/** What the passes over every entity found; or the counts of a space past a cap. */
+type WholeGraphPart =
+  | { readonly outcome: 'completed'; readonly whole: SharedPassesResult; readonly counts: Counts }
+  | { readonly outcome: 'cap'; readonly counts: Counts };
 
 /** The run document's names for the job's steps. */
 const STEP_FIELDS: Readonly<Record<DailyStep, string>> = {
@@ -106,6 +146,12 @@ const PASS_JOB_ALGORITHMS: Readonly<
   components: ['A8'],
 };
 
+/** A bulk request of the bounded mode's writes: a fifth of the client's own, two at a time. */
+const BOUNDED_FLUSH_BYTES = 1_000_000;
+const BOUNDED_WRITES_IN_FLIGHT = 2;
+
+const MB = 1024 * 1024;
+const megabytes = (bytes: number): number => Math.round(bytes / MB);
 const round = (seconds: number): number => Math.round(seconds * 1000) / 1000;
 const secondsSince = (from: number): number => (performance.now() - from) / 1000;
 
@@ -208,25 +254,39 @@ const computeInMemory = async ({
   };
 };
 
+/** The budget, with a look at the container's memory each time the event loop is given a turn. */
+const guarded = (
+  budget: EventLoopBudget,
+  guard: MemoryGuard | undefined,
+  where: string
+): EventLoopBudget =>
+  guard
+    ? {
+        spent: budget.spent,
+        yield: async () => {
+          await budget.yield();
+          guard.check(where);
+        },
+      }
+    : budget;
+
 /**
- * The graph left in Elasticsearch. A2, A3 and A7 run on what a walk back from the crown jewels
- * reads hop by hop, from the edges index or the arrays as the space's setting says. A4, A5, A6 and
- * A8 read every entity's relationship arrays again on each pass: they need each entity's
- * relationships together and the entities in the same order every time, which the arrays give and
- * the edges index doesn't.
+ * A2, A3 and A7 with the graph left in Elasticsearch: they run on what a walk back from the crown
+ * jewels reads hop by hop, from the edges index or the arrays as the space's setting says.
  */
-const computeInPasses = async ({
-  config,
-  maintainer: { signal, logger, crudClient, relationshipsClient },
-  relationshipsFormat,
-  runId,
-  sampleMemory,
-  record,
-}: JobContext): Promise<Computed> => {
-  const { requestsInFlight, maxEntities, maxRelationshipsRead, fixes, passes, riskTolerance } =
-    config;
-  const budget = eventLoopBudget(signal);
-  const seconds: Record<string, number> = {};
+const crownJewelPart = async (
+  {
+    config,
+    maintainer: { signal, logger, crudClient, relationshipsClient },
+    relationshipsFormat,
+    runId,
+    sampleMemory,
+    record,
+    guard,
+  }: JobContext,
+  seconds: Record<string, number>
+): Promise<CrownJewelPart> => {
+  const { requestsInFlight, maxRelationshipsRead, fixes } = config;
 
   const crownJewelIds = await listCrownJewels(crudClient);
   record?.endStep('crownJewels', {
@@ -237,7 +297,7 @@ const computeInPasses = async ({
   record?.endPhase('crownJewels');
   if (crownJewelIds.length === 0) return { outcome: 'no_crown_jewels', counts: {} };
 
-  let at = performance.now();
+  const at = performance.now();
   const walk = await relationshipsClient.withReader(
     {
       format: relationshipsFormat,
@@ -250,22 +310,25 @@ const computeInPasses = async ({
       readReachingGraph(toEdgeReader(reader), crownJewelIds, {
         maxEdgesRead: maxRelationshipsRead,
         signal,
-        onHop: record?.hop,
+        onHop: (hop) => {
+          record?.hop(hop);
+          guard?.check(`hop ${hop.hop} of the walk`);
+        },
       })
   );
   seconds.walk = round(secondsSince(at));
   sampleMemory();
-  const walkCounts = {
+  const counts = {
     crownJewels: crownJewelIds.length,
     walkHops: walk.hops,
     walkRelationshipsRead: walk.edgesRead,
   };
-  record?.endStep('walk', { kind: 'read', algorithms: CROWN_JEWEL_ALGORITHMS, counts: walkCounts });
+  record?.endStep('walk', { kind: 'read', algorithms: CROWN_JEWEL_ALGORITHMS, counts });
   record?.endPhase('walk');
-  if (walk.outcome === 'cap') return { outcome: 'cap', counts: walkCounts };
+  if (walk.outcome === 'cap') return { outcome: 'cap', counts };
 
   const crownJewels = await crownJewelJob(walk.graph, undefined, {
-    budget,
+    budget: guarded(eventLoopBudget(signal), guard, 'the crown jewel walks and the fixes'),
     picks: fixes,
     onStep: (step, stepSeconds) => {
       seconds[STEP_FIELDS[step]] = round(stepSeconds);
@@ -277,8 +340,27 @@ const computeInPasses = async ({
     tick: record?.sample,
   });
   record?.endPhase('compute');
+  return { outcome: 'completed', graph: walk.graph, crownJewels, counts };
+};
 
-  at = performance.now();
+/**
+ * A4, A5, A6 and A8 with the graph left in Elasticsearch: they read every entity's relationship
+ * arrays again on each pass. They need each entity's relationships together and the entities in
+ * the same order every time, which the arrays give and the edges index doesn't.
+ */
+const wholeGraphPart = async (
+  {
+    config,
+    maintainer: { signal, logger, relationshipsClient },
+    runId,
+    sampleMemory,
+    record,
+    guard,
+  }: JobContext,
+  seconds: Record<string, number>
+): Promise<WholeGraphPart> => {
+  const { requestsInFlight, maxEntities, maxRelationshipsRead, passes, riskTolerance } = config;
+  const at = performance.now();
   let entities = 0;
   let whole;
   try {
@@ -294,12 +376,12 @@ const computeInPasses = async ({
         });
         if (entities > maxEntities) return undefined;
         return sharedPasses(
-          toGraphScan(rows),
+          toGraphScan(rows, guard && (() => guard.check('a pass over the graph'))),
           { riskPasses: passes, riskTolerance, clusterPasses: passes },
           {
             capacity: entities,
             maxLinks: maxRelationshipsRead,
-            budget,
+            budget: guarded(eventLoopBudget(signal), guard, 'a pass over the graph'),
             onStep: ({ step, seconds: stepSeconds, readSeconds, links = 0, ...pass }) => {
               sampleMemory();
               logger.debug(
@@ -319,47 +401,274 @@ const computeInPasses = async ({
     );
   } catch (error) {
     if (!(error instanceof LinksPastCap)) throw error;
-    return {
-      outcome: 'cap',
-      counts: { ...walkCounts, entities, relationshipsRead: error.linksRead },
-    };
+    return { outcome: 'cap', counts: { entities, relationshipsRead: error.linksRead } };
   }
   record?.endPhase('passes');
-  if (!whole) return { outcome: 'cap', counts: { ...walkCounts, entities } };
+  if (!whole) return { outcome: 'cap', counts: { entities } };
   seconds.passes = round(secondsSince(at));
+  return {
+    outcome: 'completed',
+    whole,
+    counts: {
+      entities: whole.nodes.size,
+      relationships: whole.links,
+      relationshipsDropped: whole.linksDropped,
+      relationshipReads: whole.linkPasses,
+    },
+  };
+};
 
+/** The graph left in Elasticsearch: the crown jewels' part, then the passes, all kept to the write. */
+const computeInPasses = async (context: JobContext): Promise<Computed> => {
+  const seconds: Record<string, number> = {};
+  const reaching = await crownJewelPart(context, seconds);
+  if (reaching.outcome !== 'completed') return reaching;
+  const passes = await wholeGraphPart(context, seconds);
+  const counts = { ...reaching.counts, ...passes.counts };
+  if (passes.outcome !== 'completed') return { outcome: 'cap', counts };
+  const { whole } = passes;
   return {
     outcome: 'completed',
     results: {
       entities: whole.nodes,
-      crownJewelGraph: walk.graph,
-      crownJewels,
+      crownJewelGraph: reaching.graph,
+      crownJewels: reaching.crownJewels,
       risk: whole.risk,
       riskPasses: whole.riskPasses,
       cluster: whole.cluster,
       peerGroup: whole.peerGroup,
       component: whole.component,
     },
-    counts: {
-      ...walkCounts,
-      entities: whole.nodes.size,
-      relationships: whole.links,
-      relationshipsDropped: whole.linksDropped,
-      relationshipReads: whole.linkPasses,
-    },
+    counts,
     seconds,
     passes: whole.steps,
+  };
+};
+
+/** What a run needs beyond its job to write and to end: the modes share it. */
+interface RunContext extends JobContext {
+  readonly mode: GraphDailyJobMode;
+  readonly run: Run;
+  readonly write: WriteContext;
+  readonly startedAt: number;
+  readonly rssPeakBytes: () => number;
+}
+
+/** The choke points are counted inside the fixes' first round: their own time, per crown jewel. */
+const chokePointsSeconds = ({
+  chokePoints,
+}: CrownJewelResults): Partial<Record<Algorithm, number>> | undefined =>
+  chokePoints && { A3: chokePoints.reduce((ms, row) => ms + row.ms, 0) / 1000 };
+
+/** The passes and memory modes: the job computes everything, then every result is written once. */
+const runThenWrite = async (context: RunContext): Promise<Ended> => {
+  const { config, mode, run, write, record, relationshipsFormat, sampleMemory } = context;
+  const computed = await (mode === 'memory' ? computeInMemory(context) : computeInPasses(context));
+  if (computed.outcome !== 'completed') {
+    return { lastRun: { outcome: computed.outcome, ...computed.counts } };
+  }
+  const { results, counts, seconds, passes } = computed;
+  const computedAt = performance.now();
+
+  const written = await writeDailyResults(
+    write,
+    results,
+    run,
+    record && ((step) => record.endStep(step, { kind: 'write' }))
+  );
+  sampleMemory();
+  const writeSeconds = secondsSince(computedAt);
+
+  await writeRunDocument(write, {
+    ...runDocument(results, run),
+    outcome: 'completed',
+    mode,
+    relationships_format: relationshipsFormat,
+    counts,
+    kinds: results.crownJewelGraph.kinds,
+    seconds: {
+      ...seconds,
+      write: round(writeSeconds),
+      total: round(secondsSince(context.startedAt)),
+    },
+    ...(passes && { passes }),
+    memory: { rss_peak_bytes: context.rssPeakBytes() },
+    settings: config,
+  });
+  record?.endStep('writeSummaries', { kind: 'write' });
+  record?.endPhase('writeBack');
+  return {
+    lastRun: {
+      outcome: 'completed',
+      ...counts,
+      entitiesReaching: results.crownJewels.reach.nodesWithRecords(),
+      entitiesWritten: written.entitiesWritten,
+      entitiesCleared: written.entitiesCleared,
+    },
+    reportedSeconds: chokePointsSeconds(results.crownJewels),
+  };
+};
+
+/**
+ * The crown jewels' part of a bounded run: the walk, A2, A3 and A7, and their results written. It
+ * returns only what the rest of the run needs, so the graph the walk read and each entity's hops
+ * to each crown jewel are freed before the passes begin.
+ */
+const writtenCrownJewelPart = async (context: RunContext, seconds: Record<string, number>) => {
+  const { run, write, record, sampleMemory } = context;
+  const part = await crownJewelPart(context, seconds);
+  if (part.outcome !== 'completed') return part;
+  const results = { crownJewelGraph: part.graph, crownJewels: part.crownJewels };
+
+  const at = performance.now();
+  const { entitiesWritten, written } = await writeCrownJewelResults(write, results, run);
+  sampleMemory();
+  const writeSeconds = round(secondsSince(at));
+  record?.endStep('writeCrownJewels', {
+    kind: 'write',
+    algorithms: CROWN_JEWEL_ALGORITHMS,
+    counts: { entitiesWritten },
+  });
+  record?.endPhase('writeCrownJewels');
+  return {
+    outcome: 'completed' as const,
+    counts: part.counts,
+    writeSeconds,
+    summary: crownJewelSummary(results),
+    kinds: part.graph.kinds,
+    written,
+    entitiesReaching: part.crownJewels.reach.nodesWithRecords(),
+    reportedSeconds: chokePointsSeconds(part.crownJewels),
+  };
+};
+
+/**
+ * The bounded mode: the graph left in Elasticsearch as in the passes mode, with the same results,
+ * and less held in Kibana at any moment. Before it reads anything it counts the space's entities
+ * and ends there if the job's estimate for that many doesn't fit in what Kibana's container has
+ * left. It writes the crown jewels' results as soon as it has them and frees them, writes in
+ * smaller requests, and watches the container as it goes, ending the run itself before the
+ * container is killed.
+ */
+const runBounded = async (context: RunContext): Promise<Ended> => {
+  const { config, mode, run, record, guard, relationshipsFormat, sampleMemory } = context;
+  const { signal, relationshipsClient } = context.maintainer;
+  const { requestsInFlight, maxEntities, estimatedBytesPerEntity } = config;
+  const seconds: Record<string, number> = {};
+
+  const entities = await relationshipsClient.withEntityRowsReader(
+    { kinds: WALKED_KINDS, requestsInFlight, signal, onSearch: record?.search },
+    (rows) => rows.countEntities()
+  );
+  const estimatedBytes = entities * estimatedBytesPerEntity;
+  const fits = guard?.fits(estimatedBytes) ?? true;
+  record?.endStep('estimateMemory', {
+    kind: 'read',
+    counts: {
+      entities,
+      estimatedMB: megabytes(estimatedBytes),
+      ...(guard && {
+        availableMB: megabytes(guard.availableBytes()),
+        containerLimitMB: megabytes(guard.limitBytes),
+      }),
+    },
+  });
+  record?.endPhase('estimate');
+  if (entities > maxEntities) return { lastRun: { outcome: 'cap', entities } };
+  if (guard && !fits) {
+    return {
+      lastRun: {
+        outcome: 'memory_limit',
+        where: 'the estimate, before anything was read',
+        entities,
+        estimatedMB: megabytes(estimatedBytes),
+        availableMB: megabytes(guard.availableBytes()),
+        containerLimitMB: megabytes(guard.limitBytes),
+      },
+    };
+  }
+
+  const write: WriteContext = {
+    ...context.write,
+    requestsInFlight: Math.min(requestsInFlight, BOUNDED_WRITES_IN_FLIGHT),
+    flushBytes: BOUNDED_FLUSH_BYTES,
+    onProgress: () => {
+      record?.sample();
+      guard?.check('the write');
+    },
+  };
+  const bounded = { ...context, write };
+
+  const reaching = await writtenCrownJewelPart(bounded, seconds);
+  if (reaching.outcome !== 'completed') {
+    return { lastRun: { outcome: reaching.outcome, ...reaching.counts } };
+  }
+  const passes = await wholeGraphPart(bounded, seconds);
+  const counts = { ...reaching.counts, ...passes.counts };
+  if (passes.outcome !== 'completed') return { lastRun: { outcome: 'cap', ...counts } };
+  const { whole } = passes;
+  const results = {
+    entities: whole.nodes,
+    risk: whole.risk,
+    riskPasses: whole.riskPasses,
+    cluster: whole.cluster,
+    peerGroup: whole.peerGroup,
+    component: whole.component,
+  };
+
+  const at = performance.now();
+  const written = await writeWholeGraphResults(
+    write,
+    results,
+    reaching.written,
+    run,
+    record && ((step) => record.endStep(step, { kind: 'write' }))
+  );
+  sampleMemory();
+  const writeSeconds = {
+    write_crown_jewels: reaching.writeSeconds,
+    write: round(reaching.writeSeconds + secondsSince(at)),
+  };
+
+  await writeRunDocument(write, {
+    '@timestamp': run.timestamp,
+    calculation_run_id: run.runId,
+    ...reaching.summary,
+    ...wholeGraphSummary(results),
+    outcome: 'completed',
+    mode,
+    relationships_format: relationshipsFormat,
+    counts,
+    kinds: reaching.kinds,
+    seconds: { ...seconds, ...writeSeconds, total: round(secondsSince(context.startedAt)) },
+    passes: whole.steps,
+    memory: { rss_peak_bytes: context.rssPeakBytes() },
+    settings: config,
+  });
+  record?.endStep('writeSummaries', { kind: 'write' });
+  record?.endPhase('writeBack');
+  return {
+    lastRun: {
+      outcome: 'completed',
+      ...counts,
+      entitiesReaching: reaching.entitiesReaching,
+      entitiesWritten: written.entitiesWritten,
+      entitiesCleared: written.entitiesCleared,
+    },
+    reportedSeconds: reaching.reportedSeconds,
   };
 };
 
 /**
  * The graph daily job: A2 to A8 on the space's graph (the walks back from every crown jewel, their
  * choke points, the fixes that cut the most attack paths, risk propagation, clustering, peer
- * groups and connected components), every result written once. The space's mode setting says
- * whether the graph is left in Elasticsearch and read pass by pass, or read whole into memory, so
- * one task serves a Kibana shared with other work and a Kibana kept for this job. Either way, a
- * space with more entities than maxEntities, or a read of more than maxRelationshipsRead
- * relationships, computes and writes nothing.
+ * groups and connected components). The space's mode setting says whether the graph is left in
+ * Elasticsearch and read pass by pass, or read whole into memory, so one task serves a Kibana
+ * shared with other work and a Kibana kept for this job. Either way, a space with more entities
+ * than maxEntities, or a read of more than maxRelationshipsRead relationships, computes nothing.
+ * The passes and memory modes write every result once, at the end; the bounded mode leaves the
+ * graph in Elasticsearch too, writes the crown jewels' results as soon as it has them, and ends a
+ * run itself, with the outcome `memory_limit`, before Kibana's container runs out of memory.
  */
 export const createGraphDailyJobMaintainer =
   (config: GraphDailyJobConfig, getStartServices: StartServicesAccessor): MaintainerRun =>
@@ -408,60 +717,36 @@ export const createGraphDailyJobMaintainer =
     };
 
     try {
-      const context = {
+      const context: RunContext = {
         config,
         maintainer,
         relationshipsFormat,
         runId: run.runId,
         sampleMemory,
         record,
-      };
-      const computed = await (mode === 'memory'
-        ? computeInMemory(context)
-        : computeInPasses(context));
-      if (computed.outcome !== 'completed') {
-        return finish({ outcome: computed.outcome, ...computed.counts });
-      }
-      const { results, counts, seconds, passes } = computed;
-      const computedAt = performance.now();
-
-      const write = { esClient, namespace, requestsInFlight, signal };
-      const written = await writeDailyResults(
-        write,
-        results,
-        run,
-        record && ((step) => record.endStep(step, { kind: 'write' }))
-      );
-      sampleMemory();
-      const writeSeconds = secondsSince(computedAt);
-
-      await writeRunDocument(write, {
-        ...runDocument(results, run),
-        outcome: 'completed',
+        // Only the bounded mode stops itself: the other two run as they always have.
+        guard: mode === 'bounded' ? memoryGuard(config.memoryReserveMb * MB) : undefined,
         mode,
-        relationships_format: relationshipsFormat,
-        counts,
-        kinds: results.crownJewelGraph.kinds,
-        seconds: { ...seconds, write: round(writeSeconds), total: round(secondsSince(startedAt)) },
-        ...(passes && { passes }),
-        memory: { rss_peak_bytes: rssPeakBytes },
-        settings: config,
-      });
-      record?.endStep('writeSummaries', { kind: 'write' });
-      record?.endPhase('writeBack');
-      // The choke points are counted inside the fixes' first round: their own time, per crown jewel.
-      const chokePointsMs = results.crownJewels.chokePoints?.reduce((ms, row) => ms + row.ms, 0);
-      return finish(
-        {
-          outcome: 'completed',
-          ...counts,
-          entitiesReaching: results.crownJewels.reach.nodesWithRecords(),
-          entitiesWritten: written.entitiesWritten,
-          entitiesCleared: written.entitiesCleared,
-        },
-        chokePointsMs === undefined ? undefined : { A3: chokePointsMs / 1000 }
-      );
+        run,
+        write: { esClient, namespace, requestsInFlight, signal },
+        startedAt,
+        rssPeakBytes: () => rssPeakBytes,
+      };
+      const { lastRun, reportedSeconds } = await (mode === 'bounded'
+        ? runBounded(context)
+        : runThenWrite(context));
+      return finish(lastRun, reportedSeconds);
     } catch (error) {
+      if (error instanceof GraphJobMemoryError) {
+        // Ended, not failed: Task Manager would start a failed run again, into the same wall.
+        logger.warn(`Graph daily job run ${run.runId} stopped itself: ${error.message}`);
+        return finish({
+          outcome: 'memory_limit',
+          where: error.where,
+          availableMB: megabytes(error.availableBytes),
+          containerLimitMB: megabytes(error.limitBytes),
+        });
+      }
       logger.error(`Graph daily job run ${run.runId} failed: ${error.message}`);
       record?.finish({ outcome: 'failed', error: error.message });
       throw error;

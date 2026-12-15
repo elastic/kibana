@@ -14,7 +14,7 @@ ECCTL_LOGS=$(mktemp --suffix ".json")
 
 # PleXus proof of concept: the Kibana size under test. The graph daily job is run in each of 8192,
 # 4096, 2048 and 1024 in turn; an update applies this size to a deployment that already exists.
-KIBANA_MEMORY_SIZE=${KIBANA_MEMORY_SIZE:-4096}
+KIBANA_MEMORY_SIZE=${KIBANA_MEMORY_SIZE:-2048}
 case "$KIBANA_MEMORY_SIZE" in
   1024|2048|4096|8192)
     echo "--- Kibana node memory size: ${KIBANA_MEMORY_SIZE}MB"

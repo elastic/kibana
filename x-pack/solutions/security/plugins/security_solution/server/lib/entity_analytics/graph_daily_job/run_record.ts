@@ -22,8 +22,9 @@ import type { WalkHop } from '@kbn/graph-algorithms';
 //   "hop: {…}"     each hop of the walk back from the crown jewels as it ends, with its searches'
 //                  took against their round trip in Kibana;
 //   "step: {…}"    each step as it ends, with its seconds, CPU, event loop utilisation, garbage
-//                  collection pauses, peak memory and searches, and the algorithms (A2 to A8) it
-//                  serves, so a run that dies shows where it ended and what it held;
+//                  collection pauses, peak memory, what Kibana's container had left and searches,
+//                  and the algorithms (A2 to A8) it serves, so a run that dies shows where it
+//                  ended and what it held;
 //   "phase: {…}"   the same for each phase, with its seconds split into read, processing and write;
 //   "record: {…}"  at the end: every phase with its share of the run, the read, processing and write
 //                  shares, the write steps, the steps, the same by algorithm, and the run's memory.
@@ -34,10 +35,21 @@ import type { WalkHop } from '@kbn/graph-algorithms';
 // Removing it means deleting this file and its calls in the maintainer and the write.
 
 /** The run's phases, in the order a run goes through the ones its mode has. */
-export type RunPhase = 'crownJewels' | 'walk' | 'read' | 'compute' | 'passes' | 'writeBack';
+export type RunPhase =
+  | 'estimate'
+  | 'crownJewels'
+  | 'walk'
+  | 'read'
+  | 'compute'
+  | 'writeCrownJewels'
+  | 'passes'
+  | 'writeBack';
 
-/** The steps of the write: every entity's document, the run's own document, and what an older run left. */
-export type WriteStep = 'writeDetails' | 'writeSummaries' | 'clearOlderRuns';
+/**
+ * The steps of the write: every entity's document, the run's own document, and what an older run
+ * left. The bounded mode writes the crown jewels' results first, in a step of their own.
+ */
+export type WriteStep = 'writeCrownJewels' | 'writeDetails' | 'writeSummaries' | 'clearOlderRuns';
 
 export type StepKind = 'read' | 'processing' | 'write';
 
@@ -279,12 +291,19 @@ export const startRunRecord = ({
   const sampler = setInterval(sample, SAMPLE_INTERVAL_MS);
   sampler.unref();
 
+  // What the container holding Kibana allows, and has left: it is the container that is killed
+  // when a job holds too much, every process in it counted. 0 where there is no limit.
+  const containerLimit = process.constrainedMemory();
+  let leastAvailable = process.availableMemory();
   const memoryNow = () => {
     const { rss, heapUsed, arrayBuffers } = process.memoryUsage();
+    const available = process.availableMemory();
+    leastAvailable = Math.min(leastAvailable, available);
     return {
       rssMB: megabytes(rss),
       heapMB: megabytes(heapUsed),
       arrayBuffersMB: megabytes(arrayBuffers),
+      availableMB: megabytes(available),
     };
   };
   const timesOf = (start: Mark, end: Mark) => {
@@ -459,6 +478,9 @@ export const startRunRecord = ({
           // maxRSS is in kilobytes, and covers the process's whole life.
           processMaxRssMB: Math.round(process.resourceUsage().maxRSS / 1024),
           heapLimitMB: megabytes(v8.getHeapStatistics().heap_size_limit),
+          containerLimitMB: megabytes(containerLimit),
+          // The least seen at a hop's or a step's end, not between them.
+          leastAvailableMB: megabytes(leastAvailable),
         },
         gc: usageOf(run).gc,
         eventLoopDelay: {

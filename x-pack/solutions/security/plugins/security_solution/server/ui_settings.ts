@@ -418,7 +418,7 @@ export const initUiSettings = (
           'xpack.securitySolution.uiSettings.graphDailyJobModeDescription',
           {
             defaultMessage:
-              'How the graph daily job reads the graph in this space: left in Elasticsearch and read again on every pass, which keeps Kibana memory low, or read once into Kibana memory, which is faster and needs a Kibana sized for the graph. Takes effect from the next run.',
+              'How the graph daily job reads the graph in this space: left in Elasticsearch and read again on every pass, which keeps Kibana memory low; the same with the least held in Kibana at a time, which costs Elasticsearch more; or read once into Kibana memory, which is faster and needs a Kibana sized for the graph. Takes effect from the next run.',
           }
         ),
         type: 'select',
@@ -431,8 +431,15 @@ export const initUiSettings = (
           memory: i18n.translate('xpack.securitySolution.uiSettings.graphDailyJobModeMemory', {
             defaultMessage: 'Graph held in Kibana memory',
           }),
+          bounded: i18n.translate('xpack.securitySolution.uiSettings.graphDailyJobModeBounded', {
+            defaultMessage: 'Graph left in Elasticsearch, least held in Kibana',
+          }),
         },
-        schema: schema.oneOf([schema.literal('passes'), schema.literal('memory')]),
+        schema: schema.oneOf([
+          schema.literal('passes'),
+          schema.literal('memory'),
+          schema.literal('bounded'),
+        ]),
         category: [APP_ID],
         requiresPageReload: false,
         solutionViews: ['classic', 'security'],

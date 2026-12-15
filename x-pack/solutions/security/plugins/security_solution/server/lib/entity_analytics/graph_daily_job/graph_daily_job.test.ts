@@ -22,9 +22,13 @@ import {
 import type { DailyResults, EdgeReader, WholeGraph } from '@kbn/graph-algorithms';
 import { newGraphReadStats, toGraphScan, toWholeGraphReader } from './read_whole_graph';
 import {
+  crownJewelDocuments,
+  crownJewelSummary,
   entityDocuments,
   resultsOfWholeGraph,
   runDocument,
+  wholeGraphDocuments,
+  wholeGraphSummary,
   type GraphJobResults,
 } from './write_daily_results';
 
@@ -67,6 +71,7 @@ const readerOf = (
 });
 
 const RUN = { runId: 'run-1', timestamp: '2026-12-10T00:00:00.000Z' };
+const RUN_FIELDS = { '@timestamp': RUN.timestamp, calculation_run_id: RUN.runId };
 
 const runJob = async (): Promise<{ graph: WholeGraph; results: DailyResults }> => {
   const read = await readGraph(toWholeGraphReader(readerOf(), newGraphReadStats()));
@@ -325,5 +330,37 @@ describe('the graph left in Elasticsearch', () => {
     expect(passRun.components).toBe(memoryRun.components);
     expect(passRun.risk.entities).toBe(memoryRun.risk.entities);
     expect(passRun.risk.passes).toBe(memoryRun.risk.passes);
+  });
+
+  it('writes the same documents in two parts as in one', async () => {
+    const results = await runInPasses();
+    // The first part's documents, then the second's added to them or, for an entity with none, new.
+    const inTwoParts = new Map<string, Record<string, unknown>>();
+    for (const document of crownJewelDocuments(results, RUN)) {
+      inTwoParts.set(document.entity.id, document);
+    }
+    // alice, bob, their group, its server and carol: a crown jewel has no hops to itself.
+    expect([...inTwoParts.keys()].sort()).toEqual([
+      'group:admins',
+      'host:server',
+      'user:alice',
+      'user:bob',
+      'user:carol',
+    ]);
+    for (const document of wholeGraphDocuments(results, RUN)) {
+      const first = inTwoParts.get(document.entity.id) as { graph: object } | undefined;
+      inTwoParts.set(document.entity.id, {
+        ...document,
+        graph: { ...first?.graph, ...document.graph },
+      });
+    }
+
+    const inOne = [...entityDocuments(results, RUN)];
+    expect(inOne).toHaveLength(9);
+    expect([...inTwoParts.values()]).toHaveLength(9);
+    for (const document of inOne) expect(inTwoParts.get(document.entity.id)).toEqual(document);
+    expect({ ...RUN_FIELDS, ...crownJewelSummary(results), ...wholeGraphSummary(results) }).toEqual(
+      runDocument(results, RUN)
+    );
   });
 });

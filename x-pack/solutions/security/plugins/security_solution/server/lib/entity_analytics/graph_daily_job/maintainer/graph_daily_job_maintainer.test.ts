@@ -62,6 +62,8 @@ const CONFIG = {
   fixes: 2,
   passes: 20,
   riskTolerance: 0.001,
+  memoryReserveMb: 256,
+  estimatedBytesPerEntity: 250,
 } as GraphDailyJobConfig;
 
 type Search = NonNullable<GraphReaderOptions['onSearch']>;
@@ -134,11 +136,25 @@ const setup = ({ mode, info }: { mode: GraphDailyJobMode; info: boolean }) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   esClient.indices.exists.mockResolvedValue(false);
   esClient.deleteByQuery.mockResolvedValue({ deleted: 0 });
+  /** The entity documents as Elasticsearch would hold them: an update adds to a document's fields. */
+  const documents = new Map<string, EntityDocument>();
   const bulk = jest.fn(({ datasource, onDocument }) => {
     const written = (async () => {
       let successful = 0;
-      for await (const document of datasource) {
-        onDocument(document);
+      for await (const document of datasource as AsyncIterable<EntityDocument>) {
+        const action = onDocument(document);
+        if (Array.isArray(action)) {
+          const [{ update }, options] = action;
+          expect(options).toEqual({ doc_as_upsert: true });
+          const held = documents.get(update._id);
+          documents.set(update._id, {
+            ...held,
+            ...document,
+            graph: { ...held?.graph, ...document.graph },
+          });
+        } else {
+          documents.set(action.index._id, document);
+        }
         successful++;
       }
       return { successful, failed: 0 };
@@ -164,7 +180,31 @@ const setup = ({ mode, info }: { mode: GraphDailyJobMode; info: boolean }) => {
       .map(([message]) => String(message).replace(PREFIX, ''))
       .filter((message) => message.startsWith(`${name}: `))
       .map((message) => JSON.parse(message.slice(name.length + 2)));
-  return { run: () => run(context), lines, logger, esClient, bulk };
+  return { run: () => run(context), lines, logger, esClient, bulk, documents };
+};
+
+interface EntityDocument {
+  '@timestamp': string;
+  entity: { id: string };
+  calculation_run_id: string;
+  graph: Record<string, unknown>;
+}
+
+/** The run document a run wrote. */
+const runDocumentOf = ({ esClient }: ReturnType<typeof setup>) => {
+  const [{ document }] = esClient.index.mock.calls[0] as unknown as [
+    { document: Record<string, unknown> },
+  ];
+  return document;
+};
+
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+
+/** Kibana in a container of 2 GB that has `available()` bytes left each time it is asked. */
+const inContainer = (available: () => number) => {
+  jest.spyOn(process, 'constrainedMemory').mockReturnValue(2 * GB);
+  jest.spyOn(process, 'availableMemory').mockImplementation(available);
 };
 
 const names = (entries: Array<{ name: string }>) => entries.map(({ name }) => name);
@@ -172,6 +212,8 @@ const WRITE_STEPS = ['writeDetails', 'clearOlderRuns', 'writeSummaries'];
 const ALL = ['A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8'];
 
 describe('the graph daily job maintainer', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it('measures nothing and logs no record when the logger is set above info', async () => {
     const { run, lines, bulk } = setup({ mode: 'memory', info: false });
 
@@ -361,6 +403,180 @@ describe('the graph daily job maintainer', () => {
     });
     expect(stable(documentOf(measured))).toEqual(stable(documentOf(quiet)));
     expect(Object.keys(documentOf(measured)).sort()).toEqual(Object.keys(documentOf(quiet)).sort());
+  });
+
+  describe('in the bounded mode', () => {
+    /** What a run left, with what differs from run to run taken out. */
+    const leftBy = (ran: ReturnType<typeof setup>) => {
+      const {
+        '@timestamp': at,
+        calculation_run_id: runId,
+        seconds,
+        memory,
+        mode,
+        passes,
+        ...run
+      } = runDocumentOf(ran);
+      // A pass's own seconds differ too: what it did does not.
+      const passesDone = (passes as Array<Record<string, unknown>>).map(
+        ({ seconds: took, readSeconds, ...pass }) => pass
+      );
+      const entities = [...ran.documents.entries()]
+        .map(([id, { calculation_run_id: of, '@timestamp': writtenAt, ...document }]) => [
+          id,
+          { ...document, ofThisRun: of === runId && writtenAt === at },
+        ])
+        .sort();
+      return { run: { ...run, passes: passesDone }, entities };
+    };
+
+    it('leaves the same entity documents and run document as the passes mode', async () => {
+      const passes = setup({ mode: 'passes', info: false });
+      const bounded = setup({ mode: 'bounded', info: false });
+      await passes.run();
+      const state = await bounded.run();
+
+      expect(state).toMatchObject({
+        lastRun: { outcome: 'completed', mode: 'bounded', entities: 8, entitiesWritten: 8 },
+      });
+      expect(leftBy(bounded)).toEqual(leftBy(passes));
+      expect(leftBy(bounded).entities).toHaveLength(8);
+      // Every document is of this run, the ones the first part wrote too.
+      expect(
+        leftBy(bounded).entities.every(
+          ([, document]) => (document as { ofThisRun: boolean }).ofThisRun
+        )
+      ).toBe(true);
+      expect(Object.keys(runDocumentOf(bounded)).sort()).toEqual(
+        Object.keys(runDocumentOf(passes)).sort()
+      );
+      expect(runDocumentOf(bounded).seconds).toMatchObject({
+        write_crown_jewels: expect.any(Number),
+        write: expect.any(Number),
+      });
+    });
+
+    it('writes the crown jewel results before the passes, in smaller requests', async () => {
+      const { run, lines, bulk, esClient } = setup({ mode: 'bounded', info: true });
+
+      await run();
+
+      expect(names(lines('phase'))).toEqual([
+        'estimate',
+        'crownJewels',
+        'walk',
+        'compute',
+        'writeCrownJewels',
+        'passes',
+        'writeBack',
+      ]);
+      const steps = lines('step');
+      expect(steps[0]).toMatchObject({ name: 'estimateMemory', entities: 8, estimatedMB: 0 });
+      const stepNames = names(steps);
+      expect(stepNames.indexOf('writeCrownJewels')).toBeLessThan(stepNames.indexOf('pass-0'));
+      expect(steps[stepNames.indexOf('writeCrownJewels')]).toMatchObject({
+        kind: 'write',
+        algorithms: ['A2', 'A3', 'A7'],
+        // alice, bob, their group, its server and carol: a crown jewel has no hops to itself.
+        entitiesWritten: 5,
+      });
+      expect(stepNames.slice(-3)).toEqual(WRITE_STEPS);
+      expect(names(lines('record')[0].writeSteps)).toEqual(['writeCrownJewels', ...WRITE_STEPS]);
+
+      // The crown jewels' part, then every entity's: two requests at a time of 1 MB each.
+      expect(bulk).toHaveBeenCalledTimes(2);
+      for (const [options] of bulk.mock.calls) {
+        expect(options).toMatchObject({ concurrency: 2, flushBytes: 1_000_000 });
+      }
+      // What only the first part wrote is cleared with what an older run left.
+      expect(esClient.deleteByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              should: [
+                { bool: { must_not: [{ term: { calculation_run_id: expect.any(String) } }] } },
+                { bool: { must_not: [{ exists: { field: 'graph.component' } }] } },
+              ],
+              minimum_should_match: 1,
+            },
+          },
+        }),
+        expect.anything()
+      );
+    });
+
+    it('reads and writes nothing when the estimate does not fit in what the container has left', async () => {
+      // 300 MB left and 256 MB to keep free: the 8 entities' 2,000 bytes fit, 8 at 10 MB each don't.
+      inContainer(() => 300 * MB);
+      const fits = setup({ mode: 'bounded', info: false });
+      expect(await fits.run()).toMatchObject({ lastRun: { outcome: 'completed' } });
+
+      const logger = loggingSystemMock.createLogger();
+      const esClient = elasticsearchServiceMock.createElasticsearchClient();
+      const withReader = jest.spyOn(relationshipsClient, 'withReader');
+      const run = createGraphDailyJobMaintainer(
+        { ...CONFIG, estimatedBytesPerEntity: 10 * MB },
+        (async () => [
+          { uiSettings: { asScopedToClient: () => ({ get: async () => 'bounded' }) } },
+        ]) as unknown as StartServicesAccessor
+      );
+      const state = await run({
+        status: { metadata: { namespace: 'default' } },
+        signal: new AbortController().signal,
+        logger,
+        esClient,
+        crudClient: {},
+        relationshipsClient,
+      } as unknown as Parameters<typeof run>[0]);
+
+      expect(state).toMatchObject({
+        lastRun: {
+          outcome: 'memory_limit',
+          entities: 8,
+          estimatedMB: 80,
+          availableMB: 300,
+          containerLimitMB: 2048,
+        },
+      });
+      expect(withReader).not.toHaveBeenCalled();
+      expect(esClient.index).not.toHaveBeenCalled();
+    });
+
+    it('ends the run itself, without failing, once the container is nearly full', async () => {
+      // Room at the estimate, then less than the 256 MB to keep free once the walk begins.
+      let left = GB;
+      inContainer(() => left);
+      const { withReader } = relationshipsClient;
+      jest.spyOn(relationshipsClient, 'withReader').mockImplementation((options, read) => {
+        left = 100 * MB;
+        return withReader(options, read);
+      });
+      const { run, lines, bulk, esClient, logger } = setup({ mode: 'bounded', info: true });
+
+      const state = await run();
+
+      expect(state).toMatchObject({
+        lastRun: {
+          outcome: 'memory_limit',
+          mode: 'bounded',
+          where: 'hop 1 of the walk',
+          availableMB: 100,
+          containerLimitMB: 2048,
+        },
+      });
+      expect(bulk).not.toHaveBeenCalled();
+      expect(esClient.index).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('stopped itself'));
+      expect(lines('record')[0]).toMatchObject({ outcome: 'memory_limit' });
+    });
+
+    it('leaves the other modes to run whatever the container has left', async () => {
+      inContainer(() => 0);
+      const { run } = setup({ mode: 'passes', info: false });
+
+      expect(await run()).toMatchObject({ lastRun: { outcome: 'completed' } });
+    });
   });
 
   it('logs the record of a run that fails, with the steps it had ended', async () => {
