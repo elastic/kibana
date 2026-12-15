@@ -169,6 +169,9 @@ export interface InvestigationProposalSummary {
   decided_at?: string;
 }
 
+/** The terminal statuses of a run that did not finish its work. */
+export type InvestigationRunFailureStatus = 'failed' | 'timed_out' | 'cancelled';
+
 /** An investigation in a list: the conversation, its metadata, subjects, and impact. */
 export interface InvestigationSummary {
   /** The conversation id. */
@@ -189,6 +192,9 @@ export interface InvestigationSummary {
    * a terminal status, and neither it nor a run below it in its sub-workflow chain waits for input.
    */
   in_progress: boolean;
+  last_run_status?: InvestigationRunFailureStatus;
+  /** The error the latest unsuccessful run recorded. Absent when it recorded none. */
+  failure_reason?: string;
   subjects: InvestigationSubjectResponse[];
   impact?: InvestigationImpactResponse;
   /**

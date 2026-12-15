@@ -9,8 +9,41 @@ import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { ConversationWithoutRoundsWithPermissions } from '@kbn/agent-builder-common';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
+import type { InvestigationRunFailureStatus } from '../../../common';
 
 export type InProgressCandidate = Pick<ConversationWithoutRoundsWithPermissions, 'id' | 'metadata'>;
+
+const toUnsuccessfulRunStatus = (
+  status: ExecutionStatus | undefined
+): InvestigationRunFailureStatus | undefined => {
+  switch (status) {
+    case ExecutionStatus.FAILED:
+      return 'failed';
+    case ExecutionStatus.TIMED_OUT:
+      return 'timed_out';
+    case ExecutionStatus.CANCELLED:
+      return 'cancelled';
+    default:
+      return undefined;
+  }
+};
+
+const MAX_FAILURE_REASON_LENGTH = 1_000;
+
+/** How an investigation's latest run ended, when it did not finish its work. */
+export interface UnsuccessfulRun {
+  status: InvestigationRunFailureStatus;
+  /** The run's error message, when the workflow recorded one. */
+  reason?: string;
+  /** The `title` input the run started with, for investigations Agent Builder has not titled. */
+  title?: string;
+}
+
+export interface RunState {
+  inProgress: boolean;
+  /** Set when the investigation is open, not in progress, and its latest run did not succeed. */
+  lastUnsuccessfulRun?: UnsuccessfulRun;
+}
 
 type WorkflowsManagement = WorkflowsServerPluginSetup['management'];
 
@@ -28,108 +61,160 @@ export interface InProgressResolverDeps {
  * before the chain was recorded, so they err towards in progress. Nothing is stored; every read asks again, and only for the investigations being read, because a
  * workflow execution does not name the investigation it works on.
  *
- * Only the ids of the investigations in progress leave this module. An execution that cannot be read counts as
- * finished, and any other failed lookup is logged and counts as not in progress: reads must not
+ * Only whether an investigation is in progress, and how its latest run ended when it did not
+ * succeed, leave this module. An execution that cannot be read counts as finished, and any other failed lookup is logged and counts as not in progress: reads must not
  * fail on it.
  */
 export class InProgressResolver {
   constructor(private readonly deps: InProgressResolverDeps) {}
 
-  /** The ids of the given investigations that are in progress. */
-  async findInProgressIds(
+  /**
+   * The run state of the given investigations, by id. Open investigations with workflow
+   * executions get an entry; the others are not in progress and have no unsuccessful run.
+   * Reads each execution status once, and the details of the latest run only for investigations
+   * where it did not succeed.
+   */
+  async findRunStates(
     request: KibanaRequest,
     spaceId: string,
     conversations: InProgressCandidate[]
-  ): Promise<Set<string>> {
+  ): Promise<Map<string, RunState>> {
     const workflowsManagement = this.deps.getWorkflowsManagement();
     const candidates = conversations
       .filter(({ metadata }) => metadata?.status !== 'closed')
       .map(({ id, metadata }) => ({ id, executionIds: toWorkflowExecutionIds(metadata) }))
       .filter(({ executionIds }) => executionIds.length > 0);
     if (!workflowsManagement || candidates.length === 0) {
-      return new Set();
+      return new Map();
     }
 
+    const executions = await this.readExecutions(
+      workflowsManagement,
+      request,
+      spaceId,
+      candidates.flatMap(({ executionIds }) => executionIds)
+    );
+    const statusById = new Map(executions.map(({ id, status }) => [id, status]));
+    const running = executions.filter(
+      ({ status }) => !isTerminalStatus(status) && status !== ExecutionStatus.WAITING_FOR_INPUT
+    );
+    const working = await this.findWorkingExecutionIds(
+      workflowsManagement,
+      request,
+      spaceId,
+      running
+    );
+
+    const states = new Map<string, RunState>();
+    await Promise.all(
+      candidates.map(async ({ id, executionIds }) => {
+        const inProgress = executionIds.some((executionId) => working.has(executionId));
+        const state: RunState = { inProgress };
+        states.set(id, state);
+        if (inProgress) {
+          return;
+        }
+        const latestExecutionId = [...executionIds]
+          .reverse()
+          .find((executionId) => statusById.has(executionId));
+        const status = toUnsuccessfulRunStatus(
+          latestExecutionId === undefined ? undefined : statusById.get(latestExecutionId)
+        );
+        if (latestExecutionId !== undefined && status !== undefined) {
+          state.lastUnsuccessfulRun = {
+            status,
+            ...(await this.readRunDetails(
+              workflowsManagement,
+              request,
+              spaceId,
+              latestExecutionId
+            )),
+          };
+        }
+      })
+    );
+    return states;
+  }
+
+  /**
+   * The given running executions that are not parked. A failed lookup is logged and counts as
+   * nothing working: reads must not fail on it.
+   */
+  private async findWorkingExecutionIds(
+    workflowsManagement: WorkflowsManagement,
+    request: KibanaRequest,
+    spaceId: string,
+    running: Array<{ id: string }>
+  ): Promise<Set<string>> {
+    if (running.length === 0) {
+      return new Set();
+    }
     try {
-      const working = await this.findWorkingExecutionIds(
-        workflowsManagement,
-        request,
-        spaceId,
-        candidates.flatMap(({ executionIds }) => executionIds)
+      const counts = await workflowsManagement.getDescendantExecutionStatusCounts(
+        {
+          executionIds: running.map(({ id }) => id),
+          statuses: [ExecutionStatus.WAITING_FOR_INPUT],
+          request,
+        },
+        spaceId
       );
-      return new Set(
-        candidates
-          .filter(({ executionIds }) => executionIds.some((id) => working.has(id)))
-          .map(({ id }) => id)
-      );
+      const isParked = (id: string) => (counts[id]?.[ExecutionStatus.WAITING_FOR_INPUT] ?? 0) > 0;
+      return new Set(running.map(({ id }) => id).filter((id) => !isParked(id)));
     } catch (error) {
       this.deps.logger.warn(`Could not resolve investigations in progress: ${errorMessage(error)}`);
       return new Set();
     }
   }
 
-  /** Whether one investigation is in progress. */
-  async isInProgress(
-    request: KibanaRequest,
-    spaceId: string,
-    conversation: InProgressCandidate
-  ): Promise<boolean> {
-    const ids = await this.findInProgressIds(request, spaceId, [conversation]);
-    return ids.has(conversation.id);
-  }
-
-  /** The given executions that are running and not parked. */
-  private async findWorkingExecutionIds(
-    workflowsManagement: WorkflowsManagement,
-    request: KibanaRequest,
-    spaceId: string,
-    executionIds: string[]
-  ): Promise<Set<string>> {
-    const running = await this.readRunningExecutions(
-      workflowsManagement,
-      request,
-      spaceId,
-      executionIds
-    );
-    if (running.length === 0) {
-      return new Set();
-    }
-
-    const counts = await workflowsManagement.getDescendantExecutionStatusCounts(
-      {
-        executionIds: running.map(({ id }) => id),
-        statuses: [ExecutionStatus.WAITING_FOR_INPUT],
-        request,
-      },
-      spaceId
-    );
-    const isParked = (id: string) => (counts[id]?.[ExecutionStatus.WAITING_FOR_INPUT] ?? 0) > 0;
-
-    return new Set(running.map(({ id }) => id).filter((id) => !isParked(id)));
-  }
-
-  /** The given executions that are neither finished nor waiting for input themselves. */
-  private async readRunningExecutions(
+  /** The statuses of the given executions. One that cannot be read is left out. */
+  private async readExecutions(
     workflowsManagement: WorkflowsManagement,
     request: KibanaRequest,
     spaceId: string,
     executionIds: string[]
   ): Promise<Array<{ id: string; status: ExecutionStatus }>> {
     try {
-      const executions = await workflowsManagement.getWorkflowExecutionStatuses(
+      return await workflowsManagement.getWorkflowExecutionStatuses(
         [...new Set(executionIds)],
         spaceId,
         { request }
-      );
-      return executions.filter(
-        ({ status }) => !isTerminalStatus(status) && status !== ExecutionStatus.WAITING_FOR_INPUT
       );
     } catch (error) {
       this.deps.logger.debug(`Could not read workflow executions: ${errorMessage(error)}`);
       return [];
     }
   }
+
+  /** The error and `title` input of an execution. A failed read leaves them out. */
+  private async readRunDetails(
+    workflowsManagement: WorkflowsManagement,
+    request: KibanaRequest,
+    spaceId: string,
+    executionId: string
+  ): Promise<Pick<UnsuccessfulRun, 'reason' | 'title'>> {
+    try {
+      const execution = await workflowsManagement.getWorkflowExecution(executionId, spaceId, {
+        omitStepExecutions: true,
+        request,
+      });
+      const reason = execution?.error?.message?.trim();
+      const title = readTitleInput(execution?.context?.inputs);
+      return {
+        ...(reason && { reason: reason.slice(0, MAX_FAILURE_REASON_LENGTH) }),
+        ...(title !== undefined && { title }),
+      };
+    } catch (error) {
+      this.deps.logger.debug(`Could not read workflow execution details: ${errorMessage(error)}`);
+      return {};
+    }
+  }
 }
+
+const readTitleInput = (inputs: unknown): string | undefined => {
+  const title =
+    typeof inputs === 'object' && inputs !== null && 'title' in inputs ? inputs.title : undefined;
+  return typeof title === 'string' && title.trim().length > 0 ? title.trim() : undefined;
+};
 
 const toWorkflowExecutionIds = (metadata: InProgressCandidate['metadata']): string[] => {
   const ids = metadata?.workflow_execution_ids;

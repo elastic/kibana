@@ -185,6 +185,7 @@ export type {
   InvestigationMetadata,
   InvestigationMetadataStatus,
   InvestigationProposalSummary,
+  InvestigationRunFailureStatus,
   InvestigationSeverity,
   InvestigationSeverityCounts,
   InvestigationSeverityFilterValue,

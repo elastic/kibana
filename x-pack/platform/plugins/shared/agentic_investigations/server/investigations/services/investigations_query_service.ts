@@ -53,7 +53,7 @@ import type { SubjectsService } from '../../subjects/services/subjects_service';
 import { retryWhileShardUnavailable } from '../../investigation_attachments';
 import { MAX_INVESTIGATION_CANDIDATE_CONVERSATION_IDS } from '../../investigation_attachments/attachment_doc_service';
 import { bulkGetReadableConversations } from './readable_conversation_ids';
-import type { InProgressResolver } from './in_progress';
+import type { InProgressResolver, RunState } from './in_progress';
 
 /** Bound on the proposals one investigation read returns. */
 const MAX_INVESTIGATION_PROPOSALS = 100;
@@ -121,11 +121,11 @@ export class InvestigationsQueryService {
   async get(request: KibanaRequest, id: string): Promise<Investigation> {
     const conversation = await this.getInvestigationConversation(request, id);
     const spaceId = this.deps.getSpaceId(request);
-    const [subjects, impact, hypotheses, inProgress, proposals] = await Promise.all([
+    const [subjects, impact, hypotheses, runStates, proposals] = await Promise.all([
       this.deps.getSubjectsService().listByConversationIds([id], spaceId),
       this.deps.getImpactService().findByConversationId(id, spaceId),
       this.deps.getHypothesesService().findByConversationId(id, spaceId),
-      this.deps.inProgress.isInProgress(request, spaceId, conversation),
+      this.deps.inProgress.findRunStates(request, spaceId, [conversation]),
       this.listProposals(request, id, spaceId),
     ]);
 
@@ -134,7 +134,7 @@ export class InvestigationsQueryService {
     return {
       ...toSummary({
         conversation,
-        inProgress,
+        runState: runStates.get(id),
         subjects: subjects.filter(({ id: docId }) => !removed.has(docId)),
         impact: impact && !removed.has(impact.id) ? impact : undefined,
       }),
@@ -151,7 +151,7 @@ export class InvestigationsQueryService {
     const spaceId = this.deps.getSpaceId(request);
     const client = await this.deps.getConversationClient(request);
 
-    const { candidates, inProgressIds } = await this.findCandidates({
+    const { candidates, runStates } = await this.findCandidates({
       request,
       client,
       spaceId,
@@ -172,7 +172,7 @@ export class InvestigationsQueryService {
       client,
       spaceId,
       conversations: candidates.slice(start, start + perPage),
-      inProgressIds,
+      runStates,
     });
     return { results, pagination: { total: candidates.length, page, per_page: perPage } };
   }
@@ -266,19 +266,17 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
-  }): Promise<{ candidates: ConversationSummary[]; inProgressIds?: Set<string> }> {
+  }): Promise<{ candidates: ConversationSummary[]; runStates?: Map<string, RunState> }> {
     const candidates = await this.readCandidates({ spaceId, filters, ...rest });
     if (filters.in_progress === undefined) {
       return { candidates };
     }
-    const inProgressIds = await this.deps.inProgress.findInProgressIds(
-      request,
-      spaceId,
-      candidates
-    );
+    const runStates = await this.deps.inProgress.findRunStates(request, spaceId, candidates);
     return {
-      candidates: candidates.filter(({ id }) => inProgressIds.has(id) === filters.in_progress),
-      inProgressIds,
+      candidates: candidates.filter(
+        ({ id }) => (runStates.get(id)?.inProgress ?? false) === filters.in_progress
+      ),
+      runStates,
     };
   }
 
@@ -426,20 +424,20 @@ export class InvestigationsQueryService {
     client,
     spaceId,
     conversations,
-    inProgressIds: resolvedInProgressIds,
+    runStates: resolvedRunStates,
   }: {
     request: KibanaRequest;
     client: ConversationPublicClient;
     spaceId: string;
     conversations: ConversationSummary[];
     /** Already resolved for these conversations by the `in_progress` filter. */
-    inProgressIds?: Set<string>;
+    runStates?: Map<string, RunState>;
   }): Promise<InvestigationSummary[]> {
     if (conversations.length === 0) {
       return [];
     }
     const ids = conversations.map(({ id }) => id);
-    const [subjects, impacts, pendingProposalCounts, inProgressIds] = await Promise.all([
+    const [subjects, impacts, pendingProposalCounts, runStates] = await Promise.all([
       this.deps.getSubjectsService().listByConversationIds(ids, spaceId),
       this.deps.getImpactService().listByConversationIds(ids, spaceId),
       countPendingProposals({
@@ -449,8 +447,7 @@ export class InvestigationsQueryService {
         spaceId,
         logger: this.deps.logger,
       }),
-      resolvedInProgressIds ??
-        this.deps.inProgress.findInProgressIds(request, spaceId, conversations),
+      resolvedRunStates ?? this.deps.inProgress.findRunStates(request, spaceId, conversations),
     ]);
     const subjectsByConversation = groupBy(subjects, ({ conversationId }) => conversationId);
     const impactByConversation = new Map(impacts.map((impact) => [impact.conversationId, impact]));
@@ -473,7 +470,7 @@ export class InvestigationsQueryService {
       const impact = impactByConversation.get(conversation.id);
       const summary = toSummary({
         conversation,
-        inProgress: inProgressIds.has(conversation.id),
+        runState: runStates.get(conversation.id),
         subjects: (subjectsByConversation.get(conversation.id) ?? []).filter(
           ({ id }) => !removed.has(id)
         ),
@@ -727,7 +724,7 @@ export const toMetadata = (
 
 const toSummary = ({
   conversation,
-  inProgress,
+  runState,
   subjects,
   impact,
 }: {
@@ -735,23 +732,32 @@ const toSummary = ({
     ConversationSummary,
     'id' | 'title' | 'created_at' | 'updated_at' | 'agent_id' | 'metadata'
   >;
-  inProgress: boolean;
+  runState: RunState | undefined;
   subjects: InvestigationSubject[];
   impact: Impact | undefined;
-}): InvestigationSummary => ({
-  id: conversation.id,
-  title: conversation.title,
-  title_pending: isInvestigationTitlePending(conversation.title),
-  created_at: conversation.created_at,
-  updated_at: conversation.updated_at,
-  agent_id: conversation.agent_id,
-  metadata: toMetadata(conversation.metadata),
-  in_progress: inProgress,
-  subjects: [...subjects]
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map(toSubjectResponse),
-  ...(impact && { impact: toImpactResponse(impact) }),
-});
+}): InvestigationSummary => {
+  const lastRun = runState?.lastUnsuccessfulRun;
+  const titlePending = isInvestigationTitlePending(conversation.title);
+  // Agent Builder titles an investigation from a completed round, so one whose run failed before
+  // that has none. The title the run started with stands in for it.
+  const runTitle = titlePending ? lastRun?.title : undefined;
+  return {
+    id: conversation.id,
+    title: runTitle ?? conversation.title,
+    title_pending: runTitle === undefined && titlePending,
+    created_at: conversation.created_at,
+    updated_at: conversation.updated_at,
+    agent_id: conversation.agent_id,
+    metadata: toMetadata(conversation.metadata),
+    in_progress: runState?.inProgress ?? false,
+    ...(lastRun && { last_run_status: lastRun.status }),
+    ...(lastRun?.reason !== undefined && { failure_reason: lastRun.reason }),
+    subjects: [...subjects]
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map(toSubjectResponse),
+    ...(impact && { impact: toImpactResponse(impact) }),
+  };
+};
 
 const toSubjectResponse = (subject: InvestigationSubject): InvestigationSubjectResponse => ({
   type: subject.subjectType,
