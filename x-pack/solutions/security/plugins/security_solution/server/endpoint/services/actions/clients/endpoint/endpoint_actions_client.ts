@@ -97,7 +97,7 @@ import { DEFAULT_EXECUTE_ACTION_TIMEOUT } from '../../../../../../common/endpoin
 interface PreparedExport {
   error?: string;
   exportPath?: string;
-  /** The Fleet action's `expiration`, which the SAS lifetime is derived from */
+  /** The `expiration` of the Fleet action and the action request document, which the SAS lifetime is derived from */
   expiration?: string;
   credentials?: { sas: string };
 }
@@ -654,6 +654,8 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
       comment,
       meta: actionRequestMeta,
       parameters,
+      // Exports only: the Fleet action's, which the SAS lifetime is derived from
+      expiration: preparedExport.expiration,
     } as ResponseActionsClientWriteActionRequestToEndpointIndexOptions);
 
     // Update cases

@@ -227,6 +227,26 @@ describe('EndpointActionsClient', () => {
         );
       });
 
+      it('writes the Fleet action `expiration` to the action request document', async () => {
+        setupExportProviderPolicy(PROVIDER);
+        // Every expiration computed separately would differ
+        let now = Date.parse('2026-01-01T00:00:00.000Z');
+        jest.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
+
+        await callWithExport();
+
+        const fleetActionsClient =
+          await classConstructorOptions.endpointService.getFleetActionsClient();
+        const [fleetActionDoc] = (fleetActionsClient.create as jest.Mock).mock.calls[0];
+        const [requestDocCall] = (
+          classConstructorOptions.esClient.index as jest.Mock
+        ).mock.calls.find(([request]) => request.index === ENDPOINT_ACTIONS_INDEX);
+
+        expect(requestDocCall.document.EndpointActions.expiration).toEqual(
+          fleetActionDoc.expiration
+        );
+      });
+
       it('never logs the SAS or the signed payload, logging a redacted copy instead', async () => {
         setupExportProviderPolicy(PROVIDER);
 
