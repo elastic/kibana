@@ -13,7 +13,7 @@ import { extractedSavedObjectParamReferenceNamePrefix } from '../common/constant
 import type { RulesClientContext, DenormalizedArtifacts } from '../types';
 import { denormalizeActions } from './denormalize_actions';
 import { denormalizeArtifacts } from './denormalize_artifacts';
-import type { ConnectorsById } from './validate_actions';
+import type { ConnectorsById } from './prefetch_connectors';
 
 export async function extractReferences<
   Params extends RuleTypeParams,

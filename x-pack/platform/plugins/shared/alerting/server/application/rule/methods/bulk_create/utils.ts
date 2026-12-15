@@ -22,7 +22,7 @@ import {
   validateActions,
 } from '../../../../rules_client/lib';
 import { apiKeyAsRuleDomainProperties } from '../../../../rules_client/common';
-import type { BulkOperationError, RulesClientContext } from '../../../../rules_client/types';
+import type { BulkOperationError } from '../../../../rules_client/types';
 import type { RuleParams } from '../../types';
 import { transformRuleDomainToRuleAttributes } from '../../transforms';
 import type { PreparedRule, PrepareRuleArgs } from './types';

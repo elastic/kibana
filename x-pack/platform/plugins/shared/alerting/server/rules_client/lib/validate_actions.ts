@@ -18,8 +18,6 @@ import type { RulesClientContext } from '../types';
 import { parseDuration } from '../../lib';
 import { getConnectorsForIds, type ConnectorsById } from './prefetch_connectors';
 
-export type { ConnectorsById } from './prefetch_connectors';
-
 export type ValidateActionsData = Pick<RawRule, 'notifyWhen' | 'throttle' | 'schedule'> & {
   actions: NormalizedAlertAction[];
   systemActions?: NormalizedSystemAction[];

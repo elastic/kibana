@@ -11,7 +11,7 @@ import type { IntervalSchedule } from '../../../../../common';
 import type { RuleParams } from '../../types';
 import type { CreateRuleData } from '../create/types';
 import type { CreateRuleOptions } from '../create/create_rule';
-import type { ConnectorsById } from '../../../../rules_client/lib/validate_actions';
+import type { ConnectorsById } from '../../../../rules_client/lib/prefetch_connectors';
 import type { BulkOperationError, RulesClientContext } from '../../../../rules_client/types';
 import type { RawRule } from '../../../../types';
 import type { ApiKeyEntry } from '../common_utils/invalidate_keys';
@@ -39,7 +39,6 @@ export interface PrepareRuleArgs<Params extends RuleParams> {
   rule: BulkCreateRulesItem<Params>;
   apiKeys: Map<string, ApiKeyEntry>;
   invalidKeys: ApiKeyEntry[];
-  /** Batch-prefetched connectors; absent → per-rule getBulk fallback. */
   connectorsById?: ConnectorsById;
 }
 
