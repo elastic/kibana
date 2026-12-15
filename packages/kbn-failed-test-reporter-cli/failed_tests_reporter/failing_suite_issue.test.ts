@@ -107,6 +107,16 @@ describe('renderFailingSuiteIssueBody', () => {
     expect(body).toContain('> [!TIP]');
   });
 
+  it('links the files on the branch given', () => {
+    const body = renderFailingSuiteIssueBody(suite, { ...ctx, branch: '8.19', fileBranch: '8.19' });
+
+    expect(body).toContain(
+      `[\`esql.spec.ts\`](https://github.com/elastic/kibana/blob/8.19/${suite.filePath})`
+    );
+    expect(body).toContain(`(https://github.com/elastic/kibana/blob/8.19/${suite.configPath})`);
+    expect(body).not.toContain('/blob/main/');
+  });
+
   it('says what each failing build did, the ones that failed every attempt first', () => {
     const body = renderFailingSuiteIssueBody(
       { ...suite, failingBuilds: [recovered(101), build(102), build(104), pending(105)] },

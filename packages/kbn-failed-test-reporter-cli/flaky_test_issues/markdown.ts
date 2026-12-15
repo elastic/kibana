@@ -38,7 +38,9 @@ export const CATEGORY_LABELS: Record<string, string> = {
 /** Keeps words together on one line in a table cell. */
 export const NBSP = '&nbsp;';
 
-export const KIBANA_BLOB_URL = 'https://github.com/elastic/kibana/blob/main';
+/** A file of the Kibana repository on a branch, `main` unless the file may not be there. */
+export const kibanaFileUrl = (repoRelativePath: string, branch = 'main'): string =>
+  `https://github.com/elastic/kibana/blob/${branch}/${repoRelativePath}`;
 /** A button with the Kibana logo; GitHub strips the HTML that could style a link as one. */
 const DASHBOARD_BUTTON_IMAGE_URL =
   'https://img.shields.io/badge/-%20-005571?logo=kibana&logoColor=white';
@@ -275,6 +277,13 @@ const PIPELINE_CLOUDS: Readonly<Record<string, string>> = {
   'appex-qa-serverless-kibana-ftr-tests': 'on Elastic Cloud (MKI)',
   'appex-qa-serverless-kibana-scout-tests': 'on Elastic Cloud (MKI)',
 };
+
+/**
+ * Whether the pipeline tests deployments on Elastic Cloud. Its builds are of another repository,
+ * so their branch is not a Kibana branch.
+ */
+export const isCloudPipeline = (pipeline: string | undefined): boolean =>
+  pipeline !== undefined && Object.hasOwn(PIPELINE_CLOUDS, pipeline);
 
 /** `with FIPS`, `on Elastic Cloud (ECH)`: what sets a pipeline judged on its own apart, if known. */
 const pipelinePlace = (pipeline: string): string | undefined => {

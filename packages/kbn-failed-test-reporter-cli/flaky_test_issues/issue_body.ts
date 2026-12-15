@@ -38,11 +38,12 @@ import {
   formatScope,
   FRAMEWORK_LABELS,
   inlineCode,
+  isCloudPipeline,
   isFlakyBranch,
   isPullRequestRef,
   isServerless,
   issueList,
-  KIBANA_BLOB_URL,
+  kibanaFileUrl,
   NBSP,
   pipelineBuildLink,
   plural,
@@ -854,6 +855,24 @@ const testsTable = (suite: FlakySuite, report: FlakyTestReport): string => {
 };
 
 /**
+ * The branch to link the suite's file on: `main` when the suite failed there, else the branch it
+ * failed the most builds on, as the file may not be on `main`. Pull requests and the Cloud
+ * pipelines, whose branches are not Kibana's, are left out.
+ */
+export const fileBranch = (suite: FlakySuite): string => {
+  const failing = suite.tests.flatMap(({ byBranch }) =>
+    byBranch.filter(
+      ({ branch, pipeline, failedBuilds }) =>
+        failedBuilds > 0 && !isPullRequestRef(branch) && !isCloudPipeline(pipeline)
+    )
+  );
+  if (failing.length === 0 || failing.some(({ branch }) => branch === 'main')) {
+    return 'main';
+  }
+  return failing.reduce((a, b) => (b.failedBuilds > a.failedBuilds ? b : a)).branch;
+};
+
+/**
  * `1 flaky test in [\`Default status alert\`](…):`, then the table of the suite's tests, and a
  * count of those it leaves out.
  */
@@ -862,7 +881,7 @@ const summary = (suite: FlakySuite, report: FlakyTestReport): string => {
   const rest = suite.tests.length - MAX_TEST_ROWS;
   return [
     `${plural(suite.tests.length, 'flaky test')} in ` +
-      `[${inlineCode(subject)}](${KIBANA_BLOB_URL}/${suite.filePath}):`,
+      `[${inlineCode(subject)}](${kibanaFileUrl(suite.filePath, fileBranch(suite))}):`,
     testsTable(suite, report),
     ...(rest > 0 ? [`and ${plural(rest, 'more flaky test')} in this file.`] : []),
   ].join('\n\n');

@@ -254,6 +254,9 @@ describe('reportConsistentFailureIssues', () => {
       'is failing on `8.19` in `kibana-es-forward-compatibility-testing-9-dot-x` ' +
         'with Elasticsearch 9.7, after passing in [#100]'
     );
+    expect(createIssue.mock.calls[0][1]).toContain(
+      `(https://github.com/elastic/kibana/blob/8.19/${SPEC})`
+    );
   });
 
   it('files one issue per file for the tests that broke', async () => {
@@ -458,6 +461,20 @@ describe('reportConsistentFailureIssues', () => {
     const [[, body]] = createIssue.mock.calls;
     expect(body).toContain('after passing in [#100]');
     expect(body).not.toContain('/compare/');
+
+    // the branch of another repository is not a Kibana branch
+    const other = mockGithub();
+    await report({
+      es: mockEs(rows).es,
+      github: other.github,
+      failures: [scoutFailure('test-1', 'shows results')],
+      build: { pipeline: 'appex-qa-serverless-kibana-scout-tests', branch: 'chromedriver-mirror' },
+      jobRetries: 0,
+      kibanaCommits: false,
+    });
+    expect(other.createIssue.mock.calls[0][1]).toContain(
+      `(https://github.com/elastic/kibana/blob/main/${SPEC})`
+    );
   });
 
   it('posts the break on the issue already about the suite instead of filing one, once a day per pipeline and branch', async () => {

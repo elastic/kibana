@@ -10,6 +10,7 @@
 import { getIssueMetadata, updateIssueMetadata } from '../failed_tests_reporter/issue_metadata';
 import { testHistoryUrl } from '../failed_tests_reporter/test_history_dashboard';
 import {
+  fileBranch,
   FLAKY_TEST_SUITE_METADATA_PREFIX,
   flakySuiteIssueTitle,
   lastPostedAt,
@@ -304,6 +305,21 @@ describe('renderFlakySuiteIssueBody', () => {
       )
     ).toBe(true);
     expect(body).toContain(`(${testHistoryUrl('c')}) | \`persists hide/show of the histogram`);
+  });
+
+  it('links the file on the branch the suite failed on when it did not fail on main', () => {
+    const [main] = flakyTest().byBranch;
+    const report = flakyReport([
+      flakyTest({
+        byBranch: [
+          { ...main, failedBuilds: 0 },
+          { ...main, branch: '8.19', failedBuilds: 7 },
+        ],
+      }),
+    ]);
+    expect(renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report })).toContain(
+      `(https://github.com/elastic/kibana/blob/8.19/${SUITE_PATH}):`
+    );
   });
 
   it('gives each test its own numbers: its rank on main, the days it failed on and the builds it failed', () => {
@@ -1592,5 +1608,55 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
     expect(renderFlakySuiteIssueComment(suite, { report, reopened: false })).toMatch(
       /^Still flaky on `main` with FIPS:\n\n- `creates default alert[^`]*`: 29% of builds \(4 \/ 14\)/
     );
+  });
+});
+
+describe('fileBranch', () => {
+  const [main] = flakyTest().byBranch;
+  const suiteFailingOn = (...byBranch: Array<Partial<typeof main>>) =>
+    groupIntoSuites([flakyTest({ byBranch: byBranch.map((stats) => ({ ...main, ...stats })) })])[0];
+
+  it('is main when the suite failed there', () => {
+    expect(
+      fileBranch(suiteFailingOn({ branch: '8.19', failedBuilds: 9 }, { failedBuilds: 2 }))
+    ).toBe('main');
+  });
+
+  it('is the branch the suite failed the most builds on otherwise', () => {
+    expect(
+      fileBranch(
+        suiteFailingOn(
+          { failedBuilds: 0 },
+          { branch: '9.5', failedBuilds: 2 },
+          { branch: '8.19', failedBuilds: 7 }
+        )
+      )
+    ).toBe('8.19');
+  });
+
+  it('leaves out pull requests and the branches of the Cloud pipelines, which are not Kibana branches', () => {
+    expect(
+      fileBranch(
+        suiteFailingOn(
+          { failedBuilds: 0 },
+          { branch: 'someone:feature', failedBuilds: 20 },
+          {
+            branch: 'chromedriver-mirror',
+            pipeline: 'appex-qa-serverless-kibana-ftr-tests',
+            failedBuilds: 10,
+          },
+          { branch: '9.5', failedBuilds: 2 }
+        )
+      )
+    ).toBe('9.5');
+    expect(
+      fileBranch(
+        suiteFailingOn({
+          branch: 'chromedriver-mirror',
+          pipeline: 'appex-qa-serverless-kibana-ftr-tests',
+          failedBuilds: 10,
+        })
+      )
+    ).toBe('main');
   });
 });
