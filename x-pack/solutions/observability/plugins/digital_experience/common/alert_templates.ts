@@ -24,7 +24,7 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import { encode } from '@kbn/rison';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
-import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
+import { APP_VERSION_ESQL, cleanedValue, esqlEnvironmentCondition } from './esql_values';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
 import { codePointLength, MAX_RELEASE_LENGTH } from './filter_lengths';
 import {
@@ -67,7 +67,6 @@ import {
 } from './otel_data';
 import {
   NULLIFY_UNMAPPED_FIELDS,
-  SOURCE_APP_VERSION_FIELDS,
   SOURCE_EVENT_NAME_FIELD,
   SOURCE_EXCEPTION_MESSAGE_FIELD,
   SOURCE_EXCEPTION_TYPE_FIELD,
@@ -213,8 +212,7 @@ const browserPageExpr = (): string => {
 const environmentExpr = (): string =>
   `COALESCE(${ENVIRONMENT_FIELDS.map(cleanedValue).join(', ')})`;
 
-const browserVersionExpr = (): string =>
-  `COALESCE(${SOURCE_APP_VERSION_FIELDS.map(cleanedValue).join(', ')})`;
+const browserVersionExpr = (): string => APP_VERSION_ESQL;
 
 const browserGroupExpr = (field: AlertGroupByField): string => {
   switch (field) {
@@ -290,7 +288,16 @@ const errorGroupLines = ({
   ];
 };
 
-const mobileDocumentConditions = ({
+export const jsErrorStats = (): string =>
+  `errors = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+    EVENT_EXCEPTION
+  )}, nav_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+    EVENT_NAVIGATION
+  )}, load_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+    EVENT_NAVIGATION_TIMING
+  )}`;
+
+export const mobileDocumentConditions = ({
   serviceName,
   environment,
   osName,
@@ -327,13 +334,35 @@ const mobileDocumentConditions = ({
   return conditions;
 };
 
-const mobileAndroidCondition = (): string =>
+export const mobileAndroidCondition = (): string =>
   `(${MOBILE_FIELDS.osName} IN (${esqlStringList(
     OS_NAMES_BY_PLATFORM.android
   )}) OR ${MOBILE_FIELDS.sdkName} == ${escapeStringValue(MOBILE_SDK_NAME_BY_PLATFORM.android)})`;
 
-const mobileNormalizedSessionExpr = (): string =>
+export const mobileNormalizedSessionExpr = (): string =>
   `TO_LOWER(CASE(${MOBILE_FIELDS.sessionId} != "", ${MOBILE_FIELDS.sessionId}, null))`;
+
+export const mobileEntityExpr = (): string => {
+  const installationExpr = `CASE(${MOBILE_FIELDS.installationId} != "", ${MOBILE_FIELDS.installationId}, null)`;
+  return `COALESCE(${installationExpr}, ${mobileNormalizedSessionExpr()})`;
+};
+
+// Native crashes only; fatal React Native JS errors are excluded per elastic/rum-dev#64.
+export const nativeCrashCondition = (): string =>
+  `${MOBILE_FIELDS.eventName} IN (${esqlStringList(
+    CRASH_EVENTS
+  )}) AND NOT COALESCE(${MOBILE_FIELDS.exceptionType} LIKE ${escapeStringValue(
+    `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
+  )} OR ${MOBILE_FIELDS.exceptionSource} == ${escapeStringValue(
+    JAVASCRIPT_EXCEPTION_SOURCE
+  )}, false)`;
+
+export const mobileFreezeCondition = (kind: MobileFreezeKind): string =>
+  kind === FREEZE_KINDS.anr
+    ? `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(
+        FREEZE_KINDS.anr
+      )} AND COALESCE(TO_BOOLEAN(${MOBILE_FIELDS.errorUserPerceived}), true)`
+    : `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(FREEZE_KINDS.hang)}`;
 
 export const isMobileAlertTemplate = (templateId: AlertTemplateId): boolean =>
   templateId === 'mobile_crash_free_sessions' || templateId === 'mobile_freeze_rate';
@@ -729,13 +758,7 @@ export const buildAlertRuleData = (
       [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)]
     );
     lines.push(
-      `| STATS errors = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
-        EVENT_EXCEPTION
-      )}, nav_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
-        EVENT_NAVIGATION
-      )}, load_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
-        EVENT_NAVIGATION_TIMING
-      )}, sample_sessions = VALUES(session_id) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+      `| STATS ${jsErrorStats()}, sample_sessions = VALUES(session_id) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
         EVENT_EXCEPTION
       )} BY ${formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy)}`,
       `| EVAL samples = CASE(nav_views > 0, nav_views, load_views)`,
@@ -887,17 +910,9 @@ export const buildAlertRuleData = (
         release: input.release,
       }).join(' AND ')}`,
     ];
-    // Native crashes only; fatal React Native JS errors are excluded per elastic/rum-dev#64.
-    const isNativeCrash = `${MOBILE_FIELDS.eventName} IN (${esqlStringList(
-      CRASH_EVENTS
-    )}) AND NOT COALESCE(${MOBILE_FIELDS.exceptionType} LIKE ${escapeStringValue(
-      `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
-    )} OR ${MOBILE_FIELDS.exceptionSource} == ${escapeStringValue(
-      JAVASCRIPT_EXCEPTION_SOURCE
-    )}, false)`;
     appendGroupEvalAndWhere(lines, groupBy, mobileGroupExpr, [
       `session_id = ${mobileNormalizedSessionExpr()}`,
-      `is_native_crash = ${isNativeCrash}`,
+      `is_native_crash = ${nativeCrashCondition()}`,
     ]);
     lines.push(
       `| STATS samples = COUNT_DISTINCT(session_id), crashed_sessions = COUNT_DISTINCT(session_id) WHERE is_native_crash, sample_sessions = VALUES(session_id) WHERE is_native_crash BY ${formatByClause(
@@ -929,17 +944,10 @@ export const buildAlertRuleData = (
         platformCondition,
       ].join(' AND ')}`,
     ];
-    const isFreezeExpr =
-      resolvedKind === FREEZE_KINDS.anr
-        ? `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(
-            FREEZE_KINDS.anr
-          )} AND COALESCE(TO_BOOLEAN(${MOBILE_FIELDS.errorUserPerceived}), true)`
-        : `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(FREEZE_KINDS.hang)}`;
-    const installationExpr = `CASE(${MOBILE_FIELDS.installationId} != "", ${MOBILE_FIELDS.installationId}, null)`;
     appendGroupEvalAndWhere(lines, groupBy, mobileGroupExpr, [
       `session_id = ${mobileNormalizedSessionExpr()}`,
-      `entity_id = COALESCE(${installationExpr}, ${mobileNormalizedSessionExpr()})`,
-      `is_freeze = ${isFreezeExpr}`,
+      `entity_id = ${mobileEntityExpr()}`,
+      `is_freeze = ${mobileFreezeCondition(resolvedKind)}`,
     ]);
     lines.push(
       `| STATS samples = COUNT_DISTINCT(entity_id), affected = COUNT_DISTINCT(entity_id) WHERE is_freeze, sample_sessions = VALUES(session_id) WHERE is_freeze BY ${formatByClause(

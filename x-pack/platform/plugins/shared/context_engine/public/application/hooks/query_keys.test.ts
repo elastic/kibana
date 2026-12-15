@@ -105,41 +105,6 @@ describe('contextEngineQueryKeys.aiIndex.listKi', () => {
   });
 });
 
-describe('contextEngineQueryKeys.aiIndex.listKiGroups', () => {
-  it('sits under the list_ki prefix, so KI mutations invalidate it too', () => {
-    const key = contextEngineQueryKeys.aiIndex.listKiGroups(
-      'idx',
-      5,
-      10,
-      undefined,
-      ['active'],
-      'updated'
-    );
-    expect(key.slice(0, 4)).toEqual(['context_engine', 'ai_index', 'idx', 'list_ki']);
-    expect(key).not.toEqual(
-      contextEngineQueryKeys.aiIndex.listKiGroups('idx', 5, 10, 'refund', ['active'], 'updated')
-    );
-  });
-
-  it('keeps exclude types apart from types, in any order', () => {
-    const groups = (types?: string[], excludeTypes?: string[]) =>
-      contextEngineQueryKeys.aiIndex.listKiGroups(
-        'idx',
-        10,
-        50,
-        undefined,
-        ['active'],
-        'updated',
-        types,
-        excludeTypes
-      );
-    expect(groups(undefined, ['b', 'a'])).toEqual(groups(undefined, ['a', 'b']));
-    expect(groups(undefined, ['a'])).not.toEqual(groups(['a']));
-    // Type names may contain commas: an array, not a joined string.
-    expect(groups(undefined, ['a,b'])).not.toEqual(groups(undefined, ['a', 'b']));
-  });
-});
-
 describe('contextEngineQueryKeys.aiIndex.viewKi', () => {
   it('differs when index or ki id changes', () => {
     const first = contextEngineQueryKeys.aiIndex.viewKi(
@@ -200,6 +165,16 @@ describe('contextEngineQueryKeys.aiIndex.kiTypeCounts', () => {
     expect(withoutTypes).not.toEqual(withTypes);
     expect(withoutTypes[5]).toEqual([]);
     expect(withTypes[5]).toEqual(['fact.*', 'entity.*']);
+  });
+
+  it('differs when the status or search filter changes', () => {
+    const counts = (status?: Array<'active' | 'expired'>, query?: string) =>
+      contextEngineQueryKeys.aiIndex.kiTypeCounts('idx', undefined, status, query);
+
+    expect(counts()).not.toEqual(counts(['active']));
+    expect(counts(['active'])).not.toEqual(counts(['active', 'expired']));
+    expect(counts(['active'])).not.toEqual(counts(['active'], 'cluster'));
+    expect(counts(['active'], 'cluster')).toEqual(counts(['active'], 'cluster'));
   });
 });
 

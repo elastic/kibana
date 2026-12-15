@@ -8,9 +8,9 @@
 import { i18n } from '@kbn/i18n';
 import type { LensAttributes, XYConfigESQL } from '@kbn/lens-embeddable-utils';
 import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
-import type { ApplicationQueryParams } from '../../../../common/application_esql';
 import {
   NETWORK_TREND_COLUMNS,
+  type NetworkTrendQueryParams,
   requestFailureRateTrendQuery,
   requestLatencyTrendQuery,
   requestStatusTrendQuery,
@@ -195,7 +195,7 @@ export const networkTrendConfig = ({
   colors,
 }: {
   trend: NetworkTrend;
-  params: ApplicationQueryParams;
+  params: NetworkTrendQueryParams;
   colors: NetworkTrendColors;
 }): XYConfigESQL => {
   const title = TITLES[trend];
