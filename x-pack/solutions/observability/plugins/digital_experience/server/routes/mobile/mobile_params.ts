@@ -18,6 +18,7 @@ import {
   isStartBeforeEnd,
   kueryParam,
   serviceNameParam,
+  timeRangeQuery,
   timeRangeShape,
   timeZoneShape,
 } from '../params';
@@ -49,6 +50,13 @@ export const mobileFiltersParams = () =>
   z.object({
     path: z.object({ serviceName: serviceNameParam() }),
     query: z.object(mobileFiltersShape()).refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+  });
+
+/** The params of the mobile routes that read the time range alone, not the page's filters. */
+export const mobileTimeRangeParams = () =>
+  z.object({
+    path: z.object({ serviceName: serviceNameParam() }),
+    query: timeRangeQuery(),
   });
 
 /** The params of the mobile routes that bucket by time, in the user's time zone. */

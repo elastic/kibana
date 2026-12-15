@@ -163211,10 +163211,54 @@ components:
                     - m
                     - s
                   type: string
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
               required:
                 - number
                 - unit
               title: Number and unit
+              type: object
+            - additionalProperties: false
+              properties:
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
+              required:
+                - wall_clock
+              title: Wall clock
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         service.name:
@@ -164310,10 +164354,54 @@ components:
                     - m
                     - s
                   type: string
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
               required:
                 - number
                 - unit
               title: Number and unit
+              type: object
+            - additionalProperties: false
+              properties:
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
+              required:
+                - wall_clock
+              title: Wall clock
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         screenshots:
@@ -168352,10 +168440,54 @@ components:
                     - m
                     - s
                   type: string
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
               required:
                 - number
                 - unit
               title: Number and unit
+              type: object
+            - additionalProperties: false
+              properties:
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
+              required:
+                - wall_clock
+              title: Wall clock
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         screenshots:
@@ -171007,10 +171139,54 @@ components:
                     - m
                     - s
                   type: string
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
               required:
                 - number
                 - unit
               title: Number and unit
+              type: object
+            - additionalProperties: false
+              properties:
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
+              required:
+                - wall_clock
+              title: Wall clock
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         service.name:
@@ -171225,10 +171401,54 @@ components:
                     - m
                     - s
                   type: string
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
               required:
                 - number
                 - unit
               title: Number and unit
+              type: object
+            - additionalProperties: false
+              properties:
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
+              required:
+                - wall_clock
+              title: Wall clock
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         service.name:
@@ -192122,10 +192342,54 @@ components:
                     - m
                     - s
                   type: string
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
               required:
                 - number
                 - unit
               title: Number and unit
+              type: object
+            - additionalProperties: false
+              properties:
+                wall_clock:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    every_minutes:
+                      type: number
+                    time:
+                      maxLength: 5
+                      type: string
+                    timezone:
+                      maxLength: 64
+                      type: string
+                    type:
+                      enum:
+                        - every_minutes
+                        - daily
+                      type: string
+                  required:
+                    - type
+              required:
+                - wall_clock
+              title: Wall clock
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         service.name:
