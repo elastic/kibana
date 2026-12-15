@@ -9,7 +9,7 @@
 
 import { EuiFlexGroup, EuiFlexItem, EuiHorizontalRule } from '@elastic/eui';
 import { type DropType, DropOverlayWrapper, Droppable } from '@kbn/dom-drag-drop';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { METRIC_TYPE } from '@kbn/analytics';
 import { i18n } from '@kbn/i18n';
@@ -122,6 +122,19 @@ export const DiscoverMainContent = ({
   const [fieldsCount, setFieldsCount] = useState<number>();
   const viewModeFocusOnMountRef = useRef(false);
 
+  // While the chart is visible, its own toolbar renders the toggle instead
+  const panelsToggle = useMemo(
+    () =>
+      showPanelsToggle ? (
+        <PanelsToggle
+          omitChartButton={!isChartAvailable}
+          omitTableButton={!isChartAvailable}
+          dataTestSubjSuffix="InPage"
+        />
+      ) : undefined,
+    [showPanelsToggle, isChartAvailable]
+  );
+
   const renderViewModeToggle = useCallback<RenderViewModeToggle>(
     ({ patternCount, hitsCounterVariant } = {}) => {
       return (
@@ -141,27 +154,11 @@ export const DiscoverMainContent = ({
               <FindPatternsButton />
             ) : undefined
           }
-          prepend={
-            showPanelsToggle ? (
-              <PanelsToggle
-                omitChartButton={!isChartAvailable}
-                omitTableButton={!isChartAvailable}
-                dataTestSubjSuffix="InPage"
-              />
-            ) : undefined
-          }
+          prepend={panelsToggle}
         />
       );
     },
-    [
-      viewMode,
-      isEsqlMode,
-      setDiscoverViewMode,
-      fieldsCount,
-      dataView,
-      showPanelsToggle,
-      isChartAvailable,
-    ]
+    [viewMode, isEsqlMode, setDiscoverViewMode, fieldsCount, dataView, panelsToggle]
   );
 
   return (
@@ -183,6 +180,7 @@ export const DiscoverMainContent = ({
           {viewMode === VIEW_MODE.DOCUMENT_LEVEL ? (
             <DiscoverDocuments
               renderViewModeToggle={renderViewModeToggle}
+              panelsToggle={panelsToggle}
               dataView={dataView}
               onAddFilter={onAddFilter}
               onFieldEdited={!isEsqlMode ? onFieldEdited : undefined}

@@ -52,6 +52,7 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'browser',
   'os',
   'country',
+  'appVersion',
   'entryPage',
   'facets',
   'withJsErrors',

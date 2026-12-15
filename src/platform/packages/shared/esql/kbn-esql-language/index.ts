@@ -37,6 +37,7 @@ export {
   isFunctionAvailableAtLocation,
   isNumericType,
   logicalOperators,
+  matchesWildcardPattern,
   nullCheckOperators,
   operatorsDefinitions,
   resolveNamedSubquerySources,

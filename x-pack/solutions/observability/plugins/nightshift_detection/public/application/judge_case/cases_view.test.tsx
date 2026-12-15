@@ -6,8 +6,8 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import type { JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { JoinReplayOutcome, JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
 import type { CaseDiagnostics, JudgeCase } from '../../../server/lib/judge_case/judge_case_types';
 import { CasesView } from './cases_view';
 
@@ -19,13 +19,37 @@ const diagnostics: CaseDiagnostics = {
   skipped_evidence: { query_cap: 2, case_budget: 1 },
 };
 
+const signalView = {
+  status: 'breached',
+  details: {},
+  measure: { unit: 'count' },
+  window: { from: '2026-12-14T16:02:00.000Z', to: '2026-12-14T16:03:00.000Z' },
+};
+
 const judgeCase = {
   kind: 'new_event',
   evidence: [],
-  signal: { status: 'breached' },
+  signal: signalView,
 } as unknown as JudgeCase;
 
-const noDataCase = { ...judgeCase, signal: { status: 'no_data' } } as unknown as JudgeCase;
+const noDataCase = {
+  ...judgeCase,
+  signal: { ...signalView, status: 'no_data' },
+} as unknown as JudgeCase;
+
+const caseOfCheck = ({
+  check,
+  value,
+  meaning,
+}: {
+  check: string;
+  value: number;
+  meaning: string;
+}): JudgeCase =>
+  ({
+    ...judgeCase,
+    signal: { ...signalView, details: { check }, measure: { unit: 'count', value, meaning } },
+  }) as unknown as JudgeCase;
 
 /** Opens the details of the case row at `index`. */
 const openRow = (index = 0) =>
@@ -224,6 +248,133 @@ describe('CasesView', () => {
     const identityLine = screen.getByTestId('nightshiftDetectionInspectorCaseIdentity');
     expect(identityLine).toHaveTextContent('none (no_owner)');
     expect(identityLine).toHaveTextContent(`case ${judgeCase.kind}`);
+  });
+
+  it('shows the joins what-if: the candidates first, and why each other signal is not one', () => {
+    const entry = {
+      group_hash: 'h',
+      bucket_start: 7,
+      title: 'Checkout errors',
+      case: judgeCase,
+      diagnostics,
+      evidence_status: { found: 0, empty: 0, error: 0, skipped: 0 },
+      size_chars: 100,
+    };
+    const standIn = (title: string, outcome: JoinReplayOutcome, comparison?: 'above_normal') => ({
+      group_hash: `series-${title}`,
+      title,
+      strategy: 'known_failures',
+      entity: { type: 'service', name: title.toLowerCase() },
+      source_id: 'src-1',
+      ...(comparison ? { comparison } : {}),
+      outcome,
+    });
+    render(
+      <CasesView
+        result={{
+          reader: READER,
+          cases: [
+            {
+              ...entry,
+              joins: {
+                topology: {
+                  status: 'read',
+                  coverage: 'partial',
+                  reason: 'stale',
+                  in_topology: false,
+                },
+                stand_ins: [
+                  standIn(
+                    'Payments',
+                    {
+                      kind: 'candidate',
+                      relation: 'ki_edge',
+                      via: 'payments',
+                      minutes_apart: 10,
+                      reason: 'checkout depends on payments, a service of the event.',
+                    },
+                    'above_normal'
+                  ),
+                  standIn('Search', {
+                    kind: 'outside_window',
+                    relation: 'ki_edge',
+                    via: 'search',
+                    minutes_apart: 45,
+                    window_minutes: 30,
+                  }),
+                  standIn('Inventory', { kind: 'no_relation' }),
+                  standIn('Cart', { kind: 'other_source' }),
+                ],
+              },
+            },
+            {
+              ...entry,
+              group_hash: 'i',
+              title: 'Recovered',
+              joins: { skipped: 'It is recovered.' },
+            },
+          ],
+        }}
+      />
+    );
+
+    openRow(0);
+    const table = screen.getByTestId('nightshiftDetectionInspectorCaseJoinsTable');
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(4);
+    ['Payments', 'Search', 'Inventory', 'Cart'].forEach((title, index) => {
+      expect(rows[index]).toHaveTextContent(title);
+    });
+    openRow(1);
+    expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsSkipped')).toHaveTextContent(
+      'It is recovered.'
+    );
+  });
+
+  it('tells two cases of one title apart by their check, measure and minute', () => {
+    const base = {
+      bucket_start: 1,
+      title: 'Error-Level Log Events',
+      age_minutes: 5,
+      diagnostics,
+      evidence_status: { found: 1, empty: 0, error: 0, skipped: 0 },
+      size_chars: 1_000,
+    };
+    render(
+      <CasesView
+        result={{
+          reader: READER,
+          cases: [
+            {
+              ...base,
+              group_hash: 'a',
+              case: caseOfCheck({
+                check: 'unusual_minute',
+                value: 8162,
+                meaning: 'matches in the minute',
+              }),
+            },
+            {
+              ...base,
+              group_hash: 'b',
+              case: caseOfCheck({
+                check: 'lasting_rise',
+                value: 7524,
+                meaning: 'median matches per minute over the last 15 minutes',
+              }),
+            },
+          ],
+        }}
+      />
+    );
+
+    const [first, second] = screen.getAllByTestId('nightshiftDetectionCaseCheck');
+    expect(first).toHaveTextContent(
+      'unusual minute · 8,162 matches in the minute · until 16:03:00Z'
+    );
+    expect(second).toHaveTextContent(
+      'lasting rise · 7,524 median matches per minute over the last 15 minutes · until 16:03:00Z'
+    );
   });
 
   it('says so when the space has no signals', () => {

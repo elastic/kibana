@@ -48,6 +48,7 @@ export { getIndexSourcesFromQuery, shouldBeQuotedSource } from './definitions/ut
 export { getPromqlBracketsToClose } from './definitions/utils/ast';
 export { isFunctionAvailableAtLocation } from './definitions/utils/functions';
 export { escapeEsqlColumnName } from './definitions/utils/columns';
+export { matchesWildcardPattern } from './definitions/utils/regex';
 export { deriveQueryFieldNames } from './registry/highlight/utils';
 export {
   Commands as CommandNames,
