@@ -168,6 +168,11 @@ const createJestPreset = ({ lazyRequire, environment }) => {
         '<rootDir>/src/platform/packages/shared/kbn-jest/src/transforms/swc/index.js',
         { lazyRequire },
       ],
+      // these CommonJS builds load dependencies with dynamic import(), which Jest can't run without --experimental-vm-modules
+      '[/\\\\]node_modules[/\\\\]@opentelemetry[/\\\\]otlp-(grpc-)?exporter-base[/\\\\].+\\.cjs$': [
+        '<rootDir>/src/platform/packages/shared/kbn-jest/src/transforms/swc/index.js',
+        { lazyRequire },
+      ],
       '^.+\\.(txt|html|yaml|yml)?$':
         '<rootDir>/src/platform/packages/shared/kbn-jest/src/transforms/raw.js',
       '^.+\\.peggy?$': '<rootDir>/src/platform/packages/shared/kbn-jest/src/transforms/peggy.js',
