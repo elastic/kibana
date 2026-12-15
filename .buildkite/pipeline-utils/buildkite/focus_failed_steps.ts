@@ -33,7 +33,8 @@ const isRecord = (value: unknown): value is StepRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function loadFocusConfig(env: NodeJS.ProcessEnv = process.env): FocusConfig | undefined {
-  if (env.CI_FOCUS_FAILED_STEPS === 'false') {
+  // Unit tests run with the build's environment (including GITHUB_PR_NUMBER); keep them unfiltered.
+  if (env.CI_FOCUS_FAILED_STEPS === 'false' || env.JEST_WORKER_ID !== undefined) {
     return undefined;
   }
 
