@@ -178,6 +178,12 @@ export interface JudgeCase {
   signal: CaseSignalView;
   /** Candidate events, for a `join` case; absent when there are none. */
   candidates?: CaseCandidateSummary[];
+  /**
+   * Ranked candidates the case does not show: those the join decision left out of the ask, plus
+   * any the builder cut. Absent when none. Above 0, the list is not every related event, so
+   * "none of these" does not mean "unrelated to everything".
+   */
+  omitted_candidates?: number;
   /** The closed event the signal would reopen, for a `new_episode` case. */
   closed_event?: CaseEventSummary;
   evidence: CaseEvidence[];
@@ -208,5 +214,10 @@ interface BuildCaseBaseParams {
 /** What `buildCase` takes, by the kind of case. */
 export type BuildCaseParams =
   | (BuildCaseBaseParams & { kind: 'new_event' })
-  | (BuildCaseBaseParams & { kind: 'join'; candidates: CaseCandidate[] })
+  | (BuildCaseBaseParams & {
+      kind: 'join';
+      candidates: CaseCandidate[];
+      /** The join decision's `ask.omitted`: ranked candidates it left out before the case. */
+      omittedCandidates?: number;
+    })
   | (BuildCaseBaseParams & { kind: 'new_episode'; event: CaseEvent });

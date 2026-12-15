@@ -230,11 +230,15 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
     reasons: 0,
   };
   let candidates: CaseCandidateSummary[] = [];
+  let omittedCandidates = 0;
   let closedEvent: CaseEventSummary | undefined;
 
   if (params.kind === 'join') {
     const kept: CaseCandidate[] = params.candidates.slice(0, MAX_CANDIDATES);
     omitted.candidates = params.candidates.length - kept.length;
+    const decisionOmitted = Math.trunc(params.omittedCandidates ?? 0);
+    omittedCandidates =
+      omitted.candidates + (Number.isFinite(decisionOmitted) ? Math.max(0, decisionOmitted) : 0);
     candidates = kept.map((candidate) => {
       const plan = planEvent({
         event: candidate.event,
@@ -299,6 +303,7 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
       kind,
       signal: toSignalView(signal),
       ...(candidates.length > 0 ? { candidates } : {}),
+      ...(omittedCandidates > 0 ? { omitted_candidates: omittedCandidates } : {}),
       ...(closedEvent ? { closed_event: closedEvent } : {}),
       evidence: fitted,
     },
