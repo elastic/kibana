@@ -7,12 +7,12 @@
 
 import React, { useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useLocation } from 'react-router-dom';
 import { EuiEmptyPrompt, EuiLoadingLogo, EuiPageSection } from '@elastic/eui';
 import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
-import { omit } from 'lodash';
+import { omit, pick } from 'lodash';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../common/application_source';
 import { URL_FILTER_NAMES, type OverviewFilters } from '../../../common/overview_filters';
 import {
@@ -34,9 +34,11 @@ import { useEnvironment } from '../../hooks/use_environment';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../../labels';
+import { NETWORK_SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
 import { AlertsTab } from '../alerts/alerts_tab';
 import type { CreateAlertPrefill } from '../alerts/create_alert_context';
 import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
+import { useCreateSloMenuItem } from '../slos/use_create_slo_menu_item';
 import { ErrorsTab } from '../errors/errors_tab';
 import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
@@ -67,16 +69,26 @@ const isTabOf = (source: ApplicationSource, tab: ApplicationTabId): boolean =>
 const getTabAlertPrefill = (
   tab: ApplicationTabId,
   filters: OverviewFilters,
-  sessionsFilters: SessionsAlertFilters
+  sessionsFilters: SessionsAlertFilters,
+  search: string
 ): Pick<
   CreateAlertPrefill,
   'templateId' | 'vital' | 'metric' | 'filters' | 'hasUnsupportedFilters'
 > => {
   switch (tab) {
     case 'errors':
-      return { templateId: 'js_error_rate', filters: omit(filters, URL_FILTER_NAMES) };
+      return {
+        templateId: 'js_error_rate',
+        filters: omit(filters, URL_FILTER_NAMES),
+        hasUnsupportedFilters: new URLSearchParams(search).has('errorFacets'),
+      };
     case 'network':
-      return { templateId: 'traffic_drop', metric: 'page_loads' };
+      return {
+        templateId: 'traffic_drop',
+        metric: 'page_loads',
+        filters: pick(filters, NETWORK_SHARED_FILTER_NAMES),
+        hasUnsupportedFilters: new URLSearchParams(search).has('networkFacets'),
+      };
     case 'sessions':
       return { templateId: 'traffic_drop', metric: 'sessions', ...sessionsFilters };
     default:
@@ -226,6 +238,7 @@ function WebApplicationPage({
 }) {
   const applicationsHref = useApplicationsHref();
   const history = useHistory();
+  const { search } = useLocation();
   const {
     overviewHref,
     overviewPath,
@@ -255,9 +268,12 @@ function WebApplicationPage({
       ? {
           serviceName,
           environment,
-          ...getTabAlertPrefill(selectedTab, filters, sessionsAlertFilters),
+          ...getTabAlertPrefill(selectedTab, filters, sessionsAlertFilters, search),
         }
       : undefined
+  );
+  const createSloMenuItem = useCreateSloMenuItem(
+    source === APPLICATION_SOURCE.otel && !isUnsupportedTab ? { serviceName } : undefined
   );
   useEffect(() => {
     if (isUnsupportedTab) {
@@ -349,11 +365,12 @@ function WebApplicationPage({
             ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
           },
           ...(createAlertMenuItem ? [createAlertMenuItem] : []),
+          ...(createSloMenuItem ? [createSloMenuItem] : []),
           ...settingsItems,
         ],
       };
     }
-    const items = [createAlertMenuItem, ...settingsItems].filter(
+    const items = [createAlertMenuItem, createSloMenuItem, ...settingsItems].filter(
       (item): item is NonNullable<typeof item> => item !== undefined
     );
     return items.length > 0 ? { items } : undefined;

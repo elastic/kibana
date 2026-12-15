@@ -43,6 +43,7 @@ import {
   validateOtlpHttpEndpoint,
   validateOtlpHttpUrl,
   validateOtlpMetadataKeys,
+  validateOtlpNotManagedEndpoint,
   validateOtlpPositiveCount,
   validateOtlpPositiveDuration,
   validateOtlpRandomizationFactor,
@@ -175,6 +176,21 @@ const headersToRows = (
 const getOtlpEndpointValidator = (protocol: string) =>
   protocol === otlpProtocol.HttpProtobuf ? validateOtlpHttpEndpoint : validateOtlpEndpoint;
 
+/**
+ * Adds the check that an endpoint is not the managed OTLP endpoint, unless it is skipped: a
+ * preconfigured output, which the form only shows, is not checked, as the agentless ones send data
+ * to the managed endpoint.
+ */
+const withoutManagedEndpoint =
+  (
+    validate: (value: string) => string[] | undefined,
+    managedOtlpUrl: string | undefined,
+    disabled: boolean
+  ) =>
+  (value: string) =>
+    validate(value) ??
+    (disabled ? undefined : validateOtlpNotManagedEndpoint(value, managedOtlpUrl));
+
 const toInputValue = (value: string | number | null | undefined) =>
   value === null || value === undefined ? '' : `${value}`;
 
@@ -187,9 +203,13 @@ export function useOtlpInputs(
     /** The header that the selected authentication sets, which the headers cannot set too. */
     headerName: string | undefined;
     managedOtlpUrl: string | undefined;
+    /** Whether the managed OTLP endpoint can be an endpoint of the output, which is blocked by default. */
+    allowManagedEndpoint?: boolean;
   } = { headerName: undefined, managedOtlpUrl: undefined }
 ) {
-  const { managedOtlpUrl } = auth;
+  const { managedOtlpUrl, allowManagedEndpoint = false } = auth;
+  // a preconfigured output, which the form only shows, is not checked either
+  const skipManagedEndpointCheck = disabled || allowManagedEndpoint;
   const exporter = otlpOutput?.otlp_exporter;
   const grpc: Partial<OtlpGrpcExporterConfig> | undefined =
     exporter?.protocol === otlpProtocol.Grpc ? exporter : undefined;
@@ -203,11 +223,17 @@ export function useOtlpInputs(
   const otlpEndpointInput = Object.assign(
     useInput(
       exporter?.endpoint ?? '',
-      validateIfSelected(getOtlpEndpointValidator(otlpProtocolInput.value)),
+      validateIfSelected(
+        withoutManagedEndpoint(
+          getOtlpEndpointValidator(otlpProtocolInput.value),
+          managedOtlpUrl,
+          skipManagedEndpointCheck
+        )
+      ),
       disabled
     ),
     // the defaults of the sending queue depend on whether the endpoint is the managed one
-    { managedOtlpUrl }
+    { managedOtlpUrl, skipManagedEndpointCheck }
   );
   const isManaged = isManagedOtlpEndpointUrl(otlpEndpointInput.value.trim(), managedOtlpUrl);
   const queueDefaults = getOtlpQueueDefaults(isManaged);
@@ -273,22 +299,30 @@ export function useOtlpInputs(
   );
   const otlpTracesEndpointInput = useInput(
     toInputValue(http?.traces_endpoint),
-    validateIfSelected(validateOtlpHttpUrl),
+    validateIfSelected(
+      withoutManagedEndpoint(validateOtlpHttpUrl, managedOtlpUrl, skipManagedEndpointCheck)
+    ),
     disabled
   );
   const otlpMetricsEndpointInput = useInput(
     toInputValue(http?.metrics_endpoint),
-    validateIfSelected(validateOtlpHttpUrl),
+    validateIfSelected(
+      withoutManagedEndpoint(validateOtlpHttpUrl, managedOtlpUrl, skipManagedEndpointCheck)
+    ),
     disabled
   );
   const otlpLogsEndpointInput = useInput(
     toInputValue(http?.logs_endpoint),
-    validateIfSelected(validateOtlpHttpUrl),
+    validateIfSelected(
+      withoutManagedEndpoint(validateOtlpHttpUrl, managedOtlpUrl, skipManagedEndpointCheck)
+    ),
     disabled
   );
   const otlpProfilesEndpointInput = useInput(
     toInputValue(http?.profiles_endpoint),
-    validateIfSelected(validateOtlpHttpUrl),
+    validateIfSelected(
+      withoutManagedEndpoint(validateOtlpHttpUrl, managedOtlpUrl, skipManagedEndpointCheck)
+    ),
     disabled
   );
   const otlpHttpReadBufferSizeInput = useInput(
@@ -793,8 +827,13 @@ export function changeOtlpProtocol(inputs: OtlpInputs, protocol: OtlpProtocol) {
 
   // the endpoint is kept, but an error shown for the previous protocol may not apply to the new one
   if (inputs.otlpEndpointInput.errors) {
+    const { managedOtlpUrl, skipManagedEndpointCheck } = inputs.otlpEndpointInput;
     inputs.otlpEndpointInput.setErrors(
-      getOtlpEndpointValidator(protocol)(inputs.otlpEndpointInput.value)
+      withoutManagedEndpoint(
+        getOtlpEndpointValidator(protocol),
+        managedOtlpUrl,
+        skipManagedEndpointCheck
+      )(inputs.otlpEndpointInput.value)
     );
   }
 

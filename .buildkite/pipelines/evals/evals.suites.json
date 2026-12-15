@@ -651,6 +651,20 @@
       "stepTimeoutInMinutes": 120
     },
     {
+      "id": "security-alert-analysis-floor-behavior",
+      "name": "Alert Analysis Workflow (Alert Triage copy behavior)",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-alert-analysis-workflow/behavior_floor.playwright.config.ts",
+      "tags": [
+        "security",
+        "alert-analysis"
+      ],
+      "ciLabels": [
+        "evals:security-alert-analysis-floor-behavior"
+      ],
+      "stepTimeoutInMinutes": 120
+    },
+    {
       "id": "detection-watch-rule-creation",
       "name": "Detection Watch Rule Creation",
       "slackChannel": "#security-generative-ai-evals",
