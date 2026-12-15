@@ -6,7 +6,7 @@
  */
 
 import { NO_WEB_VITALS } from '../../../common/core_web_vitals';
-import { toComparedValue } from '../../../common/mobile/kpis';
+import { toComparedValue } from '../../../common/compared_value';
 import type { WebVitals } from '../../../common/types/applications';
 import type { ApplicationOverviewKpisResponse } from '../../../common/types/overview';
 import type { ScorecardMeasure } from '../../../common/types/scorecard';
@@ -83,6 +83,7 @@ const build = (
     previousPeriod: PREVIOUS_PERIOD,
     baselinePeriod: BASELINE_PERIOD,
     generatedAt: 4000,
+    worstPages: [],
   });
 
 /** Web vitals with these 75th percentiles and samples, and none for the others. */
@@ -198,6 +199,7 @@ describe('buildScorecard', () => {
         previousPeriod: PREVIOUS_PERIOD,
         baselinePeriod: BASELINE_PERIOD,
         generatedAt: 4000,
+        worstPages: [],
       }).environment
     ).toBe('production');
   });

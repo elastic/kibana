@@ -5,12 +5,15 @@
  * 2.0.
  */
 
-import type { Agent, AgentPolicy, PackagePolicy } from '../../../../../common';
-import {
-  getIncompatibleIntegrations,
-  removeVersionSuffixFromPolicyId,
-} from '../../../../../common';
-import type { ComponentAlertLevel, PackagePolicyUnitSummary } from '../../../..';
+import type { Agent } from '../../../../../common/types/models/agent';
+import type { AgentPolicy } from '../../../../../common/types/models/agent_policy';
+import type { PackagePolicy } from '../../../../../common/types/models/package_policy';
+import { getIncompatibleIntegrations } from '../../../../../common/services/agent_version_compatibility';
+import { removeVersionSuffixFromPolicyId } from '../../../../../common/services/version_specific_policies_utils';
+import type {
+  ComponentAlertLevel,
+  PackagePolicyUnitSummary,
+} from '../../../../components/agentless_status_details_flyout/component_alert_level';
 import type { DeploymentMethod } from '../../aws_service_matrix';
 import type { ServiceChipState } from '../../onboarding_flow_context';
 

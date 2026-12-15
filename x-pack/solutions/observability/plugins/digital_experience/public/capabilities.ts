@@ -21,6 +21,17 @@ export const canCreateShortUrl = (capabilities: Capabilities): boolean =>
     capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.createShortUrl]
   );
 
+/**
+ * Whether the user can choose the remote clusters the space searches, a sub-feature privilege that
+ * `all` includes.
+ */
+export const canManageRemoteClusters = (capabilities: Capabilities): boolean =>
+  Boolean(
+    capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[
+      DIGITAL_EXPERIENCE_UI_PRIVILEGES.manageRemoteClusters
+    ]
+  );
+
 /** Whether the user can save, update and delete the views of the space, granted with `all`. */
 export const canSaveViews = (capabilities: Capabilities): boolean =>
   Boolean(capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]);
@@ -40,3 +51,7 @@ export const canScheduleReports = (capabilities: Capabilities): boolean =>
   Boolean(
     canManageReports(capabilities) && capabilities.actions?.show && capabilities.actions?.execute
   );
+
+/** Whether the user can create connectors, which scheduling a report lets them do without leaving. */
+export const canCreateConnectors = (capabilities: Capabilities): boolean =>
+  Boolean(capabilities.actions?.save);

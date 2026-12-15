@@ -61,7 +61,14 @@ export type WorkflowPageRequestOutcome =
   | 'submitted'
   | 'invalid_input'
   | 'not_found'
+  | 'rate_limited'
   | 'error';
+
+const PAGE_REQUEST_VERBS = {
+  view: 'opened',
+  load: 'loaded the form of',
+  submit: 'submitted',
+} as const;
 
 type WorkflowAuditEventType = 'access' | 'change' | 'creation' | 'deletion';
 
@@ -630,35 +637,32 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
   logPageRequest(
     request: KibanaRequest,
     params: {
-      kind: 'view' | 'submit';
-      workflowId: string;
-      pageId: string;
+      /**
+       * `view` opens the page URL (audited only when it fails), `load` reads the form
+       * definition, `submit` posts it.
+       */
+      kind: 'view' | 'load' | 'submit';
+      /** The page the link id named. Unset until its secret matched. */
+      ref?: { workflowId: string; pageId: string };
       spaceId: string;
       outcome: WorkflowPageRequestOutcome;
       /** Why the visitor got the 404. The visitor never sees it. */
       reason?: string;
-      /** False when the secret never matched: the ids are only what the URL claims. */
-      verified: boolean;
       executionId?: string;
       error?: unknown;
     }
   ): void {
-    const { kind, workflowId, pageId, spaceId, outcome, reason, verified, executionId, error } =
-      params;
-    const ids = verified
-      ? `[workflowId=${workflowId}] [pageId=${pageId}]`
-      : `[claimedWorkflowId=${workflowId}] [claimedPageId=${pageId}]`;
+    const { kind, ref, spaceId, outcome, reason, executionId, error } = params;
+    const ids = ref ? `[workflowId=${ref.workflowId}] [pageId=${ref.pageId}] ` : '';
     const failed = outcome !== 'served' && outcome !== 'submitted';
     const executionPart = executionId ? ` [executionId=${executionId}]` : '';
     const reasonPart = reason ? ` [reason=${reason}]` : '';
     const event = createEvent(
-      kind === 'view'
-        ? WorkflowManagementAuditActions.PAGE_VIEW
-        : WorkflowManagementAuditActions.PAGE_SUBMIT,
-      kind === 'view' ? 'access' : 'creation',
-      `Anonymous visitor ${
-        kind === 'view' ? 'opened' : 'submitted'
-      } workflow page ${ids} [space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
+      kind === 'submit'
+        ? WorkflowManagementAuditActions.PAGE_SUBMIT
+        : WorkflowManagementAuditActions.PAGE_VIEW,
+      kind === 'submit' ? 'creation' : 'access',
+      `Anonymous visitor ${PAGE_REQUEST_VERBS[kind]} workflow page ${ids}[space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
       error
     );
     const userAgent = request.headers['user-agent'];

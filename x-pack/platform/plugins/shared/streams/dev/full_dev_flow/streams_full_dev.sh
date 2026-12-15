@@ -603,7 +603,7 @@ print_managed_otlp_setting() {
   echo "xpack.cloud.managed_otlp.url: \"$MANAGED_OTLP_URL\""
   echo "xpack.streams.encryptionKey.path: \"$ENCRYPTION_KEY_DIR\""
   echo
-  echo "OTLP sources in Map then mint endpoints under $MANAGED_OTLP_URL/inputs/otlp/<source-id>/v1/{logs,metrics,traces}."
+  echo "OTLP sources in Map then mint endpoints under $MANAGED_OTLP_URL/sources/otlp/<source-id>/v1/{logs,metrics,traces}."
 }
 
 mint_api_key() {
@@ -883,7 +883,7 @@ index_failure_docs() {
 send_logs() {
   log "sending 100 docs through motel as source $SOURCE_ID (90 ok OTLP, 10 failure-store)"
   local url payload i
-  url="$(normalize_otlp_logs_url "$MANAGED_OTLP_URL/inputs/otlp/$SOURCE_ID")"
+  url="$(normalize_otlp_logs_url "$MANAGED_OTLP_URL/sources/otlp/$SOURCE_ID")"
   motel_reachable || die "motel is not reachable on localhost:$MOTEL_PORT. Run: $0 setup"
   payload="$(python3 <<'PY'
 import json, time
@@ -928,7 +928,7 @@ PY
 }
 
 motel_logs_url() {
-  normalize_otlp_logs_url "$MANAGED_OTLP_URL/inputs/otlp/$SOURCE_ID"
+  normalize_otlp_logs_url "$MANAGED_OTLP_URL/sources/otlp/$SOURCE_ID"
 }
 
 # One OTLP/HTTP logs request through motel: $2 records for env $1, to url $3 with API key $4.

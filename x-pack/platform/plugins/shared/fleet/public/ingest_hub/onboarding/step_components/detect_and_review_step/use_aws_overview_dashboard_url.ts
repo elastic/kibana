@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import type { CoreStart } from '@kbn/core/public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import type { KibanaAssetReference } from '../../../../../common';
+import type { KibanaAssetReference } from '../../../../../common/types/models/epm';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 
 /**

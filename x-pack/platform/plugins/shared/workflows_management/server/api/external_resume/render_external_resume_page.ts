@@ -264,6 +264,7 @@ export function renderExternalResumeFormPage({
         color: #69707D;
       }
       input[type="text"],
+      input[type="password"],
       input[type="number"],
       select,
       textarea {

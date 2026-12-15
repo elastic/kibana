@@ -1,5 +1,5 @@
 {
-  "sha1": "0cdc5c671d5979b60da45524039079a44a49acee",
+  "sha1": "056c07ab6e43f9a299a8207a3df2a140e83f37da",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -84,8 +84,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/ui/tests/accessibility_edit_pipeline_flyout.spec.ts",
-        "line": 114,
-        "column": 69
+        "line": 133,
+        "column": 26
       }
     },
     {
@@ -98,8 +98,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/ui/tests/accessibility_edit_pipeline_flyout.spec.ts",
-        "line": 119,
-        "column": 7
+        "line": 150,
+        "column": 43
       }
     },
     {

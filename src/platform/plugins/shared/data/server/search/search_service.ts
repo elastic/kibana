@@ -36,7 +36,7 @@ import type {
 import type { ExpressionsServerSetup } from '@kbn/expressions-plugin/server';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import type { AsScopedOptions } from '@kbn/core-elasticsearch-server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
@@ -584,9 +584,12 @@ export class SearchService {
         options: ISearchOptions = {}
       ) => this.search<SearchStrategyRequest, SearchStrategyResponse>(deps, searchRequest, options);
 
-      const searchMethodsService = new SearchMethodsService(search as ISearchGeneric, {
-        getEsQueryConfig: () => getEsQueryConfigAsync(deps.uiSettingsClient),
-      });
+      // The search methods poll here until a search completes, so the signal of their caller cancels it
+      const searchMethodsService = new SearchMethodsService(
+        ((searchRequest, options) =>
+          search(searchRequest, { ...options, cancelOnAbort: true })) as ISearchGeneric,
+        { getEsQueryConfig: () => getEsQueryConfigAsync(deps.uiSettingsClient) }
+      );
 
       return {
         search,

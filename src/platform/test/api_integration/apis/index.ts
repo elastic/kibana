@@ -21,6 +21,6 @@ export default function ({ loadTestFile }: FtrProviderContext) {
     // stats migrated to Scout: src/platform/plugins/shared/usage_collection/test/scout/api/tests/stats.spec.ts
     // ui_metric migrated to Scout: src/platform/plugins/shared/usage_collection/test/scout/api/tests/ui_metric.spec.ts
     // ui_counters migrated to Scout: src/platform/plugins/shared/usage_collection/test/scout/api/tests/ui_counters.spec.ts
-    loadTestFile(require.resolve('./telemetry'));
+    // telemetry migrated to Scout: src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_*.spec.ts
   });
 }

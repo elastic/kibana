@@ -318,7 +318,7 @@ describe('Fleet cloud preconfiguration', () => {
                   indices: [],
                 },
                 'elastic-cloud-apm': {
-                  cluster: ['cluster:monitor/main'],
+                  cluster: ['monitor'],
                   indices: [
                     {
                       names: ['traces-*', 'logs-*', 'metrics-*'],

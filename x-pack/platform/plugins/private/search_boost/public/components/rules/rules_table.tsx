@@ -20,7 +20,7 @@ import {
   STORAGE_SIZE_LABEL,
 } from '../../translations';
 import { AppliesTo } from './applies_to';
-import { DELETE_ACTION_PROPS, DUPLICATE_ACTION_PROPS } from '../item_actions';
+import { DELETE_ACTION_PROPS, DUPLICATE_ACTION_PROPS, EDIT_ACTION_PROPS } from '../item_actions';
 import { useRuleItem } from './rules_list_provider';
 
 const { Column, Action } = ContentListTable;
@@ -109,8 +109,13 @@ export const RulesTable = ({
           }}
         />
       )}
-      <Column.Actions>
-        <Action.Edit />
+      {/* Content List caps the column at its icons' width, which cuts the header above one icon. */}
+      <Column.Actions maxWidth={undefined}>
+        <Action
+          {...EDIT_ACTION_PROPS}
+          available={isCustomRule}
+          data-test-subj="searchBoostEditRule"
+        />
         <Action
           {...DUPLICATE_ACTION_PROPS}
           available={isCustomRule}

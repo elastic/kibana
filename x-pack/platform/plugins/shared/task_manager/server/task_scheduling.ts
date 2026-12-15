@@ -203,6 +203,8 @@ export class TaskScheduling {
    * Schedules a task.
    *
    * @param task - The task being scheduled.
+   * @param options - Set `requestImmediateClaim` to also request a best-effort extra claim cycle
+   * for an enabled task; ignored otherwise.
    * @returns {Promise<ConcreteTaskInstance>}
    */
   public async schedule(
@@ -211,7 +213,7 @@ export class TaskScheduling {
   ): Promise<ConcreteTaskInstance> {
     const { runAs, ...taskInstanceWithoutRunAs } = taskInstance;
     const { taskInstance: modifiedTask } = await this.middleware.beforeSave({
-      ...omit(options, 'apiKey', 'request'),
+      ...omit(options, 'apiKey', 'request', 'requestImmediateClaim'),
       taskInstance: ensureDeprecatedFieldsAreCorrected(taskInstanceWithoutRunAs, this.logger),
     });
 
@@ -220,15 +222,30 @@ export class TaskScheduling {
         ? agent.currentTraceparent
         : '';
 
-    return await this.store.schedule(
-      {
-        ...omit(modifiedTask, 'runAs'),
-        ...(runAs ? { runAs } : {}),
-        traceparent: traceparent || '',
-        enabled: modifiedTask.enabled ?? true,
-      },
-      scheduleOptionsToStoreApiKeyOptions(options)
+    const normalTask = {
+      ...omit(modifiedTask, 'runAs'),
+      ...(runAs ? { runAs } : {}),
+      traceparent: traceparent || '',
+      enabled: modifiedTask.enabled ?? true,
+    };
+
+    // The refresh only serves the nudge, so both are skipped together.
+    const nudge =
+      options?.requestImmediateClaim === true &&
+      this.claimNudgeEnabled &&
+      normalTask.enabled !== false;
+
+    const storeOptions = scheduleOptionsToStoreApiKeyOptions(options);
+    const saved = await this.store.schedule(
+      normalTask,
+      nudge ? { ...storeOptions, refresh: true } : storeOptions
     );
+
+    if (nudge) {
+      void this.notifyClaimNudge(saved.id, 'schedule');
+    }
+
+    return saved;
   }
 
   /**

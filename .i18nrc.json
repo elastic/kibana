@@ -61,7 +61,6 @@
     "esQuery": "src/platform/packages/shared/kbn-es-query/src",
     "kbnGridLayout": "src/platform/packages/private/kbn-grid-layout",
     "esUi": "src/platform/plugins/shared/es_ui_shared",
-    "expandableFlyout": "packages/kbn-expandable-flyout",
     "expressionGauge": "src/platform/plugins/shared/chart_expressions/expression_gauge",
     "expressionHeatmap": "src/platform/plugins/shared/chart_expressions/expression_heatmap",
     "expressionMetricVis": "src/platform/plugins/shared/chart_expressions/expression_metric",
@@ -172,8 +171,7 @@
       "x-pack/solutions/security/packages/side-nav",
       "x-pack/solutions/security/packages/upselling",
       "x-pack/solutions/security/packages/distribution-bar",
-      "x-pack/solutions/security/packages/connectors",
-      "x-pack/solutions/security/packages/expandable-flyout"
+      "x-pack/solutions/security/packages/connectors"
     ],
     "sharedPlatformPackages": [
       "x-pack/platform/packages/shared/kbn-cloud-security-posture"
@@ -265,6 +263,7 @@
     ],
     "workflowsExecutionEngine": "x-pack/platform/plugins/shared/workflows_execution_engine",
     "workflowsExtensions": "x-pack/platform/plugins/shared/workflows_extensions",
+    "workflowsPages": "x-pack/platform/plugins/shared/workflows_pages",
     "aiInfra": "x-pack/platform/plugins/shared/ai_infra/product_doc_base",
     "alertsFiltersForm": "x-pack/platform/packages/shared/response-ops/alerts-filters-form",
     "anonymizationUi": "x-pack/platform/packages/shared/ai-infra/anonymization-ui",
@@ -283,11 +282,34 @@
     "connectorSpecs": "src/platform/packages/shared/kbn-connector-specs",
     "connectorTopics": "src/platform/packages/shared/kbn-connector-topics",
     "esqlLanguage": "src/platform/packages/shared/esql/kbn-esql-language",
-    "indexEditor": "src/platform/packages/private/kbn-index-editor",
+    "indexEditor": "x-pack/platform/packages/private/kbn-index-editor",
     "palettes": "src/platform/packages/shared/kbn-palettes"
   },
-  "exclude": [
-    "packages/kbn-mock-idp-plugin"
-  ],
+  "pathOverrides": {
+    "packages/kbn-mock-idp-plugin": {
+      "untrackedCheck": "skip",
+      "reason": "devOnly mock identity provider for local development, not shipped"
+    },
+    "src/platform/packages/private/kbn-dev-comments": {
+      "extraction": "skip",
+      "reason": "devOnly package, not shipped"
+    },
+    "src/platform/packages/shared/kbn-design-tools": {
+      "extraction": "skip",
+      "reason": "devOnly package, not shipped"
+    },
+    "src/platform/plugins/private/developer_toolbar_profilers": {
+      "extraction": "skip",
+      "reason": "devOnly package, not shipped"
+    },
+    "src/platform/plugins/private/inspect_component": {
+      "extraction": "skip",
+      "reason": "devOnly package, not shipped"
+    },
+    "src/platform/plugins/shared/developer_toolbar": {
+      "extraction": "skip",
+      "reason": "devOnly package, not shipped"
+    }
+  },
   "translations": []
 }

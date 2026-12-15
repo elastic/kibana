@@ -85,6 +85,7 @@ import type { WorkflowDependentsLookup } from './lib/workflow_dependents_impact'
 import {
   analyzeWorkflowDependentsImpact,
   analyzeWorkflowRemovalImpact,
+  isCallableFromUnmanaged,
   parseDraftDefinition,
 } from './lib/workflow_dependents_impact';
 import { ManagedWorkflowDeleteForbiddenError } from './managed_workflow_delete_error';
@@ -122,13 +123,12 @@ import type {
   CreateWorkflowOptions,
 } from '../services/workflow_crud_service';
 import type {
-  ProcessedWaitForInputFacets,
-  ProcessedWaitForInputFilters,
-  WaitForInputListResult,
+  DescendantExecutionStatusCountsParams,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
 } from '../services/workflow_execution_query_service';
+import { ensureWorkflowServiceAccountMutationAuthorized } from '../services/workflow_service_account_binding';
 
 export type SmlIndexAttachmentFn = (params: SmlIndexAttachmentParams) => Promise<void>;
 
@@ -232,7 +232,9 @@ export interface SearchStepExecutionsParams {
   includeOutput?: boolean;
   /**
    * When set, only these `_source` paths are returned, and `includeInput`/`includeOutput` are
-   * ignored. For reading a few fields off runs whose `output` can be megabytes.
+   * ignored. `input`, `output`, and paths under them are not read from the step document.
+   * `output.structured_output` is read as `value.structured_output`. A bare `input` or `output`
+   * loads the whole IO document.
    */
   sourceIncludes?: string[];
   page?: number;
@@ -252,6 +254,10 @@ export interface TestWorkflowParams {
   workflowId?: string;
   workflowYaml?: string;
   inputs: Record<string, any>;
+  debug?: {
+    enabled: boolean;
+    breakpoints?: string[];
+  };
   spaceId: string;
   request: KibanaRequest;
 }
@@ -586,11 +592,13 @@ export class WorkflowsManagementApi {
     ids: string[],
     spaceId: string,
     source: string[] | undefined,
-    request: KibanaRequest
+    request: KibanaRequest,
+    options?: { includeDeleted?: boolean }
   ): Promise<WorkflowPartialDetailDto[]> {
     const access = await this.workflowsService.getAccessControl();
     return this.workflowsService.getWorkflowsSourceByIds(ids, spaceId, source, {
       accessControlFilter: await access.readFilter(request),
+      ...(options?.includeDeleted && { includeDeleted: true }),
     });
   }
 
@@ -720,6 +728,7 @@ export class WorkflowsManagementApi {
       draftDefinition: draft ? draft.definition : savedDefinition,
       isDraftValid: draft?.isValid ?? true,
       managed: workflow.managed === true,
+      callableFromUnmanaged: isCallableFromUnmanaged(workflow),
       lookup: await this.getDependentsLookup(spaceId, request, allowManagedWorkflowRead),
     });
   }
@@ -805,7 +814,7 @@ export class WorkflowsManagementApi {
         const workflows = await this.workflowsService.getWorkflowsSourceByIds(
           ids,
           spaceId,
-          ['name', 'enabled', 'definition', 'managed'],
+          ['name', 'enabled', 'definition', 'managed', 'originManagedWorkflowId'],
           { accessControlFilter, managedFilter, allowPartialResults: false }
         );
         return workflows.map((workflow) => ({
@@ -814,6 +823,7 @@ export class WorkflowsManagementApi {
           enabled: workflow.enabled === true,
           definition: withEnabledState(workflow),
           managed: workflow.managed === true,
+          callableFromUnmanaged: isCallableFromUnmanaged(workflow),
         }));
       },
     };
@@ -1253,14 +1263,17 @@ export class WorkflowsManagementApi {
     workflowId,
     workflowYaml,
     inputs,
+    debug,
     spaceId,
     request,
   }: TestWorkflowParams): Promise<string> {
+    const isDebugRun = debug?.enabled === true;
     if (workflowId) {
+      // Debug runs can rewrite step input at breakpoints, so they need the same access as editing.
       await this.assertWorkflowAccess(
         workflowId,
         spaceId,
-        workflowYaml ? 'edit' : 'execute',
+        workflowYaml || isDebugRun ? 'edit' : 'execute',
         request,
         { allowAdminOverride: false }
       );
@@ -1302,6 +1315,9 @@ export class WorkflowsManagementApi {
     }
 
     const workflowJson = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
+    if (isDebugRun && workflowJson.definition?.settings?.run_as) {
+      await this.assertBoundWorkflowDebugAuthorized(request);
+    }
     // A saved workflow's test run belongs to that document, including a test of unsaved
     // YAML for the same id. An unsaved draft has no document, so it stays unlinked.
     const workflowModel = toWorkflowExecutionEngineModel(
@@ -1333,6 +1349,7 @@ export class WorkflowsManagementApi {
       spaceId,
       inputs: manualInputs,
       isUserInteractive: true,
+      ...(isDebugRun ? { debug } : {}),
     };
     const workflowsExecutionEngine = await this.getWorkflowsExecutionEngine();
     const executeResponse = await workflowsExecutionEngine.executeWorkflow(
@@ -1516,6 +1533,26 @@ export class WorkflowsManagementApi {
     return executions.filter(({ workflowId }) => readableIds.has(workflowId));
   }
 
+  /**
+   * For each given execution, the runs below it in a sub-workflow chain (`workflow.execute` or
+   * `workflow.executeAsync`, at any depth), counted by status. Only runs the caller can read are
+   * counted. Runs created before `executionChain` was recorded have no chain and are left out.
+   */
+  public async getDescendantExecutionStatusCounts(
+    params: Omit<DescendantExecutionStatusCountsParams, 'accessControlFilter'> & {
+      request: KibanaRequest;
+    },
+    spaceId: string
+  ): Promise<WorkflowExecutionStatusCounts> {
+    const { request, ...rest } = params;
+    const access = await this.workflowsService.getAccessControl();
+    const accessControlFilter = await access.executionFilter(spaceId, request);
+    return this.workflowsService.getDescendantExecutionStatusCounts(
+      { ...rest, accessControlFilter },
+      spaceId
+    );
+  }
+
   public async getChildWorkflowExecutions(
     parentExecutionId: string,
     spaceId: string,
@@ -1637,12 +1674,15 @@ export class WorkflowsManagementApi {
     spaceId: string,
     operation: WorkflowAccessOperation,
     request: KibanaRequest
-  ): Promise<void> {
+  ): Promise<{
+    execution: WorkflowExecutionDto;
+    workflow: WorkflowDetailDto | null;
+  }> {
     const execution = await this.workflowsService.getWorkflowExecution(executionId, spaceId, {
       omitStepExecutions: true,
     });
     if (!execution) throw new WorkflowNotFoundError(executionId);
-    if (!execution.workflowId) return;
+    if (!execution.workflowId) return { execution, workflow: null };
     const workflow = await this.workflowsService.getWorkflow(execution.workflowId, spaceId, {
       includeDeleted: true,
     });
@@ -1650,6 +1690,15 @@ export class WorkflowsManagementApi {
       const access = await this.workflowsService.getAccessControl();
       await access.assertAccess(workflow, operation, request);
     }
+    return { execution, workflow };
+  }
+
+  /** Breakpoint input overrides on a bound workflow run as its service account. */
+  private async assertBoundWorkflowDebugAuthorized(request: KibanaRequest): Promise<void> {
+    await ensureWorkflowServiceAccountMutationAuthorized(
+      await this.workflowsService.getCoreStart(),
+      request
+    );
   }
 
   public async cancelWorkflowExecution(
@@ -1709,7 +1758,8 @@ export class WorkflowsManagementApi {
   /**
    * Claims the waiting HITL step before scheduling the resume so every resume
    * channel shares the same audit stamp and first-writer-wins guard.
-   * `fastResume` is for callers whose user waits on the outcome; see the engine's option.
+   * `fastResume` is for callers whose user waits on the outcome; see the engine's option. It also
+   * refreshes the claim immediately instead of waiting for the next scheduled refresh.
    */
   public async resumeWorkflowExecution(
     executionId: string,
@@ -1718,7 +1768,17 @@ export class WorkflowsManagementApi {
     request: KibanaRequest,
     options?: { channel?: string; stepExecutionId?: string; fastResume?: boolean }
   ): Promise<ResumeWorkflowExecutionResponseDto> {
-    await this.assertExecutionAccess(executionId, spaceId, 'execute', request);
+    const { execution, workflow } = await this.assertExecutionAccess(
+      executionId,
+      spaceId,
+      'execute',
+      request
+    );
+    const debugContext = execution.context?.debug as { enabled?: boolean } | undefined;
+    const isDebugInputOverride =
+      execution.isTestRun === true &&
+      debugContext?.enabled === true &&
+      Object.keys(input).length > 0;
     const channel = options?.channel;
     let claimReleased: boolean | undefined;
     try {
@@ -1733,6 +1793,21 @@ export class WorkflowsManagementApi {
           'waiting_for_input'
         );
       }
+      const pausedStep = isDebugInputOverride
+        ? await this.workflowsService.getStepExecution(
+            { executionId, id: stepExecutionId },
+            spaceId
+          )
+        : null;
+      if (pausedStep?.state?.breakpointPaused === true) {
+        if (workflow) {
+          const access = await this.workflowsService.getAccessControl();
+          await access.assertAccess(workflow, 'edit', request);
+        }
+        if (execution.workflowDefinition?.settings?.run_as) {
+          await this.assertBoundWorkflowDebugAuthorized(request);
+        }
+      }
 
       // Resolved before claiming so a lookup failure cannot strand the claim.
       const workflowsExecutionEngine = await this.getWorkflowsExecutionEngine();
@@ -1741,7 +1816,8 @@ export class WorkflowsManagementApi {
         executionId,
         request,
         channel,
-        spaceId
+        spaceId,
+        options?.fastResume === true ? { refreshImmediately: true } : undefined
       );
       if (!claim) {
         throw new WorkflowExecutionInvalidStatusError(
@@ -1782,23 +1858,6 @@ export class WorkflowsManagementApi {
       this.audit?.logExecutionResumed(request, { executionId, channel, error, claimReleased });
       throw error;
     }
-  }
-
-  /** Cross-workflow listing of active `waitForInput` step executions. */
-  public async listWaitingForInputSteps(
-    spaceId: string,
-    params: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request: KibanaRequest;
-    }
-  ): Promise<WaitForInputListResult> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listWaitingForInputSteps(spaceId, {
-      ...params,
-      accessControlFilter: await access.executionFilter(spaceId, params.request),
-    });
   }
 
   public async resumeWorkflowExecutionExternallyViaGet(
@@ -1853,38 +1912,6 @@ export class WorkflowsManagementApi {
 
   public async getExternalResumeFormPage(params: ExternalResumeFormPageParams): Promise<string> {
     return getExternalResumeFormPage(this.workflowsService, params);
-  }
-
-  /** Cross-workflow listing of processed `waitForInput` step executions. */
-  public async listProcessedWaitForInputSteps(
-    spaceId: string,
-    params: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request: KibanaRequest;
-    } & ProcessedWaitForInputFilters
-  ): Promise<WaitForInputListResult> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listProcessedWaitForInputSteps(spaceId, {
-      ...params,
-      accessControlFilter: await access.executionFilter(spaceId, params.request),
-    });
-  }
-
-  /** Facet buckets for processed `waitForInput` step executions. */
-  public async listProcessedWaitForInputFacets(
-    spaceId: string,
-    options: {
-      maxBuckets?: number;
-      request: KibanaRequest;
-    }
-  ): Promise<ProcessedWaitForInputFacets> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listProcessedWaitForInputFacets(spaceId, {
-      ...options,
-      accessControlFilter: await access.executionFilter(spaceId, options.request),
-    });
   }
 
   public async getWorkflowStats(

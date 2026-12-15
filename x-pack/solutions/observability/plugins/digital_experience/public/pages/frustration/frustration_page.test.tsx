@@ -107,6 +107,7 @@ const USAGE: ApplicationUsageResponse = {
   ...EMPTY_USAGE,
   frustration: { rageClicks: 3, deadClicks: 2, errorClicks: 1, total: 6, sessions: 4 },
   environments: ['production', 'staging'],
+  summariesQuery: null,
 };
 
 const mockUsage = (
@@ -141,7 +142,10 @@ beforeEach(() => {
     networkHref: '/network-href',
     reportsHref: '/reports-href',
     frustrationHref: '/frustration-href',
+    versionsHref: '/versions-href',
+    versionErrorsHref: () => '/version-errors-href',
     crashesHref: '/crashes-href',
+    alertsHref: '/alerts-href',
     scorecardReportHref: '/scorecard-href',
     sessionsHref,
     sessionHref: () => '/session-href',
