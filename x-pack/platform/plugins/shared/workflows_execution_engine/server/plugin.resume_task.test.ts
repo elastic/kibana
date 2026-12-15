@@ -341,6 +341,25 @@ describe('workflow:resume task runner event fields', () => {
     expect(taskManagerStart.bulkRemove).not.toHaveBeenCalled();
   });
 
+  it('keeps the execution tasks and retries when the retained wake cannot read the execution', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue(null);
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('unreadable'),
+          params: { workflowRunId: 'unreadable', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await expect(runner.run()).rejects.toThrow('Workflow execution not found.');
+    expect(taskManagerStart.fetch).not.toHaveBeenCalled();
+    expect(taskManagerStart.bulkRemove).not.toHaveBeenCalled();
+  });
+
   it('retains interactive priority through a busy handoff and resets it after consumption', async () => {
     setupPlugin();
     mockGetWorkflowExecutionById.mockResolvedValue({
