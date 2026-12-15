@@ -33,7 +33,10 @@ import {
   LICENSE_FOR_AGENT_MIGRATION,
   LICENSE_FOR_AGENT_ROLLBACK,
 } from '../../../../../../../common/constants';
-import { isAgentUninstallCapable } from '../../../../../../../common/services';
+import {
+  isAgentUninstallCapable,
+  isAgentUninstallSupported,
+} from '../../../../../../../common/services';
 import { getCommonTags } from '../utils';
 import { AgentRequestDiagnosticsModal } from '../../components/agent_request_diagnostics_modal';
 import { useExportCSV } from '../hooks/export_csv';
@@ -131,6 +134,8 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
 
   const agents = selectionMode === 'manual' ? selectedAgents : selectionQuery;
   // A query selection can't be checked up front, so the server skips the ineligible agents.
+  const hasUninstallEligibleAgents =
+    typeof agents === 'string' || agents.some((agent) => isAgentUninstallSupported(agent));
   const hasUninstallCapableAgents =
     typeof agents === 'string' || agents.some((agent) => isAgentUninstallCapable(agent));
   const agentCount =
@@ -341,13 +346,20 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
               ),
               icon: 'minusCircle',
               iconColor: 'danger',
-              disabled: !authz.fleet.allAgents || !hasUninstallCapableAgents,
+              disabled: !authz.fleet.allAgents || !hasUninstallEligibleAgents,
               toolTipContent:
-                authz.fleet.allAgents && !hasUninstallCapableAgents ? (
-                  <FormattedMessage
-                    id="xpack.fleet.agentBulkActions.uninstallNoCapableAgentsTooltip"
-                    defaultMessage="None of the selected agents support remote uninstall."
-                  />
+                authz.fleet.allAgents && !hasUninstallEligibleAgents ? (
+                  hasUninstallCapableAgents ? (
+                    <FormattedMessage
+                      id="xpack.fleet.agentBulkActions.uninstallUnenrollFirstTooltip"
+                      defaultMessage="Unenroll the selected agents first. Uninstall is only available for agents that are unenrolled and still installed."
+                    />
+                  ) : (
+                    <FormattedMessage
+                      id="xpack.fleet.agentBulkActions.uninstallNoCapableAgentsTooltip"
+                      defaultMessage="None of the selected agents support remote uninstall."
+                    />
+                  )
                 ) : undefined,
               onClick: () => {
                 setIsUninstallModalOpen(true);
@@ -516,6 +528,7 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
     exportMenuItem,
     isRestartAgentActionEnabled,
     isUninstallAgentActionEnabled,
+    hasUninstallEligibleAgents,
     hasUninstallCapableAgents,
   ]);
 

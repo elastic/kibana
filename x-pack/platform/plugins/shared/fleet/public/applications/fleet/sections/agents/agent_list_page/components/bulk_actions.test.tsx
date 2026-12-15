@@ -76,9 +76,11 @@ async function navigateToSubmenu(
   }
 }
 
-const makeUninstallableAgent = (id: string): Agent =>
+const makeUninstallableAgent = (id: string, { pending = true } = {}): Agent =>
   ({
     id,
+    active: true,
+    uninstall_pending: pending,
     local_metadata: { elastic: { agent: { uninstallable: true } } },
   }) as Partial<Agent> as Agent;
 
@@ -302,6 +304,45 @@ describe('AgentBulkActions', () => {
           results.getByText('None of the selected agents support remote uninstall.')
         ).toBeInTheDocument()
       );
+    });
+
+    it('should disable the uninstall agents item with an unenroll first tooltip when capable agents are not unenrolled', async () => {
+      const results = render({
+        ...defaultProps,
+        selectedAgents: [
+          { id: 'agent1' },
+          makeUninstallableAgent('agent2', { pending: false }),
+        ] as Agent[],
+      });
+
+      await act(async () => {
+        fireEvent.click(results.getByTestId('agentBulkActionsButton'));
+      });
+
+      const item = results.getByTestId('agentBulkActionsUninstall');
+      expect(item).toBeDisabled();
+
+      fireEvent.mouseOver(item.parentElement ?? item);
+      await waitFor(() =>
+        expect(results.getByText(/Unenroll the selected agents first/)).toBeInTheDocument()
+      );
+    });
+
+    it('should enable the uninstall agents item when at least one selected agent is eligible', async () => {
+      const results = render({
+        ...defaultProps,
+        selectedAgents: [
+          { id: 'agent1' },
+          makeUninstallableAgent('agent2', { pending: false }),
+          makeUninstallableAgent('agent3'),
+        ] as Agent[],
+      });
+
+      await act(async () => {
+        fireEvent.click(results.getByTestId('agentBulkActionsButton'));
+      });
+
+      expect(results.getByTestId('agentBulkActionsUninstall')).toBeEnabled();
     });
 
     it('should enable the uninstall agents item for a query selection', async () => {
