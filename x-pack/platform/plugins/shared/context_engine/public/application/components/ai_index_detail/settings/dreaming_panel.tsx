@@ -263,7 +263,7 @@ const DreamingEditor = ({
         })}
         description={i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.help', {
           defaultMessage:
-            'Merges duplicates, settles contradictions and removes items whose memories are gone. Items a person edited are never changed.',
+            'Merges duplicates, settles contradictions and removes items whose memories are gone. Items a person edited are only changed when a person decides so in review.',
         })}
       >
         <MaintenanceSettings

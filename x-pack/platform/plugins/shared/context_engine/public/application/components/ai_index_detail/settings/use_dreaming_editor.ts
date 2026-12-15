@@ -102,12 +102,12 @@ export const useDreamingEditor = (
       schedule: { interval: isIntervalValid ? trimmedInterval : savedInterval },
       ...(trimmed && { instructions: trimmed }),
       ...typesOfDraft(draft),
-      ...((dreaming.maintenance || editedConflictResolution) && {
+      ...(conflictResolution !== savedConflictResolution && {
         maintenance: {
           ...dreaming.maintenance,
           enabled: true,
           mode: 'apply',
-          ...(editedConflictResolution && { conflict_resolution: editedConflictResolution }),
+          conflict_resolution: conflictResolution,
         },
       }),
     };

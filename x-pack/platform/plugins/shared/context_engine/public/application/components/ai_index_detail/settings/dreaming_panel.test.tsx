@@ -333,7 +333,9 @@ describe('DreamingPanel', () => {
   it('shows only the conflict resolution slider, on auto unless one is saved', () => {
     renderPanel(aiIndexWith(factsOnly));
 
-    expect(screen.getByTestId('contextAiIndexMaintenanceConflictResolution')).toHaveValue('3');
+    const slider = screen.getByTestId('contextAiIndexMaintenanceConflictResolution');
+    expect(slider).toHaveValue('3');
+    expect(slider).toHaveAttribute('aria-valuetext', 'Auto');
     expect(screen.queryByTestId('contextAiIndexMaintenanceEnabled')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextAiIndexMaintenanceMode')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextAiIndexMaintenanceInterval')).not.toBeInTheDocument();
@@ -391,6 +393,27 @@ describe('DreamingPanel', () => {
             conflict_resolution: 'balanced',
           },
         }),
+      })
+    );
+  });
+
+  it('leaves the saved maintenance settings alone while the slider is untouched', async () => {
+    const maintenance: AiIndexDreamingConfig['maintenance'] = {
+      enabled: false,
+      mode: 'report',
+      conflict_resolution: 'conservative',
+    };
+    renderPanel(aiIndexWith({ ...factsOnly, maintenance }));
+
+    fireEvent.change(screen.getByTestId('contextAiIndexDreamingInterval'), {
+      target: { value: '12h' },
+    });
+    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
+
+    await waitFor(() =>
+      expect(saveConfig).toHaveBeenCalledWith({
+        aiIndexId: 'tickets',
+        config: expect.objectContaining({ maintenance }),
       })
     );
   });

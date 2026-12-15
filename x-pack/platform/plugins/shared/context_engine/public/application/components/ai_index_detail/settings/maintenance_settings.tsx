@@ -83,6 +83,7 @@ export const MaintenanceSettings = ({ conflictResolution, onChange }: Maintenanc
       }
       showTicks
       ticks={TICKS}
+      aria-valuetext={MODES[conflictResolution].label}
       fullWidth
       data-test-subj="contextAiIndexMaintenanceConflictResolution"
     />
