@@ -103,7 +103,7 @@ describe('a tool deletes an attachment during the run', () => {
       expect.objectContaining({
         invocation: 'dynamic',
         results: unavailable(
-          "Dynamic tool 'note.read' is not available. No dynamic tools are available."
+          "Dynamic tool 'note.read' is not available. No dynamic tools are available. If it belongs to a skill, load that skill to make it available."
         ),
       })
     );
@@ -128,7 +128,7 @@ describe('a tool deletes an attachment during the run', () => {
         tool_id: 'note.read',
         invocation: 'dynamic',
         results: unavailable(
-          "Dynamic tool 'note.read' is not available. No dynamic tools are available."
+          "Dynamic tool 'note.read' is not available. No dynamic tools are available. If it belongs to a skill, load that skill to make it available."
         ),
       }),
     ]);
@@ -186,7 +186,9 @@ describe('a tool updates an attachment during the run', () => {
     const toolCalls = round.steps.filter(isToolCallStep);
     expect(toolCalls.map((step) => step.tool_id)).toEqual(['lock_note', 'note.edit', 'note.read']);
     expect(toolCalls[1].results).toEqual(
-      unavailable("Dynamic tool 'note.edit' is not available. Available dynamic tools: note.read.")
+      unavailable(
+        "Dynamic tool 'note.edit' is not available. Available dynamic tools: note.read. If it belongs to a skill, load that skill to make it available."
+      )
     );
     expect(toolCalls[2].results).toEqual([
       expect.objectContaining({ data: { text: 'deploy at 5' } }),

@@ -162,7 +162,7 @@ describe('a skill loaded during the run', () => {
             type: ToolResultType.error,
             data: expect.objectContaining({
               message:
-                "Dynamic tool 'get_alert_details' is not available. No dynamic tools are available.",
+                "Dynamic tool 'get_alert_details' is not available. No dynamic tools are available. If it belongs to a skill, load that skill to make it available.",
             }),
           }),
         ],
