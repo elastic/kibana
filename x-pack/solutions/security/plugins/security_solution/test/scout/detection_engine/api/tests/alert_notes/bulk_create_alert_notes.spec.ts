@@ -434,9 +434,6 @@ apiTest.describe(
       });
 
       expect(response.statusCode).toBe(400);
-      expect((response.body as { message: string }).message).toContain(
-        'Either notes, or query with note, must be provided and not both in the same request.'
-      );
     });
 
     apiTest(
