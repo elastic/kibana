@@ -7,7 +7,11 @@
 
 import type { Logger } from '@kbn/logging';
 import { timeoutSignal } from '@kbn/std';
-import { HTTPAuthorizationHeader, isUiamBearerCredential } from '@kbn/core-security-server';
+import {
+  HTTPAuthorizationHeader,
+  isUiamBearerCredential,
+  type UiamAuthzRequestHandlerContext,
+} from '@kbn/core-security-server';
 import type { RouteOptions } from '.';
 import { PROJECTS_ROUTE } from '../../common/constants';
 import type {
@@ -67,24 +71,47 @@ const getErrorCode = (error: Error): string | undefined => {
   return typeof code === 'string' && ERROR_CODE_PATTERN.test(code) ? code : undefined;
 };
 
+const getStatusCode = (error: unknown): number | null => {
+  const output = error instanceof Error && 'output' in error ? error.output : undefined;
+  const statusCode =
+    typeof output === 'object' && output !== null && 'statusCode' in output
+      ? output.statusCode
+      : undefined;
+  return typeof statusCode === 'number' ? statusCode : null;
+};
+
 const probeProjectsApi = async ({
   apiUrl,
-  authorization,
+  uiam,
   logger,
 }: {
   apiUrl: string;
-  authorization: HTTPAuthorizationHeader;
+  uiam: UiamAuthzRequestHandlerContext;
   logger: Logger;
 }): Promise<CloudProjectsProbe> => {
   const startedAt = performance.now();
   const getLatencyMs = () => Math.round(performance.now() - startedAt);
-  const deadline = timeoutSignal(PROJECTS_API_TIMEOUT_MS);
 
+  let ephemeralToken: string;
+  try {
+    // UIAM authenticates the session together with Kibana's client authentication and issues a
+    // token that stands on its own, so nothing but that token has to leave the UIAM channel.
+    ephemeralToken = await uiam.getEphemeralToken();
+  } catch (error) {
+    const latencyMs = getLatencyMs();
+    const statusCode = getStatusCode(error);
+    logger.warn(
+      `UIAM did not issue an ephemeral token (status ${statusCode ?? 'unavailable'}) after ${latencyMs} ms`
+    );
+    return { statusCode, itemCount: null, latencyMs, error: 'token_exchange' };
+  }
+
+  const deadline = timeoutSignal(PROJECTS_API_TIMEOUT_MS);
   try {
     const response = await fetch(`${apiUrl}/serverless/projects/${PROJECT_TYPE}`, {
       method: 'GET',
-      // The session's UIAM bearer token only. Kibana's UIAM shared secret (`x-client-authentication`) is never sent.
-      headers: { Authorization: authorization.toString() },
+      // The ephemeral token only. Kibana's UIAM shared secret (`x-client-authentication`) is never sent.
+      headers: { Authorization: new HTTPAuthorizationHeader('Bearer', ephemeralToken).toString() },
       // Following a redirect could hand the token to another host.
       redirect: 'manual',
       signal: deadline,
@@ -123,7 +150,8 @@ export const setProjectsRoute = ({
       security: {
         authz: {
           enabled: false,
-          reason: "This route only calls the Cloud API with the current user's own UIAM credential",
+          reason:
+            'This route only calls the Cloud API with a token UIAM issues for the current user',
         },
       },
     })
@@ -153,7 +181,7 @@ export const setProjectsRoute = ({
         return skip('not_uiam_credential');
       }
 
-      const probe = await probeProjectsApi({ apiUrl, authorization, logger });
+      const probe = await probeProjectsApi({ apiUrl, uiam, logger });
       const body: CloudProjectsResponse = { probe };
       return response.ok({ body });
     });

@@ -15,6 +15,7 @@ import { PROJECTS_API_TIMEOUT_MS, resolveProjectsApiUrl, setProjectsRoute } from
 const API_URL = 'https://cloud.test.invalid/api/v1';
 const UIAM_TOKEN = 'essu_session-access-token';
 const SHARED_SECRET = 'kibana-uiam-shared-secret';
+const EPHEMERAL_TOKEN = 'essu_mock-ephemeral-token';
 const SESSION_HEADERS = {
   authorization: `Bearer ${UIAM_TOKEN}`,
   'x-client-authentication': SHARED_SECRET,
@@ -124,6 +125,57 @@ describe('GET /internal/cloud/projects', () => {
     });
   });
 
+  describe('exchanging the session for an ephemeral token', () => {
+    it('asks UIAM for an ephemeral token before calling the Cloud API', async () => {
+      const core = coreMock.createRequestHandlerContext();
+      fetchSpy.mockResolvedValue(jsonResponse({ items: [] }));
+
+      await callRoute({ core });
+
+      expect(core.security.authz.uiam!.getEphemeralToken).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports a failed exchange with the UIAM status and does not call the Cloud API', async () => {
+      const core = coreMock.createRequestHandlerContext();
+      core.security.authz.uiam!.getEphemeralToken.mockRejectedValue(
+        Object.assign(new Error(`denied ${UIAM_TOKEN}`), { output: { statusCode: 403 } })
+      );
+
+      const response = await callRoute({ core });
+
+      expect(response.payload).toEqual({
+        probe: {
+          statusCode: 403,
+          itemCount: null,
+          latencyMs: expect.any(Number),
+          error: 'token_exchange',
+        },
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^UIAM did not issue an ephemeral token \(status 403\) after \d+ ms$/)
+      );
+      expect(getLoggedMessages()).not.toContain(UIAM_TOKEN);
+    });
+
+    it('reports a failed exchange without a status as null', async () => {
+      const core = coreMock.createRequestHandlerContext();
+      core.security.authz.uiam!.getEphemeralToken.mockRejectedValue(new Error('socket hang up'));
+
+      const response = await callRoute({ core });
+
+      expect(response.payload).toEqual({
+        probe: {
+          statusCode: null,
+          itemCount: null,
+          latencyMs: expect.any(Number),
+          error: 'token_exchange',
+        },
+      });
+    });
+  });
+
   describe('calling the Cloud projects API', () => {
     it('returns the status code, item count and latency', async () => {
       fetchSpy.mockResolvedValue(jsonResponse({ items: [{ id: 'a' }, { id: 'b' }] }));
@@ -214,13 +266,14 @@ describe('GET /internal/cloud/projects', () => {
   });
 
   describe('header redaction', () => {
-    it('sends only the session bearer token, never the UIAM shared secret or other headers', async () => {
+    it('sends only the ephemeral token, never the session token, the UIAM shared secret or other headers', async () => {
       fetchSpy.mockResolvedValue(jsonResponse({ items: [] }));
 
       await callRoute();
 
       const headers = fetchSpy.mock.calls[0][1]?.headers;
-      expect(headers).toEqual({ Authorization: `Bearer ${UIAM_TOKEN}` });
+      expect(headers).toEqual({ Authorization: `Bearer ${EPHEMERAL_TOKEN}` });
+      expect(JSON.stringify(headers)).not.toContain(UIAM_TOKEN);
       expect(JSON.stringify(headers)).not.toContain(SHARED_SECRET);
       expect(JSON.stringify(headers).toLowerCase()).not.toContain('x-client-authentication');
       expect(JSON.stringify(headers)).not.toContain('sid=session-cookie');
@@ -241,6 +294,7 @@ describe('GET /internal/cloud/projects', () => {
         )}\n${getLoggedMessages()}`;
         for (const secret of [
           UIAM_TOKEN,
+          EPHEMERAL_TOKEN,
           SHARED_SECRET,
           'sid=session-cookie',
           'secret-project-name',

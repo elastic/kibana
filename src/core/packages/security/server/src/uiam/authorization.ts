@@ -29,4 +29,13 @@ export interface CoreUiamAuthorizationService {
    * @param request The request whose credentials the check is evaluated for.
    */
   canInviteOrganizationMembers(request: KibanaRequest): Promise<boolean>;
+
+  /**
+   * Exchanges the UIAM credentials of the user behind the request for a short-lived ephemeral token,
+   * to call another Elastic service on the user's behalf. Send only this token to that service:
+   * Kibana's own client authentication stays between Kibana and UIAM.
+   * The request must carry UIAM credentials; the call fails for any other credential.
+   * @param request The request whose credentials are exchanged.
+   */
+  getEphemeralToken(request: KibanaRequest): Promise<string>;
 }

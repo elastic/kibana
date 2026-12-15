@@ -104,6 +104,7 @@ const createStartMock = (): SecurityStartMock => {
       uiam: lazyObject({
         canViewBillingDetails: jest.fn().mockResolvedValue(false),
         canInviteOrganizationMembers: jest.fn().mockResolvedValue(false),
+        getEphemeralToken: jest.fn().mockResolvedValue('essu_mock-ephemeral-token'),
       }),
       ols: null,
     }),
@@ -151,6 +152,7 @@ const createInternalStartMock = (): InternalSecurityStartMock => {
       uiam: lazyObject({
         canViewBillingDetails: jest.fn().mockResolvedValue(false),
         canInviteOrganizationMembers: jest.fn().mockResolvedValue(false),
+        getEphemeralToken: jest.fn().mockResolvedValue('essu_mock-ephemeral-token'),
       }),
       ols: null,
     }),
@@ -196,6 +198,7 @@ const createRequestHandlerContextMock = () => {
       uiam: lazyObject({
         canViewBillingDetails: jest.fn().mockResolvedValue(false),
         canInviteOrganizationMembers: jest.fn().mockResolvedValue(false),
+        getEphemeralToken: jest.fn().mockResolvedValue('essu_mock-ephemeral-token'),
       }),
     }),
     audit: lazyObject({

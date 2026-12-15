@@ -61,6 +61,19 @@ describe('CoreSecurityRouteHandlerContext', () => {
     expect(context.authz).toBe(authz);
   });
 
+  it('binds authz.uiam.getEphemeralToken to the context request', async () => {
+    const request = httpServerMock.createKibanaRequest();
+    const getEphemeralToken = jest.fn().mockResolvedValue('essu_ephemeral');
+    const securityStart = {
+      authz: { uiam: { getEphemeralToken } },
+    } as unknown as InternalSecurityServiceStart;
+
+    const context = new CoreSecurityRouteHandlerContext(securityStart, request);
+
+    await expect(context.authz.uiam?.getEphemeralToken()).resolves.toBe('essu_ephemeral');
+    expect(getEphemeralToken).toHaveBeenCalledWith(request);
+  });
+
   it('exposes authz.uiam as null when UIAM is not configured', () => {
     const request = httpServerMock.createKibanaRequest();
     const securityStart = { authz: { uiam: null } } as unknown as InternalSecurityServiceStart;

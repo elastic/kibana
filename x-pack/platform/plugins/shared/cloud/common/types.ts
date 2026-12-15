@@ -65,13 +65,16 @@ export type CloudProjectsSkipReason =
  * Outcome of one call to the Cloud projects API. It never carries credentials, headers or the response body.
  */
 export interface CloudProjectsProbe {
-  /** HTTP status of the Cloud API response, `null` when no response arrived. */
+  /**
+   * HTTP status of the call that ended the probe: the Cloud API's, or UIAM's when `error` is
+   * `token_exchange`. `null` when no response arrived.
+   */
   statusCode: number | null;
   /** Number of projects in a successful response, `null` otherwise. */
   itemCount: number | null;
   latencyMs: number;
-  /** Set when no response arrived. */
-  error: 'timeout' | 'network' | null;
+  /** Set when UIAM did not issue an ephemeral token, or no response arrived from the Cloud API. */
+  error: 'token_exchange' | 'timeout' | 'network' | null;
 }
 
 export type CloudProjectsResponse =

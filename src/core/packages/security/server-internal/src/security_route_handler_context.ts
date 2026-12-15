@@ -66,6 +66,7 @@ export class CoreSecurityRouteHandlerContext implements SecurityRequestHandlerCo
           ? {
               canViewBillingDetails: () => uiam.canViewBillingDetails(this.request),
               canInviteOrganizationMembers: () => uiam.canInviteOrganizationMembers(this.request),
+              getEphemeralToken: () => uiam.getEphemeralToken(this.request),
             }
           : null,
       };
