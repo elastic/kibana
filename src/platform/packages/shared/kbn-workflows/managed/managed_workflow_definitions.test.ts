@@ -9,12 +9,13 @@
 
 import { parse } from 'yaml';
 import { z } from '@kbn/zod/v4';
-import { managedWorkflowDefinitions } from '.';
+import { getManagedWorkflowDefinitions, managedWorkflowDefinitions } from '.';
 import type { ManagedWorkflowTemplateValuesById } from '.';
 import {
   ALERTZERO_ACTION_WORKFLOW_IDS,
   ALERTZERO_ALERT_TRIAGE_WORKFLOW_IDS,
   ALERTZERO_ATTACK_DISCOVERY_WORKFLOW_IDS,
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
   ALERTZERO_FORENSICS_WORKFLOW_IDS,
   ALERTZERO_MANAGED_WORKER_WORKFLOW_IDS,
   ALERTZERO_RULE_WORKFLOW_IDS,
@@ -450,7 +451,7 @@ function createContentFingerprint(content: string): string {
 
 it.each([
   [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '12:06bd4db6'],
-  [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_YAML, '2:22946b52'],
+  [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_YAML, '3:1721f14c'],
   [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_YAML, '6:5f3b4ef9'],
   [
     CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
@@ -466,7 +467,7 @@ it.each([
   [
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_YAML,
-    '8:155e9372',
+    '9:b66e6f4c',
   ],
 ] as const)(
   'requires bumping %s definition.version together with the fingerprint of its render inputs',
@@ -588,6 +589,14 @@ describe('managedWorkflowDefinitions', () => {
   it('contains the Security alert analysis workflow', () => {
     const ids = managedWorkflowDefinitions.map(({ id }) => id);
     expect(ids).toContain(SECURITY_ALERT_ANALYSIS_WORKFLOW_ID);
+  });
+
+  // Every user's workflow can execute these, so opening another one is a deliberate change here.
+  it('opens only the AlertZero proposal bridge to unmanaged callers', () => {
+    const ids = getManagedWorkflowDefinitions()
+      .filter(({ callableFromUnmanaged }) => callableFromUnmanaged === true)
+      .map(({ id }) => id);
+    expect(ids).toEqual([ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID]);
   });
 
   it.each(managedDefinitionsById)('%s uses the reserved system- id prefix', (id) => {

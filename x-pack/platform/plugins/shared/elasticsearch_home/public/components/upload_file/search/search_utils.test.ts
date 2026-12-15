@@ -131,7 +131,7 @@ describe('getSearchRequestBody', () => {
         'content',
         'hiking'
       )
-    ).toEqual({ query: { semantic: { field: 'content', query: 'hiking' } }, size: 3 });
+    ).toEqual({ query: { match: { content: 'hiking' } }, size: 3 });
     expect(
       getSearchRequestBody(
         { type: 'exactMatch', fields: ['host'], sourceFields: {} },

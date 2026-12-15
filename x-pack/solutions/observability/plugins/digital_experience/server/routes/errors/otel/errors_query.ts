@@ -8,7 +8,7 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
-import { cleanedValue } from '../../../../common/esql_values';
+import { APP_VERSION_ESQL, cleanedValue } from '../../../../common/esql_values';
 import {
   JS_ERROR_FIELDS,
   JS_ERROR_STACK_COLUMNS,
@@ -28,10 +28,7 @@ import {
   EVENT_NAVIGATION,
   EVENT_NAVIGATION_TIMING,
 } from '../../../../common/otel_data';
-import {
-  SOURCE_APP_VERSION_FIELDS,
-  SOURCE_SESSION_ID_FIELD,
-} from '../../../../common/otel_source_fields';
+import { SOURCE_SESSION_ID_FIELD } from '../../../../common/otel_source_fields';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import { JS_ERROR_HISTOGRAM_BUCKETS } from '../../../../common/types/errors';
 import { applicationDocuments, inEnvironmentFilter } from '../../../lib/otel/queries';
@@ -119,9 +116,9 @@ export const errorsGroupsFilter = ({
   },
 });
 
-const isException = `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_EXCEPTION)}`;
+export const isException = `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_EXCEPTION)}`;
 
-const errorDocuments = (
+export const errorDocuments = (
   filters: OverviewFilters,
   logsIndex: string,
   eventCondition: string
@@ -159,7 +156,7 @@ const [type, message, stacktrace] = [
   JS_ERROR_FIELDS.stacktrace,
 ].map((field) => `\`${field}\``);
 
-const errorInputs = (query: ComposerQuery) => {
+export const errorInputs = (query: ComposerQuery) => {
   const { storedFingerprint, stackBody, noFramesMessage } = JS_ERROR_STACK_COLUMNS;
   const inputs = jsErrorGroupingInputs();
   return query.pipe`EVAL ${esql.col(storedFingerprint)} = ${inputs.storedFingerprint}`
@@ -221,7 +218,8 @@ export const jsErrorGroupsQuery = (
   ).pipe`SORT events DESC, last_seen DESC, fingerprint`.pipe`LIMIT ${ERROR_GROUPS_LIMIT}`;
 };
 
-const withFingerprint = (query: ComposerQuery): ComposerQuery => {
+/** The errors' `fingerprint` column, from the grouping inputs `errorInputs` adds. */
+export const withFingerprint = (query: ComposerQuery): ComposerQuery => {
   const { storedFingerprint, stackBody, stackOutline, stackFrames, noFramesMessage } =
     JS_ERROR_STACK_COLUMNS;
   const fallback = jsErrorFingerprint(esql.col(stackFrames), esql.col(noFramesMessage));
@@ -276,7 +274,7 @@ export const jsErrorImpactQuery = (
     load_views = COUNT(*) WHERE ${OTEL_EVENT_NAME} == ${load},
     ${bucketCounts.join(', ')} BY is_current`;
 
-  const versions = `EVAL app_version = COALESCE(${SOURCE_APP_VERSION_FIELDS.map(cleanedValue).join(', ')})
+  const versions = `EVAL app_version = ${APP_VERSION_ESQL}
     | WHERE app_version IS NOT NULL
     | STATS first_seen = MIN(@timestamp) BY app_version
     | EVAL is_current = TO_DATETIME(first_seen) >= TO_DATETIME(${start})

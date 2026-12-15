@@ -163,9 +163,12 @@ export const generateExecutorFunction = ({
   platform,
   clientTypes = defaultClientTypes,
   getJwtSigner,
+  declaredTokenUrls = {},
 }: {
   connectorTypeId?: string;
   actions: ConnectorSpec['actions'];
+  /** The spec's declared token URLs, by auth type id, from `getDeclaredTokenUrls`. */
+  declaredTokenUrls?: Readonly<Record<string, readonly string[]>>;
   getJwtSigner?: (connectorId: string) => ActionContext['signJwt'];
   getAxiosInstanceWithAuth: GetAxiosInstanceWithAuthFn;
   getCredential: GetCredentialFn;
@@ -195,6 +198,15 @@ export const generateExecutorFunction = ({
       fetchOptions?: FetchOptions;
     };
 
+    // Shared by getClient (authMode) and the Relay gate. Specs that route through the Relay
+    // (isRelayAuth) read this same secrets.authType, so the two cannot disagree: the discriminated
+    // union makes authType mandatory on saved connectors and buildConnector sets it on the
+    // in-memory one. We read the auth type from `secrets` rather than the connector's persisted
+    // `authMode`, which is inferred once when the connector is created and so can be absent (no
+    // `authType` field, an auth type unknown at creation time, or an in-memory connector) and
+    // would then fall back to `shared`.
+    const authTypeId = (secrets as { authType?: string }).authType ?? 'none';
+
     const axiosInstance = await getAxiosInstanceWithAuth({
       connectorId,
       connectorTypeId,
@@ -206,6 +218,9 @@ export const generateExecutorFunction = ({
       profileUid,
       ...(fetchOptions?.max_content_length
         ? { maxContentLength: fetchOptions.max_content_length }
+        : {}),
+      ...(declaredTokenUrls[authTypeId]
+        ? { declaredTokenUrls: declaredTokenUrls[authTypeId] }
         : {}),
     });
 
@@ -245,14 +260,6 @@ export const generateExecutorFunction = ({
       );
     };
 
-    // Shared by getClient (authMode) and the Relay gate. Specs that route through the Relay
-    // (isRelayAuth) read this same secrets.authType, so the two cannot disagree: the discriminated
-    // union makes authType mandatory on saved connectors and buildConnector sets it on the
-    // in-memory one. We read the auth type from `secrets` rather than the connector's persisted
-    // `authMode`, which is inferred once when the connector is created and so can be absent (no
-    // `authType` field, an auth type unknown at creation time, or an in-memory connector) and
-    // would then fall back to `shared`.
-    const authTypeId = (secrets as { authType?: string }).authType ?? 'none';
     const derivedAuthMode = getAuthModeForAuthTypeId(authTypeId);
     const getClient = async (id: string): Promise<unknown> => {
       const clientType = clientTypes[id];
