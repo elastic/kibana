@@ -15,12 +15,10 @@ import {
   GET_PROCESSES_ROUTE,
   ISOLATE_HOST_ROUTE_V2,
   KILL_PROCESS_ROUTE,
-  RUN_SCRIPT_ROUTE,
   SCAN_ROUTE,
   SUSPEND_PROCESS_ROUTE,
   UNISOLATE_HOST_ROUTE_V2,
   UPLOAD_ROUTE,
-  CANCEL_ROUTE,
   MEMORY_DUMP_ROUTE,
 } from '../../../../common/endpoint/constants';
 import type { ActionDetails, ActionDetailsApiResponse } from '../../../../common/endpoint/types';
@@ -164,16 +162,6 @@ export const ensureResponseActionAuthzAccess = (
     case 'scan':
       url = SCAN_ROUTE;
       Object.assign(apiPayload, { parameters: { path: 'scan/two' } });
-      break;
-
-    case 'runscript':
-      url = RUN_SCRIPT_ROUTE;
-      Object.assign(apiPayload, { parameters: { Raw: 'ls' } });
-      break;
-
-    case 'cancel':
-      url = CANCEL_ROUTE;
-      Object.assign(apiPayload, { action_id: 'some-action-id' });
       break;
 
     case 'memory-dump':

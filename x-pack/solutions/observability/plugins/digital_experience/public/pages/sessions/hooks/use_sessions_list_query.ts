@@ -6,35 +6,42 @@
  */
 
 import { useCallback, useMemo } from 'react';
+import { useParams, type TypeOf } from '@kbn/typed-react-router-config';
+import type { OverviewFilters } from '../../../../common/overview_filters';
+import { decodeSessionFacets, SESSION_FACET_NAMES } from '../../../../common/session_facets';
 import { SESSIONS_LIST_DEFAULT_PER_PAGE, type SessionSortField } from '../../../../common/sessions';
 import { useDigitalExperienceParams } from '../../../hooks/use_digital_experience_params';
+import type { DigitalExperienceRoutes } from '../../../routes';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import type { DurationBucket, SessionsListUrlQuery } from '../../../utils/sessions_list_query';
 
-/** Keys that narrow the list, which `clearFilters` removes. */
-const FILTER_KEYS = [
+const NON_FACET_FILTER_KEYS = [
   'search',
-  'browser',
-  'os',
-  'country',
-  'entryPage',
   'withJsErrors',
   'withFailedRequests',
   'withFrustration',
+  'withReplay',
+  'withoutUser',
   'frustrationTarget',
   'frustrationPage',
   'duration',
 ] as const satisfies ReadonlyArray<keyof SessionsListUrlQuery>;
+
+const FILTER_KEYS = [...NON_FACET_FILTER_KEYS, ...SESSION_FACET_NAMES, 'facets'] as const;
 
 export interface SessionsListState {
   search?: string;
   browser?: string;
   os?: string;
   country?: string;
+  appVersion?: string;
   entryPage?: string;
+  facets?: string;
   withJsErrors: boolean;
   withFailedRequests: boolean;
   withFrustration: boolean;
+  withReplay: boolean;
+  withoutUser: boolean;
   frustrationTarget?: string;
   frustrationPage?: string;
   duration?: DurationBucket;
@@ -50,10 +57,14 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   browser: query.browser,
   os: query.os,
   country: query.country,
+  appVersion: query.appVersion,
   entryPage: query.entryPage,
+  facets: query.facets,
   withJsErrors: query.withJsErrors ?? false,
   withFailedRequests: query.withFailedRequests ?? false,
   withFrustration: query.withFrustration ?? false,
+  withReplay: query.withReplay ?? false,
+  withoutUser: query.withoutUser ?? false,
   frustrationTarget: query.frustrationTarget,
   frustrationPage: query.frustrationPage,
   duration: query.duration,
@@ -98,4 +109,31 @@ export const useSessionsListQuery = () => {
   const hasActiveFilters = hasSessionsListFilters(state);
 
   return { state, update, setSearch, clearFilters, hasActiveFilters };
+};
+
+export interface SessionsAlertFilters {
+  filters: OverviewFilters;
+  /** The list is also narrowed by a search or filter that alert rules can't apply. */
+  hasUnsupportedFilters: boolean;
+}
+
+/**
+ * The sessions list's facets as alert filters, from the URL; none off the Sessions tab. Browser, OS
+ * and country hold the same values as the Overview filters of those names.
+ */
+export const useSessionsAlertFilters = (): SessionsAlertFilters => {
+  const params = useParams('/{serviceName}/sessions', true) as
+    | TypeOf<DigitalExperienceRoutes, '/{serviceName}/sessions'>
+    | undefined;
+  const query = params?.query;
+
+  return useMemo(() => {
+    if (!query) {
+      return { filters: {}, hasUnsupportedFilters: false };
+    }
+    const { entryPage, ...filters } = decodeSessionFacets(query);
+    const hasUnsupportedFilters =
+      Boolean(entryPage?.length) || NON_FACET_FILTER_KEYS.some((key) => Boolean(query[key]));
+    return { filters, hasUnsupportedFilters };
+  }, [query]);
 };

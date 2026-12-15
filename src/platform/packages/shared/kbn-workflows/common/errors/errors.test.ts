@@ -58,10 +58,10 @@ describe('workflow error classes', () => {
   );
 
   it.each([
-    new WorkflowDisabledError('wf-123'),
-    new WorkflowInvalidError('wf-123'),
-    new WorkflowNotFoundError('wf-123'),
-  ])('%s is marked as a user error', (error) => {
+    ['WorkflowDisabledError', new WorkflowDisabledError('wf-123')],
+    ['WorkflowInvalidError', new WorkflowInvalidError('wf-123')],
+    ['WorkflowNotFoundError', new WorkflowNotFoundError('wf-123')],
+  ])('%s is marked as a user error', (_name, error) => {
     expect(error).toHaveProperty('isUserError', true);
   });
 

@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { Filter } from '@kbn/es-query';
 import * as Rx from 'rxjs';
 import type { Writable } from 'stream';
 
@@ -509,6 +510,44 @@ describe('CsvESQLGenerator', () => {
       );
     });
 
+    it('applies the filters on columns created by the query to the query, and not to the filter', async () => {
+      const query = {
+        esql: 'from kibana_sample_data_logs | eval size = 1 | stats c = count(*) by size',
+      };
+      const filters: Filter[] = [
+        {
+          meta: { kind: 'esql', key: 'size', type: 'phrase', params: { query: 1 } },
+          query: { match_phrase: { size: 1 } },
+        },
+      ];
+
+      const generateCsv = new CsvESQLGenerator(
+        createMockJob({ query, filters }),
+        mockConfig,
+        mockTaskInstanceFields,
+        {
+          es: mockEsClient,
+          data: mockDataClient,
+          uiSettings: uiSettingsClient,
+        },
+        new CancellationToken(),
+        mockLogger,
+        stream,
+        jobId
+      );
+      await generateCsv.generateData();
+
+      expect(mockDataClient.search).toHaveBeenCalledWith(
+        {
+          params: expect.objectContaining({
+            query: `${query.esql}\n| WHERE \`size\` == 1\n| LIMIT 500`,
+            filter: { bool: { filter: [], must: [], must_not: [], should: [] } },
+          }),
+        },
+        expect.anything()
+      );
+    });
+
     it('passes params to the query', async () => {
       const query = {
         esql: 'FROM custom-metrics-without-timestamp | WHERE event.ingested >= ?_tstart AND event.ingested <= ?_tend',
@@ -944,6 +983,40 @@ describe('CsvESQLGenerator', () => {
         ],
       }
     `);
+  });
+
+  it('tells the user to export less data when the Elasticsearch response is too large', async () => {
+    mockDataClient.search = jest.fn().mockImplementation(() => {
+      // what the search strategy rethrows for the `RequestAbortedError` of the Elasticsearch client
+      throw new Error(
+        'The content length (104867454) is bigger than the maximum allowed string (104857600)'
+      );
+    });
+    const generateCsv = new CsvESQLGenerator(
+      createMockJob({ query: { esql: '' } }),
+      mockConfig,
+      mockTaskInstanceFields,
+      {
+        es: mockEsClient,
+        data: mockDataClient,
+        uiSettings: uiSettingsClient,
+      },
+      new CancellationToken(),
+      mockLogger,
+      stream,
+      jobId
+    );
+
+    const { warnings } = await generateCsv.generateData();
+
+    expect(warnings).toEqual([
+      'The data returned by Elasticsearch is too large to export. Try narrowing your search with filters or use a smaller time range.',
+    ]);
+    expect(mockLogger.error).not.toHaveBeenCalled();
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'The content length (104867454) is bigger than the maximum allowed string (104857600)',
+      { tags: [jobId] }
+    );
   });
 
   describe('error codes', () => {

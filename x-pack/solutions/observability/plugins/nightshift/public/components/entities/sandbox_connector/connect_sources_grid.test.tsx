@@ -115,10 +115,10 @@ describe('ConnectSourcesGrid', () => {
 
     expect(await screen.findByTestId('addConnectorFlyoutStub')).toBeInTheDocument();
     const props = (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
-      initialConnector: { actionTypeId: string };
+      initialConnector: { actionTypeId: string; authMode?: string };
       onConnectorCreated: (connector: { id: string; name: string }) => void;
     };
-    expect(props.initialConnector).toEqual({ actionTypeId: '.github' });
+    expect(props.initialConnector).toEqual({ actionTypeId: '.github', authMode: 'shared' });
     props.onConnectorCreated({ id: 'gh', name: 'gh' });
     await waitFor(() =>
       expect(agents.addConnectorToAgent).toHaveBeenCalledWith({

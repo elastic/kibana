@@ -22,7 +22,6 @@ dependsOn:
   - '@kbn/security-plugin'
   - '@kbn/config-schema'
   - '@kbn/shared-ux-file-types'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/shared-ux-file-mocks'
   - '@kbn/utility-types-jest'
   - '@kbn/core-application-common'
@@ -49,6 +48,7 @@ dependsOn:
   - '@kbn/core-http-server'
   - '@kbn/core-http-browser'
   - '@kbn/core-http-browser-mocks'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

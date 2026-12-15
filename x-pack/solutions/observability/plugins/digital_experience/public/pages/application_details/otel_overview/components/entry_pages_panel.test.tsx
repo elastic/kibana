@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { EntryPage } from '../../../../../common/types/overview';
@@ -83,13 +83,11 @@ describe('EntryPagesPanel', () => {
 
   it('says that a page opens more sessions than it lists, only when a filter was left out of the link', () => {
     const { unmount } = renderPanel();
-    expect(
-      screen.queryByText(/has no filter for the device or the app version/)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/has no filter for the device/)).not.toBeInTheDocument();
     unmount();
 
     renderPanel(ENTRY_PAGES, false, false, true);
-    expect(screen.getByText(/has no filter for the device or the app version/)).toBeInTheDocument();
+    expect(screen.getByText(/has no filter for the device/)).toBeInTheDocument();
   });
 
   it('links an empty table to the Sessions tab, where sessions are set up', () => {
@@ -115,5 +113,29 @@ describe('EntryPagesPanel', () => {
       />
     );
     expect(screen.getByTestId('digitalExperienceOverviewEntryPagesLoading')).toBeInTheDocument();
+  });
+
+  it('pages through many entry pages ten at a time', () => {
+    renderPanel(
+      Array.from({ length: 12 }, (_, index) => ({
+        page: `/products/${index}`,
+        sessions: 100 - index,
+        bounceRate: 0.5,
+      }))
+    );
+
+    expect(screen.getByText('/products/9')).toBeInTheDocument();
+    expect(screen.queryByText('/products/10')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('pagination-button-next'));
+
+    expect(screen.getByText('/products/10')).toBeInTheDocument();
+    expect(screen.queryByText('/products/0')).not.toBeInTheDocument();
+  });
+
+  it('has no pagination while the entry pages fit on one page', () => {
+    renderPanel();
+
+    expect(screen.queryByTestId('pagination-button-next')).not.toBeInTheDocument();
   });
 });

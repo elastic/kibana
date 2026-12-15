@@ -111,6 +111,13 @@ flyoutRef.close();
 
 **`onClose` is the only root prop the content sets**, and it arrives as a prop on the content component. It stays required so the declarative contract cannot be satisfied by a flyout nobody can dismiss. Every other root prop comes from the options argument, which is also the only place that can vary them per call — props passed to a managed `FlyoutTemplate` are ignored and warn in development. A flyout whose root props depend on its own data has to own its lifecycle and render `FlyoutTemplate` directly in a React tree.
 
+**Two refs are in play, and they do different things.**
+
+- The `OverlayRef` that `openFlyoutTemplate` returns, like the one from `openFlyout`, controls the flyout's lifecycle: `close()` closes it and `onClose` resolves when it closes. It gives no access to the flyout's element.
+- `ref` in the options is a React ref that receives the flyout's DOM element, for example to move focus into a push flyout when it opens. It is set once the flyout mounts, which is after `openFlyoutTemplate` returns.
+
+The content cannot reach the element, and a `ref` on its `FlyoutTemplate` is ignored and warns in development. EUI can call a callback ref again whenever the flyout re-renders, so a callback ref has to be idempotent.
+
 Wrapping `onClose` to add behaviour is fine, but **declining to call it does not keep the flyout open.** The flyout manager routes the close button, history navigation, and cascade closes through that prop, and has already removed the flyout by the time any handler runs, so the template tears down either way. This also differs from `openFlyout`, where `options.onClose` replaces the close and a handler that skips `flyout.close()` does keep the flyout open. A consumer migrating a guard of that shape needs to know it cannot work here.
 
 `useFlyoutClose` exists for content nested too deeply to receive the `onClose` prop — a button inside a `Body.Section`, say — and is not needed at the top level.

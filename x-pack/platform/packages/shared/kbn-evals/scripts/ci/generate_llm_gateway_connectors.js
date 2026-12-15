@@ -11,19 +11,22 @@
  * (Agent Router).
  *
  * This script:
- * - fetches models available to this API key via GET {baseUrl}/models
+ * - fetches the models the gateway lists for this token via GET {baseUrl}/models
  *   (OpenAI-compatible)
  * - emits a `chat_completion` inference endpoint definition per requested model
- *   (`--models` / `EVAL_MODEL_GROUPS`).
- * - when none are requested, emits every key-available model that advertises tool calling
+ *   (`--models` / `EVAL_MODEL_GROUPS`) that is in the supported models (`--allowed-models`, from
+ *   `llmGateway.models` in the vault config). A requested model outside that list is skipped.
+ * - when none are requested, emits every supported model the gateway lists
  * - skips EIS (`eis/*`) entries (handled separately)
  *
  * Auth: LLM Gateway token via Authorization Bearer.
  */
 
+const { writeFileSync } = require('fs');
 const { slugifyId } = require('./slugify_id');
 
-function warnUnsupported(requested, allowedModels) {
+function warnUnsupported(requested, allowedModels, skipped) {
+  skipped.push(requested);
   console.warn(
     `Skipping "${requested}": it is not in the supported models (llmGateway.models). Supported: ${allowedModels.join(', ')}`
   );
@@ -73,8 +76,8 @@ function die(message) {
   process.exit(1);
 }
 
-function getArg(argv, name, envName) {
-  return argv[name] || (envName ? process.env[envName] : undefined);
+function getArg(argv, name) {
+  return argv[name];
 }
 
 function parseModelList(raw) {
@@ -136,6 +139,16 @@ async function fetchAvailableModels(baseUrl, token, httpJsonFn = httpJson) {
   return { byId, byConnectorId };
 }
 
+// A model id, its connector id (`llm-gateway-<slug>`) and its model group (`llm-gateway/<model>`) all give the same key.
+function modelKey(name) {
+  const value = String(name).trim();
+  const bare =
+    value.startsWith('llm-gateway/') || value.startsWith('llm-gateway-')
+      ? value.slice('llm-gateway/'.length)
+      : value;
+  return slugifyId(bare);
+}
+
 function resolveModelId(requested, { byId, byConnectorId }) {
   if (byId.has(requested)) {
     return requested;
@@ -156,8 +169,10 @@ function resolveModelId(requested, { byId, byConnectorId }) {
  *   allowedModels: string[],
  *   modelsRaw?: string,
  *   evaluationConnectorId?: string,
+ *   skipped?: string[],
  *   httpJsonFn?: (url: string, token: string) => Promise<object>,
  * }} options
+ * `skipped` collects the requested models that were left out because they are not supported.
  * @returns {Promise<Record<string, object>>}
  */
 async function generateLlmGatewayConnectors({
@@ -166,6 +181,7 @@ async function generateLlmGatewayConnectors({
   allowedModels,
   modelsRaw = '',
   evaluationConnectorId = '',
+  skipped = [],
   httpJsonFn = httpJson,
 }) {
   if (!Array.isArray(allowedModels) || allowedModels.length === 0) {
@@ -173,7 +189,8 @@ async function generateLlmGatewayConnectors({
       'The supported model list is empty: set llmGateway.models in the config to the gateway model ids these evals support.'
     );
   }
-  const allowed = new Set(allowedModels);
+  const allowedKeys = new Set(allowedModels.map(modelKey));
+  const isSupported = (name) => allowedKeys.has(modelKey(name));
 
   const rawList = parseModelList(modelsRaw);
   const evalConnectorId = String(evaluationConnectorId).trim();
@@ -193,30 +210,32 @@ async function generateLlmGatewayConnectors({
 
   if (requested.length === 0) {
     for (const modelId of available.byId) {
-      if (allowed.has(modelId)) {
+      if (isSupported(modelId)) {
         resolved.push(modelId);
       }
     }
 
     if (evalConnectorId.startsWith('llm-gateway-')) {
-      const judgeModelId = resolveModelId(evalConnectorId, available);
-      if (!judgeModelId) {
-        missing.push(evalConnectorId);
-      } else if (!allowed.has(judgeModelId)) {
-        warnUnsupported(evalConnectorId, allowedModels);
-      } else if (!resolved.includes(judgeModelId)) {
-        resolved.push(judgeModelId);
+      if (!isSupported(evalConnectorId)) {
+        warnUnsupported(evalConnectorId, allowedModels, skipped);
+      } else {
+        const judgeModelId = resolveModelId(evalConnectorId, available);
+        if (!judgeModelId) {
+          missing.push(evalConnectorId);
+        } else if (!resolved.includes(judgeModelId)) {
+          resolved.push(judgeModelId);
+        }
       }
     }
   } else {
     for (const requestedModel of requested) {
+      if (!isSupported(requestedModel)) {
+        warnUnsupported(requestedModel, allowedModels, skipped);
+        continue;
+      }
       const modelId = resolveModelId(requestedModel, available);
       if (!modelId) {
         missing.push(requestedModel);
-        continue;
-      }
-      if (!allowed.has(modelId)) {
-        warnUnsupported(requestedModel, allowedModels);
         continue;
       }
       resolved.push(modelId);
@@ -227,6 +246,14 @@ async function generateLlmGatewayConnectors({
     throw new Error(
       `LLM Gateway model(s) not found via GET ${baseUrl}/models:\n` +
         missing.map((m) => `  - ${m}`).join('\n')
+    );
+  }
+
+  if (requested.length > 0 && resolved.length === 0 && skipped.length > 0) {
+    throw new Error(
+      'None of the requested LLM Gateway models is supported (llmGateway.models):\n' +
+        skipped.map((m) => `  - ${m}`).join('\n') +
+        `\nSupported: ${allowedModels.join(', ')}`
     );
   }
 
@@ -264,7 +291,7 @@ async function main() {
   if (!baseUrl) {
     die('The LLM Gateway URL is not set: set llmGateway.baseUrl in the config.');
   }
-  const token = getArg(argv, 'token', 'LLM_GATEWAY_TOKEN');
+  const token = process.env.LLM_GATEWAY_TOKEN;
   if (!token) {
     die('The LLM Gateway token is not set: set LLM_GATEWAY_TOKEN.');
   }
@@ -276,6 +303,7 @@ async function main() {
 
   const modelsRaw = getArg(argv, 'models') || process.env.EVAL_MODEL_GROUPS || '';
 
+  const skipped = [];
   let connectors;
   try {
     connectors = await generateLlmGatewayConnectors({
@@ -284,9 +312,16 @@ async function main() {
       allowedModels,
       modelsRaw,
       evaluationConnectorId: process.env.EVAL_CONNECTOR_ID,
+      skipped,
     });
   } catch (e) {
     die(e && e.message ? e.message : String(e));
+  }
+
+  // The skipped models are also in the log as warnings. This lets the caller show them on the build.
+  const skippedOut = getArg(argv, 'skipped-out');
+  if (skippedOut) {
+    writeFileSync(skippedOut, JSON.stringify(skipped));
   }
 
   const format = String(argv.format || 'base64').toLowerCase();

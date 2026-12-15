@@ -5,13 +5,27 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { buildEntryPagesRequest, getEntryPages } from './get_entry_pages';
 
 const HOUR = 60 * 60 * 1000;
-const PARAMS = { serviceName: 'storefront-web', start: 2 * HOUR, end: 3 * HOUR };
+const PARAMS = {
+  indices: LOCAL_INDICES,
+  serviceName: 'storefront-web',
+  start: 2 * HOUR,
+  end: 3 * HOUR,
+};
 
 describe('buildEntryPagesRequest', () => {
+  it('reads the summaries of the remote clusters of the settings too', () => {
+    const { index } = buildEntryPagesRequest({ ...PARAMS, indices: resolveIndices(['eu-west']) });
+
+    expect(index).toBe(
+      'digital-experience-sessions-browser-*,eu-west:digital-experience-sessions-browser-*'
+    );
+  });
+
   it('reads the sessions of the application that overlap the time range, with an entry page', () => {
     const { query } = buildEntryPagesRequest(PARAMS);
 

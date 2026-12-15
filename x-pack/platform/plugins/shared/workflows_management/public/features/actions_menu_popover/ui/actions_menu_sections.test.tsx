@@ -9,6 +9,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 
+const mockUseWorkflowsExperimentalUiSetting = jest.fn().mockReturnValue(false);
+jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
+  useWorkflowsExperimentalUiSetting: () => mockUseWorkflowsExperimentalUiSetting(),
+}));
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
@@ -33,6 +37,7 @@ jest.mock('../../../shared/ui/step_icons/step_icon', () => ({
 jest.mock('../../../trigger_schemas', () => ({
   triggerSchemas: {
     getTriggerDefinitions: jest.fn().mockReturnValue([]),
+    getTriggerSchemaOptions: jest.fn().mockReturnValue({ includePageTrigger: false }),
   },
 }));
 

@@ -20,7 +20,6 @@ describe('get all timelines', () => {
   let context: SecuritySolutionRequestHandlerContextMock;
 
   beforeEach(() => {
-    jest.resetModules();
     jest.clearAllMocks();
 
     server = serverMock.create();

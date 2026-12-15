@@ -1,5 +1,5 @@
 {
-  "sha1": "9a04add2525c6ab8cebd0f1b2043d0db61b59b19",
+  "sha1": "866b573640670975a559f3c219d211a545547c82",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -82,6 +82,48 @@
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/ui/tests/compose_discover_recovery_yaml_sync.spec.ts",
         "line": 281,
         "column": 26
+      }
+    },
+    {
+      "id": "6350e612b3b2359-a607ac0fb744abd",
+      "title": "Create rule flyout - search input is not shown while the unified rule creation flag is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/ui/tests/create_rule_search_agent.spec.ts",
+        "line": 68,
+        "column": 29
+      }
+    },
+    {
+      "id": "6350e612b3b2359-fc227f49066d69e",
+      "title": "Create rule flyout - search input sends the typed text to a new side chat conversation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/ui/tests/create_rule_search_agent.spec.ts",
+        "line": 73,
+        "column": 13
+      }
+    },
+    {
+      "id": "6350e612b3b2359-4bb9485627892eb",
+      "title": "Create rule flyout - search input sends the typed text with Enter when no result is highlighted",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/ui/tests/create_rule_search_agent.spec.ts",
+        "line": 82,
+        "column": 13
       }
     },
     {

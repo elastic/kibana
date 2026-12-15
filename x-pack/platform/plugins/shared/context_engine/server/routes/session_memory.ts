@@ -7,26 +7,36 @@
 
 import path from 'node:path';
 import { schema } from '@kbn/config-schema';
-import type { IRouter, KibanaRequest } from '@kbn/core/server';
+import type { IRouter, KibanaRequest, RouteSecurity } from '@kbn/core/server';
 import {
-  AI_INDEX_API_VERSION,
-  MAX_AI_INDEX_ID_LENGTH,
   MAX_KI_CONTENT_LENGTH,
-  MAX_MEMORY_AI_INDEX_IDS,
   MAX_MEMORY_ID_LENGTH,
-  MAX_MEMORY_USER_ID_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTES,
   MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH,
   MAX_SESSION_MEMORY_FORGET_IDS,
+  type SessionMemoryExistsResponse,
+} from '@kbn/context-engine-common';
+import {
+  AI_INDEX_API_VERSION,
+  AI_INDEX_INTERNAL_API_VERSION,
+  AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
+  MAX_AI_INDEX_ID_LENGTH,
+  MAX_MEMORY_AI_INDEX_IDS,
+  MAX_MEMORY_USER_ID_LENGTH,
   SESSION_MEMORY_FORGET_PATH,
   SESSION_MEMORY_REMEMBER_PATH,
 } from '../../common/constants';
+import { apiPrivileges } from '../../common/features';
 import { validateAiIndexId, validateNonBlank } from '../../common/validation';
 import type { SessionMemoryClient } from '../session_memory_client/client';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
-import { MEMORY_WRITE_SECURITY, toMemoryWriteErrorResponse } from './memory_write';
-import { errorResponseSchema } from './schemas/ai_indices_schema';
+import { MEMORY_WRITE_SECURITY, toMemoryErrorResponse } from './memory_write';
+import { aiIndexIdParamsSchema, errorResponseSchema } from './schemas/ai_indices_schema';
+
+const EXISTS_SECURITY: RouteSecurity = {
+  authz: { requiredPrivileges: [apiPrivileges.readContextEngine] },
+};
 
 const rememberBodySchema = schema.object({
   id: schema.maybe(
@@ -53,7 +63,7 @@ const rememberBodySchema = schema.object({
       validate: validateNonBlank,
       meta: {
         description:
-          "The Kibana user profile UID that the memory belongs to. Omit this field to use the caller's user profile. Naming another user requires `contextEngine:manage_memory`.",
+          'The user the memory belongs to, as a Kibana user profile UID, or `service_account:<id>` for a service account. Omit this field to use the caller. Naming another user requires `contextEngine:manage_memory`.',
       },
     })
   ),
@@ -117,7 +127,7 @@ const forgetBodySchema = schema.object({
       validate: validateNonBlank,
       meta: {
         description:
-          "The Kibana user profile UID that the memories belong to. Omit this field to use the caller's user profile. Naming another user requires `contextEngine:manage_memory`.",
+          'The user the memories belong to, as a Kibana user profile UID, or `service_account:<id>` for a service account. Omit this field to use the caller. Naming another user requires `contextEngine:manage_memory`.',
       },
     })
   ),
@@ -134,6 +144,16 @@ const forgetBodySchema = schema.object({
     }
   ),
 });
+
+const existsResponseSchema = () =>
+  schema.object({
+    exists: schema.boolean({
+      meta: {
+        description:
+          'True when the caller saved a session memory for this AI index, including one forgotten later.',
+      },
+    }),
+  });
 
 const forgetResponseSchema = () =>
   schema.object(
@@ -172,7 +192,7 @@ const forgetResponseSchema = () =>
     { meta: { description: 'The outcome for every requested memory.' } }
   );
 
-/** Registers the public `_remember` and `_forget` session memory routes. */
+/** Registers the public `_remember` and `_forget` routes and the internal `_exists` route. */
 export const registerSessionMemoryRoutes = ({
   router,
   getSessionMemoryClient,
@@ -189,7 +209,7 @@ export const registerSessionMemoryRoutes = ({
       description: [
         'Writes one memory to the session memory store. Pass `id` to revise an existing memory. The revision replaces the memory in full.',
         'Returns 202 with the memory id and writes the memory in the background, because semantic indexing runs inside the write. The memory becomes searchable after the background write completes and Elasticsearch refreshes, so revising a memory immediately after creating it can return 404 until the write is visible.',
-        "Requires the `contextEngine:write` privilege. Without `user_id`, the route writes the memory for the caller's user profile, and a caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.",
+        'Requires the `contextEngine:write` privilege. Without `user_id`, the route writes the memory for the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.',
         'Each AI index in `ai_index_ids` must exist in this space, and the caller requires the Elasticsearch `write` privilege on its backing index. Otherwise, the route rejects the request and writes nothing.',
         'After authorization, validation, and feature-flag checks pass, the route writes one `memory_remember` audit event per request, when the background write finishes or when it rejects the request. The route does not report a failed background write in the response. Instead, it logs the error to the Kibana logs and writes a failure audit event.',
         'Returns 429 with a `Retry-After` header when this Kibana instance is at its in-flight background write limit.',
@@ -215,7 +235,7 @@ export const registerSessionMemoryRoutes = ({
             403: {
               body: errorResponseSchema,
               description:
-                '`user_id` is missing and the caller has no user profile, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.',
+                '`user_id` is missing and the caller has no user profile and is not a service account, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.',
             },
             404: {
               body: errorResponseSchema,
@@ -254,7 +274,7 @@ export const registerSessionMemoryRoutes = ({
           });
           return response.accepted({ body });
         } catch (error) {
-          return toMemoryWriteErrorResponse(error, response);
+          return toMemoryErrorResponse(error, response);
         }
       }
     );
@@ -267,7 +287,7 @@ export const registerSessionMemoryRoutes = ({
       summary: 'Forget session memories',
       description: [
         'Forgets session memories by ID for the target user. The route reports a memory of another user or another space as `not_found`, so it does not reveal whether the memory exists.',
-        "Requires the `contextEngine:write` privilege. Without `user_id`, the route forgets the caller's own memories, and a caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.",
+        "Requires the `contextEngine:write` privilege. Without `user_id`, the route forgets the caller's own memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.",
         'Forgetting writes a tombstone so reads stop returning the memory after the next Elasticsearch refresh, while Elasticsearch keeps its revisions until retention removes them. A read immediately after forgetting can still return the memory, and forgetting a memory right after writing it can return `not_found` until that write is visible. If Elasticsearch rejects a tombstone, the route returns `failed` with `error` and the caller can retry that ID.',
         'After authorization, validation, and feature-flag checks pass, the route writes one `memory_forget` audit event per unique memory ID. Forgetting still works when memory is turned off.',
         'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`).',
@@ -291,7 +311,7 @@ export const registerSessionMemoryRoutes = ({
             403: {
               body: errorResponseSchema,
               description:
-                '`user_id` is missing and the caller has no user profile, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.',
+                '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.',
             },
             404: {
               body: errorResponseSchema,
@@ -310,7 +330,55 @@ export const registerSessionMemoryRoutes = ({
           const results = await client.forget({ userId, ids });
           return response.ok({ body: { results } });
         } catch (error) {
-          return toMemoryWriteErrorResponse(error, response);
+          return toMemoryErrorResponse(error, response);
+        }
+      }
+    );
+
+  router.versioned
+    .get({
+      path: AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
+      security: EXISTS_SECURITY,
+      access: 'internal',
+      summary: 'Check whether the caller saved a session memory for an AI index',
+      description: [
+        'Returns `exists: true` when the caller (its user profile, or the service account itself) saved a session memory for this AI index in this space. A memory forgotten later still counts, because it shows that an agent wrote for this AI index.',
+        "Reads only the caller's own memories, so it requires only the `contextEngine:read` privilege. It matches the AI index id against the memories that retention still keeps and does not check that the AI index exists. An id with no memories returns `exists: false`. A deleted AI index can still return `exists: true` until retention removes its memories.",
+        'A memory shows up after the background write completes and Elasticsearch refreshes, usually within a second. It stops counting once data stream retention removes all of its revisions.',
+        'Returns 403 when the caller has no user profile and is not a service account. Returns 404 when Context Engine is turned off in this space (`contextEngine:enabled`) or memory is turned off (`contextEngine:memoryEnabled`).',
+      ].join('\n\n'),
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: { params: aiIndexIdParamsSchema },
+          response: {
+            200: {
+              body: existsResponseSchema,
+              description: 'Whether the caller saved a session memory for the AI index.',
+            },
+            403: {
+              body: errorResponseSchema,
+              description: 'The caller has no user profile and is not a service account.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description: 'Context Engine or memory is turned off.',
+            },
+          },
+        },
+      },
+      async (_ctx, request, response) => {
+        const { aiIndexId } = request.params;
+        try {
+          const client = await getSessionMemoryClient(request);
+          const body: SessionMemoryExistsResponse = {
+            exists: await client.hasMemories({ aiIndexId }),
+          };
+          return response.ok({ body });
+        } catch (error) {
+          return toMemoryErrorResponse(error, response);
         }
       }
     );

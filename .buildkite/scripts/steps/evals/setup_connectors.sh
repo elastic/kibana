@@ -72,12 +72,32 @@ if [[ "$NEED_LLM_GATEWAY_CONNECTORS" == "true" ]]; then
     exit 1
   fi
 
+  SKIPPED_MODELS_FILE="$(mktemp)"
   KIBANA_TESTING_INFERENCE_ENDPOINTS="$(
     node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_llm_gateway_connectors.js \
       --base-url "$GATEWAY_BASE_URL" \
-      --allowed-models "$LLM_GATEWAY_MODELS"
+      --allowed-models "$LLM_GATEWAY_MODELS" \
+      --skipped-out "$SKIPPED_MODELS_FILE"
   )"
   export KIBANA_TESTING_INFERENCE_ENDPOINTS
+
+  # A requested model that is not supported is left out and the run goes on without it. Show that on
+  # the build page too, so a comparison with a missing model is not missed. Every step of the build
+  # uses the same context, so the build shows one annotation.
+  if [[ -s "$SKIPPED_MODELS_FILE" ]] && command -v buildkite-agent >/dev/null 2>&1; then
+    SKIPPED_MODELS_ANNOTATION="$(
+      jq -r --arg supported "$LLM_GATEWAY_MODELS" '
+        if length == 0 then empty else
+          "**LLM Gateway models left out of this run:** " + (map("`" + gsub("[`<>]"; "") + "`") | join(", ")) +
+          ". They are not in the supported models (`llmGateway.models`), so the build runs without them. Supported: " +
+          ($supported | gsub("[`<>]"; "") | split(",") | map("`" + . + "`") | join(", ")) + "."
+        end' "$SKIPPED_MODELS_FILE" || true
+    )"
+    if [[ -n "$SKIPPED_MODELS_ANNOTATION" ]]; then
+      buildkite-agent annotate --context 'kbn-evals-skipped-models' --style 'warning' "$SKIPPED_MODELS_ANNOTATION" || true
+    fi
+  fi
+  rm -f "$SKIPPED_MODELS_FILE"
 
   if [[ -z "${KIBANA_TESTING_INFERENCE_ENDPOINTS:-}" ]]; then
     echo "ERROR: Failed to generate KIBANA_TESTING_INFERENCE_ENDPOINTS (empty output)."

@@ -13,8 +13,8 @@
       "_prometheus/api/v1/status/buildinfo",
       "_prometheus/{index}/api/v1/status/buildinfo"
     ],
-    "documentation": "https://www.elastic.co/docs/api/doc/elasticsearch#TODO",
-    "documentation_serverless": "https://www.elastic.co/docs/api/doc/elasticsearch#TODO",
+    "documentation": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-prometheus-status-buildinfo",
+    "documentation_serverless": "https://www.elastic.co/docs/api/doc/elasticsearch-serverless/operation/operation-prometheus-status-buildinfo",
     "availability": {
       "stack": true,
       "serverless": true

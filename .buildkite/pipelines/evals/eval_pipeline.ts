@@ -65,6 +65,25 @@ export interface EvalsSuiteMetadataEntry {
   requireDecisionOnPaths?: EvalsDecisionPaths;
   /** Blocks the `evals gate` on a regression of one pre-registered metric. */
   regressionGate?: EvalsRegressionGate;
+  /** Compares PR runs against the suite's pinned baseline instead of the branch tip. */
+  pinnedBaseline?: boolean;
+  /** `evals:all` leaves the suite out; only its own label selects it (for costly multi-model defaults). */
+  excludeFromEvalsAll?: boolean;
+  /** Thresholds for the pinned-baseline regression report (`evals compare --report-gates`). */
+  regressionReportGates?: EvalsRegressionReportGates;
+}
+
+interface EvalsRegressionReportThresholds {
+  failRelativeChange?: number;
+  warnRelativeChange?: number;
+  alpha?: number;
+}
+
+export interface EvalsRegressionReportGates {
+  defaults?: EvalsRegressionReportThresholds;
+  evaluators?: Record<string, EvalsRegressionReportThresholds>;
+  /** Evaluators reported but never gated (noise floor above any useful threshold). */
+  excludeEvaluators?: string[];
 }
 
 function pathExistsInGitTree(repoRelativePath: string): boolean {
@@ -323,14 +342,15 @@ function resolveEvalSelection(githubPrLabels: string): EvalSelection | null {
   // Run eval suite(s) when their GH label(s) are present (see `evals.suites.json`).
   const evalSuites = readEvalsSuiteMetadata();
   const runAllEvals = parsedLabels.includes(EVALS_ALL_LABEL);
-  const selectedEvalSuites = (
-    runAllEvals
-      ? evalSuites
-      : evalSuites.filter((suite) => {
-          const labels = suite.ciLabels?.length ? suite.ciLabels : [`evals:${suite.id}`];
-          return labels.some((label) => parsedLabels.includes(label));
-        })
-  ).filter((suite) => !isSuiteSkipped(parsedLabels, suite));
+  const isSelectedByOwnLabel = (suite: EvalsSuiteMetadataEntry): boolean => {
+    const labels = suite.ciLabels?.length ? suite.ciLabels : [`evals:${suite.id}`];
+    return labels.some((label) => parsedLabels.includes(label));
+  };
+  const selectedEvalSuites = evalSuites
+    .filter(
+      (suite) => isSelectedByOwnLabel(suite) || (runAllEvals && suite.excludeFromEvalsAll !== true)
+    )
+    .filter((suite) => !isSuiteSkipped(parsedLabels, suite));
   // Model filtering (models:* labels): none => skip (explicit selection required);
   // `models:<group>` => run those groups; aliases (e.g. `models:weekly-eis-models`) expand.
   const rawEvaluationConnectorId = parsedLabels

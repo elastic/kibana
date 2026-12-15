@@ -1245,21 +1245,29 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
@@ -1279,7 +1287,7 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
@@ -1293,29 +1301,14 @@
           },
           {
             "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -1333,10 +1326,16 @@
           },
           {
             "in": "query",
-            "name": "pageSize",
+            "name": "callback",
             "schema": {
-              "format": "int32",
-              "type": "integer"
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageToken",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1348,9 +1347,10 @@
           },
           {
             "in": "query",
-            "name": "pageToken",
+            "name": "pageSize",
             "schema": {
-              "type": "string"
+              "format": "int32",
+              "type": "integer"
             }
           }
         ],
@@ -1414,21 +1414,29 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
@@ -1448,7 +1456,7 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
@@ -1462,29 +1470,14 @@
           },
           {
             "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -1497,6 +1490,13 @@
                 "1",
                 "2"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
+            "schema": {
               "type": "string"
             }
           }
