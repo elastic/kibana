@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/api';
 import {
   ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE,
@@ -95,7 +96,7 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
       buildCreateExternalSourceData({ id: 'scout-import-taken' })
     );
 
-    const rejectedName = 'Second import';
+    const rejectedName = `Second import ${randomUUID()}`;
     const response = await apiClient.post(getListExternalSourcesUrl(), {
       headers: writerHeaders,
       body: buildCreateExternalSourceData({

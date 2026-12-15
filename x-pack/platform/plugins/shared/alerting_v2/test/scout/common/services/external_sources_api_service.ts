@@ -33,43 +33,56 @@ export const getExternalSourcesApiService = ({
 }: {
   log: ScoutLogger;
   kbnClient: KbnClient;
-}): ExternalSourcesApiService => ({
-  create: (data) =>
-    measurePerformanceAsync(log, 'externalSources.create', async () => {
-      const response = await kbnClient.request<ExternalSourceResponse>({
-        method: 'POST',
-        path: INTERNAL_EXTERNAL_SOURCE_API_PATH,
-        headers: COMMON_HEADERS,
-        body: data,
-      });
-      return response.data;
-    }),
+}): ExternalSourcesApiService => {
+  // The saved objects `find` returns only its first page, so the connectors of the external sources
+  // this service creates are also tracked by id and never depend on that page.
+  const createdConnectorIds = new Set<string>();
 
-  // A find, not a get: the KbnClient retries a get that returns 404 several times.
-  exists: (id) =>
-    measurePerformanceAsync(log, 'externalSources.exists', async () => {
-      const { saved_objects: savedObjects } = await kbnClient.savedObjects.find({
-        type: EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
-      });
-      return savedObjects.some((savedObject) => savedObject.id === id);
-    }),
-
-  cleanUp: () =>
-    measurePerformanceAsync(log, 'externalSources.cleanUp', async () => {
-      const { saved_objects: savedObjects } = await kbnClient.savedObjects.find({
-        type: EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
-      });
-      const connectorIds = savedObjects.flatMap(({ references }) =>
-        references.filter(({ type }) => type === 'action').map(({ id }) => id)
-      );
-      for (const connectorId of connectorIds) {
-        await kbnClient.request({
-          method: 'DELETE',
-          path: getConnectorUrl(connectorId),
+  return {
+    create: (data) =>
+      measurePerformanceAsync(log, 'externalSources.create', async () => {
+        const response = await kbnClient.request<ExternalSourceResponse>({
+          method: 'POST',
+          path: INTERNAL_EXTERNAL_SOURCE_API_PATH,
           headers: COMMON_HEADERS,
-          ignoreErrors: [404],
+          body: data,
         });
-      }
-      await kbnClient.savedObjects.clean({ types: [EXTERNAL_SOURCE_SAVED_OBJECT_TYPE] });
-    }),
-});
+        createdConnectorIds.add(response.data.connector_id);
+        return response.data;
+      }),
+
+    // A find, not a get: the KbnClient retries a get that returns 404 several times.
+    exists: (id) =>
+      measurePerformanceAsync(log, 'externalSources.exists', async () => {
+        const { saved_objects: savedObjects } = await kbnClient.savedObjects.find({
+          type: EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
+        });
+        return savedObjects.some((savedObject) => savedObject.id === id);
+      }),
+
+    cleanUp: () =>
+      measurePerformanceAsync(log, 'externalSources.cleanUp', async () => {
+        const { saved_objects: savedObjects } = await kbnClient.savedObjects.find({
+          type: EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
+        });
+        const connectorIds = new Set(createdConnectorIds);
+        savedObjects.forEach(({ references }) =>
+          references.forEach(({ type, id }) => {
+            if (type === 'action') {
+              connectorIds.add(id);
+            }
+          })
+        );
+        for (const connectorId of connectorIds) {
+          await kbnClient.request({
+            method: 'DELETE',
+            path: getConnectorUrl(connectorId),
+            headers: COMMON_HEADERS,
+            ignoreErrors: [404],
+          });
+        }
+        createdConnectorIds.clear();
+        await kbnClient.savedObjects.clean({ types: [EXTERNAL_SOURCE_SAVED_OBJECT_TYPE] });
+      }),
+  };
+};
