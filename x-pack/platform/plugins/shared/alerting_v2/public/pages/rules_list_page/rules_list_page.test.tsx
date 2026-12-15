@@ -199,6 +199,25 @@ jest.mock('../../hooks/use_create_rule', () => ({
   useCreateRule: () => ({ mutate: mockCreateRuleMutate, isLoading: false }),
 }));
 
+let mockClassicRulesAppAccessible = true;
+const mockClassicRuleTypeIndex = new Map([
+  [
+    'observability.rules.custom_threshold',
+    {
+      id: 'observability.rules.custom_threshold',
+      name: 'Custom threshold',
+      description: 'Alert when any Observability data type reaches or exceeds a given value.',
+      producer: 'observability',
+    },
+  ],
+]);
+jest.mock('../../hooks/use_is_classic_rules_app_accessible', () => ({
+  useIsClassicRulesAppAccessible: () => mockClassicRulesAppAccessible,
+}));
+jest.mock('../../hooks/use_classic_rule_types', () => ({
+  useClassicRuleTypes: () => ({ ruleTypeIndex: mockClassicRuleTypeIndex, isLoading: false }),
+}));
+
 const mockUpdateRuleMutate = jest.fn();
 jest.mock('../../hooks/use_update_rule', () => ({
   useUpdateRule: () => ({ mutate: mockUpdateRuleMutate, isLoading: false }),
@@ -313,6 +332,7 @@ describe('RulesListPage', () => {
     mockAlertingV2ExperimentalFeaturesEnabled = true;
     mockCanWriteRules = true;
     mockUnifiedRuleCreationEnabled = false;
+    mockClassicRulesAppAccessible = true;
     latestComposeHistoryBack = undefined;
     mockListRuleTemplates.mockResolvedValue({ items: [], total: 0, page: 1, per_page: 10 });
     mockUseDeleteRule.mockReturnValue({
@@ -842,6 +862,49 @@ describe('RulesListPage', () => {
 
     expect(screen.queryByTestId('ruleCreateOptionsFlyout')).not.toBeInTheDocument();
     expect(locators.rulesLocators.navigateSync).toHaveBeenCalledWith({ page: 'sequence_create' });
+  });
+
+  it('lists matching classic rule types and navigates to the classic create rule page on select', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+
+    fireEvent.change(screen.getByTestId('ruleCreateSearchInput'), {
+      target: { value: 'threshol' },
+    });
+
+    const classicItem = await screen.findByTestId(
+      'ruleCreateSearchItem-classic-observability.rules.custom_threshold'
+    );
+    expect(screen.getByText('Classic rule types')).toBeInTheDocument();
+    expect(classicItem).toHaveTextContent('Custom threshold');
+
+    fireEvent.click(classicItem);
+
+    expect(mockNavigateToApp).toHaveBeenCalledWith('rules', {
+      path: '/create/observability.rules.custom_threshold',
+    });
+    await waitFor(() =>
+      expect(screen.queryByTestId('ruleCreateOptionsFlyout')).not.toBeInTheDocument()
+    );
+  });
+
+  it('hides the classic rule types section when the classic rules app is not accessible', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    mockClassicRulesAppAccessible = false;
+
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+
+    fireEvent.change(screen.getByTestId('ruleCreateSearchInput'), {
+      target: { value: 'threshol' },
+    });
+
+    await screen.findByTestId('ruleCreateSearchItem-universal-threshold');
+    expect(screen.queryByText('Classic rule types')).not.toBeInTheDocument();
   });
 
   it('lists matching v2 templates in the search dropdown and installs from the selected template', async () => {

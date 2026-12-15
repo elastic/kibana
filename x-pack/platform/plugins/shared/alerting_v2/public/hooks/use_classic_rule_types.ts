@@ -7,7 +7,8 @@
 
 import { useMemo } from 'react';
 import { useGetRuleTypesPermissions } from '@kbn/alerts-ui-shared';
-import { CoreStart, PluginStart, useService } from '@kbn/core-di-browser';
+import { PluginStart } from '@kbn/core-di';
+import { CoreStart, useService } from '@kbn/core-di-browser';
 import type { RuleTypeIndexWithDescriptions } from '@kbn/response-ops-rule-form';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 
@@ -29,9 +30,9 @@ export interface UseClassicRuleTypesResult {
 export const useClassicRuleTypes = ({
   enabled = true,
 }: UseClassicRuleTypesParams = {}): UseClassicRuleTypesResult => {
-  const { ruleTypeRegistry } = useService(
+  const { ruleTypeRegistry } = useService<TriggersAndActionsUIPublicPluginStart>(
     PluginStart('triggersActionsUi')
-  ) as TriggersAndActionsUIPublicPluginStart;
+  );
   const http = useService(CoreStart('http'));
   const { toasts } = useService(CoreStart('notifications'));
 
