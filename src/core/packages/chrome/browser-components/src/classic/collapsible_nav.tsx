@@ -45,14 +45,13 @@ import {
 } from '../shared/nav_link';
 const getCollapsibleNavStyles = (euiThemeContext: UseEuiTheme) => {
   const { euiTheme } = euiThemeContext;
-  const screenHeightBreakpoint = mathWithUnits(euiTheme.size.base, (x) => x * 15);
+  const solutionsMinHeight = mathWithUnits(euiTheme.size.base, (x) => x * 10);
   const _euiYScroll = euiYScroll(euiThemeContext);
 
   return {
+    // Always allow the nav to scroll when its content is taller than the viewport (e.g. 400% zoom)
     navCss: css({
-      [`@media (max-height: ${screenHeightBreakpoint})`]: {
-        overflowY: 'auto',
-      },
+      overflowY: 'auto',
     }),
     navListGroupCss: css({
       gap: euiTheme.size.xs,
@@ -61,12 +60,8 @@ const getCollapsibleNavStyles = (euiThemeContext: UseEuiTheme) => {
       css({ maxHeight: `calc(${euiTheme.size.base} * 10)`, marginRight: `-${euiTheme.size.s}` }),
       _euiYScroll,
     ],
-    navSolutions: [
-      _euiYScroll,
-      css({
-        [`@media (max-height: ${screenHeightBreakpoint})`]: { flex: '1 0 auto' },
-      }),
-    ],
+    // Fills the remaining height and scrolls on its own, but never collapses below a usable size
+    navSolutions: [_euiYScroll, css({ minBlockSize: solutionsMinHeight })],
     navSolutionGroupButton: css({ display: 'block', '&:hover': { textDecoration: 'none' } }),
     navSolutionGroupLink: css({ display: 'block', '&:hover': { textDecoration: 'underline' } }),
   };
