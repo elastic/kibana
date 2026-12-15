@@ -27,6 +27,7 @@ import {
   getPhraseFilterField,
   getPhraseFilterValue,
   getFilterField,
+  isEsqlFilter,
   BooleanRelation,
 } from '@kbn/es-query';
 import { sanitazeESQLInput } from './sanitaze_input';
@@ -53,6 +54,13 @@ export const convertFiltersToESQLExpression = (filters: Filter[]): FilterTransla
       continue;
     }
 
+    // These filters are on columns that the query creates, so they can't be used in a WHERE after
+    // the source command, where the columns do not exist yet. See `convertEsqlFiltersToESQLExpression`
+    if (isEsqlFilter(filter)) {
+      untranslatableFilters.push(filter);
+      continue;
+    }
+
     const negate = filter.meta?.negate ?? false;
     const expression = translateSingleFilter(filter, negate);
 
@@ -73,6 +81,58 @@ export const convertFiltersToESQLExpression = (filters: Filter[]): FilterTransla
     esqlExpression: translatedExpressions.join(' AND '),
     untranslatableFilters,
   };
+};
+
+/** Converts the `kind: 'esql'` filters to a WHERE expression for the end of a query, where its created columns exist. */
+export const convertEsqlFiltersToESQLExpression = (filters: Filter[]): string => {
+  const expressions: string[] = [];
+
+  for (const filter of filters) {
+    if (!isEsqlFilter(filter) || filter.meta?.disabled) {
+      continue;
+    }
+
+    const expression = translateEsqlFilter(filter, filter.meta?.negate ?? false);
+    if (expression) {
+      expressions.push(expression);
+    }
+  }
+
+  return expressions.join(' AND ');
+};
+
+const translateEsqlFilter = (filter: Filter, negate: boolean): string | null => {
+  const field = filter.meta?.key;
+  if (!field) {
+    return null;
+  }
+
+  if (isExistsFilter(filter)) {
+    return translateExistsFilter(filter, negate);
+  }
+
+  const escapedField = escapeFieldName(field);
+  let expression: string | null = null;
+  if (isPhrasesFilter(filter)) {
+    const values = filter.meta?.params;
+    if (Array.isArray(values) && values.length > 0 && values.every(isESQLLiteral)) {
+      expression = getMultiValueCheck(escapedField, values);
+    }
+  } else if (isPhraseFilter(filter)) {
+    const value = getPhraseFilterValue(filter);
+    // == is null on a multivalued row, so those rows are removed. A membership check needs the type of the
+    // column, which is not known here, as a date cast to text depends on the time zone of the request
+    if (isESQLLiteral(value)) {
+      expression = `${escapedField} == ${formatESQLValue(value)}`;
+    }
+  }
+  if (!expression || !negate) {
+    return expression;
+  }
+
+  // The NOT of ES|QL drops the rows without a value, but a negated DSL filter keeps the documents
+  // without the field, so the rows without a value are kept
+  return `(${escapedField} IS NULL OR NOT (${expression}))`;
 };
 
 const translateSingleFilter = (filter: Filter, negate: boolean): string | null => {
@@ -120,6 +180,37 @@ const wrapWithNot = (expression: string | null, negate: boolean): string | null 
   return negate ? `NOT (${expression})` : expression;
 };
 
+/**
+ * Checks that a column, that can have several values, has any of the values, like the phrases filters of DSL.
+ * An operator like IN evaluates to null on a multivalued column, and MV_INTERSECTS needs the same type on both
+ * sides. The type of the column is not known, so the numbers are compared as doubles and the other values as
+ * strings, which works for any type of column.
+ * There is one call for all the values of a type, as Elasticsearch rejects an expression with too many
+ * parentheses, which a chain of checks with one per value reaches with a few hundred values.
+ */
+const getMultiValueCheck = (
+  escapedField: string,
+  values: Array<string | number | boolean>
+): string => {
+  const strings = values.filter((value): value is string => typeof value === 'string');
+  const numbers = values.filter((value): value is number => typeof value === 'number');
+  const booleans = values.filter((value): value is boolean => typeof value === 'boolean');
+  const formatValues = (valuesToFormat: Array<string | number | boolean>) =>
+    valuesToFormat.map(formatESQLValue).join(', ');
+
+  const checks: string[] = [];
+  if (strings.length) {
+    checks.push(`MV_INTERSECTS(TO_STRING(${escapedField}), [${formatValues(strings)}])`);
+  }
+  if (numbers.length) {
+    checks.push(`MV_INTERSECTS(TO_DOUBLE(${escapedField}), TO_DOUBLE([${formatValues(numbers)}]))`);
+  }
+  if (booleans.length) {
+    checks.push(`MV_INTERSECTS(${escapedField}, [${formatValues(booleans)}])`);
+  }
+  return checks.length === 1 ? checks[0] : `(${checks.join(' OR ')})`;
+};
+
 const translatePhraseFilter = (filter: PhraseFilter): string | null => {
   const field = getPhraseFilterField(filter);
   if (!field) {
@@ -127,12 +218,11 @@ const translatePhraseFilter = (filter: PhraseFilter): string | null => {
   }
 
   const value = getPhraseFilterValue(filter);
-  if (value === undefined || value === null) {
+  if (!isESQLLiteral(value)) {
     return null;
   }
 
-  const escapedField = escapeFieldName(field);
-  return `${escapedField} : ${formatESQLValue(value)}`;
+  return `${escapeFieldName(field)} : ${formatESQLValue(value)}`;
 };
 
 const translatePhrasesFilter = (filter: PhrasesFilter): string | null => {
@@ -142,7 +232,7 @@ const translatePhrasesFilter = (filter: PhrasesFilter): string | null => {
   }
 
   const values = filter.meta?.params;
-  if (!Array.isArray(values) || values.length === 0) {
+  if (!Array.isArray(values) || values.length === 0 || !values.every(isESQLLiteral)) {
     return null;
   }
 
@@ -260,6 +350,15 @@ const formatRangeValue = (value: string | number): string => {
   }
   return escapeStringValue(value);
 };
+
+/**
+ * The values of the filters can come from the URL or from a saved object, and they are written into the
+ * query, so only the ones that can be a literal are accepted. Anything else would be written as it is.
+ */
+const isESQLLiteral = (value: unknown): value is string | number | boolean =>
+  typeof value === 'string' ||
+  typeof value === 'boolean' ||
+  (typeof value === 'number' && Number.isFinite(value));
 
 const formatESQLValue = (value: string | number | boolean): string => {
   if (typeof value === 'string') {

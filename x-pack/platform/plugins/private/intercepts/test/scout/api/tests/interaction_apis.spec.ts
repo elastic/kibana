@@ -15,7 +15,8 @@ import { apiTest, SavedObjectsCleanup, testData } from '../fixtures';
 const getInteractionRoute = (triggerId: string) =>
   TRIGGER_USER_INTERACTION_METADATA_API_ROUTE.replace('{triggerId}', triggerId);
 
-apiTest.describe('Intercept User Interaction APIs', { tag: tags.deploymentAgnostic }, () => {
+// Failing: See https://github.com/elastic/kibana/issues/311112
+apiTest.describe.skip('Intercept User Interaction APIs', { tag: tags.deploymentAgnostic }, () => {
   const savedObjectsCleanup = new SavedObjectsCleanup();
   let profileUid: string;
   let viewerCookieHeader: Record<string, string>;

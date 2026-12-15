@@ -11,11 +11,12 @@ import path from 'path';
 import { findConnector, findVendorApiDirectory } from './find_connector';
 
 describe('findConnector', () => {
-  it('finds a connector by id and the vendor_api folder next to it', async () => {
-    const { connector, directory } = await findConnector('datadog');
+  it('finds a connector by id, the vendor_api folder next to it and the module exporting it', async () => {
+    const { connector, directory, specModule } = await findConnector('datadog');
 
     expect(connector.metadata.id).toBe('.datadog');
     expect(directory).toBe(path.resolve(__dirname, '../../specs/datadog/vendor_api'));
+    expect(specModule).toBe(path.resolve(__dirname, '../../specs/datadog/datadog'));
   });
 
   it('finds connectors that all_specs.ts re-exports by name', async () => {

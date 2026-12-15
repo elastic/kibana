@@ -43,9 +43,13 @@ export const ensureValidInput = ({
   }
 };
 
-const hasStandardInput = (input: ConverseInput): boolean => {
-  return input.message !== undefined || (input.attachments?.length ?? 0) > 0;
-};
+/** Whether the input opens a round: a non-blank message, or at least one attachment. */
+export const hasStandardInput = ({ message, attachments }: ConverseInput): boolean =>
+  Boolean(message?.trim()) || (attachments?.length ?? 0) > 0;
+
+/** Whether the input answers at least one prompt. */
+export const hasPromptResponses = ({ prompts }: ConverseInput): boolean =>
+  prompts !== undefined && Object.keys(prompts).length > 0;
 
 const hasPromptResponse = (promptId: string, input: ConverseInput): boolean => {
   return input.prompts !== undefined && Object.keys(input.prompts).includes(promptId);

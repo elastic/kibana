@@ -38,8 +38,8 @@ afterAll(() => {
   boundingRect.mockRestore();
 });
 
-function Harness({ total, min, resetKey }: { total: number; min?: number; resetKey?: string }) {
-  const { count, containerRef } = useFittingCount({ total, min, resetKey });
+function Harness(props: Parameters<typeof useFittingCount>[0]) {
+  const { count, containerRef } = useFittingCount(props);
   return (
     <div ref={containerRef}>
       <div>
@@ -90,11 +90,28 @@ describe('useFittingCount', () => {
     expect(shown()).toBe(4);
   });
 
+  it('moves quick filters to a second row before hiding them, then fits that row independently', () => {
+    capacity = 1;
+    ownRowCapacity = 3;
+    const { rerender } = render(<Harness total={5} wrapBelow={2} />);
+    expect(shown()).toBe(3);
+    ownRowCapacity = 0;
+    rerender(<Harness total={5} wrapBelow={2} resetKey="narrow" />);
+    expect(shown()).toBe(0);
+  });
+
   it('brings every item back when the row wraps without any, e.g. a control with no room', () => {
     capacity = -1;
     render(<Harness total={4} />);
 
     expect(shown()).toBe(4);
+  });
+
+  it('keeps optional filters hidden when even the required controls overflow their own row', () => {
+    capacity = 1;
+    ownRowCapacity = -1;
+    render(<Harness total={5} wrapBelow={2} />);
+    expect(shown()).toBe(0);
   });
 
   it('keeps the most that end within the row of their own when the row wraps whatever their number', () => {

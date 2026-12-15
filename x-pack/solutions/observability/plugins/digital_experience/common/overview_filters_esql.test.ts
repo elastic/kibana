@@ -94,6 +94,20 @@ describe('overview filters as ES|QL', () => {
     ).toEqual(['filter_page_url IN ("https://shop.example/landing")']);
   });
 
+  it('distinguishes optional route parameters from required ones in exclusions', () => {
+    expect(
+      esqlLogConditions({
+        pageUrl: [
+          { value: '/products/:id', exclude: false },
+          { value: '/products/:id?', exclude: true },
+        ],
+      })
+    ).toEqual([
+      'filter_page_url IN ("/products/:id")',
+      '(filter_page_url IS NULL OR NOT filter_page_url IN ("/products/:id?"))',
+    ]);
+  });
+
   it('matches the URL text on its single field, which needs no column of its own', () => {
     expect(esqlFilterEvals({ pageContains: [{ value: 'cart', exclude: false }] })).toEqual([]);
   });
