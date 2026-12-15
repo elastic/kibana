@@ -16497,7 +16497,6 @@
     "xpack.agentBuilder.subagents.pickerLabel": "委任可能なサブエージェント",
     "xpack.agentBuilder.subagents.selfOption.label": "このエージェント（自己フォーク）",
     "xpack.agentBuilder.subagents.title": "サブエージェント",
-    "xpack.agentBuilder.thumbnailAttachmentPill.removeAriaLabel": "添付ファイルを削除",
     "xpack.agentBuilder.timeline.agentLoading": "エージェントが応答を生成しています",
     "xpack.agentBuilder.timeline.customEvent.renderErrorTitle": "このイベントをレンダリングできませんでした",
     "xpack.agentBuilder.timelineScreenReaderStatus.agentResponse": "エージェントはこう言いました： {message}",

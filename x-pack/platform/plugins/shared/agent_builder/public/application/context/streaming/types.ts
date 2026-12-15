@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import type { OptimisticAttachments } from '../../utils/build_optimistic_attachments';
 
 export type StreamType = 'send' | 'resume' | 'attach';
@@ -24,7 +25,18 @@ export interface StreamOwner {
   streamId: string;
 }
 
+/**
+ * What a refused send carried. It waits here until the input of that conversation takes it back,
+ * because the input that sent it can be gone by then (a new chat moves to its new conversation).
+ */
+export interface UnsentInput {
+  /** The message text, with its file links, so the chips come back. */
+  message: string;
+  attachments: ConversationAttachment[];
+}
+
 export interface StreamRecord {
   pendingMessage?: string;
   pendingAttachments?: OptimisticAttachments;
+  unsentInput?: UnsentInput;
 }

@@ -16517,7 +16517,6 @@
     "xpack.agentBuilder.subagents.pickerLabel": "Subagentes delegáveis",
     "xpack.agentBuilder.subagents.selfOption.label": "Este agente (autobifurcação)",
     "xpack.agentBuilder.subagents.title": "Subagentes",
-    "xpack.agentBuilder.thumbnailAttachmentPill.removeAriaLabel": "Remover anexo",
     "xpack.agentBuilder.timeline.agentLoading": "O agente está gerando uma resposta",
     "xpack.agentBuilder.timeline.customEvent.renderErrorTitle": "Não foi possível renderizar este evento",
     "xpack.agentBuilder.timelineScreenReaderStatus.agentResponse": "Agente disse: {message}",

@@ -15,7 +15,6 @@ import {
   euiShadowHover,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { SUPPORTED_IMAGE_MIME_TYPES } from '@kbn/agent-builder-common/attachments';
 import { CHAT_MESSAGE_MAX_LENGTH, STEER_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
 import { i18n } from '@kbn/i18n';
 import type { PropsWithChildren } from 'react';
@@ -56,11 +55,14 @@ import { useTriggerMode } from './use_trigger_mode';
 import { useToasts } from '../../../hooks/use_toasts';
 import { InputActions } from './input_actions';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
+import { removeMatchingAttachments } from '../../../context/conversation/remove_matching_attachments';
 import { AttachmentPillsRow } from './attachment_pills_row';
-import { useImageUpload } from './use_image_upload';
+import { useAttachmentUploads } from './use_attachment_uploads';
 import { useSlashCommands } from './slash_commands/use_slash_commands';
 import { FileDropZone } from './file_drop/file_drop_zone';
-import { attachImages } from './message_editor/attach_images';
+import { attachFiles } from './message_editor/attach_files';
+import { ATTACHMENT_KINDS } from './message_editor/attachment_placeholder';
+import { getFilePickerAccept } from './file_type';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -200,11 +202,11 @@ interface ConversationInputProps {
 }
 
 // A steer carries text only.
-const imageInSteerMessage = i18n.translate(
-  'xpack.agentBuilder.conversationInput.steer.imageNotSent',
+const fileInSteerMessage = i18n.translate(
+  'xpack.agentBuilder.conversationInput.steer.fileNotSent',
   {
     defaultMessage:
-      "Images can't be sent to a running agent. Remove the image, or wait for the agent to finish.",
+      "Files can't be sent to a running agent. Remove the file, or wait for the agent to finish.",
   }
 );
 const steerTooLongMessage = i18n.translate('xpack.agentBuilder.conversationInput.steer.tooLong', {
@@ -212,11 +214,11 @@ const steerTooLongMessage = i18n.translate('xpack.agentBuilder.conversationInput
     'A message to a running agent can be at most {max} characters. Shorten it, or wait for the agent to finish.',
   values: { max: STEER_MESSAGE_MAX_LENGTH },
 });
-const imagePasteWhileRunningMessage = i18n.translate(
-  'xpack.agentBuilder.conversationInput.steer.imagePasteRefused',
+const filePasteWhileRunningMessage = i18n.translate(
+  'xpack.agentBuilder.conversationInput.steer.filePasteRefused',
   {
     defaultMessage:
-      "Images can't be sent to a running agent. Wait for it to finish, then attach the image again.",
+      "Files can't be sent to a running agent. Wait for it to finish, then attach the file again.",
   }
 );
 
@@ -279,9 +281,10 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   onEditorFocus,
   onSubmitOverride,
 }) => {
-  const [hoveredImageName, setHoveredImageName] = useState<string | null>(null);
+  const [hoveredAttachmentName, setHoveredAttachmentName] = useState<string | null>(null);
 
-  const { isResponseLoading, canCancel } = useConversationStream();
+  const { isResponseLoading, canCancel, unsentInput, setUnsentInput, clearUnsentInput } =
+    useConversationStream();
   const { isFetched } = useAgentBuilderAgents();
   const agentId = useAgentId();
   const conversationId = useConversationId();
@@ -367,6 +370,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const {
     attachments,
     upsertAttachments,
+    removeAttachments,
     initialMessage,
     autoSendInitialMessage,
     resetInitialMessage,
@@ -376,25 +380,31 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const { sendSteer, steerIfBusy, isUnansweredSteer, isSending: isSendingSteer } = useSendSteer();
   const { runSlashCommand, isRunningSlashCommand } = useSlashCommands();
   const canSteer = canCancel && Boolean(conversationId) && !isAwaitingPrompt;
-  // Never mode posts to the team instead of steering, attachments included. Images cannot reach a
+  // Never mode posts to the team instead of steering, attachments included. Files cannot reach a
   // running agent, so they are refused from the moment of send, before the run can be steered.
-  const shouldRefuseImages = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
+  const shouldRefuseFiles = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
 
   const {
     uploadingNames,
+    loadingFiles,
+    uploadingChipNames,
+    isUploading,
+    acceptedFileMimeTypes,
     handlePasteFile,
-    handleNonImageFile,
+    handleUnsupportedFile,
     handleAfterInput,
     handleRemoveAttachment,
-  } = useImageUpload({
+    handleRemoveLoadingFile,
+    adoptAttachments,
+  } = useAttachmentUploads({
     addErrorToast,
     messageEditorController,
   });
-  const refuseImagePaste = (): undefined => {
-    addErrorToast(imagePasteWhileRunningMessage);
+  const refuseFilePaste = (): undefined => {
+    addErrorToast(filePasteWhileRunningMessage);
     return undefined;
   };
-  const onPasteFile = shouldRefuseImages ? refuseImagePaste : handlePasteFile;
+  const onPasteFile = shouldRefuseFiles ? refuseFilePaste : handlePasteFile;
 
   const validateAgentId = useValidateAgentId();
   const isAgentIdValid = validateAgentId(agentId);
@@ -432,7 +442,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isBoundAgentForbidden ||
     isAgentModelLoading ||
     isAwaitingPrompt ||
-    uploadingNames.size > 0;
+    isUploading;
 
   const placeholder = isAgentDeleted
     ? disabledPlaceholder(agentId)
@@ -525,6 +535,38 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     updateLeadingMention,
   ]);
 
+  // A refused send in a new chat is given back here: the input that sent it is gone by now, since
+  // the page has moved to the conversation the send created.
+  useEffect(() => {
+    if (!unsentInput) return;
+    if (isConversationReadOnly || isConversationReadOnlyLoading) return;
+    clearUnsentInput();
+    // Newer input wins. Its attachments would be left without chips, so they go as before.
+    if (lastEditorContentRef.current !== '') {
+      removeAttachments?.(unsentInput.attachments);
+      return;
+    }
+    // The ones still pending (the embeddable keeps them) are not added twice.
+    upsertAttachments?.(removeMatchingAttachments(unsentInput.attachments, attachments ?? []));
+    lastEditorContentRef.current = unsentInput.message;
+    messageEditorController.setContent(unsentInput.message);
+    // This input did not add the files, so it must own them for their chips to drop them again.
+    // Only files with a chip: attachments from other features stay.
+    adoptAttachments(unsentInput.attachments);
+    saveDraft(unsentInput.message);
+  }, [
+    unsentInput,
+    clearUnsentInput,
+    isConversationReadOnly,
+    isConversationReadOnlyLoading,
+    attachments,
+    upsertAttachments,
+    removeAttachments,
+    adoptAttachments,
+    messageEditorController,
+    saveDraft,
+  ]);
+
   // Skip auto-focus while a HITL prompt is open, or while another editable control already has
   // focus, since both should own focus instead
   useEffect(() => {
@@ -540,12 +582,12 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   }, [conversationId, messageEditorController, isAwaitingPrompt, isConversationReadOnly]);
 
   const handleFiles = (files: File[]) => {
-    if (!onPasteFile) return;
-    attachImages({
+    attachFiles({
       files,
+      acceptedFileMimeTypes,
       onPasteFile,
-      onUnsupportedFile: handleNonImageFile,
-      insertPlaceholder: messageEditorController.insertImagePlaceholder,
+      onUnsupportedFile: handleUnsupportedFile,
+      insertPlaceholder: messageEditorController.insertAttachmentPlaceholder,
     });
     handleAfterInput();
   };
@@ -580,7 +622,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
 
     const sentFrom = shownRef.current;
     // Preserve newer drafts on failure.
-    const restoreUnsent = (unsent: string) => {
+    const restoreUnsent = (unsent: string): boolean => {
       const shown = shownRef.current;
       // The composer may show another conversation by now, or be gone: the text goes to the
       // draft of the conversation it was sent to.
@@ -590,14 +632,33 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
         shown.agentId !== sentFrom.agentId
       ) {
         keepUnsentFor(sentFrom, unsent);
-        return;
+        return false;
       }
       if (lastEditorContentRef.current !== '') {
-        return;
+        return false;
       }
       lastEditorContentRef.current = unsent;
       messageEditorControllerRef.current?.setContent(unsent);
       saveDraft(unsent);
+      return true;
+    };
+
+    // The server refused the send: the input comes back as it was, attachments included.
+    const sentAttachments = attachments ?? [];
+    let isRefusalHandled = false;
+    const restoreRefused = (sentTo: string | undefined) => {
+      if (isRefusalHandled) return;
+      isRefusalHandled = true;
+      if (sentTo && sentTo !== sentFrom.conversationId) {
+        // A new chat: the page moved to the conversation the send created, so another input
+        // shows it. It takes the text and the attachments from there.
+        setUnsentInput(sentTo, { message: content, attachments: sentAttachments });
+        return;
+      }
+      // The attachments never left the composer. Without their chips they would only stay behind.
+      if (!restoreUnsent(content)) {
+        removeAttachments?.(sentAttachments);
+      }
     };
 
     // A command is not a message: it is neither sent nor steered, and the text is kept when refused.
@@ -631,12 +692,14 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       return;
     }
 
-    // Both steer paths carry bounded text only; an image would travel as a bare reference.
+    // Both steer paths carry bounded text only; a file would travel as a bare reference.
     const steerRefusal =
       content.length > STEER_MESSAGE_MAX_LENGTH
         ? steerTooLongMessage
-        : messageEditorController.getPlaceholderNames().length > 0
-          ? imageInSteerMessage
+        : ATTACHMENT_KINDS.some(
+              (kind) => messageEditorController.getPlaceholderNames(kind).length > 0
+            )
+          ? fileInSteerMessage
           : undefined;
 
     // Retry uncertain sends through steering, also after the run ends.
@@ -663,9 +726,17 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       onSubmitOverride(content);
     } else {
       // A send refused as busy is steered instead, unless it carries what a steer cannot.
-      const steerable = steerRefusal === undefined && (attachments?.length ?? 0) === 0;
+      const steerable = steerRefusal === undefined && sentAttachments.length === 0;
+      const steerRejected = steerIfBusy(content, {
+        onUnsent: () => restoreRefused(sentFrom.conversationId),
+        steerable,
+      });
       submitMessage(content, {
-        onRejected: steerIfBusy(content, { onUnsent: restoreUnsent, steerable }),
+        onRejected: (error, sentTo) => {
+          if (steerRejected(error)) return true;
+          restoreRefused(sentTo.conversationId);
+          return false;
+        },
       });
     }
     clearDraft();
@@ -686,17 +757,19 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     >
       <FileDropZone
         disabled={!upsertAttachments || isInputDisabled}
-        isRefused={shouldRefuseImages}
+        isRefused={shouldRefuseFiles}
         onDropFiles={handleFiles}
       />
-      {(visibleAttachments.length > 0 || uploadingNames.size > 0) && (
+      {(visibleAttachments.length > 0 || isUploading) && (
         <EuiFlexItem grow={false}>
           <AttachmentPillsRow
             attachments={visibleAttachments}
             uploadingNames={uploadingNames}
+            loadingFiles={loadingFiles}
+            onRemoveLoadingFile={handleRemoveLoadingFile}
             removable
             onRemoveAttachment={handleRemoveAttachment}
-            hoveredImageName={hoveredImageName}
+            hoveredAttachmentName={hoveredAttachmentName}
           />
         </EuiFlexItem>
       )}
@@ -720,9 +793,11 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           ariaLabel={messageEditorAriaLabel}
           data-test-subj="agentBuilderConversationInputEditor"
           onPasteFile={upsertAttachments ? onPasteFile : undefined}
+          onUnsupportedFile={upsertAttachments ? handleUnsupportedFile : undefined}
+          acceptedFileMimeTypes={acceptedFileMimeTypes}
           onAfterInput={handleAfterInput}
-          onHoveredPlaceholderChange={setHoveredImageName}
-          uploadingNames={uploadingNames}
+          onHoveredPlaceholderChange={setHoveredAttachmentName}
+          uploadingNames={uploadingChipNames}
         />
       </EuiFlexItem>
       {isMessageTooLong && (
@@ -749,7 +824,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           onMentionClick={canMention ? handleMentionClick : undefined}
           isMentionDisabled={isInputDisabled}
           onAttachFiles={upsertAttachments ? handleFiles : undefined}
-          attachAccept={SUPPORTED_IMAGE_MIME_TYPES.join(',')}
+          attachAccept={getFilePickerAccept(acceptedFileMimeTypes)}
           isAttachDisabled={isInputDisabled}
         />
       )}

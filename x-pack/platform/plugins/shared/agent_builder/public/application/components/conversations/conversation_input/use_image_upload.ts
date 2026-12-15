@@ -14,7 +14,7 @@ import {
   processImageFile,
   getUniqueName,
   rejectIfTooManyImages,
-  rejectNonImageFile,
+  rejectInvalidImage,
 } from './upload_image';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { useKibana } from '../../../hooks/use_kibana';
@@ -28,7 +28,6 @@ export interface UseImageUploadParams {
 export interface UseImageUploadResult {
   uploadingNames: Set<string>;
   handlePasteFile?: (file: File) => string | undefined;
-  handleNonImageFile: (file: File) => void;
   handleAfterInput: () => void;
   handleRemoveAttachment?: (attachment: ConversationAttachment) => void;
 }
@@ -62,6 +61,12 @@ export const useImageUpload = ({
   const handlePasteFile = useCallback(
     (file: File): string | undefined => {
       if (!upsertAttachments) return undefined;
+      // Refused before the chip is added, so a batch of dropped files stops here.
+      if (
+        rejectInvalidImage({ file, addErrorToast, reportEvent: services.analytics.reportEvent })
+      ) {
+        return undefined;
+      }
       const current = attachmentsRef.current ?? [];
       const existingImageNames = new Set(
         current.flatMap((a) =>
@@ -101,7 +106,7 @@ export const useImageUpload = ({
         .then((success) => {
           // A name can be reused after this upload was aborted and removed.
           if (!success && uploadControllers.current.get(name) === controller) {
-            messageEditorController.removePlaceholderByName(name);
+            messageEditorController.removePlaceholderByName(name, 'image');
           }
         })
         .finally(() => {
@@ -118,14 +123,8 @@ export const useImageUpload = ({
     [upsertAttachments, filesClient, addErrorToast, services.analytics, messageEditorController]
   );
 
-  const handleNonImageFile = useCallback(
-    (file: File) =>
-      rejectNonImageFile({ file, addErrorToast, reportEvent: services.analytics.reportEvent }),
-    [addErrorToast, services.analytics]
-  );
-
   const handleAfterInput = useCallback(() => {
-    const placeholderNames = new Set(messageEditorController.getPlaceholderNames());
+    const placeholderNames = new Set(messageEditorController.getPlaceholderNames('image'));
 
     const abortUpload = (name: string) => {
       uploadControllers.current.get(name)?.abort();
@@ -166,7 +165,7 @@ export const useImageUpload = ({
       if (!('items' in attachment) && attachment.type === AttachmentType.image) {
         const name = (attachment.data as { name?: string }).name;
         if (name) {
-          messageEditorController.removePlaceholderByName(name);
+          messageEditorController.removePlaceholderByName(name, 'image');
           uploadControllers.current.get(name)?.abort();
           uploadControllers.current.delete(name);
           setUploadingNames((prev) => {
@@ -184,7 +183,6 @@ export const useImageUpload = ({
   return {
     uploadingNames,
     handlePasteFile,
-    handleNonImageFile,
     handleAfterInput,
     handleRemoveAttachment,
   };

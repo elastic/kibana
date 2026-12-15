@@ -1,0 +1,252 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { PropsWithChildren } from 'react';
+import React from 'react';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
+import { FakeConversationProvider } from '../../../__storybook__/fake_conversation_provider';
+import { useConversationContext } from '../../../context/conversation/conversation_context';
+import type { PlaceholderKind } from './message_editor/attachment_placeholder';
+import { readTextFile } from './read_text_file';
+import { uploadBinary } from './upload_binary';
+import { processImageFile } from './upload_image';
+import { useAttachmentUploads } from './use_attachment_uploads';
+
+jest.mock('../../../hooks/use_agent_builder_service', () => ({
+  useAgentBuilderServices: () => ({
+    filesClient: {},
+    binaryFilesClient: {},
+  }),
+}));
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { analytics: { reportEvent: jest.fn() } } }),
+}));
+jest.mock('../../../hooks/use_conversation', () => ({ useAgentId: () => 'agent-1' }));
+jest.mock('../../../hooks/use_supported_binary_types', () => ({
+  useSupportedBinaryTypes: () => ['application/pdf'],
+}));
+jest.mock('./read_text_file', () => ({ readTextFile: jest.fn() }));
+jest.mock('./upload_binary', () => ({ uploadBinary: jest.fn() }));
+jest.mock('./upload_image', () => ({
+  ...jest.requireActual('./upload_image'),
+  processImageFile: jest.fn(),
+}));
+
+const addErrorToast = jest.fn();
+const chips: Record<PlaceholderKind, string[]> = { image: [], binary: [], text: [] };
+const messageEditorController = {
+  getPlaceholderNames: (kind: PlaceholderKind) => chips[kind],
+  removePlaceholderByName: jest.fn(),
+  setPlaceholderAttachmentId: jest.fn(),
+};
+
+const createFile = (name: string, type = '') => new File(['x'], name, { type });
+
+const getNames = (attachments: ConversationAttachment[] = []): string[] =>
+  attachments.map((attachment) => {
+    if ('items' in attachment) return attachment.label;
+    if (attachment.type === 'binary') return attachment.description ?? '';
+    return (attachment.data as { name?: string }).name ?? '';
+  });
+
+const renderUploads = () => {
+  const queryClient = new QueryClient();
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={queryClient}>
+      <FakeConversationProvider conversationId="conv-1">{children}</FakeConversationProvider>
+    </QueryClientProvider>
+  );
+  return renderHook(
+    () => ({
+      uploads: useAttachmentUploads({
+        addErrorToast,
+        messageEditorController: messageEditorController as never,
+      }),
+      attachments: useConversationContext().attachments,
+      upsertAttachments: useConversationContext().upsertAttachments,
+    }),
+    { wrapper }
+  );
+};
+
+type Rendered = ReturnType<typeof renderUploads>['result'];
+
+const paste = (result: Rendered, files: File[]) => {
+  act(() => {
+    for (const file of files) {
+      const name = result.current.uploads.handlePasteFile(file);
+      const kind: PlaceholderKind = file.type === 'application/pdf' ? 'binary' : 'text';
+      if (name) chips[file.type.startsWith('image/') ? 'image' : kind].push(name);
+    }
+  });
+};
+
+const deleteChips = (result: Rendered, names: string[]) => {
+  for (const kind of Object.keys(chips) as PlaceholderKind[]) {
+    chips[kind] = chips[kind].filter((name) => !names.includes(name));
+  }
+  act(() => result.current.uploads.handleAfterInput());
+};
+
+describe('useAttachmentUploads', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    chips.image = [];
+    chips.binary = [];
+    chips.text = [];
+    jest.mocked(readTextFile).mockResolvedValue({ status: 'done', content: 'x' });
+    jest.mocked(uploadBinary).mockImplementation(async ({ name }) => ({
+      status: 'done',
+      fileId: `file-${name}`,
+    }));
+    jest.mocked(processImageFile).mockImplementation(async ({ name, upsertAttachments }) => {
+      upsertAttachments([{ type: 'image', data: { file_id: `file-${name}`, name } }]);
+      return true;
+    });
+  });
+
+  it('lets the chips drop the PDFs and text files that came back into the composer, and keeps the rest', async () => {
+    const { result } = renderUploads();
+    const pdf = { type: 'binary', origin: 'file-1', description: 'a.pdf' };
+    const notes = { type: 'text', data: { content: 'x', name: 'b.md' } };
+    const hostText = { type: 'text', data: { content: 'x', name: 'host.md' } };
+    act(() => result.current.upsertAttachments?.([pdf, notes, hostText]));
+    chips.binary = ['a.pdf'];
+    chips.text = ['b.md'];
+
+    act(() => result.current.uploads.adoptAttachments([pdf, notes, hostText]));
+    deleteChips(result, ['a.pdf', 'b.md']);
+
+    await waitFor(() => expect(result.current.attachments).toEqual([hostText]));
+  });
+
+  it('accepts PDFs and adds them next to text files, in paste order', async () => {
+    const { result } = renderUploads();
+
+    expect(result.current.uploads.acceptedFileMimeTypes).toContain('application/pdf');
+    paste(result, [createFile('a.pdf', 'application/pdf'), createFile('b.md')]);
+    await waitFor(() => expect(result.current.attachments).toHaveLength(2));
+
+    expect(uploadBinary).toHaveBeenCalledWith(expect.objectContaining({ name: 'a.pdf' }));
+    expect(getNames(result.current.attachments)).toEqual(['a.pdf', 'b.md']);
+  });
+
+  describe('deleting several chips in one input event', () => {
+    it('removes exactly those text files', async () => {
+      const { result } = renderUploads();
+      paste(result, [createFile('a.md'), createFile('b.txt'), createFile('c.csv')]);
+      await waitFor(() => expect(result.current.attachments).toHaveLength(3));
+
+      deleteChips(result, ['a.md', 'b.txt']);
+
+      expect(getNames(result.current.attachments)).toEqual(['c.csv']);
+    });
+
+    it('removes exactly those PDFs', async () => {
+      const { result } = renderUploads();
+      const pdf = (name: string) => createFile(name, 'application/pdf');
+      paste(result, [pdf('a.pdf'), pdf('b.pdf'), pdf('c.pdf')]);
+      await waitFor(() => expect(result.current.attachments).toHaveLength(3));
+
+      deleteChips(result, ['a.pdf', 'b.pdf']);
+
+      expect(getNames(result.current.attachments)).toEqual(['c.pdf']);
+    });
+
+    it('removes exactly those files when images and text files are mixed', async () => {
+      const { result } = renderUploads();
+      paste(result, [createFile('a.png', 'image/png'), createFile('b.md'), createFile('c.md')]);
+      await waitFor(() => expect(result.current.attachments).toHaveLength(3));
+
+      deleteChips(result, ['a.png', 'b.md']);
+
+      expect(getNames(result.current.attachments)).toEqual(['c.md']);
+    });
+  });
+
+  describe('the limit of 10 files in one batch', () => {
+    it('counts a finished file that only its chip shows yet', () => {
+      // The upload ended, so it is not in flight, and the attachment comes with the next render.
+      chips.text = ['notes.md'];
+      jest.mocked(readTextFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+
+      let label: string | undefined;
+      act(() => {
+        label = result.current.uploads.handlePasteFile(createFile('notes.md'));
+      });
+
+      expect(label).toBe('notes 2.md');
+    });
+
+    it('still counts the earlier files when React re-renders in the middle of the batch', () => {
+      jest.mocked(readTextFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+      // A drop focuses the editor for its first chip, and the focus re-renders before the rest.
+      const { handlePasteFile } = result.current.uploads;
+      const files = Array.from({ length: 11 }, (_, i) => createFile(`n${i}.md`));
+
+      act(() => {
+        handlePasteFile(files[0]);
+      });
+      let labels: Array<string | undefined> = [];
+      act(() => {
+        labels = files.slice(1).map((file) => handlePasteFile(file));
+      });
+
+      expect(labels.filter(Boolean)).toHaveLength(9);
+      expect(labels[9]).toBeUndefined();
+      expect(addErrorToast).toHaveBeenCalledWith({
+        title: 'You can attach up to 10 files per message.',
+        text: 'n10.md',
+      });
+    });
+  });
+
+  describe('many images in one paste', () => {
+    it('accepts 10 images and rejects the rest with a toast', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+      const images = Array.from({ length: 11 }, (_, i) => createFile(`${i}.png`, 'image/png'));
+
+      paste(result, images);
+
+      expect(processImageFile).toHaveBeenCalledTimes(10);
+      expect(chips.image).toHaveLength(10);
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a GIF before its chip is added, so the rest of the batch is not attached', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+
+      let label: string | undefined = 'not called';
+      act(() => {
+        label = result.current.uploads.handlePasteFile(createFile('anim.gif', 'image/gif'));
+      });
+
+      expect(label).toBeUndefined();
+      expect(processImageFile).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives 2 images with the same name their own names and uploads', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+
+      paste(result, [createFile('a.png', 'image/png'), createFile('a.png', 'image/png')]);
+
+      expect(chips.image).toEqual(['a.png', 'a 2.png']);
+      expect(jest.mocked(processImageFile).mock.calls.map(([{ name }]) => name)).toEqual([
+        'a.png',
+        'a 2.png',
+      ]);
+    });
+  });
+});
